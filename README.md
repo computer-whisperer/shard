@@ -13,6 +13,7 @@ and a program that runs. The goal is programs whose behaviour is proven down to 
 | [`docs/LAW.md`](docs/LAW.md) | the rules the system and the work are held to; the trust base; the owner's rulings |
 | [`docs/OPEN.md`](docs/OPEN.md) | known defects, what is missing, and who needs it |
 | [`docs/COMPILE.md`](docs/COMPILE.md) | the statement the compile system is to be built to; of it the tree holds a machine's model, a trial of low-level code, and a first pass with two programs through every layer |
+| [`docs/META.md`](docs/META.md) | proposed, not built: the interface by which a shard program uses the toolchain as a library — declarations, proofs, runs and searches in memory |
 | [`docs/AUTHORING.md`](docs/AUTHORING.md) | how to write a program and prove something about it |
 | [`docs/LANGUAGE.md`](docs/LANGUAGE.md) | reference: every form, every proof step, every record the loader prints |
 | [`docs/KERNEL.md`](docs/KERNEL.md) | reference: the toolchain's files, the checker, the trust base in detail, build and gates |
