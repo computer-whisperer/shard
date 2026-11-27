@@ -448,6 +448,28 @@ admitted that the logic does not derive.
     text; the blank spelled `(hole NAME)` where the owner said "an auto blank" — which
     `DECISIONS.md` records as checkpoints.)
 
+31. *One parser and one tree for acting on shard; the facilities beside the checker are a
+    library.* The agent reported a proof-writing function for the compile system built on the
+    tactic-library interface, which hands a function its goal as text and takes text back, and
+    said on being asked that it read that text with the common reader but carried a matcher of
+    its own over the printed form of terms: "This sounds very fragile. Since we want to make the
+    kernel and core shard facilities usable as modules, we should be able to use one consistent
+    parser and AST system for reasoning about it and using it. Passing an AST emitted by some
+    program (the universal IR design point for shard) to other shard systems that act on shard
+    programs should be trivial within the shard tree. For complexities regarding imports and
+    environment, I can see how the environment details cause this to be less trivial. That
+    shouldn't cause us to regress all the way to string in string out however." And: "I will
+    point out that this is where the meta/ folder in the v2 design came in -- common facilities
+    for manipulating shard code and contexts, and outside of the trust core. Do you think we
+    should bring that back here?" The agent put the principle as "`v3/kernel/` means the trust
+    core, and the untrusted facilities become a meta library with stated interfaces", reached
+    interface first and from a consumer, no file moved yet: "Yes, adopt the meta principle and
+    take it to main". (Nothing of it is built. The principle's wording, "interface first" and
+    the first consumer — the compile system's proof step, as a part of the program that holds
+    the environment — are the agent's, assented to in one line: checkpoints. Which files are the
+    trust core is §4's account and `KERNEL.md`'s; where the library lives, what its first
+    interface holds and when a file moves are not decided.)
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
