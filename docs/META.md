@@ -42,7 +42,7 @@ Three consequences reach past the code (§8): whose report of "accepted" is beli
 with provers of its own is built by a program of its own; and a proof that is kept and names a
 term from its goal needs that term as source.
 
-Five choices are the owner's (§10).
+Of five choices the owner has ruled three and given a direction on a fourth; one is open (§10).
 
 ## 2. What it is for
 
@@ -465,7 +465,11 @@ project's `auto` theorems pending, unless the proofs were kept.
 
 This is the question set aside at the opening of the compile work — "how gcc and cargo get their
 equivalents" (§12) — arriving from another side: under this interface a project's build is a
-program. This document does not answer it.
+program. The owner has ruled that it is (choice 2): a builder made for the project, in which its
+provers run. How such a builder is declared and built is not designed here.
+
+With the interface behind a view (choice 4) such a program is checked against the view alone:
+the loader reads a view and nothing behind it. Not measured.
 
 ### 8.3 A proof that is kept, and names a term from its goal
 
@@ -480,8 +484,9 @@ So today's goal display is serving as the function from checked term to source, 
 listed in §4.7, and a proof that reads back as something else is found at a later load.
 
 `term_source` (§4.7) is that function made properly: a prover on checked terms writes the term it
-needs, and what it writes has been read back and compared before the proof is stored. The
-engine's facts and the x86 model's nine proofs are its first consumers whose output is kept.
+needs, and what it writes has been read back and compared before the proof is stored. The x86
+model's nine proofs are its first consumer whose output is kept. The engine's facts are another
+only if choice 3 keeps them.
 
 Two other ways stay open to a prover. It writes steps that name no term and lets unification find
 them, which is not always possible: a `have` states its fact. Or its proofs are not kept, and are
@@ -521,7 +526,9 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   writes it back loses the comments, so a program does not rewrite an author's file: what it
   finds goes to the sidecar. The formatter keeps a tree of its own for this reason.
 
-## 10. Choices for the owner
+## 10. Choices: ruled and open
+
+The owner's words for each ruling are in §12.
 
 **1. Do `load` and `prove` become clients of the interface?**
 
@@ -533,8 +540,8 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   imports a file not yet loaded", answered like `Wants`, so that a driver follows imports its own
   way. This reshapes the loader's main recursion; not sized.
 
-Lean: yes, in that order. Until then the interface has one path for programs and another for the
-toolchain's own commands, which is the condition this document exists to end.
+**Ruled 2026-11-28: yes**, in that order. Until then the interface has one path for programs and
+another for the toolchain's own commands, which is the condition this document exists to end.
 
 **2. What replaces the text interface of tactic libraries?**
 
@@ -558,38 +565,90 @@ evaluator with the goal as text.
   through calls, not by matching on it; the interpreter's speed; and the third cost of §8 stays.
   Not sized.
 
-Lean: linked first, for the compile step. It is toolchain code and its driver is one of the
-toolchain's programs, so the first two costs of §8 do not fall on it, and its proofs are not
-kept, so the third does not either. Choose between the second and third options when the x86
-model's library is moved, because it is the first whose proofs are kept. Until then its text
-interface stands. The third option binds the calls of §4, so it loses nothing by waiting for them.
+**Ruled 2026-11-28: linked provers.** The owner's reason: a prover is something run at build
+time, and a builder made for a project scales, so the tactics run in the session that does the
+building. The third option is not taken. The compile step is the first linked prover: it is
+toolchain code and its driver one of the toolchain's programs, so the first two costs of §8 do
+not fall on it, and its proofs are not kept, so the third does not either. The x86 model's
+library, the example's and the pin's follow, each with a program to be linked into, and the text
+interface is deleted when the last has moved. What the source form `(auto (tactic M.FN))`
+becomes is settled with the first of them.
 
-**3. The engine's facts about `Int.natAbs`.**
+**3. Comparisons through `Int.natAbs`. Open: the owner asked for this account before ruling.**
 
-The engine closes some comparisons by first stating facts about `Int.natAbs` terms it finds in
-the goal. It writes each fact into the script as a `have`, as source. Today it prints the goal
-and parses the print to get those terms. Options:
+What happens today is in three layers.
 
-- *Keep the `have` lines, each term written by `term_source` (§4.7).* Nothing new in the
-  language. The engine becomes the first consumer whose written terms are kept and replayed, and
-  its measure (193 of 210 obligations closed) shows whether the writer works. Stored scripts
-  spell these terms out, at length wherever the short spelling does not read back.
-- *A step that finds and adds those facts itself when replayed.* The script names no term. One
-  new step in the language, for one family of facts.
+*The need.* A function that calls itself states a measure, a natural number that is less at each
+such call, and owes a proof of that for each call. The toolchain counts in integers, so its
+measures go through the absolute value, `Int.natAbs`: 435 measures in the tree do. Most are the
+absolute value alone, or several parts compared in order. In 17 it stands under a sum or a
+product, as in `(measure (* 2 (Int.natAbs (+ fuel 1))))`, whose call with `(- fuel 1)` owes
+`2·|fuel − 1 + 1| < 2·|fuel + 1|`, given that `fuel` is not negative.
 
-Lean: keep the `have` lines. With the writer there the general mechanism serves, and a step for
-one family of facts is a special case in the language.
+*The gap.* `arith`, the step that closes comparisons of sums and multiples, takes
+`(Int.natAbs X)` for a number it knows nothing of. It has a table of what such terms bring — a
+natural number read as an integer is not negative; `x / k` lies between two bounds — and
+`Int.natAbs` is not in it. Written proofs get round this with one lemma, "if `0 ≤ a < b` then
+`|a| < |b|`", applied before `arith` (361 proofs) or handed to it as a fact (10). The lemma fits
+a goal that compares two absolute values and nothing else.
+
+*The workaround, and how it is made.* Where the absolute value stands under arithmetic, the
+engine collects every `Int.natAbs` term of the goal, supposes of each pair that one is less than
+the other, proves the suppositions that hold by that lemma, each as a `have`, and calls `arith`
+with them among the hypotheses. To collect the terms it prints the goal, parses the print, looks
+in the parsed tree for the symbol `Int.natAbs`, and repairs the print's missing structure name
+by assuming `PProd` (`engine.shard` `abs_facts`, `with_struct`). A supposition that does not
+read back is dropped and nothing says so.
+
+Options:
+
+- *`arith` learns `Int.natAbs`.* One more row in its table: `X ≤ |X|` and `−X ≤ |X|` always;
+  `|X| = X` where its other rows give `0 ≤ X`, and `|X| = −X` where they give `X ≤ 0`. The
+  lemmas are in Lean's library, and Lean's own procedure for such arithmetic, `omega`, settles
+  the sign by a case split (`Int.natAbs_dichotomy`). The obligation above is then one `arith`.
+  The engine's collecting, supposing and `have` lines go, 135 lines with the print and parse;
+  a written proof may drop the lemma and need not. The cost is inside `arith`: the question of
+  the sign is a second run of itself, and the certificate a script stores has to record it.
+  Not sized.
+- *Keep the workaround, collecting from the checked term*, each term written by `term_source`
+  (§4.7). The print and parse go. The gap and the supposing of pairs stay, and stored scripts
+  spell the terms out.
+- *A step that collects and supposes when replayed.* The workaround moved into the language, for
+  one family of facts.
+
+Lean: the first. The other two repair the third layer and leave the first, which is the cause.
+The workaround serves 17 measures today, so nothing waits on this.
 
 **4. Is the interface enforced, or stated?**
 
 - *Stated here only.* Callers are trusted to keep to the listed calls.
-- *A view file, as K has.* The loader refuses a caller that reaches past it. The facility files
-  must then stand in one directory, which is a move.
+- *A view file, as K has.* A file outside the directory that imports anything but the view is
+  refused by the loader (`private_module`). The files behind a view stand in one directory and
+  are one module, with one space of names.
 
 It also decides what §8.1 can say. With a view, "this program reaches the toolchain only through
 the interface" is something the loader checks. Without one it is a promise.
 
-Lean: stated now; a view when the files move.
+**The owner's direction, 2026-11-28: the view now, if practical.** What is known:
+
+- *Names.* The 51 files of `v3/kernel/` hold 3,906 top-level declarations, and one name is
+  declared more than once: `main`, in the four programs. The files can become one module without
+  renaming.
+- *What moves.* K cannot stand behind this view: tests outside the toolchain import K's own
+  view, and a view nested in a sealed directory is private to it. So the facilities move to
+  `v3/meta/`, and `v3/kernel/` keeps K and the data files K imports, which is the layout ruling
+  31 names. 1,734 `use` lines name a module by its file and are rewritten by a script; 249 paths
+  in 57 scripts, 35 lines of the Rust evaluator and the documents follow.
+- *What the view holds at first.* What files outside the toolchain use today: the reader and
+  the writer of source trees. Each step of §11 adds its calls. The four programs stay inside the
+  directory until choice 1 makes them clients.
+- *Not known.* How the loader behaves with one module of 47,000 lines; the largest behind a view
+  today is K, at 12,800. Whether the search library moves in with the rest: it reaches deep into
+  the evaluator, and `search` is a call of this interface. Only a run answers the first.
+
+So a trial in a scratch copy comes first — the move made by script, `load` built, a part of the
+suite run — and the move in the tree follows if it holds: a step of its own, before step 2 of
+§11, and while the `compiler` branch is paused.
 
 **5. Are the trees written to source trees, or straight to text? (§4.7)**
 
@@ -602,26 +661,32 @@ That every tree can be written back, properly and in this library, is the owner'
   are in one place. The read-back check compares trees and parses nothing. Found code as an
   answer and the same code in a message are one function's work.
 
-Lean: the second, in the two grades of §4.7: exact, which refuses what it cannot write, for what
-is handed on or kept; shown, which always answers and marks what it could not write, for people.
+**Ruled 2026-11-28: the second**, in the two grades of §4.7: exact, which refuses what it cannot
+write, for what is handed on or kept; shown, which always answers and marks what it could not
+write, for people.
 
 ## 11. Order of work
 
 Each step lands with the text hop it replaces deleted, and with its gate.
 
-1. The calls that exist, called from outside the toolchain: `step`, `run_script`, `goal_open`,
+1. The view (choice 4): the trial in scratch, and if it holds the facilities moved to `v3/meta/`
+   behind a view. Gate: both runs of the suite unchanged.
+2. The calls that exist, called from outside the toolchain: `step`, `run_script`, `goal_open`,
    §4.5. The second entries for `exact`, `apply`, `have` and `rw`. `write` and `term_source`
-   (§4.7), and the engine's facts written by it (choice 3). Gate: the proof tests; the engine's
-   measure (193 of 210) unchanged; the read-back test over the goals the proof tests meet.
-2. `module_open`, `add`, `Wants`, `theorem_close` (§4.2, §4.3). Gate: the loader pins unchanged; a
+   (§4.7). Choice 3, as ruled, with the print and parse in `abs_facts` deleted. Gate: the proof
+   tests; the engine's measure (193 of 210) no lower; the read-back test over the goals the
+   proof tests meet.
+3. `module_open`, `add`, `Wants`, `theorem_close` (§4.2, §4.3). Gate: the loader pins unchanged; a
    new test program that builds and proves a module in memory.
-3. `code_source`, and the search answers with source trees. Gate: `find_test`.
-4. The compile step moves onto 1 and 2 (the `compiler` branch).
-5. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
+4. `code_source`, and the search answers with source trees. Gate: `find_test`.
+5. The compile step moves onto 2 and 3 (the `compiler` branch): the first linked prover.
+6. `load` and `prove` become clients (choice 1) and leave the directory behind the view.
+7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
    pins that state a message's text change with the notation; they have not been counted.
-6. Choices 1 and 2, as ruled. `decl_source` and `write_file` with the first program that writes
-   declarations to be kept.
+8. The tactic libraries of the tree become linked provers (choice 2), the x86 model's first, and
+   the text interface is deleted. `decl_source` and `write_file` with the first program that
+   writes declarations to be kept.
 
 ## 12. The owner's words
 
@@ -661,3 +726,13 @@ On reading this document, 2026-11-28, the direction §4.7 answers:
 > The evaluator complaining about something, a searcher returning something, and many other
 > situations will want it to be available. It would be better for that to be done right in meta/
 > -- including any special cases or apis needed when not enough information is present.
+
+On the choices of §10, 2026-11-28. Choices 1 and 5 were agreed in a line each, without reasons
+given; choice 2 with its reason; choice 3 was sent back with a question, when it offered only
+the second and third of its present options; choice 4 is a direction, on a condition:
+
+> 1: agreed with yes, 2: agreed with linked -- keeping it a build-time runnable fits. Building a
+> dedicated builder for a project seeems to be a scalable solution, so expecting the tactics to
+> run in the execution session that is doing the compilation is sane; 3: this sounds poorly
+> designed. Can you share more context about what is happening there?; 4: I would aim for the
+> view file now if practical, 5: agreed with your lean
