@@ -42,7 +42,8 @@ Three consequences reach past the code (§8): whose report of "accepted" is beli
 with provers of its own is built by a program of its own; and a proof that is kept and names a
 term from its goal needs that term as source.
 
-Of five choices the owner has ruled three and given a direction on a fourth; one is open (§10).
+Of five choices the owner has ruled four and given a direction on the fifth, the view, which
+waits on a trial (§10).
 
 ## 2. What it is for
 
@@ -574,7 +575,7 @@ library, the example's and the pin's follow, each with a program to be linked in
 interface is deleted when the last has moved. What the source form `(auto (tactic M.FN))`
 becomes is settled with the first of them.
 
-**3. Comparisons through `Int.natAbs`. Open: the owner asked for this account before ruling.**
+**3. Comparisons through `Int.natAbs`.**
 
 What happens today is in three layers.
 
@@ -616,8 +617,8 @@ Options:
 - *A step that collects and supposes when replayed.* The workaround moved into the language, for
   one family of facts.
 
-Lean: the first. The other two repair the third layer and leave the first, which is the cause.
-The workaround serves 17 measures today, so nothing waits on this.
+**Ruled 2026-11-28: the first.** The other two repair the third layer and leave the first, which
+is the cause. The workaround serves 17 measures today, so nothing waits on this.
 
 **4. Is the interface enforced, or stated?**
 
@@ -736,3 +737,7 @@ the second and third of its present options; choice 4 is a direction, on a condi
 > run in the execution session that is doing the compilation is sane; 3: this sounds poorly
 > designed. Can you share more context about what is happening there?; 4: I would aim for the
 > view file now if practical, 5: agreed with your lean
+
+And after that account, the same day:
+
+> 3: yes, the first. 4: let's start with the scratch trial
