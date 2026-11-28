@@ -42,8 +42,8 @@ Three consequences reach past the code (§8): whose report of "accepted" is beli
 with provers of its own is built by a program of its own; and a proof that is kept and names a
 term from its goal needs that term as source.
 
-Of five choices the owner has ruled four and given a direction on the fifth, the view, which
-waits on a trial (§10).
+Of five choices the owner has ruled four and given a direction on the fifth, the view: a trial
+of it holds, and the move waits on the owner's word (§10).
 
 ## 2. What it is for
 
@@ -517,8 +517,8 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
 - **A theorem proved later.** A program proves in order (§4.3). Letting a statement stand as a
   recorded assumption and be discharged afterwards, as a function's obligations are, would let a
   program prove in any order. Not proposed; it changes what "pending" means for theorems.
-- **Where the files stand.** No file moves under this document. The loader is 6,086 lines in one
-  file; how it is divided is a separate decision.
+- **How the loader is divided.** It is 6,086 lines in one file. A separate decision; the move of
+  choice 4 moves it whole.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it
   apart themselves. Shared builders and readers for the forms would serve both, and `decl_source`
@@ -630,26 +630,56 @@ is the cause. The workaround serves 17 measures today, so nothing waits on this.
 It also decides what §8.1 can say. With a view, "this program reaches the toolchain only through
 the interface" is something the loader checks. Without one it is a promise.
 
-**The owner's direction, 2026-11-28: the view now, if practical.** What is known:
+**The owner's direction, 2026-11-28: the view now, if practical.** A trial says it is. It was
+run in a scratch copy; nothing in the tree was changed.
 
-- *Names.* The 51 files of `v3/kernel/` hold 3,906 top-level declarations, and one name is
-  declared more than once: `main`, in the four programs. The files can become one module without
-  renaming.
-- *What moves.* K cannot stand behind this view: tests outside the toolchain import K's own
-  view, and a view nested in a sealed directory is private to it. So the facilities move to
-  `v3/meta/`, and `v3/kernel/` keeps K and the data files K imports, which is the layout ruling
-  31 names. 1,734 `use` lines name a module by its file and are rewritten by a script; 249 paths
-  in 57 scripts, 35 lines of the Rust evaluator and the documents follow.
-- *What the view holds at first.* What files outside the toolchain use today: the reader and
-  the writer of source trees. Each step of §11 adds its calls. The four programs stay inside the
-  directory until choice 1 makes them clients.
-- *Not known.* How the loader behaves with one module of 47,000 lines; the largest behind a view
-  today is K, at 12,800. Whether the search library moves in with the rest: it reaches deep into
-  the evaluator, and `search` is a call of this interface. Only a run answers the first.
+*The move, as tried.* By script: 37 files into `v3/meta/` as one module of 43,900 lines and
+3,712 names, the search's four library files among them; the four programs that declare `main`
+into `v3/meta/prog/`; 15 test files into `v3/meta/test/`. 55 `import` lines, 470 `use` lines and
+one qualified name were re-spelled, and 131 paths in 34 shell scripts. `v3/kernel/` kept K, the
+eleven data files K imports, K's own driver, and three files of public vocabulary (`sexpr`,
+`prog`, `base`). One fix was made by hand: a pattern variable named like a function of another
+file, which the move puts in the same module (`tele`, two places).
 
-So a trial in a scratch copy comes first — the move made by script, `load` built, a part of the
-suite run — and the move in the tree follows if it holds: a step of its own, before step 2 of
-§11, and while the `compiler` branch is paused.
+*What ran.*
+
+| check | result |
+|---|---|
+| every root of the build read by the Rust evaluator | 30 of 30, each with the program text it had before the move |
+| the loader built from the moved tree | built; it reads its own source unchecked in 10 s, as before |
+| its checked load of its own source | clean in 258 s at 10.9 GB; before the move 259 s at 10.6 GB |
+| every root of the build loaded checked (`toolchain_check.sh`) | 30 roots, 160,285 declarations, none refused |
+| the loader's pins and tests, built and run | `loader_pins_test` (383 pins), `reader_pins_test`, `loader_test`: no failure |
+| nine shell tests of the suite | the counts of the recorded run, none failed |
+| a program outside, importing the view | checked against the view alone in 3 s; runs on both engines |
+| the same program importing a private file | refused: `private_module` |
+| the directory's own check, and the link | clean in 247 s; the program's declarations accepted by K with the implementation in the parameter's place |
+
+Not run: the other 26 binaries, the whole suite on both engines, CI.
+
+*What the move has to settle*, each found by the trial:
+
+1. **Public types stand outside the directory.** Whatever lies under a sealed directory is
+   private, at any depth. A type that a consumer builds or matches on — `SExpr`, the program
+   trees, and later a proof step, a record — stands in a plain file outside, as K's data files
+   do. The trial left three such files in `v3/kernel/`. Each step of §11 that offers a type moves
+   it out of its private file. Where these files stand is open: beside K, or in a directory of
+   their own.
+2. **Four functions are named like their file** (`elab`, `ev`, `unify`, `inhabit`). The program
+   dump then names them `anon`, and the parity test's check of one name to a function fails on 13
+   roots. The dump's rule changes, in both engines, or the four names do.
+3. **The loader refuses two view directories as roots in one of their two orders**
+   (`duplicate_name: kernel.k.CheckedEnv` with `v3/meta` before `v3/kernel/k`). A defect; in the
+   other order the load is clean.
+4. **A load is checked or unchecked as a whole.** A checked program that links `v3/meta` has the
+   implementation checked again, four minutes. A builder made for a project (choice 2) needs the
+   implementation linked as already checked. The toolchain's own programs do not: they are read
+   unchecked, as now.
+5. **One space of names.** A pattern variable may not be named like a function of its module,
+   and the module is now 3,712 names. One clash in 43,900 lines today.
+
+The move itself waits on the owner's word: a step of its own, before step 2 of §11, and while
+the `compiler` branch is paused.
 
 **5. Are the trees written to source trees, or straight to text? (§4.7)**
 
@@ -670,8 +700,8 @@ write, for people.
 
 Each step lands with the text hop it replaces deleted, and with its gate.
 
-1. The view (choice 4): the trial in scratch, and if it holds the facilities moved to `v3/meta/`
-   behind a view. Gate: both runs of the suite unchanged.
+1. The view (choice 4): the facilities moved to `v3/meta/` behind a view, as the trial did it, with
+   the five points the trial found settled. Gate: both runs of the suite unchanged.
 2. The calls that exist, called from outside the toolchain: `step`, `run_script`, `goal_open`,
    §4.5. The second entries for `exact`, `apply`, `have` and `rw`. `write` and `term_source`
    (§4.7). Choice 3, as ruled, with the print and parse in `abs_facts` deleted. Gate: the proof
