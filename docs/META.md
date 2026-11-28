@@ -22,9 +22,9 @@ its command reads or prints, and the toolchain always holds control:
 | proof steps | a script whose terms are source | a caller that holds a checked term prints it to use it |
 | the search | printed answers | its own caller parses them again |
 
-The interface proposed here is six groups of calls on values (§4): a session, declarations in, a
-theorem and its proof, working a goal, terms, running and searching. A seventh, keeping what was
-found, is the sidecar and stays apart: it is for persistence and nothing else.
+The interface proposed here is seven groups of calls on values (§4): a session, declarations in,
+a theorem and its proof, working a goal, terms, running and searching, writing back. An eighth,
+keeping what was found, is the sidecar and stays apart: it is for persistence and nothing else.
 
 What it changes in the existing toolchain:
 
@@ -34,7 +34,9 @@ What it changes in the existing toolchain:
 3. The proof steps that take a term get a second entry that takes it checked. The steps
    themselves already run one at a time on a goal and are called as they are.
 4. The search answers with source trees.
-5. Four places that pass text between two parts of one run are deleted (§7).
+5. Every tree is written back by one set of functions: to a source tree, and a source tree to
+   text. Today seven printers do it, each to bytes and each with losses of its own (§4.7).
+6. Four places that pass text between two parts of one run are deleted (§7).
 
 Three consequences reach past the code (§8): whose report of "accepted" is believed; a project
 with provers of its own is built by a program of its own; and a proof that is kept and names a
@@ -70,17 +72,19 @@ The three trees are forced by three different requirements — the author, the t
 running machine — and every language of this kind has them. The toolchain converts in one
 direction: source tree to checked term (the elaborator), source tree or checked term to program.
 
-One thing converts backwards today, and proofs that are kept depend on it: the goal display. It is
-lossy. §8.3 says who uses it and choice 5 what to do about it.
+Each tree is also written back, for three uses: a message for a person, an answer handed on as a
+value, and something to be kept. A tree is written to a source tree, and one function writes a
+source tree to text (§4.7). Today seven printers do this, every one to bytes, each losing
+something different, and proofs that are kept depend on one of them (§8.3).
 
 **Rules.**
 
-1. No call of the interface takes or returns shard as text. The parser makes a source tree from a
-   file's bytes; the printer makes bytes from a source tree for a file; messages for people are
-   text. There is no fourth use.
+1. No call of the interface takes or returns shard as text, but two: the parser, which makes
+   source trees from bytes, and the writer, which makes bytes from a source tree (§4.7). Text
+   meets the trees at that pair and nowhere else. It is for files and for people.
 2. No file is read or written for the caller's own material. Files read: a project's sources when
    the caller asks for them, and Lean's base library, which a session fetches from its export as
-   declarations cite it. Files written: only by the calls of §4.7.
+   declarations cite it. Files written: only by the calls of §4.8.
 3. The caller drives. The interface never calls the caller. shard has no function values at run
    time, and none is needed: where the toolchain needs something from the caller, the call returns
    and says what it needs. The evaluator already works this way: at a call it has no code for it
@@ -241,7 +245,6 @@ What a prover needs to make and inspect the terms it works with. All of it exist
 | do these two terms unify | `el_unify_r` |
 | the statement of a constant by name | `env_find`, `ci_type` |
 | build by hand, everything explicit | `w_apps`, `mk_const`, `el_pis`, `el_lams` |
-| a goal as text, for a message | `goal_of` |
 
 The second row is the one a prover uses most: it has a part of its goal in hand and wants a lemma
 applied to it. Without that row it would supply every universe level and implicit argument
@@ -250,9 +253,9 @@ itself. The fifth row is what a tactic library cannot do today: it cannot look a
 A program reads a checked term by its constructors. It builds one only through these calls
 (rule 4).
 
-Not there: a checked term mentioned inside a larger source tree. A name in a source tree can
-stand for a local today, not for an arbitrary term (`elab_sym`). Small to add; not proposed until
-a consumer has a statement that the second row cannot build.
+A checked term cannot be mentioned inside a source tree: a name there can stand for a local, not
+for an arbitrary term (`elab_sym`). A program that needs a term inside a statement it is building
+writes the term as source (§4.7) and builds the tree around it.
 
 ### 4.6 Running and searching
 
@@ -265,7 +268,104 @@ a consumer has a statement that the second row cannot build.
 `program` is what a compile step reads: the function as it runs. `search` answers with source
 trees: the code for a hole, or a function's form.
 
-### 4.7 Keeping what was found
+### 4.7 Writing back
+
+Every tree can be written back. Three uses need it: a message for a person (a goal, a refusal,
+the term a run stopped at), an answer handed on as a value (found code, a step a prover returns),
+and something to be kept (a stored proof, a generated declaration).
+
+**Today** seven printers do this. Each returns bytes, and each loses something different.
+
+| printer | from | to | what it loses, or cannot do |
+|---|---|---|---|
+| `show_sexpr` (`sexpr.shard`) | source tree | one line | a tree no text reads back to — a symbol holding a space, a symbol made of digits — is written without complaint |
+| the formatter's layout (`tools/shardfmt/print/`) | a tree of its own, which keeps comments | a file as `CANON.md` lays it out | cannot be handed a source tree |
+| `show_expr` (`expr.shard`) | checked term | a notation that is not shard: `#0`, `?f3`, `(fun (x : T) => b)` | used in 37 places: the refusals of the elaborator, the definer and the matcher |
+| `tc_show`, `goal_of` (`tactic.shard`) | checked term, goal | text close to source | universe levels; implicit arguments shown as if written; a projection without its structure's name, which the term holds; a hypothesis as `?fN` unless the caller closes the term first |
+| `dv_show_ty` (`derive.shard`) | checked type | text | universe levels |
+| `dump_prog` (`dump.shard`) | program | one line per declaration | names cut to their last part, variables as `#i`. Made for one test, the comparison with the Rust evaluator's reader |
+| `show_body`, `show_fn` (`search/task.shard`) | the tree the evaluator runs | source text | five of that tree's ten constructors; any other is written `?` and nothing says so |
+
+So an author meets a term in two notations, one in a goal and another in the elaborator's refusal
+about it, and `LANGUAGE.md` tells them how to repair a goal by hand before it can be pasted back
+("put `@` before each constant that shows a type argument and write `(proj STRUCT i t)`").
+
+**Proposed.** A tree is written to a source tree. One function writes a source tree to text. A
+program that hands the result on takes the tree; a message takes the text.
+
+```
+;; text meets the trees here and nowhere else
+(fn read       ((bytes (List Int))) RAll)                    ; today: `read_all`
+(fn write      ((t SExpr)) (Option (List Int)))              ; one line; `none` for a tree no text reads back to
+(fn write_file ((forms (List SExpr))) (Option (List Int)))   ; laid out as a source file is
+
+;; to be handed on or kept: reads back as the same thing, or says what it could not write
+(type Wrote (Wrote SExpr) (Cannot (List Gap)))
+(fn term_source   ((st Proof) (ctx (List Expr)) (m Module) (t Expr)) Wrote)
+(fn goal_source   ((st Proof) (m Module) (g Goal)) Wrote)
+(fn code_source   ((s Session) (names (List Symbol)) (t ETerm)) Wrote)
+(fn decl_source   ((s Session) (d EDecl)) Wrote)
+(fn script_source ((nodes (List Node))) (List SExpr))        ; today: `nodes_sx`
+(fn value_source  ((s Session) (ty (Option EType)) (v Val)) SExpr)
+
+;; for a person: always answers, and marks what it could not write
+(type Shown (Shown SExpr (List Gap)))
+(fn term_show ((st Proof) (ctx (List Expr)) (t Expr)) Shown)
+(fn goal_show ((st Proof) (g Goal)) Shown)
+(fn code_show ((s Session) (names (List Symbol)) (t ETerm)) Shown)
+```
+
+**Two grades**, because the two uses fail differently. Something handed on or kept must read back
+as the same thing or not be written at all: a stored proof that reads back as another term fails
+at a later load, far from its cause. A message must always appear: a refusal that cannot print
+its goal helps nobody. So `…_source` answers a tree, or the list of what stopped it; `…_show`
+always answers a tree, with a mark at each place it could not write and the same list beside it.
+Neither drops anything silently.
+
+**What each tree does not hold**, and where the call gets it.
+
+| written | not in the tree | the call takes | cannot be written when |
+|---|---|---|---|
+| source tree → text | nothing. Comments and layout were never in it | | a symbol's bytes would read back as something else |
+| checked term → source | the names of hypotheses; what a solved unknown stands for; which names the reading module can cite, and how short | the proof state, the goal's hypotheses, the module | an unknown is unsolved; a local is not among the hypotheses given; a constant has no spelling the module can cite |
+| program term → source | the names of variables, which are positions; proofs and types, which were dropped; whether a numeral was a `Nat` or an `Int` | names for the variables in scope; the session, for the signature of each function called | the term holds a dropped proof (`EAbsurd`), or calls a function whose source call takes a proof |
+| a program's declaration → source | parameter names; a measure that has no program (`RecLogical`) | the session: where the function was also read as a definition, the definition's binders carry the names | the same, and that measure |
+| value → source | whether a number is a `Nat` or an `Int`; whether a list of numbers is text | the type, when the caller has it | never |
+
+Whether any name of Lean's library lacks a source spelling has not been checked.
+
+The evaluator runs a third form of a program, in which names are numbers (`LTerm`). The term a
+run stopped at and the code a search found are in that form. One function takes it back to the
+program tree through the link's own tables, and the writers above take it from there. A run that
+stops reports a reason and a function today (`EvStuck`); to show the term, the stop has to carry
+it, and the machine has it in hand.
+
+**How a checked term is written exactly.** The short spelling first, as an author would write
+it: implicit arguments and universe levels left out, operators as operators. It is read back by
+the elaborator, in the same proof state, at the term's type, and compared with the term. If they
+differ, the explicit spelling: `@NAME.{LEVEL…}` at every constant with every argument written,
+`(proj STRUCT i t)`, a typed `let`. Read back and compared again. If that differs too, `Cannot`.
+By the grammar in `LANGUAGE.md` the explicit spelling exists for every part of a checked term
+that has no unsolved unknown; this has not been tried. `term_show` is the short spelling without
+the check.
+
+Inside one proof a prover does not need this: it hands checked terms to the steps (§4.4). It
+writes a term as source when the step is to be kept, or when the term goes into a declaration.
+
+**One of each.** `write` is `show_sexpr` with the check it lacks. `write_file` is the formatter's
+layout, given a tree that has no comments; the formatter keeps its own reading for files that
+have them. The goal display, the refusals that print through `show_expr`, the definer's printer
+and the search's give way to the functions above, each deleted when its callers have moved.
+`dump_prog` stays: it is one half of a comparison whose other half is in the Rust evaluator.
+
+**The gate.** Each exact writer is tested by reading back, over what the tree already holds:
+every form of every source file parsed, written and parsed again; every goal the proof tests meet
+written and read back. What that costs in the suite has not been measured (§8.4).
+
+None of this is trusted. A wrong `…_source` is caught by its own read-back. A wrong `…_show` can
+mislead a reader and can get nothing accepted.
+
+### 4.8 Keeping what was found
 
 The sidecar (`v3/kernel/sidecar.shard`): a proof script for a theorem, code for a function's
 holes. A program calls it when a project is to keep the result, and only then.
@@ -294,13 +394,13 @@ shard code linked into the same binary. Nothing is written.
 
 **`prove`.** The same loop. Where the compile step calls its prover, `prove` calls
 `engine_prove`, runs the script, closes, and remembers the script. At the end it writes the
-scripts to the sidecars (§4.7). `load` is the same loop again, with the sidecar's script in the
+scripts to the sidecars (§4.8). `load` is the same loop again, with the sidecar's script in the
 engine's place.
 
 **Search, then use.** A program keeps session `s0`, adds a function with a hole, and calls
 `search`. The answer is a source tree. It builds the filled function's form, adds it to `s0` —
 the session from before the hole — and then adds a theorem about it and proves that. If the
-project is to keep the code, it calls §4.7. The answer crosses from one branch to the other
+project is to keep the code, it calls §4.8. The answer crosses from one branch to the other
 because it is a source tree.
 
 ## 6. What exists, and what changes
@@ -316,6 +416,7 @@ because it is a source tree.
 | `engine_prove`, §4.5 | exist | none |
 | `program`, `run` | `prog_find`, `ev` | none |
 | `search` | `find_in`, code as text | code as source trees |
+| writing back (§4.7) | seven printers, each to bytes, in seven files | one writer of text; one function from each tree to a source tree, exact or shown; four of the seven deleted as their callers move |
 | keeping | `sidecar.shard`; the writers are in `prove.shard` and `finder.shard` | none needed |
 
 Not sized: none of these has been measured. The loader's functions are a large group defined by
@@ -326,11 +427,10 @@ measures with proofs, and a split shifts the numbering of their obligations.
 | what | where | replaced by |
 |---|---|---|
 | the engine prints a goal and parses it to state facts about `Int.natAbs` | `engine.shard` `abs_facts` | choice 3 |
-| the search returns code as text and its own writer parses it | `finder.shard` `Got`, `owner_pairs`; `task.shard` `show_fn`, `show_filling` as results | source trees |
+| the search returns code as text and its own writer parses it | `finder.shard` `Got`, `owner_pairs`; `task.shard` `show_fn`, `show_filling` as results | source trees, written by `code_source` |
+| a checked term is printed by three functions in two notations | `expr.shard` `show_expr`; `tactic.shard` `tc_show`, `goal_of`; `derive.shard` `dv_show_ty` | `term_show`, `goal_show` |
 | a tactic library is handed the printed goal and answers text | `reader.shard` `run_tactic`; `tactic.shard` `goal_sx`; `ev.shard` `val_of_text` for this use | choice 2 |
 | the reader chooses where a proof comes from, by a mode | `reader.shard` `Producers`, the modes `off`, `solve`, `measure`; its imports of the engine and the evaluator | choice 1 |
-
-The goal display (`tc_show`) stays, for messages.
 
 ## 8. Consequences
 
@@ -376,21 +476,19 @@ sidecar. It can do this because it is handed the goal already printed. The examp
 writes only the names of the goal's hypotheses, and the pin's writes nothing. The engine's
 `abs_facts` writes terms too, by printing a goal itself.
 
-So today's goal display is serving as a function from checked term to source. It loses universe
-levels, shows implicit arguments as if they were written, and gives generated hypotheses names
-that cannot be written.
+So today's goal display is serving as the function from checked term to source, with the losses
+listed in §4.7, and a proof that reads back as something else is found at a later load.
 
-A prover on checked terms whose proofs are to be kept has three ways:
+`term_source` (§4.7) is that function made properly: a prover on checked terms writes the term it
+needs, and what it writes has been read back and compared before the proof is stored. The
+engine's facts and the x86 model's nine proofs are its first consumers whose output is kept.
 
-- It writes steps that name no term and lets unification find them. Not always possible: a `have`
-  states its fact.
-- Its proofs are not kept. They are made again at each build, as ruled for the compile system.
-- A function from checked term to source tree, checked where it is used: the result is read back
-  in memory and compared with the term, and a difference is a refusal when the proof is written,
-  never a stored proof that fails at a later load.
+Two other ways stay open to a prover. It writes steps that name no term and lets unification find
+them, which is not always possible: a `have` states its fact. Or its proofs are not kept, and are
+made again at each build, as ruled for the compile system.
 
 This is not the cause of any file round trip. It is narrower: where a kept proof must name a
-term, the term has to exist as source. Choice 5.
+term, the term has to exist as source.
 
 ### 8.4 Compute
 
@@ -417,8 +515,11 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   file; how it is divided is a separate decision.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it
-  apart themselves. Shared builders and readers for the forms would serve both. Not in this
-  interface.
+  apart themselves. Shared builders and readers for the forms would serve both, and `decl_source`
+  (§4.7) would be one more user of the builders. Not in this interface.
+- **Comments and layout.** A source tree holds neither. A program that reads an author's file and
+  writes it back loses the comments, so a program does not rewrite an author's file: what it
+  finds goes to the sidecar. The formatter keeps a tree of its own for this reason.
 
 ## 10. Choices for the owner
 
@@ -440,8 +541,8 @@ toolchain's own commands, which is the condition this document exists to end.
 Today `(auto (tactic M.FN))` names a function of the loaded program; `prove` runs it in the
 evaluator with the goal as text.
 
-- *Keep it, and hand it source trees instead of bytes.* Small. The library still cannot ask the
-  environment for anything, and still reads goals as displayed.
+- *Keep it, and hand it source trees instead of bytes.* Small. With §4.7 the goal it is handed
+  reads back. The library still cannot ask the environment for anything.
 - *Linked provers only.* A tactic library becomes ordinary code linked into the program that
   drives, working on goals by the calls of §4.4. The three costs of §8 fall on it: its report is
   its own, the project builds a program, and its kept proofs need their terms as source. The
@@ -463,18 +564,21 @@ kept, so the third does not either. Choose between the second and third options 
 model's library is moved, because it is the first whose proofs are kept. Until then its text
 interface stands. The third option binds the calls of §4, so it loses nothing by waiting for them.
 
-**3. One new proof step.**
+**3. The engine's facts about `Int.natAbs`.**
 
 The engine closes some comparisons by first stating facts about `Int.natAbs` terms it finds in
-the goal. It writes each fact into the script as a `have`, as source, which is why it prints the
-goal. Options:
+the goal. It writes each fact into the script as a `have`, as source. Today it prints the goal
+and parses the print to get those terms. Options:
 
-- *A step that finds and adds those facts itself when replayed.* One new step in the language.
-  The script names no term.
-- *Keep the `have` lines.* Then a checked term must be written as source: choice 5.
+- *Keep the `have` lines, each term written by `term_source` (§4.7).* Nothing new in the
+  language. The engine becomes the first consumer whose written terms are kept and replayed, and
+  its measure (193 of 210 obligations closed) shows whether the writer works. Stored scripts
+  spell these terms out, at length wherever the short spelling does not read back.
+- *A step that finds and adds those facts itself when replayed.* The script names no term. One
+  new step in the language, for one family of facts.
 
-Lean: the new step. It settles the engine's case only, and it keeps spelled-out terms out of
-stored scripts, which is worth having whatever choice 5 says.
+Lean: keep the `have` lines. With the writer there the general mechanism serves, and a step for
+one family of facts is a special case in the language.
 
 **4. Is the interface enforced, or stated?**
 
@@ -487,30 +591,37 @@ the interface" is something the loader checks. Without one it is a promise.
 
 Lean: stated now; a view when the files move.
 
-**5. How does a kept proof name a term taken from its goal? (§8.3)**
+**5. Are the trees written to source trees, or straight to text? (§4.7)**
 
-- *It does not.* Provers whose proofs are kept write steps that name no term, or their proofs
-  become a build product.
-- *The goal display, as today.* It stays lossy, and a proof that reads back differently is found
-  at the next load.
-- *A function from checked term to source tree, with the read-back check.* Not sized.
+That every tree can be written back, properly and in this library, is the owner's direction
+(§12). Its shape is open.
 
-Lean: nothing now; no step of §11 before the last needs it. It arrives with the first prover on
-checked terms whose proofs are kept, which is the x86 model's library when it moves. Then, the
-third.
+- *Each tree straight to text.* What the seven printers do. A program that wants the answer as a
+  value parses the text, which is the hop this document removes.
+- *Each tree to a source tree, and one function from a source tree to text.* Escaping and layout
+  are in one place. The read-back check compares trees and parses nothing. Found code as an
+  answer and the same code in a message are one function's work.
+
+Lean: the second, in the two grades of §4.7: exact, which refuses what it cannot write, for what
+is handed on or kept; shown, which always answers and marks what it could not write, for people.
 
 ## 11. Order of work
 
 Each step lands with the text hop it replaces deleted, and with its gate.
 
 1. The calls that exist, called from outside the toolchain: `step`, `run_script`, `goal_open`,
-   §4.5. The second entries for `exact`, `apply`, `have` and `rw`. Choice 3. Gate: the proof tests
-   and the engine's measure (193 of 210) unchanged.
+   §4.5. The second entries for `exact`, `apply`, `have` and `rw`. `write` and `term_source`
+   (§4.7), and the engine's facts written by it (choice 3). Gate: the proof tests; the engine's
+   measure (193 of 210) unchanged; the read-back test over the goals the proof tests meet.
 2. `module_open`, `add`, `Wants`, `theorem_close` (§4.2, §4.3). Gate: the loader pins unchanged; a
    new test program that builds and proves a module in memory.
-3. The search answers with source trees. Gate: `find_test`.
+3. `code_source`, and the search answers with source trees. Gate: `find_test`.
 4. The compile step moves onto 1 and 2 (the `compiler` branch).
-5. Choices 1, 2 and 5, as ruled.
+5. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
+   refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
+   pins that state a message's text change with the notation; they have not been counted.
+6. Choices 1 and 2, as ruled. `decl_source` and `write_file` with the first program that writes
+   declarations to be kept.
 
 ## 12. The owner's words
 
@@ -542,3 +653,11 @@ At the opening of the compile work, 2026-11-20:
 
 > Prioritizing flexible components to build into the new meta/ library is one point, as well as
 > coming up with a common answer to how gcc and cargo get their equivalents in our new ecosystem.
+
+On reading this document, 2026-11-28, the direction §4.7 answers:
+
+> Reading through META.md myself, in section 3, I think it would be useful to have
+> implementations for going back from each level of term (SExpr, Expr, ETerm, Prog) back to text.
+> The evaluator complaining about something, a searcher returning something, and many other
+> situations will want it to be available. It would be better for that to be done right in meta/
+> -- including any special cases or apis needed when not enough information is present.
