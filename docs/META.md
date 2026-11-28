@@ -42,8 +42,7 @@ Three consequences reach past the code (§8): whose report of "accepted" is beli
 with provers of its own is built by a program of its own; and a proof that is kept and names a
 term from its goal needs that term as source.
 
-Of five choices the owner has ruled four and given a direction on the fifth, the view: a trial
-of it holds, and the move waits on the owner's word (§10).
+The owner has ruled all five choices (§10).
 
 ## 2. What it is for
 
@@ -662,9 +661,11 @@ Not run: the other 26 binaries, the whole suite on both engines, CI.
 1. **Public types stand outside the directory.** Whatever lies under a sealed directory is
    private, at any depth. A type that a consumer builds or matches on — `SExpr`, the program
    trees, and later a proof step, a record — stands in a plain file outside, as K's data files
-   do. The trial left three such files in `v3/kernel/`. Each step of §11 that offers a type moves
-   it out of its private file. Where these files stand is open: beside K, or in a directory of
-   their own.
+   do. **Ruled 2026-11-28: a directory of their own**, `v3/ast/` (the name is the agent's): the
+   source tree with its reader and writer, the program trees with the registry of operators, the
+   base definitions. `v3/kernel/` keeps K and the data types K is written over, which is what
+   `LAW.md` §4 counts as the trust core. Each step of §11 that offers a type moves it out of its
+   private file into `v3/ast/`.
 2. **Four functions are named like their file** (`elab`, `ev`, `unify`, `inhabit`). The program
    dump then names them `anon`, and the parity test's check of one name to a function fails on 13
    roots. The dump's rule changes, in both engines, or the four names do.
@@ -678,8 +679,9 @@ Not run: the other 26 binaries, the whole suite on both engines, CI.
 5. **One space of names.** A pattern variable may not be named like a function of its module,
    and the module is now 3,712 names. One clash in 43,900 lines today.
 
-The move itself waits on the owner's word: a step of its own, before step 2 of §11, and while
-the `compiler` branch is paused.
+**Ruled 2026-11-28: the move is made now**, as a step of its own before step 2 of §11, and the
+greater part of this migration is to stand before work on the `compiler` branch resumes on top
+of it.
 
 **5. Are the trees written to source trees, or straight to text? (§4.7)**
 
@@ -771,3 +773,8 @@ the second and third of its present options; choice 4 is a direction, on a condi
 And after that account, the same day:
 
 > 3: yes, the first. 4: let's start with the scratch trial
+
+On the trial's report, asked whether the move is made now and where public data files stand:
+
+> 1: now, and wait on telling the compiler until I say. I want us to finish the majority of this
+> migration before compiler work resumes on top of it. 2: a directory of their own
