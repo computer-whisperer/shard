@@ -340,6 +340,101 @@
        (_ none)))
     (_ none)))
 
+;; ---- what a pattern's value still leaves open ----------------------------------------------
+;; `?i x… := v` abstracts the locals x… from v. A metavariable still open in v was made where
+;; those locals were in scope — its telescope holds them — and may yet be given a value that
+;; mentions them: by a later equation, or where a step closes what it leaves open over its
+;; context (tactic.shard witness_close). The abstraction has happened by then, so the value
+;; of ?i would keep the locals of one opening of a goal, and a sibling goal, which opens the
+;; same binders under other locals, would read them. So each such metavariable is raised
+;; over the locals first: a new one whose type is closed over them and whose telescope is
+;; what the old one's and ?i's share without them, and the old one assigned the new one
+;; applied to them — the abstraction then takes the locals with it (Lean's elimMVarDeps).
+;; The new one is a witness: closed, as a goal's metavariable is, and those two are left as
+;; they are. The metavariables of the types of those that are raised go first, so a type
+;; closed over the locals holds none that can still name them
+(type Raising (Raised W MCtx Expr))
+(fn raised ((w W) (mc MCtx) (i Int) (xs (List Expr)) (v Expr)) Raising
+  (if (bool_not (has_mvar v)) (Raised w mc v)
+  (let ((ids (fvar_ids xs)) (ms (mvars_of v nil)))
+    (if (bool_not (any_raises mc ids ms)) (Raised w mc v)
+    (let
+      ((scope (List Int)
+         (match (mc_decl mc i)
+           ((some d) (md_lctx d))
+           (none nil))))
+      (match (raise_all w mc xs (Prod.mk ids scope) (type_mvars mc ids ms nil))
+        ((Prod.mk w1 mc1)
+         (match (raise_all w1 mc1 xs (Prod.mk ids scope) ms)
+           ((Prod.mk w2 mc2) (Raised w2 mc2 (inst_mvars mc2 v)))))))))))
+;; is this metavariable one to raise: open, neither a goal's nor a witness's, and with one of
+;; the locals in its telescope
+(fn raises ((mc MCtx) (ids (List Int)) (j Int)) Bool
+  (match (mc_assigned mc j)
+    ((some _) false)
+    (none
+      (match (mc_decl mc j)
+        (none false)
+        ((some d)
+         (if (bool_or (sym_eq (md_kind d) (sym "goal")) (sym_eq (md_kind d) (sym "witness"))) false
+         (ints_meet (md_lctx d) ids)))))))
+(fn any_raises ((mc MCtx) (ids (List Int)) (ms (List Int))) Bool
+  (measure (struct ms))
+  (match ms
+    (nil false)
+    ((cons j r) (if (raises mc ids j) true (any_raises mc ids r)))))
+(fn ints_meet ((xs (List Int)) (ys (List Int))) Bool
+  (measure (struct xs))
+  (match xs
+    (nil false)
+    ((cons x r) (if (mem_int x ys) true (ints_meet r ys)))))
+(fn ints_both ((xs (List Int)) (ys (List Int))) (List Int)
+  (measure (struct xs))
+  (match xs
+    (nil nil)
+    ((cons x r) (if (mem_int x ys) (cons x (ints_both r ys)) (ints_both r ys)))))
+;; `sc`: the locals' ids, and the telescope of the metavariable being assigned
+(fn raise_all ((w W) (mc MCtx) (xs (List Expr)) (sc (Prod (List Int) (List Int))) (ms (List Int)))
+  (Prod W MCtx)
+  (measure (struct ms))
+  (match ms
+    (nil (Prod.mk w mc))
+    ((cons j r)
+     (match sc
+       ((Prod.mk ids scope)
+        (if (bool_not (raises mc ids j)) (raise_all w mc xs sc r)
+        (match (mc_decl mc j)
+          (none (raise_all w mc xs sc r))
+          ((some (MDecl n t l _))
+           (match (w_pis w xs (inst_mvars mc t))
+             ((Prod.mk w1 pty)
+              (match (mc_fresh mc n pty (ints_both (remove_ints l ids) scope) (sym "witness"))
+                ((Prod.mk mc1 q) (raise_all w1 (mc_set mc1 j (mk_app_n q xs)) xs sc r)))))))))))))
+;; the metavariables of the types of those that are raised
+(fn type_mvars ((mc MCtx) (ids (List Int)) (ms (List Int)) (acc (List Int))) (List Int)
+  (measure (struct ms))
+  (match ms
+    (nil acc)
+    ((cons j r)
+     (type_mvars mc ids r
+       (if (raises mc ids j)
+         (match (mc_decl mc j)
+           ((some d) (mvars_of (inst_mvars mc (md_type d)) acc))
+           (none acc))
+         acc)))))
+;; the metavariables of a term, each once
+(fn mvars_of ((t Expr) (acc (List Int))) (List Int)
+  (measure (struct t))
+  (if (bool_not (has_mvar t)) acc
+  (match t
+    ((MVar _ i) (if (mem_int i acc) acc (cons i acc)))
+    ((App _ f a) (mvars_of a (mvars_of f acc)))
+    ((Lam _ _ _ d b) (mvars_of b (mvars_of d acc)))
+    ((Pi _ _ _ d b) (mvars_of b (mvars_of d acc)))
+    ((Let _ _ ty v b) (mvars_of b (mvars_of v (mvars_of ty acc))))
+    ((Proj _ _ _ x) (mvars_of x acc))
+    (_ acc))))
+
 ;; a Miller pattern: a metavariable applied to distinct locals — `?motive t` against `Bool`
 ;; assigns `?motive := λ t. Bool` (the case a recursor's implicit motive needs, from the
 ;; expected type); the locals abstracted by K's mk_binding, the scope check on what remains
@@ -367,8 +462,10 @@
 (fn assign_pattern ((w W) (mc MCtx) (i Int) (xs (List Expr)) (v Expr) (d Int)) URes
   (measure (Int.natAbs (- d 1)) 5 0)
   (if (mvar_occurs i v) UNo
-  (match (w_lams w xs v)
-    ((Prod.mk w1 lam) (assign w1 mc i lam d)))))
+  (match (raised w mc i xs v)
+    ((Raised wr mcr vr)
+     (match (w_lams wr xs vr)
+       ((Prod.mk w1 lam) (assign w1 mcr i lam d)))))))
 
 ;; ?i := v: the same metavariable is trivial; an occurrence refuses; a local
 ;; outside the telescope refuses; the assignment is typed — the value's type
@@ -780,7 +877,9 @@
     (intro w mc t0 s0 d hd hne w1 ht w2 hs hp hq)
     (apply Prod.Lex.left (apply natAbs_pred (arith)))))
 (fulfills assign_pattern.dec_1
-  (by (intro w mc i xs v d ho w1 lam h) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+  (by
+    (intro w mc i xs v d ho wr mcr vr hr w1 lam h)
+    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills assign.dec_1
   (by (intro w mc i v d w1 j hv hne) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills assign.dec_2

@@ -284,8 +284,11 @@ not fit try the next" is a loop over calls, each from the state the program kept
 A step is a value of the type scripts are read into (`Node`, `v3/ast/script.shard`):
 `(intro NAME…)`, `(exact TERM)`, `(apply TERM)` and the rest, its terms source trees.
 `goal_step` runs one on a goal and answers the goals left: the blocks the step carries are run,
-and a premise or a case given none is left to the caller — in a script each premise of an
-`apply` or a `rw` must have its block, a prover working step by step gets them back as goals.
+and a premise given none is left to the caller — in a script each premise of an `apply` or a
+`rw` must have its block, a prover working step by step gets them back as goals. A case is
+left the same way by an arm with an empty block: `cases` and `induction` name every
+constructor, and a constructor with no arm is refused (`induction_rows`), from a program as
+from a script.
 A prover that gives lemmas and hypotheses by name needs nothing more: it builds the step, calls,
 and reads the answer.
 

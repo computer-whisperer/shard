@@ -956,17 +956,6 @@
           (first_open_go e r)
           (some i)))
        (none (first_open_go e r))))))
-(fn mvars_of ((t Expr) (acc (List Int))) (List Int)
-  (measure (struct t))
-  (if (bool_not (has_mvar t)) acc
-  (match t
-    ((MVar _ i) (if (mem_int i acc) acc (cons i acc)))
-    ((App _ f a) (mvars_of a (mvars_of f acc)))
-    ((Lam _ _ _ d b) (mvars_of b (mvars_of d acc)))
-    ((Pi _ _ _ d b) (mvars_of b (mvars_of d acc)))
-    ((Let _ _ ty v b) (mvars_of b (mvars_of v (mvars_of ty acc))))
-    ((Proj _ _ _ x) (mvars_of x acc))
-    (_ acc))))
 
 ;; rfl: Eq.refl at `a = b`, the sides K-convertible
 (fn step_rfl ((e El) (ctx (List Expr)) (target Expr)) TStep
@@ -1114,6 +1103,9 @@
          (match (mc_decl (el_mc e) i)
            (none (PrErr (sym "bad_shape") (utf8 "a metavariable without a declaration")))
            ((some d)
+            ;; a witness open already — an outer step's, or one the unifier raised over this
+            ;; context (unify.shard raised) — is closed: it stays as it is
+            (if (sym_eq (md_kind d) (sym "witness")) (witness_close e ctx r)
             (let ((ty (el_zonk e (md_type d))))
               (match (w_is_prop (el_w e) ty)
                 ((Prod.mk w1 (some true)) (witness_close (el_set_w e w1) ctx r))
@@ -1134,7 +1126,7 @@
                            (el_set_mc e2 (mc_set (el_mc e2) i (mk_app_n (mk_mvar j) ctx)))
                            ctx
                            r))
-                        ((Prod.mk e2 _) (PrErr (sym "bad_shape") (utf8 "no metavariable")))))))))))))))
+                        ((Prod.mk e2 _) (PrErr (sym "bad_shape") (utf8 "no metavariable"))))))))))))))))
     ((cons _ r) (witness_close e ctx r))))
 (fn premise_goals_go ((e El) (ctx (List Expr)) (ms (List Expr)) (who Symbol) (acc (List Goal)))
   Premises

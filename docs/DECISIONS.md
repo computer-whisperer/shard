@@ -1445,6 +1445,19 @@ entries are explained under "Measured" at the end.
   environment; not the statement's hash alone — a cited body can change under its name.
 - ★ A new tactic is an ordinary `fn` over text (the goal in as one form, steps out), named by
   `(auto (tactic M.FN))` and replayed before acceptance; not a metaprogram over `Expr`.
+- Where the unifier solves `?m x… := v` by abstracting the locals x… from v, every
+  metavariable still open in v that could yet be given those locals is raised over them
+  first: a new one, closed over them, applied to them in the old one's place
+  (`unify.shard` `raised`; Lean's `elimMVarDeps`). Not left as it was: the value then kept
+  the locals of one opening of a goal once the open one was settled, and a sibling goal,
+  which opens the same binders under locals of its own, was refused for it — a rule applied
+  by name with a word left to unification, the word settled in the first premise's block and
+  read in the second (pin `by_witness_scope`; found by the first linked prover's tests).
+  And not refused, as a binder that closes refuses what was left open under it
+  (`mc_drop_fvars`): there the local is gone, here it is in scope still and the value may
+  rightly depend on it — as a function of it. A step that closes what it leaves open over
+  its context (`tactic.shard` `witness_close`) leaves a witness that is open already as it
+  is; it closed an outer step's a second time.
 - A search for programs and data is a tool beside the build (`find`, `v3/search/`), as `prove` is
   for proofs, with a machine of its own that reads `ev.shard`'s linked program and stops where a
   run reads something undecided; not unknowns carried by `ev` itself — the canonical evaluator
