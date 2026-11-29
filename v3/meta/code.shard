@@ -1,0 +1,418 @@
+;;; v3/meta/code.shard — a program's term written back as source (docs/META.md §4.7).
+;;;
+;;; A program's term does not hold what its source said: a variable is a position, and a type
+;;; or a proof its source wrote was dropped. `code_tree` writes the tree a term is read from,
+;;; given a name for each variable in scope where the term is to stand; a variable the term
+;;; binds itself — a row's — is xK, K its position. It writes what a search finds and a value
+;;; holds: a variable, a numeral, a constructor, a call, a match whose rows are constructors
+;;; over variables. A primitive, a `let`, an `if`, a lambda and a refuted row have no writer:
+;;; each stands in the tree as a gap (source.shard `src_gap`).
+;;;
+;;; `code_source_at` is the writer with its check, for a term at a place: a module's scope,
+;;; the variables in scope there with their types, the type expected. The tree is read back
+;;; by the reader that makes programs (classify.shard `read_et`, with the passes a fn's body
+;;; goes through) and compared with the term; a tree with a gap, one the reader refuses and
+;;; one that reads as another term are each the refusal. `code_fn_source` is the same for a
+;;; whole function: its form `(fn NAME ((x0 T)…) RET (measure (struct xP))? BODY)`, read back
+;;; as the loader reads a fn (`classify_form`) and compared part by part. So a tree either
+;;; call answers reads, at that place, as the program it was written from, and a wrong writer
+;;; is caught here: nothing is trusted.
+;;;
+;;; Two terms are compared as programs (`code_same`): a head's kind is its declaration's, not
+;;; the term's, so the same name applied to the same arguments is the same term whether the
+;;; table called it a function or an extern when each was made — a function being found is an
+;;; extern until its code is placed.
+;;;
+;;; `value_source` writes a value: it holds nothing a tree does not.
+
+(import "classify.shard")
+(import "source.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.k)
+(use kernel.name)
+(use kernel.sym)
+(use kernel.util)
+(use kernel.name.Name)
+(use ast.prog)
+(use ast.prog.EArm)
+(use ast.prog.EDecl)
+(use ast.prog.ELit)
+(use ast.prog.EPat)
+(use ast.prog.ERec)
+(use ast.prog.ETerm)
+(use ast.prog.EType)
+(use ast.prog.Val)
+(use ast.sexpr)
+(use ast.sexpr.SExpr)
+(use ast.script)
+(use ast.script.Tried)
+(use meta.Bd)
+(use meta.CRes)
+(use meta.ESt)
+(use meta.Scope)
+(use meta.TRes)
+
+;; ---- names -------------------------------------------------------------------------------
+;; the variable at a position of the frame: the name it was given, or xK, K the position —
+;; with `_` after it for as long as that is one of the names given
+(fn code_var ((names (List Symbol)) (pos Int)) Symbol
+  (match (nth names pos)
+    ((some nm) nm)
+    (none (sym_of_chars (code_fresh names (cons 120 (show_nat pos)) names)))))
+(fn code_fresh ((names (List Symbol)) (c (List Int)) (left (List Symbol))) (List Int)
+  (measure (struct left))
+  (match left
+    (nil c)
+    ((cons _ r) (if (code_named c names) (code_fresh names (append c (utf8 "_")) r) c))))
+(fn code_named ((c (List Int)) (names (List Symbol))) Bool
+  (measure (struct names))
+  (match names
+    (nil false)
+    ((cons nm r) (if (int_list_eq (chars_of_sym nm) c) true (code_named c r)))))
+(fn code_name ((n Name)) SExpr (SSym (sym_of_chars (show_name n))))
+;; a name's last part: what its own file calls it
+(fn code_last ((n Name)) Symbol
+  (match n
+    ((Str _ s) s)
+    (_ (sym_of_chars (show_name n)))))
+;; a head with what follows it: alone it is the bare name, as a constructor without fields is
+;; written
+(fn code_app ((c Name) (as (List SExpr))) SExpr
+  (match as
+    (nil (code_name c))
+    (_ (SList (cons (code_name c) as)))))
+(fn code_lit ((l ELit)) SExpr
+  (match l
+    ((LNat k) (SNum k))
+    ((LInt k) (SNum k))
+    ((LStr bs) (SStr bs))))
+
+;; ---- the writer --------------------------------------------------------------------------
+;; a pattern in a frame of n variables: each variable it binds is the next position
+(fn code_pat ((names (List Symbol)) (n Int) (p EPat)) SExpr
+  (measure (EPat.size p))
+  (match p
+    (PVar (SSym (code_var names n)))
+    ((PLit l) (code_lit l))
+    ((PCtor c subs) (code_app c (code_pats names n subs)))))
+(fn code_pats ((names (List Symbol)) (n Int) (ps (List EPat))) (List SExpr)
+  (measure (List_EPat.size ps))
+  (match ps
+    (nil nil)
+    ((cons p r) (cons (code_pat names n p) (code_pats names (+ n (pat_slots p)) r)))))
+(fulfills code_pat.dec_1 (by (intro names n p c subs h) (rw h) (rw EPat.size.eq_2) (arith)))
+(fulfills code_pats.dec_1 (by (intro names n ps p r h) (rw h) (rw List_EPat.size.eq_2) (arith)))
+(fulfills code_pats.dec_2 (by (intro names n ps p r h) (rw h) (rw List_EPat.size.eq_2) (arith)))
+;; a term over a frame of n variables, the first of them named by `names`
+(fn code_tree ((names (List Symbol)) (n Int) (t ETerm)) SExpr
+  (measure (ETerm.size t))
+  (match t
+    ((EBVar i) (SSym (code_var names (- (- n 1) i))))
+    ((ELit l) (code_lit l))
+    ((ECtor c as) (code_app c (code_trees names n as)))
+    ((ECall f as) (SList (cons (code_name f) (code_trees names n as))))
+    ((EExt f as) (SList (cons (code_name f) (code_trees names n as))))
+    ((EMatch s arms)
+     (SList (cons (SSym (sym "match")) (cons (code_tree names n s) (code_rows names n arms)))))
+    ((EPrim p _) (src_gap (sym "primitive") (show_name p)))
+    ((ELet _ _) (src_gap (sym "let") nil))
+    ((EIf _ _ _) (src_gap (sym "if") nil))
+    ((ELam _ _ _) (src_gap (sym "lambda") nil))
+    (EAbsurd (src_gap (sym "refuted_row") nil))))
+(fn code_trees ((names (List Symbol)) (n Int) (ts (List ETerm))) (List SExpr)
+  (measure (List_ETerm.size ts))
+  (match ts
+    (nil nil)
+    ((cons t r) (cons (code_tree names n t) (code_trees names n r)))))
+;; a row: its pattern, whose variables are numbered on from the frame's, and its body in the
+;; frame with them
+(fn code_rows ((names (List Symbol)) (n Int) (arms (List EArm))) (List SExpr)
+  (measure (List_EArm.size arms))
+  (match arms
+    (nil nil)
+    ((cons (EArm p b) r)
+     (cons (SList (list (code_pat names n p) (code_tree names (+ n (pat_slots p)) b)))
+       (code_rows names n r)))))
+(fulfills code_tree.dec_1 (by (intro names n t c as h) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills code_tree.dec_2 (by (intro names n t f as h) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills code_tree.dec_3 (by (intro names n t f as h) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills code_tree.dec_4 (by (intro names n t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills code_tree.dec_5 (by (intro names n t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills code_trees.dec_1 (by (intro names n ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills code_trees.dec_2 (by (intro names n ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills code_rows.dec_1
+  (by (intro names n arms p b r h) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
+(fulfills code_rows.dec_2 (by (intro names n arms p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
+;; a type: a type parameter is a position, and has no name here
+(fn code_type ((t EType)) SExpr
+  (measure (EType.size t))
+  (match t
+    ((ETVar i) (src_gap (sym "type_parameter") (cons 84 (show_nat i))))
+    ((ETCon n as) (code_app n (code_types as)))))
+(fn code_types ((ts (List EType))) (List SExpr)
+  (measure (List_EType.size ts))
+  (match ts
+    (nil nil)
+    ((cons t r) (cons (code_type t) (code_types r)))))
+(fulfills code_type.dec_1 (by (intro t n as h) (rw h) (rw EType.size.eq_1) (arith)))
+(fulfills code_types.dec_1 (by (intro ts t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
+(fulfills code_types.dec_2 (by (intro ts t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
+;; a value: a number, a constructor alone, a constructor over its fields
+(fn value_source ((v Val)) SExpr
+  (measure (Val.size v))
+  (match v
+    ((VInt k) (SNum k))
+    ((VCtor c vs) (code_app c (value_sources vs)))))
+(fn value_sources ((vs (List Val))) (List SExpr)
+  (measure (List_Val.size vs))
+  (match vs
+    (nil nil)
+    ((cons v r) (cons (value_source v) (value_sources r)))))
+(fulfills value_source.dec_1 (by (intro v c vs h) (rw h) (rw Val.size.eq_1) (arith)))
+(fulfills value_sources.dec_1 (by (intro vs v r h) (rw h) (rw List_Val.size.eq_2) (arith)))
+(fulfills value_sources.dec_2 (by (intro vs v r h) (rw h) (rw List_Val.size.eq_2) (arith)))
+
+;; ---- the comparison ----------------------------------------------------------------------
+;; is `b` the program `a` is — `a` a term the writer writes: any other form is no
+(fn code_same ((a ETerm) (b ETerm)) Bool
+  (measure (ETerm.size a))
+  (match a
+    ((EBVar i)
+     (match b
+       ((EBVar j) (= i j))
+       (_ false)))
+    ((ELit x)
+     (match b
+       ((ELit y) (code_lit_same x y))
+       (_ false)))
+    ((ECtor c as)
+     (match b
+       ((ECtor d bs) (bool_and (name_eq c d) (code_same_all as bs)))
+       (_ false)))
+    ((ECall f as) (bool_and (code_head_is b f) (code_same_all as (code_args b))))
+    ((EExt f as) (bool_and (code_head_is b f) (code_same_all as (code_args b))))
+    ((EMatch s arms)
+     (match b
+       ((EMatch s2 arms2) (bool_and (code_same s s2) (code_same_arms arms arms2)))
+       (_ false)))
+    (_ false)))
+;; a call of this name, to a function or to an extern, and its arguments
+(fn code_head_is ((b ETerm) (f Name)) Bool
+  (match b
+    ((ECall g _) (name_eq f g))
+    ((EExt g _) (name_eq f g))
+    (_ false)))
+(fn code_args ((b ETerm)) (List ETerm)
+  (match b
+    ((ECall _ bs) bs)
+    ((EExt _ bs) bs)
+    (_ nil)))
+(fn code_same_all ((as (List ETerm)) (bs (List ETerm))) Bool
+  (measure (List_ETerm.size as))
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons a r)
+     (match bs
+       ((cons b r2) (bool_and (code_same a b) (code_same_all r r2)))
+       (nil false)))))
+(fn code_same_arms ((as (List EArm)) (bs (List EArm))) Bool
+  (measure (List_EArm.size as))
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons (EArm p x) r)
+     (match bs
+       ((cons (EArm q y) r2)
+        (bool_and (code_pat_same p q) (bool_and (code_same x y) (code_same_arms r r2))))
+       (nil false)))))
+(fn code_lit_same ((x ELit) (y ELit)) Bool
+  (match x
+    ((LNat i)
+     (match y
+       ((LNat j) (= i j))
+       (_ false)))
+    ((LInt i)
+     (match y
+       ((LInt j) (= i j))
+       (_ false)))
+    ((LStr a)
+     (match y
+       ((LStr b) (int_list_eq a b))
+       (_ false)))))
+(fn code_pat_same ((p EPat) (q EPat)) Bool
+  (measure (EPat.size p))
+  (match p
+    (PVar
+      (match q
+        (PVar true)
+        (_ false)))
+    ((PLit x)
+     (match q
+       ((PLit y) (code_lit_same x y))
+       (_ false)))
+    ((PCtor c ps)
+     (match q
+       ((PCtor d qs) (bool_and (name_eq c d) (code_pats_same ps qs)))
+       (_ false)))))
+(fn code_pats_same ((ps (List EPat)) (qs (List EPat))) Bool
+  (measure (List_EPat.size ps))
+  (match ps
+    (nil
+      (match qs
+        (nil true)
+        (_ false)))
+    ((cons p r)
+     (match qs
+       ((cons q r2) (bool_and (code_pat_same p q) (code_pats_same r r2)))
+       (nil false)))))
+
+(fulfills code_same.dec_1 (by (intro a b c as h d bs h2) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills code_same.dec_2 (by (intro a b f as h) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills code_same.dec_3 (by (intro a b f as h) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills code_same.dec_4 (by (intro a b s arms h s2 arms2 h2) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills code_same.dec_5 (by (intro a b s arms h s2 arms2 h2) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills code_same_all.dec_1
+  (by (intro as bs a r h b r2 h2) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills code_same_all.dec_2
+  (by (intro as bs a r h b r2 h2) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills code_same_arms.dec_1
+  (by (intro as bs p x r h q y r2 h2) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
+(fulfills code_same_arms.dec_2
+  (by (intro as bs p x r h q y r2 h2) (rw h) (rw List_EArm.size.eq_2) (arith)))
+(fulfills code_pat_same.dec_1 (by (intro p q c ps h d qs h2) (rw h) (rw EPat.size.eq_2) (arith)))
+(fulfills code_pats_same.dec_1
+  (by (intro ps qs p r h q r2 h2) (rw h) (rw List_EPat.size.eq_2) (arith)))
+(fulfills code_pats_same.dec_2
+  (by (intro ps qs p r h q r2 h2) (rw h) (rw List_EPat.size.eq_2) (arith)))
+
+;; ---- the writer with its check -------------------------------------------------------------
+;; a gap as a refusal: the writer has no form for it
+(fn code_no_source ((kind Symbol) (what (List Int))) (List Int)
+  (append (chars_of_sym kind)
+    (append (if (= (len what) 0) nil (cons 32 what))
+      (utf8 ": the writer of a program's term has no form for it"))))
+;; the variables as the reader holds them, innermost first
+(fn code_bound ((vars (List (Prod Symbol (Option EType)))) (acc (List Bd))) (List Bd)
+  (measure (struct vars))
+  (match vars
+    (nil acc)
+    ((cons (Prod.mk x ty) r) (code_bound r (cons (BdVar (n1 x) ty) acc)))))
+(fn code_var_names ((vars (List (Prod Symbol (Option EType))))) (List Symbol)
+  (measure (struct vars))
+  (match vars
+    (nil nil)
+    ((cons (Prod.mk x _) r) (cons x (code_var_names r)))))
+;; a term at a place — the scope of the module it is to stand in, the variables in scope
+;; there, outermost first, each with its type where the place states one, and the type
+;; expected of it —, as the tree that reads there as that term
+(fn code_source_at
+  ((es ESt)
+   (sc Scope)
+   (env CheckedEnv)
+   (vars (List (Prod Symbol (Option EType))))
+   (ret (Option EType))
+   (t ETerm))
+  (Tried SExpr)
+  (let ((tree (code_tree (code_var_names vars) (len vars) t)))
+    (match (src_first_gap tree)
+      ((some (Prod.mk kind what)) (Refused (sym "no_source") (code_no_source kind what)))
+      (none
+        (let ((r (Rd.Rd es sc env (code_bound vars nil) none false)))
+          (match (read_et r tree)
+            ((TErr e m) (Refused (sym "not_read") (append (chars_of_sym e) (append (utf8 ": ") m))))
+            ((TOk t0)
+             (if (code_same t (expand_rows (settle_body es sc env (rd_tys r) ret t0))) (Done tree)
+             (Refused (sym "reads_differently")
+               (utf8
+                 "the tree reads, at this place, as another term than the one it was written from"))))))))))
+
+;; ---- a function's form -----------------------------------------------------------------------
+;; ((x0 T0) (x1 T1) …), from position i
+(fn code_binders ((ptys (List EType)) (i Int)) (List SExpr)
+  (measure (struct ptys))
+  (match ptys
+    (nil nil)
+    ((cons p r) (cons (SList (list (SSym (code_param i)) (code_type p))) (code_binders r (+ i 1))))))
+(fn code_param ((i Int)) Symbol (sym_of_chars (cons 120 (show_nat i))))
+(fn code_params ((ptys (List EType)) (i Int)) (List Symbol)
+  (measure (struct ptys))
+  (match ptys
+    (nil nil)
+    ((cons _ r) (cons (code_param i) (code_params r (+ i 1))))))
+;; a function as its form, (fn NAME ((x0 T0) …) RET (measure (struct xP))? BODY), NAME its
+;; identity's last part: its parameter types and result type, the parameter it recurs on
+;; where its body calls it, its body over the parameters. Read back as the loader reads a fn
+;; at that place — the scope of the module the form is to stand in — and compared: the
+;; identity the module gives it, each type, the recursion, the body
+(fn code_fn_source
+  ((es ESt)
+   (sc Scope)
+   (env CheckedEnv)
+   (id Name)
+   (ptys (List EType))
+   (rty EType)
+   (rec (Option Int))
+   (body ETerm))
+  (Tried SExpr)
+  (let
+    ((form
+       (SList
+         (append
+           (list (SSym (sym "fn")) (SSym (code_last id)) (SList (code_binders ptys 0))
+             (code_type rty))
+           (append
+             (match rec
+               ((some q)
+                (list
+                  (SList
+                    (list (SSym (sym "measure"))
+                      (SList (list (SSym (sym "struct")) (SSym (code_param q))))))))
+               (none nil))
+             (list (code_tree (code_params ptys 0) (len ptys) body)))))))
+    (match (src_first_gap form)
+      ((some (Prod.mk kind what)) (Refused (sym "no_source") (code_no_source kind what)))
+      (none
+        (match (classify_form es sc env form)
+          ((CErr e m) (Refused (sym "not_read") (append (chars_of_sym e) (append (utf8 ": ") m))))
+          ((COkT _ _ _)
+           (Refused (sym "reads_differently")
+             (utf8 "the form reads as a function that takes instances")))
+          ((COk (EFn id2 _ ptys2 rty2 rec2 body2))
+           (if
+             (bool_and (name_eq id id2)
+               (bool_and (code_types_same ptys ptys2)
+                 (bool_and (etype_eq rty rty2)
+                   (bool_and (code_rec_same rec rec2) (code_same body body2)))))
+             (Done form)
+             (Refused (sym "reads_differently")
+               (utf8
+                 "the form reads, at this place, as another function than the one it was written from"))))
+          ((COk _) (Refused (sym "reads_differently") (utf8 "the form does not read as a fn"))))))))
+(fn code_types_same ((as (List EType)) (bs (List EType))) Bool
+  (measure (struct as))
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons a r)
+     (match bs
+       ((cons b r2) (bool_and (etype_eq a b) (code_types_same r r2)))
+       (nil false)))))
+(fn code_rec_same ((rec (Option Int)) (rec2 ERec)) Bool
+  (match rec
+    (none
+      (match rec2
+        (RecNone true)
+        (_ false)))
+    ((some q)
+     (match rec2
+       ((RecStruct p) (= p q))
+       (_ false)))))

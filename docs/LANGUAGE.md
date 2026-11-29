@@ -1923,7 +1923,9 @@ the goal answer yes: the values of the goal's parameters, the fillings of the ho
 reaches (`(hole NAME)` in a function's body, see "Terms"), and the bodies of the functions the
 program names and does not define (an `extern`, a view's `sig fn` with no implementation among
 the roots) that the command line names. It is a tool beside the build, as `prove` is: a load never
-searches. What it finds it prints as source text after replaying it under the evaluator — a
+searches. What it finds it prints as source text after replaying it under the evaluator and
+reading each piece of code back, in the scope of the file it is to stand in, as the program
+that was replayed (where it reads otherwise the record is `… has no source: WHY`) — a
 value; for a hole `HOLE F.NAME = EXPRESSION`, the expression for the hole's place, over
 the names in scope there, with `MEASURE F (struct x)` where the code makes `F` call itself; a
 `(fn …)` for a function named on the command line. With `--write` the code for the holes of

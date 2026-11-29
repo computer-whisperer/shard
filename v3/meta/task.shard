@@ -342,119 +342,27 @@
        (none false)
        ((some vs) (if (replay_one hd vs yes) (replay_tests pb hd r yes) false))))))
 
-;; ---- the text ------------------------------------------------------------------------------------
-;; a closed body over n variables as source text. `names`: the first variables' names, where
-;; the body stands among names its author wrote (a hole's: the names it is handed); a variable
-;; past them is xK, K its place — with `_` after it for as long as that is one of the names
-(type Shown (Shown Linked (List (List Int))))
-(fn show_body ((sh Shown) (n Int) (t LTerm)) (List Int)
-  (match sh
-    ((Shown.Shown lk names)
-     (match t
-       ((LBVar i) (var_name names (- (- n 1) i)))
-       ((LLit (IVInt k)) (show_int k))
-       ((LCtor tag nil) (show_name (tag_name lk tag)))
-       ((LCtor tag args)
-        (append (utf8 "(")
-          (append (show_name (tag_name lk tag)) (append (show_bodies sh n args) (utf8 ")")))))
-       ((LCall id args)
-        (append (utf8 "(")
-          (append (show_name (fn_name lk id)) (append (show_bodies sh n args) (utf8 ")")))))
-       ((LMatch s arms)
-        (append (utf8 "(match ")
-          (append (show_body sh n s) (append (show_arms sh n arms) (utf8 ")")))))
-       (_ (utf8 "?"))))))
-(fn var_name ((names (List (List Int))) (pos Int)) (List Int)
-  (match (nth names pos)
-    ((some nm) nm)
-    (none (fresh_var names (cons 120 (show_nat pos)) names))))
-(fn fresh_var ((names (List (List Int))) (c (List Int)) (left (List (List Int)))) (List Int)
-  (measure (struct left))
-  (match left
-    (nil c)
-    ((cons _ r) (if (text_in c names) (fresh_var names (append c (utf8 "_")) r) c))))
-(fn text_in ((c (List Int)) (names (List (List Int)))) Bool
-  (measure (struct names))
-  (match names
-    (nil false)
-    ((cons nm r) (if (int_list_eq nm c) true (text_in c r)))))
-;; a row: its pattern — a constructor over new variables, numbered on from the frame's — and its
-;; body in the frame with them
-(fn show_arms ((sh Shown) (n Int) (arms (List LArm))) (List Int)
-  (match arms
-    (nil nil)
-    ((cons (LArm.LArm p b) r)
-     (append (utf8 " (")
-       (append (show_pat sh n p)
-         (append (utf8 " ")
-           (append (show_body sh (+ n (row_vars p)) b) (append (utf8 ")") (show_arms sh n r)))))))))
+;; ---- what was found, as the program's terms --------------------------------------------------
+;; the body found for a hole function, or the filling found for a hole of a function's body:
+;; a program's term over the hole's parameters. finder.shard writes it as source (code.shard)
+(fn found_body ((pb Problem) (m Mach) (id Int)) ETerm
+  (eterm_of (Problem.lk pb) (closed_body pb m id)))
+;; a hole's signature: its parameter types and its result type
+(fn hole_sig ((m Mach) (id Int)) (Option (Prod (List EType) EType))
+  (match (im_find (mach_holes m) id)
+    ((some (Hole.Hole ptys rty _ _)) (some (Prod.mk ptys rty)))
+    (none none)))
+;; the parameter a found function recurs on: the position at which every call of the function
+;; in its own body passes a proper part — its (measure (struct xP)); none where it has no such
+;; call
+(fn found_rec ((pb Problem) (m Mach) (id Int) (ar Int)) (Option Int)
+  (struct_pos (rec_calls (closed_body pb m id) (Prod.mk id ar) ar nil) 0 ar))
+;; the variables a row binds: a constructor's fields, as the search writes a row
 (fn row_vars ((p LPat)) Int
   (match p
     ((LPCtor _ subs) (len subs))
     (LPVar 1)
     (_ 0)))
-(fn show_pat ((sh Shown) (n Int) (p LPat)) (List Int)
-  (match sh
-    ((Shown.Shown lk names)
-     (match p
-       ((LPCtor tag nil) (show_name (tag_name lk tag)))
-       ((LPCtor tag subs)
-        (append (utf8 "(")
-          (append (show_name (tag_name lk tag))
-            (append (show_pat_vars names n (len subs)) (utf8 ")")))))
-       ((LPInt k) (show_int k))
-       (LPVar (var_name names n))))))
-(fn show_pat_vars ((names (List (List Int))) (n Int) (k Int)) (List Int)
-  (measure (Int.natAbs k))
-  (if (< k 1) nil
-  (append (utf8 " ") (append (var_name names n) (show_pat_vars names (+ n 1) (- k 1))))))
-(fulfills show_pat_vars.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
-(fn show_bodies ((sh Shown) (n Int) (ts (List LTerm))) (List Int)
-  (match ts
-    (nil nil)
-    ((cons t r) (cons 32 (append (show_body sh n t) (show_bodies sh n r))))))
-;; a value as source text
-(fn show_val ((v Val)) (List Int)
-  (match v
-    ((VInt k) (show_int k))
-    ((VCtor c nil) (show_name c))
-    ((VCtor c vs) (append (utf8 "(") (append (show_name c) (append (show_vals vs) (utf8 ")")))))))
-(fn show_vals ((vs (List Val))) (List Int)
-  (match vs
-    (nil nil)
-    ((cons v r) (cons 32 (append (show_val v) (show_vals r))))))
-;; a hole function as a definition: (fn NAME ((x0 T) …) RET BODY), NAME its last component —
-;; with (measure (struct xP)) where the body calls the function itself and every such call passes
-;; a proper part at position P
-(fn show_fn ((pb Problem) (m Mach) (id Int) (n Name)) (List Int)
-  (match (im_find (mach_holes m) id)
-    ((some (Hole.Hole ptys rty _ _))
-     (let ((body (closed_body pb m id)) (ar (len ptys)))
-       (append (utf8 "(fn ")
-         (append (show_last n)
-           (append (utf8 " (")
-             (append (show_binders ptys 0)
-               (append (utf8 ") ")
-                 (append (show_etype rty)
-                   (append
-                     (match (struct_pos (rec_calls body (Prod.mk id ar) ar nil) 0 ar)
-                       ((some q)
-                        (append (utf8 " (measure (struct x") (append (show_nat q) (utf8 "))"))))
-                       (none nil))
-                     (append (utf8 " ")
-                       (append (show_body (Shown.Shown (Problem.lk pb) nil) ar body) (utf8 ")"))))))))))))
-    (none (utf8 "?"))))
-;; a hole's filling as the expression that stands in its place: over the names it is handed
-(fn show_filling ((pb Problem) (m Mach) (id Int) (names (List Name))) (List Int)
-  (match (im_find (mach_holes m) id)
-    ((some (Hole.Hole ptys _ _ _))
-     (show_body (Shown.Shown (Problem.lk pb) (last_names names)) (len ptys) (closed_body pb m id)))
-    (none (utf8 "?"))))
-(fn last_names ((ns (List Name))) (List (List Int))
-  (measure (struct ns))
-  (match ns
-    (nil nil)
-    ((cons n r) (cons (show_last n) (last_names r)))))
 ;; the calls of the function `owner` (index, arity) in a hole's filling, as `rec_calls` gives them
 (fn filling_calls ((pb Problem) (m Mach) (id Int) (owner (Prod Int Int))) (List (List Bool))
   (match (im_find (mach_holes m) id)
@@ -506,16 +414,3 @@
        ((some true) (all_at r q))
        (_ false)))))
 (fulfills struct_pos.dec_1 (by (intro p x hc h hn) (apply natAbs_lt (arith) (arith))))
-(fn show_last ((n Name)) (List Int)
-  (match n
-    ((Str _ s) (chars_of_sym s))
-    (_ (show_name n))))
-(fn show_binders ((ptys (List EType)) (i Int)) (List Int)
-  (measure (struct ptys))
-  (match ptys
-    (nil nil)
-    ((cons p r)
-     (append (if (= i 0) nil (utf8 " "))
-       (append (utf8 "(x")
-         (append (show_nat i)
-           (append (utf8 " ") (append (show_etype p) (append (utf8 ")") (show_binders r (+ i 1)))))))))))

@@ -89,8 +89,14 @@ $F --spec $W.insert_spec --hole $W.insert --use $W.insert --use $W.le --ints 0,1
 
 A `HOLE` line is the expression for the hole's place, in the names of its scope (a variable
 the filling binds itself is `xK`); `MEASURE F (struct x)` follows where the fillings make `F`
-call itself — the recursion clause `F` then takes. An `FN` line is source text too: it stands
-in the place of the hole function's `extern`, or in the implementation of its view. The
+call itself — the recursion clause `F` then takes. An `FN` line is the form that defines a
+hole function: it stands in the place of its `extern`, or in the implementation of its view.
+Each is a source tree the library answered, written as a line; the tree was read back, in the
+scope of the file it is to stand in, as the program that was replayed (`v3/meta/code.shard`).
+Where it reads there as something else the record gives no code — `HOLE F.NAME has no source:
+WHY`, `FN NAME has no source: WHY` — and the problem is found all the same: a file that opens
+a constructor named `x2`, the writer's name for a row's second variable, is one
+(`test/tasks/clash.shard`). The
 options are in `find.shard`'s header, the parts of a problem and the records in
 `finder.shard`'s.
 
@@ -130,7 +136,7 @@ question `find` does and gets a value back:
 |---|---|
 | `(ground_of l)` | the load's program linked once, with the holes its functions hold — many problems are asked of one |
 | `(ask_for GOAL SPEC)` | a problem with every part at its default: the goal's name as text, whether it is a property; `ask_option` and `ask_flag` set the other parts by the command line's words |
-| `(find_in g ask)` | `FindNo WHY`, or `FindOk` with the verdict, the tally and the answers: for each, the unknown values as text, each hole's code and the function it stands in, each function's measure |
+| `(find_in g ask)` | `FindNo WHY`, or `FindOk` with the verdict, the tally and the answers: for each, the unknown values (`Val`, with their types), each hole's code and the function it stands in, each hole function's form — code as a source tree, `(Tried SExpr)`: the tree, or why there is none —, each function's measure |
 | `(found_lines r)` | the records `find` prints |
 | `(write_fills l an w)` | an answer's code written to the sidecars; the `WROTE` and `NOT-WRITTEN` lines, and whether every function was written |
 
@@ -144,9 +150,9 @@ caller exists yet.
 | `narrow.shard` | the **narrowing machine**: `ev`'s machine (`v3/meta/ev.shard` — the same linked program, the same primitives) over values that may be references to cells of a heap: an unknown, a suspended call of a hole function, or a settled value. It passes references around unread and stops, with the cell and the rest of the run in hand, where the program reads one that is not settled. Heap and continuation are values, so a stopped run is resumed in as many ways as there are ways to settle the cell, and all of them share what ran before |
 | `task.shard` | the problem, and what makes a stopped search's state an answer: what is still undecided is filled with the first thing of its type, the hole functions are written into the program, and the goal is **replayed under `ev`**. Only an answer `ev` gives the same yes to is reported |
 | `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time. For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
-| `finder.shard` | the search as a library: the problem as asked (`Ask`), the holes of the load (`placed_holes`: each hole a run of the goal reaches, with what its owner's body says of the names it is handed), the answer as a value (`find_in`), the records (`found_lines`), the code into the sidecars (`write_fills`) |
+| `finder.shard` | the search as a library: the problem as asked (`Ask`), the holes of the load (`placed_holes`: each hole a run of the goal reaches, with what its owner's body says of the names it is handed), the answer as a value (`find_in`; its code written as source trees by `filling_source` and `found_fn_source`, over `v3/meta/code.shard`), the records (`found_lines`), the code into the sidecars (`write_fills`) |
 | `find.shard` | the command over it: arguments, the load, `--batch`, `--closed`, `--write`, the exit code |
-| `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties |
+| `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
 
 ## What a verdict claims
 

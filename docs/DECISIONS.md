@@ -214,6 +214,28 @@ entries are explained under "Measured" at the end.
 - Two trees are compared as trees (`sexpr_eq`); not by their printed text, which is one text
   for a symbol holding a space and for two symbols. The formatter's gate (`reads_same`) compares
   so now.
+- The writer of a program's term takes the place the term is to stand in — a module's scope,
+  the variables there with their types, the type expected (`code.shard` `code_source_at`); not
+  the session and a list of names, as `META.md` §4.7 had it. A tree is exact at a place: what a
+  bare name reads as is decided by the `use` lines of the file it stands in, and the reader
+  types a row by its scrutinee.
+- That tree is read back by the reader that makes programs (`classify.shard`), and compared;
+  not by the elaborator. What the search claims is that `ev` answered yes on this program, so
+  the check is that the tree reads as this program. Whether the form is also accepted as a
+  definition is the loader's to say when the form is added, and it says so there.
+- Two program terms are compared with a call to a function and a call to an extern of the same
+  name taken as one term (`code_same`); not constructor for constructor. Which of the two a
+  head is belongs to its declaration, and a function a search is finding is an extern until
+  its code is placed.
+- A loaded module keeps what its scope was made of (`Loaded`: `ident`, `opened`, beside the
+  closure it had); not a second reading of the file's directives when a writer needs the
+  scope, which would be a second statement of how a file's scope is made.
+- An answer whose code has no source is reported with the refusal in the code's place; not
+  dropped, and the search not failed. It was found and replayed, and that is the search's
+  claim; what cannot be written is a limit of the writer or of the place, and says which.
+- The writer of a program's term writes the forms a search finds and refuses the rest
+  (`no_source`); not every form now. No caller holds a `let`, an `if` or a primitive to write,
+  and a writer nothing exercises is a writer nothing checks.
 - `term_source` takes the proof state and the term; not the hypotheses and the module beside
   them, as the design had it — the state a goal was opened in holds the hypotheses' names and
   the scope, and the tree is read back in that state, so a second source for either could only
@@ -1430,6 +1452,10 @@ entries are explained under "Measured" at the end.
   is printed. What is found is printed as source text; no tool writes a source file. (Built
   2026-11-26 under "I think this should be good to push and implement": both choices were leans
   given without the owner's reasons — checkpoints.)
+- What a search finds is a value: for code a source tree, for a goal's unknown the value
+  itself (`Val`) with its type; not text, which the search's own writer of sidecars parsed
+  again (`owner_pairs`) and any other caller would have. Supersedes "printed as source text"
+  above for the library; the command still prints, by the one writer of text.
 - The search is a library (`v3/meta/finder.shard`: a problem asked of a loaded program, the
   answer a value) and `find` the command over it; with `--write` what was found for the holes of
   functions' bodies goes to their files' sidecars (`LAW.md` §6, 30, the owner's ruling with its
