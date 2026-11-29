@@ -1,0 +1,55 @@
+;;; v3/ast/script.shard — the public data a caller of the toolchain's interface builds and
+;;; reads (v3/meta, its view; docs/META.md): a proof script, an argument of an application
+;;; built by name, and the answer of a call that can refuse.
+;;;
+;;; A SCRIPT is what an author writes after `by` and what a prover hands a step: `Node`, one
+;;; constructor per form, its terms source trees. tactic.shard reads a block into nodes
+;;; (`read_block`) and runs them; engine.shard writes them back as source (`nodes_sx`).
+
+(import "sexpr.shard")
+(import "../kernel/name.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/expr.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.expr)
+(use kernel.name)
+(use ast.sexpr)
+(use kernel.sym)
+(use kernel.expr.Expr)
+(use kernel.name.Name)
+(use ast.sexpr.SExpr)
+
+;; a node of I: one constructor per form, its arguments as data; a branching node carries its
+;; children's blocks inline — an arm is a node of its own kind, never read at a block's head
+(type Node
+  (NIntro (List Name))  ; (intro NAME…)
+  (NExact SExpr)  ; (exact TERM)
+  (NRfl)  ; rfl
+  (NHave Name SExpr (List Node))  ; (have NAME PROP STEP…)
+  (NShow SExpr)  ; (show PROP)
+  (NApply SExpr (List Node))  ; (apply TERM (STEP…)…): the premises' blocks as NBlock
+  (NCases SExpr (Option Name) (List Node))  ; (cases X H? ((CTOR (NAME…) STEP…)…)): arms as NArm; H names the equation X = CTOR … in each arm
+  (NInduction SExpr (Option Name) (List Node))  ; (induction X H? ((CTOR (NAME… IH…) STEP…)…))
+  (NWf SExpr SExpr Name (List Node))  ; (wf LOCAL MEASURE IH STEP…)
+  (NDecide)  ; decide
+  (NUnfold (List Name))  ; (unfold NAME…)
+  (NReduce Symbol (List Name) (List (Prod Bool SExpr)))  ; (reduce SIDE? (keep NAME…)? (using RULE…)?): the side (both, lhs, rhs); the functions whose calls stay as written; the rules, each a lemma and whether it is reversed
+  (NRw Bool SExpr Int (Option SExpr) (List Node))  ; (rw LEMMA | (<- LEMMA)) (occ K EXPECT?)? (STEP…)…: K = 0 is every occurrence; EXPECT the instance expected at the occurrence (refused rw_occ_changed when another is found)
+  (NSorry)  ; sorry
+  (NArith Bool (List SExpr) (List (List Int)))  ; (arith only? FACT… (farkas K…)?): only (no context row), the facts, the certificates given (two for an equation)
+  (NSimp (List (Prod Bool SExpr)))  ; (simp_only RULE…): each a lemma and whether it is reversed
+  (NBlock (List Node))  ; a child block of apply or rw
+  (NArm Name (List Name) (List Node)))  ; an arm of cases or induction
+;; the size of a node and of a block — `Node.size`, `List_Node.size` —, what the functions that
+;; walk a node and its children's blocks are measured by; definitions with no program
+(derive Node size)
+
+;; an argument of an application built by name (elab.shard `op_apply`): a source tree, read at
+;; the parameter's type, or a checked term with its type
+(type EArg (ASrc SExpr) (AVal Expr Expr))
+
+;; the answer of a call that can refuse: what it did, or a reason — a symbol a program tests —
+;; and a message for a person
+(type (Tried A) (Done A) (Refused Symbol (List Int)))

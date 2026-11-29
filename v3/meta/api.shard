@@ -1,0 +1,283 @@
+;;; v3/meta/api.shard — the calls the view offers (mod.req.shard; docs/META.md §4), each over
+;;; the function of the toolchain that does the work. A program outside this directory reaches
+;;; the toolchain through these and nothing else: it holds a session, a proof state and goals as
+;;; values it cannot take apart, and source trees, checked terms and scripts as the public data
+;;; they are (kernel/expr.shard, ast/sexpr.shard, ast/script.shard).
+;;;
+;;; A SESSION is a load: an environment and everything loaded into it. A PROOF STATE is the
+;;; elaborator's state: the unknowns made so far and what each was solved to. Both are values —
+;;; a call takes one and answers the next, and a caller that keeps an old one goes on from it
+;;; again, which is how a prover backtracks. A term, a goal and a list of hypotheses belong to
+;;; the state that made them and to the states that follow from it.
+;;;
+;;; Nothing here is trusted: what a prover builds through these calls is a term K checks when
+;;; the theorem it proves is closed.
+
+(import "loader.shard")
+(import "engine.shard")
+(import "../ast/script.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.k)
+(use kernel.expr)
+(use kernel.host)
+(use kernel.name)
+(use ast.script)
+(use ast.sexpr)
+(use kernel.sym)
+(use kernel.util)
+(use meta.EU)
+(use meta.ERes)
+(use meta.FinRes)
+(use meta.Goal)
+(use meta.Made)
+(use meta.Opened)
+(use meta.TStep)
+(use meta.TacRes)
+(use meta.Vis)
+(use kernel.expr.Expr)
+(use kernel.host.World)
+(use kernel.name.Name)
+(use ast.script.EArg)
+(use ast.script.Node)
+(use ast.script.Tried)
+(use ast.sexpr.SExpr)
+
+;; ---- a session --------------------------------------------------------------------------------
+(type Session (MkSession Load))
+;; a session over a package root, with Lean's base library named by its export and index
+(fn session_start ((root (List Int)) (export (List Int)) (index (List Int))) Session
+  (MkSession
+    (ld_start
+      (match (parts_of root)
+        ((some ps) ps)
+        (none nil))
+      export
+      index)))
+;; a file of the project loaded as a build loads it: imports followed, proofs from the sidecar
+(fn load_file ((s Session) (file (List Int)) (w World)) (Prod Session World)
+  (match s
+    ((MkSession l)
+     (match (load_root_file l file w)
+       ((Prod.mk l1 w1) (Prod.mk (MkSession l1) w1))))))
+;; how many of the session's records are a refusal or an error
+(fn failures ((s Session)) Int
+  (match s
+    ((MkSession l)
+     (match (rec_counts (ld_recs l) (zero_counts))
+       ((cons _ (cons _ (cons _ (cons refused (cons _ (cons _ (cons _ (cons errors nil))))))))
+        (+ refused errors))
+       (_ 0)))))
+
+;; ---- a proof state ----------------------------------------------------------------------------
+(type Proof (MkProof El))
+;; a state over everything the session holds, the given prefixes opened: `P.x` is cited as `x`
+(fn proof_start ((s Session) (opens (List Name))) Proof
+  (match s
+    ((MkSession l)
+     (MkProof
+       (el0 (scope_of Anon Anon (opened_all opens) (VisAll)) (Load.env l) nil nil (n1 (sym "proof")))))))
+(fn opened_all ((ps (List Name))) (List Open)
+  (measure (struct ps))
+  (match ps
+    (nil nil)
+    ((cons p r) (cons (open_all p) (opened_all r)))))
+
+;; ---- goals --------------------------------------------------------------------------------------
+;; a goal for a statement under hypotheses: the hypotheses locals of this state, the statement
+;; a term over them
+(fn goal_new ((st Proof) (hyps (List Expr)) (target Expr)) (Prod Proof Goal)
+  (match st
+    ((MkProof e)
+     (match (tac_goal e hyps target)
+       ((Made e1 g _) (Prod.mk (MkProof e1) g))))))
+;; a goal's hypotheses as locals of the answered state, and its target over them
+(fn goal_open ((st Proof) (g Goal)) (Prod Proof (Prod (List Expr) Expr))
+  (match st
+    ((MkProof e)
+     (match (tac_open e g)
+       ((Opened e1 hyps target) (Prod.mk (MkProof e1) (Prod.mk hyps target)))))))
+;; the term a goal was filled with, every unknown in it solved; refused while one is open
+(fn goal_term ((st Proof) (g Goal)) (Tried Expr)
+  (match st
+    ((MkProof e)
+     (match (el_finish e (mk_mvar (goal_id g)))
+       ((FinOk v) (Done v))
+       ((FinErr x m) (Refused x m))))))
+
+;; ---- steps --------------------------------------------------------------------------------------
+;; one step of a script on a goal: the goal is filled, the blocks the step carries are run on
+;; their goals, and the goals left open are answered — a premise or a case given no block, and
+;; the goal that continues after an `intro`, a `have`, a rewrite
+(fn goal_step ((st Proof) (g Goal) (nd Node)) (Tried (Prod Proof (List Goal)))
+  (match st
+    ((MkProof e)
+     (match nd
+       ((NSorry)
+        (Refused (sym "bad_step")
+          (utf8 "sorry is no step of a prover: a goal is left by not closing it")))
+       (_ (stepped g (tac_step_as e g nd true)))))))
+;; a block of steps that closes a goal
+(fn run_script ((st Proof) (g Goal) (nodes (List Node))) (Tried Proof)
+  (match st
+    ((MkProof e)
+     (match (tac_block e g nodes 1 nil 100000)
+       ((TacOk e1 nil) (Done (MkProof e1)))
+       ((TacOk _ _) (Refused (sym "goal_open") (utf8 "the script leaves a goal to sorry")))
+       ((TacErr x m) (Refused x m))))))
+;; a step's answer taken into the state: the goal's unknown assigned its filling, the children
+;; that came with a block run
+(fn stepped ((g Goal) (ts TStep)) (Tried (Prod Proof (List Goal)))
+  (match ts
+    ((StepErr x m) (Refused x m))
+    ((StepOk e1 filling children blocks cont)
+     (match (run_given (el_set_mc e1 (mc_set (el_mc e1) (goal_id g) filling)) children blocks nil)
+       ((Refused x m) (Refused x m))
+       ((Done (Prod.mk e2 left))
+        (Done
+          (Prod.mk (MkProof e2)
+            (append left
+              (match cont
+                ((some k) (list k))
+                (none nil))))))))))
+;; the children in order: one with a block of its own is run and must close; one without is left
+(fn run_given ((e El) (gs (List Goal)) (blocks (List (List Node))) (left (List Goal)))
+  (Tried (Prod El (List Goal)))
+  (measure (struct gs))
+  (match gs
+    (nil (Done (Prod.mk e (rev left))))
+    ((cons c r)
+     (match blocks
+       ((cons (cons nd more) br)
+        (match (tac_block e c (cons nd more) 1 nil 100000)
+          ((TacOk e1 nil) (run_given e1 r br left))
+          ((TacOk _ _)
+           (Refused (sym "goal_open") (utf8 "a block of the step leaves a goal to sorry")))
+          ((TacErr x m) (Refused x m))))
+       ((cons nil br) (run_given e r br (cons c left)))
+       (nil (run_given e r nil (cons c left)))))))
+
+;; ---- steps given a checked term -------------------------------------------------------------
+;; A prover that holds a term checked — a part of its goal, the answer of a call below — hands
+;; it to the step as it is. `st` and `hyps` are what `goal_open` answered for the goal, the
+;; state as far as the prover has taken it since: the term is over those locals.
+;;
+;; the goal's target over hypotheses already opened
+(fn target_under ((e El) (t Expr) (hyps (List Expr))) (Prod El Expr)
+  (measure (struct hyps))
+  (match hyps
+    (nil (Prod.mk e t))
+    ((cons h r)
+     (match t
+       ((Pi _ _ _ _ body)
+        (match (w_inst1 (el_w e) body h)
+          ((Prod.mk w1 b1) (target_under (el_set_w e w1) b1 r))))
+       (_ (Prod.mk e t))))))
+(fn target_of ((e El) (g Goal) (hyps (List Expr))) (Prod El Expr)
+  (target_under e (el_zonk e (goal_stmt g)) hyps))
+;; the type of a term in a state: K's inference with every rule checking; for a term that
+;; still holds an unknown, which K does not type, the elaborator's own — a constant, a local or
+;; an unknown applied to arguments (unify.shard infer_light)
+(fn typed ((e El) (t Expr)) (Prod El (Option Expr))
+  (match (el_infer_checked e t)
+    ((Prod.mk e1 (some ty)) (Prod.mk e1 (some ty)))
+    ((Prod.mk e1 none)
+     (match (infer_light (el_w e1) (el_mc e1) (el_zonk e1 t))
+       ((Prod.mk w1 r) (Prod.mk (el_set_w e1 w1) r))))))
+(fn no_type ((what (List Int))) (List Int) (append what (utf8 " has no type")))
+;; the term closes the goal: its type is the target
+(fn exact_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Tried (Prod Proof (List Goal)))
+  (match st
+    ((MkProof e)
+     (match (target_of e g hyps)
+       ((Prod.mk e1 target)
+        (match (typed e1 t)
+          ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type (utf8 "the term"))))
+          ((Prod.mk e2 (some ty))
+           (match (el_unify_r e2 ty target)
+             ((EUOk e3) (stepped g (exact_checked e3 hyps t)))
+             (_
+               (Refused (sym "exact_mismatch")
+                 (append (utf8 "the term's type ")
+                   (append (tc_show_closed e2 hyps ty)
+                     (append (utf8 " is not the target ") (tc_show_closed e2 hyps target))))))))))))))
+;; the term's conclusion is the target: a goal for each premise unification did not settle
+(fn apply_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Tried (Prod Proof (List Goal)))
+  (match st
+    ((MkProof e)
+     (match (target_of e g hyps)
+       ((Prod.mk e1 target)
+        (match (typed e1 t)
+          ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type (utf8 "the term"))))
+          ((Prod.mk e2 (some ty)) (stepped g (apply_checked e2 hyps target t ty nil true)))))))))
+;; a statement proved first and then at hand under a name: its goal, then the goal that continues
+(fn have_term ((st Proof) (g Goal) (hyps (List Expr)) (n Name) (prop Expr))
+  (Tried (Prod Proof (List Goal)))
+  (match st
+    ((MkProof e)
+     (match (target_of e g hyps)
+       ((Prod.mk e1 target)
+        (match (typed e1 prop)
+          ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type (utf8 "the statement"))))
+          ((Prod.mk e2 (some _)) (stepped g (have_checked e2 hyps target n prop nil)))))))))
+;; the target rewritten by a proof of an equation, left to right or — `back` — right to left,
+;; at every occurrence: the goal rewritten, then the equation's premises
+(fn rw_term ((st Proof) (g Goal) (hyps (List Expr)) (back Bool) (eq_proof Expr))
+  (Tried (Prod Proof (List Goal)))
+  (match st
+    ((MkProof e)
+     (match (target_of e g hyps)
+       ((Prod.mk e1 target)
+        (match (typed e1 eq_proof)
+          ((Prod.mk _ none)
+           (Refused (sym "ill_typed") (no_type (utf8 "the proof of the equation"))))
+          ((Prod.mk e2 (some ty))
+           (stepped g (rw_checked e2 hyps target back eq_proof ty 0 none nil true)))))))))
+
+;; ---- terms --------------------------------------------------------------------------------------
+;; a source tree read as a term, at a type when one is expected: the term and its type
+(fn read_term ((st Proof) (t SExpr) (expected (Option Expr))) (Tried (Prod Proof (Prod Expr Expr)))
+  (match st
+    ((MkProof e) (read_done (elab e t expected (budget_depth))))))
+;; a constant by name applied to arguments, each a source tree or a checked term; implicit
+;; arguments and universe levels are filled in
+(fn apply_const ((st Proof) (k Name) (args (List EArg)) (expected (Option Expr)))
+  (Tried (Prod Proof (Prod Expr Expr)))
+  (match st
+    ((MkProof e) (read_done (op_apply e k args expected (budget_depth))))))
+(fn read_done ((r ERes)) (Tried (Prod Proof (Prod Expr Expr)))
+  (match r
+    ((EOk e1 v ty) (Done (Prod.mk (MkProof e1) (Prod.mk (el_zonk e1 v) (el_zonk e1 ty)))))
+    ((EErr x m) (Refused x m))))
+;; the type of a term: as K infers and checks it; of a term that still holds an unknown, as
+;; the elaborator types an application
+(fn type_of ((st Proof) (t Expr)) (Prod Proof (Option Expr))
+  (match st
+    ((MkProof e)
+     (match (typed e t)
+       ((Prod.mk e1 r) (Prod.mk (MkProof e1) r))))))
+;; a term to its head-normal form
+(fn head_normal ((st Proof) (t Expr)) (Prod Proof Expr)
+  (match st
+    ((MkProof e)
+     (match (el_whnf e t)
+       ((Prod.mk e1 r) (Prod.mk (MkProof e1) r))))))
+;; the state in which the two terms are one, where they unify
+(fn unify_terms ((st Proof) (a Expr) (b Expr)) (Option Proof)
+  (match st
+    ((MkProof e)
+     (match (el_unify_r e a b)
+       ((EUOk e1) (some (MkProof e1)))
+       (_ none)))))
+;; a term with every unknown the state has solved replaced by what it was solved to
+(fn resolved ((st Proof) (t Expr)) Expr
+  (match st
+    ((MkProof e) (el_zonk e t))))
+;; the statement of a constant by its name
+(fn statement_of ((st Proof) (n Name)) (Option Expr)
+  (match st
+    ((MkProof e)
+     (match (env_find (el_env e) n)
+       ((some info) (some (ci_type info)))
+       (none none)))))

@@ -1,9 +1,12 @@
 # Meta: acting on shard from a shard program
 
-**Status: proposed 2026-11-27. One step of it is made: the facilities stand in `v3/meta/` behind
-a view that offers nothing yet (§10 choice 4). No call of §4 is built.** It states an interface
-before any code, as ruling 31 asks. Names of calls are placeholders. When the interface is built this file
-becomes its reference and this paragraph goes. The owner's words it rests on are in §12.
+**Status: proposed 2026-11-27, being built in the order of §11.** Made: the facilities stand in
+`v3/meta/` behind a view (§10 choice 4), and the view offers the first calls — a session, a proof
+state, goals, steps, terms (§4.1, §4.4, §4.5) — which a program outside the directory uses
+(`v3/examples/prover/`). Not built: declarations in and a theorem's proof (§4.2, §4.3), writing
+back (§4.7), the search's answers as source trees. Where a call is built, this file gives it as
+the view states it (`v3/meta/mod.req.shard`); the names of the others are placeholders. The
+owner's words it rests on are in §12.
 
 ## 1. In one page
 
@@ -114,14 +117,20 @@ A session is an environment and everything loaded into it: what K accepted, the 
 record of what each declaration rests on. It is a value. A call takes one and gives the next.
 
 ```
-(sig type Session)                                                       ; today: `Load`
-(fn session_start ((root Path) (init InitPaths)) Session)                ; today: `ld_start`
-(fn load_file ((s Session) (file Path) (w World)) (Prod Session World))  ; today: `load_root_file`
-(fn records ((s Session)) (List Rec))                                    ; today: `ld_recs`
+(sig type Session)                                                                           ; over `Load`
+(sig fn session_start ((root (List Int)) (export (List Int)) (index (List Int))) Session)    ; `ld_start`
+(sig fn load_file ((s Session) (file (List Int)) (w World)) (Prod Session World))            ; `load_root_file`
+(sig fn failures ((s Session)) Int)                                                          ; refusals and errors among the records
 ```
 
-`load_file` is the build's own way of loading a file: imports followed, proofs taken from the
-sidecar. A program calls it for the parts of a project it has nothing to add to.
+Built. `load_file` is the build's own way of loading a file: imports followed, proofs taken from
+the sidecar. A program calls it for the parts of a project it has nothing to add to. The records
+themselves (`ld_recs`, the type `Rec`) come with §4.2, whose answers are made of them; until then
+a program asks how many of them are a refusal or an error.
+
+A session fetches from Lean's library what the files it loads name. Until `add` (§4.2) there is
+no call that fetches by name, so a program that applies a lemma of the library loads a file that
+names it (`v3/examples/prover/facts.shard`).
 
 ### 4.2 Declarations in
 
@@ -193,20 +202,34 @@ A proof state holds the open goals of one theorem. A goal is its hypotheses and 
 shown. A step takes a proof state and a goal and gives the next state and the goals left.
 
 ```
-(sig type Proof)                                      ; today: `El`
-(sig type Goal)                                       ; today: `Goal`
-(type Opened (Opened Proof (List Expr) Expr))         ; the hypotheses as locals, the target over them
-(fn goal_open ((st Proof) (g Goal)) Opened)           ; today: `tac_open`
-(type Step (Stepped Proof (List Goal)) (Refused Symbol (List Int)))
-(fn step ((st Proof) (g Goal) (nd Node)) Step)        ; today: `tac_step`
-(fn run_script ((st Proof) (g Goal) (nodes (List Node))) Step)   ; today: `tac_block`
+(sig type Proof)                                                               ; over `El`
+(sig fn proof_start ((s Session) (opens (List Name))) Proof)                   ; over all the session holds
+(sig type Goal)                                                                ; `Goal`
+(sig fn goal_new ((st Proof) (hyps (List Expr)) (target Expr)) (Prod Proof Goal))        ; `tac_goal`
+(sig fn goal_open ((st Proof) (g Goal)) (Prod Proof (Prod (List Expr) Expr)))            ; `tac_open`
+(sig fn goal_term ((st Proof) (g Goal)) (Tried Expr))                                    ; `el_finish`
+(type (Tried A) (Done A) (Refused Symbol (List Int)))                          ; ast/script.shard
+(sig fn goal_step ((st Proof) (g Goal) (nd Node)) (Tried (Prod Proof (List Goal))))      ; `tac_step`
+(sig fn run_script ((st Proof) (g Goal) (nodes (List Node))) (Tried Proof))              ; `tac_block`
 ```
 
-A step is a value of the type scripts are read into (`Node`): `(intro NAME…)`, `(exact TERM)`,
-`(apply TERM)` and the rest, its terms source trees. `step` runs one on a goal. This exists; it
-is what a script's replay calls. A prover that gives lemmas and hypotheses by name needs nothing
-more: it builds the step, calls, and reads the answer. A refusal is an ordinary answer, so
-"try this lemma, and if it does not fit try the next" is a loop over calls.
+Built. `proof_start` and `goal_new` are not in the first draft of this section: a proof state
+came only from a theorem being added (§4.3). They are what a program works terms with before it
+states anything, and how it makes a goal of its own — a lemma it wants proved on the way.
+`goal_open` answers the hypotheses as locals of the state it returns, and the target over them.
+`goal_term` is the term a closed goal was filled with.
+
+A call that can refuse answers a `Tried`: what it did, or a reason — a symbol a program tests —
+with a message for a person. A refusal is an ordinary answer, so "try this lemma, and if it does
+not fit try the next" is a loop over calls, each from the state the program kept.
+
+A step is a value of the type scripts are read into (`Node`, `v3/ast/script.shard`):
+`(intro NAME…)`, `(exact TERM)`, `(apply TERM)` and the rest, its terms source trees.
+`goal_step` runs one on a goal and answers the goals left: the blocks the step carries are run,
+and a premise or a case given none is left to the caller — in a script each premise of an
+`apply` or a `rw` must have its block, a prover working step by step gets them back as goals.
+A prover that gives lemmas and hypotheses by name needs nothing more: it builds the step, calls,
+and reads the answer.
 
 | step | given | goals left |
 |---|---|---|
@@ -223,10 +246,21 @@ more: it builds the step, calls, and reads the answer. A refusal is an ordinary 
 | `decide`, `rfl` | | none |
 
 Eleven of the sixteen steps take a term. Where a prover holds that term checked — a part of its
-goal, the result of a computation — and cannot write it as source, the step gets a second entry
-that takes it checked. Today each `step_…` in `tactic.shard` elaborates its source terms and then
-does the work on the checked ones; the second entry is the same function entered after the
-elaboration. These are added as a consumer needs them, `exact`, `apply`, `have` and `rw` first.
+goal, the result of a computation — and cannot write it as source, the step has a second entry
+that takes it checked: the same function entered after the elaboration (`exact_checked` and the
+others in `tactic.shard`). Built for `exact`, `apply`, `have` and `rw`; the others are added as a
+consumer needs them.
+
+```
+(sig fn exact_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Tried (Prod Proof (List Goal))))
+(sig fn apply_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Tried (Prod Proof (List Goal))))
+(sig fn have_term  ((st Proof) (g Goal) (hyps (List Expr)) (n Name) (prop Expr)) (Tried (Prod Proof (List Goal))))
+(sig fn rw_term    ((st Proof) (g Goal) (hyps (List Expr)) (back Bool) (eq_proof Expr)) (Tried (Prod Proof (List Goal))))
+```
+
+`st` and `hyps` are what `goal_open` answered for the goal: the term is over those locals. Each
+opening of a goal gives it locals of its own, so a premise left by `apply_term` is opened before
+it is closed, and a hypothesis is taken by its place among the premise's own.
 
 ```
 (fn engine_prove ((st Proof) (g Goal) (hints (List SExpr))) (Option (List Node)))   ; today: `engine_prove`, on a statement and its count of hypotheses
@@ -237,16 +271,17 @@ script with `run_script`, so what is stored is what was checked.
 
 ### 4.5 Terms
 
-What a prover needs to make and inspect the terms it works with. All of it exists.
+What a prover needs to make and inspect the terms it works with.
 
-| need | today |
-|---|---|
-| a source tree read as a term at an expected type | `elab` |
-| a named constant applied to arguments, each a source tree or a checked term, with implicit arguments and universe levels filled in | `op_apply` |
-| the type of a term; a term's head-normal form | `el_infer`, `el_whnf` |
-| do these two terms unify | `el_unify_r` |
-| the statement of a constant by name | `env_find`, `ci_type` |
-| build by hand, everything explicit | `w_apps`, `mk_const`, `el_pis`, `el_lams` |
+| need | the call | over |
+|---|---|---|
+| a source tree read as a term, at a type when one is expected | `read_term` | `elab` |
+| a named constant applied to arguments, each a source tree or a checked term (`EArg`), with implicit arguments and universe levels filled in | `apply_const` | `op_apply` |
+| the type of a term; a term's head-normal form | `type_of`, `head_normal` | `el_infer_checked` (a term that still holds an unknown: `infer_light`), `el_whnf` |
+| the state in which two terms are one | `unify_terms` | `el_unify_r` |
+| a term with the unknowns the state has solved replaced | `resolved` | `el_zonk` |
+| the statement of a constant by name | `statement_of` | `env_find`, `ci_type` |
+| build by hand, everything explicit | not offered yet; `mk_const`, `mk_app` are public (`kernel/expr.shard`) | `w_apps`, `el_pis`, `el_lams` |
 
 The second row is the one a prover uses most: it has a part of its goal in hand and wants a lemma
 applied to it. Without that row it would supply every universe level and implicit argument

@@ -153,7 +153,10 @@ entries are explained under "Measured" at the end.
   does rest on it is that the implementation's programs, made against the fork's reading, run
   against the main line's: the loader compares the two modules' hashes after each root and
   refuses a load in which they differ (`module_differs`). That comparison is a fingerprint's:
-  it reports a file changed while a load ran, and is no authority (a hash never is). Not an
+  it reports a file changed while a load ran, and is no authority (a hash never is). The owner on
+  that grade, 2026-11-28: "I think the doubled read with basic hashed validation is fine for
+  now." — not the two readings' programs compared structurally, which would be an authority and
+  needs an equality on program terms with some twenty descents proven. Not an
   order the callers of the loader must know (consumers first, a directory before the
   directories whose implementations import its view) — a builder made for a project gives a
   directory and its consumers to one load, and the rule was learned by a refusal
@@ -167,6 +170,38 @@ entries are explained under "Measured" at the end.
   every dependent is conditional on; not a load-wide trust list.
 - ★ `sorry` admits nothing: the theorem is `PENDING` and citing it is refused
   (`pending_obligation`); not an axiom that lets dependents check.
+
+## The toolchain as a library
+
+`META.md` is the design and the owner's words; these are the choices made in building it.
+
+- The view's calls are functions of their own over the toolchain's (`v3/meta/api.shard`), and
+  its `Session` and `Proof` are types of their own around `Load` and `El`; not the existing
+  functions and types renamed to the interface's names — `El` and `Load` stand in thousands of
+  signatures, and a branch that has not merged would meet the rename in every one. The names are
+  the agent's.
+- A call that can refuse answers `(Tried A)`: `Done`, or `Refused` with a symbol a program tests
+  and a message for a person; not one result type per call, as the toolchain has inside
+  (`ERes`, `TStep`, `TacRes`, `FinRes`) — a client would open nine namespaces to read answers.
+- A single step is `goal_step`; not `step`, the design's placeholder — a test kit that opens
+  the module has a function of that name, and a name two visible declarations answer is refused.
+- `proof_start` and `goal_new` are added to the design: a state over all a session holds, and a
+  goal for a statement under hypotheses. Not a proof state from a theorem being added alone
+  (`META.md` §4.3) — a program works with terms before it states anything, and a prover makes
+  goals of its own.
+- A prover's `apply` or `rw` leaves a premise it gives no block as a goal; a script's must give
+  each premise its block, as before (`apply_goals`). Not the script's rule for both — a prover
+  working one step at a time has no block to give, it has the next call.
+- The steps given a checked term take the hypotheses `goal_open` answered; not a term over
+  locals of the step's own opening — each opening of a goal makes locals of its own, so a term
+  made before the step would speak of others.
+- The public data of the interface (`Node`, `EArg`, `Tried`) is in `v3/ast/script.shard`, a
+  plain file outside the sealed directory, as K's public data is (`kernel/verdict.shard`); not
+  types kept in the files that use them — a file under a sealed directory is private, and a
+  client could name the type and none of its constructors.
+- The link of the view's client is a gate (`toolchain_check.sh`); the client gives each of its
+  provers its statement as a parameter so that it links (`OPEN.md` §1: the parser's answer on a
+  literal, handed to a call of a view, is an equation K cannot check in the linked environment).
 
 ## Definitions and recursion
 

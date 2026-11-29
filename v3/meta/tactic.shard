@@ -26,6 +26,7 @@
 
 (import "elab.shard")
 (import "arith.shard")
+(import "../ast/script.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -35,6 +36,7 @@
 (use kernel.name)
 (use meta.Open)
 (use ast.sexpr)
+(use ast.script)
 (use kernel.sym)
 (use kernel.util)
 (use kernel.decl)
@@ -56,6 +58,7 @@
 (use kernel.level.Level)
 (use kernel.name.Name)
 (use ast.sexpr.SExpr)
+(use ast.script.Node)
 (use meta.URes)
 
 ;; the reconstruction version: the version of the I → P elaboration this file performs. A
@@ -79,30 +82,8 @@
   (match g
     ((Goal _ _ n) n)))
 
-;; a node of I: one constructor per form, its arguments as data; a branching node carries its
-;; children's blocks inline — an arm is a node of its own kind, never read at a block's head
-(type Node
-  (NIntro (List Name))  ; (intro NAME…)
-  (NExact SExpr)  ; (exact TERM)
-  (NRfl)  ; rfl
-  (NHave Name SExpr (List Node))  ; (have NAME PROP STEP…)
-  (NShow SExpr)  ; (show PROP)
-  (NApply SExpr (List Node))  ; (apply TERM (STEP…)…): the premises' blocks as NBlock
-  (NCases SExpr (Option Name) (List Node))  ; (cases X H? ((CTOR (NAME…) STEP…)…)): arms as NArm; H names the equation X = CTOR … in each arm
-  (NInduction SExpr (Option Name) (List Node))  ; (induction X H? ((CTOR (NAME… IH…) STEP…)…))
-  (NWf SExpr SExpr Name (List Node))  ; (wf LOCAL MEASURE IH STEP…)
-  (NDecide)  ; decide
-  (NUnfold (List Name))  ; (unfold NAME…)
-  (NReduce Symbol (List Name) (List (Prod Bool SExpr)))  ; (reduce SIDE? (keep NAME…)? (using RULE…)?): the side (both, lhs, rhs); the functions whose calls stay as written; the rules, each a lemma and whether it is reversed
-  (NRw Bool SExpr Int (Option SExpr) (List Node))  ; (rw LEMMA | (<- LEMMA)) (occ K EXPECT?)? (STEP…)…: K = 0 is every occurrence; EXPECT the instance expected at the occurrence (refused rw_occ_changed when another is found)
-  (NSorry)  ; sorry
-  (NArith Bool (List SExpr) (List (List Int)))  ; (arith only? FACT… (farkas K…)?): only (no context row), the facts, the certificates given (two for an equation)
-  (NSimp (List (Prod Bool SExpr)))  ; (simp_only RULE…): each a lemma and whether it is reversed
-  (NBlock (List Node))  ; a child block of apply or rw
-  (NArm Name (List Name) (List Node)))  ; an arm of cases or induction
-;; the size of a node and of a block — `Node.size`, `List_Node.size` —, what the functions that
-;; walk a node and its children's blocks are measured by; definitions with no program
-(derive Node size)
+;; a node of I — `Node`, one constructor per form — is ast/script.shard's: public data, as a
+;; script is what a caller of the toolchain hands a step and what the engine answers
 
 ;; ---- reading a block -----------------------------------------------------------------------
 (type NodeRes (NROk Node) (NRErr Symbol (List Int)))
@@ -885,7 +866,10 @@
   (StepOk El Expr (List Goal) (List (List Node)) (Option Goal))
   (StepErr Symbol (List Int)))
 
-(fn tac_step ((e El) (g Goal) (nd Node)) TStep
+;; `leave`: a premise of `apply` or `rw` may come without a block and is then a goal left to
+;; the caller — a prover working step by step (api.shard); a script gives each premise its block
+(fn tac_step ((e El) (g Goal) (nd Node)) TStep (tac_step_as e g nd false))
+(fn tac_step_as ((e El) (g Goal) (nd Node) (leave Bool)) TStep
   (match (tac_open e g)
     ((Opened e1 ctx target)
      (match nd
@@ -895,14 +879,14 @@
        ((NHave n p b) (step_have e1 ctx target n p b))
        ((NShow p) (step_show e1 ctx target p))
        ((NSorry) (step_sorry e1 ctx target))
-       ((NApply t bs) (step_apply e1 ctx target t bs))
+       ((NApply t bs) (step_apply e1 ctx target t bs leave))
        ((NCases t hn arms) (step_cases e1 ctx target t hn arms false))
        ((NInduction t hn arms) (step_cases e1 ctx target t hn arms true))
        ((NWf x m ih b) (step_wf e1 ctx target x m ih b))
        ((NDecide) (step_decide e1 ctx target))
        ((NUnfold ns) (step_unfold e1 ctx target ns))
        ((NReduce side keep rules) (step_reduce e1 ctx target side keep rules))
-       ((NRw rv lem occ ex bs) (step_rw e1 ctx target rv lem occ ex bs))
+       ((NRw rv lem occ ex bs) (step_rw e1 ctx target rv lem occ ex bs leave))
        ((NArith only facts certs) (step_arith e1 ctx target only facts certs))
        ((NSimp rules) (step_simp e1 ctx target rules))
        (_ (StepErr (sym "bad_step") (utf8 "an arm or a block is not a step")))))))
@@ -947,10 +931,12 @@
 (fn step_exact ((e El) (ctx (List Expr)) (target Expr) (t SExpr)) TStep
   (match (elab e t (some target) (budget_depth))
     ((EErr x m) (StepErr x m))
-    ((EOk e1 v _)
-     (match (tac_unsolved e1 v)
-       ((some (Prod.mk x m)) (StepErr x m))
-       (none (step_close e1 ctx (el_zonk e1 v) nil nil))))))
+    ((EOk e1 v _) (exact_checked e1 ctx v))))
+;; `exact` from where its term is checked: a caller that holds the term at the target enters here
+(fn exact_checked ((e1 El) (ctx (List Expr)) (v Expr)) TStep
+  (match (tac_unsolved e1 v)
+    ((some (Prod.mk x m)) (StepErr x m))
+    (none (step_close e1 ctx (el_zonk e1 v) nil nil))))
 ;; a metavariable of the step's own left open (a goal's is not, nor a witness's: a later block assigns it)
 (fn tac_unsolved ((e El) (v Expr)) (Option (Prod Symbol (List Int)))
   (match (first_open_mvar e (el_zonk e v))
@@ -1037,20 +1023,23 @@
 (fn step_have ((e El) (ctx (List Expr)) (target Expr) (n Name) (p SExpr) (b (List Node))) TStep
   (match (elab_type e p (budget_depth))
     ((EErr x m) (StepErr x m))
-    ((EOk e1 prop _)
-     (match (tac_unsolved e1 prop)
-       ((some (Prod.mk x m)) (StepErr x m))
-       (none
-         (match (tac_goal e1 ctx (el_zonk e1 prop))
-           ((Made e2 child cocc)
-            (match (el_local e2 n (el_zonk e2 prop) BDefault)
-              ((Prod.mk e3 h)
-               (match (tac_goal e3 (append ctx (list h)) target)
-                 ((Made e4 cont kocc)
-                  (match (el_lams e4 (list h) kocc)
-                    ((Prod.mk e5 lam)
-                     (match (tac_close e5 ctx (mk_app lam cocc))
-                       ((Prod.mk e6 filling) (StepOk e6 filling (list child) (list b) (some cont)))))))))))))))))
+    ((EOk e1 prop _) (have_checked e1 ctx target n prop b))))
+;; `have` from where its statement is checked
+(fn have_checked ((e1 El) (ctx (List Expr)) (target Expr) (n Name) (prop Expr) (b (List Node)))
+  TStep
+  (match (tac_unsolved e1 prop)
+    ((some (Prod.mk x m)) (StepErr x m))
+    (none
+      (match (tac_goal e1 ctx (el_zonk e1 prop))
+        ((Made e2 child cocc)
+         (match (el_local e2 n (el_zonk e2 prop) BDefault)
+           ((Prod.mk e3 h)
+            (match (tac_goal e3 (append ctx (list h)) target)
+              ((Made e4 cont kocc)
+               (match (el_lams e4 (list h) kocc)
+                 ((Prod.mk e5 lam)
+                  (match (tac_close e5 ctx (mk_app lam cocc))
+                    ((Prod.mk e6 filling) (StepOk e6 filling (list child) (list b) (some cont)))))))))))))))
 
 ;; (show PROP): the target replaced where K's conversion agrees
 (fn step_show ((e El) (ctx (List Expr)) (target Expr) (p SExpr)) TStep
@@ -1206,40 +1195,45 @@
 
 ;; (apply TERM BLOCK…): TERM's conclusion after arity(TERM) - arity(target) binders unified with
 ;; the target; each premise left open a child goal in binder order
-(fn step_apply ((e El) (ctx (List Expr)) (target Expr) (t SExpr) (bs (List Node))) TStep
+(fn step_apply ((e El) (ctx (List Expr)) (target Expr) (t SExpr) (bs (List Node)) (leave Bool))
+  TStep
   (match (elab e t none (budget_depth))
     ((EErr x m) (StepErr x m))
-    ((EOk e1 v ty)
-     (match (tac_arity e1 ty 64)
-       ((Prod.mk e2 at)
-        (match (tac_arity e2 target 64)
-          ((Prod.mk e3 ag)
-           (match (open_mvars e3 v ty (max_int (- at ag) 0) nil)
-             ((OpenedM e4 v1 concl ms)
-              (match (el_unify_r e4 concl target)
-                ((EUOk e5)
-                 (match (witness_close e5 ctx (mvar_terms (mvars_of (el_zonk e5 v1) nil)))  ; the implicit arguments the elaborator inserted are not among ms
+    ((EOk e1 v ty) (apply_checked e1 ctx target v ty bs leave))))
+;; `apply` from where its term is checked: the term and its type
+(fn apply_checked
+  ((e1 El) (ctx (List Expr)) (target Expr) (v Expr) (ty Expr) (bs (List Node)) (leave Bool))
+  TStep
+  (match (tac_arity e1 ty 64)
+    ((Prod.mk e2 at)
+     (match (tac_arity e2 target 64)
+       ((Prod.mk e3 ag)
+        (match (open_mvars e3 v ty (max_int (- at ag) 0) nil)
+          ((OpenedM e4 v1 concl ms)
+           (match (el_unify_r e4 concl target)
+             ((EUOk e5)
+              (match (witness_close e5 ctx (mvar_terms (mvars_of (el_zonk e5 v1) nil)))  ; the implicit arguments the elaborator inserted are not among ms
+                ((PrErr x m) (StepErr x m))
+                ((PrOk e5w _)
+                 (match (premise_goals e5w ctx ms (sym "apply") nil)
                    ((PrErr x m) (StepErr x m))
-                   ((PrOk e5w _)
-                    (match (premise_goals e5w ctx ms (sym "apply") nil)
-                      ((PrErr x m) (StepErr x m))
-                      ((PrOk e6 gs)
-                       (match (blocks_match (sym "apply") gs (len bs))
-                         ((some (Prod.mk x m)) (StepErr x m))
-                         (none
-                           (match (tac_unsolved e6 v1)
-                             ((some (Prod.mk x m)) (StepErr x m))
-                             (none (step_close e6 ctx (el_zonk e6 v1) gs (blocks_of bs nil)))))))))))
-                (EUNo
-                  (StepErr (sym "apply_mismatch")
-                    (append (utf8 "the conclusion ")
-                      (append (tc_show_closed e4 ctx concl)
-                        (append (utf8 " does not unify with the target ")
-                          (tc_show_closed e4 ctx target))))))
-                (u
-                  (match (eu_refusal e4 u (EErr (sym "apply_mismatch") (utf8 "")))
-                    ((EErr x m) (StepErr x m))
-                    (_ (StepErr (sym "apply_mismatch") (utf8 "")))))))))))))))
+                   ((PrOk e6 gs)
+                    (match (if leave none (blocks_match (sym "apply") gs (len bs)))
+                      ((some (Prod.mk x m)) (StepErr x m))
+                      (none
+                        (match (tac_unsolved e6 v1)
+                          ((some (Prod.mk x m)) (StepErr x m))
+                          (none (step_close e6 ctx (el_zonk e6 v1) gs (blocks_of bs nil)))))))))))
+             (EUNo
+               (StepErr (sym "apply_mismatch")
+                 (append (utf8 "the conclusion ")
+                   (append (tc_show_closed e4 ctx concl)
+                     (append (utf8 " does not unify with the target ")
+                       (tc_show_closed e4 ctx target))))))
+             (u
+               (match (eu_refusal e4 u (EErr (sym "apply_mismatch") (utf8 "")))
+                 ((EErr x m) (StepErr x m))
+                 (_ (StepErr (sym "apply_mismatch") (utf8 "")))))))))))))
 
 ;; the inductive of a type: its name, levels, arguments, parameter and index counts, ctors
 (type IndOf (IndOf El Name (List Level) (List Expr) Int Int (List Name)) (IndNone El (List Int)))
@@ -1969,56 +1963,70 @@
    (lem SExpr)
    (sel Int)
    (expect (Option SExpr))
-   (bs (List Node)))
+   (bs (List Node))
+   (leave Bool))
   TStep
   (match (elab e lem none (budget_depth))
     ((EErr x m) (StepErr x m))
-    ((EOk e1 v ty)
-     (match (eq_of_lemma e1 v ty)
-       ((EqErr x m) (StepErr x m))
-       ((EqOk e2 v1 u a l r ms)
-        (let ((pat (if rv r l)) (rhs (if rv l r)))
-          (match (first_match e2 pat (rev (tc_subterms target nil)))
-            (none
-              (StepErr (sym "rw_no_match")
-                (append (utf8 "no subterm of the target matches ")
-                  (append (tc_show_closed e2 ctx pat)
-                    (append (utf8 " in ") (tc_show_closed e2 ctx target))))))
-            ((some e3)
-             (match (premise_goals e3 ctx ms (sym "rw") nil)
-               ((PrErr x m) (StepErr x m))
-               ((PrOk e4 gs)
-                (match (blocks_match (sym "rw") gs (len bs))
-                  ((some (Prod.mk x m)) (StepErr x m))
-                  (none
-                    (let
-                      ((pz (el_zonk e4 pat))
-                       (rz (el_zonk e4 rhs))
-                       (az (el_zonk e4 a))
-                       (hz (el_zonk e4 v1)))
-                      (match (tac_unsolved e4 hz)
-                        ((some (Prod.mk x m)) (StepErr x m))
-                        (none
-                          (match (rw_occ_check e4 ctx expect az pz)
-                            ((Prod.mk _ (some (Prod.mk x m))) (StepErr x m))
-                            ((Prod.mk _ none)
-                             (if (bool_and (< 0 sel) (< (tc_count target pz) sel))
-                               (StepErr (sym "rw_no_match")
-                                 (append (utf8 "the target has ")
-                                   (append (show_nat (tc_count target pz))
-                                     (append (utf8 " occurrence(s) of ") (tc_show_closed e4 ctx pz)))))
-                               (let
-                                 ((heq
-                                    (if rv
-                                      (mk_app_n (mk_const (n2 (sym "Eq") (sym "symm")) (list u))
-                                        (list az (el_zonk e4 l) (el_zonk e4 r) hz))
-                                      hz)))
-                                 (match (rewrite_by e4 ctx (el_zonk e4 target) az pz rz heq sel)
-                                   ((TRwErr x m) (StepErr x m))
-                                   ((TRwOk e5 g _ term)
-                                    (match (tac_close e5 ctx term)
-                                      ((Prod.mk e6 filling)
-                                       (StepOk e6 filling gs (blocks_of bs nil) (some g)))))))))))))))))))))))))
+    ((EOk e1 v ty) (rw_checked e1 ctx target rv v ty sel expect bs leave))))
+;; `rw` from where its lemma is checked: the proof of the equation and its type
+(fn rw_checked
+  ((e1 El)
+   (ctx (List Expr))
+   (target Expr)
+   (rv Bool)
+   (v Expr)
+   (ty Expr)
+   (sel Int)
+   (expect (Option SExpr))
+   (bs (List Node))
+   (leave Bool))
+  TStep
+  (match (eq_of_lemma e1 v ty)
+    ((EqErr x m) (StepErr x m))
+    ((EqOk e2 v1 u a l r ms)
+     (let ((pat (if rv r l)) (rhs (if rv l r)))
+       (match (first_match e2 pat (rev (tc_subterms target nil)))
+         (none
+           (StepErr (sym "rw_no_match")
+             (append (utf8 "no subterm of the target matches ")
+               (append (tc_show_closed e2 ctx pat)
+                 (append (utf8 " in ") (tc_show_closed e2 ctx target))))))
+         ((some e3)
+          (match (premise_goals e3 ctx ms (sym "rw") nil)
+            ((PrErr x m) (StepErr x m))
+            ((PrOk e4 gs)
+             (match (if leave none (blocks_match (sym "rw") gs (len bs)))
+               ((some (Prod.mk x m)) (StepErr x m))
+               (none
+                 (let
+                   ((pz (el_zonk e4 pat))
+                    (rz (el_zonk e4 rhs))
+                    (az (el_zonk e4 a))
+                    (hz (el_zonk e4 v1)))
+                   (match (tac_unsolved e4 hz)
+                     ((some (Prod.mk x m)) (StepErr x m))
+                     (none
+                       (match (rw_occ_check e4 ctx expect az pz)
+                         ((Prod.mk _ (some (Prod.mk x m))) (StepErr x m))
+                         ((Prod.mk _ none)
+                          (if (bool_and (< 0 sel) (< (tc_count target pz) sel))
+                            (StepErr (sym "rw_no_match")
+                              (append (utf8 "the target has ")
+                                (append (show_nat (tc_count target pz))
+                                  (append (utf8 " occurrence(s) of ") (tc_show_closed e4 ctx pz)))))
+                            (let
+                              ((heq
+                                 (if rv
+                                   (mk_app_n (mk_const (n2 (sym "Eq") (sym "symm")) (list u))
+                                     (list az (el_zonk e4 l) (el_zonk e4 r) hz))
+                                   hz)))
+                              (match (rewrite_by e4 ctx (el_zonk e4 target) az pz rz heq sel)
+                                ((TRwErr x m) (StepErr x m))
+                                ((TRwOk e5 g _ term)
+                                 (match (tac_close e5 ctx term)
+                                   ((Prod.mk e6 filling)
+                                    (StepOk e6 filling gs (blocks_of bs nil) (some g)))))))))))))))))))))))
 (fn rw_occ_check ((e El) (ctx (List Expr)) (expect (Option SExpr)) (ty Expr) (found Expr))
   (Prod El (Option (Prod Symbol (List Int))))
   (match expect

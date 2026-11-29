@@ -95,7 +95,8 @@ CFLAGS="-O2"
 inventory() {   # NAME SRC per root, parity's list
   for f in v3/meta/prog/load.shard v3/meta/prog/prove.shard v3/kernel/t0.shard v3/meta/prog/initindex.shard \
            v3/meta/prog/find.shard \
-           v3/meta/test/calc_harness.shard v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard; do
+           v3/meta/test/calc_harness.shard v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard \
+           v3/examples/prover/*_test.shard; do
     echo "$(basename "$f" .shard) $f"
   done
 }
@@ -129,11 +130,17 @@ changed_since() {
   then=$(awk 'NR == FNR { f[$2]; next } ($2 in f)' <(stamp_files "$1" | sed 's://*:/:g; s:^:x  :') <(echo "$2"))
   [ "$now" = "$then" ] || diff <(echo "$then") <(echo "$now") | sed -n 's/^[<>] [0-9a-f]*  //p' | sort -u
 }
-# K's directory as a second root when the closure consumes its view from outside it
+# A view's directory as a further root when the closure consumes the view from outside it: K's
+# (a function of K's is in the closure's program), and the facilities' — v3/meta, for a client
+# of its view (a call of the view is in the closure's program; a file under v3/meta imports the
+# private files themselves and needs no such root)
 extra_roots() {
+  local dump
   case $1 in v3/kernel/k/*) return;; esac
-  # grep reads to the end: under pipefail a `-q` that closes the pipe early would fail the dump
-  if "$RUST_EVAL" dump "$1" 2>/dev/null | grep '^fn env_empty ' > /dev/null; then echo v3/kernel/k; fi
+  dump=$("$RUST_EVAL" dump "$1" 2>/dev/null)
+  if grep -q '^fn env_empty ' <<< "$dump"; then echo v3/kernel/k; fi
+  case $1 in v3/meta/*) return;; esac
+  if grep -q '^fn session_start ' <<< "$dump"; then echo v3/meta; fi
 }
 secs() { echo $(( $(date +%s) - $1 )); }
 # is SRC a root of the inventory (THE READING)

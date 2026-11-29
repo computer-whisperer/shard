@@ -1,11 +1,88 @@
-;;; v3/meta/mod.req.shard — the view of the facilities: the one way in from outside this
-;;; directory (docs/LANGUAGE.md "The sealed directory", docs/META.md).
+;;; v3/meta/mod.req.shard — the view of the toolchain's facilities: what a shard program outside
+;;; this directory can call (docs/META.md §4). The directory is sealed behind this file: a file
+;;; outside it that imports anything here but the directory itself is refused
+;;; (`private_module`). The functions that answer these signatures are api.shard's.
 ;;;
-;;; The files of this directory are one module, `meta`, and private to it: a file outside
-;;; imports `(import "…/meta")` and sees what is declared here, and an import of a file inside
-;;; is refused (`private_module`). The programs under prog/ and the tests under test/ are below
-;;; the directory and import its files directly.
-;;;
-;;; Nothing is offered yet. The calls of docs/META.md §4 are added here as each is given its
-;;; first consumer outside; the public data they are stated over stands in v3/ast/ and, for the
-;;; checker's own, in v3/kernel/.
+;;; A program holds a session, a proof state and goals as values it cannot take apart, and
+;;; works with public data: checked terms (kernel/expr.shard), source trees (ast/sexpr.shard),
+;;; scripts, arguments and answers (ast/script.shard). Every call takes a value and answers the
+;;; next; none changes what it was given, so a program that keeps a state goes on from it again.
+
+(import "../kernel/host.shard")
+(import "../kernel/name.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/expr.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/script.shard")
+(use kernel.expr)
+(use kernel.host)
+(use kernel.name)
+(use ast.script)
+(use ast.sexpr)
+(use kernel.sym)
+(use kernel.expr.Expr)
+(use kernel.host.World)
+(use kernel.name.Name)
+(use ast.script.EArg)
+(use ast.script.Node)
+(use ast.script.Tried)
+(use ast.sexpr.SExpr)
+
+;; ---- a session: an environment and everything loaded into it --------------------------------
+(sig type Session)
+;; over a package root, with Lean's base library named by its export and its index
+(sig fn session_start ((root (List Int)) (export (List Int)) (index (List Int))) Session)
+;; a file of the project loaded as a build loads it: imports followed, proofs from the sidecar
+(sig fn load_file ((s Session) (file (List Int)) (w World)) (Prod Session World))
+;; how many of the session's records are a refusal or an error
+(sig fn failures ((s Session)) Int)
+
+;; ---- a proof state: the unknowns made so far and what each was solved to --------------------
+(sig type Proof)
+;; over everything the session holds, the given prefixes opened: `P.x` is cited as `x`
+(sig fn proof_start ((s Session) (opens (List Name))) Proof)
+
+;; ---- goals --------------------------------------------------------------------------------------
+(sig type Goal)
+;; a goal for a statement under hypotheses, which are locals of the state
+(sig fn goal_new ((st Proof) (hyps (List Expr)) (target Expr)) (Prod Proof Goal))
+;; a goal's hypotheses as locals of the answered state, and its target over them
+(sig fn goal_open ((st Proof) (g Goal)) (Prod Proof (Prod (List Expr) Expr)))
+;; the term a goal was filled with, every unknown in it solved; refused while one is open
+(sig fn goal_term ((st Proof) (g Goal)) (Tried Expr))
+
+;; ---- steps: the state after, and the goals left open ----------------------------------------
+;; one step of a script; the blocks it carries are run, a premise or a case given none is left
+(sig fn goal_step ((st Proof) (g Goal) (nd Node)) (Tried (Prod Proof (List Goal))))
+;; a block of steps that closes the goal
+(sig fn run_script ((st Proof) (g Goal) (nodes (List Node))) (Tried Proof))
+;; the same steps given their term checked: `st` and `hyps` as `goal_open` answered them for the
+;; goal, the term over those locals
+(sig fn exact_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr))
+  (Tried (Prod Proof (List Goal))))
+(sig fn apply_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr))
+  (Tried (Prod Proof (List Goal))))
+(sig fn have_term ((st Proof) (g Goal) (hyps (List Expr)) (n Name) (prop Expr))
+  (Tried (Prod Proof (List Goal))))
+(sig fn rw_term ((st Proof) (g Goal) (hyps (List Expr)) (back Bool) (eq_proof Expr))
+  (Tried (Prod Proof (List Goal))))
+
+;; ---- terms --------------------------------------------------------------------------------------
+;; a source tree read as a term, at a type when one is expected: the term and its type
+(sig fn read_term ((st Proof) (t SExpr) (expected (Option Expr)))
+  (Tried (Prod Proof (Prod Expr Expr))))
+;; a constant by name applied to arguments, each a source tree or a checked term with its type;
+;; implicit arguments and universe levels are filled in
+(sig fn apply_const ((st Proof) (k Name) (args (List EArg)) (expected (Option Expr)))
+  (Tried (Prod Proof (Prod Expr Expr))))
+;; the type of a term: as K infers and checks it; of a term that still holds an unknown, as
+;; the elaborator types an application
+(sig fn type_of ((st Proof) (t Expr)) (Prod Proof (Option Expr)))
+;; a term to its head-normal form
+(sig fn head_normal ((st Proof) (t Expr)) (Prod Proof Expr))
+;; the state in which the two terms are one, where they unify
+(sig fn unify_terms ((st Proof) (a Expr) (b Expr)) (Option Proof))
+;; a term with every unknown the state has solved replaced by what it was solved to
+(sig fn resolved ((st Proof) (t Expr)) Expr)
+;; the statement of a constant by its name
+(sig fn statement_of ((st Proof) (n Name)) (Option Expr))
