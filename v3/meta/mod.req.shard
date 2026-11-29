@@ -3,10 +3,11 @@
 ;;; outside it that imports anything here but the directory itself is refused
 ;;; (`private_module`). The functions that answer these signatures are api.shard's.
 ;;;
-;;; A program holds a session, a proof state and goals as values it cannot take apart, and
-;;; works with public data: checked terms (kernel/expr.shard), source trees (ast/sexpr.shard),
-;;; scripts, arguments and answers (ast/script.shard). Every call takes a value and answers the
-;;; next; none changes what it was given, so a program that keeps a state goes on from it again.
+;;; A program holds a session, a module, a proof state and goals as values it cannot take
+;;; apart, and works with public data: checked terms (kernel/expr.shard), source trees
+;;; (ast/sexpr.shard), scripts, arguments and answers (ast/script.shard), the records of what a
+;;; reading did (ast/records.shard). Every call takes a value and answers the next; none changes
+;;; what it was given, so a program that keeps a state goes on from it again.
 
 (import "../kernel/host.shard")
 (import "../kernel/name.shard")
@@ -14,19 +15,15 @@
 (import "../kernel/expr.shard")
 (import "../ast/sexpr.shard")
 (import "../ast/script.shard")
+(import "../ast/records.shard")
 (use kernel.expr)
 (use kernel.host)
 (use kernel.name)
+(use ast.records)
 (use ast.script)
 (use ast.sexpr)
-(use kernel.sym)
-(use kernel.expr.Expr)
 (use kernel.host.World)
-(use kernel.name.Name)
-(use ast.script.EArg)
-(use ast.script.Node)
-(use ast.script.Tried)
-(use ast.sexpr.SExpr)
+(use ast.records.Added)
 
 ;; ---- a session: an environment and everything loaded into it --------------------------------
 (sig type Session)
@@ -50,6 +47,45 @@
 (sig fn goal_open ((st Proof) (g Goal)) (Prod Proof (Prod (List Expr) Expr)))
 ;; the term a goal was filled with, every unknown in it solved; refused while one is open
 (sig fn goal_term ((st Proof) (g Goal)) (Tried Expr))
+
+;; ---- a module made in memory: declarations in, as source trees ---------------------------------
+(sig type Module)
+;; a statement read, its proof not yet given: what `add` stops at
+(sig type Proving)
+;; an empty module of that name. Closed, it is imported by the path the name spells — `a.b`:
+;; `(import "a/b.shard")` from the root —, which no file needs to hold. Refused: a name that
+;; spells no path (`bad_module_name`), the base's (`reserved_module`), one the session holds a
+;; module under (`module_collision`), one inside a directory that has a view (`private_module`)
+(sig fn module_open ((s Session) (name Name) (w World)) (Prod (Tried (Prod Session Module)) World))
+;; forms read into the module as a file's forms are: the heads of all of them registered
+;; first, imports followed, what they name of Lean's library fetched, then each in order. The
+;; answer: `(Added SESSION MODULE RECORDS)` — every form read, with the records they made — or
+;; `(Wants SESSION MODULE PROVING)` — stopped at a theorem, or at a `(fulfills F.dec_N auto)`,
+;; whose proof is `auto`: nothing looks for that proof, the caller gives it. The module then
+;; holds the forms not yet read
+(sig fn add ((s Session) (m Module) (forms (List SExpr)) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the question: the proof state its goal stands in — the module's scope —, the goal, and
+;; what the author wrote after `auto`
+(sig fn proving_state ((p Proving)) Proof)
+(sig fn proving_goal ((p Proving)) Goal)
+(sig fn proving_hints ((p Proving)) (List SExpr))
+;; the question answered by the proof state in which its goal is filled: the term goes to K,
+;; the theorem is recorded `ACCEPT` or `REFUSE` as a load records one, and the forms left are
+;; read — to the end or to the next question. `s`, `m` and `p` are the three a `Wants` held.
+;; A state in which the goal is not filled is a reading error (`goal_open`) and ends the
+;; module's reading, as a proof that does not read ends a file's: a prover that has no proof
+;; leaves the question, and one that wants to try again answers the `Wants` it kept
+(sig fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the question left: `PENDING`, as a build records an `auto` nothing answers; the forms left
+;; are read
+(sig fn theorem_leave ((s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the module closed: it joins the session's modules, with a file's closing records. Refused
+;; while it is stopped at a question (`question_open`), after its reading ended in an error
+;; (`module_failed`), or closed already (`module_closed`)
+(sig fn module_close ((s Session) (m Module)) (Tried Session))
 
 ;; ---- steps: the state after, and the goals left open ----------------------------------------
 ;; one step of a script; the blocks it carries are run, a premise or a case given none is left

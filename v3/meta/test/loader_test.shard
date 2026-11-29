@@ -3,7 +3,8 @@
 ;;; export pin, a load given no export, visibility across root files, the sorry
 ;;; obligation, the root's location changing nothing (origin-only invariance); the
 ;;; program a load yields, run under `ev`: a consumer's fn over the
-;;; view alone is stuck at the sig fn, with the implementation it runs it.
+;;; view alone is stuck at the sig fn, with the implementation it runs it;
+;;; a root read after a root that failed.
 ;;; The helpers are loader_kit.shard's.
 
 (import "loader_kit.shard")
@@ -18,6 +19,8 @@
 (use kernel.sym)
 (use kernel.util)
 (use kernel.host.World)
+(use ast.records)
+(use ast.records.Rec)
 (use ast.prog.EvRes)
 (use ast.prog.Val)
 (use kernel.test.case_kit)
@@ -351,8 +354,8 @@
 ;; a file read twice in one load (loader.shard roots_agree), on loads made by hand: the main line
 ;; holding the module `step` with one hash, and a kept fork that read it with another or the same.
 ;; A file cannot be made to read differently twice from a pin, so the refusal is held here.
-(fn step_mod ((h Int)) Module
-  (Module.MkModule (n1 (sym "step")) (utf8 "step.shard") h nil none true))
+(fn step_mod ((h Int)) Loaded
+  (Loaded.MkLoaded (n1 (sym "step")) (utf8 "step.shard") h nil none true))
 (fn read_twice ((l0 Load) (a Int) (b Int)) Load
   (ld_keep_fork (ld_add_mod l0 (step_mod a)) (ld_add_mod l0 (step_mod b))))
 (fn twice_cases () (List Case)
@@ -367,6 +370,41 @@
         (bool_not
           (has_load_err (ld_recs (roots_agree (read_twice l0 7 8) (read_twice l0 7 8)))
             (sym "module_differs")))))))
+;; a root read after a root that failed (v3/pins/loader/after_failed): the failed root's error
+;; is not taken for the failure of this root's first function, which records nothing while it
+;; waits on the one below it; and a function the failed root left waiting is not read here
+(fn refusals ((rs (List Rec))) Int
+  (measure (struct rs))
+  (match rs
+    (nil 0)
+    ((cons (RRefuse _ _) r) (+ 1 (refusals r)))
+    ((cons (RClassify _ _ _) r) (+ 1 (refusals r)))
+    ((cons _ r) (refusals r))))
+(fn after_failed ((first (List Int)) (w World)) (Prod (List Rec) World)
+  (load_case (utf8 "v3/pins/loader/after_failed")
+    (list first (utf8 "v3/pins/loader/after_failed/main.shard"))
+    w))
+(fn read_alone ((rs (List Rec))) Bool
+  (bool_and (has_rec rs (utf8 "DEFINE main.early equations=main.early.eq_1"))
+    (bool_and (has_rec rs (utf8 "DEFINE main.late equations=main.late.eq_1")) (= (refusals rs) 0))))
+(fn after_cases ((w World)) (Prod (List Case) World)
+  (match (after_failed (utf8 "v3/pins/loader/after_failed/twice.shard") w)
+    ((Prod.mk twice w1)
+     (match (after_failed (utf8 "v3/pins/loader/after_failed/waits.shard") w1)
+       ((Prod.mk waits w2)
+        (Prod.mk
+          (list
+            (Case
+              (utf8
+                "after a root that failed before its forms, the next root's functions are defined — the first waits on the second")
+              (bool_and (has_load_err twice (sym "duplicate_name")) (read_alone twice)))
+            (Case
+              (utf8
+                "after a root that failed with a function waiting, the next root is read alone: that function is not read as its own")
+              (bool_and (has_read_err waits (sym "intro_no_pi")) (read_alone waits))))
+          w2))))))
 (fn main ((w World)) World
   (match (cases w)
-    ((Prod.mk cs w1) (run_cases (utf8 "loader_test") (append cs (twice_cases)) 0 w1))))
+    ((Prod.mk cs w1)
+     (match (after_cases w1)
+       ((Prod.mk as w2) (run_cases (utf8 "loader_test") (append cs (append as (twice_cases))) 0 w2))))))

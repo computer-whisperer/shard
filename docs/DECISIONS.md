@@ -248,6 +248,62 @@ entries are explained under "Measured" at the end.
   levels written, which would take most of what falls back today (the pins: one goal in six) —
   it is a third reading of every such goal, and the goals it would serve are a measure's packed
   obligations and matchers, which an author does not write.
+- The records of a load (`Rec`, and `Req`, `Fill`, `SrcTally` which a record carries) are
+  public data in `v3/ast/records.shard`; not a type of the loader behind accessors of the view
+  — the answer of `add` is made of them, and a driver that becomes a client prints every one.
+- `Added` is a public type over three parameters, used at the view's `Session`, `Module` and
+  `Proving`; not a type the view declares over its own — a view's declarations are read after
+  the files its implementation imports, so a function in one of them cannot build such a type
+  (tried: `unknown_type`), and the view's functions all stand in such files.
+- `module_open` takes the World and answers a `Tried`; not `(Prod Session Module)` as the
+  design had it. It refuses a name inside a directory that has a view, which it must look for:
+  a module named there could import the directory's private files, and the seal would hold
+  against files and not against programs.
+- `module_close` takes no World and answers a `Tried`: nothing it does reads a file, and a
+  module stopped at a question has forms unread, which closing would drop.
+- The forms of one `add` are read as one file's forms: every head registered first, forward
+  calls within the list, the functions judged (threads, states) at the list's end. Not the
+  module as one file across its `add`s — a later `add` cannot be known when an earlier one's
+  functions wait on a name, so the wait would never end.
+- Whose the proofs are is a property of the module being read (`Fx.asks`), and the question
+  it stops at stands in the load until its caller takes it (`Load.asked`); not a mode of the
+  load, as `solve` and `measure` are — a file that a module in memory imports is read as a
+  build reads it, its `auto`s from its sidecar.
+- A question's answer is admitted by the function that admits a proof read from a file
+  (`decl_done`, `discharge_done`, taken out of `load_decl_go` and `load_discharge` for this);
+  not by a second copy of the admission in the module's code.
+- The stages that come before a module's declarations are read — heads registered, the
+  leading directives, the demand of Lean's library — are stated twice, in `load_source_module`
+  for a file and in `module.shard` `mod_add` for a module in memory, each calling the same
+  functions; not one function both call. `load_source_module` is in the loader's mutual
+  recursion, whose termination proofs count its hypotheses, and it is rebuilt on `add` when
+  `load` becomes a client (`META.md` §11 step 6).
+- A proof state in which the goal is not filled, given to `theorem_close`, is a reading error
+  and ends the module's reading; not a refusal the reading continues past. A file's proof that
+  does not read ends the file, and a prover that has no proof has `theorem_leave`.
+- An `add` answers with the records made since it began, found by walking the load's records
+  before and after together from the oldest; not by their count — a proved obligation drops
+  its function's `PENDING` from among the older records (`settle_discharge`), so the count of
+  what is new is not the difference of the two lengths.
+- The loader's own record of a module it holds is `Loaded`; `Module` is the view's, a module
+  being made.
+- At a question the functions waiting on a name below it leave the load with the forms left,
+  into the module (`ModSt.parked`), and come back with the answer; not left in the load, where
+  a file's reading keeps them — the session a `Wants` hands out is a value a program may read
+  other things into, and the end of the next reading would read those functions as its own.
+- A file that fails leaves no function waiting (`ld_add_failed`), and the error that ends a
+  file's reading is one the declaration just read made (`ended_reading`: the newest record is
+  an error and the records grew). Both were wrong for a root read after a root that failed —
+  the second root skipped without a record, or handed the first one's functions — and a
+  session that goes on after a failed `add` is the same case, met more often. The records are
+  counted, not marked: only where the newest is an error, so once a failing file.
+- The records a module's forms declare are kept with it (`ModSt.records`) and handed to the
+  expansion of each later list (`expand_records_from`); not a table of one list — `make` and
+  `with` name a record declared before, and a module's forms come a list at a time.
+- The test program's driving loop recurses on its list of forms; not on a count with a
+  measure, as it was first written and as `META.md` §5 suggests — the link does not close a
+  client's function that is defined by a measure and calls the view (`OPEN.md` §1), and the
+  link of the view's clients is a gate.
 
 ## Definitions and recursion
 

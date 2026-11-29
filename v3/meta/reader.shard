@@ -56,6 +56,11 @@
 (use meta.Scope)
 (use ast.sexpr.SExpr)
 
+;; a statement read and closed whose proof is asked of the caller (mode `ask`; a module made
+;; in memory, module.shard): the state the goal stands in, the goal — the closed statement,
+;; its binders the hypotheses to open —, the theorem's name and universe parameters, the
+;; closed statement, its key, and the hints written after `auto`
+(type Asked (Asked El Goal Name (List Name) Expr Req (List SExpr)))
 (type RDecl
   (RDOk (List Declaration))  ; what the form declares, in admission order
   (RDPending Name Symbol)  ; a pending proof and its cause (sorry, auto_missing, …): read, admits nothing; the loader's obligation
@@ -65,6 +70,7 @@
   (RDSolved Name Req (List SExpr) (List Declaration))  ; an `auto` proof the engine produced under mode `solve`, or a schema-2 entry re-keyed: the theorem, the key, the block, what it declares
   (RDMeasured Name Bool (Option (Prod Name Bool)) (List Declaration))  ; mode `measure`: a hand-written proof read as usual, and whether the engine closes the statement unaided
   (RDWritten Name SrcTally (List Declaration))  ; mode `goals`: a block's proof read as usual, and the count of its goals written back as source (source.shard)
+  (RDWants Asked)  ; mode `ask`: an `auto` proof not looked for — the statement closed, its proof the caller's to give
   (RDErr Symbol (List Int)))  ; reason, message
 
 ;; ---- the declared name and its universe parameters ------------------------------------
@@ -256,7 +262,11 @@
     ((cons x r) (append x (cons 44 (join_sp r))))))
 ;; the load's mode for proofs: `off` — the build, nothing searches; `solve` — an
 ;; `auto` without a valid entry is the engine's, RDSolved; `measure` — every hand-written proof is
-;; read as usual and the engine is also run on the statement, RDMeasured (the engine's count)
+;; read as usual and the engine is also run on the statement, RDMeasured (the engine's count);
+;; `goals` — a block's proof read as usual and its goals written back as source, RDWritten;
+;; `ask` — an `auto` is not looked for anywhere: the statement is closed and handed back as a
+;; question, RDWants (read_asked), which its asker answers with a proof state (asked_close) or
+;; leaves (asked_leave)
 (fn read_decl ((sc Scope) (env CheckedEnv) (s SExpr)) RDecl
   (read_decl_autos sc env s (no_producers) (sym "off")))
 (fn read_decl_autos ((sc Scope) (env CheckedEnv) (s SExpr) (autos Producers) (mode Symbol)) RDecl
@@ -525,6 +535,7 @@
    (mode Symbol)
    (pr Producers))
   RDecl
+  (if (sym_eq mode (sym "ask")) (read_asked e n lps fvars t hints pr)
   (match (close_pis e fvars t)
     ((Prod.mk _ (FinErr r m)) (RDErr r m))
     ((Prod.mk e1 (FinOk T))
@@ -597,7 +608,56 @@
                    ((AutoStale bad)
                     (append (utf8 "auto_stale ")
                       (append (join_sp bad) (append (utf8 " fp=") (show_int (req_stmt key))))))
-                   (_ (append (utf8 "auto_missing fp=") (show_int (req_stmt key))))))))))))))
+                   (_ (append (utf8 "auto_missing fp=") (show_int (req_stmt key)))))))))))))))
+;; mode `ask`: the statement closed over its binders and made a goal; no entry is consulted
+;; and no producer run
+(fn read_asked
+  ((e El)
+   (n Name)
+   (lps (List Name))
+   (fvars (List Expr))
+   (t Expr)
+   (hints (List SExpr))
+   (pr Producers))
+  RDecl
+  (match (close_pis e fvars t)
+    ((Prod.mk _ (FinErr r m)) (RDErr r m))
+    ((Prod.mk e1 (FinOk T))
+     (match (el_fresh e1 (n1 (sym "goal")) T (sym "goal"))
+       ((Prod.mk e2 (MVar _ i))
+        (RDWants
+          (Asked e2 (Goal.Goal i T (len fvars)) n lps T (req_key_alone (el_env e1) (pr_req pr) T)
+            hints)))
+       ((Prod.mk _ _) (RDErr (sym "bad_shape") (utf8 "no metavariable")))))))
+;; the question answered with the state in which its goal was filled: the theorem, as a
+;; block's proof gives it — or the refusal, where the goal or an unknown under it is open
+(fn asked_close ((a Asked) (e El)) RDecl
+  (match a
+    ((Asked _ g n lps T _ _)
+     (match (mc_assigned (el_mc e) (goal_id g))
+       (none
+         (RDErr (sym "goal_open")
+           (append (show_name n)
+             (utf8
+               ": the proof state answered with is one in which the goal is not filled — a prover that has no proof leaves the question"))))
+       ((some _)
+        (match (el_finish e (mk_mvar (goal_id g)))
+          ((FinErr r m) (RDErr r m))
+          ((FinOk v) (rd_proved e n lps T v (sym "off")))))))))
+;; the question left: pending, as an `auto` no entry answers is in a build
+(fn asked_leave ((a Asked)) RDecl
+  (match a
+    ((Asked _ _ n _ _ key _)
+     (RDPending n (sym_of_chars (append (utf8 "auto_missing fp=") (show_int (req_stmt key))))))))
+(fn asked_state ((a Asked)) El
+  (match a
+    ((Asked e _ _ _ _ _ _) e)))
+(fn asked_goal ((a Asked)) Goal
+  (match a
+    ((Asked _ g _ _ _ _ _) g)))
+(fn asked_hints ((a Asked)) (List SExpr)
+  (match a
+    ((Asked _ _ _ _ _ _ hs) hs)))
 ;; the producer a delegation names: `(tactic M.FN)` among the hints, once;
 ;; the hints after it are the library's
 (type TacticHint (TacticNamed Name (List SExpr)) (TacticNone) (TacticErr (List Int)))

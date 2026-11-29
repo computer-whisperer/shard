@@ -10,12 +10,20 @@
 ;;; again, which is how a prover backtracks. A term, a goal and a list of hypotheses belong to
 ;;; the state that made them and to the states that follow from it.
 ;;;
+;;; A MODULE is a named place for declarations, made in memory (module.shard): forms are added
+;;; to it as source trees and read as a file's are, and where one is a theorem whose proof is
+;;; `auto` the reading stops and asks. The question (`Proving`) carries the proof state its
+;;; goal stands in; the caller works the goal by the calls below and answers with the state in
+;;; which it is filled.
+;;;
 ;;; Nothing here is trusted: what a prover builds through these calls is a term K checks when
 ;;; the theorem it proves is closed.
 
 (import "loader.shard")
 (import "engine.shard")
 (import "source.shard")
+(import "module.shard")
+(import "../ast/records.shard")
 (import "../ast/script.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -24,6 +32,7 @@
 (use kernel.expr)
 (use kernel.host)
 (use kernel.name)
+(use ast.records)
 (use ast.script)
 (use ast.sexpr)
 (use kernel.sym)
@@ -40,10 +49,9 @@
 (use kernel.expr.Expr)
 (use kernel.host.World)
 (use kernel.name.Name)
-(use ast.script.EArg)
+(use ast.records.Added)
 (use ast.script.Node)
 (use ast.script.Tried)
-(use ast.sexpr.SExpr)
 
 ;; ---- a session --------------------------------------------------------------------------------
 (type Session (MkSession Load))
@@ -73,6 +81,79 @@
 
 ;; ---- a proof state ----------------------------------------------------------------------------
 (type Proof (MkProof El))
+
+;; ---- a module made in memory -----------------------------------------------------------------
+(type Module (MkModule ModSt))
+;; a statement read, its proof not yet given
+(type Proving (MkProving Asking))
+;; an empty module of that name; refused where the name spells no file's path, is taken, or
+;; lies inside a directory that has a view
+(fn module_open ((s Session) (name Name) (w World)) (Prod (Tried (Prod Session Module)) World)
+  (match s
+    ((MkSession l)
+     (match (mod_open l name w)
+       ((Prod.mk (Done (Prod.mk l1 ms)) w1)
+        (Prod.mk (Done (Prod.mk (MkSession l1) (MkModule ms))) w1))
+       ((Prod.mk (Refused x m) w1) (Prod.mk (Refused x m) w1))))))
+;; forms read into the module, as a file's forms are: every one read, with the records they
+;; made — or stopped at a theorem or an obligation whose proof is `auto`
+(fn add ((s Session) (m Module) (forms (List SExpr)) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match m
+       ((MkModule ms) (added (mod_add l ms forms w)))))))
+;; a reading's end as the answer: a question the load holds is handed out, else the records
+;; made since the `add` began
+(fn added ((r (Prod (Prod Load ModSt) World))) (Prod (Added Session Module Proving) World)
+  (match r
+    ((Prod.mk (Prod.mk l ms) w)
+     (match (Load.asked l)
+       ((some q) (Prod.mk (Wants (MkSession (ld_unasked l)) (MkModule ms) (MkProving q)) w))
+       (none
+         (Prod.mk (Added (MkSession l) (MkModule ms) (recs_since (ModSt.since ms) (Load.recs l))) w))))))
+;; the state a question's goal stands in: the module's scope, the session as it stood
+(fn proving_state ((p Proving)) Proof
+  (match p
+    ((MkProving q) (MkProof (asked_state (asking_asked q))))))
+;; the goal: the statement, its binders the hypotheses `goal_open` answers
+(fn proving_goal ((p Proving)) Goal
+  (match p
+    ((MkProving q) (asked_goal (asking_asked q)))))
+;; what the author wrote after `auto`
+(fn proving_hints ((p Proving)) (List SExpr)
+  (match p
+    ((MkProving q) (asked_hints (asking_asked q)))))
+;; the question answered by the state in which its goal is filled: the term goes to K, the
+;; theorem is recorded accepted or refused as a load records one, and the reading goes on
+(fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match m
+       ((MkModule ms)
+        (match p
+          ((MkProving q)
+           (match st
+             ((MkProof e) (added (mod_answer l ms q (asked_close (asking_asked q) e) w)))))))))))
+;; the question left: the theorem is recorded pending, and the reading goes on
+(fn theorem_leave ((s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match m
+       ((MkModule ms)
+        (match p
+          ((MkProving q) (added (mod_answer l ms q (asked_leave (asking_asked q)) w)))))))))
+;; the module closed: it joins the session's modules and is imported under its name
+(fn module_close ((s Session) (m Module)) (Tried Session)
+  (match s
+    ((MkSession l)
+     (match m
+       ((MkModule ms)
+        (match (mod_close l ms)
+          ((Done l1) (Done (MkSession l1)))
+          ((Refused x why) (Refused x why))))))))
 ;; a state over everything the session holds, the given prefixes opened: `P.x` is cited as `x`
 (fn proof_start ((s Session) (opens (List Name))) Proof
   (match s

@@ -1749,6 +1749,11 @@ read the same way, in a `theorem`, in a requirement's `fulfills` and in an oblig
 sidecar stands beside the implementation file, `DIR/DIR.auto.shard`, and `prove` writes it when it
 is given the directory, alone or after a consumer (`v3/pins/loader/auto_impl`).
 
+All of this is a file's `auto`. A module a program makes in memory has no sidecar, and its
+`auto` is not looked for anywhere: the reading stops at the statement and asks the program,
+which answers with a proof it built or leaves the theorem pending (`META.md` §4.3;
+`v3/examples/prover/module_test.shard`). The hints are then the program's to read.
+
 An entry is keyed by the *resolved requirement*: four numbers, `(req S D P E)`, each a 61-bit
 fingerprint. They detect a changed task and prove nothing: the block is always replayed, and K
 checks the result.

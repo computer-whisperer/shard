@@ -6,10 +6,14 @@ state, goals, steps, terms (§4.1, §4.4, §4.5) — which a program outside the
 (`v3/examples/prover/`); a source tree is written to text with its check (`source_text`, §4.7),
 the sidecar is written through it, and a checked term is written as source with its check
 (`term_source`); `arith` knows what an absolute value brings, and the engine's print and parse
-for it are gone (§10 choice 3). That is §11's step 2, whole. Not built: declarations in and a
-theorem's proof (§4.2, §4.3), the other writers of §4.7, the search's answers as source trees. Where a call is built,
-this file gives it as the code states it (`v3/meta/mod.req.shard`, `v3/ast/sexpr.shard`); the
-names of the others are placeholders. The owner's words it rests on are in §12.
+for it are gone (§10 choice 3). That is §11's step 2, whole. Step 3 is built too: a program
+makes a module in memory, hands it declarations as source trees, is asked for the proof of each
+`auto` and answers with a proof state (§4.2, §4.3; `v3/examples/prover/module_test.shard`); the
+records of a load are public data (`v3/ast/records.shard`). Not built: the other writers of
+§4.7, the search's answers as source trees, and the toolchain's own commands as clients (§11
+steps 4 to 8). Where a call is built, this file gives it as the code states it
+(`v3/meta/mod.req.shard`, `v3/ast/`); the names of the others are placeholders. The owner's
+words it rests on are in §12.
 
 ## 1. In one page
 
@@ -18,32 +22,33 @@ runs them, searches for them — imports the toolchain as a library and calls it
 toolchain's own values. Nothing it does passes through text or through a file, unless the thing is
 to be kept.
 
-Today that is not possible. Each facility of the toolchain can be reached only through the format
-its command reads or prints, and the toolchain always holds control:
+When this was proposed that was not possible. Each facility of the toolchain could be reached
+only through the format its command reads or prints, and the toolchain always held control:
 
-| facility | its only door today | consequence |
+| facility | its only door then | now |
 |---|---|---|
-| the loader | a file path, or a file's bytes | a program cannot hand it declarations it built |
-| proofs for a load | a sidecar entry, or a tactic library run under the interpreter | a program's own prover cannot be called; the one way in is a file |
-| a tactic library | bytes in, bytes out, through the command-line argument codec | it reads goals as printed and cannot ask the environment anything |
-| proof steps | a script whose terms are source | a caller that holds a checked term prints it to use it |
-| the search | printed answers | its own caller parses them again |
+| the loader | a file path, or a file's bytes: a program could not hand it declarations it built | a program hands a module in memory its declarations as source trees (§4.2) |
+| proofs for a load | a sidecar entry, or a tactic library run under the interpreter: a program's own prover could not be called | a program is asked for the proof of each `auto` in a module it builds, and answers with a proof state (§4.3). The toolchain's own commands still take theirs from the sidecar or the engine (§11 step 6) |
+| a tactic library | bytes in, bytes out, through the command-line argument codec: it reads goals as printed and cannot ask the environment anything | the same (§11 step 8) |
+| proof steps | a script whose terms are source: a caller that holds a checked term printed it to use it | four steps take a checked term (§4.4) |
+| the search | printed answers, which its own caller parses again | the same (§11 step 4) |
 
-The interface proposed here is seven groups of calls on values (§4): a session, declarations in,
-a theorem and its proof, working a goal, terms, running and searching, writing back. An eighth,
-keeping what was found, is the sidecar and stays apart: it is for persistence and nothing else.
+The interface is seven groups of calls on values (§4): a session, declarations in, a theorem
+and its proof, working a goal, terms, running and searching, writing back. An eighth, keeping
+what was found, is the sidecar and stays apart: it is for persistence and nothing else.
 
 What it changes in the existing toolchain:
 
-1. Reading a theorem is split at its statement: the statement can be returned as a goal, and the
-   proof taken back as a term.
-2. A list of forms can be added to a module that exists only in memory.
+1. Reading a theorem is split at its statement: the statement is returned as a goal, and the
+   proof taken back as a term. Done.
+2. A list of forms is added to a module that exists only in memory. Done.
 3. The proof steps that take a term get a second entry that takes it checked. The steps
-   themselves already run one at a time on a goal and are called as they are.
+   themselves already ran one at a time on a goal and are called as they are. Done for four.
 4. The search answers with source trees.
 5. Every tree is written back by one set of functions: to a source tree, and a source tree to
-   text. Today seven printers do it, each to bytes and each with losses of its own (§4.7).
-6. Four places that pass text between two parts of one run are deleted (§7).
+   text. Seven printers did it, each to bytes and each with losses of its own (§4.7). Done for
+   a source tree to text and a checked term to a source tree.
+6. Four places that pass text between two parts of one run are deleted (§7). One is.
 
 Three consequences reach past the code (§8): whose report of "accepted" is believed; a project
 with provers of its own is built by a program of its own; and a proof that is kept and names a
@@ -127,28 +132,33 @@ record of what each declaration rests on. It is a value. A call takes one and gi
 ```
 
 Built. `load_file` is the build's own way of loading a file: imports followed, proofs taken from
-the sidecar. A program calls it for the parts of a project it has nothing to add to. The records
-themselves (`ld_recs`, the type `Rec`) come with §4.2, whose answers are made of them; until then
-a program asks how many of them are a refusal or an error.
+the sidecar. A program calls it for the parts of a project it has nothing to add to. It answers
+no records: a program asks how many of the session's are a refusal or an error. The records of
+what a program itself adds are the answer of `add` (§4.2).
 
-A session fetches from Lean's library what the files it loads name. Until `add` (§4.2) there is
-no call that fetches by name, so a program that applies a lemma of the library loads a file that
-names it (`v3/examples/prover/facts.shard`).
+A session fetches from Lean's library what the forms it reads name. There is no call that
+fetches by name: a program that applies a lemma of the library names it among the forms it adds
+— in a theorem, or after `auto` — or loads a file that names it
+(`v3/examples/prover/facts.shard`).
 
 ### 4.2 Declarations in
 
 A module is a named place for declarations: what it has imported, which names it has opened.
-Today one is made only while a file is being read.
+A file's module is made while the file is read. A program makes one in memory.
 
 ```
-(sig type Module)                                                        ; today: `Fx`, built inside `load_source_module`
-(fn module_open ((s Session) (name Name)) (Prod Session Module))
-(fn add ((s Session) (m Module) (forms (List SExpr)) (w World)) (Prod Added World))
-(type Added
-  (Added Session Module (List Rec))    ; every form was read: the records they produced
-  (Wants Session Module Proving))      ; stopped at a theorem or an obligation whose proof is `auto`
-(fn module_close ((s Session) (m Module) (w World)) (Prod Session World))
+(sig type Module)
+(sig type Proving)                                                       ; §4.3
+(sig fn module_open ((s Session) (name Name) (w World)) (Prod (Tried (Prod Session Module)) World))
+(sig fn add ((s Session) (m Module) (forms (List SExpr)) (w World))
+  (Prod (Added Session Module Proving) World))
+(type (Added S M P)                    ; ast/records.shard
+  (Added S M (List Rec))               ; every form was read: the records they produced
+  (Wants S M P))                       ; stopped at a theorem or an obligation whose proof is `auto`
+(sig fn module_close ((s Session) (m Module)) (Tried Session))
 ```
+
+Built (`v3/meta/module.shard`; the view's calls in `api.shard`).
 
 A form is any top-level form of the language: `import`, `use`, `type`, `fn`, `theorem`,
 `fulfills` and the rest. `add` takes the World because an import reads a file and a citation of
@@ -157,36 +167,73 @@ Lean's library fetches it.
 `add` takes a list because a file's forms are not read one by one. Before any body is read the
 loader registers every function and type the file declares (`pre_register`); a type may cite a
 type declared below it; a function that calls one declared below it waits until that one is read
-(`flush_parked`). The forms given to one `add` are read under those rules, as a file's are. A
-program that adds one form at a time gives lists of one, and declares before it uses.
+(`flush_parked`). The forms given to one `add` are read by the loader's own stages in a file's
+order, so they are read under those rules: within one `add` a function may call one declared
+below it, across two it may not. A program that adds one form at a time gives lists of one, and
+declares before it uses.
 
 The answer says what happened: the records the forms produced — `ACCEPT`, `REFUSE` with its
-reason and place, and the rest — as values. A program does not search the session's whole record
-for them.
+reason and place, and the rest — as values of the type the loader keeps and the drivers print
+(`Rec`, `v3/ast/records.shard`). A program does not search the session's whole record for them:
+an `add` answers with the records made since it began, the answers to its questions included.
 
 When `add` stops at `Wants`, the module holds the forms still to be read. The answer to `Wants`
 (§4.3) reads on and returns an `Added` again. So a driving program is one loop: call, and while
 the answer is `Wants`, answer it.
 
-A module made in memory is imported by later modules under its name, as one read from a file is.
+Forms that end a file's reading end the module's — a name declared twice, an import that
+fails, a proof that does not read: the error is among the records, and the module takes no
+more forms and does not close. The session and the module a program held before that `add` are
+values, and it goes on from them; or from the session the failed `add` answered, which holds
+the error's record and nothing else of the reading.
+
+The session a `Wants` hands out holds nothing of the reading in progress either: the forms
+left and the functions waiting on a name among them are the module's. So a program may read
+something else into that session before it answers, and answer with the session as it then
+stands.
+
+A `record` declared in one `add` is made and updated (`make`, `with`) in a later one.
+
+`module_open` answers a `Tried`, and takes the World: it refuses a name that spells no file's
+path, a name the session already holds a module under, and a name inside a directory that has
+a view, for which it looks at the directory. What lies inside a sealed directory is that
+module's own, and a program does not name its way in.
+
+A closed module is imported by later modules under its name, as one read from a file is: by
+the path the name spells — `a.b` is `(import "a/b.shard")` from the root — which no file needs
+to hold. `module_close` writes the records a file's reading ends with: the `use` lines nothing
+needed, the module's `bin` forms checked, `MODULE`. It refuses a module that is stopped at a
+question or whose reading ended in an error.
 
 ### 4.3 A theorem and its proof
 
 When a form is a theorem whose proof is `auto`, `add` does not look for a proof. It stops and
-returns the statement as a goal.
+returns the statement as a goal. The same for `(fulfills F.dec_N auto)`, the proof a measured
+function's obligation is given.
 
 ```
 (sig type Proving)       ; a statement read, its proof not yet given
-(fn proving_state ((p Proving)) Proof)
-(fn proving_goal  ((p Proving)) Goal)
-(fn proving_hints ((p Proving)) (List SExpr))    ; what the author wrote after `auto`
-(fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World)) (Prod Added World))
-(fn theorem_leave ((s Session) (m Module) (p Proving) (w World)) (Prod Added World))
+(sig fn proving_state ((p Proving)) Proof)
+(sig fn proving_goal  ((p Proving)) Goal)
+(sig fn proving_hints ((p Proving)) (List SExpr))    ; what the author wrote after `auto`
+(sig fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World))
+  (Prod (Added Session Module Proving) World))
+(sig fn theorem_leave ((s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World))
 ```
+
+Built. The proof state is in the module's scope: a name reads there as it does in the
+theorem's own file. The goal is the closed statement, its binders the hypotheses `goal_open`
+answers.
 
 `theorem_close` takes the proof state in which the goal has been filled, hands the term to K,
 records `ACCEPT` or `REFUSE` as a load does, and reads on. `theorem_leave` records `PENDING`, as
-the build does today for an `auto` with no proof, and reads on.
+the build does for an `auto` with no proof, and reads on. Both go through the function a proof
+read from a file goes through (`loader.shard` `decl_done`, `discharge_done`).
+
+A state in which the goal is not filled is a reading error (`goal_open`) and ends the module's
+reading, as a proof that does not read ends a file's. A prover that has no proof leaves the
+question.
 
 A program that wants to try again after a refusal goes back to the `Wants` it held: sessions,
 modules and `Proving` are values, and the call did not change them.
@@ -195,9 +242,15 @@ A theorem left pending cannot be cited by what follows (today's rule; a function
 obligations are different, they stand as recorded assumptions). So a program proves each theorem
 where it stands. One pass; no second load.
 
-Today this is inside `read_proof` and `read_auto` (`reader.shard`): the statement is closed, a
-proof is looked for in the sidecar or made by the engine, and the declaration is built, in one
-function.
+What the proof will cite of Lean's library is fetched before the question is asked, from the
+names the forms hold. A lemma the prover finds it needs later is not in the state it was given
+(§9).
+
+In the reader the split is one mode, `ask`: `read_auto` closes the statement and hands it back
+(`read_asked`); the answer comes in through `asked_close` or `asked_leave`. A file's `auto` is
+read as before — its sidecar's script, or under `prove` the engine's — and so is an `auto` in a
+file a module in memory imports: whose the proofs are is a property of the module being read,
+not of the load.
 
 ### 4.4 Working a goal
 
@@ -476,6 +529,12 @@ shard code linked into the same binary. Nothing is written.
     ((Prod.mk r w1) (drive r w1))))
 ```
 
+As written `drive` is a sketch: a function that calls itself states what gets less. The
+program of `v3/examples/prover/module_test.shard` recurses on the list of forms it added — a
+form asks one question at most. A loop by a measure is the other way, and today a client's
+function that is defined by a measure and calls the view is not closed by the link (`OPEN.md`
+§1).
+
 **`prove`.** The same loop. Where the compile step calls its prover, `prove` calls
 `engine_prove`, runs the script, closes, and remembers the script. At the end it writes the
 scripts to the sidecars (§4.8). `load` is the same loop again, with the sidecar's script in the
@@ -492,9 +551,9 @@ because it is a source tree.
 | call | today | change |
 |---|---|---|
 | `session_start`, `load_file`, `records` | `ld_start`, `load_root_file`, `ld_recs` | none |
-| `module_open`, `module_close` | `Fx` is made, and a module's closing records written, inside `load_source_module` | the two ends become functions of their own |
-| `add` | `load_forms` reads a file's forms in order, to the end | it can stop at an `auto`, keep the forms still to read, and go on when answered; it returns the records it made |
-| `theorem_close`, `theorem_leave` | one function with the search for a proof, `read_auto` | split at the statement |
+| `module_open`, `module_close` | were inside `load_source_module` | done: the two ends are functions of their own (`fx_start`; `module_joined`, `module_judged`, `module_recorded`), which a file's reading and a module in memory both call |
+| `add` | `load_forms` read a file's forms in order, to the end | done: it stops at an `auto` of a module in memory, the forms below kept, and goes on when answered. The stages before it — heads registered, directives, the demand of Lean's library — are run in a file's order by `module.shard` `mod_add`, a second statement of that order beside `load_source_module` until `load` is a client (§11 step 6) |
+| `theorem_close`, `theorem_leave` | one function with the search for a proof, `read_auto` | done: split at the statement, under the reader's mode `ask` |
 | `step`, `run_script`, `goal_open` | `tac_step`, `tac_block`, `tac_open` | none |
 | a step given a checked term | each `step_…` elaborates, then works | a second entry after the elaboration, for the steps a consumer needs |
 | `engine_prove`, §4.5 | exist | none |
@@ -593,14 +652,21 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   builds anyway. Not proposed until a consumer has that need.
 - **A lemma added while a theorem is open.** The open proof state was made before the lemma and
   does not know it. The program goes back to the session it held before the theorem, adds the
-  lemma, and adds the theorem again; or it states the lemma inside the proof with `have`.
+  lemma, and adds the theorem again; or it states the lemma inside the proof with `have`. The
+  same for a lemma of Lean's library the forms did not name: there is no call that fetches by
+  name into an open proof state.
+- **A script held as source.** `run_script` takes steps as `Node` values, which a program
+  builds by their constructors. The function that reads a `(by STEP…)` tree into nodes
+  (`tactic.shard` `read_block`) is not in the view, so a program handed a script as a source
+  tree — an author's hints, a sidecar's entry — cannot run it. `load` as a client (§11 step 6)
+  needs it.
 - **A script with gaps.** An author's script that leaves goals open is recorded pending today.
   Returning its open goals as `Wants` does would let an author write the outline and a program
   the rest. Not proposed.
 - **A theorem proved later.** A program proves in order (§4.3). Letting a statement stand as a
   recorded assumption and be discharged afterwards, as a function's obligations are, would let a
   program prove in any order. Not proposed; it changes what "pending" means for theorems.
-- **How the loader is divided.** It is 6,086 lines in one file. A separate decision; the move of
+- **How the loader is divided.** It is 6,174 lines in one file. A separate decision; the move of
   choice 4 moves it whole.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it
@@ -806,7 +872,8 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    proof tests meet. Done: the measure is 207 of 224 on the tree as it stands, before and
    after.
 3. `module_open`, `add`, `Wants`, `theorem_close` (§4.2, §4.3). Gate: the loader pins unchanged; a
-   new test program that builds and proves a module in memory.
+   new test program that builds and proves a module in memory. Done
+   (`v3/examples/prover/module_test.shard`).
 4. `code_source`, and the search answers with source trees. Gate: `find_test`.
 5. The compile step moves onto 2 and 3 (the `compiler` branch): the first linked prover.
 6. `load` and `prove` become clients (choice 1) and leave the directory behind the view.

@@ -91,10 +91,8 @@
 (use kernel.intmap.IntMap)
 (use kernel.name.Name)
 (use ast.prog.EDecl)
-(use meta.Open)
 (use meta.RDecl)
 (use meta.Auto)
-(use ast.records.Req)
 (use ast.records.Fill)
 (use meta.Fit)
 (use meta.Side)
@@ -244,19 +242,22 @@
 (fulfills module_step.dec_1 (by (intro m p r hi m2 hm) (arith)))
 
 ;; ---- the state -------------------------------------------------------------------------
-;; a loaded module: path, root-relative file, hash (over its accepted
+;; a module the load holds (the view's `Module`, api.shard, is one being made in memory): path, root-relative file, hash (over its accepted
 ;; declarations' fingerprints, in order), its closure (the module paths
 ;; visible in it, itself included);
 ;; a view's module also keeps its fork point for the implementation
 ;; check, which may come after a consumer loaded the view
-(record Module (path Name) (file (List Int)) (hash Int) (closure (List Name)) (fork (Option ForkPt))
+(record Loaded (path Name) (file (List Int)) (hash Int) (closure (List Name)) (fork (Option ForkPt))
   (ok Bool))
 ;; ok False: its loading failed — a later import fails the same way, never re-reads it
 ;; a file whose loading failed after its heads were pre-registered: recorded so that a
-;; later import of it reports import_failed instead of re-reading it into duplicate_name
+;; later import of it reports import_failed instead of re-reading it into duplicate_name.
+;; What its reading left waiting goes with it — its fns parked on a name below them, which
+;; the end of the next file's forms would read as that file's own (flush_parked). Every file
+;; that was importing it fails with it (import_failed), so nothing still being read waits
 (fn ld_add_failed ((l Load) (mp Name) (rel (List (List Int)))) Load
-  (ld_add_mod l
-    (make Module (path mp) (file (join_path rel)) (hash 0) (closure nil) (fork none) (ok false))))
+  (ld_add_mod (ld_forget_all (ld_with_parked l nil))
+    (make Loaded (path mp) (file (join_path rel)) (hash 0) (closure nil) (fork none) (ok false))))
 
 ;; Init alone: an environment no native declaration entered, the records it holds, its ordinal
 ;; table. While a load has declared nothing its environment IS the base, and a demand enters
@@ -316,12 +317,22 @@
   (match (im_find m (name_key n))
     (none false)
     ((some b) (mem_name n b))))
+;; a question a module's reading stopped at: the reader's (reader.shard `Asked`), and what its
+;; answer becomes — a theorem's proof, with the theorem's form; or the proof of a measured
+;; fn's obligation, with the obligation
+(type Asking (AskTheorem Asked SExpr) (AskDischarge Asked Name))
+(fn asking_asked ((q Asking)) Asked
+  (match q
+    ((AskTheorem a _) a)
+    ((AskDischarge a _) a)))
+(fn ld_ask ((l Load) (q Asking)) Load (with Load l (asked (some q))))
+(fn ld_unasked ((l Load)) Load (with Load l (asked none)))
 ;; root, environment, the memos, modules, the Init load, declaration →
 ;; module, pending names, the loading stack (cycles), records newest first,
 ;; the view parameters admitted,
 ;; the E table (etable.shard: every E declaration by identity and suffix),
 ;; the pending roots each realization carries
-(record Load (root (List (List Int))) (env CheckedEnv) (memo Memos) (mods (List Module))
+(record Load (root (List (List Int))) (env CheckedEnv) (memo Memos) (mods (List Loaded))
   (init InitSt)
   (tbl (IntMap (List (Prod Name Name))))
   (inits (IntMap (List (Prod Name Int))))  ; declaration → ordinal for every imported declaration
@@ -352,7 +363,8 @@
   (cited (List Name))  ; every candidate the loaded files' tokens asked the export for (init_demand), found or not: what the driver's --facts prints the facts of (facts.shard)
   (linked (List Load))  ; the fork of each implementation checked, as it ended: the main line merges its programs and drops the rest, and --facts prints the facts those programs are read by, which rest on what the fork fetched of Init
   (pre (Option CheckedEnv))  ; the environment as it stood before the main line's first view parameter: where the linked environment starts (link)
-  (states (Option (IntMap (List (Prod Name Int))))))  ; the state's check (thread.shard): None in a plain load; under the driver's --state the modes of the functions judged so far
+  (states (Option (IntMap (List (Prod Name Int)))))  ; the state's check (thread.shard): None in a plain load; under the driver's --state the modes of the functions judged so far
+  (asked (Option Asking)))  ; the question the reading stopped at: an `auto` among the forms of a module made in memory, whose proof its caller gives (module.shard). load_forms returns with it set and the forms below it unread (Load.later); None everywhere else
 (fn load0 ((root (List (List Int)))) Load
   (make Load (root root) (env (env_empty)) (memo (memos_empty)) (mods nil) (init InitNone)
     (tbl IMEmpty)
@@ -384,7 +396,8 @@
     (cited nil)
     (linked nil)
     (pre none)
-    (states none)))
+    (states none)
+    (asked none)))
 ;; a fresh root load from a load's Init state: the Init load carried — the
 ;; base's environment of Init alone, its records and ordinals, the export and index handle;
 ;; everything of the old root reset to load0's, the old root's own declarations gone, and with
@@ -405,7 +418,7 @@
     (_ false)))
 (fn ld_recs ((l Load)) (List Rec) (rev (Load.recs l)))
 (fn ld_with_env ((l Load) (e CheckedEnv) (m Memos)) Load (with Load l (env e) (memo m)))
-(fn ld_add_mod ((l Load) (md Module)) Load (with Load l (mods (cons md (Load.mods l)))))
+(fn ld_add_mod ((l Load) (md Loaded)) Load (with Load l (mods (cons md (Load.mods l)))))
 (fn ld_with_init ((l Load) (i InitSt)) Load (with Load l (init i)))
 (fn ld_with_tbl ((l Load) (t (IntMap (List (Prod Name Name))))) Load (with Load l (tbl t)))
 ;; the fuel for a run the load performs itself (a tactic under prove)
@@ -816,11 +829,11 @@
     ((cons (Prod.mk k v) r) (if (name_eq k n) (some v) (form_assoc r n)))))
 (fn ld_add_pm ((l Load) (n Name) (roots (List Name))) Load
   (with Load l (pm (cons (Prod.mk n roots) (Load.pm l)))))
-(fn ld_find_mod ((ms (List Module)) (p Name)) (Option Module)
+(fn ld_find_mod ((ms (List Loaded)) (p Name)) (Option Loaded)
   (measure (struct ms))
   (match ms
     (nil none)
-    ((cons m r) (if (name_eq (Module.path m) p) (some m) (ld_find_mod r p)))))
+    ((cons m r) (if (name_eq (Loaded.path m) p) (some m) (ld_find_mod r p)))))
 
 ;; the file being loaded: module, root-relative parts, opened prefixes, the
 ;; visible modules (itself included), trusted names, hash so
@@ -838,7 +851,26 @@
   (impl Bool)
   (taken (List (List Int)))
   (ecount Int)
-  (bins (List SExpr)))
+  (bins (List SExpr))
+  (asks Bool))  ; a module made in memory (module.shard): an `auto` among its forms is asked of its caller, where a file's is answered by its sidecar
+;; a file's context as its reading begins: nothing opened, itself alone visible
+(fn fx_start
+  ((mp Name) (ip Name) (rel (List (List Int))) (view Bool) (autos (List Auto)) (asks Bool))
+  Fx
+  (make Fx (module mp) (ident ip) (parts rel) (opened nil) (vis (list mp)) (trusts nil)
+    (hash (hash_name mp))
+    (view view)
+    (autos autos)
+    (impl false)
+    (taken nil)
+    (ecount 0)
+    (bins nil)
+    (asks asks)))
+;; the mode a form's proofs are read under: the load's; in a module made in memory `ask`, for
+;; the forms its caller gave — a form a derivation generated is no caller's, and is read as a
+;; build reads it
+(fn proofs_mode ((l Load) (f Fx) (depth Int)) Symbol
+  (if (bool_and (Fx.asks f) (= depth (derive_depth))) (sym "ask") (Load.mode l)))
 ;; the prefix the file's declarations take: its module, or the sealed directory's for a file
 ;; directly inside one (the K seal: one module across the directory's files)
 (fn fx_private ((f Fx)) Bool (bool_not (name_eq (Fx.ident f) (Fx.module f))))
@@ -1270,7 +1302,8 @@
           (if (sym_eq h (sym "derive")) (load_derive l f s depth)
           (if (sym_eq h (sym "fulfills"))
             (match (obligation_named l sc s)
-              ((some (Prod.mk k proof)) (Prod.mk (load_discharge l f k proof) f))
+              ((some (Prod.mk k proof))
+               (Prod.mk (load_discharge l f k proof (proofs_mode l f depth)) f))
               (none (Prod.mk (fulfills_misnamed l f sc s) f)))
           (if (program_named l (form_name sc s))
             (Prod.mk
@@ -1283,22 +1316,25 @@
           (if (bool_and (sym_eq h (sym "def")) (def_measured s)) (load_ldef l f s 2)  ; a def that recurses: the fn pipeline's K half
           (match
             (rd_plain l sc (fx_file f) Anon
-              (read_decl_autos sc (Load.env l) s (producers_of l f) (Load.mode l)))
-            ((Prod.mk l rd)
-             (match rd
-               ((RDErr e m)
-                (if (bool_and (sym_eq h (sym "sig")) (Fx.view f)) (sig_e_only l f s e m)
-                (Prod.mk (ld_rec l (read_refusal f e m)) f)))
-               ((RDPending n r) (Prod.mk (ld_rec (ld_add_pending l n) (RPending n r)) f))
-               ((RDParam d kind arity)
-                (match (admit_param l f d kind arity)
-                  ((Prod.mk l1 f1) (Prod.mk (add_e_twin l1 f1 s) f1))))
-               ((RDOk ds) (admit_read l f s ds))
-               (_
-                 (Prod.mk
-                   (ld_rec l
-                     (RLoadErr (fx_file f) (sym "bad_directive") (utf8 "an unhandled reading")))
-                   f)))))))))))))))))))
+              (read_decl_autos sc (Load.env l) s (producers_of l f) (proofs_mode l f depth)))
+            ((Prod.mk l rd) (decl_done l f s rd)))))))))))))))))
+;; a form the reader read: what it declares admitted, its refusal or its pending proof
+;; recorded — or, where the reader asks for the proof, the question kept for the caller
+;; (Load.asked), whose answer comes back through here as the reading it stands for
+(fn decl_done ((l Load) (f Fx) (s SExpr) (rd RDecl)) (Prod Load Fx)
+  (match rd
+    ((RDErr e m)
+     (if (bool_and (sym_eq (form_head s) (sym "sig")) (Fx.view f)) (sig_e_only l f s e m)
+     (Prod.mk (ld_rec l (read_refusal f e m)) f)))
+    ((RDPending n r) (Prod.mk (ld_rec (ld_add_pending l n) (RPending n r)) f))
+    ((RDParam d kind arity)
+     (match (admit_param l f d kind arity)
+       ((Prod.mk l1 f1) (Prod.mk (add_e_twin l1 f1 s) f1))))
+    ((RDOk ds) (admit_read l f s ds))
+    ((RDWants a) (Prod.mk (ld_ask l (AskTheorem a s)) f))
+    (_
+      (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "bad_directive") (utf8 "an unhandled reading")))
+        f))))
 ;; a name the E table holds a program for — a fn, an extern — while K holds no constant of it:
 ;; a fn with no L meaning. The other direction is name_taken's: a fn or an extern may not take
 ;; an admitted constant's name. Were a `def` after such a fn to take its name, a typed fn
@@ -1411,53 +1447,58 @@
     ((cons (RParam n kind _) r)
      (if (bool_and (name_eq n k) (sym_eq kind (sym "obligation"))) true (is_obligation r k)))
     ((cons _ r) (is_obligation r k))))
-(fn load_discharge ((l Load) (f Fx) (k Name) (proof SExpr)) Load
+(fn load_discharge ((l Load) (f Fx) (k Name) (proof SExpr) (mode Symbol)) Load
   (if (has_discharged (Load.discharged l) k)
     (ld_rec l
       (RClassify k (sym "fulfills_twice") (append (show_name k) (utf8 " is already discharged"))))
     (match (env_find (Load.env l) k)
       (none l)
       ((some info)
-       (let ((thm (name_append k (n1 (sym "proof")))))
-         (match
-           (rd_plain l (fx_scope l f) (fx_file f) k
-             (read_discharge (fx_scope l f) (Load.env l) thm (ci_type info) proof (producers_of l f)
-               (Load.mode l)))
-           ((Prod.mk l rd)
-            (match rd
-              ((RDErr e m) (ld_rec l (read_refusal f e m)))
-              ((RDPending nn r) (ld_rec (ld_add_pending l nn) (RPending nn r)))
-              ((RDOk ds)
-               (match (admit_under l f ds)
-                 ((AdRefused subj reason) (ld_rec l (refusal_rec l ds subj reason)))
-                 ((AdOk env1)
-                  (match (policy_pass l f env1 (Load.memo l) ds nil)
-                    ((PolBound n)
-                     (ld_rec l (RLoadErr (fx_file f) (sym "closure_bound") (show_name n))))
-                    ((PolOut n out)
-                     (ld_rec (ld_with_env l (Load.env l) (memos_empty)) (RPolicy n out)))
-                    ((PolOk memo1 recs)
-                     (let ((rests (thm_closure_of recs thm)))
-                       (if (mem_name k rests)
-                         (ld_rec l
-                           (RClassify k (sym "fulfills_cycle")
-                             (append (utf8 "the proof of ")
-                               (append (show_name k)
-                                 (utf8
-                                   " rests on the obligation it discharges — through the function, a theorem or another obligation; nothing is closed")))))
-                         (let
-                           ((l1
-                              (recs_add
-                                (ld_with_tbl (ld_with_env l env1 memo1)
-                                  (tbl_add_all (Load.tbl l) (decls_declare env1 ds) (Fx.module f)))
-                                recs)))
-                           (settle_discharge
-                             (ld_rec
-                               (with Load l1 (discharged (dis_add (Load.discharged l1) k rests)))
-                               (RDischarge k (sym "proved")))
-                             k
-                             rests)))))))))
-              (_ l)))))))))
+       (match
+         (rd_plain l (fx_scope l f) (fx_file f) k
+           (read_discharge (fx_scope l f) (Load.env l) (name_append k (n1 (sym "proof")))
+             (ci_type info)
+             proof
+             (producers_of l f)
+             mode))
+         ((Prod.mk l rd) (discharge_done l f k rd)))))))
+;; the proof of the obligation k as the reader read it: the theorem k.proof admitted and the
+;; obligation closed, the refusal or the pending proof recorded — or the question kept for the
+;; caller (Load.asked), whose answer comes back through here
+(fn discharge_done ((l Load) (f Fx) (k Name) (rd RDecl)) Load
+  (let ((thm (name_append k (n1 (sym "proof")))))
+    (match rd
+      ((RDErr e m) (ld_rec l (read_refusal f e m)))
+      ((RDPending nn r) (ld_rec (ld_add_pending l nn) (RPending nn r)))
+      ((RDWants a) (ld_ask l (AskDischarge a k)))
+      ((RDOk ds)
+       (match (admit_under l f ds)
+         ((AdRefused subj reason) (ld_rec l (refusal_rec l ds subj reason)))
+         ((AdOk env1)
+          (match (policy_pass l f env1 (Load.memo l) ds nil)
+            ((PolBound n) (ld_rec l (RLoadErr (fx_file f) (sym "closure_bound") (show_name n))))
+            ((PolOut n out) (ld_rec (ld_with_env l (Load.env l) (memos_empty)) (RPolicy n out)))
+            ((PolOk memo1 recs)
+             (let ((rests (thm_closure_of recs thm)))
+               (if (mem_name k rests)
+                 (ld_rec l
+                   (RClassify k (sym "fulfills_cycle")
+                     (append (utf8 "the proof of ")
+                       (append (show_name k)
+                         (utf8
+                           " rests on the obligation it discharges — through the function, a theorem or another obligation; nothing is closed")))))
+                 (let
+                   ((l1
+                      (recs_add
+                        (ld_with_tbl (ld_with_env l env1 memo1)
+                          (tbl_add_all (Load.tbl l) (decls_declare env1 ds) (Fx.module f)))
+                        recs)))
+                   (settle_discharge
+                     (ld_rec (with Load l1 (discharged (dis_add (Load.discharged l1) k rests)))
+                       (RDischarge k (sym "proved")))
+                     k
+                     rests)))))))))
+      (_ l))))
 (fn has_discharged ((ds Dis) (k Name)) Bool
   (match (dis_find ds k)
     ((some _) true)
@@ -3774,15 +3815,15 @@
       (- (len (Load.linked l1)) (len (Load.linked l0)))
       nil)))
 (fn agree_forks
-  ((old (List Module)) (now (List Module)) (fs (List Load)) (fresh Int) (acc (List Module)))
-  (List Module)
+  ((old (List Loaded)) (now (List Loaded)) (fs (List Load)) (fresh Int) (acc (List Loaded)))
+  (List Loaded)
   (measure (struct fs))
   (match fs
     (nil acc)
     ((cons f r) (agree_forks old now r (- fresh 1) (agree_mods old now (Load.mods f) fresh acc)))))
 (fn agree_mods
-  ((old (List Module)) (now (List Module)) (ms (List Module)) (fresh Int) (acc (List Module)))
-  (List Module)
+  ((old (List Loaded)) (now (List Loaded)) (ms (List Loaded)) (fresh Int) (acc (List Loaded)))
+  (List Loaded)
   (measure (struct ms))
   (match ms
     (nil acc)
@@ -3790,27 +3831,27 @@
 ;; a fork's module against the main line's of the same path: both read to the end, the hashes
 ;; apart, and the pair new with this root: the fork one the root left (`fresh` above 0), or the
 ;; module one the root added
-(fn mod_differs ((old (List Module)) (now (List Module)) (m Module) (fresh Int)) Bool
-  (match (ld_find_mod now (Module.path m))
+(fn mod_differs ((old (List Loaded)) (now (List Loaded)) (m Loaded) (fresh Int)) Bool
+  (match (ld_find_mod now (Loaded.path m))
     (none false)
     ((some mm)
      (if
-       (bool_and (bool_and (Module.ok m) (Module.ok mm))
-         (bool_not (= (Module.hash m) (Module.hash mm))))
+       (bool_and (bool_and (Loaded.ok m) (Loaded.ok mm))
+         (bool_not (= (Loaded.hash m) (Loaded.hash mm))))
        (if (< 0 fresh) true
-       (match (ld_find_mod old (Module.path m))
+       (match (ld_find_mod old (Loaded.path m))
          ((some _) false)
          (none true)))
        false))))
-(fn differ_recs ((l Load) (ms (List Module))) Load
+(fn differ_recs ((l Load) (ms (List Loaded))) Load
   (measure (struct ms))
   (match ms
     (nil l)
     ((cons m r)
      (differ_recs
        (ld_rec l
-         (RLoadErr (Module.file m) (sym "module_differs")
-           (append (show_name (Module.path m))
+         (RLoadErr (Loaded.file m) (sym "module_differs")
+           (append (show_name (Loaded.path m))
              (utf8
                " was read twice in this load, by an implementation's check and outside it, and the two readings are not one module"))))
        r))))
@@ -3891,12 +3932,12 @@
   (measure (Int.natAbs (+ fuel 2)) 0 0)
   (match (ld_find_mod (Load.mods l) mp)
     ((some m)
-     (if (int_list_eq (Module.file m) (join_path rel)) (Prod.mk (Prod.mk l none) w)  ; loaded, or failed: the importer reads mod_ok
+     (if (int_list_eq (Loaded.file m) (join_path rel)) (Prod.mk (Prod.mk l none) w)  ; loaded, or failed: the importer reads mod_ok
      (Prod.mk
        (Prod.mk
          (ld_rec l
            (RLoadErr (join_path rel) (sym "module_collision")
-             (append (show_name mp) (append (utf8 " is already ") (Module.file m)))))
+             (append (show_name mp) (append (utf8 " is already ") (Loaded.file m)))))
          none)
        w)))
     (none
@@ -3941,16 +3982,7 @@
               (match (read_sidecar l ip rel rest w1s)
                 ((Prod.mk (Prod.mk l0a sd) w1s2)
                  (match
-                   (pre_register_file l0a
-                     (make Fx (module mp) (ident ip) (parts rel) (opened nil) (vis (list mp))
-                       (trusts nil)
-                       (hash (hash_name mp))
-                       (view view)
-                       (autos (sided_autos sd))
-                       (impl false)
-                       (taken nil)
-                       (ecount 0)
-                       (bins nil))
+                   (pre_register_file l0a (fx_start mp ip rel view (sided_autos sd) false)
                      (sided_forms sd))
                    ((Prod.mk none l0) (Prod.mk (Prod.mk (ld_add_failed l0 mp rel) none) w1s2))  ; the World after the sidecar's read, not the one sealed_ident consumed
                    ((Prod.mk (some f0) l0)
@@ -3985,24 +4017,13 @@
                                        none)))
                                   (Prod.mk
                                     (Prod.mk
-                                      (ld_rec
-                                        (rec_bins
-                                          (rec_states
-                                            (rec_threads
-                                              (rec_unused
-                                                (ld_add_mod (ld_with_stack l2 (Load.stack l))
-                                                  (make Module (path mp) (file (join_path rel))
-                                                    (hash (Fx.hash f))
-                                                    (closure (Fx.vis f))
-                                                    (fork fp)
-                                                    (ok true)))
-                                                f
-                                                dirs
-                                                rest)
-                                              f)
-                                            f)
+                                      (module_recorded
+                                        (module_judged
+                                          (module_joined (ld_with_stack l2 (Load.stack l)) f dirs
+                                            rest
+                                            fp)
                                           f)
-                                        (RModule mp (join_path rel) (Fx.hash f) (Fx.vis f)))
+                                        f)
                                       fp)
                                     w3)))
                                ((Prod.mk (Prod.mk l2 none) w3)
@@ -4010,6 +4031,25 @@
                                   (Prod.mk (ld_add_failed (ld_with_stack l2 (Load.stack l)) mp rel)
                                     none)
                                   w3))))))))))))))))))))))
+;; A module whose forms are all read, in three parts — a file's reading runs them one after
+;; the other; a module made in memory is judged at the end of each `add` and joined and
+;; recorded when it is closed (module.shard).
+;; it joins the load's modules, importable from here on; the `use` lines nothing needed
+(fn module_joined ((l Load) (f Fx) (dirs (List SExpr)) (forms (List SExpr)) (fp (Option ForkPt)))
+  Load
+  (rec_unused
+    (ld_add_mod l
+      (make Loaded (path (Fx.module f)) (file (fx_file f)) (hash (Fx.hash f)) (closure (Fx.vis f))
+        (fork fp)
+        (ok true)))
+    f
+    dirs
+    forms))
+;; the verdicts on the functions read since the file's own began (Fx.ecount): threads, states
+(fn module_judged ((l Load) (f Fx)) Load (rec_states (rec_threads l f) f))
+;; its bins checked, and its MODULE record
+(fn module_recorded ((l Load) (f Fx)) Load
+  (ld_rec (rec_bins l f) (RModule (Fx.module f) (fx_file f) (Fx.hash f) (Fx.vis f))))
 ;; the prefix a file's declarations take: its own module, or the sealed directory's for a file
 ;; directly inside a directory that has a view (one module across the directory's files; the
 ;; view and the implementation already carry it)
@@ -4717,7 +4757,7 @@
   (match (dir_module dir)
     ((MPOk mp)
      (match (ld_find_mod (Load.mods l) mp)
-       ((some m) (Module.fork m))
+       ((some m) (Loaded.fork m))
        (none none)))
     (_ none)))
 (fn check_impl ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World)) (Prod Load World)
@@ -5008,7 +5048,7 @@
                     (none  ; no requirement: an obligation of a measured fn of the implementation discharges as in a plain file
                       (match (obligation_named l sc s)
                         ((some (Prod.mk k proof))
-                         (let ((l1 (load_discharge l (im_fx_impl im) k proof)))
+                         (let ((l1 (load_discharge l (im_fx_impl im) k proof (Load.mode l))))
                            (Prod.mk (Prod.mk l1 im) w)))
                         (none
                           (Prod.mk
@@ -5197,7 +5237,9 @@
                     (im_mark (im_with_fx im (mix_recs (im_fx_impl im) recs)) (sym "requirement") n))))))))
          (_ (Prod.mk l im)))))))
 
-;; the forms in order; None when the file's loading ended in an error
+;; the forms in order; None when the file's loading ended in an error. In a module made in
+;; memory the reading can stop before the end, at a question (Load.asked): the answer is then
+;; the file's context so far, and the load holds the question and the forms left
 (fn load_forms ((l Load) (f Fx) (forms (List SExpr)) (fuel Int) (w World))
   (Prod (Prod Load (Option Fx)) World)
   (measure (Int.natAbs (+ fuel 2)) 7 (List.length forms))
@@ -5219,10 +5261,13 @@
        (FDecl
          (match (load_decl_fetching (ld_settled (ld_with_later l r)) f s (refetches) w)
            ((Prod.mk (Prod.mk l1 f1) w1)
-            (match (ld_recs_head l1)
-              ((some (RReadErr _ _ _)) (Prod.mk (Prod.mk l1 none) w1))
-              ((some (RLoadErr _ _ _)) (Prod.mk (Prod.mk l1 none) w1))
-              (_ (load_forms l1 f1 r fuel w1))))))))))
+            (match (Load.asked l1)
+              ;; the declaration is a question for the caller of a module made in memory: the
+              ;; reading stops here, the forms below it kept (Load.later) for when it is answered
+              ((some _) (Prod.mk (Prod.mk (ld_with_later l1 r) (some f1)) w1))
+              (none
+                (if (ended_reading l l1) (Prod.mk (Prod.mk l1 none) w1)
+                (load_forms l1 f1 r fuel w1)))))))))))
 ;; the readings of one declaration: the first, and one more for each round of names it asked
 ;; of Init that were fetched for it (settle_missed) — a round fetches every name the reading's
 ;; refusals name, so a declaration settles in two or three
@@ -5244,6 +5289,17 @@
   (match (Load.recs l)
     (nil none)
     ((cons x _) (some x))))
+;; a declaration read from `l0` into `l1` ended its file's reading: the newest record is a
+;; reading error or a load error, and this reading made it. A load that failed a file before
+;; holds such a record still — a root after a root that failed, a module made in memory after
+;; a call that was refused —, and a declaration that records nothing, a fn waiting on a name
+;; below it, would be taken for that failure. The records are counted only where the newest
+;; is an error: once, at the end of a file that fails
+(fn ended_reading ((l0 Load) (l1 Load)) Bool
+  (match (ld_recs_head l1)
+    ((some (RReadErr _ _ _)) (bool_not (= (len (Load.recs l0)) (len (Load.recs l1)))))
+    ((some (RLoadErr _ _ _)) (bool_not (= (len (Load.recs l0)) (len (Load.recs l1)))))
+    (_ false)))
 (fulfills load_ldef.dec_1
   (by (intro p pd h1 hh es2 auxs h2 h3 l2 f2 h4 h5) (apply natAbs_pred (arith))))
 (fulfills load_fn_with.dec_1
@@ -5403,7 +5459,7 @@
        ((some mp)
         (match (ld_find_mod (Load.mods l1) mp)
           ((some m)
-           (if (Module.ok m) (Prod.mk (Prod.mk l1 (some (fx_see f (Module.closure m)))) w1)
+           (if (Loaded.ok m) (Prod.mk (Prod.mk l1 (some (fx_see f (Loaded.closure m)))) w1)
            (Prod.mk
              (Prod.mk (ld_rec l1 (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none)
              w1)))
@@ -5489,7 +5545,7 @@
     (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
 (fulfills load_forms.dec_5
   (by
-    (intro l f forms fuel w s r hs h2 l1 f1 w1 h3 x h4)
+    (intro l f forms fuel w s r hs h2 l1 f1 w1 h3 ha hn)
     (rw hs)
     (rw List.length_cons)
     (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))

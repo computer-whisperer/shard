@@ -1,0 +1,552 @@
+;;; v3/examples/prover/module_test.shard — a program that builds a module in memory and proves
+;;; what it states, through the toolchain's view alone (v3/meta/mod.req.shard; docs/META.md
+;;; §4.2, §4.3). It opens a module, hands it declarations as source trees, and where one is a
+;;; theorem whose proof is `auto` the toolchain stops and asks: the program's own prover works
+;;; the goal by the view's calls and answers with the proof state. No file is written and no
+;;; text is printed and parsed between two calls.
+;;;
+;;; What is held: every `auto` is asked, in the order of the forms, with what its author wrote
+;;; after it; a goal answered is a theorem K accepted, recorded as a load records one; one left
+;;; is pending and the reading goes on; an answer that does not fill the goal ends the
+;;; reading, and the question the program kept is answered again; a measured function's
+;;; obligation is asked and closed the same way; the records an `add` answers with are those
+;;; its own forms made; a closed module is imported under its name; and each call the module's
+;;; state does not allow is refused with its reason.
+
+(import "../../meta")
+(import "../../kernel/host.shard")
+(import "../../kernel/name.shard")
+(import "../../kernel/sym.shard")
+(import "../../kernel/expr.shard")
+(import "../../kernel/util.shard")
+(import "../../ast/sexpr.shard")
+(import "../../ast/script.shard")
+(import "../../ast/records.shard")
+(import "../../kernel/test/case_kit.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use kernel.expr)
+(use kernel.host)
+(use kernel.name)
+(use ast.records)
+(use ast.script)
+(use ast.sexpr)
+(use kernel.sym)
+(use kernel.util)
+(use kernel.test.case_kit)
+(use kernel.expr.Expr)
+(use kernel.host.World)
+(use kernel.name.Name)
+(use ast.records.Added)
+(use ast.records.Rec)
+(use ast.script.EArg)
+(use ast.script.Node)
+(use ast.script.Tried)
+(use ast.sexpr.RAll)
+(use ast.sexpr.SExpr)
+(use kernel.test.case_kit.Case)
+
+;; ---- the session, forms from text, names -----------------------------------------------------
+(fn started () Session
+  (session_start (utf8 "v3") (utf8 ".shard-cache/v3-export/init.ndjson")
+    (utf8 "v3/.cache/init.index")))
+;; the forms a text holds. Each case below takes its forms' text as a parameter and `cases`
+;; holds the texts: a function that hands a call of the view the parser's answer on a literal
+;; has an equation K cannot check in the link (docs/OPEN.md §1)
+(fn trees ((text (List Int))) (List SExpr)
+  (match (read_all text)
+    ((RAOk fs) fs)
+    (_ nil)))
+(fn scratch ((m Symbol)) Name (Str (Str Anon (sym "scratch")) m))
+(fn in_mod ((m Symbol) (x Symbol)) Name (Str (scratch m) x))
+(type Begun (Begun Session Module World) (NotBegun Symbol World))
+(fn opened ((s Session) (name Name) (w World)) Begun
+  (match (module_open s name w)
+    ((Prod.mk (Done (Prod.mk s1 m)) w1) (Begun s1 m w1))
+    ((Prod.mk (Refused x _) w1) (NotBegun x w1))))
+
+;; ---- the records an answer holds ---------------------------------------------------------------
+(fn accepted ((rs (List Rec)) (n Name)) Bool
+  (measure (struct rs))
+  (match rs
+    (nil false)
+    ((cons (RAccept k _ _ _ _ _) r) (if (name_eq k n) true (accepted r n)))
+    ((cons _ r) (accepted r n))))
+(fn defined ((rs (List Rec)) (n Name)) Bool
+  (measure (struct rs))
+  (match rs
+    (nil false)
+    ((cons (RDefine k _ _) r) (if (name_eq k n) true (defined r n)))
+    ((cons _ r) (defined r n))))
+(fn pending ((rs (List Rec)) (n Name)) Bool
+  (measure (struct rs))
+  (match rs
+    (nil false)
+    ((cons (RPending k _) r) (if (name_eq k n) true (pending r n)))
+    ((cons _ r) (pending r n))))
+(fn discharged ((rs (List Rec)) (n Name)) Bool
+  (measure (struct rs))
+  (match rs
+    (nil false)
+    ((cons (RDischarge k how) r)
+     (if (bool_and (name_eq k n) (sym_eq how (sym "proved"))) true (discharged r n)))
+    ((cons _ r) (discharged r n))))
+;; a reading error or a load error with that reason
+(fn errored ((rs (List Rec)) (why Symbol)) Bool
+  (measure (struct rs))
+  (match rs
+    (nil false)
+    ((cons (RLoadErr _ e _) r) (if (sym_eq e why) true (errored r why)))
+    ((cons (RReadErr _ e _) r) (if (sym_eq e why) true (errored r why)))
+    ((cons _ r) (errored r why))))
+;; no record of a refusal or an error among them
+(fn clean ((rs (List Rec))) Bool
+  (measure (struct rs))
+  (match rs
+    (nil true)
+    ((cons (RRefuse _ _) _) false)
+    ((cons (RClassify _ _ _) _) false)
+    ((cons (RPolicy _ _) _) false)
+    ((cons (RReadErr _ _ _) _) false)
+    ((cons (RLoadErr _ _ _) _) false)
+    ((cons (RPending _ _) _) false)
+    ((cons _ r) (clean r))))
+
+;; ---- the program's prover ----------------------------------------------------------------------
+;; What the author wrote after `auto` names the method:
+;;   (auto le LEMMA)    `x ≤ x`: the lemma — one the module `scratch.lemmas` declared above —
+;;                      applied to the goal's side
+;;   (auto bools A…)    every named Bool split, then `decide`
+;;   (auto arith N…)    the named hypotheses introduced (an obligation states its own), then `arith`
+(fn hint_names ((hs (List SExpr))) (List Name)
+  (measure (struct hs))
+  (match hs
+    (nil nil)
+    ((cons (SSym x) r) (cons (n1 x) (hint_names r)))
+    ((cons _ r) (hint_names r))))
+(fn hint_syms ((hs (List SExpr))) (List Symbol)
+  (measure (struct hs))
+  (match hs
+    (nil nil)
+    ((cons (SSym x) r) (cons x (hint_syms r)))
+    ((cons _ r) (hint_syms r))))
+(fn split_bools ((st Proof) (g Goal) (xs (List Symbol))) (Option Proof)
+  (measure (struct xs))
+  (match xs
+    (nil
+      (match (goal_step st g (NDecide))
+        ((Done (Prod.mk st1 nil)) (some st1))
+        (_ none)))
+    ((cons x r)
+     (match
+       (goal_step st g
+         (NCases (SSym x) none
+           (list (NArm (n1 (sym "false")) nil nil) (NArm (n1 (sym "true")) nil nil))))
+       ((Done (Prod.mk st1 (cons g1 (cons g2 nil))))
+        (match (split_bools st1 g1 r)
+          ((some st2) (split_bools st2 g2 r))
+          (none none)))
+       (_ none)))))
+;; `x ≤ x` by a checked term: the lemma applied to the side taken out of the goal
+(fn le_by_lemma ((st Proof) (g Goal) (lemma Name)) (Option Proof)
+  (match (goal_open st g)
+    ((Prod.mk st1 (Prod.mk hyps (App _ _ x)))
+     (match (type_of st1 x)
+       ((Prod.mk st2 (some tx))
+        (match (apply_const st2 lemma (list (AVal x tx)) none)
+          ((Done (Prod.mk st3 (Prod.mk pf _)))
+           (match (exact_term st3 g hyps pf)
+             ((Done (Prod.mk st4 nil)) (some st4))
+             (_ none)))
+          ((Refused _ _) none)))
+       (_ none)))
+    (_ none)))
+(fn arith_script ((ns (List Name))) (List Node)
+  (match ns
+    (nil (list (NArith false nil nil)))
+    ((cons n r) (list (NIntro (cons n r)) (NArith false nil nil)))))
+(fn prove ((p Proving)) (Option Proof)
+  (let ((st (proving_state p)) (g (proving_goal p)))
+    (match (proving_hints p)
+      ((cons (SSym how) names)
+       (if (sym_eq how (sym "le"))
+         (match names
+           ((cons (SSym x) _) (le_by_lemma st g (in_mod (sym "lemmas") x)))
+           (_ none))
+       (if (sym_eq how (sym "bools")) (split_bools st g (hint_syms names))
+       (if (sym_eq how (sym "arith"))
+         (match (run_script st g (arith_script (hint_names names)))
+           ((Done st1) (some st1))
+           ((Refused _ _) none))
+         none))))
+      (_ none))))
+
+;; ---- the driving loop: while the answer is a question, answer it ---------------------------
+;; every question goes to the prover; what it cannot prove is left. A form asks one question
+;; at most, so the forms count the turns and the loop is by their list: it owes no proof. A
+;; loop by a measure would — and a function of a view's client that is defined by a measure
+;; and calls the view is not closed by the link (docs/OPEN.md §1)
+(fn drive ((r (Added Session Module Proving)) (turns (List SExpr)) (w World))
+  (Prod (Added Session Module Proving) World)
+  (measure (struct turns))
+  (match turns
+    (nil (Prod.mk r w))
+    ((cons _ left)
+     (match r
+       ((Added s m rs) (Prod.mk (Added s m rs) w))
+       ((Wants s m p)
+        (match (prove p)
+          ((some st)
+           (match (theorem_close s m p st w)
+             ((Prod.mk r1 w1) (drive r1 left w1))))
+          (none
+            (match (theorem_leave s m p w)
+              ((Prod.mk r1 w1) (drive r1 left w1))))))))))
+(type Built (Built Session Module (List Rec) World) (NotBuilt World))
+(fn built_of ((s Session) (m Module) (forms (List SExpr)) (w World)) Built
+  (match (add s m forms w)
+    ((Prod.mk r w1)
+     (match (drive r forms w1)
+       ((Prod.mk (Added s1 m1 rs) w2) (Built s1 m1 rs w2))
+       ((Prod.mk (Wants _ _ _) w2) (NotBuilt w2))))))
+(fn built ((s Session) (m Module) (text (List Int)) (w World)) Built (built_of s m (trees text) w))
+
+;; ---- the cases -----------------------------------------------------------------------------------
+;; A result and the World after it; the cases thread one session through
+(type Tested (Tested (List Case) Session World))
+;; a module's forms added: two `auto`s asked in order, a written proof between them read as a
+;; file's is; every theorem accepted; the module closed
+(fn lemmas_case ((s0 Session) (text (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "lemmas")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "a module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (add s m (trees text) w1)
+       ((Prod.mk (Wants sa ma pa) w2)
+        (match (prove pa)
+          (none (Tested (list (Case (utf8 "the first question is proved") false)) s0 w2))
+          ((some st)
+           (match (theorem_close sa ma pa st w2)
+             ((Prod.mk (Wants sb mb pb) w3)
+              (match (built_from sb mb pb (trees text) w3)
+                ((Built s1 m1 rs w4)
+                 (Tested
+                   (list
+                     (Case (utf8 "add stops at the first auto, with what its author wrote after it")
+                       (hints_are (proving_hints pa) (sym "le")))
+                     (Case (utf8 "answered, the reading goes on to the next auto")
+                       (hints_are (proving_hints pb) (sym "bools")))
+                     (Case
+                       (utf8 "each answered theorem is accepted, as K checked the prover's term")
+                       (bool_and (accepted rs (in_mod (sym "lemmas") (sym "twice_le")))
+                         (accepted rs (in_mod (sym "lemmas") (sym "both_same")))))
+                     (Case (utf8 "a written proof among the forms is read as a file's is")
+                       (bool_and (accepted rs (in_mod (sym "lemmas") (sym "le_same")))
+                         (accepted rs (in_mod (sym "lemmas") (sym "written")))))
+                     (Case (utf8 "the answer holds the records of every form of the add")
+                       (bool_and (defined rs (in_mod (sym "lemmas") (sym "twice"))) (clean rs)))
+                     (Case (utf8 "a module closes once its forms are read")
+                       (match (module_close s1 m1)
+                         ((Done _) true)
+                         ((Refused _ _) false))))
+                   (match (module_close s1 m1)
+                     ((Done s2) s2)
+                     ((Refused _ _) s1))
+                   w4))
+                ((NotBuilt w4) (Tested (list (Case (utf8 "the reading ends") false)) s0 w4))))
+             ((Prod.mk (Added _ _ _) w3)
+              (Tested (list (Case (utf8 "the second auto is asked") false)) s0 w3))))))
+       ((Prod.mk (Added _ _ _) w2)
+        (Tested (list (Case (utf8 "the first auto is asked") false)) s0 w2))))))
+(fn built_from ((s Session) (m Module) (p Proving) (turns (List SExpr)) (w World)) Built
+  (match (drive (Wants s m p) turns w)
+    ((Prod.mk (Added s1 m1 rs) w1) (Built s1 m1 rs w1))
+    ((Prod.mk (Wants _ _ _) w1) (NotBuilt w1))))
+(fn hints_are ((hs (List SExpr)) (how Symbol)) Bool
+  (match hs
+    ((cons (SSym x) _) (sym_eq x how))
+    (_ false)))
+;; a closed module is imported under its name by a second, which cites its theorem
+(fn import_case ((s0 Session) (text (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "user")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "a second module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (built s m text w1)
+       ((Built s1 m1 rs w2)
+        (Tested
+          (list
+            (Case (utf8 "a closed module is imported under its name, and its theorem cited")
+              (bool_and (accepted rs (in_mod (sym "user") (sym "cited"))) (clean rs)))
+            (Case (utf8 "a name the session holds a module under opens no second one")
+              (match (opened s1 (scratch (sym "lemmas")) w2)
+                ((NotBegun x _) (sym_eq x (sym "module_collision")))
+                ((Begun _ _ _) false)))
+            (Case (utf8 "a name inside a directory that has a view opens no module")
+              (match (opened s1 (Str (Str Anon (sym "meta")) (sym "inside")) w2)
+                ((NotBegun x _) (sym_eq x (sym "private_module")))
+                ((Begun _ _ _) false))))
+          s1
+          w2))
+       ((NotBuilt w2) (Tested (list (Case (utf8 "the second module is read") false)) s0 w2))))))
+;; a question left is pending and the reading goes on; an answer that does not fill the goal
+;; ends the reading, and the question the program kept is answered again
+(fn leave_case ((s0 Session) (text (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "left")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "a third module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (add s m (trees text) w1)
+       ((Prod.mk (Wants sa ma pa) w2)
+        (match (theorem_leave sa ma pa w2)
+          ((Prod.mk (Wants sb mb pb) w3)
+           (match (theorem_close sb mb pb (proving_state pb) w3)
+             ((Prod.mk bad w4)
+              (match (prove pb)
+                (none (Tested (list (Case (utf8 "the kept question is proved") false)) s0 w4))
+                ((some st)
+                 (match (theorem_close sb mb pb st w4)
+                   ((Prod.mk good w5)
+                    (Tested
+                      (list
+                        (Case
+                          (utf8 "a question left is PENDING, and the reading goes on to the next")
+                          (hints_are (proving_hints pb) (sym "arith")))
+                        (Case
+                          (utf8
+                            "a state that does not fill the goal is a reading error, and ends the module's reading")
+                          (match bad
+                            ((Added sx mx rs)
+                             (bool_and (errored rs (sym "goal_open"))
+                               (match (module_close sx mx)
+                                 ((Refused x _) (sym_eq x (sym "module_failed")))
+                                 ((Done _) false))))
+                            ((Wants _ _ _) false)))
+                        (Case (utf8 "the question the program kept is answered again, and accepted")
+                          (match good
+                            ((Added _ _ rs)
+                             (bool_and (accepted rs (in_mod (sym "left") (sym "kept")))
+                               (bool_and (pending rs (in_mod (sym "left") (sym "hard")))
+                                 (accepted rs (in_mod (sym "left") (sym "after"))))))
+                            ((Wants _ _ _) false)))
+                        (Case
+                          (utf8 "a module stopped at a question takes no forms and does not close")
+                          (bool_and
+                            (match (add sb mb nil w5)
+                              ((Prod.mk (Added _ _ rs) _) (errored rs (sym "question_open")))
+                              ((Prod.mk (Wants _ _ _) _) false))
+                            (match (module_close sb mb)
+                              ((Refused x _) (sym_eq x (sym "question_open")))
+                              ((Done _) false)))))
+                      s0
+                      w5))))))))
+          ((Prod.mk (Added _ _ _) w3)
+           (Tested (list (Case (utf8 "the second auto is asked after the first is left") false)) s0
+             w3))))
+       ((Prod.mk (Added _ _ _) w2) (Tested (list (Case (utf8 "the auto is asked") false)) s0 w2))))))
+;; a measured function's obligation, given `(fulfills F.dec_1 auto)` in a later add: asked and
+;; closed, and the answer of that add holds its own records alone
+(fn obligation_case ((s0 Session) (fn_text (List Int)) (proof_text (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "counted")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "a fourth module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (built s m fn_text w1)
+       ((Built s1 m1 rs1 w2)
+        (match (built s1 m1 proof_text w2)
+          ((Built s2 m2 rs2 w3)
+           (Tested
+             (list
+               (Case (utf8 "a measured function is defined with its obligation open")
+                 (bool_and (defined rs1 (in_mod (sym "counted") (sym "count")))
+                   (pending rs1 (in_mod (sym "counted") (sym "count")))))
+               (Case (utf8 "its obligation, fulfilled by auto in a later add, is asked and closed")
+                 (discharged rs2 (Str (in_mod (sym "counted") (sym "count")) (sym "dec_1"))))
+               (Case (utf8 "an add answers with the records its own forms made")
+                 (bool_and (bool_not (defined rs2 (in_mod (sym "counted") (sym "count"))))
+                   (bool_and (clean rs2) (< (len rs2) 4))))
+               (Case (utf8 "the session holds no refusal and no error") (= (failures s2) 0)))
+             s2
+             w3))
+          ((NotBuilt w3) (Tested (list (Case (utf8 "the obligation is closed") false)) s0 w3))))
+       ((NotBuilt w2) (Tested (list (Case (utf8 "the function is read") false)) s0 w2))))))
+;; forms that end a file's reading end the module's: nothing more is read into it
+(fn failed_case ((s0 Session) (text (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "twice_named")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "a fifth module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (add s m (trees text) w1)
+       ((Prod.mk (Added s1 m1 rs) w2)
+        (Tested
+          (list
+            (Case (utf8 "a name declared twice ends the module's reading, as it ends a file's")
+              (errored rs (sym "duplicate_name")))
+            (Case (utf8 "a failed module takes no forms and does not close")
+              (bool_and
+                (match (add s1 m1 nil w2)
+                  ((Prod.mk (Added _ _ rs2) _) (errored rs2 (sym "module_failed")))
+                  ((Prod.mk (Wants _ _ _) _) false))
+                (match (module_close s1 m1)
+                  ((Refused x _) (sym_eq x (sym "module_failed")))
+                  ((Done _) false)))))
+          s1
+          w2))
+       ((Prod.mk (Wants _ _ _) w2) (Tested (list (Case (utf8 "nothing is asked") false)) s0 w2))))))
+
+;; a reading that fails further on — a proof that does not read, with a function waiting on a
+;; name below it — ends the module's reading too
+(fn waiting_case ((s0 Session) (text (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "waited")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "a sixth module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (add s m (trees text) w1)
+       ((Prod.mk (Added s1 _ rs) w2)
+        (Tested
+          (list
+            (Case (utf8 "a proof that does not read ends the module's reading")
+              (errored rs (sym "intro_no_pi"))))
+          s1
+          w2))
+       ((Prod.mk (Wants _ _ _) w2) (Tested (list (Case (utf8 "nothing is asked") false)) s0 w2))))))
+;; the session those failures answered goes on: the next module is read as it would be alone
+;; — its first function waits on one below it, and nothing the failed readings left is read
+;; into it
+(fn next_case ((s0 Session) (text (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "next")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "a seventh module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (built s m text w1)
+       ((Built s1 m1 rs w2)
+        (Tested
+          (list
+            (Case
+              (utf8
+                "after readings that failed, the session they answered reads the next module as it would alone")
+              (bool_and (clean rs)
+                (bool_and (defined rs (in_mod (sym "next") (sym "early")))
+                  (defined rs (in_mod (sym "next") (sym "late")))))))
+          (match (module_close s1 m1)
+            ((Done s2) s2)
+            ((Refused _ _) s1))
+          w2))
+       ((NotBuilt w2) (Tested (list (Case (utf8 "the next module is read") false)) s0 w2))))))
+;; a record declared in one add is made and updated in a later one
+(fn records_case ((s0 Session) (first (List Int)) (second (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "shapes")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "an eighth module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (built s m first w1)
+       ((Built s1 m1 _ w2)
+        (match (built s1 m1 second w2)
+          ((Built s2 _ rs w3)
+           (Tested
+             (list
+               (Case (utf8 "a record declared in one add is made and updated in a later one")
+                 (bool_and (clean rs) (< 0 (len rs)))))
+             s2
+             w3))
+          ((NotBuilt w3) (Tested (list (Case (utf8 "the second add is read") false)) s0 w3))))
+       ((NotBuilt w2) (Tested (list (Case (utf8 "the record is read") false)) s0 w2))))))
+;; a module stopped at a question, with a function waiting on a name below it; another module
+;; read into the session the question handed out; then the answer, given the session as it
+;; stands after that
+(fn paused_case ((s0 Session) (text (List Int)) (other (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "paused")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "a ninth module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (add s m (trees text) w1)
+       ((Prod.mk (Wants sa ma pa) w2)
+        (match (opened sa (scratch (sym "between")) w2)
+          ((NotBegun _ w3) (Tested (list (Case (utf8 "a tenth module opens") false)) s0 w3))
+          ((Begun sb mb w3)
+           (match (built sb mb other w3)
+             ((Built sc _ rsb w4)
+              (match (prove pa)
+                (none (Tested (list (Case (utf8 "the paused question is proved") false)) s0 w4))
+                ((some st)
+                 (match (theorem_close sc ma pa st w4)
+                   ((Prod.mk r w5)
+                    (match (drive r (trees text) w5)
+                      ((Prod.mk (Added sd _ rs) w6)
+                       (Tested
+                         (list
+                           (Case
+                             (utf8
+                               "what is read into a question's session before its answer meets none of the stopped module's waiting functions")
+                             (bool_and (clean rsb) (defined rsb (in_mod (sym "between") (sym "k")))))
+                           (Case
+                             (utf8
+                               "answered afterwards, the stopped module reads on: its waiting function is defined")
+                             (bool_and (accepted rs (in_mod (sym "paused") (sym "mid")))
+                               (bool_and (defined rs (in_mod (sym "paused") (sym "before")))
+                                 (defined rs (in_mod (sym "paused") (sym "below")))))))
+                         sd
+                         w6))
+                      ((Prod.mk (Wants _ _ _) w6)
+                       (Tested (list (Case (utf8 "the paused module is read to its end") false)) s0
+                         w6))))))))
+             ((NotBuilt w4) (Tested (list (Case (utf8 "the module between is read") false)) s0 w4))))))
+       ((Prod.mk (Added _ _ _) w2)
+        (Tested (list (Case (utf8 "the paused module asks") false)) s0 w2))))))
+
+(fn ran_cases ((r Tested)) (List Case)
+  (match r
+    ((Tested cs _ _) cs)))
+(fn main ((w World)) World
+  (match
+    (lemmas_case (started)
+      (utf8
+        "(fn twice ((n Nat)) Nat (+ n n)) (theorem le_same ((n Nat)) (<= n n) (exact (Nat.le_refl n))) (theorem twice_le ((n Nat)) (<= (twice n) (twice n)) (auto le le_same)) (theorem written ((n Nat)) (= (twice n) (twice n)) (by rfl)) (theorem both_same ((a Bool) (b Bool)) (= (and a b) (and b a)) (auto bools a b))")
+      w)
+    ((Tested c1 s1 w1)
+     (match
+       (import_case s1
+         (utf8
+           "(import \"lemmas.shard\") (use scratch.lemmas) (theorem cited ((n Nat)) (<= (twice n) (twice n)) (exact (twice_le n)))")
+         w1)
+       ((Tested c2 s2 w2)
+        (match
+          (leave_case s2
+            (utf8
+              "(theorem hard ((n Nat)) (= n n) auto) (theorem kept ((n Int) (h (< 0 n))) (< 0 (+ n 1)) (auto arith)) (theorem after ((n Nat)) (= n n) (by rfl))")
+            w2)
+          ((Tested c3 _ w3)
+           (match
+             (obligation_case s2
+               (utf8
+                 "(fn count ((n Int)) Int (measure (Int.natAbs n)) (if (<= n 0) 0 (+ 1 (count (- n 1)))))")
+               (utf8 "(fulfills count.dec_1 (auto arith n h))")
+               w3)
+             ((Tested c4 s4 w4)
+              (match
+                (failed_case s4 (utf8 "(fn f ((n Nat)) Nat n) (fn f ((n Nat)) Nat (+ n 1))") w4)
+                ((Tested c5 s5 w5)
+                 (match
+                   (waiting_case s5
+                     (utf8
+                       "(fn held ((n Nat)) Nat (never n)) (theorem bad ((n Nat)) (= n n) (by (intro x) rfl)) (fn never ((n Nat)) Nat n)")
+                     w5)
+                   ((Tested c6 s6 w6)
+                    (match
+                      (next_case s6
+                        (utf8 "(fn early ((n Nat)) Nat (late n)) (fn late ((n Nat)) Nat n)")
+                        w6)
+                      ((Tested c7 s7 w7)
+                       (match
+                         (records_case s7 (utf8 "(record Pt (x Int) (y Int))")
+                           (utf8
+                             "(fn origin () Pt (make Pt (x 0) (y 0))) (fn moved ((p Pt)) Pt (with Pt p (x 1)))")
+                           w7)
+                         ((Tested c8 s8 w8)
+                          (match
+                            (paused_case s8
+                              (utf8
+                                "(fn before ((n Nat)) Nat (below n)) (theorem mid ((n Int) (h (< 0 n))) (< 0 (+ n 1)) (auto arith)) (fn below ((n Nat)) Nat n)")
+                              (utf8 "(fn k ((n Nat)) Nat n)")
+                              w8)
+                            ((Tested c9 _ w9)
+                             (run_cases (utf8 "module_test")
+                               (append c1
+                                 (append c2
+                                   (append c3
+                                     (append c4 (append c5 (append c6 (append c7 (append c8 c9))))))))
+                               0
+                               w9))))))))))))))))))))
