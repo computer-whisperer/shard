@@ -3769,8 +3769,87 @@
 ;; ---- files and modules -----------------------------------------------------------------------
 (fn import_depth () Int 1000)
 
-;; a file named on the command line: under the root, spelled from the same base as the root
+;; A FILE READ TWICE IN ONE LOAD. The fork of an implementation check reads the files its
+;; implementation imports that its fork point had not read, and ends: its programs are merged
+;; into the main line (es_merge), its modules are dropped with it, the fork itself is kept
+;; (Load.linked). So one file can be read by a fork and by the main line, in either order.
+;;   the main line first, the fork from a point before it: the merge keeps the main line's
+;;     declarations (es_merge takes what the main line lacks).
+;;   the fork first: the main line is about to read a module whose declarations the merge left
+;;     in its table. They are dropped (ld_before_module) and the reading declares them: the
+;;     programs under those names are then the main line's reading, the one whose constants K
+;;     holds on the main line and the link reads first (link_load).
+;; In both orders the programs of the implementation were made against the fork's reading and
+;; run against the main line's, so the two must be one module: after each root every pair the
+;; root brought is compared by the modules' hashes — what K accepted of each, in a checked load
+;; — and a pair that differs is an error of the load (roots_agree). The proofs do not rest on
+;; this: what a load claims of a linked program is K's check in one environment (THE LINK).
+(fn ld_before_module ((l Load) (mp Name)) Load
+  (if (fork_read (Load.linked l) mp) (ld_with_e l (es_forget_module (Load.etab l) mp)) l))
+(fn fork_read ((fs (List Load)) (mp Name)) Bool
+  (measure (struct fs))
+  (match fs
+    (nil false)
+    ((cons f r)
+     (match (ld_find_mod (Load.mods f) mp)
+       ((some _) true)
+       (none (fork_read r mp))))))
+;; l0 before a root, l1 after it: the forks the root left (the first `fresh` of l1's, newest
+;; first) against every module of the main line, the forks before it against the modules the
+;; root added
+(fn roots_agree ((l0 Load) (l1 Load)) Load
+  (differ_recs l1
+    (agree_forks (Load.mods l0) (Load.mods l1) (Load.linked l1)
+      (- (len (Load.linked l1)) (len (Load.linked l0)))
+      nil)))
+(fn agree_forks
+  ((old (List Module)) (now (List Module)) (fs (List Load)) (fresh Int) (acc (List Module)))
+  (List Module)
+  (measure (struct fs))
+  (match fs
+    (nil acc)
+    ((cons f r) (agree_forks old now r (- fresh 1) (agree_mods old now (Load.mods f) fresh acc)))))
+(fn agree_mods
+  ((old (List Module)) (now (List Module)) (ms (List Module)) (fresh Int) (acc (List Module)))
+  (List Module)
+  (measure (struct ms))
+  (match ms
+    (nil acc)
+    ((cons m r) (agree_mods old now r fresh (if (mod_differs old now m fresh) (cons m acc) acc)))))
+;; a fork's module against the main line's of the same path: both read to the end, the hashes
+;; apart, and the pair new with this root: the fork one the root left (`fresh` above 0), or the
+;; module one the root added
+(fn mod_differs ((old (List Module)) (now (List Module)) (m Module) (fresh Int)) Bool
+  (match (ld_find_mod now (Module.path m))
+    (none false)
+    ((some mm)
+     (if
+       (bool_and (bool_and (Module.ok m) (Module.ok mm))
+         (bool_not (= (Module.hash m) (Module.hash mm))))
+       (if (< 0 fresh) true
+       (match (ld_find_mod old (Module.path m))
+         ((some _) false)
+         (none true)))
+       false))))
+(fn differ_recs ((l Load) (ms (List Module))) Load
+  (measure (struct ms))
+  (match ms
+    (nil l)
+    ((cons m r)
+     (differ_recs
+       (ld_rec l
+         (RLoadErr (Module.file m) (sym "module_differs")
+           (append (show_name (Module.path m))
+             (utf8
+               " was read twice in this load, by an implementation's check and outside it, and the two readings are not one module"))))
+       r))))
+
+;; a file named on the command line: under the root, spelled from the same base as the root;
+;; then what the root read twice compared (roots_agree)
 (fn load_root_file ((l Load) (file (List Int)) (w World)) (Prod Load World)
+  (match (load_root l file w)
+    ((Prod.mk l1 w1) (Prod.mk (roots_agree l l1) w1))))
+(fn load_root ((l Load) (file (List Int)) (w World)) (Prod Load World)
   (match (parts_of file)
     (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") (utf8 ""))) w))
     ((some parts)
@@ -3817,7 +3896,10 @@
         (Prod.mk
           (Prod.mk (ld_rec l (RLoadErr (join_path (base_rel)) (sym "import_depth") (utf8 ""))) none)
           w)
-        (load_source_module l (base_rel) (base_module) false (- fuel 1) (base_source) w)))))
+        (load_source_module (ld_before_module l (base_module)) (base_rel) (base_module) false
+          (- fuel 1)
+          (base_source)
+          w)))))
 (fn init_prepare_base ((l Load) (f Fx) (forms (List SExpr)) (fuel Int) (w World))
   (Prod (Prod Load (Option Fx)) World)
   (measure (Int.natAbs (+ fuel 2)) 1 0)
@@ -3863,7 +3945,8 @@
                    (join_path (append (Load.root l) rel))))
                none)
              w1))
-          ((Prod.mk (some src) w1) (load_source_module l rel mp view (- fuel 1) src w1))))))))
+          ((Prod.mk (some src) w1)
+           (load_source_module (ld_before_module l mp) rel mp view (- fuel 1) src w1))))))))
 ;; a module's text as the module `mp`: a file's that load_file_module read, or the base's
 ;; (base.shard), which no file holds
 (fn load_source_module

@@ -671,10 +671,12 @@ Not run: the other 26 binaries, the whole suite on both engines, CI.
    private file into `v3/ast/`.
 2. **Four functions are named like their file** (`elab`, `ev`, `unify`, `inhabit`). The program
    dump then names them `anon`, and the parity test's check of one name to a function fails on 13
-   roots. The dump's rule changes, in both engines, or the four names do.
-3. **The loader refuses two view directories as roots in one of their two orders**
-   (`duplicate_name: kernel.k.CheckedEnv` with `v3/meta` before `v3/kernel/k`). A defect; in the
-   other order the load is clean.
+   roots. Settled: the dump's rule changed, in both engines — a head keeps its last component.
+3. **The loader refused two view directories as roots in one of their two orders**
+   (`duplicate_name: kernel.k.CheckedEnv` with `v3/meta` before `v3/kernel/k`). The cause was
+   wider: any file a directory's implementation imports could not be loaded after that directory.
+   Settled: such a file loads in either order (`LANGUAGE.md`, Views; `DECISIONS.md`, Files,
+   modules and views).
 4. **A load is checked or unchecked as a whole.** A checked program that links `v3/meta` has the
    implementation checked again, four minutes. A builder made for a project (choice 2) needs the
    implementation linked as already checked. The toolchain's own programs do not: they are read

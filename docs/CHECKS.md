@@ -109,6 +109,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | A view is well-formed on its own. | pins `view_req_scope`, `view_form`, `view_sig_outside` |
 | An implementation gives each signature a body and each requirement a proof. | pins `view_missing_fn`, `view_missing_type`, `view_missing_fulfills`, `view_signature`, `view_pending` |
 | A consumer checks against the view alone, and K cannot unfold a view's constant. | pins `view_eq_hidden`, `view_rfl`, `private_module` |
+| A file read twice in one load — by the check of an implementation that imports it and by the main line, in either order — is one module there, and the programs under its names are the main line's reading. | pins `view_read_twice`, `view_read_twice_main_first`, `view_read_twice_late`; the refusal `module_differs` on loads made by hand (`loader_test`): no pin can make a file read differently twice |
 | Identity is the qualified name under the package root plus content; location is separate. | no relocation test found |
 | Types never collapse by shape or spelling. | pins `same_spelled`, `collision`, `qualified_collision`, `entry_shape` |
 | A changed body is a new identity for everything that cites it; a proof made against the old one is not carried over. | pin `auto_stale_deps` |

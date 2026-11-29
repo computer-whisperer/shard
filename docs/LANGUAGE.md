@@ -474,6 +474,19 @@ read again by the link alone (below). That merge is what
 lets `--run`, `--dump` and `--emit` execute a consumer: without the directory as a root, a
 consumer's program is stuck at the `sig fn` (`unlinked`).
 
+**A file the implementation imports may also be loaded outside it, before or after the
+directory.** The fork reads every file its implementation imports that the load had not read
+when the view was first met, and the fork's modules end with it; so such a file can be read
+twice in one load, once by the fork and once by the main line. The fork first: the main line
+reads the file in place of what the merge left under that module, and the programs under its
+names are the main line's reading (`v3/pins/loader/view_read_twice`; with the import written
+after a declaration, `view_read_twice_late`). The main line first: the
+merge keeps the main line's declarations (`view_read_twice_main_first`). In both orders the
+implementation's programs were made against one reading and run against the other, so after each
+root the two are compared by the modules' hashes — what K accepted of each — and a load in which
+they differ is `LOAD-ERROR FILE module_differs: …`. What is proved does not rest on that
+comparison: a linked declaration is K's check in one environment (below).
+
 ### The link
 
 A consumer's theorem rests on the parameters it names (`params=`), and a `DISCHARGE` says that an

@@ -143,6 +143,24 @@ entries are explained under "Measured" at the end.
 - The link is asked for (`--link`); not run by every load that checks an implementation — K's
   own directory is a view, and every checked load of the toolchain with it as a root would
   check the toolchain's closure twice.
+- ★ A file that an implementation imports and a consumer imports too loads in either order of
+  the roots: where the implementation's check read it first, the main line reads it again in
+  place of what the check's merge left under that module. The owner, 2026-11-28: "as long as
+  it doesn't introduce a soundness issue, I think the first suggestion is fine." What a load
+  proves does not rest on the two readings agreeing — the link is K's check in one environment,
+  which takes a constant from the main line first — and the programs under the file's names
+  are the main line's reading in both orders, the one whose constants the main line holds. What
+  does rest on it is that the implementation's programs, made against the fork's reading, run
+  against the main line's: the loader compares the two modules' hashes after each root and
+  refuses a load in which they differ (`module_differs`). That comparison is a fingerprint's:
+  it reports a file changed while a load ran, and is no authority (a hash never is). Not an
+  order the callers of the loader must know (consumers first, a directory before the
+  directories whose implementations import its view) — a builder made for a project gives a
+  directory and its consumers to one load, and the rule was learned by a refusal
+  (`duplicate_name`) that named neither; not the fork's reading kept and the main line's
+  skipped — the link reads the main line's constant, and the program would be the other
+  reading's; not every file an implementation imports read once more by the main line when
+  the check ends — the files checked twice in every load of a directory, not in one order alone.
 - K's seal is the directory `kernel/k` behind one view; not a view over the environment type —
   exporting the operations that build environments lets a forged one in through the API.
 - An `axiom` is admitted only under `(trusts NAME)` in its own file and is a declared parameter

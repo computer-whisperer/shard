@@ -10,6 +10,7 @@
 (import "../../kernel/test/case_kit.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
+(use Init.Option none some)
 (use meta)
 (use kernel.host)
 (use meta.test.loader_kit)
@@ -347,6 +348,25 @@
                                                                       (_ false)))))))
                                                           w18))))))))))))))))))))))))))))))))))))))
 
+;; a file read twice in one load (loader.shard roots_agree), on loads made by hand: the main line
+;; holding the module `step` with one hash, and a kept fork that read it with another or the same.
+;; A file cannot be made to read differently twice from a pin, so the refusal is held here.
+(fn step_mod ((h Int)) Module
+  (Module.MkModule (n1 (sym "step")) (utf8 "step.shard") h nil none true))
+(fn read_twice ((l0 Load) (a Int) (b Int)) Load
+  (ld_keep_fork (ld_add_mod l0 (step_mod a)) (ld_add_mod l0 (step_mod b))))
+(fn twice_cases () (List Case)
+  (let ((l0 Load (load0 nil)))
+    (list
+      (Case (utf8 "read twice: a fork's module and the main line's with one hash — no record")
+        (bool_not
+          (has_load_err (ld_recs (roots_agree l0 (read_twice l0 7 7))) (sym "module_differs"))))
+      (Case (utf8 "read twice: the hashes apart are a load error, module_differs")
+        (has_load_err (ld_recs (roots_agree l0 (read_twice l0 7 8))) (sym "module_differs")))
+      (Case (utf8 "read twice: a pair an earlier root brought is not reported again")
+        (bool_not
+          (has_load_err (ld_recs (roots_agree (read_twice l0 7 8) (read_twice l0 7 8)))
+            (sym "module_differs")))))))
 (fn main ((w World)) World
   (match (cases w)
-    ((Prod.mk cs w1) (run_cases (utf8 "loader_test") cs 0 w1))))
+    ((Prod.mk cs w1) (run_cases (utf8 "loader_test") (append cs (twice_cases)) 0 w1))))
