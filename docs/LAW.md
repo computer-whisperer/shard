@@ -472,6 +472,39 @@ admitted that the logic does not derive.
     data it is written over. The compile system's proof step is not on it yet: `META.md` §11
     step 5.)
 
+32. *A project owns its build; the compile system is libraries it calls.* Asked where the
+    proof step of the compile system should take the code it walks — one driver for every
+    project, reading it out of the goal, or a driver built for each project —: "On the
+    decision, I think we need a middle ground option. As I see the problem space today, we
+    don't have an immediate roadmap to a compiler system that will handle all shard
+    configurations a project may wish to compile. Instead, we make "compile my project"
+    something the project owns with the assistance of our growing metaprogramming suite. That
+    means "generate and prove x" should be something done as a library contract with
+    flexibility to support whatever the project may need to use it for. Some day, we may
+    identify enough common approaches to define our own configurable automatic build system,
+    but not today. As I understand the question you posed, it is a matter of how automatic and
+    fixed-function to make it today. What are your thoughts?" The agent answered that its
+    question had been two — who owns the program that runs the compile, which this settles,
+    and where the proving reads the code, which is the goal in either case — and put a
+    contract: a library call that advances a goal as far as the rules go by the shape of the
+    code and hands back what is left, fixed only where the intermediate language fixes it, the
+    project's own program deciding the rest; built first for one program, `up`; no general
+    compile command and no configuration format. "Agreed, proceed with the walk once main's
+    fix lands". (The direction is the owner's, given with its reason. The contract and the
+    points of the answer are the agent's, assented to in one line: checkpoints. When this was
+    written the walk had proven `up`'s four ties from a claim whose proofs are `auto`, K
+    accepting each, in files outside the tree; nothing of it stands in `v3/compile/`.)
+
+33. *A tie is stated at a World.* The agent reported that walk, and that it had restated what
+    a tie says: not that the code's outcome is the function's value for this outside, but that
+    it is for any outside whose World is a given one — so that the World after a write or a
+    call is a term over the World before it, nothing is rewritten by an equation between
+    Worlds, and a callee's tie fits a call by matching. It said this changes how every tie
+    theorem's statement is spelled, and asked: "Your recommendation for "At a World" sounds
+    fine -- we can proceed with that." (An assent to a recommendation: a checkpoint. The two
+    statements are one by definition, and a tie at an outside's own World is the tie
+    `tie.shard` states.)
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
