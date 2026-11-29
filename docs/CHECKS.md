@@ -96,6 +96,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | rule | held by |
 |---|---|
 | A value an `apply` leaves to unification is good in every goal the step opens: what one premise's block settles holds none of that block's locals. | pin `by_witness_scope` |
+| A premise an `apply` leaves open is a goal where its type is a proposition, also where that type applies a predicate the step was not given. | pin `by_premise_unknown` |
 | A tactic block is a certificate: replay elaborates it without search and K checks the term. | `tactic_test.sh`; pins `auto_missing`, `auto_stale` |
 | `exact TERM` reaches every proof term. | pin `by_exact_external` |
 | A step carries its choices or names a versioned, bounded reconstruction. | pins `arith_only`, `arith_certificate`, `simp_budget`, `auto_recon_old` |

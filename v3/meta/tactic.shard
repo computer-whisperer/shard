@@ -1087,6 +1087,35 @@
 ;; afresh assigns it by pattern unification and the assignment closes; an instance argument is
 ;; the table's, else the refusal `instance_needed` as everywhere
 (type Premises (PrOk El (List Goal)) (PrErr Symbol (List Int)))
+;; is a premise's type a proposition: K's answer where K can type it. Where it cannot — the
+;; type holds a metavariable: `?K 3` with ?K : Nat → Prop, a predicate a block is to give —
+;; the type is read for its sort without K: under its binders, the sort of its conclusion by
+;; the unifier's light walk (unify.shard infer_light). Taken for a datum, such a premise was
+;; closed as a witness and the step opened no goal for it
+(fn premise_is_prop ((e El) (ty Expr) (fuel Int)) (Prod El Bool)
+  (measure (Int.natAbs fuel))
+  (if (< fuel 1) (Prod.mk e false)
+  (match (w_is_prop (el_w e) ty)
+    ((Prod.mk w1 (some b)) (Prod.mk (el_set_w e w1) b))
+    ((Prod.mk w1 none)
+     (match ty
+       ((Pi _ n bi dom body)
+        (match (el_local (el_set_w e w1) n dom bi)
+          ((Prod.mk e2 fv)
+           (match (w_inst1 (el_w e2) body fv)
+             ((Prod.mk w3 body1)
+              (match (premise_is_prop (el_set_w e2 w3) body1 (- fuel 1))
+                ((Prod.mk e4 b) (Prod.mk (el_restore e4 e) b))))))))
+       (_
+         (match (infer_light w1 (el_mc e) ty)
+           ((Prod.mk w2 (some srt))
+            (Prod.mk (el_set_w e w2)
+              (match (inst_mvars (el_mc e) srt)
+                ((Sort _ LZero) true)
+                (_ false))))
+           ((Prod.mk w2 none) (Prod.mk (el_set_w e w2) false)))))))))
+(fulfills premise_is_prop.dec_1
+  (by (intro p h w1 hm q n bi dom body ht e2 fv hl w3 body1 hi) (apply natAbs_pred (arith))))
 (fn premise_goals ((e El) (ctx (List Expr)) (ms (List Expr)) (who Symbol) (acc (List Goal)))
   Premises
   (match (witness_close e ctx ms)
@@ -1107,18 +1136,18 @@
             ;; context (unify.shard raised) — is closed: it stays as it is
             (if (sym_eq (md_kind d) (sym "witness")) (witness_close e ctx r)
             (let ((ty (el_zonk e (md_type d))))
-              (match (w_is_prop (el_w e) ty)
-                ((Prod.mk w1 (some true)) (witness_close (el_set_w e w1) ctx r))
-                ((Prod.mk w1 _)
+              (match (premise_is_prop e ty 64)
+                ((Prod.mk ep true) (witness_close ep ctx r))
+                ((Prod.mk ep false)
                  (if (sym_eq (md_kind d) (sym "inst"))
-                   (let ((ei (el_solve_one (el_set_w e w1) i)))  ; the table's instance, else the refusal
+                   (let ((ei (el_solve_one ep i)))  ; the table's instance, else the refusal
                      (match (mc_assigned (el_mc ei) i)
                        ((some _) (witness_close ei ctx r))
                        (none
                          (match (unsolved_msg ei i)
                            ((FinErr x m) (PrErr x m))
                            ((FinOk _) (PrErr (sym "bad_shape") (utf8 "an instance")))))))
-                   (match (el_pis (el_set_w e w1) ctx ty)
+                   (match (el_pis ep ctx ty)
                      ((Prod.mk e1 tyc)
                       (match (el_fresh e1 (md_name d) tyc (sym "witness"))
                         ((Prod.mk e2 (MVar _ j))

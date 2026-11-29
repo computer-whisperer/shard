@@ -1514,6 +1514,14 @@ entries are explained under "Measured" at the end.
   rightly depend on it — as a function of it. A step that closes what it leaves open over
   its context (`tactic.shard` `witness_close`) leaves a witness that is open already as it
   is; it closed an outer step's a second time.
+- Whether a premise an `apply` or a `rw` leaves open is a proposition — a goal — or a value to
+  be found is K's answer where K can type the premise's type, and where it cannot, because
+  the type holds a metavariable K would have to look into (`(K m)` as a binder's type, K a
+  predicate left to unification), the sort is read without K: under the binders, the
+  conclusion's, by the unifier's light walk (`tactic.shard` `premise_is_prop`). Not K's
+  answer alone, with "cannot say" read as "a value": such a premise was closed as a witness
+  and the step opened no goal for it — every rule with a callee's postcondition, in the
+  first linked prover (pin `by_premise_unknown`).
 - A search for programs and data is a tool beside the build (`find`, `v3/search/`), as `prove` is
   for proofs, with a machine of its own that reads `ev.shard`'s linked program and stops where a
   run reads something undecided; not unknowns carried by `ev` itself — the canonical evaluator
