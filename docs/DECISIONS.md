@@ -229,6 +229,20 @@ entries are explained under "Measured" at the end.
   is (`measure`): every goal a block's proof met, written back and read again, counted on a
   record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
   own, which would be a second copy of the engine's.
+- `arith` brings an absolute value's rows in stages — the rows without it, then its two bounds,
+  then the equations — each only where the stage before is not refuted; not all at once. A
+  proof that needs nothing of an absolute value is then refuted from the rows it always had, at
+  the cost it had, and a certificate written for those rows weights them still: the new rows
+  stand after every row there was.
+- The sign behind an absolute value's equation is found by the elimination at every replay; not
+  held in the certificate, as `META.md` §10 choice 3 expected ("the certificate a script stores
+  has to record it"). A certificate is one list of weights for one list of rows, and the sign
+  is a second refutation with rows of its own; holding it would make the certificate a tree.
+  The cost is two small eliminations for each absolute value, in a proof that reaches the last
+  stage.
+- A sign the rows do not settle is no case split: `arith` refuses, as it refuses every case
+  split. Lean's `omega` splits there (`Int.natAbs_dichotomy`); the pinned library has no such
+  lemma, and a split is a search `arith` does not otherwise make.
 - A term has two spellings and nothing between: where the short one reads back as another
   term the whole term is written explicitly; not a third spelling, short with the universe
   levels written, which would take most of what falls back today (the pins: one goal in six) —

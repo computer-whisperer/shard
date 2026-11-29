@@ -1592,7 +1592,8 @@ Under `only` the context gives no row.
 | Relations | `<=`, `<`, `=` at `Int` or `Nat`, the negation of one, and `False` as a target. Init's `≥` and `>` are read reversed. |
 | Linear terms | `+`, `-`, unary `-`, `*` with a numeral on one side, numerals. At `Int`, `x / k` and `x % k` for a positive numeral k. |
 | `Nat` | A `Nat` comparison is cast into `Int`; every `Nat` atom brings `0 ≤ a`. Sums, successors and products with a numeral are opened under the cast. |
-| Atoms | Every other term is opaque: a product of two variables, a function call, truncated `Nat` subtraction, `Nat` division and remainder, `Int.natAbs`. |
+| `Int.natAbs` | `(Int.natAbs X)` brings `X ≤ |X|` and `−X ≤ |X|`; and where the other rows settle the sign of X, the equation: `|X| = X` where they refute `X < 0`, `|X| = −X` where they refute `0 < X`. So a measure through an absolute value, alone or under a sum or a product, is one `arith`: `(< (* 2 (Int.natAbs (+ (- fuel 1) 1))) (* 2 (Int.natAbs (+ fuel 1))))` from `(not (< fuel 0))` (pin `arith_abs`). A sign the rows do not settle brings no equation: `arith` splits no case (pin `arith_abs_sign`). |
+| Atoms | Every other term is opaque: a product of two variables, a function call, truncated `Nat` subtraction, `Nat` division and remainder. |
 
 The search is Fourier–Motzkin elimination over the rationals, with `a < b` read as `a + 1 ≤ b`;
 it neither splits cases nor cuts. So `arith` does not use a hypothesis `a ≠ b`, does not prove
@@ -1600,9 +1601,17 @@ what holds over the integers only by divisibility, and proves nothing nonlinear:
 is out of reach (v3/examples/auto/auto.shard). It does not split a conjunction or instantiate a
 quantified hypothesis; give the instance as a FACT. `(farkas K…)` supplies the certificate in
 place of the search: one integer per row, in the order negated target, context rows, FACTs, atoms'
-rows. It is checked, never repaired: the weighted rows must cancel every atom and leave a false
+rows, then the two bounds of each absolute value, then the equations of those whose sign is
+settled. It is checked, never repaired: the weighted rows must cancel every atom and leave a false
 constant, and an inequality takes no negative weight. An equation that needs both directions takes
 two `(farkas …)` forms.
+
+What an absolute value brings comes in stages, each only where the rows before it are not
+refuted, or the certificate weights more rows than there are: the rows without it, then with the
+bounds, then with the equations. A goal that needs nothing of an absolute value is refuted from
+the rows it always had, and a certificate written for those rows weights them still. The sign
+behind an equation is a refutation of its own, by the elimination, made again at every replay:
+a certificate does not hold it.
 
 ### Refusals
 
@@ -1857,9 +1866,8 @@ first, and confirms every step by running it:
 5. the steps of a *descent*, each premise by this same list — where the target is a `Prod.Lex`
    (a measure in several parts) `(apply Prod.Lex.right …)`, `.left`, `.right'` in turn; where
    it compares two `Int.natAbs`, `(apply Int.natAbs_lt_natAbs_of_nonneg_of_lt …)`; where it has
-   a `Nat.sub`, `(apply Nat.sub_lt …)`; where it weighs or adds `Int.natAbs` terms, a `(have
-   abs_K …)` for each fact that holds between two of them, or of one over a numeral, and then
-   steps 2 to 4 with the facts in the context;
+   a `Nat.sub`, `(apply Nat.sub_lt …)`. A measure through `Int.natAbs`, alone or under a sum
+   or a product, is step 3's: `arith` knows what an absolute value brings;
 6. `(induction X (…))` on the hinted local, then on each local of an inductive type that the
    target mentions, every arm by this same list; inductions nest two deep, and a descent's
    steps take two levels more.
@@ -1874,11 +1882,15 @@ What it reaches, measured by `prove --measure` (every hand-written proof's state
 the engine unaided): 54 of the 100 theorems of v3/examples/calc (v3/kernel/test/engine_calc.txt);
 and of the descent obligations (`F.dec_N`) in the closures of three of the toolchain's files —
 
-| closure of | obligations | engine version 1 | version 2 |
+| closure of | obligations | engine version 2 | version 3 |
 |---|---|---|---|
-| `v3/meta/ev.shard` | 147 | 68 | 140 |
-| `v3/kernel/expr.shard` | 43 | 14 | 35 |
-| `v3/kernel/json.shard` | 20 | 3 | 18 |
+| `v3/meta/ev.shard` | 151 | 144 | 144 |
+| `v3/kernel/expr.shard` | 53 | 45 | 45 |
+| `v3/kernel/json.shard` | 20 | 18 | 18 |
+
+Version 3 is version 2 with its facts about `Int.natAbs` gone — it stated each as a `have`
+whose text it wrote from the goal as displayed — and `arith` closing those obligations itself.
+Version 1 closed 85 of the 210 these closures then had.
 
 So an obligation of a measure is as a rule left to it: `(fulfills F.dec_N auto)`, then `prove`
 (v3/examples/auto/descent.shard: twelve obligations of the usual measures, every one delegated).

@@ -5,8 +5,9 @@
 state, goals, steps, terms (§4.1, §4.4, §4.5) — which a program outside the directory uses
 (`v3/examples/prover/`); a source tree is written to text with its check (`source_text`, §4.7),
 the sidecar is written through it, and a checked term is written as source with its check
-(`term_source`). Not built: declarations in and a theorem's proof (§4.2, §4.3), the other
-writers of §4.7, the search's answers as source trees. Where a call is built,
+(`term_source`); `arith` knows what an absolute value brings, and the engine's print and parse
+for it are gone (§10 choice 3). That is §11's step 2, whole. Not built: declarations in and a
+theorem's proof (§4.2, §4.3), the other writers of §4.7, the search's answers as source trees. Where a call is built,
 this file gives it as the code states it (`v3/meta/mod.req.shard`, `v3/ast/sexpr.shard`); the
 names of the others are placeholders. The owner's words it rests on are in §12.
 
@@ -413,13 +414,13 @@ settles is written with its type, `(List.length (@List.nil.{0} Int))`; two numer
 `Int` keep the constructor on the first. Where the short spelling still reads as another term,
 the whole term falls back to the explicit one. There is no spelling between the two.
 
-Tried on the goals of the loader pins' proofs (`loader_pins_test`, its second run): of 4,740
-goals, 3,919 read back in the short spelling and 821 in the explicit one; 0 hold an unknown
+Tried on the goals of the loader pins' proofs (`loader_pins_test`, its second run): of 4,748
+goals, 3,927 read back in the short spelling and 821 in the explicit one; 0 hold an unknown
 no step solved and have no source; 0 are refused otherwise. What still sends a goal to the
 explicit spelling is universe levels: the reader solves a level it is not given to another form
 of the same level (`max 1 1` for `1`), at a matcher and at the packed arguments of a measure.
-The pass costs the pins test 2 minutes on the native binaries (228 s for 90) and, measured
-before the three rules above, 19 on the bootstrap (36 minutes for 18).
+The pass costs the pins test about a minute on the native binaries (146 s; 90 before the pass)
+and, measured before the three rules above, 19 on the bootstrap (36 minutes for 18).
 `term_show` is the short spelling without the check.
 
 Inside one proof a prover does not need this: it hands checked terms to the steps (§4.4). It
@@ -509,7 +510,7 @@ measures with proofs, and a split shifts the numbering of their obligations.
 
 | what | where | replaced by |
 |---|---|---|
-| the engine prints a goal and parses it to state facts about `Int.natAbs` | `engine.shard` `abs_facts` | choice 3 |
+| the engine printed a goal and parsed it to state facts about `Int.natAbs` | deleted: `arith` knows what an absolute value brings | choice 3, built |
 | the search returns code as text and its own writer parses it | `finder.shard` `Got`, `owner_pairs`; `task.shard` `show_fn`, `show_filling` as results | source trees, written by `code_source` |
 | a checked term is printed by three functions in two notations | `expr.shard` `show_expr`; `tactic.shard` `tc_show`, `goal_of`; `derive.shard` `dv_show_ty` | `term_show`, `goal_show` |
 | a tactic library is handed the printed goal and answers text | `reader.shard` `run_tactic`; `tactic.shard` `goal_sx`; `ev.shard` `val_of_text` for this use | choice 2 |
@@ -560,8 +561,8 @@ A stored proof is source. Of the three tactic libraries in the tree, the x86 mod
 (`v3/models/x86/derive.shard`) writes terms from its goal into the steps it returns: the goal's
 start state into `(exact (reaches_refl …))` and into a `have`. Its nine proofs are kept in a
 sidecar. It can do this because it is handed the goal already printed. The example's library
-writes only the names of the goal's hypotheses, and the pin's writes nothing. The engine's
-`abs_facts` writes terms too, by printing a goal itself.
+writes only the names of the goal's hypotheses, and the pin's writes nothing. The engine wrote
+terms too, by printing a goal itself, until `arith` took that work over (§10 choice 3).
 
 So today's goal display is serving as the function from checked term to source, with the losses
 listed in §4.7, and a proof that reads back as something else is found at a later load.
@@ -659,7 +660,8 @@ becomes is settled with the first of them.
 
 **3. Comparisons through `Int.natAbs`.**
 
-What happens today is in three layers.
+What stood when this was ruled, in three layers. The second and third are gone: see **Built**
+below.
 
 *The need.* A function that calls itself states a measure, a natural number that is less at each
 such call, and owes a proof of that for each call. The toolchain counts in integers, so its
@@ -668,20 +670,20 @@ absolute value alone, or several parts compared in order. In 17 it stands under 
 product, as in `(measure (* 2 (Int.natAbs (+ fuel 1))))`, whose call with `(- fuel 1)` owes
 `2·|fuel − 1 + 1| < 2·|fuel + 1|`, given that `fuel` is not negative.
 
-*The gap.* `arith`, the step that closes comparisons of sums and multiples, takes
-`(Int.natAbs X)` for a number it knows nothing of. It has a table of what such terms bring — a
+*The gap.* `arith`, the step that closes comparisons of sums and multiples, took
+`(Int.natAbs X)` for a number it knew nothing of. It has a table of what such terms bring — a
 natural number read as an integer is not negative; `x / k` lies between two bounds — and
-`Int.natAbs` is not in it. Written proofs get round this with one lemma, "if `0 ≤ a < b` then
+`Int.natAbs` was not in it. Written proofs get round this with one lemma, "if `0 ≤ a < b` then
 `|a| < |b|`", applied before `arith` (361 proofs) or handed to it as a fact (10). The lemma fits
 a goal that compares two absolute values and nothing else.
 
-*The workaround, and how it is made.* Where the absolute value stands under arithmetic, the
-engine collects every `Int.natAbs` term of the goal, supposes of each pair that one is less than
-the other, proves the suppositions that hold by that lemma, each as a `have`, and calls `arith`
-with them among the hypotheses. To collect the terms it prints the goal, parses the print, looks
-in the parsed tree for the symbol `Int.natAbs`, and repairs the print's missing structure name
-by assuming `PProd` (`engine.shard` `abs_facts`, `with_struct`). A supposition that does not
-read back is dropped and nothing says so.
+*The workaround, and how it was made.* Where the absolute value stood under arithmetic, the
+engine collected every `Int.natAbs` term of the goal, supposed of each pair that one is less
+than the other, proved the suppositions that hold by that lemma, each as a `have`, and called
+`arith` with them among the hypotheses. To collect the terms it printed the goal, parsed the
+print, looked in the parsed tree for the symbol `Int.natAbs`, and repaired the print's missing
+structure name by assuming `PProd`. A supposition that did not read back was dropped and
+nothing said so.
 
 Options:
 
@@ -701,6 +703,13 @@ Options:
 
 **Ruled 2026-11-28: the first.** The other two repair the third layer and leave the first, which
 is the cause. The workaround serves 17 measures today, so nothing waits on this.
+
+**Built** (`arith.shard`, "what an absolute value brings"; `LANGUAGE.md` "`arith`"). The
+engine's collecting, supposing and `have` lines are deleted, 135 lines, and its measure is what
+it was: 207 of the 224 descent obligations of the three closures. Two things are not as the
+option was written. The sign is not held in the certificate: it is found again, by the
+elimination, at each replay that reaches it. And nothing splits a case: where the rows do not
+settle a sign, `arith` refuses (`DECISIONS.md`, "The toolchain as a library").
 
 **4. Is the interface enforced, or stated?**
 
@@ -794,7 +803,8 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    §4.5. The second entries for `exact`, `apply`, `have` and `rw`. `source_text` and `term_source`
    (§4.7). Choice 3, as ruled, with the print and parse in `abs_facts` deleted. Gate: the proof
    tests; the engine's measure (193 of 210) no lower; the read-back test over the goals the
-   proof tests meet.
+   proof tests meet. Done: the measure is 207 of 224 on the tree as it stands, before and
+   after.
 3. `module_open`, `add`, `Wants`, `theorem_close` (§4.2, §4.3). Gate: the loader pins unchanged; a
    new test program that builds and proves a module in memory.
 4. `code_source`, and the search answers with source trees. Gate: `find_test`.

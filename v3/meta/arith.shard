@@ -935,59 +935,241 @@
     (n2 (sym "Int") (sym "lt_mul_ediv_self_add"))
     (n1 (sym "of_decide_eq_true"))
     (n1 (sym "instDecidableNot"))))
+;; ---- what an absolute value brings ----------------------------------------------------------
+;; An atom ↑|X| — `(Int.ofNat (Int.natAbs X))`, a measure's usual form — is a number the rows
+;; say nothing of but that it is not negative. It brings X ≤ ↑|X| and −X ≤ ↑|X| always; and
+;; where the other rows settle X's sign, the equation: ↑|X| = X where they refute X < 0,
+;; ↑|X| = −X where they refute 0 < X. The sign is a refutation of its own, by the elimination.
+;; All of it is brought in stages, each only where the rows before it are not refuted (or the
+;; certificate given weights more rows than they are): the rows as they always were, then
+;; with the bounds, then with the equations (`ar_refute`).
+;;
+;; The places of the rows: X's own atoms come after every atom the rows gave, the two bounds
+;; after every row the atoms bring, the equations last. So a certificate made before an
+;; absolute value brought anything weights the rows it weighted.
+(fn ar_abs_arg ((t Expr)) (Option Expr)
+  (match (get_app_fn t)
+    ((Const _ f _)
+     (if (name_eq f (nm_int_of_nat))
+       (match (get_app_args t)
+         ((cons n nil)
+          (match (get_app_fn n)
+            ((Const _ g _)
+             (if (name_eq g (n2 (sym "Int") (sym "natAbs")))
+               (match (get_app_args n)
+                 ((cons x nil) (some x))
+                 (_ none))
+               none))
+            (_ none)))
+         (_ none))
+       none))
+    (_ none)))
+;; the atoms of each X, appended; an X that holds an absolute value has its own taken in turn
+(fn ar_abs_close ((atoms (List (Prod Expr Symbol))) (i Int) (fuel Int)) (List (Prod Expr Symbol))
+  (measure (Int.natAbs fuel))
+  (if (< fuel 1) atoms
+  (match (nth atoms i)
+    (none atoms)
+    ((some (Prod.mk a _))
+     (match (ar_abs_arg a)
+       ((some x) (ar_abs_close (ar_collect x atoms 4000) (+ i 1) (- fuel 1)))
+       (none (ar_abs_close atoms (+ i 1) (- fuel 1))))))))
+(fulfills ar_abs_close.dec_1 (by (intro p hf a k h x hx) (apply natAbs_pred (arith))))
+(fulfills ar_abs_close.dec_2 (by (intro p hf a k h hn) (apply natAbs_pred (arith))))
+;; X ≤ ↑|X| (Int.le_natAbs) and −X ≤ ↑|X| (the same of −X, whose absolute value is X's:
+;; Int.natAbs_neg)
+(fn ar_abs_of ((x Expr)) Expr (mk_app (ar_c (nm_int_of_nat)) (mk_app (ar_i2 (sym "natAbs")) x)))
+(fn ar_abs_rows ((atoms (List (Prod Expr Symbol))) (acc (List ArRaw))) (List ArRaw)
+  (measure (struct atoms))
+  (match atoms
+    (nil (rev acc))
+    ((cons (Prod.mk a _) r)
+     (match (ar_abs_arg a)
+       (none (ar_abs_rows r acc))
+       ((some x)
+        (let ((nx (mk_app (ar_i2 (sym "neg")) x)))
+          (ar_abs_rows r
+            (cons
+              (ar_le_raw nx a
+                (mk_app_n (ar_i2 (sym "le_trans"))
+                  (list nx (ar_abs_of nx) a (mk_app (ar_i2 (sym "le_natAbs")) nx)
+                    (mk_app_n (ar_i2 (sym "le_of_eq"))
+                      (list (ar_abs_of nx) a
+                        (mk_app_n (mk_const (n1 (sym "congrArg")) (list (ar_one) (ar_one)))
+                          (list (ar_nat) (ar_int) (mk_app (ar_i2 (sym "natAbs")) nx)
+                            (mk_app (ar_i2 (sym "natAbs")) x)
+                            (ar_c (nm_int_of_nat))
+                            (mk_app (ar_i2 (sym "natAbs_neg")) x))))))))
+              (cons (ar_le_raw x a (mk_app (ar_i2 (sym "le_natAbs")) x)) acc)))))))))
+;; q ≤ p where the rows refute p < q: the refutation under the supposition, closed over it
+;; (Int.not_lt)
+(fn ar_not_lt
+  ((e El) (atoms (List (Prod Expr Symbol))) (v Expr) (rows (List ArRow)) (p Expr) (q Expr))
+  (Prod El (Option Expr))
+  (let ((stmt (ar_bin (sym "lt") p q)))
+    (match (el_local e (n1 (sym "h")) stmt BDefault)
+      ((Prod.mk e1 hs)
+       (match (ar_rows atoms v (list (ar_lt_raw p q hs)) nil)
+         ((ArRowsErr _ _) (Prod.mk e none))
+         ((ArRowsOk srows)
+          (let ((all (append rows srows)))
+            (match (fm_find all (len atoms))
+              ((FmFound ks)
+               (if (ar_refutes (ar_sum all ks (ArSum 0 nil false true 0)))
+                 (match (ar_false v all ks)
+                   ((some f)
+                    (match (el_lams e1 (list hs) f)
+                      ((Prod.mk e2 lam)
+                       (Prod.mk e2
+                         (some
+                           (ar_iff_mp (sp_not stmt) (ar_bin (sym "le") q p)
+                             (mk_app_n (ar_i2 (sym "not_lt")) (list p q))
+                             lam))))))
+                   (none (Prod.mk e none)))
+                 (Prod.mk e none)))
+              (_ (Prod.mk e none))))))))))
+;; the equation the rows settle for ↑|X|, when they settle one
+(fn ar_sign_of
+  ((e El) (atoms (List (Prod Expr Symbol))) (v Expr) (rows (List ArRow)) (a Expr) (x Expr))
+  (Prod El (Option ArRaw))
+  (match (ar_not_lt e atoms v rows x (ar_xint 0))
+    ((Prod.mk e1 (some h))
+     (Prod.mk e1 (some (ArRaw true a x (mk_app_n (ar_i2 (sym "natAbs_of_nonneg")) (list x h))))))
+    ((Prod.mk e1 none)
+     (match (ar_not_lt e1 atoms v rows (ar_xint 0) x)
+       ((Prod.mk e2 (some h))
+        (Prod.mk e2
+          (some
+            (ArRaw true a (mk_app (ar_i2 (sym "neg")) x)
+              (mk_app_n (ar_i2 (sym "ofNat_natAbs_of_nonpos")) (list x h))))))
+       ((Prod.mk e2 none) (Prod.mk e2 none))))))
+;; the equations in atom order, each found with those before it among the rows
+(type ArSigns (ArSigns El (List ArRow)))
+(fn ar_sign_rows
+  ((e El)
+   (atoms (List (Prod Expr Symbol)))
+   (v Expr)
+   (todo (List (Prod Expr Symbol)))
+   (rows (List ArRow))
+   (acc (List ArRow)))
+  ArSigns
+  (measure (struct todo))
+  (match todo
+    (nil (ArSigns e (rev acc)))
+    ((cons (Prod.mk a _) r)
+     (match (ar_abs_arg a)
+       (none (ar_sign_rows e atoms v r rows acc))
+       ((some x)
+        (match (ar_sign_of e atoms v rows a x)
+          ((Prod.mk e1 (some raw))
+           (match (ar_rows atoms v (list raw) nil)
+             ((ArRowsOk (cons row nil))
+              (ar_sign_rows e1 atoms v r (append rows (list row)) (cons row acc)))
+             (_ (ar_sign_rows e1 atoms v r rows acc))))
+          ((Prod.mk e1 none) (ar_sign_rows e1 atoms v r rows acc))))))))
+(fn ar_abs_kit () (List Name)
+  (list (n2 (sym "Int") (sym "natAbs")) (n2 (sym "Int") (sym "le_natAbs"))
+    (n2 (sym "Int") (sym "natAbs_neg"))
+    (n2 (sym "Int") (sym "natAbs_of_nonneg"))
+    (n2 (sym "Int") (sym "ofNat_natAbs_of_nonpos"))
+    (n2 (sym "Int") (sym "le_trans"))
+    (n2 (sym "Int") (sym "le_of_eq"))))
+
+;; False from rows in normal form: under the certificate given, or the elimination's
+(fn ar_close
+  ((e El) (atoms (List (Prod Expr Symbol))) (v Expr) (rows (List ArRow)) (cert (Option (List Int))))
+  ARes
+  (match cert
+    ((some ks)
+     (if (< (len rows) (len ks))
+       (ARErr (sym "arith_certificate")
+         (append (utf8 "the certificate has ")
+           (append (show_nat (len ks))
+             (append (utf8 " weights and the goal has ")
+               (append (show_nat (len rows)) (utf8 " rows")))))
+         (ar_atom_terms atoms nil)
+         (ar_show_rows rows nil))
+     (if (ar_refutes (ar_sum rows ks (ArSum 0 nil false true 0)))
+       (match (ar_false v rows ks)
+         ((some f) (AROk e f (list ks)))
+         (none (ar_err (sym "arith_internal") (utf8 "no weighted row"))))
+       (ARErr (sym "arith_certificate")
+         (utf8
+           "the weights do not refute the rows: the coefficients must cancel and the constant be negative, no inequality's weight negative (a zero leaves its row out)")
+         (ar_atom_terms atoms nil)
+         (ar_show_rows rows nil)))))
+    (none
+      (match (fm_find rows (len atoms))
+        ((FmFound ks)
+         (if (ar_refutes (ar_sum rows ks (ArSum 0 nil false true 0)))
+           (match (ar_false v rows ks)
+             ((some f) (AROk e f (list ks)))
+             (none (ar_err (sym "arith_internal") (utf8 "no weighted row"))))
+           (ar_err (sym "arith_internal") (utf8 "the elimination's weights do not refute the rows"))))
+        ((FmBudget)
+         (ARErr (sym "arith_budget")
+           (utf8
+             "the elimination passed 512 derived rows: give the certificate — (arith … (farkas K…)), a weight per row in the order shown")
+           (ar_atom_terms atoms nil)
+           (ar_show_rows rows nil)))
+        ((FmNone)
+         (ARErr (sym "arith_failed")
+           (utf8
+             "no weighting of the rows refutes them (linear arithmetic over the rationals with integer-tight strictness: no cut, no case split, a ≠ hypothesis is no row) — a fact is missing, or the goal is not linear in these atoms")
+           (ar_atom_terms atoms nil)
+           (ar_show_rows rows nil)))))))
+;; the rows were not refuted for want of more rows: the elimination found nothing or ran out, or
+;; the certificate given weights more rows than there are
+(fn ar_wants_more ((x Symbol) (rows (List ArRow)) (cert (Option (List Int)))) Bool
+  (if (bool_or (sym_eq x (sym "arith_failed")) (sym_eq x (sym "arith_budget"))) true
+  (match cert
+    ((some ks) (< (len rows) (len ks)))
+    (none false))))
 ;; False from the rows: `row0` the goal's negation when it has one, then the hypotheses' rows,
-;; then what the atoms bring; under the certificate given, or the elimination's
+;; then what the atoms bring; under the certificate given, or the elimination's. Not refuted
+;; so, with the two bounds of each absolute value after them; not refuted so, with the
+;; equations of the absolute values whose sign the rows settle after those. A goal that needs
+;; nothing of an absolute value is refuted from the rows it always was, at the cost it always
+;; had
 (fn ar_refute ((e El) (row0 (Option ArRaw)) (raws (List ArRaw)) (cert (Option (List Int)))) ARes
   (let
     ((given (List ArRaw)
        (match row0
          ((some r0) (cons r0 raws))
          (none raws))))
-    (let ((atoms (ar_collect_raws given nil)))
+    (let ((atoms (ar_abs_close (ar_collect_raws given nil) 0 64)))
       (let ((v (ar_xlist (ar_atom_terms atoms nil))))
         (match (ar_rows atoms v (append given (ar_auto_rows atoms nil)) nil)
           ((ArRowsErr x m) (ar_err x m))
           ((ArRowsOk rows)
-           (match cert
-             ((some ks)
-              (if (< (len rows) (len ks))
-                (ARErr (sym "arith_certificate")
-                  (append (utf8 "the certificate has ")
-                    (append (show_nat (len ks))
-                      (append (utf8 " weights and the goal has ")
-                        (append (show_nat (len rows)) (utf8 " rows")))))
-                  (ar_atom_terms atoms nil)
-                  (ar_show_rows rows nil))
-              (if (ar_refutes (ar_sum rows ks (ArSum 0 nil false true 0)))
-                (match (ar_false v rows ks)
-                  ((some f) (AROk e f (list ks)))
-                  (none (ar_err (sym "arith_internal") (utf8 "no weighted row"))))
-                (ARErr (sym "arith_certificate")
-                  (utf8
-                    "the weights do not refute the rows: the coefficients must cancel and the constant be negative, no inequality's weight negative (a zero leaves its row out)")
-                  (ar_atom_terms atoms nil)
-                  (ar_show_rows rows nil)))))
-             (none
-               (match (fm_find rows (len atoms))
-                 ((FmFound ks)
-                  (if (ar_refutes (ar_sum rows ks (ArSum 0 nil false true 0)))
-                    (match (ar_false v rows ks)
-                      ((some f) (AROk e f (list ks)))
-                      (none (ar_err (sym "arith_internal") (utf8 "no weighted row"))))
-                    (ar_err (sym "arith_internal")
-                      (utf8 "the elimination's weights do not refute the rows"))))
-                 ((FmBudget)
-                  (ARErr (sym "arith_budget")
-                    (utf8
-                      "the elimination passed 512 derived rows: give the certificate — (arith … (farkas K…)), a weight per row in the order shown")
-                    (ar_atom_terms atoms nil)
-                    (ar_show_rows rows nil)))
-                 ((FmNone)
-                  (ARErr (sym "arith_failed")
-                    (utf8
-                      "no weighting of the rows refutes them (linear arithmetic over the rationals with integer-tight strictness: no cut, no case split, a ≠ hypothesis is no row) — a fact is missing, or the goal is not linear in these atoms")
-                    (ar_atom_terms atoms nil)
-                    (ar_show_rows rows nil))))))))))))
+           (match (ar_close e atoms v rows cert)
+             ((AROk e1 f cs) (AROk e1 f cs))
+             ((ARErr x m as rs)
+              (if (ar_wants_more x rows cert) (ar_refute_abs e atoms v rows cert (ARErr x m as rs))
+              (ARErr x m as rs))))))))))
+;; the same with what the absolute values bring; `was` the refusal without it, the answer
+;; where they bring nothing
+(fn ar_refute_abs
+  ((e El)
+   (atoms (List (Prod Expr Symbol)))
+   (v Expr)
+   (rows0 (List ArRow))
+   (cert (Option (List Int)))
+   (was ARes))
+  ARes
+  (match (ar_rows atoms v (ar_abs_rows atoms nil) nil)
+    ((ArRowsErr _ _) was)
+    ((ArRowsOk nil) was)
+    ((ArRowsOk bounds)
+     (let ((rows (append rows0 bounds)))
+       (match (ar_close e atoms v rows cert)
+         ((AROk e1 f cs) (AROk e1 f cs))
+         ((ARErr x m as rs)
+          (if (ar_wants_more x rows cert)
+            (match (ar_sign_rows e atoms v atoms rows nil)
+              ((ArSigns _ nil) (ARErr x m as rs))
+              ((ArSigns e1 more) (ar_close e1 atoms v (append rows more) cert)))
+            (ARErr x m as rs))))))))
 ;; a comparison that is not an equation, by the refutation of its negation
 (fn ar_prove_cmp
   ((e El) (op Symbol) (car Symbol) (a Expr) (b Expr) (raws (List ArRaw)) (cert (Option (List Int))))
@@ -1088,7 +1270,7 @@
 ;; the linearization's lemmas and the terms it builds
 (fn ar_all_kit () (List Name)
   (append (ar_kit)
-    (append (ar_div_kit)
+    (append (append (ar_div_kit) (ar_abs_kit))
       (list (ar_om2 (sym "LinearCombo") (sym "mul_eval_of_const_left"))
         (ar_om2 (sym "LinearCombo") (sym "mul_eval_of_const_right"))
         (ar_om2 (sym "Int") (sym "mul_congr"))
