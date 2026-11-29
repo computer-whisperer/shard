@@ -63,6 +63,7 @@
 (use ast.sexpr)
 (use ast.sexpr.RAll)
 (use ast.sexpr.SExpr)
+(use ast.script.Tried)
 (use meta.Fill)
 (use meta.Fit)
 (use meta.Side)
@@ -798,18 +799,21 @@
      (match (sidecar_read bytes)
        (none (Prod.mk (not_written o (append path (utf8 " does not read: nothing was written"))) w1))
        ((some (Prod.mk (Prod.mk schema recon) side))
-        (match (write_file path (render_sidecar schema recon (side_with_fill side fl)) w1)
-          ((Prod.mk true w2)
-           (Prod.mk
-             (Prod.mk
-               (append (utf8 "WROTE ")
-                 (append path
-                   (append (utf8 " fill-for ")
-                     (append (chars_of_sym (fill_owner fl))
-                       (append (utf8 " holes=") (fill_holes_text fl))))))
-               true)
-             w2))
-          ((Prod.mk false w2) (Prod.mk (not_written o (append (utf8 "cannot write ") path)) w2))))))))
+        (match (render_sidecar schema recon (side_with_fill side fl))
+          ((Refused _ why) (Prod.mk (not_written o (append path (append (utf8 ": ") why))) w1))
+          ((Done text)
+           (match (write_file path text w1)
+             ((Prod.mk true w2)
+              (Prod.mk
+                (Prod.mk
+                  (append (utf8 "WROTE ")
+                    (append path
+                      (append (utf8 " fill-for ")
+                        (append (chars_of_sym (fill_owner fl))
+                          (append (utf8 " holes=") (fill_holes_text fl))))))
+                  true)
+                w2))
+             ((Prod.mk false w2) (Prod.mk (not_written o (append (utf8 "cannot write ") path)) w2))))))))))
 (fn fill_holes_text ((fl Fill)) (List Int)
   (match fl
     ((Fill _ _ hs _) (syms_text (fill_names hs)))))

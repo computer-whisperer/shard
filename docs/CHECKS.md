@@ -81,6 +81,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | No user-defined notation, macro or syntax extension. | pin `lean_notation` |
 | Deriving is generation under a declared policy; an unsupported derivation is refused and the type stays. | pins `derive_eq`, `derive_policy`, `derive_field`, `derive_refusals`, `derive_size`, `derive_size_group`; `derive_test.sh` |
 | The surface has one canonical form; the gate refuses and does not rewrite; identity is never over source text. | `v3/tools/shardfmt/test/shardfmt_test.sh`; `reader_test.shard` |
+| A tree written to text to be kept reads back as that tree, or is not written. | `source_text_test.sh` (every form of every tracked source); `sexpr_test.shard` (each kind of tree with no text); the sidecar's refusal has no fixture: no tool of the tree makes such an entry |
 | A diagnostic names its subject and best origin and never invents a span. | `entry_test.shard`; origins per occurrence are not built |
 | K refuses a declaration that holds a metavariable. | `hostile_test.shard`; pin `by_witness_open` |
 | A failed or exhausted attempt on a goal leaves no hidden assignment. | no test found; no attempt/commit interface |

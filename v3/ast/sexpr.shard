@@ -1,4 +1,5 @@
-;;; v3/ast/sexpr.shard — the s-expression reader: S text → SExpr.
+;;; v3/ast/sexpr.shard — the source tree, its reader (S text → SExpr) and its writer back
+;;; (`source_text`: the one line that reads back as the tree, or none).
 ;;; Pure syntax: no name has a meaning here. One reader serves every
 ;;; file: a leading `-` makes a numeral, whose sign the L
 ;;; reader refuses in an L position (K's literals are naturals).
@@ -13,6 +14,7 @@
 (import "../kernel/sym.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
+(use Init.Option none some)
 (use kernel.descent)
 (use kernel.sym)
 (use kernel.util)
@@ -396,6 +398,66 @@
 (fulfills show_sexprs.dec_1 (by (intro xs x h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 (fulfills show_sexprs.dec_2 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 (fulfills show_sexprs.dec_3 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+
+;; ---- the same tree ---------------------------------------------------------------------
+;; two trees are one: numeral for numeral, name for name, byte for byte
+(fn sexpr_eq ((a SExpr) (b SExpr)) Bool
+  (measure (SExpr.size a))
+  (match a
+    ((SNum k)
+     (match b
+       ((SNum j) (= k j))
+       (_ false)))
+    ((SSym x)
+     (match b
+       ((SSym y) (sym_eq x y))
+       (_ false)))
+    ((SSymU x ls)
+     (match b
+       ((SSymU y ms) (if (sym_eq x y) (sexprs_eq ls ms) false))
+       (_ false)))
+    ((SStr bs)
+     (match b
+       ((SStr cs) (int_list_eq bs cs))
+       (_ false)))
+    ((SList xs)
+     (match b
+       ((SList ys) (sexprs_eq xs ys))
+       (_ false)))))
+(fn sexprs_eq ((xs (List SExpr)) (ys (List SExpr))) Bool
+  (measure (List_SExpr.size xs))
+  (match xs
+    (nil
+      (match ys
+        (nil true)
+        (_ false)))
+    ((cons x r)
+     (match ys
+       ((cons y s) (if (sexpr_eq x y) (sexprs_eq r s) false))
+       (nil false)))))
+(fulfills sexpr_eq.dec_1 (by (intro a b x ls h y ms h2 hs) (rw h) (rw SExpr.size.eq_3) (arith)))
+(fulfills sexpr_eq.dec_2 (by (intro a b xs h ys h2) (rw h) (rw SExpr.size.eq_5) (arith)))
+(fulfills sexprs_eq.dec_1 (by (intro xs ys x r h y s h2) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+(fulfills sexprs_eq.dec_2 (by (intro xs ys x r h y s h2) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+
+;; ---- writing a tree back ----------------------------------------------------------------
+;; A tree as one line of text that reads back as that tree, or none where no text does: a
+;; symbol that holds a space, a paren, a quote or a brace, that is empty, that ends in a dot
+;; or that the reader takes for a numeral; a string or a symbol holding a number that is no
+;; byte. The line is the printer's (`show_sexpr`), which writes any tree without complaint;
+;; this is the printer with the check: what is handed on or kept as text goes through here.
+(fn source_text ((t SExpr)) (Option (List Int))
+  (let ((bs (show_sexpr t)))
+    (if (all_bytes bs)
+      (match (read_all bs)
+        ((RAOk (cons back nil)) (if (sexpr_eq t back) (some bs) none))
+        (_ none))
+      none)))
+(fn all_bytes ((bs (List Int))) Bool
+  (measure (struct bs))
+  (match bs
+    (nil true)
+    ((cons c r) (if (bool_and (<= 0 c) (< c 256)) (all_bytes r) false))))
 
 ;; the structural size (the measure for walks above this file)
 (fn size_sexpr ((s SExpr)) Int

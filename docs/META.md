@@ -3,10 +3,11 @@
 **Status: proposed 2026-11-27, being built in the order of §11.** Made: the facilities stand in
 `v3/meta/` behind a view (§10 choice 4), and the view offers the first calls — a session, a proof
 state, goals, steps, terms (§4.1, §4.4, §4.5) — which a program outside the directory uses
-(`v3/examples/prover/`). Not built: declarations in and a theorem's proof (§4.2, §4.3), writing
-back (§4.7), the search's answers as source trees. Where a call is built, this file gives it as
-the view states it (`v3/meta/mod.req.shard`); the names of the others are placeholders. The
-owner's words it rests on are in §12.
+(`v3/examples/prover/`); a source tree is written to text with its check (`source_text`, §4.7),
+and the sidecar is written through it. Not built: declarations in and a theorem's proof (§4.2,
+§4.3), the other writers of §4.7, the search's answers as source trees. Where a call is built,
+this file gives it as the code states it (`v3/meta/mod.req.shard`, `v3/ast/sexpr.shard`); the
+names of the others are placeholders. The owner's words it rests on are in §12.
 
 ## 1. In one page
 
@@ -331,10 +332,10 @@ about it, and `LANGUAGE.md` tells them how to repair a goal by hand before it ca
 program that hands the result on takes the tree; a message takes the text.
 
 ```
-;; text meets the trees here and nowhere else
-(fn read       ((bytes (List Int))) RAll)                    ; today: `read_all`
-(fn write      ((t SExpr)) (Option (List Int)))              ; one line; `none` for a tree no text reads back to
-(fn write_file ((forms (List SExpr))) (Option (List Int)))   ; laid out as a source file is
+;; text meets the trees here and nowhere else (v3/ast/sexpr.shard)
+(fn read_all    ((src (List Int))) RAll)                     ; built: every tree of a text
+(fn source_text ((t SExpr)) (Option (List Int)))             ; built: one line; `none` for a tree no text reads back to
+(fn write_file  ((forms (List SExpr))) (Option (List Int)))  ; laid out as a source file is
 
 ;; to be handed on or kept: reads back as the same thing, or says what it could not write
 (type Wrote (Wrote SExpr) (Cannot (List Gap)))
@@ -389,15 +390,23 @@ the check.
 Inside one proof a prover does not need this: it hands checked terms to the steps (§4.4). It
 writes a term as source when the step is to be kept, or when the term goes into a declaration.
 
-**One of each.** `write` is `show_sexpr` with the check it lacks. `write_file` is the formatter's
+**One of each.** `source_text` is `show_sexpr` with the check it lacks: the line is read again
+and the tree compared with the one it was written from (`sexpr_eq`), so a symbol that holds a
+space, is empty, ends in a dot or reads as a numeral, and a string holding a number that is no
+byte, get no text. It is not named `write`: that is the host's call for bytes to the output
+(`kernel/host.shard`), which most files that hold a tree also open. What is kept goes through
+it: the sidecar is written a line an entry, each the text of the entry's tree, and an entry
+without one refuses the file (`sidecar.shard render_sidecar`). `show_sexpr` stays for a message,
+which must always appear. `write_file` is the formatter's
 layout, given a tree that has no comments; the formatter keeps its own reading for files that
 have them. The goal display, the refusals that print through `show_expr`, the definer's printer
 and the search's give way to the functions above, each deleted when its callers have moved.
 `dump_prog` stays: it is one half of a comparison whose other half is in the Rust evaluator.
 
 **The gate.** Each exact writer is tested by reading back, over what the tree already holds:
-every form of every source file parsed, written and parsed again; every goal the proof tests meet
-written and read back. What that costs in the suite has not been measured (§8.4).
+every form of every source file parsed, written and parsed again
+(`kernel/test/source_text_test.sh`: 860 files, 22,170 forms, 12 s on the bootstrap); every goal
+the proof tests meet written and read back, whose cost in the suite has not been measured (§8.4).
 
 None of this is trusted. A wrong `…_source` is caught by its own read-back. A wrong `…_show` can
 mislead a reader and can get nothing accepted.
@@ -745,7 +754,7 @@ Each step lands with the text hop it replaces deleted, and with its gate.
 1. The view (choice 4): the facilities moved to `v3/meta/` behind a view, as the trial did it, with
    the five points the trial found settled. Gate: both runs of the suite unchanged.
 2. The calls that exist, called from outside the toolchain: `step`, `run_script`, `goal_open`,
-   §4.5. The second entries for `exact`, `apply`, `have` and `rw`. `write` and `term_source`
+   §4.5. The second entries for `exact`, `apply`, `have` and `rw`. `source_text` and `term_source`
    (§4.7). Choice 3, as ruled, with the print and parse in `abs_facts` deleted. Gate: the proof
    tests; the engine's measure (193 of 210) no lower; the read-back test over the goals the
    proof tests meet.

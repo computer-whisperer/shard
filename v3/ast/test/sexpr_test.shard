@@ -1,13 +1,22 @@
 ;;; v3/ast/test/sexpr_test.shard — the s-expression reader:
 ;;; atoms, lists, strings and their escapes, the quote mark refused,
 ;;; the universe suffix, negative numerals, comments,
-;;; and every reader error with its declared reason.
+;;; and every reader error with its declared reason. And the writer back (`source_text`): a
+;;; tree's line where one reads back as the tree, none for each kind of tree no text reads
+;;; back to.
+;;;
+;;; Given files as arguments, the run is the writer's gate instead
+;;; (kernel/test/source_text_test.sh hands it every tracked source): every form of each file
+;;; is written and its line read back as the form. One line a file that does not read
+;;; (`UNREAD FILE`), one a file with a form no line was written for, then the counts. The
+;;; exit status is the files that failed.
 
 (import "../../kernel/host.shard")
 (import "../sexpr.shard")
 (import "../../kernel/test/case_kit.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
+(use Init.Option none some)
 (use kernel.host)
 (use ast.sexpr)
 (use kernel.sym)
@@ -91,4 +100,104 @@
         ((SOk x _) (= (size_sexpr x) 6))
         (_ false)))))
 
-(fn main ((w World)) World (run_cases (utf8 "sexpr_test") (cases) 0 w))
+;; ---- the writer back -------------------------------------------------------------------
+;; a tree's line, or `<none>`
+(fn wr ((t SExpr)) (List Int)
+  (match (source_text t)
+    ((some bs) bs)
+    (none (utf8 "<none>"))))
+(fn one ((src (List Int))) SExpr
+  (match (read_expr src (read_budget))
+    ((SOk x _) x)
+    (_ (SStr (utf8 "unread")))))
+(fn unwritten ((t SExpr)) Bool
+  (match (source_text t)
+    ((some _) false)
+    (none true)))
+(fn named ((s String)) SExpr (SSym (sym s)))
+;; the bytes a string's line reads back to
+(fn str_back ((bs (List Int))) (List Int)
+  (match (source_text (SStr bs))
+    ((some line) (bytes_of line))
+    (none (list 998))))
+
+(fn writer_cases () (List Case)
+  (list
+    (Case (utf8 "written: a tree's line, whitespace and comments gone")
+      (same (wr (one (utf8 "( f  List.{u 0} \"a\\n\" -7 ( ) ; c\n x' )")))
+        (utf8 "(f List.{u 0} \"a\\n\" -7 () x')")))
+    (Case (utf8 "written: a string of any bytes, read back byte for byte")
+      (same (str_back (list 0 34 92 10 9 13 59 40 255)) (list 0 34 92 10 9 13 59 40 255)))
+    (Case (utf8 "not written: a symbol holding a space") (unwritten (named "a b")))
+    (Case (utf8 "not written: a symbol made of digits") (unwritten (named "42")))
+    (Case (utf8 "not written: a symbol the reader takes for a negative numeral")
+      (unwritten (named "-5")))
+    (Case (utf8 "not written: a symbol that starts as a numeral") (unwritten (named "7x")))
+    (Case (utf8 "not written: a symbol holding a paren") (unwritten (named "a(b")))
+    (Case (utf8 "not written: a symbol holding the comment mark") (unwritten (named "a;b")))
+    (Case (utf8 "not written: a symbol holding the string quote") (unwritten (named "a\"b")))
+    (Case (utf8 "not written: a symbol holding a brace") (unwritten (named "a}")))
+    (Case (utf8 "not written: a symbol that starts with the quote mark") (unwritten (named "'a")))
+    (Case (utf8 "not written: a symbol that ends in a dot") (unwritten (named "a.")))
+    (Case (utf8 "not written: the empty symbol") (unwritten (named "")))
+    (Case (utf8 "not written: a list that holds such a symbol")
+      (unwritten (SList (list (named "f") (SList (list (named "a b")))))))
+    (Case (utf8 "not written: a universe list that holds such a symbol")
+      (unwritten (SSymU (sym "List") (list (named "0")))))
+    (Case (utf8 "not written: a string holding a number that is no byte")
+      (unwritten (SStr (list 97 256))))
+    (Case (utf8 "the same tree: a symbol is not the string of its bytes")
+      (bool_not (sexpr_eq (named "a") (SStr (utf8 "a")))))
+    (Case (utf8 "the same tree: a list is not its prefix")
+      (bool_not (sexpr_eq (one (utf8 "(a b)")) (one (utf8 "(a b c)")))))
+    (Case (utf8 "the same tree: universe lists are compared")
+      (bool_not (sexpr_eq (one (utf8 "List.{u}")) (one (utf8 "List.{v}")))))
+    (Case (utf8 "the same tree: two readings of one text")
+      (sexpr_eq (one (utf8 "(f List.{u 0} \"s\" -7 ())"))
+        (one (utf8 "( f List.{ u 0 } \"s\" -7 ( ) )"))))))
+
+;; ---- the gate over files ---------------------------------------------------------------
+;; how many of the forms have no line
+(fn unwritten_in ((xs (List SExpr)) (n Int)) Int
+  (measure (struct xs))
+  (match xs
+    (nil n)
+    ((cons x r) (unwritten_in r (if (unwritten x) (+ n 1) n)))))
+(fn counts_line ((files Int) (forms Int) (unread Int)) (List Int)
+  (append (utf8 "sexpr_test: ")
+    (append (show_int files)
+      (append (utf8 " files, ")
+        (append (show_int forms)
+          (append (utf8 " forms written and read back, ")
+            (append (show_int unread) (utf8 " files that do not read"))))))))
+(fn written_back ((fs (List (List Int))) (files Int) (forms Int) (unread Int) (fails Int) (w World))
+  World
+  (measure (struct fs))
+  (match fs
+    (nil (exit fails (write_line (counts_line files forms unread) w)))
+    ((cons f r)
+     (match (read_file f w)
+       ((Prod.mk none w1)
+        (written_back r (+ files 1) forms unread (+ fails 1)
+          (write_line (append (utf8 "FAIL no such file: ") f) w1)))
+       ((Prod.mk (some bs) w1)
+        (match (read_all bs)
+          ((RAErr _ _)
+           (written_back r (+ files 1) forms (+ unread 1) fails
+             (write_line (append (utf8 "UNREAD ") f) w1)))
+          ((RAOk xs)
+           (let ((bad (unwritten_in xs 0)))
+             (if (< 0 bad)
+               (written_back r (+ files 1) (+ forms (- (len xs) bad)) unread (+ fails 1)
+                 (write_line
+                   (append (utf8 "FAIL ")
+                     (append f (append (utf8 ": forms with no line: ") (show_int bad))))
+                   w1))
+               (written_back r (+ files 1) (+ forms (len xs)) unread fails w1))))))))))
+
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk args w1)
+     (match args
+       (nil (run_cases (utf8 "sexpr_test") (append (cases) (writer_cases)) 0 w1))
+       (_ (written_back args 0 0 0 0 w1))))))

@@ -202,6 +202,18 @@ entries are explained under "Measured" at the end.
 - The link of the view's client is a gate (`toolchain_check.sh`); the client gives each of its
   provers its statement as a parameter so that it links (`OPEN.md` §1: the parser's answer on a
   literal, handed to a call of a view, is an equation K cannot check in the linked environment).
+- A source tree is written to text by `source_text` (`v3/ast/sexpr.shard`), which reads its own
+  line back and compares the trees; not a list of the symbols that cannot be written — the
+  reader is the definition of what reads back, and a list would be a second one to keep in
+  step. Not named `write`, the design's placeholder: that is the host's call for bytes to the
+  output, opened by most files that hold a tree.
+- Text that is kept goes through `source_text`: the sidecar is written a line an entry and an
+  entry with no text refuses the file; not the unchecked printer with a check when the file is
+  next loaded — a stored proof that reads back as another fails far from what wrote it. A
+  message keeps the unchecked printer: a refusal that cannot show its tree helps nobody.
+- Two trees are compared as trees (`sexpr_eq`); not by their printed text, which is one text
+  for a symbol holding a space and for two symbols. The formatter's gate (`reads_same`) compares
+  so now.
 
 ## Definitions and recursion
 

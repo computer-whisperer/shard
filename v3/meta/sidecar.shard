@@ -10,6 +10,7 @@
 ;;; and what it builds is K's to check; code is read where its hole stands exactly as source
 ;;; written there is, so a function is its source and its entry and nothing else
 ;;; (docs/LAW.md rule 24).
+(import "../ast/script.shard")
 (import "reader.shard")
 (import "engine.shard")
 (import "tactic.shard")
@@ -17,6 +18,7 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 (use kernel.name)
+(use ast.script)
 (use ast.sexpr)
 (use kernel.sym)
 (use kernel.util)
@@ -24,6 +26,7 @@
 (use meta.Auto)
 (use meta.Req)
 (use ast.sexpr.SExpr)
+(use ast.script.Tried)
 
 ;; the code a tool found for a fn's named holes: the fn's name as its file writes it, the
 ;; fingerprint of its form as written (form_fp: the entry was made for that text and stands for
@@ -145,76 +148,83 @@
 ;; the file whole: the header comment (the engine's version: the producer's of the proofs), the
 ;; schema form — the schema the entries are written in and the reconstruction version the
 ;; proofs were last replayed under: a tool that replayed none writes back the numbers it read —,
-;; the code, then the proofs. A file without code is byte for byte what `prove` has always
-;; written: a committed sidecar is compared with one made again (engine_test.sh)
-(fn render_sidecar ((schema Int) (recon Int) (s Side)) (List Int)
-  (append (utf8 ";; machine-owned: written by v3/meta/prog/prove.shard (engine version ")
-    (append (show_nat (engine_version))
-      (append
-        (utf8
-          "); one entry per theorem, keyed by the resolved requirement it proves (req STATEMENT DEPS POLICY ENV)")
-        (append
-          (match (side_fills s)
-            (nil nil)
-            (_
-              (utf8
-                "; and by v3/meta/prog/find.shard, one entry per fn for the code of its holes, keyed by the fn's form as written")))
-          (append (utf8 "\n(sidecar ")
-            (append (show_nat schema)
-              (append (if (< recon 0) nil (cons 32 (show_nat recon)))
-                (append (utf8 ")\n")
-                  (append (render_fills (side_fills s)) (render_entries (side_autos s))))))))))))
-(fn render_fills ((fs (List Fill))) (List Int)
-  (measure (struct fs))
-  (match fs
-    (nil nil)
-    ((cons (Fill o fp hs m) r)
-     (append (utf8 "(fill-for ")
-       (append (chars_of_sym o)
-         (append (utf8 " (fn ")
-           (append (show_int fp)
-             (append (utf8 ") (")
-               (append (render_pairs hs)
-                 (append (utf8 ")")
-                   (append
-                     (match m
-                       ((some c) (cons 32 (show_sexpr c)))
-                       (none nil))
-                     (append (utf8 ")\n") (render_fills r)))))))))))))
-(fn render_pairs ((hs (List (Prod Symbol SExpr)))) (List Int)
+;; the code, then the proofs, a line an entry. Each line is the text that reads back as its
+;; entry (`source_text`): an entry no text reads back to — a step holding a symbol with a
+;; space in it — refuses the whole file, since a kept proof that reads back as another fails
+;; at a later load, far from what wrote it. A file without code is byte for byte what `prove`
+;; has always written: a committed sidecar is compared with one made again (engine_test.sh)
+(fn render_sidecar ((schema Int) (recon Int) (s Side)) (Tried (List Int))
+  (match (entry_lines (append (fills_sx (side_fills s)) (autos_sx (side_autos s))))
+    ((Refused k m) (Refused k m))
+    ((Done lines)
+     (Done
+       (append (utf8 ";; machine-owned: written by v3/meta/prog/prove.shard (engine version ")
+         (append (show_nat (engine_version))
+           (append
+             (utf8
+               "); one entry per theorem, keyed by the resolved requirement it proves (req STATEMENT DEPS POLICY ENV)")
+             (append
+               (match (side_fills s)
+                 (nil nil)
+                 (_
+                   (utf8
+                     "; and by v3/meta/prog/find.shard, one entry per fn for the code of its holes, keyed by the fn's form as written")))
+               (append (utf8 "\n(sidecar ")
+                 (append (show_nat schema)
+                   (append (if (< recon 0) nil (cons 32 (show_nat recon)))
+                     (append (utf8 ")\n") lines))))))))))))
+;; an entry as the tree its line reads to (sidecar_entries reads it back)
+(fn fill_sx ((f Fill)) SExpr
+  (match f
+    ((Fill o fp hs m)
+     (SList
+       (append
+         (list (SSym (sym "fill-for")) (SSym o) (SList (list (SSym (sym "fn")) (SNum fp)))
+           (SList (pairs_sx hs)))
+         (match m
+           ((some c) (list c))
+           (none nil)))))))
+(fn pairs_sx ((hs (List (Prod Symbol SExpr)))) (List SExpr)
   (measure (struct hs))
   (match hs
     (nil nil)
-    ((cons (Prod.mk n c) r)
-     (append (utf8 "(")
-       (append (chars_of_sym n)
-         (cons 32
-           (append (show_sexpr c)
-             (append (utf8 ")")
-               (match r
-                 (nil nil)
-                 (_ (cons 32 (render_pairs r))))))))))))
-(fn render_entries ((as (List Auto))) (List Int)
+    ((cons (Prod.mk n c) r) (cons (SList (list (SSym n) c)) (pairs_sx r)))))
+(fn fills_sx ((fs (List Fill))) (List SExpr)
+  (measure (struct fs))
+  (match fs
+    (nil nil)
+    ((cons f r) (cons (fill_sx f) (fills_sx r)))))
+(fn auto_sx ((a Auto)) SExpr
+  (match a
+    ((Auto n k steps)
+     (SList
+       (list (SSym (sym "proof-for")) (SSym (sym_of_chars (show_name n))) (key_sx k)
+         (SList (cons (SSym (sym "by")) steps)))))))
+(fn autos_sx ((as (List Auto))) (List SExpr)
   (measure (struct as))
   (match as
     (nil nil)
-    ((cons (Auto n k steps) r)
-     (append (utf8 "(proof-for ")
-       (append (show_name n)
-         (append (utf8 " ")
-           (append (render_key k)
-             (append (utf8 " (by ")
-               (append (show_sexprs steps) (append (utf8 "))\n") (render_entries r)))))))))))
+    ((cons a r) (cons (auto_sx a) (autos_sx r)))))
 ;; (req S D P E); a statement-only key (an entry kept from an older schema) as it was
-(fn render_key ((k Req)) (List Int)
+(fn key_sx ((k Req)) SExpr
   (match k
-    ((ReqFull s d p e)
-     (append (utf8 "(req ")
-       (append (show_int s)
-         (cons 32
-           (append (show_int d)
-             (cons 32 (append (show_int p) (cons 32 (append (show_int e) (utf8 ")"))))))))))
-    ((ReqStmt s) (show_int s))))
+    ((ReqFull s d p e) (SList (list (SSym (sym "req")) (SNum s) (SNum d) (SNum p) (SNum e))))
+    ((ReqStmt s) (SNum s))))
+;; a line an entry, each the text that reads back as the entry's tree (`source_text`); an
+;; entry with none refuses the file
+(fn entry_lines ((xs (List SExpr))) (Tried (List Int))
+  (measure (struct xs))
+  (match xs
+    (nil (Done nil))
+    ((cons x r)
+     (match (source_text x)
+       (none
+         (Refused (sym "no_text")
+           (append (utf8 "no text reads back as this entry: ") (show_sexpr x))))
+       ((some line)
+        (match (entry_lines r)
+          ((Done rest) (Done (append line (cons 10 rest))))
+          ((Refused k m) (Refused k m))))))))
 ;; a file's entries with one fn's code put in: the entry the fn had is replaced
 (fn side_with_fill ((s Side) (f Fill)) Side
   (match s
