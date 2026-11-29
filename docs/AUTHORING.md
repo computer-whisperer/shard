@@ -4,7 +4,7 @@ An ordinary program is a `.shard` file under a package root (`v3` here), written
 Init — Lean's base library, read from a pinned export, which every file sees. Its functions run, and
 most of them are also definitions in the logic, so theorems can be stated about them. The forms
 below are copied from files of the tree; where a table names no file, the form was run as written.
-The system's own code under `v3/kernel` is written the same way; about a quarter of its
+The system's own code under `v3/kernel`, `v3/ast` and `v3/meta` is written the same way; about a quarter of its
 functions are definitions in the logic. Section 8 shows how to call it.
 
 ## 1. A file
@@ -343,9 +343,9 @@ gated. Comments are kept as written. Nothing checks the order of a file's direct
 ```
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)        # the export and its index
 E=./rust_bootstrap/target/release/eval; I="--init $EXPORT --init-index $INDEX"
-$E direct v3/kernel/load.shard --root v3 $I FILE [DIR…]                        # check; prints the records
-$E direct v3/kernel/load.shard --root v3 $I --run MODULE.main FILE [DIR…] -- ARG…   # run main
-$E direct v3/kernel/prove.shard --root v3 $I FILE                              # write FILE's sidecar
+$E direct v3/meta/prog/load.shard --root v3 $I FILE [DIR…]                        # check; prints the records
+$E direct v3/meta/prog/load.shard --root v3 $I --run MODULE.main FILE [DIR…] -- ARG…   # run main
+$E direct v3/meta/prog/prove.shard --root v3 $I FILE                              # write FILE's sidecar
 v3/build.sh FILE OUT [--native] [--root v3] [DIR…]                             # a native binary at OUT
 ```
 

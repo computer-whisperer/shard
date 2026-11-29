@@ -2,7 +2,7 @@
 
 Each case is a self-contained program (`main.shard`, a `main` over the World, printing to its
 streams) that `v3/kernel/test/native_tie_test.sh` builds into a binary (`v3/build.sh`:
-`load.shard --emit` — `kernel/lower.shard`, `kernel/cgen.shard` — then `cc`) and runs under both
+`load.shard --emit` — `meta/lower.shard`, `meta/cgen.shard` — then `cc`) and runs under both
 engines — the Rust bootstrap's `eval direct` and the binary — tying standard output, standard
 error and the exit status byte for byte. A case is what the back end must get right, or what its
 runtime must agree with the bootstrap on. No case carries an expected text: the comparison is

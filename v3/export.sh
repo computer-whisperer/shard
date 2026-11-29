@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # v3/export.sh — the replay gate's oracle: Lean v4.33.1's `Init` (commit
 # 819816b2e0a3bf405af45ae5c7af2491d8f5bee6, the pin the loader checks:
-# kernel/initload.shard `init_pin_githash`) exported by lean4export at 15f6055
+# meta/initload.shard `init_pin_githash`) exported by lean4export at 15f6055
 # with its toolchain forced to v4.33.1 (its own lean-toolchain file names a
 # later one, which cannot export the pinned kernel), into
 # $V3_EXPORT_DIR (default .shard-cache/v3-export: untracked; on CI built

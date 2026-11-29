@@ -1,4 +1,4 @@
-//! Records, and the host parser's entry (v3/kernel/record.shard is the V3
+//! Records, and the host parser's entry (v3/meta/record.shard is the V3
 //! reader's twin; `v3/kernel/test/plain_test.sh` compares the two over a
 //! closure with records).
 //!

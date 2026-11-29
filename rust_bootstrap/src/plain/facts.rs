@@ -1,5 +1,5 @@
 //! The table of Init's constants (`load.shard --facts`; the format is
-//! `v3/kernel/facts.shard`'s header): what the plain reading asks K about a
+//! `v3/meta/facts.shard`'s header): what the plain reading asks K about a
 //! constant of Init, read here in K's place.
 
 use std::collections::HashMap;

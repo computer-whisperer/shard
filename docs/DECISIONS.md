@@ -143,12 +143,167 @@ entries are explained under "Measured" at the end.
 - The link is asked for (`--link`); not run by every load that checks an implementation — K's
   own directory is a view, and every checked load of the toolchain with it as a root would
   check the toolchain's closure twice.
+- ★ A file that an implementation imports and a consumer imports too loads in either order of
+  the roots: where the implementation's check read it first, the main line reads it again in
+  place of what the check's merge left under that module. The owner, 2026-11-28: "as long as
+  it doesn't introduce a soundness issue, I think the first suggestion is fine." What a load
+  proves does not rest on the two readings agreeing — the link is K's check in one environment,
+  which takes a constant from the main line first — and the programs under the file's names
+  are the main line's reading in both orders, the one whose constants the main line holds. What
+  does rest on it is that the implementation's programs, made against the fork's reading, run
+  against the main line's: the loader compares the two modules' hashes after each root and
+  refuses a load in which they differ (`module_differs`). That comparison is a fingerprint's:
+  it reports a file changed while a load ran, and is no authority (a hash never is). The owner on
+  that grade, 2026-11-28: "I think the doubled read with basic hashed validation is fine for
+  now." — not the two readings' programs compared structurally, which would be an authority and
+  needs an equality on program terms with some twenty descents proven. Not an
+  order the callers of the loader must know (consumers first, a directory before the
+  directories whose implementations import its view) — a builder made for a project gives a
+  directory and its consumers to one load, and the rule was learned by a refusal
+  (`duplicate_name`) that named neither; not the fork's reading kept and the main line's
+  skipped — the link reads the main line's constant, and the program would be the other
+  reading's; not every file an implementation imports read once more by the main line when
+  the check ends — the files checked twice in every load of a directory, not in one order alone.
 - K's seal is the directory `kernel/k` behind one view; not a view over the environment type —
   exporting the operations that build environments lets a forged one in through the API.
 - An `axiom` is admitted only under `(trusts NAME)` in its own file and is a declared parameter
   every dependent is conditional on; not a load-wide trust list.
 - ★ `sorry` admits nothing: the theorem is `PENDING` and citing it is refused
   (`pending_obligation`); not an axiom that lets dependents check.
+
+## The toolchain as a library
+
+`META.md` is the design and the owner's words; these are the choices made in building it.
+
+- The view's calls are functions of their own over the toolchain's (`v3/meta/api.shard`), and
+  its `Session` and `Proof` are types of their own around `Load` and `El`; not the existing
+  functions and types renamed to the interface's names — `El` and `Load` stand in thousands of
+  signatures, and a branch that has not merged would meet the rename in every one. The names are
+  the agent's.
+- A call that can refuse answers `(Tried A)`: `Done`, or `Refused` with a symbol a program tests
+  and a message for a person; not one result type per call, as the toolchain has inside
+  (`ERes`, `TStep`, `TacRes`, `FinRes`) — a client would open nine namespaces to read answers.
+- A single step is `goal_step`; not `step`, the design's placeholder — a test kit that opens
+  the module has a function of that name, and a name two visible declarations answer is refused.
+- `proof_start` and `goal_new` are added to the design: a state over all a session holds, and a
+  goal for a statement under hypotheses. Not a proof state from a theorem being added alone
+  (`META.md` §4.3) — a program works with terms before it states anything, and a prover makes
+  goals of its own.
+- A prover's `apply` or `rw` leaves a premise it gives no block as a goal; a script's must give
+  each premise its block, as before (`apply_goals`). Not the script's rule for both — a prover
+  working one step at a time has no block to give, it has the next call.
+- The steps given a checked term take the hypotheses `goal_open` answered; not a term over
+  locals of the step's own opening — each opening of a goal makes locals of its own, so a term
+  made before the step would speak of others.
+- The public data of the interface (`Node`, `EArg`, `Tried`) is in `v3/ast/script.shard`, a
+  plain file outside the sealed directory, as K's public data is (`kernel/verdict.shard`); not
+  types kept in the files that use them — a file under a sealed directory is private, and a
+  client could name the type and none of its constructors.
+- The link of the view's client is a gate (`toolchain_check.sh`); the client gives each of its
+  provers its statement as a parameter so that it links (`OPEN.md` §1: the parser's answer on a
+  literal, handed to a call of a view, is an equation K cannot check in the linked environment).
+- A source tree is written to text by `source_text` (`v3/ast/sexpr.shard`), which reads its own
+  line back and compares the trees; not a list of the symbols that cannot be written — the
+  reader is the definition of what reads back, and a list would be a second one to keep in
+  step. Not named `write`, the design's placeholder: that is the host's call for bytes to the
+  output, opened by most files that hold a tree.
+- Text that is kept goes through `source_text`: the sidecar is written a line an entry and an
+  entry with no text refuses the file; not the unchecked printer with a check when the file is
+  next loaded — a stored proof that reads back as another fails far from what wrote it. A
+  message keeps the unchecked printer: a refusal that cannot show its tree helps nobody.
+- Two trees are compared as trees (`sexpr_eq`); not by their printed text, which is one text
+  for a symbol holding a space and for two symbols. The formatter's gate (`reads_same`) compares
+  so now.
+- `term_source` takes the proof state and the term; not the hypotheses and the module beside
+  them, as the design had it — the state a goal was opened in holds the hypotheses' names and
+  the scope, and the tree is read back in that state, so a second source for either could only
+  disagree with it.
+- A term written as source is the same term when K's structural comparison holds (`expr_eq`),
+  which leaves out binder names and binder marks; not equal with those too — neither enters a
+  judgment, and a term that mentions a local under a binder of the same name has no source
+  unless the writer may rename the binder.
+- The writer of a term always answers a tree, with a gap where it could not write
+  (`source.shard src_gap`), and the check refuses a tree with a gap; not a writer that fails —
+  the display for a person (`term_show`, not built) is the same tree without the check.
+- The gate of `term_source` is a proofs' mode of the loader (`goals`), as the engine's measure
+  is (`measure`): every goal a block's proof met, written back and read again, counted on a
+  record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
+  own, which would be a second copy of the engine's.
+- `arith` brings an absolute value's rows in stages — the rows without it, then its two bounds,
+  then the equations — each only where the stage before is not refuted; not all at once. A
+  proof that needs nothing of an absolute value is then refuted from the rows it always had, at
+  the cost it had, and a certificate written for those rows weights them still: the new rows
+  stand after every row there was.
+- The sign behind an absolute value's equation is found by the elimination at every replay; not
+  held in the certificate, as `META.md` §10 choice 3 expected ("the certificate a script stores
+  has to record it"). A certificate is one list of weights for one list of rows, and the sign
+  is a second refutation with rows of its own; holding it would make the certificate a tree.
+  The cost is two small eliminations for each absolute value, in a proof that reaches the last
+  stage.
+- A sign the rows do not settle is no case split: `arith` refuses, as it refuses every case
+  split. Lean's `omega` splits there (`Int.natAbs_dichotomy`); the pinned library has no such
+  lemma, and a split is a search `arith` does not otherwise make.
+- A term has two spellings and nothing between: where the short one reads back as another
+  term the whole term is written explicitly; not a third spelling, short with the universe
+  levels written, which would take most of what falls back today (the pins: one goal in six) —
+  it is a third reading of every such goal, and the goals it would serve are a measure's packed
+  obligations and matchers, which an author does not write.
+- The records of a load (`Rec`, and `Req`, `Fill`, `SrcTally` which a record carries) are
+  public data in `v3/ast/records.shard`; not a type of the loader behind accessors of the view
+  — the answer of `add` is made of them, and a driver that becomes a client prints every one.
+- `Added` is a public type over three parameters, used at the view's `Session`, `Module` and
+  `Proving`; not a type the view declares over its own — a view's declarations are read after
+  the files its implementation imports, so a function in one of them cannot build such a type
+  (tried: `unknown_type`), and the view's functions all stand in such files.
+- `module_open` takes the World and answers a `Tried`; not `(Prod Session Module)` as the
+  design had it. It refuses a name inside a directory that has a view, which it must look for:
+  a module named there could import the directory's private files, and the seal would hold
+  against files and not against programs.
+- `module_close` takes no World and answers a `Tried`: nothing it does reads a file, and a
+  module stopped at a question has forms unread, which closing would drop.
+- The forms of one `add` are read as one file's forms: every head registered first, forward
+  calls within the list, the functions judged (threads, states) at the list's end. Not the
+  module as one file across its `add`s — a later `add` cannot be known when an earlier one's
+  functions wait on a name, so the wait would never end.
+- Whose the proofs are is a property of the module being read (`Fx.asks`), and the question
+  it stops at stands in the load until its caller takes it (`Load.asked`); not a mode of the
+  load, as `solve` and `measure` are — a file that a module in memory imports is read as a
+  build reads it, its `auto`s from its sidecar.
+- A question's answer is admitted by the function that admits a proof read from a file
+  (`decl_done`, `discharge_done`, taken out of `load_decl_go` and `load_discharge` for this);
+  not by a second copy of the admission in the module's code.
+- The stages that come before a module's declarations are read — heads registered, the
+  leading directives, the demand of Lean's library — are stated twice, in `load_source_module`
+  for a file and in `module.shard` `mod_add` for a module in memory, each calling the same
+  functions; not one function both call. `load_source_module` is in the loader's mutual
+  recursion, whose termination proofs count its hypotheses, and it is rebuilt on `add` when
+  `load` becomes a client (`META.md` §11 step 6).
+- A proof state in which the goal is not filled, given to `theorem_close`, is a reading error
+  and ends the module's reading; not a refusal the reading continues past. A file's proof that
+  does not read ends the file, and a prover that has no proof has `theorem_leave`.
+- An `add` answers with the records made since it began, found by walking the load's records
+  before and after together from the oldest; not by their count — a proved obligation drops
+  its function's `PENDING` from among the older records (`settle_discharge`), so the count of
+  what is new is not the difference of the two lengths.
+- The loader's own record of a module it holds is `Loaded`; `Module` is the view's, a module
+  being made.
+- At a question the functions waiting on a name below it leave the load with the forms left,
+  into the module (`ModSt.parked`), and come back with the answer; not left in the load, where
+  a file's reading keeps them — the session a `Wants` hands out is a value a program may read
+  other things into, and the end of the next reading would read those functions as its own.
+- A file that fails leaves no function waiting (`ld_add_failed`), and the error that ends a
+  file's reading is one the declaration just read made (`ended_reading`: the newest record is
+  an error and the records grew). Both were wrong for a root read after a root that failed —
+  the second root skipped without a record, or handed the first one's functions — and a
+  session that goes on after a failed `add` is the same case, met more often. The records are
+  counted, not marked: only where the newest is an error, so once a failing file.
+- The records a module's forms declare are kept with it (`ModSt.records`) and handed to the
+  expansion of each later list (`expand_records_from`); not a table of one list — `make` and
+  `with` name a record declared before, and a module's forms come a list at a time.
+- The test program's driving loop recurses on its list of forms; not on a count with a
+  measure, as it was first written and as `META.md` §5 suggests — the link does not close a
+  client's function that is defined by a measure and calls the view (`OPEN.md` §1), and the
+  link of the view's clients is a gate.
 
 ## Definitions and recursion
 
@@ -225,7 +380,7 @@ entries are explained under "Measured" at the end.
   had no definition (`definition_refused`); `im_split` is the toolchain's one such.
   One committed sidecar is made again with it (`examples/tactic/use_split.auto.shard`): a
   sidecar's key takes in the descent obligations of every module in its file's closure,
-  proven or not, and that file imports `kernel/sexpr.shard` (`OPEN.md` §1).
+  proven or not, and that file imports `ast/sexpr.shard` (`OPEN.md` §1).
 - The other integer measures the checker gets to were restated the same way, by three
   agents on disjoint files under one rule — no function's body changes, and the program
   text of the loader's closure stays byte for byte what it was, which it did —: 102
@@ -859,7 +1014,7 @@ entries are explained under "Measured" at the end.
   system's own that every file sees — with the smaller consequences: "The two points are
   approved, as well as the smaller consequences -- proceed."
 - Chosen in building it, not put to the owner one by one. The base is TEXT inside the
-  loader (`kernel/base.shard`), read as the module `shard.int` when a file's forms first
+  loader (`ast/base.shard`), read as the module `shard.int` when a file's forms first
   use one of its operators; not a file the loader finds — a load's root is the package it
   loads (each pin is its own), the loader reads no file outside it, and a text of the
   loader's is in every binary's stamp already; not read at every load — on the bootstrap
@@ -1331,7 +1486,7 @@ entries are explained under "Measured" at the end.
   is printed. What is found is printed as source text; no tool writes a source file. (Built
   2026-11-26 under "I think this should be good to push and implement": both choices were leans
   given without the owner's reasons — checkpoints.)
-- The search is a library (`v3/search/finder.shard`: a problem asked of a loaded program, the
+- The search is a library (`v3/meta/finder.shard`: a problem asked of a loaded program, the
   answer a value) and `find` the command over it; with `--write` what was found for the holes of
   functions' bodies goes to their files' sidecars (`LAW.md` §6, 30, the owner's ruling with its
   reason). Not written: a function named by `--hole` — it has no blank in a source file to stand
@@ -1562,7 +1717,7 @@ entries are explained under "Measured" at the end.
   (`parity_test.sh`); for a changed body, the build and the tests of its area, and for K the
   Init replay (`LAW.md` ruling 17; which checks count for which change is this file's reading
   of it).
-- The kernel's sources (`v3/kernel`) are changed in the main worktree, and the `compiler`
+- The toolchain's sources (`v3/kernel`, `v3/ast`, `v3/meta`) are changed in the main worktree, and the `compiler`
   branch asks there for what it needs of them; not edited on both branches. The owner, to
   that branch's session as it relayed them: "pass a message to the agent working in the
   main branch on the toolchain fix. Let's treat that agent as the main kernel editor"; and
@@ -1570,6 +1725,22 @@ entries are explained under "Measured" at the end.
 
 ## Layout
 
+- ★ The toolchain's sources stand in three directories: `v3/kernel/` (K and the data it is
+  written over: the trust core), `v3/ast/` (the public data: source tree and reader, program
+  trees and registry, base definitions) and `v3/meta/` (every other facility, one module sealed
+  behind a view, the loader refusing an import of a file inside from outside); not one flat
+  `v3/kernel/` — nothing there said which functions another program may call, and the name
+  claimed the trust core for 47,000 lines of which K is 12,800 (`META.md`, ruling 31).
+- Not `v3/kernel/` sealed where it stood: tests outside import K's own view, and a view nested
+  in a sealed directory is private to it.
+- The public data in a directory of its own, not beside K: what lies under a sealed directory
+  is private at any depth, so a type a consumer builds or matches on must stand outside
+  `v3/meta/`; beside K it would put the untrusted reader in the trust core's directory.
+- The search's library moved in with the facilities; not left in `v3/search/` importing the
+  loader's and the evaluator's files, which the seal refuses.
+- The dump names a function by what lies past the prefix it shares with its module, its last
+  component always; not by that suffix alone — `elab` of `meta/elab.shard` shares all of its
+  name with its module and printed as nothing.
 - ★ The formatter is not trusted: `fmt` returns text only if the loader's own reader reads it as
   it read the source; not a second reader written for the formatter.
 - The formatter is an ordinary program over Init's types with a proven `bin` contract; not

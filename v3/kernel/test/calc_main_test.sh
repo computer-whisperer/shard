@@ -18,12 +18,12 @@ lines=()
 while IFS= read -r line || [ -n "$line" ]; do lines+=("$line"); done < "$INPUTS"
 
 s=$(date +%s)
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}" > "$got" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}" > "$got" 2>&1; rc=$?
 e=$(date +%s)
 [ "$rc" -eq 0 ] || { echo "calc_main_test: the program failed (exit $rc)"; head -5 "$got"; exit 1; }
 echo "calc_main_test: the program on the host in $((e-s)) s, $(wc -l < "$got") lines"
 
-"$EVAL" direct v3/kernel/test/calc_harness.shard "$EXPORT" "$INDEX" "$INPUTS" > "$model" 2>&1 || { echo "calc_main_test: the harness failed"; head -5 "$model"; exit 1; }
+"$EVAL" direct v3/meta/test/calc_harness.shard "$EXPORT" "$INDEX" "$INPUTS" > "$model" 2>&1 || { echo "calc_main_test: the harness failed"; head -5 "$model"; exit 1; }
 # the model world's lines: after CalcWorld, an outer Cons opens a line, an inner Cons is
 # followed by a code, an inner Nil ends the line, the outer Nil ends the list
 grep '^\* run_world: ' "$model" | tr '()' '  ' | awk '

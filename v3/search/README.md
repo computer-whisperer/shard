@@ -38,7 +38,7 @@ author wrote) and which the author has already taken apart. So a filling calls t
 on a proper part, and matches no name a second time.
 
 ```
-v3/build.sh v3/search/find.shard v3/bin/find --native        # ~20 s
+v3/build.sh v3/meta/prog/find.shard v3/bin/find --native        # ~20 s
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)
 F="v3/bin/find --root v3 --init $EXPORT --init-index $INDEX"
 T=search.test.tasks
@@ -141,7 +141,7 @@ caller exists yet.
 
 | file | what |
 |---|---|
-| `narrow.shard` | the **narrowing machine**: `ev`'s machine (`v3/kernel/ev.shard` — the same linked program, the same primitives) over values that may be references to cells of a heap: an unknown, a suspended call of a hole function, or a settled value. It passes references around unread and stops, with the cell and the rest of the run in hand, where the program reads one that is not settled. Heap and continuation are values, so a stopped run is resumed in as many ways as there are ways to settle the cell, and all of them share what ran before |
+| `narrow.shard` | the **narrowing machine**: `ev`'s machine (`v3/meta/ev.shard` — the same linked program, the same primitives) over values that may be references to cells of a heap: an unknown, a suspended call of a hole function, or a settled value. It passes references around unread and stops, with the cell and the rest of the run in hand, where the program reads one that is not settled. Heap and continuation are values, so a stopped run is resumed in as many ways as there are ways to settle the cell, and all of them share what ran before |
 | `task.shard` | the problem, and what makes a stopped search's state an answer: what is still undecided is filled with the first thing of its type, the hole functions are written into the program, and the goal is **replayed under `ev`**. Only an answer `ev` gives the same yes to is reported |
 | `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time. For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
 | `finder.shard` | the search as a library: the problem as asked (`Ask`), the holes of the load (`placed_holes`: each hole a run of the goal reaches, with what its owner's body says of the names it is handed), the answer as a value (`find_in`), the records (`found_lines`), the code into the sidecars (`write_fills`) |

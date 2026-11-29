@@ -1,0 +1,832 @@
+;;; v3/meta/source.shard — a checked term written back as source (docs/META.md §4.7).
+;;;
+;;; A checked term does not hold what its source said: a hypothesis is a number, a bound
+;;; variable a position, and an implicit argument or a universe level is there whether an
+;;; author wrote it or the elaborator filled it in. `src_term` writes the tree a term is read
+;;; from, in one of two spellings: the short one, as an author writes — implicit arguments and
+;;; levels left out, operators as operators, each constant by the shortest name the scope
+;;; resolves to it — or the explicit one, `@NAME.{LEVEL…}` at every constant with every
+;;; argument written. It always answers a tree: what it cannot write stands in it as a gap
+;;; (`src_gap`) — an unknown not yet solved, a local the state has no name for or that a later
+;;; one hides, a constant no spelling reaches, a variable bound outside the term.
+;;;
+;;; `term_source_in` is the writer with its check. The short tree is read back by the
+;;; elaborator, in the same state, at the term's type, and compared with the term; where it
+;;; reads as another term or is refused, the explicit tree is read back and compared; where
+;;; that fails too the answer is the refusal. So a tree it answers reads as the term it was
+;;; written from, and a wrong writer is caught here: nothing is trusted. A binder's name and
+;;; its mark are no part of a term's identity (kernel/expr.shard `expr_eq`), so a bound
+;;; variable is written under a name chosen so that nothing in scope hides it or is hidden.
+
+(import "elab.shard")
+(import "../ast/records.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.k)
+(use kernel.expr)
+(use kernel.level)
+(use kernel.name)
+(use ast.sexpr)
+(use kernel.sym)
+(use kernel.descent)
+(use kernel.util)
+(use kernel.expr.BinderInfo)
+(use kernel.expr.Expr)
+(use kernel.expr.Literal)
+(use kernel.level.Level)
+(use kernel.name.Name)
+(use meta.Resolved)
+(use ast.sexpr.SExpr)
+(use ast.script)
+(use ast.records)
+(use ast.records.SrcTally)
+(use ast.script.Tried)
+(use meta.ERes)
+
+;; ---- gaps --------------------------------------------------------------------------------
+;; what could not be written, where it stands: a list no source reads to (its head holds a
+;; space), with the kind a program tests and what it was
+(fn src_gap_head () Symbol (sym " gap"))
+(fn src_gap ((kind Symbol) (what (List Int))) SExpr
+  (SList (list (SSym (src_gap_head)) (SSym kind) (SStr what))))
+(fn src_gap_of ((xs (List SExpr))) (Option (Prod Symbol (List Int)))
+  (match xs
+    ((cons (SSym h) (cons (SSym kind) (cons (SStr what) nil)))
+     (if (sym_eq h (src_gap_head)) (some (Prod.mk kind what)) none))
+    (_ none)))
+;; the first gap of a tree
+(fn src_first_gap ((s SExpr)) (Option (Prod Symbol (List Int)))
+  (measure (SExpr.size s))
+  (match s
+    ((SList xs)
+     (match (src_gap_of xs)
+       ((some g) (some g))
+       (none (src_gap_among xs))))
+    ((SSymU _ ls) (src_gap_among ls))
+    (_ none)))
+(fn src_gap_among ((xs (List SExpr))) (Option (Prod Symbol (List Int)))
+  (measure (List_SExpr.size xs))
+  (match xs
+    (nil none)
+    ((cons x r)
+     (match (src_first_gap x)
+       ((some g) (some g))
+       (none (src_gap_among r))))))
+(fulfills src_first_gap.dec_1 (by (intro s xs h hn) (rw h) (rw SExpr.size.eq_5) (arith)))
+(fulfills src_first_gap.dec_2 (by (intro s w ls h) (rw h) (rw SExpr.size.eq_3) (arith)))
+(fulfills src_gap_among.dec_1 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+(fulfills src_gap_among.dec_2 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+(fn src_gap_msg ((kind Symbol) (what (List Int))) (List Int)
+  (if (sym_eq kind (sym "unsolved_unknown"))
+    (append (utf8 "the term holds an unknown that is not solved: ") what)
+  (if (sym_eq kind (sym "hidden_local")) (append (utf8 "a later name hides the hypothesis ") what)
+  (if (sym_eq kind (sym "unnamed_local"))
+    (append (utf8 "the state has no name for a local of the term: ") what)
+  (if (sym_eq kind (sym "no_spelling"))
+    (append (utf8 "no name the scope resolves reaches the constant ") what)
+    (append (utf8 "the term mentions a variable bound outside it: ") what))))))
+
+;; ---- levels and sorts ----------------------------------------------------------------------
+;; succ^k 0 as the numeral k
+(fn src_level_num ((l Level) (k Int)) (Option Int)
+  (measure (struct l))
+  (match l
+    (LZero (some k))
+    ((LSucc u) (src_level_num u (+ k 1)))
+    (_ none)))
+(fn src_level ((l Level)) SExpr
+  (measure (struct l))
+  (match l
+    (LZero (SNum 0))
+    ((LSucc u)
+     (match (src_level_num u 1)
+       ((some k) (SNum k))
+       (none (SList (list (SSym (sym "succ")) (src_level u))))))
+    ((LMax a b) (SList (list (SSym (sym "max")) (src_level a) (src_level b))))
+    ((LIMax a b) (SList (list (SSym (sym "imax")) (src_level a) (src_level b))))
+    ((LParam n) (SSym (sym_of_chars (show_name n))))
+    ((LMVar i) (src_gap (sym "unsolved_unknown") (append (utf8 "the universe ?u") (show_nat i))))))
+(fn src_levels ((ls (List Level))) (List SExpr)
+  (measure (struct ls))
+  (match ls
+    (nil nil)
+    ((cons l r) (cons (src_level l) (src_levels r)))))
+(fn src_sort ((u Level)) SExpr
+  (match u
+    (LZero (SSym (sym "Prop")))
+    ((LSucc LZero) (SSym (sym "Type")))
+    ((LSucc v) (SList (list (SSym (sym "Type")) (src_level v))))
+    (_ (SList (list (SSym (sym "Sort")) (src_level u))))))
+
+;; ---- names -------------------------------------------------------------------------------
+;; a spelling the reader takes for something else than a name: an operator, a form's head
+(fn src_reserved ((s Symbol)) Bool
+  (bool_or (is_operator s) (bool_or (renamed_spelling s) (mem_sym s (src_forms)))))
+(fn src_forms () (List Symbol)
+  (list (sym "fun") (sym "forall") (sym "->") (sym "let") (sym "Sort") (sym "Type") (sym "Prop")
+    (sym "proj")
+    (sym "if")
+    (sym "dif")
+    (sym "match")
+    (sym "list")
+    (sym "exists")
+    (sym "hole")
+    (sym "quote")
+    (sym "_")))
+;; a name's components, the last first
+(type SrcPart (SrcStr Symbol) (SrcNum Int))
+(fn src_parts ((n Name)) (List SrcPart)
+  (measure (struct n))
+  (match n
+    (Anon nil)
+    ((Str p s) (cons (SrcStr s) (src_parts p)))
+    ((Num p k) (cons (SrcNum k) (src_parts p)))))
+;; the name of components given the first first
+(fn src_name_of ((ps (List SrcPart)) (acc Name)) Name
+  (measure (struct ps))
+  (match ps
+    (nil acc)
+    ((cons (SrcStr s) r) (src_name_of r (Str acc s)))
+    ((cons (SrcNum k) r) (src_name_of r (Num acc k)))))
+;; the candidate reaches the constant: its text reads as the candidate, no bound name, local
+;; or form takes the text first, and the scope resolves it to the constant and nothing else
+(fn src_cites ((e El) (names (List Symbol)) (n Name) (c Name)) Bool
+  (let ((s (sym_of_chars (show_name c))))
+    (if (bool_or (mem_sym s names) (src_reserved s)) false
+    (match (cx_lookup (el_cx e) c)
+      ((some _) false)
+      (none
+        (match (name_of_sym s)
+          (none false)
+          ((some c2)
+           (if (name_eq c2 c)
+             (match (resolve (el_cx e) c)
+               ((RName k _) (name_eq k n))
+               (_ false))
+             false))))))))
+;; the first of the names of the last k, k + 1, … components that reaches the constant
+(fn src_spelling ((e El) (names (List Symbol)) (n Name) (ps (List SrcPart)) (k Int) (left Int))
+  (Option Symbol)
+  (measure (Int.natAbs left))
+  (if (< left 1) none
+  (let ((c (src_name_of (rev (take k ps)) Anon)))
+    (if (src_cites e names n c) (some (sym_of_chars (show_name c)))
+    (src_spelling e names n ps (+ k 1) (- left 1))))))
+(fulfills src_spelling.dec_1 (by (intro p h hc) (apply natAbs_pred (arith))))
+;; a constant's name as a term cites it: the shortest that reaches it, or the whole name
+(fn src_cite ((e El) (short Bool) (names (List Symbol)) (n Name)) (Option Symbol)
+  (let ((ps (src_parts n)))
+    (if short (src_spelling e names n ps 1 (len ps)) (src_spelling e names n ps (len ps) 1))))
+;; the constant at the head of a term: by its name, `@` before it where every argument is
+;; written, its levels in the explicit spelling
+(fn src_head ((e El) (short Bool) (names (List Symbol)) (n Name) (ls (List Level)) (at Bool)) SExpr
+  (match (src_cite e short names n)
+    (none (src_gap (sym "no_spelling") (show_name n)))
+    ((some s)
+     (let ((x (if at (sym_of_chars (cons 64 (chars_of_sym s))) s)))
+       (if short (SSym x)
+       (match ls
+         (nil (SSym x))
+         (_ (SSymU x (src_levels ls)))))))))
+
+;; a bound variable's name: the binder's last component where that reads as a name, else `x`,
+;; numbered until no name in scope bears it — a bound name of the term, and a local of the
+;; state where the binder's body mentions one (it would be hidden)
+(fn src_plain ((bs (List Int))) Bool
+  (let ((s (sym_of_chars bs)))
+    (if (bool_or (src_reserved s) (sym_explicit s)) false
+    (match (source_text (SSym s))
+      (none false)
+      ((some _)
+       (match (name_of_sym s)
+         ((some (Str Anon s2)) (sym_eq s s2))
+         (_ false)))))))
+(fn src_binder_base ((n Name)) (List Int)
+  (match n
+    ((Str _ s) (if (src_plain (chars_of_sym s)) (chars_of_sym s) (utf8 "x")))
+    ((Num _ k) (cons 120 (show_nat k)))
+    (Anon (utf8 "x"))))
+(fn src_taken ((e El) (names (List Symbol)) (locals Bool) (s Symbol)) Bool
+  (if (mem_sym s names) true
+  (if locals
+    (match (cx_lookup (el_cx e) (n1 s))
+      ((some _) true)
+      (none false))
+    false)))
+(fn src_fresh ((e El) (names (List Symbol)) (locals Bool) (base (List Int)) (k Int) (left Int))
+  Symbol
+  (measure (Int.natAbs left))
+  (let ((s (sym_of_chars (if (< k 1) base (append base (cons 95 (show_nat k)))))))
+    (if (< left 1) s
+    (if (src_taken e names locals s) (src_fresh e names locals base (+ k 1) (- left 1))
+    s))))
+(fulfills src_fresh.dec_1 (by (intro p h ht) (apply natAbs_pred (arith))))
+;; the name over `body`: one no local of the state bears, where the body mentions a local
+(fn src_binder ((e El) (names (List Symbol)) (n Name) (body Expr)) Symbol
+  (src_fresh e names (has_fvar body) (src_binder_base n) 0 64))
+
+;; a local of the state by its name, where that name still reaches it
+(fn src_local_name ((bs (List (Prod Name Expr))) (id Int)) (Option Name)
+  (measure (struct bs))
+  (match bs
+    (nil none)
+    ((cons (Prod.mk n (FVar _ j)) r) (if (= id j) (some n) (src_local_name r id)))
+    ((cons _ r) (src_local_name r id))))
+(fn src_local ((e El) (names (List Symbol)) (id Int)) SExpr
+  (match (src_local_name (cx_bound (el_cx e)) id)
+    (none (src_gap (sym "unnamed_local") (append (utf8 "?f") (show_nat id))))
+    ((some n)
+     (let ((s (sym_of_chars (show_name n))))
+       (if (mem_sym s names) (src_gap (sym "hidden_local") (chars_of_sym s))
+       (match (cx_lookup (el_cx e) n)
+         ((some (FVar _ j)) (if (= j id) (SSym s) (src_gap (sym "hidden_local") (chars_of_sym s))))
+         (_ (src_gap (sym "hidden_local") (chars_of_sym s)))))))))
+
+;; ---- which arguments the short spelling writes -------------------------------------------
+;; one mark an argument: 0 — not written, the reader fills it in; 1 — written; 2 — written in
+;; the explicit spelling (`src_settle`)
+(fn src_ones ((k Int)) (List Int)
+  (measure (Int.natAbs k))
+  (if (< k 1) nil (cons 1 (src_ones (- k 1)))))
+(fulfills src_ones.dec_1 (by (intro k h) (apply natAbs_pred (arith))))
+(fn src_any ((fl (List Int))) Bool
+  (measure (struct fl))
+  (match fl
+    (nil false)
+    ((cons b r) (if (< 0 b) true (src_any r)))))
+;; A constant cited without `@` and applied to k arguments, by the binders of its type: an
+;; argument at a plain binder is written, one at a binder the elaborator fills is not. None
+;; where the short form reads back with another number of arguments: the reader fills a
+;; strict binder only before a written argument, and goes on filling the others past the last
+;; (elab.shard `tele`)
+(fn src_short_keep ((ty Expr) (k Int)) (Option (List Int))
+  (measure (Int.natAbs k))
+  (if (< k 1)
+    (match ty
+      ((Pi _ _ BImplicit _ _) none)
+      ((Pi _ _ BInstImplicit _ _) none)
+      (_ (some nil)))
+    (match ty
+      ((Pi _ _ bi _ body)
+       (match (src_short_keep body (- k 1))
+         (none none)
+         ((some fl)
+          (match bi
+            (BDefault (some (cons 1 fl)))
+            (BStrictImplicit (if (src_any fl) (some (cons 0 fl)) none))
+            (_ (some (cons 0 fl)))))))
+      (_ (some (src_ones k))))))
+(fulfills src_short_keep.dec_1 (by (intro p h d n bi dom body hm) (apply natAbs_pred (arith))))
+(fn src_keep ((e El) (n Name) (k Int)) (Option (List Int))
+  (match (env_find (el_env e) n)
+    (none (some (src_ones k)))
+    ((some info) (src_short_keep (ci_type info) k))))
+;; a constant with arguments and none of them written: `nil`, `none`
+(fn src_bare_poly ((e El) (a Expr)) Bool
+  (match (get_app_fn a)
+    ((Const _ n _)
+     (if (< 0 (get_app_num_args a))
+       (match (src_keep e n (get_app_num_args a))
+         ((some fl) (bool_not (src_any fl)))
+         (none false))
+       false))
+    (_ false)))
+;; What the reader fills in for a constant it settles from the written arguments and from the
+;; type the place expects. Where the constant's own type, past its arguments, mentions none of
+;; its binders, the place tells it nothing; and a written argument that is such a bare
+;; constant tells it nothing either. So where every written argument whose binder's type is
+;; stated over an earlier binder is bare, and the type past them is closed — `(List.length
+;; nil)`, `(= nil nil)` —, those arguments are written in the explicit spelling.
+;; `src_settled`: something does settle it
+(fn src_settled ((e El) (ty Expr) (args (List Expr)) (keep (List Int))) Bool
+  (measure (struct args))
+  (match args
+    (nil (has_loose_bvars ty))
+    ((cons a r)
+     (match ty
+       ((Pi _ _ _ dom body)
+        (match keep
+          ((cons k kr)
+           (if (bool_and (< 0 k) (bool_and (has_loose_bvars dom) (bool_not (src_bare_poly e a))))
+             true
+             (src_settled e body r kr)))
+          (nil true)))
+       (_ true)))))
+(fn src_settle ((e El) (ty Expr) (args (List Expr)) (keep (List Int))) (List Int)
+  (measure (struct args))
+  (match args
+    (nil nil)
+    ((cons a r)
+     (match ty
+       ((Pi _ _ _ dom body)
+        (match keep
+          ((cons k kr)
+           (cons (if (bool_and (< 0 k) (bool_and (has_loose_bvars dom) (src_bare_poly e a))) 2 k)
+             (src_settle e body r kr)))
+          (nil nil)))
+       (_ keep)))))
+(fn src_keep_settled ((e El) (n Name) (args (List Expr)) (keep (List Int))) (List Int)
+  (match (env_find (el_env e) n)
+    (none keep)
+    ((some info)
+     (if (src_settled e (ci_type info) args keep) keep (src_settle e (ci_type info) args keep)))))
+;; The binders a constant's type shows. An application with more arguments than these is read
+;; in two layers, `((NAME A…) B…)`: the reader lays out an application's arguments along the
+;; head's type before it reads any, so an argument past the binders has no place where the
+;; type after them is a function only once an earlier argument is known — a matcher whose
+;; motive answers a function (elab.shard `tele`)
+(fn src_binders ((ty Expr)) Int
+  (measure (struct ty))
+  (match ty
+    ((Pi _ _ _ _ body) (+ 1 (src_binders body)))
+    (_ 0)))
+(fn src_arity ((e El) (n Name) (k Int)) Int
+  (match (env_find (el_env e) n)
+    (none k)
+    ((some info) (src_binders (ci_type info)))))
+(fn src_count ((fl (List Int)) (left Int)) Int
+  (measure (struct fl))
+  (match fl
+    (nil 0)
+    ((cons b r) (if (< left 1) 0 (+ (if (< 0 b) 1 0) (src_count r (- left 1)))))))
+;; a binder of the constant's type is one the elaborator fills: only there does `@` change
+;; how the constant reads
+(fn src_marked ((ty Expr)) Bool
+  (measure (struct ty))
+  (match ty
+    ((Pi _ _ bi _ body) (if (bi_default bi) (src_marked body) true))
+    (_ false)))
+(fn src_at ((e El) (n Name)) Bool
+  (match (env_find (el_env e) n)
+    (none true)
+    ((some info) (src_marked (ci_type info)))))
+;; an Int literal as source writes it: Int.ofNat 48 is 48, Int.negSucc 0 is -1
+(fn src_literal ((n Name) (args (List Expr))) (Option SExpr)
+  (match args
+    ((cons (Lit _ (LitNat k)) nil)
+     (if (name_eq n (nm_int_of_nat)) (some (SNum k))
+     (if (name_eq n (nm_int_neg_succ)) (some (SNum (- (- 0 k) 1)))
+     none)))
+    (_ none)))
+;; a constant that an operator, `if` or `dif` spells, applied to all its arguments: the
+;; spelling and which arguments it writes
+(fn src_operator ((n Name) (k Int)) (Option (Prod Symbol (List Int)))
+  (if (= k 3)
+    (if (name_eq n (nm_eq)) (some (Prod.mk (sym "=") (list 0 1 1)))
+    (if (name_eq n (n1 (sym "Ne"))) (some (Prod.mk (sym "!=") (list 0 1 1)))
+    none))
+  (if (= k 5)
+    (if (name_eq n (n1 (sym "ite"))) (some (Prod.mk (sym "if") (list 0 1 0 1 1)))
+    (if (name_eq n (n1 (sym "dite"))) (some (Prod.mk (sym "dif") (list 0 1 0 1 1)))
+    none))
+  (if (= k 1)
+    (if (bool_or (name_eq n (n1 (sym "Not"))) (name_eq n (n2 (sym "Bool") (sym "not"))))
+      (some (Prod.mk (sym "not") (list 1)))
+      none)
+  (if (= k 2)
+    (if (name_eq n (n2 (sym "Decidable") (sym "decide"))) (some (Prod.mk (src_bare) (list 1 0)))
+    (match (src_binary n)
+      ((some op) (some (Prod.mk op (list 1 1))))
+      (none none)))
+    none)))))
+;; no spelling of its own: a proposition's decision, where a Bool is expected, is written as
+;; the proposition, and the reader puts the decision back (LANGUAGE.md "Coercions")
+(fn src_bare () Symbol (sym " bare"))
+;; `and`, `or` and `not` are read at their first operand's type, and a decision written as
+;; its proposition would make them the propositions' connectives: Bool's own over a decision
+;; are written by name, where each operand is read at Bool
+(fn src_is_decide ((t Expr)) Bool
+  (match (get_app_fn t)
+    ((Const _ n _) (name_eq n (n2 (sym "Decidable") (sym "decide"))))
+    (_ false)))
+(fn src_any_decide ((args (List Expr))) Bool
+  (measure (struct args))
+  (match args
+    (nil false)
+    ((cons a r) (if (src_is_decide a) true (src_any_decide r)))))
+;; `if`, `dif` and a decision written as its proposition are read with the decision the
+;; reader finds for the condition. One a proof put there — `Decidable.isTrue h`, a hypothesis —
+;; is another term: such an application is written with `@` and every argument
+(fn src_decision ((n Name) (args (List Expr))) (Option Expr)
+  (match args
+    ((cons _ (cons d nil)) (if (name_eq n (n2 (sym "Decidable") (sym "decide"))) (some d) none))
+    ((cons _ (cons _ (cons d (cons _ (cons _ nil)))))
+     (if (bool_or (name_eq n (n1 (sym "ite"))) (name_eq n (n1 (sym "dite")))) (some d) none))
+    (_ none)))
+(fn src_found_decision ((d Expr)) Bool
+  (match (get_app_fn d)
+    ((Const _ k _)
+     (bool_not
+       (bool_or (name_eq k (n2 (sym "Decidable") (sym "isTrue")))
+         (name_eq k (n2 (sym "Decidable") (sym "isFalse"))))))
+    (_ false)))
+(fn src_put_decision ((n Name) (args (List Expr))) Bool
+  (match (src_decision n args)
+    ((some d) (bool_not (src_found_decision d)))
+    (none false)))
+(fn src_operator_of ((e El) (n Name) (args (List Expr))) (Option (Prod Symbol (List Int)))
+  (if (src_put_decision n args) none
+  (match n
+    ((Str (Str Anon t) _)
+     (if (bool_and (sym_eq t (sym "Bool")) (src_any_decide args)) none (src_operator n (len args))))
+    (_
+      (match (src_operator n (len args))
+        ((some (Prod.mk op keep)) (some (Prod.mk op (src_keep_settled e n args keep))))
+        (none none))))))
+(fn src_keep_of ((e El) (n Name) (args (List Expr))) (Option (List Int))
+  (if (src_put_decision n args) none
+  (match (src_keep e n (len args))
+    ((some keep) (some (src_keep_settled e n args keep)))
+    (none none))))
+(fn src_binary ((n Name)) (Option Symbol)
+  (if (bool_or (name_eq n (n2 (sym "Nat") (sym "lt"))) (name_eq n (n2 (sym "Int") (sym "lt"))))
+    (some (sym "<"))
+  (if (bool_or (name_eq n (n2 (sym "Nat") (sym "le"))) (name_eq n (n2 (sym "Int") (sym "le"))))
+    (some (sym "<="))
+  (if (bool_or (name_eq n (n2 (sym "Nat") (sym "add"))) (name_eq n (n2 (sym "Int") (sym "add"))))
+    (some (sym "+"))
+  (if (bool_or (name_eq n (n2 (sym "Nat") (sym "sub"))) (name_eq n (n2 (sym "Int") (sym "sub"))))
+    (some (sym "-"))
+  (if (bool_or (name_eq n (n2 (sym "Nat") (sym "mul"))) (name_eq n (n2 (sym "Int") (sym "mul"))))
+    (some (sym "*"))
+  (if (bool_or (name_eq n (n1 (sym "And"))) (name_eq n (n2 (sym "Bool") (sym "and"))))
+    (some (sym "and"))
+  (if (bool_or (name_eq n (n1 (sym "Or"))) (name_eq n (n2 (sym "Bool") (sym "or"))))
+    (some (sym "or"))
+  (if (name_eq n (n1 (sym "Iff"))) (some (sym "iff"))
+  none)))))))))
+
+;; An operator is read at its first operand's type, at the second's where the first is
+;; numerals alone, and two operands of numerals alone are read as naturals (elab.shard
+;; `elab_op_go`). So where both are numerals at Int, the first is written by its constructor
+(fn src_at_int ((n Name) (args (List Expr))) Bool
+  (match n
+    ((Str (Str Anon t) _) (sym_eq t (sym "Int")))
+    (_
+      (match args
+        ((cons ty _) (is_const_named ty (nm_int_ty)))
+        (nil false)))))
+(fn src_int_first ((s SExpr)) SExpr
+  (measure (SExpr.size s))
+  (match s
+    ((SNum k)
+     (if (< k 0) (SList (list (SSym (sym "Int.negSucc")) (SNum (- (- 0 k) 1))))
+     (SList (list (SSym (sym "Int.ofNat")) (SNum k)))))
+    ((SList (cons h (cons a r))) (SList (cons h (cons (src_int_first a) r))))
+    (_ s)))
+(fulfills src_int_first.dec_1
+  (by
+    (intro s h a r hs)
+    (rw hs)
+    (rw SExpr.size.eq_5)
+    (rw List_SExpr.size.eq_2)
+    (rw List_SExpr.size.eq_2)
+    (arith)))
+(fn src_operands ((n Name) (args (List Expr)) (sargs (List SExpr))) (List SExpr)
+  (if (src_at_int n args)
+    (match sargs
+      ((cons a (cons b nil))
+       (if (bool_and (is_num_closed a) (is_num_closed b)) (list (src_int_first a) b) sargs))
+      (_ sargs))
+    sargs))
+;; (fun ((x T) B…) BODY): x, and the function of the binders after it
+(fn src_fun1 ((s SExpr)) (Option (Prod Symbol SExpr))
+  (match s
+    ((SList (cons (SSym f) (cons (SList (cons (SList (cons (SSym x) _)) more)) (cons body nil))))
+     (if (sym_eq f (sym "fun"))
+       (some
+         (Prod.mk x
+           (match more
+             (nil body)
+             (_ (SList (list (SSym f) (SList more) body))))))
+       none))
+    (_ none)))
+;; `dite` on its condition and two functions of one name, as `(dif NAME C T F)`
+(fn src_dif ((sargs (List SExpr))) (Option SExpr)
+  (match sargs
+    ((cons c (cons th (cons el nil)))
+     (match (src_fun1 th)
+       ((some (Prod.mk x t))
+        (match (src_fun1 el)
+          ((some (Prod.mk y f))
+           (if (sym_eq x y) (some (SList (list (SSym (sym "dif")) (SSym x) c t f))) none))
+          (none none)))
+       (none none)))
+    (_ none)))
+;; the tree of a constant an operator or a form spells, on the arguments it writes
+(fn src_op_tree ((op Symbol) (sargs (List SExpr))) SExpr
+  (if (sym_eq op (src_bare))
+    (match sargs
+      ((cons p nil) p)
+      (_ (SList (cons (SSym (sym "Decidable.decide")) sargs))))
+  (if (sym_eq op (sym "dif"))
+    (match (src_dif sargs)
+      ((some x) x)
+      (none (SList (cons (SSym (sym "dite")) sargs))))
+    (SList (cons (SSym op) sargs)))))
+;; `Exists` on a function, as `(exists (BINDER…) BODY)`
+(fn src_exists ((n Name) (sargs (List SExpr))) (Option SExpr)
+  (if (name_eq n (n1 (sym "Exists")))
+    (match sargs
+      ((cons (SList (cons (SSym f) (cons (SList bs) (cons body nil)))) nil)
+       (if (sym_eq f (sym "fun")) (some (SList (list (SSym (sym "exists")) (SList bs) body))) none))
+      (_ none))
+    none))
+
+;; ---- the tree ----------------------------------------------------------------------------
+;; (fun (B) BODY) / (forall (B) BODY), a body of the same form taking its binders in
+(fn src_bind ((head Symbol) (b SExpr) (body SExpr)) SExpr
+  (match body
+    ((SList (cons (SSym h) (cons (SList bs) (cons inner nil))))
+     (if (sym_eq h head) (SList (list (SSym head) (SList (cons b bs)) inner))
+     (SList (list (SSym head) (SList (list b)) body))))
+    (_ (SList (list (SSym head) (SList (list b)) body)))))
+;; (-> A B), a B that is an arrow taking A in
+(fn src_arrow ((a SExpr) (b SExpr)) SExpr
+  (match b
+    ((SList (cons (SSym h) rest))
+     (if (sym_eq h (sym "->")) (SList (cons (SSym h) (cons a rest)))
+     (SList (list (SSym (sym "->")) a b))))
+    (_ (SList (list (SSym (sym "->")) a b)))))
+(fn src_applied ((h SExpr) (args (List SExpr))) SExpr
+  (match args
+    (nil h)
+    (_ (SList (cons h args)))))
+;; the head on its first n arguments, and that on the rest where there are more
+(fn src_layered ((h SExpr) (args (List SExpr)) (n Int)) SExpr
+  (if (< n (len args)) (SList (cons (src_applied h (take n args)) (drop n args)))
+  (src_applied h args)))
+;; a term's tree: `names` the bound variables in scope, the innermost first
+(fn src_term ((e El) (short Bool) (names (List Symbol)) (t Expr)) SExpr
+  (measure (* 2 (Expr.size t)))
+  (match t
+    ((BVar _ i)
+     (match (nth names i)
+       ((some s) (SSym s))
+       (none (src_gap (sym "loose_variable") (append (utf8 "#") (show_nat i))))))
+    ((FVar _ id) (src_local e names id))
+    ((MVar _ i) (src_gap (sym "unsolved_unknown") (append (utf8 "?") (show_nat i))))
+    ((Sort _ u) (src_sort u))
+    ((Const _ n ls) (src_app e short names n ls nil))
+    ((App _ _ _)
+     (match (get_app_fn t)
+       ((Const _ n ls) (src_app e short names n ls (get_app_args t)))
+       (_
+         (SList
+           (cons (src_term e short names (get_app_fn t))
+             (src_args e short names (get_app_args t) nil))))))
+    ((Lam _ n _ dom body)
+     (let ((x (src_binder e names n body)))
+       (src_bind (sym "fun") (SList (list (SSym x) (src_term e short names dom)))
+         (src_term e short (cons x names) body))))
+    ((Pi _ n _ dom body)
+     (if (has_loose_bvar body 0)
+       (let ((x (src_binder e names n body)))
+         (src_bind (sym "forall") (SList (list (SSym x) (src_term e short names dom)))
+           (src_term e short (cons x names) body)))
+       (src_arrow (src_term e short names dom) (src_term e short (cons (sym "_") names) body))))
+    ((Let _ n ty v body)
+     (let ((x (src_binder e names n body)))
+       (SList
+         (list (SSym (sym "let"))
+           (SList
+             (list (SList (list (SSym x) (src_term e short names ty) (src_term e short names v)))))
+           (src_term e short (cons x names) body)))))
+    ((Lit _ (LitNat k)) (SNum k))
+    ((Lit _ (LitStr s)) (SStr s))
+    ((Proj _ sn i x)
+     (SList
+       (list (SSym (sym "proj"))
+         (match (src_cite e short names sn)
+           ((some s) (SSym s))
+           (none (src_gap (sym "no_spelling") (show_name sn))))
+         (SNum i)
+         (src_term e short names x))))))
+;; a constant applied
+(fn src_app
+  ((e El) (short Bool) (names (List Symbol)) (n Name) (ls (List Level)) (args (List Expr)))
+  SExpr
+  (measure (+ (* 2 (exprs_weight args)) 1))
+  (if short
+    (match (src_literal n args)
+      ((some lit) lit)
+      (none
+        (match (src_operator_of e n args)
+          ((some (Prod.mk op keep))
+           (src_op_tree op (src_operands n args (src_args e short names args keep))))
+          (none
+            (match (src_keep_of e n args)
+              ((some keep)
+               (let ((sargs (src_args e short names args keep)))
+                 (match (src_exists n sargs)
+                   ((some x) x)
+                   (none
+                     (src_layered (src_head e true names n ls false) sargs
+                       (src_count keep (src_arity e n (len args))))))))
+              (none
+                (src_layered (src_head e true names n ls true) (src_args e short names args nil)
+                  (src_arity e n (len args)))))))))
+    (src_layered (src_head e false names n ls (src_at e n)) (src_args e short names args nil)
+      (src_arity e n (len args)))))
+;; the arguments that are written, by their marks: all of them past the end of `keep`
+(fn src_args ((e El) (short Bool) (names (List Symbol)) (args (List Expr)) (keep (List Int)))
+  (List SExpr)
+  (measure (* 2 (exprs_weight args)))
+  (match args
+    (nil nil)
+    ((cons a r)
+     (match keep
+       ((cons k kr)
+        (if (< 0 k)
+          (cons (src_term e (if (< k 2) short false) names a) (src_args e short names r kr))
+          (src_args e short names r kr)))
+       (nil (cons (src_term e short names a) (src_args e short names r nil)))))))
+
+(fulfills src_term.dec_1
+  (by (intro e short names t d n ls h) (rw h) (rw Expr.size.eq_4) (rw exprs_weight.eq_1) (arith)))
+(fulfills src_term.dec_2
+  (by (intro e short names t w1 w2 w3 h w4 n ls hf) (arith (get_app_args_lt t))))
+(fulfills src_term.dec_3
+  (by (intro e short names t w1 w2 w3 h w4 hf) (rw h) (arith (get_app_fn_lt w1 w2 w3))))
+(fulfills src_term.dec_4 (by (intro e short names t w1 w2 w3 h w4 hf) (arith (get_app_args_lt t))))
+(fulfills src_term.dec_5
+  (by
+    (intro e short names t w1 n w2 dom body h)
+    (show (< (* 2 (Expr.size dom)) (* 2 (Expr.size t))))
+    (rw h)
+    (rw Expr.size.eq_6)
+    (arith)))
+(fulfills src_term.dec_6
+  (by
+    (intro e short names t w1 n w2 dom body h)
+    (show (< (* 2 (Expr.size body)) (* 2 (Expr.size t))))
+    (rw h)
+    (rw Expr.size.eq_6)
+    (arith)))
+(fulfills src_term.dec_7
+  (by (intro e short names t w1 n w2 dom body h hl) (rw h) (rw Expr.size.eq_7) (arith)))
+(fulfills src_term.dec_8
+  (by (intro e short names t w1 n w2 dom body h hl) (rw h) (rw Expr.size.eq_7) (arith)))
+(fulfills src_term.dec_9
+  (by
+    (intro e short names t w1 n w2 dom body h hl)
+    (show (< (* 2 (Expr.size dom)) (* 2 (Expr.size t))))
+    (rw h)
+    (rw Expr.size.eq_7)
+    (arith)))
+(fulfills src_term.dec_10
+  (by
+    (intro e short names t w1 n w2 dom body h hl)
+    (show (< (* 2 (Expr.size body)) (* 2 (Expr.size t))))
+    (rw h)
+    (rw Expr.size.eq_7)
+    (arith)))
+(fulfills src_term.dec_11
+  (by
+    (intro e short names t w1 n ty v body h)
+    (show (< (* 2 (Expr.size ty)) (* 2 (Expr.size t))))
+    (rw h)
+    (rw Expr.size.eq_8)
+    (arith)))
+(fulfills src_term.dec_12
+  (by
+    (intro e short names t w1 n ty v body h)
+    (show (< (* 2 (Expr.size v)) (* 2 (Expr.size t))))
+    (rw h)
+    (rw Expr.size.eq_8)
+    (arith)))
+(fulfills src_term.dec_13
+  (by
+    (intro e short names t w1 n ty v body h)
+    (show (< (* 2 (Expr.size body)) (* 2 (Expr.size t))))
+    (rw h)
+    (rw Expr.size.eq_8)
+    (arith)))
+(fulfills src_term.dec_14
+  (by (intro e short names t w1 sn i x h) (rw h) (rw Expr.size.eq_10) (arith)))
+(fulfills src_app.dec_1 (by (intro e short names n ls args h) (arith)))
+(fulfills src_app.dec_2 (by (intro e short names n ls args h hl op keep ho) (arith)))
+(fulfills src_app.dec_3 (by (intro e short names n ls args h hl ho keep hk) (arith)))
+(fulfills src_app.dec_4 (by (intro e short names n ls args h hl ho hk) (arith)))
+(fulfills src_args.dec_1
+  (by (intro e short names args keep a r h k kr hk hb) (rw h) (rw exprs_weight.eq_2) (arith)))
+(fulfills src_args.dec_2
+  (by (intro e short names args keep a r h k kr hk hb) (rw h) (rw exprs_weight.eq_2) (arith)))
+(fulfills src_args.dec_3
+  (by (intro e short names args keep a r h k kr hk hb) (rw h) (rw exprs_weight.eq_2) (arith)))
+(fulfills src_args.dec_4
+  (by (intro e short names args keep a r h hk) (rw h) (rw exprs_weight.eq_2) (arith)))
+(fulfills src_args.dec_5
+  (by (intro e short names args keep a r h hk) (rw h) (rw exprs_weight.eq_2) (arith)))
+
+;; ---- the writer with its check ---------------------------------------------------------
+;; the tree reads back, in this state and at the type, as the term
+(fn src_reads_back ((e El) (z Expr) (ty Expr) (sx SExpr)) (Tried SExpr)
+  (match (src_first_gap sx)
+    ((some (Prod.mk kind what)) (Refused kind (src_gap_msg kind what)))
+    (none
+      (match (source_text sx)
+        (none (Refused (sym "no_text") (append (utf8 "no text reads back as ") (show_sexpr sx))))
+        ((some _)
+         (match (elab e sx (some ty) (budget_depth))
+           ((EErr r m)
+            (Refused (sym "not_read")
+              (append (show_sexpr sx)
+                (append (utf8 " is refused where it is read back — ")
+                  (append (chars_of_sym r) (append (utf8 ": ") m))))))
+           ((EOk e1 v _)
+            (if (expr_eq (el_zonk e1 v) z) (Done sx)
+            (Refused (sym "reads_differently")
+              (append (show_sexpr sx) (utf8 " reads back as another term")))))))))))
+;; a term's source and which spelling it is — true: the short one. Refused with the gap's
+;; kind where the term cannot be written (`unsolved_unknown`, `hidden_local`,
+;; `unnamed_local`, `no_spelling`, `loose_variable`), `untyped` where K gives it no type, and
+;; with the explicit spelling's reason where neither reads back as the term
+(fn term_source_how ((e El) (t Expr)) (Tried (Prod Bool SExpr))
+  (let ((z (el_zonk e t)))
+    (if (has_mvar z)
+      (Refused (sym "unsolved_unknown")
+        (src_gap_msg (sym "unsolved_unknown")
+          (match (first_mvar z)
+            ((some i) (append (utf8 "?") (show_nat i)))
+            (none (utf8 "a universe")))))
+      (let ((short (src_term e true nil z)))
+        (match (src_first_gap short)
+          ((some (Prod.mk kind what)) (Refused kind (src_gap_msg kind what)))
+          (none
+            (match (el_infer_checked e z)
+              ((Prod.mk _ none) (Refused (sym "untyped") (utf8 "K gives the term no type")))
+              ((Prod.mk e1 (some ty))
+               (match (src_reads_back e1 z ty short)
+                 ((Done sx) (Done (Prod.mk true sx)))
+                 ((Refused _ _)
+                  (match (src_reads_back e1 z ty (src_term e1 false nil z))
+                    ((Done sx) (Done (Prod.mk false sx)))
+                    ((Refused k m) (Refused k m)))))))))))))
+(fn term_source_in ((e El) (t Expr)) (Tried SExpr)
+  (match (term_source_how e t)
+    ((Done (Prod.mk _ sx)) (Done sx))
+    ((Refused k m) (Refused k m))))
+
+;; ---- the goals of a proof, written back ---------------------------------------------------
+;; The gate's count (the proofs' mode `goals`, reader.shard): every goal a finished proof met
+;; — its statement closed over its hypotheses, as the state holds it — written back. How many
+;; goals, how many in the short spelling, how many in the explicit one, how many that hold an
+;; unknown still (a premise whose witness no step gave is closed by K's conversion and never
+;; solved), how many refused for another reason, and the first such refusal
+(fn src_tally_none () SrcTally (SrcTally 0 0 0 0 0 nil))
+(fn src_tally_one ((t SrcTally) (r (Tried (Prod Bool SExpr)))) SrcTally
+  (match t
+    ((SrcTally met short explicit open refused why)
+     (match r
+       ((Done (Prod.mk how _))
+        (if how (SrcTally (+ met 1) (+ short 1) explicit open refused why)
+        (SrcTally (+ met 1) short (+ explicit 1) open refused why)))
+       ((Refused k m)
+        (if (sym_eq k (sym "unsolved_unknown"))
+          (SrcTally (+ met 1) short explicit (+ open 1) refused why)
+          (SrcTally (+ met 1) short explicit open (+ refused 1)
+            (match why
+              (nil (append (chars_of_sym k) (append (utf8 ": ") m)))
+              (_ why)))))))))
+(fn src_goals_go ((e El) (ids (List Int)) (acc SrcTally)) SrcTally
+  (measure (struct ids))
+  (match ids
+    (nil acc)
+    ((cons i r)
+     (match (mc_decl (el_mc e) i)
+       (none (src_goals_go e r acc))
+       ((some d)
+        (if (sym_eq (md_kind d) (sym "goal"))
+          (src_goals_go e r (src_tally_one acc (term_source_how e (md_type d))))
+          (src_goals_go e r acc)))))))
+(fn src_goals ((e El)) SrcTally (src_goals_go e (mc_ids (el_mc e)) (src_tally_none)))
+(fn src_tally_add ((a SrcTally) (b SrcTally)) SrcTally
+  (match a
+    ((SrcTally m1 s1 e1 o1 r1 w1)
+     (match b
+       ((SrcTally m2 s2 e2 o2 r2 w2)
+        (SrcTally (+ m1 m2) (+ s1 s2) (+ e1 e2) (+ o1 o2) (+ r1 r2)
+          (match w1
+            (nil w2)
+            (_ w1))))))))
+(fn src_tally_refused ((t SrcTally)) Int
+  (match t
+    ((SrcTally _ _ _ _ r _) r)))
+(fn src_tally_show ((t SrcTally)) (List Int)
+  (match t
+    ((SrcTally met short explicit open refused why)
+     (append (utf8 "met=")
+       (append (show_int met)
+         (append (utf8 " short=")
+           (append (show_int short)
+             (append (utf8 " explicit=")
+               (append (show_int explicit)
+                 (append (utf8 " open=")
+                   (append (show_int open)
+                     (append (utf8 " refused=")
+                       (append (show_int refused)
+                         (match why
+                           (nil nil)
+                           (_ (append (utf8 ": ") why))))))))))))))))

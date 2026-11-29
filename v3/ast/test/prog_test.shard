@@ -1,0 +1,82 @@
+;;; v3/ast/test/prog_test.shard — prog.shard loads under the bootstrap
+;;; and a Prog value is built and looked up: the E form of
+;;;   (fn length ((xs (List Int))) Int (measure (struct xs))
+;;;     (match xs (Nil 0) ((Cons _ t) (+ 1 (length t)))))
+;;; over Init's List.
+
+(import "../../kernel/host.shard")
+(import "../prog.shard")
+(import "../../kernel/test/case_kit.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.host)
+(use kernel.name)
+(use ast.prog)
+(use kernel.sym)
+(use kernel.util)
+(use kernel.host.World)
+(use kernel.name.Name)
+(use ast.prog.EArm)
+(use ast.prog.ECtorDef)
+(use ast.prog.EDecl)
+(use ast.prog.ELit)
+(use ast.prog.EPat)
+(use ast.prog.ERec)
+(use ast.prog.ETerm)
+(use ast.prog.EType)
+(use ast.prog.Prog)
+(use kernel.test.case_kit)
+(use kernel.test.case_kit.Case)
+
+
+(fn nm_list () Name (n1 (sym "List")))
+(fn nm_nil () Name (Str (nm_list) (sym "nil")))
+(fn nm_cons () Name (Str (nm_list) (sym "cons")))
+(fn nm_int () Name (n1 (sym "Int")))
+(fn nm_add () Name (n1 (sym "+")))
+(fn nm_length () Name (n2 (sym "prog_test") (sym "length")))
+
+(fn ty_int () EType (ETCon (nm_int) nil))
+(fn ty_list_int () EType (ETCon (nm_list) (list (ty_int))))
+
+;; the inductive: (type (List T) (Nil) (Cons T (List T)))
+(fn list_decl () EDecl
+  (EInd (nm_list) 1
+    (list (ECtorDef (nm_nil) nil)
+      (ECtorDef (nm_cons) (list (ETVar 0) (ETCon (nm_list) (list (ETVar 0))))))))
+
+;; the body: xs is EBVar 0; in the Cons arm the fields bind two more slots, t = EBVar 0
+(fn length_body () ETerm
+  (EMatch (EBVar 0)
+    (list (EArm (PCtor (nm_nil) nil) (ELit (LInt 0)))
+      (EArm (PCtor (nm_cons) (list PVar PVar))
+        (EPrim (nm_add) (list (ELit (LInt 1)) (ECall (nm_length) (list (EBVar 0)))))))))
+
+(fn length_decl () EDecl
+  (EFn (nm_length) 0 (list (ty_list_int)) (ty_int) (RecStruct 0) (length_body)))
+
+(fn prog () Prog (Prog (list (list_decl) (length_decl))))
+
+(fn cases () (List Case)
+  (list
+    (Case (utf8 "prog_find finds the function with its shape")
+      (match (prog_find (prog) (nm_length))
+        ((some (EFn _ 0 (cons _ nil) _ (RecStruct 0) (EMatch (EBVar 0) (cons _ (cons _ nil)))))
+         true)
+        (_ false)))
+    (Case (utf8 "prog_find finds the inductive with two constructors")
+      (match (prog_find (prog) (nm_list))
+        ((some (EInd _ 1 (cons (ECtorDef _ nil) (cons (ECtorDef _ (cons _ (cons _ nil))) nil))))
+         true)
+        (_ false)))
+    (Case (utf8 "prog_find misses a primitive's name")
+      (match (prog_find (prog) (nm_add))
+        (none true)
+        (_ false)))
+    (Case (utf8 "edecl_name is the identity")
+      (bool_and (name_eq (edecl_name (length_decl)) (nm_length))
+        (name_eq (edecl_name (list_decl)) (nm_list))))))
+
+
+(fn main ((w World)) World (run_cases (utf8 "prog_test") (cases) 0 w))

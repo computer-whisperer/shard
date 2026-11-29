@@ -82,7 +82,7 @@ text of the last save. Run it as a task on a saved file instead
 - **The grammar is tree-sitter-scheme.** It parses generic
   s-expressions; the whole hand-written corpus (636 files) parses with
   no error nodes, but arity mistakes and unknown forms are not flagged —
-  the loader (`v3/kernel/load.shard`) is the syntax authority. A
+  the loader (`v3/meta/prog/load.shard`) is the syntax authority. A
   universe list (`Prod.{u v}`) parses as a trailing brace list and is
   left uncolored; the other Scheme-only lexemes (`#t`, `#\a`, `[ ]`,
   `#| |#`) do not appear in shard source, so their rules are dormant.

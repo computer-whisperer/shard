@@ -18,7 +18,7 @@ DIR=${V3_EXPORT_DIR:-.shard-cache/v3-export}
 EXPORT=$DIR/init.ndjson
 [ -s "$EXPORT" ] || { echo "init_index.sh: no export at $EXPORT (v3/export.sh)" >&2; exit 1; }
 IDX=v3/.cache/init.index; STAMP=v3/.cache/init.index.stamp
-x=$( { cat "$DIR/init.ndjson.pin" 2>/dev/null; stat -c %s "$EXPORT"; cat v3/kernel/index.shard v3/kernel/initindex.shard; } | sha256sum | cut -c1-16)
+x=$( { cat "$DIR/init.ndjson.pin" 2>/dev/null; stat -c %s "$EXPORT"; cat v3/meta/index.shard v3/meta/prog/initindex.shard; } | sha256sum | cut -c1-16)
 if [ -s "$IDX" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$x" ]; then echo "$EXPORT $IDX"; exit 0; fi
 [ "${1:-}" != "--current" ] || { echo "init_index.sh: the index is not current, and --current never builds it" >&2; exit 1; }
 mkdir -p v3/.cache
@@ -27,11 +27,11 @@ tmp=$(mktemp "v3/.cache/init.index.XXXXXX")
 # bootstrap otherwise — about a quarter of an hour over the export. The driver is a toolchain
 # program and the loader needs the index to load it, so a tree with no current index starts here.
 BIN=v3/bin/initindex
-if [ -x "$BIN" ] && [ "$BIN" -nt v3/kernel/index.shard ] && [ "$BIN" -nt v3/kernel/initindex.shard ]; then
+if [ -x "$BIN" ] && [ "$BIN" -nt v3/meta/index.shard ] && [ "$BIN" -nt v3/meta/prog/initindex.shard ]; then
   RUN=("$BIN")
 else
   # the driver's walk of the export goes deeper than the bootstrap's default stack reserve
-  RUN=(env SHARD_STACK_MIB=${SHARD_STACK_MIB:-32768} "$EVAL" direct v3/kernel/initindex.shard)
+  RUN=(env SHARD_STACK_MIB=${SHARD_STACK_MIB:-32768} "$EVAL" direct v3/meta/prog/initindex.shard)
 fi
 if "${RUN[@]}" "$EXPORT" "$tmp" > "$tmp.log" 2>&1 && [ -s "$tmp" ]; then
   mv "$tmp" "$IDX" && echo "$x" > "$STAMP"; rm -f "$tmp.log"

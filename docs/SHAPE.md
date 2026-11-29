@@ -52,7 +52,7 @@ library as text. Every source file sees all of it, and a load gives K
 only the part of Init the file cites, each declaration checked again. `v3/std/` holds only
 what Init lacks, and the programs Init's own functions run as.
 
-**The loader** (`v3/kernel/loader.shard`, driven by `load.shard`). It reads a root file and what it
+**The loader** (`v3/meta/loader.shard`, driven by `load.shard`). It reads a root file and what it
 imports, one module per file, and prints one record per declaration: `ACCEPT` for a checked
 declaration, `DEFINE` for a function that became a definition, `RUNNABLE` for one that is only a
 program, `REFUSE`, `PENDING`, and so on. The records are the system's output; the tests compare
@@ -83,7 +83,8 @@ a native binary through C. The compiler is unproven: its output is compared with
 every test, and nothing more. Numbers are big integers (a native binary stops at 2^3840); bytes
 and strings are lists.
 
-**Two kinds of source.** The toolchain's own files (under `v3/kernel/`) are ordinary files on
+**Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
+are ordinary files on
 Init's types, and the checker reads them: of the 8,996 functions the loader is made of, 8,988 are
 definitions in the logic — 4,792 of them the rows of one generated table, 4,196 written, all of
 K's among them —, and the other 8
@@ -104,15 +105,17 @@ tie of the two engines' outputs is 42. It is not run whole on the development ma
 
 | where | size | what |
 |---|---|---|
-| `v3/kernel/` | 51,000 lines | the toolchain: K (`k/`), reader, elaborator, proof steps, loader, evaluator, compiler |
-| `v3/kernel/test/` | 79 files | the test scripts and drivers |
+| `v3/kernel/` | 17,100 lines | the trust core: K (`k/`, 12,800 lines behind a view) and the data it is written over |
+| `v3/ast/` | 1,000 lines | the public data: the source tree and its reader, the program trees and the registry of operators, the base definitions |
+| `v3/meta/` | 44,900 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; the four programs in `prog/` |
+| `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 80 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
 | `v3/pins/` | 488 files | small sources, each stating the outcome it expects; 328 cases for the loader |
 | `v3/std/` | 1,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,500 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
 | `v3/compile/` | 23,700 lines | the compile system's first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, two programs proven from their definitions to the exit status of their files, a compiled caller linked against a hand-written function and against the compiled one, and a caller of that caller — the three functions each a module behind a view —, and three compiled programs that write — one in a loop over its arguments, one whose code stores what it computed —, each proven to end as its value on a World says |
 | `v3/examples/` | 2,200 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
 | `v3/tools/shardfmt/` | 1,300 lines | the source formatter, with a proven contract and a gate over every source file |
-| `v3/search/` | 2,800 lines | search over programs with unknowns, begun: `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
+| `v3/search/` | a README and a test | search over programs with unknowns, begun (its 2,800 lines are in `v3/meta/`): `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
 | `rust_bootstrap/` | 5,900 lines of Rust | the bootstrap evaluator: its reader of shard sources, the toolchain's and any program's (3,600), the engine (1,600), its tests (700) |
 | `tools/zed-shard/` | | an editor grammar |
 

@@ -1,5 +1,5 @@
 //! A read body's static types, its operators by their operands' types, its
-//! rows written out (`v3/kernel/classify.shard`: c_type, settle_ops,
+//! rows written out (`v3/meta/classify.shard`: c_type, settle_ops,
 //! expand_rows — the same functions by name).
 //!
 //! The variables' types are a slice, the outermost first: `BVar i` is at

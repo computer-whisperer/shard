@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # v3/kernel/test/lower_test.sh — the lowering's own gate: the restricted form RS is a Prog,
 # so `ev` runs it. Each program below is run twice by
-# the loader's driver — as loaded, and under `--lowered`, its restricted form (kernel/lower.shard)
+# the loader's driver — as loaded, and under `--lowered`, its restricted form (meta/lower.shard)
 # in its place — and the two runs must agree on stdout, stderr and the exit status, byte for
-# byte. The generator (kernel/cgen.shard) is not in this test: a difference here is the
+# byte. The generator (meta/cgen.shard) is not in this test: a difference here is the
 # lowering's; a difference between a binary and the interpreter that this test does not show is
 # the generator's or the runtime's (native_tie_test.sh).
 #
@@ -26,8 +26,8 @@ bad() { echo "lower_test: $*"; fail=$((fail+1)); }
 both() {
   local l=$1 v=$2; shift 2
   checks=$((checks+1))
-  "$EVAL" direct v3/kernel/load.shard "$@" > "$OUT/a.out" 2> "$OUT/a.err"; local ra=$?
-  "$EVAL" direct v3/kernel/load.shard --lowered "$@" > "$OUT/b.out" 2> "$OUT/b.err"; local rb=$?
+  "$EVAL" direct v3/meta/prog/load.shard "$@" > "$OUT/a.out" 2> "$OUT/a.err"; local ra=$?
+  "$EVAL" direct v3/meta/prog/load.shard --lowered "$@" > "$OUT/b.out" 2> "$OUT/b.err"; local rb=$?
   grep -q "$v" "$OUT/a.out" || { bad "$l: the program's own run has no line matching $v (exit $ra)"; head -2 "$OUT/a.out" | cut -c1-200; return; }
   [ "$ra" = "$rb" ] || { bad "$l: exit $ra as loaded, $rb lowered"; head -2 "$OUT/b.out" | cut -c1-200; return; }
   cmp -s "$OUT/a.out" "$OUT/b.out" || { bad "$l: stdout differs"; diff "$OUT/a.out" "$OUT/b.out" | head -4 | cut -c1-200; return; }
@@ -49,8 +49,8 @@ both "t0 over 100 lines" '^T0: ' --root v3 $INIT --unchecked --run kernel.t0.mai
 # under the loader's reader, so the refusal path is the generator's (native_tie_test.sh's
 # refused_* cases); here only that --lowered without --run changes nothing
 checks=$((checks+1))
-"$EVAL" direct v3/kernel/load.shard --root v3/pins/loader/basic $INIT v3/pins/loader/basic/main.shard > "$OUT/r.a" 2>&1; ra=$?
-"$EVAL" direct v3/kernel/load.shard --lowered --root v3/pins/loader/basic $INIT v3/pins/loader/basic/main.shard > "$OUT/r.b" 2>&1; rb=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3/pins/loader/basic $INIT v3/pins/loader/basic/main.shard > "$OUT/r.a" 2>&1; ra=$?
+"$EVAL" direct v3/meta/prog/load.shard --lowered --root v3/pins/loader/basic $INIT v3/pins/loader/basic/main.shard > "$OUT/r.b" 2>&1; rb=$?
 [ "$ra" = "$rb" ] && cmp -s "$OUT/r.a" "$OUT/r.b" || bad "--lowered changed a load's records"
 
 echo "lower_test: $checks checks, $fail failed"

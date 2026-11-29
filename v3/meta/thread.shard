@@ -1,0 +1,1369 @@
+;;; v3/meta/thread.shard — the well-threadedness check (docs/LANGUAGE.md "`World` and the
+;;; use check"). Over an E function's program — the classifier's output,
+;;; the staged erased structure, so a reference used only in an erased proof is already gone —
+;;; every World token is used at most once along every path. A token is a value whose E type is
+;;; a World type: the type an extern in scope takes as its last parameter; a value whose type
+;;; names a World or a carrier (an inductive with a World-naming field) is a box. An extern consumes
+;;; its World argument and yields its result's token (a World, or the World inside the pair it
+;;; returns); a value carrying tokens — a pair, a user constructor with a World field — is a
+;;; box, owned as one: consumed when passed on, matched once to yield its fields' tokens, so one
+;;; box unwrapped twice is one token used twice; a call consumes a token by the callee's
+;;; signature (a World parameter, or one whose type carries a World); the arms of a match and the
+;;; branches of an if are exclusive, each may consume the incoming token once; a let is
+;;; sequential, a let of a variable an alias of the same token; a token left unused is affine
+;;; use. Unsupported ownership — a token at a polymorphic or primitive parameter, the World
+;;; itself matched, a callee the table lacks — is refused conservatively, never passed through a
+;;; wrapper that looks pure; a World built by its constructor is forged. The verdict is a record
+;;; on every token-handling function (loader.shard: `THREAD NAME ok`, `THREAD NAME REASON:
+;;; DETAIL`); the refusal on a bin's closure comes with the bin form. Variables are
+;;; the evaluator's: `EBVar i` the i-th entry from the top of the stack, the last parameter at
+;;; 0, a let's bindings pushed in order, a pattern's variables in capture order (ev.shard).
+;;;
+;;; And the state's check (docs/KERNEL.md "The state discipline"; the last
+;;; section here): the same walk's parts over the checker's state `kernel.expr.St`, the identity
+;;; a VERSION of the state — K's node ids are unique because no version is advanced twice, and
+;;; this is the check that none is. On request only (load.shard --state); `state_test` holds
+;;; K's own sources to it.
+(import "classify.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.descent)
+(use meta.EInfo)
+(use meta.ESt)
+(use kernel.intmap)
+(use kernel.name)
+(use kernel.name.Name)
+(use ast.prog)
+(use ast.prog.EArm)
+(use ast.prog.ECtorDef)
+(use ast.prog.EDecl)
+(use ast.prog.EPat)
+(use ast.prog.ETerm)
+(use ast.prog.EType)
+(use kernel.sym)
+(use kernel.util)
+
+;; ---- the kinds in scope: the World types and the carriers --------------------------------
+;; the World types: the last parameter type of every extern of the table; the carriers: the
+;; inductives one of whose constructors has a field whose type names a World or a carrier at
+;; any head — the least such set, a fixpoint over the table (a parametric field says nothing:
+;; its instantiation is judged where the type is used, `(Prod Int World)` naming the World)
+(type Wk (Wk (List Name) (List Name)))
+(fn wk_worlds ((wk Wk)) (List Name)
+  (match wk
+    ((Wk ws _) ws)))
+(fn wk_carriers ((wk Wk)) (List Name)
+  (match wk
+    ((Wk _ cs) cs)))
+(fn th_kinds ((es ESt)) Wk
+  (let ((ws (world_types es))) (Wk ws (carriers_fix (es_decls es) ws nil 64))))
+(fn world_types ((es ESt)) (List Name) (wt_go es (es_decls es) nil))
+;; a hole's extern (elab.shard elab_hole) is a value still to be found, no effect: its last
+;; parameter's type is no World
+(fn wt_go ((es ESt) (ds (List EDecl)) (acc (List Name))) (List Name)
+  (measure (struct ds))
+  (match ds
+    (nil acc)
+    ((cons (EExtern x _ ps _) r)
+     (match (last_ty ps)
+       ((some (ETCon n _))
+        (wt_go es r
+          (if (bool_or (mem_name n acc) (bool_or (bool_not (world_name n)) (es_is_hole es x))) acc
+          (cons n acc))))
+       (_ (wt_go es r acc))))
+    ((cons _ r) (wt_go es r acc))))
+;; a World is a type a module declares — `kernel.host.World`, `std.host.World`, a program's own —
+;; never Init's (a bare name): an extern whose last parameter is `Nat` is a pure foreign
+;; function, not an effect, and its parameter's type no token (pin define_runnable: `Nat` as a
+;; World would make `succ` unsupported)
+(fn world_name ((n Name)) Bool
+  (match (name_steps n)
+    ((cons _ (cons _ _)) true)
+    (_ false)))
+(fn last_ty ((ps (List EType))) (Option EType)
+  (measure (struct ps))
+  (match ps
+    (nil none)
+    ((cons t nil) (some t))
+    ((cons _ r) (last_ty r))))
+(fn carriers_fix ((ds (List EDecl)) (ws (List Name)) (cs (List Name)) (fuel Int)) (List Name)
+  (measure (Int.natAbs fuel))
+  (if (< fuel 1) cs
+  (let ((cs2 (carriers_pass ds ws cs)))
+    (if (= (len cs2) (len cs)) cs (carriers_fix ds ws cs2 (- fuel 1))))))
+(fn carriers_pass ((ds (List EDecl)) (ws (List Name)) (cs (List Name))) (List Name)
+  (measure (struct ds))
+  (match ds
+    (nil cs)
+    ((cons (EInd n _ ctors) r)
+     (carriers_pass r ws
+       (if (mem_name n cs) cs
+       (if (ctors_name ctors ws cs) (cons n cs)
+       cs))))
+    ((cons _ r) (carriers_pass r ws cs))))
+(fn ctors_name ((ctors (List ECtorDef)) (ws (List Name)) (cs (List Name))) Bool
+  (measure (struct ctors))
+  (match ctors
+    (nil false)
+    ((cons (ECtorDef _ fts) r) (if (tys_name fts ws cs) true (ctors_name r ws cs)))))
+(fn tys_name ((ts (List EType)) (ws (List Name)) (cs (List Name))) Bool
+  (measure (List_EType.size ts))
+  (match ts
+    (nil false)
+    ((cons t r) (if (ty_names t ws cs) true (tys_name r ws cs)))))
+;; a type naming a World or a carrier at any head
+(fn ty_names ((t EType) (ws (List Name)) (cs (List Name))) Bool
+  (measure (EType.size t))
+  (match t
+    ((ETVar _) false)
+    ((ETCon n args)
+     (if (mem_name n ws) true
+     (if (mem_name n cs) true
+     (tys_name args ws cs))))))
+(fulfills tys_name.dec_1 (by (intro ts ws cs t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
+(fulfills tys_name.dec_2 (by (intro ts ws cs t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
+(fulfills ty_names.dec_1 (by (intro t ws cs n args h hw hc) (rw h) (rw EType.size.eq_1) (arith)))
+;; here, not after `carriers_fix`: it stands once its callees down to `ty_names` are read
+(fulfills carriers_fix.dec_1 (by (intro p h hl) (apply natAbs_pred (arith))))
+(fn is_world ((wk Wk) (t EType)) Bool
+  (match t
+    ((ETCon n _) (mem_name n (wk_worlds wk)))
+    (_ false)))
+;; a type carrying a token: naming a World or a carrier at any head
+(fn carries ((wk Wk) (t EType)) Bool (ty_names t (wk_worlds wk) (wk_carriers wk)))
+(fn tys_carry ((wk Wk) (ts (List EType))) Bool (tys_name ts (wk_worlds wk) (wk_carriers wk)))
+
+;; ---- abstract values and the state --------------------------------------------------------
+;; a plain value; a token with its identity; a box (a value carrying tokens) with its identity
+(type Abs (ANone) (ATok Int) (ABox Int))
+;; the next identity; the identities used, each with its first use; each identity's th_origin; the
+;; first fault
+(record Th (next Int) (used (List (Prod Int (List Int)))) (orig (List (Prod Int (List Int))))
+  (bad (Option (Prod Symbol (List Int))))
+  (prim Bool)
+  (handed Bool))  ; prim: the state itself opened or built; handed: a state passed on to a callee that advances it (the state's check alone sets them)
+(fn th0 () Th (make Th (next 0) (used nil) (orig nil) (bad none) (prim false) (handed false)))
+(fn th_fresh ((st Th) (label (List Int))) (Prod Int Th)
+  (Prod.mk (Th.next st)
+    (with Th st (next (+ (Th.next st) 1)) (orig (cons (Prod.mk (Th.next st) label) (Th.orig st))))))
+(fn th_bad ((st Th) (r Symbol) (m (List Int))) Th
+  (match (Th.bad st)
+    ((some _) st)
+    (none (with Th st (bad (some (Prod.mk r m)))))))
+(fn th_assoc ((xs (List (Prod Int (List Int)))) (k Int)) (Option (List Int))
+  (measure (struct xs))
+  (match xs
+    (nil none)
+    ((cons (Prod.mk i v) r) (if (= i k) (some v) (th_assoc r k)))))
+(fn th_origin ((st Th) (id Int)) (List Int)
+  (match (th_assoc (Th.orig st) id)
+    ((some o) o)
+    (none (utf8 "a token"))))
+;; a use of a token or a box: the second is the fault, naming the th_origin and both uses
+(fn th_use ((st Th) (id Int) (label (List Int))) Th
+  (match (th_assoc (Th.used st) id)
+    ((some first)
+     (th_bad st (sym "world_twice")
+       (append (th_origin st id)
+         (append (utf8 " used twice: ") (append first (append (utf8 ", ") label))))))
+    (none (with Th st (used (cons (Prod.mk id label) (Th.used st)))))))
+(fn th_consume ((st Th) (a Abs) (label (List Int))) Th
+  (match a
+    (ANone st)
+    ((ATok i) (th_use st i label))
+    ((ABox i) (th_use st i label))))
+(fn is_tok ((a Abs)) Bool
+  (match a
+    (ANone false)
+    (_ true)))
+(fn any_tok ((as (List Abs))) Bool
+  (measure (struct as))
+  (match as
+    (nil false)
+    ((cons a r) (if (is_tok a) true (any_tok r)))))
+(fn consume_all ((st Th) (as (List Abs)) (label (List Int))) Th
+  (measure (struct as))
+  (match as
+    (nil st)
+    ((cons a r) (consume_all (th_consume st a label) r label))))
+;; a fresh value of a type: a token for a World, a box for a carrier, nothing otherwise
+(fn abs_of_type ((es ESt) (wk Wk) (t (Option EType)) (st Th) (label (List Int))) (Prod Abs Th)
+  (match t
+    (none (Prod.mk ANone st))
+    ((some ty)
+     (if (is_world wk ty)
+       (match (th_fresh st label)
+         ((Prod.mk i st1) (Prod.mk (ATok i) st1)))
+     (if (carries wk ty)
+       (match (th_fresh st label)
+         ((Prod.mk i st1) (Prod.mk (ABox i) st1)))
+       (Prod.mk ANone st))))))
+;; the join of two exclusive branches: a use in either counts after them; the first fault stands
+(fn th_merge ((a Th) (b Th)) Th
+  (make Th (next (if (< (Th.next a) (Th.next b)) (Th.next b) (Th.next a)))
+    (used (assoc_union (Th.used b) (Th.used a)))
+    (orig (assoc_union (Th.orig b) (Th.orig a)))
+    (bad
+      (match (Th.bad a)
+        ((some x) (some x))
+        (none (Th.bad b))))
+    (prim (if (Th.prim a) true (Th.prim b)))
+    (handed (if (Th.handed a) true (Th.handed b)))))
+(fn assoc_union ((xs (List (Prod Int (List Int)))) (acc (List (Prod Int (List Int)))))
+  (List (Prod Int (List Int)))
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons (Prod.mk i v) r)
+     (assoc_union r
+       (match (th_assoc acc i)
+         ((some _) acc)
+         (none (cons (Prod.mk i v) acc)))))))
+(fn abs_like ((a Abs) (i Int)) Abs
+  (match a
+    (ANone ANone)
+    ((ATok _) (ATok i))
+    ((ABox _) (ABox i))))
+;; the branches of a match or an if: each consumes the value it yields in its own state (a
+;; token used in one arm and yielded by a sibling is used once on either path), the states are
+;; joined, and the value of the whole is a fresh one of the arms' kind, allocated after the join
+(fn abs_kind ((a Abs)) Abs (abs_like a 0))
+(fn kind_join ((k Abs) (b Abs)) Abs
+  (match k
+    (ANone (abs_kind b))
+    (_ k)))
+(fn th_yield ((a Abs) (st Th)) Th (th_consume st a (utf8 "yielded by a branch")))
+(fn th_result ((k Abs) (st Th)) (Prod Abs Th)
+  (match k
+    (ANone (Prod.mk ANone st))
+    (_
+      (match (th_fresh st (utf8 "a value of the branches"))
+        ((Prod.mk i st1) (Prod.mk (abs_like k i) st1))))))
+
+;; ---- the walk --------------------------------------------------------------------------------
+;; the stack: each entry's E type (the classifier's, for the types of what is bound) and value
+(fn env_tys ((env (List (Prod (Option EType) Abs)))) (List (Option EType))
+  (measure (struct env))
+  (match env
+    (nil nil)
+    ((cons (Prod.mk t _) r) (cons t (env_tys r)))))
+(fn th_term ((es ESt) (wk Wk) (env (List (Prod (Option EType) Abs))) (t ETerm) (st Th))
+  (Prod Abs Th)
+  (measure (* 4 (ETerm.size t)))
+  (match t
+    ((EBVar i)
+     (match (nth env i)
+       ((some (Prod.mk _ a)) (Prod.mk a st))
+       (none (Prod.mk ANone st))))
+    ((ELit _) (Prod.mk ANone st))
+    (EAbsurd (Prod.mk ANone st))
+    ((ELam _ _ _) (Prod.mk ANone st))
+    ((ECtor c args)
+     (match (es_info es c)
+       ((some (EICtor ind _ _))
+        (if (mem_name ind (wk_worlds wk))
+          (match (th_fresh st (utf8 "a World built by its constructor"))
+            ((Prod.mk i st1)
+             (Prod.mk (ATok i)
+               (th_bad st1 (sym "world_forged")
+                 (append (show_name c) (utf8 " builds a World: the token comes from the entry"))))))
+          (th_ctor es wk env c args st)))
+       (_ (th_ctor es wk env c args st))))
+    ((ECall f args)
+     (match (th_args es wk env args st nil)
+       ((Prod.mk as st1)
+        (match (es_find_decl es f)
+          ((some (EFn _ _ ps _ _ _)) (th_call es wk env t f ps as st1))
+          ((some (ESig _ _ ps _)) (th_call es wk env t f ps as st1))
+          (_
+            (Prod.mk ANone
+              (if (any_tok as)
+                (th_bad st1 (sym "world_unsupported")
+                  (append (utf8 "a token passed to ")
+                    (append (show_name f) (utf8 ", which the table lacks"))))
+                st1)))))))
+    ((EExt f args)
+     (match (th_args es wk env args st nil)
+       ((Prod.mk as st1)
+        (match (es_find_decl es f)
+          ((some (EExtern _ _ ps _)) (th_call es wk env t f ps as st1))
+          (_
+            (Prod.mk ANone
+              (th_bad st1 (sym "world_unsupported")
+                (append (utf8 "the extern ") (append (show_name f) (utf8 " is not in the table"))))))))))
+    ((EPrim n args)
+     (match (th_args es wk env args st nil)
+       ((Prod.mk as st1)
+        (Prod.mk ANone
+          (if (any_tok as)
+            (th_bad st1 (sym "world_unsupported")
+              (append (utf8 "a token at the primitive ") (show_name n)))
+            st1)))))
+    ((EIf a b c)
+     (match (th_term es wk env a st)
+       ((Prod.mk aa st1)
+        (let
+          ((st2
+             (if (is_tok aa) (th_bad st1 (sym "world_unsupported") (utf8 "a token as a condition"))
+             st1)))
+          (match (th_term es wk env b st2)
+            ((Prod.mk ab stb)
+             (let ((stb2 (th_yield ab stb)))
+               (match (th_term es wk env c (with Th st2 (next (Th.next stb2))))
+                 ((Prod.mk ac stc)
+                  (th_result (kind_join (abs_kind ab) ac) (th_merge stb2 (th_yield ac stc))))))))))))
+    ((EMatch s arms) (th_match es wk env s arms st))
+    ((ELet rs b) (th_let es wk env rs b st))))
+;; the arguments in order, their values in order
+(fn th_args
+  ((es ESt)
+   (wk Wk)
+   (env (List (Prod (Option EType) Abs)))
+   (args (List ETerm))
+   (st Th)
+   (acc (List Abs)))
+  (Prod (List Abs) Th)
+  (measure (* 4 (List_ETerm.size args)))
+  (match args
+    (nil (Prod.mk (rev acc) st))
+    ((cons a r)
+     (match (th_term es wk env a st)
+       ((Prod.mk x st1) (th_args es wk env r st1 (cons x acc)))))))
+;; a constructor over its arguments: a box when any carries a token
+(fn th_ctor
+  ((es ESt) (wk Wk) (env (List (Prod (Option EType) Abs))) (c Name) (args (List ETerm)) (st Th))
+  (Prod Abs Th)
+  (measure (+ (* 4 (List_ETerm.size args)) 1))
+  (match (th_args es wk env args st nil)
+    ((Prod.mk as st1)
+     (if (any_tok as)
+       (match
+         (th_fresh (consume_all st1 as (append (utf8 "boxed in ") (show_name c)))
+           (append (utf8 "a ") (show_name c)))
+         ((Prod.mk i st2) (Prod.mk (ABox i) st2)))
+       (Prod.mk ANone st1)))))
+;; a call or an extern: each argument against the callee's declared parameter type, the result
+;; by the call's type
+(fn th_call
+  ((es ESt)
+   (wk Wk)
+   (env (List (Prod (Option EType) Abs)))
+   (t ETerm)
+   (f Name)
+   (ps (List EType))
+   (as (List Abs))
+   (st Th))
+  (Prod Abs Th)
+  (abs_of_type es wk (c_type es (env_tys env) t) (th_params es wk f ps as st)
+    (append (utf8 "the result of ") (show_name f))))
+(fn th_params ((es ESt) (wk Wk) (f Name) (ps (List EType)) (as (List Abs)) (st Th)) Th
+  (measure (struct as))
+  (match as
+    (nil st)
+    ((cons a ar)
+     (match ps
+       (nil
+         (th_params es wk f nil ar
+           (if (is_tok a)
+             (th_bad st (sym "world_unsupported")
+               (append (utf8 "a token past the parameters of ") (show_name f)))
+             st)))
+       ((cons p pr)
+        (th_params es wk f pr ar
+          (if (is_world wk p)
+            (match a
+              ((ATok i) (th_use st i (show_name f)))
+              ((ABox _)
+               (th_bad st (sym "world_unsupported")
+                 (append (utf8 "a box where ") (append (show_name f) (utf8 " takes the World")))))
+              (ANone
+                (th_bad st (sym "world_unsupported")
+                  (append (utf8 "no token where ") (append (show_name f) (utf8 " takes the World"))))))
+          (if (carries wk p) (th_consume st a (show_name f))
+          (if (is_tok a)
+            (th_bad st (sym "world_unsupported")
+              (append (utf8 "a token passed to ")
+                (append (show_name f) (utf8 " at a parameter that is not a World"))))
+            st)))))))))
+;; a match: the scrutinee's box consumed once, its fields fresh in every arm; a match whose
+;; every arm is a variable is an alias; the World itself matched is unsupported
+(fn th_match
+  ((es ESt) (wk Wk) (env (List (Prod (Option EType) Abs))) (s ETerm) (arms (List EArm)) (st Th))
+  (Prod Abs Th)
+  (measure (+ (* 4 (+ (ETerm.size s) (List_EArm.size arms))) 1))
+  (let ((sty (c_type es (env_tys env) s)))
+    (match (th_term es wk env s st)
+      ((Prod.mk sa st1)
+       (let ((alias (all_pvar arms)))
+         (let
+           ((st2
+              (if alias st1
+              (match sa
+                (ANone st1)
+                ((ATok _) (th_bad st1 (sym "world_unsupported") (utf8 "the World itself matched")))
+                ((ABox i) (th_use st1 i (utf8 "matched")))))))
+           (th_arms es wk env sty sa alias arms st2 none)))))))
+(fn all_pvar ((arms (List EArm))) Bool
+  (measure (struct arms))
+  (match arms
+    (nil true)
+    ((cons (EArm p _) r)
+     (match p
+       (PVar (all_pvar r))
+       (_ false)))))
+;; the arms from the state after the scrutinee, each arm's identities from the join so far so no
+;; two arms share one; the arms' results yielded in their own states; the states joined
+(fn th_arms
+  ((es ESt)
+   (wk Wk)
+   (env (List (Prod (Option EType) Abs)))
+   (sty (Option EType))
+   (sa Abs)
+   (alias Bool)
+   (arms (List EArm))
+   (st2 Th)
+   (acc (Option (Prod Abs Th))))
+  (Prod Abs Th)
+  (measure (* 4 (List_EArm.size arms)))
+  (match arms
+    (nil
+      (match acc
+        ((some (Prod.mk k st)) (th_result k st))
+        (none (Prod.mk ANone st2))))
+    ((cons (EArm p b) r)
+     (match
+       (th_bind es wk (pat_types es sty p) (if alias (some sa) none)
+         (with Th st2
+           (next
+             (match acc
+               ((some (Prod.mk _ s)) (Th.next s))
+               (none (Th.next st2)))))
+         nil)
+       ((Prod.mk binds st3)
+        (match (th_term es wk (rev_onto binds env) b st3)
+          ((Prod.mk ab stb)
+           (th_arms es wk env sty sa alias r st2
+             (some
+               (match acc
+                 (none (Prod.mk (abs_kind ab) (th_yield ab stb)))
+                 ((some (Prod.mk k pst))
+                  (Prod.mk (kind_join k ab) (th_merge pst (th_yield ab stb))))))))))))))
+;; a pattern's variables, in capture order: fresh values by their types, or the alias
+(fn th_bind
+  ((es ESt)
+   (wk Wk)
+   (tys (List (Option EType)))
+   (alias (Option Abs))
+   (st Th)
+   (acc (List (Prod (Option EType) Abs))))
+  (Prod (List (Prod (Option EType) Abs)) Th)
+  (measure (struct tys))
+  (match tys
+    (nil (Prod.mk (rev acc) st))
+    ((cons t r)
+     (match alias
+       ((some a) (th_bind es wk r none st (cons (Prod.mk t a) acc)))
+       (none
+         (match (abs_of_type es wk t st (utf8 "a field of the match"))
+           ((Prod.mk a st1) (th_bind es wk r none st1 (cons (Prod.mk t a) acc)))))))))
+;; a let: each binding in order, a variable an alias of what it names
+(fn th_let
+  ((es ESt) (wk Wk) (env (List (Prod (Option EType) Abs))) (rs (List ETerm)) (b ETerm) (st Th))
+  (Prod Abs Th)
+  (measure (+ (* 4 (+ (List_ETerm.size rs) (ETerm.size b))) 1))
+  (match rs
+    (nil (th_term es wk env b st))
+    ((cons r more)
+     (let ((ty (c_type es (env_tys env) r)))
+       (match r
+         ((EBVar i)
+          (th_let es wk
+            (cons
+              (Prod.mk ty
+                (match (nth env i)
+                  ((some (Prod.mk _ a)) a)
+                  (none ANone)))
+              env)
+            more
+            b
+            st))
+         (_
+           (match (th_term es wk env r st)
+             ((Prod.mk a st1) (th_let es wk (cons (Prod.mk ty a) env) more b st1)))))))))
+(fulfills th_term.dec_1
+  (by (intro es wk env t st c args h ind w1 w2 hi hm) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills th_term.dec_2
+  (by (intro es wk env t st c args h w hw) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills th_term.dec_3 (by (intro es wk env t st f args h) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills th_term.dec_4 (by (intro es wk env t st f args h) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills th_term.dec_5 (by (intro es wk env t st n args h) (rw h) (rw ETerm.size.eq_5) (arith)))
+(fulfills th_term.dec_6 (by (intro es wk env t st a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills th_term.dec_7
+  (by
+    (intro es wk env t st a b c h aa st1)
+    (show (< (* 4 (ETerm.size b)) (* 4 (ETerm.size t))))
+    (rw h)
+    (rw ETerm.size.eq_9)
+    (arith)))
+(fulfills th_term.dec_8
+  (by
+    (intro es wk env t st a b c h aa st1 ab stb)
+    (show (< (* 4 (ETerm.size c)) (* 4 (ETerm.size t))))
+    (rw h)
+    (rw ETerm.size.eq_9)
+    (arith)))
+(fulfills th_term.dec_9 (by (intro es wk env t st s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills th_term.dec_10 (by (intro es wk env t st rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills th_args.dec_1
+  (by (intro es wk env args st acc a r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills th_args.dec_2
+  (by (intro es wk env args st acc a r h x st1) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills th_ctor.dec_1 (by (intro es wk env c args st) (arith)))
+(fulfills th_match.dec_1
+  (by
+    (intro es wk env s arms st)
+    (show (< (* 4 (ETerm.size s)) (+ (* 4 (+ (ETerm.size s) (List_EArm.size arms))) 1)))
+    (arith)))
+(fulfills th_match.dec_2
+  (by
+    (intro es wk env s arms st sa st1)
+    (show (< (* 4 (List_EArm.size arms)) (+ (* 4 (+ (ETerm.size s) (List_EArm.size arms))) 1)))
+    (arith)))
+(fulfills th_arms.dec_1
+  (by
+    (intro es wk env sty sa alias arms st2 acc p b r h binds st3 hb)
+    (rw h)
+    (rw List_EArm.size.eq_2)
+    (rw EArm.size.eq_1)
+    (arith)))
+(fulfills th_arms.dec_2
+  (by
+    (intro es wk env sty sa alias arms st2 acc p b r h binds st3 hb x y)
+    (rw h)
+    (rw List_EArm.size.eq_2)
+    (arith)))
+(fulfills th_let.dec_1 (by (intro es wk env rs b st h) (rw h) (rw List_ETerm.size.eq_1) (arith)))
+(fulfills th_let.dec_2
+  (by (intro es wk env rs b st r more h i hr) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills th_let.dec_3
+  (by (intro es wk env rs b st r more h w hw) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills th_let.dec_4
+  (by (intro es wk env rs b st r more h w hw x y) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+
+;; ---- a function's verdict --------------------------------------------------------------------
+(fn has_ext ((t ETerm)) Bool
+  (measure (ETerm.size t))
+  (match t
+    ((EBVar _) false)
+    ((ELit _) false)
+    (EAbsurd false)
+    ((ELam _ _ _) false)
+    ((ECtor _ as) (has_ext_all as))
+    ((ECall _ as) (has_ext_all as))
+    ((EPrim _ as) (has_ext_all as))
+    ((EExt _ _) true)
+    ((EMatch s arms) (if (has_ext s) true (has_ext_arms arms)))
+    ((ELet rs b) (if (has_ext_all rs) true (has_ext b)))
+    ((EIf a b c)
+     (if (has_ext a) true
+     (if (has_ext b) true
+     (has_ext c))))))
+(fn has_ext_all ((ts (List ETerm))) Bool
+  (measure (List_ETerm.size ts))
+  (match ts
+    (nil false)
+    ((cons t r) (if (has_ext t) true (has_ext_all r)))))
+(fn has_ext_arms ((arms (List EArm))) Bool
+  (measure (List_EArm.size arms))
+  (match arms
+    (nil false)
+    ((cons (EArm _ b) r) (if (has_ext b) true (has_ext_arms r)))))
+(fulfills has_ext.dec_1 (by (intro t w as h) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills has_ext.dec_2 (by (intro t w as h) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills has_ext.dec_3 (by (intro t w as h) (rw h) (rw ETerm.size.eq_5) (arith)))
+(fulfills has_ext.dec_4 (by (intro t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills has_ext.dec_5 (by (intro t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills has_ext.dec_6 (by (intro t rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills has_ext.dec_7 (by (intro t rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills has_ext.dec_8 (by (intro t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills has_ext.dec_9 (by (intro t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills has_ext.dec_10 (by (intro t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills has_ext_all.dec_1 (by (intro ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills has_ext_all.dec_2 (by (intro ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills has_ext_arms.dec_1
+  (by (intro arms p b r h) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
+(fulfills has_ext_arms.dec_2 (by (intro arms p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
+;; the parameters as the stack's base: in order, the last at index 0
+(fn th_params_abs
+  ((es ESt) (wk Wk) (ps (List EType)) (i Int) (st Th) (acc (List (Prod (Option EType) Abs))))
+  (Prod (List (Prod (Option EType) Abs)) Th)
+  (measure (struct ps))
+  (match ps
+    (nil (Prod.mk acc st))
+    ((cons p r)
+     (match (abs_of_type es wk (some p) st (append (utf8 "parameter ") (show_nat i)))
+       ((Prod.mk a st1) (th_params_abs es wk r (+ i 1) st1 (cons (Prod.mk (some p) a) acc)))))))
+;; a function's verdict: None when it handles no token (no World in its signature, no extern in
+;; its body); else ok, or the fault and its detail
+(fn th_fn ((es ESt) (wk Wk) (d EDecl)) (Option (Prod Symbol (List Int)))
+  (match d
+    ((EFn _ _ ps rt _ body)
+     (if (bool_or (tys_carry wk ps) (bool_or (carries wk rt) (has_ext body)))
+       (match (th_params_abs es wk ps 1 (th0) nil)
+         ((Prod.mk env st)
+          (match (th_term es wk env body st)
+            ((Prod.mk a st1)
+             (match (Th.bad (th_consume st1 a (utf8 "returned")))
+               ((some (Prod.mk r m)) (some (Prod.mk r m)))
+               (none (some (Prod.mk (sym "ok") nil))))))))
+       none))
+    (_ none)))
+
+;; ==== the state's versions ======================================================================
+;; docs/KERNEL.md "The state discipline": no version is advanced twice. The token is the
+;; checker's state; a box a value of a type one of whose fields names it (the kinds below, the
+;; World's fixpoint over this one name). An identity is a VERSION of the state:
+;;   - a box is one version: around one, that one — a match on it, a variable bound to it, a
+;;     constructor around it and a reader of it are no use, and every field matched out of it
+;;     that carries a state is that version; around two, a fresh one, both used;
+;;   - a use is an argument at a parameter the callee ADVANCES, a join of two branches carrying
+;;     different versions (each yields its own; the value after them is fresh), a box built
+;;     around two versions, or the return of a version already used;
+;;   - a function's parameters are advanced (the version is used in its body), RETURNED (the
+;;     result is that parameter's own version, unused) or read: its mode, found with the
+;;     verdicts to a fixpoint over a file's functions;
+;;   - a PRIMITIVE matches the state itself or builds one: no verdict but that, its state
+;;     parameters advanced when its result carries a state and read when it carries none;
+;;   - `kernel.k.run_resume` reads its argument and answers a fresh version: a run resumed from
+;;     before a step that refused (import.shard); a verdict counts the resumptions written.
+;; A version used twice along a path is the fault (`reused`); what the walk cannot follow is
+;; refused (`unsupported`): a state at a polymorphic parameter or a primitive operation, a
+;; callee not judged in this load.
+(fn sv_state_name () Name (Str (Str (Str Anon (sym "kernel")) (sym "expr")) (sym "St")))
+(fn sv_resume_name () Name (Str (Str (Str Anon (sym "kernel")) (sym "k")) (sym "run_resume")))
+(fn sv_kinds ((es ESt)) Wk
+  (let ((ws (cons (sv_state_name) nil))) (Wk ws (carriers_fix (es_decls es) ws nil 64))))
+;; a mode: bit k-1 set where parameter k is advanced; above bit 40, the parameter returned (0 none)
+(fn sv_adv ((m Int) (k Int)) Bool (if (< 39 k) true (= 1 (band (bshr m (Int.natAbs (- k 1))) 1))))
+(fn sv_ret ((m Int)) Int (bshr m 40))
+(fn sv_bit ((k Int)) Int (if (< 39 k) 0 (bshl 1 (Int.natAbs (- k 1)))))
+(fn sv_id ((a Abs)) Int
+  (match a
+    (ANone -1)
+    ((ATok i) i)
+    ((ABox i) i)))
+(fn sv_use ((st Th) (id Int) (label (List Int))) Th
+  (match (th_assoc (Th.used st) id)
+    ((some first)
+     (th_bad st (sym "reused")
+       (append (th_origin st id)
+         (append (utf8 " used twice: ") (append first (append (utf8 ", ") label))))))
+    (none (with Th st (used (cons (Prod.mk id label) (Th.used st)))))))
+(fn sv_consume ((st Th) (a Abs) (label (List Int))) Th
+  (match a
+    (ANone st)
+    ((ATok i) (sv_use st i label))
+    ((ABox i) (sv_use st i label))))
+(fn sv_consume_all ((st Th) (as (List Abs)) (label (List Int))) Th
+  (measure (struct as))
+  (match as
+    (nil st)
+    ((cons a r) (sv_consume_all (sv_consume st a label) r label))))
+;; two branch values of one version (a branch without a state joins with anything)
+(fn sv_same ((a Abs) (b Abs)) Bool
+  (match a
+    (ANone true)
+    (_
+      (match b
+        (ANone true)
+        (_ (= (sv_id a) (sv_id b)))))))
+(fn sv_pick ((a Abs) (b Abs)) Abs
+  (match a
+    (ANone b)
+    (_ a)))
+(fn sv_join ((ab Abs) (stb Th) (ac Abs) (stc Th)) (Prod Abs Th)
+  (if (sv_same ab ac) (Prod.mk (sv_pick ab ac) (th_merge stb stc))
+  (th_result (kind_join (abs_kind ab) ac)
+    (th_merge (sv_consume stb ab (utf8 "joined with another version"))
+      (sv_consume stc ac (utf8 "joined with another version"))))))
+;; the versions among a constructor's arguments: -1 none, i the one, -2 more than one
+(fn sv_common ((as (List Abs)) (cur Int)) Int
+  (measure (struct as))
+  (match as
+    (nil cur)
+    ((cons a r)
+     (sv_common r
+       (match a
+         (ANone cur)
+         (_
+           (if (= cur -1) (sv_id a)
+           (if (= cur (sv_id a)) cur
+           -2))))))))
+(fn sv_box ((c Name) (as (List Abs)) (st Th)) (Prod Abs Th)
+  (let ((cm (sv_common as -1)))
+    (if (= cm -1) (Prod.mk ANone st)
+    (if (< cm 0)
+      (match
+        (th_fresh
+          (sv_consume_all st as (append (utf8 "boxed with another version in ") (show_name c)))
+          (append (utf8 "a ") (show_name c)))
+        ((Prod.mk i st2) (Prod.mk (ABox i) st2)))
+      (Prod.mk (ABox cm) st)))))
+(fn sv_retag ((wk Wk) (rt (Option EType)) (id Int)) Abs
+  (match rt
+    ((some ty)
+     (if (is_world wk ty) (ATok id)
+     (if (carries wk ty) (ABox id)
+     ANone)))
+    (none ANone)))
+(fn sv_nth_abs ((as (List Abs)) (k Int)) (Option Abs) (if (< k 1) none (nth as (- k 1))))
+(fn sv_term
+  ((es ESt)
+   (wk Wk)
+   (md (IntMap (List (Prod Name Int))))
+   (env (List (Prod (Option EType) Abs)))
+   (t ETerm)
+   (st Th))
+  (Prod Abs Th)
+  (measure (* 4 (ETerm.size t)))
+  (match t
+    ((EBVar i)
+     (match (nth env i)
+       ((some (Prod.mk _ a)) (Prod.mk a st))
+       (none (Prod.mk ANone st))))
+    ((ELit _) (Prod.mk ANone st))
+    (EAbsurd (Prod.mk ANone st))
+    ((ELam _ _ _) (Prod.mk ANone st))
+    ((ECtor c args)
+     (match (sv_args es wk md env args st nil)
+       ((Prod.mk as st1)
+        (match (es_info es c)
+          ((some (EICtor ind _ _))
+           (if (mem_name ind (wk_worlds wk))
+             (match (th_fresh (with Th st1 (prim true)) (utf8 "a state built"))
+               ((Prod.mk i st2) (Prod.mk (ATok i) st2)))
+             (sv_box c as st1)))
+          (_ (sv_box c as st1))))))
+    ((ECall f args)
+     (match (sv_args es wk md env args st nil)
+       ((Prod.mk as st1)
+        (match (es_find_decl es f)
+          ((some (EFn _ _ ps _ _ _)) (sv_call es wk md env t f ps as st1))
+          ((some (ESig _ _ ps _)) (sv_call es wk md env t f ps as st1))
+          (_
+            (Prod.mk ANone
+              (if (any_tok as)
+                (th_bad st1 (sym "unsupported")
+                  (append (utf8 "a state passed to ")
+                    (append (show_name f) (utf8 ", which the table lacks"))))
+                st1)))))))
+    ((EExt f args)
+     (match (sv_args es wk md env args st nil)
+       ((Prod.mk as st1)
+        (Prod.mk ANone
+          (if (any_tok as)
+            (th_bad st1 (sym "unsupported")
+              (append (utf8 "a state passed to the extern ") (show_name f)))
+            st1)))))
+    ((EPrim n args)
+     (match (sv_args es wk md env args st nil)
+       ((Prod.mk as st1)
+        (Prod.mk ANone
+          (if (any_tok as)
+            (th_bad st1 (sym "unsupported")
+              (append (utf8 "a state at the primitive ") (show_name n)))
+            st1)))))
+    ((EIf a b c)
+     (match (sv_term es wk md env a st)
+       ((Prod.mk aa st1)
+        (let
+          ((st2
+             (if (is_tok aa) (th_bad st1 (sym "unsupported") (utf8 "a state as a condition")) st1)))
+          (match (sv_term es wk md env b st2)
+            ((Prod.mk ab stb)
+             (match (sv_term es wk md env c (with Th st2 (next (Th.next stb))))
+               ((Prod.mk ac stc) (sv_join ab stb ac stc)))))))))
+    ((EMatch s arms) (sv_match es wk md env s arms st))
+    ((ELet rs b) (sv_let es wk md env rs b st))))
+(fn sv_args
+  ((es ESt)
+   (wk Wk)
+   (md (IntMap (List (Prod Name Int))))
+   (env (List (Prod (Option EType) Abs)))
+   (args (List ETerm))
+   (st Th)
+   (acc (List Abs)))
+  (Prod (List Abs) Th)
+  (measure (* 4 (List_ETerm.size args)))
+  (match args
+    (nil (Prod.mk (rev acc) st))
+    ((cons a r)
+     (match (sv_term es wk md env a st)
+       ((Prod.mk x st1) (sv_args es wk md env r st1 (cons x acc)))))))
+;; a call: the resumption; else a callee judged in this load, by its mode — the advanced
+;; parameters used, the result the returned parameter's version or a fresh one of its type
+(fn sv_call
+  ((es ESt)
+   (wk Wk)
+   (md (IntMap (List (Prod Name Int))))
+   (env (List (Prod (Option EType) Abs)))
+   (t ETerm)
+   (f Name)
+   (ps (List EType))
+   (as (List Abs))
+   (st Th))
+  (Prod Abs Th)
+  (let ((rt (sv_ty es (env_tys env) t)))
+    (if (name_eq f (sv_resume_name)) (abs_of_type es wk rt st (utf8 "a run resumed"))
+    (match (ords_find md f)
+      (none
+        (abs_of_type es wk rt
+          (if (any_tok as)
+            (th_bad st (sym "unsupported")
+              (append (utf8 "a state passed to ")
+                (append (show_name f) (utf8 ", not judged in this load"))))
+            st)
+          (append (utf8 "the result of ") (show_name f))))
+      ((some m)
+       (let ((st1 (sv_params wk f m 1 ps as st)))
+         (match (sv_nth_abs as (sv_ret m))
+           ((some a)
+            (match a
+              (ANone (abs_of_type es wk rt st1 (append (utf8 "the result of ") (show_name f))))
+              (_ (Prod.mk (sv_retag wk rt (sv_id a)) st1))))
+           (none (abs_of_type es wk rt st1 (append (utf8 "the result of ") (show_name f)))))))))))
+(fn sv_params ((wk Wk) (f Name) (m Int) (k Int) (ps (List EType)) (as (List Abs)) (st Th)) Th
+  (measure (struct as))
+  (match as
+    (nil st)
+    ((cons a ar)
+     (match ps
+       (nil
+         (sv_params wk f m (+ k 1) nil ar
+           (if (is_tok a)
+             (th_bad st (sym "unsupported")
+               (append (utf8 "a state past the parameters of ") (show_name f)))
+             st)))
+       ((cons p pr)
+        (sv_params wk f m (+ k 1) pr ar
+          (if (carries wk p)
+            (if (if (is_world wk p) (bool_not (is_tok a)) false)
+              (th_bad st (sym "unsupported")
+                (append (utf8 "a value the walk holds no state for, where ")
+                  (append (show_name f) (utf8 " takes the state"))))
+            (if (sv_adv m k) (sv_hand (sv_consume st a (show_name f)) a)
+            st))
+          (if (is_tok a)
+            (th_bad st (sym "unsupported")
+              (append (utf8 "a state passed to ")
+                (append (show_name f) (utf8 " at a parameter that names none"))))
+            st))))))))
+(fn sv_hand ((st Th) (a Abs)) Th (if (is_tok a) (with Th st (handed true)) st))
+;; a match: a box looked into is no use, the one state inside it the box's version; the state
+;; itself matched makes the function a primitive
+(fn sv_match
+  ((es ESt)
+   (wk Wk)
+   (md (IntMap (List (Prod Name Int))))
+   (env (List (Prod (Option EType) Abs)))
+   (s ETerm)
+   (arms (List EArm))
+   (st Th))
+  (Prod Abs Th)
+  (measure (+ (* 4 (+ (ETerm.size s) (List_EArm.size arms))) 1))
+  (let ((sty (sv_ty es (env_tys env) s)))
+    (match (sv_term es wk md env s st)
+      ((Prod.mk sa st1)
+       (let ((alias (all_pvar arms)))
+         (let
+           ((st2
+              (if (sv_opens_arms es wk arms) (with Th st1 (prim true))
+              (if alias st1
+              (match sa
+                ((ATok _) (with Th st1 (prim true)))
+                (_ st1))))))
+           (sv_arms es wk md env sty sa alias arms st2 none)))))))
+;; a pattern that names a constructor of the state, at any depth: the state opened
+(fn sv_opens ((es ESt) (wk Wk) (p EPat)) Bool
+  (measure (EPat.size p))
+  (match p
+    (PVar false)
+    ((PLit _) false)
+    ((PCtor c subs) (if (ctor_of_world es wk c) true (sv_opens_all es wk subs)))))
+;; a constructor of a type that holds the World
+(fn ctor_of_world ((es ESt) (wk Wk) (c Name)) Bool
+  (match (es_info es c)
+    ((some (EICtor ind _ _)) (mem_name ind (wk_worlds wk)))
+    (_ false)))
+(fn sv_opens_all ((es ESt) (wk Wk) (ps (List EPat))) Bool
+  (measure (List_EPat.size ps))
+  (match ps
+    (nil false)
+    ((cons p r) (if (sv_opens es wk p) true (sv_opens_all es wk r)))))
+(fulfills sv_opens.dec_1 (by (intro es wk p c subs h hc) (rw h) (rw EPat.size.eq_2) (arith)))
+(fulfills sv_opens_all.dec_1 (by (intro es wk ps p r h) (rw h) (rw List_EPat.size.eq_2) (arith)))
+(fulfills sv_opens_all.dec_2 (by (intro es wk ps p r h) (rw h) (rw List_EPat.size.eq_2) (arith)))
+(fn sv_opens_arms ((es ESt) (wk Wk) (arms (List EArm))) Bool
+  (measure (struct arms))
+  (match arms
+    (nil false)
+    ((cons (EArm p _) r) (if (sv_opens es wk p) true (sv_opens_arms es wk r)))))
+;; the arms, each from the state after the scrutinee: the value they agree on (one version in
+;; every arm that carries one), its state the arms' joined; or each arm's version yielded and a
+;; fresh value. The accumulator: the common value so far, whether the arms agree, the joined
+;; state without the yields and with them
+(fn sv_arms
+  ((es ESt)
+   (wk Wk)
+   (md (IntMap (List (Prod Name Int))))
+   (env (List (Prod (Option EType) Abs)))
+   (sty (Option EType))
+   (sa Abs)
+   (alias Bool)
+   (arms (List EArm))
+   (st2 Th)
+   (acc (Option (Prod Abs (Prod Bool (Prod Th Th))))))
+  (Prod Abs Th)
+  (measure (* 4 (List_EArm.size arms)))
+  (match arms
+    (nil
+      (match acc
+        ((some (Prod.mk cv (Prod.mk u (Prod.mk mn my))))
+         (match cv
+           (ANone (Prod.mk ANone mn))
+           (_ (if u (Prod.mk cv mn) (th_result (abs_kind cv) my)))))
+        (none (Prod.mk ANone st2))))
+    ((cons (EArm p b) r)
+     (match
+       (sv_bind_arm es wk (pat_types es sty p) sa alias
+         (with Th st2
+           (next
+             (match acc
+               ((some (Prod.mk _ (Prod.mk _ (Prod.mk s _)))) (Th.next s))
+               (none (Th.next st2))))))
+       ((Prod.mk binds st3)
+        (match (sv_term es wk md (rev_onto binds env) b st3)
+          ((Prod.mk ab stb)
+           (sv_arms es wk md env sty sa alias r st2
+             (some
+               (match acc
+                 (none
+                   (Prod.mk ab
+                     (Prod.mk true
+                       (Prod.mk stb (sv_consume stb ab (utf8 "joined with another version"))))))
+                 ((some (Prod.mk cv (Prod.mk u (Prod.mk mn my))))
+                  (Prod.mk (sv_pick cv ab)
+                    (Prod.mk (if u (sv_same cv ab) false)
+                      (Prod.mk (th_merge mn stb)
+                        (th_merge my (sv_consume stb ab (utf8 "joined with another version")))))))))))))))))
+(fn sv_bind_in ((wk Wk) (tys (List (Option EType))) (i Int) (acc (List (Prod (Option EType) Abs))))
+  (List (Prod (Option EType) Abs))
+  (measure (struct tys))
+  (match tys
+    (nil (rev acc))
+    ((cons t r) (sv_bind_in wk r i (cons (Prod.mk t (sv_retag wk t i)) acc)))))
+;; a pattern's variables: the whole value's alias; of a box, its version at every field that
+;; carries a state (a box is one version — `(KOk st a)` holds one state twice, and two states
+;; boxed together were both used for the one fresh version the box is); else fresh by type
+(fn sv_bind_arm ((es ESt) (wk Wk) (tys (List (Option EType))) (sa Abs) (alias Bool) (st Th))
+  (Prod (List (Prod (Option EType) Abs)) Th)
+  (if alias (th_bind es wk tys (some sa) st nil)
+  (match sa
+    ((ABox i)
+     (Prod.mk (sv_bind_in wk tys i nil)
+       (if (sv_loose_any tys)
+         (th_bad st (sym "unsupported")
+           (utf8 "a box matched where a field's type is not determined"))
+         st)))
+    (_ (th_bind es wk tys none st nil)))))
+;; a type the declarations do not determine: none, or one that names a type variable
+(fn sv_tvars ((t EType)) Int
+  (measure (EType.size t))
+  (match t
+    ((ETVar _) 1)
+    ((ETCon _ ts) (sv_tvars_all ts))))
+(fn sv_tvars_all ((ts (List EType))) Int
+  (measure (List_EType.size ts))
+  (match ts
+    (nil 0)
+    ((cons t r) (+ (sv_tvars t) (sv_tvars_all r)))))
+(fulfills sv_tvars.dec_1 (by (intro t n ts h) (rw h) (rw EType.size.eq_1) (arith)))
+(fulfills sv_tvars_all.dec_1 (by (intro ts t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
+(fulfills sv_tvars_all.dec_2 (by (intro ts t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
+(fn sv_loose_any ((tys (List (Option EType)))) Bool
+  (measure (struct tys))
+  (match tys
+    (nil false)
+    ((cons t r)
+     (match t
+       (none true)
+       ((some ty) (if (< 0 (sv_tvars ty)) true (sv_loose_any r)))))))
+;; a term's static type for this walk: the classifier's, but of branches the most determined one
+;; (the classifier reads a match and an `if` off the first branch, and `(KFail f)` or `None`
+;; standing first leaves the type's argument open)
+(fn sv_firm ((a (Option EType)) (b (Option EType))) (Option EType)
+  (match a
+    (none b)
+    ((some ta)
+     (match b
+       (none a)
+       ((some tb) (if (< (sv_tvars tb) (sv_tvars ta)) b a))))))
+(fn sv_ty ((es ESt) (tys (List (Option EType))) (t ETerm)) (Option EType)
+  (measure (* 4 (ETerm.size t)))
+  (match t
+    ((EIf _ b c) (sv_firm (sv_ty es tys b) (sv_ty es tys c)))
+    ((EMatch s arms) (sv_ty_arms es tys (sv_ty es tys s) arms none))
+    ((ELet rs b) (sv_ty_let es tys rs b))
+    (_ (c_type es tys t))))
+(fn sv_ty_arms
+  ((es ESt)
+   (tys (List (Option EType)))
+   (sty (Option EType))
+   (arms (List EArm))
+   (acc (Option EType)))
+  (Option EType)
+  (measure (* 4 (List_EArm.size arms)))
+  (match arms
+    (nil acc)
+    ((cons (EArm p b) r)
+     (sv_ty_arms es tys sty r
+       (match b
+         (EAbsurd acc)
+         (_ (sv_firm acc (sv_ty es (rev_onto (pat_types es sty p) tys) b))))))))
+(fn sv_ty_let ((es ESt) (tys (List (Option EType))) (rs (List ETerm)) (b ETerm)) (Option EType)
+  (measure (+ (* 4 (+ (List_ETerm.size rs) (ETerm.size b))) 1))
+  (match rs
+    (nil (sv_ty es tys b))
+    ((cons t r) (sv_ty_let es (cons (sv_ty es tys t) tys) r b))))
+(fulfills sv_ty.dec_1 (by (intro es tys t w b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_ty.dec_2 (by (intro es tys t w b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_ty.dec_3 (by (intro es tys t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills sv_ty.dec_4 (by (intro es tys t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills sv_ty.dec_5 (by (intro es tys t rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills sv_ty_arms.dec_1
+  (by
+    (intro es tys sty arms acc p b r h w hw)
+    (rw h)
+    (rw List_EArm.size.eq_2)
+    (rw EArm.size.eq_1)
+    (arith)))
+(fulfills sv_ty_arms.dec_2
+  (by (intro es tys sty arms acc p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
+(fulfills sv_ty_let.dec_1 (by (intro es tys rs b h) (rw h) (rw List_ETerm.size.eq_1) (arith)))
+(fulfills sv_ty_let.dec_2 (by (intro es tys rs b t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_ty_let.dec_3 (by (intro es tys rs b t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fn sv_let
+  ((es ESt)
+   (wk Wk)
+   (md (IntMap (List (Prod Name Int))))
+   (env (List (Prod (Option EType) Abs)))
+   (rs (List ETerm))
+   (b ETerm)
+   (st Th))
+  (Prod Abs Th)
+  (measure (+ (* 4 (+ (List_ETerm.size rs) (ETerm.size b))) 1))
+  (match rs
+    (nil (sv_term es wk md env b st))
+    ((cons r more)
+     (let ((ty (sv_ty es (env_tys env) r)))
+       (match r
+         ((EBVar i)
+          (sv_let es wk md
+            (cons
+              (Prod.mk ty
+                (match (nth env i)
+                  ((some (Prod.mk _ a)) a)
+                  (none ANone)))
+              env)
+            more
+            b
+            st))
+         (_
+           (match (sv_term es wk md env r st)
+             ((Prod.mk a st1) (sv_let es wk md (cons (Prod.mk ty a) env) more b st1)))))))))
+(fulfills sv_term.dec_1 (by (intro es wk md env t st c args h) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills sv_term.dec_2 (by (intro es wk md env t st f args h) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills sv_term.dec_3 (by (intro es wk md env t st f args h) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills sv_term.dec_4 (by (intro es wk md env t st n args h) (rw h) (rw ETerm.size.eq_5) (arith)))
+(fulfills sv_term.dec_5 (by (intro es wk md env t st a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_term.dec_6
+  (by
+    (intro es wk md env t st a b c h aa st1)
+    (show (< (* 4 (ETerm.size b)) (* 4 (ETerm.size t))))
+    (rw h)
+    (rw ETerm.size.eq_9)
+    (arith)))
+(fulfills sv_term.dec_7
+  (by
+    (intro es wk md env t st a b c h aa st1 ab stb)
+    (show (< (* 4 (ETerm.size c)) (* 4 (ETerm.size t))))
+    (rw h)
+    (rw ETerm.size.eq_9)
+    (arith)))
+(fulfills sv_term.dec_8 (by (intro es wk md env t st s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills sv_term.dec_9 (by (intro es wk md env t st rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills sv_args.dec_1
+  (by (intro es wk md env args st acc a r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_args.dec_2
+  (by (intro es wk md env args st acc a r h x st1) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_match.dec_1
+  (by
+    (intro es wk md env s arms st)
+    (show (< (* 4 (ETerm.size s)) (+ (* 4 (+ (ETerm.size s) (List_EArm.size arms))) 1)))
+    (arith)))
+(fulfills sv_match.dec_2
+  (by
+    (intro es wk md env s arms st sa st1)
+    (show (< (* 4 (List_EArm.size arms)) (+ (* 4 (+ (ETerm.size s) (List_EArm.size arms))) 1)))
+    (arith)))
+(fulfills sv_arms.dec_1
+  (by
+    (intro es wk md env sty sa alias arms st2 acc p b r h binds st3 hb)
+    (rw h)
+    (rw List_EArm.size.eq_2)
+    (rw EArm.size.eq_1)
+    (arith)))
+(fulfills sv_arms.dec_2
+  (by
+    (intro es wk md env sty sa alias arms st2 acc p b r h binds st3 hb x y)
+    (rw h)
+    (rw List_EArm.size.eq_2)
+    (arith)))
+(fulfills sv_let.dec_1 (by (intro es wk md env rs b st h) (rw h) (rw List_ETerm.size.eq_1) (arith)))
+(fulfills sv_let.dec_2
+  (by (intro es wk md env rs b st r more h i hr) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_let.dec_3
+  (by (intro es wk md env rs b st r more h w hw) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_let.dec_4
+  (by (intro es wk md env rs b st r more h w hw x y) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+;; the resumptions a body writes
+(fn sv_resumes ((t ETerm)) Int
+  (measure (ETerm.size t))
+  (match t
+    ((EBVar _) 0)
+    ((ELit _) 0)
+    (EAbsurd 0)
+    ((ELam _ _ _) 0)
+    ((ECtor _ as) (sv_resumes_all as))
+    ((ECall f as) (+ (if (name_eq f (sv_resume_name)) 1 0) (sv_resumes_all as)))
+    ((EPrim _ as) (sv_resumes_all as))
+    ((EExt _ as) (sv_resumes_all as))
+    ((EMatch s arms) (+ (sv_resumes s) (sv_resumes_arms arms)))
+    ((ELet rs b) (+ (sv_resumes_all rs) (sv_resumes b)))
+    ((EIf a b c) (+ (sv_resumes a) (+ (sv_resumes b) (sv_resumes c))))))
+(fn sv_resumes_all ((ts (List ETerm))) Int
+  (measure (List_ETerm.size ts))
+  (match ts
+    (nil 0)
+    ((cons t r) (+ (sv_resumes t) (sv_resumes_all r)))))
+(fn sv_resumes_arms ((arms (List EArm))) Int
+  (measure (List_EArm.size arms))
+  (match arms
+    (nil 0)
+    ((cons (EArm _ b) r) (+ (sv_resumes b) (sv_resumes_arms r)))))
+(fulfills sv_resumes.dec_1 (by (intro t w as h) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills sv_resumes.dec_2 (by (intro t f as h) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills sv_resumes.dec_3 (by (intro t w as h) (rw h) (rw ETerm.size.eq_5) (arith)))
+(fulfills sv_resumes.dec_4 (by (intro t w as h) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills sv_resumes.dec_5 (by (intro t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills sv_resumes.dec_6 (by (intro t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills sv_resumes.dec_7 (by (intro t rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills sv_resumes.dec_8 (by (intro t rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills sv_resumes.dec_9 (by (intro t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_resumes.dec_10 (by (intro t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_resumes.dec_11 (by (intro t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_resumes_all.dec_1 (by (intro ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_resumes_all.dec_2 (by (intro ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_resumes_arms.dec_1
+  (by (intro arms p b r h) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
+(fulfills sv_resumes_arms.dec_2 (by (intro arms p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
+;; a SOURCE answers a state and takes none (`st_init`, `st_for`, a run made): the calls of one
+;; a body writes — two states from sources are two versions and one counter's start twice
+(fn sv_source ((es ESt) (wk Wk) (f Name)) Bool
+  (match (es_find_decl es f)
+    ((some (EFn _ _ ps rt _ _)) (if (carries wk rt) (bool_not (tys_carry wk ps)) false))
+    ((some (ESig _ _ ps rt)) (if (carries wk rt) (bool_not (tys_carry wk ps)) false))
+    (_ false)))
+(fn sv_sources ((es ESt) (wk Wk) (t ETerm)) Int
+  (measure (ETerm.size t))
+  (match t
+    ((EBVar _) 0)
+    ((ELit _) 0)
+    (EAbsurd 0)
+    ((ELam _ _ _) 0)
+    ((ECtor _ as) (sv_sources_all es wk as))
+    ((ECall f as) (+ (if (sv_source es wk f) 1 0) (sv_sources_all es wk as)))
+    ((EPrim _ as) (sv_sources_all es wk as))
+    ((EExt _ as) (sv_sources_all es wk as))
+    ((EMatch s arms) (+ (sv_sources es wk s) (sv_sources_arms es wk arms)))
+    ((ELet rs b) (+ (sv_sources_all es wk rs) (sv_sources es wk b)))
+    ((EIf a b c) (+ (sv_sources es wk a) (+ (sv_sources es wk b) (sv_sources es wk c))))))
+(fn sv_sources_all ((es ESt) (wk Wk) (ts (List ETerm))) Int
+  (measure (List_ETerm.size ts))
+  (match ts
+    (nil 0)
+    ((cons t r) (+ (sv_sources es wk t) (sv_sources_all es wk r)))))
+(fn sv_sources_arms ((es ESt) (wk Wk) (arms (List EArm))) Int
+  (measure (List_EArm.size arms))
+  (match arms
+    (nil 0)
+    ((cons (EArm _ b) r) (+ (sv_sources es wk b) (sv_sources_arms es wk r)))))
+(fulfills sv_sources.dec_1 (by (intro es wk t w as h) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills sv_sources.dec_2 (by (intro es wk t f as h) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills sv_sources.dec_3 (by (intro es wk t w as h) (rw h) (rw ETerm.size.eq_5) (arith)))
+(fulfills sv_sources.dec_4 (by (intro es wk t w as h) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills sv_sources.dec_5 (by (intro es wk t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills sv_sources.dec_6 (by (intro es wk t s arms h) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills sv_sources.dec_7 (by (intro es wk t rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills sv_sources.dec_8 (by (intro es wk t rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills sv_sources.dec_9 (by (intro es wk t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_sources.dec_10 (by (intro es wk t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_sources.dec_11 (by (intro es wk t a b c h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills sv_sources_all.dec_1 (by (intro es wk ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_sources_all.dec_2 (by (intro es wk ts t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills sv_sources_arms.dec_1
+  (by (intro es wk arms p b r h) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
+(fulfills sv_sources_arms.dec_2
+  (by (intro es wk arms p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
+;; a verdict's note: the resumptions and the sources its body writes
+(fn sv_note ((res Int) (src Int)) (List Int)
+  (let ((a (if (< 0 res) (append (utf8 "resumes ") (show_nat res)) nil)))
+    (if (< 0 src)
+      (append (if (< 0 res) (append a (utf8 ", ")) a) (append (utf8 "sources ") (show_nat src)))
+      a)))
+;; the mode's parts from a function's end: the parameters whose version was used (the stack
+;; holds the last parameter first), and the parameter whose own unused version the result is
+(fn sv_cmask ((env (List (Prod (Option EType) Abs))) (k Int) (fin Th) (acc Int)) Int
+  (measure (struct env))
+  (match env
+    (nil acc)
+    ((cons (Prod.mk _ a) r)
+     (sv_cmask r (- k 1) fin
+       (match a
+         (ANone acc)
+         (_
+           (match (th_assoc (Th.used fin) (sv_id a))
+             ((some _) (+ acc (sv_bit k)))
+             (none acc))))))))
+(fn sv_returned ((env (List (Prod (Option EType) Abs))) (k Int) (a Abs) (st Th)) Int
+  (measure (struct env))
+  (match a
+    (ANone 0)
+    (_
+      (match (th_assoc (Th.used st) (sv_id a))
+        ((some _) 0)
+        (none
+          (match env
+            (nil 0)
+            ((cons (Prod.mk _ p) r)
+             (match p
+               (ANone (sv_returned r (- k 1) a st))
+               (_ (if (= (sv_id p) (sv_id a)) k (sv_returned r (- k 1) a st)))))))))))
+(fn sv_all_adv ((wk Wk) (ps (List EType)) (k Int) (acc Int)) Int
+  (measure (struct ps))
+  (match ps
+    (nil acc)
+    ((cons p r) (sv_all_adv wk r (+ k 1) (if (carries wk p) (+ acc (sv_bit k)) acc)))))
+;; a function's verdict, its detail and its mode. Every function is walked; None when it neither
+;; takes nor returns the state, opens or builds none, and calls no source
+(type SvV (SvV Symbol (List Int) Int))
+(fn sv_fn ((es ESt) (wk Wk) (md (IntMap (List (Prod Name Int)))) (d EDecl)) (Option SvV)
+  (match d
+    ((EFn _ _ ps rt _ body)
+     (let ((ns (sv_sources es wk body)))
+       (match (th_params_abs es wk ps 1 (th0) nil)
+         ((Prod.mk env st)
+          (match (sv_term es wk md env body st)
+            ((Prod.mk a st0)
+             (if
+               (bool_not
+                 (bool_or (tys_carry wk ps)
+                   (bool_or (carries wk rt) (bool_or (Th.prim st0) (< 0 ns)))))
+               none
+               (if (Th.prim st0)
+                 (if (Th.handed st0)
+                   (some
+                     (SvV (sym "unsupported")
+                       (utf8 "a primitive that passes a state on to a function that advances it")
+                       (sv_all_adv wk ps 1 0)))
+                   (some
+                     (SvV (sym "primitive") (sv_note 0 ns)
+                       (if (carries wk rt) (sv_all_adv wk ps 1 0) 0))))
+                 (let
+                   ((st1
+                      (if (if (is_world wk rt) (bool_not (is_tok a)) false)
+                        (th_bad st0 (sym "unsupported")
+                          (utf8 "the result is the state, and the walk holds none for it"))
+                        st0)))
+                   (let ((p (sv_returned env (len env) a st1)))
+                     (let ((fin (if (< 0 p) st1 (sv_consume st1 a (utf8 "returned")))))
+                       (let ((m (+ (sv_cmask env (len env) fin 0) (* 1099511627776 p))))
+                         (match (Th.bad fin)
+                           ((some (Prod.mk r msg)) (some (SvV r msg m)))
+                           (none (some (SvV (sym "ok") (sv_note (sv_resumes body) ns) m))))))))))))))))
+    (_ none)))
+;; a file's functions (in the order written) with the modes of the files before: each judged
+;; under the modes so far until a pass changes none — a callee is in this file or an earlier
+;; one, so the fixpoint is the load's; the modes after, and the verdicts of the last pass
+(fn sv_seed ((md (IntMap (List (Prod Name Int)))) (ds (List EDecl))) (IntMap (List (Prod Name Int)))
+  (measure (struct ds))
+  (match ds
+    (nil md)
+    ((cons d r)
+     (sv_seed
+       (match d
+         ((EFn _ _ _ _ _ _)
+          (match (ords_find md (edecl_name d))
+            ((some _) md)
+            (none (ords_add md (edecl_name d) 0))))
+         (_ md))
+       r))))
+(fn sv_pass
+  ((es ESt)
+   (wk Wk)
+   (md (IntMap (List (Prod Name Int))))
+   (ds (List EDecl))
+   (changed Bool)
+   (acc (List (Prod Name (Prod Symbol (List Int))))))
+  (Prod (Prod (IntMap (List (Prod Name Int))) Bool) (List (Prod Name (Prod Symbol (List Int)))))
+  (measure (struct ds))
+  (match ds
+    (nil (Prod.mk (Prod.mk md changed) (rev acc)))
+    ((cons d r)
+     (match (sv_fn es wk md d)
+       (none (sv_pass es wk md r changed acc))
+       ((some (SvV k msg m))
+        (let ((n (edecl_name d)))
+          (let
+            ((same Bool
+               (match (ords_find md n)
+                 ((some m0) (if (= m0 m) true false))
+                 (none false))))
+            (sv_pass es wk (if same md (ords_add md n m)) r (if same changed true)
+              (cons (Prod.mk n (Prod.mk k msg)) acc)))))))))
+(fn sv_settle ((es ESt) (wk Wk) (md (IntMap (List (Prod Name Int)))) (ds (List EDecl)) (fuel Int))
+  (Prod (IntMap (List (Prod Name Int))) (List (Prod Name (Prod Symbol (List Int)))))
+  (measure (Int.natAbs fuel))
+  (match (sv_pass es wk md ds false nil)
+    ((Prod.mk (Prod.mk md1 changed) vs)
+     (if changed
+       (if (< fuel 1) (Prod.mk md1 (sv_unsettled vs nil)) (sv_settle es wk md1 ds (- fuel 1)))
+       (Prod.mk md1 vs)))))
+(fn sv_unsettled
+  ((vs (List (Prod Name (Prod Symbol (List Int)))))
+   (acc (List (Prod Name (Prod Symbol (List Int))))))
+  (List (Prod Name (Prod Symbol (List Int))))
+  (measure (struct vs))
+  (match vs
+    (nil (rev acc))
+    ((cons (Prod.mk n _) r)
+     (sv_unsettled r
+       (cons
+         (Prod.mk n (Prod.mk (sym "unsupported") (utf8 "the modes of this file did not settle")))
+         acc)))))
+;; here, not after `sv_settle`: it stands once its callee `sv_unsettled` is read
+(fulfills sv_settle.dec_1 (by (intro p md1 changed vs h hc hf) (apply natAbs_pred (arith))))
+(fn sv_file ((es ESt) (md (IntMap (List (Prod Name Int)))) (ds (List EDecl)))
+  (Prod (IntMap (List (Prod Name Int))) (List (Prod Name (Prod Symbol (List Int)))))
+  (sv_settle es (sv_kinds es) (sv_seed md ds) ds 64))

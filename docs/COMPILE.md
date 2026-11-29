@@ -108,7 +108,7 @@ linking: code that calls a function may be joined with anything the callee is re
 | machine | its code | today |
 |---|---|---|
 | the logic | a function | a `fn`'s definition |
-| shard run | a program as data (`kernel/prog.shard`) under `ev.shard`, each host call answered from the input | `ev`'s machine is a definition, by its fuel (`ev_term`); the loop over host calls is not written as one: the toolchain's own (`run_loop`) asks the host and stays a program (`OPEN.md` §2) |
+| shard run | a program as data (`ast/prog.shard`) under `ev.shard`, each host call answered from the input | `ev`'s machine is a definition, by its fuel (`ev_term`); the loop over host calls is not written as one: the toolchain's own (`run_loop`) asks the host and stays a program (`OPEN.md` §2) |
 | x86-64 under Linux | the bytes of an executable file, run on the answers the kernel gives its calls | `v3/models/x86`, begun: sixteen instructions, laws for them, what a kernel leaves at a process's stack pointer — its arguments —, the system call `write` under every answer a kernel may give it and a file by hand proven to write as those answers decide, three contracts of code written by hand and one file proven by them to exit as its functions compute; files of compiled code proven so, among them ones with hand-written code that the compiled code calls (§5), and two files of compiled code that write — one in a loop over its arguments —, each proven to end as its program's value on a World says (§6) |
 | others | a shader language, another processor | when a consumer comes; its floor may be a stated model above the bytes |
 

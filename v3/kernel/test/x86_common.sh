@@ -15,7 +15,7 @@ OUT=$(mktemp -d "v3/.cache/$NAME.XXXXXX")
 trap 'rm -rf "$OUT"' EXIT
 fail=0; checks=0
 bad() { echo "$NAME: $*"; fail=$((fail+1)); }
-LOAD=("$EVAL" direct v3/kernel/load.shard --root v3 --init "$EXPORT" --init-index "$INDEX")
+LOAD=("$EVAL" direct v3/meta/prog/load.shard --root v3 --init "$EXPORT" --init-index "$INDEX")
 M=v3/models/x86
 # the model's runner: `run STEPS FILE…` prints a line for each file, `wrap BYTES FILE…` writes files
 RUN=("${LOAD[@]}" --run models.x86.run_main.main $M/run_main.shard --)

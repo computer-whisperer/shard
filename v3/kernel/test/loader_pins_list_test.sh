@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # v3/kernel/test/loader_pins_list_test.sh — the loader pins the harness runs are the loader pins
-# there are. v3/kernel/test/loader_pins_test.shard replays the cases its `cases` list names;
+# there are. v3/meta/test/loader_pins_test.shard replays the cases its `cases` list names;
 # this test compares that list with the directories of v3/pins/loader/: a directory the list
 # lacks is a case nothing runs, a name without a directory is a case that cannot be read, and
 # a name listed twice runs twice. Exit code = the number of names out of place.
 set -u
 cd "$(dirname "$0")/../../.."
-HARNESS=v3/kernel/test/loader_pins_test.shard
+HARNESS=v3/meta/test/loader_pins_test.shard
 PINS=v3/pins/loader
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT

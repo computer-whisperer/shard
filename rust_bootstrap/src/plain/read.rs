@@ -1,5 +1,5 @@
 //! Reading: types, terms, patterns and declarations as
-//! `v3/kernel/classify.shard` reads them (its `read_*` functions, by name
+//! `v3/meta/classify.shard` reads them (its `read_*` functions, by name
 //! where one corresponds), with the tables in K's and the E table's place.
 
 use std::rc::Rc;
@@ -84,7 +84,7 @@ impl Rd {
 }
 
 // -----------------------------------------------------------------------------
-// The primitive table and the registry (v3/kernel/prog.shard)
+// The primitive table and the registry (v3/ast/prog.shard)
 // -----------------------------------------------------------------------------
 
 const PRIMS: &[(&str, u32, usize)] = &[
@@ -722,7 +722,7 @@ fn read_eapp(cx: &Cx, r: &Rd, h0: &str, args: &[&Value]) -> R<Tm> {
         [] => {
             if let Some((id, k)) = prim_of(cx.sc, h) {
                 // the two divisions the table keeps for the back end's own use: in a source
-                // they are Init's (v3/kernel/scope.shard renamed_prim)
+                // they are Init's (v3/meta/scope.shard renamed_prim)
                 if let Some(new) = renamed_prim(h) {
                     return unread("renamed_primitive", format!("{h} is spelled {new}: write that instead"));
                 }

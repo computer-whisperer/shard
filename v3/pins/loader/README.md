@@ -4,9 +4,9 @@ Each directory is a small package. `CASE/main.shard` is the file the loader is g
 resolve under `CASE/`, and its first line states the outcome the load must have. A case reads
 from the pinned export of Init, on demand, what it needs.
 
-`v3/kernel/test/loader_pins_test.shard` replays every case in its list and compares the outcome with
+`v3/meta/test/loader_pins_test.shard` replays every case in its list and compares the outcome with
 the header; `v3/test.sh` runs it, and `loader_pins_list_test.sh` requires that the list and this
-directory name the same cases. `v3/kernel/test/loader_test.shard` holds the cases a header cannot
+directory name the same cases. `v3/meta/test/loader_test.shard` holds the cases a header cannot
 state (two root files in order, a wrong export, a load with no export, the records' text, a
 loaded program run). Some shell tests read the records of a case: `define_test.sh`
 (`route_callee`, `discharge_measure`, `registry_native`, `decidable_cells`, `mutual_measure`,
@@ -66,7 +66,7 @@ the reason its name spells, less a leading `by_`.
 | refused: `cycle` (`import_cycle`), `missing` (`missing_file`), `outside` (`import_outside_root`), `collision` (`module_collision`) | the import errors; a file `lib.shard` beside a directory `lib/` |
 | refused: `ev_duplicate`, `qualified_collision` (`duplicate_name`); `qualified_collision_l` (`already_declared`) | one name declared twice: in a file, by two modules that build the same name, and in K |
 | `type_opens`, `type_ctor_name`, `type_ctor_theorem` | a `type` opens its constructors for its file; a type whose constructor bears its name |
-| refused: `read_error` (`unterminated_list`); `retry` (`bad_constructor`) | a file that does not read; a file whose reading failed is loaded once |
+| refused: `read_error` (`unterminated_list`); `retry` (`bad_constructor`); `after_failed` (`load-error duplicate_name`, of its first root) | a file that does not read; a file whose reading failed is loaded once; a root after a root that failed is read as it would be alone (`loader_test.shard` holds that both of its functions are defined, after a root that failed before its forms and after one that failed with a function waiting) |
 | `init`, `init_nested`; refused: `init_import_line` (`bad_import`) | Init's names are bare; two files of one load that cite Init; `(import Init)` is no form, and the refusal says to delete the line |
 | `init_step_lemma`, `impl_init_demand`, `init_late_file_import`, `init_use_late`, `init_fetch_second` | what a file is given of Init: the lemmas a proof step builds on, an implementation's own citations, a name cited after a late file import or under a late `use`, a constant the toolchain builds by name from a type (fetched for a second reading) |
 | refused: `init_name_taken_l`, `registry_native`, `def_takes_fn`, `realize_name_taken`, `derive_name_taken` (`name_taken`) | a declaration may not take the name of one of Init's, of a function that is a program only, or of a generated declaration |

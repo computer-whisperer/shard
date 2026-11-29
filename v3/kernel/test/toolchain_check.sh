@@ -13,6 +13,10 @@
 #   (3) for the roots whose closure is under V3_CHECK_SMALL declarations (default 400: the
 #       smallest few, each some seconds on the binary and a minute or two on the bootstrap)
 #       the loader on the bootstrap exits the same and prints the same text.
+# A client of the facilities' view (v3/meta, its mod.req.shard) is loaded with that directory as a
+# further root, so this load is also the check of the view's implementation against it; and
+#   (4) the client is loaded once more with `--link`: every declaration of it that rests on a
+#       call of the view is accepted by K where the call is its implementation.
 # parity_test.sh is the same comparison for the reading of programs alone, on both engines.
 # Needs v3/bin/load current (v3/build.sh --all): a missing or stale binary fails here, and
 # nothing falls back to the bootstrap. V3_CHECK_JOBS roots at a time (default 8).
@@ -36,6 +40,9 @@ one() {
   "$RUST_EVAL" dump "$src" > "$a" 2>&1 || { { echo "toolchain_check: $name: eval dump failed"; head -3 "$a"; } > "$d/$i.res"; return; }
   # K's directory as a second root for a consumer of K's view outside it (parity_test.sh)
   if grep -q '^fn env_empty ' "$a" && [ "${src#v3/kernel/k/}" = "$src" ]; then kroot=v3/kernel/k; fi
+  # and the facilities' directory for a client of their view: its implementation is checked
+  # against the view in this load (v3/build.sh extra_roots)
+  if grep -q '^fn session_start ' "$a" && [ "${src#v3/meta/}" = "$src" ]; then kroot="$kroot v3/meta"; fi
   v3/bin/load --root v3 $INIT --dump "$src" $kroot > "$b" 2>&1; rc=$?
   if [ "$rc" != 0 ]; then
     { echo "toolchain_check: $name: the checked load exits $rc"; grep -m3 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|IMPL REFUSE|IMPL-ERROR) ' "$b" | cut -c1-300; } > "$d/$i.res"; return
@@ -43,9 +50,18 @@ one() {
   if ! cmp -s "$a" "$b"; then { echo "toolchain_check: $name: the checked load's program is not the bootstrap reader's"; diff "$a" "$b" | head -6 | cut -c1-200; } > "$d/$i.res"; return; fi
   if [ "$(wc -l < "$a")" -lt "$SMALL" ]; then
     both=1
-    "$RUST_EVAL" direct v3/kernel/load.shard --root v3 $INIT --dump "$src" $kroot > "$c" 2>&1; rc=$?
+    "$RUST_EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --dump "$src" $kroot > "$c" 2>&1; rc=$?
     if [ "$rc" != 0 ] || ! cmp -s "$b" "$c"; then { echo "toolchain_check: $name: the loader on the bootstrap exits $rc, and its text is$(cmp -s "$b" "$c" && echo "" || echo " not") the binary's"; diff "$b" "$c" | head -6 | cut -c1-200; } > "$d/$i.res"; return; fi
   fi
+  # (4) a client of the facilities' view, linked: K checks the client's declarations once more in
+  # an environment where each call of the view is its implementation — no link fails and no
+  # parameter of the view is left under a linked declaration
+  case " $kroot " in *" v3/meta "*)
+    v3/bin/load --root v3 $INIT --link "$src" $kroot > "$c" 2>&1; rc=$?
+    if [ "$rc" != 0 ] || grep -q '^LINK-ERROR ' "$c" || ! grep -q '^LINK ' "$c" || grep '^LINK ' "$c" | grep -q 'params=[^ ]*meta\.'; then
+      { echo "toolchain_check: $name: the link of the view's client exits $rc"; grep -m3 -E '^(LINK-ERROR|REFUSE|ERROR|LOAD-ERROR|IMPL-ERROR) ' "$c" | cut -c1-300; grep '^LINK ' "$c" | grep -m2 'params=[^ ]*meta\.' | cut -c1-200; } > "$d/$i.res"; return
+    fi;;
+  esac
   echo "ok $(wc -l < "$a") $both" > "$d/$i.res"
   rm -f "$a" "$b" "$c"
 }

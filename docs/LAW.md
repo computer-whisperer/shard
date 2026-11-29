@@ -105,7 +105,7 @@ to is `COMPILE.md`.
 
 **Engines and gates**
 
-21. The evaluator written in shard (`v3/kernel/ev.shard`, rule 11's) is the canonical authority
+21. The evaluator written in shard (`v3/meta/ev.shard`, rule 11's) is the canonical authority
     on what a program computes. The Rust bootstrap evaluator and a binary from the C compile
     chain stand in for it in almost every case, and development relies on them for their speed.
     All three agree: a difference between any two is a defect (the known ones: `OPEN.md` §1),
@@ -149,9 +149,9 @@ The detail, file by file, is in `KERNEL.md`.
 - the axioms about host calls that the contract trusts, and the host calls themselves;
 - that the program derived from a function computes what the function's definition denotes
   (the erasure: reviewed, tested, not proven) — and in it, that an engine's operation computes
-  the definition a row of the registry runs it for (`kernel/prog.shard`): Init's arithmetic on
+  the definition a row of the registry runs it for (`ast/prog.shard`): Init's arithmetic on
   `Nat` and `Int`, its two shifts on `Int`, and the `and`, `or`, `xor` on `Int` that the
-  system defines itself (`kernel/base.shard`). A wrong row makes a program compute what its
+  system defines itself (`ast/base.shard`). A wrong row makes a program compute what its
   definition does not; it proves nothing, K reading the definition alone;
 - the check that the World is used once;
 - the compiler, its runtime, the C compiler, libc and the operating system.
@@ -464,11 +464,13 @@ admitted that the logic does not derive.
     should bring that back here?" The agent put the principle as "`v3/kernel/` means the trust
     core, and the untrusted facilities become a meta library with stated interfaces", reached
     interface first and from a consumer, no file moved yet: "Yes, adopt the meta principle and
-    take it to main". (Nothing of it is built. The principle's wording, "interface first" and
-    the first consumer — the compile system's proof step, as a part of the program that holds
-    the environment — are the agent's, assented to in one line: checkpoints. Which files are the
-    trust core is §4's account and `KERNEL.md`'s; where the library lives, what its first
-    interface holds and when a file moves are not decided.)
+    take it to main". (The principle's wording, "interface first" and the first consumer — the
+    compile system's proof step, as a part of the program that holds the environment — are the
+    agent's, assented to in one line: checkpoints. What was built from it, and the owner's
+    rulings on it in the main session with their words, are `META.md`'s: the facilities stand
+    in `v3/meta/` behind a view, the public data in `v3/ast/`, and `v3/kernel/` is K and the
+    data it is written over. The compile system's proof step is not on it yet: `META.md` §11
+    step 5.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

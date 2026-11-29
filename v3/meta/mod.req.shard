@@ -1,0 +1,130 @@
+;;; v3/meta/mod.req.shard — the view of the toolchain's facilities: what a shard program outside
+;;; this directory can call (docs/META.md §4). The directory is sealed behind this file: a file
+;;; outside it that imports anything here but the directory itself is refused
+;;; (`private_module`). The functions that answer these signatures are api.shard's.
+;;;
+;;; A program holds a session, a module, a proof state and goals as values it cannot take
+;;; apart, and works with public data: checked terms (kernel/expr.shard), source trees
+;;; (ast/sexpr.shard), scripts, arguments and answers (ast/script.shard), the records of what a
+;;; reading did (ast/records.shard). Every call takes a value and answers the next; none changes
+;;; what it was given, so a program that keeps a state goes on from it again.
+
+(import "../kernel/host.shard")
+(import "../kernel/name.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/expr.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/script.shard")
+(import "../ast/records.shard")
+(use kernel.expr)
+(use kernel.host)
+(use kernel.name)
+(use ast.records)
+(use ast.script)
+(use ast.sexpr)
+(use kernel.host.World)
+(use ast.records.Added)
+
+;; ---- a session: an environment and everything loaded into it --------------------------------
+(sig type Session)
+;; over a package root, with Lean's base library named by its export and its index
+(sig fn session_start ((root (List Int)) (export (List Int)) (index (List Int))) Session)
+;; a file of the project loaded as a build loads it: imports followed, proofs from the sidecar
+(sig fn load_file ((s Session) (file (List Int)) (w World)) (Prod Session World))
+;; how many of the session's records are a refusal or an error
+(sig fn failures ((s Session)) Int)
+
+;; ---- a proof state: the unknowns made so far and what each was solved to --------------------
+(sig type Proof)
+;; over everything the session holds, the given prefixes opened: `P.x` is cited as `x`
+(sig fn proof_start ((s Session) (opens (List Name))) Proof)
+
+;; ---- goals --------------------------------------------------------------------------------------
+(sig type Goal)
+;; a goal for a statement under hypotheses, which are locals of the state
+(sig fn goal_new ((st Proof) (hyps (List Expr)) (target Expr)) (Prod Proof Goal))
+;; a goal's hypotheses as locals of the answered state, and its target over them
+(sig fn goal_open ((st Proof) (g Goal)) (Prod Proof (Prod (List Expr) Expr)))
+;; the term a goal was filled with, every unknown in it solved; refused while one is open
+(sig fn goal_term ((st Proof) (g Goal)) (Tried Expr))
+
+;; ---- a module made in memory: declarations in, as source trees ---------------------------------
+(sig type Module)
+;; a statement read, its proof not yet given: what `add` stops at
+(sig type Proving)
+;; an empty module of that name. Closed, it is imported by the path the name spells — `a.b`:
+;; `(import "a/b.shard")` from the root —, which no file needs to hold. Refused: a name that
+;; spells no path (`bad_module_name`), the base's (`reserved_module`), one the session holds a
+;; module under (`module_collision`), one inside a directory that has a view (`private_module`)
+(sig fn module_open ((s Session) (name Name) (w World)) (Prod (Tried (Prod Session Module)) World))
+;; forms read into the module as a file's forms are: the heads of all of them registered
+;; first, imports followed, what they name of Lean's library fetched, then each in order. The
+;; answer: `(Added SESSION MODULE RECORDS)` — every form read, with the records they made — or
+;; `(Wants SESSION MODULE PROVING)` — stopped at a theorem, or at a `(fulfills F.dec_N auto)`,
+;; whose proof is `auto`: nothing looks for that proof, the caller gives it. The module then
+;; holds the forms not yet read
+(sig fn add ((s Session) (m Module) (forms (List SExpr)) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the question: the proof state its goal stands in — the module's scope —, the goal, and
+;; what the author wrote after `auto`
+(sig fn proving_state ((p Proving)) Proof)
+(sig fn proving_goal ((p Proving)) Goal)
+(sig fn proving_hints ((p Proving)) (List SExpr))
+;; the question answered by the proof state in which its goal is filled: the term goes to K,
+;; the theorem is recorded `ACCEPT` or `REFUSE` as a load records one, and the forms left are
+;; read — to the end or to the next question. `s`, `m` and `p` are the three a `Wants` held.
+;; A state in which the goal is not filled is a reading error (`goal_open`) and ends the
+;; module's reading, as a proof that does not read ends a file's: a prover that has no proof
+;; leaves the question, and one that wants to try again answers the `Wants` it kept
+(sig fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the question left: `PENDING`, as a build records an `auto` nothing answers; the forms left
+;; are read
+(sig fn theorem_leave ((s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the module closed: it joins the session's modules, with a file's closing records. Refused
+;; while it is stopped at a question (`question_open`), after its reading ended in an error
+;; (`module_failed`), or closed already (`module_closed`)
+(sig fn module_close ((s Session) (m Module)) (Tried Session))
+
+;; ---- steps: the state after, and the goals left open ----------------------------------------
+;; one step of a script; the blocks it carries are run, a premise or a case given none is left
+(sig fn goal_step ((st Proof) (g Goal) (nd Node)) (Tried (Prod Proof (List Goal))))
+;; a block of steps that closes the goal
+(sig fn run_script ((st Proof) (g Goal) (nodes (List Node))) (Tried Proof))
+;; the same steps given their term checked: `st` and `hyps` as `goal_open` answered them for the
+;; goal, the term over those locals
+(sig fn exact_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr))
+  (Tried (Prod Proof (List Goal))))
+(sig fn apply_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr))
+  (Tried (Prod Proof (List Goal))))
+(sig fn have_term ((st Proof) (g Goal) (hyps (List Expr)) (n Name) (prop Expr))
+  (Tried (Prod Proof (List Goal))))
+(sig fn rw_term ((st Proof) (g Goal) (hyps (List Expr)) (back Bool) (eq_proof Expr))
+  (Tried (Prod Proof (List Goal))))
+
+;; ---- terms --------------------------------------------------------------------------------------
+;; a source tree read as a term, at a type when one is expected: the term and its type
+(sig fn read_term ((st Proof) (t SExpr) (expected (Option Expr)))
+  (Tried (Prod Proof (Prod Expr Expr))))
+;; a constant by name applied to arguments, each a source tree or a checked term with its type;
+;; implicit arguments and universe levels are filled in
+(sig fn apply_const ((st Proof) (k Name) (args (List EArg)) (expected (Option Expr)))
+  (Tried (Prod Proof (Prod Expr Expr))))
+;; the type of a term: as K infers and checks it; of a term that still holds an unknown, as
+;; the elaborator types an application
+(sig fn type_of ((st Proof) (t Expr)) (Prod Proof (Option Expr)))
+;; a term to its head-normal form
+(sig fn head_normal ((st Proof) (t Expr)) (Prod Proof Expr))
+;; the state in which the two terms are one, where they unify
+(sig fn unify_terms ((st Proof) (a Expr) (b Expr)) (Option Proof))
+;; a term with every unknown the state has solved replaced by what it was solved to
+(sig fn resolved ((st Proof) (t Expr)) Expr)
+;; the statement of a constant by its name
+(sig fn statement_of ((st Proof) (n Name)) (Option Expr))
+;; a term written as source: the tree that reads back as the term in this state, at its type —
+;; hypotheses by their names, each constant by the shortest name that reaches it, implicit
+;; arguments left out where the reading fills them in the same; the explicit spelling where
+;; the short one reads as another term. Refused where no tree does: the term holds an unknown
+;; (`unsolved_unknown`), a later name hides a hypothesis (`hidden_local`)
+(sig fn term_source ((st Proof) (t Expr)) (Tried SExpr))

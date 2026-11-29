@@ -1,5 +1,5 @@
 //! The reader: a closure read as the V3 loader's plain route reads it
-//! (`v3/kernel/classify.shard`) — every name an identity (the module path
+//! (`v3/meta/classify.shard`) — every name an identity (the module path
 //! plus the declared name; an imported constant of Init its own name), a
 //! citation resolved through the file's scope (`use`, the file's own types,
 //! the modules its imports make visible), a body read with the types its
@@ -9,7 +9,7 @@
 //!
 //! What the classifier asks K about a constant of Init — its kind, its
 //! binders' roles, an inductive's constructors — this reader takes from a
-//! table the loader prints (`load.shard --facts`, `v3/kernel/facts.shard`):
+//! table the loader prints (`load.shard --facts`, `v3/meta/facts.shard`):
 //! it has no K.
 //!
 //! A directory module is its view; every view loaded is then linked to its
@@ -55,7 +55,7 @@ pub fn unread<T>(reason: &'static str, about: impl Into<String>) -> R<T> {
 }
 
 // -----------------------------------------------------------------------------
-// Programs (v3/kernel/prog.shard)
+// Programs (v3/ast/prog.shard)
 // -----------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -116,7 +116,7 @@ impl Decl {
 }
 
 // -----------------------------------------------------------------------------
-// Names and scopes (v3/kernel/scope.shard)
+// Names and scopes (v3/meta/scope.shard)
 // -----------------------------------------------------------------------------
 
 pub fn append(p: &str, n: &str) -> Name {
@@ -592,7 +592,7 @@ pub fn builtin_type(n: &str) -> bool {
 }
 
 // -----------------------------------------------------------------------------
-// The closure's files (v3/kernel/loader.shard's modules)
+// The closure's files (v3/meta/loader.shard's modules)
 // -----------------------------------------------------------------------------
 
 struct ModInfo {

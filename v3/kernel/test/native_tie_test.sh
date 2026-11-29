@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # v3/kernel/test/native_tie_test.sh — the byte-tie gate of the native toolchain: a fixed
 # set of the suite's workloads run under both engines — the Rust bootstrap (`eval direct`)
-# and the binaries v3/build.sh built (kernel/lower.shard, kernel/cgen.shard) —
+# and the binaries v3/build.sh built (meta/lower.shard, meta/cgen.shard) —
 # and compared on four things: stdout, stderr, the exit status and every artifact written
 # (a sidecar, the back end's C text, an index), byte for byte. Both runs use the same scratch
 # paths (the first engine's artifacts are set aside before the second runs), so a path
@@ -46,7 +46,7 @@ fail=0; checks=0; s0=$(date +%s)
 bad() { echo "native_tie_test: $*"; fail=$((fail+1)); }
 # the authored tree: every tracked file under v3 unmodified, and no new file under the authored
 # directories (the suite's other entrypoints keep their scratch roots directly under v3/)
-tree_state() { { git status --porcelain --untracked-files=no -- v3; git status --porcelain --untracked-files=all -- v3/kernel v3/pins v3/examples v3/std v3/tools v3/models; } 2>/dev/null | grep -v "native_tie_" | sort -u; }
+tree_state() { { git status --porcelain --untracked-files=no -- v3; git status --porcelain --untracked-files=all -- v3/kernel v3/ast v3/meta v3/pins v3/examples v3/std v3/tools v3/models; } 2>/dev/null | grep -v "native_tie_" | sort -u; }
 before=$(tree_state)
 
 # ---- the comparison: two result directories (out, err, rc, artifacts/…) byte for byte
@@ -71,13 +71,15 @@ set_aside() {
 }
 # run_into DIR CMD…: the command's streams and status under DIR
 run_into() { local d=$1; shift; mkdir -p "$d"; "$@" > "$d/out" 2> "$d/err"; echo $? > "$d/rc"; }
-# tie LABEL NAME ARGS…: v3/kernel/NAME.shard under the bootstrap and v3/bin/$(basename NAME)
-# over ARGS, compared; a verdict line required on both sides when VERDICT is set
+# tie LABEL NAME ARGS…: the inventory's source of NAME (v3/build.sh --list) under the bootstrap
+# and v3/bin/NAME over ARGS, compared; a verdict line required on both sides when VERDICT is set
 tie() {
-  local l=$1 n=$2 bin ta tb; shift 2
-  bin=v3/bin/$(basename "$n")
+  local l=$1 n=$2 bin src ta tb; shift 2
+  bin=v3/bin/$n
+  src=$(v3/build.sh --list | awk -v n="$n" '$1 == n { print $2 }')
   checks=$((checks+1))
-  ta=$(date +%s); run_into "$OUT/$l/a" "$BOOT" direct "v3/kernel/$n.shard" "$@"; ta=$(( $(date +%s) - ta ))
+  [ -n "$src" ] || { bad "$l: $n is not a root of the build's inventory (v3/build.sh --list)"; return; }
+  ta=$(date +%s); run_into "$OUT/$l/a" "$BOOT" direct "$src" "$@"; ta=$(( $(date +%s) - ta ))
   set_aside "$OUT/$l/a"
   [ -x "$bin" ] || { bad "$l: $bin is missing (v3/build.sh --all)"; return; }
   tb=$(date +%s); run_into "$OUT/$l/b" "$bin" "$@"; tb=$(( $(date +%s) - tb ))
@@ -175,7 +177,7 @@ pin_case() {   # DIR
     # of Init by a table of facts the loader prints: the loader stands in that reference either
     # way); a toolchain case's is the bootstrap's own, read by the tree's table of the
     # toolchain's facts, the case's directory its root
-    if [ "$law" = 1 ]; then run_into "$OUT/pin_$c/a" "$BOOT" direct v3/kernel/load.shard --root "$d" $INIT --run main.main "$f"; else run_into "$OUT/pin_$c/a" "$BOOT" direct --root "$d" --facts v3/kernel/init.facts "$f"; fi
+    if [ "$law" = 1 ]; then run_into "$OUT/pin_$c/a" "$BOOT" direct v3/meta/prog/load.shard --root "$d" $INIT --run main.main "$f"; else run_into "$OUT/pin_$c/a" "$BOOT" direct --root "$d" --facts v3/kernel/init.facts "$f"; fi
     run_into "$OUT/pin_$c/b" "$OUT/bin_$c"
     compare "pin $c" "$OUT/pin_$c/a" "$OUT/pin_$c/b" || bad "pin $c differs"
   else
@@ -192,7 +194,7 @@ calc_binary() {
   local ta tb
   checks=$((checks+1))
   if v3/build.sh v3/examples/calc/calc_main.shard "$OUT/bin_calc_main" --root v3 > "$OUT/build_calc_main.txt" 2>&1; then
-    ta=$(date +%s); run_into "$OUT/calc/a" "$BOOT" direct v3/kernel/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}"; ta=$(( $(date +%s) - ta ))
+    ta=$(date +%s); run_into "$OUT/calc/a" "$BOOT" direct v3/meta/prog/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}"; ta=$(( $(date +%s) - ta ))
     tb=$(date +%s); run_into "$OUT/calc/b" "$OUT/bin_calc_main" "${lines[@]}"; tb=$(( $(date +%s) - tb ))
     if compare "calc binary" "$OUT/calc/a" "$OUT/calc/b"; then echo "   tie calc binary: exit $(cat "$OUT/calc/a/rc"), $(wc -l < "$OUT/calc/a/out") lines (bootstrap $ta s, native $tb s)"; else bad "calc's binary differs from the driver's run"; fi
   else bad "calc's main did not build"; grep -E 'EMIT|FAIL' "$OUT/build_calc_main.txt" | head -2 | cut -c1-200; fi
@@ -217,7 +219,7 @@ done
 
 # started longest first — (7) the harness over every loader pin, the two runs of t0 under ev,
 # calc's binary — so that the last to end is not one that waited for a place
-VERDICT='^loader_pins_test: failures = ' unit harness tie "harness loader_pins_test" test/loader_pins_test
+VERDICT='^loader_pins_test: failures = ' unit harness tie "harness loader_pins_test" loader_pins_test
 VERDICT='^T0: ' unit load_run_t0 tie "load run t0" load --root v3 $INIT --unchecked --run kernel.t0.main v3/kernel/t0.shard v3/kernel/k -- -a "$SCRATCH/fix300.ndjson"
 VERDICT='^RUN: out of fuel' unit load_run_fuel tie "load run fuel" load --root v3 $INIT --unchecked --fuel 20000 --run kernel.t0.main v3/kernel/t0.shard v3/kernel/k -- -a "$SCRATCH/fix300.ndjson"
 unit calc calc_binary
