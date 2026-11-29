@@ -4,8 +4,9 @@
 `v3/meta/` behind a view (§10 choice 4), and the view offers the first calls — a session, a proof
 state, goals, steps, terms (§4.1, §4.4, §4.5) — which a program outside the directory uses
 (`v3/examples/prover/`); a source tree is written to text with its check (`source_text`, §4.7),
-and the sidecar is written through it. Not built: declarations in and a theorem's proof (§4.2,
-§4.3), the other writers of §4.7, the search's answers as source trees. Where a call is built,
+the sidecar is written through it, and a checked term is written as source with its check
+(`term_source`). Not built: declarations in and a theorem's proof (§4.2, §4.3), the other
+writers of §4.7, the search's answers as source trees. Where a call is built,
 this file gives it as the code states it (`v3/meta/mod.req.shard`, `v3/ast/sexpr.shard`); the
 names of the others are placeholders. The owner's words it rests on are in §12.
 
@@ -338,8 +339,8 @@ program that hands the result on takes the tree; a message takes the text.
 (fn write_file  ((forms (List SExpr))) (Option (List Int)))  ; laid out as a source file is
 
 ;; to be handed on or kept: reads back as the same thing, or says what it could not write
+(fn term_source   ((st Proof) (t Expr)) (Tried SExpr))       ; built (the view)
 (type Wrote (Wrote SExpr) (Cannot (List Gap)))
-(fn term_source   ((st Proof) (ctx (List Expr)) (m Module) (t Expr)) Wrote)
 (fn goal_source   ((st Proof) (m Module) (g Goal)) Wrote)
 (fn code_source   ((s Session) (names (List Symbol)) (t ETerm)) Wrote)
 (fn decl_source   ((s Session) (d EDecl)) Wrote)
@@ -378,14 +379,48 @@ program tree through the link's own tables, and the writers above take it from t
 stops reports a reason and a function today (`EvStuck`); to show the term, the stop has to carry
 it, and the machine has it in hand.
 
-**How a checked term is written exactly.** The short spelling first, as an author would write
-it: implicit arguments and universe levels left out, operators as operators. It is read back by
-the elaborator, in the same proof state, at the term's type, and compared with the term. If they
-differ, the explicit spelling: `@NAME.{LEVEL…}` at every constant with every argument written,
-`(proj STRUCT i t)`, a typed `let`. Read back and compared again. If that differs too, `Cannot`.
-By the grammar in `LANGUAGE.md` the explicit spelling exists for every part of a checked term
-that has no unsolved unknown; this has not been tried. `term_show` is the short spelling without
-the check.
+**How a checked term is written exactly** (`v3/meta/source.shard`; `term_source` in the view).
+The short spelling first, as an author would write it: implicit arguments and universe levels
+left out, operators as operators, each constant by the shortest name the state's scope resolves
+to it, a hypothesis by its name. It is read back by the elaborator, in the same proof state, at
+the term's type, and compared with the term. If they differ, the explicit spelling:
+`@NAME.{LEVEL…}` at every constant with every argument written. Read back and compared again.
+If that differs too, the call refuses. The proof state holds the hypotheses' names and the
+scope, so the call takes the state and the term and nothing else; its answer is `Tried`, as
+every call's, the refusal's symbol saying what stopped it: `unsolved_unknown`, `hidden_local` (a
+later hypothesis of the same name), `no_spelling` (no name of the scope reaches a constant),
+`not_read` or `reads_differently` (neither spelling reads back as the term).
+
+Two terms are the same when K's structural comparison says so, which leaves out a binder's name
+and its mark. So the writer names a bound variable itself: by the binder's name, numbered where
+a name in scope would hide it or be hidden. A numeral is read as a natural number unless the
+place says otherwise, so where an operator has numerals alone on both sides at `Int` the first
+is written by its constructor, `(< (Int.ofNat 1) 2)`.
+
+An application with more arguments than its head's type shows binders is written in two
+layers, `((NAME A…) B…)`: the reader lays an application's arguments out along the head's type
+before it reads any, so an argument past the binders has no place where the type after them is
+a function only once an earlier argument is known. A matcher whose motive answers a function is
+such a head; written as one application, one goal in eight of the pins had no source.
+
+The short spelling follows the reader's own sugar where that reads back: `=`, the comparisons
+and arithmetic at `Nat` and `Int`, the connectives, `if`, `dif`, `exists`, and a proposition's
+decision where a `Bool` is expected, written as the proposition. Three places where it would
+not, it writes more: a decision a proof put in place (`Decidable.isTrue h`), which the reader
+would replace by the one it finds, is written with `@` and every argument; a constructor with
+nothing written after it (`nil`, `none`) whose type neither another argument nor the place
+settles is written with its type, `(List.length (@List.nil.{0} Int))`; two numerals compared at
+`Int` keep the constructor on the first. Where the short spelling still reads as another term,
+the whole term falls back to the explicit one. There is no spelling between the two.
+
+Tried on the goals of the loader pins' proofs (`loader_pins_test`, its second run): of 4,740
+goals, 3,919 read back in the short spelling and 821 in the explicit one; 0 hold an unknown
+no step solved and have no source; 0 are refused otherwise. What still sends a goal to the
+explicit spelling is universe levels: the reader solves a level it is not given to another form
+of the same level (`max 1 1` for `1`), at a matcher and at the packed arguments of a measure.
+The pass costs the pins test 2 minutes on the native binaries (228 s for 90) and, measured
+before the three rules above, 19 on the bootstrap (36 minutes for 18).
+`term_show` is the short spelling without the check.
 
 Inside one proof a prover does not need this: it hands checked terms to the steps (§4.4). It
 writes a term as source when the step is to be kept, or when the term goes into a declaration.
@@ -405,8 +440,10 @@ and the search's give way to the functions above, each deleted when its callers 
 
 **The gate.** Each exact writer is tested by reading back, over what the tree already holds:
 every form of every source file parsed, written and parsed again
-(`kernel/test/source_text_test.sh`: 860 files, 22,170 forms, 12 s on the bootstrap); every goal
-the proof tests meet written and read back, whose cost in the suite has not been measured (§8.4).
+(`kernel/test/source_text_test.sh`: some 860 files and 22,000 forms, 12 s on the bootstrap); every goal
+the proofs of the loader pins meet written and read back (`loader_pins_test`: its second run
+loads under the proofs' mode `goals`, which counts them, and a goal refused for any reason but
+an unknown fails the test).
 
 None of this is trusted. A wrong `…_source` is caught by its own read-back. A wrong `…_show` can
 mislead a reader and can get nothing accepted.

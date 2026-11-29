@@ -288,6 +288,7 @@
   (RRecon (List Int) Int Int)  ; a sidecar replayed under another reconstruction version: the file, its version (-1: none stated), the current one
   (REngine Name Bool)  ; mode measure: the engine closes the statement unaided, or not
   (RTactic Name Name Bool)  ; mode measure: the tactic the delegation names closes the statement, or not
+  (RWritten Name SrcTally)  ; mode goals: the goals a theorem's proof met, each written back as source: the count (source.shard)
   (RDerive Name Expr Symbol Symbol (List Name))  ; a derivation registered: the procedure, the type, the capability, the policy, the field procedures it selected
   (RTemplate Name (List Name) (List Name))  ; a template defined: its static parameters, its equations' identities — no program of its own
   (RInstance Name Name (List (List Int)) (List Name))  ; an instance built: the template, the shapes (identity/captured count), its equations' identities
@@ -359,7 +360,7 @@
   (inits (IntMap (List (Prod Name Int))))  ; declaration → ordinal for every imported declaration
   (missed (List (List Int)))  ; the words of the refusals recorded since the reading of the present declaration began that may name a constant of Init the load has not fetched (settle_missed)
   (beyond (List Int))  ; the ordinals of the records of Init the load fetched after its first declaration: its own environment holds them and the base does not (ld_reroot starts without them)
-  (mode Symbol)  ; the proofs' mode: off (the build), solve (prove), measure
+  (mode Symbol)  ; the proofs' mode: off (the build), solve (prove), measure, goals (each proof's goals written back as source and counted: the writer's gate)
   (pending (List Name))
   (stack (List Name))
   (recs (List Rec))
@@ -444,6 +445,9 @@
 (fn default_fuel () Int 1000000000000)
 (fn ld_with_fuel ((l Load) (n Int)) Load (with Load l (fuel n)))
 (fn ld_with_mode ((l Load) (m Symbol)) Load (with Load l (mode m)))
+;; the proofs are replayed and none is searched for: the build's mode, and `goals`
+(fn ld_replays ((l Load)) Bool
+  (bool_or (sym_eq (Load.mode l) (sym "off")) (sym_eq (Load.mode l) (sym "goals"))))
 ;; an RDSolved or RDMeasured read: its record, and the plain RDOk. `under` is the obligation a
 ;; discharge's theorem proves — the sidecar's entry bears its name — and Anon for a theorem,
 ;; entered under its own; `file` is the file the proof stands in
@@ -467,6 +471,7 @@
          ((some (Prod.mk tfn tok)) (ld_rec (ld_rec l (REngine n ok)) (RTactic n tfn tok)))
          (none (ld_rec l (REngine n ok))))
        (RDOk ds)))
+    ((RDWritten n tl ds) (Prod.mk (ld_rec l (RWritten n tl)) (RDOk ds)))
     (_ (Prod.mk l rd))))
 ;; the producers' inputs for a file's proofs: its sidecar's entries, the
 ;; programs loaded so far (a named tactic runs on them under prove), the fuel, and the file's
@@ -3487,8 +3492,7 @@
               (init_fetch
                 (with Load (ld_with_init l (InitSt xe done base))
                   (cited (rev_onto cands (Load.cited l))))
-                (append cands
-                  (append (init_kit) (if (sym_eq (Load.mode l) (sym "off")) nil (meta.eng_kit))))
+                (append cands (append (init_kit) (if (ld_replays l) nil (meta.eng_kit))))
                 we)
               ((Prod.mk (Prod.mk l1 (some _)) w1) (Prod.mk (Prod.mk l1 true) w1))
               ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (Prod.mk l1 false) w1))))))))
@@ -5996,6 +6000,7 @@
      (append (utf8 "TACTIC ")
        (append (show_name n)
          (append (utf8 " ") (append (show_name tfn) (if ok (utf8 " solved") (utf8 " unsolved")))))))
+    ((RWritten n tl) (append (utf8 "GOALS ") (append (show_name n) (cons 32 (src_tally_show tl)))))
     ((RDerive p ty cap policy procs)
      (append (utf8 "DERIVE ")
        (append (show_name p)
@@ -6109,6 +6114,7 @@
        ((RRecon _ _ _) acc)
        ((REngine _ _) acc)
        ((RTactic _ _ _) acc)
+       ((RWritten _ _) acc)
        ((RDerive _ _ _ _ _) acc)
        ((RTemplate _ _ _) (list a b u c d e (+ f 1) g))
        ((RThread _ _ _) acc)

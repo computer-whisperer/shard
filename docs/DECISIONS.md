@@ -214,6 +214,26 @@ entries are explained under "Measured" at the end.
 - Two trees are compared as trees (`sexpr_eq`); not by their printed text, which is one text
   for a symbol holding a space and for two symbols. The formatter's gate (`reads_same`) compares
   so now.
+- `term_source` takes the proof state and the term; not the hypotheses and the module beside
+  them, as the design had it — the state a goal was opened in holds the hypotheses' names and
+  the scope, and the tree is read back in that state, so a second source for either could only
+  disagree with it.
+- A term written as source is the same term when K's structural comparison holds (`expr_eq`),
+  which leaves out binder names and binder marks; not equal with those too — neither enters a
+  judgment, and a term that mentions a local under a binder of the same name has no source
+  unless the writer may rename the binder.
+- The writer of a term always answers a tree, with a gap where it could not write
+  (`source.shard src_gap`), and the check refuses a tree with a gap; not a writer that fails —
+  the display for a person (`term_show`, not built) is the same tree without the check.
+- The gate of `term_source` is a proofs' mode of the loader (`goals`), as the engine's measure
+  is (`measure`): every goal a block's proof met, written back and read again, counted on a
+  record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
+  own, which would be a second copy of the engine's.
+- A term has two spellings and nothing between: where the short one reads back as another
+  term the whole term is written explicitly; not a third spelling, short with the universe
+  levels written, which would take most of what falls back today (the pins: one goal in six) —
+  it is a third reading of every such goal, and the goals it would serve are a measure's packed
+  obligations and matchers, which an author does not write.
 
 ## Definitions and recursion
 

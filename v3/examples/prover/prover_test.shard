@@ -269,6 +269,69 @@
        (none false)))
     (none false)))
 
+;; ---- a term written back as source ------------------------------------------------------------
+;; the line of the tree a term is written as; the reason in brackets where it is refused
+(fn written ((st Proof) (t Expr)) (List Int)
+  (match (term_source st t)
+    ((Done sx)
+     (match (source_text sx)
+       ((some line) line)
+       (none (utf8 "<no text>"))))
+    ((Refused k _) (append (utf8 "<") (append (chars_of_sym k) (utf8 ">"))))))
+;; a statement read, written as `want`, and `want` read again at the statement's type: the
+;; same term
+(fn spelled_case ((st0 Proof) (text (List Int)) (want (List Int))) Bool
+  (match (read_term st0 (tree text) none)
+    ((Done (Prod.mk st (Prod.mk t ty)))
+     (if (int_list_eq (written st t) want)
+       (match (read_term st (tree want) (some ty))
+         ((Done (Prod.mk st1 (Prod.mk t1 _)))
+          (match (unify_terms st1 t t1)
+            ((some _) true)
+            (none false)))
+         ((Refused _ _) false))
+       false))
+    ((Refused _ _) false)))
+;; a goal opened after `(intro a h)`: its target, the hypothesis and the hypothesis's statement
+;; are written by the names the goal gives them
+(fn named_case ((st0 Proof) (text (List Int)) (target (List Int)) (hyp (List Int))) Bool
+  (match (stated st0 text)
+    ((Stated st g _)
+     (match (intro_names st g (list (n1 (sym "a")) (n1 (sym "h"))))
+       ((Done (Prod.mk st1 (cons g1 nil)))
+        (match (goal_open st1 g1)
+          ((Prod.mk st2 (Prod.mk (cons _ (cons h nil)) tg))
+           (match (type_of st2 h)
+             ((Prod.mk st3 (some th))
+              (if (int_list_eq (written st3 tg) target)
+                (if (int_list_eq (written st3 th) hyp) (int_list_eq (written st3 h) (utf8 "h"))
+                false)
+                false))
+             (_ false)))
+          (_ false)))
+       (_ false)))
+    ((NotStated) false)))
+;; two hypotheses introduced under one name: the later is written, the earlier has no name
+;; that reaches it
+(fn hidden_case ((st0 Proof) (text (List Int))) Bool
+  (match (stated st0 text)
+    ((Stated st g _)
+     (match (intro_names st g (list (n1 (sym "h")) (n1 (sym "h"))))
+       ((Done (Prod.mk st1 (cons g1 nil)))
+        (match (goal_open st1 g1)
+          ((Prod.mk st2 (Prod.mk (cons h1 (cons h2 nil)) _))
+           (if (int_list_eq (written st2 h1) (utf8 "<hidden_local>"))
+             (int_list_eq (written st2 h2) (utf8 "h"))
+             false))
+          (_ false)))
+       (_ false)))
+    ((NotStated) false)))
+;; a lemma cited with nothing to settle its implicit arguments holds unknowns: no source
+(fn unknown_case ((st0 Proof)) Bool
+  (match (apply_const st0 (n2 (sym "Nat") (sym "le_trans")) nil none)
+    ((Done (Prod.mk st (Prod.mk t _))) (int_list_eq (written st t) (utf8 "<unsolved_unknown>")))
+    ((Refused _ _) false)))
+
 (fn cases ((s Session)) (List Case)
   (let ((st0 Proof (proof_start s (list (facts)))))
     (list (Case (utf8 "the project's file loads") (= (failures s) 0))
@@ -291,7 +354,45 @@
       (Case (utf8 "a goal not closed has no term")
         (open_goal st0 (utf8 "(forall ((n Nat)) (= n n))")))
       (Case (utf8 "a constant's statement by name: the project's, the library's, none")
-        (statements st0)))))
+        (statements st0))
+      (Case (utf8 "a term written as source: as its author wrote it")
+        (spelled_case st0
+          (utf8 "(forall ((a Nat) (b Nat)) (-> (<= a b) (<= (twice a) (+ (twice b) 1))))")
+          (utf8 "(forall ((a Nat) (b Nat)) (-> (<= a b) (<= (twice a) (+ (twice b) 1))))")))
+      (Case (utf8 "written: implicit arguments left out, operators, the shortest name that reaches")
+        (spelled_case st0
+          (utf8
+            "(forall ((xs (List Nat))) (= (examples.prover.facts.twice (@List.length Nat (@List.cons Nat 1 xs))) (Nat.add (@List.length Nat xs) 1)))")
+          (utf8
+            "(forall ((xs (List Nat))) (= (twice (List.length (List.cons 1 xs))) (+ (List.length xs) 1)))")))
+      (Case (utf8 "written: two numerals compared at Int keep the constructor that says so")
+        (spelled_case st0 (utf8 "(< (Int.ofNat 1) 2)") (utf8 "(< (Int.ofNat 1) 2)")))
+      (Case (utf8 "written: a decision where a Bool is expected is its proposition, and dif")
+        (spelled_case st0
+          (utf8
+            "(forall ((n Nat) (i Nat)) (= (both (< i n) (Bool.and (<= i 3) (<= 1 i))) (dif h (< i n) Bool.true Bool.false)))")
+          (utf8
+            "(forall ((n Nat) (i Nat)) (= (both (< i n) (Bool.and (<= i 3) (<= 1 i))) (dif h (< i n) Bool.true Bool.false)))")))
+      (Case (utf8 "written: a bare constructor nothing else settles, with its type")
+        (spelled_case st0 (utf8 "(= (List.length (@List.nil Nat)) 0)")
+          (utf8 "(= (List.length (@List.nil.{0} Nat)) 0)")))
+      (Case (utf8 "written: a decision a proof put in place, with every argument")
+        (spelled_case st0
+          (utf8 "(forall ((n Nat) (h (< n 3))) (= (@ite Nat (< n 3) (Decidable.isTrue h) 1 2) 1))")
+          (utf8 "(forall ((n Nat) (h (< n 3))) (= (@ite Nat (< n 3) (Decidable.isTrue h) 1 2) 1))")))
+      (Case (utf8 "written: the explicit spelling where the short one would not read back")
+        (spelled_case st0
+          (utf8
+            "(= (@Prod.mk (List Nat) (Option Nat) List.nil Option.none) (@Prod.mk (List Nat) (Option Nat) List.nil Option.none))")
+          (utf8
+            "(@Eq.{(max 1 1)} (Prod.{0 0} (List.{0} Nat) (Option.{0} Nat)) (@Prod.mk.{0 0} (List.{0} Nat) (Option.{0} Nat) (@List.nil.{0} Nat) (@Option.none.{0} Nat)) (@Prod.mk.{0 0} (List.{0} Nat) (Option.{0} Nat) (@List.nil.{0} Nat) (@Option.none.{0} Nat)))")))
+      (Case (utf8 "written: a goal's target and hypotheses by the names the goal gives")
+        (named_case st0 (utf8 "(forall ((n Nat) (p (<= n 3))) (<= (twice n) 6))")
+          (utf8 "(<= (twice a) 6)")
+          (utf8 "(<= a 3)")))
+      (Case (utf8 "not written: a hypothesis a later one of its name hides")
+        (hidden_case st0 (utf8 "(forall ((n Nat) (m Nat)) (= n m))")))
+      (Case (utf8 "not written: a term that holds an unknown") (unknown_case st0)))))
 (fn main ((w World)) World
   (match (started w)
     ((Prod.mk s w1) (run_cases (utf8 "prover_test") (cases s) 0 w1))))
