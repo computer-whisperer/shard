@@ -1,0 +1,93 @@
+;;; v3/meta/test/rows_test.shard — the registry's type rows at run time:
+;;; the pins' programs under `ev`, their values compared.
+;;; A row's type is represented by its one runtime field, so a String literal is Init's
+;;; List cells over its UTF-8 bytes, a ByteArray the list it was packed from, a UInt8 an
+;;; integer below 256, a Fin its value; a structure's projection function reads the field
+;;; of the constructor's cell.
+
+(import "loader_kit.shard")
+(import "../../kernel/test/case_kit.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use meta)
+(use kernel.host)
+(use ast.prog)
+(use meta.test.loader_kit)
+(use kernel.sym)
+(use kernel.util)
+(use kernel.host.World)
+(use kernel.name.Name)
+(use ast.prog.EvRes)
+(use ast.prog.Prog)
+(use ast.prog.Val)
+(use kernel.test.case_kit)
+(use kernel.test.case_kit.Case)
+
+(fn row_fuel () Int 100000)
+;; the value of FN on ARGS as a list of numbers, "?" when it is not one; an integer in decimal
+(fn row_list ((p Prog) (f Symbol) (args (List Val))) (List Int)
+  (match (ev p (main_fn f) args (row_fuel))
+    ((EvOk v)
+     (match v
+       ((VCtor _ nil) (utf8 "empty"))
+       (_ (show_nat_list v))))
+    (_ (utf8 "?"))))
+(fn row_int ((p Prog) (f Symbol) (args (List Val))) (List Int)
+  (match (ev p (main_fn f) args (row_fuel))
+    ((EvOk (VInt k)) (show_int k))
+    (_ (utf8 "?"))))
+(fn span_cell ((lo Int) (hi Int)) Val
+  (VCtor (Str (Str (Str Anon (sym "main")) (sym "Span")) (sym "mk")) (list (VInt lo) (VInt hi))))
+
+(fn cases ((w World)) (Prod (List Case) World)
+  (match
+    (load_prog (utf8 "v3/pins/loader/ev_string") (list (utf8 "v3/pins/loader/ev_string/main.shard"))
+      w)
+    ((Prod.mk (Prod.mk ps _) w1)
+     (match
+       (load_prog (utf8 "v3/pins/loader/row_types")
+         (list (utf8 "v3/pins/loader/row_types/main.shard"))
+         w1)
+       ((Prod.mk (Prod.mk pr _) w2)
+        (match
+          (load_prog (utf8 "v3/pins/loader/struct_proj")
+            (list (utf8 "v3/pins/loader/struct_proj/main.shard"))
+            w2)
+          ((Prod.mk (Prod.mk pp _) w3)
+           (Prod.mk
+             (list
+               (Case
+                 (utf8 "a String literal is its UTF-8 bytes as Init's List cells — g = 97 98 99")
+                 (int_list_eq (row_list ps (sym "g") nil) (utf8 "97 98 99")))
+               (Case
+                 (utf8
+                   "String.toByteArray, ByteArray.mk and Array.toList are the identity — bytes \"abc\" is the same list")
+                 (int_list_eq (row_list ps (sym "bytes") (list (nat_list (list 97 98 99))))
+                   (utf8 "97 98 99")))
+               (Case (utf8 "the program over the literal runs: size = 3")
+                 (int_list_eq (row_int ps (sym "size") nil) (utf8 "3")))
+               (Case
+                 (utf8 "a ByteArray is the list it was packed from — pack [1 2 255] = 1 2 255")
+                 (int_list_eq (row_list pr (sym "pack") (list (nat_list (list 1 2 255))))
+                   (utf8 "1 2 255")))
+               (Case
+                 (utf8
+                   "a constructor pattern binds the field to the scrutinee — unpack [7 8] = 7 8")
+                 (int_list_eq (row_list pr (sym "unpack") (list (nat_list (list 7 8)))) (utf8 "7 8")))
+               (Case (utf8 "three constructors and a proof are one integer — byte 300 = 44")
+                 (int_list_eq (row_int pr (sym "byte") (list (VInt 300))) (utf8 "44")))
+               (Case (utf8 "byte 255 = 255")
+                 (int_list_eq (row_int pr (sym "byte") (list (VInt 255))) (utf8 "255")))
+               (Case (utf8 "a Fin is its value, the bound dropped — val 2 = 2")
+                 (int_list_eq (row_int pr (sym "val") (list (VInt 2))) (utf8 "2")))
+               (Case
+                 (utf8
+                   "a projection function is its projection — lo2 (Span.mk 3 9 _) = 3 (the proof field has no cell)")
+                 (int_list_eq (row_int pp (sym "lo2") (list (span_cell 3 9))) (utf8 "3")))
+               (Case (utf8 "two projections in one body — width (Span.mk 3 9 _) = 6")
+                 (int_list_eq (row_int pp (sym "width") (list (span_cell 3 9))) (utf8 "6"))))
+             w3))))))))
+
+(fn main ((w World)) World
+  (match (cases w)
+    ((Prod.mk cs w1) (run_cases (utf8 "rows_test") cs 0 w1))))

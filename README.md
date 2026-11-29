@@ -30,13 +30,15 @@ generation's tree and every document written before the cleanup) and `v2-kernel-
 
 | where | what |
 |---|---|
-| `v3/kernel/` | the toolchain, written in shard: the checker (`k/`), reader, elaborator, proof steps, loader, evaluator, compiler; its tests in `test/` |
+| `v3/kernel/` | the trust core, written in shard: the checker K (`k/`, behind a view) and the data it is written over; the shell tests of the whole toolchain in `test/` |
+| `v3/ast/` | the public data of the language: the source tree with its reader and writer, the program trees with the registry of operators, the base definitions |
+| `v3/meta/` | the rest of the toolchain, one module behind a view: elaborator, proof steps, loader, evaluator, compiler, search; its programs (`load`, `prove`, `find`, `initindex`) in `prog/`, its tests in `test/` |
 | `v3/std/` | the library beyond Lean's `Init` |
 | `v3/models/x86/` | a model of the x86-64 processor under Linux, begun, and a trial of low-level code: three functions over buffers, their listing compiled by hand, its contracts proven |
 | `v3/compile/` | the compile system's first pieces: an intermediate machine, a pass to x86-64 instructions with its theorem, two programs proven from their definitions to their files' exit status, a compiled caller linked against hand-written instructions and against compiled ones, and three functions deep with each function a module behind a view |
 | `v3/examples/` | `calc` and small worked examples of each feature |
 | `v3/tools/shardfmt/` | the source formatter |
-| `v3/search/` | `find`: search for the unknown values, the fillings of a function's holes and the function bodies that make a goal answer yes; what is found for a hole goes to the file's sidecar, beside the proofs `prove` finds |
+| `v3/search/` | `find`'s README and its test (the code is in `v3/meta/`): search for the unknown values, the fillings of a function's holes and the function bodies that make a goal answer yes; what is found for a hole goes to the file's sidecar, beside the proofs `prove` finds |
 | `v3/pins/` | small sources, each stating the outcome it expects |
 | `rust_bootstrap/` | the Rust evaluator the toolchain runs on |
 | `bin/` | `ci_docs_only.sh`, which lets a push of documents alone skip the gates |
@@ -50,7 +52,7 @@ the first export, and about 30 GB of memory for the full replay only.
 ```sh
 cargo build --release --manifest-path rust_bootstrap/Cargo.toml   # the Rust evaluator
 v3/export.sh                       # Lean's Init, exported once into .shard-cache/ (installs Lean)
-v3/build.sh v3/kernel/initindex.shard v3/bin/initindex            # the index builder, compiled
+v3/build.sh v3/meta/prog/initindex.shard v3/bin/initindex            # the index builder, compiled
 v3/kernel/test/init_index.sh       # the Init index, into v3/.cache/
 V3_TEST_OUT=v3/bin/suite/bootstrap bash v3/test.sh   # the suite on the Rust evaluator
 v3/build.sh --all                  # the 29 native binaries and the shim, into v3/bin/

@@ -1,7 +1,8 @@
 # Meta: acting on shard from a shard program
 
-**Status: proposed 2026-11-27. Nothing in this file is built.** It states an interface before any
-code, as ruling 31 asks. Names of calls are placeholders. When the interface is built this file
+**Status: proposed 2026-11-27. One step of it is made: the facilities stand in `v3/meta/` behind
+a view that offers nothing yet (§10 choice 4). No call of §4 is built.** It states an interface
+before any code, as ruling 31 asks. Names of calls are placeholders. When the interface is built this file
 becomes its reference and this paragraph goes. The owner's words it rests on are in §12.
 
 ## 1. In one page
@@ -104,7 +105,8 @@ something different, and proofs that are kept depend on one of them (§8.3).
 
 ## 4. The interface
 
-Signatures are in shard. "Today" names what exists in `v3/kernel/`; §6 collects the changes.
+Signatures are in shard. "Today" names what exists, in `v3/meta/` unless it is K's; §6 collects
+the changes.
 
 ### 4.1 A session
 
@@ -262,7 +264,7 @@ writes the term as source (§4.7) and builds the tree around it.
 ```
 (fn program ((s Session) (f Name)) (Option EDecl))                    ; today: `prog_find` on the session's programs
 (fn run ((s Session) (f Name) (args (List Val)) (fuel Int)) EvRes)    ; today: `ev` on the session's programs
-(fn search ((s Session) (ask Ask)) FindRes)                           ; today: `find_in` (`v3/search/finder.shard`)
+(fn search ((s Session) (ask Ask)) FindRes)                           ; today: `find_in` (`v3/meta/finder.shard`)
 ```
 
 `program` is what a compile step reads: the function as it runs. `search` answers with source
@@ -284,7 +286,7 @@ and something to be kept (a stored proof, a generated declaration).
 | `tc_show`, `goal_of` (`tactic.shard`) | checked term, goal | text close to source | universe levels; implicit arguments shown as if written; a projection without its structure's name, which the term holds; a hypothesis as `?fN` unless the caller closes the term first |
 | `dv_show_ty` (`derive.shard`) | checked type | text | universe levels |
 | `dump_prog` (`dump.shard`) | program | one line per declaration | names cut to their last part, variables as `#i`. Made for one test, the comparison with the Rust evaluator's reader |
-| `show_body`, `show_fn` (`search/task.shard`) | the tree the evaluator runs | source text | five of that tree's ten constructors; any other is written `?` and nothing says so |
+| `show_body`, `show_fn` (`meta/task.shard`) | the tree the evaluator runs | source text | five of that tree's ten constructors; any other is written `?` and nothing says so |
 
 So an author meets a term in two notations, one in a goal and another in the elaborator's refusal
 about it, and `LANGUAGE.md` tells them how to repair a goal by hand before it can be pasted back
@@ -367,7 +369,7 @@ mislead a reader and can get nothing accepted.
 
 ### 4.8 Keeping what was found
 
-The sidecar (`v3/kernel/sidecar.shard`): a proof script for a theorem, code for a function's
+The sidecar (`v3/meta/sidecar.shard`): a proof script for a theorem, code for a function's
 holes. A program calls it when a project is to keep the result, and only then.
 
 ## 5. Three programs written against it
@@ -629,8 +631,9 @@ is the cause. The workaround serves 17 measures today, so nothing waits on this.
 It also decides what §8.1 can say. With a view, "this program reaches the toolchain only through
 the interface" is something the loader checks. Without one it is a promise.
 
-**The owner's direction, 2026-11-28: the view now, if practical.** A trial says it is. It was
-run in a scratch copy; nothing in the tree was changed.
+**The owner's direction, 2026-11-28: the view now, if practical.** A trial in a scratch copy
+said it is, and the move was then made in the tree as the trial made it, with the public data
+in `v3/ast/` (point 1 below).
 
 *The move, as tried.* By script: 37 files into `v3/meta/` as one module of 43,900 lines and
 3,712 names, the search's four library files among them; the four programs that declare `main`

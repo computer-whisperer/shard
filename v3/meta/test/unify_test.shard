@@ -1,0 +1,121 @@
+;;; v3/meta/test/unify_test.shard — the unifier's outcomes:
+;;; exhaustion, blocking, a tentative assignment and a
+;;; refusal are distinguishable, a larger budget resumes what a smaller one exhausted, and
+;;; a failure leaves the context it was given.
+;;; Run: ./rust_bootstrap/target/release/eval direct v3/meta/test/unify_test.shard
+;;; Exit code = number of failures.
+
+(import "../../kernel/host.shard")
+(import "../unify.shard")
+(import "../../kernel/test/case_kit.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.k)
+(use kernel.expr)
+(use kernel.host)
+(use meta)
+(use kernel.name)
+(use kernel.sym)
+(use kernel.util)
+(use kernel.expr.Expr)
+(use kernel.host.World)
+(use kernel.level.Level)
+(use kernel.test.case_kit)
+(use kernel.test.case_kit.Case)
+(use meta.MCtx)
+(use meta.URes)
+
+(fn c1 () Expr (mk_const (n1 (sym "c1")) nil))
+(fn c2 () Expr (mk_const (n1 (sym "c2")) nil))
+(fn ty0 () Expr (mk_sort (LSucc LZero)))
+;; one metavariable ?m : Type in the empty scope
+(fn mc1 () (Prod MCtx Expr) (mc_fresh (mc0) (n1 (sym "m")) (ty0) nil (sym "implicit")))
+(fn the_mc () MCtx
+  (match (mc1)
+    ((Prod.mk mc _) mc)))
+(fn the_m () Expr
+  (match (mc1)
+    ((Prod.mk _ m) m)))
+(fn wz () W (w0 (env_empty)))
+
+(fn is_yes ((r URes)) Bool
+  (match r
+    ((UYes _ _) true)
+    (_ false)))
+(fn is_no ((r URes)) Bool
+  (match r
+    (UNo true)
+    (_ false)))
+(fn is_stuck_on ((r URes) (i Int)) Bool
+  (match r
+    ((UStuck j) (= i j))
+    (_ false)))
+(fn is_exhausted ((r URes)) Bool
+  (match r
+    ((UExhausted _) true)
+    (_ false)))
+(fn mvar_id ((m Expr)) Int
+  (match m
+    ((MVar _ i) i)
+    (_ -1)))
+(fn tentative_after ((r URes)) (List Int)
+  (match r
+    ((UYes _ mc) (mc_tentative mc))
+    (_ nil)))
+(fn bad_after ((r URes)) Bool
+  (match r
+    ((UYes w mc)
+     (match (tentative_bad w mc)
+       ((some _) true)
+       (none false)))
+    (_ true)))
+
+;; (c1 ?m) against (c1 c2): the heads, then ?m := c2
+(fn lhs () Expr (mk_app (c1) (the_m)))
+(fn rhs () Expr (mk_app (c1) (c2)))
+;; the one spelling: Init's `HAdd.hAdd Nat Nat Nat (instHAdd Nat instAddNat)
+;; ?m c1` against V3's `Nat.add c2 c1` — six arguments against two, no structural match; the
+;; method under its closed instance is read as Nat.add and ?m := c2 (K's whnf is never asked)
+(fn ut_nat () Expr (mk_const (n1 (sym "Nat")) nil))
+(fn inst_add () Expr
+  (mk_app_n (mk_const (n1 (sym "instHAdd")) (list LZero))
+    (list (ut_nat) (mk_const (n1 (sym "instAddNat")) nil))))
+(fn init_lhs () Expr
+  (mk_app_n (mk_const (n2 (sym "HAdd") (sym "hAdd")) (list LZero LZero LZero))
+    (list (ut_nat) (ut_nat) (ut_nat) (inst_add) (the_m) (c1))))
+(fn v3_rhs () Expr (mk_app_n (mk_const (n2 (sym "Nat") (sym "add")) nil) (list (c2) (c1))))
+(fn assigned_to ((r URes) (i Int) (v Expr)) Bool
+  (match r
+    ((UYes _ mc)
+     (match (mc_assigned mc i)
+       ((some x) (expr_eq x v))
+       (none false)))
+    (_ false)))
+
+(fn cases () (List Case)
+  (list (Case (utf8 "depth 1 exhausts") (is_exhausted (unify_depth (wz) (the_mc) (lhs) (rhs) 1)))
+    (Case (utf8 "the same problem at depth 64 succeeds: exhaustion was never a refusal")
+      (is_yes (unify (wz) (the_mc) (lhs) (rhs))))
+    (Case
+      (utf8 "c2 is not in the environment, so K cannot type it yet: the assignment is tentative")
+      (mem_int (mvar_id (the_m)) (tentative_after (unify (wz) (the_mc) (lhs) (rhs)))))
+    (Case
+      (utf8 "a tentative value citing an undeclared constant is left to the declaration's admission")
+      (bool_not (bad_after (unify (wz) (the_mc) (lhs) (rhs)))))
+    (Case (utf8 "two distinct constants: refused") (is_no (unify (wz) (the_mc) (c1) (c2))))
+    (Case (utf8 "?m applied to a constant against a sort: blocked on ?m, not refused")
+      (is_stuck_on (unify (wz) (the_mc) (mk_app (the_m) (c1)) (ty0)) (mvar_id (the_m))))
+    (Case (utf8 "a closed value K refuses to type is not installed (Sort 1 applied to itself)")
+      (bool_not (is_yes (unify (wz) (the_mc) (the_m) (mk_app (ty0) (ty0))))))
+    (Case (utf8 "the failure left the context as given: ?m is still unassigned")
+      (match (mc_assigned (the_mc) (mvar_id (the_m)))
+        (none true)
+        ((some _) false)))
+    (Case
+      (utf8 "Init's HAdd.hAdd under instAddNat against V3's Nat.add: the one spelling, ?m := c2")
+      (assigned_to (unify (wz) (the_mc) (init_lhs) (v3_rhs)) (mvar_id (the_m)) (c2)))
+    (Case (utf8 "the reverse order likewise")
+      (assigned_to (unify (wz) (the_mc) (v3_rhs) (init_lhs)) (mvar_id (the_m)) (c2)))))
+
+(fn main ((w World)) World (run_cases (utf8 "unify_test") (cases) 0 w))

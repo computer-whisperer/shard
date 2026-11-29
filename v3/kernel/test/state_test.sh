@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The state's check as a gate (docs/KERNEL.md "The state discipline";
-# kernel/thread.shard): K's node ids are unique because inside a check no version of the
+# meta/thread.shard): K's node ids are unique because inside a check no version of the
 # checker's state is advanced twice, and this is what holds K's own sources to it.
 # (1) K's implementation — kernel/t0.shard with the directory kernel/k — loaded --unchecked
 #     (the walk is over the programs; the check of these sources is toolchain_check.sh) under
@@ -30,7 +30,7 @@ fail=0; checks=0
 bad() { echo "state_test: $*"; fail=$((fail+1)); }
 
 # ---- (1) K's implementation
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --unchecked --state v3/kernel/t0.shard v3/kernel/k > "$OUT/k.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --unchecked --state v3/kernel/t0.shard v3/kernel/k > "$OUT/k.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the load of K under --state failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|IMPL REFUSE|IMPL-ERROR|LOAD:)' "$OUT/k.txt" | head -5 | cut -c1-300; }
 sed -n 's/^IMPL STATE //p; s/^STATE //p' "$OUT/k.txt" | grep -E '^kernel\.(k|expr)\.' > "$OUT/k.state"
 n=$(grep -c . "$OUT/k.state")
@@ -53,7 +53,7 @@ checks=$((checks+1)); [ "$got_src" = "$want_src" ] || { bad "a state is made fro
 echo "state_test: K — $n functions judged: $nok ok, $nprim primitive, $((n-nok-nprim)) other"
 
 # ---- (2) the controls
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --unchecked --state v3/pins/state/main.shard > "$OUT/c.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --unchecked --state v3/pins/state/main.shard > "$OUT/c.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the controls' load failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/c.txt" | head -5 | cut -c1-300; }
 sed -n 's/^STATE pins\.state\.main\.//p' "$OUT/c.txt" > "$OUT/c.state"
 for f in box_st box_set_st box_app ok_chain ok_drop ok_record ok_beside ok_beside_out ok_join; do

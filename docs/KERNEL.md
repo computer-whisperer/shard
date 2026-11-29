@@ -1,6 +1,13 @@
-# The kernel directory
+# The toolchain's sources
 
-`v3/kernel/` is the system's own code, written in shard. This file is the map: what each source
+The system's own code, written in shard, stands in three directories. `v3/kernel/` is the
+trust core: the checker K (`k/`, sealed behind a view) and the data it is written over.
+`v3/ast/` is the public data of the language: the source tree with its reader and writer
+(`sexpr.shard`), the program trees with the registry of operators (`prog.shard`), the base
+definitions (`base.shard`). `v3/meta/` is everything else — elaborator, proof steps, loader,
+evaluator, compiler, search — one module, `meta`, sealed behind a view (`mod.req.shard`) that
+offers nothing yet (`META.md`); its four programs are in `prog/`, and each test program stands in
+the `test/` of the directory it tests. This file is the map: what each source
 file is for, how the checker K is built and guarded, what the trust base is file by file, how
 programs run and are compiled, and how the whole thing is built and gated. The language itself is
 in `LANGUAGE.md`.
@@ -24,7 +31,10 @@ How a source file flows through these files:
 
 ## The files
 
-Paths are under `v3/kernel/` unless they start elsewhere. "Rests on" is what a file imports;
+A bare file name is under `v3/meta/`, with these exceptions: `sexpr.shard`, `prog.shard` and
+`base.shard` are under `v3/ast/`; `load.shard`, `prove.shard`, `initindex.shard` and `find.shard`
+under `v3/meta/prog/`; K's files under `v3/kernel/k/`; and the vocabulary K is written over, `t0.shard`,
+`init.facts`, `rt.h` and every shell script under `v3/kernel/`. "Rests on" is what a file imports;
 "called by" is who uses it.
 
 ### Source text, modules, the loader
@@ -42,7 +52,7 @@ Paths are under `v3/kernel/` unless they start elsewhere. "Rests on" is what a f
 | `spelling.shard` | Two fixed tables over Init's names: `sp_canon` (a class method under Init's instance read as its function, e.g. `HAdd.hAdd Nat …` → `Nat.add`), `sp_instance` (the instance term for an instance-implicit binder at Nat/Int/Bool/List), and `sp_kit` (every constant the tables can write, for the Init demand). | `kw.shard` (K's view, `expr`, `level`, `name`) | `unify.shard` (import); `elab`, `tactic`, `arith`, `engine`; `loader.shard` (`sp_kit` in `init_kit`) |
 | `reader.shard` | The reader of the logic's forms: one S form → K `Declaration`s (`def abbrev opaque theorem axiom inductive type structure`; the `type` forms of types that name each other → one block, `read_types`), view parameters (`sig`, `requirement`), `fulfills` and discharge proofs, the proof forms (`exact`, `by`, `auto`, `sorry`) with the sidecar key (`Req`, `req_key`, `auto_fit`) and the memo of its walk (`ReqMemo`: a declaration's part of every key that reaches it, `req_node`); routes `fn extern realize fulfills bin` and the directives to the loader; refuses reserved and Lean keywords with a pointer. | `elab.shard`, `engine.shard`, `ev.shard`, `etable.shard`, `inhabit.shard`; `tactic`, `scope`, `sexpr` | `loader.shard`, `predef.shard`; tests through `test/reader_kit.shard` |
 | `loader.shard` | The loader: package root, paths → module paths, imports (file, directory, Init) with cycle/collision/seal checks, `use`/`trusts`, the Init demand per file, per-form dispatch (K admission, policy check, `fn`/`extern`/`realize`/`derive`/`bin`/`fulfills` pipelines), views and the implementation check in a fork — each discharge handed to K at the view's type (`same_in_fork`) —, the link (`link_load`: the linked environment, built on demand by K's `check` from the constants the main line's and the forks' environments hold), the sidecar, the record type `Rec` with `show_rec`, the counts and the exit code. | `host`, `reader`, K's view, `realize`, `define`, `template`, `record`, `derive`, `initload`, `elab`, `tactic`, `arith`, `thread` | `load.shard`, `prove.shard`, `run.shard`, `test/calc_harness.shard`, `test/loader_kit.shard` |
-| `load.shard` | The loader's driver (`main`): parses the command line, loads the files, prints the records and the counts; the modes `--dump`, `--emit`, `--run` (with `--fuel`, `--trace`, `--lowered`); `--facts OUT` (`write_facts`); `--unchecked`, the reading of a build. | `loader`, `ev`, `dump`, `facts`, `emit`, `lower`, `run` | nothing imports it; run as `eval direct v3/kernel/load.shard` or `v3/bin/load` by every test script and `v3/build.sh` |
+| `load.shard` | The loader's driver (`main`): parses the command line, loads the files, prints the records and the counts; the modes `--dump`, `--emit`, `--run` (with `--fuel`, `--trace`, `--lowered`); `--facts OUT` (`write_facts`); `--unchecked`, the reading of a build. | `loader`, `ev`, `dump`, `facts`, `emit`, `lower`, `run` | nothing imports it; run as `eval direct v3/meta/prog/load.shard` or `v3/bin/load` by every test script and `v3/build.sh` |
 | `initload.shard` | Init on demand: opens the export by its index (meta line against the pin `init_pin_*`, index header, export size), looks names up (`od_lookup`, `od_names_under`, `od_has_under`), walks the closure of a set of records by range reads and feeds it to K in export order (`od_load`). | `host`, `json`, `intmap`, `name`, `util`, `index`, K's view | `loader.shard` |
 | `index.shard` | The Init index's format, builder (`ix_build`) and verifier (`ix_verify`): header row, record table (ordinal, kind, offset, length, first ids), name table (sorted, name → ordinal), declaration table (name id → ordinal); all read by range. | `host`, `json`, `intmap`, `name`, `util` | `initindex.shard`, `initload.shard` |
 | `initindex.shard` | Driver for the index: `initindex.shard EXPORT INDEX` builds, `--verify EXPORT INDEX` reads back; one line of output, exit 0 or 1 (2 on usage). | `index.shard` | nothing imports it; run by `test/init_index.sh` and `test/index_test.sh` |
@@ -86,7 +96,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 | `arith.shard` (1,133) | `arith`'s back end. Reads a statement as a comparison (`ar_rel`), linearizes terms over atoms (`ar_lin`), builds the rows, finds weights by Fourier–Motzkin elimination (`fm_find`) or checks the given ones, and builds the proof from `Lean.Omega`'s lemmas (`ar_prove`). | `elab.shard` (locals, visibility of the kit), `spelling.shard`, `kw.shard`. | `tactic.shard` (`step_arith`, `applicable`), `engine.shard` (`eng_arith`), `loader.shard` (`ar_all_kit`). |
 | `engine.shard` (558) | The default producer for `auto`: a fixed ladder of steps, each confirmed through `tac_step`, under a step budget and hints; renders `Node` data back to source text for the sidecar (`nodes_sx`). Declares `engine_version` (2). | `tactic.shard`, `arith.shard`, `elab.shard`. | `reader.shard` (`read_auto`, `read_measured`), `prove.shard` (the version, in the header and the sidecar comment). |
 | `prove.shard` (299) | The `prove` program: loads the files under mode `solve` or `measure`, prints the records and counts, rewrites the sidecars of the files that gained a block — an implementation's beside the implementation file — or were read at an older schema or reconstruction version, keeping the code they hold for functions' holes. | `loader.shard` (the whole load), `sidecar.shard` (the file's read and write), `reader.shard` (`Auto`, `Req`), `engine.shard`, `tactic.shard`. |
-| `sidecar.shard` (354) | The sidecar file, `FILE.auto.shard`: its two kinds of entry — a proof (`Auto`, reader.shard) and the code of a function's named holes (`Fill`) — read (`sidecar_split`, `sidecar_entries`; `sidecar_schema` is 3) and written back whole (`render_sidecar`); the fingerprint of a function's form as written (`form_fp`); and the form with an entry's code put in (`fill_form`: each `(hole NAME)` the entry names becomes `(hole NAME is CODE)`, the entry's measure goes before the body; `FitStale` where the entry was made for another text). | `reader.shard`, `engine.shard`, `tactic.shard` (the versions), `sexpr.shard`. | `loader.shard` (`read_sidecar`, `apply_fills`), `prove.shard`, `v3/search/finder.shard` (`write_fills`); `elab.shard` (`hole_code`) and `classify.shard` (`read_eapp`) read the form it makes. | A root program: `eval direct v3/kernel/prove.shard`, `v3/bin/prove`; tests `engine_test.sh`, `tactic_lib_test.sh` (`parity_test.sh` lists it among the drivers). |
+| `sidecar.shard` (354) | The sidecar file, `FILE.auto.shard`: its two kinds of entry — a proof (`Auto`, reader.shard) and the code of a function's named holes (`Fill`) — read (`sidecar_split`, `sidecar_entries`; `sidecar_schema` is 3) and written back whole (`render_sidecar`); the fingerprint of a function's form as written (`form_fp`); and the form with an entry's code put in (`fill_form`: each `(hole NAME)` the entry names becomes `(hole NAME is CODE)`, the entry's measure goes before the body; `FitStale` where the entry was made for another text). | `reader.shard`, `engine.shard`, `tactic.shard` (the versions), `sexpr.shard`. | `loader.shard` (`read_sidecar`, `apply_fills`), `prove.shard`, `v3/meta/finder.shard` (`write_fills`); `elab.shard` (`hole_code`) and `classify.shard` (`read_eapp`) read the form it makes. | A root program: `eval direct v3/meta/prog/prove.shard`, `v3/bin/prove`; tests `engine_test.sh`, `tactic_lib_test.sh` (`parity_test.sh` lists it among the drivers). |
 | `unify.shard` (909) | Metavariables and first-order unification: the metavariable context (`MCtx`), assignment with occurs and scope checks (`assign`), `unify` with four outcomes (yes, no, stuck, exhausted), level unification, instantiation (`inst_mvars`). A closed mismatch is decided by K's `is_def_eq`. The twelve functions of `unify_go` call each other and are one definition, measured as K's checker is: the depth, a rank, a list's length (47 descents at the end of the group). | `kw.shard`, `spelling.shard`, K's view. | `elab.shard` (every term), `tactic.shard` (`tac_match`, `rfl`, `apply`), `engine.shard`, `derive.shard`. |
 | `matcher.shard` (646) | Generates the auxiliary definition a `match` elaborates to (`mt_generate`) and recognizes one by regenerating it from its type (`mt_is_matcher`). | `kw.shard`, `scope.shard`, K's view. | `elab.shard` (`elab_match`), `tactic.shard` (the case step of `reduce`), `define.shard`, `realize.shard`, `erasure.shard`, `derive.shard`, `template.shard`. |
 | `kw.shard` (187) | The walk over K's terms from outside K: an environment, a local context and checker state (`W`), with K's `whnf`, `infer`, `is_def_eq`, `is_prop`, local creation and binder closing wrapped so that a failure is a value. | K's view only. | Every elaborating file: `unify`, `elab`, `tactic`, `arith`, `spelling`, `matcher`, `reader`, `loader`, `define`, `realize`, `derive`, `erase`, `erasure`, `template`, `classify`, `inhabit`, `run`, `predef`. |
@@ -245,7 +255,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 
 ### Running, the back end, the build
 
-#### Kernel sources
+#### Sources
 
 | file | lines | what it does | rests on | called by |
 |---|---|---|---|---|
@@ -257,7 +267,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 | `emit.shard` | 105 | The back end's driver `emit_prog`: lowering, generation, the `map` lines (C name, kind, identity, source file), the module count. | `prog`, `etable`, `lower`, `cgen` | `load.shard` (`--emit`) |
 | `rt.h` | 966 (C) | The runtime under the generated C, in two halves. Every unit's: tagged small integers, cells, the primitives' inline paths, declarations of the rest. `main.c`'s alone (`RT_MAIN`), once in a program: the allocator, the conservative mark–sweep collector, bignum arithmetic, seven extern shims, traps, `SHARD_STATS` counters, `rt_init`. | libc, GNU C extensions, Linux `mmap`/`setrlimit` | generated C (`cc … -I v3/kernel`: `v3/build.sh`) |
 | `host.shard` | 21 | The toolchain's World type and seven extern declarations, text as `(List Int)` (`get_args read_file read_range write write_line write_file exit`). | — | every toolchain entrypoint; `ev.shard` (its driver performs six of them through these) |
-| `load.shard` | 380 | The loader's command line. In this area: `--run MODULE.FN … -- ARG…` with `--fuel`, `--trace`, `--lowered` (`main_run`, the exit codes 2–6), `--emit DIR` (`main_emit`: writes the C parts, `map`, `sources`; the `EMIT:` line), `--dump` (`main_dump`), `--facts OUT` (`write_facts`). | `loader`, `ev`, `dump`, `facts`, `emit`, `lower`, `run` | `eval direct v3/kernel/load.shard …`, `v3/bin/load …`; `v3/build.sh` (the emit); most shell tests |
+| `load.shard` | 380 | The loader's command line. In this area: `--run MODULE.FN … -- ARG…` with `--fuel`, `--trace`, `--lowered` (`main_run`, the exit codes 2–6), `--emit DIR` (`main_emit`: writes the C parts, `map`, `sources`; the `EMIT:` line), `--dump` (`main_dump`), `--facts OUT` (`write_facts`). | `loader`, `ev`, `dump`, `facts`, `emit`, `lower`, `run` | `eval direct v3/meta/prog/load.shard …`, `v3/bin/load …`; `v3/build.sh` (the emit); most shell tests |
 | `dump.shard` | 290 | A `Prog` as the canonical text that the bootstrap's `eval dump` also prints: one line per declaration, sorted; a stated projection (last name components). | `prog`, `etable` | `load.shard --dump`; `test/parity_test.sh`, `test/plain_test.sh`, `test/template_test.sh` |
 | `facts.shard` | 253 | What the program-first reading asks K about Init's constants, as a table (`facts_lines`): for each constant a token of the closure's files can resolve to — with an inductive's constructors, a constructor's inductive, the types its fields are at and a projection function's structure — its kind, its binders' flags (written or not; runtime data, a type, a proof), an inductive's parameters, constructors and E view, a projection function's structure and field, whether its type ends in Prop. The driver prints the load's table joined with that of each implementation it linked, whose fork fetched what the main line did not (`facts_join`). The Rust bootstrap reads what a closure cites of Init by it. | `classify`, `erase`, `dump` | `load.shard --facts OUT`; `test/plain_test.sh` |
 | `base.shard` | 108 | The base every file sees beside Init: the text of the module `shard.int` (`land`, `lor`, `xor` on `Int`), the test for its declarations and for a file that uses its operators. | `util`, `sym`, `name`, `sexpr` | `elab`, `prog`, `erasure`, `loader`, `load` |
@@ -686,7 +696,7 @@ verdict — the full Init replay runs on compiled K — it rests on those tests.
 ## The two engines
 
 The toolchain — the loader, the checker K, the provers, the tests — is itself a set of shard
-programs under `v3/kernel/`. Two engines run it.
+programs under `v3/kernel/` and `v3/meta/`. Two engines run it.
 
 **The Rust bootstrap** (`rust_bootstrap/`, about 6,000 lines; the binary is
 `rust_bootstrap/target/release/eval`) is a reader and an evaluator and nothing else, with two
@@ -804,7 +814,7 @@ consumes K's view (under `--all`, for every such root); others are named, as `v3
 the formatter's `print` and `reads` directories.
 
 *The stamp* (`v3/bin/NAME.stamp`) is a hash over the root's closure sources, the `.shard` files of
-its extra directories, every `v3/kernel/*.shard` and `v3/kernel/k/*.shard`, `rt.h` and the compiler
+its extra directories, every `.shard` file of `v3/kernel/`, `v3/kernel/k/`, `v3/ast/`, `v3/meta/` and `v3/meta/prog/`, `rt.h` and the compiler
 flags. Any edit of a kernel source makes every binary stale. It does not cover the Rust evaluator
 or the C compiler. A build hashes every file that can enter its stamp before the emit reads any,
 and compares the stamp's files with those hashes after the compile: when one was edited, created
@@ -864,7 +874,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `define_test.sh` | calc's functions get definitions with equations; theorems citing them accepted |
 | `derive_test.sh` | `derive`: the library's procedures register; a program over derived equality runs |
 | `engine_test.sh` | the proof engine: sidecars replay and regenerate identically; an obligation delegated with `auto` is proved, entered under its name and discharged; `auto` inside an implementation is proved into the sidecar beside the implementation file and replayed; its reach over calc |
-| `handle_cost_test.sh` | only `prepare` links; no other file names a handle's internals |
+| `handle_cost_test.sh` | only `prepare` links; no other file names a handle's internals, but for the search's machine (`narrow`, `task`, `drive`, `finder`) |
 | `x86_test.sh` | the x86-64 model loads, its first theorem is accepted, and its runs of programs assembled by hand are the processor's (on an x86-64 Linux machine). It and the three below are entrypoints of their own so that the suite runs them side by side; what they share is `x86_common.sh` |
 | `x86_asm_test.sh` | the model's assembler: its fact accepted, two listings refused, its bytes for three listings the bytes assembled by hand; the demonstration's file run by the model and the processor |
 | `x86_write_test.sh` | output at the model's boundary: the rules of `write`, the contract of `write_all` and the theorem of the file that writes (`models/x86/hello_run.shard` `hello_ends`) accepted on Lean's axioms; for twelve lists of the kernel's answers the theorem's right side, evaluated, and the model's run of the file are one line; the processor's runs — the text, the status of a failed write with the output closed and to a full device, the process ended at a pipe nobody reads |
@@ -916,7 +926,7 @@ did not build.
 Not gated: `*.auto.shard` and `v3/kernel/k/accel_pins.shard`, which tools write.
 
 **The tree-unchanged check** is the native tie's last step: after its workloads, `git status`
-must show no tracked file under `v3/` modified and no new file under `v3/kernel`, `v3/pins`,
+must show no tracked file under `v3/` modified and no new file under `v3/kernel`, `v3/ast`, `v3/meta`, `v3/pins`,
 `v3/examples`, `v3/std`, `v3/tools` or `v3/models`. Tools and tests write only to untracked
 places: `v3/bin/`, `v3/.cache/`, `.shard-cache/` and scratch directories.
 

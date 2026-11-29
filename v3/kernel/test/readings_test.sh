@@ -49,7 +49,7 @@ bad() { echo "readings_test: $*"; fail=$((fail+1)); }
 F=v3/pins/readings/main.shard
 M='pins\.readings\.main'
 
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --both $F > "$OUT/both.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --both $F > "$OUT/both.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the load under --both failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/both.txt" | head -5 | cut -c1-300; }
 
 # ---- (1) one program by both readings
@@ -71,19 +71,19 @@ checks=$((checks+1)); grep -Eq "^BOTH $M\.proof_captures differs: typed: fn proo
 checks=$((checks+1)); grep -Eq "^BOTH $M\.proof_captures\.lam_1 differs: typed: fn lam_1 0 \(Nat Nat\) Nat 0 \| plain: fn lam_1 0 \(Nat\) Nat 0\$" "$OUT/both.txt" || { bad "the lifted lambda is not reported with its two programs"; grep -E "^BOTH $M\.proof_captures\.lam_1 " "$OUT/both.txt" | cut -c1-300; }
 n=$(grep -c '^BOTH ' "$OUT/both.txt")
 checks=$((checks+1)); [ "$n" = 66 ] || { bad "$n BOTH records, not the sixty-six of the fixture"; grep '^BOTH ' "$OUT/both.txt" | cut -c1-120; }
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT $F > "$OUT/plain.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT $F > "$OUT/plain.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || bad "the load without the flag failed (exit $rc)"
 checks=$((checks+1)); if grep -q '^BOTH ' "$OUT/plain.txt"; then bad "a load without --both has BOTH records"; fi
 
 # ---- (3) the classifier's program, run
 printf '%s\n' 'Nat.sub: ok' 'Int.ediv: ok' 'Int.emod: ok' 'natAbs then Nat.sub: ok' 'a comparison is a Bool: ok' 'a derived equality: ok' 'a lifted lambda: ok' 'a package: ok' 'numeral rows: ok' 'ok' > "$OUT/want.txt"
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --run pins.readings.main.main $F > "$OUT/run.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --run pins.readings.main.main $F > "$OUT/run.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || bad "the run failed (exit $rc)"
 checks=$((checks+1)); cmp -s "$OUT/run.txt" "$OUT/want.txt" || { bad "the run's lines are not the ten expected"; cut -c1-200 "$OUT/run.txt" | head -10; }
 
 # ---- (4) a written proof has one reader
 U='pins\.readings\.unchecked'
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT v3/pins/readings/unchecked.shard > "$OUT/unchecked.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/pins/readings/unchecked.shard > "$OUT/unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" != 0 ] || bad "the load of the unchecked proofs succeeded"
 checks=$((checks+1)); grep -Eq "^REFUSE $U\.false_claim unchecked_proof: Fin\.mk: " "$OUT/unchecked.txt" || { bad "a proof with no reader is not refused"; grep -E "$U\.false_claim" "$OUT/unchecked.txt" | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^REFUSE $U\.refuted absurd_e_first: " "$OUT/unchecked.txt" || { bad "a refuted row with no reader is not refused"; grep -E "$U\.refuted" "$OUT/unchecked.txt" | cut -c1-300; }
@@ -91,29 +91,29 @@ checks=$((checks+1)); grep -Eq "^RUNNABLE fn $U\.no_proof " "$OUT/unchecked.txt"
 
 # ---- (5) the reading of a build
 B='pins\.readings\.build'
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT v3/pins/readings/build.shard > "$OUT/b_checked.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/pins/readings/build.shard > "$OUT/b_checked.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 2 ] || bad "the checked load of the build fixture exits $rc, not 2 (mistyped and main refused)"
 checks=$((checks+1)); grep -Eq "^DEFINE $B\.total " "$OUT/b_checked.txt" || { bad "total is not a definition in the checked load"; grep -E "$B\.total" "$OUT/b_checked.txt" | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^REFUSE $B\.mistyped type_mismatch: expected \(List\.\{0\} Nat\), found String\$" "$OUT/b_checked.txt" || { bad "the type error is not refused in the checked load"; grep -E "$B\.mistyped" "$OUT/b_checked.txt" | cut -c1-300; }
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --unchecked v3/pins/readings/build.shard > "$OUT/b_unchecked.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --unchecked v3/pins/readings/build.shard > "$OUT/b_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the load under --unchecked failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/b_unchecked.txt" | head -5 | cut -c1-300; }
 for f in say total mistyped report main; do
   checks=$((checks+1)); grep -Eq "^RUNNABLE fn $B\.$f why=unchecked route=e_first\$" "$OUT/b_unchecked.txt" || { bad "$f is not a program alone under --unchecked"; grep -E "$B\.$f( |\$)" "$OUT/b_unchecked.txt" | cut -c1-300; }
 done
 checks=$((checks+1)); if grep -Eq '^(DEFINE|REFUSE) ' "$OUT/b_unchecked.txt"; then bad "a load under --unchecked defines or refuses"; grep -E '^(DEFINE|REFUSE) ' "$OUT/b_unchecked.txt" | head -3 | cut -c1-300; fi
 printf '%s\n' 'total: ok' 'a String where a list is declared: its bytes' > "$OUT/b_want.txt"
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --unchecked --run pins.readings.build.main v3/pins/readings/build.shard > "$OUT/b_run.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --unchecked --run pins.readings.build.main v3/pins/readings/build.shard > "$OUT/b_run.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || bad "the run under --unchecked failed (exit $rc)"
 checks=$((checks+1)); cmp -s "$OUT/b_run.txt" "$OUT/b_want.txt" || { bad "the run under --unchecked does not print the two lines expected"; cut -c1-200 "$OUT/b_run.txt" | head -5; }
 P='pins\.readings\.build_proof'
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT v3/pins/readings/build_proof.shard > "$OUT/p_checked.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/pins/readings/build_proof.shard > "$OUT/p_checked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DEFINE $P\.first " "$OUT/p_checked.txt"; } || { bad "the written proof is not checked into a definition without the flag (exit $rc)"; grep -E "$P\.first" "$OUT/p_checked.txt" | cut -c1-300; }
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --unchecked v3/pins/readings/build_proof.shard > "$OUT/p_unchecked.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --unchecked v3/pins/readings/build_proof.shard > "$OUT/p_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" != 0 ] && grep -Eq "^REFUSE $P\.first unchecked_proof: Fin\.mk: " "$OUT/p_unchecked.txt"; } || { bad "a written proof is not refused under --unchecked (exit $rc)"; grep -E "$P\.first" "$OUT/p_unchecked.txt" | cut -c1-300; }
 T='pins\.readings\.build_theorem'
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT v3/pins/readings/build_theorem.shard > "$OUT/t_checked.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/pins/readings/build_theorem.shard > "$OUT/t_checked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DISCHARGE $T\.count\.dec_1 proved\$" "$OUT/t_checked.txt" && grep -Eq "^ACCEPT $T\.count_two " "$OUT/t_checked.txt"; } || { bad "the descent is not proven or the theorem not accepted without the flag (exit $rc)"; grep -E "^(DISCHARGE|READ-ERROR|LOAD-ERROR|REFUSE) " "$OUT/t_checked.txt" | head -3 | cut -c1-300; }
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --unchecked v3/pins/readings/build_theorem.shard > "$OUT/t_unchecked.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --unchecked v3/pins/readings/build_theorem.shard > "$OUT/t_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^RUNNABLE fn $T\.count why=unchecked route=e_first\$" "$OUT/t_unchecked.txt"; } || { bad "the load of a theorem and a fulfills under --unchecked failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/t_unchecked.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); if grep -Eq '^(ACCEPT|DEFINE|DISCHARGE|PARAM|PENDING) ' "$OUT/t_unchecked.txt"; then bad "a load under --unchecked reads a theorem or a fulfills"; grep -E '^(ACCEPT|DEFINE|DISCHARGE|PARAM|PENDING) ' "$OUT/t_unchecked.txt" | head -3 | cut -c1-300; fi
 

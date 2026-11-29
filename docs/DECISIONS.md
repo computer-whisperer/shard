@@ -225,7 +225,7 @@ entries are explained under "Measured" at the end.
   had no definition (`definition_refused`); `im_split` is the toolchain's one such.
   One committed sidecar is made again with it (`examples/tactic/use_split.auto.shard`): a
   sidecar's key takes in the descent obligations of every module in its file's closure,
-  proven or not, and that file imports `kernel/sexpr.shard` (`OPEN.md` §1).
+  proven or not, and that file imports `ast/sexpr.shard` (`OPEN.md` §1).
 - The other integer measures the checker gets to were restated the same way, by three
   agents on disjoint files under one rule — no function's body changes, and the program
   text of the loader's closure stays byte for byte what it was, which it did —: 102
@@ -859,7 +859,7 @@ entries are explained under "Measured" at the end.
   system's own that every file sees — with the smaller consequences: "The two points are
   approved, as well as the smaller consequences -- proceed."
 - Chosen in building it, not put to the owner one by one. The base is TEXT inside the
-  loader (`kernel/base.shard`), read as the module `shard.int` when a file's forms first
+  loader (`ast/base.shard`), read as the module `shard.int` when a file's forms first
   use one of its operators; not a file the loader finds — a load's root is the package it
   loads (each pin is its own), the loader reads no file outside it, and a text of the
   loader's is in every binary's stamp already; not read at every load — on the bootstrap
@@ -1275,7 +1275,7 @@ entries are explained under "Measured" at the end.
   is printed. What is found is printed as source text; no tool writes a source file. (Built
   2026-11-26 under "I think this should be good to push and implement": both choices were leans
   given without the owner's reasons — checkpoints.)
-- The search is a library (`v3/search/finder.shard`: a problem asked of a loaded program, the
+- The search is a library (`v3/meta/finder.shard`: a problem asked of a loaded program, the
   answer a value) and `find` the command over it; with `--write` what was found for the holes of
   functions' bodies goes to their files' sidecars (`LAW.md` §6, 30, the owner's ruling with its
   reason). Not written: a function named by `--hole` — it has no blank in a source file to stand
@@ -1506,7 +1506,7 @@ entries are explained under "Measured" at the end.
   (`parity_test.sh`); for a changed body, the build and the tests of its area, and for K the
   Init replay (`LAW.md` ruling 17; which checks count for which change is this file's reading
   of it).
-- The kernel's sources (`v3/kernel`) are changed in the main worktree, and the `compiler`
+- The toolchain's sources (`v3/kernel`, `v3/ast`, `v3/meta`) are changed in the main worktree, and the `compiler`
   branch asks there for what it needs of them; not edited on both branches. The owner, to
   that branch's session as it relayed them: "pass a message to the agent working in the
   main branch on the toolchain fix. Let's treat that agent as the main kernel editor"; and
@@ -1514,6 +1514,22 @@ entries are explained under "Measured" at the end.
 
 ## Layout
 
+- ★ The toolchain's sources stand in three directories: `v3/kernel/` (K and the data it is
+  written over: the trust core), `v3/ast/` (the public data: source tree and reader, program
+  trees and registry, base definitions) and `v3/meta/` (every other facility, one module sealed
+  behind a view, the loader refusing an import of a file inside from outside); not one flat
+  `v3/kernel/` — nothing there said which functions another program may call, and the name
+  claimed the trust core for 47,000 lines of which K is 12,800 (`META.md`, ruling 31).
+- Not `v3/kernel/` sealed where it stood: tests outside import K's own view, and a view nested
+  in a sealed directory is private to it.
+- The public data in a directory of its own, not beside K: what lies under a sealed directory
+  is private at any depth, so a type a consumer builds or matches on must stand outside
+  `v3/meta/`; beside K it would put the untrusted reader in the trust core's directory.
+- The search's library moved in with the facilities; not left in `v3/search/` importing the
+  loader's and the evaluator's files, which the seal refuses.
+- The dump names a function by what lies past the prefix it shares with its module, its last
+  component always; not by that suffix alone — `elab` of `meta/elab.shard` shares all of its
+  name with its module and printed as nothing.
 - ★ The formatter is not trusted: `fmt` returns text only if the loader's own reader reads it as
   it read the source; not a second reader written for the formatter.
 - The formatter is an ordinary program over Init's types with a proven `bin` contract; not

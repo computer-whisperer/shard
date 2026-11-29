@@ -43,7 +43,7 @@ one() {
   if ! cmp -s "$a" "$b"; then { echo "toolchain_check: $name: the checked load's program is not the bootstrap reader's"; diff "$a" "$b" | head -6 | cut -c1-200; } > "$d/$i.res"; return; fi
   if [ "$(wc -l < "$a")" -lt "$SMALL" ]; then
     both=1
-    "$RUST_EVAL" direct v3/kernel/load.shard --root v3 $INIT --dump "$src" $kroot > "$c" 2>&1; rc=$?
+    "$RUST_EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --dump "$src" $kroot > "$c" 2>&1; rc=$?
     if [ "$rc" != 0 ] || ! cmp -s "$b" "$c"; then { echo "toolchain_check: $name: the loader on the bootstrap exits $rc, and its text is$(cmp -s "$b" "$c" && echo "" || echo " not") the binary's"; diff "$b" "$c" | head -6 | cut -c1-200; } > "$d/$i.res"; return; fi
   fi
   echo "ok $(wc -l < "$a") $both" > "$d/$i.res"

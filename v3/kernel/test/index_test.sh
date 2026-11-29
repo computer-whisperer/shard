@@ -17,7 +17,7 @@ head -n 20000 "$DIR/init.ndjson" > "$T/export.ndjson"
 fail=0
 check() { if [ "$1" -eq 0 ]; then echo "PASS $2"; else echo "FAIL $2"; fail=1; fi; }
 s=$(date +%s)
-out=$("$EVAL" direct v3/kernel/initindex.shard "$T/export.ndjson" "$T/init.index" 2>&1); rc=$?
+out=$("$EVAL" direct v3/meta/prog/initindex.shard "$T/export.ndjson" "$T/init.index" 2>&1); rc=$?
 echo "  $(echo "$out" | cut -c1-80) ($(( $(date +%s) - s )) s)"
 check $rc "the index builds"
 hdr=$(head -c 86 "$T/init.index")
@@ -28,28 +28,28 @@ names | grep -q "^Nat\.add  *00000[0-9]*\$"; check $? "Nat.add has its name row"
 names | grep -q "^Nat  *00000[0-9]*\$"; check $? "Nat, an inductive block's type, has its name row"
 names | grep -q "^Nat\.rec  *00000[0-9]*\$"; check $? "Nat.rec, the block's recursor, has its name row"
 s=$(date +%s)
-out=$("$EVAL" direct v3/kernel/initindex.shard --verify "$T/export.ndjson" "$T/init.index" 2>&1); rc=$?
+out=$("$EVAL" direct v3/meta/prog/initindex.shard --verify "$T/export.ndjson" "$T/init.index" 2>&1); rc=$?
 echo "  $(echo "$out" | cut -c1-100) ($(( $(date +%s) - s )) s)"
 check $rc "the tables verify against the export"
 tamper() { cp "$T/init.index" "$T/bad.index"; printf '%s' "$1" | dd of="$T/bad.index" bs=1 seek="$2" conv=notrunc 2>/dev/null; }
 # a name row's ordinal changed (row 1's ordinal field: bytes 209..216 of the row)
 tamper 00009999 $((128 + 62*R + 218 + 209))
-out=$("$EVAL" direct v3/kernel/initindex.shard --verify "$T/export.ndjson" "$T/bad.index" 2>&1); rc=$?
+out=$("$EVAL" direct v3/meta/prog/initindex.shard --verify "$T/export.ndjson" "$T/bad.index" 2>&1); rc=$?
 echo "  $(echo "$out" | cut -c1-100)"
 [ $rc -ne 0 ] && echo "$out" | grep -q "is at ordinal 9999, the export says"; check $? "a name row's ordinal changed: refused by name"
 # a record row's length changed (row 0's length field: bytes 24..33 of the row)
 tamper 0000003454 $((128 + 24))
-out=$("$EVAL" direct v3/kernel/initindex.shard --verify "$T/export.ndjson" "$T/bad.index" 2>&1); rc=$?
+out=$("$EVAL" direct v3/meta/prog/initindex.shard --verify "$T/export.ndjson" "$T/bad.index" 2>&1); rc=$?
 echo "  $(echo "$out" | cut -c1-100)"
 [ $rc -ne 0 ] && echo "$out" | grep -q "row differs at ordinal 0"; check $? "a record row's length changed: refused with both rows"
 # a declaration row's ordinal changed: Subtype is name id 1, the first inductive block's type
 tamper 00000077 $((128 + 62*R + 218*N + 9))
-out=$("$EVAL" direct v3/kernel/initindex.shard --verify "$T/export.ndjson" "$T/bad.index" 2>&1); rc=$?
+out=$("$EVAL" direct v3/meta/prog/initindex.shard --verify "$T/export.ndjson" "$T/bad.index" 2>&1); rc=$?
 echo "  $(echo "$out" | cut -c1-100)"
 [ $rc -ne 0 ] && echo "$out" | grep -q "Subtype declares ordinal 77 by its name id, the export says 0"; check $? "a declaration row's ordinal changed: refused by name and id"
 # the export a byte longer
 cp "$T/export.ndjson" "$T/bad.ndjson"; printf '\n' >> "$T/bad.ndjson"
-out=$("$EVAL" direct v3/kernel/initindex.shard --verify "$T/bad.ndjson" "$T/init.index" 2>&1); rc=$?
+out=$("$EVAL" direct v3/meta/prog/initindex.shard --verify "$T/bad.ndjson" "$T/init.index" 2>&1); rc=$?
 echo "  $(echo "$out" | cut -c1-100)"
 [ $rc -ne 0 ] && echo "$out" | grep -q "the export is not 1143143 bytes"; check $? "another export: refused by its byte count"
 exit $fail

@@ -27,8 +27,8 @@ B=$(mktemp -d -p v3 tactic_scratch_XXXXXX)   # the engine's copy
 trap 'rm -rf "$OUT" "$A" "$B"' EXIT
 fail=0; checks=0
 bad() { echo "tactic_lib_test: $*"; fail=$((fail+1)); }
-load() { "$EVAL" direct v3/kernel/load.shard --root v3 $INIT "$@"; }
-prove() { "$EVAL" direct v3/kernel/prove.shard --root v3 $INIT "$@"; }
+load() { "$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$@"; }
+prove() { "$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$@"; }
 NAMES="and_comm and_assoc de_morgan excluded le_self eq_self"
 MA=$(basename "$A"); MB=$(basename "$B")
 
@@ -42,13 +42,13 @@ checks=$((checks+1)); grep -q '^DEFINE examples.tactic.bool_split.solve ' "$OUT/
 echo "tactic_lib_test: the build replays 6 theorems from the sidecar with the library loaded and never run"
 
 # ---- (2) the regeneration through the library
-lib() { sed 's#"\.\./\.\./kernel/sexpr\.shard"#"../kernel/sexpr.shard"#' v3/examples/tactic/bool_split.shard > "$1/bool_split.shard"; }   # the copy is one level under v3, the example two
+lib() { sed 's#"\.\./\.\./ast/sexpr\.shard"#"../ast/sexpr.shard"#' v3/examples/tactic/bool_split.shard > "$1/bool_split.shard"; }   # the copy is one level under v3, the example two
 lib "$A"
 sed "s/examples\.tactic\.bool_split\.solve/$MA.bool_split.solve/" v3/examples/tactic/use_split.shard > "$A/use_split.shard"
 prove "$A/use_split.shard" > "$OUT/proveA.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 6  unsolved 0  sidecars written 1$' "$OUT/proveA.txt" || { bad "prove did not solve 6 of 6 through the library"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/proveA.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); cmp -s "$A/use_split.auto.shard" v3/examples/tactic/use_split.auto.shard || { bad "the regenerated sidecar differs from the committed one"; diff "$A/use_split.auto.shard" v3/examples/tactic/use_split.auto.shard | head -6 | cut -c1-300; }
-checks=$((checks+1)); cmp -s <(sed 's#"\.\./kernel/sexpr\.shard"#"../../kernel/sexpr.shard"#' "$A/bool_split.shard") v3/examples/tactic/bool_split.shard || bad "prove wrote into the library's source"
+checks=$((checks+1)); cmp -s <(sed 's#"\.\./ast/sexpr\.shard"#"../../ast/sexpr.shard"#' "$A/bool_split.shard") v3/examples/tactic/bool_split.shard || bad "prove wrote into the library's source"
 echo "tactic_lib_test: prove regenerates the sidecar through the library, byte-identical"
 
 # ---- (3) the engine's solution for the same statements, checked identically

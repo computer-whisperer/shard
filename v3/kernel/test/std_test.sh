@@ -25,7 +25,7 @@ held() {   # NAME: accepted, and its axioms Lean's own and no other
 FILES=(v3/std/*.shard)
 n=${#FILES[@]}
 s=$(date +%s)
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT "${FILES[@]}" > "$OUT/load.txt" 2>&1; rc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "${FILES[@]}" > "$OUT/load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the std root did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|ERROR|POLICY|PENDING' "$OUT/load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q "^LOAD: modules $n .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }

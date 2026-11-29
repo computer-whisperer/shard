@@ -1,6 +1,6 @@
 # v3/pins/reader — the reader's corpus
 
-Source files read by `v3/kernel/reader.shard` into the checker K from an empty environment: no
+Source files read by `v3/meta/reader.shard` into the checker K from an empty environment: no
 import, no loader. Each file is self-contained — it declares its own `Nat` and `Eq` — and carries
 its expectation in a header line, the first line that starts with `;; expect:`:
 
@@ -11,7 +11,7 @@ its expectation in a header line, the first line that starts with `;; expect:`:
 ;; expect: read-error REASON           the reader (or the s-expression reader) refused, REASON
 ```
 
-`v3/kernel/test/reader_pins_test.shard` replays every file named in its list, form by form up to
+`v3/meta/test/reader_pins_test.shard` replays every file named in its list, form by form up to
 the first one that is not admitted, and compares the outcome with the header; `v3/test.sh` runs
 it. The declared reason is the pin, never the message text.
 

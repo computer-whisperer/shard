@@ -4,9 +4,9 @@ Each directory is a small package. `CASE/main.shard` is the file the loader is g
 resolve under `CASE/`, and its first line states the outcome the load must have. A case reads
 from the pinned export of Init, on demand, what it needs.
 
-`v3/kernel/test/loader_pins_test.shard` replays every case in its list and compares the outcome with
+`v3/meta/test/loader_pins_test.shard` replays every case in its list and compares the outcome with
 the header; `v3/test.sh` runs it, and `loader_pins_list_test.sh` requires that the list and this
-directory name the same cases. `v3/kernel/test/loader_test.shard` holds the cases a header cannot
+directory name the same cases. `v3/meta/test/loader_test.shard` holds the cases a header cannot
 state (two root files in order, a wrong export, a load with no export, the records' text, a
 loaded program run). Some shell tests read the records of a case: `define_test.sh`
 (`route_callee`, `discharge_measure`, `registry_native`, `decidable_cells`, `mutual_measure`,

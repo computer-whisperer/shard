@@ -2,9 +2,9 @@
 # The Rust bootstrap's reader (rust_bootstrap/src/plain/) against the loader, over ordinary
 # closures: one whose files are modules under a root, whose names are identities and whose data
 # is Init's, read by the Rust evaluator with no K — from the source and the facts about Init's
-# constants the loader prints for it (`load.shard --facts OUT`, kernel/facts.shard) — must be
+# constants the loader prints for it (`load.shard --facts OUT`, meta/facts.shard) — must be
 # the program the loader reads: the two dumps (`load.shard --dump`, `eval dump --root`) are one
-# canonical text (kernel/dump.shard's header). parity_test.sh is the same comparison over the
+# canonical text (meta/dump.shard's header). parity_test.sh is the same comparison over the
 # toolchain's own closures, read by the tree's table (v3/kernel/init.facts).
 #
 #   complete  a closure the reader reads whole (it exits 0): the two dumps byte for byte
@@ -44,7 +44,7 @@ s=$(date +%s)
 # $d/R, what it left unread in $d/E, its exit code in $rc
 both() {
   local root=$1 file=$2; shift 2
-  "$EVAL" direct v3/kernel/load.shard --root "$root" $INIT --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
+  "$EVAL" direct v3/meta/prog/load.shard --root "$root" $INIT --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
     || { echo "plain_test: load --dump failed on $file"; head -3 "$d/L"; return 1; }
   "$RUST" dump --root "$root" --facts "$d/facts" "$file" > "$d/R" 2> "$d/E"; rc=$?
 }
@@ -79,7 +79,7 @@ partial 61 105 20 v3 v3/pins/readings/main.shard
 checks=$((checks+1))
 lines=()
 while IFS= read -r line || [ -n "$line" ]; do lines+=("$line"); done < v3/kernel/test/fixtures/calc_inputs.txt
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}" > "$d/want" 2>&1; wrc=$?
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}" > "$d/want" 2>&1; wrc=$?
 "$RUST" direct --root v3 --facts "$d/calc.facts" v3/examples/calc/calc_main.shard "${lines[@]}" > "$d/got" 2>&1; grc=$?
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got"; then echo "plain_test: calc's main on the closure the reader read: byte-identical to the loader's run over ${#lines[@]} inputs"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# v3/search/test/find_test.sh — the search's gate: `find` (v3/search/find.shard) over the
+# v3/search/test/find_test.sh — the search's gate: `find` (v3/meta/prog/find.shard) over the
 # problems of problems.txt, one run and one load of the five task files, on the engine under
 # test; its records are expected.txt byte for byte. What that holds:
 #   (1) UNKNOWN VALUES: a function inverted at a point (a list by its reversal; a stack
@@ -48,7 +48,7 @@ out=$(mktemp); trap 'rm -f "$out"' EXIT
 fail=0; checks=0
 bad() { echo "find_test: $*"; fail=$((fail+1)); }
 s=$(date +%s)
-"$EVAL" direct v3/search/find.shard --root v3 --init "$EXPORT" --init-index "$INDEX" \
+"$EVAL" direct v3/meta/prog/find.shard --root v3 --init "$EXPORT" --init-index "$INDEX" \
   --batch $T/problems.txt $T/tasks/inv.shard $T/tasks/sketch.shard $T/tasks/closed.shard $T/tasks/whole.shard $T/tasks/holes.shard > "$out" 2>&1; rc=$?
 [ "${V3_FIND_WRITE:-0}" = 1 ] && { cp "$out" $T/expected.txt; echo "find_test: $T/expected.txt written"; }
 checks=$((checks+1)); [ "$rc" = 2 ] || bad "the run exits $rc, not 2 (the batch ends in problems that do not read)"
@@ -66,9 +66,9 @@ blocks() { awk -v want="$1" '/^FIND goal=/ { on = (($0 ~ / enum$/) == want) && !
 # (7) the sidecar: written, then read
 W=v3/.cache/find_test
 mkdir -p $W; cp $T/tasks/holes.shard $W/holes.shard; rm -f v3/.cache/find_test/holes.auto.shard
-"$EVAL" direct v3/search/find.shard --root $W --init "$EXPORT" --init-index "$INDEX" \
+"$EVAL" direct v3/meta/prog/find.shard --root $W --init "$EXPORT" --init-index "$INDEX" \
   --batch $T/write.txt $W/holes.shard > "$out" 2>&1; rc=$?
-"$EVAL" direct v3/search/find.shard --root $W --init "$EXPORT" --init-index "$INDEX" \
+"$EVAL" direct v3/meta/prog/find.shard --root $W --init "$EXPORT" --init-index "$INDEX" \
   --batch $T/filled.txt $W/holes.shard >> "$out" 2>&1; rc2=$?
 [ "${V3_FIND_WRITE:-0}" = 1 ] && { cp "$out" $T/expected_write.txt; cp $W/holes.auto.shard $T/expected_sidecar.txt; echo "find_test: $T/expected_write.txt and $T/expected_sidecar.txt written"; }
 checks=$((checks+1)); [ "$rc" = 2 ] || bad "the --write run exits $rc, not 2 (its last problem's hole has no name to be written under)"

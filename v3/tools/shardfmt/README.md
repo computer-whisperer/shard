@@ -24,7 +24,7 @@ message goes to standard output.
 ## The one promise
 
 The formatter is not trusted to be right. It prints, then asks the loader's own reader
-(`v3/kernel/sexpr.shard`) whether the output reads as the input did, and emits the output only if
+(`v3/ast/sexpr.shard`) whether the output reads as the input did, and emits the output only if
 it does (`fmt.shard`). A printer defect can cost a file its looks or get it refused; it cannot
 change what the file means.
 

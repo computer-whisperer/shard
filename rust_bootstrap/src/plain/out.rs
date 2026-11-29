@@ -1,5 +1,5 @@
 //! What a loaded closure is handed on as: the canonical text of frontend
-//! parity (`eval dump`; `v3/kernel/dump.shard` prints the same for the V3
+//! parity (`eval dump`; `v3/meta/dump.shard` prints the same for the V3
 //! loader's program, and its header states the format), and the evaluator's
 //! Module, every name an identity.
 
@@ -24,10 +24,12 @@ fn head(t: &Tables, n: &str) -> String {
             let mc: Vec<&str> = if m.is_empty() { Vec::new() } else { m.split('.').collect() };
             let nc: Vec<&str> = n.split('.').collect();
             let mut k = 0;
-            while k < mc.len() && k < nc.len() && mc[k] == nc[k] {
+            // the last component always prints: a function named like its file in a sealed
+            // directory (`meta.elab` in the module `meta.elab`) is `elab` (dump.shard dm_drop_common)
+            while k < mc.len() && k + 1 < nc.len() && mc[k] == nc[k] {
                 k += 1;
             }
-            if k == nc.len() { "anon".to_string() } else { nc[k..].join(".") }
+            nc[k..].join(".")
         }
     }
 }

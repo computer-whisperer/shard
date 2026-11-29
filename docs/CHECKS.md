@@ -52,7 +52,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | Proofs and static structure are erased or specialised; runtime data is kept. | pins `realize_param_use`, `realize_prop`, `handle_door`, `template_package` |
 | A subtype over any proposition is a runtime value of its base type. | pin `refined_row`; `std_test.sh` |
 | A decision keeps its tag and drops its proof; a proof used inside one branch costs nothing at run time. | pins `dif_ok`, `dif_scope`, `project_bool`, `decidable_cells` |
-| Erasure never produces a runtime value that exists only by noncomputable choice. | refusal `noncomputable` in `v3/kernel/erasure.shard`; no pin found |
+| Erasure never produces a runtime value that exists only by noncomputable choice. | refusal `noncomputable` in `v3/meta/erasure.shard`; no pin found |
 | A definition is not executable until a realization is attached under its existing identity. | pins `realize_supplied`, `realize_view`, `realize_order`, `realize_dup`, `realize_theorem`, `realize_imported` |
 | An imported name is never identified with a native declaration by spelling. | pins `same_spelled`, `init_name_taken_l`, `registry_native`, `realize_name_taken` |
 | The shared mathematical types are the pinned `Init`'s, imported once and given representations. | pins `row_types`, `refined_row`, `str_bad_utf8`; `std_test.sh` |

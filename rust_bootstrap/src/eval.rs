@@ -788,7 +788,7 @@ fn eval_loop<'a>(prog: &'a Prog, st: &mut Stack, base: usize, e0: &'a IExpr) -> 
             IExpr::If(c, t, el) => match eval_sub(prog, st, c)? {
                 Val::Ctor(ref c) if c.len() == 0 && c.name() == TRUE_ID => e = t,
                 Val::Ctor(ref c) if c.len() == 0 && c.name() == FALSE_ID => e = el,
-                // the tag rule (v3/kernel/prog.shard EIf): the then-branch iff the cell is
+                // the tag rule (v3/ast/prog.shard EIf): the then-branch iff the cell is
                 // the SECOND constructor of a two-constructor type
                 Val::Ctor(ref c) if if_ord(c.name()) == 2 => e = t,
                 Val::Ctor(ref c) if if_ord(c.name()) == 1 => e = el,

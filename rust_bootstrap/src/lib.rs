@@ -434,8 +434,8 @@ mod tests {
     // ------------------------------------------------------------------
     // The primitive table (prim.rs::try_apply) and the evaluator's fast arms
     // over one value matrix. The toolchain's side of the primitives is
-    // v3/kernel/prog.shard's table under `ev`, compared with this evaluator
-    // by v3/kernel/test/prims_test.shard.
+    // v3/ast/prog.shard's table under `ev`, compared with this evaluator
+    // by v3/meta/test/prims_test.shard.
     // ------------------------------------------------------------------
 
     /// The two-Int primitives of the table.

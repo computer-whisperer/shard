@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # calc's differential: the program half of calc (v3/examples/calc/), run under `ev` by
-# kernel/test/calc_harness.shard on one input set (fixtures/calc_inputs.txt), one line per
+# meta/test/calc_harness.shard on one input set (fixtures/calc_inputs.txt), one line per
 # input and case, compared byte for byte with the recorded reference,
 # fixtures/calc_old_tree.txt: the output of the previous generation's evaluator on the same
 # inputs (the tag v2-kernel-last; 21 inputs, 727 lines). A disagreement is a finding, never
@@ -13,7 +13,7 @@ OLD=v3/kernel/test/fixtures/calc_old_tree.txt
 v3out=$(mktemp); trap 'rm -f "$v3out"' EXIT
 
 s=$(date +%s)
-"$EVAL" direct v3/kernel/test/calc_harness.shard "$EXPORT" "$INDEX" "$INPUTS" > "$v3out" 2>&1; rc=$?
+"$EVAL" direct v3/meta/test/calc_harness.shard "$EXPORT" "$INDEX" "$INPUTS" > "$v3out" 2>&1; rc=$?
 e=$(date +%s)
 [ "$rc" -eq 0 ] || { echo "calc_test: the harness failed (exit $rc)"; head -20 "$v3out"; exit 1; }
 echo "calc_test: calc under ev in $((e-s)) s, $(wc -l < "$v3out") lines"

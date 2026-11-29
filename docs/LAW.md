@@ -105,7 +105,7 @@ to is `COMPILE.md`.
 
 **Engines and gates**
 
-21. The evaluator written in shard (`v3/kernel/ev.shard`, rule 11's) is the canonical authority
+21. The evaluator written in shard (`v3/meta/ev.shard`, rule 11's) is the canonical authority
     on what a program computes. The Rust bootstrap evaluator and a binary from the C compile
     chain stand in for it in almost every case, and development relies on them for their speed.
     All three agree: a difference between any two is a defect (the known ones: `OPEN.md` §1),
@@ -149,9 +149,9 @@ The detail, file by file, is in `KERNEL.md`.
 - the axioms about host calls that the contract trusts, and the host calls themselves;
 - that the program derived from a function computes what the function's definition denotes
   (the erasure: reviewed, tested, not proven) — and in it, that an engine's operation computes
-  the definition a row of the registry runs it for (`kernel/prog.shard`): Init's arithmetic on
+  the definition a row of the registry runs it for (`ast/prog.shard`): Init's arithmetic on
   `Nat` and `Int`, its two shifts on `Int`, and the `and`, `or`, `xor` on `Int` that the
-  system defines itself (`kernel/base.shard`). A wrong row makes a program compute what its
+  system defines itself (`ast/base.shard`). A wrong row makes a program compute what its
   definition does not; it proves nothing, K reading the definition alone;
 - the check that the World is used once;
 - the compiler, its runtime, the C compiler, libc and the operating system.

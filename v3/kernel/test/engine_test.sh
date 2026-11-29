@@ -35,7 +35,7 @@ fail=0; checks=0
 bad() { echo "engine_test: $*"; fail=$((fail+1)); }
 
 # ---- (1) the example: replay, then regeneration
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT v3/examples/auto/auto.shard > "$OUT/load.txt" 2>&1
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/examples/auto/auto.shard > "$OUT/load.txt" 2>&1
 checks=$((checks+1))
 grep -q 'accepted 23 .*pending 1 .*errors 0$' "$OUT/load.txt" || { bad "the example does not load as expected"; grep -E 'ERROR|REFUSE|PENDING|^LOAD:' "$OUT/load.txt" | head -5 | cut -c1-300; }
 for t in two_three len_two lt_dec le_step le_chain nat_cast implication app_nil len_app len_rev_onto app_assoc; do
@@ -45,7 +45,7 @@ checks=$((checks+1)); grep -q "^PENDING examples.auto.auto.beyond auto_missing f
 checks=$((checks+1)); grep -q "^PROVED" "$OUT/load.txt" && bad "the build searched (a PROVED record under load.shard)"
 # the regeneration: the example copied without its sidecar, prove run on the copy
 cp v3/examples/auto/auto.shard "$SCRATCH/auto.shard"
-"$EVAL" direct v3/kernel/prove.shard --root v3 $INIT "$SCRATCH/auto.shard" > "$OUT/prove.txt" 2>&1
+"$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$SCRATCH/auto.shard" > "$OUT/prove.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 11  unsolved 1  sidecars written 1$' "$OUT/prove.txt" || { bad "prove did not solve 11 of 12"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/prove.txt" | head -5 | cut -c1-300; }
 # the keys masked: a statement's fingerprint and its dependencies' carry the module's name (the copy's is
 # another module), and the committed one's fingerprints are checked by the replay above
@@ -59,7 +59,7 @@ echo "engine_test: the example replays 11 theorems from its sidecar and prove re
 # discharges the obligation from it and a second prove finds nothing to search
 printf '%s\n' '(fn dn ((n Nat) (m Nat)) Nat (measure n) (if (< m n) (dn m m) 0))' '(fulfills dn.dec_1 auto)' '(type P (MkP Nat Nat))' '(fn pn ((p P) (m Nat)) Nat (measure m) (match p ((MkP _ k) (if (< k m) (pn p k) 0))))' '(fulfills pn.dec_1 auto)' > "$SCRATCH/fulfills.shard"
 M=$(basename "$SCRATCH").fulfills
-"$EVAL" direct v3/kernel/prove.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_prove.txt" 2>&1
+"$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_prove.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 2  unsolved 0  sidecars written 1$' "$OUT/f_prove.txt" || { bad "prove did not discharge the two delegated obligations"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/f_prove.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^(proof-for dn\.dec_1 (req ' "$SCRATCH/fulfills.auto.shard" 2>/dev/null || { bad "the sidecar's entry does not bear the obligation's name dn.dec_1"; grep '^(proof-for' "$SCRATCH/fulfills.auto.shard" 2>/dev/null | cut -c1-120; }
 # (1c)'s sources, and its first prove beside (1b)'s two runs
@@ -68,9 +68,9 @@ printf '%s\n' '(sig fn pick ((n Nat)) Nat)' '(requirement pick_le ((x Int) (y In
 printf '%s\n' '(fn pick ((n Nat)) Nat n)' '(fulfills pick_le auto)' '(theorem extra ((x Int) (y Int) (h1 (<= 0 x)) (h2 (<= x y))) (<= 0 y) auto)' '(fn dn ((n Nat) (m Nat)) Nat (measure n) (if (< m n) (dn m m) 0))' '(fulfills dn.dec_1 auto)' > "$SCRATCH/lib/lib.shard"
 L=$(basename "$SCRATCH").lib
 printf '%s\n' '(import "lib")' "(fn twice_pick ((n Nat)) Nat ($L.pick ($L.pick n)))" > "$SCRATCH/client.shard"
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_load.txt" 2>&1 &
-"$EVAL" direct v3/kernel/prove.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_prove2.txt" 2>&1 &
-"$EVAL" direct v3/kernel/prove.shard --root v3 $INIT "$SCRATCH/lib" > "$OUT/i_prove.txt" 2>&1 &
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_load.txt" 2>&1 &
+"$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_prove2.txt" 2>&1 &
+"$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$SCRATCH/lib" > "$OUT/i_prove.txt" 2>&1 &
 wait
 checks=$((checks+1)); { grep -q "^DISCHARGE $M.dn.dec_1 proved$" "$OUT/f_load.txt" && grep -q "^DISCHARGE $M.pn.dec_1 proved$" "$OUT/f_load.txt" && ! grep -q '^PENDING' "$OUT/f_load.txt" && grep -q 'pending 0 .*errors 0$' "$OUT/f_load.txt"; } || { bad "a load does not discharge the two obligations from the sidecar"; grep -E 'PENDING|ERROR|^LOAD:' "$OUT/f_load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q "^PROVED" "$OUT/f_load.txt" && bad "the build searched for the obligation (a PROVED record under load.shard)"
@@ -84,8 +84,8 @@ for e in pick_le extra 'dn\.dec_1'; do
   checks=$((checks+1)); grep -q "^(proof-for $e (req " "$SCRATCH/lib/lib.auto.shard" 2>/dev/null || { bad "the implementation's sidecar lib/lib.auto.shard has no entry $e"; grep '^(proof-for' "$SCRATCH/lib/lib.auto.shard" 2>/dev/null | cut -c1-120; }
 done
 checks=$((checks+1)); [ ! -e "$SCRATCH/lib/mod.req.auto.shard" ] || bad "prove wrote a sidecar beside the view for the implementation's proofs"
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT "$SCRATCH/client.shard" "$SCRATCH/lib" > "$OUT/i_load.txt" 2>&1 &
-"$EVAL" direct v3/kernel/prove.shard --root v3 $INIT "$SCRATCH/client.shard" "$SCRATCH/lib" > "$OUT/i_prove2.txt" 2>&1 &
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$SCRATCH/client.shard" "$SCRATCH/lib" > "$OUT/i_load.txt" 2>&1 &
+"$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$SCRATCH/client.shard" "$SCRATCH/lib" > "$OUT/i_prove2.txt" 2>&1 &
 wait
 checks=$((checks+1)); { grep -q "^DISCHARGE $L.pick_le proved$" "$OUT/i_load.txt" && grep -q "^DISCHARGE $L.dn.dec_1 proved$" "$OUT/i_load.txt" && grep -q "^IMPL ACCEPT $L.extra " "$OUT/i_load.txt" && ! grep -q 'PENDING' "$OUT/i_load.txt" && grep -q 'pending 0 .*errors 0$' "$OUT/i_load.txt"; } || { bad "a load does not replay the implementation's sidecar"; grep -E 'PENDING|ERROR|^LOAD:' "$OUT/i_load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q "PROVED" "$OUT/i_load.txt" && bad "the build searched in the implementation (a PROVED record under load.shard)"
@@ -97,9 +97,9 @@ echo "engine_test: auto inside an implementation is proved once into the sidecar
 # plain and weighted, a weight beside a count, two parts —, every one delegated. The build
 # replays the committed sidecar: twelve obligations discharged, none pending, nothing searched;
 # and prove regenerates the sidecar into a scratch copy, the committed one but for the keys
-"$EVAL" direct v3/kernel/load.shard --root v3 $INIT v3/examples/auto/descent.shard > "$OUT/d_load.txt" 2>&1 &
+"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/examples/auto/descent.shard > "$OUT/d_load.txt" 2>&1 &
 cp v3/examples/auto/descent.shard "$SCRATCH/descent.shard"
-"$EVAL" direct v3/kernel/prove.shard --root v3 $INIT "$SCRATCH/descent.shard" > "$OUT/d_prove.txt" 2>&1 &
+"$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$SCRATCH/descent.shard" > "$OUT/d_prove.txt" 2>&1 &
 wait
 checks=$((checks+1)); n=$(grep -c '^DISCHARGE examples\.auto\.descent\.[a-z_]*\.dec_[0-9]* proved$' "$OUT/d_load.txt"); [ "$n" = 12 ] || bad "the build discharges $n of descent.shard's 12 obligations from the sidecar"
 checks=$((checks+1)); grep -q 'pending 0 .*errors 0$' "$OUT/d_load.txt" || { bad "descent.shard does not load clean"; grep -E 'ERROR|REFUSE|PENDING|^LOAD:' "$OUT/d_load.txt" | head -5 | cut -c1-300; }
@@ -109,7 +109,7 @@ checks=$((checks+1)); cmp -s <(mask "$SCRATCH/descent.auto.shard") <(mask v3/exa
 echo "engine_test: twelve obligations of the usual measures are discharged from the sidecar and prove regenerates it byte-identical"
 
 # ---- (2) the count over calc
-measure() { "$EVAL" direct v3/kernel/prove.shard --root v3 $INIT --measure "v3/examples/calc/$1.shard" > "$OUT/m_$1.txt" 2>&1; }
+measure() { "$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT --measure "v3/examples/calc/$1.shard" > "$OUT/m_$1.txt" 2>&1; }
 measure calc_app_world & measure calc_show_run & measure calc_ndigit & measure calc_spec_tests & measure calc_reconcile_tests & wait
 for f in calc_app_world calc_show_run calc_ndigit calc_spec_tests calc_reconcile_tests; do
   checks=$((checks+1)); grep -q 'pending 0 .*errors 0$' "$OUT/m_$f.txt" || bad "$f does not load clean under --measure"

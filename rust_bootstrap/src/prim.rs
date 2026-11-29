@@ -15,8 +15,8 @@ use crate::ast::{Expr, IntLit as Int};
 /// primitive and the arguments fit its shape, `None` otherwise (the call
 /// stays stuck, which the evaluator reports as an error).
 ///
-/// CONFORMANCE: the toolchain's own primitive table is v3/kernel/prog.shard's,
-/// run by `ev`; v3/kernel/test/prims_test.shard compares the two. lib.rs
+/// CONFORMANCE: the toolchain's own primitive table is v3/ast/prog.shard's,
+/// run by `ev`; v3/meta/test/prims_test.shard compares the two. lib.rs
 /// sweeps this table against the evaluator's fast arms over a value matrix —
 /// when adding or removing a name here, update its SHARED_INT2.
 pub fn try_apply(name: &str, args: &[Expr]) -> Option<Expr> {
@@ -43,7 +43,7 @@ pub fn try_apply(name: &str, args: &[Expr]) -> Option<Expr> {
         // Bitwise operations; a negative operand is read in two's
         // complement (BigInt's operators). A shift is by any count that is a
         // natural number — the engine's side of Init's `Int.shiftLeft` and
-        // `Int.shiftRight` (v3/kernel/prog.shard realization_of): m · 2^n, and
+        // `Int.shiftRight` (v3/ast/prog.shard realization_of): m · 2^n, and
         // ⌊m / 2^n⌋. A negative count leaves the call stuck; a left shift past
         // the evaluator's sizes is stuck as `Nat.shiftLeft` is.
         ("band", [IntLit(a), IntLit(b)])                       => Some(IntLit(a & b)),
@@ -57,7 +57,7 @@ pub fn try_apply(name: &str, args: &[Expr]) -> Option<Expr> {
         ("<",   [IntLit(a), IntLit(b)]) => Some(bool_ctor(a < b)),
         ("<=",  [IntLit(a), IntLit(b)]) => Some(bool_ctor(a <= b)),
 
-        // Init's spellings (v3/kernel/prog.shard's entries 18–38, as v3/kernel/ev.shard
+        // Init's spellings (v3/ast/prog.shard's entries 18–38, as v3/meta/ev.shard
         // applies them): what the reader writes for Init's operators.
         // Int's divisions are total — a zero divisor gives 0, a remainder by zero the
         // dividend.

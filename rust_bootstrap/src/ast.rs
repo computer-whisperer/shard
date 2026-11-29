@@ -1,5 +1,5 @@
 //! The program AST: what the reader builds and the evaluator runs.
-//! `v3/kernel/prog.shard` has the same shape with every name resolved to an
+//! `v3/ast/prog.shard` has the same shape with every name resolved to an
 //! identity; `eval dump` and `load.shard --dump` print the two as one text
 //! (`plain/out.rs`).
 //!

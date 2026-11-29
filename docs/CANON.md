@@ -102,7 +102,7 @@ closed by `}`; a comment inside one leaves the source without a layout (§2, exi
 
 `v3/bin/shardfmt [--check] FILE` writes FILE's canonical text to standard output and never writes
 a file. It is not trusted to be right: it prints, then asks the loader's own reader
-(`v3/kernel/sexpr.shard`) whether the output reads as the input did, and emits it only if it does.
+(`v3/ast/sexpr.shard`) whether the output reads as the input did, and emits it only if it does.
 A printer defect can cost a file its looks or get it refused; it cannot change what the file
 means. `v3/tools/shardfmt/README.md` describes the program and what is proven about it.
 

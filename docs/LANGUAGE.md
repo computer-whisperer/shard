@@ -15,7 +15,7 @@ Refusal texts are quoted as the system prints them.
 ## Source text
 
 A source file is a sequence of s-expressions in a file named `*.shard`. One reader serves every
-file (`v3/kernel/sexpr.shard`). It works on bytes, knows no keyword and gives no name a meaning.
+file (`v3/ast/sexpr.shard`). It works on bytes, knows no keyword and gives no name a meaning.
 
 ### Tokens
 
@@ -225,7 +225,8 @@ function a body that runs by attaching one (`realize`), never by declaring a nam
 
 ### Toolchain files and ordinary files
 
-The system's own sources (`v3/kernel/`, module paths beginning `kernel`) are ordinary files: they
+The system's own sources (`v3/kernel/`, `v3/ast/` and `v3/meta/`; module paths beginning `kernel`,
+`ast` and `meta`) are ordinary files: they
 work on Init's `List`, `Option`, `Bool` and `Prod`, with Lean's constructor
 names opened by name (`(use Init.List cons nil)`). No rule reads them differently from any other
 file; two things about how they are written set them apart.
@@ -378,7 +379,7 @@ file; two things about how they are written set them apart.
   qualified there (`(IxRow.IxRow …)`).
 
 An ordinary file may import a toolchain file and call it (`v3/tools/shardfmt/reads/reads.shard`
-imports `kernel/sexpr.shard`); the two share Init's types, and what it calls stays a program
+imports `ast/sexpr.shard`); the two share Init's types, and what it calls stays a program
 without a definition where the callee is one.
 
 ## Views
@@ -706,7 +707,7 @@ rounding down. An `Int` as the count is `type_mismatch: expected Nat, found Int`
 conversion, `(bshr a (Int.natAbs k))`. Init has no `and`, `or`, `xor` on `Int`: those three are
 defined by the system itself, in a base every file sees with no import (`shard.int.land`, `lor`,
 `xor`: by cases on the integer's two constructors over Init's `Nat.land`, `Nat.lor`, `Nat.xor`;
-`v3/kernel/base.shard`). A theorem states them through the operators, and K computes them from
+`v3/ast/base.shard`). A theorem states them through the operators, and K computes them from
 the definitions (`(theorem t () (= (band 12 10) 8) (by (decide)))`); like Init's `Nat.land`,
 what cites one lists `propext`. No file's module may be named `shard` (`reserved_module`).
 
@@ -1285,7 +1286,7 @@ compares the two files byte for byte.
 
 A *program* is what a clean load yields: the `fn`, `type` and `extern` declarations of the loaded
 files, every name resolved. An *entry* is a `fn` whose last parameter is the World (the token
-that orders effects) and whose result is the World. The evaluator `ev` (`v3/kernel/ev.shard`) is
+that orders effects) and whose result is the World. The evaluator `ev` (`v3/meta/ev.shard`) is
 the definition of "run". A program runs under it from the command line, or as a native binary,
 which is held to `ev` by tests.
 
@@ -1293,7 +1294,7 @@ which is held to `ev` by tests.
 
 ```sh
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)      # the Init export and its index
-rust_bootstrap/target/release/eval direct v3/kernel/load.shard --root v3 \
+rust_bootstrap/target/release/eval direct v3/meta/prog/load.shard --root v3 \
   --init $EXPORT --init-index $INDEX \
   --run examples.path.path_main.main v3/examples/path/path_main.shard -- 2
 ```
@@ -1376,7 +1377,7 @@ is one preparation at the `Checked` door with effects and one invocation.
 A handle prepared for one kind of run refuses the other (`policy`). On a program alone the
 `Checked` door cannot see an evidence binder or a constructor's proposition field: the erasure
 dropped them. `--run` holds the load's environment as well and refuses such an entry
-(`v3/kernel/run.shard`).
+(`v3/meta/run.shard`).
 
 ### Host calls
 
@@ -1804,7 +1805,7 @@ The schema and reconstruction reports are made only where the file holds a proof
 
 ### `prove`
 
-`prove` fills sidecars. It is `v3/kernel/prove.shard`, built as `v3/bin/prove`:
+`prove` fills sidecars. It is `v3/meta/prog/prove.shard`, built as `v3/bin/prove`:
 
 ```
 prove --root DIR [--init EXPORT --init-index INDEX] [--fuel N] FILE…
@@ -1828,7 +1829,7 @@ total `ENGINE: solved S of N`.
 
 ### The engine
 
-The default producer is the *engine* (`v3/kernel/engine.shard`). It tries the following, cheapest
+The default producer is the *engine* (`v3/meta/engine.shard`). It tries the following, cheapest
 first, and confirms every step by running it:
 
 1. `intro` over every leading binder (named after the binder, else `h1`, `h2`, …; a name an
@@ -1862,7 +1863,7 @@ and of the descent obligations (`F.dec_N`) in the closures of three of the toolc
 
 | closure of | obligations | engine version 1 | version 2 |
 |---|---|---|---|
-| `v3/kernel/ev.shard` | 147 | 68 | 140 |
+| `v3/meta/ev.shard` | 147 | 68 | 140 |
 | `v3/kernel/expr.shard` | 43 | 14 | 35 |
 | `v3/kernel/json.shard` | 20 | 3 | 18 |
 
@@ -1886,7 +1887,7 @@ out of fuel. One delegation names one tactic.
 
 ### `find`: a search for values and bodies
 
-`prove` looks for proofs. `find` (`v3/search/`, built as `v3/bin/find`) looks for programs and
+`prove` looks for proofs. `find` (`v3/meta/prog/find.shard`, built as `v3/bin/find`) looks for programs and
 data: given a goal — a function that answers a `Bool` or a decision — it searches for what makes
 the goal answer yes: the values of the goal's parameters, the fillings of the holes the goal
 reaches (`(hole NAME)` in a function's body, see "Terms"), and the bodies of the functions the
@@ -1898,7 +1899,7 @@ the names in scope there, with `MEASURE F (struct x)` where the code makes `F` c
 `(fn …)` for a function named on the command line. With `--write` the code for the holes of
 functions' bodies goes to the sidecar of each function's file (`WROTE PATH fill-for FN holes=…`),
 where the next load reads it; a `(fn …)` for a function named on the command line is printed for
-its author to place. No source file is written. The search is a library, `v3/search/finder.shard`
+its author to place. No source file is written. The search is a library, `v3/meta/finder.shard`
 — a problem asked of a loaded program, the answer a value — and `find` the command over it. The
 command line, the records and what each verdict claims are in `v3/search/README.md`.
 
@@ -1920,7 +1921,7 @@ only, the key of the previous section.
 | Reconstruction version | 2 | `(sidecar … 2)` | the `RECON` report |
 | Engine version | 2 | the sidecar's first comment line; the `PROVE` header | none: it is not read back |
 
-Each tool runs under the bootstrap evaluator (`eval direct v3/kernel/load.shard ARGS…`) and as a
+Each tool runs under the bootstrap evaluator (`eval direct v3/meta/prog/load.shard ARGS…`) and as a
 native binary under `v3/bin/`. The tests: v3/kernel/test/tactic_test.sh (blocks), engine_test.sh
 and tactic_lib_test.sh (`prove`, sidecars).
 
@@ -2013,20 +2014,20 @@ names what its proof rests on instead, and a proof that rests on its own obligat
 
 ### The command line
 
-The driver is `v3/kernel/load.shard`: `eval direct v3/kernel/load.shard ARG…` on the bootstrap
+The driver is `v3/meta/prog/load.shard`: `eval direct v3/meta/prog/load.shard ARG…` on the bootstrap
 evaluator, `v3/bin/load ARG…` as a native binary.
 
 | Argument | Meaning |
 |---|---|
 | `--root DIR` | the package root; required (`load: --root DIR is required`, exit 2) |
 | `--init EXPORT` | the pinned export of Lean's `Init`, one file |
-| `--init-index INDEX` | the export's index (built by `v3/kernel/initindex.shard`) |
+| `--init-index INDEX` | the export's index (built by `v3/meta/prog/initindex.shard`) |
 | `--instance-budget N` | how many instances of one template the load may build (default 1,024) |
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |
 | `--link` | after the roots, the link (above, "The link"): every declaration that rests on a view's parameter whose implementation was among the roots is checked by K once more, in an environment where the parameter's name is its implementation (`LINK` records) |
 | `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. A `fn` that writes a proof is refused (`unchecked_proof`): nothing reads it. A `theorem` and a `fulfills` are passed over: the functions they speak of have no definition there, and no program is made of a proof. The reading of a build of the toolchain (`v3/build.sh`); the check of the same sources is a load without the flag |
-| `--facts OUT` | after a clean load, also write to OUT what the reading of programs alone takes from K about the constants of Init the loaded files cite — each one's kind, its binders written or not and run or not, an inductive's constructors (`v3/kernel/facts.shard` states the format) — and the same for the files of each implementation the load linked. The Rust evaluator reads what a closure cites of Init by that table (`eval dump --root DIR --facts OUT FILE`) |
+| `--facts OUT` | after a clean load, also write to OUT what the reading of programs alone takes from K about the constants of Init the loaded files cite — each one's kind, its binders written or not and run or not, an inductive's constructors (`v3/meta/facts.shard` states the format) — and the same for the files of each implementation the load linked. The Rust evaluator reads what a closure cites of Init by that table (`eval dump --root DIR --facts OUT FILE`) |
 | `--dump` | after a clean load, print the loaded program as canonical text, and nothing else |
 | `--emit DIR` | after a clean load, write the program's C text under DIR: `EMIT: DIR entry=FILE modules=N declarations=M` |
 | `--run MODULE.FN` | after a clean load, run the program from that function; only its own output is printed |
@@ -2089,7 +2090,7 @@ trusted because two fingerprints agree.
 | `FILLED` | `N holes=A,B (measure …)` | the function N was read with the code its sidecar holds for those holes, and with the entry's measure where it brings one | — |
 | `SIDECAR` | `FILE schema=N current=M` | the file's proof sidecar is of an older schema; it is replayed all the same | — |
 | `RECON` | `FILE version=V current=W` | the sidecar was made under another reconstruction version; replayed all the same | — |
-| `PROVED`, `ENGINE`, `TACTIC` | `N req=… (by …)`; `N solved`; `N FN solved` | never under `load.shard`; printed by `v3/kernel/prove.shard`, which searches for proofs | — |
+| `PROVED`, `ENGINE`, `TACTIC` | `N req=… (by …)`; `N solved`; `N FN solved` | never under `load.shard`; printed by `v3/meta/prog/prove.shard`, which searches for proofs | — |
 
 One example of each, as printed:
 
