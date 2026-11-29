@@ -973,4 +973,6 @@ bootstrap as a build reads it, and in 10 s by the loader's binary, on the dev bo
 replay 420 s on the dev box and 1,260 s on the CI runner, at 29 GB; the index about 1,950 s on
 the bootstrap on the CI runner, 14 times the binary's. The runner takes 2 to 3 times the dev
 box's time for a step (`DECISIONS.md`, Measured, has a pipeline's minutes). CI's timeouts
-are 30 min (`host`), 3 h (`v3`, `replay`, `native`) and 20 min (`suite_tie`).
+are 30 min (`host`), 4 h (`v3`, `native`: the suite on the bootstrap takes 2 h 51 on the
+runner, its longest entry `compile_say_test` 2 h 50 of that), 3 h (`replay`) and 20 min
+(`suite_tie`).
