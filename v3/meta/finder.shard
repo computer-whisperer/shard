@@ -37,14 +37,17 @@
 ;;;             `enum_walk`) — the same answers at many times the work
 ;;; What is found (`Result`): the verdict (drive.shard: found, none, bounded, gave_up), the
 ;;; tally, and each answer (`Answer`) — a goal parameter's value; for a hole of a function's
-;;; body the expression to stand in its place, over the names in scope there, as source text;
-;;; for a function whose holes' code makes it call itself the parameter it recurs on; for a hole
-;;; function its definition as source text. Every answer was replayed under `ev` (task.shard).
-;;; `found_lines` is the records the command prints.
+;;; body the expression to stand in its place, over the names in scope there, as a source
+;;; tree; for a function whose holes' code makes it call itself the parameter it recurs on;
+;;; for a hole function its definition, the form `(fn NAME …)`, as a source tree. Every answer
+;;; was replayed under `ev` (task.shard), and every tree was read back, in the scope of the
+;;; module it is to stand in, as the program that was replayed (code.shard) — or the answer
+;;; holds the refusal in the tree's place. `found_lines` is the records the command prints.
 ;;; Names of the program are given as text (`m.f`), as a command line gives them.
 
 (import "loader.shard")
 (import "drive.shard")
+(import "code.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -59,10 +62,14 @@
 (use ast.prog.EDecl)
 (use ast.prog.EType)
 (use ast.prog.Prog)
+(use ast.prog.ETerm)
+(use ast.prog.Val)
 (use meta.RxRes)
+(use meta.Scope)
 (use ast.sexpr)
 (use ast.sexpr.RAll)
 (use ast.sexpr.SExpr)
+(use ast.script)
 (use ast.script.Tried)
 (use ast.records)
 (use ast.records.Fill)
@@ -136,15 +143,16 @@
     (_ (if (bool_and (< 0 (len s)) (all_digits s)) (cons (digits_val s 0) acc) acc))))
 
 ;; ---- what is searched ------------------------------------------------------------------------
-;; a load's program linked once — many problems are asked of one —, and the holes its functions
-;; hold (etable.shard es_holes), each with the names it is handed
-(type Ground (Ground Prog Linked (List (Prod Name (List Name)))))
+;; a load's program linked once — many problems are asked of one —, the holes its functions
+;; hold (etable.shard es_holes), each with the names it is handed, and the load: what is
+;; found is written as source in the scope of the module it is to stand in
+(type Ground (Ground Prog Linked (List (Prod Name (List Name))) Load))
 (type GroundRes (GroundOk Ground) (GroundNo (List Int)))
 (fn ground_of ((l Load)) GroundRes
   (let ((p (es_prog (Load.etab l))))
     (match (link p)
       ((LkErr e m) (GroundNo (append (utf8 "link: ") (append (chars_of_sym e) (cons 32 m)))))
-      ((LkOk lk) (GroundOk (Ground p lk (es_holes (Load.etab l))))))))
+      ((LkOk lk) (GroundOk (Ground p lk (es_holes (Load.etab l)) l))))))
 
 ;; ---- the problem as its names state it ---------------------------------------------------------
 (type Sig (SigOk Int (List EType) EType) (SigNo (List Int)))
@@ -410,12 +418,13 @@
        ((SigOk id ps rt) (vocs_of lk p r (cons (Voc.Voc id ps rt) acc)))))))
 
 ;; ---- the search ----------------------------------------------------------------------------------
-;; one answer: each unknown value of the goal with its type, as text; each thing found, in the
-;; problem's order — a hole of a function's body (its constant, the function it stands in, the
-;; expression for its place) or a hole function (its name, its definition) —; and each function
-;; whose holes' code calls it, with the parameter every such call passes a proper part at
-(type Got (GotHole Name Name (List Int)) (GotFn Name (List Int)))
-(record Answer (args (List (Prod EType (List Int)))) (items (List Got))
+;; one answer: each unknown value of the goal with its type — none where the search left the
+;; value open —; each thing found, in the problem's order — a hole of a function's body (its
+;; constant, the function it stands in, the expression for its place) or a hole function (its
+;; name, its form) —, as a source tree or the refusal to write one; and each function whose
+;; holes' code calls it, with the parameter every such call passes a proper part at
+(type Got (GotHole Name Name (Tried SExpr)) (GotFn Name (Tried SExpr)))
+(record Answer (args (List (Prod EType (Option Val)))) (items (List Got))
   (measures (List (Prod Name Name))))
 ;; the problem as read (the record `FIND goal=…`), the verdict, the bound the last round
 ;; reached as the records word it, the tally's counts (drive.shard tally_counts), the answers
@@ -424,7 +433,7 @@
 (type FindRes (FindNo (List Int)) (FindOk Result))
 (fn find_in ((g Ground) (a Ask)) FindRes
   (match g
-    ((Ground p lk th)
+    ((Ground p lk th l)
      (match (sig_of lk p (Ask.goal a) false)
        ((SigNo m) (FindNo (append (utf8 "--goal ") m)))
        ((SigOk gid gps _)
@@ -465,7 +474,7 @@
                               "--spec: no test: no tuple of values of the parameter types under --test-size"))
                           (let ((pb (problem_tests pb0 tests)))
                             (FindOk
-                              (found_of a pb places
+                              (found_of l a pb places
                                 (deepen pb
                                   (Lim.Lim (size_of a) (min_int (Ask.fuel_min a) (Ask.fuel a))
                                     (Ask.fuel a)
@@ -475,36 +484,31 @@
                                   (Start.Start (Mach.Mach lk hs (Problem.base pb)))
                                   1
                                   (tally_zero)))))))))))))))))))))
-(fn found_of ((a Ask) (pb Problem) (places (List Place1)) (o Ending)) Result
+(fn found_of ((l Load) (a Ask) (pb Problem) (places (List Place1)) (o Ending)) Result
   (match o
     ((Ending.Ending verdict size sols y)
      (make Result (asked (asked_line a pb)) (verdict verdict) (bound (bound_text a pb size))
        (tally (tally_counts y))
-       (answers (answers_of pb places sols))))))
-(fn answers_of ((pb Problem) (places (List Place1)) (sols (List Sol))) (List Answer)
+       (answers (answers_of l pb places sols))))))
+(fn answers_of ((l Load) (pb Problem) (places (List Place1)) (sols (List Sol))) (List Answer)
   (measure (struct sols))
   (match sols
     (nil nil)
     ((cons (Sol.Sol m h) r)
      (cons
        (make Answer (args (args_of pb h (Problem.goal_tys pb) 0))
-         (items (items_of pb m places (Problem.holes pb)))
+         (items (items_of l pb m places (Problem.holes pb)))
          (measures (measures_of pb m places (owners_of places nil))))
-       (answers_of pb places r)))))
-(fn args_of ((pb Problem) (h Heap) (tys (List EType)) (i Int)) (List (Prod EType (List Int)))
+       (answers_of l pb places r)))))
+(fn args_of ((pb Problem) (h Heap) (tys (List EType)) (i Int)) (List (Prod EType (Option Val)))
   (measure (struct tys))
   (match tys
     (nil nil)
-    ((cons ty r)
-     (cons
-       (Prod.mk ty
-         (match (closed_val pb h (NVal.NRef i))
-           ((some v) (show_val v))
-           (none (utf8 "?"))))
-       (args_of pb h r (+ i 1))))))
-;; a hole function as a definition; a hole of a function's body as the expression that stands
-;; in its place, over the names in scope there
-(fn items_of ((pb Problem) (m Mach) (places (List Place1)) (hs (List (Prod Int Name)))) (List Got)
+    ((cons ty r) (cons (Prod.mk ty (closed_val pb h (NVal.NRef i))) (args_of pb h r (+ i 1))))))
+;; a hole function as its form; a hole of a function's body as the expression that stands in
+;; its place, over the names in scope there
+(fn items_of ((l Load) (pb Problem) (m Mach) (places (List Place1)) (hs (List (Prod Int Name))))
+  (List Got)
   (measure (struct hs))
   (match hs
     (nil nil)
@@ -512,9 +516,64 @@
      (cons
        (match (place_of places id)
          ((some (Place1.Place1 _ names oid _))
-          (GotHole n (fn_name (Problem.lk pb) oid) (show_filling pb m id names)))
-         (none (GotFn n (show_fn pb m id n))))
-       (items_of pb m places r)))))
+          (let ((owner (fn_name (Problem.lk pb) oid)))
+            (GotHole n owner (filling_source l pb m id owner names))))
+         (none (GotFn n (found_fn_source l pb m id n))))
+       (items_of l pb m places r)))))
+;; the scope a declaration's module was read in: code found for it stands there
+(fn place_scope ((l Load) (decl Name)) (Tried Scope)
+  (match (es_module (Load.etab l) decl)
+    (none
+      (Refused (sym "no_place")
+        (append (show_name decl) (utf8 ": the program's table has no module for it"))))
+    ((some md)
+     (match (ld_find_mod (Load.mods l) md)
+       (none
+         (Refused (sym "no_place")
+           (append (show_name decl)
+             (append (utf8 ": its module, ")
+               (append (show_name md)
+                 (utf8
+                   ", is not among the load's — a module made in memory is one once it is closed"))))))
+       ((some lm) (Done (loaded_scope l lm)))))))
+;; a hole's filling as the expression for its place: over the names the hole is handed, each
+;; of the type the hole takes it at, read back in the scope of the module its owner stands in
+(fn filling_source ((l Load) (pb Problem) (m Mach) (id Int) (owner Name) (names (List Name)))
+  (Tried SExpr)
+  (match (hole_sig m id)
+    (none (Refused (sym "no_hole") (utf8 "the search holds no hole of this index")))
+    ((some (Prod.mk ptys rty))
+     (match (place_scope l owner)
+       ((Refused e why) (Refused e why))
+       ((Done sc)
+        (code_source_at (Load.etab l) sc (Load.env l) (handed (last_syms names) ptys 0 nil)
+          (some rty)
+          (found_body pb m id)))))))
+;; a hole function as the form that defines it, read back in the scope of the module that
+;; names it
+(fn found_fn_source ((l Load) (pb Problem) (m Mach) (id Int) (n Name)) (Tried SExpr)
+  (match (hole_sig m id)
+    (none (Refused (sym "no_hole") (utf8 "the search holds no hole of this index")))
+    ((some (Prod.mk ptys rty))
+     (match (place_scope l n)
+       ((Refused e why) (Refused e why))
+       ((Done sc)
+        (code_fn_source (Load.etab l) sc (Load.env l) n ptys rty (found_rec pb m id (len ptys))
+          (found_body pb m id)))))))
+;; the names a hole is handed with the types it takes them at, outermost first: a position
+;; past the names is the writer's xK (code.shard code_var)
+(fn handed
+  ((names (List Symbol)) (ptys (List EType)) (i Int) (acc (List (Prod Symbol (Option EType)))))
+  (List (Prod Symbol (Option EType)))
+  (measure (struct ptys))
+  (match ptys
+    (nil (rev acc))
+    ((cons ty r) (handed names r (+ i 1) (cons (Prod.mk (code_var names i) (some ty)) acc)))))
+(fn last_syms ((ns (List Name))) (List Symbol)
+  (measure (struct ns))
+  (match ns
+    (nil nil)
+    ((cons n r) (cons (code_last n) (last_syms r)))))
 ;; a function whose holes' code calls it: the parameter every such call passes a proper part
 ;; at — the recursion clause the function takes with that code, (measure (struct x))
 (fn measures_of ((pb Problem) (m Mach) (places (List Place1)) (owners (List (Prod Int Int))))
@@ -569,9 +628,10 @@
 ;; `FIND …` (the problem as read), then for each answer `FOUND size=N` (for a property
 ;; `FOUND depth=E matches=D`) with one `ARG i TYPE = VALUE` a goal parameter, one
 ;; `HOLE F.NAME = EXPRESSION` a hole of a function's body, one `FN (fn NAME ((x0 T) …) RET BODY)`
-;; a hole function named by `holes` — source text: its line stands in the place of its
-;; `extern`, or in the implementation of its view —, and `MEASURE F (struct x)` where the code
-;; makes F call itself; then the verdict and the tally:
+;; a hole function named by `holes` — each tree as a line of source: the form stands in the
+;; place of its `extern`, or in the implementation of its view; where a tree was refused,
+;; `HOLE F.NAME has no source: WHY` or `FN NAME has no source: WHY` —, and
+;; `MEASURE F (struct x)` where the code makes F call itself; then the verdict and the tally:
 ;;   FIND: found|none|bounded|gave_up size=N work=W settled=… no=… out=… stuck=… cut=… dead=… unverified=…
 ;; (for a property `depth=E matches=D` in the place of `size=N`)
 (fn found_lines ((f Result)) (List (List Int))
@@ -590,23 +650,42 @@
        (append (arg_lines (Answer.args an) 0)
          (append (item_lines (Answer.items an))
            (append (measure_lines (Answer.measures an)) (answers_lines r bound))))))))
-(fn arg_lines ((xs (List (Prod EType (List Int)))) (i Int)) (List (List Int))
+(fn arg_lines ((xs (List (Prod EType (Option Val)))) (i Int)) (List (List Int))
   (measure (struct xs))
   (match xs
     (nil nil)
     ((cons (Prod.mk ty v) r)
      (cons
        (append (utf8 "  ARG ")
-         (append (show_nat i) (append (utf8 " ") (append (show_etype ty) (append (utf8 " = ") v)))))
+         (append (show_nat i)
+           (append (utf8 " ")
+             (append (show_etype ty)
+               (append (utf8 " = ")
+                 (match v
+                   ((some x) (show_sexpr (value_source x)))
+                   (none (utf8 "?"))))))))
        (arg_lines r (+ i 1))))))
 (fn item_lines ((xs (List Got))) (List (List Int))
   (measure (struct xs))
   (match xs
     (nil nil)
     ((cons (GotHole n _ code) r)
-     (cons (append (utf8 "  HOLE ") (append (show_name n) (append (utf8 " = ") code)))
+     (cons
+       (append (utf8 "  HOLE ")
+         (append (show_name n)
+           (match code
+             ((Done s) (append (utf8 " = ") (show_sexpr s)))
+             ((Refused e why) (no_source_text e why)))))
        (item_lines r)))
-    ((cons (GotFn _ text) r) (cons (append (utf8 "  FN ") text) (item_lines r)))))
+    ((cons (GotFn n code) r)
+     (cons
+       (append (utf8 "  FN ")
+         (match code
+           ((Done s) (show_sexpr s))
+           ((Refused e why) (append (show_name n) (no_source_text e why)))))
+       (item_lines r)))))
+(fn no_source_text ((e Symbol) (why (List Int))) (List Int)
+  (append (utf8 " has no source: ") (append (chars_of_sym e) (append (utf8 ": ") why))))
 (fn measure_lines ((xs (List (Prod Name Name)))) (List (List Int))
   (measure (struct xs))
   (match xs
@@ -614,7 +693,8 @@
     ((cons (Prod.mk o nm) r)
      (cons
        (append (utf8 "  MEASURE ")
-         (append (show_name o) (append (utf8 " (struct ") (append (show_last nm) (utf8 ")")))))
+         (append (show_name o)
+           (append (utf8 " (struct ") (append (chars_of_sym (code_last nm)) (utf8 ")")))))
        (measure_lines r)))))
 (fn asked_line ((a Ask) (pb Problem)) (List Int)
   (append (utf8 "FIND goal=")
@@ -672,7 +752,7 @@
 ;; One line a function: `WROTE PATH fill-for FN holes=A,B`, or `NOT-WRITTEN FN: why` — a hole
 ;; without a name of its own has no entry to stand under; a function in a sealed directory, or
 ;; whose form its file no longer holds, is not found.
-;; A hole function (`holes`) is not written: its line is source for its author to place.
+;; A hole function (`holes`) is not written: its form is source for its author to place.
 (type Wrote (Wrote (List (List Int)) Bool))  ; the lines; every function was written
 (fn write_fills ((l Load) (an Answer) (w World)) (Prod Wrote World)
   (write_owners l an (item_owners (Answer.items an) nil) (Wrote nil true) w))
@@ -712,7 +792,7 @@
             (Prod.mk
               (not_written o
                 (utf8
-                  "a hole without a name, or code that does not read as one form: a sidecar's entry names its hole — write (hole NAME)"))
+                  "a hole without a name, or one whose code has no source: a sidecar's entry names its hole — write (hole NAME)"))
               w))
           ((some pairs)
            (let
@@ -742,9 +822,9 @@
                                "the code does not go into the fn's form: a hole it names is missing or stands twice, or the fn states a measure of its own"))
                            w1))))))))))))))
     (_ (Prod.mk (not_written o (utf8 "not a fn's name")) w))))
-;; the code of the holes that stand in `o`: each hole's own name with its code read as a form;
-;; nothing where one has no name of its own (hole_K: elab.shard generated_name) or its code is
-;; not one form
+;; the code of the holes that stand in `o`: each hole's own name with its code; nothing where
+;; one has no name of its own (hole_K: elab.shard generated_name) or its code was refused a
+;; source tree
 (fn owner_pairs ((xs (List Got)) (o Name) (acc (List (Prod Symbol SExpr))))
   (Option (List (Prod Symbol SExpr)))
   (measure (struct xs))
@@ -755,9 +835,9 @@
      (match n
        ((Str _ a)
         (if (unnamed_hole a) none
-        (match (read_all code)
-          ((RAOk (cons s nil)) (owner_pairs r o (cons (Prod.mk a s) acc)))
-          (_ none))))
+        (match code
+          ((Done s) (owner_pairs r o (cons (Prod.mk a s) acc)))
+          ((Refused _ _) none))))
        (_ none))))
     ((cons _ r) (owner_pairs r o acc))))
 (fn unnamed_hole ((a Symbol)) Bool
@@ -772,8 +852,7 @@
      (if (name_eq f o)
        (some
          (SList
-           (list (SSym (sym "measure"))
-             (SList (list (SSym (sym "struct")) (SSym (sym_of_chars (show_last nm))))))))
+           (list (SSym (sym "measure")) (SList (list (SSym (sym "struct")) (SSym (code_last nm)))))))
        (measure_clause r o)))))
 ;; the fn's form as its file has it, records expanded as a load expands them
 (fn fn_form ((src (List Int)) (short Symbol)) (Option SExpr)

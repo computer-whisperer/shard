@@ -246,9 +246,14 @@
 ;; declarations' fingerprints, in order), its closure (the module paths
 ;; visible in it, itself included);
 ;; a view's module also keeps its fork point for the implementation
-;; check, which may come after a consumer loaded the view
+;; check, which may come after a consumer loaded the view; and what its scope was made of
+;; beside the closure — the prefix its declarations take and the prefixes its `use` lines
+;; opened —, for a reader that comes back to the module after its file is read
+;; (`loaded_scope`: code written to stand in it is read as it will be read there)
 (record Loaded (path Name) (file (List Int)) (hash Int) (closure (List Name)) (fork (Option ForkPt))
-  (ok Bool))
+  (ok Bool)
+  (ident Name)
+  (opened (List Open)))
 ;; ok False: its loading failed — a later import fails the same way, never re-reads it
 ;; a file whose loading failed after its heads were pre-registered: recorded so that a
 ;; later import of it reports import_failed instead of re-reading it into duplicate_name.
@@ -257,7 +262,9 @@
 ;; that was importing it fails with it (import_failed), so nothing still being read waits
 (fn ld_add_failed ((l Load) (mp Name) (rel (List (List Int)))) Load
   (ld_add_mod (ld_forget_all (ld_with_parked l nil))
-    (make Loaded (path mp) (file (join_path rel)) (hash 0) (closure nil) (fork none) (ok false))))
+    (make Loaded (path mp) (file (join_path rel)) (hash 0) (closure nil) (fork none) (ok false)
+      (ident mp)
+      (opened nil))))
 
 ;; Init alone: an environment no native declaration entered, the records it holds, its ordinal
 ;; table. While a load has declared nothing its environment IS the base, and a demand enters
@@ -888,6 +895,11 @@
 (fn fx_scope ((l Load) (f Fx)) Scope
   (scope_of (Fx.ident f) (Fx.module f) (Fx.opened f)
     (VisOnly (Fx.vis f) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
+;; the scope of a module the load holds, as its file left it: what a form put into that file
+;; now would be read in
+(fn loaded_scope ((l Load) (m Loaded)) Scope
+  (scope_of (Loaded.ident m) (Loaded.path m) (Loaded.opened m)
+    (VisOnly (Loaded.closure m) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
 
 ;; ---- the forms -------------------------------------------------------------------------
 (type Form
@@ -4041,7 +4053,9 @@
     (ld_add_mod l
       (make Loaded (path (Fx.module f)) (file (fx_file f)) (hash (Fx.hash f)) (closure (Fx.vis f))
         (fork fp)
-        (ok true)))
+        (ok true)
+        (ident (Fx.ident f))
+        (opened (Fx.opened f))))
     f
     dirs
     forms))

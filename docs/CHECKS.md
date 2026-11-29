@@ -85,6 +85,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | A module made in memory is read as a file's forms are; each `auto` among its forms is asked of its caller, in order, and answered by a proof state — the theorem K accepted, recorded as a load records it —, left pending, or, where the goal is not filled, a reading error that ends the module; an `add` answers with the records its own forms made; a closed module is imported under its name; a call the module's state does not allow is refused with its reason; the session a failed reading answered, and the session a question handed out, hold nothing of that reading — the next thing read into either is read as it would be alone. | `v3/examples/prover/module_test.shard` (24 cases; its checked load and its link are `toolchain_check.sh`'s) |
 | A root read after a root that failed is read as it would be alone: the failed root's error is not taken for the failure of a declaration that records nothing, and a function the failed root left waiting is not read as the next root's. | `loader_test.shard` over `v3/pins/loader/after_failed` (after a root that failed before its forms, and after one that failed with a function waiting) |
 | A checked term written as source reads back, in the same state and at its type, as that term, or is not written. | `loader_pins_test.shard` (every goal of the pins' proofs: the mode `goals`); `prover_test.shard` (the spellings, hypotheses by name, the refusals `hidden_local` and `unsolved_unknown`) |
+| What a search finds is written as a source tree that reads back, in the scope of the module it is to stand in, as the program that was replayed, or is not written and says why. | `v3/search/test/find_test.sh` (every `HOLE` and `FN` record of its 28 answers; `tasks/clash.shard` for the refusal) |
 | A tree written to text to be kept reads back as that tree, or is not written. | `source_text_test.sh` (every form of every tracked source); `sexpr_test.shard` (each kind of tree with no text); the sidecar's refusal has no fixture: no tool of the tree makes such an entry |
 | A diagnostic names its subject and best origin and never invents a span. | `entry_test.shard`; origins per occurrence are not built |
 | K refuses a declaration that holds a metavariable. | `hostile_test.shard`; pin `by_witness_open` |
@@ -94,6 +95,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 
 | rule | held by |
 |---|---|
+| A value an `apply` leaves to unification is good in every goal the step opens: what one premise's block settles holds none of that block's locals. | pin `by_witness_scope` |
 | A tactic block is a certificate: replay elaborates it without search and K checks the term. | `tactic_test.sh`; pins `auto_missing`, `auto_stale` |
 | `exact TERM` reaches every proof term. | pin `by_exact_external` |
 | A step carries its choices or names a versioned, bounded reconstruction. | pins `arith_only`, `arith_certificate`, `simp_budget`, `auto_recon_old` |
