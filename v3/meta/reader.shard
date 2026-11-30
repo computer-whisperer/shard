@@ -56,10 +56,11 @@
 (use meta.Scope)
 (use ast.sexpr.SExpr)
 
-;; a statement read and closed whose proof is asked of the caller (mode `ask`; a module made
-;; in memory, loader.shard `mod_add`): the state the goal stands in, the goal — the closed statement,
-;; its binders the hypotheses to open —, the theorem's name and universe parameters, the
-;; closed statement, its key, and the hints written after `auto`
+;; a statement read and closed whose proof is asked of whoever holds the reading (mode `ask`: a
+;; file in a build, a module made in memory — loader.shard, "A QUESTION"): the state the goal
+;; stands in, the goal — the closed statement, its binders the hypotheses to open —, the
+;; theorem's name and universe parameters, the closed statement, its key, and the hints
+;; written after `auto`
 (type Asked (Asked El Goal Name (List Name) Expr Req (List SExpr)))
 (type RDecl
   (RDOk (List Declaration))  ; what the form declares, in admission order
@@ -70,7 +71,7 @@
   (RDSolved Name Req (List SExpr) (List Declaration))  ; an `auto` proof the engine produced under mode `solve`, or a schema-2 entry re-keyed: the theorem, the key, the block, what it declares
   (RDMeasured Name Bool (Option (Prod Name Bool)) (List Declaration))  ; mode `measure`: a hand-written proof read as usual, and whether the engine closes the statement unaided
   (RDWritten Name SrcTally (List Declaration))  ; mode `goals`: a block's proof read as usual, and the count of its goals written back as source (source.shard)
-  (RDWants Asked)  ; mode `ask`: an `auto` proof not looked for — the statement closed, its proof the caller's to give
+  (RDWants Asked)  ; mode `ask`: an `auto` proof not looked for — the statement closed, its proof for whoever holds the reading to give
   (RDErr Symbol (List Int)))  ; reason, message
 
 ;; ---- the declared name and its universe parameters ------------------------------------
@@ -265,8 +266,8 @@
 ;; read as usual and the engine is also run on the statement, RDMeasured (the engine's count);
 ;; `goals` — a block's proof read as usual and its goals written back as source, RDWritten;
 ;; `ask` — an `auto` is not looked for anywhere: the statement is closed and handed back as a
-;; question, RDWants (read_asked), which its asker answers with a proof state (asked_close) or
-;; leaves (asked_leave)
+;; question, RDWants (read_asked), which its asker answers with a sidecar's entry (asked_entry:
+;; a build), with a proof state (asked_close), or leaves (asked_leave)
 (fn read_decl ((sc Scope) (env CheckedEnv) (s SExpr)) RDecl
   (read_decl_autos sc env s (no_producers) (sym "off")))
 (fn read_decl_autos ((sc Scope) (env CheckedEnv) (s SExpr) (autos Producers) (mode Symbol)) RDecl
@@ -515,13 +516,7 @@
        (match (close_pis e fvars t)
          ((Prod.mk _ (FinErr r m)) (RDErr r m))
          ((Prod.mk e1 (FinOk T))
-          (match (tac_prove e1 T (len fvars) (cons pt rest))
-            ((ProveErr r m) (RDErr r m))
-            ((ProvePending _ gs)
-             (RDPending n
-               (sym_of_chars
-                 (append (utf8 "sorry goals=") (append (show_nat (len gs)) (goals_bracketed gs))))))
-            ((ProveOk e2 value) (rd_proved e2 n lps T value mode)))))
+          (rd_block (tac_prove e1 T (len fvars) (cons pt rest)) n lps T mode)))
        (RDErr (sym "bad_proof") (utf8 "a proof is (exact TERM), (by STEP…), auto or sorry"))))))
     (_ (RDErr (sym "bad_proof") (utf8 "a proof is (exact TERM), (by STEP…), auto or sorry")))))
 (fn read_auto
@@ -602,13 +597,16 @@
                       (match (read_block_proof e1 n lps fvars T steps mode)
                         ((RDOk ds) (RDSolved n key steps ds))
                         (other other)))))))
-             (RDPending n
-               (sym_of_chars
-                 (match fit
-                   ((AutoStale bad)
-                    (append (utf8 "auto_stale ")
-                      (append (join_sp bad) (append (utf8 " fp=") (show_int (req_stmt key))))))
-                   (_ (append (utf8 "auto_missing fp=") (show_int (req_stmt key)))))))))))))))
+             (RDPending n (auto_unfit fit key))))))))))
+;; why an `auto` is pending where no entry's block is replayed: there is no entry, or the entry
+;; is another requirement's — the parts of the key that differ named
+(fn auto_unfit ((fit AutoFit) (key Req)) Symbol
+  (sym_of_chars
+    (match fit
+      ((AutoStale bad)
+       (append (utf8 "auto_stale ")
+         (append (join_sp bad) (append (utf8 " fp=") (show_int (req_stmt key))))))
+      (_ (append (utf8 "auto_missing fp=") (show_int (req_stmt key)))))))
 ;; mode `ask`: the statement closed over its binders and made a goal; no entry is consulted
 ;; and no producer run
 (fn read_asked
@@ -647,8 +645,24 @@
 ;; the question left: pending, as an `auto` no entry answers is in a build
 (fn asked_leave ((a Asked)) RDecl
   (match a
+    ((Asked _ _ n _ _ key _) (RDPending n (auto_unfit AutoNone key)))))
+;; the question answered by a block: its steps run on the goal, as a `(by …)` block's are on
+;; the statement it proves — the theorem, pending with the goals the block left, or the refusal
+(fn asked_by ((a Asked) (steps (List SExpr)) (mode Symbol)) RDecl
+  (match a
+    ((Asked e g n lps T _ _) (rd_block (tac_proof e g steps) n lps T mode))))
+;; the question answered as a build answers an `auto`: by the sidecar's entry for it, its block
+;; replayed where the entry's key is the statement's — else pending, `auto_missing` or
+;; `auto_stale`
+(fn asked_entry ((a Asked) (entry (Option (Prod Req (List SExpr)))) (mode Symbol)) RDecl
+  (match a
     ((Asked _ _ n _ _ key _)
-     (RDPending n (sym_of_chars (append (utf8 "auto_missing fp=") (show_int (req_stmt key))))))))
+     (match (auto_fit entry key)
+       ((AutoFits steps) (asked_by a steps mode))
+       (fit (RDPending n (auto_unfit fit key)))))))
+(fn asked_name ((a Asked)) Name
+  (match a
+    ((Asked _ _ n _ _ _ _) n)))
 (fn asked_state ((a Asked)) El
   (match a
     ((Asked e _ _ _ _ _ _) e)))
@@ -759,8 +773,12 @@
    (steps (List SExpr))
    (mode Symbol))
   RDecl
-  (match (tac_prove e T (len fvars) steps)
-    ((ProveErr r m) (RDErr r m))
+  (rd_block (tac_prove e T (len fvars) steps) n lps T mode))
+;; a block's outcome as the reading of the theorem n: the theorem, pending with the goals it
+;; left, or the refusal
+(fn rd_block ((r ProveRes) (n Name) (lps (List Name)) (T Expr) (mode Symbol)) RDecl
+  (match r
+    ((ProveErr x m) (RDErr x m))
     ((ProvePending _ gs)
      (RDPending n
        (sym_of_chars
