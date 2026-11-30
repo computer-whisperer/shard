@@ -1,0 +1,338 @@
+;;; v3/compile/claim_build.shard — THE BUILD OF A CLAIM: a library a project's build program
+;;; calls (docs/LAW.md §6 ruling 32). Each file the program is given is built as a module in
+;;; memory, in one session: a claim — ties stated at a World with no proof (tie_at.shard) —
+;;; and then whatever rests on it. A file is read by the common reader into forms; the forms
+;;; are added to a module the session holds (the view's `module_open`, `add`), named as the
+;;; file's place under the root spells, so that a later file's import of it finds the module;
+;;; at each theorem whose proof is `auto` the toolchain stops and asks; the question is
+;;; answered with the state the walk (walk.shard) filled the goal in (`theorem_close`: the
+;;; term goes to K), or left, with what is open shown. No proof is written to a file and none
+;;; is read from one.
+;;;
+;;;   (claim_build NAME KIT WORLD) → WORLD     the whole of a build program's `main`
+;;;
+;;; WHAT A PROJECT HANDS IT (`CbKit`): the rules of each statement form (walk.shard
+;;; `tie_rules` with the rule of its outside function), the lemmas of its kit in the order
+;;; they are tried, the lemmas that carry a fact to another memory, and its source functions.
+;;; What a claim's author writes after `auto` is read here: `(induct X)` or `(cases X)`, the
+;;; list the theorem is split on; `(uses T…)`, the theorems of the same module it cites — the
+;;; ties of the functions its code calls.
+;;;
+;;; The program's command line is ROOT EXPORT INDEX FILE…, the files in the order they are
+;;; built. It prints a line for each question and K's record of each theorem of each module;
+;;; its exit code is 0 where every module closed and the session holds no failure. That K
+;;; accepted is the program's report: the level of verdict its project chose (ruling 35).
+
+(import "../meta")
+(import "../kernel/host.shard")
+(import "../kernel/name.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/expr.shard")
+(import "../kernel/util.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/script.shard")
+(import "../ast/records.shard")
+(import "walk.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use kernel.expr)
+(use kernel.host)
+(use kernel.name)
+(use ast.records)
+(use ast.script)
+(use ast.sexpr)
+(use kernel.sym)
+(use kernel.util)
+(use compile.walk)
+(use kernel.expr.Expr)
+(use kernel.host.World)
+(use kernel.name.Name)
+(use ast.records.Added)
+(use ast.records.Rec)
+(use ast.script.Node)
+(use ast.script.Tried)
+(use ast.sexpr.RAll)
+(use ast.sexpr.SExpr)
+(use compile.walk.TwCx)
+(use compile.walk.TwOpen)
+(use compile.walk.TwOut)
+(use compile.walk.TwWhy)
+
+;; ---- what a project hands the build -------------------------------------------------------------------
+;; the rules of each form; the kit; the keeps; the source functions
+(type CbKit (CbKit (List (Prod Symbol (List Symbol))) (List Symbol) (List Symbol) (List Symbol)))
+;; the context of one goal's walk: the ties the theorem cites stand before the kit
+(fn cb_cx ((kit CbKit) (st Proof) (contracts (List Symbol))) TwCx
+  (match kit
+    ((CbKit rules lemmas keeps fns) (tie_cx st rules (append contracts lemmas) keeps fns))))
+
+;; ---- display ------------------------------------------------------------------------------------------
+(fn cb_take ((bs (List Int)) (n Int)) (List Int)
+  (match bs
+    (nil nil)
+    ((cons b r) (if (= n 0) (utf8 " …") (cons b (cb_take r (- n 1)))))))
+(fn cb_tx ((st Proof) (t Expr)) (List Int)
+  (match (term_source st (resolved st t))
+    ((Done tree)
+     (match (source_text tree)
+       ((some tx) tx)
+       (none (utf8 "<a tree with no text>"))))
+    ((Refused x _)
+     (append (utf8 "<") (append (chars_of_sym x) (append (utf8 "> ") (show_expr (resolved st t))))))))
+(fn cb_syms ((xs (List Symbol))) (List Int)
+  (match xs
+    (nil nil)
+    ((cons x r) (append (chars_of_sym x) (cons 32 (cb_syms r))))))
+(fn cb_lines ((ls (List (List Int))) (w World)) World
+  (match ls
+    (nil w)
+    ((cons l r) (cb_lines r (write_line (append (utf8 "      . ") (cb_take l 600)) w)))))
+;; a goal's target, and what the solver's first moves make of it
+(fn cb_goal ((st Proof) (g Goal) (cx TwCx) (w World)) World
+  (match (goal_open st g)
+    ((Prod.mk st1 (Prod.mk _ t))
+     (cb_lines (tie_explain st g cx)
+       (write_line (append (utf8 "    |- ") (cb_take (cb_tx st1 t) 700)) w)))))
+;; why no rule of a form closed: each rule, refused or with the premise that stayed open
+(fn cb_whys ((ys (List TwWhy)) (cx TwCx) (w World)) World
+  (match ys
+    (nil w)
+    ((cons (TwRefused r x why) rest)
+     (cb_whys rest cx
+       (write_line
+         (append (utf8 "    rule ")
+           (append (chars_of_sym r)
+             (append (utf8 " refused: ") (append (chars_of_sym x) (cons 32 (cb_take why 300))))))
+         w)))
+    ((cons (TwCloses r) rest)
+     (cb_whys rest cx
+       (write_line
+         (append (utf8 "    rule ") (append (chars_of_sym r) (utf8 ": its premises close")))
+         w)))
+    ((cons (TwStuck r st i g) rest)
+     (cb_whys rest cx
+       (cb_goal st g cx
+         (write_line
+           (append (utf8 "    rule ")
+             (append (chars_of_sym r) (append (utf8 ": its premise ") (show_int i))))
+           w))))))
+(fn cb_open ((st Proof) (cx TwCx) (o TwOpen) (w World)) World
+  (match o
+    ((TwOpen g path r i)
+     (let
+       ((w1 World
+          (write_line
+            (append (utf8 "  OPEN premise ")
+              (append (show_int i)
+                (append (utf8 " of ")
+                  (append (chars_of_sym r) (append (utf8 "  after: ") (cb_syms path))))))
+            w)))
+       (if (< i 0)
+         (match (goal_open st g)
+           ((Prod.mk st1 (Prod.mk _ t))
+            (cb_whys (if (= i -1) (tie_explain_form st g cx r) nil) cx
+              (write_line (append (utf8 "    |- ") (cb_take (cb_tx st1 t) 700)) w1))))
+         (cb_goal st g cx w1))))))
+(fn cb_opens ((st Proof) (cx TwCx) (os (List TwOpen)) (w World)) World
+  (match os
+    (nil w)
+    ((cons o r) (cb_opens st cx r (cb_open st cx o w)))))
+(fn cb_notes ((ns (List (List Int))) (w World)) World
+  (match ns
+    (nil w)
+    ((cons n r) (cb_notes r (write_line (append (utf8 "  note: ") n) w)))))
+
+;; ---- what the author wrote after `auto` ---------------------------------------------------------------
+;; (induct X) / (cases X): the list the theorem is split on; (uses T…): the ties above it
+(type CbSplit (CbNone) (CbInd Symbol) (CbCases Symbol))
+(fn cb_split ((hs (List SExpr))) CbSplit
+  (match hs
+    (nil (CbNone))
+    ((cons (SList (cons (SSym k) (cons (SSym x) nil))) r)
+     (if (sym_eq k (sym "induct")) (CbInd x)
+     (if (sym_eq k (sym "cases")) (CbCases x)
+     (cb_split r))))
+    ((cons _ r) (cb_split r))))
+;; `md`: the module being built, whose theorems the names after `uses` are
+(fn cb_named ((md (List Int)) (xs (List SExpr))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons (SSym x) r) (cons (sym_of_chars (append md (cons 46 (chars_of_sym x)))) (cb_named md r)))
+    ((cons _ r) (cb_named md r))))
+(fn cb_uses ((md (List Int)) (hs (List SExpr))) (List Symbol)
+  (match hs
+    (nil nil)
+    ((cons (SList (cons (SSym k) xs)) r)
+     (if (sym_eq k (sym "uses")) (cb_named md xs) (cb_uses md r)))
+    ((cons _ r) (cb_uses md r))))
+
+;; ---- one question ---------------------------------------------------------------------------------------
+(fn cb_walk ((st Proof) (g Goal) (cx TwCx) (sp CbSplit)) TwOut
+  (match sp
+    ((CbNone) (tie_walk st g cx))
+    ((CbInd x) (tie_walk_list st g cx true x (sym "c") (sym "r") (sym "ih")))
+    ((CbCases x) (tie_walk_list st g cx false x (sym "c") (sym "r") (sym "ih")))))
+
+;; ---- the records of what was read ---------------------------------------------------------------------
+;; names with commas between them
+(fn cb_names ((ns (List Name))) (List Int)
+  (match ns
+    (nil nil)
+    ((cons n nil) (show_name n))
+    ((cons n r) (append (show_name n) (cons 44 (cb_names r))))))
+;; K's record of each theorem of the module `mine`, and every record that is not an accept
+(fn cb_recs ((mine Name) (rs (List Rec)) (w World)) World
+  (match rs
+    (nil w)
+    ((cons (RAccept k md _ ax ps _) r)
+     (cb_recs mine r
+       (if (name_eq md mine)
+         (write_line
+           (append (utf8 "K: ACCEPT ")
+             (append (show_name k)
+               (append (utf8 " axioms=")
+                 (append (cb_names ax) (append (utf8 " params=") (cb_names ps))))))
+           w)
+         w)))
+    ((cons (RRefuse k why) r)
+     (cb_recs mine r
+       (write_line (append (utf8 "K: REFUSE ") (append (show_name k) (cons 32 (chars_of_sym why))))
+         w)))
+    ((cons (RPending k why) r)
+     (cb_recs mine r
+       (write_line (append (utf8 "PENDING ") (append (show_name k) (cons 32 (chars_of_sym why)))) w)))
+    ((cons (RReadErr _ e msg) r)
+     (cb_recs mine r
+       (write_line
+         (append (utf8 "READ-ERROR ") (append (chars_of_sym e) (cons 32 (cb_take msg 600))))
+         w)))
+    ((cons (RLoadErr _ e msg) r)
+     (cb_recs mine r
+       (write_line
+         (append (utf8 "LOAD-ERROR ") (append (chars_of_sym e) (cons 32 (cb_take msg 600))))
+         w)))
+    ((cons _ r) (cb_recs mine r w))))
+
+;; the records that are a refusal, an error or a question left
+(fn cb_bad ((rs (List Rec))) Int
+  (match rs
+    (nil 0)
+    ((cons (RRefuse _ _) r) (+ 1 (cb_bad r)))
+    ((cons (RPending _ _) r) (+ 1 (cb_bad r)))
+    ((cons (RReadErr _ _ _) r) (+ 1 (cb_bad r)))
+    ((cons (RLoadErr _ _ _) r) (+ 1 (cb_bad r)))
+    ((cons _ r) (cb_bad r))))
+
+;; ---- the driving loop: while the answer is a question, answer it -----------------------------------------
+;; a form asks one question at most, so the forms count the turns
+(fn cb_drive
+  ((kit CbKit)
+   (md (List Int))
+   (r (Added Session Module Proving))
+   (turns (List SExpr))
+   (n Int)
+   (w World))
+  (Prod (Added Session Module Proving) World)
+  (match turns
+    (nil (Prod.mk r w))
+    ((cons _ left)
+     (match r
+       ((Added s m rs) (Prod.mk (Added s m rs) w))
+       ((Wants s m p)
+        (let ((cx TwCx (cb_cx kit (proving_state p) (cb_uses md (proving_hints p)))))
+          (match (cb_walk (proving_state p) (proving_goal p) cx (cb_split (proving_hints p)))
+            ((TwOut st nil ns)
+             (match
+               (theorem_close s m p st
+                 (cb_notes ns
+                   (write_line
+                     (append (utf8 "question ") (append (show_int n) (utf8 ": filled by the walk")))
+                     w)))
+               ((Prod.mk r1 w1) (cb_drive kit md r1 left (+ n 1) w1))))
+            ((TwOut st os ns)
+             (match
+               (theorem_leave s m p
+                 (cb_notes ns
+                   (cb_opens st cx os
+                     (write_line
+                       (append (utf8 "question ") (append (show_int n) (utf8 ": LEFT OPEN")))
+                       w))))
+               ((Prod.mk r1 w1) (cb_drive kit md r1 left (+ n 1) w1)))))))))))
+
+;; ---- a file built as a module ----------------------------------------------------------------------------
+;; a file's module: its path under the root without `.shard`, a dot for each slash
+(fn cb_drop ((pre (List Int)) (xs (List Int))) (Option (List Int))
+  (match pre
+    (nil (some xs))
+    ((cons p r)
+     (match xs
+       (nil none)
+       ((cons x t) (if (= p x) (cb_drop r t) none))))))
+(fn cb_dots ((xs (List Int))) (List Int)
+  (match xs
+    (nil nil)
+    ((cons x r) (cons (if (= x 47) 46 x) (cb_dots r)))))
+(fn cb_module ((root (List Int)) (file (List Int))) (Option (List Int))
+  (match (cb_drop (append root (utf8 "/")) file)
+    (none none)
+    ((some rel)
+     (match (cb_drop (rev (utf8 ".shard")) (rev rel))
+       (none none)
+       ((some body) (some (cb_dots (rev body))))))))
+;; the module closed and its records printed: the session after, where nothing failed
+(fn cb_built ((md (List Int)) (rw (Prod (Added Session Module Proving) World)))
+  (Prod (Option Session) World)
+  (match rw
+    ((Prod.mk (Wants _ _ _) w) (Prod.mk none (write_line (utf8 "a question is still open") w)))
+    ((Prod.mk (Added s m rs) w)
+     (match (module_close s m)
+       ((Done s2)
+        (Prod.mk (if (bool_and (= (failures s2) 0) (= (cb_bad rs) 0)) (some s2) none)
+          (write_line
+            (append (utf8 "module ")
+              (append md
+                (append (utf8 ": closed; failures of the session: ") (show_int (failures s2)))))
+            (cb_recs (tw_name (sym_of_chars md)) rs w))))
+       ((Refused x why)
+        (Prod.mk none
+          (write_line (append (utf8 "not closed: ") (append (chars_of_sym x) (cons 32 why)))
+            (cb_recs (tw_name (sym_of_chars md)) rs w))))))))
+;; the file read, its forms added to a module of the name `md`, each question answered
+(fn cb_build ((kit CbKit) (s Session) (md (List Int)) (file (List Int)) (w World))
+  (Prod (Option Session) World)
+  (match (read_file file w)
+    ((Prod.mk none w1) (Prod.mk none (write_line (append (utf8 "not read: ") file) w1)))
+    ((Prod.mk (some src) w1)
+     (match (read_all src)
+       ((RAErr _ _) (Prod.mk none (write_line (append (utf8 "does not parse: ") file) w1)))
+       ((RAOk forms)
+        (match (module_open s (tw_name (sym_of_chars md)) w1)
+          ((Prod.mk (Refused x why) w2)
+           (Prod.mk none
+             (write_line (append (utf8 "no module: ") (append (chars_of_sym x) (cons 32 why))) w2)))
+          ((Prod.mk (Done (Prod.mk s1 m)) w2)
+           (match (add s1 m forms w2)
+             ((Prod.mk r w3) (cb_built md (cb_drive kit md r forms 0 w3)))))))))))
+;; the files in the order given, each in the session the one before left
+(fn cb_all ((kit CbKit) (s Session) (root (List Int)) (files (List (List Int))) (w World)) World
+  (match files
+    (nil w)
+    ((cons f r)
+     (match (cb_module root f)
+       (none (exit 1 (write_line (append (utf8 "not a .shard file under the root: ") f) w)))
+       ((some md)
+        (match (cb_build kit s md f w)
+          ((Prod.mk none w1) (exit 1 w1))
+          ((Prod.mk (some s1) w1) (cb_all kit s1 root r w1))))))))
+
+;; ---- what a project's build program calls ----------------------------------------------------------------
+;; the whole of its `main`: its command line read, each file built with the project's kit
+(fn claim_build ((name (List Int)) (kit CbKit) (w World)) World
+  (match (get_args w)
+    ((Prod.mk (cons root (cons export (cons index (cons f files)))) w1)
+     (cb_all kit (session_start root export index) root (cons f files) w1))
+    ((Prod.mk _ w1)
+     (exit 2
+       (write_line (append (utf8 "usage: ") (append name (utf8 " ROOT EXPORT INDEX FILE…"))) w1)))))

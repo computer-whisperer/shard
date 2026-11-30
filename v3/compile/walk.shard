@@ -24,7 +24,7 @@
 ;;; (a branch) is settled by the rule whose test closes at the least depth —, and to a count
 ;;; of steps.
 ;;; The MEANING — the goal's World — is put in normal form once, by the equations of the
-;;; program's own functions. Where the memory a statement runs on is not the one before it
+;;; program's own functions and the one that takes a value written as a pair apart. Where the memory a statement runs on is not the one before it
 ;;; (a store, a call), each hypothesis about another memory is CARRIED: stated of the memory
 ;;; now and proven by the kit's `keeps` lemmas, to stand as a hypothesis — so no later
 ;;; premise searches through them. Nothing is rewritten: a rule states the World after a
@@ -36,7 +36,8 @@
 ;;; of its source functions, whose equations the session holds. A kit's lemma is STATED AT THE
 ;;; HEAD ITS GOAL HAS: a key does not see through a definition, so a lemma about `same_outside`
 ;;; is not tried on a goal written with `changed_in` though the one unfolds to the other
-;;; (`tie_explain` says of an open goal which lemmas would apply and were not tried).
+;;; (`tie_explain` says of an open goal which lemmas would apply and were not tried;
+;;; `tie_explain_form`, of a statement no rule closed, what each rule of its form left).
 ;;;
 ;;; What it does not do: carry a fact about what a function left unchanged over more than one
 ;;; change of memory; split on a branch's test where no lemma of the kit decides it (the
@@ -101,7 +102,9 @@
   (match cx
     ((TwCx _ _ _ _ _ e) e)))
 ;; the rules of the intermediate language's forms (v3/compile/tie_at.shard); `ext` is the
-;; project's rule for a call of an outside function
+;; project's rule for a call of an outside function. A call of the program's own function has
+;; three: of a callee that leaves the memory and the outside as they were, of one that leaves
+;; the memory, and the rule of any callee — the first whose premises close is the one applied
 (fn tie_rules ((ext Symbol)) (List (Prod Symbol (List Symbol)))
   (list (Prod.mk (sym "fn_ties_at") (list (sym "compile.tie_at.at_fn")))
     (Prod.mk (sym "SRet") (list (sym "compile.tie_at.at_ret")))
@@ -109,7 +112,9 @@
     (Prod.mk (sym "SStore") (list (sym "compile.tie_at.at_store")))
     (Prod.mk (sym "SIf") (list (sym "compile.tie_at.at_if_true") (sym "compile.tie_at.at_if_false")))
     (Prod.mk (sym "STail.CFn") (list (sym "compile.tie_at.at_tail")))
-    (Prod.mk (sym "SCall.CFn") (list (sym "compile.tie_at.at_call")))
+    (Prod.mk (sym "SCall.CFn")
+      (list (sym "compile.tie_at.at_call_pure") (sym "compile.tie_at.at_call_kept")
+        (sym "compile.tie_at.at_call")))
     (Prod.mk (sym "SCall.CExt") (list ext))))
 (fn tie_conts () (List Symbol) (list (sym "ties_at")))
 ;; a store's next statement runs on the memory with the word; what follows a call, on the
@@ -555,6 +560,9 @@
        ((TwOut st1 opens ns) (tw_conts st1 r cx moved path (append acc opens) (append notes ns)))))))
 
 ;; ---- what a project calls -------------------------------------------------------------------------------
+;; the tie's own equations, by which a meaning is put in normal form after the program's: the
+;; World of a value written as a pair
+(fn tie_eqs () (List Symbol) (list (sym "compile.tie_at.pair_world")))
 ;; the context of one goal's walk: the lemmas' keys and the source functions' equations are
 ;; read from the state the goal is in
 (fn tie_cx
@@ -564,7 +572,8 @@
    (keeps (List Symbol))
    (fns (List Symbol)))
   TwCx
-  (TwCx rules (tie_conts) (tie_moves) (tw_keyed st kit) (tw_keyed st keeps) (tw_eqs st fns)))
+  (TwCx rules (tie_conts) (tie_moves) (tw_keyed st kit) (tw_keyed st keeps)
+    (append (tw_eqs st fns) (tie_eqs))))
 (fn tw_rules_sx ((es (List Symbol))) (List (Prod Bool SExpr))
   (match es
     (nil nil)
@@ -643,6 +652,24 @@
           (if (tw_fits lk k)
             (append acc (list (append (chars_of_sym l) (append (utf8 " refused: ") (tw_why x why)))))
             acc)))))))
+;; why a statement stayed open: each rule of its form from the state given — refused, or
+;; applied with the first premise that did not close at the full depth, in the state the
+;; application left
+(type TwWhy (TwRefused Symbol Symbol (List Int)) (TwStuck Symbol Proof Int Goal) (TwCloses Symbol))
+(fn tw_whys ((st Proof) (g Goal) (cx TwCx) (rules (List Symbol))) (List TwWhy)
+  (match rules
+    (nil nil)
+    ((cons r rest)
+     (cons
+       (match (goal_step st g (NApply (SSym r) nil))
+         ((Refused x why) (TwRefused r x why))
+         ((Done (Prod.mk st1 prems))
+          (match (tw_prems st1 prems cx (tw_depth) 0 nil)
+            ((TwP _ _ none _) (TwCloses r))
+            ((TwP st2 _ (some (Prod.mk i pg)) _) (TwStuck r st2 i pg)))))
+       (tw_whys st g cx rest)))))
+(fn tie_explain_form ((st Proof) (g Goal) (cx TwCx) (key Symbol)) (List TwWhy)
+  (tw_whys st g cx (tw_lookup key (tw_cx_rules cx))))
 (fn tie_explain ((st Proof) (g0 Goal) (cx TwCx)) (List (List Int))
   (match (tw_intro st g0)
     ((Prod.mk st1 g)

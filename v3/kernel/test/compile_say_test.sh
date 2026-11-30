@@ -6,11 +6,17 @@
 # arguments, the entry — that call the platform's `write_all` as an outside function and go
 # through the pass; its file (x86/say_file.shard) is proven to end as `say` says on the World
 # its process starts with, for every stack, EVERY list of arguments the kernel leaves and
-# EVERY list of the kernel's answers (x86/say_run.shard `say_file_ends`).
-# Held here: the theorems of the chain accepted on Lean's axioms and on no parameter — the
-# rules of a run with what is outside for a branch, a tail call and a call of a function of the
-# program, the rules of a tie (v3/compile/tie.shard), the ties of the four functions and the
-# file's theorem; for cases of answers and arguments — every byte taken at once, a byte or a
+# EVERY list of the kernel's answers (x86/say_run.shard `say_file_ends`) — on the CLAIM that
+# each function's code is tied (v3/compile/say_claim.shard), whose proofs `say`'s own build
+# program makes at each build: the four ties and the file's theorem are checked in that
+# program's run (v3/compile/test/claim_build.sh, native only; docs/LAW.md §6 ruling 35) and
+# by no load here.
+# Held here, on whichever engine runs it: the LIBRARIES of the chain accepted on Lean's axioms
+# and on no parameter — the rules of a run with what is outside for a branch, a tail call and
+# a call of a function of the program, the rules of a tie (v3/compile/tie.shard), the rules at
+# a World of a call whose callee leaves the memory as it was (tie_at.shard), and what the
+# count the code keeps gives a write (say_len.shard) —, and the file's own facts; for cases of
+# answers and arguments — every byte taken at once, a byte or a
 # few a call, more than was offered, no argument, no name, an empty argument, a failure before
 # any byte, inside an argument, at a line's end and in a later turn of the loop, the process
 # ended by the kernel — the theorem's right side, evaluated, and the model's run of the file
@@ -26,13 +32,14 @@ NAME=compile_say_test; . "$(dirname "$0")/x86_common.sh"
 no_chip
 C=v3/compile
 
-"${LOAD[@]}" $C/x86/say_run.shard $C/x86/say_main.shard > "$OUT/load.txt" 2>&1; rc=$?
+# the files `say`'s claim and its theorem (x86/say_run.shard) import, without those two
+"${LOAD[@]}" $C/rep.shard $C/put.shard $C/say_len.shard $C/x86/say_file.shard $C/x86/module.shard $C/x86/link.shard v3/models/x86/bytes.shard v3/models/x86/args.shard $C/x86/say_main.shard > "$OUT/load.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the files did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|LOAD-ERROR|ERROR|POLICY' "$OUT/load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^LOAD: .* refused 0  pending 0 .* errors 0$' "$OUT/load.txt" || { bad "the summary is not 0 refused, 0 pending, 0 errors"; grep '^LOAD:' "$OUT/load.txt"; }
 for f in std.world.write_all compile.put.put_ext compile.put.put_wx compile.say_src.say_line compile.say_src.say_each compile.say_src.say compile.say_ir.count_on compile.say_ir.say_res models.x86.world.world_res; do
   checks=$((checks+1)); grep -q "^DEFINE $f equations=." "$OUT/load.txt" || bad "$f is not a definition with its equations"
 done
-for t in compile.ir_laws.wends_if_true compile.ir_laws.wends_if_false compile.ir_laws.wends_tail compile.ir_laws.wends_call compile.ir_laws.wends_call_end models.x86.world.tied_exit std.world.write_all_stopped models.x86.args.str_bytes compile.tie.tie_fn compile.tie.tie_ret compile.tie.tie_let compile.tie.tie_if_true compile.tie.tie_if_false compile.tie.tie_tail compile.tie.tie_call_same compile.tie.tied_end compile.tie.tie_call compile.tie.tie_ext compile.put.put_tied compile.put.tie_put compile.put.put_wx_is compile.x86.put.put_realizes compile.x86.put.put_wx_realizes compile.x86.module.wmodule_realizes compile.x86.module.one_out_realizes compile.x86.link.start_ends_top compile.say_src.say_status compile.say_src.say_line_stopped compile.say_src.say_each_stopped compile.say_src.sample_say compile.say_ir.count_on_val compile.say_ir.say_tie0 compile.say_ir.say_tie1 compile.say_ir.say_tie2 compile.say_ir.say_tie3 compile.say_ir.say_prog_tie compile.x86.say_run.say_code_realizes compile.x86.say_run.say_answer compile.x86.say_run.say_file_ends compile.x86.say_run.say_file_says; do
+for t in compile.ir_laws.wends_if_true compile.ir_laws.wends_if_false compile.ir_laws.wends_tail compile.ir_laws.wends_call compile.ir_laws.wends_call_end models.x86.world.tied_exit std.world.write_all_stopped models.x86.args.str_bytes compile.tie.tie_fn compile.tie.tie_ret compile.tie.tie_let compile.tie.tie_if_true compile.tie.tie_if_false compile.tie.tie_tail compile.tie.tie_call_same compile.tie.tied_end compile.tie.tie_call compile.tie.tie_ext compile.put.put_tied compile.put.tie_put compile.put.put_wx_is compile.x86.put.put_realizes compile.x86.put.put_wx_realizes compile.x86.module.wmodule_realizes compile.x86.module.one_out_realizes compile.x86.link.start_ends_top compile.say_src.say_status compile.say_src.say_line_stopped compile.say_src.say_each_stopped compile.say_src.sample_say compile.say_len.count_on_val compile.say_len.count_on_len compile.say_len.count_put_map compile.say_len.count_put_top compile.say_len.count_put_bytes compile.tie_at.at_call_pure compile.tie_at.at_call_kept compile.tie_at.unchanged_refl compile.tie_at.pair_world; do
   checks=$((checks+1)); grep -q "^ACCEPT $t " "$OUT/load.txt" || bad "$t is not accepted"
   axs=$(grep "^ACCEPT $t " "$OUT/load.txt" | sed -E 's/.*axioms=([^ ]*).*/\1/')
   other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')

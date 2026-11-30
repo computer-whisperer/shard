@@ -13,7 +13,10 @@
 ;;; that speaks of what it found. A tail call's callee keeps its own condition and World: a
 ;;; premise says its condition gives the caller's (`cond_gives`, with the two lemmas a
 ;;; condition on the memory outside a range needs), one that the Worlds are equal. The rule of
-;;; an outside function is its own file's (put.shard `at_put`).
+;;; an outside function is its own file's (put.shard `at_put`). A call of a function of the
+;;; program has three rules, the two special ones for a callee whose condition is that the
+;;; memory is left as it was (`unchanged`): what follows the call then runs on the memory the
+;;; call was made on, and nothing is carried to another.
 (import "tie.shard")
 (use std.mem)
 (use std.world)
@@ -82,11 +85,17 @@
   (fn_ties p wx rs g vs m o v K w)
   (exact (h o (Eq.refl (os_world o)))))
 
+;; a program's value is a word and a World: the World of one written as a pair. A walk puts a
+;; tie's World in normal form by the program's equations and this one (walk.shard)
+(theorem pair_world ((v (BitVec 64)) (w World)) (= (Prod.snd (Prod.mk v w)) w) (by rfl))
+
 ;; ---- conditions ---------------------------------------------------------------------------------------
 ;; one condition gives another
 (def cond_gives ((K1 (-> Mem Prop)) (K (-> Mem Prop))) Prop (forall ((m2 Mem)) (-> (K1 m2) (K m2))))
 (theorem cond_gives_refl ((K (-> Mem Prop))) (cond_gives K K)
   (by (unfold cond_gives) (intro m2 h) (exact h)))
+;; a memory is left as it was by a run that leaves it
+(theorem unchanged_refl ((m Mem)) (unchanged m m) (by (exact (Eq.refl m))))
 ;; `changed_in` (tie.shard) is the word a tie's condition is written in, and a walk tries a
 ;; fact on a goal only where both are about the same word (walk.shard): so the facts about it
 ;; are stated in it. A memory is itself but for any range
@@ -300,3 +309,67 @@
     (apply (tie_call g vs v1 K1 w1) ((exact hes)) ((exact hg)) ((exact (hc o ho)))
       ((intro m1 o1 hk1 ho1) (exact (hlive m1 hk1 o1 ho1)))
       ((exact hdead)))))
+;; the same of a callee that leaves the memory as it was (`unchanged`): what follows runs on
+;; the memory given, at the callee's World
+(theorem at_call_kept
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (v1 (BitVec 64))
+   (w1 World)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some g)))
+   (hc (fn_ties_at p wx rs g vs m wc v1 (unchanged m) w1))
+   (hdead (-> (= (runs (World.life w1)) false) (= w w1)))
+   (hlive (ties_at p wx rs k (upd ls x v1) m w1 v K w)))
+  (ties_at p wx rs (SCall x (CFn i) es k) ls m wc v K w)
+  (by
+    (apply (at_call g vs v1 (unchanged m) w1) ((exact hes)) ((exact hg)) ((exact hc))
+      ((exact hdead))
+      ((intro m1 hk1) (have e (= m1 m) (exact hk1)) (rw e) (exact hlive)))))
+;; and of one that leaves the outside as it was too — all it gives is its word. The World at a
+;; call is one a process runs in (it is an outside's), so nothing is asked of a stop
+(theorem at_call_pure
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (v1 (BitVec 64))
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some g)))
+   (hc (fn_ties_at p wx rs g vs m wc v1 (unchanged m) wc))
+   (hlive (ties_at p wx rs k (upd ls x v1) m wc v K w)))
+  (ties_at p wx rs (SCall x (CFn i) es k) ls m wc v K w)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have hc1 (fn_ties p wx rs g vs m o v1 (unchanged m) (os_world o)) (rw ho) (exact (hc o ho)))
+    (apply (tie_call_same g vs v1 (unchanged m)) ((exact hes)) ((exact hg)) ((exact hc1))
+      ((intro m1 o1 hk1 ho1)
+       (have e (= m1 m) (exact hk1))
+       (rw e)
+       (have ho2 (= (os_world o1) wc) (rw ho1) (exact ho))
+       (exact (hlive o1 ho2))))))

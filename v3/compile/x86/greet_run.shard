@@ -5,21 +5,28 @@
 ;;; exits with that failure's status having written what was taken; or the kernel ended it.
 ;;; From the module's theorem for runs with what is outside (`wmodule_realizes`), whose
 ;;; hypothesis about the outside function is `write_all`'s own theorem (`put_wx_realizes`); the
-;;; tie of `greet`'s code (`greet_tie`); and the link (`start_ends`). The text is known byte
-;;; for byte in the memory that holds the two words the start-up pushes (`held_bytes`).
+;;; tie of `greet`'s code (`greet_prog_tie`, from the CLAIM ../greet_claim.shard, whose proof
+;;; `greet`'s build program makes: this file is checked in that program's run and a load of it
+;;; alone stops at the claim's pending theorem), whose region is here the data's two words;
+;;; and the link (`start_ends`). The text is known byte for byte in the memory that holds the
+;;; two words the start-up pushes (`held_bytes`).
 (import "greet_file.shard")
+(import "../greet_claim.shard")
 (import "module.shard")
 (import "link.shard")
 (import "../../models/x86/bytes.shard")
 (import "../../models/x86/args.shard")
 (use std.mem)
 (use std.world)
+(use compile.greet_claim)
 (use compile.greet_ir)
 (use compile.greet_src)
 (use compile.ir)
 (use compile.put)
-(use compile.tie)
+(use compile.rep)
 (use compile.stretch)
+(use compile.tie)
+(use compile.tie_at)
 (use compile.x86.code)
 (use compile.x86.greet_file)
 (use compile.x86.link)
@@ -45,9 +52,31 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 
+;; ---- the code as a program ---------------------------------------------------------------------------
+;; its one outside function the platform's `write_all`: the outcome of its function is the
+;; value of `greet`. The claim's tie (../greet_claim.shard `greet_at_tie`) is at a World; here
+;; it is taken at an outside's own
+(theorem greet_prog_tie
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (hr (readable rs lo hi))
+   (hhi (<= hi 140737488355328))
+   (q (BitVec 64))
+   (m Mem)
+   (o Os)
+   (h1 (bytes_rep lo hi m q 8 greet_one))
+   (h2 (bytes_rep lo hi m (w64_add q (w64 8)) 5 greet_two)))
+  (fn_ties greet_prog (put_wx rs) rs greet_code (cons q nil) m o (w64 0) (unchanged m)
+    (Prod.snd (greet (os_world o))))
+  (exact
+    (fn_ties_at_use o
+      (greet_at_tie greet_prog (put_wx rs) rs lo hi (put_wx_is rs) hr hhi q m (os_world o) h1 h2))))
+
 ;; ---- the module's theorem, met by this file ---------------------------------------------------------
 ;; `greet`'s code, at the entry the pass answered, realizes the answer of its intermediate
 ;; code's run with what is outside, for any data ranges
+(theorem greet_code_is () (= (fn_at greet_prog 0) (some greet_code)) (by rfl))
 (theorem greet_code_realizes ((rs (List Seg)))
   (wrealizes greet_tbl 4194424 greet_chi greet_at greet_need rs
     (wfn_ans greet_prog (put_wx rs) rs greet_code))
@@ -92,44 +121,26 @@
       (= (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0))))
         (start_base sp greet_data))
       (exact (start_addr (start_base sp greet_data) 2 0 hb16 h02)))
-    ;; the two pieces lie in the data's range
+    (have hlt (< (+ (start_base sp greet_data) 8) 18446744073709551616) (arith))
+    (have hp2
+      (= (w64_val (w64_add (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0))) (w64 8)))
+        (+ (start_base sp greet_data) 8))
+      (exact
+        (w64_val_add (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))
+          (start_base sp greet_data)
+          8
+          hp
+          hlt)))
+    ;; the region: the data's two words, which the run may read; the two pieces lie in it
+    (have hr
+      (readable (start_rs sp greet_data) (start_base sp greet_data)
+        (+ (start_base sp greet_data) (* 8 2)))
+      (exact (args_rs_readable (start_base sp greet_data) (+ (start_base sp greet_data) (* 8 2)))))
     (have l1 (<= (start_base sp greet_data) (start_base sp greet_data))
       (exact (Nat.le_refl (start_base sp greet_data))))
     (have l2 (<= (+ (start_base sp greet_data) 8) (+ (start_base sp greet_data) (* 8 2))) (arith))
     (have l3 (<= (start_base sp greet_data) (+ (start_base sp greet_data) 8)) (arith))
     (have l4 (<= (+ (+ (start_base sp greet_data) 8) 5) (+ (start_base sp greet_data) (* 8 2)))
-      (arith))
-    (have h1
-      (=
-        (mapped (start_rs sp greet_data)
-          (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0))))
-          8
-          4)
-        true)
-      (rw hp)
-      (exact
-        (args_rs_mapped (start_base sp greet_data) (+ (start_base sp greet_data) (* 8 2))
-          (start_base sp greet_data)
-          8
-          l1
-          l2)))
-    (have h2
-      (=
-        (mapped (start_rs sp greet_data)
-          (+ (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))) 8)
-          5
-          4)
-        true)
-      (rw hp)
-      (exact
-        (args_rs_mapped (start_base sp greet_data) (+ (start_base sp greet_data) (* 8 2))
-          (+ (start_base sp greet_data) 8)
-          5
-          l3
-          l4)))
-    (have hb13
-      (<= (+ (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))) 13) 140737488355328)
-      (rw hp)
       (arith))
     ;; the text, byte for byte, from the two words the memory holds
     (have k0 (< 0 (List.length greet_data)) (decide))
@@ -140,36 +151,67 @@
       (exact (hh 1 k1)))
     (have v0 (< 8583909746840200552 18446744073709551616) (decide))
     (have v1 (< 44634501743 18446744073709551616) (decide))
-    (have hone
-      (= (mem_bytes m0 (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))) 8)
-        greet_one)
-      (rw hp)
+    (have hone (= (mem_bytes m0 (start_base sp greet_data) 8) greet_one)
       (rw (held_bytes m0 (start_base sp greet_data) 8583909746840200552 hw0 v0))
       rfl)
     (have h58 (<= 5 8) (decide))
-    (have htwo
-      (= (mem_bytes m0 (+ (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))) 8) 5)
-        greet_two)
-      (rw hp)
+    (have htwo (= (mem_bytes m0 (+ (start_base sp greet_data) 8) 5) greet_two)
       (rw (<- (mem_bytes_take m0 5 (+ (start_base sp greet_data) 8) 8 h58)))
       (rw (held_bytes m0 (+ (start_base sp greet_data) 8) 44634501743 hw1 v1))
       rfl)
+    (have h1
+      (bytes_rep (start_base sp greet_data) (+ (start_base sp greet_data) (* 8 2)) m0
+        (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))
+        8
+        greet_one)
+      (show
+        (and
+          (<= (start_base sp greet_data)
+            (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))))
+          (and
+            (<= (+ (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))) 8)
+              (+ (start_base sp greet_data) (* 8 2)))
+            (= (mem_bytes m0 (w64_val (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))) 8)
+              greet_one))))
+      (rw hp)
+      (exact (And.intro l1 (And.intro l2 hone))))
+    (have h2
+      (bytes_rep (start_base sp greet_data) (+ (start_base sp greet_data) (* 8 2)) m0
+        (w64_add (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0))) (w64 8))
+        5
+        greet_two)
+      (show
+        (and
+          (<= (start_base sp greet_data)
+            (w64_val (w64_add (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0))) (w64 8))))
+          (and
+            (<=
+              (+
+                (w64_val (w64_add (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0))) (w64 8)))
+                5)
+              (+ (start_base sp greet_data) (* 8 2)))
+            (=
+              (mem_bytes m0
+                (w64_val (w64_add (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0))) (w64 8)))
+                5)
+              greet_two))))
+      (rw hp2)
+      (exact (And.intro l3 (And.intro l4 htwo))))
     (cases
-      (greet_tie (start_rs sp greet_data) (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))
+      (greet_prog_tie (start_rs sp greet_data) (start_base sp greet_data)
+        (+ (start_base sp greet_data) (* 8 2))
+        hr
+        hb16
+        (w64_add (w64 (start_base sp greet_data)) (w64 (* 8 0)))
         m0
         o
         h1
-        h2
-        hb13
-        hone
-        htwo)
+        h2)
       ((intro (out g)
          (apply (Exists.intro out)
            ((apply And.intro ((exact (And.left g)))
               ((exact
-                 (tied_exit out (w64 0) (unchanged m0)
-                   (write_all greet_two (write_all greet_one (os_world o)))
-                   (And.right g))))))))))))
+                 (tied_exit out (w64 0) (unchanged m0) (Prod.snd (greet (os_world o))) (And.right g))))))))))))
 ;; THE FILE ENDS AS `greet` SAYS. Started with its stack anywhere — the data's two words, the
 ;; function's need and the return address under the stack pointer — and whatever the kernel
 ;; answers its calls.

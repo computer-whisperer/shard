@@ -7,24 +7,30 @@
 ;;; 0; or a write failed, and it exits with that failure's status having written what was
 ;;; taken; or the kernel ended it. From the module's theorem for runs with what is outside
 ;;; (`wmodule_realizes`), whose hypothesis about the outside function is `write_all`'s own
-;;; theorem (`put_wx_realizes`); the tie of the four functions' code (`say_prog_tie`); and the
-;;; link over the range from the data's word to the top of the stack's range
-;;; (`start_ends_top`), the memory the function is entered with being the start's from the
-;;; stack pointer up. The line's end is known in the memory that holds the word the start-up
-;;; pushes (`held_bytes`).
+;;; theorem (`put_wx_realizes`); the tie of the four functions' code (`say_prog_tie`, from the
+;;; CLAIM ../say_claim.shard, whose proofs `say`'s build program makes: this file is checked in
+;;; that program's run and a load of it alone stops at the claim's pending theorems), whose
+;;; regions are here the start-up's layout; and the link over the range from the data's word
+;;; to the top of the stack's range (`start_ends_top`), the memory the function is entered
+;;; with being the start's from the stack pointer up. The line's end is known in the memory
+;;; that holds the word the start-up pushes (`held_bytes`).
 (import "say_file.shard")
+(import "../say_claim.shard")
 (import "module.shard")
 (import "link.shard")
 (import "../../models/x86/bytes.shard")
 (import "../../models/x86/args.shard")
 (use std.mem)
 (use std.world)
+(use compile.say_claim)
 (use compile.say_ir)
 (use compile.say_src)
 (use compile.ir)
 (use compile.put)
-(use compile.tie)
+(use compile.rep)
 (use compile.stretch)
+(use compile.tie)
+(use compile.tie_at)
 (use compile.x86.code)
 (use compile.x86.say_file)
 (use compile.x86.link)
@@ -50,6 +56,47 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 
+;; ---- the four functions' code as one program ---------------------------------------------------------
+;; its one outside function the platform's `write_all`: the outcome of its function 3 is the
+;; value of `say`. The claim's tie of function 3 (../say_claim.shard `say_at_tie3`) is at a
+;; World; here it is taken at an outside's own
+(theorem say_prog_tie
+  ((rs (List Seg))
+   (nlo Nat)
+   (nhi Nat)
+   (sp Nat)
+   (hi Nat)
+   (hrs (readable rs sp hi))
+   (hhi (<= hi 140737488355328))
+   (hrn (readable rs nlo nhi))
+   (hnhi (<= nhi 140737488355328))
+   (nl (BitVec 64))
+   (q (BitVec 64))
+   (m Mem)
+   (o Os)
+   (args (List (List Nat)))
+   (ha (args_rep sp hi m q args))
+   (hnl (bytes_rep nlo nhi m nl 1 (list 10))))
+  (fn_ties say_prog (put_wx rs) rs say_code3 (cons q (cons nl nil)) m o (w64 0) (unchanged m)
+    (Prod.snd (say args (os_world o))))
+  (exact
+    (fn_ties_at_use o
+      (say_at_tie3 say_prog (put_wx rs) rs nlo nhi sp hi (Eq.refl (some say_code0))
+        (Eq.refl (some say_code1))
+        (Eq.refl (some say_code2))
+        (put_wx_is rs)
+        hrs
+        hhi
+        hrn
+        hnhi
+        nl
+        q
+        m
+        (os_world o)
+        args
+        ha
+        hnl))))
+
 ;; ---- the module's theorem, met by this file ---------------------------------------------------------
 ;; function 3, the one the start-up calls: its code, at the entry the pass answered, realizes
 ;; the answer of its intermediate code's run with what is outside, for any data ranges
@@ -74,7 +121,8 @@
 ;; ---- the file, end to end ---------------------------------------------------------------------------
 ;; the outcome of the entry's code in a memory that holds the word the start-up pushes and the
 ;; arguments at the stack pointer, with o outside: the file ends by it as `say`'s value on the
-;; World of o says
+;; World of o says. The regions the tie asks for are the start-up's layout: the line's end in
+;; the data's word, the arguments from the stack pointer up
 (theorem say_answer
   ((sp Nat)
    (hi Nat)
@@ -110,32 +158,70 @@
     (have hn
       (= (w64_val (w64_add (w64 (start_base sp say_data)) (w64 (* 8 0)))) (start_base sp say_data))
       (exact (start_addr (start_base sp say_data) 1 0 hb16 h01)))
+    ;; the regions, and what the run may do in each
     (have hbsp (<= (start_base sp say_data) sp) (arith))
-    (have h3 (<= (start_base sp say_data) (start_base sp say_data))
-      (exact (Nat.le_refl (start_base sp say_data))))
-    (have h4 (<= (+ (start_base sp say_data) 1) hi) (arith))
+    (have h8hi (<= (+ (start_base sp say_data) 8) hi) (arith))
+    (have h18b (<= (+ (start_base sp say_data) 1) (+ (start_base sp say_data) 8)) (arith))
+    (have hrs (readable (args_rs (start_base sp say_data) hi) sp hi)
+      (exact
+        (readable_in (args_rs (start_base sp say_data) hi) (start_base sp say_data) hi sp hi
+          (args_rs_readable (start_base sp say_data) hi)
+          hbsp
+          (Nat.le_refl hi))))
+    (have hrn
+      (readable (args_rs (start_base sp say_data) hi) (start_base sp say_data)
+        (+ (start_base sp say_data) 8))
+      (exact
+        (readable_in (args_rs (start_base sp say_data) hi) (start_base sp say_data) hi
+          (start_base sp say_data)
+          (+ (start_base sp say_data) 8)
+          (args_rs_readable (start_base sp say_data) hi)
+          (Nat.le_refl (start_base sp say_data))
+          h8hi)))
+    (have hnhi (<= (+ (start_base sp say_data) 8) 140737488355328) (arith))
     ;; the line's end, from the word the memory holds
     (have k0 (< 0 (List.length say_data)) (decide))
     (have hw0 (= (w64 (mem_le64 m0 (start_base sp say_data))) (w64 10)) (exact (hh 0 k0)))
     (have v0 (< 10 18446744073709551616) (decide))
     (have h18 (<= 1 8) (decide))
-    (have hnl (= (mem_bytes m0 (start_base sp say_data) 1) (list 10))
+    (have hbytes (= (mem_bytes m0 (start_base sp say_data) 1) (list 10))
       (rw (<- (mem_bytes_take m0 1 (start_base sp say_data) 8 h18)))
       (rw (held_bytes m0 (start_base sp say_data) 10 hw0 v0))
       rfl)
-    (cases
-      (say_prog_tie (start_base sp say_data) sp hi m0 hbsp hhi
+    (have hnl
+      (bytes_rep (start_base sp say_data) (+ (start_base sp say_data) 8) m0
         (w64_add (w64 (start_base sp say_data)) (w64 (* 8 0)))
-        (start_base sp say_data)
-        hn
-        h3
-        h4
-        hnl
-        args
+        1
+        (list 10))
+      (show
+        (and
+          (<= (start_base sp say_data)
+            (w64_val (w64_add (w64 (start_base sp say_data)) (w64 (* 8 0)))))
+          (and
+            (<= (+ (w64_val (w64_add (w64 (start_base sp say_data)) (w64 (* 8 0)))) 1)
+              (+ (start_base sp say_data) 8))
+            (= (mem_bytes m0 (w64_val (w64_add (w64 (start_base sp say_data)) (w64 (* 8 0)))) 1)
+              (list 10)))))
+      (rw hn)
+      (exact (And.intro (Nat.le_refl (start_base sp say_data)) (And.intro h18b hbytes))))
+    (have har (args_rep sp hi m0 (w64_add (w64 (start_base sp say_data)) (w64 (* 8 1))) args)
+      (exact (And.intro hq ha)))
+    (cases
+      (say_prog_tie (args_rs (start_base sp say_data) hi) (start_base sp say_data)
+        (+ (start_base sp say_data) 8)
+        sp
+        hi
+        hrs
+        hhi
+        hrn
+        hnhi
+        (w64_add (w64 (start_base sp say_data)) (w64 (* 8 0)))
         (w64_add (w64 (start_base sp say_data)) (w64 (* 8 1)))
+        m0
         o
-        hq
-        ha)
+        args
+        har
+        hnl)
       ((intro (out g)
          (apply (Exists.intro out)
            ((apply And.intro ((exact (And.left g)))

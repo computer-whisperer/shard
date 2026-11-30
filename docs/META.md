@@ -702,8 +702,8 @@ program. The owner has ruled that it is (choice 2; `LAW.md` §6, rulings 32 to 3
 `compiler` branch): a builder made for the project, in which its provers run, and which the
 project owns whole. There is no generic compile driver and no configuration format: the compile
 system is libraries that a project's own program calls, and which checks that program runs, and
-whether anything checks its verdicts again, the project sets (§8.1). The first such program is
-on the `compiler` branch (`v3/compile/up_build.shard`).
+whether anything checks its verdicts again, the project sets (§8.1). The first such programs are
+on the `compiler` branch (`v3/compile/up_build.shard` and two more, over one library).
 
 With the interface behind a view (choice 4) such a program is checked against the view alone:
 the loader reads a view and nothing behind it. Not measured.
@@ -978,8 +978,9 @@ Each step lands with the text hop it replaces deleted, and with its gate.
 4. `code_source`, and the search answers with source trees. Gate: `find_test`. Done: its
    records are what they were, byte for byte, and one problem was added for the refusal.
 5. The compile step moves onto 2 and 3 (the `compiler` branch): the first linked prover. Done
-   for one program: `v3/compile/up_build.shard` builds `up`'s claim in memory and answers each
-   `auto` by a walk over the code (`v3/compile/walk.shard`); `v3/compile/test/up_build.sh`.
+   for three programs: each one's build program (`v3/compile/NAME_build.shard`) hands a kit to
+   a library that builds its claim in memory and answers each `auto` by a walk over the code
+   (`v3/compile/claim_build.shard`, `walk.shard`); `v3/compile/test/claim_build.sh`.
 6. `load` and `prove` become clients (choice 1) and leave the directory behind the view.
    Under way. Done: the link closes a client's loop that is defined by a measure
    (`v3/pins/loader/view_link_measured`); the loader's reading is flat — a need where a form

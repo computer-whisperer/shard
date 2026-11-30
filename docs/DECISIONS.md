@@ -1353,7 +1353,7 @@ entries are explained under "Measured" at the end.
   stopped the process nothing is asked of the hypothesis: the code's run has ended, and the
   meaning's remaining arguments write nothing (`say_each_stopped`, from `write_all_stopped`).
   *A function that calls nothing outside, inside a program that writes, has the statement of
-  one that writes*, its World the World of what is outside as it was (`say_tie0`), for any
+  one that writes*, its World the World of what is outside as it was (`say`'s first), for any
   outside functions; its caller's rule is `tie_call_same`. (First built as an exact outcome
   `(ORet v m o)` with a rule of its own; replaced when the two runs became one.) `argsum`'s
   digits and `say`'s length are still proofs of one shape, the first in the rules of `iends`.
