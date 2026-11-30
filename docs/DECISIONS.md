@@ -327,6 +327,16 @@ entries are explained under "Measured" at the end.
   measure, as it was first written and as `META.md` §5 suggests — the link does not close a
   client's function that is defined by a measure and calls the view (`OPEN.md` §1), and the
   link of the view's clients is a gate.
+- Whose word the verdict of a project's build is, is the project's choice, and by default
+  nothing checks a build again: the project's own build program runs K and reports (`META.md`
+  §8.1). Not "the program that reports on a build product has to be one of the toolchain's", as
+  the design first read — the owner had ruled that a project owns its build — and not the build's
+  product as checked terms that the stock `load` checks again, the main session's way out: that
+  is a level of rigor a project may ask for, with a checker binary proven to refine K's source
+  above it, and the writer and reader of checked terms both need is not built until one asks.
+  The owner: "Most projects, I suspect, won't need anywhere near that rigor. Allowing the build
+  system to be completely managed by the project itself means it is able to establish its own
+  requirements on what check tasks are necessary or not." (`META.md` §12).
 - A goal and a term are shown by calls of the view that always answer (`goal_show`,
   `term_show`), built before the step that moves the toolchain's messages onto one notation
   (`META.md` §11 step 7); not with it. `term_source` refuses a term that holds an unknown, and
