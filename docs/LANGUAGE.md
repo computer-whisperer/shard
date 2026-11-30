@@ -289,7 +289,7 @@ file; two things about how they are written set them apart.
   list (`engine.shard` `eng_solve`) —, the loader's reading of a `fn` in three — two fuels
   and a rank (`loader.shard` `load_fn_with`) —, its re-entry on the forms a derivation
   generated in three — a depth, a rank, a list (`load_derive`) — and its reading of a module
-  with its imports in the same three, the import depth first (`load_file_module`), the evaluator's
+  with its imports in three, the import depth, a rank and the steps left (`mod_follow`), the evaluator's
   machine in two, its fuel and what is left to run at that fuel (`ev.shard` `ev_term`),
   and K's checker, 60 functions in three parts (`k/tc.shard`, "the
   checker's descent"): the depth; a rank, the longest chain of calls below the function that
@@ -512,6 +512,7 @@ used.
 |---|---|
 | a parameter whose directory was not a root, or whose discharge is `pending`, `fn` or refused | enters as the parameter it is; what rests on it lists it in the record's `params=` (`v3/pins/loader/view_link_partial`) |
 | K refuses a declaration in the linked environment | `LINK-ERROR NAME REASON: at CONSTANT`, an error of the load |
+| a consumer's function defined by a measure, its obligation proved in the consumer's file | the proof is linked as any theorem is, and the function rests on what the proof rests on there: no parameter the implementation discharged (`v3/pins/loader/view_link_measured`) |
 | two implementations each proved from the other's parameters | every discharge is recorded — each check passes in its own fork — and no environment holds both: `LINK-ERROR NAME link_cycle` (`v3/pins/loader/view_link_cycle`) |
 | a load without `--link`, or one where no implementation was checked | no `LINK` record, and nothing is checked twice: a theorem stays conditional on its parameters |
 

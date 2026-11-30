@@ -140,6 +140,17 @@ entries are explained under "Measured" at the end.
   linking is an application — every declaration form would be generalized; not one
   environment with K told not to unfold — K is Lean's kernel, and opacity is by not loading
   the body.
+- In a linked closure an obligation that the main line proved stands as what its proof rests
+  on in the linked environment: the theorem that closed it enters there as any constant does,
+  K checking the proof where the view's calls are their implementations (`loader.shard`
+  `link_proved`). Not as what the proof rested on in the main line. A consumer's function
+  defined by a measure has its obligation stated over the calls its recursion stands behind,
+  so the main line's account named the view's parameters, and the function — with everything
+  that called it — was linked with `params=` not empty: a program on a view could have no
+  loop but one over a list it held (pin `view_link_measured`; met at the first driving loop of
+  `v3/examples/prover/module_test.shard`). An obligation a fork proved keeps its account: an
+  implementation's own proofs are not checked a second time by the link. Where the proof does
+  not enter, the main line's account stands and the proof's own `LINK-ERROR` says why.
 - The link is asked for (`--link`); not run by every load that checks an implementation — K's
   own directory is a view, and every checked load of the toolchain with it as a root would
   check the toolchain's closure twice.
@@ -295,12 +306,44 @@ entries are explained under "Measured" at the end.
 - A question's answer is admitted by the function that admits a proof read from a file
   (`decl_done`, `discharge_done`, taken out of `load_decl_go` and `load_discharge` for this);
   not by a second copy of the admission in the module's code.
-- The stages that come before a module's declarations are read — heads registered, the
-  leading directives, the demand of Lean's library — are stated twice, in `load_source_module`
-  for a file and in `module.shard` `mod_add` for a module in memory, each calling the same
-  functions; not one function both call. `load_source_module` is in the loader's mutual
-  recursion, whose termination proofs count its hypotheses, and it is rebuilt on `add` when
-  `load` becomes a client (`META.md` §11 step 6).
+- A module's reading is one chain of stages, for a file's forms and for the forms of one
+  `add` (`loader.shard` `mod_list` to `mod_rests`); not two statements of the order, one for
+  each, as stood until the reading was made flat. The two differ where the chain says so: a
+  file's declarations are read with its sidecar's code put in, and its module joins the load
+  at the list's end, where a module made in memory is closed by its maker.
+- The reading is flat: where a form imports a module the reading stops, at a need, as it
+  stops at a question, and whoever holds the module has the import loaded and resumes it
+  (`mod_met`); `mod_follow` is the loop that does so for a build, and `load_file` and `add`
+  run it, so their callers are asked for proofs alone. Not the recursion it replaces, in
+  which an import was read inside the reading of its form — a driver could then not follow an
+  import its own way, which `META.md` §10 choice 1 asks for. Not a stack of stopped readings
+  kept inside the session, with a driver answering questions only: simpler for a driver, but
+  a frame machine added to the loader where this takes a recursion out. And not the driver's
+  answer handed in as a function, which needs no stop at all: a function taken as an
+  argument makes its callee a template (`LANGUAGE.md`, "A function as an argument"), the
+  loader's whole reading would be one, and a template cannot stand behind a view's `sig`.
+- A reading stops at EVERY import, held or not, and the loop's `need_open` finds a module
+  the load holds and reads nothing; not a test in `load_forms` that skips the stop for a
+  module already loaded — a directory's module is known by its view's file, which only the
+  opener looks for, and one path through the opener keeps the checks (a collision, a cycle,
+  the depth) in one place and in the order they had.
+- The loop is measured by the import depth, a rank and a count of steps, 10^9 for one module
+  (`read_steps`); not by the forms left. That a reading resumed has fewer forms than it had
+  is a fact about `load_forms` nobody has stated, and a budget no file reaches needs no
+  such proof; spent, it is the load error `read_steps`.
+- At a need the load keeps the reading module's name on its loading stack and the functions
+  of that module that wait on a name below them; at a question both are taken out (above).
+  The first is what the recursion did, records and all: a module imported by another may
+  not import it back, and a function parked above an import that stands among declarations
+  is settled by the imported file's end.
+- The implementation's check follows the imports of its own directives in place
+  (`directive_read`); it is not yet a reading a driver can hold. Its loops nest five deep
+  with two that read a form again, and making them stop and resume is the next piece of
+  `META.md` §11 step 6; until then a driver other than the build's cannot answer a proof
+  the implementation asks for.
+- A view's fork point is read from its module (`Loaded.fork`, `stored_fork`) by the check
+  that follows; not handed back by the function that read the view, as it was — the module
+  held the same value, and a reading that can stop has no one answer to hand it back in.
 - A proof state in which the goal is not filled, given to `theorem_close`, is a reading error
   and ends the module's reading; not a refusal the reading continues past. A file's proof that
   does not read ends the file, and a prover that has no proof has `theorem_leave`.
@@ -323,10 +366,9 @@ entries are explained under "Measured" at the end.
 - The records a module's forms declare are kept with it (`ModSt.records`) and handed to the
   expansion of each later list (`expand_records_from`); not a table of one list — `make` and
   `with` name a record declared before, and a module's forms come a list at a time.
-- The test program's driving loop recurses on its list of forms; not on a count with a
-  measure, as it was first written and as `META.md` §5 suggests — the link does not close a
-  client's function that is defined by a measure and calls the view (`OPEN.md` §1), and the
-  link of the view's clients is a gate.
+- The test program's driving loop recurses on its list of forms: a form asks one question at
+  most. A count with a measure, as `META.md` §5 sketches it, links as well (Files, modules and
+  views: a proved obligation in a linked closure).
 - Whose word the verdict of a project's build is, is the project's choice, and by default
   nothing checks a build again: the project's own build program runs K and reports (`META.md`
   §8.1). Not "the program that reports on a build product has to be one of the toolchain's", as
@@ -871,13 +913,13 @@ entries are explained under "Measured" at the end.
   `flush_fetching`, `load_decl_fetching` and the implementation's two loops descend by as
   the checker's loops do by `rec_guard_ok`. `load_fn_with` and `load_template` each test
   the fuel they step, and state both fuels and a rank. In the reading of a module with its
-  imports the depth is stepped by `load_file_module`, which tests it, where `load_forms`
-  stepped it untested: a file's forms are read one below the depth its import passed, the
-  two callers of `load_forms` outside the group hand it one less, and the depth at which
-  `load_file_module` refuses is what it was. `base_loaded`, which steps into the base
-  module's source, tests before it (`(< fuel -1)`): the last file asks for the base at -1,
-  so the test turns away only a base that asks for itself, which went round without end.
-  The group's eleven are measured by the depth plus 2, a rank and the list walked; the
+  imports the depth is stepped where a module is opened, by the function that tests it
+  (`file_open` refuses below 0; `load_need` descends by it): a module's forms are read one
+  below the depth its import passed, and the implementation's check hands its directives one
+  less. The base is asked for at the depth of the reading that uses it, and `load_need`
+  tests before it steps into the base's source (`(< fuel -1)`): the last file asks for the
+  base at -1, so the test turns away only a base that asks for itself. The loop's two
+  (`mod_follow`, `load_need`) are measured by the depth plus 2, a rank and the steps left; the
   re-entry's six by their depth, a rank and a list; the eight loops by their counter.
   `probe_reach` matches on `probe_fn` called at a fuel of 1,024, and its `Nat` measure was
   held back while K's check of its equation did not end; it stands since K takes a stuck
