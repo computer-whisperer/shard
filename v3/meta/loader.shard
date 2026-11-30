@@ -5104,60 +5104,6 @@
        ((some m) (Loaded.fork m))
        (none none)))
     (_ none)))
-(fn check_impl ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World)) (Prod Load World)
-  (match fp
-    (none (Prod.mk l1 w1))
-    ((some (ForkPt lf f rest))
-     (match (impl_file dir)
-       (none (Prod.mk (ld_rec l1 (RLoadErr (join_path dir) (sym "bad_module_name") (utf8 ""))) w1))
-       ((some ifile)
-        (match (read_file (join_path (append (Load.root l1) ifile)) w1)
-          ((Prod.mk none w2)
-           (Prod.mk
-             (ld_rec l1
-               (RLoadErr (join_path ifile) (sym "missing_implementation")
-                 (join_path (append (Load.root l1) ifile))))
-             w2))
-          ((Prod.mk (some src) w2)
-           (match (read_all src)
-             ((RAErr e off)
-              (Prod.mk
-                (ld_rec l1 (RReadErr (join_path ifile) e (append (utf8 "at byte ") (show_nat off))))
-                w2))
-             ((RAOk iforms0)
-              (match (expand_records iforms0)
-                ((RxErr e m) (Prod.mk (ld_rec l1 (RReadErr (join_path ifile) e m)) w2))
-                ((RxOk iforms)
-                 (match (read_sidecar (ld_with_recs_raw lf nil) (Fx.ident f) ifile iforms w2)
-                   ((Prod.mk (Prod.mk lfs sd) w2s)
-                    (match (ld_recs_head lfs)
-                      ((some (RLoadErr _ _ _)) (Prod.mk (merge_impl_recs l1 (ld_recs lfs)) w2s))  ; the implementation's sidecar does not read: its load error, and the check ends
-                      (_
-                        (match
-                          (pre_register_file lfs (fx_as_impl f ifile (sided_autos sd))
-                            (sided_forms sd))
-                          ((Prod.mk none lf0) (Prod.mk (merge_impl_recs l1 (ld_recs lf0)) w2s))
-                          ((Prod.mk (some f0) lf0)
-                           (match (impl_demand lf0 f0 (sided_forms sd) w2s)
-                             ((Prod.mk (Prod.mk lf1 false) w2d)
-                              (Prod.mk (merge_impl_recs l1 (ld_recs lf1)) w2d))
-                             ((Prod.mk (Prod.mk lf1 true) w2d)
-                              (match
-                                (impl_replay lf1
-                                  (make Im (view rest) (impl (sided_forms sd)) (done nil) (fx f0)
-                                    (file ifile)
-                                    (vparts (Fx.parts f))
-                                    (all rest)
-                                    (main (Load.env l1)))
-                                  (import_depth)
-                                  w2d)
-                                ((Prod.mk (Prod.mk lf2 im) w3)
-                                 (Prod.mk
-                                   (ld_keep_fork
-                                     (ld_with_e (merge_impl_recs l1 (ld_recs lf2))
-                                       (es_merge (Load.etab l1) (Load.etab lf2)))
-                                     lf2)
-                                   w3))))))))))))))))))))))
 ;; the implementation's own demand of Init, fetched into the fork before its first form: the
 ;; fork starts from what was fetched for the view's forms, and the implementation cites
 ;; names its view does not; then its realize heads, as a file's after its own demand
@@ -5202,68 +5148,346 @@
     (nil false)
     ((cons (Prod.mk k2 nn) r) (if (bool_and (sym_eq k k2) (name_eq n nn)) true (marked r k n)))))
 
-;; the view's forms in order, then the implementation's rest
-(fn impl_replay ((l Load) (im Im) (fuel Int) (w World)) (Prod (Prod Load Im) World)
-  (measure (Int.natAbs (+ fuel 1)))
-  (if (< fuel 0)
-    (Prod.mk (Prod.mk (ld_rec l (RLoadErr (im_file im) (sym "import_depth") (utf8 ""))) im) w)
-    (match (Im.view im)
-      (nil (impl_rest l im fuel w))
-      ((cons s r)
-       (let ((im1 (im_with_view im r)))
-         (match (form_of s)
-           (FDecl
-             (match (replay_decl_fetching (ld_settled l) im1 s fuel (refetches) w)
-               ((Prod.mk (Prod.mk l2 im2) w2) (impl_replay l2 im2 (- fuel 1) w2))))
-           (_
-             (match (directive_read l (im_fx_view im1) s (- fuel 1) w)
-               ((Prod.mk (Prod.mk l2 (some f2)) w2)
-                (impl_replay l2 (im_with_fx im1 f2) (- fuel 1) w2))
-               ((Prod.mk (Prod.mk l2 none) w2) (Prod.mk (Prod.mk l2 im1) w2))))))))))
-;; a view form replayed, or an implementation form read, and read again with what it asked
-;; of Init fetched into the fork (settle_missed)
-(fn replay_decl_fetching ((l Load) (im Im) (s SExpr) (fuel Int) (rf Int) (w World))
-  (Prod (Prod Load Im) World)
-  (measure (Int.natAbs rf))
-  (match (replay_decl l im s fuel w)
-    ((Prod.mk (Prod.mk l1 im1) w1)
-     (match (settle_missed l l1 (im_fx_view im) rf w1)
-       ((Prod.mk (Prod.mk l2 true) w2) (replay_decl_fetching l2 im s fuel (- rf 1) w2))
-       ((Prod.mk (Prod.mk l2 false) w2) (Prod.mk (Prod.mk l2 im1) w2))))))
-(fn impl_form_fetching ((l Load) (im Im) (s SExpr) (fuel Int) (rf Int) (w World))
-  (Prod (Prod Load Im) World)
-  (measure (Int.natAbs rf))
-  (match (impl_form l im s fuel w)
-    ((Prod.mk (Prod.mk l1 im1) w1)
-     (match (settle_missed l l1 (im_fx_impl im) rf w1)
-       ((Prod.mk (Prod.mk l2 true) w2) (impl_form_fetching l2 im s fuel (- rf 1) w2))
-       ((Prod.mk (Prod.mk l2 false) w2) (Prod.mk (Prod.mk l2 im1) w2))))))
-;; one view form in the fork: a parameter is discharged by the implementation's form
-(fn replay_decl ((l Load) (im Im) (s SExpr) (fuel Int) (w World)) (Prod (Prod Load Im) World)
-  (let ((sc (fx_scope l (Im.fx im))) (h (form_head s)))
-    (if (sym_eq h (sym "theorem")) (Prod.mk (Prod.mk l im) w)  ; checked once, against the parameters; bound by its closure
-    (if (sym_eq h (sym "sig"))
-      (match (sig_kind_name sc s)
-        (none
+;; ---- the check as a reading that stops -----------------------------------------------------
+;; The check replays the view's forms in order in the fork, and reads the implementation's:
+;; a `sig` or a `requirement` of the view is met by the implementation's form for it, reached
+;; by reading the implementation's forms in file order up to it; the forms the view's leave
+;; are read after them. It is run a step at a time (ck_step) by a loop outside it (ck_run),
+;; and it stops where a directive imports a module, as a module's reading does: whoever holds
+;; the check has the import loaded into the fork and resumes (ck_met).
+;;
+;; a view declaration being replayed: the fork and the check as they stood before it, the
+;; form, and the readings left — it is read again from there when what it asked of Init was
+;; fetched (settle_missed)
+(type CkDecl (CkDecl Load Im SExpr Int))
+;; the parameter such a declaration names — its kind, its name, the view's form —, sought
+;; among the implementation's forms
+(type CkSeek (CkSeek Symbol Name SExpr))
+;; an implementation form being read: as CkDecl
+(type CkForm (CkForm Load Im SExpr Int))
+;; the import a directive stopped at: whether the directive is the view's, the file context
+;; there, the root-relative path, the forms below
+(type CkStop (CkStop Bool Fx (List (List Int)) (List SExpr)))
+;; the check beside the fork: its state (Im); what it does next — `view`: the view's next
+;; form; `decl`: the view declaration of `decl`; `seek`: the implementation's next form, for
+;; the parameter of `seek`; `rest`: the implementation's next form, the view's forms done;
+;; `form`: the implementation form of `form`; `stop`: stopped at the import of `stop`;
+;; `done` —; and the three frames it is inside
+(record Ck (im Im) (phase Symbol) (decl (Option CkDecl)) (seek (Option CkSeek))
+  (form (Option CkForm))
+  (stop (Option CkStop)))
+(fn ck_new ((i Im)) Ck
+  (make Ck (im i) (phase (sym "view")) (decl none) (seek none) (form none) (stop none)))
+(fn ck_to ((ck Ck) (p Symbol)) Ck (with Ck ck (phase p)))
+;; the path of the import the check is stopped at
+(fn ck_need ((ck Ck)) (Option (List (List Int)))
+  (match (Ck.stop ck)
+    ((some (CkStop _ _ rel _)) (some rel))
+    (none none)))
+;; the check run until it is done or stopped. A step reads one form or settles one, so the
+;; steps of a check are a few for each form of the view and of the implementation
+(fn ck_run ((l Load) (ck Ck) (steps Int) (w World)) (Prod (Prod Load Ck) World)
+  (measure (Int.natAbs steps))
+  (if (bool_or (sym_eq (Ck.phase ck) (sym "done")) (sym_eq (Ck.phase ck) (sym "stop")))
+    (Prod.mk (Prod.mk l ck) w)
+  (if (< steps 1)
+    (Prod.mk
+      (Prod.mk (ld_rec l (RLoadErr (im_file (Ck.im ck)) (sym "read_steps") (utf8 "")))
+        (ck_to ck (sym "done")))
+      w)
+    (match (ck_step l ck w)
+      ((Prod.mk (Prod.mk l1 ck1) w1) (ck_run l1 ck1 (- steps 1) w1))))))
+;; the build's loop over a check: where it stops at an import the module is loaded into the
+;; fork, as a build loads one, and the check resumed
+(fn check_follow ((l Load) (ck Ck) (fuel Int) (steps Int) (w World)) (Prod (Prod Load Ck) World)
+  (measure (Int.natAbs steps))
+  (match (ck_run l ck (read_steps) w)
+    ((Prod.mk (Prod.mk l1 ck1) w1)
+     (match (ck_need ck1)
+       (none (Prod.mk (Prod.mk l1 ck1) w1))
+       ((some rel)
+        (if (< steps 1)
           (Prod.mk
-            (Prod.mk
-              (ld_rec l
-                (RReadErr (im_file im) (sym "bad_shape")
-                  (utf8 "(sig fn NAME …) or (sig type NAME)")))
-              im)
-            w))
-        ((some (Prod.mk k n)) (discharge l im k n s fuel w)))
-    (if (sym_eq h (sym "requirement"))
-      (match (form_name sc s)
-        (Anon
-          (Prod.mk
-            (Prod.mk
-              (ld_rec l (RReadErr (im_file im) (sym "bad_shape") (utf8 "(requirement NAME …)")))
-              im)
-            w))
-        (n (discharge l im (sym "requirement") n s fuel w)))
-      (match (load_decl l (im_fx_view im) s (derive_depth))
-        ((Prod.mk l2 f2) (Prod.mk (Prod.mk l2 (im_with_fx im f2)) w))))))))
+            (Prod.mk (ld_rec l1 (RLoadErr (im_file (Ck.im ck1)) (sym "read_steps") (utf8 "")))
+              (ck_to ck1 (sym "done")))
+            w1)
+          (match (load_need l1 (NeedImport rel) fuel w1)
+            ((Prod.mk l2 w2)
+             (match (ck_met l2 ck1 w2)
+               ((Prod.mk (Prod.mk l3 ck3) w3) (check_follow l3 ck3 fuel (- steps 1) w3)))))))))))
+(fn ck_step ((l Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (let ((p (Ck.phase ck)))
+    (if (sym_eq p (sym "view")) (ck_view l ck w)
+    (if (sym_eq p (sym "decl")) (ck_decl l ck w)
+    (if (sym_eq p (sym "seek")) (ck_seek l ck w)
+    (if (sym_eq p (sym "rest")) (Prod.mk (ck_rest l ck) w)
+    (if (sym_eq p (sym "form")) (ck_form l ck w)
+    (Prod.mk (Prod.mk l ck) w))))))))
+;; the view's forms in order, then the implementation's rest. A directive of the view is read
+;; as any; one that fails ends the check
+(fn ck_view ((l Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Im.view (Ck.im ck))
+    (nil (Prod.mk (Prod.mk l (ck_to ck (sym "rest"))) w))
+    ((cons s r)
+     (let ((im1 (im_with_view (Ck.im ck) r)))
+       (match (form_of s)
+         (FDecl
+           (Prod.mk
+             (Prod.mk (ld_settled l)
+               (with Ck ck (im im1) (decl (some (CkDecl (ld_settled l) im1 s (refetches))))
+                 (phase (sym "decl"))))
+             w))
+         (_
+           (match (load_forms l (im_fx_view im1) (list s) w)
+             ((Prod.mk (Prod.mk l2 (some f2)) w2)
+              (match (Load.needs l2)
+                ((some (Needed rel below))
+                 (Prod.mk
+                   (Prod.mk (ld_unneeded l2)
+                     (with Ck ck (im im1) (stop (some (CkStop true f2 rel below)))
+                       (phase (sym "stop"))))
+                   w2))
+                (none (Prod.mk (Prod.mk l2 (with Ck ck (im (im_with_fx im1 f2)))) w2))))
+             ((Prod.mk (Prod.mk l2 none) w2)
+              (Prod.mk (Prod.mk l2 (with Ck ck (im im1) (phase (sym "done")))) w2)))))))))
+;; one view form in the fork: a theorem is passed over — checked once, against the
+;; parameters, and bound by its closure —; a parameter is met by the implementation's form;
+;; anything else is read as the view's
+(fn ck_decl ((l Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Ck.decl ck)
+    (none (Prod.mk (Prod.mk l (ck_to ck (sym "view"))) w))
+    ((some (CkDecl _ _ s _))
+     (let ((i (Ck.im ck)) (sc (fx_scope l (Im.fx (Ck.im ck)))) (h (form_head s)))
+       (if (sym_eq h (sym "theorem")) (ck_decl_done l ck w)
+       (if (sym_eq h (sym "sig"))
+         (match (sig_kind_name sc s)
+           (none
+             (ck_decl_done
+               (ld_rec l
+                 (RReadErr (im_file i) (sym "bad_shape")
+                   (utf8 "(sig fn NAME …) or (sig type NAME)")))
+               ck
+               w))
+           ((some (Prod.mk k n)) (ck_sought l ck k n s w)))
+       (if (sym_eq h (sym "requirement"))
+         (match (form_name sc s)
+           (Anon
+             (ck_decl_done
+               (ld_rec l (RReadErr (im_file i) (sym "bad_shape") (utf8 "(requirement NAME …)")))
+               ck
+               w))
+           (n (ck_sought l ck (sym "requirement") n s w)))
+         (match (load_decl l (im_fx_view i) s (derive_depth))
+           ((Prod.mk l2 f2) (ck_decl_done l2 (with Ck ck (im (im_with_fx i f2))) w))))))))))
+;; a parameter's discharge: the implementation's form for it — read already (checked when
+;; read), or declared by a private file of the directory (match_private), or sought now among
+;; the implementation's forms in file order
+(fn ck_sought ((l Load) (ck Ck) (k Symbol) (n Name) (s SExpr) (w World)) (Prod (Prod Load Ck) World)
+  (if (im_marked (Ck.im ck) k n) (ck_decl_done l ck w)
+  (match (match_private l (Ck.im ck) k n s)
+    ((Prod.mk l0 im0)
+     (if (im_marked im0 k n) (ck_decl_done l0 (with Ck ck (im im0)) w)
+     (Prod.mk (Prod.mk l0 (with Ck ck (im im0) (seek (some (CkSeek k n s))) (phase (sym "seek")))) w))))))
+;; the implementation's next form, read for the parameter sought; none left: the parameter
+;; is missing
+(fn ck_seek ((l Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Im.impl (Ck.im ck))
+    (nil (ck_missing l ck w))
+    ((cons s r)
+     (Prod.mk
+       (Prod.mk (ld_with_later l r)
+         (with Ck ck (im (im_with_impl (Ck.im ck) r))
+           (form (some (CkForm (ld_with_later l r) (im_with_impl (Ck.im ck) r) s (refetches))))
+           (phase (sym "form"))))
+       w))))
+(fn ck_missing ((l Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Ck.seek ck)
+    ((some (CkSeek k n _))
+     (ck_decl_done (ld_rec l (RImplErr n (missing_reason k) (im_file (Ck.im ck)))) ck w))
+    (none (ck_decl_done l ck w))))
+;; the implementation's remaining forms after the view's
+(fn ck_rest ((l Load) (ck Ck)) (Prod Load Ck)
+  (match (Im.impl (Ck.im ck))
+    (nil (Prod.mk l (ck_to ck (sym "done"))))
+    ((cons s r)
+     (Prod.mk (ld_settled (ld_with_later l r))
+       (with Ck ck (im (im_with_impl (Ck.im ck) r))
+         (form
+           (some (CkForm (ld_settled (ld_with_later l r)) (im_with_impl (Ck.im ck) r) s (refetches))))
+         (phase (sym "form")))))))
+;; one implementation form: a directive as any — an import stops the check —, a declaration
+;; as the implementation's (impl_decl). As in a plain file, no reading of a parked fn is kept
+;; across a form other than a fn
+(fn ck_form ((la Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Ck.form ck)
+    (none (Prod.mk (Prod.mk la (ck_to ck (sym "done"))) w))
+    ((some (CkForm _ _ s _))
+     (let ((i (Ck.im ck)) (l (if (sym_eq (form_head s) (sym "fn")) la (ld_forget_all la))))
+       (match (form_of s)
+         (FDecl
+           (match (impl_decl l i s)
+             ((Prod.mk l1 im1) (ck_form_done l1 (with Ck ck (im im1)) w))))
+         (_
+           (match (load_forms l (im_fx_impl i) (list s) w)
+             ((Prod.mk (Prod.mk l1 (some f1)) w1)
+              (match (Load.needs l1)
+                ((some (Needed rel below))
+                 (Prod.mk
+                   (Prod.mk (ld_unneeded l1)
+                     (with Ck ck (stop (some (CkStop false f1 rel below))) (phase (sym "stop"))))
+                   w1))
+                (none (ck_form_done l1 (with Ck ck (im (im_with_fx i f1))) w1))))
+             ((Prod.mk (Prod.mk l1 none) w1) (ck_form_done l1 ck w1)))))))))
+;; an implementation form was read into `l1`: read again from where its reading began, with
+;; what it asked of Init fetched into the fork (settle_missed), or settled
+(fn ck_form_done ((l1 Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Ck.form ck)
+    (none (Prod.mk (Prod.mk l1 ck) w))
+    ((some (CkForm l0 im0 s rf))
+     (match (settle_missed l0 l1 (im_fx_impl im0) rf w)
+       ((Prod.mk (Prod.mk l2 true) w2)
+        (Prod.mk
+          (Prod.mk l2
+            (with Ck ck (im im0) (form (some (CkForm l2 im0 s (- rf 1)))) (phase (sym "form"))))
+          w2))
+       ((Prod.mk (Prod.mk l2 false) w2) (ck_formed l2 (with Ck ck (form none)) w2))))))
+;; an implementation form is settled. Read for a parameter: the parameter is met; or the
+;; form ended in an error, and the parameter is missing; or a directive loaded the private
+;; file that declares it (match_private); or the next form is read. Read after the view's
+;; forms: an error ends the check
+(fn ck_formed ((l Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Ck.seek ck)
+    (none
+      (match (ld_recs_head l)
+        ((some (RReadErr _ _ _)) (Prod.mk (Prod.mk l (ck_to ck (sym "done"))) w))
+        ((some (RLoadErr _ _ _)) (Prod.mk (Prod.mk l (ck_to ck (sym "done"))) w))
+        (_ (Prod.mk (Prod.mk l (ck_to ck (sym "rest"))) w))))
+    ((some (CkSeek k n sig))
+     (if (im_marked (Ck.im ck) k n) (ck_decl_done l ck w)
+     (match (ld_recs_head l)
+       ((some (RReadErr _ _ _)) (ck_missing l ck w))
+       ((some (RLoadErr _ _ _)) (ck_missing l ck w))
+       (_
+         (match (match_private l (Ck.im ck) k n sig)
+           ((Prod.mk l2 im2)
+            (if (im_marked im2 k n) (ck_decl_done l2 (with Ck ck (im im2)) w)
+            (Prod.mk (Prod.mk l2 (with Ck ck (im im2) (phase (sym "seek")))) w))))))))))
+;; a view declaration was replayed into `l1`: replayed again from where it began, with what
+;; it asked of Init fetched into the fork, or settled, and the view's next form is read
+(fn ck_decl_done ((l1 Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Ck.decl ck)
+    (none (Prod.mk (Prod.mk l1 (with Ck ck (seek none) (phase (sym "view")))) w))
+    ((some (CkDecl l0 im0 s rf))
+     (match (settle_missed l0 l1 (im_fx_view im0) rf w)
+       ((Prod.mk (Prod.mk l2 true) w2)
+        (Prod.mk
+          (Prod.mk l2
+            (with Ck ck (im im0) (decl (some (CkDecl l2 im0 s (- rf 1)))) (seek none)
+              (phase (sym "decl"))))
+          w2))
+       ((Prod.mk (Prod.mk l2 false) w2)
+        (Prod.mk (Prod.mk l2 (with Ck ck (decl none) (seek none) (phase (sym "view")))) w2))))))
+;; the import the check stopped at is met — its module is in the fork, or its loading failed
+;; and is recorded —: the import ends as an import does (import_met), the forms below it are
+;; read, and the directive is done. A directive of the view that fails ends the check
+(fn ck_met ((l Load) (ck Ck) (w World)) (Prod (Prod Load Ck) World)
+  (match (Ck.stop ck)
+    (none (Prod.mk (Prod.mk l ck) w))
+    ((some (CkStop viewed f rel below))
+     (match (import_met l f rel)
+       ((Prod.mk l1 none) (ck_directed l1 (with Ck ck (stop none)) viewed none w))
+       ((Prod.mk l1 (some f1))
+        (match (load_forms (ld_forget_all l1) f1 below w)
+          ((Prod.mk (Prod.mk l2 r) w2) (ck_directed l2 (with Ck ck (stop none)) viewed r w2))))))))
+;; a directive read to its end: the file context it leaves, or None where it failed
+(fn ck_directed ((l Load) (ck Ck) (viewed Bool) (r (Option Fx)) (w World))
+  (Prod (Prod Load Ck) World)
+  (match r
+    ((some f)
+     (if viewed
+       (Prod.mk (Prod.mk l (with Ck ck (im (im_with_fx (Ck.im ck) f)) (phase (sym "view")))) w)
+       (ck_form_done l (with Ck ck (im (im_with_fx (Ck.im ck) f))) w)))
+    (none (if viewed (Prod.mk (Prod.mk l (ck_to ck (sym "done"))) w) (ck_form_done l ck w)))))
+;; THE IMPLEMENTATION'S CHECK is a reading in a fork of the load, from the view's fork point:
+;; opened (check_open), run to its end by the build's loop (check_follow), and its records and
+;; programs taken into the main line (check_close)
+(fn check_impl ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World)) (Prod Load World)
+  (match (check_open l1 dir fp w1)
+    ((Prod.mk (Prod.mk l2 none) w2) (Prod.mk l2 w2))
+    ((Prod.mk (Prod.mk l2 (some (Prod.mk lf ck))) w2)
+     (match (check_follow lf ck (mod_fuel) (read_steps) w2)
+       ((Prod.mk (Prod.mk lf2 _) w3) (Prod.mk (check_close l2 lf2) w3))))))
+;; the fork and the check beside it, as the check begins: the implementation file read, its
+;; record forms expanded, its sidecar read, its heads registered, its own demand of Init
+;; fetched. None: there is no check to run — a module that is no view's, or an implementation
+;; that cannot be opened, whose records are the main line's from here
+(fn check_open ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World))
+  (Prod (Prod Load (Option (Prod Load Ck))) World)
+  (match fp
+    (none (Prod.mk (Prod.mk l1 none) w1))
+    ((some (ForkPt lf f rest))
+     (match (impl_file dir)
+       (none
+         (Prod.mk
+           (Prod.mk (ld_rec l1 (RLoadErr (join_path dir) (sym "bad_module_name") (utf8 ""))) none)
+           w1))
+       ((some ifile)
+        (match (read_file (join_path (append (Load.root l1) ifile)) w1)
+          ((Prod.mk none w2)
+           (Prod.mk
+             (Prod.mk
+               (ld_rec l1
+                 (RLoadErr (join_path ifile) (sym "missing_implementation")
+                   (join_path (append (Load.root l1) ifile))))
+               none)
+             w2))
+          ((Prod.mk (some src) w2)
+           (match (read_all src)
+             ((RAErr e off)
+              (Prod.mk
+                (Prod.mk
+                  (ld_rec l1
+                    (RReadErr (join_path ifile) e (append (utf8 "at byte ") (show_nat off))))
+                  none)
+                w2))
+             ((RAOk iforms0)
+              (match (expand_records iforms0)
+                ((RxErr e m)
+                 (Prod.mk (Prod.mk (ld_rec l1 (RReadErr (join_path ifile) e m)) none) w2))
+                ((RxOk iforms)
+                 (match (read_sidecar (ld_with_recs_raw lf nil) (Fx.ident f) ifile iforms w2)
+                   ((Prod.mk (Prod.mk lfs sd) w2s)
+                    (match (ld_recs_head lfs)
+                      ((some (RLoadErr _ _ _))
+                       (Prod.mk (Prod.mk (merge_impl_recs l1 (ld_recs lfs)) none) w2s))  ; the implementation's sidecar does not read: its load error, and the check ends
+                      (_
+                        (match
+                          (pre_register_file lfs (fx_as_impl f ifile (sided_autos sd))
+                            (sided_forms sd))
+                          ((Prod.mk none lf0)
+                           (Prod.mk (Prod.mk (merge_impl_recs l1 (ld_recs lf0)) none) w2s))
+                          ((Prod.mk (some f0) lf0)
+                           (match (impl_demand lf0 f0 (sided_forms sd) w2s)
+                             ((Prod.mk (Prod.mk lf1 false) w2d)
+                              (Prod.mk (Prod.mk (merge_impl_recs l1 (ld_recs lf1)) none) w2d))
+                             ((Prod.mk (Prod.mk lf1 true) w2d)
+                              (Prod.mk
+                                (Prod.mk l1
+                                  (some
+                                    (Prod.mk lf1
+                                      (ck_new
+                                        (make Im (view rest) (impl (sided_forms sd)) (done nil)
+                                          (fx f0)
+                                          (file ifile)
+                                          (vparts (Fx.parts f))
+                                          (all rest)
+                                          (main (Load.env l1)))))))
+                                w2d))))))))))))))))))))
+;; the check ended, the fork as it stands: its records enter the main line under IMPL, its
+;; programs are merged into the main line's, and the fork is kept for the link
+(fn check_close ((l Load) (lf Load)) Load
+  (ld_keep_fork (ld_with_e (merge_impl_recs l (ld_recs lf)) (es_merge (Load.etab l) (Load.etab lf)))
+    lf))
 ;; (sig type (NAME …)) / (sig type NAME) / (sig fn NAME …): its kind and qualified name
 (fn sig_kind_name ((sc Scope) (s SExpr)) (Option (Prod Symbol Name))
   (match s
@@ -5281,19 +5505,6 @@
          (_ none))
        none)))
     (_ none)))
-;; a parameter's discharge: the implementation's form for it — consumed
-;; already (checked when consumed), or reached now by consuming the
-;; implementation's forms in file order up to it — else missing
-(fn discharge ((l Load) (im Im) (k Symbol) (n Name) (s SExpr) (fuel Int) (w World))
-  (Prod (Prod Load Im) World)
-  (if (im_marked im k n) (Prod.mk (Prod.mk l im) w)
-  (match (match_private l im k n s)
-    ((Prod.mk l0 im0)
-     (if (im_marked im0 k n) (Prod.mk (Prod.mk l0 im0) w)
-     (match (advance l0 im0 k n s fuel w)
-       ((Prod.mk (Prod.mk l1 im1) w1)
-        (if (im_marked im1 k n) (Prod.mk (Prod.mk l1 im1) w1)
-        (Prod.mk (Prod.mk (ld_rec l1 (RImplErr n (missing_reason k) (im_file im1))) im1) w1)))))))))
 ;; a parameter implemented by a private file of the sealed directory (its form recorded at load,
 ;; ld_add_form): the same checks as for the implementation file's own form
 (fn match_private ((l Load) (im Im) (k Symbol) (n Name) (sig SExpr)) (Prod Load Im)
@@ -5307,118 +5518,63 @@
   (if (sym_eq k (sym "type")) (sym "impl_missing_type")
   (if (sym_eq k (sym "fn")) (sym "impl_missing_fn")
   (sym "impl_missing_fulfills"))))
-;; consume the implementation's forms in order through the one that
-;; implements (k, n); every form consumed is processed as the implementation's
-(fn advance ((l Load) (im Im) (k Symbol) (n Name) (sig SExpr) (fuel Int) (w World))
-  (Prod (Prod Load Im) World)
-  (measure (Int.natAbs (+ fuel 1)))
-  (if (< fuel 0) (Prod.mk (Prod.mk l im) w)
-  (match (Im.impl im)
-    (nil (Prod.mk (Prod.mk l im) w))
-    ((cons s r)
-     (match (impl_form_fetching (ld_with_later l r) (im_with_impl im r) s fuel (refetches) w)
-       ((Prod.mk (Prod.mk l1 im1) w1)
-        (if (im_marked im1 k n) (Prod.mk (Prod.mk l1 im1) w1)
-        (match (ld_recs_head l1)
-          ((some (RReadErr _ _ _)) (Prod.mk (Prod.mk l1 im1) w1))
-          ((some (RLoadErr _ _ _)) (Prod.mk (Prod.mk l1 im1) w1))
-          (_
-            (match (match_private l1 im1 k n sig)  ; a directive may have loaded the private file that declares it
-              ((Prod.mk l2 im2)
-               (if (im_marked im2 k n) (Prod.mk (Prod.mk l2 im2) w1)
-               (advance l2 im2 k n sig (- fuel 1) w1)))))))))))))
-;; the implementation's remaining forms after the view's
-(fn impl_rest ((l Load) (im Im) (fuel Int) (w World)) (Prod (Prod Load Im) World)
-  (measure (Int.natAbs (+ fuel 1)))
-  (if (< fuel 0) (Prod.mk (Prod.mk l im) w)
-  (match (Im.impl im)
-    (nil (Prod.mk (Prod.mk l im) w))
-    ((cons s r)
-     (match
-       (impl_form_fetching (ld_settled (ld_with_later l r)) (im_with_impl im r) s fuel (refetches) w)
-       ((Prod.mk (Prod.mk l1 im1) w1)
-        (match (ld_recs_head l1)
-          ((some (RReadErr _ _ _)) (Prod.mk (Prod.mk l1 im1) w1))
-          ((some (RLoadErr _ _ _)) (Prod.mk (Prod.mk l1 im1) w1))
-          (_ (impl_rest l1 im1 (- fuel 1) w1)))))))))
-;; one implementation form: a directive as any; (type NAME …) implementing a
+;; one declaration of the implementation: (type NAME …) implementing a
 ;; sig type — its parameter count checked; (fn NAME …) implementing a sig fn
 ;; — the E signatures compared, the parameter then admitted; (fulfills NAME
 ;; PROOF) — the requirement's statement re-read here, the proof checked or
 ;; pending; anything else the implementation's own
-(fn impl_form ((la Load) (im Im) (s SExpr) (fuel Int) (w World)) (Prod (Prod Load Im) World)
-  (let
-    ((sc (fx_scope la (im_fx_impl im)))
-     (h (form_head s))
-     ;; as in a plain file, no reading of a parked fn is kept across a form other than a fn
-     (l (if (sym_eq (form_head s) (sym "fn")) la (ld_forget_all la))))
-    (match (form_of s)
-      (FDecl
-        (if (sym_eq h (sym "type"))
-          (match (load_decl l (im_fx_impl im) s (derive_depth))
-            ((Prod.mk l1 f1)
-             (let ((n (form_name sc s)))
-               (match (find_sig (Im.all im) sc (sym "type") n)
-                 (none (Prod.mk (Prod.mk l1 (im_with_fx im f1)) w))
-                 ((some sig)
-                  (match (ld_recs_head l1)
-                    ((some (RReadErr _ _ _)) (Prod.mk (Prod.mk l1 (im_with_fx im f1)) w))
-                    ((some (RLoadErr _ _ _)) (Prod.mk (Prod.mk l1 (im_with_fx im f1)) w))
-                    (_
+(fn impl_decl ((l Load) (im Im) (s SExpr)) (Prod Load Im)
+  (let ((sc (fx_scope l (im_fx_impl im))) (h (form_head s)))
+    (if (sym_eq h (sym "type"))
+      (match (load_decl l (im_fx_impl im) s (derive_depth))
+        ((Prod.mk l1 f1)
+         (let ((n (form_name sc s)))
+           (match (find_sig (Im.all im) sc (sym "type") n)
+             (none (Prod.mk l1 (im_with_fx im f1)))
+             ((some sig)
+              (match (ld_recs_head l1)
+                ((some (RReadErr _ _ _)) (Prod.mk l1 (im_with_fx im f1)))
+                ((some (RLoadErr _ _ _)) (Prod.mk l1 (im_with_fx im f1)))
+                (_ (Prod.mk (check_arity l1 im n sig) (im_mark (im_with_fx im f1) (sym "type") n)))))))))
+    (if (sym_eq h (sym "fn"))
+      (let ((n (form_name sc s)))
+        (match (load_e_form l (im_fx_impl im) s)
+          ((Prod.mk l0 f0)
+           (match (find_sig (Im.all im) sc (sym "fn") n)
+             (none (Prod.mk l0 (im_with_fx im f0)))
+             ((some sig)
+              (match (check_signature l0 (im_with_fx im f0) sig n)
+                ((Prod.mk l1 im1) (Prod.mk (ld_forget l1 n) im1))))))))  ; the view's parameter of this name is met: the forms that name it read anew
+    (if (sym_eq h (sym "fulfills"))
+      (match s
+        ((SList (cons _ (cons (SSym x) (cons proof nil))))
+         (match (name_of_sym x)
+           (none (Prod.mk (ld_rec l (RReadErr (im_file im) (sym "bad_name") (chars_of_sym x))) im))
+           ((some short)
+            (let ((n (qualify sc short)))
+              (match (find_sig (Im.all im) sc (sym "requirement") n)
+                (none  ; no requirement: an obligation of a measured fn of the implementation discharges as in a plain file
+                  (match (obligation_named l sc s)
+                    ((some (Prod.mk k proof))
+                     (let ((l1 (load_discharge l (im_fx_impl im) k proof (Load.mode l))))
+                       (Prod.mk l1 im)))
+                    (none
                       (Prod.mk
-                        (Prod.mk (check_arity l1 im n sig)
-                          (im_mark (im_with_fx im f1) (sym "type") n))
-                        w))))))))
-        (if (sym_eq h (sym "fn"))
-          (let ((n (form_name sc s)))
-            (match (load_e_form l (im_fx_impl im) s)
-              ((Prod.mk l0 f0)
-               (match (find_sig (Im.all im) sc (sym "fn") n)
-                 (none (Prod.mk (Prod.mk l0 (im_with_fx im f0)) w))
-                 ((some sig)
-                  (match (check_signature l0 (im_with_fx im f0) sig n)
-                    ((Prod.mk l1 im1) (Prod.mk (Prod.mk (ld_forget l1 n) im1) w))))))))  ; the view's parameter of this name is met: the forms that name it read anew
-        (if (sym_eq h (sym "fulfills"))
-          (match s
-            ((SList (cons _ (cons (SSym x) (cons proof nil))))
-             (match (name_of_sym x)
-               (none
-                 (Prod.mk
-                   (Prod.mk (ld_rec l (RReadErr (im_file im) (sym "bad_name") (chars_of_sym x))) im)
-                   w))
-               ((some short)
-                (let ((n (qualify sc short)))
-                  (match (find_sig (Im.all im) sc (sym "requirement") n)
-                    (none  ; no requirement: an obligation of a measured fn of the implementation discharges as in a plain file
-                      (match (obligation_named l sc s)
-                        ((some (Prod.mk k proof))
-                         (let ((l1 (load_discharge l (im_fx_impl im) k proof (Load.mode l))))
-                           (Prod.mk (Prod.mk l1 im) w)))
-                        (none
-                          (Prod.mk
-                            (Prod.mk
-                              (ld_rec l
-                                (RImplErr n (sym "fulfills_unknown")
-                                  (utf8
-                                    "no such requirement in the view, and no obligation of a measured fn of the implementation")))
-                              im)
-                            w))))
-                    ((some (SList (cons _ rargs)))
-                     (match (fulfil l im n rargs proof)
-                       ((Prod.mk l1 im1) (Prod.mk (Prod.mk l1 im1) w))))
-                    (_ (Prod.mk (Prod.mk l im) w)))))))
-            (_
-              (Prod.mk
-                (Prod.mk
-                  (ld_rec l (RReadErr (im_file im) (sym "bad_shape") (utf8 "(fulfills NAME PROOF)")))
-                  im)
-                w)))
-          (match (load_decl l (im_fx_impl im) s (derive_depth))
-            ((Prod.mk l1 f1) (Prod.mk (Prod.mk l1 (im_with_fx im f1)) w)))))))
-      (_
-        (match (directive_read l (im_fx_impl im) s (- fuel 1) w)
-          ((Prod.mk (Prod.mk l1 (some f1)) w1) (Prod.mk (Prod.mk l1 (im_with_fx im f1)) w1))
-          ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (Prod.mk l1 im) w1)))))))
+                        (ld_rec l
+                          (RImplErr n (sym "fulfills_unknown")
+                            (utf8
+                              "no such requirement in the view, and no obligation of a measured fn of the implementation")))
+                        im))))
+                ((some (SList (cons _ rargs)))
+                 (match (fulfil l im n rargs proof)
+                   ((Prod.mk l1 im1) (Prod.mk l1 im1))))
+                (_ (Prod.mk l im)))))))
+        (_
+          (Prod.mk
+            (ld_rec l (RReadErr (im_file im) (sym "bad_shape") (utf8 "(fulfills NAME PROOF)")))
+            im)))
+      (match (load_decl l (im_fx_impl im) s (derive_depth))
+        ((Prod.mk l1 f1) (Prod.mk l1 (im_with_fx im f1)))))))))
 ;; the view's (sig K NAME …) / (requirement NAME …) form for (k, n)
 (fn find_sig ((forms (List SExpr)) (sc Scope) (k Symbol) (n Name)) (Option SExpr)
   (measure (struct forms))
@@ -5584,7 +5740,7 @@
 ;; the forms in order; None when the file's loading ended in an error. The reading can stop
 ;; before the end, the answer then the file's context so far. At an import (Load.needs): the
 ;; path is resolved, the module it names is for whoever holds this reading to have loaded
-;; (`mod_met`, `directive_read`), and the need holds the forms below the import. At a question
+;; (`mod_met`, `ck_met`), and the need holds the forms below the import. At a question
 ;; (Load.asked), in a module made in memory: the load holds the question and the forms left
 (fn load_forms ((l Load) (f Fx) (forms (List SExpr)) (w World)) (Prod (Prod Load (Option Fx)) World)
   (measure (struct forms))
@@ -5611,21 +5767,6 @@
               ;; reading stops here, the forms below it kept (Load.later) for when it is answered
               ((some _) (Prod.mk (Prod.mk (ld_with_later l1 r) (some f1)) w1))
               (none (if (ended_reading l l1) (Prod.mk (Prod.mk l1 none) w1) (load_forms l1 f1 r w1)))))))))))
-;; one directive read where no module's reading holds it — a form of an implementation's check
-;; —: its import is followed here, as a build follows one, at the depth `fuel`
-(fn directive_read ((l Load) (f Fx) (s SExpr) (fuel Int) (w World))
-  (Prod (Prod Load (Option Fx)) World)
-  (match (load_forms l f (list s) w)
-    ((Prod.mk (Prod.mk l1 (some f1)) w1)
-     (match (Load.needs l1)
-       (none (Prod.mk (Prod.mk l1 (some f1)) w1))
-       ((some (Needed rel below))
-        (match (load_need (ld_unneeded l1) (NeedImport rel) fuel w1)
-          ((Prod.mk l2 w2)
-           (match (import_met l2 f1 rel)
-             ((Prod.mk l3 (some f3)) (load_forms (ld_forget_all l3) f3 below w2))
-             ((Prod.mk l3 none) (Prod.mk (Prod.mk l3 none) w2))))))))
-    (r r)))
 ;; the readings of one declaration: the first, and one more for each round of names it asked
 ;; of Init that were fetched for it (settle_missed) — a round fetches every name the reading's
 ;; refusals name, so a declaration settles in two or three
@@ -5841,18 +5982,10 @@
     (apply Prod.Lex.right (apply Prod.Lex.right (apply natAbs_pred (arith))))))
 (fulfills load_need.dec_1
   (by (intro l nd fuel w h l1 ms w1 ho) (apply Prod.Lex.left (apply natAbs_lt (arith) (arith)))))
-(fulfills impl_form_fetching.dec_1
-  (by (intro p l1 im1 w1 h1 l2 w2 h) (apply natAbs_pred (apply settle_missed_ok (exact h)))))
-(fulfills advance.dec_1
-  (by (intro p h1 s r h2 l1 im1 w1 h3 h4 x h5 l2 im2 h6 h7) (apply natAbs_lt (arith) (arith))))
-(fulfills impl_rest.dec_1
-  (by (intro p h1 s r h2 l1 im1 w1 h3 x h4) (apply natAbs_lt (arith) (arith))))
-(fulfills replay_decl_fetching.dec_1
-  (by (intro p l1 im1 w1 h1 l2 w2 h) (apply natAbs_pred (apply settle_missed_ok (exact h)))))
-(fulfills impl_replay.dec_1
-  (by (intro p h1 s r h2 h3 l2 im2 w2 h4) (apply natAbs_lt (arith) (arith))))
-(fulfills impl_replay.dec_2
-  (by (intro p h1 s r h2 x h3 l2 f2 w2 h4) (apply natAbs_lt (arith) (arith))))
+;; the check's two loops, each by its steps
+(fulfills ck_run.dec_1 (by (intro p h1 h2 l1 ck1 w1 hm) (apply natAbs_pred (arith))))
+(fulfills check_follow.dec_1
+  (by (intro p l1 ck1 w1 h1 rel hn hs l2 w2 hl l3 ck3 w3 hm) (apply natAbs_pred (arith))))
 
 ;; ---- THE LINK ----------------------------------------------------------------------------------
 ;; A consumer of a directory module is checked against the view alone: K holds each `sig` and
