@@ -512,6 +512,7 @@ used.
 |---|---|
 | a parameter whose directory was not a root, or whose discharge is `pending`, `fn` or refused | enters as the parameter it is; what rests on it lists it in the record's `params=` (`v3/pins/loader/view_link_partial`) |
 | K refuses a declaration in the linked environment | `LINK-ERROR NAME REASON: at CONSTANT`, an error of the load |
+| a consumer's function defined by a measure, its obligation proved in the consumer's file | the proof is linked as any theorem is, and the function rests on what the proof rests on there: no parameter the implementation discharged (`v3/pins/loader/view_link_measured`) |
 | two implementations each proved from the other's parameters | every discharge is recorded — each check passes in its own fork — and no environment holds both: `LINK-ERROR NAME link_cycle` (`v3/pins/loader/view_link_cycle`) |
 | a load without `--link`, or one where no implementation was checked | no `LINK` record, and nothing is checked twice: a theorem stays conditional on its parameters |
 

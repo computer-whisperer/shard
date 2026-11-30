@@ -609,9 +609,9 @@ shard code linked into the same binary. Nothing is written.
 
 As written `drive` is a sketch: a function that calls itself states what gets less. The
 program of `v3/examples/prover/module_test.shard` recurses on the list of forms it added — a
-form asks one question at most. A loop by a measure is the other way, and today a client's
-function that is defined by a measure and calls the view is not closed by the link (`OPEN.md`
-§1).
+form asks one question at most. A loop by a measure is the other way: its descent is proved
+where the function stands, and the link has K check that proof again where the view's calls
+are their implementations (`v3/pins/loader/view_link_measured`).
 
 **`prove`.** The same loop. Where the compile step calls its prover, `prove` calls
 `engine_prove`, runs the script, closes, and remembers the script. At the end it writes the

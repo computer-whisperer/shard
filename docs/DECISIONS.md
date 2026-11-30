@@ -140,6 +140,17 @@ entries are explained under "Measured" at the end.
   linking is an application — every declaration form would be generalized; not one
   environment with K told not to unfold — K is Lean's kernel, and opacity is by not loading
   the body.
+- In a linked closure an obligation that the main line proved stands as what its proof rests
+  on in the linked environment: the theorem that closed it enters there as any constant does,
+  K checking the proof where the view's calls are their implementations (`loader.shard`
+  `link_proved`). Not as what the proof rested on in the main line. A consumer's function
+  defined by a measure has its obligation stated over the calls its recursion stands behind,
+  so the main line's account named the view's parameters, and the function — with everything
+  that called it — was linked with `params=` not empty: a program on a view could have no
+  loop but one over a list it held (pin `view_link_measured`; met at the first driving loop of
+  `v3/examples/prover/module_test.shard`). An obligation a fork proved keeps its account: an
+  implementation's own proofs are not checked a second time by the link. Where the proof does
+  not enter, the main line's account stands and the proof's own `LINK-ERROR` says why.
 - The link is asked for (`--link`); not run by every load that checks an implementation — K's
   own directory is a view, and every checked load of the toolchain with it as a root would
   check the toolchain's closure twice.
@@ -323,10 +334,9 @@ entries are explained under "Measured" at the end.
 - The records a module's forms declare are kept with it (`ModSt.records`) and handed to the
   expansion of each later list (`expand_records_from`); not a table of one list — `make` and
   `with` name a record declared before, and a module's forms come a list at a time.
-- The test program's driving loop recurses on its list of forms; not on a count with a
-  measure, as it was first written and as `META.md` §5 suggests — the link does not close a
-  client's function that is defined by a measure and calls the view (`OPEN.md` §1), and the
-  link of the view's clients is a gate.
+- The test program's driving loop recurses on its list of forms: a form asks one question at
+  most. A count with a measure, as `META.md` §5 sketches it, links as well (Files, modules and
+  views: a proved obligation in a linked closure).
 - Whose word the verdict of a project's build is, is the project's choice, and by default
   nothing checks a build again: the project's own build program runs K and reports (`META.md`
   §8.1). Not "the program that reports on a build product has to be one of the toolchain's", as

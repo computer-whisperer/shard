@@ -1468,9 +1468,7 @@
       ((some info)
        (match
          (rd_plain l (fx_scope l f) (fx_file f) k
-           (read_discharge (fx_scope l f) (Load.env l) (name_append k (n1 (sym "proof")))
-             (ci_type info)
-             proof
+           (read_discharge (fx_scope l f) (Load.env l) (obligation_proof k) (ci_type info) proof
              (producers_of l f)
              mode))
          ((Prod.mk l rd) (discharge_done l f k rd)))))))
@@ -1478,7 +1476,7 @@
 ;; obligation closed, the refusal or the pending proof recorded — or the question kept for the
 ;; caller (Load.asked), whose answer comes back through here
 (fn discharge_done ((l Load) (f Fx) (k Name) (rd RDecl)) Load
-  (let ((thm (name_append k (n1 (sym "proof")))))
+  (let ((thm (obligation_proof k)))
     (match rd
       ((RDErr e m) (ld_rec l (read_refusal f e m)))
       ((RDPending nn r) (ld_rec (ld_add_pending l nn) (RPending nn r)))
@@ -1532,6 +1530,8 @@
     ((Str p _) p)
     ((Num p _) p)
     (Anon Anon)))
+;; the theorem an obligation's proof is admitted as
+(fn obligation_proof ((k Name)) Name (name_append k (n1 (sym "proof"))))
 (fn rewrite_closures ((rs (List Rec)) (k Name) (rests (List Name)) (params (IntMap (List Name))))
   (List Rec)
   (measure (struct rs))
@@ -5853,17 +5853,54 @@
      (match (impl_env m p)
        ((some _) true)
        (none (any_linked m r))))))
-;; a linked declaration's record: its closure in the linked environment
-(fn link_record ((l Load) (lk Lk) (ax AxMemo) (n Name)) (Prod AxMemo Rec)
+;; a constant entered into the linked environment with what it cites; None where it does not
+(fn link_enter ((lk Lk) (n Name)) (Option Lk)
+  (let
+    ((lk1 (link_walk (with Lk lk (busy IMEmpty) (bad none)) (list (Prod.mk n false)) (link_fuel))))
+    (match (Lk.bad lk1)
+      ((some _) none)
+      (none (some lk1)))))
+;; A closure of the linked environment with each obligation the MAIN LINE proved replaced by
+;; what its proof rests on there. The theorem that closed the obligation enters the linked
+;; environment — K's check of that proof where the view's calls are their implementations —
+;; and its closure there stands in the obligation's place. A consumer's function defined by a
+;; measure has its obligation stated over the calls its recursion stands behind, so in the
+;; main line the proof rests on the view's parameters; here it rests on none. An obligation
+;; whose proof does not enter stays, for link_discharged: what the proof rested on in the main
+;; line (the proof's own LINK-ERROR says why it did not)
+(fn link_proved ((l Load) (lk Lk) (ax AxMemo) (axs (List Name)) (skip (List Name)) (fuel Int))
+  (Prod Lk (Prod AxMemo (List Name)))
+  (measure (Int.natAbs fuel))
+  (if (< fuel 1) (Prod.mk lk (Prod.mk ax axs))
+  (match (last_discharged (Load.discharged l) (names_less axs skip) none)
+    (none (Prod.mk lk (Prod.mk ax axs)))
+    ((some (Prod.mk k (Prod.mk _ _)))
+     (match (link_enter lk (obligation_proof k))
+       (none (link_proved l lk ax axs (cons k skip) (- fuel 1)))
+       ((some lk1)
+        (match (axioms_of (Lk.el lk1) ax (obligation_proof k))
+          ((Prod.mk ax1 (some rests))
+           (link_proved l lk1 ax1 (names_union (names_without axs k) rests) skip (- fuel 1)))
+          ((Prod.mk ax1 none) (link_proved l lk1 ax1 axs (cons k skip) (- fuel 1))))))))))
+(fulfills link_proved.dec_1 (by (intro p h k w1 w2 hm hn) (apply natAbs_pred (arith))))
+(fulfills link_proved.dec_2
+  (by (intro p h k w1 w2 hm lk1 hs ax1 rests ha) (apply natAbs_pred (arith))))
+(fulfills link_proved.dec_3 (by (intro p h k w1 w2 hm lk1 hs ax1 ha) (apply natAbs_pred (arith))))
+;; a linked declaration's record: its closure in the linked environment, the obligations the
+;; main line proved by their linked proofs (link_proved), the rest by their accounts
+(fn link_record ((l Load) (lk Lk) (ax AxMemo) (n Name)) (Prod Lk (Prod AxMemo Rec))
   (match (axioms_of (Lk.el lk) ax n)
-    ((Prod.mk ax1 none) (Prod.mk ax1 (RLinkErr n (sym "closure_bound") nil)))
+    ((Prod.mk ax1 none) (Prod.mk lk (Prod.mk ax1 (RLinkErr n (sym "closure_bound") nil))))
     ((Prod.mk ax1 (some axs0))
-     (let
-       ((axs
-          (link_discharged (cons (Load.discharged l) (fork_dis (Load.linked l))) axs0
-            (+ 2 (len (Load.linked l))))))
-       (Prod.mk ax1
-         (RLink n axs (link_params (cons (Load.pset l) (fork_psets (Load.linked l))) axs)))))))
+     (match (link_proved l lk ax1 axs0 nil (+ 1 (dis_count (Load.discharged l))))
+       ((Prod.mk lk1 (Prod.mk ax2 axs1))
+        (let
+          ((axs
+             (link_discharged (cons (Load.discharged l) (fork_dis (Load.linked l))) axs1
+               (+ 2 (len (Load.linked l))))))
+          (Prod.mk lk1
+            (Prod.mk ax2
+              (RLink n axs (link_params (cons (Load.pset l) (fork_psets (Load.linked l))) axs))))))))))
 ;; each declaration the main line accepted on a parameter that an implementation of this load
 ;; stands for, in the main line's order: into the linked environment, and its record
 (fn link_targets ((l Load) (lk Lk) (ax AxMemo) (rs (List Rec))) Load
@@ -5887,7 +5924,7 @@
               r))
            (none
              (match (link_record l lk1 ax n)
-               ((Prod.mk ax1 x) (link_targets (ld_rec l x) lk1 ax1 r))))))
+               ((Prod.mk lk2 (Prod.mk ax1 x)) (link_targets (ld_rec l x) lk2 ax1 r))))))
        (link_targets l lk ax r)))
     ((cons _ r) (link_targets l lk ax r))))
 ;; the link of a load: nothing where the main line met no view parameter or no fork left a
