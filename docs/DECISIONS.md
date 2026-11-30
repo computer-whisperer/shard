@@ -336,11 +336,21 @@ entries are explained under "Measured" at the end.
   The first is what the recursion did, records and all: a module imported by another may
   not import it back, and a function parked above an import that stands among declarations
   is settled by the imported file's end.
-- The implementation's check follows the imports of its own directives in place
-  (`directive_read`); it is not yet a reading a driver can hold. Its loops nest five deep
-  with two that read a form again, and making them stop and resume is the next piece of
-  `META.md` §11 step 6; until then a driver other than the build's cannot answer a proof
-  the implementation asks for.
+- The implementation's check is a machine a loop runs a step at a time (`ck_step`, `ck_run`),
+  its state a value beside the fork (`Ck`); not the five functions calling each other that it
+  was, which could not stop where an implementation's directive imports a module and so
+  followed the import in place. What those functions held on their way down is three frames
+  of the value: the view declaration being replayed, the parameter it names, the
+  implementation form being read — the first and the last with the load they began from,
+  because a form whose refusal names a constant of Init is read again from there with the
+  constant fetched (`settle_missed`), and a reading that stopped inside one must still be
+  able to. The steps are the old functions' bodies, one transition each, so the records of a
+  check are what they were.
+- The check's loops are counted by a budget of steps (`read_steps`), and an import in the
+  fork is opened at the depth of a root's module (`mod_fuel`); not one number for both, as
+  before — the check counted its forms on the import depth, so a view of more than 1000
+  forms was refused `import_depth` and an implementation's forms past the thousandth were
+  not read, with no record.
 - A view's fork point is read from its module (`Loaded.fork`, `stored_fork`) by the check
   that follows; not handed back by the function that read the view, as it was — the module
   held the same value, and a reading that can stop has no one answer to hand it back in.
@@ -910,17 +920,18 @@ entries are explained under "Measured" at the end.
   where `eng_induct_on` stepped it three calls on; `settle_missed` tests its fuel before
   anything else — every row of it answered the same at a spent fuel — and a fact says that
   a reading to be made again was given a fuel of at least 1 (`settle_missed_ok`), which
-  `flush_fetching`, `load_decl_fetching` and the implementation's two loops descend by as
-  the checker's loops do by `rec_guard_ok`. `load_fn_with` and `load_template` each test
+  `flush_fetching` and `load_decl_fetching` descend by as the checker's loops do by
+  `rec_guard_ok` — an implementation's check keeps the readings left in its frames and
+  states no descent for them. `load_fn_with` and `load_template` each test
   the fuel they step, and state both fuels and a rank. In the reading of a module with its
   imports the depth is stepped where a module is opened, by the function that tests it
   (`file_open` refuses below 0; `load_need` descends by it): a module's forms are read one
-  below the depth its import passed, and the implementation's check hands its directives one
-  less. The base is asked for at the depth of the reading that uses it, and `load_need`
+  below the depth its import passed, and an import in an implementation's check is opened
+  at the depth of a root's module. The base is asked for at the depth of the reading that uses it, and `load_need`
   tests before it steps into the base's source (`(< fuel -1)`): the last file asks for the
   base at -1, so the test turns away only a base that asks for itself. The loop's two
   (`mod_follow`, `load_need`) are measured by the depth plus 2, a rank and the steps left; the
-  re-entry's six by their depth, a rank and a list; the eight loops by their counter.
+  re-entry's six by their depth, a rank and a list; the loops by their counter.
   `probe_reach` matches on `probe_fn` called at a fuel of 1,024, and its `Nat` measure was
   held back while K's check of its equation did not end; it stands since K takes a stuck
   major apart as written (below, "The checker K and the Init import"). Not the budget

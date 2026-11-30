@@ -15,7 +15,8 @@ a source tree, written from the program's term and read back as it (`v3/meta/cod
 (`goal_show`, `term_show`, §4.7). Step 6 is under way: the loader reads a module flat — the
 reading stops at an import as it stops at a question, and a loop outside it has the import
 loaded and resumes it (`loader.shard` `mod_follow`) —, and a file and a module in memory are
-read by one chain of stages; `load` and `prove` are not clients yet. Not built: the search
+read by one chain of stages, and the implementation's check of a directory is run the same
+way; `load` and `prove` are not clients yet. Not built: the search
 called through the view (§4.6), the other writers of §4.7, and the toolchain's own commands as
 clients (§11 steps 6 to 8). Where a call is built, this file gives it as the code states it
 (`v3/meta/mod.req.shard`, `v3/ast/`); the names of the others are placeholders. The owner's
@@ -766,7 +767,7 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   joins the session's (`loader.shard` `Loaded`: the prefix its names take and what its `use`
   lines opened). A module made in memory has none until it is closed, so a search over a session
   with an open module writes no code for that module's holes (`no_place`).
-- **How the loader is divided.** It is 6,493 lines in one file. A separate decision; the move of
+- **How the loader is divided.** It is 6,626 lines in one file. A separate decision; the move of
   choice 4 moves it whole.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it
@@ -982,11 +983,11 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    Under way. Done: the link closes a client's loop that is defined by a measure
    (`v3/pins/loader/view_link_measured`); the loader's reading is flat — a need where a form
    imports, `mod_follow` the build's loop over needs — and one chain of stages reads a file
-   and a module in memory, every record of the suite what it was. Left, in order: the
-   implementation's check as a reading a driver can hold (it follows its own imports in place
-   today, `directive_read`); the sidecar's answer out of the reader; `prove`'s loop, with the
-   modes and `Producers` deleted; the third answer of `Added` and the commands outside the
-   directory.
+   and a module in memory, every record of the suite what it was; the implementation's
+   check of a directory is such a reading too, run a step at a time in its fork and stopped
+   at an import (`ck_run`, `check_follow`). Left, in order: the sidecar's answer out of the
+   reader; `prove`'s loop, with the modes and `Producers` deleted; the third answer of
+   `Added` and the commands outside the directory.
 7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
    pins that state a message's text change with the notation; they have not been counted.
