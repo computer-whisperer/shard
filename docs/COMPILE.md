@@ -289,9 +289,10 @@ no trust, K checking each piece, and no lasting name. (Since `LAW.md` §6, 30 a 
 hold the code of a function's holes; to delete it then makes those holes holes again, and a
 theorem about the function pending. No compile step writes such code today.) A statement that an author's text does cite
 — a function's equations, the seam's statement of a function — comes from a form in the source
-with a fixed shape and name, as a `fn`'s `F.eq_N` and a `derive`'s functions do. Not decided:
-whether what a tool writes is kept in a file or made again by each build; the name under which a
-seam's statement cites generated code; how a tool is handed a definition to read (§8).
+with a fixed shape and name, as a `fn`'s `F.eq_N` and a `derive`'s functions do. The proofs a
+tool derives from a claim are made again by each build and not kept (`LAW.md` §6, 34): the tree
+holds the claim, its proofs `auto`. Not decided: the name under which a seam's statement cites
+generated code; how a tool is handed a definition to read (§8).
 
 ## 6. The first instance: a binary
 
@@ -414,8 +415,10 @@ Open in §5's form, each found by the trial or by the review before it:
 - values narrower than a word; the processor's features; the stack's alignment;
 - a witness, for each statement at a seam, that its hypotheses can be met;
 - which end §6's fact names once a chain is built as §5 has it;
-- what a tool writes: kept in a file or made again by each build; the name under which a seam's
-  statement cites generated code; a tool's reading of a definition, and its stating of a lemma.
+- what a tool writes: the name under which a seam's statement cites generated code; a tool's
+  reading of a definition, and its stating of a lemma (the proofs of a claim's ties are made
+  by a walk over the code at each build — `v3/compile/README.md` — and whose word the verdict
+  on them is, where the program that makes them is a project's own, is open: `OPEN.md`).
   The owner expects a compile step to write shard, wants metaprogramming a first-class part of
   the language with no form chosen for it yet, and leans to "a pile of flexible tools rather
   than a fixed process" (`LAW.md` §6, 21).

@@ -312,8 +312,8 @@ admitted that the logic does not derive.
     anything in a file a tool wrote beside it — as the intent of those files: "yes, this
     matches my intent." (Rule 16 has the file beside the source; the rule is stated in
     `COMPILE.md` §5 and is in no rule's text here. What else a tool may write there is
-    answered for code by ruling 30; whether it is kept or made again by each build is not
-    ruled.)
+    answered for code by ruling 30; whether it is kept or made again by each build, for the
+    proofs a tool derives from a claim, by ruling 34.)
 22. *The answer at a seam.* On what a caller's proof is given of a function outside its
     module, first what it must not become: "my main thought is how this will scale with
     program complexity. The hope has been for modules to establish their own proofs on their
@@ -504,6 +504,18 @@ admitted that the logic does not derive.
     fine -- we can proceed with that." (An assent to a recommendation: a checkpoint. The two
     statements are one by definition, and a tie at an outside's own World is the tie
     `tie.shard` states.)
+
+34. *What is derived from a claim is made again by a build; a function no other module calls
+    may skip the middle form.* Given before rulings 31 to 33 and written here after them. The
+    agent had said two things were open with the owner — whether the proof steps a tool
+    derives from a function's claim are kept in the tree or made again at each build, its
+    lean the second; and whether a function no other module calls may go from its meaning to
+    its code with no low form between —: "The derived proof steps can be regenerated at
+    abuild. A function no other module calls may skip the middle version." (Given without
+    reasons: cheap to reopen. That "can be" is leave and not an order is the agent's reading.
+    So the tree holds a CLAIM — a function's code and its tie's statement, the proof `auto`
+    — and no proof of it: `v3/compile/up_claim.shard` is the first. Ruling 20's three levels
+    are then what a module shows other modules.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

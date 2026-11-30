@@ -1,0 +1,287 @@
+;;; v3/compile/up_build.shard — `up`'s BUILD PROGRAM, as far as its proofs go: the claim
+;;; (up_claim.shard) built as a module in memory, each proof found by the walk (walk.shard) and
+;;; sent to K. The claim is read by the common reader into forms; the forms are added to a
+;;; module the session holds (the view's `module_open`, `add`); at each theorem whose proof is
+;;; `auto` the toolchain stops and asks; this program answers with the state the walk filled
+;;; the goal in (`theorem_close`: the term goes to K), or leaves the question with what is
+;;; open shown. No proof is written to a file and none is read from one. What the program
+;;; says of `up` is here and nowhere else: the lemmas of its kit, the lemmas that carry a fact
+;;; to another memory, its source functions, the rule of its one outside function — and, in
+;;; the claim, how each theorem is split.
+;;;
+;;;   up_build ROOT EXPORT INDEX CLAIM     from the repository's top: v3 EXPORT INDEX
+;;;                                        v3/compile/up_claim.shard
+;;; It prints a line for each question and K's record of each theorem; its exit code is 0
+;;; where the module closed and the session holds no failure.
+
+(import "../meta")
+(import "../kernel/host.shard")
+(import "../kernel/name.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/expr.shard")
+(import "../kernel/util.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/script.shard")
+(import "../ast/records.shard")
+(import "walk.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use kernel.expr)
+(use kernel.host)
+(use kernel.name)
+(use ast.records)
+(use ast.script)
+(use ast.sexpr)
+(use kernel.sym)
+(use kernel.util)
+(use compile.walk)
+(use kernel.expr.Expr)
+(use kernel.host.World)
+(use kernel.name.Name)
+(use ast.records.Added)
+(use ast.records.Rec)
+(use ast.script.Node)
+(use ast.script.Tried)
+(use ast.sexpr.RAll)
+(use ast.sexpr.SExpr)
+(use compile.walk.TwCx)
+(use compile.walk.TwOpen)
+(use compile.walk.TwOut)
+
+;; ---- what `up` hands the walk ------------------------------------------------------------------------
+(fn ub_kit ((contracts (List Symbol))) (List Symbol)
+  (append contracts
+    (list (sym "compile.rep.str_load") (sym "compile.rep.argv_cons_load")
+      (sym "compile.rep.args_load")
+      (sym "compile.rep.str_nil_test")
+      (sym "compile.rep.str_cons_test")
+      (sym "compile.rep.argv_nil_test")
+      (sym "compile.rep.argv_cons_test")
+      (sym "compile.rep.args_nil_test")
+      (sym "compile.rep.args_cons_test")
+      (sym "compile.rep.str_cons_chr")
+      (sym "compile.rep.chr_add_low")
+      (sym "compile.rep.str_cons_tail")
+      (sym "compile.rep.argv_cons_head")
+      (sym "compile.rep.argv_cons_tail")
+      (sym "compile.rep.args_cons_tail")
+      (sym "compile.rep.cell_store")
+      (sym "compile.rep.cell_put1_map")
+      (sym "compile.rep.cell_put1_top")
+      (sym "compile.rep.cell_put1_byte")
+      (sym "compile.rep.bytes_put_map")
+      (sym "compile.rep.bytes_put_top")
+      (sym "compile.rep.bytes_put_bytes")
+      (sym "compile.tie_at.cond_gives_refl")
+      (sym "compile.tie_at.changed_gives")
+      (sym "compile.rep.cell_apart")
+      (sym "compile.rep.cell_frame")
+      (sym "compile.up_src.up_each_stopped")
+      (sym "compile.up_src.up_line_stopped")
+      (sym "compile.up_src.up_all_stopped")
+      (sym "std.world.write_all_stopped")
+      (sym "models.x86.laws.same_outside_refl"))))
+(fn ub_fns () (List Symbol)
+  (list (sym "compile.up_src.up_char") (sym "compile.up_src.up_each") (sym "compile.up_src.up_line")
+    (sym "compile.up_src.up_all")
+    (sym "compile.up_src.up")))
+(fn ub_keeps () (List Symbol)
+  (list (sym "compile.rep.str_keep") (sym "compile.rep.bytes_keep") (sym "compile.rep.argv_keep")))
+(fn ub_cx ((st Proof) (contracts (List Symbol))) TwCx
+  (TwCx (tie_rules (sym "compile.put.at_put")) (tie_conts) (tie_moves) (ub_kit contracts) (ub_keeps)
+    (tw_eqs st (ub_fns))))
+
+;; ---- display ------------------------------------------------------------------------------------------
+(fn ub_take ((bs (List Int)) (n Int)) (List Int)
+  (match bs
+    (nil nil)
+    ((cons b r) (if (= n 0) (utf8 " …") (cons b (ub_take r (- n 1)))))))
+(fn ub_tx ((st Proof) (t Expr)) (List Int)
+  (match (term_source st (resolved st t))
+    ((Done tree)
+     (match (source_text tree)
+       ((some tx) tx)
+       (none (utf8 "<a tree with no text>"))))
+    ((Refused x _)
+     (append (utf8 "<") (append (chars_of_sym x) (append (utf8 "> ") (show_expr (resolved st t))))))))
+(fn ub_syms ((xs (List Symbol))) (List Int)
+  (match xs
+    (nil nil)
+    ((cons x r) (append (chars_of_sym x) (cons 32 (ub_syms r))))))
+(fn ub_open ((st Proof) (cx TwCx) (o TwOpen) (w World)) World
+  (match o
+    ((TwOpen g path r i)
+     (match (goal_open st g)
+       ((Prod.mk st1 (Prod.mk _ t))
+        (ub_lines (if (< i 0) nil (tie_explain st g cx))
+          (write_line (append (utf8 "    |- ") (ub_take (ub_tx st1 t) 700))
+            (write_line
+              (append (utf8 "  OPEN premise ")
+                (append (show_int i)
+                  (append (utf8 " of ")
+                    (append (chars_of_sym r) (append (utf8 "  after: ") (ub_syms path))))))
+              w))))))))
+(fn ub_lines ((ls (List (List Int))) (w World)) World
+  (match ls
+    (nil w)
+    ((cons l r) (ub_lines r (write_line (append (utf8 "      . ") (ub_take l 600)) w)))))
+(fn ub_opens ((st Proof) (cx TwCx) (os (List TwOpen)) (w World)) World
+  (match os
+    (nil w)
+    ((cons o r) (ub_opens st cx r (ub_open st cx o w)))))
+(fn ub_notes ((ns (List (List Int))) (w World)) World
+  (match ns
+    (nil w)
+    ((cons n r) (ub_notes r (write_line (append (utf8 "  note: ") n) w)))))
+
+;; ---- what the author wrote after `auto` ---------------------------------------------------------------
+;; (induct X) / (cases X): the list the theorem is split on; (uses T…): the ties above it
+(type UbSplit (UbNone) (UbInd Symbol) (UbCases Symbol))
+(fn ub_split ((hs (List SExpr))) UbSplit
+  (match hs
+    (nil (UbNone))
+    ((cons (SList (cons (SSym k) (cons (SSym x) nil))) r)
+     (if (sym_eq k (sym "induct")) (UbInd x)
+     (if (sym_eq k (sym "cases")) (UbCases x)
+     (ub_split r))))
+    ((cons _ r) (ub_split r))))
+(fn ub_named ((xs (List SExpr))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons (SSym x) r)
+     (cons (sym_of_chars (append (utf8 "compile.up_claim.") (chars_of_sym x))) (ub_named r)))
+    ((cons _ r) (ub_named r))))
+(fn ub_uses ((hs (List SExpr))) (List Symbol)
+  (match hs
+    (nil nil)
+    ((cons (SList (cons (SSym k) xs)) r) (if (sym_eq k (sym "uses")) (ub_named xs) (ub_uses r)))
+    ((cons _ r) (ub_uses r))))
+
+;; ---- one question ---------------------------------------------------------------------------------------
+(fn ub_walk ((st Proof) (g Goal) (cx TwCx) (sp UbSplit)) TwOut
+  (match sp
+    ((UbNone) (tie_walk st g cx))
+    ((UbInd x) (tie_walk_list st g cx true x (sym "c") (sym "r") (sym "ih")))
+    ((UbCases x) (tie_walk_list st g cx false x (sym "c") (sym "r") (sym "ih")))))
+
+;; ---- the records of what was read ---------------------------------------------------------------------
+;; names with commas between them
+(fn ub_names ((ns (List Name))) (List Int)
+  (match ns
+    (nil nil)
+    ((cons n nil) (show_name n))
+    ((cons n r) (append (show_name n) (cons 44 (ub_names r))))))
+(fn ub_recs ((rs (List Rec)) (w World)) World
+  (match rs
+    (nil w)
+    ((cons (RAccept k md _ ax ps _) r)
+     (ub_recs r
+       (if (name_eq md (tw_name (sym "compile.up_claim")))
+         (write_line
+           (append (utf8 "K: ACCEPT ")
+             (append (show_name k)
+               (append (utf8 " axioms=")
+                 (append (ub_names ax) (append (utf8 " params=") (ub_names ps))))))
+           w)
+         w)))
+    ((cons (RRefuse k why) r)
+     (ub_recs r
+       (write_line (append (utf8 "K: REFUSE ") (append (show_name k) (cons 32 (chars_of_sym why))))
+         w)))
+    ((cons (RPending k why) r)
+     (ub_recs r
+       (write_line (append (utf8 "PENDING ") (append (show_name k) (cons 32 (chars_of_sym why)))) w)))
+    ((cons (RReadErr _ e msg) r)
+     (ub_recs r
+       (write_line
+         (append (utf8 "READ-ERROR ") (append (chars_of_sym e) (cons 32 (ub_take msg 600))))
+         w)))
+    ((cons (RLoadErr _ e msg) r)
+     (ub_recs r
+       (write_line
+         (append (utf8 "LOAD-ERROR ") (append (chars_of_sym e) (cons 32 (ub_take msg 600))))
+         w)))
+    ((cons _ r) (ub_recs r w))))
+
+;; the records that are a refusal, an error or a question left
+(fn ub_bad ((rs (List Rec))) Int
+  (match rs
+    (nil 0)
+    ((cons (RRefuse _ _) r) (+ 1 (ub_bad r)))
+    ((cons (RPending _ _) r) (+ 1 (ub_bad r)))
+    ((cons (RReadErr _ _ _) r) (+ 1 (ub_bad r)))
+    ((cons (RLoadErr _ _ _) r) (+ 1 (ub_bad r)))
+    ((cons _ r) (ub_bad r))))
+(fn ub_end ((ok Bool) (w World)) World (if ok w (exit 1 w)))
+
+;; ---- the driving loop: while the answer is a question, answer it -----------------------------------------
+;; a form asks one question at most, so the forms count the turns
+(fn ub_drive ((r (Added Session Module Proving)) (turns (List SExpr)) (n Int) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match turns
+    (nil (Prod.mk r w))
+    ((cons _ left)
+     (match r
+       ((Added s m rs) (Prod.mk (Added s m rs) w))
+       ((Wants s m p)
+        (match
+          (ub_walk (proving_state p) (proving_goal p)
+            (ub_cx (proving_state p) (ub_uses (proving_hints p)))
+            (ub_split (proving_hints p)))
+          ((TwOut st nil ns)
+           (match
+             (theorem_close s m p st
+               (ub_notes ns
+                 (write_line
+                   (append (utf8 "question ") (append (show_int n) (utf8 ": filled by the walk")))
+                   w)))
+             ((Prod.mk r1 w1) (ub_drive r1 left (+ n 1) w1))))
+          ((TwOut st os ns)
+           (match
+             (theorem_leave s m p
+               (ub_notes ns
+                 (ub_opens st (ub_cx (proving_state p) (ub_uses (proving_hints p))) os
+                   (write_line
+                     (append (utf8 "question ") (append (show_int n) (utf8 ": LEFT OPEN")))
+                     w))))
+             ((Prod.mk r1 w1) (ub_drive r1 left (+ n 1) w1))))))))))
+
+(fn ub_run ((root (List Int)) (export (List Int)) (index (List Int)) (claim (List Int)) (w World))
+  World
+  (match (read_file claim w)
+    ((Prod.mk none w1) (exit 1 (write_line (utf8 "the claim is not read") w1)))
+    ((Prod.mk (some src) w1)
+     (match (read_all src)
+       ((RAErr _ _) (exit 1 (write_line (utf8 "the claim does not parse") w1)))
+       ((RAOk forms)
+        (match (module_open (session_start root export index) (tw_name (sym "compile.up_claim")) w1)
+          ((Prod.mk (Refused x why) w2)
+           (exit 1
+             (write_line (append (utf8 "no module: ") (append (chars_of_sym x) (cons 32 why))) w2)))
+          ((Prod.mk (Done (Prod.mk s m)) w2)
+           (match (add s m forms w2)
+             ((Prod.mk r w3)
+              (match (ub_drive r forms 0 w3)
+                ((Prod.mk (Wants _ _ _) w4)
+                 (exit 1 (write_line (utf8 "a question is still open") w4)))
+                ((Prod.mk (Added s1 m1 rs) w4)
+                 (match (module_close s1 m1)
+                   ((Done s2)
+                    (ub_end (bool_and (= (failures s2) 0) (= (ub_bad rs) 0))
+                      (write_line
+                        (append (utf8 "the module is closed; failures of the session: ")
+                          (show_int (failures s2)))
+                        (ub_recs rs w4))))
+                   ((Refused x why)
+                    (exit 1
+                      (write_line
+                        (append (utf8 "not closed: ") (append (chars_of_sym x) (cons 32 why)))
+                        (ub_recs rs w4))))))))))))))))
+
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk (cons root (cons export (cons index (cons claim nil)))) w1)
+     (ub_run root export index claim w1))
+    ((Prod.mk _ w1) (exit 2 (write_line (utf8 "usage: up_build ROOT EXPORT INDEX CLAIM") w1)))))

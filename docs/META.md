@@ -933,7 +933,9 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    (`v3/examples/prover/module_test.shard`).
 4. `code_source`, and the search answers with source trees. Gate: `find_test`. Done: its
    records are what they were, byte for byte, and one problem was added for the refusal.
-5. The compile step moves onto 2 and 3 (the `compiler` branch): the first linked prover.
+5. The compile step moves onto 2 and 3 (the `compiler` branch): the first linked prover. Done
+   for one program: `v3/compile/up_build.shard` builds `up`'s claim in memory and answers each
+   `auto` by a walk over the code (`v3/compile/walk.shard`); `v3/compile/test/up_build.sh`.
 6. `load` and `prove` become clients (choice 1) and leave the directory behind the view.
 7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The

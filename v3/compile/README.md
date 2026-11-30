@@ -169,9 +169,24 @@ the character's word in a scratch word of the file's data and writes one byte fr
   over the World before it, no premise names an outside, and a callee's tie fits a call by
   matching. Each rule there is made to be applied by name with nothing written — its words
   are settled by its premises in the order they stand — and the lemmas a write asks for are
-  each one fact (`rep.shard` `cell_put1_*`, `bytes_put_*`). These are what a walk over a
-  function's code applies; `up`'s four ties here are written by hand over the rules at an
-  outside, and no file of the tree walks yet (`docs/OPEN.md`).
+  each one fact (`rep.shard` `cell_put1_*`, `bytes_put_*`).
+- THE WALK (`walk.shard`; `LAW.md` §6 ruling 32) applies those rules: a library that takes a
+  goal saying a function's code is tied at a World and advances it by the shape of the code,
+  one rule a statement applied by name, every side premise to one bounded search over the
+  hypotheses and a kit of lemma names, the facts about memory carried to the memory after a
+  store or a call — and hands back what it could not close, with where in the code it
+  stands. It is a program on the toolchain's view (`docs/META.md`), not a proof: K checks
+  what it fills a goal with.
+- `up`'s four ties are stated a second time at a World with NO proof (`up_claim.shard`: each
+  `auto`, with the list it is split on and the ties it cites), and `up`'s own build program
+  (`up_build.shard`) reads that claim, builds it as a module in memory and answers each
+  `auto` with what the walk filled (`test/up_build.sh`: K accepts the four). What the
+  program says of `up` is its kit — 31 lemma names, 3 lemmas that carry a fact to another
+  memory, 5 source functions, the rule of its one outside function — and nothing about a
+  statement of the code. Only the claim is in the tree: its proofs are made at each build
+  (`LAW.md` §6 ruling 34). `up`'s file theorem still rests on the four ties written by hand
+  (`up_ir.shard`), and the verdict on the claim is read from the build program's own
+  printing (`docs/OPEN.md`).
 - One write a character is the meaning's, not only the code's: a World has how each write
   went, so a function that offered an argument's characters in one call is another function
   of its World.
@@ -311,6 +326,10 @@ the owner.
 | `ir.shard` | the intermediate machine: expressions (a constant, a local, an operation of two, a load of a word, a load of a byte), statements in tail form (a local set, a store, a call, a two-way branch, and at each leaf a return or a tail call — no loop: a loop is a function's tail call of itself), a function (`IFn`: parameters, further locals, a body), ONE run by a fuel, with what is outside a process (`wrun`, `wends`, `wfn_ans`), in which an external's answer is an outcome; and, for code that names nothing outside, its answer as a word and a memory for every outside (`iends`, `fn_ans`: definitions over that run). No proof: the pass reads this file |
 | `tie.shard` | a function tied to its code: the statement of a statement's run and of a function's (`ties`, `fn_ties`: the outcome is the value's, a word and a World, under a condition on the memory left), the two conditions functions give (`unchanged`, `changed_in`), and a rule for each statement form — `tie_ret`, `tie_let`, `tie_store`, `tie_if_true`, `tie_if_false`, `tie_tail`, for a call of what is itself tied `tie_call`, `tie_ext` and `tie_call_same` (a callee that leaves the outside as it was), and `tie_weaken` for a weaker condition |
 | `tie_at.shard` | the tie AT A WORLD (`ties_at`, `fn_ties_at`: `tie.shard`'s tie for any outside whose World is a given one; at an outside's own World it is that tie, `fn_ties_at_use`), and a rule for each statement form over it, each proven from `tie.shard`'s and made to be applied by name with nothing written — `at_fn`, `at_ret`, `at_let`, `at_store`, `at_if_true`, `at_if_false`, `at_tail` (the callee keeps its condition and World: `cond_gives`, with `cond_gives_refl` and `changed_gives`, and an equation between the Worlds), `at_call`; the rule of an outside function is its file's (`put.shard` `at_put`) |
+| `walk.shard` | THE WALK, a library on the toolchain's view (`v3/meta`): `tie_walk STATE GOAL CX` advances a goal that is a tie at a World as far as the rules go by the shape of the code and answers the state with what is left open (each open goal with the rules applied down to it, the rule it is a premise of and which premise) and notes; `tie_walk_list` splits on a list of the context first; `tie_explain` says what the first moves make of an open goal; `TwCx` is what a project hands it — the rules of each form (`tie_rules`), the heads walked, the forms after which the memory is another, the kit, the keeps, the meaning's equations (`tw_eqs`) |
+| `up_claim.shard` | a CLAIM: `up`'s four ties at a World, each proof `auto` with the hints `up`'s build program reads (`(induct X)`, `(cases X)`, `(uses TIE…)`); loaded alone, four pending |
+| `up_build.shard` | `up`'s build program as far as its proofs go: the claim read into a module in memory (the view's `module_open`, `add`), each `auto` answered by the walk (`theorem_close`) or left with what is open shown, K's record of each theorem printed; the kit `up` hands the walk |
+| `test/up_build.sh` | the build program's test, native only: the claim alone pending, the program built checked against the view, its run filling the four and K accepting each on Lean's axioms and no parameter |
 | `rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`) |
 | `put.shard` | the platform's `write_all` as a function outside a module: its answer on what is outside the process (`put_out`, `put_ext`), that answer as the platform's function on a World (`put_all`, `put_fail`, `put_kill`), that the answer's outcome is tied to it (`put_tied`), the rule for a call of it (`tie_put`, by `tie.shard`'s rule for a call of what is tied) and that rule at a World (`at_put`), and the outside functions of a module whose one outside function it is (`put_wx`) |
 | `greet_src.shard`, `greet_ir.shard` | a program that writes: its meaning on a World, and its intermediate code — one function that calls `write_all` twice — with its tie and how its file ends by the kernel's answers (`greet_res`) |
