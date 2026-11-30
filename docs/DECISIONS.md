@@ -1476,6 +1476,19 @@ entries are explained under "Measured" at the end.
   `apply` after 400 openings, nothing measurable after none). Measured on the dev box, idle:
   the loader pins' test 93 s before, 62 s after; the checked load of the loader's own closure
   223 s both — its proofs are a few steps each.
+- A solved unknown that stands applied to arguments is replaced by its value applied where
+  the value is a function (`unify.shard` `inst_beta`, in `inst_mvars`; Lean's
+  `instantiateMVars`: `f.betaRev args` where f was a metavariable and is a lambda); not by
+  the value in the head's place with the application left around it. A value found for an
+  unknown of a goal is held as a function of the goal's locals (`?m := ?W ctx`,
+  `?W := fun ctx => v`), so every place it was used read `((fun ctx => v) ctx)`, the types of
+  the whole context written out: in the goals a prover is handed, in the text of refusals,
+  in the terms K checks. A premise whose sibling had settled the middle term of `Nat.le_trans`
+  was `(<= ((fun ((a_1 Nat) (b_1 Nat) (c_1 Nat) (h1_1 (<= a_1 b_1)) (h2_1 (<= b_1 c_1))) b_1) a b c h1 h2) c)`
+  and is `(<= b c)`. Reported with a profile by the `compiler` session: an open goal of its
+  prover printed to tens of kilobytes, and a refused `apply` cost about 30 ms, most of it
+  the building of its message. An unknown solved to an unknown is followed to its value
+  (`mc_solved`).
 - A search for programs and data is a tool beside the build (`find`, `v3/search/`), as `prove` is
   for proofs, with a machine of its own that reads `ev.shard`'s linked program and stops where a
   run reads something undecided; not unknowns carried by `ev` itself — the canonical evaluator
