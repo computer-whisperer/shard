@@ -1576,6 +1576,46 @@ entries are explained under "Measured" at the end.
   the count it may lie in the written buffer; not, as first built, at the words read out of the
   memory before, in both memories and at the caller's list — three uses of the fact for one,
   with those lists written out in each.
+- Chosen for the programs whose ties are claimed (`greet`, `say`, `up`), and not ruled by the
+  owner beyond rulings 32 to 35: (1) the driver is a library (`v3/compile/claim_build.shard`)
+  and a build program is its kit and one call, the kit a value of four lists — the rules of
+  each statement form, the lemmas, the lemmas that carry a fact to another memory, the source
+  functions. Not a function the project passes that makes the walk's context — the kit is
+  data, and a function would be the first passed across the library's edge; not one build
+  program for the examples with a table of kits — that is a configuration format (ruling 32).
+  (2) A call of a function of the program has three rules at a World, tried in order
+  (`at_call_pure`, `at_call_kept`, `at_call`), the first two for a callee whose condition is
+  that the memory is left as it was: what follows the call runs on the memory the call was
+  made on. Not the one rule with the fact `(unchanged m m1)` carried to the memory after —
+  carrying asks a region the changed range lies apart from, and that condition names no range;
+  not a rewrite of the goal by that equation inside the walk — the walk would know one
+  condition's word. (3) The walk's normal form of a meaning takes a value written as a pair
+  apart (`pair_world`), so that a claim says "the World of the program's value" and the
+  goal a write leaves is still headed by the write. Not the World written out in the claim —
+  the claim would restate the meaning's body.
+- A PRODUCER OF CLAIMS is a model's session, a brief and a check (`v3/compile/PRODUCER.md`,
+  `claim_check.sh`). The frame was agreed by the owner earlier as one word of assent to the
+  agent's proposal — a model writes a small claim (the code and how each value is
+  represented), never proof text; a fixed step proves or refuses; the model runs when a
+  function is written, never in a build — and the agent put two directions after `greet` and
+  `say`: a first producer, or the six older programs brought into the claim form first. The
+  owner: "Let's knock out 2 quickly then proceed with 1."; told that the six are not quick
+  (their ties are the older statement with no World, their loops count on a word by a
+  measure, and five are modules whose tie is a law of their view): "that's fine: we can leave
+  2 for later and focus on 1 now". Tried outside the tree first: two sessions of a small
+  model (Claude Haiku), each handed a meaning it had not seen and the brief, each allowed ten
+  runs of the check, wrote the code and the claim of `twice` (four functions, proven at the
+  second run) and of `echo` (five, at the third; a design the agent's own hidden one did not
+  share). The failed runs were a path the brief left ambiguous, a parenthesis, and one design
+  — a list's count tested twice in one function — that the model changed on reading the goal
+  the walk left open. The files in the tree are a second pair of sessions' on the brief as it
+  stands there. What that does not show is in `v3/compile/README.md`. The order of what comes
+  next, the agent's, on the owner's "Agreed with your order, go ahead" (bare assents, both):
+  the brief, the check and the two programs into the tree; then a program's file made by a
+  fixed step, so that a produced program is a proven file; then the lemmas that nothing is
+  written after a stop made by the build; then the walk widened to a loop counted on a word
+  and a test no lemma decides — which the six older programs need too. Not the walk widened
+  first: every program a producer could then be asked for would still stop short of a file.
 
 ## Proofs and automation
 

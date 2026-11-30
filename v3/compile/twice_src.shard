@@ -1,0 +1,49 @@
+;;; v3/compile/twice_src.shard — the meaning of `twice`, a program of its command-line arguments that
+;;; writes: each argument after the name the program was run by is written TWICE, then a
+;;; line's end. An argument is its bytes, a list of numbers. The program is a function on a
+;;; World (std/world.shard): its value is the status its process exits with, 0, and the World
+;;; after the writes. Where a write stops the process nothing after it is written
+;;; (`twice_each_stopped`, `twice_each_dead`).
+(import "../std/world.shard")
+(import "../models/x86/word.shard")
+(use std.world)
+(use std.world.Life)
+(use std.world.World)
+(use models.x86.word)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; one argument: its bytes, its bytes again, then a line's end
+(fn twice_line ((s (List Nat)) (w World)) World (write_all (list 10) (write_all s (write_all s w))))
+;; each of a list of arguments
+(fn twice_each ((ss (List (List Nat))) (w World)) World
+  (measure (struct ss))
+  (match ss
+    (nil w)
+    ((cons s r) (twice_each r (twice_line s w)))))
+;; of a program's arguments: the first, its name, is passed over
+(fn twice ((args (List (List Nat))) (w World)) (Prod (BitVec 64) World)
+  (match args
+    (nil (Prod.mk (w64 0) w))
+    ((cons name r) (Prod.mk (w64 0) (twice_each r w)))))
+;; in a process that has stopped nothing more is written
+(theorem twice_line_stopped ((s (List Nat)) (w World) (h (= (runs (World.life w)) false)))
+  (= (twice_line s w) w)
+  (by
+    (show (= (write_all (list 10) (write_all s (write_all s w))) w))
+    (rw (write_all_stopped s w h))
+    (rw (write_all_stopped s w h))
+    (exact (write_all_stopped (list 10) w h))))
+(theorem twice_each_stopped ((ss (List (List Nat))))
+  (forall ((w World)) (-> (= (runs (World.life w)) false) (= (twice_each ss w) w)))
+  (by
+    (induction ss
+      ((nil () (intro w h) rfl)
+       (cons (s r ih) (intro w h) (show (= (twice_each r (twice_line s w)) w))
+         (rw (twice_line_stopped s w h))
+         (exact (ih w h)))))))
+;; the same over anything that is the stopped World
+(theorem twice_each_dead
+  ((ss (List (List Nat))) (x World) (w World) (hx (= x w)) (h (= (runs (World.life w)) false)))
+  (= (twice_each ss x) w)
+  (by (rw hx) (exact (twice_each_stopped ss w h))))
