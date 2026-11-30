@@ -16,7 +16,8 @@ a source tree, written from the program's term and read back as it (`v3/meta/cod
 reading stops at an import as it stops at a question, and a loop outside it has the import
 loaded and resumes it (`loader.shard` `mod_follow`) —, and a file and a module in memory are
 read by one chain of stages, and the implementation's check of a directory is run the same
-way; `load` and `prove` are not clients yet. Not built: the search
+way; in a build a file's `auto` is a question as well, and those loops answer it from the
+sidecar; `load` and `prove` are not clients yet. Not built: the search
 called through the view (§4.6), the other writers of §4.7, and the toolchain's own commands as
 clients (§11 steps 6 to 8). Where a call is built, this file gives it as the code states it
 (`v3/meta/mod.req.shard`, `v3/ast/`); the names of the others are placeholders. The owner's
@@ -256,10 +257,13 @@ names the forms hold. A lemma the prover finds it needs later is not in the stat
 (§9).
 
 In the reader the split is one mode, `ask`: `read_auto` closes the statement and hands it back
-(`read_asked`); the answer comes in through `asked_close` or `asked_leave`. A file's `auto` is
-read as before — its sidecar's script, or under `prove` the engine's — and so is an `auto` in a
-file a module in memory imports: whose the proofs are is a property of the module being read,
-not of the load.
+(`read_asked`); the answer comes in through `asked_close` or `asked_leave`. A file's `auto` in
+a build is the same question, and what differs is who holds the reading: the build's loop
+(`loader.shard` `mod_follow`; for an implementation's check `check_follow`), which answers
+from the sidecar — the entry's script run on the goal (`asked_entry`), or pending where no
+entry fits. So an `auto` in a file that a module in memory imports is answered from that
+file's sidecar and is not asked of the program. Under `prove` a file's `auto` is the reader's
+still: the sidecar's script, or the engine's (§11 step 6).
 
 ### 4.4 Working a goal
 
@@ -637,7 +641,7 @@ because it is a source tree.
 | `session_start`, `load_file`, `records` | `ld_start`, `load_root_file`, `ld_recs` | none |
 | `module_open`, `module_close` | were inside the function that read a file's module | done: the two ends are functions of their own (`fx_start`; `module_joined`, `module_judged`, `module_recorded`), which a file's reading and a module in memory both call |
 | `add` | `load_forms` read a file's forms in order, to the end | done: it stops at an `auto` of a module in memory, the forms below kept, and goes on when answered; and it stops at an import, which the loop that holds the reading has loaded (`mod_follow`; for `add` and `load_file` the toolchain's own, so their callers are not asked). The stages — heads registered, directives, the demand of Lean's library, the declarations, the end — are one chain for a file's forms and for the forms of one `add` (`mod_list` to `mod_rests`) |
-| `theorem_close`, `theorem_leave` | one function with the search for a proof, `read_auto` | done: split at the statement, under the reader's mode `ask` |
+| `theorem_close`, `theorem_leave` | one function with the search for a proof, `read_auto` | done: split at the statement, under the reader's mode `ask`; a build reads its files under that mode too, and its loop answers from the sidecar (`asked_sided`) |
 | `step`, `run_script`, `goal_open` | `tac_step`, `tac_block`, `tac_open` | none |
 | a step given a checked term | each `step_…` elaborates, then works | a second entry after the elaboration, for the steps a consumer needs |
 | `engine_prove`, §4.5 | exist | none |
@@ -767,7 +771,7 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   joins the session's (`loader.shard` `Loaded`: the prefix its names take and what its `use`
   lines opened). A module made in memory has none until it is closed, so a search over a session
   with an open module writes no code for that module's holes (`no_place`).
-- **How the loader is divided.** It is 6,626 lines in one file. A separate decision; the move of
+- **How the loader is divided.** It is 6,752 lines in one file. A separate decision; the move of
   choice 4 moves it whole.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it
@@ -985,9 +989,11 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    imports, `mod_follow` the build's loop over needs — and one chain of stages reads a file
    and a module in memory, every record of the suite what it was; the implementation's
    check of a directory is such a reading too, run a step at a time in its fork and stopped
-   at an import (`ck_run`, `check_follow`). Left, in order: the sidecar's answer out of the
-   reader; `prove`'s loop, with the modes and `Producers` deleted; the third answer of
-   `Added` and the commands outside the directory.
+   at an import (`ck_run`, `check_follow`); in a build a file's `auto` — a theorem's, an
+   obligation's, a requirement's in an implementation — is a question, and the two loops
+   answer it from the sidecar (`asked_sided`), the reader no longer. Left, in order:
+   `prove`'s loop, with the modes and `Producers` deleted, after which the reader answers no
+   `auto` under any mode; the third answer of `Added` and the commands outside the directory.
 7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
    pins that state a message's text change with the notation; they have not been counted.

@@ -299,10 +299,36 @@ entries are explained under "Measured" at the end.
   calls within the list, the functions judged (threads, states) at the list's end. Not the
   module as one file across its `add`s — a later `add` cannot be known when an earlier one's
   functions wait on a name, so the wait would never end.
-- Whose the proofs are is a property of the module being read (`Fx.asks`), and the question
-  it stops at stands in the load until its caller takes it (`Load.asked`); not a mode of the
-  load, as `solve` and `measure` are — a file that a module in memory imports is read as a
-  build reads it, its `auto`s from its sidecar.
+- Whether an `auto` is a question is a property of the module being read (`Fx.asks`), and the
+  question it stops at stands in the load until whoever holds the reading takes it
+  (`Load.asked`); not a mode of the load, as `solve` and `measure` are. Who holds the reading
+  answers: the caller of a module made in memory; for a file the build's loop, from the
+  sidecar — so a file that a module in memory imports is read as a build reads it.
+- A file's `auto` is a question too, where the load replays its proofs (the build, and the
+  mode `goals`): the reading stops at it, and the loop that holds the module (`mod_follow`),
+  or the implementation's check (`check_follow`), answers from the sidecar (`asked_sided`:
+  the entry's block run on the goal, `reader.shard` `asked_entry`). Not the reader looking
+  the entry up and running it where it reads the `auto`, as it did: a driver could not then
+  answer a file's `auto` its own way, which `META.md` §10 choice 1 asks for. The records are
+  what they were: the goal a question hands out is the goal the reader made for the entry's
+  block — both close the statement and make the unknown the same way (`read_asked`,
+  `tac_prove`) — and at a question the form's reading has put nothing into the load. Under
+  `prove`'s modes a file's `auto` is the reader's still; and under any mode an `auto` in a
+  form a derivation generated, which no derivation writes and whose reading cannot stop.
+- A question holds the form that asked and the readings left of it (`Asking`), and its answer
+  is settled as a declaration's reading is (`asked_settled`; in a check `ck_form_done`): where
+  the answer's refusal names constants of Init that were fetched, the form is read again, and
+  asks again. For a module, the load the answer is applied to stands for the load the form's
+  reading began from; not a copy of that load kept with the question — between a question
+  and its answer a program may read other things into the session of a module made in
+  memory, and a copy would drop them. (A check keeps its copy, in the frame it had already:
+  the fork is the check's alone.) So a caller's answer that K refuses for a constant the
+  load had not fetched is asked for once more, where before the refusal stood.
+- An implementation's three `auto`s — a theorem's, an obligation's, a view requirement's — are
+  three kinds of one question (`AskOf`). The check stops in a phase of its own (`asked`), the
+  form's frame kept, and the answer is taken by the function that takes a read proof of that
+  kind (`decl_done`, `discharge_done`, `fulfil_done` — the last taken out of `fulfil` for
+  this).
 - A question's answer is admitted by the function that admits a proof read from a file
   (`decl_done`, `discharge_done`, taken out of `load_decl_go` and `load_discharge` for this);
   not by a second copy of the admission in the module's code.
