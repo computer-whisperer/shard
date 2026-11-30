@@ -175,18 +175,24 @@ the character's word in a scratch word of the file's data and writes one byte fr
   one rule a statement applied by name, every side premise to one bounded search over the
   hypotheses and a kit of lemma names, the facts about memory carried to the memory after a
   store or a call — and hands back what it could not close, with where in the code it
-  stands. It is a program on the toolchain's view (`docs/META.md`), not a proof: K checks
-  what it fills a goal with.
+  stands. A hypothesis or a lemma is tried on a goal only where the two conclude the same
+  thing by the constant at their head (for an equation, at the head of its left side too),
+  so a kit's lemma is stated at the head its goal has: the facts about `changed_in`, the
+  word a tie's condition is written in, are stated in it (`tie_at.shard` `changed_refl`,
+  `changed_put64`, `changed_gives`) though it unfolds to the model's `same_outside`. It is
+  a program on the toolchain's view (`docs/META.md`), not a proof: K checks what it fills a
+  goal with.
 - `up`'s four ties are stated a second time at a World with NO proof (`up_claim.shard`: each
   `auto`, with the list it is split on and the ties it cites), and `up`'s own build program
   (`up_build.shard`) reads that claim, builds it as a module in memory and answers each
   `auto` with what the walk filled (`test/up_build.sh`: K accepts the four). What the
-  program says of `up` is its kit — 31 lemma names, 3 lemmas that carry a fact to another
+  program says of `up` is its kit — 32 lemma names, 4 lemmas that carry a fact to another
   memory, 5 source functions, the rule of its one outside function — and nothing about a
   statement of the code. Only the claim is in the tree: its proofs are made at each build
   (`LAW.md` §6 ruling 34). `up`'s file theorem still rests on the four ties written by hand
-  (`up_ir.shard`), and the verdict on the claim is read from the build program's own
-  printing (`docs/OPEN.md`).
+  (`up_ir.shard`); they may leave once the build program carries the rest of `up`'s proof
+  in the same run. The verdict on the claim is the build program's report of K's records:
+  the level a project chooses (`LAW.md` §6 ruling 35).
 - One write a character is the meaning's, not only the code's: a World has how each write
   went, so a function that offered an argument's characters in one call is another function
   of its World.
@@ -325,8 +331,8 @@ the owner.
 |---|---|
 | `ir.shard` | the intermediate machine: expressions (a constant, a local, an operation of two, a load of a word, a load of a byte), statements in tail form (a local set, a store, a call, a two-way branch, and at each leaf a return or a tail call — no loop: a loop is a function's tail call of itself), a function (`IFn`: parameters, further locals, a body), ONE run by a fuel, with what is outside a process (`wrun`, `wends`, `wfn_ans`), in which an external's answer is an outcome; and, for code that names nothing outside, its answer as a word and a memory for every outside (`iends`, `fn_ans`: definitions over that run). No proof: the pass reads this file |
 | `tie.shard` | a function tied to its code: the statement of a statement's run and of a function's (`ties`, `fn_ties`: the outcome is the value's, a word and a World, under a condition on the memory left), the two conditions functions give (`unchanged`, `changed_in`), and a rule for each statement form — `tie_ret`, `tie_let`, `tie_store`, `tie_if_true`, `tie_if_false`, `tie_tail`, for a call of what is itself tied `tie_call`, `tie_ext` and `tie_call_same` (a callee that leaves the outside as it was), and `tie_weaken` for a weaker condition |
-| `tie_at.shard` | the tie AT A WORLD (`ties_at`, `fn_ties_at`: `tie.shard`'s tie for any outside whose World is a given one; at an outside's own World it is that tie, `fn_ties_at_use`), and a rule for each statement form over it, each proven from `tie.shard`'s and made to be applied by name with nothing written — `at_fn`, `at_ret`, `at_let`, `at_store`, `at_if_true`, `at_if_false`, `at_tail` (the callee keeps its condition and World: `cond_gives`, with `cond_gives_refl` and `changed_gives`, and an equation between the Worlds), `at_call`; the rule of an outside function is its file's (`put.shard` `at_put`) |
-| `walk.shard` | THE WALK, a library on the toolchain's view (`v3/meta`): `tie_walk STATE GOAL CX` advances a goal that is a tie at a World as far as the rules go by the shape of the code and answers the state with what is left open (each open goal with the rules applied down to it, the rule it is a premise of and which premise) and notes; `tie_walk_list` splits on a list of the context first; `tie_explain` says what the first moves make of an open goal; `TwCx` is what a project hands it — the rules of each form (`tie_rules`), the heads walked, the forms after which the memory is another, the kit, the keeps, the meaning's equations (`tw_eqs`) |
+| `tie_at.shard` | the tie AT A WORLD (`ties_at`, `fn_ties_at`: `tie.shard`'s tie for any outside whose World is a given one; at an outside's own World it is that tie, `fn_ties_at_use`), and a rule for each statement form over it, each proven from `tie.shard`'s and made to be applied by name with nothing written — `at_fn`, `at_ret`, `at_let`, `at_store`, `at_if_true`, `at_if_false`, `at_tail` (the callee keeps its condition and World: `cond_gives`, with `cond_gives_refl` and `changed_gives`, and an equation between the Worlds), `at_call`; the facts about `changed_in` a walk applies, stated in that word (`changed_refl`, `changed_put64`; `changed_same` for a lemma that asks in the model's); the rule of an outside function is its file's (`put.shard` `at_put`) |
+| `walk.shard` | THE WALK, a library on the toolchain's view (`v3/meta`): `tie_walk STATE GOAL CX` advances a goal that is a tie at a World as far as the rules go by the shape of the code and answers the state with what is left open (each open goal with the rules applied down to it, the rule it is a premise of and which premise) and notes; `tie_walk_list` splits on a list of the context first; `tie_explain` says what the first moves make of an open goal; `tie_cx` makes what a project hands it (`TwCx`) — the rules of each form (`tie_rules`), the kit, the keeps, its source functions' names — and reads each lemma's key (`TwKey`: what it concludes) from the session |
 | `up_claim.shard` | a CLAIM: `up`'s four ties at a World, each proof `auto` with the hints `up`'s build program reads (`(induct X)`, `(cases X)`, `(uses TIE…)`); loaded alone, four pending |
 | `up_build.shard` | `up`'s build program as far as its proofs go: the claim read into a module in memory (the view's `module_open`, `add`), each `auto` answered by the walk (`theorem_close`) or left with what is open shown, K's record of each theorem printed; the kit `up` hands the walk |
 | `test/up_build.sh` | the build program's test, native only: the claim alone pending, the program built checked against the view, its run filling the four and K accepting each on Lean's axioms and no parameter |

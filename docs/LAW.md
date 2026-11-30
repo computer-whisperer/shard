@@ -516,6 +516,33 @@ admitted that the logic does not derive.
     So the tree holds a CLAIM — a function's code and its tie's statement, the proof `auto`
     — and no proof of it: `v3/compile/up_claim.shard` is the first. Ruling 20's three levels
     are then what a module shows other modules.)
+35. *A verdict is the word of whoever ran the check, and a project chooses how strong a word it
+    needs.* The agent had put as open whose word the verdict on a claim is: a claim's proofs
+    are made by the project's own build program (32, 34), so K's records of them reach a
+    reader through that program's printing. The owner: "the way I see it, a check binary as a
+    verified refinement of the kernel sources is the highest trust verifier we can produce
+    with the current toolchain design. A hypothetical future project using shard can, of
+    course, emit enough payload for said checker binary to produce a verdict over the entire
+    program refinement, validating that requirements and refinements all hold as promised.
+    Most projects, I suspect, won't need anywhere near that rigor. Allowing the build system
+    to be completely managed by the project itself means it is able to establish its own
+    requirements on what check tasks are necessary or not." (Given with its reason.) The
+    agent answered with the levels it read in that, and the owner: "I think we are on the
+    same page for this." The levels, in the agent's words: a build program that runs K and
+    reports — a wrong proof is refused by K all the same; what a reader believes is the
+    program's report and the native build of K inside it —; the build's checked terms
+    written out and checked again by a stock checker, K and a reader of them, nothing of the
+    project's; the same payload checked by K compiled with a proof that the binary refines
+    K's source. The toolchain owes the means of the upper two — checked terms written out
+    and read back — when a project asks for them: not built, and nothing checks a build a
+    second time by default. Asked whether `up`'s ties written by hand may then leave the
+    tree once `up`'s build program carries the rest of `up`'s proof in the same run — its
+    end-to-end theorem then checked on the native engine alone, where both engines check it
+    today —: "Yes for example programs, keep both-engine checks for the libraries." (So a
+    proof kept in the tree — the rules, the lemmas about representations, the machine's
+    model — is checked on both engines, and what an example program's build derives is
+    checked where that build runs. Below the second level a document or a tool's output says
+    that the build program reports K's acceptance, not that K accepts.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

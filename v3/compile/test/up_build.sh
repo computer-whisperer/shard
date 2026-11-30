@@ -9,7 +9,8 @@
 # builds; run, each of the four questions is filled by the walk, K accepts each theorem on
 # Lean's three axioms and on no parameter, and the module closes in a session with no failure.
 # K's records are read from the program's own printing of what the view handed it: a build
-# program is a project's, not one of the toolchain's programs (docs/OPEN.md).
+# program is a project's, and its report is the level of verdict this project chose
+# (docs/LAW.md §6 ruling 35).
 #
 # NATIVE ONLY, and not an entrypoint of v3/test.sh's glob (it is not a *_test.sh of
 # v3/kernel/test/): the program is built by the native loader (`v3/build.sh SRC OUT --native`,
