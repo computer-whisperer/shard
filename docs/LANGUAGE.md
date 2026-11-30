@@ -289,7 +289,7 @@ file; two things about how they are written set them apart.
   list (`engine.shard` `eng_solve`) —, the loader's reading of a `fn` in three — two fuels
   and a rank (`loader.shard` `load_fn_with`) —, its re-entry on the forms a derivation
   generated in three — a depth, a rank, a list (`load_derive`) — and its reading of a module
-  with its imports in the same three, the import depth first (`load_file_module`), the evaluator's
+  with its imports in three, the import depth, a rank and the steps left (`mod_follow`), the evaluator's
   machine in two, its fuel and what is left to run at that fuel (`ev.shard` `ev_term`),
   and K's checker, 60 functions in three parts (`k/tc.shard`, "the
   checker's descent"): the depth; a rank, the longest chain of calls below the function that
