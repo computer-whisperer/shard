@@ -275,6 +275,9 @@ Built. `proof_start` and `goal_new` are not in the first draft of this section: 
 came only from a theorem being added (§4.3). They are what a program works terms with before it
 states anything, and how it makes a goal of its own — a lemma it wants proved on the way.
 `goal_open` answers the hypotheses as locals of the state it returns, and the target over them.
+In that state those hypotheses are what is in scope by name, and nothing an earlier opening
+bound: a program may open as many goals as it likes from one state it carries along, and the
+names of the earlier openings are not carried into the later ones' steps.
 `goal_term` is the term a closed goal was filled with.
 
 A call that can refuse answers a `Tried`: what it did, or a reason — a symbol a program tests —
@@ -492,8 +495,9 @@ goals, 3,927 read back in the short spelling and 821 in the explicit one; 0 hold
 no step solved and have no source; 0 are refused otherwise. What still sends a goal to the
 explicit spelling is universe levels: the reader solves a level it is not given to another form
 of the same level (`max 1 1` for `1`), at a matcher and at the packed arguments of a measure.
-The pass costs the pins test about a minute on the native binaries (146 s; 90 before the pass)
-and, measured before the three rules above, 19 on the bootstrap (36 minutes for 18).
+With the pass the pins test takes 62 s on the native binaries. What the pass costs was
+measured before the three rules above, and before a goal's opening left earlier names behind:
+about a minute there, and on the bootstrap 19 of the test's 36.
 `term_show` is the short spelling without the check.
 
 Inside one proof a prover does not need this: it hands checked terms to the steps (§4.4). It

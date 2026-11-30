@@ -1466,6 +1466,16 @@ entries are explained under "Measured" at the end.
   answer alone, with "cannot say" read as "a value": such a premise was closed as a witness
   and the step opened no goal for it — every rule with a callee's postcondition, in the
   first linked prover (pin `by_premise_unknown`).
+- A goal that is opened has its hypotheses in scope and no other name (`tactic.shard`
+  `tac_open`, over `scope.shard` `cx_unbound`); not also what every earlier opening bound. A
+  goal is closed over its context, so the older names were other openings' locals, which
+  nothing in the goal can mention; kept, they were copied into the telescope of every
+  metavariable made afterwards and walked at each scope check. A step opens its goal anew, so
+  a proof paid by its steps times its hypotheses, and a prover carrying one state through a
+  search by every goal it had opened (the compile step's first prover: 11 ms a refused
+  `apply` after 400 openings, nothing measurable after none). Measured on the dev box, idle:
+  the loader pins' test 93 s before, 62 s after; the checked load of the loader's own closure
+  223 s both — its proofs are a few steps each.
 - A search for programs and data is a tool beside the build (`find`, `v3/search/`), as `prove` is
   for proofs, with a machine of its own that reads `ev.shard`'s linked program and stops where a
   run reads something undecided; not unknowns carried by `ev` itself — the canonical evaluator
