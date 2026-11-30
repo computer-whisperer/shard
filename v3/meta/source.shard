@@ -17,6 +17,9 @@
 ;;; written from, and a wrong writer is caught here: nothing is trusted. A binder's name and
 ;;; its mark are no part of a term's identity (kernel/expr.shard `expr_eq`), so a bound
 ;;; variable is written under a name chosen so that nothing in scope hides it or is hidden.
+;;;
+;;; `term_show_in` and `goal_show_in` are the writer for a person, which always answers: the
+;;; short tree, a mark standing at each gap, and the marks beside it (ast/script.shard `Shown`).
 
 (import "elab.shard")
 (import "../ast/records.shard")
@@ -41,6 +44,8 @@
 (use ast.script)
 (use ast.records)
 (use ast.records.SrcTally)
+(use ast.script.Gap)
+(use ast.script.Shown)
 (use ast.script.Tried)
 (use meta.ERes)
 
@@ -106,7 +111,7 @@
     ((LMax a b) (SList (list (SSym (sym "max")) (src_level a) (src_level b))))
     ((LIMax a b) (SList (list (SSym (sym "imax")) (src_level a) (src_level b))))
     ((LParam n) (SSym (sym_of_chars (show_name n))))
-    ((LMVar i) (src_gap (sym "unsolved_unknown") (append (utf8 "the universe ?u") (show_nat i))))))
+    ((LMVar i) (src_gap (sym "unsolved_unknown") (append (utf8 "?u") (show_nat i))))))
 (fn src_levels ((ls (List Level))) (List SExpr)
   (measure (struct ls))
   (match ls
@@ -768,6 +773,126 @@
   (match (term_source_how e t)
     ((Done (Prod.mk _ sx)) (Done sx))
     ((Refused k m) (Refused k m))))
+
+;; ---- shown: the tree a person reads, which is always answered -----------------------------
+;; A gap as it is shown, its mark: what it was — `?N`, `?uN`, `?fN`, `#N`, a constant's whole
+;; name —, a hidden hypothesis its name and `✝`
+(fn src_mark ((kind Symbol) (what (List Int))) (List Int)
+  (if (sym_eq kind (sym "hidden_local")) (append what (src_dagger)) what))
+(fn src_dagger () (List Int) (utf8 "✝"))
+;; the tree with its mark at each gap
+(fn src_marks_in ((s SExpr)) SExpr
+  (measure (SExpr.size s))
+  (match s
+    ((SList xs)
+     (match (src_gap_of xs)
+       ((some (Prod.mk kind what)) (SSym (sym_of_chars (src_mark kind what))))
+       (none (SList (src_marks_among xs)))))
+    ((SSymU x ls) (SSymU x (src_marks_among ls)))
+    (_ s)))
+(fn src_marks_among ((xs (List SExpr))) (List SExpr)
+  (measure (List_SExpr.size xs))
+  (match xs
+    (nil nil)
+    ((cons x r) (cons (src_marks_in x) (src_marks_among r)))))
+(fulfills src_marks_in.dec_1 (by (intro s xs h hn) (rw h) (rw SExpr.size.eq_5) (arith)))
+(fulfills src_marks_in.dec_2 (by (intro s x ls h) (rw h) (rw SExpr.size.eq_3) (arith)))
+(fulfills src_marks_among.dec_1 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+(fulfills src_marks_among.dec_2 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+;; a tree's gaps before `acc`, each mark once, the last met first
+(fn src_gap_put ((acc (List Gap)) (kind Symbol) (mark (List Int))) (List Gap)
+  (if (src_gap_has acc mark) acc (cons (Gap kind mark) acc)))
+(fn src_gap_has ((gs (List Gap)) (mark (List Int))) Bool
+  (measure (struct gs))
+  (match gs
+    (nil false)
+    ((cons (Gap _ m) r) (if (int_list_eq m mark) true (src_gap_has r mark)))))
+(fn src_gaps_in ((s SExpr) (acc (List Gap))) (List Gap)
+  (measure (SExpr.size s))
+  (match s
+    ((SList xs)
+     (match (src_gap_of xs)
+       ((some (Prod.mk kind what)) (src_gap_put acc kind (src_mark kind what)))
+       (none (src_gaps_among xs acc))))
+    ((SSymU _ ls) (src_gaps_among ls acc))
+    (_ acc)))
+(fn src_gaps_among ((xs (List SExpr)) (acc (List Gap))) (List Gap)
+  (measure (List_SExpr.size xs))
+  (match xs
+    (nil acc)
+    ((cons x r) (src_gaps_among r (src_gaps_in x acc)))))
+(fulfills src_gaps_in.dec_1 (by (intro s acc xs h hn) (rw h) (rw SExpr.size.eq_5) (arith)))
+(fulfills src_gaps_in.dec_2 (by (intro s acc w ls h) (rw h) (rw SExpr.size.eq_3) (arith)))
+(fulfills src_gaps_among.dec_1 (by (intro xs acc x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+(fulfills src_gaps_among.dec_2 (by (intro xs acc x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+;; a tree as it is shown, after the gaps met before it (the last first)
+(fn src_shown ((sx SExpr) (before (List Gap))) Shown
+  (Shown (src_marks_in sx) (rev (src_gaps_in sx before))))
+;; A term shown (docs/META.md §4.7): the short spelling of the term as the state has solved
+;; it, not read back
+(fn term_show_in ((e El) (t Expr)) Shown (src_shown (src_term e true nil (el_zonk e t)) nil))
+
+;; A goal shown: `(goal ((NAME TYPE)…) TARGET)` — its hypotheses in order, each under the name
+;; a step cites it by, and its target. `stmt` is the goal's statement closed over its `k`
+;; hypotheses, as a goal holds it; nothing is opened, the hypotheses are the bound names of
+;; the tree. A hypothesis that a later one of its name hides is no name a step can cite: it
+;; is shown with one `✝` a later one, there and wherever a type mentions it, and is a gap
+(fn goal_show_in ((e El) (stmt Expr) (k Int)) Shown
+  (let ((hyps (src_hyp_names (src_hyp_bases (el_zonk e stmt) k))))
+    (src_shown (src_goal e (el_zonk e stmt) hyps nil nil) (src_hidden hyps nil))))
+;; a hypothesis's name as the state binds it: the binder's whole name
+(fn src_hyp_base ((n Name)) (List Int)
+  (match (show_name n)
+    (nil (utf8 "_"))
+    (bs bs)))
+;; the names of the first k binders
+(fn src_hyp_bases ((t Expr) (k Int)) (List (List Int))
+  (measure (Int.natAbs k))
+  (if (< k 1) nil
+  (match t
+    ((Pi _ n _ _ body) (cons (src_hyp_base n) (src_hyp_bases body (- k 1))))
+    (_ nil))))
+(fulfills src_hyp_bases.dec_1 (by (intro p hf w1 n w2 w3 body h) (apply natAbs_pred (arith))))
+;; each name with one `✝` a later hypothesis of that name
+(fn src_hyp_names ((bases (List (List Int)))) (List Symbol)
+  (measure (struct bases))
+  (match bases
+    (nil nil)
+    ((cons b r) (cons (sym_of_chars (src_daggered b (src_later b r))) (src_hyp_names r)))))
+(fn src_later ((b (List Int)) (r (List (List Int)))) Int
+  (measure (struct r))
+  (match r
+    (nil 0)
+    ((cons c rest) (if (int_list_eq b c) (+ 1 (src_later b rest)) (src_later b rest)))))
+(fn src_daggered ((b (List Int)) (k Int)) (List Int)
+  (measure (Int.natAbs k))
+  (if (< k 1) b (src_daggered (append b (src_dagger)) (- k 1))))
+(fulfills src_daggered.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
+;; the hidden ones as gaps, the last first
+(fn src_hidden ((hyps (List Symbol)) (acc (List Gap))) (List Gap)
+  (measure (struct hyps))
+  (match hyps
+    (nil acc)
+    ((cons h r)
+     (src_hidden r
+       (if (src_ends_dagger (chars_of_sym h)) (cons (Gap (sym "hidden_local") (chars_of_sym h)) acc)
+       acc)))))
+(fn src_ends_dagger ((bs (List Int))) Bool
+  (let ((d (src_dagger)))
+    (if (< (len bs) (len d)) false (int_list_eq (drop (- (len bs) (len d)) bs) d))))
+;; the tree: `names` the hypotheses passed, the last first
+(fn src_goal ((e El) (t Expr) (hyps (List Symbol)) (names (List Symbol)) (acc (List SExpr))) SExpr
+  (measure (struct hyps))
+  (match hyps
+    (nil (src_goal_tree (rev acc) (src_term e true names t)))
+    ((cons h r)
+     (match t
+       ((Pi _ _ _ dom body)
+        (src_goal e body r (cons h names)
+          (cons (SList (list (SSym h) (src_term e true names dom))) acc)))
+       (_ (src_goal_tree (rev acc) (src_term e true names t)))))))
+(fn src_goal_tree ((hyps (List SExpr)) (target SExpr)) SExpr
+  (SList (list (SSym (sym "goal")) (SList hyps) target)))
 
 ;; ---- the goals of a proof, written back ---------------------------------------------------
 ;; The gate's count (the proofs' mode `goals`, reader.shard): every goal a finished proof met

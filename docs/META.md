@@ -11,8 +11,9 @@ makes a module in memory, hands it declarations as source trees, is asked for th
 `auto` and answers with a proof state (§4.2, §4.3; `v3/examples/prover/module_test.shard`); the
 records of a load are public data (`v3/ast/records.shard`). And step 4: what a search finds is
 a source tree, written from the program's term and read back as it (`v3/meta/code.shard`,
-§4.7). Not built: the search called through the view (§4.6), the other writers of §4.7, and
-the toolchain's own commands as clients (§11 steps 5 to 8). Where a call is built, this file gives it as the code states it
+§4.7). Ahead of step 7, a goal and a term are shown to a person by calls that always answer
+(`goal_show`, `term_show`, §4.7). Not built: the search called through the view (§4.6), the
+other writers of §4.7, and the toolchain's own commands as clients (§11 steps 5 to 8). Where a call is built, this file gives it as the code states it
 (`v3/meta/mod.req.shard`, `v3/ast/`); the names of the others are placeholders. The owner's
 words it rests on are in §12.
 
@@ -425,9 +426,10 @@ program that hands the result on takes the tree; a message takes the text.
 (fn script_source ((nodes (List Node))) (List SExpr))        ; today: `nodes_sx`
 
 ;; for a person: always answers, and marks what it could not write
-(type Shown (Shown SExpr (List Gap)))
-(fn term_show ((st Proof) (ctx (List Expr)) (t Expr)) Shown)
-(fn goal_show ((st Proof) (g Goal)) Shown)
+(type Gap (Gap Symbol (List Int)))                           ; built (v3/ast/script.shard): a kind, and the mark
+(type Shown (Shown SExpr (List Gap)))                        ; built: the tree, and its marks, each once
+(fn term_show ((st Proof) (t Expr)) Shown)                   ; built (the view)
+(fn goal_show ((st Proof) (g Goal)) Shown)                   ; built (the view)
 (fn code_show ((s Session) (names (List Symbol)) (t ETerm)) Shown)
 ```
 
@@ -498,7 +500,28 @@ of the same level (`max 1 1` for `1`), at a matcher and at the packed arguments 
 With the pass the pins test takes 62 s on the native binaries. What the pass costs was
 measured before the three rules above, and before a goal's opening left earlier names behind:
 about a minute there, and on the bootstrap 19 of the test's 36.
-`term_show` is the short spelling without the check.
+
+**How a term and a goal are shown** (`source.shard` `term_show_in`, `goal_show_in`; `term_show`
+and `goal_show` in the view). The short spelling of the term as the state has solved it, and no
+reading back: the writer's tree with a symbol — a mark — standing at each gap, and the marks
+beside it, each once, with its kind (`ast/script.shard` `Shown`, `Gap`).
+
+| kind | the mark | what it stands for |
+|---|---|---|
+| `unsolved_unknown` | `?N`; a universe's `?uN` | an unknown no step has solved. A value a step left open is the unknown over the goal's hypotheses: `(?14 a b c h1 h2)` |
+| `hidden_local` | `NAME✝` | a hypothesis that a later one of its name hides, which no step can cite |
+| `unnamed_local` | `?fN` | a local the state has no name for |
+| `no_spelling` | the whole name | a constant no name of the scope reaches |
+| `loose_variable` | `#N` | a variable bound outside the term |
+
+A goal is one tree, `(goal ((NAME TYPE)…) TARGET)`: its hypotheses in order, each under the
+name a step cites it by, and its target. Nothing is opened: the hypotheses are the bound names
+of the goal's statement, so showing a goal makes no local and leaves the state as it was. A
+hidden hypothesis is shown with one `✝` a later hypothesis of its name — `h✝✝`, `h✝`, `h` —
+where it stands and wherever a type mentions it. What is shown is not known to read back:
+without a mark it is the tree `term_source` tries first, and that is all that is known of it. So it
+is for a person, and what is handed on or kept is `term_source`'s. The toolchain's own refusals
+still print through `tc_show` and `show_expr` (§11 step 7).
 
 Inside one proof a prover does not need this: it hands checked terms to the steps (§4.4). It
 writes a term as source when the step is to be kept, or when the term goes into a declaration.
@@ -644,13 +667,20 @@ program prints its own report. Its "accepted" is its own word.
 
 So:
 
-- The toolchain's own programs — `load`, `prove`, and a compile driver built in this tree —
-  report for the toolchain. Each new one adds its driving loop and its printing to what `LAW.md`
-  §4 asks a reader to believe.
-- Any other program's results count once they are kept and the stock `load` replays them.
-- The compile system's derived proofs are ruled a build product: made at each build, not kept.
-  The program that makes them is then the only one that reports on them, so it has to be one of
-  the toolchain's programs.
+- The toolchain's own programs — `load`, `prove` — report for the toolchain. Each new one adds
+  its driving loop and its printing to what `LAW.md` §4 asks a reader to believe.
+- A project's build is a program the project owns (§8.2), and whose word a verdict of that build
+  is, is the project's choice (ruled, §12). By default nothing checks a build again: K checks
+  every declaration inside the build program, and what is believed beyond K's source is that
+  program's report and the build of K it holds. The compile system's derived proofs are such a
+  product: made at each build, not kept, reported by the project's build program.
+- A project that needs more asks for more. Its build writes out the terms K checked and a stock
+  checker — K and a reader — checks them again; or the same payload goes to a checker binary
+  proven to refine K's source, the highest trust this design gives. Both need checked terms
+  written out and read back. Nothing does that today, and it is not built until a project asks
+  (`OPEN.md` §3).
+- What a program keeps as source — a script in a sidecar, code for a hole — is replayed by
+  every later load, as before.
 
 ### 8.2 A project with provers of its own is built by a program of its own
 
@@ -663,8 +693,12 @@ project's `auto` theorems pending, unless the proofs were kept.
 
 This is the question set aside at the opening of the compile work — "how gcc and cargo get their
 equivalents" (§12) — arriving from another side: under this interface a project's build is a
-program. The owner has ruled that it is (choice 2): a builder made for the project, in which its
-provers run. How such a builder is declared and built is not designed here.
+program. The owner has ruled that it is (choice 2; `LAW.md` §6, rulings 32 to 35, on the
+`compiler` branch): a builder made for the project, in which its provers run, and which the
+project owns whole. There is no generic compile driver and no configuration format: the compile
+system is libraries that a project's own program calls, and which checks that program runs, and
+whether anything checks its verdicts again, the project sets (§8.1). The first such program is
+on the `compiler` branch (`v3/compile/up_build.shard`).
 
 With the interface behind a view (choice 4) such a program is checked against the view alone:
 the loader reads a view and nothing behind it. Not measured.
@@ -778,9 +812,10 @@ evaluator with the goal as text.
 
 **Ruled 2026-11-28: linked provers.** The owner's reason: a prover is something run at build
 time, and a builder made for a project scales, so the tactics run in the session that does the
-building. The third option is not taken. The compile step is the first linked prover: it is
-toolchain code and its driver one of the toolchain's programs, so the first two costs of §8 do
-not fall on it, and its proofs are not kept, so the third does not either. The x86 model's
+building. The third option is not taken. The compile step is the first linked prover: its
+prover is a library a project's own build program calls (`v3/compile/walk.shard`, on the
+`compiler` branch), so the first two costs of §8 are that program's, as the owner has since
+ruled they are (§8.1, §8.2); its proofs are not kept, so the third does not arise. The x86 model's
 library, the example's and the pin's follow, each with a program to be linked into, and the text
 interface is deleted when the last has moved. What the source form `(auto (tactic M.FN))`
 becomes is settled with the first of them.
@@ -944,6 +979,8 @@ Each step lands with the text hop it replaces deleted, and with its gate.
 7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
    pins that state a message's text change with the notation; they have not been counted.
+   Done ahead of the rest, for whoever writes a linked prover: `term_show` and `goal_show`, in
+   the view (`prover_test`). The toolchain's own messages have not moved.
 8. The tactic libraries of the tree become linked provers (choice 2), the x86 model's first, and
    the text interface is deleted. `decl_source` and `write_file` with the first program that
    writes declarations to be kept.
@@ -977,6 +1014,20 @@ At the opening of the compile work, 2026-11-20:
 
 > Prioritizing flexible components to build into the new meta/ library is one point, as well as
 > coming up with a common answer to how gcc and cargo get their equivalents in our new ecosystem.
+
+On whose word the verdict of a project's build is, 2026-11-29, in the compile session — `LAW.md`
+§6 ruling 35 on the `compiler` branch, relayed here by that session, which had put the main
+session's way to them beside its own (the build's product as checked terms that the stock `load`
+checks again):
+
+> On the subject of the claim verdict: the way I see it, a check binary as a verified refinement
+> of the kernel sources is the highest trust verifier we can produce with the current toolchain
+> design. A hypothetical future project using shard can, of course, emit enough payload for said
+> checker binary to produce a verdict over the entire program refinement, validating that
+> requirements and refinements all hold as promised. Most projects, I suspect, won't need
+> anywhere near that rigor. Allowing the build system to be completely managed by the project
+> itself means it is able to establish its own requirements on what check tasks are necessary or
+> not.
 
 On reading this document, 2026-11-28, the direction §4.7 answers:
 

@@ -154,6 +154,31 @@
   (match ls
     (nil nil)
     ((cons l r) (cons (inst_level mc l) (inst_levels mc r)))))
+;; A solved unknown applied, where what it was solved to is a function: the function applied —
+;; `f.betaRev args` where f was a metavariable and is a lambda, in instantiateMVars. A value
+;; found for an unknown of a goal is held as a function of the goal's locals (`?m := ?W ctx`,
+;; `?W := fun ctx => v`; tactic.shard `witness_close`, `raised` below): written back as it
+;; stands, every occurrence of it is the function with the whole telescope's types, applied
+(fn inst_beta ((mc MCtx) (e Expr)) (Option Expr)
+  (match (get_app_fn e)
+    ((MVar _ i)
+     (match (mc_solved mc i 64)
+       ((some v)
+        (match v
+          ((Lam _ _ _ _ _)
+           (match (beta_head (st_anon) v (get_app_args e))
+             ((Prod.mk _ r) (some r))))
+          (_ none)))
+       (none none)))
+    (_ none)))
+;; what an unknown was solved to, through the unknowns that were solved to an unknown
+(fn mc_solved ((mc MCtx) (i Int) (left Int)) (Option Expr)
+  (measure (Int.natAbs left))
+  (if (< left 1) none
+  (match (mc_assigned mc i)
+    ((some (MVar _ j)) (mc_solved mc j (- left 1)))
+    (v v))))
+(fulfills mc_solved.dec_1 (by (intro p h w j hm) (apply natAbs_pred (arith))))
 (fn inst_mvars ((mc MCtx) (e Expr)) Expr (inst_go mc e 100000))
 (fn inst_go ((mc MCtx) (e Expr) (d Int)) Expr
   (measure (Int.natAbs d))
@@ -166,7 +191,10 @@
        (none e)))
     ((Sort _ u) (mk_sort (inst_level mc u)))
     ((Const _ n ls) (mk_const n (inst_levels mc ls)))
-    ((App _ f a) (mk_app (inst_go mc f (- d 1)) (inst_go mc a (- d 1))))
+    ((App _ f a)
+     (match (inst_beta mc e)
+       ((some r) (inst_go mc r (- d 1)))
+       (none (mk_app (inst_go mc f (- d 1)) (inst_go mc a (- d 1))))))
     ((Lam _ n bi t b) (mk_lam n bi (inst_go mc t (- d 1)) (inst_go mc b (- d 1))))
     ((Pi _ n bi t b) (mk_pi n bi (inst_go mc t (- d 1)) (inst_go mc b (- d 1))))
     ((Let _ n t v b)
@@ -174,11 +202,12 @@
     ((Proj _ s i x) (mk_proj s i (inst_go mc x (- d 1))))
     (_ e)))))
 (fulfills inst_go.dec_1 (by (intro p h hb w i hm v hs) (apply natAbs_pred (arith))))
-(fulfills inst_go.dec_2 (by (intro p h hb w f a hm) (apply natAbs_pred (arith))))
-(fulfills inst_go.dec_3 (by (intro p h hb w n bi t b hm) (apply natAbs_pred (arith))))
+(fulfills inst_go.dec_2 (by (intro p h hb w f a hm r hs) (apply natAbs_pred (arith))))
+(fulfills inst_go.dec_3 (by (intro p h hb w f a hm hs) (apply natAbs_pred (arith))))
 (fulfills inst_go.dec_4 (by (intro p h hb w n bi t b hm) (apply natAbs_pred (arith))))
-(fulfills inst_go.dec_5 (by (intro p h hb w n t v b hm) (apply natAbs_pred (arith))))
-(fulfills inst_go.dec_6 (by (intro p h hb w s i x hm) (apply natAbs_pred (arith))))
+(fulfills inst_go.dec_5 (by (intro p h hb w n bi t b hm) (apply natAbs_pred (arith))))
+(fulfills inst_go.dec_6 (by (intro p h hb w n t v b hm) (apply natAbs_pred (arith))))
+(fulfills inst_go.dec_7 (by (intro p h hb w s i x hm) (apply natAbs_pred (arith))))
 
 ;; ---- the unsolved ----------------------------------------------------------------------
 ;; the first unassigned metavariable of an instantiated term, and the first level one

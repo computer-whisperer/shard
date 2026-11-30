@@ -19,6 +19,8 @@
 //! tree. A directory named among the files is its view; every view the
 //! closure loads is linked to its implementation.
 
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -50,7 +52,7 @@ const USAGE: &str = "usage: eval direct [--root DIR] [--facts FILE] <app.shard> 
 /// The options before the first file: the root (`v3` where none is named) and the table
 /// of Init's facts (the root's own, `kernel/init.facts`, where none is named and the root
 /// has one); then what follows them.
-fn options(args: &[String]) -> Option<(PathBuf, Option<PathBuf>, &[String])> {
+fn options(args: &[OsString]) -> Option<(PathBuf, Option<PathBuf>, &[OsString])> {
     let (mut root, mut facts, mut i) = (PathBuf::from("v3"), None, 0);
     while i < args.len() && (args[i] == "--root" || args[i] == "--facts") {
         let v = PathBuf::from(args.get(i + 1)?);
@@ -71,8 +73,11 @@ fn options(args: &[String]) -> Option<(PathBuf, Option<PathBuf>, &[String])> {
 }
 
 fn run() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let mode = args.first().map(String::as_str);
+    // The command line is bytes, as the kernel hands it: an argument need not be UTF-8
+    // (`std::env::args` panics on one that is not), and a program's arguments reach it
+    // as they were given.
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let mode = args.first().and_then(|a| a.to_str());
     let Some((root, facts, rest)) = (if matches!(mode, Some("direct" | "dump")) { options(&args[1..]) } else { None }) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
@@ -83,7 +88,7 @@ fn run() -> ExitCode {
     }
     // `dump`: every file after the options is a root; `direct`: the first is the app, the
     // rest are its arguments
-    let (files, prog_args): (Vec<PathBuf>, Vec<String>) = if mode == Some("dump") {
+    let (files, prog_args): (Vec<PathBuf>, Vec<OsString>) = if mode == Some("dump") {
         (rest.iter().map(PathBuf::from).collect(), Vec::new())
     } else {
         (vec![PathBuf::from(&rest[0])], rest[1..].to_vec())
@@ -164,7 +169,6 @@ fn list_bytes(e: &ast::Expr) -> Vec<u8> {
 
 /// A byte-list path as an OS path (raw bytes on unix — binary-safe).
 fn path(e: &ast::Expr) -> std::path::PathBuf {
-    use std::os::unix::ffi::OsStrExt as _;
     std::ffi::OsStr::from_bytes(&list_bytes(e)).into()
 }
 
@@ -199,7 +203,7 @@ fn option(v: Option<ast::Expr>) -> ast::Expr {
 /// sequence (each element 0..256), not Unicode codepoints. The host performs
 /// no encoding or decoding — reads are binary-safe, writes emit the list
 /// verbatim (elements masked mod 256).
-fn make_handler(prog_args: Vec<String>) -> impl FnMut(&str, &[ast::Expr]) -> Result<ast::Expr, String> {
+fn make_handler(prog_args: Vec<OsString>) -> impl FnMut(&str, &[ast::Expr]) -> Result<ast::Expr, String> {
     use std::io::Write as _;
     move |name: &str, args: &[ast::Expr]| -> Result<ast::Expr, String> {
         let (wname, clk) = match args.last() {
@@ -211,7 +215,7 @@ fn make_handler(prog_args: Vec<String>) -> impl FnMut(&str, &[ast::Expr]) -> Res
         };
         let w1 = ctor(wname, vec![ast::Expr::IntLit(clk + 1)]);
         match name.rsplit('.').next().unwrap_or(name) {
-            // the CLI arguments (after the binary name), each the list of its UTF-8 bytes
+            // the CLI arguments (after the binary name), each the list of its bytes
             "get_args" => {
                 let items: Vec<ast::Expr> = prog_args.iter().map(|a| byte_list(a.as_bytes())).collect();
                 Ok(pair(list(items), w1))

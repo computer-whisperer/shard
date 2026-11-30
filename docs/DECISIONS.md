@@ -246,7 +246,8 @@ entries are explained under "Measured" at the end.
   unless the writer may rename the binder.
 - The writer of a term always answers a tree, with a gap where it could not write
   (`source.shard src_gap`), and the check refuses a tree with a gap; not a writer that fails —
-  the display for a person (`term_show`, not built) is the same tree without the check.
+  the display for a person (`term_show`, `goal_show`) is the same tree without the check, a
+  mark standing at each gap.
 - The gate of `term_source` is a proofs' mode of the loader (`goals`), as the engine's measure
   is (`measure`): every goal a block's proof met, written back and read again, counted on a
   record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
@@ -326,6 +327,38 @@ entries are explained under "Measured" at the end.
   measure, as it was first written and as `META.md` §5 suggests — the link does not close a
   client's function that is defined by a measure and calls the view (`OPEN.md` §1), and the
   link of the view's clients is a gate.
+- Whose word the verdict of a project's build is, is the project's choice, and by default
+  nothing checks a build again: the project's own build program runs K and reports (`META.md`
+  §8.1). Not "the program that reports on a build product has to be one of the toolchain's", as
+  the design first read — the owner had ruled that a project owns its build — and not the build's
+  product as checked terms that the stock `load` checks again, the main session's way out: that
+  is a level of rigor a project may ask for, with a checker binary proven to refine K's source
+  above it, and the writer and reader of checked terms both need is not built until one asks.
+  The owner: "Most projects, I suspect, won't need anywhere near that rigor. Allowing the build
+  system to be completely managed by the project itself means it is able to establish its own
+  requirements on what check tasks are necessary or not." (`META.md` §12).
+- A goal and a term are shown by calls of the view that always answer (`goal_show`,
+  `term_show`), built before the step that moves the toolchain's messages onto one notation
+  (`META.md` §11 step 7); not with it. `term_source` refuses a term that holds an unknown, and
+  a goal in the middle of a proof holds one: the author of the first linked prover could not
+  look at the goal the prover stood on, and found a defect of the toolchain only because a
+  refusal happened to print the term. The toolchain's own messages stay on `tc_show` until
+  step 7. The owner, of this piece put to them as the next on main: "go for 1, then step 6".
+- What is shown is the exact writer's short tree with a mark at each gap (`source.shard`
+  `src_marks_in`), and the marks beside it; not a printer of its own — `tc_show` is one, and
+  step 7 removes it — and not the explicit spelling where the short one would not read back:
+  nothing is read back, so the call costs one walk of the term and cannot refuse.
+- A goal is shown from its statement as the goal holds it, closed, its hypotheses the bound
+  names of the tree; not opened first with the hypotheses as locals. An opening makes locals
+  and answers another state, and a call that shows should leave the state alone; and among
+  bound names a hidden hypothesis can be told from the one that hides it, where the state's
+  names have one answer for it (`hidden_local`).
+- A hypothesis that a later one of its name hides is shown `h✝`, one `✝` a later one; not
+  under a fresh name (`h_1`), which a reader would cite, and not as `h`, which is the other
+  hypothesis. Lean's mark for a name that cannot be written.
+- A gap's mark is what it was (`?14`, `?f3`, `#0`, a constant's whole name); the list beside
+  the tree gives each mark's kind, the symbol `term_source` refuses with. A program tests the
+  list; a person reads the tree.
 
 ## Definitions and recursion
 
@@ -1532,6 +1565,19 @@ entries are explained under "Measured" at the end.
   `apply` after 400 openings, nothing measurable after none). Measured on the dev box, idle:
   the loader pins' test 93 s before, 62 s after; the checked load of the loader's own closure
   223 s both — its proofs are a few steps each.
+- A solved unknown that stands applied to arguments is replaced by its value applied where
+  the value is a function (`unify.shard` `inst_beta`, in `inst_mvars`; Lean's
+  `instantiateMVars`: `f.betaRev args` where f was a metavariable and is a lambda); not by
+  the value in the head's place with the application left around it. A value found for an
+  unknown of a goal is held as a function of the goal's locals (`?m := ?W ctx`,
+  `?W := fun ctx => v`), so every place it was used read `((fun ctx => v) ctx)`, the types of
+  the whole context written out: in the goals a prover is handed, in the text of refusals,
+  in the terms K checks. A premise whose sibling had settled the middle term of `Nat.le_trans`
+  was `(<= ((fun ((a_1 Nat) (b_1 Nat) (c_1 Nat) (h1_1 (<= a_1 b_1)) (h2_1 (<= b_1 c_1))) b_1) a b c h1 h2) c)`
+  and is `(<= b c)`. Reported with a profile by the `compiler` session: an open goal of its
+  prover printed to tens of kilobytes, and a refused `apply` cost about 30 ms, most of it
+  the building of its message. An unknown solved to an unknown is followed to its value
+  (`mc_solved`).
 - A search for programs and data is a tool beside the build (`find`, `v3/search/`), as `prove` is
   for proofs, with a machine of its own that reads `ev.shard`'s linked program and stops where a
   run reads something undecided; not unknowns carried by `ev` itself — the canonical evaluator
