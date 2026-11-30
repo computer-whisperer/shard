@@ -246,7 +246,8 @@ entries are explained under "Measured" at the end.
   unless the writer may rename the binder.
 - The writer of a term always answers a tree, with a gap where it could not write
   (`source.shard src_gap`), and the check refuses a tree with a gap; not a writer that fails —
-  the display for a person (`term_show`, not built) is the same tree without the check.
+  the display for a person (`term_show`, `goal_show`) is the same tree without the check, a
+  mark standing at each gap.
 - The gate of `term_source` is a proofs' mode of the loader (`goals`), as the engine's measure
   is (`measure`): every goal a block's proof met, written back and read again, counted on a
   record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
@@ -326,6 +327,28 @@ entries are explained under "Measured" at the end.
   measure, as it was first written and as `META.md` §5 suggests — the link does not close a
   client's function that is defined by a measure and calls the view (`OPEN.md` §1), and the
   link of the view's clients is a gate.
+- A goal and a term are shown by calls of the view that always answer (`goal_show`,
+  `term_show`), built before the step that moves the toolchain's messages onto one notation
+  (`META.md` §11 step 7); not with it. `term_source` refuses a term that holds an unknown, and
+  a goal in the middle of a proof holds one: the author of the first linked prover could not
+  look at the goal the prover stood on, and found a defect of the toolchain only because a
+  refusal happened to print the term. The toolchain's own messages stay on `tc_show` until
+  step 7. The owner, of this piece put to them as the next on main: "go for 1, then step 6".
+- What is shown is the exact writer's short tree with a mark at each gap (`source.shard`
+  `src_marks_in`), and the marks beside it; not a printer of its own — `tc_show` is one, and
+  step 7 removes it — and not the explicit spelling where the short one would not read back:
+  nothing is read back, so the call costs one walk of the term and cannot refuse.
+- A goal is shown from its statement as the goal holds it, closed, its hypotheses the bound
+  names of the tree; not opened first with the hypotheses as locals. An opening makes locals
+  and answers another state, and a call that shows should leave the state alone; and among
+  bound names a hidden hypothesis can be told from the one that hides it, where the state's
+  names have one answer for it (`hidden_local`).
+- A hypothesis that a later one of its name hides is shown `h✝`, one `✝` a later one; not
+  under a fresh name (`h_1`), which a reader would cite, and not as `h`, which is the other
+  hypothesis. Lean's mark for a name that cannot be written.
+- A gap's mark is what it was (`?14`, `?f3`, `#0`, a constant's whole name); the list beside
+  the tree gives each mark's kind, the symbol `term_source` refuses with. A program tests the
+  list; a person reads the tree.
 
 ## Definitions and recursion
 

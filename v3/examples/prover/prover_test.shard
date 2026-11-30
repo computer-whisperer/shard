@@ -34,7 +34,9 @@
 (use kernel.host.World)
 (use kernel.name.Name)
 (use ast.script.EArg)
+(use ast.script.Gap)
 (use ast.script.Node)
+(use ast.script.Shown)
 (use ast.script.Tried)
 (use ast.sexpr.RAll)
 (use ast.sexpr.SExpr)
@@ -332,6 +334,88 @@
     ((Done (Prod.mk st (Prod.mk t _))) (int_list_eq (written st t) (utf8 "<unsolved_unknown>")))
     ((Refused _ _) false)))
 
+;; ---- a goal and a term shown: always answered, a mark where there is no source -------------------
+;; the shown tree's line is `want`, and its gaps are `count` of the kind
+(fn shows ((x Shown) (want (List Int)) (kind Symbol) (count Int)) Bool
+  (match x
+    ((Shown sx gs) (if (int_list_eq (show_sexpr sx) want) (gaps_are gs kind count) false))))
+(fn gaps_are ((gs (List Gap)) (kind Symbol) (count Int)) Bool
+  (measure (struct gs))
+  (match gs
+    (nil (= count 0))
+    ((cons (Gap k _) r) (if (sym_eq k kind) (gaps_are r kind (- count 1)) false))))
+;; a goal after `(intro NAME…)`: its hypotheses under those names, and its target
+(fn shown_goal
+  ((st0 Proof) (text (List Int)) (names (List Name)) (want (List Int)) (kind Symbol) (count Int))
+  Bool
+  (match (stated st0 text)
+    ((Stated st g _)
+     (match (intro_names st g names)
+       ((Done (Prod.mk st1 (cons g1 nil))) (shows (goal_show st1 g1) want kind count))
+       (_ false)))
+    ((NotStated) false)))
+;; `Nat.le_trans` applied to `a ≤ c`: the middle term is left open, and the first premise is
+;; shown with it — one unknown, over the goal's hypotheses —, which `term_source` refuses. The
+;; premise closed by `h1`, the unknown is `b`, and the second premise is shown with that
+(fn shown_premise ((st0 Proof) (text (List Int))) Bool
+  (match (stated st0 text)
+    ((Stated st g _)
+     (match
+       (intro_names st g
+         (list (n1 (sym "a")) (n1 (sym "b")) (n1 (sym "c")) (n1 (sym "h1")) (n1 (sym "h2"))))
+       ((Done (Prod.mk st1 (cons g1 nil)))
+        (match (goal_open st1 g1)
+          ((Prod.mk st2 (Prod.mk hyps _))
+           (match (read_term st2 (SSym (sym "Nat.le_trans")) none)
+             ((Done (Prod.mk st3 (Prod.mk lemma _)))
+              (match (apply_term st3 g1 hyps lemma)
+                ((Done (Prod.mk st4 (cons p1 (cons p2 nil))))
+                 (match (goal_show st4 p1)
+                   ((Shown sx (cons (Gap k mark) nil))
+                    (if (sym_eq k (sym "unsolved_unknown"))
+                      (if
+                        (int_list_eq (show_sexpr sx)
+                          (append
+                            (utf8
+                              "(goal ((a Nat) (b Nat) (c Nat) (h1 (<= a b)) (h2 (<= b c))) (<= a (")
+                            (append mark (utf8 " a b c h1 h2)))"))))
+                        (match (premise st4 p1 3)
+                          ((some st5)
+                           (shows (goal_show st5 p2)
+                             (utf8
+                               "(goal ((a Nat) (b Nat) (c Nat) (h1 (<= a b)) (h2 (<= b c))) (<= b c))")
+                             (sym "none")
+                             0))
+                          (none false))
+                        false)
+                      false))
+                   (_ false)))
+                (_ false)))
+             ((Refused _ _) false)))))
+       (_ false)))
+    ((NotStated) false)))
+;; a lemma's statement with nothing to settle its implicit arguments: three unknowns, each
+;; shown once in the list beside the tree. The short spelling it is: `LE.le`, not `<=`, which
+;; reads at a type only an operand settles
+(fn shown_term ((st0 Proof)) Bool
+  (match (apply_const st0 (n2 (sym "Nat") (sym "le_trans")) nil none)
+    ((Done (Prod.mk st (Prod.mk _ ty)))
+     (match (term_show st ty)
+       ((Shown sx (cons (Gap _ n) (cons (Gap _ m) (cons (Gap _ k) nil))))
+        (int_list_eq (show_sexpr sx)
+          (append (utf8 "(-> ")
+            (append (le_line n m)
+              (append (utf8 " ")
+                (append (le_line m k) (append (utf8 " ") (append (le_line n k) (utf8 ")")))))))))
+       (_ false)))
+    ((Refused _ _) false)))
+(fn le_line ((a (List Int)) (b (List Int))) (List Int)
+  (append (utf8 "(LE.le ") (append a (append (utf8 " ") (append b (utf8 ")"))))))
+(fn shown_as_written ((st0 Proof) (text (List Int))) Bool
+  (match (read_term st0 (tree text) none)
+    ((Done (Prod.mk st (Prod.mk t _))) (shows (term_show st t) (written st t) (sym "none") 0))
+    ((Refused _ _) false)))
+
 (fn cases ((s Session)) (List Case)
   (let ((st0 Proof (proof_start s (list (facts)))))
     (list (Case (utf8 "the project's file loads") (= (failures s) 0))
@@ -392,7 +476,28 @@
           (utf8 "(<= a 3)")))
       (Case (utf8 "not written: a hypothesis a later one of its name hides")
         (hidden_case st0 (utf8 "(forall ((n Nat) (m Nat)) (= n m))")))
-      (Case (utf8 "not written: a term that holds an unknown") (unknown_case st0)))))
+      (Case (utf8 "not written: a term that holds an unknown") (unknown_case st0))
+      (Case (utf8 "shown: a goal's hypotheses under their names, and its target")
+        (shown_goal st0 (utf8 "(forall ((n Nat) (p (<= n 3))) (<= (twice n) 6))")
+          (list (n1 (sym "a")) (n1 (sym "h")))
+          (utf8 "(goal ((a Nat) (h (<= a 3))) (<= (twice a) 6))")
+          (sym "none")
+          0))
+      (Case (utf8 "shown: a hypothesis a later one of its name hides, marked where it stands")
+        (shown_goal st0 (utf8 "(forall ((n Nat) (m Nat) (k Nat)) (= n (+ m k)))")
+          (list (n1 (sym "h")) (n1 (sym "h")) (n1 (sym "h")))
+          (utf8 "(goal ((h✝✝ Nat) (h✝ Nat) (h Nat)) (= h✝✝ (+ h✝ h)))")
+          (sym "hidden_local")
+          2))
+      (Case (utf8 "shown: a premise that holds an unknown, and the same one solved")
+        (shown_premise st0
+          (utf8 "(forall ((a Nat) (b Nat) (c Nat) (h1 (<= a b)) (h2 (<= b c))) (<= a c))")))
+      (Case (utf8 "shown: a statement that holds unknowns, each once beside the tree")
+        (shown_term st0))
+      (Case (utf8 "shown: a term that has its source, as that")
+        (shown_as_written st0
+          (utf8
+            "(forall ((xs (List Nat))) (= (twice (List.length (List.cons 1 xs))) (+ (List.length xs) 1)))"))))))
 (fn main ((w World)) World
   (match (started w)
     ((Prod.mk s w1) (run_cases (utf8 "prover_test") (cases s) 0 w1))))
