@@ -159,11 +159,12 @@ the character's word in a scratch word of the file's data and writes one byte fr
   0, n bytes, a scratch word a function may store in, a list of strings as addresses with a
   count, the kernel's argument block. What a run may read or write is a fact of its range
   list (`readable`, `writable`).
-- A tie (`up_ir.shard` `up_tie0` … `up_tie3`) is then one rule for each statement of the
-  code, a lemma cited for each load and test, and a line for each value carried over the
-  store or over a call that stores — on the evidence that the scratch word's region is apart
-  from the value's (`cell_apart`). Its hypotheses are the regions: the arguments, read; the
-  scratch word, read and written; the line's end, read. It proves no arithmetic of its own.
+- A tie's proof is then one rule for each statement of the code, a lemma cited for each load
+  and test, and a line for each value carried over the store or over a call that stores — on
+  the evidence that the scratch word's region is apart from the value's (`cell_apart`). Its
+  hypotheses are the regions: the arguments, read; the scratch word, read and written; the
+  line's end, read. It proves no arithmetic of its own. `say`'s and `greet`'s ties are
+  written out so (`say_ir.shard`, `greet_ir.shard`); `up`'s are not written at all (below).
 - The same rules stand AT A WORLD (`tie_at.shard`; `LAW.md` §6 ruling 33): a tie said for any
   outside whose World is a given one, so that the World after a write or a call is a term
   over the World before it, no premise names an outside, and a callee's tie fits a call by
@@ -182,17 +183,19 @@ the character's word in a scratch word of the file's data and writes one byte fr
   `changed_put64`, `changed_gives`) though it unfolds to the model's `same_outside`. It is
   a program on the toolchain's view (`docs/META.md`), not a proof: K checks what it fills a
   goal with.
-- `up`'s four ties are stated a second time at a World with NO proof (`up_claim.shard`: each
-  `auto`, with the list it is split on and the ties it cites), and `up`'s own build program
-  (`up_build.shard`) reads that claim, builds it as a module in memory and answers each
-  `auto` with what the walk filled (`test/up_build.sh`: K accepts the four). What the
-  program says of `up` is its kit — 32 lemma names, 4 lemmas that carry a fact to another
-  memory, 5 source functions, the rule of its one outside function — and nothing about a
-  statement of the code. Only the claim is in the tree: its proofs are made at each build
-  (`LAW.md` §6 ruling 34). `up`'s file theorem still rests on the four ties written by hand
-  (`up_ir.shard`); they may leave once the build program carries the rest of `up`'s proof
-  in the same run. The verdict on the claim is the build program's report of K's records:
-  the level a project chooses (`LAW.md` §6 ruling 35).
+- `up`'s four ties are stated at a World with NO proof (`up_claim.shard`: each `auto`, with
+  the list it is split on and the ties it cites), and `up`'s own build program
+  (`up_build.shard`) builds that claim as a module in memory, answering each `auto` with
+  what the walk filled, and then, in the same session, the file's theorem
+  (`x86/up_run.shard`), which rests on the claim (`test/up_build.sh`: K accepts the four
+  and that the file ends as `up` says). What the program says of `up` is its kit — 32
+  lemma names, 4 lemmas that carry a fact to another memory, 5 source functions, the rule
+  of its one outside function — and nothing about a statement of the code. Only the claim
+  is in the tree: its proofs are made at each build (`LAW.md` §6 ruling 34), so no plain
+  load accepts `up`'s theorem — it stops at the claim's pending theorems — and `up`'s
+  proofs are checked where its build runs, on the native engine; the libraries they rest
+  on are checked on both engines (`kernel/test/compile_up_test.sh`). That K accepted is
+  the build program's report: the level a project chooses (`LAW.md` §6 ruling 35).
 - One write a character is the meaning's, not only the code's: a World has how each write
   went, so a function that offered an argument's characters in one call is another function
   of its World.
@@ -334,12 +337,12 @@ the owner.
 | `tie_at.shard` | the tie AT A WORLD (`ties_at`, `fn_ties_at`: `tie.shard`'s tie for any outside whose World is a given one; at an outside's own World it is that tie, `fn_ties_at_use`), and a rule for each statement form over it, each proven from `tie.shard`'s and made to be applied by name with nothing written — `at_fn`, `at_ret`, `at_let`, `at_store`, `at_if_true`, `at_if_false`, `at_tail` (the callee keeps its condition and World: `cond_gives`, with `cond_gives_refl` and `changed_gives`, and an equation between the Worlds), `at_call`; the facts about `changed_in` a walk applies, stated in that word (`changed_refl`, `changed_put64`; `changed_same` for a lemma that asks in the model's); the rule of an outside function is its file's (`put.shard` `at_put`) |
 | `walk.shard` | THE WALK, a library on the toolchain's view (`v3/meta`): `tie_walk STATE GOAL CX` advances a goal that is a tie at a World as far as the rules go by the shape of the code and answers the state with what is left open (each open goal with the rules applied down to it, the rule it is a premise of and which premise) and notes; `tie_walk_list` splits on a list of the context first; `tie_explain` says what the first moves make of an open goal; `tie_cx` makes what a project hands it (`TwCx`) — the rules of each form (`tie_rules`), the kit, the keeps, its source functions' names — and reads each lemma's key (`TwKey`: what it concludes) from the session |
 | `up_claim.shard` | a CLAIM: `up`'s four ties at a World, each proof `auto` with the hints `up`'s build program reads (`(induct X)`, `(cases X)`, `(uses TIE…)`); loaded alone, four pending |
-| `up_build.shard` | `up`'s build program as far as its proofs go: the claim read into a module in memory (the view's `module_open`, `add`), each `auto` answered by the walk (`theorem_close`) or left with what is open shown, K's record of each theorem printed; the kit `up` hands the walk |
-| `test/up_build.sh` | the build program's test, native only: the claim alone pending, the program built checked against the view, its run filling the four and K accepting each on Lean's axioms and no parameter |
+| `up_build.shard` | `up`'s build program as far as its proofs go: each file it is given built as a module in memory in one session (the view's `module_open`, `add`), named as the file's place under the root spells so that a later file's import finds it — the claim, each `auto` answered by the walk (`theorem_close`) or left with what is open shown, then the file's theorem —, K's record of each theorem printed; the kit `up` hands the walk |
+| `test/up_build.sh` | the build program's test, native only: the claim alone pending and the file's theorem alone stopped at it, the program built checked against the view, its run filling the four and K accepting each of them and each theorem of `x86/up_run.shard` on Lean's axioms and no parameter |
 | `rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`) |
 | `put.shard` | the platform's `write_all` as a function outside a module: its answer on what is outside the process (`put_out`, `put_ext`), that answer as the platform's function on a World (`put_all`, `put_fail`, `put_kill`), that the answer's outcome is tied to it (`put_tied`), the rule for a call of it (`tie_put`, by `tie.shard`'s rule for a call of what is tied) and that rule at a World (`at_put`), and the outside functions of a module whose one outside function it is (`put_wx`) |
 | `greet_src.shard`, `greet_ir.shard` | a program that writes: its meaning on a World, and its intermediate code — one function that calls `write_all` twice — with its tie and how its file ends by the kernel's answers (`greet_res`) |
-| `up_src.shard`, `up_ir.shard` | a program whose code stores: its meaning on a World — each character replaced by the next, one write a character —, with what it writes in a process that has stopped; and its intermediate code — four functions, the first of which stores — with a tie for each by the rules and the representations' lemmas (`up_tie0` … `up_tie3`, `up_prog_tie`) and how its file ends (`up_res`) |
+| `up_src.shard`, `up_ir.shard` | a program whose code stores: its meaning on a World — each character replaced by the next, one write a character —, with what it writes in a process that has stopped; and its intermediate code — four functions, the first of which stores — and how its file ends (`up_res`); that each function's code is tied is `up_claim.shard`'s, with no proof kept |
 | `say_src.shard`, `say_ir.shard` | a program of its arguments that writes in a loop: its meaning on a World, with what it writes in a process that has stopped (`say_each_stopped`); and its intermediate code — four functions — with a tie for each (`say_tie0` … `say_tie3`, `say_prog_tie`) and how its file ends by the arguments and the kernel's answers (`say_res`) |
 | `ir_laws.shard` | the machine's laws: an expression's word; what a run of a statement says of its parts (`wrun_let_inv` and its like) and a run of a statement from its parts; that a run with an outcome has it on any fuel above (`wrun_more`); a rule of `wends` for each statement form — a return, a local set, a store, a branch each way, a tail call, and a call, of an outside function or of a function of the program, that returns (the two runs it joins brought to one fuel) and one in which the process ends —; and from those the rules of `iends` for code that names nothing outside (`iends_let`, `iends_call`, `iends_call_ext` and the rest), each its rule of `wends` for every outside |
 | `lo.shard` | what a low form is written with: a read with its evidence (`rd64`), a write with its evidence (`wr64`), a buffer in the ranges (`buf_ok`), the evidence at an index (`at8_ok`), a read's word against a list held in memory (`rd_word`); and an answer given where evidence exists (`ans_on`), by which a low form is the answer of a function called from outside |
@@ -488,7 +491,8 @@ in seventeen cases, and the processor's runs — the lines for four arguments an
 hundred, nothing with no argument, a failed write's status, the process ended at a pipe nobody
 reads, and a short write: 100,000 bytes to a pipe that does not block);
 `compile_up_test.sh` (the program whose code stores: the rules of a tie with a condition, the
-representations' lemmas, the four ties and the file's theorem accepted, that theorem's right
+representations' lemmas and the libraries its file's theorem is made from accepted — the
+four ties and that theorem are `compile/test/up_build.sh`'s, native only —, the theorem's right
 side against the model's run in sixteen cases, and the processor's runs — `up HAL` writes IBM,
 the character 255 gives 0, the lines for two hundred arguments, a failed write's status, the
 process ended at a pipe nobody reads, and a pipe that does not block and fills);
@@ -506,8 +510,8 @@ same for the function that writes, its two callers and their file), `compile_cal
 `compile_sqdiff_comp_file_test.sh`, `compile_gap_file_test.sh` and
 `compile_total_file_test.sh` (each file run by the model and the processor), `compile_calls_cases_test.sh` (eight calls of the first program's
 functions compared between the intermediate machine, the model and the processor). Natively
-each takes under two minutes, `compile_greet_test.sh` about three, `compile_say_test.sh`
-about four and `compile_up_test.sh` about five:
+each takes under two minutes, `compile_greet_test.sh` and `compile_up_test.sh` about three
+and `compile_say_test.sh` about four:
 
 ```sh
 EVAL=v3/bin/eval v3/kernel/test/compile_modules_test.sh
