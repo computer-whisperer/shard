@@ -129,6 +129,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | rule | held by |
 |---|---|
 | The Rust evaluator executes programs and defines no rule of its own: what its reader reads of a closure is what the V3 loader reads of the same files. | `parity_test.sh` (every toolchain root); `plain_test.sh` (ordinary closures: calc's, two with records, one with a directory module, the formatter's sources with their two, the two readings' fixture — not every ordinary root, `OPEN.md` §4) |
+| A program's command-line arguments are bytes on every engine: an argument that is not UTF-8 reaches the program as it was given. | `plain_test.sh` (calc's `main` on a line `9`, the byte 255, `1`: the loader's run and the Rust reader's print the same) |
 | A compiled engine is confirmed against the interpreter byte for byte. | `native_tie_test.sh`, `suite_tie.sh`, `route2_test.sh`, `t0_gate_test.sh` |
 | A root the loader's binary emits is the root the bootstrap emits: no binary rests on another unchecked. | `v3/build.sh --tie`, on every pipeline (CI's `native` job): each of the 29 roots emitted on the bootstrap and again by `v3/bin/load`, every file of the C text byte for byte; a control, one altered byte reported. `native_tie_test.sh` (2c): one closure emitted under both engines |
 | The program a build compiles is the program the bootstrap's reader reads. | `parity_test.sh`: for each of the 29 roots the loader's `--unchecked --dump` against `eval dump`, byte for byte, under both engines |
