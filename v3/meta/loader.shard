@@ -75,6 +75,7 @@
 (use meta.OdOpen)
 (use meta.Derived)
 (use ast.sexpr)
+(use ast.script)
 (use ast.records)
 (use ast.records.Rec)
 (use kernel.util)
@@ -104,6 +105,7 @@
 (use meta.RzRes)
 (use ast.sexpr.RAll)
 (use ast.sexpr.SExpr)
+(use ast.script.Tried)
 
 ;; ---- paths ---------------------------------------------------------------------------
 ;; a path as its components on `/`
@@ -334,6 +336,12 @@
     ((AskDischarge a _) a)))
 (fn ld_ask ((l Load) (q Asking)) Load (with Load l (asked (some q))))
 (fn ld_unasked ((l Load)) Load (with Load l (asked none)))
+;; an import a reading stopped at: the root-relative path it names — a file, a view, a
+;; directory —, and the forms that stand below it
+(type Needed (Needed (List (List Int)) (List SExpr)))
+(fn ld_need ((l Load) (rel (List (List Int))) (below (List SExpr))) Load
+  (with Load l (needs (some (Needed rel below)))))
+(fn ld_unneeded ((l Load)) Load (with Load l (needs none)))
 ;; root, environment, the memos, modules, the Init load, declaration →
 ;; module, pending names, the loading stack (cycles), records newest first,
 ;; the view parameters admitted,
@@ -371,7 +379,8 @@
   (linked (List Load))  ; the fork of each implementation checked, as it ended: the main line merges its programs and drops the rest, and --facts prints the facts those programs are read by, which rest on what the fork fetched of Init
   (pre (Option CheckedEnv))  ; the environment as it stood before the main line's first view parameter: where the linked environment starts (link)
   (states (Option (IntMap (List (Prod Name Int)))))  ; the state's check (thread.shard): None in a plain load; under the driver's --state the modes of the functions judged so far
-  (asked (Option Asking)))  ; the question the reading stopped at: an `auto` among the forms of a module made in memory, whose proof its caller gives (module.shard). load_forms returns with it set and the forms below it unread (Load.later); None everywhere else
+  (asked (Option Asking))  ; the question the reading stopped at: an `auto` among the forms of a module made in memory, whose proof its caller gives (mod_answer). load_forms returns with it set and the forms below it unread (Load.later); None everywhere else
+  (needs (Option Needed)))  ; the import the reading stopped at (load_forms), for whoever holds the reading to have loaded; None everywhere else
 (fn load0 ((root (List (List Int)))) Load
   (make Load (root root) (env (env_empty)) (memo (memos_empty)) (mods nil) (init InitNone)
     (tbl IMEmpty)
@@ -404,7 +413,8 @@
     (linked nil)
     (pre none)
     (states none)
-    (asked none)))
+    (asked none)
+    (needs none)))
 ;; a fresh root load from a load's Init state: the Init load carried — the
 ;; base's environment of Init alone, its records and ordinals, the export and index handle;
 ;; everything of the old root reset to load0's, the old root's own declarations gone, and with
@@ -859,7 +869,7 @@
   (taken (List (List Int)))
   (ecount Int)
   (bins (List SExpr))
-  (asks Bool))  ; a module made in memory (module.shard): an `auto` among its forms is asked of its caller, where a file's is answered by its sidecar
+  (asks Bool))  ; a module made in memory (mod_open): an `auto` among its forms is asked of its caller, where a file's is answered by its sidecar
 ;; a file's context as its reading begins: nothing opened, itself alone visible
 (fn fx_start
   ((mp Name) (ip Name) (rel (List (List Int))) (view Bool) (autos (List Auto)) (asks Bool))
@@ -3882,69 +3892,278 @@
        ((some rel)
         (match (module_of rel)
           (MPDir (load_dir_checked l rel (import_depth) w))
-          (_ (load_module l rel (import_depth) w))))))))
+          (_ (load_need l (NeedImport rel) (import_depth) w))))))))
 
-;; a root-relative file as a module: once; a cycle refused; the records
-;; of its forms; its MODULE record when its forms are done
-(fn load_module ((l Load) (rel (List (List Int))) (fuel Int) (w World)) (Prod Load World)
-  (measure (Int.natAbs (+ fuel 2)) 4 0)
-  (if (base_reserved rel)
-    (Prod.mk
-      (ld_rec l
-        (RLoadErr (join_path rel) (sym "reserved_module")
-          (utf8 "the module `shard` is the system's own: the base every file sees")))
-      w)
-    (match (module_of rel)
-      ((MPBad m) (Prod.mk (ld_rec l (RLoadErr (join_path rel) (sym "bad_module_name") m)) w))
-      (MPDir (load_dir l rel fuel w))
-      ((MPView mp)
-       (match (load_file_module l rel mp true fuel w)
-         ((Prod.mk (Prod.mk l1 _) w1) (Prod.mk l1 w1))))
-      ((MPOk mp)
-       (match (load_file_module l rel mp false fuel w)
-         ((Prod.mk (Prod.mk l1 _) w1) (Prod.mk l1 w1)))))))
-
-;; the base (base.shard) before a file whose forms use one of its operators: read once in a
-;; load, as the module `shard.int`, and seen by the file that asked; then the file's demand
-;; of Init. The E count is taken after both: the file's own declarations from here (rec_threads)
-;; the base module in the load: as it stands, or loaded now
-(fn base_loaded ((l Load) (fuel Int) (w World)) (Prod (Prod Load (Option ForkPt)) World)
-  (measure (Int.natAbs (+ fuel 2)) 0 0)
+;; ---- a module's reading ------------------------------------------------------------------------
+;; THE READING IS FLAT. A module — a file's, the base's, one a program makes in memory
+;; (docs/META.md §4.2) — is read by one chain of stages, and no reading starts another. Where a
+;; form imports a module the reading STOPS, at a need, as it stops at a proof it asks its caller
+;; for, a question; whoever holds the module has the import loaded and resumes the reading
+;; (`mod_met`). The loop that does so for a build is `mod_follow`.
+;;
+;; The stages of one list of forms — a file's whole, or the forms of one `add` to a module made
+;; in memory —, in order:
+;;   the record forms expanded, the leading directives split off (`text_open`, `mod_add`);
+;;   every head registered before any body (`mod_list`);
+;;   the directives read (`mod_dirs`): an import is a need;
+;;   the base module, where a form uses one of its operators and the load does not hold it — a
+;;     need — (`mod_base`); then the list's demand of Lean's library fetched and its realize
+;;     heads registered (`mod_init`);
+;;   the declarations in order (`mod_decls`): an `auto` of a module made in memory is a
+;;     question, an import among them a need;
+;;   the list's end (`mod_rests`): the functions read are judged, and a file's module joins
+;;     the load and is recorded — a module made in memory when its maker closes it (`mod_close`).
+;; So within one list a function may call one declared below it, and across two lists of a
+;; module made in memory it may not.
+;;
+;; A QUESTION. A file's `auto` — a theorem's proof, or the proof a `(fulfills F.dec_N auto)`
+;; owes — is answered by the sidecar beside it. A module made in memory has none: its reading
+;; stops at the `auto`, with the statement closed and made a goal (reader.shard `read_asked`),
+;; and the caller answers — the proof state in which it filled the goal (`mod_answer` over
+;; `asked_close`), or nothing (`asked_leave`: PENDING, as a build records an `auto` no entry
+;; answers). The answer is admitted through the function a read proof is admitted through
+;; (`decl_done`, `discharge_done`), and the reading goes on with the forms that were left.
+;;
+;; what a reading stopped for, which the load must hold before it goes on: the module an import
+;; names by its root-relative path — a file, a view, a directory —, or the base
+(type Need (NeedImport (List (List Int))) (NeedBase))
+;; A module being read, a value beside the load: its file context; the leading directives and
+;; the declarations it has been given, as written (what its `use` lines are judged against when
+;; it joins the load); the records its forms declared, which a `make` or a `with` in a later
+;; list names; of the list being read, the declarations as they are read — a file's with its
+;; sidecar's code put in — and the forms a stop left unread; the fns that were waiting on a
+;; name among those when a question stopped it; the load's records as they stood when the list
+;; began; the loading stack to leave when the reading rests; a view's fork point; the need it
+;; stopped at; whether it is a file's; the stage the list is in — `dirs`, `base`, `decls` —;
+;; and where it stands — `open`: at rest, forms may be added to a module made in memory and it
+;; may be closed; `asked`: stopped at a question; `needs`: stopped at a need; `failed`: its
+;; reading ended in an error
+(record ModSt (fx Fx) (dirs (List SExpr)) (forms (List SExpr)) (records (List RecDef))
+  (decls (List SExpr))
+  (rest (List SExpr))
+  (parked (List Parked))
+  (since (List Rec))
+  (stack (List Name))
+  (fork (Option ForkPt))
+  (need (Option Need))
+  (file Bool)
+  (stage Symbol)
+  (state Symbol))
+(fn mod_new ((f Fx) (file Bool)) ModSt
+  (make ModSt (fx f) (dirs nil) (forms nil) (records nil) (decls nil) (rest nil) (parked nil)
+    (since nil)
+    (stack nil)
+    (fork none)
+    (need none)
+    (file file)
+    (stage (sym "dirs"))
+    (state (sym "open"))))
+;; the reading ended in an error, which its record states: the module is failed — an import of
+;; it says so, nothing more is read into it, and what it left waiting is dropped
+;; (ld_add_failed)
+(fn mod_failed ((l Load) (ms ModSt)) (Prod Load ModSt)
+  (let ((f (ModSt.fx ms)))
+    (Prod.mk (ld_add_failed (ld_with_stack l (ModSt.stack ms)) (Fx.module f) (Fx.parts f))
+      (with ModSt ms (rest nil) (parked nil) (need none) (state (sym "failed"))))))
+;; a list of forms begins: `dirs` its leading directives, `decls` its declarations as they are
+;; read, `written` as their author wrote them. Every head is registered before any body — a
+;; duplicate ends the module —, then the directives are read under the module's name on the
+;; loading stack, which stays there until the reading rests
+(fn mod_list
+  ((l Load) (ms ModSt) (dirs (List SExpr)) (written (List SExpr)) (decls (List SExpr)) (w World))
+  (Prod (Prod Load ModSt) World)
+  (let ((ms0 (with ModSt ms (stack (Load.stack l)))))
+    (match (pre_register_file l (ModSt.fx ms) decls)
+      ((Prod.mk none l1) (Prod.mk (mod_failed l1 ms0) w))
+      ((Prod.mk (some f1) l1)
+       (mod_dirs (ld_with_stack l1 (cons (Fx.module f1) (Load.stack l)))
+         (with ModSt ms0 (fx f1) (dirs (append (ModSt.dirs ms) dirs))
+           (forms (append (ModSt.forms ms) written))
+           (decls decls)
+           (rest dirs)
+           (stage (sym "dirs")))
+         w)))))
+;; the reading stopped at an import (Load.needs): the module holds the need and the forms below
+;; it. The load keeps the module's name on the loading stack — the module the import names may
+;; not import this one — and the fns of this module that wait on a name below them
+(fn mod_needs ((l Load) (ms ModSt)) (Prod Load ModSt)
+  (match (Load.needs l)
+    ((some (Needed rel below))
+     (Prod.mk (ld_unneeded l)
+       (with ModSt ms (rest below) (need (some (NeedImport rel))) (state (sym "needs")))))
+    (none (Prod.mk l ms))))
+;; the directives left
+(fn mod_dirs ((l Load) (ms ModSt) (w World)) (Prod (Prod Load ModSt) World)
+  (match (load_forms l (ModSt.fx ms) (ModSt.rest ms) w)
+    ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (mod_failed l1 ms) w1))
+    ((Prod.mk (Prod.mk l1 (some f1)) w1)
+     (match (Load.needs l1)
+       ((some _) (Prod.mk (mod_needs l1 (with ModSt ms (fx f1))) w1))
+       (none (mod_base l1 (with ModSt ms (fx f1) (rest nil)) w1))))))
+;; do the list's declarations use one of the base's operators? Asked of the forms the load
+;; reads: a proof passed over asks for nothing (forms_read)
+(fn mod_based ((l Load) (ms ModSt)) Bool
+  (uses_base (Load.unchecked l)
+    (if (Load.unchecked l) (forms_read l (ModSt.decls ms)) (ModSt.decls ms))))
+;; the base (base.shard) before a list whose forms use one of its operators: read once in a
+;; load, as the module `shard.int`, and seen by the module that asked
+(fn mod_base ((l Load) (ms ModSt) (w World)) (Prod (Prod Load ModSt) World)
+  (if (bool_not (mod_based l ms)) (mod_init l ms w)
   (match (ld_find_mod (Load.mods l) (base_module))
-    ((some _) (Prod.mk (Prod.mk l none) w))
+    ((some _) (mod_init l ms w))
     (none
-      ;; the base is read one below the file that asked. A file's forms are read one below the
-      ;; depth its import passed (load_file_module, which tests it), so the last file asks at
-      ;; -1; below that is a base that asks for itself
-      (if (< fuel -1)
-        (Prod.mk
-          (Prod.mk (ld_rec l (RLoadErr (join_path (base_rel)) (sym "import_depth") (utf8 ""))) none)
-          w)
-        (load_source_module (ld_before_module l (base_module)) (base_rel) (base_module) false
-          (- fuel 1)
-          (base_source)
-          w)))))
-(fn init_prepare_base ((l Load) (f Fx) (forms (List SExpr)) (fuel Int) (w World))
-  (Prod (Prod Load (Option Fx)) World)
-  (measure (Int.natAbs (+ fuel 2)) 1 0)
-  ;; asked of the forms the load reads: a proof passed over asks for nothing (forms_read)
-  (if (bool_not (uses_base (Load.unchecked l) (if (Load.unchecked l) (forms_read l forms) forms)))
-    (init_prepare l (with Fx f (ecount (es_count (Load.etab l)))) forms w)
-    (match (base_loaded l fuel w)
-      ((Prod.mk (Prod.mk l1 _) w1)
-       (init_prepare l1 (with Fx (fx_see f (list (base_module))) (ecount (es_count (Load.etab l1))))
-         forms
-         w1)))))
-;; one file as the module `mp`; a view when `view`. Returns, for a view, the
-;; fork point: the loader's state after the view's leading
-;; directives, the file's context then, and the forms after them
-(type ForkPt (ForkPt Load Fx (List SExpr)))
-(fn load_file_module ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (fuel Int) (w World))
-  (Prod (Prod Load (Option ForkPt)) World)
+      (Prod.mk
+        (Prod.mk l (with ModSt ms (stage (sym "base")) (need (some NeedBase)) (state (sym "needs"))))
+        w)))))
+;; the list's demand of Init, its taken names, its realize heads. The E count is taken after
+;; the imports and the base: the list's own declarations from here (rec_threads). A view's
+;; fork point is the load as it stands now, outside the module's reading: the loader's state
+;; after the view's leading directives, the file's context then, and the forms after them
+(fn mod_init ((l Load) (ms ModSt) (w World)) (Prod (Prod Load ModSt) World)
+  (let ((f (ModSt.fx ms)) (decls (ModSt.decls ms)))
+    (match
+      (init_prepare l
+        (with Fx (if (mod_based l ms) (fx_see f (list (base_module))) f)
+          (ecount (es_count (Load.etab l))))
+        decls
+        w)
+      ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (mod_failed l1 ms) w1))
+      ((Prod.mk (Prod.mk l1 (some f1)) w1)
+       (match (pre_register_late l1 f1 decls)
+         ((Prod.mk none l2) (Prod.mk (mod_failed l2 ms) w1))
+         ((Prod.mk (some _) l2)
+          (mod_decls l2
+            (with ModSt ms (fx f1) (rest decls) (stage (sym "decls"))
+              (fork
+                (if (Fx.view f1) (some (ForkPt.ForkPt (ld_with_stack l2 (ModSt.stack ms)) f1 decls))
+                none)))
+            w1)))))))
+;; the declarations left. To a question: the load holds it (Load.asked), the module the forms
+;; below it and the fns waiting on a name among them — taken out of the load with the module's
+;; name on the stack, so that the session a `Wants` hands out holds nothing of this reading,
+;; and whatever is read into it before the answer neither meets those fns nor loses them
+(fn mod_decls ((l Load) (ms ModSt) (w World)) (Prod (Prod Load ModSt) World)
+  (match (load_forms l (ModSt.fx ms) (ModSt.rest ms) w)
+    ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (mod_failed l1 ms) w1))
+    ((Prod.mk (Prod.mk l1 (some f1)) w1)
+     (match (Load.needs l1)
+       ((some _) (Prod.mk (mod_needs l1 (with ModSt ms (fx f1))) w1))
+       (none
+         (match (Load.asked l1)
+           ((some _)
+            (Prod.mk
+              (Prod.mk (ld_forget_all (ld_with_parked (ld_with_stack l1 (ModSt.stack ms)) nil))
+                (with ModSt ms (fx f1) (rest (Load.later l1)) (parked (Load.parked l1))
+                  (state (sym "asked"))))
+              w1))
+           (none (Prod.mk (mod_rests l1 (with ModSt ms (fx f1) (rest nil) (parked nil))) w1))))))))
+;; the list is read to its end, in three parts. The functions read since the list's own began
+;; (Fx.ecount) are judged: threads, states (module_judged). A module joins the load's modules,
+;; importable from there on, with the `use` lines nothing needed (module_joined). Its bins are
+;; checked and its MODULE record made (module_recorded). A file's module does all three here,
+;; joined first; a module made in memory is judged at the end of each `add` and joined and
+;; recorded when it is closed (mod_close)
+(fn mod_rests ((l Load) (ms ModSt)) (Prod Load ModSt)
+  (let ((f (ModSt.fx ms)) (stack (ModSt.stack ms)))
+    (Prod.mk
+      (if (ModSt.file ms)
+        (module_recorded
+          (module_judged
+            (module_joined (ld_with_stack l stack) f (ModSt.dirs ms) (ModSt.forms ms)
+              (ModSt.fork ms))
+            f)
+          f)
+        (ld_with_stack (module_judged l f) stack))
+      (with ModSt ms (state (sym "open"))))))
+;; the need a reading stopped at is met — the module it named is in the load, or its loading
+;; failed and is recorded —: the import ends as an import does (import_met), the base is
+;; seen, and the reading goes on from the stage it stopped in. No reading of a parked fn is
+;; kept across an import (ld_forget_all)
+(fn mod_met ((l Load) (ms ModSt) (w World)) (Prod (Prod Load ModSt) World)
+  (let ((ms1 (with ModSt ms (need none) (state (sym "open")))))
+    (match (ModSt.need ms)
+      (none (Prod.mk (Prod.mk l ms) w))
+      ((some NeedBase) (mod_init l ms1 w))
+      ((some (NeedImport rel))
+       (match (import_met l (ModSt.fx ms) rel)
+         ((Prod.mk l1 none) (Prod.mk (mod_failed l1 ms) w))
+         ((Prod.mk l1 (some f1))
+          (if (sym_eq (ModSt.stage ms) (sym "dirs"))
+            (mod_dirs (ld_forget_all l1) (with ModSt ms1 (fx f1)) w)
+            (mod_decls (ld_forget_all l1) (with ModSt ms1 (fx f1)) w))))))))
+
+;; ---- the needs followed ------------------------------------------------------------------------
+;; A BUILD'S LOOP. A module stopped at a need: the module the need names is loaded — opened,
+;; and read by this loop in its turn, one level deeper — and the reading goes on; to the
+;; module's rest, or to a question, which is its caller's. `fuel` is the depth imports are
+;; followed to below this module, `steps` the needs one module may stop at.
+;; far past the imports of any file
+(fn read_steps () Int 1000000000)
+(fn mod_follow ((l Load) (ms ModSt) (fuel Int) (steps Int) (w World)) (Prod (Prod Load ModSt) World)
+  (measure (Int.natAbs (+ fuel 2)) 1 (Int.natAbs steps))
+  (match (ModSt.need ms)
+    (none (Prod.mk (Prod.mk l ms) w))
+    ((some nd)
+     (if (< steps 1)
+       (Prod.mk
+         (mod_failed (ld_rec l (RLoadErr (fx_file (ModSt.fx ms)) (sym "read_steps") (utf8 ""))) ms)
+         w)
+       (match (load_need l nd fuel w)
+         ((Prod.mk l1 w1)
+          (match (mod_met l1 ms w1)
+            ((Prod.mk (Prod.mk l2 ms2) w2) (mod_follow l2 ms2 fuel (- steps 1) w2)))))))))
+;; the module a need names, in the load when this returns: held already; or opened and read,
+;; its own needs followed one level deeper; or refused, its record saying why. A module is
+;; read one below the depth its import passed, so the last file's forms are read at -1 and ask
+;; for the base there; below that is a base that asks for itself
+(fn load_need ((l Load) (nd Need) (fuel Int) (w World)) (Prod Load World)
   (measure (Int.natAbs (+ fuel 2)) 0 0)
+  (if (< fuel -1) (Prod.mk (ld_rec l (RLoadErr (need_file nd) (sym "import_depth") (utf8 ""))) w)
+  (match (need_open l nd fuel w)
+    ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk l1 w1))
+    ((Prod.mk (Prod.mk l1 (some ms)) w1)
+     (match (mod_follow l1 ms (- fuel 1) (read_steps) w1)
+       ((Prod.mk (Prod.mk l2 _) w2) (Prod.mk l2 w2)))))))
+(fn need_file ((nd Need)) (List Int)
+  (match nd
+    ((NeedImport rel) (join_path rel))
+    (NeedBase (join_path (base_rel)))))
+
+;; ---- a module opened -----------------------------------------------------------------------------
+;; The module a need names, opened and its reading begun: where it stands — at rest, at a need,
+;; failed —, or None: there is nothing to read, the load holds the module or a record says why
+;; it cannot be opened.
+(fn need_open ((l Load) (nd Need) (fuel Int) (w World)) (Prod (Prod Load (Option ModSt)) World)
+  (match nd
+    (NeedBase
+      (match (ld_find_mod (Load.mods l) (base_module))
+        ((some _) (Prod.mk (Prod.mk l none) w))
+        (none
+          (text_open (ld_before_module l (base_module)) (base_rel) (base_module) false (base_source)
+            w))))
+    ((NeedImport rel)
+     (if (base_reserved rel)
+       (Prod.mk
+         (Prod.mk
+           (ld_rec l
+             (RLoadErr (join_path rel) (sym "reserved_module")
+               (utf8 "the module `shard` is the system's own: the base every file sees")))
+           none)
+         w)
+       (match (module_of rel)
+         ((MPBad m)
+          (Prod.mk (Prod.mk (ld_rec l (RLoadErr (join_path rel) (sym "bad_module_name") m)) none) w))
+         (MPDir (dir_open l rel fuel w))
+         ((MPView mp) (file_open l rel mp true fuel w))
+         ((MPOk mp) (file_open l rel mp false fuel w)))))))
+;; a root-relative file as the module `mp`, a view when `view`: once — a module the load holds
+;; under this file, loaded or failed, is not read again, and the importer reads which —; a
+;; cycle refused
+(fn file_open ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (fuel Int) (w World))
+  (Prod (Prod Load (Option ModSt)) World)
   (match (ld_find_mod (Load.mods l) mp)
     ((some m)
-     (if (int_list_eq (Loaded.file m) (join_path rel)) (Prod.mk (Prod.mk l none) w)  ; loaded, or failed: the importer reads mod_ok
+     (if (int_list_eq (Loaded.file m) (join_path rel)) (Prod.mk (Prod.mk l none) w)
      (Prod.mk
        (Prod.mk
          (ld_rec l
@@ -3969,83 +4188,200 @@
                    (join_path (append (Load.root l) rel))))
                none)
              w1))
-          ((Prod.mk (some src) w1)
-           (load_source_module (ld_before_module l mp) rel mp view (- fuel 1) src w1))))))))
-;; a module's text as the module `mp`: a file's that load_file_module read, or the base's
-;; (base.shard), which no file holds
-(fn load_source_module
-  ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (fuel Int) (src (List Int)) (w1 World))
-  (Prod (Prod Load (Option ForkPt)) World)
-  (measure (Int.natAbs (+ fuel 2)) 8 0)
+          ((Prod.mk (some src) w1) (text_open (ld_before_module l mp) rel mp view src w1))))))))
+;; a module's text as the module `mp`: a file's that file_open read, or the base's
+;; (base.shard), which no file holds. The text read, its record forms expanded, the prefix its
+;; declarations take found, its leading directives split off, its sidecar read — and its first
+;; stages run (mod_list). A text that does not read or expand is its file's record and no
+;; module
+(fn text_open ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (src (List Int)) (w World))
+  (Prod (Prod Load (Option ModSt)) World)
   (match (read_all src)
     ((RAErr e off)
      (Prod.mk
        (Prod.mk (ld_rec l (RReadErr (join_path rel) e (append (utf8 "at byte ") (show_nat off))))
          none)
-       w1))
+       w))
     ((RAOk forms0)
      (match (expand_records forms0)
-       ((RxErr e m) (Prod.mk (Prod.mk (ld_rec l (RReadErr (join_path rel) e m)) none) w1))
+       ((RxErr e m) (Prod.mk (Prod.mk (ld_rec l (RReadErr (join_path rel) e m)) none) w))
        ((RxOk forms)
-        (match (sealed_ident l rel mp view w1)
-          ((Prod.mk ip w1s)
+        (match (sealed_ident l rel mp view w)
+          ((Prod.mk ip w1)
            (match (split_directives forms nil)
              ((Prod.mk dirs rest)
-              (match (read_sidecar l ip rel rest w1s)
-                ((Prod.mk (Prod.mk l0a sd) w1s2)
+              (match (read_sidecar l ip rel rest w1)
+                ((Prod.mk (Prod.mk l1 sd) w2)
                  (match
-                   (pre_register_file l0a (fx_start mp ip rel view (sided_autos sd) false)
-                     (sided_forms sd))
-                   ((Prod.mk none l0) (Prod.mk (Prod.mk (ld_add_failed l0 mp rel) none) w1s2))  ; the World after the sidecar's read, not the one sealed_ident consumed
-                   ((Prod.mk (some f0) l0)
-                    (match
-                      (load_forms (ld_with_stack l0 (cons mp (Load.stack l))) f0 dirs fuel w1s2)
-                      ((Prod.mk (Prod.mk l1 none) w2)
-                       (Prod.mk
-                         (Prod.mk (ld_add_failed (ld_with_stack l1 (Load.stack l)) mp rel) none)
-                         w2))
-                      ((Prod.mk (Prod.mk l1p (some f1p)) w2p)
-                       (match (init_prepare_base l1p f1p (sided_forms sd) fuel w2p)  ; the E count after the imports: the file's own declarations from here (rec_threads)   ; the Init demand of the file's forms, its taken names
-                         ((Prod.mk (Prod.mk l1 none) w2)
-                          (Prod.mk
-                            (Prod.mk (ld_add_failed (ld_with_stack l1 (Load.stack l)) mp rel) none)
-                            w2))
-                         ((Prod.mk (Prod.mk l1a (some f1)) w2)
-                          (match (pre_register_late l1a f1 (sided_forms sd))
-                            ((Prod.mk none l1)
-                             (Prod.mk
-                               (Prod.mk (ld_add_failed (ld_with_stack l1 (Load.stack l)) mp rel)
-                                 none)
-                               w2))
-                            ((Prod.mk (some _) l1)
-                             (match (load_forms l1 f1 (sided_forms sd) fuel w2)
-                               ((Prod.mk (Prod.mk l2 (some f)) w3)
-                                (let
-                                  ((fp
-                                     (if view
-                                       (some
-                                         (ForkPt.ForkPt (ld_with_stack l1 (Load.stack l)) f1
-                                           (sided_forms sd)))
-                                       none)))
-                                  (Prod.mk
-                                    (Prod.mk
-                                      (module_recorded
-                                        (module_judged
-                                          (module_joined (ld_with_stack l2 (Load.stack l)) f dirs
-                                            rest
-                                            fp)
-                                          f)
-                                        f)
-                                      fp)
-                                    w3)))
-                               ((Prod.mk (Prod.mk l2 none) w3)
-                                (Prod.mk
-                                  (Prod.mk (ld_add_failed (ld_with_stack l2 (Load.stack l)) mp rel)
-                                    none)
-                                  w3))))))))))))))))))))))
-;; A module whose forms are all read, in three parts — a file's reading runs them one after
-;; the other; a module made in memory is judged at the end of each `add` and joined and
-;; recorded when it is closed (module.shard).
+                   (mod_list l1 (mod_new (fx_start mp ip rel view (sided_autos sd) false) true) dirs
+                     rest
+                     (sided_forms sd)
+                     w2)
+                   ((Prod.mk (Prod.mk l2 ms) w3) (Prod.mk (Prod.mk l2 (some ms)) w3))))))))))))))
+;; the fork point of a view: the loader's state after the view's leading directives, the
+;; file's context then, and the forms after them (mod_init)
+(type ForkPt (ForkPt Load Fx (List SExpr)))
+
+;; ---- a module made in memory -------------------------------------------------------------------
+;; Declarations handed to a load as source trees by a program, where a file's are read from its
+;; text (docs/META.md §4.2, §4.3). Closed, the module joins the load's modules under its name
+;; and is imported as a file's module is: by the path its name spells (`a.b`:
+;; `(import "a/b.shard")` from the root), which no file needs to hold.
+;; the path a module's name spells: a component a directory, the last one the file
+(fn mod_stems ((n Name) (acc (List (List Int)))) (Option (List (List Int)))
+  (measure (struct n))
+  (match n
+    (Anon
+      (match acc
+        (nil none)
+        (_ (some acc))))
+    ((Str p s) (mod_stems p (cons (chars_of_sym s) acc)))
+    ((Num _ _) none)))
+(fn with_shard ((parts (List (List Int)))) (List (List Int))
+  (measure (struct parts))
+  (match parts
+    (nil nil)
+    ((cons p nil) (list (append p (utf8 ".shard"))))
+    ((cons p r) (cons p (with_shard r)))))
+;; a module of that name, empty. Refused: a name no file's path spells; the base's; a name the
+;; load already holds a module under; a name inside a directory that has a view — what lies
+;; there is that module's own, and a module in memory is a plain one
+(fn mod_open ((l Load) (mp Name) (w World)) (Prod (Tried (Prod Load ModSt)) World)
+  (match (mod_stems mp nil)
+    (none
+      (Prod.mk
+        (Refused (sym "bad_module_name")
+          (append (show_name mp) (utf8 ": a module's name is words joined by dots")))
+        w))
+    ((some stems)
+     (let ((rel (with_shard stems)))
+       (if (base_reserved rel)
+         (Prod.mk
+           (Refused (sym "reserved_module")
+             (utf8 "the module `shard` is the system's own: the base every file sees"))
+           w)
+         (match (module_of rel)
+           ((MPOk _)
+            (match (ld_find_mod (Load.mods l) mp)
+              ((some m)
+               (Prod.mk
+                 (Refused (sym "module_collision")
+                   (append (show_name mp) (append (utf8 " is already ") (Loaded.file m))))
+                 w))
+              (none
+                (match (sealed_above l nil rel w)
+                  ((Prod.mk (some d) w1)
+                   (Prod.mk
+                     (Refused (sym "private_module")
+                       (append (show_name mp)
+                         (append (utf8 " is inside the sealed directory ")
+                           (append (join_path d)
+                             (utf8 " — a module made in memory is named outside it")))))
+                     w1))
+                  ((Prod.mk none w1)
+                   (Prod.mk
+                     (Done
+                       (Prod.mk (ld_before_module l mp)
+                         (mod_new (fx_start mp mp rel false nil true) false)))
+                     w1))))))
+           ((MPBad m) (Prod.mk (Refused (sym "bad_module_name") m) w))
+           (_ (Prod.mk (Refused (sym "bad_module_name") (show_name mp)) w))))))))
+;; the depth an import among the module's forms is followed to: a root file's
+(fn mod_fuel () Int (- (import_depth) 1))
+;; a call the module's state does not allow: a load error of its own, and nothing read
+(fn mod_misuse ((l Load) (ms ModSt) (reason Symbol) (m (List Int))) (Prod Load ModSt)
+  (Prod.mk (ld_rec l (RLoadErr (fx_file (ModSt.fx ms)) reason m))
+    (with ModSt ms (since (Load.recs l)))))
+;; why forms cannot be read into the module as it stands; None when they can
+(fn mod_closed ((l Load) (ms ModSt)) (Option (Prod Symbol (List Int)))
+  (if (sym_eq (ModSt.state ms) (sym "asked"))
+    (some
+      (Prod.mk (sym "question_open")
+        (utf8 "the module is stopped at a proof it asked for: answer it, or leave it, first")))
+  (if (sym_eq (ModSt.state ms) (sym "needs"))
+    (some
+      (Prod.mk (sym "need_open")
+        (utf8 "the module is stopped at an import: the module it names is loaded first")))
+  (if (sym_eq (ModSt.state ms) (sym "failed"))
+    (some (Prod.mk (sym "module_failed") (utf8 "the module's reading ended in an error")))
+    (match (ld_find_mod (Load.mods l) (Fx.module (ModSt.fx ms)))
+      ((some _) (some (Prod.mk (sym "module_closed") (utf8 "the module is closed"))))
+      (none none))))))
+;; forms added: read as a file's forms are, the imports among them followed as a build follows
+;; them, to the end or to a question (Load.asked)
+(fn mod_add ((l Load) (ms0 ModSt) (forms0 (List SExpr)) (w World)) (Prod (Prod Load ModSt) World)
+  (match (mod_closed l ms0)
+    ((some (Prod.mk reason m)) (Prod.mk (mod_misuse l ms0 reason m) w))
+    (none
+      (let ((ms (with ModSt ms0 (since (Load.recs l)) (stack (Load.stack l)))))
+        (match (expand_records_from (ModSt.records ms0) forms0)
+          ((Prod.mk (RxErr e m) _)
+           (Prod.mk (mod_failed (ld_rec l (RReadErr (fx_file (ModSt.fx ms0)) e m)) ms) w))
+          ((Prod.mk (RxOk forms) recs)
+           (match (split_directives forms nil)
+             ((Prod.mk dirs rest)
+              (match (mod_list l (with ModSt ms (records recs)) dirs rest rest w)
+                ((Prod.mk (Prod.mk l1 ms1) w1) (mod_follow l1 ms1 (mod_fuel) (read_steps) w1)))))))))))
+;; the reading a question's answer stands for, taken as the reading of the form that asked
+(fn asked_done ((l Load) (f Fx) (q Asking) (rd RDecl)) (Prod Load Fx)
+  (match q
+    ((AskTheorem _ s) (decl_done l f s rd))
+    ((AskDischarge _ k) (Prod.mk (discharge_done l f k rd) f))))
+;; the question `q` the module stopped at, answered by `rd` — the theorem its goal was filled
+;; to (reader.shard `asked_close`) or its pending record (`asked_leave`): admitted or recorded
+;; as a read proof is, and the forms the question left are read
+(fn mod_answer ((l Load) (ms ModSt) (q Asking) (rd RDecl) (w World)) (Prod (Prod Load ModSt) World)
+  (if (bool_not (sym_eq (ModSt.state ms) (sym "asked")))
+    (Prod.mk
+      (mod_misuse l ms (sym "no_question")
+        (utf8 "the module is not stopped at a question: this answer is to none it holds"))
+      w)
+    (let
+      ((stack (Load.stack l))
+       (l0 (ld_with_parked (ld_forget_all (ld_unasked l)) (ModSt.parked ms))))
+      (match (asked_done l0 (ModSt.fx ms) q rd)
+        ((Prod.mk l1 f1)
+         (if (ended_reading l0 l1) (Prod.mk (mod_failed l1 (with ModSt ms (stack stack))) w)
+         (match
+           (mod_decls (ld_with_stack (ld_forget_all l1) (cons (Fx.module f1) stack))
+             (with ModSt ms (fx f1) (parked nil) (stack stack) (state (sym "open")))
+             w)
+           ((Prod.mk (Prod.mk l2 ms2) w2) (mod_follow l2 ms2 (mod_fuel) (read_steps) w2)))))))))
+;; the module closed: it joins the load's modules — importable from here on —, with a file's
+;; closing records: the `use` lines nothing needed, its bins, MODULE
+(fn mod_close ((l Load) (ms ModSt)) (Tried Load)
+  (match (mod_closed l ms)
+    ((some (Prod.mk reason m)) (Refused reason m))
+    (none
+      (let ((f (ModSt.fx ms)))
+        (Done (module_recorded (module_joined l f (ModSt.dirs ms) (ModSt.forms ms) none) f))))))
+;; The records `now` holds (newest first, as a load keeps them) beyond those of `was`, oldest
+;; first. `was` is not a suffix of `now` by count alone: a proved obligation rewrites the
+;; closures of the older records in place and, when it was its function's last, drops the
+;; function's `PENDING … measure` from among them (`settle_discharge`). So the two are walked
+;; together from the oldest: an old record stands in its place, rewritten or not, or is such a
+;; PENDING and gone
+(fn recs_since ((was (List Rec)) (now (List Rec))) (List Rec) (recs_past (rev was) (rev now)))
+(fn recs_past ((old (List Rec)) (new (List Rec))) (List Rec)
+  (measure (struct old))
+  (match old
+    (nil new)
+    ((cons x r)
+     (match new
+       (nil nil)
+       ((cons y s) (if (rec_dropped x y) (recs_past r new) (recs_past r s)))))))
+;; x, a function's PENDING for its measure, no longer stands where it stood: y stands there
+(fn rec_dropped ((x Rec) (y Rec)) Bool
+  (match x
+    ((RPending g why)
+     (if (sym_eq why (sym "measure"))
+       (match y
+         ((RPending g2 why2) (bool_not (bool_and (name_eq g g2) (sym_eq why2 (sym "measure")))))
+         (_ true))
+       false))
+    (_ false)))
+
+;; ---- a module whose forms are all read (mod_rests, mod_close) --------------------------------
 ;; it joins the load's modules, importable from here on; the `use` lines nothing needed
 (fn module_joined ((l Load) (f Fx) (dirs (List SExpr)) (forms (List SExpr)) (fp (Option ForkPt)))
   Load
@@ -4722,26 +5058,21 @@
     ((cons (Auto _ _ steps) r) (autos_tokens r (sexprs_tokens steps t)))))
 
 ;; ---- directory modules ------------------------------------------------------------------
-;; (import "DIR"): the view — DIR/mod.req/mod.req.shard, else DIR/mod.req.shard
-(fn load_dir ((l Load) (dir (List (List Int))) (fuel Int) (w World)) (Prod Load World)
-  (measure (Int.natAbs (+ fuel 2)) 3 0)
-  (match (load_dir_view l dir fuel w)
-    ((Prod.mk (Prod.mk l1 _) w1) (Prod.mk l1 w1))))
-(fn load_dir_view ((l Load) (dir (List (List Int))) (fuel Int) (w World))
-  (Prod (Prod Load (Option ForkPt)) World)
-  (measure (Int.natAbs (+ fuel 2)) 2 0)
+;; (import "DIR"): the view — DIR/mod.req/mod.req.shard, else DIR/mod.req.shard —, opened
+(fn dir_open ((l Load) (dir (List (List Int))) (fuel Int) (w World))
+  (Prod (Prod Load (Option ModSt)) World)
   (match (dir_module dir)
-    ((MPOk mp) (load_view_candidates l dir mp (view_candidates dir) fuel w))
+    ((MPOk mp) (view_open l dir mp (view_candidates dir) fuel w))
     ((MPBad m)
      (Prod.mk (Prod.mk (ld_rec l (RLoadErr (join_path dir) (sym "bad_module_name") m)) none) w))
     (_
       (Prod.mk
         (Prod.mk (ld_rec l (RLoadErr (join_path dir) (sym "bad_module_name") (utf8 ""))) none)
         w))))
-(fn load_view_candidates
+(fn view_open
   ((l Load) (dir (List (List Int))) (mp Name) (cands (List (List (List Int)))) (fuel Int) (w World))
-  (Prod (Prod Load (Option ForkPt)) World)
-  (measure (Int.natAbs (+ fuel 2)) 1 (List.length cands))
+  (Prod (Prod Load (Option ModSt)) World)
+  (measure (struct cands))
   (match cands
     (nil
       (Prod.mk
@@ -4753,20 +5084,19 @@
         w))
     ((cons c r)
      (match (read_file (join_path (append (Load.root l) c)) w)
-       ((Prod.mk none w1) (load_view_candidates l dir mp r fuel w1))
-       ((Prod.mk (some _) w1) (load_file_module l c mp true fuel w1))))))
+       ((Prod.mk none w1) (view_open l dir mp r fuel w1))
+       ((Prod.mk (some _) w1) (file_open l c mp true fuel w1))))))
 
 ;; the loader given DIR itself: the view, then the implementation checked
-;; against it in a fork from the view's fork point
+;; against it in a fork from the view's fork point — the one its module keeps, whether this
+;; root loaded the view or a consumer did earlier
 (fn load_dir_checked ((l Load) (dir (List (List Int))) (fuel Int) (w World)) (Prod Load World)
-  (match (load_dir_view l dir fuel w)
-    ((Prod.mk (Prod.mk l1 fp) w1)
-     (check_impl l1 dir
-       (match fp
-         ((some x) (some x))
-         (none (stored_fork l1 dir)))
-       w1))))
-;; the fork point of a view a consumer loaded earlier
+  (match (dir_open l dir fuel w)
+    ((Prod.mk (Prod.mk l1 none) w1) (check_impl l1 dir (stored_fork l1 dir) w1))
+    ((Prod.mk (Prod.mk l1 (some ms)) w1)
+     (match (mod_follow l1 ms (- fuel 1) (read_steps) w1)
+       ((Prod.mk (Prod.mk l2 _) w2) (check_impl l2 dir (stored_fork l2 dir) w2))))))
+;; the fork point a view's module keeps
 (fn stored_fork ((l Load) (dir (List (List Int)))) (Option ForkPt)
   (match (dir_module dir)
     ((MPOk mp)
@@ -4886,7 +5216,7 @@
              (match (replay_decl_fetching (ld_settled l) im1 s fuel (refetches) w)
                ((Prod.mk (Prod.mk l2 im2) w2) (impl_replay l2 im2 (- fuel 1) w2))))
            (_
-             (match (load_forms l (im_fx_view im1) (list s) (- fuel 1) w)
+             (match (directive_read l (im_fx_view im1) s (- fuel 1) w)
                ((Prod.mk (Prod.mk l2 (some f2)) w2)
                 (impl_replay l2 (im_with_fx im1 f2) (- fuel 1) w2))
                ((Prod.mk (Prod.mk l2 none) w2) (Prod.mk (Prod.mk l2 im1) w2))))))))))
@@ -5086,7 +5416,7 @@
           (match (load_decl l (im_fx_impl im) s (derive_depth))
             ((Prod.mk l1 f1) (Prod.mk (Prod.mk l1 (im_with_fx im f1)) w)))))))
       (_
-        (match (load_forms l (im_fx_impl im) (list s) (- fuel 1) w)
+        (match (directive_read l (im_fx_impl im) s (- fuel 1) w)
           ((Prod.mk (Prod.mk l1 (some f1)) w1) (Prod.mk (Prod.mk l1 (im_with_fx im f1)) w1))
           ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (Prod.mk l1 im) w1)))))))
 ;; the view's (sig K NAME …) / (requirement NAME …) form for (k, n)
@@ -5251,12 +5581,13 @@
                     (im_mark (im_with_fx im (mix_recs (im_fx_impl im) recs)) (sym "requirement") n))))))))
          (_ (Prod.mk l im)))))))
 
-;; the forms in order; None when the file's loading ended in an error. In a module made in
-;; memory the reading can stop before the end, at a question (Load.asked): the answer is then
-;; the file's context so far, and the load holds the question and the forms left
-(fn load_forms ((l Load) (f Fx) (forms (List SExpr)) (fuel Int) (w World))
-  (Prod (Prod Load (Option Fx)) World)
-  (measure (Int.natAbs (+ fuel 2)) 7 (List.length forms))
+;; the forms in order; None when the file's loading ended in an error. The reading can stop
+;; before the end, the answer then the file's context so far. At an import (Load.needs): the
+;; path is resolved, the module it names is for whoever holds this reading to have loaded
+;; (`mod_met`, `directive_read`), and the need holds the forms below the import. At a question
+;; (Load.asked), in a module made in memory: the load holds the question and the forms left
+(fn load_forms ((l Load) (f Fx) (forms (List SExpr)) (w World)) (Prod (Prod Load (Option Fx)) World)
+  (measure (struct forms))
   (match forms
     (nil
       (match (flush_fetching (ld_settled (ld_forget_all l)) f (refetches) w)  ; the fns parked on a forward reference that never came
@@ -5266,11 +5597,11 @@
        ((FBad e m) (Prod.mk (Prod.mk (ld_rec l (RLoadErr (fx_file f) e m)) none) w))
        ;; a `use`, a `trusts` and an import change the scope the fns after them are read in:
        ;; no reading is kept across one (ld_forget_all)
-       ((FUse p ms) (load_forms (ld_forget_all l) (fx_open f (open_of p ms)) r fuel w))
-       ((FTrusts ns) (load_forms (ld_forget_all l) (fx_trust f ns) r fuel w))
+       ((FUse p ms) (load_forms (ld_forget_all l) (fx_open f (open_of p ms)) r w))
+       ((FTrusts ns) (load_forms (ld_forget_all l) (fx_trust f ns) r w))
        ((FImportFile p)
-        (match (import_file (ld_forget_all l) f p fuel w)
-          ((Prod.mk (Prod.mk l1 (some f1)) w1) (load_forms (ld_forget_all l1) f1 r fuel w1))
+        (match (import_file (ld_forget_all l) f p w)
+          ((Prod.mk (Prod.mk l1 (some rel)) w1) (Prod.mk (Prod.mk (ld_need l1 rel r) (some f)) w1))
           ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (Prod.mk l1 none) w1))))
        (FDecl
          (match (load_decl_fetching (ld_settled (ld_with_later l r)) f s (refetches) w)
@@ -5279,9 +5610,22 @@
               ;; the declaration is a question for the caller of a module made in memory: the
               ;; reading stops here, the forms below it kept (Load.later) for when it is answered
               ((some _) (Prod.mk (Prod.mk (ld_with_later l1 r) (some f1)) w1))
-              (none
-                (if (ended_reading l l1) (Prod.mk (Prod.mk l1 none) w1)
-                (load_forms l1 f1 r fuel w1)))))))))))
+              (none (if (ended_reading l l1) (Prod.mk (Prod.mk l1 none) w1) (load_forms l1 f1 r w1)))))))))))
+;; one directive read where no module's reading holds it — a form of an implementation's check
+;; —: its import is followed here, as a build follows one, at the depth `fuel`
+(fn directive_read ((l Load) (f Fx) (s SExpr) (fuel Int) (w World))
+  (Prod (Prod Load (Option Fx)) World)
+  (match (load_forms l f (list s) w)
+    ((Prod.mk (Prod.mk l1 (some f1)) w1)
+     (match (Load.needs l1)
+       (none (Prod.mk (Prod.mk l1 (some f1)) w1))
+       ((some (Needed rel below))
+        (match (load_need (ld_unneeded l1) (NeedImport rel) fuel w1)
+          ((Prod.mk l2 w2)
+           (match (import_met l2 f1 rel)
+             ((Prod.mk l3 (some f3)) (load_forms (ld_forget_all l3) f3 below w2))
+             ((Prod.mk l3 none) (Prod.mk (Prod.mk l3 none) w2))))))))
+    (r r)))
 ;; the readings of one declaration: the first, and one more for each round of names it asked
 ;; of Init that were fetched for it (settle_missed) — a round fetches every name the reading's
 ;; refusals name, so a declaration settles in two or three
@@ -5373,10 +5717,11 @@
 (fulfills load_decl_fetching.dec_1
   (by (intro p l1 f1 h1 l2 w1 h) (apply natAbs_pred (apply settle_missed_ok (exact h)))))
 
-;; (import "PATH"): relative to the importing file's directory, under the root
-(fn import_file ((l Load) (f Fx) (p (List Int)) (fuel Int) (w World))
-  (Prod (Prod Load (Option Fx)) World)
-  (measure (Int.natAbs (+ fuel 2)) 6 0)
+;; (import "PATH"): relative to the importing file's directory, under the root. The
+;; root-relative path it names, where the importer may import it; None: refused, the record
+;; says why
+(fn import_file ((l Load) (f Fx) (p (List Int)) (w World))
+  (Prod (Prod Load (Option (List (List Int)))) World)
   (match (starts_with_lit (utf8 "/") p)
     ((some _)
      (Prod.mk (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "absolute_import") p)) none) w))
@@ -5409,8 +5754,8 @@
                              ": a view imports directory modules, Init and plain files outside its own directory, never its implementation's"))))
                      none)
                    w1)
-                 (import_loaded l f rel fuel w1)))
-              (_ (import_loaded l f rel fuel w1))))))))))
+                 (Prod.mk (Prod.mk l (some rel)) w1)))
+              (_ (Prod.mk (Prod.mk l (some rel)) w1))))))))))
 ;; The sealed-directory rule: what lies inside a directory that has a view —
 ;; DIR/mod.req.shard or DIR/mod.req/mod.req.shard — is private to that directory: a file, and
 ;; a directory module nested in it with its own view. Each is importable from a file under DIR
@@ -5464,27 +5809,18 @@
      (match (read_file (join_path (append (Load.root l) c)) w)
        ((Prod.mk (some _) w1) (Prod.mk true w1))
        ((Prod.mk none w1) (view_any l r w1))))))
-(fn import_loaded ((l Load) (f Fx) (rel (List (List Int))) (fuel Int) (w World))
-  (Prod (Prod Load (Option Fx)) World)
-  (measure (Int.natAbs (+ fuel 2)) 5 0)
-  (match (load_module l rel fuel w)
-    ((Prod.mk l1 w1)
-     (match (import_target rel)
-       ((some mp)
-        (match (ld_find_mod (Load.mods l1) mp)
-          ((some m)
-           (if (Loaded.ok m) (Prod.mk (Prod.mk l1 (some (fx_see f (Loaded.closure m)))) w1)
-           (Prod.mk
-             (Prod.mk (ld_rec l1 (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none)
-             w1)))
-          (none
-            (Prod.mk
-              (Prod.mk (ld_rec l1 (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none)
-              w1))))
-       (none
-         (Prod.mk
-           (Prod.mk (ld_rec l1 (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none)
-           w1))))))
+;; an import whose module was to be loaded (a need met): the importer sees what the module
+;; sees; a module that failed, or is not there — its file missing, a cycle, a name no module
+;; has —, fails the importer
+(fn import_met ((l Load) (f Fx) (rel (List (List Int)))) (Prod Load (Option Fx))
+  (match (import_target rel)
+    ((some mp)
+     (match (ld_find_mod (Load.mods l) mp)
+       ((some m)
+        (if (Loaded.ok m) (Prod.mk l (some (fx_see f (Loaded.closure m))))
+        (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none)))
+       (none (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none))))
+    (none (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_failed") (join_path rel))) none))))
 ;; the module an import path names: a file's path, a view's directory, a directory's
 (fn import_target ((rel (List (List Int)))) (Option Name)
   (match (module_of rel)
@@ -5495,84 +5831,16 @@
         ((MPOk mp) (some mp))
         (_ none)))
     (_ none)))
-(fulfills load_module.dec_1
-  (by (intro l rel fuel w h1 h2) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_module.dec_2
-  (by (intro l rel fuel w h1 mp h2) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_module.dec_3
-  (by (intro l rel fuel w h1 mp h2) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills base_loaded.dec_1
-  (by (intro l fuel w h1 h2) (apply Prod.Lex.left (apply natAbs_lt (arith) (arith)))))
-(fulfills init_prepare_base.dec_1
-  (by (intro l f forms fuel w h1) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_file_module.dec_1
+;; the loop's descents: the module a need names is loaded one rank below, at the same depth;
+;; the reading goes on with one step fewer; a module opened is followed one level deeper
+(fulfills mod_follow.dec_1
+  (by (intro l ms fuel steps w nd hn hs) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+(fulfills mod_follow.dec_2
   (by
-    (intro l rel mp view fuel w h1 h2 h3 src w1 h4)
-    (apply Prod.Lex.left (apply natAbs_lt (arith) (arith)))))
-(fulfills load_source_module.dec_1
-  (by
-    (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24)
-    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_source_module.dec_2
-  (by
-    (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
-      a25 a26 a27)
-    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_source_module.dec_3
-  (by
-    (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
-      a25 a26 a27 a28 a29 a30 a31 a32 a33)
-    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_dir.dec_1
-  (by (intro l dir fuel w) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_dir_view.dec_1
-  (by (intro l dir fuel w mp h1) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_view_candidates.dec_1
-  (by
-    (intro l dir k cands fuel w c r hs w1 h2)
-    (rw hs)
-    (rw List.length_cons)
-    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
-(fulfills load_view_candidates.dec_2
-  (by
-    (intro l dir k cands fuel w c r hs src w1 h2)
-    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_forms.dec_1
-  (by
-    (intro l f forms fuel w s r hs p ms h2)
-    (rw hs)
-    (rw List.length_cons)
-    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
-(fulfills load_forms.dec_2
-  (by
-    (intro l f forms fuel w s r hs ns h2)
-    (rw hs)
-    (rw List.length_cons)
-    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
-(fulfills load_forms.dec_3
-  (by (intro l f forms fuel w s r hs p h2) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills load_forms.dec_4
-  (by
-    (intro l f forms fuel w s r hs p h2 l1 f1 w1)
-    (rw hs)
-    (rw List.length_cons)
-    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
-(fulfills load_forms.dec_5
-  (by
-    (intro l f forms fuel w s r hs h2 l1 f1 w1 h3 ha hn)
-    (rw hs)
-    (rw List.length_cons)
-    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
-(fulfills import_file.dec_1
-  (by
-    (intro l f p fuel w h1 rel h2 w1 h3 x h4 h5)
-    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills import_file.dec_2
-  (by
-    (intro l f p fuel w h1 rel h2 w1 h3 x h4)
-    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
-(fulfills import_loaded.dec_1
-  (by (intro l f p fuel w) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+    (intro l ms fuel steps w nd hn hs l1 w1 l2 ms2 w2 hm)
+    (apply Prod.Lex.right (apply Prod.Lex.right (apply natAbs_pred (arith))))))
+(fulfills load_need.dec_1
+  (by (intro l nd fuel w h l1 ms w1 ho) (apply Prod.Lex.left (apply natAbs_lt (arith) (arith)))))
 (fulfills impl_form_fetching.dec_1
   (by (intro p l1 im1 w1 h1 l2 w2 h) (apply natAbs_pred (apply settle_missed_ok (exact h)))))
 (fulfills advance.dec_1
