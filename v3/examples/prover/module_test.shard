@@ -11,8 +11,9 @@
 ;;; reading, and the question the program kept is answered again; a measured function's
 ;;; obligation is asked and closed the same way; the records an `add` answers with are those
 ;;; its own forms made; a closed module is imported under its name; each call the module's
-;;; state does not allow is refused with its reason; and a file loaded after the module is
-;;; closed imports it by the path its name spells (after.shard).
+;;; state does not allow is refused with its reason; a file loaded after the module is
+;;; closed imports it by the path its name spells (after.shard); and a file's own `auto`s are
+;;; answered from its sidecar where it is loaded, the program asked for nothing.
 
 (import "../../meta")
 (import "../../kernel/host.shard")
@@ -307,6 +308,28 @@
                (none false)))))
        s1
        w1))))
+;; a file whose theorems say `auto` (v3/examples/auto): the sidecar beside it answers them
+;; where the file is loaded — the program that loads it is asked for nothing —, and the one
+;; the sidecar has no entry for is pending, which nothing can cite
+(fn auto_stated ((s Session) (x Symbol)) Bool
+  (match
+    (statement_of (proof_start s nil)
+      (Str (Str (Str (Str Anon (sym "examples")) (sym "auto")) (sym "auto")) x))
+    ((some _) true)
+    (none false)))
+(fn sided_case ((s0 Session) (w World)) Tested
+  (match (load_file s0 (utf8 "v3/examples/auto/auto.shard") w)
+    ((Prod.mk s1 w1)
+     (Tested
+       (list
+         (Case
+           (utf8
+             "a file's `auto` is answered from its sidecar where the file is loaded, and one with no entry is pending")
+           (bool_and (= (failures s1) (failures s0))
+             (bool_and (auto_stated s1 (sym "le_chain"))
+               (if (auto_stated s1 (sym "beyond")) false true)))))
+       s1
+       w1))))
 ;; a question left is pending and the reading goes on; an answer that does not fill the goal
 ;; ends the reading, and the question the program kept is answered again
 (fn leave_case ((s0 Session) (text (List Int)) (w World)) Tested
@@ -522,52 +545,55 @@
          w1)
        ((Tested c2a s2a w2a)
         (match (file_case s2a w2a)
-          ((Tested c2b s2 w2)
-           (match
-             (leave_case s2
-               (utf8
-                 "(theorem hard ((n Nat)) (= n n) auto) (theorem kept ((n Int) (h (< 0 n))) (< 0 (+ n 1)) (auto arith)) (theorem after ((n Nat)) (= n n) (by rfl))")
-               w2)
-             ((Tested c3 _ w3)
+          ((Tested c2b s2b w2b)
+           (match (sided_case s2b w2b)
+             ((Tested c2c s2 w2)
               (match
-                (obligation_case s2
+                (leave_case s2
                   (utf8
-                    "(fn count ((n Int)) Int (measure (Int.natAbs n)) (if (<= n 0) 0 (+ 1 (count (- n 1)))))")
-                  (utf8 "(fulfills count.dec_1 (auto arith n h))")
-                  w3)
-                ((Tested c4 s4 w4)
+                    "(theorem hard ((n Nat)) (= n n) auto) (theorem kept ((n Int) (h (< 0 n))) (< 0 (+ n 1)) (auto arith)) (theorem after ((n Nat)) (= n n) (by rfl))")
+                  w2)
+                ((Tested c3 _ w3)
                  (match
-                   (failed_case s4 (utf8 "(fn f ((n Nat)) Nat n) (fn f ((n Nat)) Nat (+ n 1))") w4)
-                   ((Tested c5 s5 w5)
+                   (obligation_case s2
+                     (utf8
+                       "(fn count ((n Int)) Int (measure (Int.natAbs n)) (if (<= n 0) 0 (+ 1 (count (- n 1)))))")
+                     (utf8 "(fulfills count.dec_1 (auto arith n h))")
+                     w3)
+                   ((Tested c4 s4 w4)
                     (match
-                      (waiting_case s5
-                        (utf8
-                          "(fn held ((n Nat)) Nat (never n)) (theorem bad ((n Nat)) (= n n) (by (intro x) rfl)) (fn never ((n Nat)) Nat n)")
-                        w5)
-                      ((Tested c6 s6 w6)
+                      (failed_case s4 (utf8 "(fn f ((n Nat)) Nat n) (fn f ((n Nat)) Nat (+ n 1))")
+                        w4)
+                      ((Tested c5 s5 w5)
                        (match
-                         (next_case s6
-                           (utf8 "(fn early ((n Nat)) Nat (late n)) (fn late ((n Nat)) Nat n)")
-                           w6)
-                         ((Tested c7 s7 w7)
+                         (waiting_case s5
+                           (utf8
+                             "(fn held ((n Nat)) Nat (never n)) (theorem bad ((n Nat)) (= n n) (by (intro x) rfl)) (fn never ((n Nat)) Nat n)")
+                           w5)
+                         ((Tested c6 s6 w6)
                           (match
-                            (records_case s7 (utf8 "(record Pt (x Int) (y Int))")
-                              (utf8
-                                "(fn origin () Pt (make Pt (x 0) (y 0))) (fn moved ((p Pt)) Pt (with Pt p (x 1)))")
-                              w7)
-                            ((Tested c8 s8 w8)
+                            (next_case s6
+                              (utf8 "(fn early ((n Nat)) Nat (late n)) (fn late ((n Nat)) Nat n)")
+                              w6)
+                            ((Tested c7 s7 w7)
                              (match
-                               (paused_case s8
+                               (records_case s7 (utf8 "(record Pt (x Int) (y Int))")
                                  (utf8
-                                   "(fn before ((n Nat)) Nat (below n)) (theorem mid ((n Int) (h (< 0 n))) (< 0 (+ n 1)) (auto arith)) (fn below ((n Nat)) Nat n)")
-                                 (utf8 "(fn k ((n Nat)) Nat n)")
-                                 w8)
-                               ((Tested c9 _ w9)
-                                (run_cases (utf8 "module_test")
-                                  (append c1
-                                    (append (append c2a c2b)
-                                      (append c3
-                                        (append c4
-                                          (append c5 (append c6 (append c7 (append c8 c9))))))))
-                                  0
-                                  w9))))))))))))))))))))))
+                                   "(fn origin () Pt (make Pt (x 0) (y 0))) (fn moved ((p Pt)) Pt (with Pt p (x 1)))")
+                                 w7)
+                               ((Tested c8 s8 w8)
+                                (match
+                                  (paused_case s8
+                                    (utf8
+                                      "(fn before ((n Nat)) Nat (below n)) (theorem mid ((n Int) (h (< 0 n))) (< 0 (+ n 1)) (auto arith)) (fn below ((n Nat)) Nat n)")
+                                    (utf8 "(fn k ((n Nat)) Nat n)")
+                                    w8)
+                                  ((Tested c9 _ w9)
+                                   (run_cases (utf8 "module_test")
+                                     (append c1
+                                       (append (append c2a (append c2b c2c))
+                                         (append c3
+                                           (append c4
+                                             (append c5 (append c6 (append c7 (append c8 c9))))))))
+                                     0
+                                     w9))))))))))))))))))))))))

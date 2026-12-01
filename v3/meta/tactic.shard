@@ -3393,19 +3393,22 @@
 ;; value instantiated, or the sorried goals, or the refusal
 (type ProveRes (ProveOk El Expr) (ProvePending El (List Goal)) (ProveErr Symbol (List Int)))
 (fn tac_prove ((e El) (stmt Expr) (nctx Int) (steps (List SExpr))) ProveRes
+  (match (el_fresh e (n1 (sym "goal")) stmt (sym "goal"))
+    ((Prod.mk e1 (MVar _ i)) (tac_proof e1 (Goal i stmt nctx) steps))
+    ((Prod.mk e1 _) (ProveErr (sym "bad_shape") (utf8 "no metavariable")))))
+;; the block on a goal the state holds — the statement made a goal by tac_prove, or by the
+;; reader where a proof is asked for (reader.shard `read_asked`), which is the same goal
+(fn tac_proof ((e El) (g Goal) (steps (List SExpr))) ProveRes
   (match (read_block steps)
     ((BRErr x m) (ProveErr x m))
     ((BROk nodes)
-     (match (el_fresh e (n1 (sym "goal")) stmt (sym "goal"))
-       ((Prod.mk e1 (MVar _ i))
-        (match (tac_block e1 (Goal i stmt nctx) nodes 1 nil 100000)
-          ((TacErr x m) (ProveErr x m))
-          ((TacOk e2 nil)
-           (match (el_finish e2 (mk_mvar i))
-             ((FinErr x m) (ProveErr x m))
-             ((FinOk v) (ProveOk e2 v))))
-          ((TacOk e2 sorried) (ProvePending e2 sorried))))
-       ((Prod.mk e1 _) (ProveErr (sym "bad_shape") (utf8 "no metavariable")))))))
+     (match (tac_block e g nodes 1 nil 100000)
+       ((TacErr x m) (ProveErr x m))
+       ((TacOk e2 nil)
+        (match (el_finish e2 (mk_mvar (goal_id g)))
+          ((FinErr x m) (ProveErr x m))
+          ((FinOk v) (ProveOk e2 v))))
+       ((TacOk e2 sorried) (ProvePending e2 sorried))))))
 
 ;; the constants the tactics construct by name (the well-founded kit of (wf …) among them)
 (fn tc_kit () (List Name)
