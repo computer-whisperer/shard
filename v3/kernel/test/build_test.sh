@@ -9,6 +9,10 @@
 #   4. the build repeated                     -> a binary of the edited source, stamped
 #   5. a file outside the closure edited      -> the build passes: only the stamp's files count
 #   6. a source touched, its content the same -> the build passes
+#   7. a function given a type error          -> the build fails at the emit: the load is checked
+#   8. the same source built --unchecked      -> a binary that runs, and no stamp beside it:
+#                                                the one step 6 left is removed
+#   9. --unchecked on a root of the inventory -> refused before anything is built
 # The edit of step 3 happens between the emit and the stamp, where a stamp taken from the
 # sources as they are then would mark the edited source as built. Exit = the checks that failed.
 set -u
@@ -82,6 +86,34 @@ checks=$((checks+1)); [ "$rc" = 0 ] && current || { bad "an edit of a file outsi
 # 6. a source touched during the build, its content unchanged
 build touch "$SRC"
 checks=$((checks+1)); [ "$rc" = 0 ] && current || { bad "a source touched and not changed failed the build (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
+
+# 7. a type error: `kind`'s body is a String where its result is a list. The checked load
+# refuses it and `main`, which calls it, so there is nothing to emit from
+cat > "$SRC" <<'EOF'
+(type World (World Int))
+(extern write_line ((bytes ByteArray) (w World)) World)
+(fn kind () (List Nat) "unchecked")
+(fn count ((l (List Nat))) Nat
+  (measure (struct l))
+  (match l
+    (List.nil 0)
+    ((List.cons _ r) (+ 1 (count r)))))
+(fn main ((w World)) World
+  (if (= (count (kind)) 9) (write_line (String.toByteArray "version three") w) w))
+EOF
+build none
+checks=$((checks+1)); [ "$rc" != 0 ] && grep -q "^FAIL: $NAME: the emit" "$SCRATCH/build.txt" || { bad "a checked build of a source with a type error did not fail at the emit (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
+checks=$((checks+1)); [ -s "$OUT.stamp" ] || bad "a build that failed at the emit took the stamp of the binary that stands"
+
+# 8. the same source read as a build reads the toolchain's roots: a binary, and no stamp
+v3/build.sh "$SRC" "$OUT" --root "$ROOT" --unchecked > "$SCRATCH/build.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && [ "$("$OUT" 2>&1)" = "version three" ] || { bad "an unchecked build did not make the binary (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
+checks=$((checks+1)); grep -q "^OK: $OUT, unchecked and without a stamp" "$SCRATCH/build.txt" || { bad "an unchecked build does not say what it is"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
+checks=$((checks+1)); [ ! -e "$OUT.stamp" ] || bad "a stamp stands beside an unchecked binary"
+
+# 9. a root of the inventory is read so already, and stamped: the flag on it is refused
+v3/build.sh v3/kernel/t0.shard "$SCRATCH/t0" --unchecked > "$SCRATCH/build.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 2 ] && grep -q -- "--unchecked: v3/kernel/t0.shard is a root of the inventory" "$SCRATCH/build.txt" && [ ! -e "$SCRATCH/t0" ] || { bad "--unchecked on a root of the inventory was not refused (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
 
 echo "build_test: $checks checks, $fail failed"
 exit $fail

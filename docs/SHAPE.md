@@ -135,7 +135,7 @@ host calls.
 - **Proofs do not rot silently.** A stored proof is keyed by the statement and everything it cites;
   when any of those changes it is reported stale, not reused.
 - **Views hold.** A consumer cannot see through an interface, by construction and not by a check.
-- **The toolchain builds itself** to 29 native binaries in about four minutes, and the binaries
+- **The toolchain builds itself** to 32 native binaries in about five minutes, and the binaries
   agree with the bootstrap on every test.
 
 ### Weak or missing
