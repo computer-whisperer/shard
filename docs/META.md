@@ -583,8 +583,9 @@ and the search's give way to the functions above, each deleted when its callers 
 every form of every source file parsed, written and parsed again
 (`kernel/test/source_text_test.sh`: some 860 files and 22,000 forms, 12 s on the bootstrap); every goal
 the proofs of the loader pins meet written and read back (`loader_pins_test`: its second run
-loads under the proofs' mode `goals`, which counts them, and a goal refused for any reason but
-an unknown fails the test); every piece of code the search's test finds written and read back
+loads under the proofs' mode `goals`, which counts them; a goal refused for any reason but
+an unknown fails the test, and so does a run that meets fewer than 4,500 goals, since a proof
+read without its goals written back refuses nothing); every piece of code the search's test finds written and read back
 (`find_test.sh`, which counts the one refusal it expects).
 
 None of this is trusted. A wrong `…_source` is caught by its own read-back. A wrong `…_show` can
@@ -771,7 +772,7 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   joins the session's (`loader.shard` `Loaded`: the prefix its names take and what its `use`
   lines opened). A module made in memory has none until it is closed, so a search over a session
   with an open module writes no code for that module's holes (`no_place`).
-- **How the loader is divided.** It is 6,752 lines in one file. A separate decision; the move of
+- **How the loader is divided.** It is 6,755 lines in one file. A separate decision; the move of
   choice 4 moves it whole.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it

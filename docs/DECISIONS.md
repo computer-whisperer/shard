@@ -263,6 +263,12 @@ entries are explained under "Measured" at the end.
   is (`measure`): every goal a block's proof met, written back and read again, counted on a
   record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
   own, which would be a second copy of the engine's.
+- That gate counts what it met and fails under a floor (`goals_floor`, 4,500 of the 4,790 the
+  pins' blocks meet); not the refusals alone. A proof read under a mode that writes nothing
+  back refuses nothing, so a reading that leaves the mode out passes a gate of refusals with
+  nothing checked. The mode a module's forms are read under where its `auto`s are questions
+  is therefore one of two: `ask`, and `ask_goals` where the load's mode is `goals`
+  (`loader.shard` `proofs_mode`).
 - `arith` brings an absolute value's rows in stages — the rows without it, then its two bounds,
   then the equations — each only where the stage before is not refuted; not all at once. A
   proof that needs nothing of an absolute value is then refuted from the rows it always had, at
