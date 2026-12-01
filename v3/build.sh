@@ -6,12 +6,14 @@
 # stands in for the evaluator written in shard as the Rust bootstrap does (LAW.md rule 21), and
 # the byte-ties (v3/t0_full.sh; kernel/test/native_tie_test.sh) hold the two engines together.
 #
-#   v3/build.sh [SRC [OUT]] [--native] [--root DIR] [EXTRA…]   one root: SRC's closure (default
-#                        v3/kernel/t0.shard) into OUT (default v3/bin/STEM); --root the loader's
-#                        root (default v3); EXTRA… (after OUT) further roots for the load: the
-#                        directories of the views the program links (none named: K's, when the
-#                        closure consumes its view); --native: the emit by the loader's binary
-#                        (THE EMIT'S ENGINE, below)
+#   v3/build.sh [SRC [OUT]] [--native] [--unchecked] [--root DIR] [EXTRA…]   one root: SRC's
+#                        closure (default v3/kernel/t0.shard) into OUT (default v3/bin/STEM);
+#                        --root the loader's root (default v3); EXTRA… (after OUT) further roots
+#                        for the load: the directories of the views the program links (none
+#                        named: K's and the facilities', when the closure consumes the view);
+#                        --native: the emit by the loader's binary (THE EMIT'S ENGINE, below);
+#                        --unchecked: a root outside the inventory read as the inventory's are,
+#                        its binary left without a stamp (THE READING, below)
 #   v3/build.sh --all [--bootstrap]   the inventory below: the loader first, on the bootstrap,
 #                        then the other roots by its binary, V3_BUILD_JOBS at a time (default
 #                        8); under --bootstrap every root on the bootstrap, side by side; a
@@ -40,9 +42,9 @@
 #
 # THE EMIT'S ENGINE. An emit is a run of the loader, and the loader runs on the bootstrap
 # (`eval direct v3/meta/prog/load.shard …`) or as its own binary (`v3/bin/load …`). `--all` builds
-# the loader's binary on the bootstrap and every other root by that binary: on the dev box 29
-# binaries in 238 s, at 8 roots at a time as at 24 — the loader's emit 128 s and its compile
-# 8 s, then the other 28, whose compiles fill the machine. One root is emitted on the
+# the loader's binary on the bootstrap and every other root by that binary: on the dev box 32
+# binaries in 312 s at 8 roots at a time — the loader's emit 154 s and its compile 9 s, then
+# the other 31, whose compiles fill the machine. One root is emitted on the
 # bootstrap unless --native names the binary. The binary must then be current: a missing or
 # stale v3/bin/load fails the build, and nothing falls back to the bootstrap. The loader's own
 # root is built on the bootstrap alone, so the chain has one link and no binary builds its
@@ -68,6 +70,13 @@
 # kernel/test/parity_test.sh ties it to the text of the bootstrap's reader (`eval dump`) on
 # every root, under both engines, and toolchain_check.sh ties the checked load's program to
 # the same text.
+# `--unchecked` asks the first reading for a root outside the inventory: a turn of a program's
+# development in a fraction of the checked build's time, where the program links a view whose
+# implementation the checked load would check (a client of v3/meta's view, 67 modules, by the
+# loader's binary on the dev box: 26 s, checked 362). Nothing says such a binary is a build of
+# sources that pass their check, so it carries no stamp — a stamp beside OUT from an earlier
+# build is removed — and the shim never runs it. The flag on a root of the inventory is
+# refused: that root is read so already, and stamped.
 #
 # THE STAMP: sha256 over the root's closure sources (the emit's `sources` list),
 # the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, k/*.shard, k's view —,
@@ -90,6 +99,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 RUST_EVAL=${RUST_EVAL:-./rust_bootstrap/target/release/eval}
 CFLAGS="-O2"
+UNCHECKED=""   # set by the flag --unchecked alone, never by the environment
 [ -x "$RUST_EVAL" ] || { echo "missing $RUST_EVAL (cargo build --release in rust_bootstrap/)"; exit 1; }
 
 inventory() {   # NAME SRC per root, parity's list
@@ -151,7 +161,8 @@ loader_current() {
   [ -x v3/bin/load ] && [ -n "$st" ] && [ "$(cat v3/bin/load.stamp 2>/dev/null)" = "$st" ]
 }
 # emit_text ENGINE DIR ROOT SRC EXTRA…: the load, the lowering and the C text of SRC's closure
-# into DIR by the loader on ENGINE; the loader's lines on stdout, its exit code returned
+# into DIR by the loader on ENGINE; the loader's lines on stdout, its exit code returned. The
+# load is --unchecked for a root of the inventory and under UNCHECKED (THE READING)
 emit_text() {
   local engine=$1 dir=$2 root=$3 src=$4; shift 4
   # Init on demand: the pinned export and its index. Every root of the toolchain needs them —
@@ -159,7 +170,7 @@ emit_text() {
   # made the index current before the first emit
   local init="" flag=""
   read -r EXPORT INDEX < <(v3/kernel/test/init_index.sh --current 2>/dev/null) && [ -n "${INDEX:-}" ] && init="--init $EXPORT --init-index $INDEX"
-  toolchain_root "$src" && flag=--unchecked
+  { toolchain_root "$src" || [ -n "$UNCHECKED" ]; } && flag=--unchecked
   case $engine in
     native) v3/bin/load --root "$root" $init $flag --emit "$dir" "$src" "$@";;
     *)      "$RUST_EVAL" direct v3/meta/prog/load.shard --root "$root" $init $flag --emit "$dir" "$src" "$@";;
@@ -227,7 +238,8 @@ compile() {
   return $rc
 }
 # build_one ENGINE NAME SRC OUT ROOT EXTRA…: emit (the load, the lowering, the C text) by the
-# loader on ENGINE (bootstrap, native), the compile; the stamp last
+# loader on ENGINE (bootstrap, native), the compile; the stamp last — under UNCHECKED no stamp,
+# and one that stood beside OUT removed
 build_one() {
   local engine=$1 name=$2 src=$3 out=$4 root=$5; shift 5
   local emit=v3/bin/emit/$name log=v3/bin/$name.build.log s t_emit t_cc entry rc snap err changed
@@ -247,12 +259,17 @@ build_one() {
   entry=$(sed -n 's/^EMIT: .* entry=\([^ ]*\).*/\1/p' "$log" | tail -1)
   [ -n "$entry" ] && [ -s "$emit/$entry" ] || { echo "FAIL: $name: no entry file after the emit"; tail -2 "$log" | cut -c1-200; return 1; }
   s=$(date +%s)
+  # an unchecked binary carries no stamp: one that stood beside OUT goes before the link writes
+  [ -z "$UNCHECKED" ] || rm -f "$out.stamp"
   if ! compile "$emit" "$out" "$log"; then
     # the compiler's first error, wherever in its output it stands; the whole output is the log
     err=$(grep -m1 'error:' "$log" | cut -c1-300); [ -n "$err" ] || err=$(tail -1 "$log" | cut -c1-300)
     echo "FAIL: $name: cc: $err"; echo "   the compiler's output: $log"; return 1
   fi
   t_cc=$(secs $s)
+  if [ -n "$UNCHECKED" ]; then
+    echo "OK: $out, unchecked and without a stamp ($(sed -n 's/^EMIT: [^ ]* entry=[^ ]* //p' "$log" | tail -1); emit $t_emit s, cc $t_cc s)"; return 0
+  fi
   # a stamp says which sources the binary is a build of: one edited after the emit read it would be
   # stamped as built, so the sources are compared with what they were when the build began
   changed=$(changed_since "$name" "$snap")
@@ -366,8 +383,16 @@ case ${1:-} in
     OUT=""; ROOT=v3; EXTRA=(); ENGINE=bootstrap
     if [ $# -gt 0 ] && [ "${1#--}" = "$1" ]; then OUT=$1; shift; fi
     while [ $# -gt 0 ]; do
-      case $1 in --root) ROOT=$2; shift 2;; --native) ENGINE=native; shift;; *) EXTRA+=("$1"); shift;; esac
+      case $1 in
+        --root) ROOT=$2; shift 2;;
+        --native) ENGINE=native; shift;;
+        --unchecked) UNCHECKED=1; shift;;
+        *) EXTRA+=("$1"); shift;;
+      esac
     done
+    if [ -n "$UNCHECKED" ] && toolchain_root "$SRC"; then
+      echo "v3/build.sh: --unchecked: $SRC is a root of the inventory, read so already and stamped" >&2; exit 2
+    fi
     [ -n "$OUT" ] || OUT=v3/bin/$(basename "$SRC" .shard)
     [ "$ROOT" = v3 ] && [ ${#EXTRA[@]} -eq 0 ] && EXTRA=($(extra_roots "$SRC"))
     ensure_index || exit 1
