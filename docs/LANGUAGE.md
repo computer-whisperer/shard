@@ -1851,9 +1851,10 @@ for each new block, and ends with
 plus errors plus unsolved theorems. An entry is replaced only when its theorem is proven anew;
 entries of theorems that no longer exist stay in the file.
 
-`--measure` writes nothing. Every hand-written proof is read as usual and the producers are also
-run on its statement: `ENGINE NAME solved|unsolved`, `TACTIC NAME M.FN solved|unsolved`, and the
-total `ENGINE: solved S of N`.
+`--measure` writes nothing. Every proof written in a file is read as usual and the producers
+are also run on its statement: `ENGINE NAME solved|unsolved`, `TACTIC NAME M.FN solved|unsolved`,
+and the total `ENGINE: solved S of N`. A theorem the toolchain generates — the equations of a
+size function it derives for a measure — is not counted.
 
 ### The engine
 

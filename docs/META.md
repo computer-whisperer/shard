@@ -256,14 +256,16 @@ What the proof will cite of Lean's library is fetched before the question is ask
 names the forms hold. A lemma the prover finds it needs later is not in the state it was given
 (§9).
 
-In the reader the split is one mode, `ask`: `read_auto` closes the statement and hands it back
-(`read_asked`); the answer comes in through `asked_close` or `asked_leave`. A file's `auto` in
-a build is the same question, and what differs is who holds the reading: the build's loop
-(`loader.shard` `mod_follow`; for an implementation's check `check_follow`), which answers
-from the sidecar — the entry's script run on the goal (`asked_entry`), or pending where no
-entry fits. So an `auto` in a file that a module in memory imports is answered from that
-file's sidecar and is not asked of the program. Under `prove` a file's `auto` is the reader's
-still: the sidecar's script, or the engine's (§11 step 6).
+The reader looks for no proof. At an `auto` it closes the statement and hands it back
+(`read_asked`); the answer comes in through `asked_close` or `asked_leave`. A file's `auto` is
+the same question, and what differs is who holds the reading. In a build it is the build's
+loop (`loader.shard` `mod_follow`; for an implementation's check `check_follow`), which
+answers from the sidecar — the entry's script run on the goal (`asked_entry`), or pending
+where no entry fits. So an `auto` in a file that a module in memory imports is answered from
+that file's sidecar and is not asked of the program. `prove` is a loop of its own
+(`prog/prove.shard`): it holds each module and each check itself, and answers with the
+sidecar's script where it fits and else with the engine's, or a tactic library's
+(`producer.shard`).
 
 ### 4.4 Working a goal
 
@@ -338,7 +340,7 @@ opening of a goal gives it locals of its own, so a premise left by `apply_term` 
 it is closed, and a hypothesis is taken by its place among the premise's own.
 
 ```
-(fn engine_prove ((st Proof) (g Goal) (hints (List SExpr))) (Option (List Node)))   ; today: `engine_prove`, on a statement and its count of hypotheses
+(fn engine_prove ((st Proof) (g Goal) (hints (List SExpr))) (Option (List Node)))   ; today: `engine_goal`, on a state and a goal in it
 ```
 
 The engine answers with a script because its product is a proof to be kept. The caller runs the
@@ -629,7 +631,9 @@ are their implementations (`v3/pins/loader/view_link_measured`).
 **`prove`.** The same loop. Where the compile step calls its prover, `prove` calls
 `engine_prove`, runs the script, closes, and remembers the script. At the end it writes the
 scripts to the sidecars (§4.8). `load` is the same loop again, with the sidecar's script in the
-engine's place.
+engine's place. Both are built so inside the toolchain: the build's loop is `mod_follow`, and
+`prove`'s is its own (`pv_follow`), which also reads the files a root imports itself, one
+level deeper, so that their `auto`s are its to answer.
 
 **Search, then use.** A program keeps session `s0`, adds a function with a hole, and calls
 `search`. The answer is a source tree. It builds the filled function's form, adds it to `s0` —
@@ -644,10 +648,10 @@ because it is a source tree.
 | `session_start`, `load_file`, `records` | `ld_start`, `load_root_file`, `ld_recs` | none |
 | `module_open`, `module_close` | were inside the function that read a file's module | done: the two ends are functions of their own (`fx_start`; `module_joined`, `module_judged`, `module_recorded`), which a file's reading and a module in memory both call |
 | `add` | `load_forms` read a file's forms in order, to the end | done: it stops at an `auto` of a module in memory, the forms below kept, and goes on when answered; and it stops at an import, which the loop that holds the reading has loaded (`mod_follow`; for `add` and `load_file` the toolchain's own, so their callers are not asked). The stages — heads registered, directives, the demand of Lean's library, the declarations, the end — are one chain for a file's forms and for the forms of one `add` (`mod_list` to `mod_rests`) |
-| `theorem_close`, `theorem_leave` | one function with the search for a proof, `read_auto` | done: split at the statement, under the reader's mode `ask`; a build reads its files under that mode too, and its loop answers from the sidecar (`asked_sided`) |
+| `theorem_close`, `theorem_leave` | one function with the search for a proof, `read_auto` | done: split at the statement — the reader asks at every `auto` and looks for no proof; a build's loop answers from the sidecar (`asked_sided`), `prove`'s with a producer (`asked_solved`) |
 | `step`, `run_script`, `goal_open` | `tac_step`, `tac_block`, `tac_open` | none |
 | a step given a checked term | each `step_…` elaborates, then works | a second entry after the elaboration, for the steps a consumer needs |
-| `engine_prove`, §4.5 | exist | none |
+| `engine_prove`, §4.5 | exist (`engine_goal`) | none |
 | `program`, `run` | `prog_find`, `ev` | none |
 | `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. The call in the view is not built |
 | writing back (§4.7) | seven printers, each to bytes, in seven files | one writer of text; one function from each tree to a source tree, exact or shown; four of the seven deleted as their callers move. Done: a source tree to text, a checked term, a program's term as a search finds it; the search's printer is deleted |
@@ -663,8 +667,8 @@ measures with proofs, and a split shifts the numbering of their obligations.
 | the engine printed a goal and parsed it to state facts about `Int.natAbs` | deleted: `arith` knows what an absolute value brings | choice 3, built |
 | the search returned code as text and its own writer parsed it | deleted: `Got` holds trees, `owner_pairs` takes them, `task.shard`'s printers are gone | source trees, written by `code.shard` — step 4, built |
 | a checked term is printed by three functions in two notations | `expr.shard` `show_expr`; `tactic.shard` `tc_show`, `goal_of`; `derive.shard` `dv_show_ty` | `term_show`, `goal_show` |
-| a tactic library is handed the printed goal and answers text | `reader.shard` `run_tactic`; `tactic.shard` `goal_sx`; `ev.shard` `val_of_text` for this use | choice 2 |
-| the reader chooses where a proof comes from, by a mode | `reader.shard` `Producers`, the modes `off`, `solve`, `measure`; its imports of the engine and the evaluator | choice 1 |
+| a tactic library is handed the printed goal and answers text | `producer.shard` `run_tactic`; `tactic.shard` `goal_sx`; `ev.shard` `val_of_text` for this use | choice 2 |
+| the reader chose where a proof comes from, by a mode | deleted: `Producers`, the modes `solve` and `measure`, the reader's imports of the engine and the evaluator. The load's mode that is left says what a reading reports besides (`goals`, `stated`), not who answers | choice 1, built but for the commands' move |
 
 ## 8. Consequences
 
@@ -774,7 +778,7 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   joins the session's (`loader.shard` `Loaded`: the prefix its names take and what its `use`
   lines opened). A module made in memory has none until it is closed, so a search over a session
   with an open module writes no code for that module's holes (`no_place`).
-- **How the loader is divided.** It is 6,755 lines in one file. A separate decision; the move of
+- **How the loader is divided.** It is 6,748 lines in one file. A separate decision; the move of
   choice 4 moves it whole.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it
@@ -994,9 +998,11 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    check of a directory is such a reading too, run a step at a time in its fork and stopped
    at an import (`ck_run`, `check_follow`); in a build a file's `auto` — a theorem's, an
    obligation's, a requirement's in an implementation — is a question, and the two loops
-   answer it from the sidecar (`asked_sided`), the reader no longer. Left, in order:
-   `prove`'s loop, with the modes and `Producers` deleted, after which the reader answers no
-   `auto` under any mode; the third answer of `Added` and the commands outside the directory.
+   answer it from the sidecar (`asked_sided`); `prove` is a loop of its own over the same
+   readings (`pv_follow`, `pv_check`), answering with a producer (`producer.shard`), and the
+   reader answers no `auto`, has no `Producers` and no mode that names a prover, and imports
+   neither the engine nor the evaluator. Left: the third answer of `Added` and the calls
+   `prove`'s loop makes offered by the view, and the two commands moved outside the directory.
 7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
    pins that state a message's text change with the notation; they have not been counted.
