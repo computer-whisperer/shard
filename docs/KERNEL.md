@@ -791,17 +791,21 @@ A difference is a defect of the back end; the fix goes there and the build is re
 | `v3/build.sh --tie` | after `--all`: every root's C text produced again by the engine that did not build it (`v3/bin/emit/NAME/engine`) and compared with the build's, every file byte for byte; a control at the end, one altered byte that must be reported; exit = the roots not the same |
 | `v3/build.sh --list`, `--stamp NAME`, `--shim` | the inventory, `NAME SRC` per line; the stamp `v3/bin/NAME` would carry now (empty: never emitted); writes `v3/bin/eval` |
 
-*The inventory* is 29 roots: the four drivers (`load`, `prove`, `t0`, `initindex`),
-`test/calc_harness`, and every `v3/kernel/test/*_test.shard` and `v3/kernel/k/test/*_test.shard`.
-The formatter is built on demand by `v3/fmt.sh`. A root of the inventory is loaded
-`--unchecked`; any other SRC is loaded checked, as every load is.
+*The inventory* is 32 roots: the four drivers (`load`, `prove`, `t0`, `initindex`), the
+search's driver (`find`), `v3/meta/test/calc_harness`, and every `*_test.shard` of
+`v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/`, `v3/kernel/k/test/` and
+`v3/examples/prover/`. The formatter is built on demand by `v3/fmt.sh`. A root of the inventory
+is loaded `--unchecked`; any other SRC is loaded checked, as every load is, unless the build is
+given `--unchecked`. That build reads SRC as the inventory's roots are read and leaves its
+binary without a stamp; the flag on a root of the inventory is refused.
 
 *The engine of an emit.* The loader's own root is emitted on the bootstrap and never by a
 binary, so no binary builds its successor. A missing or stale `v3/bin/load` fails a build that
 names it (`--native`, or a root of `--all` after the loader's); nothing falls back to the
-bootstrap. On the dev box `--all` builds the 29 binaries in 267 s at 8 roots at a time: the
-loader's emit 137 s and its compile 8 s, then the other 28, whose compiles fill the machine.
-The tie of that build, the bootstrap emitting 28 roots again 8 at a time, is 314 s.
+bootstrap. On the dev box `--all` builds the 32 binaries in 312 s at 8 roots at a time: the
+loader's emit 154 s and its compile 9 s, then the other 31, whose compiles fill the machine.
+The tie of that build, the bootstrap emitting 31 roots again 8 at a time, is 710 s beside one
+other test of the suite.
 
 *The readings of a toolchain root.* A build compiles the reading of programs alone, and so
 does every test that runs or dumps a toolchain root: `--unchecked`. `parity_test.sh` holds
@@ -826,7 +830,10 @@ or the C compiler. A build hashes every file that can enter its stamp before the
 and compares the stamp's files with those hashes after the compile: when one was edited, created
 or removed while the build ran, the build fails with `FAIL: NAME: changed during the build:
 FILE…` and leaves no stamp beside the binary. A file outside the stamp, or one touched with its
-content unchanged, fails nothing (`build_test.sh`).
+content unchanged, fails nothing (`build_test.sh`). A build under `--unchecked` writes no stamp
+and removes one that stood beside OUT, before the link replaces the binary: a stamp says the
+binary is a build of sources that are checked where a load checks them, and the shim runs no
+binary without a current one.
 
 *What a build writes.* By default everything is under `v3/bin/` (untracked): `NAME`,
 `NAME.stamp`, `NAME.build.log`, `emit/NAME/` (`main.c`, `prog.h`, the parts, `map`, `sources`,
@@ -876,7 +883,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `k/test/nested_test.shard` | nested inductives |
 | `k/test/tc_test.shard` | the type checker on a hand-built environment |
 | `bin_test.sh` | calc's `bin`: record, requirements, trace, native binary, two negatives |
-| `build_test.sh` | `v3/build.sh` on one small program through a stand-in C compiler: the first error of a failed compile shown, a source edited during the build refused a stamp |
+| `build_test.sh` | `v3/build.sh` on one small program through a stand-in C compiler: the first error of a failed compile shown, a source edited during the build refused a stamp; a source with a type error fails a checked build and builds `--unchecked`, without a stamp; the flag refused on a root of the inventory |
 | `calc_main_test.sh` | calc's `main` under `--run` prints the model's output, byte for byte |
 | `calc_test.sh` | calc's functions under `ev` against recorded reference answers |
 | `define_test.sh` | calc's functions get definitions with equations; theorems citing them accepted |
