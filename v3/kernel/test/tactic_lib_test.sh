@@ -14,7 +14,10 @@
 # the library's exact term on nothing).
 # (4) The copy's sidecar without its schema
 # form replays as schema 1, reported, never refused. (5) The delegation with a hint
-# added replays unchanged. (6) --measure runs both producers on every statement.
+# added replays unchanged. (6) --measure runs both producers on every statement. (7) A library's
+# block that cites a lemma of Lean's library no file of the load names: its replay is refused
+# for the constant, the constant is fetched, the delegation is asked again, and the theorem is
+# proved once — the file's own demand does not hold the lemma, the sidecar's does.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -24,7 +27,8 @@ INIT="--init $EXPORT --init-index $INDEX"
 OUT=$(mktemp -d)
 A=$(mktemp -d -p v3 tactic_scratch_XXXXXX)   # the library's copy
 B=$(mktemp -d -p v3 tactic_scratch_XXXXXX)   # the engine's copy
-trap 'rm -rf "$OUT" "$A" "$B"' EXIT
+C=$(mktemp -d -p v3 tactic_scratch_XXXXXX)   # the library that cites a lemma (7)
+trap 'rm -rf "$OUT" "$A" "$B" "$C"' EXIT
 fail=0; checks=0
 bad() { echo "tactic_lib_test: $*"; fail=$((fail+1)); }
 load() { "$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$@"; }
@@ -83,5 +87,32 @@ echo "tactic_lib_test: an older schema is reported and replays; changed hints re
 prove --measure v3/examples/tactic/use_split.shard > "$OUT/measure.txt" 2>&1
 checks=$((checks+1)); [ "$(grep -c '^ENGINE examples.tactic.use_split.[a-z_]* solved$' "$OUT/measure.txt")" = 6 ] || bad "the engine does not close the example's 6 under --measure"
 checks=$((checks+1)); [ "$(grep -c '^TACTIC examples.tactic.use_split.[a-z_]* examples.tactic.bool_split.solve solved$' "$OUT/measure.txt")" = 6 ] || bad "the tactic does not close 6 of 6 under --measure"
+
+# ---- (7) a block citing a lemma no file names. The library builds the name from a string, so
+# no form of the load holds it as a token and the file's demand of Lean's library leaves it out
+MC=$(basename "$C")
+cat > "$C/cite_lib.shard" <<'EOF'
+(import "../ast/sexpr.shard")
+(use Init.List cons nil)
+(use ast.sexpr)
+(use kernel.sym)
+(use ast.sexpr.SExpr)
+(fn solve ((goal (List Int)) (hints (List Int))) (List Int)
+  (show_sexpr
+    (SList
+      (list
+        (SList
+          (list (SSym (sym "exact"))
+            (SList (list (SSym (sym "List.reverse_reverse")) (SSym (sym "xs"))))))))))
+EOF
+printf '%s\n' '(import "cite_lib.shard")' "(theorem back ((xs (List Nat))) (= (List.reverse (List.reverse xs)) xs) (auto (tactic $MC.cite_lib.solve)))" > "$C/cite_use.shard"
+load --facts "$OUT/facts_before.txt" "$C/cite_use.shard" > "$OUT/citeC0.txt" 2>&1
+checks=$((checks+1)); { grep -q '^(def List.reverse ' "$OUT/facts_before.txt" && ! grep -q 'List.reverse_reverse' "$OUT/facts_before.txt"; } || bad "the file's own demand holds the lemma its library cites: step (7) tests nothing"
+prove "$C/cite_use.shard" > "$OUT/proveC.txt" 2>&1
+checks=$((checks+1)); grep -q 'proved 1  unsolved 0  sidecars written 1$' "$OUT/proveC.txt" || { bad "prove did not prove the theorem whose block cites a lemma fetched after the first reading"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/proveC.txt" | head -5 | cut -c1-300; }
+checks=$((checks+1)); [ "$(grep -c "^PROVED $MC.cite_use.back " "$OUT/proveC.txt")" = 1 ] || bad "the theorem read twice is not recorded PROVED once"
+load --facts "$OUT/facts_after.txt" "$C/cite_use.shard" > "$OUT/citeC1.txt" 2>&1
+checks=$((checks+1)); { grep -q "^ACCEPT $MC.cite_use.back " "$OUT/citeC1.txt" && grep -q 'pending 0 .*errors 0$' "$OUT/citeC1.txt" && grep -q '^(thm List.reverse_reverse ' "$OUT/facts_after.txt"; } || bad "the build does not replay the block, the lemma fetched for the sidecar's token"
+echo "tactic_lib_test: a block citing a lemma no file names is replayed after the lemma is fetched, and proved once"
 echo "tactic_lib_test: $checks checks, $fail failed"
 exit $fail

@@ -186,10 +186,10 @@
       (_ none))))
 
 ;; ---- the driving loop: while the answer is a question, answer it ---------------------------
-;; every question goes to the prover; what it cannot prove is left. A form asks one question
-;; at most, so the forms count the turns and the loop is by their list: it owes no proof. A
-;; loop by a measure would — and a function of a view's client that is defined by a measure
-;; and calls the view is not closed by the link (docs/OPEN.md §1)
+;; every question goes to the prover; what it cannot prove is left. A form asks once each time
+;; it is read, and it is read eight times at most (the view, at `theorem_close`), so the loop
+;; is by a list of that many turns a form (`turns_of`) and owes no proof. A loop by a measure
+;; owes its descent, proved where the function stands
 (fn drive ((r (Added Session Module Proving)) (turns (List SExpr)) (w World))
   (Prod (Added Session Module Proving) World)
   (measure (struct turns))
@@ -206,11 +206,17 @@
           (none
             (match (theorem_leave s m p w)
               ((Prod.mk r1 w1) (drive r1 left w1))))))))))
+(fn turns_of ((forms (List SExpr))) (List SExpr)
+  (measure (struct forms))
+  (match forms
+    (nil nil)
+    ((cons x r)
+     (cons x (cons x (cons x (cons x (cons x (cons x (cons x (cons x (turns_of r))))))))))))
 (type Built (Built Session Module (List Rec) World) (NotBuilt World))
 (fn built_of ((s Session) (m Module) (forms (List SExpr)) (w World)) Built
   (match (add s m forms w)
     ((Prod.mk r w1)
-     (match (drive r forms w1)
+     (match (drive r (turns_of forms) w1)
        ((Prod.mk (Added s1 m1 rs) w2) (Built s1 m1 rs w2))
        ((Prod.mk (Wants _ _ _) w2) (NotBuilt w2))))))
 (fn built ((s Session) (m Module) (text (List Int)) (w World)) Built (built_of s m (trees text) w))
@@ -231,7 +237,7 @@
           ((some st)
            (match (theorem_close sa ma pa st w2)
              ((Prod.mk (Wants sb mb pb) w3)
-              (match (built_from sb mb pb (trees text) w3)
+              (match (built_from sb mb pb (turns_of (trees text)) w3)
                 ((Built s1 m1 rs w4)
                  (Tested
                    (list
@@ -505,7 +511,7 @@
                 ((some st)
                  (match (theorem_close sc ma pa st w4)
                    ((Prod.mk r w5)
-                    (match (drive r (trees text) w5)
+                    (match (drive r (turns_of (trees text)) w5)
                       ((Prod.mk (Added sd _ rs) w6)
                        (Tested
                          (list

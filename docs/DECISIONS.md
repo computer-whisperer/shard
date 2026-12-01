@@ -263,6 +263,10 @@ entries are explained under "Measured" at the end.
   is (`measure`): every goal a block's proof met, written back and read again, counted on a
   record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
   own, which would be a second copy of the engine's.
+- That gate counts what it met and fails under a floor (`goals_floor`, 4,500 of the 4,790 the
+  pins' blocks meet); not the refusals alone. A proof read under a mode that writes nothing
+  back refuses nothing, so a reading that leaves the mode out passes a gate of refusals with
+  nothing checked.
 - `arith` brings an absolute value's rows in stages — the rows without it, then its two bounds,
   then the equations — each only where the stage before is not refuted; not all at once. A
   proof that needs nothing of an absolute value is then refuted from the rows it always had, at
@@ -299,22 +303,49 @@ entries are explained under "Measured" at the end.
   calls within the list, the functions judged (threads, states) at the list's end. Not the
   module as one file across its `add`s — a later `add` cannot be known when an earlier one's
   functions wait on a name, so the wait would never end.
-- Whether an `auto` is a question is a property of the module being read (`Fx.asks`), and the
-  question it stops at stands in the load until whoever holds the reading takes it
-  (`Load.asked`); not a mode of the load, as `solve` and `measure` are. Who holds the reading
-  answers: the caller of a module made in memory; for a file the build's loop, from the
-  sidecar — so a file that a module in memory imports is read as a build reads it.
-- A file's `auto` is a question too, where the load replays its proofs (the build, and the
-  mode `goals`): the reading stops at it, and the loop that holds the module (`mod_follow`),
-  or the implementation's check (`check_follow`), answers from the sidecar (`asked_sided`:
-  the entry's block run on the goal, `reader.shard` `asked_entry`). Not the reader looking
-  the entry up and running it where it reads the `auto`, as it did: a driver could not then
-  answer a file's `auto` its own way, which `META.md` §10 choice 1 asks for. The records are
-  what they were: the goal a question hands out is the goal the reader made for the entry's
-  block — both close the statement and make the unknown the same way (`read_asked`,
-  `tac_prove`) — and at a question the form's reading has put nothing into the load. Under
-  `prove`'s modes a file's `auto` is the reader's still; and under any mode an `auto` in a
-  form a derivation generated, which no derivation writes and whose reading cannot stop.
+- An `auto` is a question wherever it is read, and the question it stops at stands in the
+  load until whoever holds the reading takes it (`Load.asked`); not a mode of the load, nor a
+  property of the module (`Fx.asks`, which told a file under `prove` from one in a build).
+  Who holds the reading answers: the caller of a module made in memory; for a file the loop
+  that reads it — a build's from the sidecar, `prove`'s with a producer — so a file that a
+  module in memory imports is read as a build reads it. A question among the forms a
+  derivation generated has no holder and is left (`rd_at`): no derivation writes an `auto`.
+- `prove` is a loop of its own over the loader's readings (`prog/prove.shard` `pv_follow`,
+  `pv_need`, `pv_check`), and it reads the files a root imports itself, one level deeper;
+  not the build's loop told by a mode to answer otherwise, and not a loop that hands an
+  import to the build's. The first is what `META.md` §10 choice 1 removes: a mode inside the
+  reader chose the prover, and no program outside could be one. The second would answer an
+  imported file's `auto`s from its sidecar alone, where `prove FILE` has always looked for
+  them too; it would save the driver its recursion over imports, some forty lines with four
+  descent proofs, and change what the command does.
+- A producer's answer is a function of the question, the sidecar's entry, the loaded
+  programs and a fuel (`producer.shard` `asked_solved`, `asked_measured`), and takes no load.
+  It answers a reading that carries its record (`RDSolved`, `RDMeasured`), and the loader
+  records it in the load as it stood before the form that asked (`asked_plain` inside
+  `asked_settled`): a form read again after a fetch then leaves one `PROVED` line, as it did
+  when the reader answered inside the form's reading.
+- The engine's count (`prove --measure`) is the load's mode `stated`: a written proof that
+  read is handed to whoever holds the reading as an `auto`'s statement is, with what it
+  declared (`Stated`), and the holder may look and cannot change the proof. Not the driver
+  stating each accepted theorem again after the load: it would have neither the count of
+  binders the statement was closed over — the engine would open the rest itself, another
+  script — nor the environment as it stood before the theorem, and its records would stand
+  at the end of the stream. A theorem a derivation generated is not shown, as its `auto`
+  would not be asked; the count before included them (seven in the closure of
+  `examples/tactic/use_split.shard`: the equations of two derived size functions).
+- The load's mode is a field still, with the values `off`, `goals` and `stated`: what a
+  reading reports besides its declarations. None names who answers an `auto`. The names a
+  prover wants of Lean's library for every file are a field of the load too (`Load.kit`),
+  set by `prove` to the engine's (`eng_kit`), where the loader named the engine's itself.
+- A file's `auto` is such a question: the reading stops at it, and in a build the loop that
+  holds the module (`mod_follow`), or the implementation's check (`check_follow`), answers
+  from the sidecar (`asked_sided`: the entry's block run on the goal, `reader.shard`
+  `asked_entry`). Not the reader looking the entry up and running it where it reads the
+  `auto`: a driver could not then answer a file's `auto` its own way, which `META.md` §10
+  choice 1 asks for. The records are what they were when the reader did: the goal a question
+  hands out is the goal a block's own reading makes — both close the statement and make the
+  unknown the same way (`read_asked`, `tac_prove`) — and at a question the form's reading
+  has put nothing into the load.
 - A question holds the form that asked and the readings left of it (`Asking`), and its answer
   is settled as a declaration's reading is (`asked_settled`; in a check `ck_form_done`): where
   the answer's refusal names constants of Init that were fetched, the form is read again, and
