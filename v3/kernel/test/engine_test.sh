@@ -17,7 +17,8 @@
 # and the directory, searches nothing.
 # (1d) The obligations of a measure (v3/examples/auto/descent.shard): twelve, of the usual
 # measures, every one delegated; the build discharges all twelve from the committed sidecar
-# and prove regenerates it.
+# and prove regenerates it. (1e) A file given to prove that imports a file with `auto`s of its
+# own: both files' proofs are found, each written into the sidecar of the file it stands in.
 # (2) The engine's reach over calc's 100 claims:
 # prove.shard --measure over the five leaves of tactic_test.sh runs the engine on
 # every hand-written theorem's statement unaided; the names it closes must be exactly
@@ -107,6 +108,17 @@ checks=$((checks+1)); grep -q "^PROVED" "$OUT/d_load.txt" && bad "the build sear
 checks=$((checks+1)); grep -q 'proved 12  unsolved 0  sidecars written 1$' "$OUT/d_prove.txt" || { bad "prove did not close descent.shard's 12 obligations"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/d_prove.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); cmp -s <(mask "$SCRATCH/descent.auto.shard") <(mask v3/examples/auto/descent.auto.shard) || { bad "the regenerated sidecar of descent.shard differs from the committed one"; diff <(mask "$SCRATCH/descent.auto.shard") <(mask v3/examples/auto/descent.auto.shard) | head -6 | cut -c1-300; }
 echo "engine_test: twelve obligations of the usual measures are discharged from the sidecar and prove regenerates it byte-identical"
+
+# ---- (1e) the files a root imports: prove answers their `auto`s too, each proof into the
+# sidecar of the file it stands in; a second prove searches nothing
+printf '%s\n' '(theorem inner_t ((n Nat)) (<= n n) auto)' '(theorem inner_u ((a Bool)) (= (and a a) a) auto)' > "$SCRATCH/inner.shard"
+printf '%s\n' '(import "inner.shard")' '(theorem outer_t ((a Bool) (b Bool)) (= (and a b) (and b a)) auto)' > "$SCRATCH/outer.shard"
+"$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$SCRATCH/outer.shard" > "$OUT/o_prove.txt" 2>&1
+checks=$((checks+1)); grep -q 'proved 3  unsolved 0  sidecars written 2$' "$OUT/o_prove.txt" || { bad "prove on a file did not prove the autos of the file it imports"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/o_prove.txt" | head -5 | cut -c1-300; }
+checks=$((checks+1)); { [ "$(grep -c '^(proof-for ' "$SCRATCH/inner.auto.shard" 2>/dev/null)" = 2 ] && [ "$(grep -c '^(proof-for ' "$SCRATCH/outer.auto.shard" 2>/dev/null)" = 1 ]; } || bad "each file's proofs are not in its own sidecar (inner 2, outer 1)"
+"$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$SCRATCH/outer.shard" > "$OUT/o_prove2.txt" 2>&1
+checks=$((checks+1)); grep -q 'proved 0  unsolved 0  sidecars written 0$' "$OUT/o_prove2.txt" || { bad "a second prove on the importing file searched again"; grep -E 'PROVE:' "$OUT/o_prove2.txt" | cut -c1-300; }
+echo "engine_test: prove on a file proves the autos of the file it imports, each into its own sidecar"
 
 # ---- (2) the count over calc
 measure() { "$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT --measure "v3/examples/calc/$1.shard" > "$OUT/m_$1.txt" 2>&1; }
