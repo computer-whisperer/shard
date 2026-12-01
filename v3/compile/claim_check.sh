@@ -4,9 +4,10 @@
 # (v3/compile/NAME_claim.shard) — and on its file's theorem (v3/compile/x86/NAME_run.shard)
 # where there is one —, and what it prints is shown: each question filled by the walk and K's
 # record of each theorem, or the goals that stayed open with what the walk made of them.
-# A producer's loop, not a gate: the build program is read as programs alone (`--unchecked`,
-# as v3/build.sh reads the toolchain's own roots) so that a turn takes a minute; the gate that
-# loads it checked against the view is test/claim_build.sh. Needs `v3/build.sh --all`.
+# A producer's loop, not a gate: the build program is built read as programs alone
+# (`v3/build.sh … --unchecked`, as the toolchain's own roots are read) so that a turn takes a
+# minute; the gate that loads it checked against the view is test/claim_build.sh. Needs
+# `v3/build.sh --all`.
 # Exit 0: every question filled, K accepted each, every module closed with no failure.
 set -u
 cd "$(dirname "$0")/../.."
@@ -31,17 +32,18 @@ for f in ${N}_ir ${N}_claim ${N}_build; do
   parens "$C/$f.shard" || exit 2
 done
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh --current) || { echo "CHECK: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 2; }
-[ -x v3/bin/load ] || { echo "CHECK: v3/bin/load is missing (v3/build.sh --all)"; exit 2; }
-D=v3/.cache/claim_check/$N
-rm -rf "$D"; mkdir -p "$D/emit" "$D/obj"
-# the build program's C text by the native loader, the two view directories as further roots
-v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX" --unchecked --emit "$D/emit" "$C/${N}_build.shard" v3/kernel/k v3/meta > "$D/emit.log" 2>&1 || {
-  echo "CHECK: the build program does not load ($C/${N}_build.shard):"
-  grep -E 'REFUSE|ERROR|EMIT' "$D/emit.log" | head -8 | cut -c1-700; exit 2; }
-(cd "$D/emit" && ls -- *.c) | xargs -P "$(nproc)" -I{} cc -O2 -c -I v3/kernel -o "$D/obj/{}.o" "$D/emit/{}" > "$D/cc.log" 2>&1 \
-  && cc -O2 -o "$D/prog" "$D"/obj/*.o >> "$D/cc.log" 2>&1 || { echo "CHECK: the build program's C text does not compile:"; grep -m3 'error' "$D/cc.log" | cut -c1-300; exit 2; }
+D=v3/.cache/claim_check; mkdir -p "$D"
+# the binary has a name of its own, NAME_check: a build keeps its text and its log by that name
+# (v3/bin/emit/, v3/bin/NAME_check.build.log), and the checked binary of test/claim_build.sh
+# and its stamp are another's
+P=$D/${N}_check
+v3/build.sh "$C/${N}_build.shard" "$P" --native --unchecked --root v3 > "$D/$N.build.txt" 2>&1 || {
+  echo "CHECK: the build program does not build ($C/${N}_build.shard):"
+  cut -c1-700 "$D/$N.build.txt" | head -6
+  grep -E '^(READ-ERROR|LOAD-ERROR)' "v3/bin/${N}_check.build.log" 2>/dev/null | head -8 | cut -c1-700; exit 2; }
 FILES=("$C/${N}_claim.shard"); [ -f "$C/x86/${N}_run.shard" ] && FILES+=("$C/x86/${N}_run.shard")
-"$D/prog" v3 "$EXPORT" "$INDEX" "${FILES[@]}" > "$D/run.txt" 2>&1; rc=$?
-cut -c1-"${CHECK_COLS:-1400}" "$D/run.txt" | head -"${CHECK_LINES:-80}"
-echo "CHECK: exit $rc; questions filled $(grep -c 'filled by the walk' "$D/run.txt"), left open $(grep -c 'LEFT OPEN' "$D/run.txt"); K accepted $(grep -c '^K: ACCEPT' "$D/run.txt")"
+R=$D/$N.run.txt
+"$P" v3 "$EXPORT" "$INDEX" "${FILES[@]}" > "$R" 2>&1; rc=$?
+cut -c1-"${CHECK_COLS:-1400}" "$R" | head -"${CHECK_LINES:-80}"
+echo "CHECK: exit $rc; questions filled $(grep -c 'filled by the walk' "$R"), left open $(grep -c 'LEFT OPEN' "$R"); K accepted $(grep -c '^K: ACCEPT' "$R")"
 exit $rc
