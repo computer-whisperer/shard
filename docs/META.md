@@ -619,8 +619,10 @@ shard code linked into the same binary. Nothing is written.
 ```
 
 As written `drive` is a sketch: a function that calls itself states what gets less. The
-program of `v3/examples/prover/module_test.shard` recurses on the list of forms it added — a
-form asks one question at most. A loop by a measure is the other way: its descent is proved
+program of `v3/examples/prover/module_test.shard` recurses on a list of turns, eight for each
+form it added: a form asks once each time it is read, and it is read again, eight times at
+most, where an answer was refused for a constant of Lean's library that was then fetched. A
+loop by a measure is the other way: its descent is proved
 where the function stands, and the link has K check that proof again where the view's calls
 are their implementations (`v3/pins/loader/view_link_measured`).
 
