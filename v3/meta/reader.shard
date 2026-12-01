@@ -267,7 +267,13 @@
 ;; `goals` — a block's proof read as usual and its goals written back as source, RDWritten;
 ;; `ask` — an `auto` is not looked for anywhere: the statement is closed and handed back as a
 ;; question, RDWants (read_asked), which its asker answers with a sidecar's entry (asked_entry:
-;; a build), with a proof state (asked_close), or leaves (asked_leave)
+;; a build), with a proof state (asked_close), or leaves (asked_leave); `ask_goals` — both: an
+;; `auto` is a question and a block's goals are written back, what a file is read under where
+;; the load's mode is `goals`
+(fn mode_asks ((mode Symbol)) Bool
+  (bool_or (sym_eq mode (sym "ask")) (sym_eq mode (sym "ask_goals"))))
+(fn mode_writes ((mode Symbol)) Bool
+  (bool_or (sym_eq mode (sym "goals")) (sym_eq mode (sym "ask_goals"))))
 (fn read_decl ((sc Scope) (env CheckedEnv) (s SExpr)) RDecl
   (read_decl_autos sc env s (no_producers) (sym "off")))
 (fn read_decl_autos ((sc Scope) (env CheckedEnv) (s SExpr) (autos Producers) (mode Symbol)) RDecl
@@ -530,7 +536,7 @@
    (mode Symbol)
    (pr Producers))
   RDecl
-  (if (sym_eq mode (sym "ask")) (read_asked e n lps fvars t hints pr)
+  (if (mode_asks mode) (read_asked e n lps fvars t hints pr)
   (match (close_pis e fvars t)
     ((Prod.mk _ (FinErr r m)) (RDErr r m))
     ((Prod.mk e1 (FinOk T))
@@ -784,11 +790,12 @@
        (sym_of_chars
          (append (utf8 "sorry goals=") (append (show_nat (len gs)) (goals_bracketed gs))))))
     ((ProveOk e2 value) (rd_proved e2 n lps T value mode))))
-;; the theorem a block proved; under the mode `goals` with the count of the goals the proof
-;; met, each written back as source and read again (source.shard `src_goals`)
+;; the theorem a block proved; under a mode that writes (`goals`, `ask_goals`) with the count
+;; of the goals the proof met, each written back as source and read again (source.shard
+;; `src_goals`)
 (fn rd_proved ((e2 El) (n Name) (lps (List Name)) (T Expr) (value Expr) (mode Symbol)) RDecl
   (let ((ds (append (el_aux e2) (list (ThmDecl (ConstantVal n lps T) value (list n))))))
-    (if (sym_eq mode (sym "goals")) (RDWritten n (src_goals e2) ds) (RDOk ds))))
+    (if (mode_writes mode) (RDWritten n (src_goals e2) ds) (RDOk ds))))
 ;; mode `measure`: the proof as written, and whether the engine closes the statement unaided —
 ;; the engine's count; an `auto` here is read as the build reads it
 (fn read_measured

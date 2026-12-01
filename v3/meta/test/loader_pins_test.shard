@@ -13,8 +13,10 @@
 ;;; it loads under the proofs' mode `goals`, in which every goal a block's proof met is
 ;;; written back as source and read again. The counts are summed — goals met, written in the
 ;;; short spelling, in the explicit one, still holding an unknown — and a goal refused for
-;;; any other reason fails the test. The mode's own records (GOALS) are no part of the
-;;; comparison with the first run: the mode changes nothing else.
+;;; any other reason fails the test. So does a run that meets fewer goals than `goals_floor`:
+;;; the blocks of the pins meet 4,790, and a count far under it is a kind of proof read without
+;;; its goals written back, which refuses nothing. The mode's own records (GOALS) are no part
+;;; of the comparison with the first run: the mode changes nothing else.
 
 (import "loader_kit.shard")
 (use Init.Bool false true)
@@ -924,6 +926,11 @@
        ((cons y br)
         (if (int_list_eq x y) (first_difference ar br)
         (append (utf8 "in the list's order ") (append x (append (utf8 ", here ") y)))))))))
+;; the goals the second run must meet at the least, and 1 where it met fewer
+(fn goals_floor () Int 4500)
+(fn goals_short ((t SrcTally)) Int
+  (match t
+    ((SrcTally met _ _ _ _ _) (if (< met (goals_floor)) 1 0))))
 ;; the one Init load every case starts from: the export and its index named, opened by the
 ;; first case
 (fn run_all ((w World)) World
@@ -933,13 +940,16 @@
        ((Prod.mk (Prod.mk lb _) w2)
         (match (run_again (rev (cases)) texts lb 0 0 (src_tally_none) w2)
           ((Prod.mk (Prod.mk (Prod.mk n differ) tally) w3)
-           (exit (+ (+ fails differ) (src_tally_refused tally))
+           (exit (+ (+ (+ fails differ) (src_tally_refused tally)) (goals_short tally))
              (write_line
                (append (utf8 "loader_pins_test: failures = ")
-                 (show_int (+ (+ fails differ) (src_tally_refused tally))))
+                 (show_int (+ (+ (+ fails differ) (src_tally_refused tally)) (goals_short tally))))
                (write_line
                  (append (utf8 "loader_pins_test: goals written back as source and read again: ")
-                   (src_tally_show tally))
+                   (append (src_tally_show tally)
+                     (if (= (goals_short tally) 0) nil
+                     (append (utf8 " — FAIL: fewer goals met than the floor of ")
+                       (show_int (goals_floor))))))
                  (write_line
                    (append (utf8 "loader_pins_test: order: ")
                      (append (show_int n)
