@@ -45,7 +45,7 @@
 # THE EMIT'S ENGINE. An emit is a run of the loader, and the loader runs on the bootstrap
 # (`eval direct v3/tools/load.shard …`) or as its own binary (`v3/bin/load …`). `--all` builds
 # the loader's binary on the bootstrap and every other root by that binary: on the dev box 32
-# binaries in 312 s at 8 roots at a time — the loader's emit 154 s and its compile 9 s, then
+# binaries in 364 s at 8 roots at a time — the loader's emit 159 s and its compile 11 s, then
 # the other 31, whose compiles fill the machine. One root is emitted on the
 # bootstrap unless --native names the binary. The binary must then be current: a missing or
 # stale v3/bin/load fails the build, and nothing falls back to the bootstrap. The loader's own

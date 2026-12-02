@@ -803,8 +803,8 @@ binary without a stamp; the flag on a root of the inventory is refused.
 *The engine of an emit.* The loader's own root is emitted on the bootstrap and never by a
 binary, so no binary builds its successor. A missing or stale `v3/bin/load` fails a build that
 names it (`--native`, or a root of `--all` after the loader's); nothing falls back to the
-bootstrap. On the dev box `--all` builds the 32 binaries in 312 s at 8 roots at a time: the
-loader's emit 154 s and its compile 9 s, then the other 31, whose compiles fill the machine.
+bootstrap. On the dev box `--all` builds the 32 binaries in 364 s at 8 roots at a time: the
+loader's emit 159 s and its compile 11 s, then the other 31, whose compiles fill the machine.
 The tie of that build, the bootstrap emitting 31 roots again 8 at a time, is 710 s beside one
 other test of the suite.
 
