@@ -36,7 +36,7 @@ only through the format its command reads or prints, and the toolchain always he
 | facility | its only door then | now |
 |---|---|---|
 | the loader | a file path, or a file's bytes: a program could not hand it declarations it built | a program hands a module in memory its declarations as source trees (§4.2) |
-| proofs for a load | a sidecar entry, or a tactic library run under the interpreter: a program's own prover could not be called | a program is asked for the proof of each `auto` in a reading it holds — a module it builds, a file it opens — and answers with a proof state or a script (§4.3). `prove` is such a program; `load` is not one yet (§11 step 6) |
+| proofs for a load | a sidecar entry, or a tactic library run under the interpreter: a program's own prover could not be called | a program is asked for the proof of each `auto` in a reading it holds — a module it builds, a file it opens — and answers with a proof state or a script (§4.3). `prove` is such a program, and `load` one that leaves every answer to the sidecar (`load_file`) |
 | a tactic library | bytes in, bytes out, through the command-line argument codec: it reads goals as printed and cannot ask the environment anything | the same (§11 step 8) |
 | proof steps | a script whose terms are source: a caller that holds a checked term printed it to use it | four steps take a checked term (§4.4) |
 | the search | printed answers, which its own caller parses again | its answers are values: a source tree for code, read back as the program that was replayed (§4.6, §4.7). A program outside the toolchain cannot call it yet: it is not in the view |
@@ -146,6 +146,11 @@ record of what each declaration rests on. It is a value. A call takes one and gi
 (sig fn engine_kit () (List Name))
 (sig fn session_stating ((s Session)) Session)                                               ; the load's mode `stated`
 (sig fn roots_agree ((before Session) (after Session)) Session)                              ; `forks_agree`
+(sig fn session_budget ((s Session) (n Int)) Session)                                        ; the instances of one template
+(sig fn session_states ((s Session)) Session)                                                ; the state's check
+(sig fn session_both ((s Session)) Session)                                                  ; both readings compared
+(sig fn session_unchecked ((s Session)) Session)                                             ; every fn a program alone
+(sig fn session_linked ((s Session)) Session)                                                ; `link_load`
 ```
 
 Built. `load_file` is the build's own way of loading a file: imports followed, proofs taken from
@@ -160,6 +165,10 @@ gives the engine's (`engine_kit`). `session_stating` is the measure's session: a
 that read is shown to the program as an `auto` is asked of it (§4.3). `roots_agree` is called
 by a program that reads a root itself, when the root is read: where an implementation's check
 and the session each read one file, the two readings are compared.
+
+The last five are the flags of the loader's command and its link, each one field of the load
+set or one function called (`LANGUAGE.md`, "What the loader prints", says what each records).
+`load` is their caller.
 
 A session fetches from Lean's library what the forms it reads name. There is no call that
 fetches by name: a program that applies a lemma of the library names it among the forms it adds
@@ -464,10 +473,23 @@ writes the term as source (§4.7) and builds the tree around it.
 ### 4.6 Running and searching
 
 ```
+(sig fn program_text ((s Session)) (List (List Int)))                 ; `dump_prog`: a line a declaration
+(sig fn facts_text ((s Session)) (List Int))                          ; `facts_lines`: the table of Init's facts
+(sig fn program_c ((s Session) (file (List Int))) (Tried Emitted))    ; `emit_prog`: the C text of a binary
+(sig fn program_run ((s Session) (entry Name) (argv (List (List Int))) (fuel Int)
+                     (trace (List Int)) (lowered Bool) (w World)) (Prod RunRes World))  ; `run_load`
+(sig fn name_read ((text (List Int))) (Option Name))
 (fn program ((s Session) (f Name)) (Option EDecl))                    ; today: `prog_find` on the session's programs
 (fn run ((s Session) (f Name) (args (List Val)) (fuel Int)) EvRes)    ; today: `ev` on the session's programs
 (fn search ((s Session) (ask Ask)) FindRes)                           ; today: `find_in` (`v3/meta/finder.shard`)
 ```
+
+The first five are built: what the loader's command does with the program a session's files
+yielded — its canonical text, the table of what its reading takes from K about Init, its C text
+(`Emitted`, `v3/ast/prog.shard`: the files, the one that holds `main`, the counts), and its run
+from an entry with effects, the entry's arguments given as text and checked before anything
+runs (`RunRes`, `v3/ast/prog.shard`). `load` is their caller, and they are shaped for it: a
+program that wants a function's value, not a command's run, waits for `run` below.
 
 `program` is what a compile step reads: the function as it runs. `search` answers with source
 trees: the code for a hole, or a function's form.
@@ -741,8 +763,12 @@ recorded scripts to the sidecars (§4.8). Its loop is one function defined by a 
 (`pv_drive`), and the link has K check its descent where the view's calls are their
 implementations (`toolchain_check.sh`).
 
-`load` is the same loop with the sidecar's script in the engine's place, and that loop is the
-toolchain's own (`mod_follow`): `load_file`.
+**`load`.** Built too: `v3/tools/load.shard`. It is the same loop with the sidecar's script in
+the engine's place, and that loop is the toolchain's own (`mod_follow`), so the program calls
+`load_file` for each root and holds no reading. What is its own is the command line: the
+session's flags, the records printed, and what follows a load (§4.1, §4.6). The loader's
+binary is this program built by the Rust evaluator, with the directory linked in as it is for
+any program on the view.
 
 **Search, then use.** A program keeps session `s0`, adds a function with a hole, and calls
 `search`. The answer is a source tree. It builds the filled function's form, adds it to `s0` —
@@ -754,14 +780,15 @@ because it is a source tree.
 
 | call | today | change |
 |---|---|---|
-| `session_start`, `load_file`, `records` | `ld_start`, `load_root_file`, `ld_recs` | none |
+| `session_start`, `load_file`, `records`, the flags of a load, `session_linked` | `ld_start`, `load_root_file`, `ld_recs`, `ld_with_…`, `link_load` | none |
 | `module_open`, `module_close` | were inside the function that read a file's module | done: the two ends are functions of their own (`fx_start`; `module_joined`, `module_judged`, `module_recorded`), which a file's reading and a module in memory both call |
 | `add`, `file_open`, `check_open` | `load_forms` read a file's forms in order, to the end | done: a reading stops at an `auto`, the forms below kept, and goes on when answered; and it stops at an import, which whoever holds the reading has loaded — the build's loop (`mod_follow`) for `load_file`, the program for a reading it holds (`need_load`, or `need_open` and `need_met`). The stages — heads registered, directives, the demand of Lean's library, the declarations, the end — are one chain for a file's forms and for the forms of one `add` (`mod_list` to `mod_rests`) |
 | `theorem_close`, `theorem_leave`, `theorem_by`, `theorem_sided` | one function with the search for a proof, `read_auto` | done: split at the statement — the reader asks at every `auto` and looks for no proof; a build's loop answers from the sidecar (`asked_sided`), a program with a proof state, a script, or the sidecar's entry |
 | `step`, `run_script`, `goal_open` | `tac_step`, `tac_block`, `tac_open` | none |
 | a step given a checked term | each `step_…` elaborates, then works | a second entry after the elaboration, for the steps a consumer needs |
 | `engine_prove`, `script_source`, `script_read`, §4.5 | exist (`engine_goal`, `nodes_sx`, `read_block`) | none |
-| `program`, `run` | `prog_find`, `ev` | none |
+| `program_text`, `facts_text`, `program_c`, `program_run` | `dump_prog`, `facts_lines`, `emit_prog`, `run_load` | none: in the view, for `load` |
+| `program`, `run` | `prog_find`, `ev` | none; not in the view |
 | `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. The call in the view is not built |
 | writing back (§4.7) | seven printers, each to bytes, in seven files | one writer of text; one function from each tree to a source tree, exact or shown; four of the seven deleted as their callers move. Done: a source tree to text, a checked term, a program's term as a search finds it; the search's printer is deleted |
 | keeping | `sidecar.shard`; the writers are `v3/tools/prove.shard`, through the view, and `finder.shard` | none needed |
@@ -777,7 +804,7 @@ measures with proofs, and a split shifts the numbering of their obligations.
 | the search returned code as text and its own writer parsed it | deleted: `Got` holds trees, `owner_pairs` takes them, `task.shard`'s printers are gone | source trees, written by `code.shard` — step 4, built |
 | a checked term is printed by three functions in two notations | `expr.shard` `show_expr`; `tactic.shard` `tc_show`, `goal_of`; `derive.shard` `dv_show_ty` | `term_show`, `goal_show` |
 | a tactic library is handed the printed goal and answers text | `producer.shard` `run_tactic`; `tactic.shard` `goal_sx`; `ev.shard` `val_of_text` for this use | choice 2 |
-| the reader chose where a proof comes from, by a mode | deleted: `Producers`, the modes `solve` and `measure`, the reader's imports of the engine and the evaluator. The load's mode that is left says what a reading reports besides (`goals`, `stated`), not who answers | choice 1, built for `prove`; `load` has yet to move |
+| the reader chose where a proof comes from, by a mode | deleted: `Producers`, the modes `solve` and `measure`, the reader's imports of the engine and the evaluator. The load's mode that is left says what a reading reports besides (`goals`, `stated`), not who answers | choice 1, built |
 
 ## 8. Consequences
 
@@ -882,7 +909,7 @@ last four pipelines that ran it. What a new test costs there is to be settled wi
   joins the session's (`loader.shard` `Loaded`: the prefix its names take and what its `use`
   lines opened). A module made in memory has none until it is closed, so a search over a session
   with an open module writes no code for that module's holes (`no_place`).
-- **How the loader is divided.** It is 6,751 lines in one file. A separate decision; the move of
+- **How the loader is divided.** It is 6,748 lines in one file. A separate decision; the move of
   choice 4 moves it whole.
 - **A library of forms.** A program builds a declaration from lists and symbols by hand, and eight
   files of the toolchain and the search each recognise a `fn` form by its head symbol and take it
@@ -1108,7 +1135,8 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    directory's check as readings a program holds, the answers by script and from the sidecar,
    the engine, the tactic libraries' runner and the sidecar's text; and `prove` is
    `v3/tools/prove.shard`, a program on the view whose every record and sidecar is what the
-   command inside the directory wrote. Left: `load` moved outside the directory.
+   command inside the directory wrote; and `load` is `v3/tools/load.shard`, on the view's
+   `load_file` with the flags of a load and what follows one as calls. Done.
 7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
    pins that state a message's text change with the notation; they have not been counted.

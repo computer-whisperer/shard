@@ -346,6 +346,33 @@ entries are explained under "Measured" at the end.
   below its bound passes a need as a build does; the view's calls take no depth. The build's
   loop bounds itself (`import_depth`), so the refusal of a chain too deep is still the
   loader's.
+- `load` is a program on the view too (`v3/tools/load.shard`), and holds no reading: a build's
+  loop is the toolchain's (`load_file`). Each flag of its command line is a call that answers
+  the session with the flag set, and each thing it does after a load one call
+  (`session_linked`, `program_text`, `facts_text`, `program_c`, `program_run`); the two
+  answers a program matches on are public data (`RunRes`, `Emitted`: `ast/prog.shard`). Not
+  one call that takes the command line: the command line, its defaults and its exit codes
+  are the program's, and what it prints is built from values. These calls have one consumer
+  and are shaped for it — `program_run` is a command's run with effects, not the evaluation
+  of a function; a program that wants that asks for `run` (`META.md` §4.6).
+- One call of the view has no implementation K holds: `program_run`. A program's run with
+  effects is `ev.shard` `run_loop`, which goes on from the halt the machine returned at an
+  extern and calls itself with no measure (above: it stays a program), so the five functions
+  above it and `program_run` are programs, and the view's entry is discharged `fn`. The
+  loader's `main_run` and `main` are definitions over the view and rest on that entry as a
+  parameter, which the link leaves under them (`LANGUAGE.md`, "The link": a parameter
+  discharged `fn` enters as the parameter it is). `toolchain_check.sh` allows that one name
+  under a linked declaration and no other: a call that lost its definition by accident — a
+  signature naming a type declared below it — is still refused there. Before the command
+  left the directory the same fact was three more programs, the command's `run_as`,
+  `main_run` and `main`.
+- The loader's binary is that program built by the Rust evaluator with `v3/meta` as a
+  further root, as any program on the view is built; its source stands in every stamp with
+  the directory's (`v3/build.sh`), since every other binary is its emit.
+- A program's functions share one space of short names with the directory's in the program's
+  text (the dump names a function by its last component, `parity_test.sh` requires the
+  names distinct): a helper of `api.shard` or a constant of a command named like the other's
+  is a failure of that gate, and was renamed (`begun`; `pv_depth`, `pv_stops`, `pv_fuel`).
 - The engine's count (`prove --measure`) is the load's mode `stated`: a written proof that
   read is handed to whoever holds the reading as an `auto`'s statement is, with what it
   declared (`Stated`), and the holder may look and cannot change the proof. Not the driver
