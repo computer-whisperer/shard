@@ -27,7 +27,8 @@
 #                        command line over the binaries — `direct FILE` runs v3/bin/STEM when its
 #                        stamp is current and fails loudly otherwise; `dump` the bootstrap's
 #
-# THE INVENTORY: the four drivers, the search's driver (v3/meta/prog/find.shard), calc_harness,
+# THE INVENTORY: the four drivers — the prover's, v3/tools/prove.shard, a program on the
+# facilities' view —, the search's driver (v3/meta/prog/find.shard), calc_harness,
 # every *_test.shard of kernel/test/ and of k/test/ — parity's list (kernel/test/parity_test.sh).
 # A root outside K's directory whose closure consumes K's view is loaded with v3/kernel/k as a
 # second root, so the directory's own check links the implementation into the program (as
@@ -103,7 +104,7 @@ UNCHECKED=""   # set by the flag --unchecked alone, never by the environment
 [ -x "$RUST_EVAL" ] || { echo "missing $RUST_EVAL (cargo build --release in rust_bootstrap/)"; exit 1; }
 
 inventory() {   # NAME SRC per root, parity's list
-  for f in v3/meta/prog/load.shard v3/meta/prog/prove.shard v3/kernel/t0.shard v3/meta/prog/initindex.shard \
+  for f in v3/meta/prog/load.shard v3/tools/prove.shard v3/kernel/t0.shard v3/meta/prog/initindex.shard \
            v3/meta/prog/find.shard \
            v3/meta/test/calc_harness.shard v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard \
            v3/examples/prover/*_test.shard; do

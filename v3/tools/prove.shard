@@ -1,0 +1,436 @@
+;;; v3/tools/prove.shard — the prover's command, a program on the toolchain's view
+;;; (v3/meta/mod.req.shard; docs/META.md §5):
+;;;   eval direct v3/tools/prove.shard --root DIR [--init EXPORT --init-index INDEX] [--fuel N] FILE…
+;;;   eval direct v3/tools/prove.shard --root DIR [--init EXPORT --init-index INDEX] --measure FILE…
+;;; `--init` and `--init-index` as the loader's; `--fuel N` the fuel of a tactic library's run.
+;;; It opens each FILE as a reading of its own and holds every reading that follows from it
+;;; (THE LOOP, below): the question an `auto` is — a theorem's, a fulfills', a discharge's — it
+;;; answers with the sidecar's entry where that fits, and else with a script it has found: the
+;;; engine's — or, delegated `(auto (tactic M.FN) HINT…)`, the named library fn's, run on the
+;;; loaded programs with the goal and the hints as text —, which the toolchain runs on the
+;;; goal before it is an answer. Then the sidecar of every file that gained a script, or whose
+;;; sidecar was read at an older schema or another reconstruction version (the restamp), is
+;;; rewritten whole — FILE.auto.shard, machine-owned: the entries it held that were not
+;;; superseded, then the new ones in the file's order, one
+;;; `(proof-for NAME (req S D P E) (by STEP…))` per theorem — the key the resolved
+;;; requirement's —, under a header naming the engine's version, and the code it held for
+;;; fns' holes (`fill-for`, `find`'s to write) as it was; a schema-2 entry that replays is
+;;; re-keyed so (the restamp, no search). The records are printed as the loader's are (PROVED
+;;; NAME req=S.D.P.E (by …) for each solved theorem; an unsolved one stays PENDING
+;;; auto_unsolved with its goal), then the counts; the exit code is refused + errors + the
+;;; theorems left unsolved. No source file is written.
+;;; `--measure`: the files are read in a session that shows written proofs too, each with its
+;;; statement as an `auto`'s is asked — every proof is read as the build reads it and the
+;;; engine is also run on its statement, unaided — and the ENGINE records are printed with the
+;;; count (`ENGINE: solved S of N`); nothing is written.
+
+(import "../meta")
+(import "../kernel/host.shard")
+(import "../kernel/descent.shard")
+(import "../kernel/name.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/util.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/script.shard")
+(import "../ast/records.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use kernel.host)
+(use kernel.descent)
+(use kernel.name)
+(use kernel.sym)
+(use kernel.util)
+(use ast.sexpr)
+(use ast.script)
+(use ast.records)
+(use kernel.host.World)
+(use ast.records.Added)
+(use ast.records.Auto)
+(use ast.records.Rec)
+(use ast.records.Req)
+(use ast.records.Side)
+(use ast.script.Tried)
+
+(type PArgs (PArgs (List Int) (List Int) (List Int) (List (List Int)) Bool Int))  ; root, the export, its index, files, measure, the fuel for a tactic's run
+(fn parse_pargs ((args (List (List Int))) (a PArgs)) PArgs
+  (measure (struct args))
+  (match a
+    ((PArgs root export index files measure fuel)
+     (match args
+       (nil (PArgs root export index (rev files) measure fuel))
+       ((cons x r)
+        (if (int_list_eq x (utf8 "--root"))
+          (match r
+            ((cons v r2) (parse_pargs r2 (PArgs v export index files measure fuel)))
+            (nil (parse_pargs nil a)))
+        (if (int_list_eq x (utf8 "--init"))
+          (match r
+            ((cons v r2) (parse_pargs r2 (PArgs root v index files measure fuel)))
+            (nil (parse_pargs nil a)))
+        (if (int_list_eq x (utf8 "--init-index"))
+          (match r
+            ((cons v r2) (parse_pargs r2 (PArgs root export v files measure fuel)))
+            (nil (parse_pargs nil a)))
+        (if (int_list_eq x (utf8 "--fuel"))
+          (match r
+            ((cons v r2)
+             (parse_pargs r2
+               (PArgs root export index files measure
+                 (match (read_nat v)
+                   ((some k) k)
+                   (none fuel)))))
+            (nil (parse_pargs nil a)))
+        (if (int_list_eq x (utf8 "--measure"))
+          (parse_pargs r (PArgs root export index files true fuel))
+          (parse_pargs r (PArgs root export index (cons x files) measure fuel))))))))))))
+(fn read_nat ((s (List Int))) (Option Int)
+  (if (bool_and (< 0 (len s)) (all_digits s)) (some (digits_val s 0)) none))
+
+;; ---- an answer ------------------------------------------------------------------------------------
+(fn pv_answer ((s Session) (m Module) (p Proving) (how Symbol) (tf Int) (w World))
+  (Prod (Added Session Module Proving) World)
+  (if (sym_eq how (sym "measure"))
+    (theorem_counted s m p (engine_closes p) (tactic_closes s p tf) w)
+    (pv_solved s m p tf w)))
+;; the sidecar's entry where its key is the statement's, as a build replays it — a schema-2
+;; entry, which fits by its statement alone, is run as a found script is and so re-keyed whole
+;; (the restamp, no search); else a script looked for
+(fn pv_solved ((s Session) (m Module) (p Proving) (tf Int) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match (proving_entry s m p)
+    ((some (Prod.mk (ReqStmt _) steps))
+     (match (theorem_by s m p steps w)
+       ((Prod.mk (Done r) w1) (Prod.mk r w1))
+       ((Prod.mk (Refused _ _) w1) (theorem_sided s m p w1))))
+    ((some _) (theorem_sided s m p w))
+    (none (pv_search s m p tf w))))
+;; a script looked for: by the tactic library the hints name, or by the engine. What is found
+;; is run on the goal by the answer (`theorem_by`) and remembered where it closes it; a
+;; question nothing closes is pending `auto_unsolved`, with the statement's part of the key
+;; and why
+(fn pv_search ((s Session) (m Module) (p Proving) (tf Int) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match (tactic_named (proving_hints p))
+    ((Refused _ msg) (pv_unsolved s m p (append (utf8 " ") msg) w))
+    ((Done (some (Prod.mk tfn rest)))
+     (match (tactic_run s (proving_state p) (proving_goal p) tfn rest tf)
+       ((Refused _ msg) (pv_unsolved s m p (by_tactic tfn msg) w))
+       ((Done steps)
+        (match (theorem_by s m p steps w)
+          ((Prod.mk (Done r) w1) (Prod.mk r w1))
+          ((Prod.mk (Refused x msg) w1) (pv_unsolved s m p (by_tactic tfn (refusal x msg)) w1))))))
+    ((Done none)
+     (match (engine_prove (proving_state p) (proving_goal p) (proving_hints p))
+       ((Refused _ msg) (pv_unsolved s m p (append (utf8 " ") msg) w))
+       ((Done nodes)
+        (match (theorem_by s m p (script_source nodes) w)
+          ((Prod.mk (Done r) w1) (Prod.mk r w1))
+          ((Prod.mk (Refused x msg) w1)
+           (pv_unsolved s m p (append (utf8 " the engine's script does not run: ") (refusal x msg))
+             w1))))))))
+(fn pv_unsolved ((s Session) (m Module) (p Proving) (why (List Int)) (w World))
+  (Prod (Added Session Module Proving) World)
+  (theorem_pending s m p
+    (sym_of_chars
+      (append (utf8 "auto_unsolved fp=") (append (show_int (key_statement (proving_key p))) why)))
+    w))
+(fn key_statement ((k Req)) Int
+  (match k
+    ((ReqFull fp _ _ _) fp)
+    ((ReqStmt fp) fp)))
+(fn by_tactic ((tfn Name) (msg (List Int))) (List Int)
+  (append (utf8 " tactic=") (append (show_name tfn) (append (utf8 ": ") msg))))
+;; why a script was refused as an answer: the step's reason and message, or the goals it left
+(fn refusal ((x Symbol) (msg (List Int))) (List Int)
+  (if (sym_eq x (sym "goals_left")) msg (append (chars_of_sym x) (append (utf8 ": ") msg))))
+;; the measure's two findings: does the engine close the statement unaided, and — where the
+;; hints name a tactic library — does the script it answers
+(fn engine_closes ((p Proving)) Bool
+  (match (engine_prove (proving_state p) (proving_goal p) nil)
+    ((Done _) true)
+    ((Refused _ _) false)))
+(fn tactic_closes ((s Session) (p Proving) (tf Int)) (Option (Prod Name Bool))
+  (match (tactic_named (proving_hints p))
+    ((Done (some (Prod.mk tfn rest)))
+     (some
+       (Prod.mk tfn
+         (match (tactic_run s (proving_state p) (proving_goal p) tfn rest tf)
+           ((Refused _ _) false)
+           ((Done steps) (script_closes (proving_state p) (proving_goal p) steps))))))
+    (_ none)))
+(fn script_closes ((st Proof) (g Goal) (steps (List SExpr))) Bool
+  (match (script_read steps)
+    ((Refused _ _) false)
+    ((Done nodes)
+     (match (run_script st g nodes)
+       ((Refused _ _) false)
+       ((Done st1)
+        (match (goal_term st1 g)
+          ((Done _) true)
+          ((Refused _ _) false)))))))
+
+;; ---- THE LOOP -----------------------------------------------------------------------------------
+;; `prove` holds every reading itself: the module of each root, of each file a root imports,
+;; and an implementation's check. A reading stands at its end, at a question or at a need
+;; (`Added`, `Wants`, `Needs`), and each stop is passed `prove`'s way: a question by a script
+;; it finds (`pv_answer`); a need by opening the module the import names and reading it in its
+;; turn, one level deeper — so the `auto`s of every file a root reaches are looked for, and
+;; each proof is remembered in the sidecar of the file it stands in. `how` is the run —
+;; `solve`, or `measure` —, `tf` the fuel of a tactic library's run; `fuel` the depth imports
+;; are followed to this way — below it a need is passed as a build passes one —, `steps` the
+;; stops one reading may make, far past the imports and the `auto`s of any file
+(fn pv_depth () Int 1000)
+(fn pv_stops () Int 1000000000)
+(fn pv_drive
+  ((r (Added Session Module Proving)) (fuel Int) (steps Int) (how Symbol) (tf Int) (w World))
+  (Prod Session World)
+  (measure (Int.natAbs (+ fuel 2)) (Int.natAbs steps))
+  (match r
+    ((Added s _ _) (Prod.mk s w))
+    ((Wants s m p)
+     (if (< steps 1) (Prod.mk s w)
+     (match (pv_answer s m p how tf w)
+       ((Prod.mk r1 w1) (pv_drive r1 fuel (- steps 1) how tf w1)))))
+    ((Needs s m _ _)
+     (if (< steps 1) (Prod.mk s w)
+     (if (< fuel 0)
+       (match (need_load s m w)
+         ((Prod.mk r1 w1) (pv_drive r1 fuel (- steps 1) how tf w1)))
+       (match (need_open s m w)
+         ((Prod.mk r1 w1)
+          (match (pv_drive r1 (- fuel 1) (pv_stops) how tf w1)
+            ((Prod.mk s1 w2)
+             (match (need_met s1 m w2)
+               ((Prod.mk r2 w3) (pv_drive r2 fuel (- steps 1) how tf w3))))))))))))
+;; the loop's descents: after a stop passed the reading goes on with one step fewer; the module
+;; a need names is read one level deeper
+(fulfills pv_drive.dec_1
+  (by (intro q s m p hr hs r1 w1 hm) (apply Prod.Lex.right (apply natAbs_pred (arith)))))
+(fulfills pv_drive.dec_2
+  (by (intro q s m pa na hr hs hf r1 w1 hm) (apply Prod.Lex.left (apply natAbs_lt (arith) (arith)))))
+(fulfills pv_drive.dec_3
+  (by
+    (intro q s m pa na hr hs hf r1 w1 hm s1 w2 r2 w3 hm2)
+    (apply Prod.Lex.right (apply natAbs_pred (arith)))))
+(fulfills pv_drive.dec_4
+  (by (intro q s m pa na hr hs hf r1 w1 hm) (apply Prod.Lex.right (apply natAbs_pred (arith)))))
+;; a root: the file's module — a directory's view —, then the check of a directory's
+;; implementation, and what the root read twice compared, as a build's is
+(fn pv_root ((s Session) (file (List Int)) (how Symbol) (tf Int) (w World)) (Prod Session World)
+  (match (file_open s file w)
+    ((Prod.mk r w1)
+     (match (pv_drive r (pv_depth) (pv_stops) how tf w1)
+       ((Prod.mk s1 w2)
+        (match (check_open s1 file w2)
+          ((Prod.mk r2 w3)
+           (match (pv_drive r2 (pv_depth) (pv_stops) how tf w3)
+             ((Prod.mk s2 w4) (Prod.mk (roots_agree s s2) w4))))))))))
+(fn prove_files ((s Session) (files (List (List Int))) (how Symbol) (tf Int) (w World))
+  (Prod Session World)
+  (measure (struct files))
+  (match files
+    (nil (Prod.mk s w))
+    ((cons f r)
+     (match (pv_root s f how tf w)
+       ((Prod.mk s1 w1) (prove_files s1 r how tf w1))))))
+
+(fn print_precs ((rs (List Rec)) (w World)) World
+  (measure (struct rs))
+  (match rs
+    (nil w)
+    ((cons x r) (print_precs r (write_line (record_line x) w)))))
+(fn pv_fuel () Int 1000000000000)
+
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk args w1)
+     (match (parse_pargs args (PArgs nil nil nil nil false (pv_fuel)))
+       ((PArgs root export index files measure fuel)
+        (let ((s0 (session_citing (session_start root export index) (engine_kit))))
+          (if (= (len (session_root s0)) 0)
+            (exit 2 (write_line (utf8 "prove: --root DIR is required") w1))
+          (if measure (main_measure s0 files fuel w1)
+          (main_solve s0 files fuel w1)))))))))
+
+;; ---- solve -------------------------------------------------------------------------------------
+(fn main_solve ((s0 Session) (files (List (List Int))) (tf Int) (w World)) World
+  (match
+    (prove_files s0 files (sym "solve") tf
+      (write_line
+        (append (utf8 "PROVE root=")
+          (append (session_root s0) (append (utf8 " engine_version=") (show_nat (engine_version)))))
+        w))
+    ((Prod.mk s w2)
+     (let ((rs (records s)))
+       (match (write_sidecars s (with_restamps (proved_by_file rs nil) (restamp_files rs nil)) w2)
+         ((Prod.mk written w3)
+          (exit (+ (failures s) (unsolved rs))
+            (write_line
+              (append (utf8 "PROVE: ")
+                (append (counts_line s)
+                  (append (utf8 "  proved ")
+                    (append (show_nat (proved rs))
+                      (append (utf8 "  unsolved ")
+                        (append (show_nat (unsolved rs))
+                          (append (utf8 "  sidecars written ") (show_nat written))))))))
+              (print_precs rs w3)))))))))
+;; a record as it was made: one of an implementation's check stands under IMPL in the load's records
+(fn impl_inner ((x Rec)) Rec
+  (measure (struct x))
+  (match x
+    ((RImplRec y) (impl_inner y))
+    (_ x)))
+(fn proved ((rs (List Rec))) Int
+  (measure (struct rs))
+  (match rs
+    (nil 0)
+    ((cons x r)
+     (match (impl_inner x)
+       ((RProved _ _ _ _ _) (+ 1 (proved r)))
+       (_ (proved r))))))
+;; the theorems the engine did not close: PENDING auto_unsolved
+(fn unsolved ((rs (List Rec))) Int
+  (measure (struct rs))
+  (match rs
+    (nil 0)
+    ((cons x r)
+     (match (impl_inner x)
+       ((RPending _ why)
+        (+ (if (starts_with (chars_of_sym why) (utf8 "auto_unsolved")) 1 0) (unsolved r)))
+       (_ (unsolved r))))))
+(fn starts_with ((s (List Int)) (p (List Int))) Bool (int_list_eq (take (len p) s) p))
+
+;; the files whose sidecar was read at an older schema or another reconstruction version
+;; (SIDECAR, RECON): rewritten whole at the current form with their entries as they stand —
+;; the restamp, no search
+(fn restamp_files ((rs (List Rec)) (acc (List (List Int)))) (List (List Int))
+  (measure (struct rs))
+  (match rs
+    (nil (rev acc))
+    ((cons x r)
+     (match (impl_inner x)
+       ((RSidecar file _ _) (restamp_files r (if (mem_bytes_p file acc) acc (cons file acc))))
+       ((RRecon file _ _) (restamp_files r (if (mem_bytes_p file acc) acc (cons file acc))))
+       (_ (restamp_files r acc))))))
+(fn mem_bytes_p ((x (List Int)) (xs (List (List Int)))) Bool
+  (measure (struct xs))
+  (match xs
+    (nil false)
+    ((cons y r) (if (int_list_eq x y) true (mem_bytes_p x r)))))
+;; the groups with a (file, no new entries) group per restamped file not already in them
+(fn with_restamps ((gs (List (Prod (List Int) (List Auto)))) (files (List (List Int))))
+  (List (Prod (List Int) (List Auto)))
+  (measure (struct files))
+  (match files
+    (nil gs)
+    ((cons f r) (with_restamps (if (group_has gs f) gs (append gs (list (Prod.mk f nil)))) r))))
+(fn group_has ((gs (List (Prod (List Int) (List Auto)))) (f (List Int))) Bool
+  (measure (struct gs))
+  (match gs
+    (nil false)
+    ((cons (Prod.mk g _) r) (if (int_list_eq g f) true (group_has r f)))))
+;; the PROVED records grouped by the file their proof stands in — an implementation's among
+;; them, under its own file: (file, entries)
+(fn proved_by_file ((rs (List Rec)) (acc (List (Prod (List Int) (List Auto)))))
+  (List (Prod (List Int) (List Auto)))
+  (measure (struct rs))
+  (match rs
+    (nil (rev_groups acc nil))
+    ((cons x r)
+     (match (impl_inner x)
+       ((RProved _ en file k steps) (proved_by_file r (group_add acc file (Auto en k steps))))
+       (_ (proved_by_file r acc))))))
+(fn group_add ((acc (List (Prod (List Int) (List Auto)))) (file (List Int)) (a Auto))
+  (List (Prod (List Int) (List Auto)))
+  (measure (struct acc))
+  (match acc
+    (nil (list (Prod.mk file (list a))))
+    ((cons (Prod.mk f as) r)
+     (if (int_list_eq f file) (cons (Prod.mk f (cons a as)) r)
+     (cons (Prod.mk f as) (group_add r file a))))))
+(fn rev_groups
+  ((gs (List (Prod (List Int) (List Auto)))) (acc (List (Prod (List Int) (List Auto)))))
+  (List (Prod (List Int) (List Auto)))
+  (measure (struct gs))
+  (match gs
+    (nil (rev acc))
+    ((cons (Prod.mk f as) r) (rev_groups r (cons (Prod.mk f (rev as)) acc)))))
+
+;; the sidecars rewritten: each file's existing entries not superseded, then the new ones
+(fn write_sidecars ((s Session) (groups (List (Prod (List Int) (List Auto)))) (w World))
+  (Prod Int World)
+  (measure (struct groups))
+  (match groups
+    (nil (Prod.mk 0 w))
+    ((cons (Prod.mk file news) r)
+     (let ((path (sidecar_path s file)))
+       (match (read_file path w)
+         ((Prod.mk bytes w1)
+          (match (sidecar_text (kept_with (held bytes) news))
+            ((Refused _ why)
+             (match (write_sidecars s r w1)
+               ((Prod.mk k w3)
+                (Prod.mk k
+                  (write_line
+                    (append (utf8 "PROVE: could not write ") (append path (append (utf8 ": ") why)))
+                    w3)))))
+            ((Done text)
+             (match (write_file path text w1)
+               ((Prod.mk ok w2)
+                (match (write_sidecars s r w2)
+                  ((Prod.mk k w3)
+                   (Prod.mk (+ k (if ok 1 0))
+                     (if ok w3 (write_line (append (utf8 "PROVE: could not write ") path) w3)))))))))))))))
+;; what a sidecar holds; one that is absent or does not read holds nothing
+(fn held ((bytes (Option (List Int)))) Side
+  (match bytes
+    ((some src)
+     (match (sidecar_read src)
+       ((Done side) side)
+       ((Refused _ _) (Side nil nil))))
+    (none (Side nil nil))))
+(fn kept_with ((olds Side) (news (List Auto))) Side
+  (match olds
+    ((Side as fs) (Side (append (not_superseded as news) news) fs))))
+(fn not_superseded ((olds (List Auto)) (news (List Auto))) (List Auto)
+  (measure (struct olds))
+  (match olds
+    (nil nil)
+    ((cons (Auto n k steps) r)
+     (if (names_has news n) (not_superseded r news) (cons (Auto n k steps) (not_superseded r news))))))
+(fn names_has ((as (List Auto)) (n Name)) Bool
+  (measure (struct as))
+  (match as
+    (nil false)
+    ((cons (Auto m _ _) r) (if (name_eq m n) true (names_has r n)))))
+
+;; ---- measure -----------------------------------------------------------------------------------
+(fn main_measure ((s0 Session) (files (List (List Int))) (tf Int) (w World)) World
+  (match
+    (prove_files (session_stating s0) files (sym "measure") tf
+      (write_line
+        (append (utf8 "MEASURE root=")
+          (append (session_root s0) (append (utf8 " engine_version=") (show_nat (engine_version)))))
+        w))
+    ((Prod.mk s w2)
+     (let ((rs (records s)))
+       (exit (failures s)
+         (write_line
+           (append (utf8 "ENGINE: solved ")
+             (append (show_nat (engine_solved rs))
+               (append (utf8 " of ") (show_nat (engine_tried rs)))))
+           (write_line (append (utf8 "LOAD: ") (counts_line s)) (print_precs rs w2))))))))
+(fn engine_solved ((rs (List Rec))) Int
+  (measure (struct rs))
+  (match rs
+    (nil 0)
+    ((cons (REngine _ ok) r) (+ (if ok 1 0) (engine_solved r)))
+    ((cons _ r) (engine_solved r))))
+(fn engine_tried ((rs (List Rec))) Int
+  (measure (struct rs))
+  (match rs
+    (nil 0)
+    ((cons (REngine _ _) r) (+ 1 (engine_tried r)))
+    ((cons _ r) (engine_tried r))))

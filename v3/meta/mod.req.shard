@@ -3,11 +3,12 @@
 ;;; outside it that imports anything here but the directory itself is refused
 ;;; (`private_module`). The functions that answer these signatures are api.shard's.
 ;;;
-;;; A program holds a session, a module, a proof state and goals as values it cannot take
+;;; A program holds a session, a reading, a proof state and goals as values it cannot take
 ;;; apart, and works with public data: checked terms (kernel/expr.shard), source trees
 ;;; (ast/sexpr.shard), scripts, arguments and answers (ast/script.shard), the records of what a
-;;; reading did (ast/records.shard). Every call takes a value and answers the next; none changes
-;;; what it was given, so a program that keeps a state goes on from it again.
+;;; reading did and what a sidecar keeps (ast/records.shard). Every call takes a value and
+;;; answers the next; none changes what it was given, so a program that keeps a state goes on
+;;; from it again.
 
 (import "../kernel/host.shard")
 (import "../kernel/name.shard")
@@ -22,6 +23,7 @@
 (use ast.records)
 (use ast.script)
 (use ast.sexpr)
+(use kernel.sym)
 (use kernel.host.World)
 (use ast.records.Added)
 
@@ -33,6 +35,26 @@
 (sig fn load_file ((s Session) (file (List Int)) (w World)) (Prod Session World))
 ;; how many of the session's records are a refusal or an error
 (sig fn failures ((s Session)) Int)
+;; the session's records, oldest first; a record as the line a driver prints for it; the
+;; counts of the session's records as one line
+(sig fn records ((s Session)) (List Rec))
+(sig fn record_line ((r Rec)) (List Int))
+(sig fn counts_line ((s Session)) (List Int))
+;; the root as the session reads it; empty where the path given names none
+(sig fn session_root ((s Session)) (List Int))
+;; the session in which every list of forms read from here on fetches these names of Lean's
+;; library too, besides what its forms name: a prover's lemmas, which its proofs cite and no
+;; file names. `engine_kit`: the names the engine's scripts cite
+(sig fn session_citing ((s Session) (names (List Name))) Session)
+(sig fn engine_kit () (List Name))
+;; the session in which a written proof that read is shown too: the reading stops at it as at
+;; an `auto` (`Wants`), its statement the question's goal, and the written proof stands
+;; whatever the answer
+(sig fn session_stating ((s Session)) Session)
+;; a root read to its end, `before` the session it began in: where an implementation's check
+;; and the session itself each read one file, the two readings are compared, and a pair that is
+;; not one module is an error among the records (`module_differs`)
+(sig fn roots_agree ((before Session) (after Session)) Session)
 
 ;; ---- a proof state: the unknowns made so far and what each was solved to --------------------
 (sig type Proof)
@@ -48,53 +70,113 @@
 ;; the term a goal was filled with, every unknown in it solved; refused while one is open
 (sig fn goal_term ((st Proof) (g Goal)) (Tried Expr))
 
-;; ---- a module made in memory: declarations in, as source trees ---------------------------------
+;; ---- a reading a program holds -----------------------------------------------------------------
+;; A module made in memory, a file opened, the check of a directory's implementation. Each call
+;; that reads on answers where the reading then stands (ast/records.shard):
+;;   `(Added SESSION MODULE RECORDS)` — read to its end: the records made since the reading was
+;;     given its forms, those of the modules loaded for it among them;
+;;   `(Wants SESSION MODULE PROVING)` — stopped at a theorem, or at a `(fulfills F.dec_N auto)`,
+;;     whose proof is `auto`: nothing looks for that proof, the program answers;
+;;   `(Needs SESSION MODULE PATH NAME)` — stopped at an import of a module the session does
+;;     not hold: the file or directory it names, as the path `file_open` takes, and the
+;;     module's name. The program has the module loaded — its own way (`need_open`, then
+;;     `need_met`), or as a build does, in one call (`need_load`).
+;; The reading then holds the forms not yet read, and the program answers with the three the
+;; stop handed it — or with the session as it stands after reading something else into it.
 (sig type Module)
-;; a statement read, its proof not yet given: what `add` stops at
+;; a statement read, its proof not yet given: what a reading stops at
 (sig type Proving)
 ;; an empty module of that name. Closed, it is imported by the path the name spells — `a.b`:
 ;; `(import "a/b.shard")` from the root —, which no file needs to hold. Refused: a name that
 ;; spells no path (`bad_module_name`), the base's (`reserved_module`), one the session holds a
 ;; module under (`module_collision`), one inside a directory that has a view (`private_module`)
 (sig fn module_open ((s Session) (name Name) (w World)) (Prod (Tried (Prod Session Module)) World))
-;; forms read into the module as a file's forms are: the heads of all of them registered
-;; first, imports followed, what they name of Lean's library fetched, then each in order. The
-;; answer: `(Added SESSION MODULE RECORDS)` — every form read, with the records they made — or
-;; `(Wants SESSION MODULE PROVING)` — stopped at a theorem, or at a `(fulfills F.dec_N auto)`,
-;; whose proof is `auto`: nothing looks for that proof, the caller gives it. The module then
-;; holds the forms not yet read
+;; forms read into a module made in memory as a file's forms are: the heads of all of them
+;; registered first, what they name of Lean's library fetched, then each in order
 (sig fn add ((s Session) (m Module) (forms (List SExpr)) (w World))
   (Prod (Added Session Module Proving) World))
-;; the question: the proof state its goal stands in — the module's scope —, the goal, and
-;; what the author wrote after `auto`
+;; the module closed: it joins the session's modules, with a file's closing records. Refused
+;; while it is stopped (`question_open`, `need_open`), after its reading ended in an error
+;; (`module_failed`), or closed already (`module_closed`)
+(sig fn module_close ((s Session) (m Module)) (Tried Session))
+;; a file of the project opened as a module and its reading begun; a directory is its view.
+;; The module bears the name an import of the file gives it, and joins the session where its
+;; last form is read: it is not closed. Nothing to read (`Added` with no module to go on
+;; from) where the session holds the module already, or the file cannot be opened, which is
+;; among the records
+(sig fn file_open ((s Session) (file (List Int)) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the check of a directory's implementation against its view, begun: a reading in a fork of
+;; the session, from the point the view's module keeps. The sessions its stops hand out are
+;; the fork; the session its `Added` answers is the one given here with the check's records
+;; under `IMPL`. Nothing to check where the path names no directory, or the session holds no
+;; view of it
+(sig fn check_open ((s Session) (dir (List Int)) (w World))
+  (Prod (Added Session Module Proving) World))
+;; a need passed. `need_open`: the module the import names opened as `file_open` opens one,
+;; for the program to read to its end; then `need_met` in the session that reading left: the
+;; reading that stopped goes on — and where the session does not hold the module the import
+;; fails, as in a build. `need_load`: both, as a build does them — the module loaded with
+;; everything it imports, each `auto` answered from its file's sidecar. Refused where the
+;; reading is not stopped at an import (`no_need`)
+(sig fn need_open ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World))
+(sig fn need_met ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World))
+(sig fn need_load ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World))
+
+;; ---- a question and its answers -----------------------------------------------------------------
+;; the question: the proof state its goal stands in — the module's scope —, the goal, what the
+;; author wrote after `auto`, and the key of the requirement the proof is asked for
 (sig fn proving_state ((p Proving)) Proof)
 (sig fn proving_goal ((p Proving)) Goal)
 (sig fn proving_hints ((p Proving)) (List SExpr))
+(sig fn proving_key ((p Proving)) Req)
+;; the entry the sidecar beside the reading's file holds for this proof, where its key is the
+;; question's: the key it bears — the statement's alone, `ReqStmt`, for an entry of schema 2 —
+;; and its script
+(sig fn proving_entry ((s Session) (m Module) (p Proving)) (Option (Prod Req (List SExpr))))
 ;; the question answered by the proof state in which its goal is filled: the term goes to K,
 ;; the theorem is recorded `ACCEPT` or `REFUSE` as a load records one, and the forms left are
-;; read — to the end or to the next question. `s`, `m` and `p` are the three a `Wants` held.
+;; read. `s`, `m` and `p` are the three a `Wants` held.
 ;; A state in which the goal is not filled is a reading error (`goal_open`) and ends the
-;; module's reading, as a proof that does not read ends a file's: a prover that has no proof
-;; leaves the question, and one that wants to try again answers the `Wants` it kept.
+;; reading, as a proof that does not read ends a file's: a prover that has no proof leaves the
+;; question, and one that wants to try again answers the `Wants` it kept.
 ;; An answer K refuses for a constant of Lean's library the session has not fetched is asked
 ;; for again once the constant is fetched — the same theorem in a new `Wants`, as a file's
 ;; form is read again —: a form is read eight times at most and asks once a reading
 (sig fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World))
   (Prod (Added Session Module Proving) World))
 ;; the question left: `PENDING`, as a build records an `auto` nothing answers; the forms left
-;; are read
+;; are read. `theorem_pending`: left with a cause of the program's own, which the record states
 (sig fn theorem_leave ((s Session) (m Module) (p Proving) (w World))
   (Prod (Added Session Module Proving) World))
-;; the module closed: it joins the session's modules, with a file's closing records. Refused
-;; while it is stopped at a question (`question_open`), after its reading ended in an error
-;; (`module_failed`), or closed already (`module_closed`)
-(sig fn module_close ((s Session) (m Module)) (Tried Session))
+(sig fn theorem_pending ((s Session) (m Module) (p Proving) (cause Symbol) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the question answered as a build answers it: by the entry of the sidecar beside the
+;; reading's file — its script run on the goal, or `PENDING` where no entry is this proof's
+(sig fn theorem_sided ((s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World))
+;; the question answered by a script a prover found, as source: run on the goal as a sidecar's
+;; is. Where it closes the goal the theorem is recorded `PROVED` — with the script, the key and
+;; the file its sidecar is beside: what a program that keeps proofs writes there — and then as
+;; a load records it, and the forms left are read. Where it does not, nothing is recorded and
+;; the question stands: refused with the step's reason, or `goals_left`
+(sig fn theorem_by ((s Session) (m Module) (p Proving) (script (List SExpr)) (w World))
+  (Prod (Tried (Added Session Module Proving)) World))
+;; the question answered as a build answers it, and two findings recorded beside the theorem
+;; where that gives one: whether the engine closes the statement unaided (`ENGINE`), and
+;; whether the tactic a delegation names does (`TACTIC`)
+(sig fn theorem_counted
+  ((s Session) (m Module) (p Proving) (engine Bool) (tactic (Option (Prod Name Bool))) (w World))
+  (Prod (Added Session Module Proving) World))
 
 ;; ---- steps: the state after, and the goals left open ----------------------------------------
 ;; one step of a script; the blocks it carries are run, a premise or a case given none is left
 (sig fn goal_step ((st Proof) (g Goal) (nd Node)) (Tried (Prod Proof (List Goal))))
 ;; a block of steps that closes the goal
 (sig fn run_script ((st Proof) (g Goal) (nodes (List Node))) (Tried Proof))
+;; a script as the source its steps are written in, and read from it
+(sig fn script_source ((nodes (List Node))) (List SExpr))
+(sig fn script_read ((steps (List SExpr))) (Tried (List Node)))
 ;; the same steps given their term checked: `st` and `hyps` as `goal_open` answered them for the
 ;; goal, the term over those locals
 (sig fn exact_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr))
@@ -139,3 +221,28 @@
 ;; a goal shown: `(goal ((NAME TYPE)…) TARGET)`, its hypotheses in order under the names a
 ;; step cites them by, and its target, as the state has solved them. Nothing is opened
 (sig fn goal_show ((st Proof) (g Goal)) Shown)
+
+;; ---- producers ------------------------------------------------------------------------------------
+;; the engine on a goal: the script that closes it, or why it found none (`not_produced`). The
+;; caller runs the script, so what is kept is what was checked. `engine_version`: the version
+;; a kept proof's file names
+(sig fn engine_prove ((st Proof) (g Goal) (hints (List SExpr))) (Tried (List Node)))
+(sig fn engine_version () Int)
+;; a tactic library: a function of the loaded programs that a delegation names among the
+;; hints, `(auto (tactic M.FN) HINT…)`, handed the goal and its hints as text and answering a
+;; script as text. `tactic_named`: the function and the hints that are its own; none where the
+;; hints name none. `tactic_run`: the function run, of the programs the session holds, with
+;; that fuel — the script it answers, as source, which the caller runs
+(sig fn tactic_named ((hints (List SExpr))) (Tried (Option (Prod Name (List SExpr)))))
+(sig fn tactic_run ((s Session) (st Proof) (g Goal) (tfn Name) (hints (List SExpr)) (fuel Int))
+  (Tried (List SExpr)))
+
+;; ---- keeping what was found: the sidecar ---------------------------------------------------------
+;; FILE.auto.shard beside FILE.shard (ast/records.shard `Side`): the proofs kept for a file's
+;; `auto`s and the code kept for its fns' holes. `sidecar_path`: the sidecar of a file the
+;; session's records name. `sidecar_read`: a sidecar's text as its entries. `sidecar_text`:
+;; the entries as the file's text, in the schema this toolchain writes; refused where an entry
+;; has no text that reads back as it
+(sig fn sidecar_path ((s Session) (file (List Int))) (List Int))
+(sig fn sidecar_read ((text (List Int))) (Tried Side))
+(sig fn sidecar_text ((side Side)) (Tried (List Int)))

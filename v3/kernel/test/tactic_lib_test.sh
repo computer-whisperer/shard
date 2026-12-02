@@ -32,7 +32,7 @@ trap 'rm -rf "$OUT" "$A" "$B" "$C"' EXIT
 fail=0; checks=0
 bad() { echo "tactic_lib_test: $*"; fail=$((fail+1)); }
 load() { "$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$@"; }
-prove() { "$EVAL" direct v3/meta/prog/prove.shard --root v3 $INIT "$@"; }
+prove() { "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$@"; }
 NAMES="and_comm and_assoc de_morgan excluded le_self eq_self"
 MA=$(basename "$A"); MB=$(basename "$B")
 

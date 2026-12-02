@@ -10,17 +10,24 @@
 ;;; again, which is how a prover backtracks. A term, a goal and a list of hypotheses belong to
 ;;; the state that made them and to the states that follow from it.
 ;;;
-;;; A MODULE is a named place for declarations, made in memory (loader.shard `mod_open`): forms are added
-;;; to it as source trees and read as a file's are, and where one is a theorem whose proof is
-;;; `auto` the reading stops and asks. The question (`Proving`) carries the proof state its
-;;; goal stands in; the caller works the goal by the calls below and answers with the state in
-;;; which it is filled.
+;;; A MODULE is a reading a program holds: a module it makes in memory (loader.shard
+;;; `mod_open`), forms added to it as source trees and read as a file's are; a file it opens
+;;; (`file_open`); the check of a directory's implementation (`check_open`). Every call that
+;;; reads on answers where the reading then stands (ast/records.shard `Added`): at its end; at
+;;; a theorem whose proof is `auto`, a question; at an import of a module the session does not
+;;; hold, a need. The question (`Proving`) carries the proof state its goal stands in; the
+;;; program works the goal by the calls below and answers with the state in which it is
+;;; filled — or with a script, or as a build would, from the sidecar. A need it passes by
+;;; opening the module the import names and reading that its own way, or by one call that
+;;; loads it as a build does.
 ;;;
 ;;; Nothing here is trusted: what a prover builds through these calls is a term K checks when
 ;;; the theorem it proves is closed.
 
 (import "loader.shard")
 (import "engine.shard")
+(import "producer.shard")
+(import "sidecar.shard")
 (import "source.shard")
 (import "../ast/records.shard")
 (import "../ast/script.shard")
@@ -36,19 +43,31 @@
 (use ast.sexpr)
 (use kernel.sym)
 (use kernel.util)
+(use meta.Asked)
+(use meta.AutoFit)
+(use meta.BlockRes)
 (use meta.EU)
 (use meta.ERes)
 (use meta.FinRes)
 (use meta.Goal)
 (use meta.Made)
+(use meta.ModPath)
+(use meta.Need)
 (use meta.Opened)
+(use meta.Produced)
+(use meta.RDecl)
 (use meta.TStep)
 (use meta.TacRes)
+(use meta.TacRun)
+(use meta.TacticHint)
 (use meta.Vis)
 (use kernel.expr.Expr)
 (use kernel.host.World)
 (use kernel.name.Name)
 (use ast.records.Added)
+(use ast.records.Rec)
+(use ast.records.Req)
+(use ast.sexpr.RAll)
 (use ast.script.Node)
 (use ast.script.Tried)
 
@@ -77,14 +96,129 @@
        ((cons _ (cons _ (cons _ (cons refused (cons _ (cons _ (cons _ (cons errors nil))))))))
         (+ refused errors))
        (_ 0)))))
+;; the session's records, oldest first
+(fn records ((s Session)) (List Rec)
+  (match s
+    ((MkSession l) (ld_recs l))))
+;; a record as the line a driver prints for it, and the counts of a session's records as one
+(fn record_line ((r Rec)) (List Int) (show_rec r))
+(fn counts_line ((s Session)) (List Int)
+  (match s
+    ((MkSession l) (show_counts_load (rec_counts (ld_recs l) (zero_counts))))))
+;; the root as the session reads it; empty where the path given names none
+(fn session_root ((s Session)) (List Int)
+  (match s
+    ((MkSession l) (join_path (Load.root l)))))
+;; the session in which every list of forms read from here on fetches these names of Lean's
+;; library too, besides what its forms name: a prover's lemmas, which its proofs cite and no
+;; file names
+(fn session_citing ((s Session) (names (List Name))) Session
+  (match s
+    ((MkSession l) (MkSession (ld_with_kit l names)))))
+;; the names the engine's scripts cite
+(fn engine_kit () (List Name) (eng_kit))
+;; the session in which a written proof that read is shown too: the reading stops at it as at
+;; an `auto`, its statement the question's goal, and the written proof stands whatever the
+;; answer
+(fn session_stating ((s Session)) Session
+  (match s
+    ((MkSession l) (MkSession (ld_with_mode l (sym "stated"))))))
+;; a root read to its end, `before` the session it began in: where an implementation's check
+;; and the session itself each read one file, the two readings are compared, and a pair that is
+;; not one module is an error among the records
+(fn roots_agree ((before Session) (after Session)) Session
+  (match before
+    ((MkSession l0)
+     (match after
+       ((MkSession l1) (MkSession (forks_agree l0 l1)))))))
 
 ;; ---- a proof state ----------------------------------------------------------------------------
 (type Proof (MkProof El))
 
-;; ---- a module made in memory -----------------------------------------------------------------
-(type Module (MkModule ModSt))
+;; ---- a reading a program holds --------------------------------------------------------------
+(type Module
+  (MkModule ModSt)  ; a module: one made in memory, or a file's
+  (MkCheck Load Ck)  ; the check of a directory's implementation: the main line it ends in, and the check — the session its stops hand out is its fork
+  (MkNone))  ; nothing to read: the session holds the module, or a record says why there is none
 ;; a statement read, its proof not yet given
 (type Proving (MkProving Asking))
+;; the file context a reading's forms stand in, and the file its records name
+(fn reading_fx ((m Module)) (Option Fx)
+  (match m
+    ((MkModule ms) (some (ModSt.fx ms)))
+    ((MkCheck _ ck) (some (im_fx_impl (Ck.im ck))))
+    (MkNone none)))
+(fn reading_file ((m Module)) (List Int)
+  (match (reading_fx m)
+    ((some f) (fx_file f))
+    (none nil)))
+;; a call the reading's state does not allow: a load error of its own, and nothing read
+(fn misused ((l Load) (m Module) (reason Symbol) (msg (List Int)) (w World))
+  (Prod (Added Session Module Proving) World)
+  (let ((l1 (ld_rec l (RLoadErr (reading_file m) reason msg))))
+    (Prod.mk (Added (MkSession l1) m (recs_since (Load.recs l) (Load.recs l1))) w)))
+;; nothing to read: the records made since `l0`
+(fn nothing ((l0 Load) (l Load) (w World)) (Prod (Added Session Module Proving) World)
+  (Prod.mk (Added (MkSession l) MkNone (recs_since (Load.recs l0) (Load.recs l))) w))
+;; what an import names, for the program that is asked for it: the path it is opened by, from
+;; the root's own base, and the module's name
+(fn import_path ((l Load) (rel (List (List Int)))) (List Int)
+  (join_path (append (Load.root l) rel)))
+(fn import_named ((rel (List (List Int)))) Name
+  (match (import_target rel)
+    ((some mp) mp)
+    (none Anon)))
+;; a module's reading stopped for the base: the base is loaded, which asks nothing, and the
+;; reading goes on. A program is not asked for it
+(fn based ((r (Prod (Prod Load ModSt) World))) (Prod (Prod Load ModSt) World)
+  (match r
+    ((Prod.mk (Prod.mk l ms) w)
+     (match (ModSt.need ms)
+       ((some NeedBase)
+        (match (load_need l NeedBase (mod_fuel) w)
+          ((Prod.mk l1 w1) (mod_met l1 ms w1))))
+       (_ r)))))
+;; where a module's reading stands, as the answer: a question the load holds is handed out; an
+;; import is a need; else the records made since the reading was given its forms
+(fn stood ((r (Prod (Prod Load ModSt) World))) (Prod (Added Session Module Proving) World)
+  (match (based r)
+    ((Prod.mk (Prod.mk l ms) w)
+     (match (Load.asked l)
+       ((some q) (Prod.mk (Wants (MkSession (ld_unasked l)) (MkModule ms) (MkProving q)) w))
+       (none
+         (match (ModSt.need ms)
+           ((some (NeedImport rel))
+            (Prod.mk (Needs (MkSession l) (MkModule ms) (import_path l rel) (import_named rel)) w))
+           (_
+             (Prod.mk
+               (Added (MkSession l) (MkModule ms) (recs_since (ModSt.since ms) (Load.recs l)))
+               w))))))))
+;; a check after a step of its own, run to its next stop (ck_run), as the answer. Ended: its
+;; fork's records and programs are taken into the main line `lm` (check_close), which is the
+;; session answered, with those records
+(fn checked ((lm Load) (r (Prod (Prod Load Ck) World))) (Prod (Added Session Module Proving) World)
+  (match r
+    ((Prod.mk (Prod.mk l0 ck0) w1)
+     (match (ck_run l0 ck0 (read_steps) w1)
+       ((Prod.mk (Prod.mk l ck) w)
+        (if (sym_eq (Ck.phase ck) (sym "done")) (nothing lm (check_close lm l) w)
+        (match (Load.asked l)
+          ((some q) (Prod.mk (Wants (MkSession (ld_unasked l)) (MkCheck lm ck) (MkProving q)) w))
+          (none
+            (match (ck_need ck)
+              ((some rel)
+               (Prod.mk (Needs (MkSession l) (MkCheck lm ck) (import_path l rel) (import_named rel))
+                 w))
+              (none (nothing lm (check_close lm l) w)))))))))))
+;; a module opened from the load `l0`: where its reading stands, or nothing to read
+(fn begun ((l0 Load) (r (Prod (Prod Load (Option ModSt)) World)))
+  (Prod (Added Session Module Proving) World)
+  (match r
+    ((Prod.mk (Prod.mk l none) w) (nothing l0 l w))
+    ((Prod.mk (Prod.mk l (some ms)) w)
+     (stood (Prod.mk (Prod.mk l (mod_since ms (Load.recs l0))) w)))))
+
+;; ---- a module made in memory -----------------------------------------------------------------
 ;; an empty module of that name; refused where the name spells no file's path, is taken, or
 ;; lies inside a directory that has a view
 (fn module_open ((s Session) (name Name) (w World)) (Prod (Tried (Prod Session Module)) World)
@@ -94,23 +228,110 @@
        ((Prod.mk (Done (Prod.mk l1 ms)) w1)
         (Prod.mk (Done (Prod.mk (MkSession l1) (MkModule ms))) w1))
        ((Prod.mk (Refused x m) w1) (Prod.mk (Refused x m) w1))))))
-;; forms read into the module, as a file's forms are: every one read, with the records they
-;; made — or stopped at a theorem or an obligation whose proof is `auto`
+;; forms read into the module, as a file's forms are: to the end, with the records they made —
+;; or to a theorem or an obligation whose proof is `auto`, or to an import
 (fn add ((s Session) (m Module) (forms (List SExpr)) (w World))
   (Prod (Added Session Module Proving) World)
   (match s
     ((MkSession l)
      (match m
-       ((MkModule ms) (added (mod_add l ms forms w)))))))
-;; a reading's end as the answer: a question the load holds is handed out, else the records
-;; made since the `add` began
-(fn added ((r (Prod (Prod Load ModSt) World))) (Prod (Added Session Module Proving) World)
-  (match r
-    ((Prod.mk (Prod.mk l ms) w)
-     (match (Load.asked l)
-       ((some q) (Prod.mk (Wants (MkSession (ld_unasked l)) (MkModule ms) (MkProving q)) w))
+       ((MkModule ms) (stood (mod_add l ms forms w)))
+       (_
+         (misused l m (sym "not_in_memory")
+           (utf8 "forms are added to a module made in memory, and this reading is none")
+           w))))))
+;; the module closed: it joins the session's modules and is imported under its name
+(fn module_close ((s Session) (m Module)) (Tried Session)
+  (match s
+    ((MkSession l)
+     (match m
+       ((MkModule ms)
+        (match (mod_close l ms)
+          ((Done l1) (Done (MkSession l1)))
+          ((Refused x why) (Refused x why))))
+       (_
+         (Refused (sym "not_in_memory")
+           (utf8 "a module made in memory is closed, and this reading is none")))))))
+
+;; ---- a file, and a directory's check, as readings ------------------------------------------------
+;; the root-relative parts of a path spelled from the root's own base, or the record of why it
+;; names nothing under the root
+(fn rel_of ((l Load) (file (List Int))) (Prod Load (Option (List (List Int))))
+  (match (parts_of file)
+    (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") (utf8 ""))) none))
+    ((some parts)
+     (match (strip_parts (Load.root l) parts)
        (none
-         (Prod.mk (Added (MkSession l) (MkModule ms) (recs_since (ModSt.since ms) (Load.recs l))) w))))))
+         (Prod.mk (ld_rec l (RLoadErr file (sym "outside_root") (join_path (Load.root l)))) none))
+       ((some rel) (Prod.mk l (some rel)))))))
+;; a file of the project opened as a module, its reading begun: where it stands. A directory
+;; is its view. Nothing to read where the session holds the module, or the file cannot be
+;; opened, which is among the records
+(fn file_open ((s Session) (file (List Int)) (w World)) (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match (rel_of l file)
+       ((Prod.mk l1 none) (nothing l l1 w))
+       ((Prod.mk _ (some rel)) (begun l (needed_open l (NeedImport rel) (import_depth) w)))))))
+;; the check of a directory's implementation against its view, begun in a fork of the session
+;; from the point the view's module keeps: where it stands. Nothing to check where the path
+;; names no directory or the session holds no view of it
+(fn check_open ((s Session) (dir (List Int)) (w World)) (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match (rel_of l dir)
+       ((Prod.mk _ (some rel))
+        (match (module_of rel)
+          (MPDir
+            (match (ck_open l rel (stored_fork l rel) w)
+              ((Prod.mk (Prod.mk l1 none) w1) (nothing l l1 w1))
+              ((Prod.mk (Prod.mk l1 (some (Prod.mk lf ck))) w1)
+               (checked l1 (Prod.mk (Prod.mk lf ck) w1)))))
+          (_ (nothing l l w))))
+       (_ (nothing l l w))))))
+;; the import a reading is stopped at
+(fn needed ((m Module)) (Option (List (List Int)))
+  (match m
+    ((MkModule ms)
+     (match (ModSt.need ms)
+       ((some (NeedImport rel)) (some rel))
+       (_ none)))
+    ((MkCheck _ ck) (ck_need ck))
+    (MkNone none)))
+(fn no_need ((l Load) (m Module) (w World)) (Prod (Added Session Module Proving) World)
+  (misused l m (sym "no_need") (utf8 "the reading is not stopped at an import") w))
+;; the module a need names, opened for the program to read its own way: where its reading
+;; stands, or nothing to read
+(fn need_open ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match (needed m)
+       (none (no_need l m w))
+       ((some rel) (begun l (needed_open l (NeedImport rel) (mod_fuel) w)))))))
+;; the need met: the reading that stopped at it goes on in the session given, which holds the
+;; module the import names — or the record of why it could not be loaded, and the import fails
+(fn need_met ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match (needed m)
+       (none (no_need l m w))
+       ((some _)
+        (match m
+          ((MkModule ms) (stood (mod_met l ms w)))
+          ((MkCheck lm ck) (checked lm (ck_met l ck w)))
+          (MkNone (no_need l m w))))))))
+;; the need passed as a build passes it: the module loaded with everything it imports, each
+;; `auto` answered from its file's sidecar, and the reading goes on
+(fn need_load ((s Session) (m Module) (w World)) (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match (needed m)
+       (none (no_need l m w))
+       ((some rel)
+        (match (load_need l (NeedImport rel) (mod_fuel) w)
+          ((Prod.mk l1 w1) (need_met (MkSession l1) m w1))))))))
+
+;; ---- a question and its answers ----------------------------------------------------------------
 ;; the state a question's goal stands in: the module's scope, the session as it stood
 (fn proving_state ((p Proving)) Proof
   (match p
@@ -123,36 +344,180 @@
 (fn proving_hints ((p Proving)) (List SExpr)
   (match p
     ((MkProving q) (asked_hints (asking_asked q)))))
+;; the key of the requirement the proof is asked for
+(fn proving_key ((p Proving)) Req
+  (match p
+    ((MkProving q)
+     (match (asking_asked q)
+       ((Asked _ _ _ _ _ key _) key)
+       ((Stated _ _ _ _) (ReqStmt 0))))))
+;; the entry the sidecar beside the reading's file holds for the proof asked for, where its key
+;; is the question's: the key it bears — the statement's alone for an entry of schema 2 — and
+;; its script
+(fn proving_entry ((s Session) (m Module) (p Proving)) (Option (Prod Req (List SExpr)))
+  (match s
+    ((MkSession l)
+     (match p
+       ((MkProving q)
+        (match (reading_fx m)
+          (none none)
+          ((some f)
+           (let ((entry (asked_filed l f q)))
+             (match (auto_fit entry (proving_key p))
+               ((AutoFits _) entry)
+               (_ none))))))))))
+;; a question answered by the reading `rd`, in the reading that asked it
+(fn answer ((s Session) (m Module) (p Proving) (rd RDecl) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match s
+    ((MkSession l)
+     (match p
+       ((MkProving q)
+        (match m
+          ((MkModule ms) (stood (mod_answer l ms q rd w)))
+          ((MkCheck lm ck)
+           (if (sym_eq (Ck.phase ck) (sym "asked")) (checked lm (ck_answer l ck q rd w))
+           (misused l m (sym "no_question")
+             (utf8 "the check is not stopped at a question: this answer is to none it holds")
+             w)))
+          (MkNone
+            (misused l m (sym "no_question") (utf8 "there is no reading: this answer is to none") w))))))))
 ;; the question answered by the state in which its goal is filled: the term goes to K, the
 ;; theorem is recorded accepted or refused as a load records one, and the reading goes on
 (fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World))
   (Prod (Added Session Module Proving) World)
-  (match s
-    ((MkSession l)
-     (match m
-       ((MkModule ms)
-        (match p
-          ((MkProving q)
-           (match st
-             ((MkProof e) (added (mod_answer l ms q (asked_close (asking_asked q) e) w)))))))))))
+  (match p
+    ((MkProving q)
+     (match st
+       ((MkProof e) (answer s m p (asked_close (asking_asked q) e) w))))))
 ;; the question left: the theorem is recorded pending, and the reading goes on
 (fn theorem_leave ((s Session) (m Module) (p Proving) (w World))
   (Prod (Added Session Module Proving) World)
+  (match p
+    ((MkProving q) (answer s m p (asked_leave (asking_asked q)) w))))
+;; the question left with a cause of the program's own, which the record states
+(fn theorem_pending ((s Session) (m Module) (p Proving) (cause Symbol) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match p
+    ((MkProving q)
+     (answer s m p
+       (match (asking_asked q)
+         ((Asked _ _ n _ _ _ _) (RDPending n cause))
+         ((Stated _ _ _ ds) (RDOk ds)))
+       w))))
+;; the question answered as a build answers it: by the entry of the sidecar beside the
+;; reading's file — its script run on the goal, or pending where no entry is this proof's
+(fn sided ((l Load) (m Module) (q Asking) (mode Symbol)) RDecl
+  (match (reading_fx m)
+    ((some f) (asked_entry (asking_asked q) (asked_filed l f q) mode))
+    (none (asked_leave (asking_asked q)))))
+(fn theorem_sided ((s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
   (match s
     ((MkSession l)
-     (match m
-       ((MkModule ms)
-        (match p
-          ((MkProving q) (added (mod_answer l ms q (asked_leave (asking_asked q)) w)))))))))
-;; the module closed: it joins the session's modules and is imported under its name
-(fn module_close ((s Session) (m Module)) (Tried Session)
+     (match p
+       ((MkProving q) (answer s m p (sided l m q (Load.mode l)) w))))))
+;; the question answered by a script a prover found, as source: run on the goal as a sidecar's
+;; is. Where it closes the goal the theorem is recorded `PROVED` — with the script, the key and
+;; the file its sidecar is beside: what a program that keeps proofs writes there — and then as
+;; a load records it, and the reading goes on. Where it does not, nothing is recorded and the
+;; question stands: refused with the step's reason, or `goals_left`
+(fn theorem_by ((s Session) (m Module) (p Proving) (script (List SExpr)) (w World))
+  (Prod (Tried (Added Session Module Proving)) World)
+  (match p
+    ((MkProving q)
+     (let ((a (asking_asked q)))
+       (match (asked_by a script (sym "off"))
+         ((RDOk ds)
+          (match
+            (answer s m p
+              (match a
+                ((Asked _ _ n _ _ key _) (RDSolved n key script ds))
+                ((Stated _ _ _ _) (RDOk ds)))
+              w)
+            ((Prod.mk r w1) (Prod.mk (Done r) w1))))
+         ((RDErr x msg) (Prod.mk (Refused x msg) w))
+         ((RDPending _ why) (Prod.mk (Refused (sym "goals_left") (chars_of_sym why)) w))
+         (_ (Prod.mk (Refused (sym "bad_script") nil) w)))))))
+;; the question answered as a build answers it, and two findings recorded beside the theorem
+;; where that gives one: whether the engine closes the statement unaided (`ENGINE`), and
+;; whether the tactic a delegation names does (`TACTIC`)
+(fn theorem_counted
+  ((s Session) (m Module) (p Proving) (engine Bool) (tactic (Option (Prod Name Bool))) (w World))
+  (Prod (Added Session Module Proving) World)
   (match s
     ((MkSession l)
-     (match m
-       ((MkModule ms)
-        (match (mod_close l ms)
-          ((Done l1) (Done (MkSession l1)))
-          ((Refused x why) (Refused x why))))))))
+     (match p
+       ((MkProving q)
+        (answer s m p
+          (match (sided l m q (sym "off"))
+            ((RDOk ds) (RDMeasured (asked_name (asking_asked q)) engine tactic ds))
+            (other other))
+          w))))))
+
+;; ---- producers ------------------------------------------------------------------------------------
+;; the engine on a goal: the script that closes it, or why it found none. The caller runs the
+;; script, so what is kept is what was checked
+(fn engine_prove ((st Proof) (g Goal) (hints (List SExpr))) (Tried (List Node))
+  (match st
+    ((MkProof e)
+     (match (engine_goal e g hints)
+       ((Produced nodes) (Done nodes))
+       ((NotProduced msg) (Refused (sym "not_produced") msg))))))
+;; a script as the source its steps are written in, and read from it
+(fn script_source ((nodes (List Node))) (List SExpr) (nodes_sx nodes))
+(fn script_read ((steps (List SExpr))) (Tried (List Node))
+  (match (read_block steps)
+    ((BROk nodes) (Done nodes))
+    ((BRErr x msg) (Refused x msg))))
+;; the tactic library a delegation names among the hints, `(tactic M.FN)`, with the hints that
+;; are the library's; none where the hints name none
+(fn tactic_named ((hints (List SExpr))) (Tried (Option (Prod Name (List SExpr))))
+  (match (tactic_hint hints)
+    ((TacticNamed f rest) (Done (some (Prod.mk f rest))))
+    (TacticNone (Done none))
+    ((TacticErr msg) (Refused (sym "bad_delegation") msg))))
+;; the library's function run on the goal, of the programs the session holds: the script it
+;; answers, as source
+(fn tactic_run ((s Session) (st Proof) (g Goal) (tfn Name) (hints (List SExpr)) (fuel Int))
+  (Tried (List SExpr))
+  (match s
+    ((MkSession l)
+     (match st
+       ((MkProof e)
+        (match (run_tactic e g tfn hints (Load.etab l) fuel)
+          ((TacSteps steps) (Done steps))
+          ((TacNo msg) (Refused (sym "no_answer") msg))))))))
+
+;; ---- keeping what was found --------------------------------------------------------------------
+;; the sidecar of a file the session's records name: its path
+(fn sidecar_path ((s Session) (file (List Int))) (List Int)
+  (match s
+    ((MkSession l)
+     (append
+       (drop_shard_suffix
+         (join_path
+           (append (Load.root l)
+             (match (parts_of file)
+               ((some parts) parts)
+               (none nil)))))
+       (utf8 ".auto.shard")))))
+;; a sidecar's text as its entries
+(fn sidecar_read ((text (List Int))) (Tried Side)
+  (match (read_all text)
+    ((RAErr x off) (Refused x (append (utf8 "at byte ") (show_nat off))))
+    ((RAOk es)
+     (match (sidecar_split es)
+       ((Prod.mk none why) (Refused (sym "bad_schema") why))
+       ((Prod.mk (some (Prod.mk _ rest)) _)
+        (match (sidecar_entries rest nil nil)
+          ((Prod.mk (some side) _) (Done side))
+          ((Prod.mk none why) (Refused (sym "bad_entry") why))))))))
+;; the entries as the file's text, in the schema this toolchain writes and under the
+;; reconstruction version its proofs are replayed by; refused where an entry has no text that
+;; reads back as it
+(fn sidecar_text ((side Side)) (Tried (List Int))
+  (render_sidecar (sidecar_schema) (reconstruction_version) side))
 ;; a state over everything the session holds, the given prefixes opened: `P.x` is cited as `x`
 (fn proof_start ((s Session) (opens (List Name))) Proof
   (match s

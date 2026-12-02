@@ -1,17 +1,12 @@
-;;; v3/meta/producer.shard — the producers: what looks for the proof a question asks for
-;;; (reader.shard `Asked`: an `auto`'s statement, closed and made a goal). There are two: the
-;;; engine (engine.shard), and a tactic library — a fn of the loaded programs that a
-;;; delegation names, `(auto (tactic M.FN) HINT…)`, run under ev with the goal and the hints
-;;; as text. The block either one answers with is run on the question's goal before it is an
-;;; answer (reader.shard `asked_by`), and K checks what that gives: nothing here is trusted.
-;;; Then the two answers `prove` gives with them (prog/prove.shard): `asked_solved` — the
-;;; sidecar's entry where it fits, else a producer's block — and `asked_measured` — the
-;;; build's answer, with whether each producer closes the statement unaided. No function here
-;;; takes a load: an answer is a function of the question, the entry, the loaded programs and
-;;; a fuel.
+;;; v3/meta/producer.shard — a tactic library: a fn of the loaded programs that a delegation
+;;; names, `(auto (tactic M.FN) HINT…)`, run under ev with the goal and the hints as text and
+;;; answering a block as text. The block is run on the question's goal before it is an answer
+;;; (reader.shard `asked_by`), and K checks what that gives: nothing here is trusted. The
+;;; view offers the two functions (api.shard `tactic_named`, `tactic_run`) to the program
+;;; that asks a library — `prove` (v3/tools/prove.shard). No function here takes a load: a
+;;; run is a function of the goal, the hints, the loaded programs and a fuel.
 
 (import "reader.shard")
-(import "engine.shard")
 (import "ev.shard")
 (import "etable.shard")
 (use Init.Bool false true)
@@ -23,25 +18,19 @@
 (use ast.sexpr)
 (use ast.sexpr.SExpr)
 (use ast.sexpr.RAll)
-(use ast.records)
-(use ast.records.Req)
 (use ast.prog)
 (use ast.prog.EDecl)
 (use ast.prog.EvRes)
 (use meta.El)
 (use meta.ESt)
 (use meta.Goal)
-(use meta.Produced)
-(use meta.Asked)
-(use meta.RDecl)
-(use meta.AutoFit)
 
 ;; ---- a delegation --------------------------------------------------------------------------------
 ;; the producer a delegation names: `(tactic M.FN)` among the hints, once;
 ;; the hints after it are the library's
 (type TacticHint (TacticNamed Name (List SExpr)) (TacticNone) (TacticErr (List Int)))
-(fn tactic_named ((hints (List SExpr))) TacticHint (tactic_named_go hints none nil))
-(fn tactic_named_go ((hints (List SExpr)) (found (Option Name)) (acc (List SExpr))) TacticHint
+(fn tactic_hint ((hints (List SExpr))) TacticHint (tactic_hint_go hints none nil))
+(fn tactic_hint_go ((hints (List SExpr)) (found (Option Name)) (acc (List SExpr))) TacticHint
   (measure (struct hints))
   (match hints
     (nil
@@ -59,16 +48,16 @@
            (match args
              ((cons (SSym f) nil)
               (match (name_of_sym f)
-                ((some fn) (tactic_named_go r (some fn) acc))
+                ((some fn) (tactic_hint_go r (some fn) acc))
                 (none (TacticErr (append (utf8 "tactic: not a name: ") (chars_of_sym f))))))
              (_
                (TacticErr (utf8 "tactic: (tactic M.FN) names one fn of the load, module-qualified"))))))
-       (tactic_named_go r found (cons (SList (cons (SSym h) args)) acc))))
-    ((cons o r) (tactic_named_go r found (cons o acc)))))
+       (tactic_hint_go r found (cons (SList (cons (SSym h) args)) acc))))
+    ((cons o r) (tactic_hint_go r found (cons o acc)))))
 ;; the tactic run: M.FN a fn of the loaded programs taking the goal and the hints as text and
 ;; answering text; the goal — a question's, in the state it stands in — as goal_sx renders it,
 ;; the hints as the S text of the forms after (tactic M.FN); the answer one block (STEP…), or
-;; empty. `fuel` is the run's, the driver's
+;; empty. `fuel` is the run's, the caller's
 (type TacRun (TacSteps (List SExpr)) (TacNo (List Int)))
 (fn run_tactic ((e1 El) (g Goal) (tfn Name) (hints (List SExpr)) (est ESt) (fuel Int)) TacRun
   (let ((prog (es_prog est)))
@@ -122,80 +111,3 @@
           (append (show_name tfn)
             (utf8
               " is not a fn of the load (the library is imported as any module; the name is module-qualified)")))))))
-
-;; ---- prove's answer ------------------------------------------------------------------------------
-;; A question answered as `prove` answers one. The sidecar's entry where its key is the
-;; statement's, its block run on the goal as a build runs it — a schema-2 entry, which fits by
-;; its statement alone, comes back re-keyed whole (RDSolved: the restamp, no search). Else a
-;; producer: the tactic the hints name, or the engine; its block is run on the goal as an
-;; entry's would be before it is one, and what that gives is the answer — RDSolved, the theorem
-;; with the block to remember. A question no producer closes is pending `auto_unsolved`, with
-;; the statement's part of the key and why
-(fn asked_solved ((a Asked) (entry (Option (Prod Req (List SExpr)))) (est ESt) (fuel Int)) RDecl
-  (match a
-    ((Stated _ _ _ ds) (RDOk ds))
-    ((Asked e g n _ _ key hints)
-     (match (auto_fit entry key)
-       ((AutoFits steps)
-        (match entry
-          ((some (Prod.mk (ReqStmt _) _))
-           (match (asked_by a steps (sym "off"))
-             ((RDOk ds) (RDSolved n key steps ds))
-             (other other)))
-          (_ (asked_by a steps (sym "off")))))
-       (_
-         (match (tactic_named hints)
-           ((TacticErr m) (left_unsolved n key (append (utf8 " ") m)))
-           ((TacticNamed tfn rest)
-            (match (run_tactic e g tfn rest est fuel)
-              ((TacNo m) (left_unsolved n key (by_tactic tfn m)))
-              ((TacSteps steps)
-               (match (asked_by a steps (sym "off"))
-                 ((RDOk ds) (RDSolved n key steps ds))
-                 ((RDErr r m)
-                  (left_unsolved n key
-                    (by_tactic tfn (append (chars_of_sym r) (append (utf8 ": ") m)))))
-                 ((RDPending _ why) (left_unsolved n key (by_tactic tfn (chars_of_sym why))))
-                 (other other)))))
-           (TacticNone
-             (match (engine_goal e g hints)
-               ((NotProduced m) (left_unsolved n key (append (utf8 " ") m)))
-               ((Produced nodes)
-                (let ((steps (nodes_sx nodes)))
-                  (match (asked_by a steps (sym "off"))
-                    ((RDOk ds) (RDSolved n key steps ds))
-                    (other other))))))))))))
-(fn left_unsolved ((n Name) (key Req) (why (List Int))) RDecl
-  (RDPending n
-    (sym_of_chars (append (utf8 "auto_unsolved fp=") (append (show_int (req_stmt key)) why)))))
-(fn by_tactic ((tfn Name) (m (List Int))) (List Int)
-  (append (utf8 " tactic=") (append (show_name tfn) (append (utf8 ": ") m))))
-
-;; ---- the measure's answer -----------------------------------------------------------------------
-;; A question answered as the build answers it, and counted: whether the engine closes the
-;; statement unaided, and — where the hints name a tactic — whether its answer does. A written
-;; proof's statement, shown under the mode `stated`, is counted the same way and keeps its
-;; proof. A question the build leaves pending is not counted
-(fn asked_measured ((a Asked) (entry (Option (Prod Req (List SExpr)))) (est ESt) (fuel Int)) RDecl
-  (match a
-    ((Stated e g n ds) (RDMeasured n (engine_closes e g) none ds))
-    ((Asked e g n _ _ _ _)
-     (match (asked_entry a entry (sym "off"))
-       ((RDOk ds) (RDMeasured n (engine_closes e g) (tactic_closes a est fuel) ds))
-       (other other)))))
-(fn engine_closes ((e El) (g Goal)) Bool
-  (match (engine_goal e g nil)
-    ((Produced _) true)
-    ((NotProduced _) false)))
-(fn tactic_closes ((a Asked) (est ESt) (fuel Int)) (Option (Prod Name Bool))
-  (match (tactic_named (asked_hints a))
-    ((TacticNamed tfn rest)
-     (some
-       (Prod.mk tfn
-         (match (run_tactic (asked_state a) (asked_goal a) tfn rest est fuel)
-           ((TacNo _) false)
-           ((TacSteps steps)
-            (match (asked_by a steps (sym "off"))
-              ((RDOk _) true)
-              (_ false)))))))
-    (_ none)))

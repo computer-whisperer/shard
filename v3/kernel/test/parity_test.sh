@@ -72,7 +72,7 @@ one() {
   rm -f "$a" "$b"
 }
 export -f one; export EVAL INIT d
-entries=(v3/meta/prog/load.shard v3/kernel/t0.shard v3/meta/prog/prove.shard v3/meta/prog/initindex.shard v3/meta/prog/find.shard v3/meta/test/calc_harness.shard v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard)
+entries=(v3/meta/prog/load.shard v3/kernel/t0.shard v3/tools/prove.shard v3/meta/prog/initindex.shard v3/meta/prog/find.shard v3/meta/test/calc_harness.shard v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard)
 for i in "${!entries[@]}"; do echo "$i ${entries[$i]}"; done | xargs -P "$JOBS" -L 1 bash -c 'one "$0" "$1"'
 n=${#entries[@]}; decls=0; failed=0; all=$d/all.facts; : > "$all"
 for i in "${!entries[@]}"; do

@@ -14,7 +14,7 @@
 #
 # NOT GATED: a file a tool writes is that tool's text — its regeneration is what keeps it
 # stable, and the tools' tests compare a regenerated file with the committed one byte for
-# byte. These are the proof sidecars (*.auto.shard: meta/prog/prove.shard writes them) and
+# byte. These are the proof sidecars (*.auto.shard: tools/prove.shard writes them) and
 # kernel/k/accel_pins.shard (kernel/gen_pins.sh writes its generated section).
 #
 # The binary never writes a file (its contract is one read and one write to standard output:
