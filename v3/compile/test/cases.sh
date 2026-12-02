@@ -1,5 +1,5 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
-# which sources this with P a program's name (greet, say, up, twice, echo), its scratch
+# which sources this with P a program's name (greet, say, up, twice, echo, shout), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -222,6 +222,30 @@ case $P in
         checks=$((checks+1)); cmp -s "$OUT/ours" "$OUT/theirs" || bad "the file and /usr/bin/echo write different bytes for four plain arguments"
       fi
       fails
+      fails hi yo
+    };;
+  shout)
+    # each argument after the name, then a mark and a line's end, those two in one write from
+    # one word of the file's data
+    SIZE=819; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do printf '%s!\n' "$a"; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
+    # name; an empty argument; a failure at the first call, inside an argument, between the
+    # mark and the line's end; the process ended at the first call and at a mark
+    add "$(wrote shout hi yo)" 0 shout hi yo
+    add "$(wrote shout hi yo)" 1,1,1,1,1,1,1,1 shout hi yo
+    add "$(wrote shout hi yo)" 100,100,100,100 shout hi yo
+    add "$(wrote shout 1 2 3 4 5 6 7 8 9 10 11 12)" 0 shout 1 2 3 4 5 6 7 8 9 10 11 12
+    add "exit 0" 0 shout
+    add "exit 0" 0
+    add "$(wrote shout "" x)" 0 shout "" x
+    add "exit 74" e5 shout hi
+    add "exit 74, wrote 68" 1,e9 shout hi yo
+    add "exit 74, wrote 68 69 21" 0,1,e9 shout hi
+    add "killed" k shout hi
+    add "killed, wrote 68 69" 3,k shout hi yo
+    chip_runs() {
+      args_runs
       fails hi yo
     };;
 esac

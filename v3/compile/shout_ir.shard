@@ -1,0 +1,57 @@
+;;; v3/compile/shout_ir.shard — `shout` (shout_src.shard) in the intermediate language, by hand.
+;;; Four functions, as say_ir.shard: 0 the length of one string (say_ir's count, copied); 1 one
+;;; line, which takes that length, writes the string and then the two bytes of the mark and a
+;;; line's end in one write; 2 the loop over the strings' addresses, calling 1 for each and then
+;;; itself; 3 the entry, which reads the count and passes over the first address. No local holds
+;;; the World. That each function's code is tied to its value is CLAIMED in shout_claim.shard.
+(import "ir.shard")
+(import "shout_src.shard")
+(use std.world)
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.shout_src)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; ---- the code -----------------------------------------------------------------------------------
+;; function 0, the length of a string: the address of the next byte, the count so far; a third
+;; local for the byte read. A byte of 0 ends the string
+(fn shout_code0 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1)))))))))
+;; function 1, one line: the string's address, the address of the mark and the line's end (two
+;; bytes); two locals more for the length and for what a call returns
+(fn shout_code1 () IFn
+  (MkIFn 2 2
+    (SCall 2 (CFn 0) (list (EVar 0) (ENum (w64 0)))
+      (SCall 3 (CExt 0) (list (EVar 0) (EVar 2))
+        (SCall 3 (CExt 0) (list (EVar 1) (ENum (w64 2))) (SRet (ENum (w64 0))))))))
+;; function 2, the loop: the address of the next string's address, how many are left, the
+;; address of the mark; two locals more for a string's address and what a call returns
+(fn shout_code2 () IFn
+  (MkIFn 3 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 3 (ELoad (EVar 0))
+        (SCall 4 (CFn 1) (list (EVar 3) (EVar 2))
+          (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+            (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+              (STail (CFn 2) (list (EVar 0) (EVar 1) (EVar 2))))))))))
+;; function 3, the entry: the address the kernel left the stack pointer at, the address of the
+;; mark; a third local for the count, the word at the first. With no argument nothing is
+;; written; else each but the first
+(fn shout_code3 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
+            (STail (CFn 2) (list (EVar 0) (EVar 2) (EVar 1)))))))))
+(fn shout_prog () (List IFn) (list shout_code0 shout_code1 shout_code2 shout_code3))

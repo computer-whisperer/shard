@@ -1701,7 +1701,13 @@ entries are explained under "Measured" at the end.
   trusts. With the hand layers deleted, a program's file exists only where its build
   program runs, so the cases of a file and the processor's runs moved from the kernel tests
   of `greet`, `say` and `up`, run on both engines, to `v3/compile/test/claim_build.sh`,
-  native only (ruling 35); the kernel tests keep the libraries.
+  native only (ruling 35); the kernel tests keep the libraries. Choice (1) was then tried
+  on a meaning no session had seen, `shout` — each argument, then a mark and a line's end in
+  one write: one session of a small model (Claude Haiku), handed the meaning and the brief
+  with its section on a start, wrote the code, the claim, the start and the file's theorem,
+  and the check proved all five at its first run and wrote the file. The start it had to
+  work out — two bytes in one data word, the first the lowest — is a case the brief had not
+  stated; it is stated now. One session, a near copy of `say`.
 
 ## Proofs and automation
 

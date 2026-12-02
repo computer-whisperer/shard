@@ -15,8 +15,8 @@ revises. A producer's output is only as good as what the check accepts.
 
 This document is the whole of what a producer is told; it is written to be handed to a model
 as it stands. The first producers were sessions of a small model given this text and the
-check (`twice`, `echo` below). All paths are from the repository's top; the files stand in
-`v3/compile/`.
+check (`twice`, `echo`, `shout` below). All paths are from the repository's top; the files
+stand in `v3/compile/`.
 
 Three complete worked examples are there. READ THEM FIRST, all four files of each; a
 producer's files have the same shape, line for line (the last lines of a claim: "The start
@@ -26,7 +26,8 @@ and the file's theorem" below):
     up_src.shard    up_ir.shard    up_claim.shard    up_build.shard      code that stores a word, then writes it
     greet_src.shard greet_ir.shard greet_claim.shard greet_build.shard   one function, two writes
 
-and two that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`.
+and three that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
+`shout_*.shard`.
 
 Also read the statements (not the proofs) in `rep.shard`: it is the vocabulary a claim's
 hypotheses are written in, and the lemmas a kit names.
@@ -132,8 +133,11 @@ executable ends as the meaning says. Copy the last lines of `say_claim.shard`:
 - `NAME_data`: the DATA WORDS the executable's start-up puts in memory before it calls the
   entry, numbered from 0. A byte the code writes from memory — a line's end, a space — is a
   word whose low byte it is: `(w64 10)`, `(w64 32)`. A scratch word the code stores in is
-  `(w64 0)`. A longer text stands in the bytes of its words, eight a word, the first byte the
-  lowest (`greet_claim.shard`).
+  `(w64 0)`. Two to eight bytes written in ONE call stand in one word, the first byte the
+  lowest: a mark and a line's end, 33 then 10, are `(w64 2593)` — 33 + 10·256 — and the
+  entry's tie asks for them as `(bytes_rep nlo nhi m nl 2 (list 33 10))`
+  (`shout_claim.shard`). A longer text stands in the bytes of several words, eight a word
+  (`greet_claim.shard`). The number in `(w64 N)` is written in decimal.
 - `NAME_argd`: what the entry is called with, one item for each of its parameters, in their
   order. `(AAddr k)` is the address of data word k; `(AAddr N)`, N the number of data words,
   is the address the kernel left the stack pointer at — the argument block. So for an entry
@@ -162,8 +166,9 @@ for n bytes; `compile.say_len.count_put_map/top/bytes` for a string with its cou
 meaning that say nothing is written in a process that has stopped (every `…_stopped` and
 `…_dead` theorem of `NAME_src.shard`), `std.world.write_all_stopped` and
 `std.world.write_all_dead`, and the meaning's status lemma, `NAME_status`, which the file's
-theorem needs (a lemma the check finds no use for does no harm). The lemmas of what a start
-hands over are the check's own: a kit does not name them. The last list
+theorem needs (a lemma the check finds no use for does no harm: the kits of `say` and `up`
+name only what their proofs use, `twice`'s and `shout`'s every one). The lemmas of what a
+start hands over are the check's own: a kit does not name them. The last list
 (`fns`) is every function of `NAME_src.shard`, and
 `compile.say_ir.count_on` where it is used. A lemma is named by its module and name: the
 module of `v3/compile/twice_src.shard` is `compile.twice_src`.
