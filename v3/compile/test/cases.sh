@@ -1,0 +1,227 @@
+# v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
+# which sources this with P a program's name (greet, say, up, twice, echo), its scratch
+# directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
+# Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
+# CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
+# given, the first the name it is run by (models/x86/run_main.shard `cases`), and what each
+# ends in, as the runner prints a run —; `wrote NAME ARG…`, what a process run with these
+# arguments ends in where every byte is taken; and `chip_runs FILE`, the checks of the file
+# run by the processor.
+
+# bytes on the standard input as the runner prints them, a space before each
+hex() { od -An -tx1 -v | tr -s ' \n' ' ' | sed 's/ $//'; }
+# a run that took every byte, of what it wrote on the standard input
+all_taken() { local o; o=$(hex); [ -n "${o// /}" ] && echo "exit 0, wrote$o" || echo "exit 0"; }
+CASES=(); WANT=()
+add() { local want=$1; shift; [ ${#CASES[@]} = 0 ] || CASES+=(/); CASES+=("$@"); WANT+=("$want"); }
+AZ=abcdefghijklmnopqrstuvwxyz
+
+# the file F run by the processor with arguments, as the runner prints a run
+ran() { local rc o; "$F" "$@" > "$OUT/chip.out" 2>/dev/null; rc=$?; o=$(hex < "$OUT/chip.out"); [ -s "$OUT/chip.out" ] && echo "exit $rc, wrote$o" || echo "exit $rc"; }
+# with these arguments the file writes: what its status is where the write cannot be made —
+# the output closed, a full device, a pipe nobody reads (the kernel ends the process, and with
+# that signal ignored the write fails)
+fails() {
+  local rc
+  "$F" "$@" >&- 2>/dev/null; rc=$?
+  checks=$((checks+1)); [ "$rc" = 74 ] || bad "with its output closed the file's status is $rc, the model's on a failed write 74"
+  if [ -c /dev/full ]; then
+    "$F" "$@" > /dev/full 2>/dev/null; rc=$?
+    checks=$((checks+1)); [ "$rc" = 74 ] || bad "writing to a full device the file's status is $rc, the model's on a failed write 74"
+  fi
+  # a pipe with no reader: opened for both, then for writing, and the first closed
+  rc=$( bash -c 'p=$1; shift; mkfifo "$p"; exec 3<>"$p"; exec 4>"$p"; exec 3>&-; "$0" "$@" >&4; echo $?' "$F" "$OUT/pipe" "$@" 2>/dev/null ); rm -f "$OUT/pipe"
+  checks=$((checks+1)); [ "$rc" = 141 ] || bad "writing to a pipe nobody reads the shell reports $rc, not the signal's 141: the model's answer that ends the process"
+  rc=$( bash -c 'trap "" PIPE; p=$1; shift; mkfifo "$p"; exec 3<>"$p"; exec 4>"$p"; exec 3>&-; "$0" "$@" >&4; echo $?' "$F" "$OUT/pipe" "$@" 2>/dev/null ); rm -f "$OUT/pipe"
+  checks=$((checks+1)); [ "$rc" = 74 ] || bad "writing to a pipe nobody reads with the signal ignored the file's status is $rc, the model's on a failed write 74"
+}
+# a program of its arguments: four of them — one with a space, one empty — as `wrote` says and
+# as the model's run of the file; none, and with the output closed too: nothing and status 0
+# unless the program writes without one (NOARG, what it ends in then); two hundred
+args_runs() {
+  local got m rc
+  got=$(ran hello "big world" "" x)
+  checks=$((checks+1)); [ "$got" = "$(wrote $P hello "big world" "" x)" ] || bad "the processor's run with four arguments is: $got"
+  m=$("${RUN[@]}" cases $STEPS "$F" 0 "$F" hello "big world" "" x 2>&1 | tail -1)
+  checks=$((checks+1)); [ "$m" = "$got" ] || bad "the model's run with the four arguments is: $m — the processor's: $got"
+  got=$(ran)
+  checks=$((checks+1)); [ "$got" = "$NOARG" ] || bad "the processor's run with no argument is: $got"
+  got=$(ran $(seq 1 200))
+  checks=$((checks+1)); [ "$got" = "$(wrote $P $(seq 1 200))" ] || bad "the processor's run with two hundred arguments is not what they give and status 0"
+  if [ "$NOARG" = "exit 0" ]; then
+    "$F" >&- 2>/dev/null; rc=$?
+    checks=$((checks+1)); [ "$rc" = 0 ] || bad "with its output closed and no argument the file's status is $rc: it writes nothing, and the theorem says 0"
+  fi
+}
+# A pipe set not to block (`dd` sets the flag on the pipe it is given as its output) takes of
+# an argument of 100,000 bytes what it has room for; the write after that fails. The file's
+# status is a failed write's; the pipe's bytes are left in $OUT/taken, their count in TAKEN
+big_arg() {
+  local res n
+  head -c 100000 /dev/zero | tr '\0' 'q' > "$OUT/big"
+  res=$( bash -c 'mkfifo "$1"; exec 3<>"$1"; exec 4<"$1"; dd oflag=nonblock count=0 >&3 2>/dev/null; "$0" "$(cat "$2")" >&3; rc=$?; exec 3>&-; cat <&4 > "$3"; echo $rc' "$F" "$OUT/pipe" "$OUT/big" "$OUT/taken" 2>/dev/null ); rm -f "$OUT/pipe"
+  n=$(stat -c %s "$OUT/taken" 2>/dev/null || echo 0)
+  checks=$((checks+1)); [ "$res" = 74 ] || bad "after the pipe filled the file's status is $res, the model's on a failed write 74"
+  checks=$((checks+1)); [ "$n" -gt 0 ] && [ "$n" -lt 100000 ] || bad "the pipe took $n of the 100000 bytes: it did not fill"
+  TAKEN=$n
+}
+
+case $P in
+  greet)
+    # one function, two writes: eight bytes of the text, then five
+    SIZE=357; STEPS=2000
+    TEXT="68 65 6c 6c 6f 2c 20 77 6f 72 6c 64 0a"
+    # all at once; one byte a call; counts that split the first piece; more than was offered;
+    # a failure at the first call, inside the first piece, at the second piece's first call,
+    # inside the second; the process ended at the first call, between the pieces, inside each
+    add "exit 0, wrote $TEXT" 0
+    add "exit 0, wrote $TEXT" 1,1,1,1,1,1,1,1,1,1,1,1,1
+    add "exit 0, wrote $TEXT" 3,1,1,2,1
+    add "exit 0, wrote $TEXT" 100,100
+    add "exit 74" e5
+    add "exit 74, wrote 68 65" 2,e9
+    add "exit 74, wrote 68 65 6c 6c 6f 2c 20 77" 8,e1
+    add "exit 74, wrote 68 65 6c 6c 6f 2c 20 77 6f 72 6c" 8,3,e4095
+    add "killed" k
+    add "killed, wrote 68 65 6c 6c 6f 2c 20 77" 8,k
+    add "killed, wrote 68 65 6c 6c 6f 2c 20 77 6f 72 6c" 8,3,k
+    add "killed, wrote 68 65 6c 6c" 2,2,k
+    chip_runs() {
+      local got m
+      got=$(ran)
+      checks=$((checks+1)); [ "$got" = "exit 0, wrote $TEXT" ] || bad "the processor's run of the file is: $got"
+      m=$("${RUN[@]}" run $STEPS "$F" 2>&1 | tail -1)
+      checks=$((checks+1)); [ "$m" = "$got" ] || bad "the model's run of the file is: $m — the processor's: $got"
+      fails
+    };;
+  say)
+    # each argument after the name on a line of its own
+    SIZE=819; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do printf '%s\n' "$a"; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; counts that split an argument;
+    # twelve arguments; no argument; no name; an empty argument, and a failure at the line's
+    # end after it (an empty argument offers nothing and takes no answer); a failure at the
+    # first call, inside an argument, at a line's end, in the loop's third turn; the process
+    # ended at the first call, at a line's end, in the third turn
+    add "$(wrote say hi yo)" 0 say hi yo
+    add "$(wrote say hi yo)" 1,1,1,1,1,1 say hi yo
+    add "$(wrote say hi yo)" 100,100,100,100 say hi yo
+    add "$(wrote say $AZ 0123456789)" 0 say $AZ 0123456789
+    add "$(wrote say $AZ)" 7,7,7,7,7,7 say $AZ
+    add "$(wrote say 1 2 3 4 5 6 7 8 9 10 11 12)" 0 say 1 2 3 4 5 6 7 8 9 10 11 12
+    add "exit 0" 0 say
+    add "exit 0" 0
+    add "$(wrote say "" x)" 0 say "" x
+    add "exit 74" e1 say ""
+    add "exit 74" e5 say hi
+    add "exit 74, wrote 68" 1,e9 say hi yo
+    add "exit 74, wrote 68 69" 2,e9 say hi yo
+    add "exit 74, wrote 61 0a 62" 0,0,0,e4095 say a b c
+    add "killed" k say hi
+    add "killed, wrote 68 69" 3,k say hi yo
+    add "killed, wrote 61 0a 62" 0,0,0,k say a b c
+    chip_runs() {
+      local n
+      args_runs
+      fails hi yo
+      # A SHORT WRITE: the argument is taken in part, the next call fails, and the pipe holds
+      # exactly the bytes taken — the model's answers `N,e11`, N the count the kernel took
+      big_arg; n=$TAKEN
+      checks=$((checks+1)); head -c "$n" "$OUT/big" | cmp -s - "$OUT/taken" || bad "the pipe does not hold the first $n bytes of the argument"
+    };;
+  up)
+    # code that stores: each character of an argument replaced by the next, one write a
+    # character, then a line's end
+    SIZE=856; STEPS=40000; NOARG="exit 0"
+    wrote() { shift; local o="" a b; for a in "$@"; do for b in $(printf '%s' "$a" | od -An -tu1 -v); do o="$o $(printf '%02x' $(( (b + 1) % 256 )))"; done; o="$o 0a"; done; [ $# = 0 ] && echo "exit 0" || echo "exit 0, wrote$o"; }
+    # every write taken; a count for each; more than was offered; a long argument; twelve
+    # arguments; no argument; no name; an empty argument; the character 255; a failure at the
+    # first write (of a character, and of the line's end of an empty argument), inside an
+    # argument, at a line's end, in the second argument; the process ended at the first
+    # write, at a line's end
+    add "exit 0, wrote 49 42 4d 0a" 0 up HAL
+    add "$(wrote up HAL)" 1,1,1,1 up HAL
+    add "$(wrote up HAL az)" 100,100,100,100,100,100,100 up HAL az
+    add "$(wrote up $AZ 0123456789)" 0 up $AZ 0123456789
+    add "$(wrote up 1 2 3 4 5 6 7 8 9 10 11 12)" 0 up 1 2 3 4 5 6 7 8 9 10 11 12
+    add "exit 0" 0 up
+    add "exit 0" 0
+    add "$(wrote up "" x)" 0 up "" x
+    add "exit 0, wrote 00 0a" 0 up $'\xff'
+    add "exit 74" e5 up hi
+    add "exit 74" e1 up ""
+    add "exit 74, wrote 69" 0,e9 up hi yo
+    add "exit 74, wrote 69 6a" 0,0,e9 up hi yo
+    add "exit 74, wrote 69 6a 0a 7a" 0,0,0,0,e4095 up hi yo
+    add "killed" k up hi
+    add "killed, wrote 69 6a" 0,0,k up hi yo
+    chip_runs() {
+      local got n
+      got=$("$F" HAL 2>/dev/null)
+      checks=$((checks+1)); [ "$got" = "IBM" ] || bad "the processor's run of \`up HAL\` wrote: $got"
+      args_runs
+      got=$(ran $'\xff\xfe')
+      checks=$((checks+1)); [ "$got" = "exit 0, wrote 00 ff 0a" ] || bad "the processor's run with the characters 255 and 254 is: $got"
+      fails hi yo
+      # A PIPE THAT FILLS: the characters are taken one write each until the pipe has no room,
+      # and it holds exactly the characters taken, each the one after the argument's
+      big_arg; n=$TAKEN
+      checks=$((checks+1)); head -c "$n" /dev/zero | tr '\0' 'r' | cmp -s - "$OUT/taken" || bad "the pipe does not hold $n times the character after the argument's"
+    };;
+  twice)
+    # each argument after the name written twice, then a line's end: three writes an argument
+    SIZE=833; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do printf '%s%s\n' "$a" "$a"; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
+    # name; an empty argument; a failure at the first call, inside the first writing of an
+    # argument, at the second argument's first write; the process ended at the first call and
+    # between an argument's two writings
+    add "$(wrote twice hi yo)" 0 twice hi yo
+    add "$(wrote twice hi yo)" 1,1,1,1,1,1,1,1,1,1 twice hi yo
+    add "$(wrote twice hi yo)" 100,100,100,100,100,100 twice hi yo
+    add "$(wrote twice 1 2 3 4 5 6 7 8 9 10 11 12)" 0 twice 1 2 3 4 5 6 7 8 9 10 11 12
+    add "exit 0" 0 twice
+    add "exit 0" 0
+    add "$(wrote twice "" x)" 0 twice "" x
+    add "exit 74" e5 twice hi
+    add "exit 74, wrote 68" 1,e9 twice hi yo
+    add "exit 74, wrote 61 61 0a" 0,0,0,e4095 twice a b
+    add "killed" k twice hi
+    add "killed, wrote 68 69" 3,k twice hi yo
+    chip_runs() {
+      args_runs
+      fails hi yo
+    };;
+  echo)
+    # the arguments after the name, a space between each two, and one line's end — a line's
+    # end alone where there is none; with no name nothing
+    SIZE=1201; STEPS=20000; NOARG="exit 0, wrote 0a"
+    wrote() { [ $# = 0 ] && { echo "exit 0"; return; }; shift; printf '%s\n' "$*" | all_taken; }
+    # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
+    # name; an empty argument first; a failure at the first call, inside the first argument,
+    # at the last line's end, at the line's end that is all there is; the process ended at
+    # the first call and at a space
+    add "$(wrote echo hello world)" 0 echo hello world
+    add "$(wrote echo hi yo)" 1,1,1,1,1,1,1,1,1,1,1,1 echo hi yo
+    add "$(wrote echo hi yo)" 100,100,100,100 echo hi yo
+    add "$(wrote echo 1 2 3 4 5 6 7 8 9 10 11 12)" 0 echo 1 2 3 4 5 6 7 8 9 10 11 12
+    add "exit 0, wrote 0a" 0 echo
+    add "exit 0" 0
+    add "$(wrote echo "" x)" 0 echo "" x
+    add "exit 74" e5 echo hi
+    add "exit 74, wrote 68" 1,e9 echo hi yo
+    add "exit 74, wrote 61 20 62" 0,0,0,e4095 echo a b
+    add "exit 74" e1 echo
+    add "killed" k echo hi
+    add "killed, wrote 68 69" 3,k echo hi yo
+    chip_runs() {
+      args_runs
+      # the system's own `echo` writes the same bytes for plain arguments
+      if [ -x /usr/bin/echo ]; then
+        "$F" hello brave new world > "$OUT/ours" 2>/dev/null; /usr/bin/echo hello brave new world > "$OUT/theirs"
+        checks=$((checks+1)); cmp -s "$OUT/ours" "$OUT/theirs" || bad "the file and /usr/bin/echo write different bytes for four plain arguments"
+      fi
+      fails
+      fails hi yo
+    };;
+esac

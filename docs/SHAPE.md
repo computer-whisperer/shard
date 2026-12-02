@@ -287,7 +287,7 @@ be built to is `COMPILE.md`.
   and with any arguments, exits with the low byte of the sum of the decimal numbers given
   after its name. Its intermediate code, by hand, is tied straight to its meaning over a list
   of byte lists;
-- a compiled program that writes (`greet_src.shard`, `x86/greet_run.shard` `greet_file_ends`):
+- a compiled program that writes (`greet_src.shard`, `greet_claim.shard` `greet_file_ends`):
   `greet` is a function on a World (`v3/std/world.shard`) that writes a text in two pieces
   with the platform's `write_all`. Its intermediate code, by hand, calls `write_all` as an
   outside function whose answer is given on what is outside the process (`put.shard`) and
@@ -296,8 +296,11 @@ be built to is `COMPILE.md`.
   that writes (`tie_put`); and the file, started with its stack anywhere and on EVERY list of
   the kernel's answers, ends as the function's value on the World a process starts with says:
   the text and status 0, a failed write's status 74 with the bytes taken before it, or ended
-  by the kernel. The link for such a file is `start_ends`; `start_exits` is its corollary;
-- a compiled program that writes in a loop (`say_src.shard`, `x86/say_run.shard`
+  by the kernel. The link for such a file is `start_ends`; `start_exits` is its corollary.
+  The tie and the file's theorem are a CLAIM the program's own build proves, and the file is
+  that build's product (`v3/compile/README.md`, "A program's file, made by its build") — of
+  this program and of the two after it;
+- a compiled program that writes in a loop (`say_src.shard`, `say_claim.shard`
   `say_file_ends`): `say` writes each argument after its name on a line of its own, a
   recursion over the arguments on a World. Its intermediate code, by hand, is four functions
   — a string's length, one line, the loop, the entry —, each tied by the rules of a tie
@@ -308,7 +311,7 @@ be built to is `COMPILE.md`.
   induction on the arguments. The file, started with its stack anywhere, with ANY arguments
   and on EVERY list of the kernel's answers, ends as the function's value says. On the
   processor its test has the kernel take a write in part;
-- a compiled program whose code stores (`up_src.shard`, `x86/up_run.shard` `up_file_ends`):
+- a compiled program whose code stores (`up_src.shard`, `up_claim.shard` `up_file_ends`):
   `up` writes each argument with every character replaced by the one after it, one write a
   character. The character is computed, so the code stores its word in a scratch word of the
   file's data and writes one byte from there. A tie states a CONDITION on the memory the code

@@ -1,0 +1,78 @@
+;;; v3/compile/test/says.shard — TEST SUPPORT: what the theorem of an example program's file says
+;;; of a case. The theorem of `greet`, `say`, `up`, `twice` and `echo` (../NAME_claim.shard
+;;; `NAME_file_ends`) says the file ends in `(prog_res NAME ARGS ANSWERS)` — `plain_res` for
+;;; `greet`, which takes no argument (../../models/x86/world.shard). Here that right side is
+;;; evaluated for cases — a list of the kernel's answers and the arguments a process is given,
+;;; the first the name it is run by — and printed as the model's runner prints a run, for a
+;;; test to compare with the model's run of the file and with what was expected.
+;;;
+;;;   load.shard --root v3 --init … --run compile.test.says.main v3/compile/test/says.shard --
+;;;       PROGRAM SPEC ARG… / SPEC ARG… …    a line for each case: the answers SPEC
+;;;                                         (models/x86/run_main.shard), then the arguments
+(import "../../std/bytes.shard")
+(import "../../std/host.shard")
+(import "../greet_src.shard")
+(import "../say_src.shard")
+(import "../up_src.shard")
+(import "../twice_src.shard")
+(import "../echo_src.shard")
+(import "../../models/x86/world.shard")
+(import "../../models/x86/run_main.shard")
+(use std.bytes)
+(use std.host)
+(use compile.echo_src echo)
+(use compile.greet_src greet)
+(use compile.say_src say)
+(use compile.twice_src twice)
+(use compile.up_src up)
+(use models.x86.run_main answers_of cases_of nats_each same show_res text)
+(use models.x86.world plain_res prog_res)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+(fn fail ((w World)) World
+  (exit 2 (write_line (Bytes.ofNats (text "says: greet|say|up|twice|echo SPEC ARG… / …")) w)))
+;; a program of its arguments, on each case. A program's World is the model's
+;; (std/world.shard), not the one this program runs in
+(fn says_each
+  ((f (-> (List (List Nat)) std.world.World (Prod (BitVec 64) std.world.World)))
+   (cs (List (List (List Nat))))
+   (w World))
+  World
+  (measure (struct cs))
+  (match cs
+    (nil w)
+    ((cons c r)
+     (match c
+       (nil (says_each f r w))
+       ((cons spec argv)
+        (says_each f r
+          (write_line (Bytes.ofNats (show_res (prog_res f argv (answers_of spec nil)))) w)))))))
+;; a program of no argument, on each case's answers
+(fn plain_each
+  ((f (-> std.world.World (Prod (BitVec 64) std.world.World)))
+   (cs (List (List (List Nat))))
+   (w World))
+  World
+  (measure (struct cs))
+  (match cs
+    (nil w)
+    ((cons c r)
+     (match c
+       (nil (plain_each f r w))
+       ((cons spec _)
+        (plain_each f r (write_line (Bytes.ofNats (show_res (plain_res f (answers_of spec nil)))) w)))))))
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk (cons prog rest) w1)
+     (let
+       ((p (List Nat) (Bytes.toNats prog))
+        (cs (List (List (List Nat))) (cases_of (nats_each rest) nil)))
+       (if (same p (text "greet")) (plain_each greet cs w1)
+       (if (same p (text "say")) (says_each say cs w1)
+       (if (same p (text "up")) (says_each up cs w1)
+       (if (same p (text "twice")) (says_each twice cs w1)
+       (if (same p (text "echo")) (says_each echo cs w1)
+       (fail w1))))))))
+    ((Prod.mk nil w1) (fail w1))))

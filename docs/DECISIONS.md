@@ -1673,6 +1673,35 @@ entries are explained under "Measured" at the end.
   written after a stop made by the build; then the walk widened to a loop counted on a word
   and a test no lemma decides — which the six older programs need too. Not the walk widened
   first: every program a producer could then be asked for would still stop short of a file.
+- A PROGRAM'S FILE IS MADE BY ITS BUILD (`v3/compile/x86/file.shard`, `start_rep.shard`,
+  `file_walk.shard`; `v3/compile/README.md`, "A program's file, made by its build"). The
+  agent put three choices to the owner with a first test from outside the tree — one library,
+  thirteen lemmas and the walk's search proving the file's theorem of all five claimed
+  programs with no hand layer — and its lean on each; the owner: "1: a, 2: a, 3: a -- let's
+  proceed." (a bare assent on each). (1) WHO SAYS WHAT THE START HOLDS: written — two
+  definitions beside the code, the data words pushed and the addresses handed over. Not
+  derived by the build from the hypotheses of the entry's claim — a derivation would have to
+  choose a layout, and a producer that wrote the code knows what its entry is handed. (2) HOW
+  "the start provides what the entry's claim assumes" IS PROVEN: by lemmas of what a start
+  hands over, one for each kind, and the walk's search. Not a fixed menu of slot kinds with
+  one theorem by induction over the slots — a new kind would be a change to the menu's type
+  and its theorem, where it is now a lemma. (3) HOW THE FINAL THEOREM IS STATED: by one
+  definition of the library, a line a program. Not written out for each program — twelve
+  lines that differ in four names. Chosen inside it and not put to the owner one by one:
+  the start's two definitions and the file's theorem stand at the end of the claim, so a
+  producer still writes three files; a program that takes no argument has a statement of its
+  own (`file_ends_plain`), so that nothing is assumed of the stack above the pointer, and
+  both statements are corollaries of one theorem for one start; what a process ends in is
+  the model's (`models/x86/world.shard` `prog_res`, `plain_res`), not each program's own
+  function; and THE FILE IS WRITTEN FROM THE ACCEPTED THEOREM — the term from the statement
+  K accepted, its bytes read off by the elaborator's reduction, and K asked that the term is
+  that list before a byte is written. Not the evaluator run on a writer program, as the
+  three hand layers had it — a second statement of which file is meant, in a second run; not
+  the bytes as read without K's word — the reduction is the toolchain's, which nothing
+  trusts. With the hand layers deleted, a program's file exists only where its build
+  program runs, so the cases of a file and the processor's runs moved from the kernel tests
+  of `greet`, `say` and `up`, run on both engines, to `v3/compile/test/claim_build.sh`,
+  native only (ruling 35); the kernel tests keep the libraries.
 
 ## Proofs and automation
 

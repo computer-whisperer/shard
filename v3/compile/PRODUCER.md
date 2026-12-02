@@ -8,7 +8,9 @@ revises. A producer's output is only as good as what the check accepts.
     NAME_ir.shard      the program in the INTERMEDIATE LANGUAGE: one `IFn` a function, and
                        `NAME_prog`, the list of them
     NAME_claim.shard   the CLAIM: one theorem a function of the code, saying its code is tied
-                       to the meaning; each proof is `(auto walk HINTS…)` and nothing else
+                       to the meaning; then what the program's executable starts with, and
+                       one theorem saying the executable ends as the meaning says; each
+                       proof is `(auto walk HINTS…)` and nothing else
     NAME_build.shard   the BUILD PROGRAM: the lemma names the check may use (the kit)
 
 This document is the whole of what a producer is told; it is written to be handed to a model
@@ -17,7 +19,8 @@ check (`twice`, `echo` below). All paths are from the repository's top; the file
 `v3/compile/`.
 
 Three complete worked examples are there. READ THEM FIRST, all four files of each; a
-producer's files have the same shape, line for line:
+producer's files have the same shape, line for line (the last lines of a claim: "The start
+and the file's theorem" below):
 
     say_src.shard   say_ir.shard   say_claim.shard   say_build.shard     a loop over arguments that writes
     up_src.shard    up_ir.shard    up_claim.shard    up_build.shard      code that stores a word, then writes it
@@ -116,6 +119,39 @@ The claim file imports what the kit names: `"put.shard"`, `"rep.shard"`, the pro
 `"say_len.shard"`. `put.shard` brings `tie.shard`, `tie_at.shard` and the World with it; the
 `(use …)` lines are as in `say_claim.shard`, with the program's modules for `say`'s.
 
+## The start and the file's theorem
+
+The claim ends with what the program's executable starts with and the theorem that the
+executable ends as the meaning says. Copy the last lines of `say_claim.shard`:
+
+    (fn NAME_data () (List (BitVec 64)) (list (w64 10)))
+    (fn NAME_argd () (List Arg) (list (AAddr 1) (AAddr 0)))
+    (theorem NAME_file_ends () (file_ends_as NAME_data NAME_argd NAME_prog I NAME)
+      (auto walk (file) (uses NAME_at_tieI)))
+
+- `NAME_data`: the DATA WORDS the executable's start-up puts in memory before it calls the
+  entry, numbered from 0. A byte the code writes from memory — a line's end, a space — is a
+  word whose low byte it is: `(w64 10)`, `(w64 32)`. A scratch word the code stores in is
+  `(w64 0)`. A longer text stands in the bytes of its words, eight a word, the first byte the
+  lowest (`greet_claim.shard`).
+- `NAME_argd`: what the entry is called with, one item for each of its parameters, in their
+  order. `(AAddr k)` is the address of data word k; `(AAddr N)`, N the number of data words,
+  is the address the kernel left the stack pointer at — the argument block. So for an entry
+  of `(q, nl)` over the data `(list (w64 10))` it is `(list (AAddr 1) (AAddr 0))`.
+- I is the entry's index in `NAME_prog`, NAME the meaning's function, and the theorem after
+  `uses` is the entry's tie.
+- The entry's tie must ask for each thing as the start hands it over, as the examples'
+  entries do: the argument block as `(args_rep sp hi m q args)`; a data word's bytes as
+  `(bytes_rep nlo nhi m nl 1 (list 10))`, in a region of its own; a scratch word as
+  `(cell_rep clo chi cell)`; and of each region what the code needs — `(readable rs lo hi)`,
+  `(<= hi 140737488355328)`, for a word stored in `(writable rs clo chi)` and that it lies
+  apart from every other region (`up_claim.shard`).
+- A program that takes no argument (`greet`): its meaning is a function of the World alone,
+  and the theorem is `(file_ends_plain NAME_data NAME_argd NAME_prog I NAME)`.
+
+For these lines the claim file also imports `"start_rep.shard"` and `"x86/file.shard"`, with
+the `use` lines `compile.x86.file`, `compile.x86.startup` and `compile.x86.startup.Arg`.
+
 ## The build program (the kit)
 
 Copy `say_build.shard`; change the names. The kit's lemma list is: the lemmas of `rep.shard`
@@ -125,7 +161,9 @@ for n bytes; `compile.say_len.count_put_map/top/bytes` for a string with its cou
 `compile.tie_at.cond_gives_refl`, `compile.tie_at.unchanged_refl`, then the lemmas of the
 meaning that say nothing is written in a process that has stopped (every `…_stopped` and
 `…_dead` theorem of `NAME_src.shard`), `std.world.write_all_stopped` and
-`std.world.write_all_dead` (a lemma the check finds no use for does no harm). The last list
+`std.world.write_all_dead`, and the meaning's status lemma, `NAME_status`, which the file's
+theorem needs (a lemma the check finds no use for does no harm). The lemmas of what a start
+hands over are the check's own: a kit does not name them. The last list
 (`fns`) is every function of `NAME_src.shard`, and
 `compile.say_ir.count_on` where it is used. A lemma is named by its module and name: the
 module of `v3/compile/twice_src.shard` is `compile.twice_src`.
@@ -134,10 +172,11 @@ module of `v3/compile/twice_src.shard` is `compile.twice_src`.
 
     v3/compile/claim_check.sh NAME
 
-from the repository's top builds the build program and runs it on the claim (about a minute).
+from the repository's top builds the build program and runs it on the claim (a minute or two).
 It first counts each file's parentheses and names the line of a form left open.
-For each theorem it prints `question I: filled by the walk` — proven — or
-`question I: LEFT OPEN` followed by the goals it could not close:
+For each theorem — the ties in their order, the file's theorem the last — it prints
+`question I: filled by the walk` — proven — or `question I: LEFT OPEN` followed by the goals
+it could not close:
 
     OPEN premise K of RULE  after: RULES…     the rules applied down to here, one a statement
       |- GOAL                                 what it could not prove
@@ -146,11 +185,16 @@ For each theorem it prints `question I: filled by the walk` — proven — or
 Read the goal. Usual causes: the code does not compute what the representation's lemma is
 stated with (use the idioms); a hypothesis is missing from the theorem (a region, an `fI`,
 `hx`, a representation); the World claimed is not the meaning's; a lemma is missing from the
-kit; a theorem cited after `uses` is missing. `READ-ERROR`, `LOAD-ERROR` or `REFUSE` lines
-mean a file does not load: a wrong name, a wrong import, a missing `use`, a parenthesis.
+kit; a theorem cited after `uses` is missing. For the file's theorem an open goal is a
+premise of the entry's tie that the start does not provide: `NAME_argd` in another order
+than the entry's parameters, a data word with another value than the entry's tie says, or a
+hypothesis of the entry's tie that is not of the kinds listed above. `READ-ERROR`,
+`LOAD-ERROR` or `REFUSE` lines mean a file does not load: a wrong name, a wrong import, a
+missing `use`, a parenthesis.
 
-The run ends with `CHECK: exit 0; questions filled N, left open 0; K accepted N` when every
-theorem is proven.
+The run ends with `CHECK: exit 0; questions filled N, left open 0; K accepted M; file written:
+PATH (S bytes)` when every theorem is proven: PATH is the program, an executable file — run
+it.
 
 ## Rules
 
@@ -161,8 +205,8 @@ theorem is proven.
 
 ## What a producer is not asked for
 
-The meaning, with its lemmas that nothing is written in a process that has stopped, is
-written before the producer starts. The program's file — its start-up, the facts of the
-assembled file, the theorem that the file ends as the program says — is not the producer's
-either. And the check proves ties of the kinds the examples show: a loop counted on a word,
-a test no lemma of a representation decides and a store of a byte are beyond it.
+The meaning, with its lemmas — the status it gives, and that nothing is written in a process
+that has stopped — is written before the producer starts. And the check proves ties of the
+kinds the examples show: a loop counted on a word, a test no lemma of a representation
+decides and a store of a byte are beyond it; a program's module calls one outside function,
+the platform's `write_all`.
