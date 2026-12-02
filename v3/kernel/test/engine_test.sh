@@ -36,7 +36,7 @@ fail=0; checks=0
 bad() { echo "engine_test: $*"; fail=$((fail+1)); }
 
 # ---- (1) the example: replay, then regeneration
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/examples/auto/auto.shard > "$OUT/load.txt" 2>&1
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/examples/auto/auto.shard > "$OUT/load.txt" 2>&1
 checks=$((checks+1))
 grep -q 'accepted 23 .*pending 1 .*errors 0$' "$OUT/load.txt" || { bad "the example does not load as expected"; grep -E 'ERROR|REFUSE|PENDING|^LOAD:' "$OUT/load.txt" | head -5 | cut -c1-300; }
 for t in two_three len_two lt_dec le_step le_chain nat_cast implication app_nil len_app len_rev_onto app_assoc; do
@@ -69,7 +69,7 @@ printf '%s\n' '(sig fn pick ((n Nat)) Nat)' '(requirement pick_le ((x Int) (y In
 printf '%s\n' '(fn pick ((n Nat)) Nat n)' '(fulfills pick_le auto)' '(theorem extra ((x Int) (y Int) (h1 (<= 0 x)) (h2 (<= x y))) (<= 0 y) auto)' '(fn dn ((n Nat) (m Nat)) Nat (measure n) (if (< m n) (dn m m) 0))' '(fulfills dn.dec_1 auto)' > "$SCRATCH/lib/lib.shard"
 L=$(basename "$SCRATCH").lib
 printf '%s\n' '(import "lib")' "(fn twice_pick ((n Nat)) Nat ($L.pick ($L.pick n)))" > "$SCRATCH/client.shard"
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_load.txt" 2>&1 &
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_load.txt" 2>&1 &
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_prove2.txt" 2>&1 &
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/lib" > "$OUT/i_prove.txt" 2>&1 &
 wait
@@ -85,7 +85,7 @@ for e in pick_le extra 'dn\.dec_1'; do
   checks=$((checks+1)); grep -q "^(proof-for $e (req " "$SCRATCH/lib/lib.auto.shard" 2>/dev/null || { bad "the implementation's sidecar lib/lib.auto.shard has no entry $e"; grep '^(proof-for' "$SCRATCH/lib/lib.auto.shard" 2>/dev/null | cut -c1-120; }
 done
 checks=$((checks+1)); [ ! -e "$SCRATCH/lib/mod.req.auto.shard" ] || bad "prove wrote a sidecar beside the view for the implementation's proofs"
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$SCRATCH/client.shard" "$SCRATCH/lib" > "$OUT/i_load.txt" 2>&1 &
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT "$SCRATCH/client.shard" "$SCRATCH/lib" > "$OUT/i_load.txt" 2>&1 &
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/client.shard" "$SCRATCH/lib" > "$OUT/i_prove2.txt" 2>&1 &
 wait
 checks=$((checks+1)); { grep -q "^DISCHARGE $L.pick_le proved$" "$OUT/i_load.txt" && grep -q "^DISCHARGE $L.dn.dec_1 proved$" "$OUT/i_load.txt" && grep -q "^IMPL ACCEPT $L.extra " "$OUT/i_load.txt" && ! grep -q 'PENDING' "$OUT/i_load.txt" && grep -q 'pending 0 .*errors 0$' "$OUT/i_load.txt"; } || { bad "a load does not replay the implementation's sidecar"; grep -E 'PENDING|ERROR|^LOAD:' "$OUT/i_load.txt" | head -5 | cut -c1-300; }
@@ -98,7 +98,7 @@ echo "engine_test: auto inside an implementation is proved once into the sidecar
 # plain and weighted, a weight beside a count, two parts —, every one delegated. The build
 # replays the committed sidecar: twelve obligations discharged, none pending, nothing searched;
 # and prove regenerates the sidecar into a scratch copy, the committed one but for the keys
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/examples/auto/descent.shard > "$OUT/d_load.txt" 2>&1 &
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/examples/auto/descent.shard > "$OUT/d_load.txt" 2>&1 &
 cp v3/examples/auto/descent.shard "$SCRATCH/descent.shard"
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/descent.shard" > "$OUT/d_prove.txt" 2>&1 &
 wait

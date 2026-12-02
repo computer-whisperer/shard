@@ -25,7 +25,7 @@ BIN=examples.calc.calc_bin.calc
 
 # ---- (1) the load: the record, the closure's verdicts, the requirements' closures
 s=$(date +%s)
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/examples/calc/calc_bin.shard > "$OUT/load.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/examples/calc/calc_bin.shard > "$OUT/load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the bin's load failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|UNMET|UNTHREADED|BAD-BIN|LOAD:)' "$OUT/load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "BIN $BIN entry examples.calc.calc_main.main externs 3 trusts 9 requires 2/2" "$OUT/load.txt" || { bad "the bin's record is not BIN … externs 3 trusts 9 requires 2/2"; grep '^BIN' "$OUT/load.txt" | cut -c1-300; }
@@ -50,7 +50,7 @@ echo "bin_test: calc's bin loaded in $((e-s)) s — $n declarations accepted, BI
 lines=()
 while IFS= read -r line || [ -n "$line" ]; do lines+=("$line"); done < "$INPUTS"
 s=$(date +%s)
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --run examples.calc.calc_main.main --trace "$OUT/trace.txt" v3/examples/calc/calc_bin.shard -- "${lines[@]}" > "$OUT/got" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.calc.calc_main.main --trace "$OUT/trace.txt" v3/examples/calc/calc_bin.shard -- "${lines[@]}" > "$OUT/got" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program failed through the bin (exit $rc)"; head -3 "$OUT/got" | cut -c1-300; }
 "$EVAL" direct v3/meta/test/calc_harness.shard "$EXPORT" "$INDEX" "$INPUTS" trace > "$OUT/model" 2>&1 || { bad "the harness failed"; head -3 "$OUT/model"; }
@@ -78,7 +78,7 @@ echo "bin_test: the trace — $(wc -l < "$OUT/trace.txt") host calls — is the 
 # ---- (2c) the bolt bundle on the model host: the nine axioms the
 # bin trusts, instantiated at calc_bin_model.shard's Host and proven, and a ground run computed
 s=$(date +%s)
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT v3/examples/calc/calc_bin_model.shard > "$OUT/model_load.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/examples/calc/calc_bin_model.shard > "$OUT/model_load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the model host's file failed to load (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/model_load.txt" | head -3 | cut -c1-300; }
 for t in get_args_output get_args_reads get_args_exit write_line_output write_line_reads write_line_exit exit_output exit_reads exit_exit ground; do
@@ -115,7 +115,7 @@ assert head.endswith('(w_reads w))'), head
 open(sys.argv[2], 'w').write(s[:i] + head + ' sorry)' + s[end:])
 PY
 grep -q '^(theorem main_reads .* sorry)$' "$ROOT/examples/calc/calc_bin.shard" || bad "the sorry variant was not written"
-"$EVAL" direct v3/meta/prog/load.shard --root "$ROOT" $INIT "$ROOT/examples/calc/calc_bin.shard" > "$OUT/unmet.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root "$ROOT" $INIT "$ROOT/examples/calc/calc_bin.shard" > "$OUT/unmet.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" != 0 ] || bad "a bin with a requirement left sorry loads clean"
 checks=$((checks+1)); grep -qx "BIN $BIN entry examples.calc.calc_main.main externs 3 trusts 9 requires 1/2" "$OUT/unmet.txt" || { bad "the sorry variant's record is not requires 1/2"; grep -E '^(BIN|READ-ERROR|LOAD-ERROR|REFUSE)' "$OUT/unmet.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "UNMET examples.calc.calc_bin.main_reads" "$OUT/unmet.txt" || { bad "the sorry variant is not UNMET main_reads"; grep '^UNMET' "$OUT/unmet.txt" | cut -c1-200; }
@@ -130,7 +130,7 @@ cat > "$ROOT/examples/calc/calc_bin.shard" <<'EOF'
 (theorem main_total ((w World)) (= (main w) (main w)) (exact (Eq.refl (main w))))
 (bin calc (entry main) (externs get_args write_line exit) (trusts) (requires main_total))
 EOF
-"$EVAL" direct v3/meta/prog/load.shard --root "$ROOT" $INIT "$ROOT/examples/calc/calc_bin.shard" > "$OUT/dup.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root "$ROOT" $INIT "$ROOT/examples/calc/calc_bin.shard" > "$OUT/dup.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" != 0 ] || bad "a bin over a program with a write duplicated loads clean"
 checks=$((checks+1)); grep -qx "UNTHREADED examples.calc.calc_main.perform world_twice: parameter 2 used twice: std.host.write_line, std.host.write_line" "$OUT/dup.txt" || { bad "the duplicated write is not UNTHREADED perform world_twice"; grep -E '^(UNTHREADED|BIN|THREAD examples.calc.calc_main.perform|READ-ERROR|LOAD-ERROR)' "$OUT/dup.txt" | head -3 | cut -c1-300; }
 

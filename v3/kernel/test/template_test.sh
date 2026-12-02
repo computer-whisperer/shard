@@ -23,7 +23,7 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 fail=0; checks=0
 bad() { echo "template_test: $*"; fail=$((fail+1)); }
-load() { "$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$@"; }
+load() { "$EVAL" direct v3/tools/load.shard --root v3 $INIT "$@"; }
 EX=v3/examples/template
 FILES=("$EX/add_offset.shard" "$EX/named.shard" "$EX/package.shard" "$EX/workload.shard" "$EX/template_main.shard")
 ENTRY=examples.template.template_main.main
@@ -67,7 +67,7 @@ checks=$((checks+1)); grep -q "^DEFINE examples.template.template_main.main " "$
 # the E-first instance: a body E-first through a fn over a Symbol takes
 # a template at a named fn — the instance built with no equations, the body RUNNABLE no_l_identity
 R=v3/pins/loader/template_e_first
-"$EVAL" direct v3/meta/prog/load.shard --root $R $INIT $R/main.shard > "$OUT/efirst.txt" 2>&1
+"$EVAL" direct v3/tools/load.shard --root $R $INIT $R/main.shard > "$OUT/efirst.txt" 2>&1
 checks=$((checks+1)); grep -q "^INSTANCE main.main_mapi.of.main_digit_0 of=main.mapi shapes=main.digit/0 equations=$" "$OUT/efirst.txt" || { bad "missing record: the E-first INSTANCE at digit with no equations (pin template_e_first)"; grep '^INSTANCE' "$OUT/efirst.txt" | cut -c1-200; }
 checks=$((checks+1)); grep -q "^RUNNABLE fn main.run why=no_l_identity route=e_first" "$OUT/efirst.txt" || { bad "template_e_first's entry is not RUNNABLE no_l_identity"; grep -E '^(RUNNABLE|DEFINE|REFUSE)' "$OUT/efirst.txt" | cut -c1-200; }
 # a package type is never an E type: the structure has no E twin, no program mentions it

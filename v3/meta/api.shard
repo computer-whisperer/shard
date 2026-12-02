@@ -29,6 +29,13 @@
 (import "producer.shard")
 (import "sidecar.shard")
 (import "source.shard")
+(import "dump.shard")
+(import "facts.shard")
+(import "emit.shard")
+(import "lower.shard")
+(import "run.shard")
+(import "../ast/base.shard")
+(import "../ast/prog.shard")
 (import "../ast/records.shard")
 (import "../ast/script.shard")
 (use Init.Bool false true)
@@ -38,6 +45,8 @@
 (use kernel.expr)
 (use kernel.host)
 (use kernel.name)
+(use ast.base)
+(use ast.prog)
 (use ast.records)
 (use ast.script)
 (use ast.sexpr)
@@ -46,6 +55,9 @@
 (use meta.Asked)
 (use meta.AutoFit)
 (use meta.BlockRes)
+(use meta.Cited)
+(use meta.EmitRes)
+(use meta.LwRes)
 (use meta.EU)
 (use meta.ERes)
 (use meta.FinRes)
@@ -64,6 +76,8 @@
 (use kernel.expr.Expr)
 (use kernel.host.World)
 (use kernel.name.Name)
+(use ast.prog.Emitted)
+(use ast.prog.RunRes)
 (use ast.records.Added)
 (use ast.records.Rec)
 (use ast.records.Req)
@@ -131,6 +145,123 @@
     ((MkSession l0)
      (match after
        ((MkSession l1) (MkSession (forks_agree l0 l1)))))))
+
+;; ---- a load's flags, and what follows a load ----------------------------------------------------
+;; the instances of one template the session may build
+(fn session_budget ((s Session) (n Int)) Session
+  (match s
+    ((MkSession l) (MkSession (ld_with_budget l n)))))
+;; the state's check with it: every function that takes or returns the checker's state judged
+(fn session_states ((s Session)) Session
+  (match s
+    ((MkSession l) (MkSession (ld_with_states l)))))
+;; each fn the checker reads is read as a program alone too, and the two programs compared
+(fn session_both ((s Session)) Session
+  (match s
+    ((MkSession l) (MkSession (ld_with_both l)))))
+;; every fn read as a program alone: nothing checks its types and it has no definition
+(fn session_unchecked ((s Session)) Session
+  (match s
+    ((MkSession l) (MkSession (ld_with_unchecked l)))))
+;; the link: every declaration that rests on a view's parameter whose implementation the
+;; session read, checked by K once more where that parameter is its implementation
+(fn session_linked ((s Session)) Session
+  (match s
+    ((MkSession l) (MkSession (link_load l)))))
+;; the program the session's files yielded, as its canonical text: a line a declaration
+(fn program_text ((s Session)) (List (List Int))
+  (match s
+    ((MkSession l) (dump_prog (Load.etab l) (es_prog (Load.etab l))))))
+;; what the reading of programs asks K about the constants of Init the session's files cite,
+;; as the text of their table — the main line's and each linked implementation's as one
+(fn facts_text ((s Session)) (List Int)
+  (match s
+    ((MkSession l) (join_lines (facts_of (ld_cited l) nil)))))
+(fn facts_of ((cs (List Cited)) (acc (List (List Int)))) (List (List Int))
+  (measure (struct cs))
+  (match cs
+    (nil acc)
+    ((cons (Cited es env names) r) (facts_of r (facts_join acc (facts_lines es env names))))))
+(fn join_lines ((ls (List (List Int)))) (List Int)
+  (measure (struct ls))
+  (match ls
+    (nil nil)
+    ((cons x r) (append x (cons 10 (join_lines r))))))
+;; the program's C text, `main` in the module of `file`: the back end's files, with the map of
+;; the declarations and the list of the sources
+(fn program_c ((s Session) (file (List Int))) (Tried Emitted)
+  (match s
+    ((MkSession l)
+     (match
+       (emit_prog (Load.etab l) (es_prog (Load.etab l)) (root_module l file)
+         (module_files (ld_recs l)))
+       ((EmitFail msg) (Refused (sym "not_emitted") msg))
+       ((EmitOk fs mp entry nmod)
+        (Done
+          (Emitted
+            (append fs
+              (list (Prod.mk (utf8 "map") (join_lines mp))
+                (Prod.mk (utf8 "sources") (join_lines (source_lines (ld_recs l))))))
+            entry
+            nmod
+            (len mp))))))))
+;; the module of a file under the root: the one whose `main` a binary starts from
+(fn root_module ((l Load) (file (List Int))) Name
+  (match (parts_of file)
+    (none Anon)
+    ((some parts)
+     (match (strip_parts (Load.root l) parts)
+       (none Anon)
+       ((some rel)
+        (match (module_of rel)
+          ((MPOk mp) mp)
+          (_ Anon)))))))
+;; each loaded module's source file, from the MODULE records
+(fn module_files ((rs (List Rec))) (List (Prod Name (List Int)))
+  (measure (struct rs))
+  (match rs
+    (nil nil)
+    ((cons (RModule m file _ _) r) (cons (Prod.mk m file) (module_files r)))
+    ((cons _ r) (module_files r))))
+;; the base's module is no file under the root (base.shard): its text is the loader's own, and
+;; in every stamp with it
+(fn source_lines ((rs (List Rec))) (List (List Int))
+  (measure (struct rs))
+  (match rs
+    (nil nil)
+    ((cons (RModule m file h _) r)
+     (if (name_eq m (base_module)) (source_lines r)
+     (cons (append (show_name m) (append (utf8 " ") (append file (append (utf8 " ") (show_nat h)))))
+       (source_lines r))))
+    ((cons _ r) (source_lines r))))
+;; a name read from its text, `a.b.c`: a component of digits is a number; none where a
+;; component is empty
+(fn name_read ((text (List Int))) (Option Name) (name_of_bytes text nil Anon))
+;; the program run from the entry on the World, at the checked door (run.shard `run_load`):
+;; the entry's arguments read from `argv` and checked against its parameters, its externs
+;; performed; `lowered`: the program's restricted form (lower.shard) run in its place
+(fn program_run
+  ((s Session)
+   (entry Name)
+   (argv (List (List Int)))
+   (fuel Int)
+   (trace (List Int))
+   (lowered Bool)
+   (w World))
+  (Prod RunRes World)
+  (match s
+    ((MkSession l)
+     (if lowered
+       (match (lw_prog (es_prog (Load.etab l)))
+         ((LwRefused errs)
+          (Prod.mk
+            (RunLink (sym "lowering")
+              (match errs
+                ((cons msg _) msg)
+                (nil (utf8 "refused"))))
+            w))
+         ((LwProg rs) (run_load_as l rs entry argv fuel trace w)))
+       (run_load l entry argv fuel trace w)))))
 
 ;; ---- a proof state ----------------------------------------------------------------------------
 (type Proof (MkProof El))

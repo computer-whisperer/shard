@@ -177,7 +177,7 @@ pin_case() {   # DIR
     # of Init by a table of facts the loader prints: the loader stands in that reference either
     # way); a toolchain case's is the bootstrap's own, read by the tree's table of the
     # toolchain's facts, the case's directory its root
-    if [ "$law" = 1 ]; then run_into "$OUT/pin_$c/a" "$BOOT" direct v3/meta/prog/load.shard --root "$d" $INIT --run main.main "$f"; else run_into "$OUT/pin_$c/a" "$BOOT" direct --root "$d" --facts v3/kernel/init.facts "$f"; fi
+    if [ "$law" = 1 ]; then run_into "$OUT/pin_$c/a" "$BOOT" direct v3/tools/load.shard --root "$d" $INIT --run main.main "$f"; else run_into "$OUT/pin_$c/a" "$BOOT" direct --root "$d" --facts v3/kernel/init.facts "$f"; fi
     run_into "$OUT/pin_$c/b" "$OUT/bin_$c"
     compare "pin $c" "$OUT/pin_$c/a" "$OUT/pin_$c/b" || bad "pin $c differs"
   else
@@ -194,7 +194,7 @@ calc_binary() {
   local ta tb
   checks=$((checks+1))
   if v3/build.sh v3/examples/calc/calc_main.shard "$OUT/bin_calc_main" --root v3 > "$OUT/build_calc_main.txt" 2>&1; then
-    ta=$(date +%s); run_into "$OUT/calc/a" "$BOOT" direct v3/meta/prog/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}"; ta=$(( $(date +%s) - ta ))
+    ta=$(date +%s); run_into "$OUT/calc/a" "$BOOT" direct v3/tools/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}"; ta=$(( $(date +%s) - ta ))
     tb=$(date +%s); run_into "$OUT/calc/b" "$OUT/bin_calc_main" "${lines[@]}"; tb=$(( $(date +%s) - tb ))
     if compare "calc binary" "$OUT/calc/a" "$OUT/calc/b"; then echo "   tie calc binary: exit $(cat "$OUT/calc/a/rc"), $(wc -l < "$OUT/calc/a/out") lines (bootstrap $ta s, native $tb s)"; else bad "calc's binary differs from the driver's run"; fi
   else bad "calc's main did not build"; grep -E 'EMIT|FAIL' "$OUT/build_calc_main.txt" | head -2 | cut -c1-200; fi

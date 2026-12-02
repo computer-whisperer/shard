@@ -17,7 +17,7 @@ EVAL=${EVAL:-./rust_bootstrap/target/release/eval}
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "derive_test: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
 INIT="--init $EXPORT --init-index $INDEX"   # Init on demand from the pinned export and its index
 fail=0; checks=0
-load() { "$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$@" 2>&1; }
+load() { "$EVAL" direct v3/tools/load.shard --root v3 $INIT "$@" 2>&1; }
 want() {   # NAME TEXT PATTERN
   checks=$((checks+1))
   if ! echo "$2" | grep -q -- "$3"; then echo "derive_test: $1 lacks '$3'"; echo "$2" | grep -E 'REFUSE|ERROR|DERIVE' | head -6; fail=$((fail+1)); fi
@@ -66,7 +66,7 @@ want convention "$out" 'ACCEPT examples.derive.convention.urgent_first '
 # recursor, a group measured by them; a plain type's and Init's list's, one function measured
 # by a size whose program runs though the measure has none — exit 3, as K proves
 R=v3/pins/loader/derive_size
-out=$("$EVAL" direct v3/meta/prog/load.shard --root $R $INIT $R/main.shard 2>&1)
+out=$("$EVAL" direct v3/tools/load.shard --root $R $INIT $R/main.shard 2>&1)
 want size "$out" 'DERIVE main.Tree.size type=main.Tree cap=size policy=structural fields=main.List_Tree.size'
 want size "$out" '^ACCEPT main.List_Tree.size.eq_2 '
 want size "$out" '^DEFINE main.weighs equations=main.weighs.eq_1,main.weighs.eq_2$'
@@ -74,18 +74,18 @@ want size "$out" 'pending 0  realized 0  defined 2  errors 0'
 # types that name each other: the form names the second, each type of the block and the
 # auxiliary one has its size, and the group over the three is defined with nothing pending
 R=v3/pins/loader/derive_size_group
-out=$("$EVAL" direct v3/meta/prog/load.shard --root $R $INIT $R/main.shard 2>&1)
+out=$("$EVAL" direct v3/tools/load.shard --root $R $INIT $R/main.shard 2>&1)
 want size_group "$out" 'DERIVE main.A.size type=main.A cap=size policy=structural fields=main.T.size,main.List_A.size'
 want size_group "$out" '^ACCEPT main.T.size.eq_2 '
 want size_group "$out" '^ACCEPT main.List_A.size.eq_2 '
 want size_group "$out" '^DEFINE main.leaves_all equations=main.leaves_all.eq_1,main.leaves_all.eq_2$'
 want size_group "$out" 'pending 0  realized 0  defined 3  errors 0'
 R=v3/pins/loader/derive_size_plain
-out=$("$EVAL" direct v3/meta/prog/load.shard --root $R $INIT $R/main.shard 2>&1)
+out=$("$EVAL" direct v3/tools/load.shard --root $R $INIT $R/main.shard 2>&1)
 want size_plain "$out" 'DERIVE main.List_Nat.size type=(List Nat) cap=size policy=structural fields='
 want size_plain "$out" '^DISCHARGE main.depth.dec_1 proved'
 checks=$((checks+1))
-"$EVAL" direct v3/meta/prog/load.shard --root $R $INIT --run main.main $R/main.shard > /dev/null 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root $R $INIT --run main.main $R/main.shard > /dev/null 2>&1; rc=$?
 [ "$rc" -eq 3 ] || { echo "derive_test: derive_size_plain: main exits $rc, K proves 3"; fail=$((fail+1)); }
 
 echo "derive_test: $checks checks, $fail failed"
