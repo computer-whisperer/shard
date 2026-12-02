@@ -1833,7 +1833,7 @@ The schema and reconstruction reports are made only where the file holds a proof
 
 ### `prove`
 
-`prove` fills sidecars. It is `v3/meta/prog/prove.shard`, built as `v3/bin/prove`:
+`prove` fills sidecars. It is `v3/tools/prove.shard`, a program on the toolchain's view (`META.md` §5), built as `v3/bin/prove`:
 
 ```
 prove --root DIR [--init EXPORT --init-index INDEX] [--fuel N] FILE…
@@ -2124,7 +2124,7 @@ trusted because two fingerprints agree.
 | `FILLED` | `N holes=A,B (measure …)` | the function N was read with the code its sidecar holds for those holes, and with the entry's measure where it brings one | — |
 | `SIDECAR` | `FILE schema=N current=M` | the file's proof sidecar is of an older schema; it is replayed all the same | — |
 | `RECON` | `FILE version=V current=W` | the sidecar was made under another reconstruction version; replayed all the same | — |
-| `PROVED`, `ENGINE`, `TACTIC` | `N req=… (by …)`; `N solved`; `N FN solved` | never under `load.shard`; printed by `v3/meta/prog/prove.shard`, which searches for proofs | — |
+| `PROVED`, `ENGINE`, `TACTIC` | `N req=… (by …)`; `N solved`; `N FN solved` | never under `load.shard`; printed by `v3/tools/prove.shard`, which searches for proofs | — |
 
 One example of each, as printed:
 
