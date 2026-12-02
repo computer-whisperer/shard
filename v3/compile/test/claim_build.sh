@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # v3/compile/test/claim_build.sh [PROGRAM…] — the BUILD PROGRAMS of the example programs whose
-# proofs are claimed, not written: `greet`, `say`, `up`, and `twice`, `echo` and `shout`, whose
+# proofs are claimed, not written: `greet`, `say`, `up`, and `twice`, `echo`, `shout` and `wrap`, whose
 # code and claim a producer wrote (v3/compile/PRODUCER.md) (v3/compile/NAME_build.shard). Each is a
 # project's own program: it links the toolchain's view (v3/meta) and the library that builds a
 # claim (v3/compile/claim_build.shard, over the walk, v3/compile/walk.shard, and the file's
@@ -35,7 +35,7 @@
 # native engine alone; the libraries they rest on are checked on both by
 # kernel/test/compile_file_test.sh, compile_NAME_test.sh and compile_produced_test.sh.
 #
-# With no argument the six are checked side by side. NATIVE ONLY, and not an entrypoint of
+# With no argument the seven are checked side by side. NATIVE ONLY, and not an entrypoint of
 # v3/test.sh's glob (it is not a *_test.sh of v3/kernel/test/): each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load of the view's implementation:
 # minutes; its run is a minute or two) — after `v3/build.sh --all`.
@@ -45,7 +45,7 @@ cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
   # each program by a run of this script, side by side; their lines in the order given
-  [ $# = 0 ] && set -- greet say up twice echo shout
+  [ $# = 0 ] && set -- greet say up twice echo shout wrap
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -73,7 +73,8 @@ case $P in
   twice) TIES="twice_at_tie0 twice_at_tie1 twice_at_tie2 twice_at_tie3"; FACTS="twice_line_stops twice_status twice_each_stops";;
   echo)  TIES="echo_at_tie0 echo_at_tie1 echo_at_tie2 echo_at_tie3 echo_at_tie4 echo_at_tie5 echo_at_tie6"; FACTS="echo_more_stops echo_status echo_first_stops";;
   shout) TIES="shout_at_tie0 shout_at_tie1 shout_at_tie2 shout_at_tie3"; FACTS="shout_line_stops shout_status shout_each_stops";;
-  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout)"; exit 1;;
+  wrap)  TIES="wrap_at_tie0 wrap_at_tie1 wrap_at_tie2 wrap_at_tie3"; FACTS="wrap_line_stops wrap_status wrap_each_stops";;
+  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }

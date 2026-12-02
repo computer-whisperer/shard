@@ -1791,7 +1791,12 @@ entries are explained under "Measured" at the end.
   the outside write's own is the step's. With the hand lemmas deleted these facts are checked
   where the builds run, natively (`v3/compile/test/claim_build.sh`; ruling 35); what the
   recipe covers and what it leaves is held on shapes no program has
-  (`v3/compile/test/stop_facts.sh`).
+  (`v3/compile/test/stop_facts.sh`). The whole was then tried on a meaning no session had
+  seen and nothing was proven of, `wrap` — each argument in square brackets on a line: one
+  session of a small model (Claude Haiku), handed three functions and the brief without its
+  sentence on the meaning's lemmas, wrote the code, the claim and the kit; the build stated
+  and proved three facts, and the check filled the four ties and the file's theorem at the
+  first turn that got past the count of parentheses. One session, a near copy of `say`.
 
 ## Proofs and automation
 

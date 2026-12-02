@@ -2,12 +2,12 @@
 
 The first pieces of the compile system (`docs/COMPILE.md` §5): an intermediate machine with its
 laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64
-instructions with its theorem, a link theorem, and twelve programs taken through every layer to
+instructions with its theorem, a link theorem, and thirteen programs taken through every layer to
 a file the processor runs — six functions over words with calls, a test and a loop; `argsum`,
 a program of its command-line arguments, proven for every list of them; `greet`, a program
 that writes, proven for every list of the kernel's answers; `say`, a program of its arguments
 that writes in a loop, proven for every list of both; `up`, one whose code stores what it
-computed, proven likewise; `twice`, `echo` and `shout`, three more that write in a loop;
+computed, proven likewise; `twice`, `echo`, `shout` and `wrap`, four more that write in a loop;
 `dot`, a
 sum of products over two buffers; `sqdiff`, a compiled caller of `dot` across a seam, in one
 file with the `dot` an author wrote in instructions and in another with the compiled one;
@@ -16,8 +16,8 @@ file with the `dot` an author wrote in instructions and in another with the comp
 program's is a module behind a view. The machine's model is `v3/models/x86` (its README).
 
 No tool reads a `bin` form, and nothing turns a shard definition into intermediate code by
-rule. For six programs — `greet`, `say`, `up`, and three more, `twice`, `echo` and `shout`,
-whose intermediate code and claim were written by a PRODUCER, a session of a small model handed the
+rule. For seven programs — `greet`, `say`, `up`, and four more, `twice`, `echo`, `shout` and
+`wrap`, whose intermediate code and claim were written by a PRODUCER, a session of a small model handed the
 program's meaning and a brief (`PRODUCER.md`) — the proofs and the executable are made by the
 program's own BUILD PROGRAM from a claim: no tie of theirs, no layer of their files and no
 lemma of their meanings is written by hand ("A program's file, made by its build", "The facts
@@ -318,7 +318,7 @@ through a recursion. No file holds these facts. A program's build states them an
 - WHERE: the theorems are read into the module the build makes of the claim, where the
   claim's first theorem stands, each with the proof `auto` and the hint `(stops)`; each is a
   question as a tie is, K decides it, and the build prints each as it states it (`fact: …`).
-  For the six programs: 17 facts, each accepted on no axiom.
+  For the seven programs: 20 facts, each accepted on no axiom.
 - WHAT IT DOES NOT COVER, and what then: a function that matches on more than one argument,
   or on one that is not a list, has no fact stated and a line says why; one that calls itself
   on a number, or does something in a stopped process, has its fact stated and its question
@@ -333,11 +333,12 @@ through a recursion. No file holds these facts. A program's build states them an
 The ties of `greet`, `say` and `up` are proven from a claim, but the claim — the intermediate
 code, the statement of each tie, the kit — was written by the same hand as the lemmas. For
 `twice` (each argument written twice, then a line's end) and `echo` (the arguments with a
-space between each two and one line's end) it was not, and for `shout` (each argument, then
-a mark and a line's end in one write) neither was the start of its file.
+space between each two and one line's end) it was not; for `shout` (each argument, then
+a mark and a line's end in one write) neither was the start of its file; and `wrap` (each
+argument in square brackets on a line) was produced from a meaning that is functions alone.
 
 - A producer is handed a program's MEANING (`twice_src.shard`, `echo_src.shard`,
-  `shout_src.shard`) and writes three files: the code (`NAME_ir.shard`), the claim
+  `shout_src.shard`, `wrap_src.shard`) and writes three files: the code (`NAME_ir.shard`), the claim
   (`NAME_claim.shard`) — the ties, the start and the file's theorem — and the build program
   with its kit (`NAME_build.shard`). It writes no proof: every proof in a claim is `auto`, and
   the build makes it or leaves a goal open.
@@ -370,9 +371,16 @@ a mark and a line's end in one write) neither was the start of its file.
   writes in one call, a mark and a line's end, as one data word, the first byte the lowest
   (`shout_claim.shard` `shout_data`). What the session found unclear in the brief — that
   case, and a kit's list against the examples' — is in the brief now.
-- What this does not show. The three programs are of the examples' kind, loops over arguments
-  that write; `shout` is a near copy of `say`, and one session is one run. The meanings were
-  written first, as functions alone. The code is
+- `wrap` is the first produced with nothing proven of its meaning by anyone: the session was
+  handed three functions and the brief, whose kit rule had lost its sentence on the
+  meaning's lemmas. Its build stated and proved the three facts the proofs want, and the four
+  ties and the file's theorem were filled at the first turn of the check that got past the
+  count of parentheses (two turns went to that). It is the only one of the seven with two
+  data words of different lengths — a bracket, and a bracket with a line's end — and three
+  writes a line, the first before the argument.
+- What this does not show. The four programs are of the examples' kind, loops over arguments
+  that write; `shout` and `wrap` are near copies of `say`, and one session is one run. The
+  meanings were written first. The code is
   whatever was proven, not the least: `echo`'s seven functions hold two with the same body. And
   the walk proves ties of the kinds its examples show — not a loop counted on a word, a test no
   lemma of a representation decides, or a store of a byte.
@@ -515,8 +523,8 @@ the owner.
 | `greet_build.shard`, `say_build.shard`, `up_build.shard` | each program's build program: the kit it hands `claim_build.shard`, and a `main` that is the library's |
 | `test/claim_build.sh`, `test/cases.sh`, `test/says.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie, the file's theorem and the equation of the file's bytes on Lean's axioms and no parameter, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument the six side by side |
 | `PRODUCER.md`, `claim_check.sh` | what a producer of a claim is told, as it is handed to a model; and the check it runs, a minute or two a turn — the build program read as programs alone and run on the claim, each file's parentheses counted first; the executable written where the claim states its file |
-| `twice_src.shard`, `echo_src.shard`, `shout_src.shard` | three meanings a producer was handed: functions on a World, and nothing proven of them |
-| `twice_ir.shard`, `twice_claim.shard`, `twice_build.shard`; `echo_…`; `shout_…` | what a producer wrote of each: the intermediate code, the claim — four ties, seven and four —, the build program and its kit; no proof. The start and the file's theorem at the end of `twice`'s and `echo`'s claims were added with the file's library; `shout`'s are its producer's |
+| `twice_src.shard`, `echo_src.shard`, `shout_src.shard`, `wrap_src.shard` | four meanings a producer was handed: functions on a World, and nothing proven of them |
+| `twice_ir.shard`, `twice_claim.shard`, `twice_build.shard`; `echo_…`; `shout_…`; `wrap_…` | what a producer wrote of each: the intermediate code, the claim — four ties, seven, four and four —, the build program and its kit; no proof. The start and the file's theorem at the end of `twice`'s and `echo`'s claims were added with the file's library; `shout`'s and `wrap`'s are their producers' |
 | `rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`) |
 | `put.shard` | the platform's `write_all` as a function outside a module: its answer on what is outside the process (`put_out`, `put_ext`), that answer as the platform's function on a World (`put_all`, `put_fail`, `put_kill`), that the answer's outcome is tied to it (`put_tied`), the rule for a call of it (`tie_put`, by `tie.shard`'s rule for a call of what is tied) and that rule at a World (`at_put`), and the outside functions of a module whose one outside function it is (`put_wx`) |
 | `greet_src.shard`, `greet_ir.shard` | a program that writes: its meaning on a World, and its intermediate code — one function that calls `write_all` twice; that the code is tied and that its file ends as the meaning says is `greet_claim.shard`'s, with no proof kept |
@@ -618,11 +626,11 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
 
 ## Not here
 
-- the step from a definition to intermediate code by rule, and, for all but six programs, the
+- the step from a definition to intermediate code by rule, and, for all but seven programs, the
   proofs above the pass made by a tool: a function's low form, its intermediate code and its
   two facts are by hand, but for the ties and the files of `greet`, `say`, `up`, `twice`,
-  `echo` and `shout`, which each program's build proves and writes, and the code and claims of
-  the last three, which a producer wrote; the file of a program of several modules behind views
+  `echo`, `shout` and `wrap`, which each program's build proves and writes, and the code and
+  claims of the last four, which a producer wrote; the file of a program of several modules behind views
   is linked by hand; and no fact is made of a function of a meaning that matches on more than
   one argument or on something that is not a list, or that calls itself on a number
   (`stop_walk.shard`): a lemma the kit names stands in;
@@ -674,7 +682,7 @@ claim rests on accepted — the rules of a run and of a tie, the representations
 module's theorem and the link —, and its meaning and code as definitions; the ties, the
 file's theorem, the file's cases and the processor's runs are `compile/test/claim_build.sh`'s,
 native only);
-`compile_produced_test.sh` (the meanings a producer was handed, `twice`, `echo` and `shout`: their
+`compile_produced_test.sh` (the meanings a producer was handed, `twice`, `echo`, `shout` and `wrap`: their
 functions definitions with their equations, which is what a build reads of them, and the
 outside write's two facts of a stop accepted);
 `compile_argsum_test.sh` (the program
@@ -698,20 +706,20 @@ EVAL=v3/bin/eval v3/kernel/test/compile_modules_test.sh
 ```
 
 Two more, outside the suite's glob and native only. `v3/compile/test/claim_build.sh`, the
-build programs of `greet`, `say`, `up`, `twice`, `echo` and `shout` — where the facts each
-build makes of its meaning, the ties of the six and their files' theorems are checked, the
+build programs of `greet`, `say`, `up`, `twice`, `echo`, `shout` and `wrap` — where the facts
+each build makes of its meaning, the ties of the seven and their files' theorems are checked, the
 files written, and each file's cases and
 processor's runs made: the theorem's right side against what was expected and against the
-model's run (twelve cases for `greet`, `twice` and `shout`, seventeen for `say`, sixteen for
+model's run (twelve cases for `greet`, `twice`, `shout` and `wrap`, seventeen for `say`, sixteen for
 `up`, thirteen for `echo`), the text or the lines and status 0, a failed write's status, the
 process ended at a
 pipe nobody reads, for `say` and `up` a pipe that does not block and fills, and for `echo`
 the bytes the system's own `echo` writes. Each program's build is a checked load of the
-view's implementation, about five minutes alone; its run is a minute or two; the six go side
+view's implementation, about five minutes alone; its run is a minute or two; the seven go side
 by side:
 
 ```sh
-v3/compile/test/claim_build.sh          # or one of: greet say up twice echo shout
+v3/compile/test/claim_build.sh          # or one of: greet say up twice echo shout wrap
 ```
 
 And `v3/compile/test/stop_facts.sh`, what a build makes of a meaning, on functions in shapes

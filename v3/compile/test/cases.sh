@@ -1,5 +1,5 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
-# which sources this with P a program's name (greet, say, up, twice, echo, shout), its scratch
+# which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -244,6 +244,32 @@ case $P in
     add "exit 74, wrote 68 69 21" 0,1,e9 shout hi
     add "killed" k shout hi
     add "killed, wrote 68 69" 3,k shout hi yo
+    chip_runs() {
+      args_runs
+      fails hi yo
+    };;
+  wrap)
+    # each argument after the name in square brackets on a line of its own: the opening
+    # bracket from one word of the file's data, the argument, then the closing bracket and a
+    # line's end in one write from another
+    SIZE=867; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do printf '[%s]\n' "$a"; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
+    # name; an empty argument; a failure at the first call, at the argument after its bracket,
+    # between the closing bracket and the line's end; the process ended at the first call and
+    # after a bracket
+    add "$(wrote wrap hi yo)" 0 wrap hi yo
+    add "$(wrote wrap hi yo)" 1,1,1,1,1,1,1,1,1,1 wrap hi yo
+    add "$(wrote wrap hi yo)" 100,100,100,100,100,100 wrap hi yo
+    add "$(wrote wrap 1 2 3 4 5 6 7 8 9 10 11 12)" 0 wrap 1 2 3 4 5 6 7 8 9 10 11 12
+    add "exit 0" 0 wrap
+    add "exit 0" 0
+    add "$(wrote wrap "" x)" 0 wrap "" x
+    add "exit 74" e5 wrap hi
+    add "exit 74, wrote 5b" 1,e9 wrap hi yo
+    add "exit 74, wrote 5b 68 69 5d" 0,0,1,e9 wrap hi
+    add "killed" k wrap hi
+    add "killed, wrote 5b" 3,k wrap hi yo
     chip_runs() {
       args_runs
       fails hi yo

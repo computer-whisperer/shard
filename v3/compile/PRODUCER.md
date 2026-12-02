@@ -15,7 +15,7 @@ revises. A producer's output is only as good as what the check accepts.
 
 This document is the whole of what a producer is told; it is written to be handed to a model
 as it stands. The first producers were sessions of a small model given this text and the
-check (`twice`, `echo`, `shout` below). All paths are from the repository's top; the files
+check (`twice`, `echo`, `shout`, `wrap` below). All paths are from the repository's top; the files
 stand in `v3/compile/`.
 
 Three complete worked examples are there. READ THEM FIRST, all four files of each; a
@@ -26,8 +26,8 @@ and the file's theorem" below):
     up_src.shard    up_ir.shard    up_claim.shard    up_build.shard      code that stores a word, then writes it
     greet_src.shard greet_ir.shard greet_claim.shard greet_build.shard   one function, two writes
 
-and three that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
-`shout_*.shard`.
+and four that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
+`shout_*.shard`, `wrap_*.shard`.
 
 Also read the statements (not the proofs) in `rep.shard`: it is the vocabulary a claim's
 hypotheses are written in, and the lemmas a kit names.
@@ -131,7 +131,7 @@ executable ends as the meaning says. Copy the last lines of `say_claim.shard`:
       (auto walk (file) (uses NAME_at_tieI)))
 
 - `NAME_data`: the DATA WORDS the executable's start-up puts in memory before it calls the
-  entry, numbered from 0. A byte the code writes from memory — a line's end, a space — is a
+  entry, numbered from 0 in the order of the list — an order the producer chooses. A byte the code writes from memory — a line's end, a space — is a
   word whose low byte it is: `(w64 10)`, `(w64 32)`. A scratch word the code stores in is
   `(w64 0)`. Two to eight bytes written in ONE call stand in one word, the first byte the
   lowest: a mark and a line's end, 33 then 10, are `(w64 2593)` — 33 + 10·256 — and the
@@ -149,7 +149,8 @@ executable ends as the meaning says. Copy the last lines of `say_claim.shard`:
   `(bytes_rep nlo nhi m nl 1 (list 10))`, in a region of its own; a scratch word as
   `(cell_rep clo chi cell)`; and of each region what the code needs — `(readable rs lo hi)`,
   `(<= hi 140737488355328)`, for a word stored in `(writable rs clo chi)` and that it lies
-  apart from every other region (`up_claim.shard`).
+  apart from every other region (`up_claim.shard`). Words the code only reads need nothing
+  that says they lie apart (`wrap_claim.shard`, two data words of different lengths).
 - A program that takes no argument (`greet`): its meaning is a function of the World alone,
   and the theorem is `(file_ends_plain NAME_data NAME_argd NAME_prog I NAME)`.
 
