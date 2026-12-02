@@ -306,24 +306,73 @@ entries are explained under "Measured" at the end.
 - An `auto` is a question wherever it is read, and the question it stops at stands in the
   load until whoever holds the reading takes it (`Load.asked`); not a mode of the load, nor a
   property of the module (`Fx.asks`, which told a file under `prove` from one in a build).
-  Who holds the reading answers: the caller of a module made in memory; for a file the loop
-  that reads it — a build's from the sidecar, `prove`'s with a producer — so a file that a
-  module in memory imports is read as a build reads it. A question among the forms a
+  Who holds the reading answers: a build's loop from the sidecar, a program that holds the
+  reading as it sees fit — so a file that a program has loaded as a build loads one
+  (`load_file`, `need_load`) is read as a build reads it. A question among the forms a
   derivation generated has no holder and is left (`rd_at`): no derivation writes an `auto`.
-- `prove` is a loop of its own over the loader's readings (`prog/prove.shard` `pv_follow`,
-  `pv_need`, `pv_check`), and it reads the files a root imports itself, one level deeper;
-  not the build's loop told by a mode to answer otherwise, and not a loop that hands an
-  import to the build's. The first is what `META.md` §10 choice 1 removes: a mode inside the
-  reader chose the prover, and no program outside could be one. The second would answer an
-  imported file's `auto`s from its sidecar alone, where `prove FILE` has always looked for
-  them too; it would save the driver its recursion over imports, some forty lines with four
-  descent proofs, and change what the command does.
-- A producer's answer is a function of the question, the sidecar's entry, the loaded
-  programs and a fuel (`producer.shard` `asked_solved`, `asked_measured`), and takes no load.
-  It answers a reading that carries its record (`RDSolved`, `RDMeasured`), and the loader
-  records it in the load as it stood before the form that asked (`asked_plain` inside
-  `asked_settled`): a form read again after a fetch then leaves one `PROVED` line, as it did
-  when the reader answered inside the form's reading.
+- `prove` is a program on the view (`v3/tools/prove.shard`), one loop over the readings it
+  holds, and it reads the files a root imports itself, one level deeper; not the build's
+  loop told by a mode to answer otherwise, and not a loop that hands an import to the
+  build's. The first is what `META.md` §10 choice 1 removes: a mode inside the reader chose
+  the prover, and no program outside could be one. The second would answer an imported
+  file's `auto`s from its sidecar alone, where `prove FILE` has always looked for them too;
+  it would save the program its recursion over imports and change what the command does.
+- ONE rule for every reading a program holds — a module made in memory, a file opened, a
+  directory's check —: the call that reads on answers at the end, at a question or at an
+  import (`Added`, `Wants`, `Needs`). So `add` stops at an import too, and its caller passes
+  the need in one line where it has nothing of its own to do there (`need_load`). Not `add`
+  following imports itself while a file opened stops at them: two rules for one loop, and a
+  program whose module in memory imports a file it wants to prove its own way could not.
+  `Needs` is raised at every import, held or not, as the loader's own stop is (above); the
+  base's need is met inside the call, since no program has anything to say about it.
+- A directory's check is a reading of the same type as a module's (`api.shard` `Module`: a
+  module, a check with the main line it ends in, or nothing to read), so one loop of a
+  program drives all of them; the sessions a check's stops hand out are its fork, and its end
+  answers the main line with the fork merged. Not a second family of calls for a check — a
+  second loop in every program that holds one, and each answer of a question twice in the
+  view.
+- A script a prover found is recorded by the loader where the answer is taken (`PROVED`,
+  `theorem_by`), with the key and the file, and the program reads the records back when it
+  writes the sidecars. Not kept by the program beside its loop: the record has to stand in
+  the stream before its theorem's, which only the reading can place, and a form read again
+  after a fetch asks again — the reading drops the first answer's record with its reading
+  (`asked_plain` inside `asked_settled`, applied to the load as it stood before the form),
+  where a program's own list would hold two.
+- `theorem_by` refuses a script that does not close the goal and records nothing, so the
+  program decides what follows — `prove` leaves the question `PENDING auto_unsolved` with the
+  refusal. An engine's script that does not run was the reading's error before `prove` was a
+  program on the view; it is such a pending now. No run has shown one.
+- A program bounds its own recursion over imports (`prove`: 1,000 levels, by a measure), and
+  below its bound passes a need as a build does; the view's calls take no depth. The build's
+  loop bounds itself (`import_depth`), so the refusal of a chain too deep is still the
+  loader's.
+- `load` is a program on the view too (`v3/tools/load.shard`), and holds no reading: a build's
+  loop is the toolchain's (`load_file`). Each flag of its command line is a call that answers
+  the session with the flag set, and each thing it does after a load one call
+  (`session_linked`, `program_text`, `facts_text`, `program_c`, `program_run`); the two
+  answers a program matches on are public data (`RunRes`, `Emitted`: `ast/prog.shard`). Not
+  one call that takes the command line: the command line, its defaults and its exit codes
+  are the program's, and what it prints is built from values. These calls have one consumer
+  and are shaped for it — `program_run` is a command's run with effects, not the evaluation
+  of a function; a program that wants that asks for `run` (`META.md` §4.6).
+- One call of the view has no implementation K holds: `program_run`. A program's run with
+  effects is `ev.shard` `run_loop`, which goes on from the halt the machine returned at an
+  extern and calls itself with no measure (above: it stays a program), so the five functions
+  above it and `program_run` are programs, and the view's entry is discharged `fn`. The
+  loader's `main_run` and `main` are definitions over the view and rest on that entry as a
+  parameter, which the link leaves under them (`LANGUAGE.md`, "The link": a parameter
+  discharged `fn` enters as the parameter it is). `toolchain_check.sh` allows that one name
+  under a linked declaration and no other: a call that lost its definition by accident — a
+  signature naming a type declared below it — is still refused there. Before the command
+  left the directory the same fact was three more programs, the command's `run_as`,
+  `main_run` and `main`.
+- The loader's binary is that program built by the Rust evaluator with `v3/meta` as a
+  further root, as any program on the view is built; its source stands in every stamp with
+  the directory's (`v3/build.sh`), since every other binary is its emit.
+- A program's functions share one space of short names with the directory's in the program's
+  text (the dump names a function by its last component, `parity_test.sh` requires the
+  names distinct): a helper of `api.shard` or a constant of a command named like the other's
+  is a failure of that gate, and was renamed (`begun`; `pv_depth`, `pv_stops`, `pv_fuel`).
 - The engine's count (`prove --measure`) is the load's mode `stated`: a written proof that
   read is handed to whoever holds the reading as an `auto`'s statement is, with what it
   declared (`Stated`), and the holder may look and cannot change the proof. Not the driver
@@ -370,8 +419,8 @@ entries are explained under "Measured" at the end.
   at the list's end, where a module made in memory is closed by its maker.
 - The reading is flat: where a form imports a module the reading stops, at a need, as it
   stops at a question, and whoever holds the module has the import loaded and resumes it
-  (`mod_met`); `mod_follow` is the loop that does so for a build, and `load_file` and `add`
-  run it, so their callers are asked for proofs alone. Not the recursion it replaces, in
+  (`mod_met`); `mod_follow` is the loop that does so for a build, and `load_file` runs it. A
+  program that holds a reading is handed the need (below). Not the recursion it replaces, in
   which an import was read inside the reading of its form — a driver could then not follow an
   import its own way, which `META.md` §10 choice 1 asks for. Not a stack of stopped readings
   kept inside the session, with a driver answering questions only: simpler for a driver, but
@@ -379,7 +428,7 @@ entries are explained under "Measured" at the end.
   answer handed in as a function, which needs no stop at all: a function taken as an
   argument makes its callee a template (`LANGUAGE.md`, "A function as an argument"), the
   loader's whole reading would be one, and a template cannot stand behind a view's `sig`.
-- A reading stops at EVERY import, held or not, and the loop's `need_open` finds a module
+- A reading stops at EVERY import, held or not, and the loop's `needed_open` finds a module
   the load holds and reads nothing; not a test in `load_forms` that skips the stop for a
   module already loaded — a directory's module is known by its view's file, which only the
   opener looks for, and one path through the opener keeps the checks (a collision, a cycle,
@@ -982,7 +1031,7 @@ entries are explained under "Measured" at the end.
   states no descent for them. `load_fn_with` and `load_template` each test
   the fuel they step, and state both fuels and a rank. In the reading of a module with its
   imports the depth is stepped where a module is opened, by the function that tests it
-  (`file_open` refuses below 0; `load_need` descends by it): a module's forms are read one
+  (`path_open` refuses below 0; `load_need` descends by it): a module's forms are read one
   below the depth its import passed, and an import in an implementation's check is opened
   at the depth of a root's module. The base is asked for at the depth of the reading that uses it, and `load_need`
   tests before it steps into the base's source (`(< fuel -1)`): the last file asks for the

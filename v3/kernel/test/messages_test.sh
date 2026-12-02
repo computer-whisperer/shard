@@ -43,7 +43,7 @@ printf '%s\n' '(import Init)' '(theorem t () (Eq 1 1) (exact (Eq.refl 1)))' > "$
 printf '%s\n' '(fn f ((n Nat)) Nat (+ 1 (g n)))' '(fn g ((n Nat)) Nat (Nat.add n "one"))' > "$SCRATCH/parked.shard"
 printf '%s\n' '(class Foo () Nat 1)' > "$SCRATCH/class.shard"
 
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$SCRATCH/step.shard" "$SCRATCH/latefile.shard" \
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT "$SCRATCH/step.shard" "$SCRATCH/latefile.shard" \
   "$SCRATCH/named.shard" \
   $P/by_cases_arm_fields/main.shard $P/by_cases_fields/main.shard \
   $P/impl_read_error/lib $P/impl_load_error/lib \
@@ -53,7 +53,7 @@ printf '%s\n' '(class Foo () Nat 1)' > "$SCRATCH/class.shard"
   "$SCRATCH/parked.shard" \
   $P/type_group/main.shard $P/type_group_arity/main.shard $P/type_e_only/main.shard > "$OUT/load.txt" 2>&1 &
 # a case whose `use` names its own module is loaded under its own root
-"$EVAL" direct v3/meta/prog/load.shard --root $P/shadowed_head $INIT $P/shadowed_head/main.shard > "$OUT/shadowed.txt" 2>&1 &
+"$EVAL" direct v3/tools/load.shard --root $P/shadowed_head $INIT $P/shadowed_head/main.shard > "$OUT/shadowed.txt" 2>&1 &
 wait
 checks=$((checks+1)); grep -q '^LOAD: ' "$OUT/load.txt" || { bad "the load did not end"; tail -3 "$OUT/load.txt" | cut -c1-300; }
 

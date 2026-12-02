@@ -3,11 +3,12 @@
 ;;; memory, in one session: a claim — ties stated at a World with no proof (tie_at.shard) —
 ;;; and then whatever rests on it. A file is read by the common reader into forms; the forms
 ;;; are added to a module the session holds (the view's `module_open`, `add`), named as the
-;;; file's place under the root spells, so that a later file's import of it finds the module;
-;;; at each theorem whose proof is `auto` the toolchain stops and asks; the question is
-;;; answered with the state the walk (walk.shard) filled the goal in (`theorem_close`: the
-;;; term goes to K), or left, with what is open shown. No proof is written to a file and none
-;;; is read from one.
+;;; file's place under the root spells, so that a later file's import of it finds the module.
+;;; The reading stops at each import, which is passed as a build passes one (`need_load`), and
+;;; at each theorem whose proof is `auto`, where the toolchain asks; the question is answered
+;;; with the state the walk (walk.shard) filled the goal in (`theorem_close`: the term goes to
+;;; K), or left, with what is open shown. No proof is written to a file and none is read from
+;;; one.
 ;;;
 ;;;   (claim_build NAME KIT WORLD) → WORLD     the whole of a build program's `main`
 ;;;
@@ -242,12 +243,14 @@
     ((cons (RLoadErr _ _ _) r) (+ 1 (cb_bad r)))
     ((cons _ r) (cb_bad r))))
 
-;; ---- the driving loop: while the answer is a question, answer it -----------------------------------------
-;; A form asks one question, and asks it again where K refused the answer for a constant of
-;; Lean's library that the load had not fetched: a form is read eight times at most and asks
-;; once a reading (the view's contract at `theorem_close`, v3/meta/mod.req.shard), so eight
-;; turns a form bound the loop. The lines count the questions as they come; a form that asks
-;; twice takes two numbers
+;; ---- the driving loop: while the reading is stopped, pass the stop ----------------------------------------
+;; A reading stops at an import, which is passed as a build passes one (the view's `need_load`:
+;; the module loaded with everything it imports, each `auto` of its files answered from the
+;; sidecar), and at a question, which the walk answers. A form stops once a reading, and is read
+;; again where K refused the answer for a constant of Lean's library that the load had not
+;; fetched: eight times at most (the view's contract at `theorem_close`,
+;; v3/meta/mod.req.shard), so eight turns a form bound the loop. The lines count the questions
+;; as they come; a form that asks twice takes two numbers
 (fn cb_turns ((forms (List SExpr))) (List SExpr)
   (match forms
     (nil nil)
@@ -266,6 +269,9 @@
     ((cons _ left)
      (match r
        ((Added s m rs) (Prod.mk (Added s m rs) w))
+       ((Needs s m _ _)
+        (match (need_load s m w)
+          ((Prod.mk r1 w1) (cb_drive kit md r1 left n w1))))
        ((Wants s m p)
         (let
           ((cx TwCx
@@ -318,6 +324,7 @@
   (Prod (Option (Prod Session (List Rec))) World)
   (match rw
     ((Prod.mk (Wants _ _ _) w) (Prod.mk none (write_line (utf8 "a question is still open") w)))
+    ((Prod.mk (Needs _ _ _ _) w) (Prod.mk none (write_line (utf8 "an import is still open") w)))
     ((Prod.mk (Added s m rs) w)
      (match (module_close s m)
        ((Done s2)
@@ -417,6 +424,12 @@
     (nil false)
     ((cons (RAccept x _ _ _ _ _) r) (if (name_eq x k) true (cb_has k r)))
     ((cons _ r) (cb_has k r))))
+;; the import of the module the session built, met by what the session holds
+(fn cb_met ((rw (Prod (Added Session Module Proving) World)))
+  (Prod (Added Session Module Proving) World)
+  (match rw
+    ((Prod.mk (Needs s m _ _) w) (need_met s m w))
+    (_ rw)))
 ;; K asked, then the file written: the session after, or none
 (fn cb_asked ((s Session) (md (List Int)) (src SExpr) (bs (List Int)) (path (List Int)) (w World))
   (Prod (Option Session) World)
@@ -427,15 +440,19 @@
          (write_line (append (utf8 "no module: ") (append (chars_of_sym x) (cons 32 why))) w1)))
       ((Prod.mk (Done (Prod.mk s1 m)) w1)
        (match
-         (add s1 m
-           (list (SList (list (SSym (sym "import")) (SStr (cb_leaf md nil))))
-             (SList
-               (list (SSym (sym "theorem")) (SSym (sym "written")) (SList nil)
-                 (SList (list (SSym (sym "=")) src (SList (cons (SSym (sym "list")) (cb_nums bs)))))
-                 (SList (list (SSym (sym "by")) (SSym (sym "rfl")))))))
-           w1)
+         (cb_met
+           (add s1 m
+             (list (SList (list (SSym (sym "import")) (SStr (cb_leaf md nil))))
+               (SList
+                 (list (SSym (sym "theorem")) (SSym (sym "written")) (SList nil)
+                   (SList
+                     (list (SSym (sym "=")) src (SList (cons (SSym (sym "list")) (cb_nums bs)))))
+                   (SList (list (SSym (sym "by")) (SSym (sym "rfl")))))))
+             w1))
          ((Prod.mk (Wants _ _ _) w2)
           (Prod.mk none (write_line (utf8 "the file's module asks a question") w2)))
+         ((Prod.mk (Needs _ _ _ _) w2)
+          (Prod.mk none (write_line (utf8 "the file's module stops at a second import") w2)))
          ((Prod.mk (Added s2 m2 rs) w2)
           (let ((w3 World (cb_recs (tw_name (sym_of_chars wr)) rs w2)))
             (if

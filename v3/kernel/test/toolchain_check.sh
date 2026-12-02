@@ -16,7 +16,11 @@
 # A client of the facilities' view (v3/meta, its mod.req.shard) is loaded with that directory as a
 # further root, so this load is also the check of the view's implementation against it; and
 #   (4) the client is loaded once more with `--link`: every declaration of it that rests on a
-#       call of the view is accepted by K where the call is its implementation.
+#       call of the view is accepted by K where the call is its implementation. One call has
+#       no implementation K holds: `program_run`, the run of a program with effects, which is
+#       a program and no definition (meta/ev.shard `run_loop` calls itself with no measure).
+#       It stays a parameter under what calls it — the loader's command, where it runs a
+#       program — and it is the one parameter of the view a linked declaration may keep.
 # parity_test.sh is the same comparison for the reading of programs alone, on both engines.
 # Needs v3/bin/load current (v3/build.sh --all): a missing or stale binary fails here, and
 # nothing falls back to the bootstrap. V3_CHECK_JOBS roots at a time (default 8).
@@ -50,16 +54,16 @@ one() {
   if ! cmp -s "$a" "$b"; then { echo "toolchain_check: $name: the checked load's program is not the bootstrap reader's"; diff "$a" "$b" | head -6 | cut -c1-200; } > "$d/$i.res"; return; fi
   if [ "$(wc -l < "$a")" -lt "$SMALL" ]; then
     both=1
-    "$RUST_EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --dump "$src" $kroot > "$c" 2>&1; rc=$?
+    "$RUST_EVAL" direct v3/tools/load.shard --root v3 $INIT --dump "$src" $kroot > "$c" 2>&1; rc=$?
     if [ "$rc" != 0 ] || ! cmp -s "$b" "$c"; then { echo "toolchain_check: $name: the loader on the bootstrap exits $rc, and its text is$(cmp -s "$b" "$c" && echo "" || echo " not") the binary's"; diff "$b" "$c" | head -6 | cut -c1-200; } > "$d/$i.res"; return; fi
   fi
   # (4) a client of the facilities' view, linked: K checks the client's declarations once more in
   # an environment where each call of the view is its implementation — no link fails and no
-  # parameter of the view is left under a linked declaration
+  # parameter of the view is left under a linked declaration, `program_run` apart (above)
   case " $kroot " in *" v3/meta "*)
     v3/bin/load --root v3 $INIT --link "$src" $kroot > "$c" 2>&1; rc=$?
-    if [ "$rc" != 0 ] || grep -q '^LINK-ERROR ' "$c" || ! grep -q '^LINK ' "$c" || grep '^LINK ' "$c" | grep -q 'params=[^ ]*meta\.'; then
-      { echo "toolchain_check: $name: the link of the view's client exits $rc"; grep -m3 -E '^(LINK-ERROR|REFUSE|ERROR|LOAD-ERROR|IMPL-ERROR) ' "$c" | cut -c1-300; grep '^LINK ' "$c" | grep -m2 'params=[^ ]*meta\.' | cut -c1-200; } > "$d/$i.res"; return
+    if [ "$rc" != 0 ] || grep -q '^LINK-ERROR ' "$c" || ! grep -q '^LINK ' "$c" || grep '^LINK ' "$c" | sed 's/\bmeta\.program_run\b//g' | grep -q 'params=[^ ]*meta\.'; then
+      { echo "toolchain_check: $name: the link of the view's client exits $rc"; grep -m3 -E '^(LINK-ERROR|REFUSE|ERROR|LOAD-ERROR|IMPL-ERROR) ' "$c" | cut -c1-300; grep '^LINK ' "$c" | sed 's/\bmeta\.program_run\b//g' | grep -m2 'params=[^ ]*meta\.' | cut -c1-200; } > "$d/$i.res"; return
     fi;;
   esac
   echo "ok $(wc -l < "$a") $both" > "$d/$i.res"

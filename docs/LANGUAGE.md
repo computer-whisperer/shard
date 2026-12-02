@@ -231,12 +231,14 @@ work on Init's `List`, `Option`, `Bool` and `Prod`, with Lean's constructor
 names opened by name (`(use Init.List cons nil)`). No rule reads them differently from any other
 file; two things about how they are written set them apart.
 
-- **All but eight of their functions are definitions.** The checker reads every one: of the
-  loader's closure, 8,996
-  functions — 4,792 of them the rows of a generated table —, it holds 8,988 as definitions. The
-  other 8 are programs with the reason: a function that calls itself with no measure
-  (`realize_recursion`: `ev.shard` `run_loop`, a program's run with effects), and the seven
-  above it, each for a callee that is a program (`callee_runnable`). A type error in any of them is refused. None matches a numeral
+- **All but 97 of their functions are definitions.** The checker reads every one: of the
+  loader's closure — its command, K, and the directory behind the view —, 9,831
+  functions — 4,792 of them the rows of a generated table —, it holds 9,734 as definitions. The
+  other 97 are programs with the reason: a function that calls itself with no measure
+  (`realize_recursion`: `ev.shard` `run_loop`, a program's run with effects, and six of the
+  search's), a member of a group whose functions call each other with none (`group_measure`:
+  25 of the search's), one with no identity in the logic (`no_l_identity`), and the 64
+  above them, each for a callee that is a program (`callee_runnable`). A type error in any of them is refused. None matches a numeral
   under a constructor (below, "Terms"): such a row has no form in the logic, so the sources
   bind the field and compare it.
 - **A function that recurses on an integer states a `Nat` measure and proves its descent
@@ -1308,7 +1310,7 @@ which is held to `ev` by tests.
 
 ```sh
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)      # the Init export and its index
-rust_bootstrap/target/release/eval direct v3/meta/prog/load.shard --root v3 \
+rust_bootstrap/target/release/eval direct v3/tools/load.shard --root v3 \
   --init $EXPORT --init-index $INDEX \
   --run examples.path.path_main.main v3/examples/path/path_main.shard -- 2
 ```
@@ -1833,7 +1835,7 @@ The schema and reconstruction reports are made only where the file holds a proof
 
 ### `prove`
 
-`prove` fills sidecars. It is `v3/meta/prog/prove.shard`, built as `v3/bin/prove`:
+`prove` fills sidecars. It is `v3/tools/prove.shard`, a program on the toolchain's view (`META.md` §5), built as `v3/bin/prove`:
 
 ```
 prove --root DIR [--init EXPORT --init-index INDEX] [--fuel N] FILE…
@@ -1955,7 +1957,7 @@ only, the key of the previous section.
 | Reconstruction version | 2 | `(sidecar … 2)` | the `RECON` report |
 | Engine version | 2 | the sidecar's first comment line; the `PROVE` header | none: it is not read back |
 
-Each tool runs under the bootstrap evaluator (`eval direct v3/meta/prog/load.shard ARGS…`) and as a
+Each tool runs under the bootstrap evaluator (`eval direct v3/tools/load.shard ARGS…`) and as a
 native binary under `v3/bin/`. The tests: v3/kernel/test/tactic_test.sh (blocks), engine_test.sh
 and tactic_lib_test.sh (`prove`, sidecars).
 
@@ -2048,7 +2050,7 @@ names what its proof rests on instead, and a proof that rests on its own obligat
 
 ### The command line
 
-The driver is `v3/meta/prog/load.shard`: `eval direct v3/meta/prog/load.shard ARG…` on the bootstrap
+The driver is `v3/tools/load.shard`: `eval direct v3/tools/load.shard ARG…` on the bootstrap
 evaluator, `v3/bin/load ARG…` as a native binary.
 
 | Argument | Meaning |
@@ -2124,7 +2126,7 @@ trusted because two fingerprints agree.
 | `FILLED` | `N holes=A,B (measure …)` | the function N was read with the code its sidecar holds for those holes, and with the entry's measure where it brings one | — |
 | `SIDECAR` | `FILE schema=N current=M` | the file's proof sidecar is of an older schema; it is replayed all the same | — |
 | `RECON` | `FILE version=V current=W` | the sidecar was made under another reconstruction version; replayed all the same | — |
-| `PROVED`, `ENGINE`, `TACTIC` | `N req=… (by …)`; `N solved`; `N FN solved` | never under `load.shard`; printed by `v3/meta/prog/prove.shard`, which searches for proofs | — |
+| `PROVED`, `ENGINE`, `TACTIC` | `N req=… (by …)`; `N solved`; `N FN solved` | never under `load.shard`; printed by `v3/tools/prove.shard`, which searches for proofs | — |
 
 One example of each, as printed:
 

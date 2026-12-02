@@ -84,7 +84,7 @@ echo "shardfmt_test: the command line — the usage five ways, a missing file, -
 # ---- (3) the driver's run of the program against the binary
 for in in $T/test/scenarios/*.in; do case $(basename "$in") in refuse_*) ;; *) cat "$in"; echo;; esac; done > "$OUT/all.shard"
 s=$(date +%s)
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --run tools.shardfmt.shardfmt.main $T/shardfmt.shard $T/print $T/reads -- "$OUT/all.shard" > "$OUT/driver" 2> "$OUT/driver.err"; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run tools.shardfmt.shardfmt.main $T/shardfmt.shard $T/print $T/reads -- "$OUT/all.shard" > "$OUT/driver" 2> "$OUT/driver.err"; rc=$?
 "$FMT" "$OUT/all.shard" > "$OUT/native"; rn=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && [ "$rn" = 0 ] || { bad "the scenarios in one file: the driver exit $rc, the binary exit $rn"; head -2 "$OUT/driver" | cut -c1-200; }
 checks=$((checks+1)); [ -s "$OUT/native" ] && cmp -s "$OUT/driver" "$OUT/native" || { bad "the driver's text is not the binary's"; diff "$OUT/driver" "$OUT/native" | head -4 | cut -c1-200; }
@@ -136,7 +136,7 @@ echo "shardfmt_test: the tree — $files files: $same canonical, $change not, $u
 
 # ---- (5) the contract
 s=$(date +%s)
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT $T/shardfmt_bin.shard $T/print $T/reads > "$OUT/bin.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT $T/shardfmt_bin.shard $T/print $T/reads > "$OUT/bin.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the contract's load failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|UNMET|UNTHREADED|BAD-BIN|LOAD:)' "$OUT/bin.txt" | head -5 | cut -c1-300; }
 B=tools.shardfmt.shardfmt_bin
 checks=$((checks+1)); grep -qx "BIN $B.shardfmt entry tools.shardfmt.shardfmt.main externs 4 trusts 9 requires 2/2" "$OUT/bin.txt" || { bad "the bin's record is not BIN … externs 4 trusts 9 requires 2/2"; grep '^BIN' "$OUT/bin.txt" | cut -c1-200; }

@@ -27,7 +27,9 @@
 #                        command line over the binaries — `direct FILE` runs v3/bin/STEM when its
 #                        stamp is current and fails loudly otherwise; `dump` the bootstrap's
 #
-# THE INVENTORY: the four drivers, the search's driver (v3/meta/prog/find.shard), calc_harness,
+# THE INVENTORY: the four drivers — the loader's and the prover's, v3/tools/load.shard and
+# v3/tools/prove.shard, programs on the facilities' view —, the search's driver
+# (v3/meta/prog/find.shard), calc_harness,
 # every *_test.shard of kernel/test/ and of k/test/ — parity's list (kernel/test/parity_test.sh).
 # A root outside K's directory whose closure consumes K's view is loaded with v3/kernel/k as a
 # second root, so the directory's own check links the implementation into the program (as
@@ -41,7 +43,7 @@
 # under V3_ENGINE=native, and kernel/test/suite_tie.sh compares that run with the bootstrap's.
 #
 # THE EMIT'S ENGINE. An emit is a run of the loader, and the loader runs on the bootstrap
-# (`eval direct v3/meta/prog/load.shard …`) or as its own binary (`v3/bin/load …`). `--all` builds
+# (`eval direct v3/tools/load.shard …`) or as its own binary (`v3/bin/load …`). `--all` builds
 # the loader's binary on the bootstrap and every other root by that binary: on the dev box 32
 # binaries in 312 s at 8 roots at a time — the loader's emit 154 s and its compile 9 s, then
 # the other 31, whose compiles fill the machine. One root is emitted on the
@@ -62,7 +64,7 @@
 # build's, not a root's: the roots in flight take their compiles' places from one fifo of
 # V3_CC_JOBS tokens (V3_CC_SEM). The objects are scratch, removed after the link.
 #
-# THE READING. A root of the inventory is loaded --unchecked (meta/prog/load.shard): each `fn` is
+# THE READING. A root of the inventory is loaded --unchecked (tools/load.shard): each `fn` is
 # read as a program alone, nothing checks its types and it gets no definition. The check of the
 # toolchain's sources is a load without the flag: kernel/test/toolchain_check.sh loads every
 # root so, on the loader's binary. Any other SRC — an ordinary program, a tool — is loaded as
@@ -79,7 +81,7 @@
 # refused: that root is read so already, and stamped.
 #
 # THE STAMP: sha256 over the root's closure sources (the emit's `sources` list),
-# the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, k/*.shard, k's view —,
+# the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, the loader's command v3/tools/load.shard, k/*.shard, k's view —,
 # the runtime (v3/kernel/rt.h) and the compiler's flags — v3/bin/NAME.stamp beside the binary;
 # the tie and the shim refuse a stale one. A stamp covers every file that can enter the binary:
 # the `sources` list names a view by its mod.req.shard alone, never the implementation behind
@@ -103,7 +105,7 @@ UNCHECKED=""   # set by the flag --unchecked alone, never by the environment
 [ -x "$RUST_EVAL" ] || { echo "missing $RUST_EVAL (cargo build --release in rust_bootstrap/)"; exit 1; }
 
 inventory() {   # NAME SRC per root, parity's list
-  for f in v3/meta/prog/load.shard v3/meta/prog/prove.shard v3/kernel/t0.shard v3/meta/prog/initindex.shard \
+  for f in v3/tools/load.shard v3/tools/prove.shard v3/kernel/t0.shard v3/meta/prog/initindex.shard \
            v3/meta/prog/find.shard \
            v3/meta/test/calc_harness.shard v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard \
            v3/examples/prover/*_test.shard; do
@@ -120,7 +122,7 @@ stamp_files() {
   if [ -s "v3/bin/emit/$1/extra" ]; then
     while IFS= read -r d; do find "$d" -name '*.shard' | LC_ALL=C sort; done < "v3/bin/emit/$1/extra"
   fi
-  printf '%s\n' v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard v3/kernel/k/*.shard v3/kernel/init.facts v3/kernel/rt.h
+  printf '%s\n' v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard v3/tools/load.shard v3/kernel/k/*.shard v3/kernel/init.facts v3/kernel/rt.h
 }
 # the stamp of NAME from its emitted sources list; empty when never emitted
 stamp_of() {
@@ -131,7 +133,7 @@ stamp_of() {
 sums() { sed 's://*:/:g' | LC_ALL=C sort -u | xargs -r sha256sum 2>/dev/null; }
 # snapshot ROOT EXTRA…: every file that can enter a stamp — the .shard files under the loader's
 # root and the extra roots, the toolchain's sources, the runtime — hashed before the emit reads any
-snapshot() { { find "$@" v3/kernel v3/ast v3/meta -name '*.shard' -type f 2>/dev/null; echo v3/kernel/init.facts; echo v3/kernel/rt.h; } | sums; }
+snapshot() { { find "$@" v3/kernel v3/ast v3/meta -name '*.shard' -type f 2>/dev/null; echo v3/tools/load.shard; echo v3/kernel/init.facts; echo v3/kernel/rt.h; } | sums; }
 # changed_since NAME SNAPSHOT: the files of NAME's stamp whose content is not the snapshot's — a
 # source edited, created or removed while the build ran. A file outside the stamp is not looked at
 changed_since() {
@@ -173,7 +175,7 @@ emit_text() {
   { toolchain_root "$src" || [ -n "$UNCHECKED" ]; } && flag=--unchecked
   case $engine in
     native) v3/bin/load --root "$root" $init $flag --emit "$dir" "$src" "$@";;
-    *)      "$RUST_EVAL" direct v3/meta/prog/load.shard --root "$root" $init $flag --emit "$dir" "$src" "$@";;
+    *)      "$RUST_EVAL" direct v3/tools/load.shard --root "$root" $init $flag --emit "$dir" "$src" "$@";;
   esac
 }
 # same_text A B: the two emits hold the same files with the same bytes (what the build itself
@@ -244,8 +246,8 @@ build_one() {
   local engine=$1 name=$2 src=$3 out=$4 root=$5; shift 5
   local emit=v3/bin/emit/$name log=v3/bin/$name.build.log s t_emit t_cc entry rc snap err changed
   if [ "$engine" = native ]; then
-    [ "$src" != v3/meta/prog/load.shard ] || { echo "FAIL: $name: the loader's own root is built on the bootstrap, never by a binary"; return 1; }
-    loader_current || { echo "FAIL: $name: v3/bin/load is missing or stale, and nothing falls back to the bootstrap (v3/build.sh v3/meta/prog/load.shard, or --all)"; return 1; }
+    [ "$src" != v3/tools/load.shard ] || { echo "FAIL: $name: the loader's own root is built on the bootstrap, never by a binary"; return 1; }
+    loader_current || { echo "FAIL: $name: v3/bin/load is missing or stale, and nothing falls back to the bootstrap (v3/build.sh v3/tools/load.shard, or --all)"; return 1; }
   fi
   mkdir -p v3/bin; rm -rf "$emit"; mkdir -p "$emit"; : > "$log"
   snap=$(snapshot "$root" "$@")
@@ -331,7 +333,7 @@ case ${1:-} in
     if [ -x "v3/bin/$name" ] && [ -n "$(stamp_of "$name")" ] && [ "$(cat "v3/bin/$name.stamp" 2>/dev/null)" = "$(stamp_of "$name")" ]; then
       echo "current: v3/bin/$name"; exit 0
     fi
-    engine=${V3_ALL_ENGINE:-native}; [ "$src" = v3/meta/prog/load.shard ] && engine=bootstrap
+    engine=${V3_ALL_ENGINE:-native}; [ "$src" = v3/tools/load.shard ] && engine=bootstrap
     build_one "$engine" "$name" "$src" "v3/bin/$name" v3 $(extra_roots "$src");;
   --tie-one) tie_one "$2" "$3";;   # NAME SRC (the --tie worker)
   --tie)

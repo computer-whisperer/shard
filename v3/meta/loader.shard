@@ -95,10 +95,10 @@
 (use kernel.name.Name)
 (use ast.prog.EDecl)
 (use meta.RDecl)
-(use meta.Auto)
+(use ast.records.Auto)
 (use ast.records.Fill)
 (use meta.Fit)
-(use meta.Side)
+(use ast.records.Side)
 (use meta.ReqCtx)
 (use meta.Resolved)
 (use meta.Scope)
@@ -391,7 +391,7 @@
   (linked (List Load))  ; the fork of each implementation checked, as it ended: the main line merges its programs and drops the rest, and --facts prints the facts those programs are read by, which rest on what the fork fetched of Init
   (pre (Option CheckedEnv))  ; the environment as it stood before the main line's first view parameter: where the linked environment starts (link)
   (states (Option (IntMap (List (Prod Name Int)))))  ; the state's check (thread.shard): None in a plain load; under the driver's --state the modes of the functions judged so far
-  (asked (Option Asking))  ; the question the reading stopped at: an `auto` whose proof is for whoever holds the reading to give — a build's loop from the file's sidecar (mod_follow, check_follow), the caller of a module made in memory (mod_answer). load_forms returns with it set and the forms below it unread (Load.later); None everywhere else
+  (asked (Option Asking))  ; the question the reading stopped at: an `auto` whose proof is for whoever holds the reading to give — a build's loop from the file's sidecar (mod_follow, check_follow), a program that holds the reading itself (api.shard). load_forms returns with it set and the forms below it unread (Load.later); None everywhere else
   (needs (Option Needed)))  ; the import the reading stopped at (load_forms), for whoever holds the reading to have loaded; None everywhere else
 (fn load0 ((root (List (List Int)))) Load
   (make Load (root root) (env (env_empty)) (memo (memos_empty)) (mods nil) (init InitNone)
@@ -450,9 +450,6 @@
 (fn ld_add_mod ((l Load) (md Loaded)) Load (with Load l (mods (cons md (Load.mods l)))))
 (fn ld_with_init ((l Load) (i InitSt)) Load (with Load l (init i)))
 (fn ld_with_tbl ((l Load) (t (IntMap (List (Prod Name Name))))) Load (with Load l (tbl t)))
-;; the fuel of a run under ev that a driver starts where its command line names none: a
-;; program's `main` (load --run), a tactic library's fn (prove)
-(fn default_fuel () Int 1000000000000)
 (fn ld_with_mode ((l Load) (m Symbol)) Load (with Load l (mode m)))
 (fn ld_with_kit ((l Load) (ns (List Name))) Load (with Load l (kit ns)))
 ;; a reading that carries a record — a prover's answer (RDSolved, RDMeasured: producer.shard),
@@ -3822,7 +3819,7 @@
 ;; In both orders the programs of the implementation were made against the fork's reading and
 ;; run against the main line's, so the two must be one module: after each root every pair the
 ;; root brought is compared by the modules' hashes — what K accepted of each, in a checked load
-;; — and a pair that differs is an error of the load (roots_agree). The proofs do not rest on
+;; — and a pair that differs is an error of the load (forks_agree). The proofs do not rest on
 ;; this: what a load claims of a linked program is K's check in one environment (THE LINK).
 (fn ld_before_module ((l Load) (mp Name)) Load
   (if (fork_read (Load.linked l) mp) (ld_with_e l (es_forget_module (Load.etab l) mp)) l))
@@ -3837,7 +3834,7 @@
 ;; l0 before a root, l1 after it: the forks the root left (the first `fresh` of l1's, newest
 ;; first) against every module of the main line, the forks before it against the modules the
 ;; root added
-(fn roots_agree ((l0 Load) (l1 Load)) Load
+(fn forks_agree ((l0 Load) (l1 Load)) Load
   (differ_recs l1
     (agree_forks (Load.mods l0) (Load.mods l1) (Load.linked l1)
       (- (len (Load.linked l1)) (len (Load.linked l0)))
@@ -3885,10 +3882,10 @@
        r))))
 
 ;; a file named on the command line: under the root, spelled from the same base as the root;
-;; then what the root read twice compared (roots_agree)
+;; then what the root read twice compared (forks_agree)
 (fn load_root_file ((l Load) (file (List Int)) (w World)) (Prod Load World)
   (match (load_root l file w)
-    ((Prod.mk l1 w1) (Prod.mk (roots_agree l l1) w1))))
+    ((Prod.mk l1 w1) (Prod.mk (forks_agree l l1) w1))))
 (fn load_root ((l Load) (file (List Int)) (w World)) (Prod Load World)
   (match (parts_of file)
     (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") (utf8 ""))) w))
@@ -3903,9 +3900,11 @@
 ;; ---- a module's reading ------------------------------------------------------------------------
 ;; THE READING IS FLAT. A module — a file's, the base's, one a program makes in memory
 ;; (docs/META.md §4.2) — is read by one chain of stages, and no reading starts another. Where a
-;; form imports a module the reading STOPS, at a need, as it stops at a proof it asks its caller
+;; form imports a module the reading STOPS, at a need, as it stops at a proof it asks its holder
 ;; for, a question; whoever holds the module has the import loaded and resumes the reading
-;; (`mod_met`). The loop that does so for a build is `mod_follow`.
+;; (`mod_met`). The loop that does so for a build is `mod_follow`; a program that holds a
+;; reading — a module it makes in memory, a file it opens (api.shard `file_open`) — is handed
+;; each stop as the answer of its call.
 ;;
 ;; The stages of one list of forms — a file's whole, or the forms of one `add` to a module made
 ;; in memory —, in order:
@@ -3926,16 +3925,16 @@
 ;; is not answered where it is read: the reading stops at it, with the statement closed and
 ;; made a goal (reader.shard `read_asked`), and whoever holds the reading answers. For a file
 ;; that is the build's loop (`mod_follow`), from the sidecar beside the file (`asked_sided`):
-;; the entry's block run on the goal, or PENDING where no entry answers. A module made in
-;; memory has no sidecar, and its caller answers — the proof state in which it filled the
-;; goal (`mod_answer` over `asked_close`), or nothing (`asked_leave`: PENDING, as a build
-;; records an `auto` no entry answers). The answer is admitted through the function a read
-;; proof is admitted through (`decl_done`, `discharge_done`), and the reading goes on with
-;; the forms that were left. `prove` is another loop over the same readings
-;; (prog/prove.shard): it holds each module and each check itself and answers with what a
-;; producer finds (producer.shard). Under the load's mode `stated` a written proof that read
-;; stops the reading the same way, its statement shown and its proof kept (reader.shard
-;; `Stated`): the engine's count.
+;; the entry's block run on the goal, or PENDING where no entry answers. A program that holds
+;; the reading answers itself (api.shard) — the proof state in which it filled the goal
+;; (`mod_answer` over `asked_close`), a script (`asked_by`), the sidecar's entry as a build
+;; would, or nothing (`asked_leave`: PENDING, as a build records an `auto` no entry answers).
+;; The answer is admitted through the function a read proof is admitted through (`decl_done`,
+;; `discharge_done`), and the reading goes on with the forms that were left. `prove` is such
+;; a program (v3/tools/prove.shard): it opens each file and each check itself and answers
+;; with what the engine or a tactic library finds. Under the load's mode `stated` a written
+;; proof that read stops the reading the same way, its statement shown and its proof kept
+;; (reader.shard `Stated`): the engine's count.
 ;;
 ;; what a reading stopped for, which the load must hold before it goes on: the module an import
 ;; names by its root-relative path — a file, a view, a directory —, or the base
@@ -3971,6 +3970,8 @@
     (file file)
     (stage (sym "dirs"))
     (state (sym "open"))))
+;; the module with the records its reading is counted from (api.shard: what an answer holds)
+(fn mod_since ((ms ModSt) (recs (List Rec))) ModSt (with ModSt ms (since recs)))
 ;; the reading ended in an error, which its record states: the module is failed — an import of
 ;; it says so, nothing more is read into it, and what it left waiting is dropped
 ;; (ld_add_failed)
@@ -4105,18 +4106,20 @@
             (mod_decls (ld_forget_all l1) (with ModSt ms1 (fx f1)) w))))))))
 
 ;; ---- the stops passed ---------------------------------------------------------------------------
-;; A BUILD'S LOOP. A module stopped at a need: the module the need names is loaded — opened,
-;; and read by this loop in its turn, one level deeper — and the reading goes on. A file's
-;; module stopped at a question: the file's sidecar answers (mod_sided), and the reading goes
-;; on. To the module's rest; or, for a module made in memory, to a question, which is its
-;; caller's. `fuel` is the depth imports are followed to below this module, `steps` the stops
-;; one module may make: far past the imports and the `auto`s of any file
+;; A BUILD'S LOOP, over a file's module. Stopped at a need: the module the need names is
+;; loaded — opened, and read by this loop in its turn, one level deeper — and the reading goes
+;; on. Stopped at a question: the file's sidecar answers (mod_sided), and the reading goes on.
+;; To the module's rest. `fuel` is the depth imports are followed to below this module, `steps`
+;; the stops one module may make: far past the imports and the `auto`s of any file. A program
+;; that holds a reading itself — a module it makes in memory, a file it opens — is handed each
+;; stop instead (api.shard), and passes a need this way where it has nothing of its own to do
+;; there (`need_load`)
 (fn read_steps () Int 1000000000)
-;; is the module at a stop this loop passes
+;; is the module at a stop: a need, or a question
 (fn mod_waits ((ms ModSt)) Bool
   (match (ModSt.need ms)
     ((some _) true)
-    (none (bool_and (ModSt.file ms) (sym_eq (ModSt.state ms) (sym "asked"))))))
+    (none (sym_eq (ModSt.state ms) (sym "asked")))))
 (fn mod_follow ((l Load) (ms ModSt) (fuel Int) (steps Int) (w World)) (Prod (Prod Load ModSt) World)
   (measure (Int.natAbs (+ fuel 2)) 1 (Int.natAbs steps))
   (if (bool_not (mod_waits ms)) (Prod.mk (Prod.mk l ms) w)
@@ -4142,7 +4145,7 @@
 (fn load_need ((l Load) (nd Need) (fuel Int) (w World)) (Prod Load World)
   (measure (Int.natAbs (+ fuel 2)) 0 0)
   (if (< fuel -1) (Prod.mk (ld_rec l (RLoadErr (need_file nd) (sym "import_depth") (utf8 ""))) w)
-  (match (need_open l nd fuel w)
+  (match (needed_open l nd fuel w)
     ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk l1 w1))
     ((Prod.mk (Prod.mk l1 (some ms)) w1)
      (match (mod_follow l1 ms (- fuel 1) (read_steps) w1)
@@ -4156,7 +4159,7 @@
 ;; The module a need names, opened and its reading begun: where it stands — at rest, at a need,
 ;; failed —, or None: there is nothing to read, the load holds the module or a record says why
 ;; it cannot be opened.
-(fn need_open ((l Load) (nd Need) (fuel Int) (w World)) (Prod (Prod Load (Option ModSt)) World)
+(fn needed_open ((l Load) (nd Need) (fuel Int) (w World)) (Prod (Prod Load (Option ModSt)) World)
   (match nd
     (NeedBase
       (match (ld_find_mod (Load.mods l) (base_module))
@@ -4177,12 +4180,12 @@
          ((MPBad m)
           (Prod.mk (Prod.mk (ld_rec l (RLoadErr (join_path rel) (sym "bad_module_name") m)) none) w))
          (MPDir (dir_open l rel fuel w))
-         ((MPView mp) (file_open l rel mp true fuel w))
-         ((MPOk mp) (file_open l rel mp false fuel w)))))))
+         ((MPView mp) (path_open l rel mp true fuel w))
+         ((MPOk mp) (path_open l rel mp false fuel w)))))))
 ;; a root-relative file as the module `mp`, a view when `view`: once — a module the load holds
 ;; under this file, loaded or failed, is not read again, and the importer reads which —; a
 ;; cycle refused
-(fn file_open ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (fuel Int) (w World))
+(fn path_open ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (fuel Int) (w World))
   (Prod (Prod Load (Option ModSt)) World)
   (match (ld_find_mod (Load.mods l) mp)
     ((some m)
@@ -4212,7 +4215,7 @@
                none)
              w1))
           ((Prod.mk (some src) w1) (text_open (ld_before_module l mp) rel mp view src w1))))))))
-;; a module's text as the module `mp`: a file's that file_open read, or the base's
+;; a module's text as the module `mp`: a file's that path_open read, or the base's
 ;; (base.shard), which no file holds. The text read, its record forms expanded, the prefix its
 ;; declarations take found, its leading directives split off, its sidecar read — and its first
 ;; stages run (mod_list). A text that does not read or expand is its file's record and no
@@ -4329,8 +4332,8 @@
     (match (ld_find_mod (Load.mods l) (Fx.module (ModSt.fx ms)))
       ((some _) (some (Prod.mk (sym "module_closed") (utf8 "the module is closed"))))
       (none none))))))
-;; forms added: read as a file's forms are, the imports among them followed as a build follows
-;; them, to the end or to a question (Load.asked)
+;; forms added: read as a file's forms are, to the end, to a need, or to a question
+;; (Load.asked)
 (fn mod_add ((l Load) (ms0 ModSt) (forms0 (List SExpr)) (w World)) (Prod (Prod Load ModSt) World)
   (match (mod_closed l ms0)
     ((some (Prod.mk reason m)) (Prod.mk (mod_misuse l ms0 reason m) w))
@@ -4341,9 +4344,7 @@
            (Prod.mk (mod_failed (ld_rec l (RReadErr (fx_file (ModSt.fx ms0)) e m)) ms) w))
           ((Prod.mk (RxOk forms) recs)
            (match (split_directives forms nil)
-             ((Prod.mk dirs rest)
-              (match (mod_list l (with ModSt ms (records recs)) dirs rest rest w)
-                ((Prod.mk (Prod.mk l1 ms1) w1) (mod_follow l1 ms1 (mod_fuel) (read_steps) w1)))))))))))
+             ((Prod.mk dirs rest) (mod_list l (with ModSt ms (records recs)) dirs rest rest w)))))))))
 ;; A BUILD'S ANSWER to a question among a file's forms: the entry of the file's sidecar for the
 ;; proof asked for, its block run on the goal (reader.shard `asked_entry`): the theorem, or
 ;; pending where the sidecar has no entry or the entry is another requirement's
@@ -4413,16 +4414,15 @@
   (match (Load.asked l)
     (none (Prod.mk (mod_failed l ms) w))
     ((some q) (mod_answered l ms q (asked_sided l (ModSt.fx ms) q) w))))
-;; a module made in memory stopped at a question, answered by its caller: as above, and the
-;; needs the forms below it stop at are followed as a build follows them
+;; a module stopped at a question, answered by the program that holds it: as above, where it
+;; is stopped at one
 (fn mod_answer ((l Load) (ms ModSt) (q Asking) (rd RDecl) (w World)) (Prod (Prod Load ModSt) World)
   (if (bool_not (sym_eq (ModSt.state ms) (sym "asked")))
     (Prod.mk
       (mod_misuse l ms (sym "no_question")
         (utf8 "the module is not stopped at a question: this answer is to none it holds"))
       w)
-    (match (mod_answered l ms q rd w)
-      ((Prod.mk (Prod.mk l1 ms1) w1) (mod_follow l1 ms1 (mod_fuel) (read_steps) w1)))))
+    (mod_answered l ms q rd w)))
 ;; the module closed: it joins the load's modules — importable from here on —, with a file's
 ;; closing records: the `use` lines nothing needed, its bins, MODULE
 (fn mod_close ((l Load) (ms ModSt)) (Tried Load)
@@ -5161,7 +5161,7 @@
     ((cons c r)
      (match (read_file (join_path (append (Load.root l) c)) w)
        ((Prod.mk none w1) (view_open l dir mp r fuel w1))
-       ((Prod.mk (some _) w1) (file_open l c mp true fuel w1))))))
+       ((Prod.mk (some _) w1) (path_open l c mp true fuel w1))))))
 
 ;; the loader given DIR itself: the view, then the implementation checked
 ;; against it in a fork from the view's fork point — the one its module keeps, whether this
@@ -5519,10 +5519,10 @@
        (ck_form_done l (with Ck ck (im (im_with_fx (Ck.im ck) f))) w)))
     (none (if viewed (Prod.mk (Prod.mk l (ck_to ck (sym "done"))) w) (ck_form_done l ck w)))))
 ;; THE IMPLEMENTATION'S CHECK is a reading in a fork of the load, from the view's fork point:
-;; opened (check_open), run to its end by the build's loop (check_follow), and its records and
+;; opened (ck_open), run to its end by the build's loop (check_follow), and its records and
 ;; programs taken into the main line (check_close)
 (fn check_impl ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World)) (Prod Load World)
-  (match (check_open l1 dir fp w1)
+  (match (ck_open l1 dir fp w1)
     ((Prod.mk (Prod.mk l2 none) w2) (Prod.mk l2 w2))
     ((Prod.mk (Prod.mk l2 (some (Prod.mk lf ck))) w2)
      (match (check_follow lf ck (mod_fuel) (read_steps) w2)
@@ -5531,7 +5531,7 @@
 ;; record forms expanded, its sidecar read, its heads registered, its own demand of Init
 ;; fetched. None: there is no check to run — a module that is no view's, or an implementation
 ;; that cannot be opened, whose records are the main line's from here
-(fn check_open ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World))
+(fn ck_open ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World))
   (Prod (Prod Load (Option (Prod Load Ck))) World)
   (match fp
     (none (Prod.mk (Prod.mk l1 none) w1))

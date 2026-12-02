@@ -18,7 +18,7 @@ lines=()
 while IFS= read -r line || [ -n "$line" ]; do lines+=("$line"); done < "$INPUTS"
 
 s=$(date +%s)
-"$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}" > "$got" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.calc.calc_main.main v3/examples/calc/calc_main.shard -- "${lines[@]}" > "$got" 2>&1; rc=$?
 e=$(date +%s)
 [ "$rc" -eq 0 ] || { echo "calc_main_test: the program failed (exit $rc)"; head -5 "$got"; exit 1; }
 echo "calc_main_test: the program on the host in $((e-s)) s, $(wc -l < "$got") lines"

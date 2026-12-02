@@ -66,13 +66,13 @@ one() {
   # the private files and no view; a closure without K gets no extra root
   if grep -q '^fn env_empty ' "$a" && [ "${entry#v3/kernel/k/}" = "$entry" ]; then kroot=v3/kernel/k; else kroot=""; fi
   if grep -q '^fn session_start ' "$a" && [ "${entry#v3/meta/}" = "$entry" ]; then kroot="$kroot v3/meta"; fi
-  "$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT --unchecked --facts "$d/$i.facts" --dump "$entry" $kroot > "$b" 2>&1 || { { echo "parity_test: load --dump failed on $entry"; head -3 "$b"; } > "$d/$i.res"; return; }
+  "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --facts "$d/$i.facts" --dump "$entry" $kroot > "$b" 2>&1 || { { echo "parity_test: load --dump failed on $entry"; head -3 "$b"; } > "$d/$i.res"; return; }
   if cmp -s "$a" "$b"; then echo "ok $(wc -l < "$a")" > "$d/$i.res"
   else { echo "parity_test: $entry differs"; diff "$a" "$b" | head -6; } > "$d/$i.res"; fi
   rm -f "$a" "$b"
 }
 export -f one; export EVAL INIT d
-entries=(v3/meta/prog/load.shard v3/kernel/t0.shard v3/meta/prog/prove.shard v3/meta/prog/initindex.shard v3/meta/prog/find.shard v3/meta/test/calc_harness.shard v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard)
+entries=(v3/tools/load.shard v3/kernel/t0.shard v3/tools/prove.shard v3/meta/prog/initindex.shard v3/meta/prog/find.shard v3/meta/test/calc_harness.shard v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard)
 for i in "${!entries[@]}"; do echo "$i ${entries[$i]}"; done | xargs -P "$JOBS" -L 1 bash -c 'one "$0" "$1"'
 n=${#entries[@]}; decls=0; failed=0; all=$d/all.facts; : > "$all"
 for i in "${!entries[@]}"; do

@@ -17,7 +17,7 @@ SCRATCH=$(mktemp -d -p v3 path_scratch_XXXXXX)
 trap 'rm -rf "$OUT" "$SCRATCH"' EXIT
 fail=0; checks=0
 bad() { echo "path_test: $*"; fail=$((fail+1)); }
-load() { "$EVAL" direct v3/meta/prog/load.shard --root v3 $INIT "$@"; }
+load() { "$EVAL" direct v3/tools/load.shard --root v3 $INIT "$@"; }
 MAIN=v3/examples/path/path_main.shard
 ENTRY=examples.path.path_main.main
 secs() { echo $(( $(date +%s) - $1 )); }
