@@ -24,6 +24,7 @@
 (use meta.test.loader_kit)
 (use kernel.sym)
 (use kernel.util)
+(use meta.ArgsRes)
 (use meta.Door)
 (use meta.Handle)
 (use meta.InvRes)
@@ -180,6 +181,19 @@
   (match r
     ((PrepOk h) (invoke_run h args nil w))
     ((PrepNo e m) (Prod.mk (RunLink e m) w))))
+;; the same run allowed `left` host calls (ev.shard `run_loop`, which `invoke_run` starts at
+;; `host_calls_max`)
+(fn ht_run_within ((r Prep) (args (List Val)) (left Int) (w World)) (Prod RunRes World)
+  (match r
+    ((PrepOk h)
+     (match (args_at h args)
+       ((ArgsOk ivs) (run_loop h (enter h ivs) nil nil left w))
+       ((ArgsBad i e m) (Prod.mk (RunArg i e m) w))))
+    ((PrepNo e m) (Prod.mk (RunLink e m) w))))
+(fn ht_run_spent ((r RunRes) (reason Symbol)) Bool
+  (match r
+    ((RunExhausted e _) (sym_eq e reason))
+    (_ false)))
 (fn ht_run_ok ((r RunRes)) Bool
   (match r
     (RunOk true)
@@ -259,10 +273,22 @@
                            (ht_run (ht_checked (ht_prog) (ht_nm (sym "total")))
                              (list (VInt 1) (ht_cells (list 2 3)))
                              w8)
-                           ((Prod.mk r4 w9) (Prod.mk (ht_cases pr ph ps say r1 r2 r3 r4) w9)))))))))))))))))))
+                           ((Prod.mk r4 w9)
+                            (match
+                              (ht_run_within say (list (VInt 21) (ht_cells (utf8 "data"))) 0 w9)
+                              ((Prod.mk r5 w10)
+                               (Prod.mk (ht_cases pr ph ps say r1 r2 r3 r4 r5) w10)))))))))))))))))))))
 
 (fn ht_cases
-  ((pr Prog) (ph Prog) (ps Prog) (say Prep) (r1 RunRes) (r2 RunRes) (r3 RunRes) (r4 RunRes))
+  ((pr Prog)
+   (ph Prog)
+   (ps Prog)
+   (say Prep)
+   (r1 RunRes)
+   (r2 RunRes)
+   (r3 RunRes)
+   (r4 RunRes)
+   (r5 RunRes))
   (List Case)
   (let ((total (ht_checked (ht_prog) (ht_nm (sym "total")))))
     (list
@@ -505,6 +531,10 @@
       (Case
         (utf8 "effects: an argument of the wrong type is refused before the run — nothing printed")
         (ht_run_arg r3 1 (sym "not_of_type")))
+      (Case
+        (utf8
+          "effects: the first run again, allowed no host call, ends at its first — exhausted host_calls, nothing printed")
+        (ht_run_spent r5 (sym "host_calls")))
       ;; ---- the checked door's stated limit, as it stands ----
       (Case
         (utf8
