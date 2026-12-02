@@ -1468,7 +1468,8 @@ entries are explained under "Measured" at the end.
   *The loop's proof is an induction for whatever is outside.* The statement is for every
   `Os`, so the induction's hypothesis is used on what the line left outside. Where the line
   stopped the process nothing is asked of the hypothesis: the code's run has ended, and the
-  meaning's remaining arguments write nothing (`say_each_stopped`, from `write_all_stopped`).
+  meaning's remaining arguments write nothing (the fact the program's build makes of
+  `say_each`, from `write_all_dead`).
   *A function that calls nothing outside, inside a program that writes, has the statement of
   one that writes*, its World the World of what is outside as it was (`say`'s first), for any
   outside functions; its caller's rule is `tie_call_same`. (First built as an exact outcome
@@ -1757,6 +1758,40 @@ entries are explained under "Measured" at the end.
   and the check proved all five at its first run and wrote the file. The start it had to
   work out — two bytes in one data word, the first the lowest — is a case the brief had not
   stated; it is stated now. One session, a near copy of `say`.
+- THE FACTS OF A MEANING ARE MADE BY ITS BUILD (`v3/compile/stop_walk.shard`;
+  `v3/compile/README.md`, "The facts of a meaning, made by its build"). What a tie's rules and
+  a file's theorem ask of a meaning's functions — that each leaves the World of a process that
+  has stopped as it is, and the status the meaning gives — was eighteen lemmas proven by hand
+  in five programs' meanings and named by hand in their kits. The agent proposed that the
+  build state and prove them, and put one choice to the owner: whether the fact is written
+  anywhere. DERIVED: nobody writes it; the build reads each function's type and equations,
+  states the fact, proves it, and prints it. Not a line a function in the claim with its
+  proof left to the build — the sentence is the same for every function, so writing it gives
+  a reader nothing to check and a producer one more thing to get wrong. The owner: "My only
+  question is if derived will be flexible enough. Is it actually an adequate approach for
+  every function we may want to write in shard, or is the surrounding harness flexible enough
+  for an excepting function to implement something else?" The answer given: the STATEMENT is
+  general — the tie's rules dictate it, not the function —; the PROOF is a recipe that
+  follows the function's own recursion and knows the patterns it was taught, and it stays
+  shallow, since the fact holds for every argument and needs no invariant of the data; and
+  the ways round exist — the walk uses any lemma a kit names, whoever proved it, and a claim
+  may state the fact itself. The owner: "Agreed, let's proceed with option a on that basis."
+  So a function the recipe does not cover does NOT stop the build: no fact stated, or one
+  stated and its question left with the cause `no_fact_made`, the function named either way;
+  K decides each tie as before, and a tie that wants a fact nobody gave stays open. Not a
+  refusal of the build at the first function with no fact, as the agent had first listed —
+  that would have closed the way round the owner's question was about. Chosen inside it and
+  not put to the owner one by one: ONE form a function, the one that composes
+  (`forall x w, x = w -> stopped w -> F … x = w`, as `std/world.shard` `write_all_dead`),
+  proven by its own induction with every other argument under the `forall` — the two forms
+  the hand lemmas had are its instances; the facts are theorems of the module the build makes
+  of the claim, read where the claim's first theorem stands, each a question with the hint
+  `(stops)`, so that the same step answers a fact an author states; a fact's proof is the
+  walk's one search, over the facts made before it; and the kits name no lemma of a stop —
+  the outside write's own is the step's. With the hand lemmas deleted these facts are checked
+  where the builds run, natively (`v3/compile/test/claim_build.sh`; ruling 35); what the
+  recipe covers and what it leaves is held on shapes no program has
+  (`v3/compile/test/stop_facts.sh`).
 
 ## Proofs and automation
 

@@ -8,14 +8,19 @@
 # (v3/compile/NAME_claim.shard) as a module in memory: the tie of each function's code, stated
 # at a World, and the theorem that the program's FILE ends as its meaning says
 # (v3/compile/x86/file.shard), each with its proof `auto` and each answered with the proof
-# state the library filled the goal in; K decides each. Then the program writes the file: its
+# state the library filled the goal in; K decides each. Before them the build states what the
+# proofs want of the MEANING's functions — that each leaves the World of a process that has
+# stopped as it is, and the status the meaning gives — and proves that the same way
+# (v3/compile/stop_walk.shard): no file holds those. Then the program writes the file: its
 # bytes are read off the term the accepted theorem names, K is asked that the term is those
 # bytes, and the file is written after K's accept.
 # Held here, of each program: the claim alone loads with nothing refused and its theorems
 # pending — only the claim is in the tree, no proof of it —; the build program loads checked
-# against the view and builds; run, each question is filled, K accepts each tie, the file's
-# theorem and the equation of the file's bytes on Lean's three axioms and on no parameter, the
-# module closes in a session with no failure, and the file is written at its size. Of the
+# against the view and builds; the meaning's file holds no theorem of what the build makes;
+# run, the facts of the meaning are stated, each question is filled, K accepts each fact, each
+# tie, the file's theorem and the equation of the file's bytes on Lean's three axioms and on
+# no parameter, the module closes in a session with no failure, and the file is written at
+# its size. Of the
 # file (v3/compile/test/cases.sh): for cases of the kernel's answers and arguments — every byte
 # taken at once, a byte or a few a call, more than was offered, no argument, no name, an empty
 # argument, failures and the process ended by the kernel at several places — the theorem's
@@ -59,13 +64,15 @@ if [ $# != 1 ]; then
 fi
 
 P=$1
+# TIES: the claim's theorems before the file's. FACTS: what the build makes of the meaning, in
+# the order it states them — a function's after those of the functions it calls
 case $P in
-  greet) TIES="greet_at_tie";;
-  say)   TIES="say_at_tie0 say_at_tie1 say_at_tie2 say_at_tie3";;
-  up)    TIES="up_at_tie0 up_at_tie1 up_at_tie2 up_at_tie3";;
-  twice) TIES="twice_at_tie0 twice_at_tie1 twice_at_tie2 twice_at_tie3";;
-  echo)  TIES="echo_at_tie0 echo_at_tie1 echo_at_tie2 echo_at_tie3 echo_at_tie4 echo_at_tie5 echo_at_tie6";;
-  shout) TIES="shout_at_tie0 shout_at_tie1 shout_at_tie2 shout_at_tie3";;
+  greet) TIES="greet_at_tie"; FACTS="greet_status";;
+  say)   TIES="say_at_tie0 say_at_tie1 say_at_tie2 say_at_tie3"; FACTS="say_line_stops say_status say_each_stops";;
+  up)    TIES="up_at_tie0 up_at_tie1 up_at_tie2 up_at_tie3"; FACTS="up_each_stops up_status up_line_stops up_all_stops";;
+  twice) TIES="twice_at_tie0 twice_at_tie1 twice_at_tie2 twice_at_tie3"; FACTS="twice_line_stops twice_status twice_each_stops";;
+  echo)  TIES="echo_at_tie0 echo_at_tie1 echo_at_tie2 echo_at_tie3 echo_at_tie4 echo_at_tie5 echo_at_tie6"; FACTS="echo_more_stops echo_status echo_first_stops";;
+  shout) TIES="shout_at_tie0 shout_at_tie1 shout_at_tie2 shout_at_tie3"; FACTS="shout_line_stops shout_status shout_each_stops";;
   *) echo "$ME: no program $P (greet, say, up, twice, echo, shout)"; exit 1;;
 esac
 NAME=${P}_build
@@ -90,6 +97,9 @@ checks=$((checks+1)); grep -q "^LOAD: .* refused 0  pending $n .* errors 0\$" "$
 for t in $THEOREMS; do
   checks=$((checks+1)); grep -q "^PENDING compile.${P}_claim.$t auto_missing" "$OUT/claim.txt" || bad "$t is not pending in the claim alone"
 done
+# and the meaning's file proves nothing of what the build makes: the family has no instance
+# written by hand
+checks=$((checks+1)); [ "$(grep -c -E '^\(theorem [a-z0-9_]+_(status|stopped|dead|stops)[ )]' $C/${P}_src.shard)" = 0 ] || bad "$C/${P}_src.shard states a fact the build makes"
 
 # ---- (2) the program: loaded checked against the view, built natively. The build keeps its
 # text under the binary's name (v3/bin/emit/), so each program's binary has a name of its own
@@ -114,13 +124,18 @@ s=$(date +%s)
 "$PROG" v3 "$EXPORT" "$INDEX" $C/${P}_claim.shard --write "$F" > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
+# the facts of the meaning are the first questions, in the order they are stated
+checks=$((checks+1)); [ "$(grep -c '^fact: ' "$OUT/run.txt")" = "$(echo $FACTS | wc -w)" ] || { bad "the facts stated are not $FACTS"; grep '^fact: ' "$OUT/run.txt" | cut -c1-120; }
+for f in $FACTS; do
+  checks=$((checks+1)); grep -q "^fact: (theorem $f " "$OUT/run.txt" || bad "the fact $f is not stated"
+done
 k=0
-for t in $THEOREMS; do
-  checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k is not filled by the walk"
+for t in $FACTS $THEOREMS; do
+  checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k ($t) is not filled by the walk"
   ok compile.${P}_claim.$t
   k=$((k+1))
 done
-checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal, an error or a question left"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN' "$OUT/run.txt" | head -5 | cut -c1-300; }
+checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal, an error, a question left or a fact not made"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "module compile.${P}_claim: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module compile.${P}_claim did not close in a session with no failure"
 . $C/test/cases.sh
 checks=$((checks+1)); grep -qx "file of compile.${P}_claim.${P}_file_ends: $SIZE bytes" "$OUT/run.txt" || { bad "the file read off the theorem is not $SIZE bytes"; grep '^file of' "$OUT/run.txt"; }

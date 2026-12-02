@@ -20,10 +20,16 @@
 ;;; ties of the functions its code calls. A FILE'S THEOREM (x86/file.shard `file_ends_as`,
 ;;; `file_ends_plain`) is a question as a tie is, with the hint `(file)` and the entry's tie
 ;;; after `uses`: the step that answers it is file_walk.shard's.
+;;; WHAT IT MAKES OF THE MEANING: where a file's first theorem stands, the facts the proofs
+;;; want of the kit's source functions are stated — what each does in a process that has
+;;; stopped, the status the meaning gives — as theorems of the same module with the hint
+;;; `(stops)`, and answered by stop_walk.shard's step ("the facts of the meaning, made"
+;;; below). A fact that is not made does not fail the build; a tie left open does.
 ;;;
 ;;; The program's command line is ROOT EXPORT INDEX FILE… [--write PATH], the files in the order
 ;;; they are built. It prints a line for each question and K's record of each theorem of each
-;;; module; its exit code is 0 where every module closed and the session holds no failure. That
+;;; module, a line for each fact it states of the meaning; its exit code is 0 where every
+;;; module closed, no tie and no file's theorem was left, and the session holds no failure. That
 ;;; K accepted is the program's report: the level of verdict its project chose (ruling 35).
 ;;; With `--write PATH` the executable an accepted theorem states is written to PATH, after K
 ;;; accepted that the theorem's file is the bytes written ("the file written" below).
@@ -39,6 +45,7 @@
 (import "../ast/records.shard")
 (import "walk.shard")
 (import "file_walk.shard")
+(import "stop_walk.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -52,6 +59,7 @@
 (use kernel.sym)
 (use kernel.util)
 (use compile.file_walk)
+(use compile.stop_walk)
 (use compile.walk)
 (use kernel.expr.Expr)
 (use kernel.expr.Literal)
@@ -63,6 +71,7 @@
 (use ast.script.Tried)
 (use ast.sexpr.RAll)
 (use ast.sexpr.SExpr)
+(use compile.stop_walk.StMade)
 (use compile.walk.TwCx)
 (use compile.walk.TwOpen)
 (use compile.walk.TwOut)
@@ -153,13 +162,23 @@
     ((cons n r) (cb_notes r (write_line (append (utf8 "  note: ") n) w)))))
 
 ;; ---- what the author wrote after `auto` ---------------------------------------------------------------
-;; (induct X) / (cases X): the list the theorem is split on; (file): the theorem is a file's
-;; (file_walk.shard); (uses T…): the ties above it — for a file's theorem, the entry's
-(type CbSplit (CbNone) (CbInd Symbol) (CbCases Symbol) (CbFile))
+;; the step that answers the question: (file), the theorem is a file's (file_walk.shard);
+;; (stops), it is a fact of the meaning (stop_walk.shard); with neither it is a tie
+(type CbStep (CbTie) (CbFile) (CbStops))
+(fn cb_step ((hs (List SExpr))) CbStep
+  (match hs
+    (nil (CbTie))
+    ((cons (SList (cons (SSym k) nil)) r)
+     (if (sym_eq k (sym "file")) (CbFile)
+     (if (sym_eq k (sym "stops")) (CbStops)
+     (cb_step r))))
+    ((cons _ r) (cb_step r))))
+;; (induct X) / (cases X): the list the theorem is split on; (uses T…): the ties above it —
+;; for a file's theorem, the entry's
+(type CbSplit (CbNone) (CbInd Symbol) (CbCases Symbol))
 (fn cb_split ((hs (List SExpr))) CbSplit
   (match hs
     (nil (CbNone))
-    ((cons (SList (cons (SSym k) nil)) r) (if (sym_eq k (sym "file")) (CbFile) (cb_split r)))
     ((cons (SList (cons (SSym k) (cons (SSym x) nil))) r)
      (if (sym_eq k (sym "induct")) (CbInd x)
      (if (sym_eq k (sym "cases")) (CbCases x)
@@ -179,19 +198,51 @@
     ((cons _ r) (cb_uses md r))))
 
 ;; ---- one question ---------------------------------------------------------------------------------------
-;; the kit of a question: a file's theorem brings the lemmas of what a start hands over
-(fn cb_kit_for ((kit CbKit) (sp CbSplit)) CbKit
-  (match sp
-    ((CbFile)
-     (match kit
-       ((CbKit rules lemmas keeps fns) (CbKit rules (append lemmas (file_lemmas)) keeps fns))))
-    (_ kit)))
-(fn cb_walk ((st Proof) (g Goal) (cx TwCx) (sp CbSplit) (uses (List Symbol))) TwOut
-  (match sp
+;; the kit of a question: the project's with the facts the build made of its meaning
+;; (`cb_kit_with`, at the question); then the outside's own fact of a stop; a file's theorem
+;; brings the lemmas of what a start hands over
+(fn cb_kit_for ((kit CbKit) (step CbStep)) CbKit
+  (match kit
+    ((CbKit rules lemmas keeps fns)
+     (CbKit rules
+       (append lemmas
+         (append (stop_lemmas)
+           (match step
+             ((CbFile) (file_lemmas))
+             (_ nil))))
+       keeps
+       fns))))
+(fn cb_kit_with ((kit CbKit) (made (List Symbol))) CbKit
+  (match kit
+    ((CbKit rules lemmas keeps fns) (CbKit rules (append lemmas made) keeps fns))))
+(fn cb_kit_fns ((kit CbKit)) (List Symbol)
+  (match kit
+    ((CbKit _ _ _ fns) fns)))
+(fn cb_walk ((st Proof) (g Goal) (cx TwCx) (step CbStep) (sp CbSplit) (uses (List Symbol))) TwOut
+  (match step
     ((CbFile) (file_walk st g cx uses))
-    ((CbNone) (tie_walk st g cx))
-    ((CbInd x) (tie_walk_list st g cx true x (sym "c") (sym "r") (sym "ih")))
-    ((CbCases x) (tie_walk_list st g cx false x (sym "c") (sym "r") (sym "ih")))))
+    ((CbStops)
+     (match sp
+       ((CbNone) (stop_walk st g cx))
+       ((CbInd x) (stop_walk_list st g cx true x))
+       ((CbCases x) (stop_walk_list st g cx false x))))
+    ((CbTie)
+     (match sp
+       ((CbNone) (tie_walk st g cx))
+       ((CbInd x) (tie_walk_list st g cx true x (sym "c") (sym "r") (sym "ih")))
+       ((CbCases x) (tie_walk_list st g cx false x (sym "c") (sym "r") (sym "ih")))))))
+;; a question the walk did not fill is left. A tie or a file's theorem left is the build's
+;; failure. A fact of the meaning not made is not: its record says so (`no_fact_made`), the
+;; build goes on, and a tie that wants the fact stays open unless the kit gives it another way
+(fn cb_left ((s Session) (m Module) (p Proving) (step CbStep) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match step
+    ((CbStops) (theorem_pending s m p (sym "no_fact_made") w))
+    (_ (theorem_leave s m p w))))
+(fn cb_left_says ((step CbStep)) (List Int)
+  (match step
+    ((CbStops) (utf8 ": NO FACT MADE, the build goes on"))
+    (_ (utf8 ": LEFT OPEN"))))
 
 ;; ---- the records of what was read ---------------------------------------------------------------------
 ;; names with commas between them
@@ -233,17 +284,21 @@
          w)))
     ((cons _ r) (cb_recs mine r w))))
 
-;; the records that are a refusal, an error or a question left
+;; the records that are a refusal, an error or a question left — but for a fact of the
+;; meaning that was not made (`cb_left`)
 (fn cb_bad ((rs (List Rec))) Int
   (match rs
     (nil 0)
     ((cons (RRefuse _ _) r) (+ 1 (cb_bad r)))
-    ((cons (RPending _ _) r) (+ 1 (cb_bad r)))
+    ((cons (RPending _ why) r) (+ (if (sym_eq why (sym "no_fact_made")) 0 1) (cb_bad r)))
     ((cons (RReadErr _ _ _) r) (+ 1 (cb_bad r)))
     ((cons (RLoadErr _ _ _) r) (+ 1 (cb_bad r)))
     ((cons _ r) (cb_bad r))))
 
 ;; ---- the driving loop: while the reading is stopped, pass the stop ----------------------------------------
+;; `made`: the facts the build stated of the meaning (below). Each joins a question's kit from
+;; where the state holds it — it is a theorem of the same module, read before the theorems
+;; that want it.
 ;; A reading stops at an import, which is passed as a build passes one (the view's `need_load`:
 ;; the module loaded with everything it imports, each `auto` of its files answered from the
 ;; sidecar), and at a question, which the walk answers. A form stops once a reading, and is read
@@ -258,6 +313,7 @@
      (cons f (cons f (cons f (cons f (cons f (cons f (cons f (cons f (cb_turns r))))))))))))
 (fn cb_drive
   ((kit CbKit)
+   (made (List Symbol))
    (md (List Int))
    (r (Added Session Module Proving))
    (turns (List SExpr))
@@ -271,14 +327,18 @@
        ((Added s m rs) (Prod.mk (Added s m rs) w))
        ((Needs s m _ _)
         (match (need_load s m w)
-          ((Prod.mk r1 w1) (cb_drive kit md r1 left n w1))))
+          ((Prod.mk r1 w1) (cb_drive kit made md r1 left n w1))))
        ((Wants s m p)
         (let
           ((cx TwCx
-             (cb_cx (cb_kit_for kit (cb_split (proving_hints p))) (proving_state p)
+             (cb_cx
+               (cb_kit_for (cb_kit_with kit (st_held (proving_state p) made))
+                 (cb_step (proving_hints p)))
+               (proving_state p)
                (cb_uses md (proving_hints p)))))
           (match
-            (cb_walk (proving_state p) (proving_goal p) cx (cb_split (proving_hints p))
+            (cb_walk (proving_state p) (proving_goal p) cx (cb_step (proving_hints p))
+              (cb_split (proving_hints p))
               (cb_uses md (proving_hints p)))
             ((TwOut st nil ns)
              (match
@@ -287,16 +347,17 @@
                    (write_line
                      (append (utf8 "question ") (append (show_int n) (utf8 ": filled by the walk")))
                      w)))
-               ((Prod.mk r1 w1) (cb_drive kit md r1 left (+ n 1) w1))))
+               ((Prod.mk r1 w1) (cb_drive kit made md r1 left (+ n 1) w1))))
             ((TwOut st os ns)
              (match
-               (theorem_leave s m p
+               (cb_left s m p (cb_step (proving_hints p))
                  (cb_notes ns
                    (cb_opens st cx os
                      (write_line
-                       (append (utf8 "question ") (append (show_int n) (utf8 ": LEFT OPEN")))
+                       (append (utf8 "question ")
+                         (append (show_int n) (cb_left_says (cb_step (proving_hints p)))))
                        w))))
-               ((Prod.mk r1 w1) (cb_drive kit md r1 left (+ n 1) w1)))))))))))
+               ((Prod.mk r1 w1) (cb_drive kit made md r1 left (+ n 1) w1)))))))))))
 
 ;; ---- a file built as a module ----------------------------------------------------------------------------
 ;; a file's module: its path under the root without `.shard`, a dot for each slash
@@ -319,25 +380,77 @@
        (none none)
        ((some body) (some (cb_dots (rev body))))))))
 ;; the module closed and its records printed: the session after and the records, where nothing
-;; failed
-(fn cb_built ((md (List Int)) (rw (Prod (Added Session Module Proving) World)))
+;; failed. `rs0`: the records of what was read before the last `add`
+(fn cb_built ((md (List Int)) (rs0 (List Rec)) (rw (Prod (Added Session Module Proving) World)))
   (Prod (Option (Prod Session (List Rec))) World)
   (match rw
     ((Prod.mk (Wants _ _ _) w) (Prod.mk none (write_line (utf8 "a question is still open") w)))
     ((Prod.mk (Needs _ _ _ _) w) (Prod.mk none (write_line (utf8 "an import is still open") w)))
-    ((Prod.mk (Added s m rs) w)
-     (match (module_close s m)
-       ((Done s2)
-        (Prod.mk (if (bool_and (= (failures s2) 0) (= (cb_bad rs) 0)) (some (Prod.mk s2 rs)) none)
-          (write_line
-            (append (utf8 "module ")
-              (append md
-                (append (utf8 ": closed; failures of the session: ") (show_int (failures s2)))))
-            (cb_recs (tw_name (sym_of_chars md)) rs w))))
-       ((Refused x why)
-        (Prod.mk none
-          (write_line (append (utf8 "not closed: ") (append (chars_of_sym x) (cons 32 why)))
-            (cb_recs (tw_name (sym_of_chars md)) rs w))))))))
+    ((Prod.mk (Added s m rs1) w) (cb_closed md s m (append rs0 rs1) w))))
+(fn cb_closed ((md (List Int)) (s Session) (m Module) (rs (List Rec)) (w World))
+  (Prod (Option (Prod Session (List Rec))) World)
+  (match (module_close s m)
+    ((Done s2)
+     (Prod.mk (if (bool_and (= (failures s2) 0) (= (cb_bad rs) 0)) (some (Prod.mk s2 rs)) none)
+       (write_line
+         (append (utf8 "module ")
+           (append md (append (utf8 ": closed; failures of the session: ") (show_int (failures s2)))))
+         (cb_recs (tw_name (sym_of_chars md)) rs w))))
+    ((Refused x why)
+     (Prod.mk none
+       (write_line (append (utf8 "not closed: ") (append (chars_of_sym x) (cons 32 why)))
+         (cb_recs (tw_name (sym_of_chars md)) rs w))))))
+;; ---- the facts of the meaning, made ----------------------------------------------------------------------
+;; A file's forms are read in two parts, cut where its first theorem stands. After the first —
+;; its imports, so the session holds the meaning — the build states what stop_walk.shard makes
+;; of the kit's source functions: a theorem a function, its proof `auto`. Those are read
+;; before the file's own theorems, into the same module, and each is a question as a tie is;
+;; their names join the kit of every question after. A file with no theorem has nothing made
+;; for it.
+(fn cb_is_theorem ((f SExpr)) Bool
+  (match f
+    ((SList (cons (SSym k) _)) (sym_eq k (sym "theorem")))
+    (_ false)))
+(fn cb_cut ((forms (List SExpr)) (acc (List SExpr))) (Prod (List SExpr) (List SExpr))
+  (match forms
+    (nil (Prod.mk (rev acc) nil))
+    ((cons f r) (if (cb_is_theorem f) (Prod.mk (rev acc) forms) (cb_cut r (cons f acc))))))
+;; the names as theorems of the module being built
+(fn cb_in ((md (List Int)) (xs (List Symbol))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons x r) (cons (sym_of_chars (append md (cons 46 (chars_of_sym x)))) (cb_in md r)))))
+;; each fact as it is stated, and each function of a World none is stated of
+(fn cb_stated_lines ((forms (List SExpr)) (w World)) World
+  (match forms
+    (nil w)
+    ((cons f r)
+     (cb_stated_lines r
+       (write_line
+         (append (utf8 "fact: ")
+           (match (source_text f)
+             ((some tx) (cb_take tx 600))
+             (none (utf8 "<a tree with no text>"))))
+         w)))))
+(fn cb_said ((ns (List (List Int))) (w World)) World
+  (match ns
+    (nil w)
+    ((cons n r) (cb_said r (write_line n w)))))
+(fn cb_rest
+  ((kit CbKit) (md (List Int)) (rest (List SExpr)) (rw (Prod (Added Session Module Proving) World)))
+  (Prod (Option (Prod Session (List Rec))) World)
+  (match rw
+    ((Prod.mk (Added s m rs0) w)
+     (match rest
+       (nil (cb_closed md s m rs0 w))
+       (_
+         (match (stop_forms (proof_start s nil) (cb_kit_fns kit))
+           ((StMade forms names notes)
+            (match (add s m (append forms rest) (cb_said notes (cb_stated_lines forms w)))
+              ((Prod.mk r w1)
+               (cb_built md rs0
+                 (cb_drive kit (cb_in md names) md r (cb_turns (append forms rest)) 0 w1)))))))))
+    (_ (cb_built md nil rw))))
 ;; the file read, its forms added to a module of the name `md`, each question answered
 (fn cb_build ((kit CbKit) (s Session) (md (List Int)) (file (List Int)) (w World))
   (Prod (Option (Prod Session (List Rec))) World)
@@ -352,8 +465,10 @@
            (Prod.mk none
              (write_line (append (utf8 "no module: ") (append (chars_of_sym x) (cons 32 why))) w2)))
           ((Prod.mk (Done (Prod.mk s1 m)) w2)
-           (match (add s1 m forms w2)
-             ((Prod.mk r w3) (cb_built md (cb_drive kit md r (cb_turns forms) 0 w3)))))))))))
+           (match (cb_cut forms nil)
+             ((Prod.mk pre rest)
+              (match (add s1 m pre w2)
+                ((Prod.mk r w3) (cb_rest kit md rest (cb_drive kit nil md r (cb_turns pre) 0 w3)))))))))))))
 ;; ---- the file written -------------------------------------------------------------------------------------
 ;; A module whose accepted theorem states a file (x86/file.shard `file_ends_as`,
 ;; `file_ends_plain`: of `(pf_file DATA ARGD PROG I)`) has that file written where the command

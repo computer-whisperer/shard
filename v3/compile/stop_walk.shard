@@ -1,0 +1,419 @@
+;;; v3/compile/stop_walk.shard — THE FACTS OF A MEANING, MADE: what a build states and proves
+;;; of the functions a program's meaning is written with, so that no one writes them
+;;; (docs/DECISIONS.md, "The facts of a meaning are made by its build"). A meaning is a function
+;;; on a World (std/world.shard), and the rules that tie code to it ask, wherever a process may
+;;; have stopped, that what the meaning does after that point leaves the World as it is. That
+;;; is a fact of each function of the meaning, and of a function that calls itself it wants an
+;;; induction of its own. Two kinds are made, each a theorem with the proof `auto` and the
+;;; hint `(stops)`, read into the module a build makes of a claim:
+;;;
+;;;   F_stops    of a function F that takes one World and gives one: over anything that is a
+;;;              World w of a process that has stopped, F gives w —
+;;;                (forall (… x w) (-> (= x w) (= (runs (World.life w)) false) (= (F … x …) w)))
+;;;              the form in which the fact composes (std/world.shard `write_all_dead`): of two
+;;;              functions after a stop the outer is this, its premise the inner; where x is w
+;;;              the premise is `rfl`
+;;;   F_status   of a function that gives a word and a World, each equation's right side a pair
+;;;              written out with the same closed word V: (= (Prod.fst (F …)) V)
+;;;
+;;;   (stop_forms STATE FNS) → (StMade FORM… NAME… NOTE…)   what is stated of the functions FNS
+;;;   (stop_walk STATE GOAL CX) → (TwOut …)                 a fact's proof found, or what is open
+;;;   (stop_walk_list STATE GOAL CX INDUCT X)               the same of a fact split on a list
+;;;
+;;; WHAT IS READ of a function: its type and its equations `F.eq_N`, which the session holds as
+;;; theorems. An argument whose pattern is not a variable in some equation is the one the
+;;; function matches on; the fact is split on it — by induction where a right side names F, by
+;;; cases else — and has it for its parameter, every other argument under the `forall`, so that
+;;; an induction's hypothesis is of any of them.
+;;; HOW A FACT IS PROVEN: the split; in each case the binders introduced, the meaning put in
+;;; normal form by the equations of the program's functions (as a tie's is, walk.shard), and
+;;; the walk's one search over the hypotheses — the induction's among them —, the facts made
+;;; before this one, the kit, and `write_all_dead`. It is a program, not a proof: K checks
+;;; what it fills a goal with.
+;;; WHAT IT DOES NOT DO: a function that matches on more than one argument, or on one that is
+;;; not a list, or on a list two cells deep; one that calls itself on a number; functions that
+;;; call each other in a ring. Of the first two no fact is stated and a note says why; of the
+;;; others the fact is stated and its question left, with what is open shown. A build goes on
+;;; either way: a tie that wants the fact stays open unless the project's kit names a lemma
+;;; that gives it, whoever proved that.
+
+(import "../meta")
+(import "../kernel/name.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/expr.shard")
+(import "../kernel/util.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/script.shard")
+(import "walk.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use kernel.expr)
+(use kernel.name)
+(use ast.script)
+(use ast.sexpr)
+(use kernel.sym)
+(use kernel.util)
+(use compile.walk)
+(use kernel.expr.Expr)
+(use kernel.name.Name)
+(use ast.script.Node)
+(use ast.script.Tried)
+(use ast.sexpr.SExpr)
+(use compile.walk.TwCx)
+(use compile.walk.TwG)
+(use compile.walk.TwIn)
+(use compile.walk.TwOpen)
+(use compile.walk.TwOut)
+(use compile.walk.TwR)
+
+;; ---- a function read ------------------------------------------------------------------------------------
+;; a term whose head is the constant of that dotted name
+(fn st_is ((e Expr) (n Symbol)) Bool
+  (match (get_app_fn e)
+    ((Const _ k _) (name_eq k (tw_name n)))
+    (_ false)))
+(fn st_is_world ((t Expr)) Bool (st_is t (sym "std.world.World")))
+;; the types of a function's parameters
+(fn st_doms ((t Expr)) (List Expr)
+  (match t
+    ((Pi _ _ _ a b) (cons a (st_doms b)))
+    (_ nil)))
+(fn st_worlds ((ds (List Expr))) Int
+  (match ds
+    (nil 0)
+    ((cons d r) (+ (if (st_is_world d) 1 0) (st_worlds r)))))
+;; an equation of a function: the patterns of its left side and its right side, under the
+;; equation's binders
+(type StEq (StEq (List Expr) Expr))
+(fn st_eqs ((st Proof) (es (List Symbol))) (List StEq)
+  (match es
+    (nil nil)
+    ((cons e r)
+     (match (statement_of st (tw_name e))
+       (none (st_eqs st r))
+       ((some t)
+        (match (get_app_args (tw_end t))
+          ((cons _ (cons l (cons rhs nil))) (cons (StEq (get_app_args l) rhs) (st_eqs st r)))
+          (_ (st_eqs st r))))))))
+;; whether a term names a constant
+(fn st_mentions ((e Expr) (n Name)) Bool
+  (match e
+    ((Const _ k _) (name_eq k n))
+    ((App _ f a) (if (st_mentions f n) true (st_mentions a n)))
+    ((Lam _ _ _ t b) (if (st_mentions t n) true (st_mentions b n)))
+    ((Pi _ _ _ t b) (if (st_mentions t n) true (st_mentions b n)))
+    ((Let _ _ t v b)
+     (if (st_mentions t n) true
+     (if (st_mentions v n) true
+     (st_mentions b n))))
+    ((Proj _ _ _ x) (st_mentions x n))
+    (_ false)))
+(fn st_any_mentions ((eqs (List StEq)) (n Name)) Bool
+  (match eqs
+    (nil false)
+    ((cons (StEq _ rhs) r) (if (st_mentions rhs n) true (st_any_mentions r n)))))
+;; the functions of the list, other than f, that f's equations call
+(fn st_calls ((eqs (List StEq)) (f Symbol) (fns (List Symbol))) (List Symbol)
+  (match fns
+    (nil nil)
+    ((cons g r)
+     (if (sym_eq g f) (st_calls eqs f r)
+     (if (st_any_mentions eqs (tw_name g)) (cons g (st_calls eqs f r))
+     (st_calls eqs f r))))))
+;; the places at which some equation's pattern is not a variable
+(fn st_split_at ((eqs (List StEq)) (i Int)) Bool
+  (match eqs
+    (nil false)
+    ((cons (StEq ps _) r)
+     (match (tw_nth ps i)
+       ((some (BVar _ _)) (st_split_at r i))
+       ((some _) true)
+       (none (st_split_at r i))))))
+(fn st_splits ((eqs (List StEq)) (i Int) (n Int)) (List Int)
+  (if (< i n) (if (st_split_at eqs i) (cons i (st_splits eqs (+ i 1) n)) (st_splits eqs (+ i 1) n))
+  nil))
+;; the one place a function matches at, a list's — -1 where it matches at none —, or why the
+;; function has no shape a fact is made of
+(type StShape (StShape Int) (StBad (List Int)))
+(fn st_shape ((ds (List Expr)) (eqs (List StEq))) StShape
+  (match eqs
+    (nil (StBad (utf8 "the session holds no equation of it")))
+    (_
+      (match (st_splits eqs 0 (len ds))
+        (nil (StShape -1))
+        ((cons j nil)
+         (match (tw_nth ds j)
+           ((some d)
+            (if (st_is d (sym "List")) (StShape j)
+            (StBad (utf8 "it matches on an argument that is not a list"))))
+           (none (StBad (utf8 "an equation has a pattern the type has no parameter for")))))
+        (_ (StBad (utf8 "it matches on more than one argument")))))))
+
+;; ---- a fact stated, as source ---------------------------------------------------------------------------
+;; the names a fact gives a function's parameters: the World `x`, the others `a0`, `a1`, … by
+;; their places
+(fn st_names ((ds (List Expr)) (i Int)) (List Symbol)
+  (match ds
+    (nil nil)
+    ((cons d r)
+     (cons (if (st_is_world d) (sym "x") (sym_of_chars (append (utf8 "a") (show_nat i))))
+       (st_names r (+ i 1))))))
+;; each parameter as a binder, `(NAME TYPE)`: none where a type is not a closed term with a
+;; source of its own
+(fn st_binders ((st Proof) (ds (List Expr)) (ns (List Symbol))) (Option (List SExpr))
+  (match ds
+    (nil (some nil))
+    ((cons d r)
+     (match ns
+       (nil none)
+       ((cons n nr)
+        (if (has_loose_bvars d) none
+        (match (term_source st d)
+          ((Refused _ _) none)
+          ((Done t)
+           (match (st_binders st r nr)
+             (none none)
+             ((some rest) (some (cons (SList (list (SSym n) t)) rest))))))))))))
+;; a list without what stands at i; all of it where i is -1
+(fn st_but ((xs (List SExpr)) (i Int)) (List SExpr)
+  (match xs
+    (nil nil)
+    ((cons x r) (if (= i 0) r (cons x (st_but r (- i 1)))))))
+(fn st_at ((xs (List SExpr)) (i Int)) (List SExpr)
+  (match xs
+    (nil nil)
+    ((cons x r) (if (= i 0) (list x) (st_at r (- i 1))))))
+(fn st_sym_at ((xs (List Symbol)) (i Int)) (Option Symbol)
+  (match xs
+    (nil none)
+    ((cons x r) (if (= i 0) (some x) (st_sym_at r (- i 1))))))
+(fn st_syms ((ns (List Symbol))) (List SExpr)
+  (match ns
+    (nil nil)
+    ((cons n r) (cons (SSym n) (st_syms r)))))
+(fn st_call ((f Symbol) (ns (List Symbol))) SExpr (SList (cons (SSym f) (st_syms ns))))
+(fn st_eq ((a SExpr) (b SExpr)) SExpr (SList (list (SSym (sym "=")) a b)))
+(fn st_forall ((bs (List SExpr)) (body SExpr)) SExpr
+  (match bs
+    (nil body)
+    (_ (SList (list (SSym (sym "forall")) (SList bs) body)))))
+;; over anything that is a World w of a process that has stopped, F gives w
+(fn st_stops_stmt ((f Symbol) (ns (List Symbol)) (bs (List SExpr))) SExpr
+  (st_forall (append bs (list (SList (list (SSym (sym "w")) (SSym (sym "std.world.World"))))))
+    (SList
+      (list (SSym (sym "->")) (st_eq (SSym (sym "x")) (SSym (sym "w")))
+        (st_eq
+          (SList
+            (list (SSym (sym "std.world.runs"))
+              (SList (list (SSym (sym "std.world.World.life")) (SSym (sym "w"))))))
+          (SSym (sym "Bool.false")))
+        (st_eq (st_call f ns) (SSym (sym "w")))))))
+;; what the author of a claim would write after `auto`: the step, and the split
+(fn st_hint ((ind Bool) (x (Option Symbol))) (List SExpr)
+  (cons (SSym (sym "walk"))
+    (cons (SList (list (SSym (sym "stops"))))
+      (match x
+        (none nil)
+        ((some n) (list (SList (list (SSym (if ind (sym "induct") (sym "cases"))) (SSym n)))))))))
+(fn st_theorem ((name Symbol) (params (List SExpr)) (stmt SExpr) (hint (List SExpr))) SExpr
+  (SList
+    (list (SSym (sym "theorem")) (SSym name) (SList params) stmt
+      (SList (cons (SSym (sym "auto")) hint)))))
+;; a fact's name: the function's own, what stands after its last dot, and the kind
+(fn st_leaf ((cs (List Int)) (acc (List Int))) (List Int)
+  (match cs
+    (nil (rev acc))
+    ((cons c r) (if (= c 46) (st_leaf r nil) (st_leaf r (cons c acc))))))
+(fn st_fact_name ((f Symbol) (kind (List Int))) Symbol
+  (sym_of_chars (append (st_leaf (chars_of_sym f) nil) kind)))
+
+;; ---- what is made of one function -------------------------------------------------------------------------
+;; a fact — the function, the functions of the list its equations call, the theorem's name
+;; and its form —; a note of why none is stated; or nothing, of a function that is not one of
+;; a World
+(type StOne (StFact Symbol (List Symbol) Symbol SExpr) (StNote (List Int)) (StSkip))
+(fn st_why ((f Symbol) (why (List Int))) (List Int)
+  (append (utf8 "no fact stated of ") (append (chars_of_sym f) (append (utf8 ": ") why))))
+(fn st_stops
+  ((st Proof) (f Symbol) (fns (List Symbol)) (ds (List Expr)) (ns (List Symbol)) (eqs (List StEq)))
+  StOne
+  (if (= (st_worlds ds) 1)
+    (match (st_shape ds eqs)
+      ((StBad why) (StNote (st_why f why)))
+      ((StShape j)
+       (match (st_binders st ds ns)
+         (none (StNote (st_why f (utf8 "a parameter's type is not a closed term with a source"))))
+         ((some bs)
+          (StFact f (st_calls eqs f fns) (st_fact_name f (utf8 "_stops"))
+            (st_theorem (st_fact_name f (utf8 "_stops")) (st_at bs j)
+              (st_stops_stmt f ns (st_but bs j))
+              (st_hint (st_any_mentions eqs (tw_name f)) (st_sym_at ns j))))))))
+    (StNote (st_why f (utf8 "it does not take one World")))))
+;; the word the equations give: each right side a pair written out, the first of each the
+;; same closed term
+(fn st_word ((eqs (List StEq)) (v (Option Expr))) (Option Expr)
+  (match eqs
+    (nil v)
+    ((cons (StEq _ rhs) r)
+     (if (st_is rhs (sym "Prod.mk"))
+       (match (get_app_args rhs)
+         ((cons _ (cons _ (cons a (cons _ nil))))
+          (if (has_loose_bvars a) none
+          (match v
+            (none (st_word r (some a)))
+            ((some b) (if (expr_eq a b) (st_word r v) none)))))
+         (_ none))
+       none))))
+(fn st_status ((st Proof) (f Symbol) (ds (List Expr)) (ns (List Symbol)) (eqs (List StEq))) StOne
+  (if (< 1 (st_worlds ds)) (StNote (st_why f (utf8 "it takes more than one World")))
+  (match (st_shape ds eqs)
+    ((StBad why) (StNote (st_why f why)))
+    ((StShape j)
+     (match (st_word eqs none)
+       (none
+         (StNote
+           (st_why f (utf8 "its equations do not each give a pair written out with one closed word"))))
+       ((some v)
+        (match (term_source st v)
+          ((Refused _ _) (StNote (st_why f (utf8 "the word it gives has no source"))))
+          ((Done vs)
+           (match (st_binders st ds ns)
+             (none
+               (StNote (st_why f (utf8 "a parameter's type is not a closed term with a source"))))
+             ((some bs)
+              (StFact f nil (st_fact_name f (utf8 "_status"))
+                (st_theorem (st_fact_name f (utf8 "_status")) (st_at bs j)
+                  (st_forall (st_but bs j)
+                    (st_eq (SList (list (SSym (sym "Prod.fst")) (st_call f ns))) vs))
+                  (st_hint false (st_sym_at ns j))))))))))))))
+(fn st_one ((st Proof) (f Symbol) (fns (List Symbol))) StOne
+  (match (statement_of st (tw_name f))
+    (none (StSkip))
+    ((some ty)
+     (if (st_is_world (tw_end ty))
+       (st_stops st f fns (st_doms ty) (st_names (st_doms ty) 0) (st_eqs st (tw_eqs_of st f 1 64)))
+     (if (st_is (tw_end ty) (sym "Prod"))
+       (match (get_app_args (tw_end ty))
+         ((cons _ (cons b nil))
+          (if (st_is_world b)
+            (st_status st f (st_doms ty) (st_names (st_doms ty) 0) (st_eqs st (tw_eqs_of st f 1 64)))
+            (StSkip)))
+         (_ (StSkip)))
+       (StSkip))))))
+(fn st_each ((st Proof) (fs (List Symbol)) (fns (List Symbol))) (List StOne)
+  (match fs
+    (nil nil)
+    ((cons f r) (cons (st_one st f fns) (st_each st r fns)))))
+
+;; ---- the order the facts are read in ----------------------------------------------------------------------
+;; A fact is proven with the facts of the functions its function calls, so those stand before
+;; it. The functions a fact is stated of
+(fn st_stated ((xs (List StOne))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons (StFact f _ _ _) r) (cons f (st_stated r)))
+    ((cons _ r) (st_stated r))))
+;; every function called that has a fact has had it read
+(fn st_met ((calls (List Symbol)) (stated (List Symbol)) (read (List Symbol))) Bool
+  (match calls
+    (nil true)
+    ((cons c r)
+     (if (bool_and (tw_among c stated) (bool_not (tw_among c read))) false (st_met r stated read)))))
+;; one pass: the facts whose calls are met, in the order they stand, and the rest
+(fn st_pass
+  ((xs (List StOne))
+   (stated (List Symbol))
+   (read (List Symbol))
+   (now (List StOne))
+   (later (List StOne)))
+  (Prod (List StOne) (List StOne))
+  (match xs
+    (nil (Prod.mk (rev now) (rev later)))
+    ((cons (StFact f calls n form) r)
+     (if (st_met calls stated read) (st_pass r stated read (cons (StFact f calls n form) now) later)
+     (st_pass r stated read now (cons (StFact f calls n form) later))))
+    ((cons _ r) (st_pass r stated read now later))))
+;; passes until one reads nothing: what is left then calls in a ring, and stands as it stood
+(fn st_order ((xs (List StOne)) (stated (List Symbol)) (read (List Symbol)) (left Int)) (List StOne)
+  (if (= left 0) xs
+  (match (st_pass xs stated read nil nil)
+    ((Prod.mk nil later) later)
+    ((Prod.mk now later)
+     (append now (st_order later stated (append read (st_stated now)) (- left 1)))))))
+(fn st_forms ((xs (List StOne))) (List SExpr)
+  (match xs
+    (nil nil)
+    ((cons (StFact _ _ _ form) r) (cons form (st_forms r)))
+    ((cons _ r) (st_forms r))))
+(fn st_made_names ((xs (List StOne))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons (StFact _ _ n _) r) (cons n (st_made_names r)))
+    ((cons _ r) (st_made_names r))))
+(fn st_notes ((xs (List StOne))) (List (List Int))
+  (match xs
+    (nil nil)
+    ((cons (StNote why) r) (cons why (st_notes r)))
+    ((cons _ r) (st_notes r))))
+
+;; ---- what a build calls: the facts stated -------------------------------------------------------------------
+;; the theorems to read, in order; their names, as written; a note for each function of a
+;; World no fact is stated of
+(type StMade (StMade (List SExpr) (List Symbol) (List (List Int))))
+(fn st_ordered ((xs (List StOne))) (List StOne) (st_order xs (st_stated xs) nil (+ (len xs) 1)))
+(fn stop_forms ((st Proof) (fns (List Symbol))) StMade
+  (StMade (st_forms (st_ordered (st_each st fns fns)))
+    (st_made_names (st_ordered (st_each st fns fns)))
+    (st_notes (st_each st fns fns))))
+
+;; ---- a fact proven ------------------------------------------------------------------------------------------
+;; the one lemma that is not a meaning's: the outside's write, in the form that composes
+(fn stop_lemmas () (List Symbol) (list (sym "std.world.write_all_dead")))
+;; a fact's search: to the depth of the calls one inside another in a right side, and a count
+;; of steps
+(fn st_depth () Int 12)
+(fn st_budget () Int 2000)
+;; the equations the state holds: a claim that ties no code imports none of the tie's own
+(fn st_held ((st Proof) (es (List Symbol))) (List Symbol)
+  (match es
+    (nil nil)
+    ((cons e r)
+     (match (statement_of st (tw_name e))
+       (none (st_held st r))
+       ((some _) (cons e (st_held st r)))))))
+;; the meaning in normal form by the program's equations: the goal after, none where that
+;; closed it
+(fn st_norm ((st Proof) (g Goal) (cx TwCx)) (Prod Proof (Option Goal))
+  (match (st_held st (tw_cx_eqs cx))
+    (nil (Prod.mk st (some g)))
+    (es
+      (match (goal_step st g (NSimp (tw_rules_sx es)))
+        ((Done (Prod.mk st1 nil)) (Prod.mk st1 none))
+        ((Done (Prod.mk st1 (cons g1 nil))) (Prod.mk st1 (some g1)))
+        (_ (Prod.mk st (some g)))))))
+;; one case: the state after, and the goal the search left open
+(fn st_case ((st Proof) (g0 Goal) (cx TwCx)) (Prod Proof (Option Goal))
+  (match (tw_ready st g0)
+    ((TwIn st1 g _ _)
+     (match (st_norm st1 g cx)
+       ((Prod.mk st2 none) (Prod.mk st2 none))
+       ((Prod.mk st2 (some g2))
+        (match (tw_dfs st2 (list (TwG g2 (st_depth))) cx (tw_cx_kit cx) (st_budget))
+          ((TwR _ (some st3)) (Prod.mk st3 none))
+          ((TwR _ none) (Prod.mk st2 (some g2)))))))))
+(fn st_cases ((st Proof) (gs (List Goal)) (cx TwCx) (i Int) (acc (List TwOpen))) TwOut
+  (match gs
+    (nil (TwOut st acc nil))
+    ((cons g r)
+     (match (st_case st g cx)
+       ((Prod.mk st1 none) (st_cases st1 r cx (+ i 1) acc))
+       ((Prod.mk st1 (some g1))
+        (st_cases st1 r cx (+ i 1) (append acc (list (TwOpen g1 nil (sym "stops") i)))))))))
+(fn stop_walk ((st Proof) (g Goal) (cx TwCx)) TwOut (st_cases st (list g) cx 0 nil))
+(fn stop_walk_list ((st Proof) (g Goal) (cx TwCx) (ind Bool) (x Symbol)) TwOut
+  (match (tw_split st g ind x (sym "c") (sym "r") (sym "ih"))
+    ((Refused y why)
+     (TwOut st (list (TwOpen g nil (sym "split") -1)) (list (append (chars_of_sym y) (cons 32 why)))))
+    ((Done (Prod.mk st1 gs)) (st_cases st1 gs cx 0 nil))))

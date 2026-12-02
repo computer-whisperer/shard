@@ -310,7 +310,8 @@ be built to is `COMPILE.md`.
   (`tie.shard`): a rule for each statement form, and for a call of what is itself tied one
   that asks, where the process stopped in the callee, that the caller's World be the
   callee's. In the code a write that stops the process ends the loop; in the meaning the
-  arguments after it write nothing (`say_each_stopped`); the loop's tie joins the two by
+  arguments after it write nothing — a fact of each of the meaning's functions that the
+  program's build states and proves (`stop_walk.shard`) —; the loop's tie joins the two by
   induction on the arguments. The file, started with its stack anywhere, with ANY arguments
   and on EVERY list of the kernel's answers, ends as the function's value says. On the
   processor its test has the kernel take a write in part;

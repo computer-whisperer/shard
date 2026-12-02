@@ -162,16 +162,13 @@ Copy `say_build.shard`; change the names. The kit's lemma list is: the lemmas of
 the code's loads and tests need (`…_load`, `…_nil_test`, `…_cons_test`, `…_cons_tail`,
 `argv_cons_head`), the three facts a write asks for (`compile.rep.bytes_put_map/top/bytes`
 for n bytes; `compile.say_len.count_put_map/top/bytes` for a string with its counted length),
-`compile.tie_at.cond_gives_refl`, `compile.tie_at.unchanged_refl`, then the lemmas of the
-meaning that say nothing is written in a process that has stopped (every `…_stopped` and
-`…_dead` theorem of `NAME_src.shard`), `std.world.write_all_stopped` and
-`std.world.write_all_dead`, and the meaning's status lemma, `NAME_status`, which the file's
-theorem needs (a lemma the check finds no use for does no harm: the kits of `say` and `up`
-name only what their proofs use, `twice`'s and `shout`'s every one). The lemmas of what a
-start hands over are the check's own: a kit does not name them. The last list
-(`fns`) is every function of `NAME_src.shard`, and
-`compile.say_ir.count_on` where it is used. A lemma is named by its module and name: the
-module of `v3/compile/twice_src.shard` is `compile.twice_src`.
+`compile.tie_at.cond_gives_refl`, `compile.tie_at.unchanged_refl` (a lemma the check finds no
+use for does no harm). A kit names NO LEMMA OF THE MEANING: that nothing is written in a
+process that has stopped, and the status the meaning gives, are facts the check states and
+proves by itself, of the functions the last list names. The lemmas of what a start hands over
+are the check's own too. The last list (`fns`) is every function of `NAME_src.shard`, and
+`compile.say_ir.count_on` where it is used. A lemma or a function is named by its module and
+name: the module of `v3/compile/twice_src.shard` is `compile.twice_src`.
 
 ## The check
 
@@ -179,9 +176,10 @@ module of `v3/compile/twice_src.shard` is `compile.twice_src`.
 
 from the repository's top builds the build program and runs it on the claim (a minute or two).
 It first counts each file's parentheses and names the line of a form left open.
-For each theorem — the ties in their order, the file's theorem the last — it prints
-`question I: filled by the walk` — proven — or `question I: LEFT OPEN` followed by the goals
-it could not close:
+Then it states the facts it makes of the meaning's functions, a `fact:` line each, and they
+are its first questions. For each question — those facts, the ties in their order, the file's
+theorem the last — it prints `question I: filled by the walk` — proven — or
+`question I: LEFT OPEN` followed by the goals it could not close:
 
     OPEN premise K of RULE  after: RULES…     the rules applied down to here, one a statement
       |- GOAL                                 what it could not prove
@@ -197,9 +195,14 @@ hypothesis of the entry's tie that is not of the kinds listed above. `READ-ERROR
 `LOAD-ERROR` or `REFUSE` lines mean a file does not load: a wrong name, a wrong import, a
 missing `use`, a parenthesis.
 
-The run ends with `CHECK: exit 0; questions filled N, left open 0; K accepted M; file written:
-PATH (S bytes)` when every theorem is proven: PATH is the program, an executable file — run
-it.
+A fact of the meaning the check could not prove is `question I: NO FACT MADE, the build goes
+on`, and a line `no fact stated of F: WHY` names a function of the meaning it states nothing
+of. Neither is the producer's to mend: the tie that wants the fact will be left open — say
+which function it is, and write no proof of it.
+
+The run ends with `CHECK: exit 0; questions filled N, left open 0; facts stated F, not made 0;
+K accepted M; file written: PATH (S bytes)` when every theorem is proven: PATH is the program,
+an executable file — run it.
 
 ## Rules
 
@@ -210,8 +213,9 @@ it.
 
 ## What a producer is not asked for
 
-The meaning, with its lemmas — the status it gives, and that nothing is written in a process
-that has stopped — is written before the producer starts. And the check proves ties of the
-kinds the examples show: a loop counted on a word, a test no lemma of a representation
-decides and a store of a byte are beyond it; a program's module calls one outside function,
-the platform's `write_all`.
+The meaning is written before the producer starts: its functions, and nothing proven of
+them. What the proofs want of those functions the check makes (`stop_walk.shard`), of a
+function that takes one World, matches on at most one list and calls itself, if it does, on
+that list's rest. And the check proves ties of the kinds the examples show: a loop counted on
+a word, a test no lemma of a representation decides and a store of a byte are beyond it; a
+program's module calls one outside function, the platform's `write_all`.

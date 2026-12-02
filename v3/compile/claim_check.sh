@@ -2,9 +2,9 @@
 # v3/compile/claim_check.sh NAME — THE CHECK a producer of a claim runs (v3/compile/PRODUCER.md):
 # the program's build program (v3/compile/NAME_build.shard) is built and run on its claim
 # (v3/compile/NAME_claim.shard) — the tie of each function's code and, where the claim states
-# it, the theorem of the program's file —, and what it prints is shown: each question filled
-# by the walk and K's record of each theorem, or the goals that stayed open with what the
-# walk made of them. Where the claim states the file's theorem the executable is written to
+# it, the theorem of the program's file —, and what it prints is shown: the facts the build
+# states of the meaning's functions (stop_walk.shard), each question filled by the walk and
+# K's record of each theorem, or the goals that stayed open with what the walk made of them. Where the claim states the file's theorem the executable is written to
 # v3/.cache/claim_check/NAME, after K accepted that the theorem's file is those bytes.
 # A producer's loop, not a gate: the build program is built read as programs alone
 # (`v3/build.sh … --unchecked`, as the toolchain's own roots are read) so that a turn takes a
@@ -51,5 +51,5 @@ R=$D/$N.run.txt
 cut -c1-"${CHECK_COLS:-1400}" "$R" | head -"${CHECK_LINES:-80}"
 file="no file's theorem in the claim"; [ ${#WRITE[@]} = 0 ] || file="file not written"
 grep -q "^written: $D/$N\$" "$R" && { chmod +x "$D/$N"; file="file written: $D/$N ($(stat -c %s "$D/$N") bytes)"; }
-echo "CHECK: exit $rc; questions filled $(grep -c 'filled by the walk' "$R"), left open $(grep -c 'LEFT OPEN' "$R"); K accepted $(grep -c '^K: ACCEPT' "$R"); $file"
+echo "CHECK: exit $rc; questions filled $(grep -c 'filled by the walk' "$R"), left open $(grep -c 'LEFT OPEN' "$R"); facts stated $(grep -c '^fact: ' "$R"), not made $(grep -c 'NO FACT MADE' "$R"); K accepted $(grep -c '^K: ACCEPT' "$R"); $file"
 exit $rc
