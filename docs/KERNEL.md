@@ -852,7 +852,7 @@ one.
 `v3/kernel/test/*_test.shard` and `v3/kernel/k/test/*_test.shard` (run as `$EVAL direct FILE`; the
 exit code is the failure count), `v3/kernel/test/*_test.sh` and `v3/tools/*/test/*_test.sh`.
 `V3_ENGINE=native` runs them on the binaries through the shim; `V3_TEST_OUT=DIR` keeps each
-entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie.
+entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's two tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs holds 12 GB (`V3_CLAIM_JOBS`, 3 by default, is how many `claim_build.sh` starts at a time).
 Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove it on exit.
 
 | entrypoint | purpose |
@@ -935,6 +935,8 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `wire_test.sh` | externs over `ByteArray` and Init's types against the real host; bad ones stuck |
 | `tools/shardfmt/test/shardfmt_test.sh` | the formatter: scenarios, command line, contract, and the format gate |
 | `native_tie_test.sh` (`V3_NATIVE=1`) | the native tie (above); needs every binary of the inventory current |
+| `compile/test/claim_build.sh` (`V3_NATIVE=1`) | the build programs of the seven example programs whose proofs are claimed: each built by the loader's binary checked against the view and run — the facts it states of the meaning, each function's tie and the file's theorem accepted by K on Lean's axioms and no parameter, the file written after K's accept and run in the model and on the processor (`v3/compile/README.md`); native only (`LAW.md` §6 ruling 35) |
+| `compile/test/stop_facts.sh` (`V3_NATIVE=1`) | what a build makes of a meaning, on functions in shapes no example program has: which facts are stated and accepted, which are not stated, which are stated and left pending, and that the build goes on (`v3/compile/README.md`); native only |
 
 ### The other gates
 
@@ -965,7 +967,7 @@ closure equal to Lean's own (`v3/t0_axioms_cmp.sh`); and all 20 accelerator cand
 | `host` | host | `bin/ci_docs_only.sh --self-test`; the Rust evaluator built; `cargo test` |
 | `v3` | gate | the export; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
 | `replay` | gate | the export; the Init index; `v3/build.sh`; `v3/t0_full.sh` |
-| `native` | gate | the export; the Init index; `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time; `v3/build.sh --tie`; `toolchain_check.sh`, 24 roots at a time; the native tie, 24 workloads at a time; the suite on the binaries, 24 entrypoints at a time (outputs kept) |
+| `native` | gate | the export; the Init index; `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time; `v3/build.sh --tie`; `toolchain_check.sh`, 24 roots at a time; the native tie, 24 workloads at a time; the suite on the binaries, 24 entrypoints at a time (outputs kept); the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`) |
 | `suite_tie` | tie | `suite_tie.sh` over the two kept runs |
 
 The three gate jobs run side by side on one machine, each held to 32 of its 64 cores by the

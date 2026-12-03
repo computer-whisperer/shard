@@ -22,10 +22,16 @@
 # compares a bootstrap run and a native run entrypoint by entrypoint and prints the seconds
 # of both — CI's suite_tie job over the v3 and native jobs' runs.
 #
-# The native toolchain's byte-tie gate (kernel/test/native_tie_test.sh) is the last
-# entrypoint under V3_NATIVE=1, after `v3/build.sh --all`: it needs every binary of the
-# inventory present and current and fails otherwise. Without V3_NATIVE it is not run and the
-# last line says so; CI's `native` job runs it beside this suite.
+# Three entrypoints more under V3_NATIVE=1, after `v3/build.sh --all`, each on the loader's
+# binary whatever the engine: the native toolchain's byte-tie gate
+# (kernel/test/native_tie_test.sh), which needs every binary of the inventory present and
+# current and fails otherwise, and the compile step's two that build a project's own build
+# program checked against the view and run it (compile/test/claim_build.sh, stop_facts.sh).
+# Those two are not of the pool: such a build is a checked load of the view's implementation
+# and holds 12 GB while it lasts, so they run in a lane of their own beside it, one after the other
+# (claim_build.sh starts V3_CLAIM_JOBS of its builds at a time, 3 by default).
+# Without V3_NATIVE they are not run and the last line says so; CI's `native` job runs them
+# beside this suite.
 set -u
 cd "$(dirname "$0")/.."
 ENGINE=${V3_ENGINE:-bootstrap}
@@ -58,8 +64,11 @@ run_one() {   # ENTRYPOINT INDEX: its output, exit code and seconds under $OUT
 export -f run_one
 export OUT
 tests=(v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard $(ls v3/kernel/test/*_test.sh | grep -v native_tie_test.sh) v3/tools/*/test/*_test.sh v3/search/test/*_test.sh)
-[ "${V3_NATIVE:-0}" = 1 ] && tests+=(v3/kernel/test/native_tie_test.sh)
-for i in "${!tests[@]}"; do printf '%s %s\n' "${tests[$i]}" "$i"; done | xargs -P "$JOBS" -L 1 bash -c 'run_one "$0" "$1"'
+[ "${V3_NATIVE:-0}" = 1 ] && tests+=(v3/kernel/test/native_tie_test.sh v3/compile/test/claim_build.sh v3/compile/test/stop_facts.sh)
+heavy() { case $1 in v3/compile/test/*) return 0;; esac; return 1; }   # a lane of their own, one at a time
+( for i in "${!tests[@]}"; do if heavy "${tests[$i]}"; then run_one "${tests[$i]}" "$i"; fi; done ) &
+for i in "${!tests[@]}"; do heavy "${tests[$i]}" || printf '%s %s\n' "${tests[$i]}" "$i"; done | xargs -P "$JOBS" -L 1 bash -c 'run_one "$0" "$1"'
+wait
 total=0; failed=0
 for i in "${!tests[@]}"; do
   t=${tests[$i]}; total=$((total+1))
@@ -77,6 +86,6 @@ for i in "${!tests[@]}"; do
   fi
 done
 [ -z "$KEEP" ] || echo $(( $(date +%s) - s0 )) > "$KEEP/wall"
-if [ "${V3_NATIVE:-0}" = 1 ]; then echo "v3 tests on the $ENGINE: $total entrypoints, $failed failed (the native tie among them)"
-else echo "v3 tests on the $ENGINE: $total entrypoints, $failed failed; the native tie not run (V3_NATIVE=1 after v3/build.sh --all; CI's native job)"; fi
+if [ "${V3_NATIVE:-0}" = 1 ]; then echo "v3 tests on the $ENGINE: $total entrypoints, $failed failed (the native tie and the compile step's build programs among them)"
+else echo "v3 tests on the $ENGINE: $total entrypoints, $failed failed; the native tie and the compile step's build programs not run (V3_NATIVE=1 after v3/build.sh --all; CI's native job)"; fi
 exit $failed

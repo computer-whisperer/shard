@@ -846,12 +846,11 @@ project's `auto` theorems pending, unless the proofs were kept.
 
 This is the question set aside at the opening of the compile work — "how gcc and cargo get their
 equivalents" (§12) — arriving from another side: under this interface a project's build is a
-program. The owner has ruled that it is (choice 2; `LAW.md` §6, rulings 32 to 35, on the
-`compiler` branch): a builder made for the project, in which its provers run, and which the
+program. The owner has ruled that it is (choice 2; `LAW.md` §6, rulings 32 to 35): a builder made for the project, in which its provers run, and which the
 project owns whole. There is no generic compile driver and no configuration format: the compile
 system is libraries that a project's own program calls, and which checks that program runs, and
 whether anything checks its verdicts again, the project sets (§8.1). The first such programs are
-on the `compiler` branch (`v3/compile/up_build.shard` and two more, over one library).
+the compile step's (`v3/compile/NAME_build.shard`: seven, over one library).
 
 With the interface behind a view (choice 4) such a program is checked against the view alone:
 the loader reads a view and nothing behind it. Not measured.
@@ -961,8 +960,7 @@ evaluator with the goal as text.
 **Ruled 2026-11-28: linked provers.** The owner's reason: a prover is something run at build
 time, and a builder made for a project scales, so the tactics run in the session that does the
 building. The third option is not taken. The compile step is the first linked prover: its
-prover is a library a project's own build program calls (`v3/compile/walk.shard`, on the
-`compiler` branch), so the first two costs of §8 are that program's, as the owner has since
+prover is a library a project's own build program calls (`v3/compile/walk.shard`), so the first two costs of §8 are that program's, as the owner has since
 ruled they are (§8.1, §8.2); its proofs are not kept, so the third does not arise. The x86 model's
 library, the example's and the pin's follow, each with a program to be linked into, and the text
 interface is deleted when the last has moved. What the source form `(auto (tactic M.FN))`
@@ -1120,8 +1118,8 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    (`v3/examples/prover/module_test.shard`).
 4. `code_source`, and the search answers with source trees. Gate: `find_test`. Done: its
    records are what they were, byte for byte, and one problem was added for the refusal.
-5. The compile step moves onto 2 and 3 (the `compiler` branch): the first linked prover. Done
-   for three programs: each one's build program (`v3/compile/NAME_build.shard`) hands a kit to
+5. The compile step moves onto 2 and 3: the first linked prover. Done
+   for seven programs: each one's build program (`v3/compile/NAME_build.shard`) hands a kit to
    a library that builds its claim in memory and answers each `auto` by a walk over the code
    (`v3/compile/claim_build.shard`, `walk.shard`); `v3/compile/test/claim_build.sh`.
 6. `load` and `prove` become clients (choice 1) and leave the directory behind the view.
@@ -1180,7 +1178,7 @@ At the opening of the compile work, 2026-11-20:
 > coming up with a common answer to how gcc and cargo get their equivalents in our new ecosystem.
 
 On whose word the verdict of a project's build is, 2026-11-29, in the compile session — `LAW.md`
-§6 ruling 35 on the `compiler` branch, relayed here by that session, which had put the main
+§6 ruling 35, relayed here by that session, which had put the main
 session's way to them beside its own (the build's product as checked terms that the stock `load`
 checks again):
 

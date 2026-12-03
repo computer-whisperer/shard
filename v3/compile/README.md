@@ -705,7 +705,8 @@ each takes under two minutes:
 EVAL=v3/bin/eval v3/kernel/test/compile_modules_test.sh
 ```
 
-Two more, outside the suite's glob and native only. `v3/compile/test/claim_build.sh`, the
+Two more, native only: entrypoints of the suite under `V3_NATIVE=1` and steps of CI's `native`
+job. `v3/compile/test/claim_build.sh`, the
 build programs of `greet`, `say`, `up`, `twice`, `echo`, `shout` and `wrap` — where the facts
 each build makes of its meaning, the ties of the seven and their files' theorems are checked, the
 files written, and each file's cases and
@@ -715,8 +716,8 @@ model's run (twelve cases for `greet`, `twice`, `shout` and `wrap`, seventeen fo
 process ended at a
 pipe nobody reads, for `say` and `up` a pipe that does not block and fills, and for `echo`
 the bytes the system's own `echo` writes. Each program's build is a checked load of the
-view's implementation, about five minutes alone; its run is a minute or two; the seven go side
-by side:
+view's implementation, about five minutes alone and 12 GB while it lasts; its run is a minute
+or two; `V3_CLAIM_JOBS` of them go side by side (3 by default):
 
 ```sh
 v3/compile/test/claim_build.sh          # or one of: greet say up twice echo shout wrap

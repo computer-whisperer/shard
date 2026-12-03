@@ -417,8 +417,9 @@ Open in §5's form, each found by the trial or by the review before it:
 - which end §6's fact names once a chain is built as §5 has it;
 - what a tool writes: the name under which a seam's statement cites generated code; a tool's
   reading of a definition, and its stating of a lemma (the proofs of a claim's ties are made
-  by a walk over the code at each build — `v3/compile/README.md` — and whose word the verdict
-  on them is, where the program that makes them is a project's own, is open: `OPEN.md`).
+  by a walk over the code at each build — `v3/compile/README.md` — and the verdict on them is
+  the word of the project's own program that makes them, at the level the project chooses:
+  `LAW.md` §6, 35).
   The owner expects a compile step to write shard, wants metaprogramming a first-class part of
   the language with no form chosen for it yet, and leans to "a pile of flexible tools rather
   than a fixed process" (`LAW.md` §6, 21).
