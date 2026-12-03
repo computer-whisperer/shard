@@ -1431,9 +1431,10 @@ entries are explained under "Measured" at the end.
   that goes on by what a dead write returns has no answer on any fuel, and its theorem would
   say nothing where a write fails. The two meet at the tie: `tie_put` asks that the rest of
   the program leaves a stopped World as it is.
-  *One proof of the pass, over the run with the outside.* The run of code that calls nothing
-  outside (`irun`) stays, with every tie stated in it; the pass's proof is over `wrun` alone
-  and the module's theorem for `irun` is its corollary (`wrun_of_irun`). Rejected: a second
+  *One proof of the pass, over the run with the outside.* The pass's proof is over `wrun`
+  alone, and the module's theorem for code that names nothing outside is its corollary. (A
+  second run for such code, `irun`, stood beside it at first, every earlier tie stated in it;
+  it is gone: see "One run, one rule set" below.) Rejected: a second
   proof beside the first, as the design of 2026-07-09 was built in the tree before this one —
   half of the pass's proof above expressions written twice. `realizes` is restated to say
   where a run COMES to, with what is outside as it was, for every outside; its text therefore
@@ -1462,11 +1463,11 @@ entries are explained under "Measured" at the end.
   One line is a function of its own, so that the tree has a call, not in tail position, of a
   function that writes. Not chosen: one write an argument from a buffer the program fills —
   no code here fills a buffer and writes it.
-  *A tie carries the memory left.* `tied out v m w` (`models/x86/world.shard`): the code
-  returned the word, left the memory m and left outside what the World is of. A caller reads
+  *A tie says what the code left in memory* (`models/x86/world.shard` `tied`). A caller reads
   memory after a call, so a callee's tie must say what it left; `greet`'s tie had no caller
-  and the relation had no memory. This changes what the entry above chose, and was not put to
-  the owner either.
+  and the relation said nothing of memory. This changes what the entry above chose, and was
+  not put to the owner either. (Built as the memory itself, `tied out v m w`; it is a
+  condition on that memory since a program stores — "A tie has a condition" below.)
   *One statement of a tie, and a rule a statement form* (`tie.shard`): `ties` of a
   statement's run and `fn_ties` of a function's. The rule for a call of what is itself tied
   (`tie_call`, `tie_ext`) asks, beside what follows where the process still runs, that where
@@ -1477,13 +1478,13 @@ entries are explained under "Measured" at the end.
   *The loop's proof is an induction for whatever is outside.* The statement is for every
   `Os`, so the induction's hypothesis is used on what the line left outside. Where the line
   stopped the process nothing is asked of the hypothesis: the code's run has ended, and the
-  meaning's remaining arguments write nothing (`say_each_stopped`, from `write_all_stopped`).
-  *A function that calls nothing outside, inside a program that writes, is tied as an exact
-  outcome* — `(ORet v m o)`, for any outside functions (`say_tie0`) — by the rules of `wends`.
-  Rejected: its tie over `irun` carried across by `wrun_of_irun`, which is for outside
-  functions that leave the outside as it was, and this module's does not. The cost: such a
-  function's tie is written over the run with the outside in a program that writes and over
-  `irun` elsewhere; `argsum`'s digits and `say`'s length are proofs of one shape.
+  meaning's remaining arguments write nothing (the fact the program's build makes of
+  `say_each`, from `write_all_dead`).
+  *A function that calls nothing outside, inside a program that writes, has the statement of
+  one that writes*, its World the World of what is outside as it was (`say`'s first), for any
+  outside functions; its caller's rule is `tie_call_same`. (First built as an exact outcome
+  `(ORet v m o)` with a rule of its own; replaced when the two runs became one.) `argsum`'s
+  digits and `say`'s length are still proofs of one shape, the first in the rules of `iends`.
   *One range for the data and the arguments*: from the pushed word to the top of the stack's
   range (`start_ends_top`, its `top` the range's end). The entry is handed two addresses, the
   word after the data — where the kernel left the stack pointer — and the data's word.
@@ -1493,12 +1494,68 @@ entries are explained under "Measured" at the end.
   *The model's runner takes answers and arguments together* (`cases`, the cases between
   arguments `/`), so that a test compares the theorem's right side with the model's run case
   by case in one load.
+- One run, one rule set (2026-11-26; the first step of an order the owner agreed to — "I
+  agree with the proposed order" —, for a tool that is to write a function's intermediate code
+  and prove it; how it is done was chosen in building and not put to the owner).
+  *The machine has one run.* `irun`, the run of code that calls nothing outside, is deleted
+  with its laws; `iends` and `fn_ans` are definitions over `wrun` — the statement returns the
+  word and leaves the memory for EVERY outside, on externals that leave the outside as it was
+  — and the eight rules of `iends` are each its rule of `wends`. Every statement above kept
+  its text: the views, the six modules' ties, `argsum`'s, and the modules a generator outside
+  the tree writes all load as they were. Rejected: keeping two runs and a lemma from one to
+  the other — two sets of inversions and fuel laws for one machine, 1,809 lines where 1,135
+  now stand. The laws are one file, `ir_laws.shard`; `ir_world.shard` is gone.
+  *New work has one statement form*, `fn_ties`, and one rule set, `tie_*`: a function that
+  writes nothing is one whose World is the World of what is outside as it was, and a call of
+  it is `tie_call_same`. Rejected: an exact outcome `(ORet v m o)` for such a function with a
+  rule of its own (`tie_call_ret`, removed) — two statement forms for a tool to choose between.
+  Given up: that the outside after such a call is the very `Os` before it; a caller has the
+  World of it, which is all a tie states.
+  *Why now*: a tool that writes proofs would otherwise write two dialects, and a function that
+  calls nothing outside could not be used by a program that writes without a second proof.
+  The older ties (`argsum`, the six modules) stay in the rules of `iends` until a tool writes
+  them; nothing forces them over.
+- A tie has a condition on the memory left, a representation a region (2026-11-27; the second
+  step of the same order — a storing program and a long function by hand, to settle what a
+  tool is to be given for a function. The owner ruled the form: of "One form. Every function
+  states a condition on the memory left; 'unchanged' is the simplest case. `greet` and `say`
+  get restated." against a second form kept beside the first, "1: a". The rest was chosen in
+  building.)
+  *A condition, not a memory.* `tied out v K w`: the code returned the word, left a memory K
+  holds of, and left outside what the World is of. Code that stores cannot name the memory it
+  leaves ahead of its run; it can say that it is the memory given but for a range, and that a
+  result stands in it. The rule for a call of what is tied (`tie_call`, `tie_ext`) gives what
+  follows the call ANY memory the callee's condition holds of. The two conditions the tree's
+  functions give have names (`tie.shard` `unchanged`, `changed_in`), so that a statement
+  writes out no function where it needs none. Rejected: the memory left as a term — a
+  function of the arguments written beside the code, which every caller would unfold —; and
+  an existential outside the tie — no rule could step under it before the memory was chosen.
+  *A loop owes a condition on the memory it was entered with.* After a store its tail call
+  gives one on the memory it was called with; the condition is weakened there (`tie_weaken`)
+  by the store's own frame.
+  *A representation says where its value stands* (`rep.shard`): a relation with a region
+  [lo, hi); the lemmas a match on the value gives, in the terms code computes — the word
+  loaded, the test's outcome, the rest at the next address —; and one `_keep` lemma: the value
+  stands in any memory that is the first outside a range apart from the region. What a run
+  may read or write is a fact of its range list (`readable`, `writable`), not a stack's range
+  by name. A tie's own text is then a rule a statement, a lemma cited for each load and test,
+  and one line for each value carried over a store. Rejected: those facts proven inside each
+  tie, as `say`'s and `argsum`'s ties have them — the same arithmetic a third time. `say`'s
+  ties are restated in the one form and are NOT moved onto these lemmas.
+  *The program.* `up` writes each argument with every character replaced by the next, ONE
+  WRITE A CHARACTER, from a scratch word of the file's data in which the code stores the
+  character's word. One write a character is the meaning's and not only the code's: a World
+  has how each write went, so a program that offered an argument's characters in one call
+  would be another function of its World. A buffer filled and written once is here a
+  different program, not another representation of this one.
+  *Not added*: a store of one byte, division. The program needed neither — the word is
+  stored and its first byte written.
 - Chosen in closing the first program (`v3/compile/ir_laws.shard`, `calls_lo.shard`,
   `calls_ir.shard`), not put to the owner one by one. The rule of a call that returns
   (`iends_call`) takes the callee's fact as `fn_ans` states it — what a tie proves and what the
   pass's theorem realizes — and the run of what follows the call; the two are given on two
   fuels, and the statement runs both on one, so the rule takes the sum of the two and a run
-  given more fuel answers the same (`irun_more`, by induction on the fuel, a case for each
+  given more fuel answers the same (`wrun_more`, by induction on the fuel, a case for each
   statement form). Not a run that hands the callee and the rest a fuel each — the run would
   have to split its fuel, and the pass's proof, which is by induction on the one fuel, would be
   proven again; not a run stated as a relation with no fuel — the run is a function, which K
@@ -1636,6 +1693,120 @@ entries are explained under "Measured" at the end.
   the count it may lie in the written buffer; not, as first built, at the words read out of the
   memory before, in both memories and at the caller's list — three uses of the fact for one,
   with those lists written out in each.
+- Chosen for the programs whose ties are claimed (`greet`, `say`, `up`), and not ruled by the
+  owner beyond rulings 32 to 35: (1) the driver is a library (`v3/compile/claim_build.shard`)
+  and a build program is its kit and one call, the kit a value of four lists — the rules of
+  each statement form, the lemmas, the lemmas that carry a fact to another memory, the source
+  functions. Not a function the project passes that makes the walk's context — the kit is
+  data, and a function would be the first passed across the library's edge; not one build
+  program for the examples with a table of kits — that is a configuration format (ruling 32).
+  (2) A call of a function of the program has three rules at a World, tried in order
+  (`at_call_pure`, `at_call_kept`, `at_call`), the first two for a callee whose condition is
+  that the memory is left as it was: what follows the call runs on the memory the call was
+  made on. Not the one rule with the fact `(unchanged m m1)` carried to the memory after —
+  carrying asks a region the changed range lies apart from, and that condition names no range;
+  not a rewrite of the goal by that equation inside the walk — the walk would know one
+  condition's word. (3) The walk's normal form of a meaning takes a value written as a pair
+  apart (`pair_world`), so that a claim says "the World of the program's value" and the
+  goal a write leaves is still headed by the write. Not the World written out in the claim —
+  the claim would restate the meaning's body.
+- A PRODUCER OF CLAIMS is a model's session, a brief and a check (`v3/compile/PRODUCER.md`,
+  `claim_check.sh`). The frame was agreed by the owner earlier as one word of assent to the
+  agent's proposal — a model writes a small claim (the code and how each value is
+  represented), never proof text; a fixed step proves or refuses; the model runs when a
+  function is written, never in a build — and the agent put two directions after `greet` and
+  `say`: a first producer, or the six older programs brought into the claim form first. The
+  owner: "Let's knock out 2 quickly then proceed with 1."; told that the six are not quick
+  (their ties are the older statement with no World, their loops count on a word by a
+  measure, and five are modules whose tie is a law of their view): "that's fine: we can leave
+  2 for later and focus on 1 now". Tried outside the tree first: two sessions of a small
+  model (Claude Haiku), each handed a meaning it had not seen and the brief, each allowed ten
+  runs of the check, wrote the code and the claim of `twice` (four functions, proven at the
+  second run) and of `echo` (five, at the third; a design the agent's own hidden one did not
+  share). The failed runs were a path the brief left ambiguous, a parenthesis, and one design
+  — a list's count tested twice in one function — that the model changed on reading the goal
+  the walk left open. The files in the tree are a second pair of sessions' on the brief as it
+  stands there. What that does not show is in `v3/compile/README.md`. The order of what comes
+  next, the agent's, on the owner's "Agreed with your order, go ahead" (bare assents, both):
+  the brief, the check and the two programs into the tree; then a program's file made by a
+  fixed step, so that a produced program is a proven file; then the lemmas that nothing is
+  written after a stop made by the build; then the walk widened to a loop counted on a word
+  and a test no lemma decides — which the six older programs need too. Not the walk widened
+  first: every program a producer could then be asked for would still stop short of a file.
+- A PROGRAM'S FILE IS MADE BY ITS BUILD (`v3/compile/x86/file.shard`, `start_rep.shard`,
+  `file_walk.shard`; `v3/compile/README.md`, "A program's file, made by its build"). The
+  agent put three choices to the owner with a first test from outside the tree — one library,
+  thirteen lemmas and the walk's search proving the file's theorem of all five claimed
+  programs with no hand layer — and its lean on each; the owner: "1: a, 2: a, 3: a -- let's
+  proceed." (a bare assent on each). (1) WHO SAYS WHAT THE START HOLDS: written — two
+  definitions beside the code, the data words pushed and the addresses handed over. Not
+  derived by the build from the hypotheses of the entry's claim — a derivation would have to
+  choose a layout, and a producer that wrote the code knows what its entry is handed. (2) HOW
+  "the start provides what the entry's claim assumes" IS PROVEN: by lemmas of what a start
+  hands over, one for each kind, and the walk's search. Not a fixed menu of slot kinds with
+  one theorem by induction over the slots — a new kind would be a change to the menu's type
+  and its theorem, where it is now a lemma. (3) HOW THE FINAL THEOREM IS STATED: by one
+  definition of the library, a line a program. Not written out for each program — twelve
+  lines that differ in four names. Chosen inside it and not put to the owner one by one:
+  the start's two definitions and the file's theorem stand at the end of the claim, so a
+  producer still writes three files; a program that takes no argument has a statement of its
+  own (`file_ends_plain`), so that nothing is assumed of the stack above the pointer, and
+  both statements are corollaries of one theorem for one start; what a process ends in is
+  the model's (`models/x86/world.shard` `prog_res`, `plain_res`), not each program's own
+  function; and THE FILE IS WRITTEN FROM THE ACCEPTED THEOREM — the term from the statement
+  K accepted, its bytes read off by the elaborator's reduction, and K asked that the term is
+  that list before a byte is written. Not the evaluator run on a writer program, as the
+  three hand layers had it — a second statement of which file is meant, in a second run; not
+  the bytes as read without K's word — the reduction is the toolchain's, which nothing
+  trusts. With the hand layers deleted, a program's file exists only where its build
+  program runs, so the cases of a file and the processor's runs moved from the kernel tests
+  of `greet`, `say` and `up`, run on both engines, to `v3/compile/test/claim_build.sh`,
+  native only (ruling 35); the kernel tests keep the libraries. Choice (1) was then tried
+  on a meaning no session had seen, `shout` — each argument, then a mark and a line's end in
+  one write: one session of a small model (Claude Haiku), handed the meaning and the brief
+  with its section on a start, wrote the code, the claim, the start and the file's theorem,
+  and the check proved all five at its first run and wrote the file. The start it had to
+  work out — two bytes in one data word, the first the lowest — is a case the brief had not
+  stated; it is stated now. One session, a near copy of `say`.
+- THE FACTS OF A MEANING ARE MADE BY ITS BUILD (`v3/compile/stop_walk.shard`;
+  `v3/compile/README.md`, "The facts of a meaning, made by its build"). What a tie's rules and
+  a file's theorem ask of a meaning's functions — that each leaves the World of a process that
+  has stopped as it is, and the status the meaning gives — was eighteen lemmas proven by hand
+  in five programs' meanings and named by hand in their kits. The agent proposed that the
+  build state and prove them, and put one choice to the owner: whether the fact is written
+  anywhere. DERIVED: nobody writes it; the build reads each function's type and equations,
+  states the fact, proves it, and prints it. Not a line a function in the claim with its
+  proof left to the build — the sentence is the same for every function, so writing it gives
+  a reader nothing to check and a producer one more thing to get wrong. The owner: "My only
+  question is if derived will be flexible enough. Is it actually an adequate approach for
+  every function we may want to write in shard, or is the surrounding harness flexible enough
+  for an excepting function to implement something else?" The answer given: the STATEMENT is
+  general — the tie's rules dictate it, not the function —; the PROOF is a recipe that
+  follows the function's own recursion and knows the patterns it was taught, and it stays
+  shallow, since the fact holds for every argument and needs no invariant of the data; and
+  the ways round exist — the walk uses any lemma a kit names, whoever proved it, and a claim
+  may state the fact itself. The owner: "Agreed, let's proceed with option a on that basis."
+  So a function the recipe does not cover does NOT stop the build: no fact stated, or one
+  stated and its question left with the cause `no_fact_made`, the function named either way;
+  K decides each tie as before, and a tie that wants a fact nobody gave stays open. Not a
+  refusal of the build at the first function with no fact, as the agent had first listed —
+  that would have closed the way round the owner's question was about. Chosen inside it and
+  not put to the owner one by one: ONE form a function, the one that composes
+  (`forall x w, x = w -> stopped w -> F … x = w`, as `std/world.shard` `write_all_dead`),
+  proven by its own induction with every other argument under the `forall` — the two forms
+  the hand lemmas had are its instances; the facts are theorems of the module the build makes
+  of the claim, read where the claim's first theorem stands, each a question with the hint
+  `(stops)`, so that the same step answers a fact an author states; a fact's proof is the
+  walk's one search, over the facts made before it; and the kits name no lemma of a stop —
+  the outside write's own is the step's. With the hand lemmas deleted these facts are checked
+  where the builds run, natively (`v3/compile/test/claim_build.sh`; ruling 35); what the
+  recipe covers and what it leaves is held on shapes no program has
+  (`v3/compile/test/stop_facts.sh`). The whole was then tried on a meaning no session had
+  seen and nothing was proven of, `wrap` — each argument in square brackets on a line: one
+  session of a small model (Claude Haiku), handed three functions and the brief without its
+  sentence on the meaning's lemmas, wrote the code, the claim and the kit; the build stated
+  and proved three facts, and the check filled the four ties and the file's theorem at the
+  first turn that got past the count of parentheses. One session, a near copy of `say`.
 
 ## Proofs and automation
 
@@ -2991,6 +3162,55 @@ measurements; measure again before building on one.
   function and the file's lines —, and the sample's proof is `rfl`, a list of numbers having
   no decision. Outside the tree, as before: the 51 generated modules load and the nine
   generated files' theorems link closed.
+- One run, one rule set (2026-11-26; natively, single measurements). The machine's laws are
+  one file of 1,135 lines where two of 873 and 936 stood; `v3/compile` is 21,900 lines, down
+  from 22,700. No statement above the machine changed its text, and no proof outside the
+  machine's own files but four: the bridge from the module's theorem to its form for code
+  that names nothing outside (now two lines), the test program that runs the machine, and
+  `say`'s first two ties, restated in the one form. The 20 x86 and compile entrypoints: 1,567
+  checks, 0 failed, the count as before. Outside the tree, with nothing generated again: the
+  51 generated modules load and the nine generated files' theorems link closed.
+  Measured for the step after it, on the run's rules as they are: a proof with one rule a
+  statement costs K about the square of a function's length — 40 statements 1 s, 80
+  statements 3 s, 120 statements 7 s and 1.7 GB over a load with no such proof — and nearly
+  the cube where each value is built on the one before (160 statements: 346 s, 34 GB). By
+  call counts the work is building and interning terms: names hashed and compared as lists, a
+  functional map for the table. `say`'s functions have at most six statements.
+- A condition on the memory left, and a program that stores (2026-11-27; natively, single
+  measurements, the suite's gate running on the same machine). `tie.shard` is 415 lines for
+  365, with a store's rule and the weakening; `rep.shard` is new, 638 lines. `greet`'s and
+  `say`'s ties changed where they state the memory (six statements), at each return (the
+  condition, by `rfl`) and after a call of a function (two lines: the memory the callee left
+  is the one given). The program: a meaning of 68 lines, code and four ties 525, the file's
+  facts 112, its theorem 316; the file is 856 bytes; its theorem with all it rests on loads
+  in 96 s. The rules, the representations, the four ties and the file's theorem each loaded
+  as first written, parentheses apart. Its test: 239 checks; the 21 x86 and compile
+  entrypoints together 1,806 checks, 0 failed. Refused when planted: the store aimed at
+  the string's address (at the store's address); a string's fact from before the store used
+  after it; the scratch word handed over being the line's end's word (at the file's theorem).
+  The processor: `up HAL` writes IBM; the character 255 gives 0; with the output closed, to a
+  full device and at a pipe nobody reads as `say`; a pipe that does not block takes 65,536
+  one-character writes of 100,000 and the file exits with a failed write's status. Outside
+  the tree, with nothing generated again: the 51 generated modules load and the nine
+  generated files' theorems link closed.
+  Measured for a tool's proofs, outside the tree, in instructions of one load (a load of the
+  rules alone is 62.6 G; about 11 G a second on this machine): a proof cut into lemmas of
+  eight statements over the locals as variables costs K linear work — 40 statements 2.3 G,
+  160 statements 6.8 G, 640 statements 29 G, each value built on the one before; with each
+  value used by the two after it, 160 statements 13 G and 640 statements 39 G in lemmas of
+  four —, if the code keeps few locals (a local a statement: 24 s at 160, measured before the
+  two changes below). One nested proof with its values by name is 29 G at 120 statements
+  whose values are of constant size, and 1,353 G at 160 where each is built on the one
+  before: the cut is what makes a long function affordable, not a faster checker.
+  Two costs of the toolchain were met on the way and are gone, changed on `main` by its
+  session at the owner's word ("2: a"): the elaborator took two applications apart by their
+  heads before asking K about the pair, so where the heads were two functions K was asked to
+  refute that they are one and unfolded all that lies under both (a proof step whose sides
+  differ by one unfolding: 62 G over the load, now 0.2 G; a closed pair goes to K whole,
+  `unify.shard`); and K compared two equal terms as trees, so a function that is N nested
+  lets, each value used twice, cost about fib(N) to define (36 lets 16 s, 40 lets 110 s; now
+  40 lets 0.1 G, 640 lets 6.6 G; `expr.shard` `expr_eq` keeps the pairs found equal once a
+  walk runs long).
 - A process's arguments (2026-11-25; natively, CPU seconds, single measurements). The stage
   without the trial and the demonstration: 38 files, 1,769 lines added and 314 removed. The
   link theorem's file is 1,898 lines for 1,756 — the theorem for a range that reaches above

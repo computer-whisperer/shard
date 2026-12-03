@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# v3/compile/claim_check.sh NAME — THE CHECK a producer of a claim runs (v3/compile/PRODUCER.md):
+# the program's build program (v3/compile/NAME_build.shard) is built and run on its claim
+# (v3/compile/NAME_claim.shard) — the tie of each function's code and, where the claim states
+# it, the theorem of the program's file —, and what it prints is shown: the facts the build
+# states of the meaning's functions (stop_walk.shard), each question filled by the walk and
+# K's record of each theorem, or the goals that stayed open with what the walk made of them. Where the claim states the file's theorem the executable is written to
+# v3/.cache/claim_check/NAME, after K accepted that the theorem's file is those bytes.
+# A producer's loop, not a gate: the build program is built read as programs alone
+# (`v3/build.sh … --unchecked`, as the toolchain's own roots are read) so that a turn takes a
+# minute; the gate that loads it checked against the view is test/claim_build.sh. Needs
+# `v3/build.sh --all`.
+# Exit 0: every question filled, K accepted each, every module closed with no failure, and the
+# file written where the claim states one.
+set -u
+cd "$(dirname "$0")/../.."
+[ $# = 1 ] || { echo "usage: v3/compile/claim_check.sh NAME"; exit 2; }
+N=$1; C=v3/compile
+# a file's parentheses: the line of a `)` that closes nothing, or of the top-level form left
+# open — the reader's own error names a byte, which costs a producer a turn
+parens() {
+  awk -v f="$1" '
+    { n = length($0); instr = 0
+      for (i = 1; i <= n; i++) { c = substr($0, i, 1)
+        if (instr) { if (c == "\\") i++; else if (c == "\"") instr = 0; continue }
+        if (c == ";") break
+        if (c == "\"") { instr = 1; continue }
+        if (c == "(") { if (d == 0) top = NR; d++ }
+        else if (c == ")") { d--; if (d < 0) { print "CHECK: " f ": line " NR ": a `)` that closes nothing"; bad = 1; exit } } } }
+    END { if (!bad && d > 0) { print "CHECK: " f ": the form that begins at line " top " is not closed (" d " `)` short)"; bad = 1 }
+          exit bad }' "$1"
+}
+for f in ${N}_ir ${N}_claim ${N}_build; do
+  [ -f "$C/$f.shard" ] || { echo "CHECK: missing $C/$f.shard"; exit 2; }
+  parens "$C/$f.shard" || exit 2
+done
+read EXPORT INDEX < <(v3/kernel/test/init_index.sh --current) || { echo "CHECK: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 2; }
+D=v3/.cache/claim_check; mkdir -p "$D"
+# the binary has a name of its own, NAME_check: a build keeps its text and its log by that name
+# (v3/bin/emit/, v3/bin/NAME_check.build.log), and the checked binary of test/claim_build.sh
+# and its stamp are another's
+P=$D/${N}_check
+v3/build.sh "$C/${N}_build.shard" "$P" --native --unchecked --root v3 > "$D/$N.build.txt" 2>&1 || {
+  echo "CHECK: the build program does not build ($C/${N}_build.shard):"
+  cut -c1-700 "$D/$N.build.txt" | head -6
+  grep -E '^(READ-ERROR|LOAD-ERROR)' "v3/bin/${N}_check.build.log" 2>/dev/null | head -8 | cut -c1-700; exit 2; }
+# the file is asked for where the claim states its theorem (the hint `(file)`)
+WRITE=(); grep -q '(auto walk (file)' "$C/${N}_claim.shard" && WRITE=(--write "$D/$N")
+R=$D/$N.run.txt
+"$P" v3 "$EXPORT" "$INDEX" "$C/${N}_claim.shard" "${WRITE[@]}" > "$R" 2>&1; rc=$?
+cut -c1-"${CHECK_COLS:-1400}" "$R" | head -"${CHECK_LINES:-80}"
+file="no file's theorem in the claim"; [ ${#WRITE[@]} = 0 ] || file="file not written"
+grep -q "^written: $D/$N\$" "$R" && { chmod +x "$D/$N"; file="file written: $D/$N ($(stat -c %s "$D/$N") bytes)"; }
+echo "CHECK: exit $rc; questions filled $(grep -c 'filled by the walk' "$R"), left open $(grep -c 'LEFT OPEN' "$R"); facts stated $(grep -c '^fact: ' "$R"), not made $(grep -c 'NO FACT MADE' "$R"); K accepted $(grep -c '^K: ACCEPT' "$R"); $file"
+exit $rc

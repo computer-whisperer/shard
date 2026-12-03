@@ -1,0 +1,77 @@
+;;; v3/compile/echo_ir.shard — `echo` (echo_src.shard) in the intermediate language, written by
+;;; a producer from its meaning and the brief (PRODUCER.md).
+;;; Seven functions: 0 the length of one string (say_ir.shard's function 0); 1 one string
+;;; written, with its length; 2 a space written at an address; 3 a line's end written at an
+;;; address; 4 the loop over the arguments after the first written one: a space, then each,
+;;; then a line's end when none is left; 5 the first argument with no space before it, then
+;;; the loop; 6 the entry, which passes over the name. No local holds the World. That each
+;;; function's code is tied to its value is CLAIMED in echo_claim.shard, with no proof kept:
+;;; echo_build.shard makes the proofs at each build.
+(import "ir.shard")
+(import "echo_src.shard")
+(import "../models/x86/word.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.echo_src)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; ---- the code -----------------------------------------------------------------------------------
+;; function 0, the length of a string: the address of the next byte, the count so far; a third
+;; local for the byte read. A byte of 0 ends the string
+(fn echo_code0 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1)))))))))
+;; function 1, one string: its address; a local for its length, one for what a call returns
+(fn echo_code1 () IFn
+  (MkIFn 1 2
+    (SCall 1 (CFn 0) (list (EVar 0) (ENum (w64 0)))
+      (SCall 2 (CExt 0) (list (EVar 0) (EVar 1)) (SRet (ENum (w64 0)))))))
+;; function 2, a space: the address of the byte; a local for what a call returns
+(fn echo_code2 () IFn
+  (MkIFn 1 1 (SCall 1 (CExt 0) (list (EVar 0) (ENum (w64 1))) (SRet (ENum (w64 0))))))
+;; function 3, a line's end: the address of the byte; a local for what a call returns
+(fn echo_code3 () IFn
+  (MkIFn 1 1 (SCall 1 (CExt 0) (list (EVar 0) (ENum (w64 1))) (SRet (ENum (w64 0))))))
+;; function 4, the loop: the address of the next string's address, how many are left, the
+;; address of the space, the address of the line's end; a local for a string's address and one
+;; for what a call returns
+(fn echo_code4 () IFn
+  (MkIFn 4 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SCall 4 (CFn 3) (list (EVar 3)) (SRet (ENum (w64 0))))
+      (SLet 4 (ELoad (EVar 0))
+        (SCall 5 (CFn 2) (list (EVar 2))
+          (SCall 5 (CFn 1) (list (EVar 4))
+            (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+              (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+                (STail (CFn 4) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))))))))))
+;; function 5, the first argument and then the loop: the same four parameters as function 4
+(fn echo_code5 () IFn
+  (MkIFn 4 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SCall 4 (CFn 3) (list (EVar 3)) (SRet (ENum (w64 0))))
+      (SLet 4 (ELoad (EVar 0))
+        (SCall 5 (CFn 1) (list (EVar 4))
+          (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+            (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+              (STail (CFn 4) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3))))))))))
+;; function 6, the entry: the address the kernel left the stack pointer at, the address of the
+;; space, the address of the line's end; a third local for the count, a fourth for what a call
+;; returns. With no argument nothing is written; else the name is passed over and the rest
+;; go to function 5
+(fn echo_code6 () IFn
+  (MkIFn 3 2
+    (SLet 3 (ELoad (EVar 0))
+      (SIf (EVar 3) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 3 (EOp OSub (EVar 3) (ENum (w64 1)))
+            (SCall 4 (CFn 5) (list (EVar 0) (EVar 3) (EVar 1) (EVar 2)) (SRet (ENum (w64 0))))))))))
+(fn echo_prog () (List IFn)
+  (list echo_code0 echo_code1 echo_code2 echo_code3 echo_code4 echo_code5 echo_code6))

@@ -1,0 +1,262 @@
+;;; v3/compile/start_rep.shard — WHAT A START HANDS AN ENTRY, as the entry's claim asks for it
+;;; (rep.shard). A start's data stands from an address b, word by word (`holds`), under the
+;;; stack pointer the kernel left; the address of its word k is written as the start computes
+;;; it, `(w64_add (w64 b) (w64 (* 8 k)))`. One lemma for each kind of thing handed over — bytes
+;;; of a data word, the argument block, a scratch word — and for each fact a tie asks of a
+;;; region: readable, writable, under the top, apart from another. Each premise is a fact of
+;;; the context or is closed by computation once the data is known, and the premises are
+;;; ordered for a search that solves the last first (file_walk.shard): the fact that settles
+;;; the unknowns is the last.
+(import "rep.shard")
+(import "stretch.shard")
+(import "../models/x86/bytes.shard")
+(import "../models/x86/args.shard")
+(use std.mem)
+(use compile.rep)
+(use compile.stretch)
+(use models.x86.args)
+(use models.x86.bytes)
+(use models.x86.frame)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; n bytes of the data's word k, n at most 8: in that word's own region
+(theorem start_bytes
+  ((m Mem implicit)
+   (b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (n Nat implicit)
+   (bs (List Nat) implicit)
+   (hbs (= (List.take n (bytes8 (w64_val (nth data k)))) bs))
+   (hn (<= n 8))
+   (hk (< k (List.length data)))
+   (hb (<= (+ b (* 8 (List.length data))) 140737488355328))
+   (hh (holds m b data)))
+  (bytes_rep (+ b (* 8 k)) (+ (+ b (* 8 k)) 8) m (w64_add (w64 b) (w64 (* 8 k))) n bs)
+  (by
+    (have hkl (<= k (List.length data)) (arith))
+    (have ea (= (w64_val (w64_add (w64 b) (w64 (* 8 k)))) (+ b (* 8 k)))
+      (exact (start_addr b (List.length data) k hb hkl)))
+    (have hw (= (w64 (mem_le64 m (+ b (* 8 k)))) (w64 (w64_val (nth data k))))
+      (rw (w64_of_val (nth data k)))
+      (exact (hh k hk)))
+    (have h8 (= (mem_bytes m (+ b (* 8 k)) 8) (bytes8 (w64_val (nth data k))))
+      (exact (held_bytes m (+ b (* 8 k)) (w64_val (nth data k)) hw (w64_val_lt (nth data k)))))
+    (have hbytes (= (mem_bytes m (+ b (* 8 k)) n) bs)
+      (rw (<- (mem_bytes_take m n (+ b (* 8 k)) 8 hn)))
+      (rw h8)
+      (exact hbs))
+    (have l1 (<= (+ b (* 8 k)) (+ b (* 8 k))) (exact (Nat.le_refl (+ b (* 8 k)))))
+    (have l2 (<= (+ (+ b (* 8 k)) n) (+ (+ b (* 8 k)) 8)) (arith))
+    (show
+      (and (<= (+ b (* 8 k)) (w64_val (w64_add (w64 b) (w64 (* 8 k)))))
+        (and (<= (+ (w64_val (w64_add (w64 b) (w64 (* 8 k)))) n) (+ (+ b (* 8 k)) 8))
+          (= (mem_bytes m (w64_val (w64_add (w64 b) (w64 (* 8 k)))) n) bs))))
+    (rw ea)
+    (exact (And.intro l1 (And.intro l2 hbytes)))))
+;; the argument block: at the address of the word after the data's last, the stack pointer
+(theorem start_args
+  ((m Mem implicit)
+   (b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (n Nat implicit)
+   (sp Nat implicit)
+   (hi Nat implicit)
+   (args (List (List Nat)) implicit)
+   (hn (= (List.length data) n))
+   (hb (<= (+ b (* 8 (List.length data))) 140737488355328))
+   (hs (= (+ b (* 8 (List.length data))) sp))
+   (ha (args_at m sp hi args)))
+  (args_rep sp hi m (w64_add (w64 b) (w64 (* 8 n))) args)
+  (by
+    (have ea
+      (= (w64_val (w64_add (w64 b) (w64 (* 8 (List.length data))))) (+ b (* 8 (List.length data))))
+      (exact
+        (start_addr b (List.length data) (List.length data) hb (Nat.le_refl (List.length data)))))
+    (rw (<- hn))
+    (show
+      (and (= (w64_val (w64_add (w64 b) (w64 (* 8 (List.length data))))) sp) (args_at m sp hi args)))
+    (rw ea)
+    (exact (And.intro hs ha))))
+;; a word's region ends below the top of a process's addresses
+(theorem start_word_top
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (hk (< k (List.length data)))
+   (hb (<= (+ b (* 8 (List.length data))) 140737488355328)))
+  (<= (+ (+ b (* 8 k)) 8) 140737488355328)
+  (by (arith)))
+;; a word's region may be read, and the arguments' region
+(theorem start_word_readable
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (sp Nat implicit)
+   (hi Nat implicit)
+   (hk (< k (List.length data)))
+   (hsh (<= sp hi))
+   (hs (= (+ b (* 8 (List.length data))) sp)))
+  (readable (args_rs b hi) (+ b (* 8 k)) (+ (+ b (* 8 k)) 8))
+  (by
+    (have h1 (<= b (+ b (* 8 k))) (arith))
+    (have h2 (<= (+ (+ b (* 8 k)) 8) hi) (arith))
+    (exact
+      (readable_in (args_rs b hi) b hi (+ b (* 8 k)) (+ (+ b (* 8 k)) 8) (args_rs_readable b hi) h1
+        h2))))
+(theorem start_args_readable ((b Nat implicit) (sp Nat implicit) (hi Nat implicit) (h (<= b sp)))
+  (readable (args_rs b hi) sp hi)
+  (by (exact (readable_in (args_rs b hi) b hi sp hi (args_rs_readable b hi) h (Nat.le_refl hi)))))
+;; n bytes of the data's word k, in the region of the whole data: for bytes that run over
+;; several words, each stretch its own fact about one region
+(theorem start_bytes_in
+  ((m Mem implicit)
+   (b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (n Nat implicit)
+   (bs (List Nat) implicit)
+   (hbs (= (List.take n (bytes8 (w64_val (nth data k)))) bs))
+   (hn (<= n 8))
+   (hk (< k (List.length data)))
+   (hb (<= (+ b (* 8 (List.length data))) 140737488355328))
+   (hh (holds m b data)))
+  (bytes_rep b (+ b (* 8 (List.length data))) m (w64_add (w64 b) (w64 (* 8 k))) n bs)
+  (by
+    (have hkl (<= k (List.length data)) (arith))
+    (have ea (= (w64_val (w64_add (w64 b) (w64 (* 8 k)))) (+ b (* 8 k)))
+      (exact (start_addr b (List.length data) k hb hkl)))
+    (have hw (= (w64 (mem_le64 m (+ b (* 8 k)))) (w64 (w64_val (nth data k))))
+      (rw (w64_of_val (nth data k)))
+      (exact (hh k hk)))
+    (have h8 (= (mem_bytes m (+ b (* 8 k)) 8) (bytes8 (w64_val (nth data k))))
+      (exact (held_bytes m (+ b (* 8 k)) (w64_val (nth data k)) hw (w64_val_lt (nth data k)))))
+    (have hbytes (= (mem_bytes m (+ b (* 8 k)) n) bs)
+      (rw (<- (mem_bytes_take m n (+ b (* 8 k)) 8 hn)))
+      (rw h8)
+      (exact hbs))
+    (have l1 (<= b (+ b (* 8 k))) (arith))
+    (have l2 (<= (+ (+ b (* 8 k)) n) (+ b (* 8 (List.length data)))) (arith))
+    (show
+      (and (<= b (w64_val (w64_add (w64 b) (w64 (* 8 k)))))
+        (and (<= (+ (w64_val (w64_add (w64 b) (w64 (* 8 k)))) n) (+ b (* 8 (List.length data))))
+          (= (mem_bytes m (w64_val (w64_add (w64 b) (w64 (* 8 k)))) n) bs))))
+    (rw ea)
+    (exact (And.intro l1 (And.intro l2 hbytes)))))
+;; and of the word after it, its address written as code computes it: eight added
+(theorem start_bytes_next
+  ((m Mem implicit)
+   (b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (n Nat implicit)
+   (bs (List Nat) implicit)
+   (hbs (= (List.take n (bytes8 (w64_val (nth data (+ k 1))))) bs))
+   (hn (<= n 8))
+   (hk (< (+ k 1) (List.length data)))
+   (hb (<= (+ b (* 8 (List.length data))) 140737488355328))
+   (hh (holds m b data)))
+  (bytes_rep b (+ b (* 8 (List.length data))) m (w64_add (w64_add (w64 b) (w64 (* 8 k))) (w64 8)) n
+    bs)
+  (by
+    (have hkl (<= k (List.length data)) (arith))
+    (have ea (= (w64_val (w64_add (w64 b) (w64 (* 8 k)))) (+ b (* 8 k)))
+      (exact (start_addr b (List.length data) k hb hkl)))
+    (have hlt (< (+ (+ b (* 8 k)) 8) 18446744073709551616) (arith))
+    (have ea2 (= (w64_val (w64_add (w64_add (w64 b) (w64 (* 8 k))) (w64 8))) (+ (+ b (* 8 k)) 8))
+      (exact (w64_val_add (w64_add (w64 b) (w64 (* 8 k))) (+ b (* 8 k)) 8 ea hlt)))
+    (have eq (= (+ b (* 8 (+ k 1))) (+ (+ b (* 8 k)) 8)) (arith))
+    (have hw (= (w64 (mem_le64 m (+ (+ b (* 8 k)) 8))) (w64 (w64_val (nth data (+ k 1)))))
+      (rw (w64_of_val (nth data (+ k 1))))
+      (rw (<- eq))
+      (exact (hh (+ k 1) hk)))
+    (have h8 (= (mem_bytes m (+ (+ b (* 8 k)) 8) 8) (bytes8 (w64_val (nth data (+ k 1)))))
+      (exact
+        (held_bytes m (+ (+ b (* 8 k)) 8) (w64_val (nth data (+ k 1))) hw
+          (w64_val_lt (nth data (+ k 1))))))
+    (have hbytes (= (mem_bytes m (+ (+ b (* 8 k)) 8) n) bs)
+      (rw (<- (mem_bytes_take m n (+ (+ b (* 8 k)) 8) 8 hn)))
+      (rw h8)
+      (exact hbs))
+    (have l1 (<= b (+ (+ b (* 8 k)) 8)) (arith))
+    (have l2 (<= (+ (+ (+ b (* 8 k)) 8) n) (+ b (* 8 (List.length data)))) (arith))
+    (show
+      (and (<= b (w64_val (w64_add (w64_add (w64 b) (w64 (* 8 k))) (w64 8))))
+        (and
+          (<= (+ (w64_val (w64_add (w64_add (w64 b) (w64 (* 8 k))) (w64 8))) n)
+            (+ b (* 8 (List.length data))))
+          (= (mem_bytes m (w64_val (w64_add (w64_add (w64 b) (w64 (* 8 k))) (w64 8))) n) bs))))
+    (rw ea2)
+    (exact (And.intro l1 (And.intro l2 hbytes)))))
+;; the whole data may be read
+(theorem start_data_readable
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (sp Nat implicit)
+   (hi Nat implicit)
+   (hsh (<= sp hi))
+   (hs (= (+ b (* 8 (List.length data))) sp)))
+  (readable (args_rs b hi) b (+ b (* 8 (List.length data))))
+  (by
+    (have h2 (<= (+ b (* 8 (List.length data))) hi) (arith))
+    (exact
+      (readable_in (args_rs b hi) b hi b (+ b (* 8 (List.length data))) (args_rs_readable b hi)
+        (Nat.le_refl b)
+        h2))))
+;; a scratch word: the data's word k, in its own region, which may be written
+(theorem start_cell
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (hk (< k (List.length data)))
+   (hb (<= (+ b (* 8 (List.length data))) 140737488355328)))
+  (cell_rep (+ b (* 8 k)) (+ (+ b (* 8 k)) 8) (w64_add (w64 b) (w64 (* 8 k))))
+  (by
+    (have hkl (<= k (List.length data)) (arith))
+    (have ea (= (w64_val (w64_add (w64 b) (w64 (* 8 k)))) (+ b (* 8 k)))
+      (exact (start_addr b (List.length data) k hb hkl)))
+    (show
+      (and (<= (+ b (* 8 k)) (w64_val (w64_add (w64 b) (w64 (* 8 k)))))
+        (<= (+ (w64_val (w64_add (w64 b) (w64 (* 8 k)))) 8) (+ (+ b (* 8 k)) 8))))
+    (rw ea)
+    (exact (And.intro (Nat.le_refl (+ b (* 8 k))) (Nat.le_refl (+ (+ b (* 8 k)) 8))))))
+(theorem start_word_writable
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (sp Nat implicit)
+   (hi Nat implicit)
+   (hk (< k (List.length data)))
+   (hsh (<= sp hi))
+   (hs (= (+ b (* 8 (List.length data))) sp)))
+  (writable (args_rs b hi) (+ b (* 8 k)) (+ (+ b (* 8 k)) 8))
+  (by
+    (have h1 (<= b (+ b (* 8 k))) (arith))
+    (have h2 (<= (+ (+ b (* 8 k)) 8) hi) (arith))
+    (exact
+      (writable_in (args_rs b hi) b hi (+ b (* 8 k)) (+ (+ b (* 8 k)) 8) (args_rs_writable b hi) h1
+        h2))))
+;; two words' regions are apart, and a word's region and the arguments'
+(theorem start_words_apart ((b Nat implicit) (j Nat implicit) (k Nat implicit) (h (< j k)))
+  (or (<= (+ (+ b (* 8 k)) 8) (+ b (* 8 j))) (<= (+ (+ b (* 8 j)) 8) (+ b (* 8 k))))
+  (by (apply Or.inr ((arith)))))
+(theorem start_words_apart_r ((b Nat implicit) (j Nat implicit) (k Nat implicit) (h (< k j)))
+  (or (<= (+ (+ b (* 8 k)) 8) (+ b (* 8 j))) (<= (+ (+ b (* 8 j)) 8) (+ b (* 8 k))))
+  (by (apply Or.inl ((arith)))))
+(theorem start_word_under_args
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (sp Nat implicit)
+   (hi Nat implicit)
+   (hk (< k (List.length data)))
+   (hs (= (+ b (* 8 (List.length data))) sp)))
+  (or (<= (+ (+ b (* 8 k)) 8) sp) (<= hi (+ b (* 8 k))))
+  (by (apply Or.inl ((arith)))))

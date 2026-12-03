@@ -98,7 +98,7 @@ toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a b
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
 system.
 
-**Build and gates.** 71 test scripts run on both engines and their outputs are compared byte for
+**Build and gates.** 73 test scripts run on both engines and their outputs are compared byte for
 byte. With the full replay of Init and the layout check, the whole gate takes about 75 minutes
 in CI on an idle runner, its jobs side by side: the time of the longest, `native`, of which the
 tie of the two engines' outputs is 42. It is not run whole on the development machine.
@@ -113,8 +113,8 @@ tie of the two engines' outputs is 42. It is not run whole on the development ma
 | `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 80 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
 | `v3/pins/` | 488 files | small sources, each stating the outcome it expects; 328 cases for the loader |
 | `v3/std/` | 1,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls; and a program's World with the platform's `write_all` as an ordinary function on it |
-| `v3/models/x86/` | 12,400 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
-| `v3/compile/` | 22,700 lines | the compile system's first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, two programs proven from their definitions to the exit status of their files, a compiled caller linked against a hand-written function and against the compiled one, and a caller of that caller — the three functions each a module behind a view —, and two compiled programs that write — one in a loop over its arguments —, each proven to end as its value on a World says |
+| `v3/models/x86/` | 12,500 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
+| `v3/compile/` | 23,700 lines | the compile system's first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, two programs proven from their definitions to the exit status of their files, a compiled caller linked against a hand-written function and against the compiled one, and a caller of that caller — the three functions each a module behind a view —, and three compiled programs that write — one in a loop over its arguments, one whose code stores what it computed —, each proven to end as its value on a World says |
 | `v3/examples/` | 2,200 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
 | `v3/tools/shardfmt/` | 1,300 lines | the source formatter, with a proven contract and a gate over every source file |
 | `v3/search/` | a README and a test | search over programs with unknowns, begun (its 2,800 lines are in `v3/meta/`): `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
@@ -247,7 +247,8 @@ be built to is `COMPILE.md`.
 - a program's World against what is outside a process (`world.shard`): the model's loop is the
   platform's `write_all` (`send_put`), how a file ends by a program's value on a World
   (`world_res`), and when the outcome of code — a return, or the process's end
-  (`linux.shard` `Outcome`) — is a program's value (`tied`); and the bytes of a word that
+  (`linux.shard` `Outcome`) — is a program's value, under a condition on the memory the code
+  left (`tied`); and the bytes of a word that
   stands in memory (`bytes.shard` `held_bytes`).
 
 **Exists** (`v3/compile/`, its README; the form is `COMPILE.md` §5):
@@ -257,10 +258,10 @@ be built to is `COMPILE.md`.
   (`ir_laws.shard`), among them that a run given more fuel answers the same, and by it a rule
   for a call that returns: a function that calls another is tied to its definition from the
   callee's tie alone;
-- a second run of the intermediate machine, with what is outside a process (`ir.shard` `wrun`,
-  `ir_world.shard`): an outside function's answer may change it or end the process, and a run
-  in which a callee ends the process has ended; a run of code that calls nothing outside is
-  one of these;
+- the intermediate machine's run has what is outside a process (`ir.shard` `wrun`): an outside
+  function's answer may change it or end the process, and a run in which a callee ends the
+  process has ended. It is the machine's one run: the answer of code that names nothing
+  outside is defined over it, for every outside;
 - the one statement about a function's code that crosses a module's seam (`x86/seam.shard`),
   the same for compiled and for hand-written code, in two forms: of an answer that names
   nothing outside the process (`realizes`), and of one given on the outside as well, an
@@ -288,7 +289,7 @@ be built to is `COMPILE.md`.
   and with any arguments, exits with the low byte of the sum of the decimal numbers given
   after its name. Its intermediate code, by hand, is tied straight to its meaning over a list
   of byte lists;
-- a compiled program that writes (`greet_src.shard`, `x86/greet_run.shard` `greet_file_ends`):
+- a compiled program that writes (`greet_src.shard`, `greet_claim.shard` `greet_file_ends`):
   `greet` is a function on a World (`v3/std/world.shard`) that writes a text in two pieces
   with the platform's `write_all`. Its intermediate code, by hand, calls `write_all` as an
   outside function whose answer is given on what is outside the process (`put.shard`) and
@@ -297,18 +298,32 @@ be built to is `COMPILE.md`.
   that writes (`tie_put`); and the file, started with its stack anywhere and on EVERY list of
   the kernel's answers, ends as the function's value on the World a process starts with says:
   the text and status 0, a failed write's status 74 with the bytes taken before it, or ended
-  by the kernel. The link for such a file is `start_ends`; `start_exits` is its corollary;
-- a compiled program that writes in a loop (`say_src.shard`, `x86/say_run.shard`
+  by the kernel. The link for such a file is `start_ends`; `start_exits` is its corollary.
+  The tie and the file's theorem are a CLAIM the program's own build proves, and the file is
+  that build's product (`v3/compile/README.md`, "A program's file, made by its build") — of
+  this program and of the two after it;
+- a compiled program that writes in a loop (`say_src.shard`, `say_claim.shard`
   `say_file_ends`): `say` writes each argument after its name on a line of its own, a
   recursion over the arguments on a World. Its intermediate code, by hand, is four functions
   — a string's length, one line, the loop, the entry —, each tied by the rules of a tie
   (`tie.shard`): a rule for each statement form, and for a call of what is itself tied one
   that asks, where the process stopped in the callee, that the caller's World be the
   callee's. In the code a write that stops the process ends the loop; in the meaning the
-  arguments after it write nothing (`say_each_stopped`); the loop's tie joins the two by
+  arguments after it write nothing — a fact of each of the meaning's functions that the
+  program's build states and proves (`stop_walk.shard`) —; the loop's tie joins the two by
   induction on the arguments. The file, started with its stack anywhere, with ANY arguments
   and on EVERY list of the kernel's answers, ends as the function's value says. On the
   processor its test has the kernel take a write in part;
+- a compiled program whose code stores (`up_src.shard`, `up_claim.shard` `up_file_ends`):
+  `up` writes each argument with every character replaced by the one after it, one write a
+  character. The character is computed, so the code stores its word in a scratch word of the
+  file's data and writes one byte from there. A tie states a CONDITION on the memory the code
+  left (`tie.shard`: `unchanged`, `changed_in`), here that it is the memory given but for
+  the scratch word, and has a rule for a store; what a function reads is stated by
+  representations with a region (`rep.shard`: a string, a list of strings, the argument
+  block, bytes, a scratch word), each with the lemmas a match gives and one that carries it
+  over a change of memory elsewhere. The four ties are a rule a statement and those lemmas by
+  name;
 - two programs through every layer, each from its definition to the exit status of an
   executable file: six functions over words with calls, a test and a loop
   (`x86/calls_run.shard` `calls_file_exits`), and `dot`, a sum of products over two buffers,
@@ -340,9 +355,10 @@ be built to is `COMPILE.md`.
   whose size the arguments decide, and the size check at the entry that goes with it;
 - of what is outside a process: anything read (`read`, `open`, standard input), a descriptor
   other than 1, any system call but `exit` and `write`; a World split between two threads of
-  control; a program that writes bytes it computed — the two compiled programs that write
-  write bytes their file holds or the kernel left —; a tool that drops a definition's World
-  parameter — both have their intermediate code and their ties by hand;
+  control; a program that fills a buffer and writes it in one call — the one program that
+  writes what it computed writes a character a call, and a World has how each write went —; a
+  tool that drops a definition's World parameter — the three programs that write have their
+  intermediate code and their ties by hand;
 - in the pass: more than six parameters, a function's call of itself that is not a tail call,
   a call of the evaluator's host, a declared failure other than a failed write's;
 - at the seam, hand-written code that writes memory or keeps a frame — the trial's other two

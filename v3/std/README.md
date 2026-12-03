@@ -123,9 +123,12 @@ on it:
 | `write_all` | `((bs (List Nat)) (w World)) World`: all of the bytes written, however few an answer takes at a time; the bytes taken before a failure, and the process stopped; those taken before the outside ended it; nothing in a process that has stopped |
 | `put` | offering bytes until all are taken, by the answers alone |
 
-Two facts of `write_all` stand with it: what it is in a process that runs (`write_all_live`),
-and that it leaves a World that has stopped as it is (`write_all_stopped`) — by which a
-program's loop writes nothing after a write that stopped its process.
+Three facts of `write_all` stand with it: what it is in a process that runs
+(`write_all_live`), that it leaves a World that has stopped as it is (`write_all_stopped`),
+and the same over anything that is such a World (`write_all_dead`) — the form in which the
+fact composes, and the one a program's build makes its own facts from
+(`v3/compile/stop_walk.shard`): by them a program's loop writes nothing after a write that
+stopped its process.
 
 A program on this World computes for any list of answers, and a theorem about it is for every
 list. A compiled program's file is proven to end as its value on the World a process starts

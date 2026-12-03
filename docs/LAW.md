@@ -312,8 +312,8 @@ admitted that the logic does not derive.
     anything in a file a tool wrote beside it — as the intent of those files: "yes, this
     matches my intent." (Rule 16 has the file beside the source; the rule is stated in
     `COMPILE.md` §5 and is in no rule's text here. What else a tool may write there is
-    answered for code by ruling 30; whether it is kept or made again by each build is not
-    ruled.)
+    answered for code by ruling 30; whether it is kept or made again by each build, for the
+    proofs a tool derives from a claim, by ruling 34.)
 22. *The answer at a seam.* On what a caller's proof is given of a function outside its
     module, first what it must not become: "my main thought is how this will scale with
     program complexity. The hope has been for modules to establish their own proofs on their
@@ -447,6 +447,102 @@ admitted that the logic does not derive.
     by them; so are the choices inside the build — an entry a function, keyed by the function's
     text; the blank spelled `(hole NAME)` where the owner said "an auto blank" — which
     `DECISIONS.md` records as checkpoints.)
+
+31. *One parser and one tree for acting on shard; the facilities beside the checker are a
+    library.* The agent reported a proof-writing function for the compile system built on the
+    tactic-library interface, which hands a function its goal as text and takes text back, and
+    said on being asked that it read that text with the common reader but carried a matcher of
+    its own over the printed form of terms: "This sounds very fragile. Since we want to make the
+    kernel and core shard facilities usable as modules, we should be able to use one consistent
+    parser and AST system for reasoning about it and using it. Passing an AST emitted by some
+    program (the universal IR design point for shard) to other shard systems that act on shard
+    programs should be trivial within the shard tree. For complexities regarding imports and
+    environment, I can see how the environment details cause this to be less trivial. That
+    shouldn't cause us to regress all the way to string in string out however." And: "I will
+    point out that this is where the meta/ folder in the v2 design came in -- common facilities
+    for manipulating shard code and contexts, and outside of the trust core. Do you think we
+    should bring that back here?" The agent put the principle as "`v3/kernel/` means the trust
+    core, and the untrusted facilities become a meta library with stated interfaces", reached
+    interface first and from a consumer, no file moved yet: "Yes, adopt the meta principle and
+    take it to main". (The principle's wording, "interface first" and the first consumer — the
+    compile system's proof step, as a part of the program that holds the environment — are the
+    agent's, assented to in one line: checkpoints. What was built from it, and the owner's
+    rulings on it in the main session with their words, are `META.md`'s: the facilities stand
+    in `v3/meta/` behind a view, the public data in `v3/ast/`, and `v3/kernel/` is K and the
+    data it is written over. The compile system's proof step is not on it yet: `META.md` §11
+    step 5.)
+
+32. *A project owns its build; the compile system is libraries it calls.* Asked where the
+    proof step of the compile system should take the code it walks — one driver for every
+    project, reading it out of the goal, or a driver built for each project —: "On the
+    decision, I think we need a middle ground option. As I see the problem space today, we
+    don't have an immediate roadmap to a compiler system that will handle all shard
+    configurations a project may wish to compile. Instead, we make "compile my project"
+    something the project owns with the assistance of our growing metaprogramming suite. That
+    means "generate and prove x" should be something done as a library contract with
+    flexibility to support whatever the project may need to use it for. Some day, we may
+    identify enough common approaches to define our own configurable automatic build system,
+    but not today. As I understand the question you posed, it is a matter of how automatic and
+    fixed-function to make it today. What are your thoughts?" The agent answered that its
+    question had been two — who owns the program that runs the compile, which this settles,
+    and where the proving reads the code, which is the goal in either case — and put a
+    contract: a library call that advances a goal as far as the rules go by the shape of the
+    code and hands back what is left, fixed only where the intermediate language fixes it, the
+    project's own program deciding the rest; built first for one program, `up`; no general
+    compile command and no configuration format. "Agreed, proceed with the walk once main's
+    fix lands". (The direction is the owner's, given with its reason. The contract and the
+    points of the answer are the agent's, assented to in one line: checkpoints. When this was
+    written the walk had proven `up`'s four ties from a claim whose proofs are `auto`, K
+    accepting each, in files outside the tree; nothing of it stands in `v3/compile/`.)
+
+33. *A tie is stated at a World.* The agent reported that walk, and that it had restated what
+    a tie says: not that the code's outcome is the function's value for this outside, but that
+    it is for any outside whose World is a given one — so that the World after a write or a
+    call is a term over the World before it, nothing is rewritten by an equation between
+    Worlds, and a callee's tie fits a call by matching. It said this changes how every tie
+    theorem's statement is spelled, and asked: "Your recommendation for "At a World" sounds
+    fine -- we can proceed with that." (An assent to a recommendation: a checkpoint. The two
+    statements are one by definition, and a tie at an outside's own World is the tie
+    `tie.shard` states.)
+
+34. *What is derived from a claim is made again by a build; a function no other module calls
+    may skip the middle form.* Given before rulings 31 to 33 and written here after them. The
+    agent had said two things were open with the owner — whether the proof steps a tool
+    derives from a function's claim are kept in the tree or made again at each build, its
+    lean the second; and whether a function no other module calls may go from its meaning to
+    its code with no low form between —: "The derived proof steps can be regenerated at
+    abuild. A function no other module calls may skip the middle version." (Given without
+    reasons: cheap to reopen. That "can be" is leave and not an order is the agent's reading.
+    So the tree holds a CLAIM — a function's code and its tie's statement, the proof `auto`
+    — and no proof of it: `v3/compile/up_claim.shard` is the first. Ruling 20's three levels
+    are then what a module shows other modules.)
+35. *A verdict is the word of whoever ran the check, and a project chooses how strong a word it
+    needs.* The agent had put as open whose word the verdict on a claim is: a claim's proofs
+    are made by the project's own build program (32, 34), so K's records of them reach a
+    reader through that program's printing. The owner: "the way I see it, a check binary as a
+    verified refinement of the kernel sources is the highest trust verifier we can produce
+    with the current toolchain design. A hypothetical future project using shard can, of
+    course, emit enough payload for said checker binary to produce a verdict over the entire
+    program refinement, validating that requirements and refinements all hold as promised.
+    Most projects, I suspect, won't need anywhere near that rigor. Allowing the build system
+    to be completely managed by the project itself means it is able to establish its own
+    requirements on what check tasks are necessary or not." (Given with its reason.) The
+    agent answered with the levels it read in that, and the owner: "I think we are on the
+    same page for this." The levels, in the agent's words: a build program that runs K and
+    reports — a wrong proof is refused by K all the same; what a reader believes is the
+    program's report and the native build of K inside it —; the build's checked terms
+    written out and checked again by a stock checker, K and a reader of them, nothing of the
+    project's; the same payload checked by K compiled with a proof that the binary refines
+    K's source. The toolchain owes the means of the upper two — checked terms written out
+    and read back — when a project asks for them: not built, and nothing checks a build a
+    second time by default. Asked whether `up`'s ties written by hand may then leave the
+    tree once `up`'s build program carries the rest of `up`'s proof in the same run — its
+    end-to-end theorem then checked on the native engine alone, where both engines check it
+    today —: "Yes for example programs, keep both-engine checks for the libraries." (So a
+    proof kept in the tree — the rules, the lemmas about representations, the machine's
+    model — is checked on both engines, and what an example program's build derives is
+    checked where that build runs. Below the second level a document or a tool's output says
+    that the build program reports K's acceptance, not that K accepts.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

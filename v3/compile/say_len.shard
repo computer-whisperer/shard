@@ -1,0 +1,97 @@
+;;; v3/compile/say_len.shard — the count `say`'s function 0 keeps (say_ir.shard `count_on`) is
+;;; the string's length: its number (`count_on_val`), and for a string in a region a run may
+;;; read (rep.shard `str_rep`) the three facts a call that writes the string asks for, with
+;;; the count the code holds as the number of bytes (`count_put_map`, `count_put_top`,
+;;; `count_put_bytes`) — one fact a lemma, each stated in the terms the code computes, as a
+;;; walk applies them (walk.shard).
+(import "say_ir.shard")
+(import "rep.shard")
+(use std.mem)
+(use compile.rep)
+(use compile.say_ir)
+(use models.x86.args)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; it is the string's length more, where that is below 2^64
+(theorem count_on_val ((bs (List Nat)))
+  (forall ((acc (BitVec 64)) (n Nat))
+    (-> (= (w64_val acc) n) (< (+ n (List.length bs)) 18446744073709551616)
+      (= (w64_val (count_on bs acc)) (+ n (List.length bs)))))
+  (by
+    (induction bs
+      ((nil () (intro acc n h hk) (exact h))
+       (cons (c r ih) (intro acc n h hk)
+         (have hk1 (< (+ n (+ (List.length r) 1)) 18446744073709551616) (exact hk))
+         (have hk2 (< (+ n 1) 18446744073709551616) (arith))
+         (have h1 (= (w64_val (w64_add acc (w64 1))) (+ n 1)) (exact (w64_val_add acc n 1 h hk2)))
+         (have hk3 (< (+ (+ n 1) (List.length r)) 18446744073709551616) (arith))
+         (have g (= (w64_val (count_on r (w64_add acc (w64 1)))) (+ (+ n 1) (List.length r)))
+           (exact (ih (w64_add acc (w64 1)) (+ n 1) h1 hk3)))
+         (show (= (w64_val (count_on r (w64_add acc (w64 1)))) (+ n (+ (List.length r) 1))))
+         (rw g)
+         (arith))))))
+;; counted from 0, of a string in a region below the top of a process's addresses
+(theorem count_on_len
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (s (List Nat))
+   (hhi (<= hi 140737488355328))
+   (h (str_rep lo hi m q s)))
+  (= (w64_val (count_on s (w64 0))) (List.length s))
+  (by
+    (have h2 (< (+ (w64_val q) (List.length s)) hi) (exact (And.left (And.right h))))
+    (have hz (= (w64_val (w64 0)) 0) rfl)
+    (have hk (< (+ 0 (List.length s)) 18446744073709551616) (arith))
+    (rw (count_on_val s (w64 0) 0 hz hk))
+    (arith)))
+;; a write of the string with that count: the three facts a call that writes asks for
+(theorem count_put_map
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (s (List Nat))
+   (hr (readable rs lo hi))
+   (hhi (<= hi 140737488355328))
+   (h (str_rep lo hi m q s)))
+  (= (mapped rs (w64_val q) (w64_val (count_on s (w64 0))) 4) true)
+  (by
+    (have h1 (<= lo (w64_val q)) (exact (And.left h)))
+    (have h2 (< (+ (w64_val q) (List.length s)) hi) (exact (And.left (And.right h))))
+    (have h3 (<= (+ (w64_val q) (List.length s)) hi) (arith))
+    (rw (count_on_len lo hi m q s hhi h))
+    (exact (hr (w64_val q) (List.length s) h1 h3))))
+(theorem count_put_top
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (s (List Nat))
+   (hhi (<= hi 140737488355328))
+   (h (str_rep lo hi m q s)))
+  (<= (+ (w64_val q) (w64_val (count_on s (w64 0)))) 140737488355328)
+  (by
+    (have h2 (< (+ (w64_val q) (List.length s)) hi) (exact (And.left (And.right h))))
+    (rw (count_on_len lo hi m q s hhi h))
+    (arith)))
+(theorem count_put_bytes
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (s (List Nat))
+   (hhi (<= hi 140737488355328))
+   (h (str_rep lo hi m q s)))
+  (= (mem_bytes m (w64_val q) (w64_val (count_on s (w64 0)))) s)
+  (by
+    (have hs (str_at m (w64_val q) s) (exact (And.right (And.right h))))
+    (rw (count_on_len lo hi m q s hhi h))
+    (exact (str_bytes m s (w64_val q) hs))))

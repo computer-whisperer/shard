@@ -1,0 +1,78 @@
+;;; v3/compile/test/stops_src.shard — functions of a World in shapes no program of the tree
+;;; has, for the test of what a build makes of a meaning (test/stop_facts.sh, over
+;;; stop_walk.shard): the shapes a fact is made of, the ones none is stated of, and the ones
+;;; whose fact is stated and not proven — one because it is not so.
+(import "../../std/world.shard")
+(import "../../models/x86/word.shard")
+(use std.world)
+(use std.world.Life)
+(use std.world.World)
+(use models.x86.word)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; a write AFTER the call of itself
+(fn back_each ((ss (List (List Nat))) (w World)) World
+  (measure (struct ss))
+  (match ss
+    (nil w)
+    ((cons s r) (write_all s (back_each r w)))))
+;; beside the list, an argument that is another at each call
+(fn sep_each ((sep (List Nat)) (ss (List (List Nat))) (w World)) World
+  (measure (struct ss))
+  (match ss
+    (nil w)
+    ((cons s r) (sep_each (cons 32 sep) r (write_all sep (write_all s w))))))
+;; the World before the other argument
+(fn pre ((w World) (s (List Nat))) World (write_all s w))
+;; five writes, one inside another
+(fn five ((s (List Nat)) (w World)) World
+  (write_all s (write_all s (write_all s (write_all s (write_all s w))))))
+;; over two functions that call themselves; the kit names it before them
+(fn both ((ss (List (List Nat))) (w World)) World
+  (back_each ss (sep_each nil ss (pre (five nil w) nil))))
+;; a match that is no recursion, over all of the above
+(fn head_or ((ss (List (List Nat))) (w World)) World
+  (match ss
+    (nil (five (list 45) w))
+    ((cons s r) (both r (pre w s)))))
+;; NOT SO: in a process that has stopped it gives another World
+(fn rise ((w World)) World (MkWorld nil nil Live))
+;; and what calls that
+(fn after_rise ((s (List Nat)) (w World)) World (write_all s (rise w)))
+;; it matches on two arguments: the build makes no fact of it
+(fn pairs ((a (List Nat)) (b (List Nat)) (w World)) World
+  (match a
+    (nil w)
+    ((cons c r)
+     (match b
+       (nil w)
+       ((cons d q) (write_all (list c d) w))))))
+;; … so its fact is proven here, by hand, and the kit names it
+(theorem pairs_dead
+  ((a (List Nat))
+   (b (List Nat))
+   (x World)
+   (w World)
+   (hx (= x w))
+   (h (= (runs (World.life w)) false)))
+  (= (pairs a b x) w)
+  (by
+    (rw hx)
+    (cases a
+      ((nil () rfl)
+       (cons (c r) (cases b ((nil () rfl) (cons (d q) (exact (write_all_stopped (list c d) w h))))))))))
+;; over it: the made fact of this one rests on the one proven by hand
+(fn over_pairs ((a (List Nat)) (w World)) World (write_all a (pairs a a w)))
+;; a word and a World, the word the same in each case
+(fn ends ((args (List (List Nat))) (w World)) (Prod (BitVec 64) World)
+  (match args
+    (nil (Prod.mk (w64 3) w))
+    ((cons n r) (Prod.mk (w64 3) (head_or r w)))))
+;; and not the same
+(fn ends_two ((args (List (List Nat))) (w World)) (Prod (BitVec 64) World)
+  (match args
+    (nil (Prod.mk (w64 2) w))
+    ((cons n r) (Prod.mk (w64 0) w))))
+;; not a function of a World
+(fn plain ((n Nat)) Nat (+ n 1))
