@@ -128,7 +128,9 @@ Three facts of `write_all` stand with it: what it is in a process that runs
 and the same over anything that is such a World (`write_all_dead`) — the form in which the
 fact composes, and the one a program's build makes its own facts from
 (`v3/compile/stop_walk.shard`): by them a program's loop writes nothing after a write that
-stopped its process.
+stopped its process. Two more are of a TEST after a stop, in the same form: an `if` over a
+proposition is the stopped World where each side is (`stop_if`; `stop_dif` of one that keeps
+the test's proof) — what the build makes the fact of a function that tests from.
 
 A program on this World computes for any list of answers, and a theorem about it is for every
 list. A compiled program's file is proven to end as its value on the World a process starts

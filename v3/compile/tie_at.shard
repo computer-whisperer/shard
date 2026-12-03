@@ -18,6 +18,7 @@
 ;;; memory is left as it was (`unchanged`): what follows the call then runs on the memory the
 ;;; call was made on, and nothing is carried to another.
 (import "tie.shard")
+(import "num.shard")
 (use std.mem)
 (use std.world)
 (use std.world.World)
@@ -245,8 +246,39 @@
     (intro o ho)
     (apply (tie_if_false p wx rs a cc b t e ls m o x y v K w) ((exact ha)) ((exact hb)) ((exact hc))
       ((exact (hr o ho))))))
+;; a test nothing settles beforehand: each branch tied, under what the comparison answered.
+;; A walk applies it where neither rule above closed its test, and in each branch settles the
+;; meaning's own test from the answer (walk.shard; num.shard `test_…`)
+(theorem at_if
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (a IExp implicit)
+   (cc ICmp implicit)
+   (b IExp implicit)
+   (t IStm implicit)
+   (e IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (x (BitVec 64))
+   (y (BitVec 64))
+   (ha (= (ieval rs ls m a) (some x)))
+   (hb (= (ieval rs ls m b) (some y)))
+   (ht (-> (= (icmp cc x y) true) (ties_at p wx rs t ls m wc v K w)))
+   (he (-> (= (icmp cc x y) false) (ties_at p wx rs e ls m wc v K w))))
+  (ties_at p wx rs (SIf a cc b t e) ls m wc v K w)
+  (by
+    (cases (icmp cc x y) hc
+      ((true () (exact (at_if_true x y ha hb hc (ht hc))))
+       (false () (exact (at_if_false x y ha hb hc (he hc))))))))
 ;; a tail call: the callee's contract at this World, with its own condition K1 and World w1;
-;; K1 gives the caller's condition, and w1 is the caller's World
+;; w1 is the caller's World, and K1 gives the caller's condition. The Worlds' equation stands
+;; BEFORE the contract: a walk reads w1 off the meaning, so the contract is asked for at the
+;; World the meaning names — an induction's hypothesis at the count or the list it goes on with
 (theorem at_tail
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -265,9 +297,9 @@
    (w1 World)
    (hes (= (ievals rs ls m es) (some vs)))
    (hg (= (fn_at p i) (some g)))
+   (hw (= w1 w))
    (hr (fn_ties_at p wx rs g vs m wc v K1 w1))
-   (hk (cond_gives K1 K))
-   (hw (= w1 w)))
+   (hk (cond_gives K1 K)))
   (ties_at p wx rs (STail (CFn i) es) ls m wc v K w)
   (by
     (unfold ties_at)

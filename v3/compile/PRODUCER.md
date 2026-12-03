@@ -15,19 +15,23 @@ revises. A producer's output is only as good as what the check accepts.
 
 This document is the whole of what a producer is told; it is written to be handed to a model
 as it stands. The first producers were sessions of a small model given this text and the
-check (`twice`, `echo`, `shout`, `wrap` below). All paths are from the repository's top; the files
+check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars` below). All paths are from the repository's top; the files
 stand in `v3/compile/`.
 
-Three complete worked examples are there. READ THEM FIRST, all four files of each; a
+Five complete worked examples are there. READ THEM FIRST, all four files of each; a
 producer's files have the same shape, line for line (the last lines of a claim: "The start
 and the file's theorem" below):
 
     say_src.shard   say_ir.shard   say_claim.shard   say_build.shard     a loop over arguments that writes
     up_src.shard    up_ir.shard    up_claim.shard    up_build.shard      code that stores a word, then writes it
     greet_src.shard greet_ir.shard greet_claim.shard greet_build.shard   one function, two writes
+    skip_src.shard  skip_ir.shard  skip_claim.shard  skip_build.shard    a test on a byte of an argument
+    tally_src.shard tally_ir.shard tally_claim.shard tally_build.shard   a loop that counts a number down
 
-and four that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
-`shout_*.shard`, `wrap_*.shard`.
+and six that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
+`shout_*.shard`, `wrap_*.shard`, `digits_*.shard` (two tests of a byte, one after the other)
+and `bars_*.shard` (a count taken from a string's length, the loop that counts called from
+the loop over the arguments).
 
 Also read the statements (not the proofs) in `rep.shard`: it is the vocabulary a claim's
 hypotheses are written in, and the lemmas a kit names.
@@ -41,7 +45,8 @@ hypotheses are written in, and the lemmas a kit names.
     (SCall x (CFn i) (list ARG…) K)   x := what function i of the program returns, then K
     (SCall x (CExt 0) (list A N) K)   the platform's `write_all`: the N bytes at address A are
                                       written; x := 1; then K
-    (SIf A CMP B THEN ELSE)           CMP is CLtu (unsigned <), CGeu, CEq, CNe
+    (SIf A CMP B THEN ELSE)           CMP is CLtu (unsigned <) or CGeu (unsigned >=); A and B
+                                      are each `(EVar x)` or `(ENum (w64 n))`
     (SRet E)                          return E
     (STail (CFn i) (list ARG…))       return what function i returns (a loop is a function's
                                       tail call of itself)
@@ -50,6 +55,11 @@ hypotheses are written in, and the lemmas a kit names.
 
 A call's arguments are each `(EVar x)` or `(ENum (w64 n))`: compute anything else into a local
 first. A function ends in `SRet` or `STail` on every path. No local holds the World.
+
+USE NO TEST FOR EQUALITY. The language has `CEq` and `CNe` and the check proves a tie that
+uses them, but the step that makes the executable knows only the two unsigned comparisons:
+with `CEq` in the code the file's theorem is left open. "x is K" is two tests — not below K,
+and below K + 1 ("A test on data" below).
 
 ONE TEST OF A LIST A FUNCTION, and the test is on the words the function was handed (or just
 loaded): a list tested a second time — its count after a step, say — is a parameter of
@@ -78,6 +88,54 @@ are in the examples):
   the call `(SCall x (CExt 0) (list (EVar q) (EVar len)) K)` then writes the string `s`.
 - n bytes at a word `a` (`bytes_rep lo hi m a n bs`): `(SCall x (CExt 0) (list (EVar a) (ENum (w64 n))) K)`
   writes `bs`.
+
+## A test on data
+
+A function of the meaning may TEST A NUMBER: `(if (= c 45) A B)`, `(if (< c 58) A B)`. Which
+side it takes is not known from the shape of a list, so the check walks the code's test both
+ways and, in each branch, settles the meaning's `if` from what the code compared. That works
+where THE CODE COMPARES THE NUMBERS THE MEANING COMPARES, with the same literal:
+
+- the meaning's `(if (< c K) A B)`: `(SIf (EVar b) CLtu (ENum (w64 K)) A-CODE B-CODE)`;
+- the meaning's `(if (= c K) A B)`:
+  `(SIf (EVar b) CLtu (ENum (w64 K)) B-CODE (SIf (EVar b) CLtu (ENum (w64 K+1)) A-CODE B-CODE))`
+  — K+1 written as its number. B-CODE stands twice: where it is more than a return, make it a
+  function of its own and write `(STail (CFn i) …)` at both places (`skip_ir.shard`, functions
+  2 and 3).
+
+The local `b` must be a word the check knows the number of: the byte `(ELoad8 (EVar q))` of a
+string `(str_rep lo hi m q (cons c r))` stands for its first character `c` — name
+`compile.rep.str_cons_val` in the kit. Such a function is still split on its list as before
+(`(cases s)`): the test of the byte comes after the test for the string's end.
+
+## A count
+
+A function of the meaning that calls itself under a `(measure …)` COUNTS (`tally_go` in
+`tally_src.shard`). It is one function of the code, a loop by a tail call of itself, and its
+tie is proven by induction on what it counts on:
+
+- the meaning counts a NUMBER `n` (a `Nat`), the code a word `x`: `n` is a parameter of the
+  theorem; the word, the memory and the World are quantified after it; and a premise says the
+  word stands for the number —
+  `(forall ((x (BitVec 64)) (m Mem) (w0 World)) (-> (= (w64_val x) n) REPRESENTATIONS… (fn_ties_at … (cons x …) m w0 … (F n w0))))`
+  — with the hint `(count n)` (`tally_at_tie0`);
+- the code computes each number AS THE MEANING WRITES IT: the meaning's `(= n 0)` or
+  `(< n 1)` is `(SIf (EVar x) CLtu (ENum (w64 1)) SPENT MORE)`; its `(- n 1)` is
+  `(SLet x (EOp OSub (EVar x) (ENum (w64 1))))`; a count up to a bound, `(< i n)` with
+  `(+ i 1)`, is `(SIf (EVar i) CLtu (EVar n) MORE DONE)` with
+  `(SLet i (EOp OAdd (EVar i) (ENum (w64 1))))`, each of the two words with its premise
+  `(= (w64_val x) i)`, `(= (w64_val y) n)`, the bound `n` a parameter of the theorem beside `i`;
+- a function that CALLS the loop hands it a word that stands for the number the meaning
+  names there. The check knows: the count of a list of strings, `(argv_rep lo hi m q n ss)`,
+  stands for `(List.length ss)` (`compile.rep.argv_count`); the count the kernel left, less
+  1, for the number of arguments after the name (`compile.rep.args_cons_count`); the length
+  function 0 of `say_ir.shard` counts, for `(List.length s)` (`compile.say_len.count_on_len`).
+  Name the one used in the kit;
+- a SUM the code computes, `(EOp OAdd (EVar x) (EVar y))` for the meaning's `(+ a b)`, is the
+  meaning's only where it stays below 2^64: unless a test on the way says so, the theorem
+  takes it as a hypothesis, `(hk (< (+ a b) 18446744073709551616))`;
+- where the meaning itself is written with machine words (`(BitVec 64)`, `w64_sub`,
+  `(< (w64_val n) 1)`), the word is the parameter and no premise says what it stands for.
 
 ## The claim
 
@@ -111,9 +169,11 @@ How a theorem is split — the hints after `auto walk`:
   — with the hint `(induct LIST)`;
 - a function that tests a list ONCE (the entry; a first step before a loop): the list is a
   parameter, the representations are premises `(-> REP… (fn_ties_at …))`, hint `(cases LIST)`;
+- a function that COUNTS: hint `(count N)`, as "A count" above says;
 - `(uses T…)`: the theorems of this claim for the functions this one calls (not itself).
 A function that writes nothing and returns a word (the length) is tied to that word and to the
-World `w0` unchanged: see `say_at_tie0`.
+World `w0` unchanged: see `say_at_tie0` — a loop over the string's bytes, so `(induct s)`, the
+address and the count so far quantified after the string.
 
 The claim file imports what the kit names: `"put.shard"`, `"rep.shard"`, the producer's own
 `"NAME_ir.shard"`, and — where the length function is used — `"say_ir.shard"` and
@@ -164,7 +224,11 @@ the code's loads and tests need (`…_load`, `…_nil_test`, `…_cons_test`, `�
 `argv_cons_head`), the three facts a write asks for (`compile.rep.bytes_put_map/top/bytes`
 for n bytes; `compile.say_len.count_put_map/top/bytes` for a string with its counted length),
 `compile.tie_at.cond_gives_refl`, `compile.tie_at.unchanged_refl` (a lemma the check finds no
-use for does no harm). A kit names NO LEMMA OF THE MEANING: that nothing is written in a
+use for does no harm); for a test on a byte `compile.rep.str_cons_val`, and for a count the
+lemma that says what the word handed to the loop stands for (`compile.rep.argv_count`,
+`compile.rep.args_cons_count` or `compile.say_len.count_on_len`: "A count" above). What a comparison says of two
+numbers, the word of a number one less or one more, and that a count falls are the check's
+own lemmas: a kit names none of them. A kit names NO LEMMA OF THE MEANING: that nothing is written in a
 process that has stopped, and the status the meaning gives, are facts the check states and
 proves by itself, of the functions the last list names. The lemmas of what a start hands over
 are the check's own too. The last list (`fns`) is every function of `NAME_src.shard`, and
@@ -189,7 +253,11 @@ theorem the last — it prints `question I: filled by the walk` — proven — o
 Read the goal. Usual causes: the code does not compute what the representation's lemma is
 stated with (use the idioms); a hypothesis is missing from the theorem (a region, an `fI`,
 `hx`, a representation); the World claimed is not the meaning's; a lemma is missing from the
-kit; a theorem cited after `uses` is missing. For the file's theorem an open goal is a
+kit; a theorem cited after `uses` is missing. A note `at_if: no rule settled the test; each
+way walked` is what a test on data or on a count gives, and is no fault. A goal left open with
+an `if` or a `dif` still in its World means the meaning's test was NOT settled in that
+branch: the code compares other numbers than the meaning, or another literal, or the kit
+lacks the lemma that says what the compared word stands for. For the file's theorem an open goal is a
 premise of the entry's tie that the start does not provide: `NAME_argd` in another order
 than the entry's parameters, a data word with another value than the entry's tie says, or a
 hypothesis of the entry's tie that is not of the kinds listed above. `READ-ERROR`,
@@ -211,12 +279,16 @@ an executable file — run it.
 - No proof text: every proof in the claim is `(auto walk …)`.
 - Where a needed lemma exists nowhere, do not invent it: say which fact is missing.
 - Keep parentheses balanced.
+- A file's header says what the file is; of the code, that a producer wrote it from the
+  meaning and this document (the examples' "by hand" is theirs).
 
 ## What a producer is not asked for
 
-The meaning is written before the producer starts: its functions, and nothing proven of
-them. What the proofs want of those functions the check makes (`stop_walk.shard`), of a
-function that takes one World, matches on at most one list and calls itself, if it does, on
-that list's rest. And the check proves ties of the kinds the examples show: a loop counted on
-a word, a test no lemma of a representation decides and a store of a byte are beyond it; a
-program's module calls one outside function, the platform's `write_all`.
+The meaning is written before the producer starts: its functions, nothing proven of them but
+that a function that counts does end (the `fulfills` line beside it). What the proofs want of
+those functions the check makes (`stop_walk.shard`), of a function that takes one World and
+either matches on at most one list, calling itself, if it does, on that list's rest, or
+counts on one of its arguments. And the check proves ties of the kinds the examples show: a
+test of the meaning that is not a comparison of numbers, a count on two arguments at once, a
+product, a store of a byte and reading input are beyond it; a program's module calls one
+outside function, the platform's `write_all`.

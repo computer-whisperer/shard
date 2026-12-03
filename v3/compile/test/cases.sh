@@ -1,5 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
-# which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap), its scratch
+# which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap, skip, tally,
+# digits, bars), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -270,6 +271,113 @@ case $P in
     add "exit 74, wrote 5b 68 69 5d" 0,0,1,e9 wrap hi
     add "killed" k wrap hi
     add "killed, wrote 5b" 3,k wrap hi yo
+    chip_runs() {
+      args_runs
+      fails hi yo
+    };;
+  skip)
+    # each argument after the name on a line of its own, but one that begins with a dash; the
+    # line's end from one word of the file's data
+    SIZE=1114; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do case $a in -*) ;; *) printf '%s\n' "$a";; esac; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; arguments that begin with a dash
+    # among others, one a dash alone, one with a dash inside; every argument with a dash; no
+    # argument; no name; an empty argument; a failure at the first call, inside an argument,
+    # at a line's end; the process ended at the first call and at a line's end
+    add "$(wrote skip hi yo)" 0 skip hi yo
+    add "$(wrote skip hi yo)" 1,1,1,1,1,1 skip hi yo
+    add "$(wrote skip hi yo)" 100,100,100,100 skip hi yo
+    add "$(wrote skip a -b c -- - d-e)" 0 skip a -b c -- - d-e
+    add "exit 0" 0 skip -x -y
+    add "exit 0" 0 skip
+    add "exit 0" 0
+    add "$(wrote skip "" x)" 0 skip "" x
+    add "exit 74" e5 skip hi
+    add "exit 74, wrote 68" 1,e9 skip hi yo
+    add "exit 74, wrote 68 69" 0,e9 skip hi
+    add "killed" k skip hi
+    add "killed, wrote 68 69" 3,k skip hi yo
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran a -b c -- - d-e)
+      checks=$((checks+1)); [ "$got" = "$(wrote skip a -b c -- - d-e)" ] || bad "the processor's run with arguments that begin with a dash is: $got"
+      fails hi yo
+    };;
+  tally)
+    # a star for each argument after the name, a write each, then a line's end; with the name
+    # alone the line's end
+    SIZE=562; STEPS=20000; NOARG="exit 0, wrote 0a"
+    wrote() { shift; { for a in "$@"; do printf '*'; done; printf '\n'; } | all_taken; }
+    # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
+    # name; an empty argument; a failure at the first call, at the second star, at the line's
+    # end; the process ended at the first call and after a star
+    add "$(wrote tally hi yo)" 0 tally hi yo
+    add "$(wrote tally hi yo)" 1,1,1 tally hi yo
+    add "$(wrote tally hi yo)" 100,100,100 tally hi yo
+    add "$(wrote tally 1 2 3 4 5 6 7 8 9 10 11 12)" 0 tally 1 2 3 4 5 6 7 8 9 10 11 12
+    add "$(wrote tally)" 0 tally
+    add "exit 0" 0
+    add "$(wrote tally "" x)" 0 tally "" x
+    add "exit 74" e5 tally hi
+    add "exit 74, wrote 2a" 0,e9 tally hi yo
+    add "exit 74, wrote 2a 2a" 0,0,e9 tally hi yo
+    add "killed" k tally hi
+    add "killed, wrote 2a" 1,k tally hi yo
+    chip_runs() {
+      args_runs
+      fails hi yo
+    };;
+  digits)
+    # each argument after the name that begins with a digit, on a line of its own; the line's
+    # end from one word of the file's data
+    SIZE=1093; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do case $a in [0-9]*) printf '%s\n' "$a";; esac; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; arguments that begin with a digit
+    # among others — the bytes just below and just above the digits (a `/` alone parts two cases, so it has a letter after it), a dash before a digit —;
+    # no argument with a digit; no argument; no name; an empty argument; a failure at the
+    # first call, inside an argument, at a line's end; the process ended at the first call
+    # and at a line's end
+    add "$(wrote digits 1x 22)" 0 digits 1x 22
+    add "$(wrote digits 1x 22)" 1,1,1,1,1,1 digits 1x 22
+    add "$(wrote digits 1x 22)" 100,100,100,100 digits 1x 22
+    add "$(wrote digits 7 a 0 /x : 9z -1 58)" 0 digits 7 a 0 /x : 9z -1 58
+    add "exit 0" 0 digits a -b
+    add "exit 0" 0 digits
+    add "exit 0" 0
+    add "$(wrote digits "" 3)" 0 digits "" 3
+    add "exit 74" e5 digits 12
+    add "exit 74, wrote 31" 1,e9 digits 12 34
+    add "exit 74, wrote 31 32" 0,e9 digits 12
+    add "killed" k digits 12
+    add "killed, wrote 31 32" 3,k digits 12 34
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran 7 a 0 /x : 9z -1 58)
+      checks=$((checks+1)); [ "$got" = "$(wrote digits 7 a 0 /x : 9z -1 58)" ] || bad "the processor's run with arguments that begin with a digit among others is: $got"
+      fails 12 34
+    };;
+  bars)
+    # for each argument after the name a row of as many stars as it has bytes, a write each,
+    # then a line's end
+    SIZE=933; STEPS=40000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do printf '%*s' ${#a} '' | tr ' ' '*'; printf '\n'; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; six arguments, each a byte longer;
+    # no argument; no name; an empty argument; a failure at the first call, at the second
+    # star, at the line's end; the process ended at the first call and after a star
+    add "$(wrote bars hi y)" 0 bars hi y
+    add "$(wrote bars hi y)" 1,1,1,1,1 bars hi y
+    add "$(wrote bars hi y)" 100,100,100,100,100 bars hi y
+    add "$(wrote bars 1 22 333 4444 55555 666666)" 0 bars 1 22 333 4444 55555 666666
+    add "exit 0" 0 bars
+    add "exit 0" 0
+    add "$(wrote bars "" x)" 0 bars "" x
+    add "exit 74" e5 bars hi
+    add "exit 74, wrote 2a" 0,e9 bars hi y
+    add "exit 74, wrote 2a 2a" 0,0,e9 bars hi y
+    add "killed" k bars hi
+    add "killed, wrote 2a" 1,k bars hi y
     chip_runs() {
       args_runs
       fails hi yo

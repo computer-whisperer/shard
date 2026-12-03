@@ -1797,6 +1797,58 @@ entries are explained under "Measured" at the end.
   sentence on the meaning's lemmas, wrote the code, the claim and the kit; the build stated
   and proved three facts, and the check filled the four ties and the file's theorem at the
   first turn that got past the count of parentheses. One session, a near copy of `say`.
+- A TEST ON DATA IS WALKED BOTH WAYS, A LOOP THAT COUNTS IS TIED BY INDUCTION ON ITS COUNT,
+  AND A MEANING'S NUMBERS ARE WORDS OR NATURAL NUMBERS (`v3/compile/walk.shard`,
+  `num.shard`, `stop_walk.shard`; `v3/compile/README.md`, "A test on data, and a count").
+  The walk tied code only to a meaning whose every choice was a match on a list. Before a
+  design was put, two defects of what stood were measured: a build DID NOT END on a meaning
+  that counts on a machine word — stopped at 150 s and at 240 s, 4.4 GB after 45 s; the one
+  equation of a function that calls itself under a measure rewrites its own result, and the
+  normal form had it for a rule (shown by the run: with that equation left out the same
+  build ends in 4 s) — which broke the basis of the entry above, that a function the recipe
+  does not cover does not stop a build; and a function with five writes in a row was not
+  tied, the premise a write asks of a stop being solved three deep. Both are mended and
+  pinned (`v3/compile/test/tie_shapes.sh`). The design was put with one choice, what a
+  meaning's numbers are: (1) machine words, with the two uses of natural numbers that cannot
+  overflow — a byte compared with a constant, a count going down; (2) natural numbers
+  throughout, each sum then wanting a proof that it stays below 2^64, where the bounds come
+  from a design of its own; (3) both now. The agent recommended (1). The owner: "Let's aim
+  for both now -- proceed." A choice with no reason given: a checkpoint, cheap to reopen.
+  Chosen inside it and not put to the owner one by one:
+  - a test nothing settles is followed in the CODE's order (`tie_at.shard` `at_if`, applied
+    where neither rule of a branch closed), and the meaning's `if` is settled in each side
+    from what the comparison answered — not the meaning's test split first and the code's
+    answer derived from it, the shape of the hand proofs (`dot/tie.shard`), which wants the
+    walk to know where a meaning tests before it reads the code;
+  - a count's induction is on the measure READ FROM THE FUNCTION (`F.dec_1`), the hint naming
+    only the local counted on; the function is opened once inside it. No theorem a side of
+    the test (`F_turn`, `F_done`) is stated. The call's descent is a lemma of the library's,
+    from what the test's side left among the hypotheses — NOT the function's own descent
+    proof used again, which the design as put had said: that proof is stated over the
+    arguments packed as one and does not apply by matching;
+  - a tail call's rule states the Worlds' equation before it asks for the callee's tie, so
+    the tie is asked for at the World the meaning names; and a search that asks what a word
+    stands for asks a fact before `rfl`;
+  - a word stands for a number by a hypothesis `(= (w64_val x) n)` of the tie, as the
+    counted length already did (`say_len.shard`); BOUNDS ARE THE CLAIM'S HYPOTHESES, in its
+    author's words, closed where they can be by linear arithmetic from the tests on the way
+    and the words' ranges. So a file's theorem of a program whose tie keeps one is
+    conditional on it. No program of the tree has one: every count in them comes from what
+    the kernel or a string's end bounds;
+  - the lowering knows no test for equality (`x86/pass.shard`), and it was not taught one
+    here: "is it k" is two comparisons below, read back by three lemmas.
+  Held: on shapes no program has, a count on a word, on a number down, up to a bound, a sum
+  with its bound, and the sum with no bound left open as it must be
+  (`v3/compile/test/tie_shapes.sh`); two programs made to files, `skip`, which tests a byte
+  of each argument, and `tally`, which counts them (`v3/compile/test/claim_build.sh`). The
+  whole was then tried on two meanings no build had run: `digits` — each argument that
+  begins with a digit, two tests of a byte one after the other — and `bars` — for each
+  argument a row of stars as long as it is, a count taken from a string's length. One
+  session of a small model (Claude Haiku) each, handed the meaning, the brief with its two
+  new sections and the check: `digits` was proven to its file at the first turn — the
+  session made its files from `skip`'s —, `bars` at the second, the first lost to a count of
+  parentheses, in four functions of the session's own ordering with the loop that counts
+  called from the loop over the arguments. One session each; `digits` a near copy of `skip`.
 
 ## Proofs and automation
 

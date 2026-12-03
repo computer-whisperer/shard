@@ -24,18 +24,24 @@
 ;;; theorems. An argument whose pattern is not a variable in some equation is the one the
 ;;; function matches on; the fact is split on it — by induction where a right side names F, by
 ;;; cases else — and has it for its parameter, every other argument under the `forall`, so that
-;;; an induction's hypothesis is of any of them.
-;;; HOW A FACT IS PROVEN: the split; in each case the binders introduced, the meaning put in
-;;; normal form by the equations of the program's functions (as a tie's is, walk.shard), and
-;;; the walk's one search over the hypotheses — the induction's among them —, the facts made
-;;; before this one, the kit, and `write_all_dead`. It is a program, not a proof: K checks
-;;; what it fills a goal with.
+;;; an induction's hypothesis is of any of them. A function with no pattern that calls itself
+;;; COUNTS: it does so under a measure, read from the obligation its definition was accepted
+;;; with (`F.dec_1`); its fact is by induction on the argument the measure counts on, which is
+;;; its parameter, with the arguments the measure speaks of that stay ("a function that
+;;; counts").
+;;; HOW A FACT IS PROVEN: the split; in each case the binders introduced, a counting function
+;;; opened once, the meaning put in normal form by the equations of the program's functions
+;;; (as a tie's is, walk.shard), and the walk's one search over the hypotheses — the
+;;; induction's among them —, the facts made before this one, the kit, and the lemmas of a
+;;; stop that are not a meaning's: a write (`write_all_dead`), and a test, of which each side
+;;; is asked (`stop_if`, `stop_dif`). It is a program, not a proof: K checks what it fills a
+;;; goal with.
 ;;; WHAT IT DOES NOT DO: a function that matches on more than one argument, or on one that is
-;;; not a list, or on a list two cells deep; one that calls itself on a number; functions that
-;;; call each other in a ring. Of the first two no fact is stated and a note says why; of the
-;;; others the fact is stated and its question left, with what is open shown. A build goes on
-;;; either way: a tie that wants the fact stays open unless the project's kit names a lemma
-;;; that gives it, whoever proved that.
+;;; not a list, or on a list two cells deep; one whose measure is of several parts or counts
+;;; on two arguments; functions that call each other in a ring. Of the first three no fact is
+;;; stated and a note says why; of the last the fact is stated and its question left, with
+;;; what is open shown. A build goes on either way: a tie that wants the fact stays open
+;;; unless the project's kit names a lemma that gives it, whoever proved that.
 
 (import "../meta")
 (import "../kernel/name.shard")
@@ -97,23 +103,10 @@
         (match (get_app_args (tw_end t))
           ((cons _ (cons l (cons rhs nil))) (cons (StEq (get_app_args l) rhs) (st_eqs st r)))
           (_ (st_eqs st r))))))))
-;; whether a term names a constant
-(fn st_mentions ((e Expr) (n Name)) Bool
-  (match e
-    ((Const _ k _) (name_eq k n))
-    ((App _ f a) (if (st_mentions f n) true (st_mentions a n)))
-    ((Lam _ _ _ t b) (if (st_mentions t n) true (st_mentions b n)))
-    ((Pi _ _ _ t b) (if (st_mentions t n) true (st_mentions b n)))
-    ((Let _ _ t v b)
-     (if (st_mentions t n) true
-     (if (st_mentions v n) true
-     (st_mentions b n))))
-    ((Proj _ _ _ x) (st_mentions x n))
-    (_ false)))
 (fn st_any_mentions ((eqs (List StEq)) (n Name)) Bool
   (match eqs
     (nil false)
-    ((cons (StEq _ rhs) r) (if (st_mentions rhs n) true (st_any_mentions r n)))))
+    ((cons (StEq _ rhs) r) (if (tw_mentions rhs n) true (st_any_mentions r n)))))
 ;; the functions of the list, other than f, that f's equations call
 (fn st_calls ((eqs (List StEq)) (f Symbol) (fns (List Symbol))) (List Symbol)
   (match fns
@@ -150,6 +143,85 @@
             (StBad (utf8 "it matches on an argument that is not a list"))))
            (none (StBad (utf8 "an equation has a pattern the type has no parameter for")))))
         (_ (StBad (utf8 "it matches on more than one argument")))))))
+
+;; ---- a function that counts -------------------------------------------------------------------------------
+;; A function with no pattern that calls itself is one under a measure (walk.shard "a count").
+;; Its fact is proven by induction on the measure, so the fact is stated with the argument the
+;; measure COUNTS ON for its parameter — the one the measure speaks of that the function's
+;; call of itself changes — and beside it the arguments the measure speaks of that stay.
+;; The measure at marks, one a place, shows which it speaks of
+(fn st_marks ((k Int) (n Int)) (List Expr)
+  (if (< k n) (cons (mk_fvar (+ 9000000 k)) (st_marks (+ k 1) n)) nil))
+(fn st_has_mark ((e Expr) (id Int)) Bool
+  (match e
+    ((FVar _ i) (= i id))
+    ((App _ f a) (if (st_has_mark f id) true (st_has_mark a id)))
+    (_ false)))
+;; the arguments of each call of f in a term, each with the count of binders it stands under
+(fn st_calls_of ((e Expr) (f Name) (d Int) (acc (List (Prod Int (List Expr)))))
+  (List (Prod Int (List Expr)))
+  (match e
+    ((App _ g a)
+     (match (get_app_fn e)
+       ((Const _ k _)
+        (if (name_eq k f)
+          (cons (Prod.mk d (get_app_args e)) (st_calls_of a f d (st_calls_of g f d acc)))
+          (st_calls_of a f d (st_calls_of g f d acc))))
+       (_ (st_calls_of a f d (st_calls_of g f d acc)))))
+    ((Lam _ _ _ t b) (st_calls_of b f (+ d 1) (st_calls_of t f d acc)))
+    ((Pi _ _ _ t b) (st_calls_of b f (+ d 1) (st_calls_of t f d acc)))
+    (_ acc)))
+;; a call passes on, at place k, something other than the variable the equation has there
+(fn st_same ((a (Option Expr)) (i Int)) Bool
+  (match a
+    ((some (BVar _ j)) (= j i))
+    (_ false)))
+(fn st_varies ((calls (List (Prod Int (List Expr)))) (k Int) (ik Int) (n Int)) Bool
+  (match calls
+    (nil false)
+    ((cons (Prod.mk d args) r)
+     (if (bool_and (= (len args) n) (bool_not (st_same (tw_nth args k) (+ ik d)))) true
+     (st_varies r k ik n)))))
+;; the places the measure speaks of; of those, the ones a call changes
+(fn st_spoken ((m Expr) (k Int) (n Int)) (List Int)
+  (if (< k n)
+    (if (st_has_mark m (+ 9000000 k)) (cons k (st_spoken m (+ k 1) n)) (st_spoken m (+ k 1) n))
+    nil))
+(fn st_changed ((ps (List Expr)) (calls (List (Prod Int (List Expr)))) (ks (List Int)) (n Int))
+  (List Int)
+  (match ks
+    (nil nil)
+    ((cons k r)
+     (match (tw_nth ps k)
+       ((some (BVar _ ik))
+        (if (st_varies calls k ik n) (cons k (st_changed ps calls r n)) (st_changed ps calls r n)))
+       (_ (st_changed ps calls r n))))))
+;; the place counted on and the places the measure speaks of, or why the function has no
+;; fact made
+(type StCount (StCount Int (List Int)) (StNoCount (List Int)))
+(fn st_count ((st Proof) (f Symbol) (n Int) (eqs (List StEq))) StCount
+  (match eqs
+    ((cons (StEq ps rhs) nil)
+     (match (tw_measure st f (st_marks 0 n))
+       (none (StNoCount (utf8 "its measure is not one number of its arguments")))
+       ((some m)
+        (match (st_changed ps (st_calls_of rhs (tw_name f) 0 nil) (st_spoken m 0 n) n)
+          ((cons x nil) (StCount x (st_spoken m 0 n)))
+          (_ (StNoCount (utf8 "its measure does not count on one argument alone")))))))
+    (_ (StNoCount (utf8 "it calls itself in more than one equation")))))
+;; the elements of a list at the places given, and the others
+(fn st_among ((i Int) (ks (List Int))) Bool
+  (match ks
+    (nil false)
+    ((cons k r) (if (= i k) true (st_among i r)))))
+(fn st_pick ((xs (List SExpr)) (ks (List Int)) (i Int)) (List SExpr)
+  (match xs
+    (nil nil)
+    ((cons x r) (if (st_among i ks) (cons x (st_pick r ks (+ i 1))) (st_pick r ks (+ i 1))))))
+(fn st_drop ((xs (List SExpr)) (ks (List Int)) (i Int)) (List SExpr)
+  (match xs
+    (nil nil)
+    ((cons x r) (if (st_among i ks) (st_drop r ks (+ i 1)) (cons x (st_drop r ks (+ i 1)))))))
 
 ;; ---- a fact stated, as source ---------------------------------------------------------------------------
 ;; the names a fact gives a function's parameters: the World `x`, the others `a0`, `a1`, … by
@@ -246,10 +318,22 @@
        (match (st_binders st ds ns)
          (none (StNote (st_why f (utf8 "a parameter's type is not a closed term with a source"))))
          ((some bs)
-          (StFact f (st_calls eqs f fns) (st_fact_name f (utf8 "_stops"))
-            (st_theorem (st_fact_name f (utf8 "_stops")) (st_at bs j)
-              (st_stops_stmt f ns (st_but bs j))
-              (st_hint (st_any_mentions eqs (tw_name f)) (st_sym_at ns j))))))))
+          (if (bool_and (= j -1) (st_any_mentions eqs (tw_name f)))
+            (match (st_count st f (len ds) eqs)
+              ((StNoCount why) (StNote (st_why f why)))
+              ((StCount x outs)
+               (match (st_sym_at ns x)
+                 (none (StNote (st_why f (utf8 "its measure does not count on one argument alone"))))
+                 ((some xn)
+                  (StFact f (st_calls eqs f fns) (st_fact_name f (utf8 "_stops"))
+                    (st_theorem (st_fact_name f (utf8 "_stops")) (st_pick bs outs 0)
+                      (st_stops_stmt f ns (st_drop bs outs 0))
+                      (list (SSym (sym "walk")) (SList (list (SSym (sym "stops"))))
+                        (SList (list (SSym (sym "count")) (SSym xn))))))))))
+            (StFact f (st_calls eqs f fns) (st_fact_name f (utf8 "_stops"))
+              (st_theorem (st_fact_name f (utf8 "_stops")) (st_at bs j)
+                (st_stops_stmt f ns (st_but bs j))
+                (st_hint (st_any_mentions eqs (tw_name f)) (st_sym_at ns j)))))))))
     (StNote (st_why f (utf8 "it does not take one World")))))
 ;; the word the equations give: each right side a pair written out, the first of each the
 ;; same closed term
@@ -369,51 +453,50 @@
     (st_notes (st_each st fns fns))))
 
 ;; ---- a fact proven ------------------------------------------------------------------------------------------
-;; the one lemma that is not a meaning's: the outside's write, in the form that composes
-(fn stop_lemmas () (List Symbol) (list (sym "std.world.write_all_dead")))
-;; a fact's search: to the depth of the calls one inside another in a right side, and a count
-;; of steps
-(fn st_depth () Int 12)
-(fn st_budget () Int 2000)
-;; the equations the state holds: a claim that ties no code imports none of the tie's own
-(fn st_held ((st Proof) (es (List Symbol))) (List Symbol)
-  (match es
-    (nil nil)
-    ((cons e r)
-     (match (statement_of st (tw_name e))
-       (none (st_held st r))
-       ((some _) (cons e (st_held st r)))))))
+;; the lemmas that are not a meaning's: the outside's write, in the form that composes, and a
+;; test, whose two sides are each asked for
+(fn stop_lemmas () (List Symbol)
+  (list (sym "std.world.write_all_dead") (sym "std.world.stop_if") (sym "std.world.stop_dif")))
 ;; the meaning in normal form by the program's equations: the goal after, none where that
 ;; closed it
 (fn st_norm ((st Proof) (g Goal) (cx TwCx)) (Prod Proof (Option Goal))
-  (match (st_held st (tw_cx_eqs cx))
+  (match (tw_known st (tw_cx_eqs cx))
     (nil (Prod.mk st (some g)))
     (es
       (match (goal_step st g (NSimp (tw_rules_sx es)))
         ((Done (Prod.mk st1 nil)) (Prod.mk st1 none))
         ((Done (Prod.mk st1 (cons g1 nil))) (Prod.mk st1 (some g1)))
         (_ (Prod.mk st (some g)))))))
-;; one case: the state after, and the goal the search left open
-(fn st_case ((st Proof) (g0 Goal) (cx TwCx)) (Prod Proof (Option Goal))
+;; one case: the state after, and the goal the search left open. `once`: the case is inside
+;; an induction on a count, and the function is opened once (walk.shard `tw_once`)
+(fn st_case ((st Proof) (g0 Goal) (cx TwCx) (once Bool)) (Prod Proof (Option Goal))
   (match (tw_ready st g0)
-    ((TwIn st1 g _ _)
-     (match (st_norm st1 g cx)
-       ((Prod.mk st2 none) (Prod.mk st2 none))
-       ((Prod.mk st2 (some g2))
-        (match (tw_dfs st2 (list (TwG g2 (st_depth))) cx (tw_cx_kit cx) (st_budget))
-          ((TwR _ (some st3)) (Prod.mk st3 none))
-          ((TwR _ none) (Prod.mk st2 (some g2)))))))))
-(fn st_cases ((st Proof) (gs (List Goal)) (cx TwCx) (i Int) (acc (List TwOpen))) TwOut
+    ((TwIn st0 g00 _ _)
+     (match (if once (tw_once st0 g00 (tw_cx_counted cx)) (Prod.mk st0 g00))
+       ((Prod.mk st1 g)
+        (match (st_norm st1 g cx)
+          ((Prod.mk st2 none) (Prod.mk st2 none))
+          ((Prod.mk st2 (some g2))
+           (match (tw_dfs st2 (list (TwG g2 (tw_stop_depth))) cx (tw_cx_kit cx) (tw_stop_budget))
+             ((TwR _ (some st3)) (Prod.mk st3 none))
+             ((TwR _ none) (Prod.mk st2 (some g2)))))))))))
+(fn st_cases ((st Proof) (gs (List Goal)) (cx TwCx) (once Bool) (i Int) (acc (List TwOpen))) TwOut
   (match gs
     (nil (TwOut st acc nil))
     ((cons g r)
-     (match (st_case st g cx)
-       ((Prod.mk st1 none) (st_cases st1 r cx (+ i 1) acc))
+     (match (st_case st g cx once)
+       ((Prod.mk st1 none) (st_cases st1 r cx once (+ i 1) acc))
        ((Prod.mk st1 (some g1))
-        (st_cases st1 r cx (+ i 1) (append acc (list (TwOpen g1 nil (sym "stops") i)))))))))
-(fn stop_walk ((st Proof) (g Goal) (cx TwCx)) TwOut (st_cases st (list g) cx 0 nil))
+        (st_cases st1 r cx once (+ i 1) (append acc (list (TwOpen g1 nil (sym "stops") i)))))))))
+(fn stop_walk ((st Proof) (g Goal) (cx TwCx)) TwOut (st_cases st (list g) cx false 0 nil))
+;; the same of a fact proven by induction on a count
+(fn stop_walk_count ((st Proof) (g Goal) (cx TwCx) (x Symbol)) TwOut
+  (match (tw_wf st g cx x (sym "ih"))
+    ((Refused y why)
+     (TwOut st (list (TwOpen g nil (sym "count") -1)) (list (append (chars_of_sym y) (cons 32 why)))))
+    ((Done (Prod.mk st1 gs)) (st_cases st1 gs cx true 0 nil))))
 (fn stop_walk_list ((st Proof) (g Goal) (cx TwCx) (ind Bool) (x Symbol)) TwOut
   (match (tw_split st g ind x (sym "c") (sym "r") (sym "ih"))
     ((Refused y why)
      (TwOut st (list (TwOpen g nil (sym "split") -1)) (list (append (chars_of_sym y) (cons 32 why)))))
-    ((Done (Prod.mk st1 gs)) (st_cases st1 gs cx 0 nil))))
+    ((Done (Prod.mk st1 gs)) (st_cases st1 gs cx false 0 nil))))
