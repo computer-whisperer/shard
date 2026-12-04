@@ -108,7 +108,7 @@ linking: code that calls a function may be joined with anything the callee is re
 | machine | its code | today |
 |---|---|---|
 | the logic | a function | a `fn`'s definition |
-| shard run | a program as data (`ast/prog.shard`) under `ev.shard`, each host call answered from the input | `ev`'s machine is a definition, by its fuel (`ev_term`); the loop over host calls is not written as one: the toolchain's own (`run_loop`) asks the host and stays a program (`OPEN.md` §2) |
+| shard run | a program as data (`ast/prog.shard`) under `ev.shard`, each host call answered from the input | `ev`'s machine is a definition, by its fuel (`ev_term`); the loop over host calls that answers each from an input is not written: the toolchain's own (`run_loop`) asks the host, and is a definition by a count of the calls a run may make |
 | x86-64 under Linux | the bytes of an executable file, run on the answers the kernel gives its calls | `v3/models/x86`, begun: sixteen instructions, laws for them, what a kernel leaves at a process's stack pointer — its arguments —, the system call `write` under every answer a kernel may give it and a file by hand proven to write as those answers decide, three contracts of code written by hand and one file proven by them to exit as its functions compute; files of compiled code proven so, among them ones with hand-written code that the compiled code calls (§5), and two files of compiled code that write — one in a loop over its arguments —, each proven to end as its program's value on a World says (§6) |
 | others | a shader language, another processor | when a consumer comes; its floor may be a stated model above the bytes |
 
@@ -310,7 +310,9 @@ Only the two ends are fixed. The chain between them is assembled from facts: def
 (the erasure, believed today) → passes → instructions → bytes.
 
 §5's chain for one function starts at its definition and passes through no program and no
-erasure. It reaches a function that returns, and three functions that write. `greet`
+erasure. It reaches a function that returns, and eleven functions that write, three of them
+told here (the eight more — loops over arguments, a test of a byte, a count — are
+`v3/compile/README.md`'s). `greet`
 (`v3/compile/greet_src.shard`) is a function on a World whose file is proven to end as its value
 on the World a process starts with says, for every list of the kernel's answers — the text
 written and status 0, or a failed write's reserved status with the bytes taken before it, or
@@ -417,8 +419,9 @@ Open in §5's form, each found by the trial or by the review before it:
 - which end §6's fact names once a chain is built as §5 has it;
 - what a tool writes: the name under which a seam's statement cites generated code; a tool's
   reading of a definition, and its stating of a lemma (the proofs of a claim's ties are made
-  by a walk over the code at each build — `v3/compile/README.md` — and whose word the verdict
-  on them is, where the program that makes them is a project's own, is open: `OPEN.md`).
+  by a walk over the code at each build — `v3/compile/README.md` — and the verdict on them is
+  the word of the project's own program that makes them, at the level the project chooses:
+  `LAW.md` §6, 35).
   The owner expects a compile step to write shard, wants metaprogramming a first-class part of
   the language with no form chosen for it yet, and leans to "a pile of flexible tools rather
   than a fixed process" (`LAW.md` §6, 21).

@@ -231,13 +231,13 @@ work on Init's `List`, `Option`, `Bool` and `Prod`, with Lean's constructor
 names opened by name (`(use Init.List cons nil)`). No rule reads them differently from any other
 file; two things about how they are written set them apart.
 
-- **All but 97 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 9,831
-  functions — 4,792 of them the rows of a generated table —, it holds 9,734 as definitions. The
-  other 97 are programs with the reason: a function that calls itself with no measure
-  (`realize_recursion`: `ev.shard` `run_loop`, a program's run with effects, and six of the
-  search's), a member of a group whose functions call each other with none (`group_measure`:
-  25 of the search's), one with no identity in the logic (`no_l_identity`), and the 64
+- **All but 91 of their functions are definitions.** The checker reads every one: of the
+  loader's closure — its command, K, and the directory behind the view —, 9,833
+  functions — 4,792 of them the rows of a generated table —, it holds 9,742 as definitions. The
+  other 91, all of the search's library, are programs with the reason: a function that calls
+  itself with no measure (`realize_recursion`: six), a member of a group whose functions call
+  each other with none (`group_measure`: 25), one with no identity in the logic
+  (`no_l_identity`), and the 59
   above them, each for a callee that is a program (`callee_runnable`). A type error in any of them is refused. None matches a numeral
   under a constructor (below, "Terms"): such a row has no form in the logic, so the sources
   bind the field and compare it.
@@ -1339,7 +1339,7 @@ An entry with the World alone takes any arguments and reads them through `get_ar
 | 0 | — | the entry returned |
 | CODE | — | the program called `exit CODE` |
 | 2 | the load's records, then `LOAD: …` | the load failed; nothing ran |
-| 3 | `RUN: out of fuel in F`, `RUN: exhausted nat_size in F` | fuel, or a `Nat` result or a left shift's past 2^27 bytes (`nat_count`: a shift or power count past 32 bits) |
+| 3 | `RUN: out of fuel in F`, `RUN: exhausted nat_size in F` | fuel, or a `Nat` result or a left shift's past 2^27 bytes (`nat_count`: a shift or power count past 32 bits; `host_calls`: the 10^18 host calls one run may make are spent, and the next is not made) |
 | 4 | `RUN: stuck REASON in F` | `no_arm` (no match arm), `guard` (a primitive outside its domain: `bshl` or `bshr` by a negative count, which a function nothing type-checks can pass; `/` and `mod` are Init's and total, and a shift is computed at a count of 64 and more), `if_tag`, `extern` (an extern the host cannot perform at its declared types), `unlinked` (a `sig fn` whose implementation was not loaded), `unreachable` |
 | 5 | `RUN: link REASON: TEXT` | the entry cannot be prepared: `unknown_head`, `unlinked`, `bad_entry` (no World last; a parameter type no argument supplies), `preconditioned`, `lowering` |
 | 6 | `RUN: argument N REASON: TEXT` | `argument_count`, `not_an_int`, `not_a_nat`; e.g. `RUN: argument 1 not_a_nat: x` |

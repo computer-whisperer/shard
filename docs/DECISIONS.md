@@ -355,17 +355,26 @@ entries are explained under "Measured" at the end.
   are the program's, and what it prints is built from values. These calls have one consumer
   and are shaped for it — `program_run` is a command's run with effects, not the evaluation
   of a function; a program that wants that asks for `run` (`META.md` §4.6).
-- One call of the view has no implementation K holds: `program_run`. A program's run with
-  effects is `ev.shard` `run_loop`, which goes on from the halt the machine returned at an
-  extern and calls itself with no measure (above: it stays a program), so the five functions
-  above it and `program_run` are programs, and the view's entry is discharged `fn`. The
-  loader's `main_run` and `main` are definitions over the view and rest on that entry as a
-  parameter, which the link leaves under them (`LANGUAGE.md`, "The link": a parameter
-  discharged `fn` enters as the parameter it is). `toolchain_check.sh` allows that one name
-  under a linked declaration and no other: a call that lost its definition by accident — a
-  signature naming a type declared below it — is still refused there. Before the command
-  left the directory the same fact was three more programs, the command's `run_as`,
-  `main_run` and `main`.
+- A program's run with effects is a definition. The loop over its host calls (`ev.shard`
+  `run_loop`) goes on from the halt the machine returned at an extern; it counts the calls the
+  run may still make and descends by that count, and a run starts at 10^18
+  (`host_calls_max`): at a microsecond a call, thirty thousand years. A run that has none
+  left ends exhausted, the call not made (`RUN: exhausted host_calls`, exit 3); no run gets
+  there, and a test hands the loop a count of none (`handle_test.shard`). So every call of
+  the view has an implementation K holds, and the link leaves no parameter of the view under
+  a linked declaration, the loader's `main` among them (`toolchain_check.sh`). The owner, of
+  the one name that gate let through while the loop was a program (`program_run`, under the
+  loader's `main` and `main_run`): "I actually lean towards giving it a bound so it becomes a
+  definition. We can just make it astronomically high and then drop the exception." Not the
+  loop left a program, the owner's earlier word (below, with the elaborator's depth): the
+  loader's command then rested on a call K held no definition of, and the gate named what it
+  let through. Not a fact about the machine's halt — that the fuel a halt carries is less
+  than the run came with —: a proof about the evaluator's machine, for a bound no run
+  reaches either way. The count is the loop's own: `invoke_run` starts it, no caller and no
+  call of the view chooses it, and the loop still takes six parameters (the handle in the
+  place of the linked program and the trace's path), so it is a jump from one host call to
+  the next as the machine's functions are. The bootstrap's evaluator and a compiled binary
+  perform host calls with no count; they stand in for `ev` on every run of fewer.
 - The loader's binary is that program built by the Rust evaluator with `v3/meta` as a
   further root, as any program on the view is built; its source stands in every stamp with
   the directory's (`v3/build.sh`), since every other binary is its emit.
@@ -974,8 +983,9 @@ entries are explained under "Measured" at the end.
   definer's request below: "On your decisions: 1: depth handed down, 2: do it with the
   elaborator, 3: leave it as a program, 4: do it before the elaborator, and do your
   research first, but mirroring lean's approach is a decent prior." So the elaborator
-  takes a depth its callers hand down, the loader's re-entry is bounded with it, and
-  `run_loop` stays a program.
+  takes a depth its callers hand down and the loader's re-entry is bounded with it;
+  `run_loop`, a program by that word, is a definition by the first of its three since the
+  owner chose it (above: a program's run with effects).
 - A function defined by a measure takes evidence about its parameters, and the recursion's
   parameters are packed as Lean packs them where that is needed and as they were where it
   is not. The definer nested the data parameters' types in `PProd` as written, so a type

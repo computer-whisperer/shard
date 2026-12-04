@@ -790,7 +790,8 @@ each takes under two minutes:
 EVAL=v3/bin/eval v3/kernel/test/compile_modules_test.sh
 ```
 
-Three more, outside the suite's glob and native only. `v3/compile/test/claim_build.sh`, the
+Three more, native only. Two are entrypoints of the suite under `V3_NATIVE=1` and steps of
+CI's `native` job. `v3/compile/test/claim_build.sh`, the
 build programs of `greet`, `say`, `up`, `twice`, `echo`, `shout`, `wrap`, `skip`, `tally`,
 `digits` and `bars` — where the facts
 each build makes of its meaning, the ties of the eleven and their files' theorems are checked, the
@@ -801,8 +802,8 @@ model's run (twelve cases for `greet`, `twice`, `shout`, `wrap`, `tally` and `ba
 process ended at a
 pipe nobody reads, for `say` and `up` a pipe that does not block and fills, and for `echo`
 the bytes the system's own `echo` writes. Each program's build is a checked load of the
-view's implementation, about five minutes alone — and about 12 GB of memory at its peak, so
-the eleven side by side want more than a hundred; name a few at a time on a machine with less:
+view's implementation, about five minutes alone and 12 GB while it lasts; its run is a minute
+or two; `V3_CLAIM_JOBS` of them go side by side (3 by default):
 
 ```sh
 v3/compile/test/claim_build.sh          # or some of: greet say up twice echo shout wrap skip tally digits bars
@@ -816,9 +817,10 @@ and left, and that the build goes on (one checked build, about six minutes):
 v3/compile/test/stop_facts.sh
 ```
 
-And `v3/compile/test/tie_shapes.sh`, what a walk ties, on code and meanings in shapes no
-program has: that a build of meanings that count ends, the facts made of them, the ties
-filled and the one that must be left (one checked build, about six minutes):
+And `v3/compile/test/tie_shapes.sh`, not yet among the suite's entrypoints: what a walk ties,
+on code and meanings in shapes no program has: that a build of meanings that count ends, the
+facts made of them, the ties filled and the one that must be left (one checked build, about
+six minutes):
 
 ```sh
 v3/compile/test/tie_shapes.sh

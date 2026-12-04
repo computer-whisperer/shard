@@ -37,9 +37,9 @@
 # native engine alone; the libraries they rest on are checked on both by
 # kernel/test/compile_file_test.sh, compile_NAME_test.sh and compile_produced_test.sh.
 #
-# With no argument the eleven are checked side by side: each build is about 12 GB at its
-# peak, so on a machine with less than a hundred and thirty name a few at a time. NATIVE ONLY, and not an entrypoint of
-# v3/test.sh's glob (it is not a *_test.sh of v3/kernel/test/): each program is built by the
+# With no argument the eleven are checked, V3_CLAIM_JOBS of them at a time (default 3: a
+# program's build holds 12 GB while it lasts). NATIVE ONLY — an entrypoint of
+# v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load of the view's implementation:
 # minutes; its run is a minute or two) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
@@ -47,13 +47,12 @@ set -u
 cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
-  # each program by a run of this script, side by side; their lines in the order given
+  # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
   [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
-  for p in "$@"; do "$ME" "$p" > "$ALL/$p.txt" 2>&1 & done
-  wait
+  printf '%s\n' "$@" | xargs -P "${V3_CLAIM_JOBS:-3}" -n 1 bash -c '"$0" "$2" > "$1/$2.txt" 2>&1' "$ME" "$ALL"
   total=0; failed=0
   for p in "$@"; do
     cat "$ALL/$p.txt"

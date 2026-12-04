@@ -267,7 +267,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 | file | lines | what it does | rests on | called by |
 |---|---|---|---|---|
 | `prog.shard` | 504 | Programs as data: `EType`, `ELit`, `EPat`, `ETerm`, `ERec`, `EDecl`, `Prog`, `Val`, `EvRes`, `RunRes`, `Emitted`; the primitive table (36 entries, code and arity by identity); the identities of the runtime's cells. | `name`, `util`, `intmap` | the classifier and loader (build a `Prog`), `ev`, `lower`, `cgen`, `emit`, `dump`, `run` |
-| `ev.shard` | 1,867 | `ev`, the definition of "run": links a `Prog` into a private form (constructors as tags, functions as indices) and runs it as a machine with an explicit continuation, fuel spent per function entry. Also `prepare`/`invoke`/`invoke_run` (the handle and its two doors), the argument validation, the text codec for command-line arguments, `run_prog`, the extern wire by declared type (six host calls), the effect trace. | `host`, `prog`, `intmap`, `util` | `run.shard` (the door on a load), `api.shard` (`program_run`, through `run.shard`; a tactic library's run, through `producer.shard`), tests `ev_test`, `prims_test`, `entry_test`, `handle_test`, `rows_test`, `project_test`, `loader_test`, `calc_harness` |
+| `ev.shard` | 1,887 | `ev`, the definition of "run": links a `Prog` into a private form (constructors as tags, functions as indices) and runs it as a machine with an explicit continuation, fuel spent per function entry. Also `prepare`/`invoke`/`invoke_run` (the handle and its two doors), the argument validation, the text codec for command-line arguments, `run_prog`, the loop over a run's host calls (`run_loop`: a definition by the calls the run may still make, 10^18 at its start, `host_calls_max`), the extern wire by declared type (six host calls), the effect trace. | `host`, `prog`, `intmap`, `util` | `run.shard` (the door on a load), `api.shard` (`program_run`, through `run.shard`; a tactic library's run, through `producer.shard`), tests `ev_test`, `prims_test`, `entry_test`, `handle_test`, `rows_test`, `project_test`, `loader_test`, `calc_harness` |
 | `run.shard` | 183 | A load's program run from an entry, the command line's `--run`: `run_load`/`run_load_as` prepare the entry at `ev`'s checked door with effects, refuse it `preconditioned` for what the load's environment shows of it that the program does not state (an evidence binder, a proposition field of a parameter's constructor), read the arguments by the text codec and invoke once. | `loader`, `ev`, K's view (`kernel.k`), `kw`, `etable`, `prog` | `api.shard` (`program_run`: the command's `--run`, `--lowered`), `test/entry_test.shard` |
 | `lower.shard` | 951 | Back end stage 1, `lw_prog : Prog → Prog`: to a named form, the seven expression rows for Init's primitives whose runtime operation differs (`Nat.sub div mod`, `Int.tdiv tmod ediv emod`), lifting of `if`/`match` in operand position, nested patterns to flat chains, every operand an atom, back to indices. `lw_role` gives the eight wire roles. Refuses unlinked `sig`s, primitives with no runtime operation, string patterns. | `prog`, `name`, `util` | `emit.shard`, `cgen.shard` (`lw_role`), `load.shard` (`--lowered`) |
 | `cgen.shard` | 853 | Back end stage 2, `cg_prog`: the restricted form transcribed to C over `rt.h` — name mangling, tags (900–908 by role, others from 1000, odd for a type's second constructor), per-function text, the files (`prog.h` with what every unit reads, `main.c` with the tables and `main`, parts of 400 functions), each `.c` a translation unit of its own. Refuses anything outside the restricted form, a numeral pattern past the small integers, an extern with no shim, a missing `main` or one with parameters before the World, a constructor of more than 125 fields, a constructor named as a cell of the runtime at another place in its type. | `lower`, `prog`, `intmap`, `name`, `util` | `emit.shard` |
@@ -771,7 +771,7 @@ loader does not detect its engine, and its records do not name one.
 | check of their agreement | compares |
 |---|---|
 | `parity_test.sh` | the bootstrap's reader and the V3 loader over every toolchain root: the two programs printed as one canonical text, byte for byte. The loader reads each root `--unchecked`, the reading a build compiles and a test runs |
-| `toolchain_check.sh` | the same roots loaded checked by the loader's binary: nothing refused, every proof in them accepted, and the program again the bootstrap reader's text; the smallest roots, under 400 declarations (seven), loaded so on the bootstrap too, with the same text; the client of the facilities' view loaded with `v3/meta` as a further root — the check of the view's implementation against it — and once more with `--link`: no link fails and no parameter of the view is left under a linked declaration, one apart — `program_run`, the run of a program with effects, whose implementation is a program with no definition (`ev.shard` `run_loop`): the loader's command rests on it where it runs a program |
+| `toolchain_check.sh` | the same roots loaded checked by the loader's binary: nothing refused, every proof in them accepted, and the program again the bootstrap reader's text; the smallest roots, under 400 declarations (seven), loaded so on the bootstrap too, with the same text; the client of the facilities' view loaded with `v3/meta` as a further root — the check of the view's implementation against it — and once more with `--link`: no link fails and no parameter of the view is left under a linked declaration |
 | `plain_test.sh` | the same over ordinary closures: byte for byte where the reader reads the whole closure, line for line where it does not; calc's `main` run on what it read against the loader's run, one of its arguments a line that is not UTF-8 |
 | `route2_test.sh` | K run directly by the engine against K loaded by the V3 loader and run under `ev` (`k_clients_test.sh` runs K's tests the second way) |
 | `lower_test.sh` | a program under `ev` as loaded and in its restricted form |
@@ -803,8 +803,8 @@ binary without a stamp; the flag on a root of the inventory is refused.
 *The engine of an emit.* The loader's own root is emitted on the bootstrap and never by a
 binary, so no binary builds its successor. A missing or stale `v3/bin/load` fails a build that
 names it (`--native`, or a root of `--all` after the loader's); nothing falls back to the
-bootstrap. On the dev box `--all` builds the 32 binaries in 312 s at 8 roots at a time: the
-loader's emit 154 s and its compile 9 s, then the other 31, whose compiles fill the machine.
+bootstrap. On the dev box `--all` builds the 32 binaries in 364 s at 8 roots at a time: the
+loader's emit 159 s and its compile 11 s, then the other 31, whose compiles fill the machine.
 The tie of that build, the bootstrap emitting 31 roots again 8 at a time, is 710 s beside one
 other test of the suite.
 
@@ -852,7 +852,7 @@ one.
 `v3/kernel/test/*_test.shard` and `v3/kernel/k/test/*_test.shard` (run as `$EVAL direct FILE`; the
 exit code is the failure count), `v3/kernel/test/*_test.sh` and `v3/tools/*/test/*_test.sh`.
 `V3_ENGINE=native` runs them on the binaries through the shim; `V3_TEST_OUT=DIR` keeps each
-entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie.
+entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's two tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs holds 12 GB (`V3_CLAIM_JOBS`, 3 by default, is how many `claim_build.sh` starts at a time).
 Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove it on exit.
 
 | entrypoint | purpose |
@@ -860,7 +860,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `entry_test.shard` | command-line arguments validated against an entry's parameters before it runs; an entry with an evidence binder or a proposition field refused by a load's run |
 | `ev_test.shard` | `ev` on hand-built programs: each rule, guards, fuel, externs, deep recursion |
 | `expr_test.shard` | K's term utilities and a node's hash, range and flags |
-| `handle_test.shard` | `prepare` and `invoke`: refusals by name, the two doors, one handle invoked many times |
+| `handle_test.shard` | `prepare` and `invoke`: refusals by name, the two doors, one handle invoked many times, a run with effects, and a run allowed no host call (exhausted `host_calls`) |
 | `hostile_test.shard` | declarations K must refuse, each for its stated reason, through K's view |
 | `json_test.shard` | the JSON reader |
 | `k_client_test.shard` | a client of K's view builds a raw declaration, checks it, reads the result |
@@ -935,6 +935,8 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `wire_test.sh` | externs over `ByteArray` and Init's types against the real host; bad ones stuck |
 | `tools/shardfmt/test/shardfmt_test.sh` | the formatter: scenarios, command line, contract, and the format gate |
 | `native_tie_test.sh` (`V3_NATIVE=1`) | the native tie (above); needs every binary of the inventory current |
+| `compile/test/claim_build.sh` (`V3_NATIVE=1`) | the build programs of the seven example programs whose proofs are claimed: each built by the loader's binary checked against the view and run — the facts it states of the meaning, each function's tie and the file's theorem accepted by K on Lean's axioms and no parameter, the file written after K's accept and run in the model and on the processor (`v3/compile/README.md`); native only (`LAW.md` §6 ruling 35) |
+| `compile/test/stop_facts.sh` (`V3_NATIVE=1`) | what a build makes of a meaning, on functions in shapes no example program has: which facts are stated and accepted, which are not stated, which are stated and left pending, and that the build goes on (`v3/compile/README.md`); native only |
 
 ### The other gates
 
@@ -965,7 +967,7 @@ closure equal to Lean's own (`v3/t0_axioms_cmp.sh`); and all 20 accelerator cand
 | `host` | host | `bin/ci_docs_only.sh --self-test`; the Rust evaluator built; `cargo test` |
 | `v3` | gate | the export; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
 | `replay` | gate | the export; the Init index; `v3/build.sh`; `v3/t0_full.sh` |
-| `native` | gate | the export; the Init index; `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time; `v3/build.sh --tie`; `toolchain_check.sh`, 24 roots at a time; the native tie, 24 workloads at a time; the suite on the binaries, 24 entrypoints at a time (outputs kept) |
+| `native` | gate | the export; the Init index; `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time; `v3/build.sh --tie`; `toolchain_check.sh`, 24 roots at a time; the native tie, 24 workloads at a time; the suite on the binaries, 24 entrypoints at a time (outputs kept); the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`) |
 | `suite_tie` | tie | `suite_tie.sh` over the two kept runs |
 
 The three gate jobs run side by side on one machine, each held to 32 of its 64 cores by the

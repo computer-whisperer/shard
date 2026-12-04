@@ -1245,8 +1245,8 @@
       ((ArgsBad i r m) (InvArg i r m))
       ((ArgsOk ivs) (InvRan (halt_res (Handle.lk h) (enter h ivs)))))))
 ;; the same for an entry prepared with effects: the World's token after the client's arguments,
-;; every extern performed by the host's, argv what `get_args` answers, the trace written to
-;; the policy's path
+;; every extern performed by the host's — `host_calls_max` of them at most —, argv what
+;; `get_args` answers, the trace written to the policy's path
 (fn invoke_run ((h Handle) (args (List Val)) (argv (List (List Int))) (w World)) (Prod RunRes World)
   (if (bool_not (Policy.effects (Handle.policy h)))
     (Prod.mk
@@ -1255,8 +1255,7 @@
       w)
     (match (args_at h args)
       ((ArgsBad i r m) (Prod.mk (RunArg i r m) w))
-      ((ArgsOk ivs)
-       (run_loop (Handle.lk h) (enter h ivs) argv (Policy.trace (Handle.policy h)) nil w)))))
+      ((ArgsOk ivs) (run_loop h (enter h ivs) argv nil (host_calls_max) w)))))
 ;; the machine entered at the handle's function: its arguments last first (the body's frame)
 (fn enter ((h Handle) (ivs (List IVal))) Halt
   (ev_call (Handle.lk h) (Handle.id h)
@@ -1551,25 +1550,41 @@
   (match bs
     (nil acc)
     ((cons b r) (arg_digits r (+ (* acc 10) (- b 48))))))
+;; the run of a handle's entry from a halt of the machine on: at an extern the host's is
+;; performed and the machine resumed with its answer, and any other halt is the run's end.
+;; `tr` is the trace's lines so far, last first, and `left` the host calls the run may still
+;; make: the loop is a definition by it, and a run that has none left at an extern ends
+;; exhausted (`host_calls`) with the call not made. Six parameters, as the machine's
+;; functions (above): the loop is a jump from one host call to the next
 (fn run_loop
-  ((lk Linked) (h Halt) (argv (List (List Int))) (path (List Int)) (tr (List (List Int))) (w World))
+  ((h Handle) (hlt Halt) (argv (List (List Int))) (tr (List (List Int))) (left Int) (w World))
   (Prod RunRes World)
-  (match h
-    ((HVal _) (Prod.mk RunOk (tr_flush path tr w)))
-    ((HOut id) (Prod.mk (RunOut (fn_name lk id)) (tr_flush path tr w)))
-    ((HStuck r id) (Prod.mk (RunStuck r (fn_name lk id)) (tr_flush path tr w)))
-    ((HExhausted r id) (Prod.mk (RunExhausted r (fn_name lk id)) (tr_flush path tr w)))
+  (measure (Int.natAbs left))
+  (match hlt
+    ((HVal _) (run_ends h RunOk tr w))
+    ((HOut id) (run_ends h (RunOut (fn_name (Handle.lk h) id)) tr w))
+    ((HStuck r id) (run_ends h (RunStuck r (fn_name (Handle.lk h) id)) tr w))
+    ((HExhausted r id) (run_ends h (RunExhausted r (fn_name (Handle.lk h) id)) tr w))
     ((HExt id args k cur fuel)
-     (match (im_find (lk_fns lk) id)
+     (match (im_find (lk_fns (Handle.lk h)) id)
        ((some (LExtern _ short _ ps rt))
-        (match
-          (perform lk short ps rt args argv
-            (if (sym_eq short (sym "exit")) (tr_flush path (cons (tr_exit_line args) tr) w) w))
-          ((Prod.mk (Prod.mk (some v) line) w1)
-           (run_loop lk (ev_ret lk v k cur fuel) argv path (cons line tr) w1))
-          ((Prod.mk (Prod.mk none _) w1)
-           (Prod.mk (RunStuck (sym "extern") (fn_name lk id)) (tr_flush path tr w1)))))
-       (_ (Prod.mk (RunStuck (sym "extern") (fn_name lk cur)) (tr_flush path tr w)))))))
+        (if (< left 1)
+          (run_ends h (RunExhausted (sym "host_calls") (fn_name (Handle.lk h) cur)) tr w)
+          (match
+            (perform (Handle.lk h) short ps rt args argv
+              (if (sym_eq short (sym "exit"))
+                (tr_flush (Policy.trace (Handle.policy h)) (cons (tr_exit_line args) tr) w)
+                w))
+            ((Prod.mk (Prod.mk (some v) line) w1)
+             (run_loop h (ev_ret (Handle.lk h) v k cur fuel) argv (cons line tr) (- left 1) w1))
+            ((Prod.mk (Prod.mk none _) w1)
+             (run_ends h (RunStuck (sym "extern") (fn_name (Handle.lk h) id)) tr w1)))))
+       (_ (run_ends h (RunStuck (sym "extern") (fn_name (Handle.lk h) cur)) tr w))))))
+;; a run's end: its trace written to the policy's path
+(fn run_ends ((h Handle) (r RunRes) (tr (List (List Int))) (w World)) (Prod RunRes World)
+  (Prod.mk r (tr_flush (Policy.trace (Handle.policy h)) tr w)))
+;; the host calls one run may make: at a microsecond each, thirty thousand years of them
+(fn host_calls_max () Int 1000000000000000000)
 ;; ---- the effect trace -------------------------------------------------------------------------
 ;; one line per host call: the extern's short name, its arguments as the host saw them and the
 ;; host's answer where it carries data — `get_args "a" "b"`, `read_file "p" -> none` or
@@ -1865,3 +1880,8 @@
        (Prod.mk (Prod.mk none nil) w)))
       (_ (Prod.mk (Prod.mk none nil) w)))
     (Prod.mk (Prod.mk none nil) w))))))))
+;; the run's loop (above) descends by the host calls left; proven here, below what it calls
+(fulfills run_loop.dec_1
+  (by
+    (intro p id args k cur fuel hh x1 short x2 ps rt hf hl v line w1 hp)
+    (apply natAbs_pred (arith))))
