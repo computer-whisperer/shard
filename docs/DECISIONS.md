@@ -1845,8 +1845,6 @@ entries are explained under "Measured" at the end.
     and the words' ranges. So a file's theorem of a program whose tie keeps one is
     conditional on it. No program of the tree has one: every count in them comes from what
     the kernel or a string's end bounds;
-  - the lowering knows no test for equality (`x86/pass.shard`), and it was not taught one
-    here: "is it k" is two comparisons below, read back by three lemmas.
   Held: on shapes no program has, a count on a word, on a number down, up to a bound, a sum
   with its bound, and the sum with no bound left open as it must be
   (`v3/compile/test/tie_shapes.sh`); two programs made to files, `skip`, which tests a byte
@@ -1859,6 +1857,37 @@ entries are explained under "Measured" at the end.
   session made its files from `skip`'s —, `bars` at the second, the first lost to a count of
   parentheses, in four functions of the session's own ordering with the loop that counts
   called from the loop over the arguments. One session each; `digits` a near copy of `skip`.
+- THE LOWERING HAS A JUMP FOR EACH OF THE FOUR COMPARISONS (`v3/compile/x86/pass.shard`
+  `jcc_not`, `x86/stmt_if.shard`; `v3/models/x86/laws.shard` `cmp_e`, `cmp_ne`). The pass
+  knew below and not below and refused a function that tested for the same word, so `skip`
+  asked "is the byte 45" as "not below 45, and below 46", and three lemmas read that back.
+  The owner, offered it as the next piece: "Let's continue with the x86 step equality". Now
+  `jcc_not` answers a condition for every comparison — `ne` for the same, `e` for not the
+  same — and the pass refuses none. Chosen inside it and not put to the owner one by one:
+  - the proof of a branch is stated AROUND ONE LEMMA, `jcc_not_ok`: after the comparison of
+    two words the jump's condition reads the negation of the comparison's answer. The proof
+    had a case for each comparison and each way it went, four of them 85 lines each, and
+    two more comparisons would have been four more; it is now the lemma's four rows and two
+    cases, by the answer. Rejected: the four cases added beside the four;
+  - what the model's comparison leaves in the zero flag is proven from the word library
+    (`models/x86/word.shard` `w64_sub_same`, `w64_sub_differ`: one word less another is
+    zero exactly where the two are the same number);
+  - `skip`'s code asks by `CEq` (its file is 1071 bytes, was 1114), and of the three
+    lemmas of "is it k" by two comparisons two are removed; the third,
+    `test_ltu_false_ne`, stays for what `below 1` says of a count that is not spent
+    (`tally`).
+  Held: for each of the four comparisons, on a word below, the same as and above the other
+  and on two that agree in the low byte alone, the intermediate machine, the model's run of
+  the pass's file and the processor's agree (`v3/kernel/test/compile_calls_cases_test.sh`,
+  `v3/compile/cmp_ir.shard`); a count down to zero asked by `CEq` and a test of a number
+  asked by `CNe` are tied (`v3/compile/test/tie_shapes.sh`); `skip` is proven to its file
+  and run (`v3/compile/test/claim_build.sh`). The brief was then tried on a meaning no build
+  had run, `flags` — of each argument that begins with a dash, what follows the dash —: one
+  session of a small model (Claude Haiku), handed the meaning, the brief and the check,
+  asked for the dash by `CEq` and was proven to its file at the second turn, the first lost
+  to a count of parentheses. One session; five of its six functions are `skip`'s. No
+  program of the tree asks by `CNe`: that jump is held by the comparisons' test and the
+  shape alone.
 
 ## Proofs and automation
 

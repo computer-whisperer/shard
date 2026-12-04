@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars), its scratch
+# digits, bars, flags), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -278,16 +278,18 @@ case $P in
   skip)
     # each argument after the name on a line of its own, but one that begins with a dash; the
     # line's end from one word of the file's data
-    SIZE=1114; STEPS=20000; NOARG="exit 0"
+    SIZE=1071; STEPS=20000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do case $a in -*) ;; *) printf '%s\n' "$a";; esac; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; arguments that begin with a dash
-    # among others, one a dash alone, one with a dash inside; every argument with a dash; no
+    # among others, one a dash alone, one with a dash inside; arguments that begin with the
+    # byte before a dash and the byte after it; every argument with a dash; no
     # argument; no name; an empty argument; a failure at the first call, inside an argument,
     # at a line's end; the process ended at the first call and at a line's end
     add "$(wrote skip hi yo)" 0 skip hi yo
     add "$(wrote skip hi yo)" 1,1,1,1,1,1 skip hi yo
     add "$(wrote skip hi yo)" 100,100,100,100 skip hi yo
     add "$(wrote skip a -b c -- - d-e)" 0 skip a -b c -- - d-e
+    add "$(wrote skip ,x .y)" 0 skip ,x .y
     add "exit 0" 0 skip -x -y
     add "exit 0" 0 skip
     add "exit 0" 0
@@ -381,5 +383,37 @@ case $P in
     chip_runs() {
       args_runs
       fails hi yo
+    };;
+  flags)
+    # of each argument after the name that begins with a dash, what follows the dash, on a
+    # line of its own; the line's end from one word of the file's data
+    SIZE=1083; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do case $a in -*) printf '%s\n' "${a#-}";; esac; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; arguments that begin with a dash
+    # among others — a dash alone, two dashes, a dash inside, the byte before a dash and the
+    # byte after it —; no argument with a dash; no argument; no name; an empty argument; a
+    # failure at the first call, inside an argument, at a line's end; the process ended at the
+    # first call and at a line's end
+    add "$(wrote flags -hi -yo)" 0 flags -hi -yo
+    add "$(wrote flags -hi -yo)" 1,1,1,1,1,1 flags -hi -yo
+    add "$(wrote flags -hi -yo)" 100,100,100,100 flags -hi -yo
+    add "$(wrote flags a -b c -- - d-e ,x .y)" 0 flags a -b c -- - d-e ,x .y
+    add "exit 0" 0 flags x y
+    add "exit 0" 0 flags
+    add "exit 0" 0
+    add "$(wrote flags "" -x)" 0 flags "" -x
+    add "exit 74" e5 flags -hi
+    add "exit 74, wrote 68" 1,e9 flags -hi -yo
+    add "exit 74, wrote 68 69" 0,e9 flags -hi
+    add "killed" k flags -hi
+    add "killed, wrote 68 69" 3,k flags -hi -yo
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran a -b c -- - d-e ,x .y)
+      checks=$((checks+1)); [ "$got" = "$(wrote flags a -b c -- - d-e ,x .y)" ] || bad "the processor's run with arguments that begin with a dash among others is: $got"
+      got=$(ran $(seq -f "-%g" 1 200))
+      checks=$((checks+1)); [ "$got" = "$(wrote flags $(seq -f "-%g" 1 200))" ] || bad "the processor's run with two hundred arguments that begin with a dash is not what they give and status 0"
+      fails -hi -yo
     };;
 esac

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # v3/compile/test/claim_build.sh [PROGRAM…] — the BUILD PROGRAMS of the example programs whose
 # proofs are claimed, not written: `greet`, `say`, `up`, `skip` — a test on a byte, walked both
-# ways — and `tally` — a loop that counts —, and `twice`, `echo`, `shout`, `wrap`, `digits` and
-# `bars`, whose code and claim a producer wrote (v3/compile/PRODUCER.md)
+# ways — and `tally` — a loop that counts —, and `twice`, `echo`, `shout`, `wrap`, `digits`,
+# `bars` and `flags`, whose code and claim a producer wrote (v3/compile/PRODUCER.md)
 # (v3/compile/NAME_build.shard). Each is a
 # project's own program: it links the toolchain's view (v3/meta) and the library that builds a
 # claim (v3/compile/claim_build.shard, over the walk, v3/compile/walk.shard, and the file's
@@ -48,7 +48,7 @@ cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars
+  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -80,7 +80,8 @@ case $P in
   tally) TIES="tally_at_tie0 tally_at_tie1"; FACTS="tally_go_stops tally_status";;
   digits) TIES="digits_at_tie0 digits_at_tie1 digits_at_tie2 digits_at_tie3 digits_at_tie4 digits_at_tie5"; FACTS="digits_line_stops digits_status digits_each_stops";;
   bars)  TIES="bars_at_tie0 bars_at_tie1 bars_at_tie2 bars_at_tie3"; FACTS="bar_stops bars_status bars_each_stops";;
-  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars)"; exit 1;;
+  flags) TIES="flags_at_tie0 flags_at_tie1 flags_at_tie2 flags_at_tie3 flags_at_tie4 flags_at_tie5"; FACTS="flags_line_stops flags_status flags_each_stops";;
+  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }

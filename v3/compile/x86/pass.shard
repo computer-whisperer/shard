@@ -192,13 +192,14 @@
      (match (callee_at xs ts p cal (List.length es))
        (none 0)
        ((some en) (- (Prod.snd en) (+ 6 (nsl nl))))))))
-;; the jump over the first branch: taken where the comparison does not hold
-(fn jcc_not ((cc ICmp)) (Option Nat)
+;; the condition of the jump over the first branch, the one that holds where the comparison
+;; does not: `ae` for below, `b` for not below, `ne` for the same, `e` for not the same
+(fn jcc_not ((cc ICmp)) Nat
   (match cc
-    (CLtu (some 3))
-    (CGeu (some 2))
-    (CEq none)
-    (CNe none)))
+    (CLtu 3)
+    (CGeu 2)
+    (CEq 5)
+    (CNe 4)))
 ;; the frame's locals given back: the stack pointer raised over them, where there are any
 (fn slots_out ((nl Nat)) (List Instr)
   (if (<= nl 6) nil (cons (AluRmI BAdd (RmReg 4) (* 8 (nsl nl))) nil)))
@@ -260,33 +261,28 @@
                     (cons (Call (rel (Prod.fst en) (+ a (+ (isize ca) 5)))) (cons (st_loc x) ck))))))))))
        none))
     ((SIf x cc y t e)
-     (match (jcc_not cc)
+     (match (ld_atom 0 x nl)
        (none none)
-       ((some j)
-        (match (ld_atom 0 x nl)
+       ((some ix)
+        (match (ld_atom 1 y nl)
           (none none)
-          ((some ix)
-           (match (ld_atom 1 y nl)
+          ((some iy)
+           (match
+             (cstm xs fs ts p nl (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
+               t)
              (none none)
-             ((some iy)
+             ((some ct)
               (match
                 (cstm xs fs ts p nl
-                  (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
-                  t)
+                  (+ (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9)) (isize ct))
+                  e)
                 (none none)
-                ((some ct)
-                 (match
-                   (cstm xs fs ts p nl
-                     (+ (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
-                       (isize ct))
-                     e)
-                   (none none)
-                   ((some ce)
-                    (some
-                      (cons ix
-                        (cons iy
-                          (cons (AluRmR BCmp (RmReg 0) 1)
-                            (cons (Jcc j (isize ct)) (List.append ct ce)))))))))))))))))
+                ((some ce)
+                 (some
+                   (cons ix
+                     (cons iy
+                       (cons (AluRmR BCmp (RmReg 0) 1)
+                         (cons (Jcc (jcc_not cc) (isize ct)) (List.append ct ce)))))))))))))))
     ((SRet e)
      (match (cexp 0 e nl)
        (none none)

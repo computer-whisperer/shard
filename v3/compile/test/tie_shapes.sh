@@ -17,8 +17,10 @@
 #  - a TIE is filled by the walk and accepted by K of: five writes in a row; a loop counting
 #    a word down, against a meaning written with words and against one written with a number
 #    the word stands for; a loop up to a bound, whose step does not wrap by the test it
-#    passed; a sum, with its bound a hypothesis; a test of the code that the meaning does not
-#    make — each test nothing settled beforehand walked both ways;
+#    passed; a loop counting down whose test is one for the same as zero, and a test of a
+#    number that is one for not the same; a sum, with its bound a hypothesis; a test of the
+#    code that the meaning does not make — each test nothing settled beforehand walked both
+#    ways;
 #  - the sum WITH NO BOUND is LEFT OPEN — it is not so —, nothing accepted of it, and the
 #    build's exit code says a tie is left.
 # NATIVE ONLY, and not yet among v3/test.sh's entrypoints (test/claim_build.sh and
@@ -65,7 +67,7 @@ ok() { # NAME: accepted, on Lean's axioms alone, on no parameter
 }
 # the facts of the meaning: stated, each a question filled, K's record
 FACTS="five_lines_status down_w_stops down_stops up_to_stops dash_or_stops"
-TIES="shapes_five shapes_down_w shapes_down shapes_up shapes_sum"
+TIES="shapes_five shapes_down_w shapes_down shapes_up shapes_down_eq shapes_dash shapes_sum"
 k=0
 for f in $FACTS; do
   checks=$((checks+1)); grep -q "^fact: (theorem $f " "$OUT/run.txt" || bad "the fact $f is not stated"
@@ -95,10 +97,10 @@ checks=$((checks+1)); grep -q "^PENDING $M.shapes_sum_unbounded " "$OUT/run.txt"
 k=$((k+1))
 checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k (shapes_same) is not filled by the walk"
 ok $M.shapes_same
-# a test nothing settled is walked both ways: in the three loops and the test the meaning
-# does not make
-checks=$((checks+1)); [ "$(grep -c 'compile.tie_at.at_if: no rule settled the test; each way walked$' "$OUT/run.txt")" = 4 ] || bad "the tests walked both ways are not four"
-checks=$((checks+1)); [ "$(grep -c 'filled by the walk$' "$OUT/run.txt")" = 11 ] || bad "the questions filled are not eleven"
+# a test nothing settled is walked both ways: in the four loops, the test of a number and the
+# test the meaning does not make
+checks=$((checks+1)); [ "$(grep -c 'compile.tie_at.at_if: no rule settled the test; each way walked$' "$OUT/run.txt")" = 6 ] || bad "the tests walked both ways are not six"
+checks=$((checks+1)); [ "$(grep -c 'filled by the walk$' "$OUT/run.txt")" = 13 ] || bad "the questions filled are not thirteen"
 checks=$((checks+1)); [ "$(grep -c 'LEFT OPEN$' "$OUT/run.txt")" = 1 ] || bad "the questions left open are not one"
 checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^READ-ERROR|^LOAD-ERROR' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal or an error"; grep -E '^K: REFUSE|^READ-ERROR|^LOAD-ERROR' "$OUT/run.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); [ "$(grep -c '^PENDING ' "$OUT/run.txt")" = 1 ] || bad "the pending records are not one"

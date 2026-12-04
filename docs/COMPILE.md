@@ -310,8 +310,8 @@ Only the two ends are fixed. The chain between them is assembled from facts: def
 (the erasure, believed today) → passes → instructions → bytes.
 
 §5's chain for one function starts at its definition and passes through no program and no
-erasure. It reaches a function that returns, and eleven functions that write, three of them
-told here (the eight more — loops over arguments, a test of a byte, a count — are
+erasure. It reaches a function that returns, and twelve functions that write, three of them
+told here (the nine more — loops over arguments, a test of a byte, a count — are
 `v3/compile/README.md`'s). `greet`
 (`v3/compile/greet_src.shard`) is a function on a World whose file is proven to end as its value
 on the World a process starts with says, for every list of the kernel's answers — the text

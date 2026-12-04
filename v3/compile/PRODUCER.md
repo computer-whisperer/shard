@@ -15,7 +15,7 @@ revises. A producer's output is only as good as what the check accepts.
 
 This document is the whole of what a producer is told; it is written to be handed to a model
 as it stands. The first producers were sessions of a small model given this text and the
-check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars` below). All paths are from the repository's top; the files
+check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags` below). All paths are from the repository's top; the files
 stand in `v3/compile/`.
 
 Five complete worked examples are there. READ THEM FIRST, all four files of each; a
@@ -28,10 +28,11 @@ and the file's theorem" below):
     skip_src.shard  skip_ir.shard  skip_claim.shard  skip_build.shard    a test on a byte of an argument
     tally_src.shard tally_ir.shard tally_claim.shard tally_build.shard   a loop that counts a number down
 
-and six that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
-`shout_*.shard`, `wrap_*.shard`, `digits_*.shard` (two tests of a byte, one after the other)
-and `bars_*.shard` (a count taken from a string's length, the loop that counts called from
-the loop over the arguments).
+and seven that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
+`shout_*.shard`, `wrap_*.shard`, `digits_*.shard` (two tests of a byte, one after the other),
+`bars_*.shard` (a count taken from a string's length, the loop that counts called from
+the loop over the arguments) and `flags_*.shard` (a test of a byte, then the rest of the
+string written).
 
 Also read the statements (not the proofs) in `rep.shard`: it is the vocabulary a claim's
 hypotheses are written in, and the lemmas a kit names.
@@ -45,8 +46,9 @@ hypotheses are written in, and the lemmas a kit names.
     (SCall x (CFn i) (list ARG…) K)   x := what function i of the program returns, then K
     (SCall x (CExt 0) (list A N) K)   the platform's `write_all`: the N bytes at address A are
                                       written; x := 1; then K
-    (SIf A CMP B THEN ELSE)           CMP is CLtu (unsigned <) or CGeu (unsigned >=); A and B
-                                      are each `(EVar x)` or `(ENum (w64 n))`
+    (SIf A CMP B THEN ELSE)           CMP is CLtu (unsigned <), CGeu (unsigned >=), CEq (the
+                                      same word) or CNe (not the same); A and B are each
+                                      `(EVar x)` or `(ENum (w64 n))`
     (SRet E)                          return E
     (STail (CFn i) (list ARG…))       return what function i returns (a loop is a function's
                                       tail call of itself)
@@ -55,11 +57,6 @@ hypotheses are written in, and the lemmas a kit names.
 
 A call's arguments are each `(EVar x)` or `(ENum (w64 n))`: compute anything else into a local
 first. A function ends in `SRet` or `STail` on every path. No local holds the World.
-
-USE NO TEST FOR EQUALITY. The language has `CEq` and `CNe` and the check proves a tie that
-uses them, but the step that makes the executable knows only the two unsigned comparisons:
-with `CEq` in the code the file's theorem is left open. "x is K" is two tests — not below K,
-and below K + 1 ("A test on data" below).
 
 ONE TEST OF A LIST A FUNCTION, and the test is on the words the function was handed (or just
 loaded): a list tested a second time — its count after a step, say — is a parameter of
@@ -97,16 +94,15 @@ ways and, in each branch, settles the meaning's `if` from what the code compared
 where THE CODE COMPARES THE NUMBERS THE MEANING COMPARES, with the same literal:
 
 - the meaning's `(if (< c K) A B)`: `(SIf (EVar b) CLtu (ENum (w64 K)) A-CODE B-CODE)`;
-- the meaning's `(if (= c K) A B)`:
-  `(SIf (EVar b) CLtu (ENum (w64 K)) B-CODE (SIf (EVar b) CLtu (ENum (w64 K+1)) A-CODE B-CODE))`
-  — K+1 written as its number. B-CODE stands twice: where it is more than a return, make it a
-  function of its own and write `(STail (CFn i) …)` at both places (`skip_ir.shard`, functions
-  2 and 3).
+- the meaning's `(if (= c K) A B)`: `(SIf (EVar b) CEq (ENum (w64 K)) A-CODE B-CODE)`
+  (`skip_ir.shard`, function 3), or `CNe` with the two branches the other way round.
 
 The local `b` must be a word the check knows the number of: the byte `(ELoad8 (EVar q))` of a
 string `(str_rep lo hi m q (cons c r))` stands for its first character `c` — name
 `compile.rep.str_cons_val` in the kit. Such a function is still split on its list as before
-(`(cases s)`): the test of the byte comes after the test for the string's end.
+(`(cases s)`): the test of the byte comes after the test for the string's end. After the
+test the function may go on with the REST of the string, the string at `q + 1`
+(`compile.rep.str_cons_tail`, in the examples' kits): `flags_ir.shard`, function 3.
 
 ## A count
 
@@ -119,8 +115,9 @@ tie is proven by induction on what it counts on:
   word stands for the number —
   `(forall ((x (BitVec 64)) (m Mem) (w0 World)) (-> (= (w64_val x) n) REPRESENTATIONS… (fn_ties_at … (cons x …) m w0 … (F n w0))))`
   — with the hint `(count n)` (`tally_at_tie0`);
-- the code computes each number AS THE MEANING WRITES IT: the meaning's `(= n 0)` or
-  `(< n 1)` is `(SIf (EVar x) CLtu (ENum (w64 1)) SPENT MORE)`; its `(- n 1)` is
+- the code computes each number AS THE MEANING WRITES IT: the meaning's `(= n 0)` is
+  `(SIf (EVar x) CEq (ENum (w64 0)) SPENT MORE)` — or, as its `(< n 1)` is,
+  `(SIf (EVar x) CLtu (ENum (w64 1)) SPENT MORE)` (`tally_ir.shard`) —; its `(- n 1)` is
   `(SLet x (EOp OSub (EVar x) (ENum (w64 1))))`; a count up to a bound, `(< i n)` with
   `(+ i 1)`, is `(SIf (EVar i) CLtu (EVar n) MORE DONE)` with
   `(SLet i (EOp OAdd (EVar i) (ENum (w64 1))))`, each of the two words with its premise
