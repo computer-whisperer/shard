@@ -15,7 +15,7 @@ revises. A producer's output is only as good as what the check accepts.
 
 This document is the whole of what a producer is told; it is written to be handed to a model
 as it stands. The first producers were sessions of a small model given this text and the
-check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags` below). All paths are from the repository's top; the files
+check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums` below). All paths are from the repository's top; the files
 stand in `v3/compile/`.
 
 Five complete worked examples are there. READ THEM FIRST, all four files of each; a
@@ -28,11 +28,12 @@ and the file's theorem" below):
     skip_src.shard  skip_ir.shard  skip_claim.shard  skip_build.shard    a test on a byte of an argument
     tally_src.shard tally_ir.shard tally_claim.shard tally_build.shard   a loop that counts a number down
 
-and seven that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
+and eight that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
 `shout_*.shard`, `wrap_*.shard`, `digits_*.shard` (two tests of a byte, one after the other),
 `bars_*.shard` (a count taken from a string's length, the loop that counts called from
-the loop over the arguments) and `flags_*.shard` (a test of a byte, then the rest of the
-string written).
+the loop over the arguments), `flags_*.shard` (a test of a byte, then the rest of the
+string written) and `nums_*.shard` (a line made in a buffer whose room a test of a length
+shows).
 
 Also read the statements (not the proofs) in `rep.shard`: it is the vocabulary a claim's
 hypotheses are written in, and the lemmas a kit names.
@@ -203,9 +204,10 @@ a write where it is not).
 - THE LENGTH is the word `say_ir.shard`'s function 0 answers (copy it; its tie is to
   `(count_on s acc)`, and the kit names `compile.say_len.count_on_len`); the meaning's
   `(if (< (List.length s) N) WHOLE ELSE)` is `(SIf (EVar n) CLtu (ENum (w64 N)) WHOLE ELSE)`.
-  N is at most 8 J - 8 where the code stores a byte a character, and 8 J - 9 where it stores
-  one more after them: a buffer of 9 words has room for a string shorter than 64 characters
-  and a line's end;
+  N is at most 8 J - 7 where the code stores a byte a character, and 8 J - 8 where it stores
+  one more after them (the lemmas' premises: the length and 8, or the length and 9, at most
+  8 J): a buffer of 9 words has room for a string shorter than 64 characters and a line's
+  end, one of 4 words for a string shorter than 24 and a line's end (`nums_claim.shard`);
 - in WHOLE the function that fills is called with the buffer's address: its room is shown by
   `compile.fill.room_fits` — or `compile.fill.room_fits1` for the string and one byte after
   it — from `hb` and what the test left; a fact about another region is carried over the
@@ -215,7 +217,19 @@ a write where it is not).
   and writes a byte from it has `(hc (cell_rep blo bhi cell))` and the condition
   `(changed_in m blo bhi)`, by `compile.fill.changed_put64_in` (`under_ir.shard`, function 2).
   EVERY function of the program that says what memory it leaves says it of the ONE region,
-  the buffer's: two regions written by one program is beyond the check.
+  the buffer's: two regions written by one program is beyond the check;
+- THE KIT is the whole list "A list a function makes" gives — an example's kit leaves out
+  what its own code has no use for: `under_build.shard` names no `room_skip`, which a
+  function that stores nothing of some element needs —, and with it `compile.fill.room_fits`
+  or `room_fits1`, `compile.fill.buf_apart_on`, `compile.say_len.count_on_len`,
+  `compile.tie_at.changed_gives`, `changed_refl` and, in the second list,
+  `compile.tie_at.changed_same`; where the buffer's first word is a scratch word,
+  `compile.rep.buf_cell` and `compile.fill.changed_put64_in` too.
+
+A producer's own, from a meaning it was handed: `nums_src.shard` with `nums_ir.shard`,
+`nums_claim.shard` and `nums_build.shard` — the digits of each argument on a line, whole
+where the argument is shorter than 24 characters, a mark of two bytes from a data word
+where it is not.
 
 ## The claim
 
@@ -233,7 +247,7 @@ CONDITION is `(unchanged m)` unless the code stores (then see `up_claim.shard`).
 Its hypotheses, which the examples show in full:
 - `(p (List IFn))`, `(wx …)`, `(rs (List Seg))` always, exactly as in the examples;
 - `(fI (= (fn_at p I) (some NAME_codeI)))` for each function I this one calls — itself, for a
-  loop — AND for each one the functions it calls need;
+  loop — AND for each one the functions it calls need (one more than is needed does no harm);
 - `hx`, exactly as in the examples, if this function or one it calls writes;
 - the REGIONS: for each region the code reads, `(readable rs lo hi)` and
   `(<= hi 140737488355328)`;

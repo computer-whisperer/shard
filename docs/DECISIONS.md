@@ -1996,8 +1996,27 @@ entries are explained under "Measured" at the end.
   on fourteen cases — arguments of 63 and of 64 characters among them, failures inside a
   line and inside a long argument (`v3/compile/test/claim_build.sh`); on the processor an
   argument of 63 characters is one write and one of 64 is 65. The library's lemmas on both
-  engines (`kernel/test/compile_up_test.sh`, `compile_file_test.sh`). By hand, one program:
-  no producer has written one on a buffer.
+  engines (`kernel/test/compile_up_test.sh`, `compile_file_test.sh`).
+  THEN HANDED TO A PRODUCER (2026-12-05; the owner: "proceed with the producer test").
+  `under` was by hand, so nothing showed that the brief carries a program on a buffer. A
+  session of a small model was handed a meaning no build had run (`v3/compile/nums_src.shard`:
+  of each argument its digits on a line, whole in one write where the argument is shorter
+  than 24 characters, a question mark on a line where not), the brief and the check, and no
+  word on how many functions, how large a buffer, or which data words. It wrote five
+  functions, a buffer of four words — the least the room's lemma takes for 24 —, a start of
+  the mark's two bytes in one word and the buffer, the five ties and the file's theorem:
+  proven to the file at its second turn of the check (125,000 tokens, 18 tool calls, under
+  five minutes). The first turn left the function that fills open: its kit was `under`'s,
+  which names no lemma for an element nothing is stored of. NO LEMMA WAS ADDED AND NO RULE
+  CHANGED; the brief gained the kit of a program on a buffer and the lemmas' premises beside
+  the bound. Chosen for the test, by me: a list `under` does not make (elements dropped, a
+  last byte), another bound, and an answer to a long argument that stores nothing — so that
+  the function that fills, the buffer's size, the data and the hypotheses of a second read
+  region could not be copied. What it did copy, as the brief tells a producer to: the
+  length, the loop over the arguments and the entry are `under`'s. Not shown by it: a long
+  argument handled with a scratch word in the buffer (`under`'s way, by hand only); a buffer
+  that is not the data's second word (`start_buf_apart_r` is held by the library's test
+  alone); more than one session.
 
 ## Proofs and automation
 

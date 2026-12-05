@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags, under), its scratch
+# digits, bars, flags, under, nums), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -454,5 +454,45 @@ case $P in
       checks=$((checks+1)); [ "$got" = "$(wrote under $(seq -f "-%g-" 1 200))" ] || bad "the processor's run with two hundred arguments with dashes is not what they give and status 0"
       fails a-b -
       fails $L64
+    };;
+  nums)
+    # of each argument its digits on a line of their own: made in a buffer of the file's data
+    # and written in ONE write where the argument is shorter than 24 characters; a question
+    # mark on a line, and nothing of the argument, where it is not. A producer's code
+    SIZE=1217; STEPS=100000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do if [ ${#a} -lt 24 ]; then printf '%s\n' "$(printf '%s' "$a" | tr -cd 0-9)"; else printf '?\n'; fi; done; } | all_taken; }
+    # 23 characters, the longest whose digits are written — all of them digits, the most the
+    # buffer is to hold —, and 24, the shortest answered with the mark
+    L23=12345678901234567890123; L24=${L23}4
+    # all at once; one byte a call — a line is one write, and what is not taken is offered
+    # again —; more than was offered; the longest argument whose digits are written and the
+    # shortest that is not, a short one after it; no argument; no name; an empty argument and
+    # one with no digit; a failure at the first call, inside a line, at the second line,
+    # inside the mark's line; the process ended at the first call and at the second line
+    add "$(wrote nums a1b2 x)" 0 nums a1b2 x
+    add "$(wrote nums a1b2 x)" 1,1,1,1 nums a1b2 x
+    add "$(wrote nums a1b2 x)" 100,100 nums a1b2 x
+    add "$(wrote nums $L23)" 0 nums $L23
+    add "$(wrote nums $L24 7)" 0 nums $L24 7
+    add "exit 0" 0 nums
+    add "exit 0" 0
+    add "$(wrote nums "" x-y)" 0 nums "" x-y
+    add "exit 74" e5 nums a1b2
+    add "exit 74, wrote 31" 1,e9 nums a1b2
+    add "exit 74, wrote 31 32 0a" 0,e9 nums a1b2 x
+    add "exit 74, wrote 3f" 1,e9 nums $L24
+    add "killed" k nums a1b2
+    add "killed, wrote 31 32 0a" 3,k nums a1b2 x
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $L23)
+      checks=$((checks+1)); [ "$got" = "$(wrote nums $L23)" ] || bad "the processor's run with an argument of 23 digits is: $got"
+      got=$(ran $L24 7 $L24$L24$L24 a1b2c3)
+      checks=$((checks+1)); [ "$got" = "$(wrote nums $L24 7 $L24$L24$L24 a1b2c3)" ] || bad "the processor's run with arguments of 24 characters and more among short ones is: $got"
+      got=$(ran $(seq -f "a%gb" 1 200))
+      checks=$((checks+1)); [ "$got" = "$(wrote nums $(seq -f "a%gb" 1 200))" ] || bad "the processor's run with two hundred arguments with letters about their digits is not what they give and status 0"
+      fails a1b2 x
+      fails $L24
     };;
 esac

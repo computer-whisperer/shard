@@ -357,9 +357,9 @@ be built to is `COMPILE.md`.
   other than 1, any system call but `exit` and `write`; a World split between two threads of
   control; a program that fills a buffer and writes it in one call — the one program that
   writes what it computed writes a character a call, and a World has how each write went;
-  one program, `under`, makes a list in a buffer of its file's data and writes it whole,
+  two programs, `under` and `nums`, make a list in a buffer of their file's data and write it whole,
   its room shown by a test of a length (`v3/compile/fill.shard`) —; a
-  tool that drops a definition's World parameter — the thirteen programs that write have
+  tool that drops a definition's World parameter — the fourteen programs that write have
   their intermediate code written by hand or by a producer, and their ties claimed and
   proven by their builds;
 - in the pass: more than six parameters, a function's call of itself that is not a tail call,
