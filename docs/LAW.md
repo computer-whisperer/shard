@@ -562,9 +562,18 @@ admitted that the logic does not derive.
     performant software is something the C lowering process can't achieve in how it is built
     right now (lists as linear memory is the top one in my mind)"; 19), and which the agent
     raised again without saying so —; and the producer's rule as the agent had proposed it, "a model writes a
-    small claim, never proof text" (assented to in one word: a checkpoint), no longer stands
-    as stated: a model may supply a proof the fixed step does not find. The form that takes —
-    what a producer may write beside its claim, and how it is kept — is not ruled.
+    small claim, never proof text" (assented to in one word: a checkpoint), is the goal for the
+    bulk and not a bound on the system. The agent had first read the words above as that
+    rule's end, and the owner: "One point I want to clarify: 'a model writes code and a
+    statement, never a proof' -- I agree that for the bulk of operations where we are simply
+    using the llm as an absurdly overkill compiler, allowing it to complete the job without
+    writing the proof is a worthy goal. Nevertheless, I expect many situations where a key
+    complex lowering or kernel design may require a hand-written proof as part of the design
+    to do something the normal pipeline can't." (Given with its reason.) So two kinds of work
+    meet at a function's statement: a producer's claim, proven by the fixed step with no
+    proof written, and a design whose proof is written out because the pipeline does not
+    reach it. Not ruled: what marks a function as the second kind, and when a proof written
+    out for one design is to become a rule of the pipeline.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
