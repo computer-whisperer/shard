@@ -4,8 +4,9 @@
 # ways — and `tally` — a loop that counts —, and `twice`, `echo`, `shout`, `wrap`, `digits`,
 # `bars` and `flags`, whose code and claim a producer wrote (v3/compile/PRODUCER.md)
 # (v3/compile/NAME_build.shard) — `under`, by hand, the first program whose code makes a list
-# in a buffer and shows by a test of a length that the buffer has room, and `nums`, a
-# producer's program on such a buffer — and `fills`, a
+# in a buffer and shows by a test of a length that the buffer has room, `nums`, a
+# producer's program on such a buffer, and `rev`, by hand, the first whose code BUILDS A VALUE
+# OF LINKED PARTS, a chain of cells in a region (v3/compile/region.shard) — and `fills`, a
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/fill.shard); of it the claim, the build, the facts and the ties are held, and
@@ -43,7 +44,7 @@
 # native engine alone; the libraries they rest on are checked on both by
 # kernel/test/compile_file_test.sh, compile_NAME_test.sh and compile_produced_test.sh.
 #
-# With no argument the fifteen are checked, V3_CLAIM_JOBS of them at a time (default 3: a
+# With no argument the sixteen are checked, V3_CLAIM_JOBS of them at a time (default 3: a
 # program's build holds 12 GB while it lasts). NATIVE ONLY — an entrypoint of
 # v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load of the view's implementation:
@@ -54,7 +55,7 @@ cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums fills
+  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev fills
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -91,8 +92,9 @@ case $P in
   flags) TIES="flags_at_tie0 flags_at_tie1 flags_at_tie2 flags_at_tie3 flags_at_tie4 flags_at_tie5"; FACTS="flags_line_stops flags_status flags_each_stops";;
   under) TIES="under_at_tie0 under_at_tie1 under_at_tie2 under_at_tie3 under_at_tie4 under_at_tie5"; FACTS="under_each_stops under_status under_line_stops under_all_stops";;
   nums)  TIES="nums_at_tie0 nums_at_tie1 nums_at_tie2 nums_at_tie3 nums_at_tie4"; FACTS="nums_line_stops nums_status nums_all_stops";;
+  rev)   TIES="rev_at_tie0 rev_at_tie1 rev_at_tie2 rev_at_tie3 rev_at_tie4 rev_at_tie5 rev_at_tie6"; FACTS="rev_line_stops rev_status rev_each_stops rev_some_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, fills)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, fills)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }

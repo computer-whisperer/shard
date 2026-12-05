@@ -2053,6 +2053,53 @@ entries are explained under "Measured" at the end.
     address is a function of what is known; a failure after part of the output is in no
     tie's outcome (out of memory decided once at the entry needs none); what a view states
     of the representation of a value that crosses a seam (`COMPILE.md` §8).
+- A REGION WITH A MARK: THE FIRST LIBRARY IN WHICH CODE ALLOTS, AND WHAT THE WALK NEEDED FOR
+  IT (2026-12-05; the owner: "Let's continue with stage 1"; `v3/compile/region.shard`,
+  `v3/compile/rev_src.shard`; `v3/compile/README.md`, "A region with a mark"). Built of the
+  proposal's first stage: the region, its mark in its first word, a chain of two-word cells
+  as the first value of linked parts, room as a hypothesis shown once from a count, the
+  address of what is built a function of the mark and the list. Chosen:
+  - THE KILL-TEST FIRST, the library's lemmas assumed (`axiom` under `trusts`; `sorry` is
+    refused where cited): the function that follows a chain was tied by the walk as it
+    stood; the one that builds — three stores, then a call of itself — did not finish in
+    ten minutes and 14 GB. Two causes, measured, neither a region's:
+    (1) a rule's premise that asks what an expression of locals is was answered by `rfl`
+    with a LOOKUP in the whole environment, so a store's memory held the environment twice
+    and a term doubled at each statement; (2) a kit lemma whose conclusion names a memory as
+    stores, tried on a goal with other stores, was refused only after the view's `apply`
+    unfolded both memories (`perf`: 76 % of the time under `goal_step` → `unify_fallback` →
+    K's `whnf`). Changed in `walk.shard`, for any program: a statement's words are READ OFF
+    THE ENVIRONMENT's term before `rfl` checks; and STORES ARE MATCHED AS WRITTEN before a
+    lemma is tried. One store 68 s → 10 s; three stores, not finishing → 10 s; the fifteen
+    older claims fill as before and their files are the same bytes.
+    Rejected: the library bent round the walk — a lemma a store and a keep a
+    representation, so that no conclusion names two stores: three times the lemmas, and the
+    cost would have met the next library the same; a pre-match of whole conclusions as
+    written, every constant rigid — it would refuse a lemma where the goal's term computes
+    to the conclusion's, and only stores were measured to cost; the change made in the
+    view's `apply` — the toolchain's, not this arc's to edit: the cost and its case are in
+    `OPEN.md` §1 (a lemma refused only after both sides are unfolded); its session was not
+    live to be told.
+  - `tie_at.shard` `unchanged_gives`: a callee that changes nothing, tail called after a
+    change. No rule had it.
+  - THE LIBRARY: 25 lemmas, accepted at the first checked load after the two inductions
+    (`chain_at_keep`, `chain_at_widen`) were; a cell's allocation is ONE lemma on the three
+    stores as the code makes them (`chain_push`), with the frame and the condition's step
+    stated the same way — the walk's carrying of each hypothesis over each store fails
+    there, fast, and the tail's premises close at depth 3.
+  - `rev` BY HAND, seven functions, proven to its file at the first turn of the check. The
+    store that makes the buffer a region stands in a function of its own, before the one
+    that builds and follows: one function with a store and then a call that changes the
+    memory would want a condition carried over two changes, which the walk does not do.
+  - ITS MEANING SAYS BOTH WAYS — sixteen arguments or more, nothing written — and that is a
+    DEPARTURE from the proposal, whose design had a status reserved for "not enough memory"
+    and a source that does not mention it: `x86/file.shard` `file_ends_intro` takes ONE
+    status of a program whatever its arguments (premise `hs`), so a program that exits 0 or
+    75 has no file's theorem until that is a function of the arguments. Not built here.
+  Not shown: a producer's program on a region (no section of the brief yet); a second type
+  of value — the chain's lemmas are by hand and its own; raw memory other than the file's
+  data words (the zero-filled segment the owner agreed to as the first source is not
+  built); a region given back; a second way of allotting.
 
 ## Proofs and automation
 

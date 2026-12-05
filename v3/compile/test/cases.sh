@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags, under, nums), its scratch
+# digits, bars, flags, under, nums, rev), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -494,5 +494,40 @@ case $P in
       checks=$((checks+1)); [ "$got" = "$(wrote nums $(seq -f "a%gb" 1 200))" ] || bad "the processor's run with two hundred arguments with letters about their digits is not what they give and status 0"
       fails a1b2 x
       fails $L24
+    };;
+  rev)
+    # the arguments the last first, each on a line of its own: turned over by a chain of cells
+    # built in a region of the file's data; with sixteen arguments or more nothing is written
+    SIZE=1598; STEPS=200000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 16 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 0"; fi; }
+    # all at once; one byte a call — a string and its line's end are a write each, and what
+    # is not taken is offered again —; more than was offered; fifteen arguments, the most the
+    # region has room for, and sixteen, the fewest it has not; no argument; no name; an empty
+    # argument among others; a failure at the first call, inside a string, at the first
+    # line's end, at the second line; the process ended at the first call and after a line
+    add "$(wrote rev a bc def)" 0 rev a bc def
+    add "$(wrote rev a bc)" 1,1,1,1,1 rev a bc
+    add "$(wrote rev a bc def)" 100,100 rev a bc def
+    add "$(wrote rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)" 0 rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+    add "exit 0" 0 rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+    add "exit 0" 0 rev
+    add "exit 0" 0
+    add "$(wrote rev x "" y)" 0 rev x "" y
+    add "exit 74" e5 rev a bc
+    add "exit 74, wrote 62" 1,e9 rev a bc
+    add "exit 74, wrote 62 63" 0,e9 rev a bc
+    add "exit 74, wrote 62 63 0a" 0,0,e9 rev a bc
+    add "killed" k rev a bc
+    add "killed, wrote 62 63 0a" 0,0,k rev a bc
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 15))
+      checks=$((checks+1)); [ "$got" = "$(wrote rev $(seq 1 15))" ] || bad "the processor's run with fifteen arguments is: $got"
+      got=$(ran $(seq 1 16))
+      checks=$((checks+1)); [ "$got" = "exit 0" ] || bad "the processor's run with sixteen arguments is: $got"
+      got=$(ran "a b" "" "$AZ$AZ$AZ" x)
+      checks=$((checks+1)); [ "$got" = "$(wrote rev "a b" "" "$AZ$AZ$AZ" x)" ] || bad "the processor's run with a long argument among short ones is: $got"
+      fails a bc
     };;
 esac
