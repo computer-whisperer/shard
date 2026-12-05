@@ -569,7 +569,9 @@ admitted that the logic does not derive.
     using the llm as an absurdly overkill compiler, allowing it to complete the job without
     writing the proof is a worthy goal. Nevertheless, I expect many situations where a key
     complex lowering or kernel design may require a hand-written proof as part of the design
-    to do something the normal pipeline can't." (Given with its reason.) So two kinds of work
+    to do something the normal pipeline can't." (Given with its reason.) Asked which kernel:
+    "I meant 'kernel' as in a compute kernel -- a complex hand-tuned piece of x86 proven to
+    match a high level function." So two kinds of work
     meet at a function's statement: a producer's claim, proven by the fixed step with no
     proof written, and a design whose proof is written out because the pipeline does not
     reach it. Not ruled: what marks a function as the second kind, and when a proof written
