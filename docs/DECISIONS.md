@@ -1926,14 +1926,38 @@ entries are explained under "Measured" at the end.
   - not built, and the next thing a PROGRAM on this needs: where room comes from. Nothing
     makes a buffer fit an argument of any length; a program owes a test of a length against
     the buffer's size, or memory whose size it asked for.
-  Held: the fourteen lemmas are accepted on both engines
+  Held: the first fourteen lemmas are accepted on both engines
   (`v3/kernel/test/compile_up_test.sh`); a string copied, copied with each character
   changed, copied without its dashes, and a caller that has the copy made and writes it in
   one write are tied with no proof written and no change to the walk; the copy with no room
   promised and the copy said to leave other bytes than it stores stay open, each where it
-  is wrong. All four shapes and the lemmas are one author's: whether a producer handed the
-  brief (`v3/compile/PRODUCER.md`, "A list a function makes") writes such functions is not
-  tried.
+  is wrong.
+  THEN TRIED WITH A PRODUCER (the owner: "proceed with step 2"): a session of a small model
+  (Claude Haiku), handed the brief's section, the check and a meaning of five functions no
+  example has (`v3/compile/fills_src.shard`: the digits of a string, an underscore for each
+  dash, the string and a line's end, and two that write one of those lists in one write).
+  Three were proven at its second turn, the first lost to a count of parentheses. Two it
+  left, naming the fact that was missing and writing no proof: the line's end is a byte more
+  than the string has characters, stored and then answered with no call after. Chosen for
+  that, by hand:
+  - one lemma more, `wrote_step`: `wrote_cons` of one memory, for a function that stores
+    and then answers; its proof is `wrote_cons` applied;
+  - room is stated for a list AS LONG AS WHAT THE CODE STORES — the string with the bytes
+    after it, `(List.append s (cons 10 nil))` —, and nothing was added for it: where the
+    string is a `cons` the joined list stands as one, so `room_store` and `room_tail` meet
+    it as they are. Rejected: that `(room … nil)` let one byte be stored, which the eight
+    bytes kept for the word store would bear today (the producer's own reading) — the eight
+    go with a store of a byte, and a room would then promise what it has not. Rejected too:
+    a lemma for a list one longer at its head (`(cons 10 s)`): written and checked outside
+    the tree, and not needed.
+  A second session, handed the brief with those two things said, changed the room in the
+  two ties and the kit by one name, and all five were proven at its first turn. Held: the
+  five ties and the two facts the build makes, by `v3/compile/test/claim_build.sh` (a claim
+  with no file's theorem: nothing is written, and the test says so); the fifteen lemmas on
+  both engines. What this is and is not: one meaning, two sessions; every function a loop
+  over ONE string that stores at most a byte a character and at most one after it; the
+  miss was of the library, found by the first function that asked for more than its
+  examples, and mended in a line because the fact was already there in another form.
 
 ## Proofs and automation
 

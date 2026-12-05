@@ -3,7 +3,10 @@
 # proofs are claimed, not written: `greet`, `say`, `up`, `skip` — a test on a byte, walked both
 # ways — and `tally` — a loop that counts —, and `twice`, `echo`, `shout`, `wrap`, `digits`,
 # `bars` and `flags`, whose code and claim a producer wrote (v3/compile/PRODUCER.md)
-# (v3/compile/NAME_build.shard). Each is a
+# (v3/compile/NAME_build.shard) — and `fills`, a producer's too, which is FUNCTIONS WITH NO
+# FILE: three that make a list in a buffer their caller gives and two that write one whole
+# (v3/compile/fill.shard); of it the claim, the build, the facts and the ties are held, and
+# nothing of a file. Each is a
 # project's own program: it links the toolchain's view (v3/meta) and the library that builds a
 # claim (v3/compile/claim_build.shard, over the walk, v3/compile/walk.shard, and the file's
 # step, v3/compile/file_walk.shard), hands it the program's kit, and builds the claim
@@ -37,7 +40,7 @@
 # native engine alone; the libraries they rest on are checked on both by
 # kernel/test/compile_file_test.sh, compile_NAME_test.sh and compile_produced_test.sh.
 #
-# With no argument the eleven are checked, V3_CLAIM_JOBS of them at a time (default 3: a
+# With no argument the thirteen are checked, V3_CLAIM_JOBS of them at a time (default 3: a
 # program's build holds 12 GB while it lasts). NATIVE ONLY — an entrypoint of
 # v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load of the view's implementation:
@@ -48,7 +51,7 @@ cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags
+  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags fills
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -67,7 +70,9 @@ fi
 
 P=$1
 # TIES: the claim's theorems before the file's. FACTS: what the build makes of the meaning, in
-# the order it states them — a function's after those of the functions it calls
+# the order it states them — a function's after those of the functions it calls. FILE: the
+# name of the file's theorem; none for functions that are no program
+FILE=${P}_file_ends
 case $P in
   greet) TIES="greet_at_tie"; FACTS="greet_status";;
   say)   TIES="say_at_tie0 say_at_tie1 say_at_tie2 say_at_tie3"; FACTS="say_line_stops say_status say_each_stops";;
@@ -81,7 +86,8 @@ case $P in
   digits) TIES="digits_at_tie0 digits_at_tie1 digits_at_tie2 digits_at_tie3 digits_at_tie4 digits_at_tie5"; FACTS="digits_line_stops digits_status digits_each_stops";;
   bars)  TIES="bars_at_tie0 bars_at_tie1 bars_at_tie2 bars_at_tie3"; FACTS="bar_stops bars_status bars_each_stops";;
   flags) TIES="flags_at_tie0 flags_at_tie1 flags_at_tie2 flags_at_tie3 flags_at_tie4 flags_at_tie5"; FACTS="flags_line_stops flags_status flags_each_stops";;
-  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags)"; exit 1;;
+  fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
+  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, fills)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -96,7 +102,7 @@ LOAD=(v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX")
 # the model's runner, and the theorem's right side evaluated
 RUN=("${LOAD[@]}" --run models.x86.run_main.main v3/models/x86/run_main.shard --)
 SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard -- "$P")
-THEOREMS="$TIES ${P}_file_ends"
+THEOREMS="$TIES $FILE"
 n=$(echo $THEOREMS | wc -w)
 
 # ---- (1) the claim alone: read, nothing refused, its theorems pending
@@ -129,7 +135,8 @@ ok() { # NAME: accepted, on Lean's axioms alone, on no parameter
 }
 F="$OUT/$P"
 s=$(date +%s)
-"$PROG" v3 "$EXPORT" "$INDEX" $C/${P}_claim.shard --write "$F" > "$OUT/run.txt" 2>&1; rc=$?
+WRITE=(); [ -z "$FILE" ] || WRITE=(--write "$F")
+"$PROG" v3 "$EXPORT" "$INDEX" $C/${P}_claim.shard "${WRITE[@]}" > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
 # the facts of the meaning are the first questions, in the order they are stated
@@ -145,6 +152,13 @@ for t in $FACTS $THEOREMS; do
 done
 checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal, an error, a question left or a fact not made"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "module compile.${P}_claim: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module compile.${P}_claim did not close in a session with no failure"
+if [ -z "$FILE" ]; then
+  # functions with no file: nothing is written, and nothing is said of one
+  checks=$((checks+1)); [ "$(grep -c -E '^file of |^written: ' "$OUT/run.txt")" = 0 ] || bad "a file is spoken of, and the claim states none"
+  echo "   ($NAME: built in $b s, run in $r s)"
+  echo "$NAME: $checks checks, $fail failed"
+  exit $fail
+fi
 . $C/test/cases.sh
 checks=$((checks+1)); grep -qx "file of compile.${P}_claim.${P}_file_ends: $SIZE bytes" "$OUT/run.txt" || { bad "the file read off the theorem is not $SIZE bytes"; grep '^file of' "$OUT/run.txt"; }
 # K accepted that the file's term is the bytes read: on no axiom at all
