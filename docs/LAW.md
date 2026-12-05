@@ -576,6 +576,28 @@ admitted that the logic does not derive.
     proof written, and a design whose proof is written out because the pipeline does not
     reach it. Not ruled: what marks a function as the second kind, and when a proof written
     out for one design is to become a rule of the pipeline.
+37. *How memory is allotted is a library's, not the compile system's.* On a proposal for data
+    a program builds — a region with a mark, nothing given back singly, a whole region reused
+    by its holder, the need shown by one comparison at the entry — put with four decisions
+    (who gives memory back; what is done when there is not enough; where a region comes from
+    at the start; the stack of a recursion): "The one major reservation I have here is to
+    ensure this is not baked into the core architecture of the compilation system we have
+    been building. It looks like an adequate initial allocation scheme to build a library and
+    initial proofs around, but it shouldn't lock us into this particular allocation scheme
+    indefinitely. It seems reasonable if an agentic compilation process decides 'use the basic
+    region allocation library in our lowered version so we don't have to reinvent it' but not
+    if it takes up space in the core architecture of how to compile something with shard.
+    Your earlier proposal to just use a box and heap system is another approach that may make
+    sense in situations, but deciding to build a project in shard should not lock you to one
+    or the other." (Given with its reason.) What it settles: a scheme for allotting memory —
+    regions, boxes on a heap, another — is a library a lowering may choose, and no part of how
+    shard is compiled; 24's answers, which read as what the compiler does, are the first such
+    library's; and boxes on a heap, put off the path as THE layout of every value (36), are
+    not put off as a library. Not ruled by it: the four decisions themselves, beyond that
+    regions are "an adequate initial allocation scheme to build a library and initial proofs
+    around"; and where the line between the compile system and a library runs in the files
+    (the agent's reading, not the owner's: the statement of a tie, the intermediate language,
+    the pass, the walk and the file's step name no representation and no scheme).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
