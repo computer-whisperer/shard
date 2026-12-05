@@ -543,6 +543,28 @@ admitted that the logic does not derive.
     model — is checked on both engines, and what an example program's build derives is
     checked where that build runs. Below the second level a document or a tool's output says
     that the build program reports K's acceptance, not that K accepts.)
+36. *The compile system ends fully general and at the bar of no regrets against C; a model may
+    fill in hard translations and proofs while the system is bootstrapped.* Asked where
+    coverage stands and what compiling `shardfmt` takes, the agent described what the claim
+    form reaches — twelve programs of about six functions, none of which creates data — and
+    recommended, for the bulk, one translation by rule over a uniform layout of every value,
+    proven once, with memory never given back. The owner: "I think we need to keep in mind:
+    this needs to end in a fully general system that can achieve the 'no regret vs C' bar. An
+    LLM is an acceptable tool extension for bootstrapping shard (use you or haiku to fill in
+    hard translations or proofs) but the scheme must be applicable to programs far more
+    complicated than the scope you described we handle today. That described scope is
+    narrower than I had hoped, and I want to make sure you didn't design it to be that way
+    indefinitely." (Given with its reason.) What it settles: the recommendation is
+    withdrawn — it was the route of boxed values proven once, which the agent had put to the
+    owner on 2026-11-24 and which the owner's answer then had put off the path ("my goal here
+    is to have no regrets with using shard on a project versus c or rust, extending to
+    embedded projects as well" … "Enabling the key representation changes that enable
+    performant software is something the C lowering process can't achieve in how it is built
+    right now (lists as linear memory is the top one in my mind)"; 19), and which the agent
+    raised again without saying so —; and the producer's rule as the agent had proposed it, "a model writes a
+    small claim, never proof text" (assented to in one word: a checkpoint), no longer stands
+    as stated: a model may supply a proof the fixed step does not find. The form that takes —
+    what a producer may write beside its claim, and how it is kept — is not ruled.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
