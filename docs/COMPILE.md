@@ -392,7 +392,9 @@ Open in §5's form, each found by the trial or by the review before it:
   answer on the outside (`v3/compile/README.md`, "A program that writes"). Not in the form: a
   function that reads; a file other than the standard output; a program that fills a buffer
   and writes it in one call (one that writes a computed character a call is in the tree, and
-  a World has how each write went: the two are different functions of it); a World a program
+  a World has how each write went: the two are different functions of it; code that fills a
+  buffer its caller gives is tied — `v3/compile/fill.shard` —, with its room a hypothesis no
+  program yet shows); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,

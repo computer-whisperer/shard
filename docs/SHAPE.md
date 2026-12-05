@@ -356,7 +356,9 @@ be built to is `COMPILE.md`.
 - of what is outside a process: anything read (`read`, `open`, standard input), a descriptor
   other than 1, any system call but `exit` and `write`; a World split between two threads of
   control; a program that fills a buffer and writes it in one call — the one program that
-  writes what it computed writes a character a call, and a World has how each write went —; a
+  writes what it computed writes a character a call, and a World has how each write went;
+  code that makes a list in a buffer its caller gives is tied (`v3/compile/fill.shard`), its
+  room a hypothesis no program shows —; a
   tool that drops a definition's World parameter — the twelve programs that write have
   their intermediate code written by hand or by a producer, and their ties claimed and
   proven by their builds;

@@ -134,6 +134,48 @@ tie is proven by induction on what it counts on:
 - where the meaning itself is written with machine words (`(BitVec 64)`, `w64_sub`,
   `(< (w64_val n) 1)`), the word is the parameter and no premise says what it stands for.
 
+## A list a function makes
+
+A function of the meaning may MAKE a list of bytes from a string — `(cons c (kept r))`,
+`(cons (% (+ c 1) 256) (nexts r))`, `(if (= c 45) (undash r) (cons c (undash r)))`
+(`test/shapes_src.shard`). Its code stores the bytes one after another in a buffer its caller
+gives (`test/shapes_ir.shard`, functions 7 to 10; the library is `fill.shard`):
+
+- the function is handed the string's address `q` and the address `d` to store at, and
+  ANSWERS THE ADDRESS AFTER THE LAST BYTE STORED: at the string's end, `(SRet (EVar d))`;
+- a byte is stored by a store of a word whose LOWEST BYTE it is, `(SStore (EVar d) E)` — the
+  loaded byte `(EVar b)` for the character itself, `(EOp OAdd (EVar b) (ENum (w64 1)))` for
+  the meaning's `(% (+ c 1) 256)` — and the function then goes on at the next address of
+  each, `(SLet d (EOp OAdd (EVar d) (ENum (w64 1))))`. An element the meaning makes nothing
+  of stores nothing and leaves `d` as it is;
+- THE TIE: the string `s` is a parameter of the theorem; `q`, `d`, the memory and the World
+  are quantified after it; the premises are the string's representation and ROOM,
+  `(room blo bhi d s)` — room in the buffer's region [blo, bhi) for a byte of each character
+  of `s`, so the code stores at most a byte a character —; the word is `(end_of d (F s))`, the
+  condition `(wrote m blo bhi d (F s))`, the World the one given:
+  `(forall ((q (BitVec 64)) (d (BitVec 64)) (m Mem) (w0 World)) (-> (str_rep sp hi m q s) (room blo bhi d s) (fn_ties_at p wx rs CODE (cons q (cons d nil)) m w0 (end_of d (F s)) (wrote m blo bhi d (F s)) w0)))`
+  with the hint `(induct s)` (`test/shapes_claim.shard` `shapes_fill`, `shapes_fill_next`,
+  `shapes_fill_undash`). Its hypotheses are the string's region read (`hrs`, `hhi`), the
+  buffer's written — `(hwb (writable rs blo bhi))`, `(hbhi (<= bhi 140737488355328))` — and
+  the two apart, `(hAB (or (<= bhi sp) (<= hi blo)))`;
+- A CALLER that writes the list out calls the function with the buffer's address `d`, takes
+  the count as the answer `e` less that address, `(SLet n (EOp OSub (EVar e) (EVar d)))`, and
+  writes `(SCall x (CExt 0) (list (EVar d) (EVar n)) K)`: that writes `(F s)`. Its condition is
+  `(changed_in m blo bhi)`; it has the buffer's region read as well,
+  `(hrb (readable rs blo bhi))`, and the string's representation and the room among its own
+  hypotheses, to hand on (`shapes_fill_line`);
+- the kit names `compile.fill.room_store`, `room_tail`, `room_skip`, `room_apart`,
+  `room_apart_on`, `wrote_nil`, `wrote_cons`, `wrote_same`, `wrote_changed`, `wrote_put_map`,
+  `wrote_put_top`, `wrote_put_bytes` and `compile.rep.cell_frame`; for the byte stored,
+  `compile.rep.str_cons_low` (the character itself) or `compile.rep.str_cons_chr` with
+  `compile.rep.chr_add_low` (a number added to it); in its SECOND list `compile.rep.str_keep`,
+  which carries a string over a store; and in its last, with the meaning's functions,
+  `compile.fill.end_of` (`test/shapes_build.shard`).
+
+Where the room comes from is not the function's to say: its caller has it as a hypothesis,
+and so on up. Nothing yet gives a program's entry room for an argument of any length, so no
+file's theorem is claimed of a program built on this.
+
 ## The claim
 
 One theorem for each function of the code, in the order of the code, named `NAME_at_tieI`.

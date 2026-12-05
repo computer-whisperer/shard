@@ -396,6 +396,58 @@ that, and are the walk's since `skip` and `tally`:
   by the comparisons for the same and for not the same, a sum with its bound and, left open
   as it must be, without it.
 
+### A list a function makes, in a buffer its caller gives
+
+Every program above reads values the kernel left in memory, or its file holds. Here is how a
+value that code MAKES stands (`fill.shard`): a list of bytes, stored one after another from
+an address the caller hands over. It is the form of C's — a caller-given buffer, the answer
+the address after the last byte — and no program of the tree is built on it yet: it is held
+by ties of code in four shapes (`test/tie_shapes.sh`).
+
+- A function that fills is handed a word d inside a region [lo, hi) it may write. Its tie
+  says three things and nothing else of the memory it leaves: its WORD is `(end_of d l)`, the
+  address after the bytes of the list l its meaning makes; its CONDITION is
+  `(wrote m lo hi d l)` — the memory given but for [d, hi), the bytes of l from d, all inside
+  the region —; and it asks of its caller `(room lo hi d s)`, room from d for a byte of each
+  element of a list s: the list it reads, where it stores at most a byte for each.
+- The condition is stated FROM d ON, with no word for what stands before d. A function that
+  stores a byte and goes on at the next address gets from its tail call the bytes of the
+  rest from d + 1, and one lemma makes of that its own condition (`wrote_cons`: the byte at d
+  is the stored word's lowest; the memory before d is as it was). No list is joined to
+  another and nothing is said of a prefix, so the tie is by plain induction on the list
+  read.
+- `end_of` is a function BY RECURSION ON THE LIST, one address further an element. A kit
+  names it among the source's functions, so the walk's normal form of the meaning steps the
+  tie's word as the code steps its local: where the meaning makes `(cons c …)` the word
+  becomes `(end_of (w64_add d (w64 1)) …)`, the very word the tail call's tie has, and where
+  it makes nothing the word is d. No arithmetic on a length is asked of the walk. A
+  meaning's own test — a character kept or passed over — stands inside the word and the
+  condition and is settled from the code's test as one in a World is.
+- `room` says nothing of a memory, so nothing carries it over a store; its lemmas are the
+  store's permission (`room_store`), the room left after a byte (`room_tail`) and after an
+  element that stores none (`room_skip`), and that the word stored — and all of the buffer
+  from d on — is apart from every region apart from the buffer's (`room_apart`,
+  `room_apart_on`): what carries a string over the store and over a call that fills.
+- A CALLER that writes the bytes out takes their count as the difference of the two words:
+  the three facts a write asks for are lemmas of `wrote` in that form (`wrote_put_map`,
+  `wrote_put_top`, `wrote_put_bytes`); what it knew of other regions is carried over the
+  call by `wrote_same`, and the condition it leaves — the memory given but for the buffer —
+  is `wrote_changed`.
+- THE STORE IS OF A WORD, a shortcut with a name: the intermediate language has no store of
+  one byte, so the byte wanted is the stored word's lowest and the seven above it fall on
+  addresses the next stores write again, or after the list — and `room` keeps eight bytes
+  past the last. With a store of a byte the eight go, in `room`'s body and in the proof of
+  `wrote_cons`; no statement of `fill.shard` and no claim over it changes its form.
+- WHERE ROOM COMES FROM is the program's to show, as in C: nothing here makes a buffer fit
+  an argument of any length. A program on arbitrary input owes a test — a length against the
+  buffer's size — or memory whose size it asked for; neither is built.
+- What is held (`test/tie_shapes.sh`): a string copied, copied with each character changed
+  and copied without its dashes are each tied with NO PROOF WRITTEN, and so is a caller that
+  has the copy made and writes it in one write; the copy with no room promised stays open
+  at its store, and the copy said to leave other bytes than it stores at what its tail
+  call's condition is to give. The walk was not changed for any of it. The library's
+  fourteen lemmas are checked on both engines (`kernel/test/compile_up_test.sh`).
+
 ### A producer of claims
 
 The ties of `greet`, `say` and `up` are proven from a claim, but the claim — the intermediate
@@ -608,7 +660,7 @@ the owner.
 | `num.shard` | WORDS AS NUMBERS: a word x stands for a number a where `(= (w64_val x) a)`. What each answer of each comparison says of two words' numbers (`ltu_says`, `ltu_denies`, … for `CLtu`, `CGeu`, `CEq`, `CNe`), and the same as the fact a meaning's test states of the numbers the words stand for (`test_…`, with what "below 1" says of a count); the word of a number computed — a sum below 2^64, a literal added or taken, a difference that is there, a count one less (`num_…`) —; and a count that falls (`…_falls`). The premise that names the words stands last in each, a bound first: a walk's search solves the last premise first |
 | `skip_src.shard`, `skip_ir.shard`, `skip_claim.shard`, `skip_build.shard` | a program that TESTS A BYTE: each argument on a line but one that begins with a dash. Six functions; the dash asked by `CEq`; the tie of the function that tests is split on its string and its second test walked both ways. No proof kept |
 | `tally_src.shard`, `tally_ir.shard`, `tally_claim.shard`, `tally_build.shard` | a program that COUNTS: a star for each argument, then a line's end. Its meaning counts a number down under a measure; its loop counts a word; the tie says the word stands for the number and is by induction on the count (`(count n)`). No proof kept |
-| `test/tie_shapes.sh`, `test/shapes_src.shard`, `test/shapes_ir.shard`, `test/shapes_claim.shard`, `test/shapes_build.shard` | the test of a walk's reach, native only: meanings that count and that test, code for them, their ties and a build program of their own; held: that the build ends, which facts are made and how each is stated, which ties are filled — five writes in a row, a count on a word, on a number down, up to a bound, a count down and a test of a number asked by `CEq` and `CNe`, a sum with its bound, a test the meaning does not make — and that the sum with no bound is left open |
+| `test/tie_shapes.sh`, `test/shapes_src.shard`, `test/shapes_ir.shard`, `test/shapes_claim.shard`, `test/shapes_build.shard` | the test of a walk's reach, native only: meanings that count and that test, code for them, their ties and a build program of their own; held: that the build ends, which facts are made and how each is stated, which ties are filled — five writes in a row, a count on a word, on a number down, up to a bound, a count down and a test of a number asked by `CEq` and `CNe`, a sum with its bound, a test the meaning does not make, three functions that fill a buffer and a caller that writes it out (`fill.shard`) — and that the sum with no bound, the copy with no room and the copy of other bytes are left open |
 | `test/stop_facts.sh`, `test/stops_src.shard`, `test/stops_claim.shard`, `test/stops_build.shard` | the made facts' test, native only: functions of a World in shapes no program has, a file that ties no code and a build program of their own; held: which facts are stated and K accepts, which are not stated and why, which are stated and left — one that is not so —, the two ways round, and that the build goes on |
 | `greet_claim.shard`, `say_claim.shard`, `up_claim.shard` | the CLAIMS: each program's ties at a World, its start (`NAME_data`, `NAME_argd`) and its file's theorem (`NAME_file_ends`), each proof `auto` with the hints the build reads; loaded alone, two, five and five pending |
 | `greet_build.shard`, `say_build.shard`, `up_build.shard` | each program's build program: the kit it hands `claim_build.shard`, and a `main` that is the library's |
@@ -617,6 +669,7 @@ the owner.
 | `twice_src.shard`, `echo_src.shard`, `shout_src.shard`, `wrap_src.shard`, `digits_src.shard`, `bars_src.shard`, `flags_src.shard` | seven meanings a producer was handed: functions on a World, and nothing proven of them but, of `bars`' function that counts, that it ends |
 | `twice_ir.shard`, `twice_claim.shard`, `twice_build.shard`; `echo_…`; `shout_…`; `wrap_…`; `digits_…`; `bars_…`; `flags_…` | what a producer wrote of each: the intermediate code, the claim — four ties, seven, four, four, six, four and six —, the build program and its kit; no proof. The start and the file's theorem at the end of `twice`'s and `echo`'s claims were added with the file's library; those of the other five are their producers' |
 | `rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes, the number a word of it stands for (`str_cons_val`: the byte read, the first character; `argv_count`, `args_cons_count`: a count, the list's length) and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`) |
+| `fill.shard` | A LIST A FUNCTION MAKES, in a buffer its caller gives: the address after its bytes (`end_of`, by recursion on the list — a kit names it among the source's functions), the room a function that fills asks for (`room`, with the store's permission, the room after a byte and after an element that stores none, and that the buffer from the address on is apart from other regions), the condition it leaves (`wrote`: the memory given but for the buffer from that address, the list's bytes from it) with `wrote_nil`, `wrote_cons` — a stored word's lowest byte, then the rest —, what carries a fact over the call, the condition of a caller, and the three facts a write of the bytes asks for, their count the difference of the two words. Its lemmas are proven by hand; the ties that cite them are `test/tie_shapes.sh`'s |
 | `put.shard` | the platform's `write_all` as a function outside a module: its answer on what is outside the process (`put_out`, `put_ext`), that answer as the platform's function on a World (`put_all`, `put_fail`, `put_kill`), that the answer's outcome is tied to it (`put_tied`), the rule for a call of it (`tie_put`, by `tie.shard`'s rule for a call of what is tied) and that rule at a World (`at_put`), and the outside functions of a module whose one outside function it is (`put_wx`) |
 | `greet_src.shard`, `greet_ir.shard` | a program that writes: its meaning on a World, and its intermediate code — one function that calls `write_all` twice; that the code is tied and that its file ends as the meaning says is `greet_claim.shard`'s, with no proof kept |
 | `up_src.shard`, `up_ir.shard` | a program whose code stores: its meaning on a World — each character replaced by the next, one write a character —; and its intermediate code — four functions, the first of which stores; that each function's code is tied and that its file ends as the meaning says is `up_claim.shard`'s, with no proof kept |
@@ -739,7 +792,11 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   arguments do not name;
 - `say`'s and `argsum`'s ties by the representations of `rep.shard`: each proves in place
   the facts those lemmas give;
-- a store of one byte, a division: `up` stores a word and writes its first byte; a buffer
+- a store of one byte, a division: `up` stores a word and writes its first byte, and code
+  that fills a buffer stores a word a byte with eight bytes kept past the last
+  (`fill.shard`); a program on a buffer: code that shows a buffer has room — by a test of a
+  length, or in memory whose size it asked for —, a list made back to front or in place,
+  and a value made that is not a list of bytes; a buffer
   filled and written in one call;
 - what a function that writes reads, as a fact: `reads_on` is for a function that only reads;
 - a low form that follows pointers, whose evidence names values no code holds;
@@ -756,8 +813,8 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   (`v3/std/host.shard`); a module behind a view whose answer is an outcome — the views state
   answers that name nothing outside; a rule of a tie for a store and for a tail call of an
   outside function — no tie here uses one; a program that writes what it computed: `say`
-  writes bytes the kernel left, `greet` bytes its file holds, and no code here fills a buffer
-  and writes it; and a tool that writes a claim: the intermediate code of `greet`, `say` and
+  writes bytes the kernel left, `greet` bytes its file holds, and no PROGRAM here fills a
+  buffer and writes it — code that does is tied (`fill.shard`), with its room a hypothesis; and a tool that writes a claim: the intermediate code of `greet`, `say` and
   `up`, the statements of their ties and the kits their build programs hand the walk are
   by hand — the proofs are not —, and the World a meaning takes is a parameter no code
   holds, which nothing in the language marks;
@@ -830,8 +887,8 @@ v3/compile/test/stop_facts.sh
 
 And `v3/compile/test/tie_shapes.sh`, not yet among the suite's entrypoints: what a walk ties,
 on code and meanings in shapes no program has: that a build of meanings that count ends, the
-facts made of them, the ties filled and the one that must be left (one checked build, about
-six minutes):
+facts made of them, the ties filled — those of code that makes a list in a buffer among
+them — and the three that must be left (one checked build, about six minutes):
 
 ```sh
 v3/compile/test/tie_shapes.sh

@@ -1462,7 +1462,7 @@ entries are explained under "Measured" at the end.
   line's end, from a word the start-up pushes; the length by a loop over the string's bytes.
   One line is a function of its own, so that the tree has a call, not in tail position, of a
   function that writes. Not chosen: one write an argument from a buffer the program fills —
-  no code here fills a buffer and writes it.
+  no code filled a buffer then (`fill.shard` came later, and no program is on it yet).
   *A tie says what the code left in memory* (`models/x86/world.shard` `tied`). A caller reads
   memory after a call, so a callee's tie must say what it left; `greet`'s tie had no caller
   and the relation said nothing of memory. This changes what the entry above chose, and was
@@ -1888,6 +1888,52 @@ entries are explained under "Measured" at the end.
   to a count of parentheses. One session; five of its six functions are `skip`'s. No
   program of the tree asks by `CNe`: that jump is held by the comparisons' test and the
   shape alone.
+- A LIST A FUNCTION MAKES STANDS IN A BUFFER ITS CALLER GIVES (`v3/compile/fill.shard`; ties
+  of code on it in `v3/compile/test/tie_shapes.sh`). Until here every value a tie spoke of
+  was one the kernel left in memory or the file held; the owner, on what was to follow
+  `LAW.md` §6 ruling 36 — a representation designed and proven by hand, then functions on it
+  proven with no proof written: "Proceed with step 1." The form is C's: the function is
+  handed an address inside a region it may write, stores a byte an element, and answers the
+  address after the last. Chosen inside it and not put to the owner one by one:
+  - the condition is stated FROM THE ADDRESS ON (`wrote m lo hi d l`: the memory given but
+    for [d, hi), the bytes of l from d), with no word for what the buffer held before d.
+    A function that stores a byte and goes on gets the rest's bytes from d + 1 from its tail
+    call, and one lemma (`wrote_cons`) makes its own condition of that; the tie is by plain
+    induction on the list read. Rejected: the buffer's contents so far as a parameter, the
+    list after the call a list joined to it — every step would then owe a fact about joined
+    lists, which no walk's normal form gives;
+  - the answer is `(end_of d l)`, a function BY RECURSION ON THE LIST, named among a kit's
+    source functions so that the walk's normal form steps it with the meaning — the word a
+    tail call's tie has is then the word the function's own tie has, by matching. Rejected:
+    `d` and the list's length added, which leaves the walk arithmetic on a length at every
+    return;
+  - the room a function asks for is stated BY A LIST (`room lo hi d s`: a byte for each
+    element of s), the list read: its lemmas then fit the cases an induction on that list
+    makes, with no premise about a number. It says nothing of a memory, so nothing carries
+    it over a store. What it costs: a function that stores more bytes than it reads
+    elements has no way to say so yet;
+  - `wrote` holds its own bounds, so a caller that writes the bytes out asks nothing but
+    it: the three facts of a write are its lemmas with the count as the two words'
+    difference;
+  - THE STORE IS OF A WORD, a named shortcut: the intermediate language has no store of one
+    byte. The byte wanted is the stored word's lowest (`models/x86/laws.shard`
+    `mem_put64_low`), the seven above it fall where the next stores write or after the
+    list, and `room` keeps eight bytes past the last. It defers the store of a byte — an
+    instruction of the model, a statement of the language, a case of the pass and its
+    proof —, after which the eight go from `room`'s body and from `wrote_cons`'s proof and
+    nothing stated over them changes. Until then a list cannot be made back to front, nor
+    in the place of the one read;
+  - not built, and the next thing a PROGRAM on this needs: where room comes from. Nothing
+    makes a buffer fit an argument of any length; a program owes a test of a length against
+    the buffer's size, or memory whose size it asked for.
+  Held: the fourteen lemmas are accepted on both engines
+  (`v3/kernel/test/compile_up_test.sh`); a string copied, copied with each character
+  changed, copied without its dashes, and a caller that has the copy made and writes it in
+  one write are tied with no proof written and no change to the walk; the copy with no room
+  promised and the copy said to leave other bytes than it stores stay open, each where it
+  is wrong. All four shapes and the lemmas are one author's: whether a producer handed the
+  brief (`v3/compile/PRODUCER.md`, "A list a function makes") writes such functions is not
+  tried.
 
 ## Proofs and automation
 
