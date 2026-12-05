@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags), its scratch
+# digits, bars, flags, under), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -415,5 +415,44 @@ case $P in
       got=$(ran $(seq -f "-%g" 1 200))
       checks=$((checks+1)); [ "$got" = "$(wrote flags $(seq -f "-%g" 1 200))" ] || bad "the processor's run with two hundred arguments that begin with a dash is not what they give and status 0"
       fails -hi -yo
+    };;
+  under)
+    # each argument on a line of its own with an underscore for each dash: made in a buffer
+    # of the file's data and written in ONE write where it is shorter than 64 characters, a
+    # character a write and then the line's end where it is not
+    SIZE=1540; STEPS=100000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do printf '%s\n' "$a" | tr - _; done; } | all_taken; }
+    # 63 characters, the longest made whole, and 64, the shortest that is not
+    L63=$(printf 'a-%.0s' $(seq 1 31))b; L64=$(printf 'a-%.0s' $(seq 1 32))
+    # all at once; one byte a call — a line is one write, and what is not taken is offered
+    # again —; more than was offered; the longest argument made whole and the shortest that
+    # is not, a short one after it; no argument; no name; an empty argument and a dash alone;
+    # a failure at the first call, inside a line, at the second line, at the third character
+    # of a long argument; the process ended at the first call and at the second line
+    add "$(wrote under a-b -)" 0 under a-b -
+    add "$(wrote under a-b -)" 1,1,1,1,1,1 under a-b -
+    add "$(wrote under a-b -)" 100,100 under a-b -
+    add "$(wrote under $L63)" 0 under $L63
+    add "$(wrote under $L64 x-)" 0 under $L64 x-
+    add "exit 0" 0 under
+    add "exit 0" 0
+    add "$(wrote under "" -)" 0 under "" -
+    add "exit 74" e5 under a-b
+    add "exit 74, wrote 61" 1,e9 under a-b
+    add "exit 74, wrote 61 5f 62 0a" 0,e9 under a-b -
+    add "exit 74, wrote 61 5f" 0,0,e9 under $L64
+    add "killed" k under a-b
+    add "killed, wrote 61 5f 62 0a" 4,k under a-b -
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $L63)
+      checks=$((checks+1)); [ "$got" = "$(wrote under $L63)" ] || bad "the processor's run with an argument of 63 characters is: $got"
+      got=$(ran $L64 x- $L64$L64$L64 -)
+      checks=$((checks+1)); [ "$got" = "$(wrote under $L64 x- $L64$L64$L64 -)" ] || bad "the processor's run with arguments of 64 characters and more among short ones is: $got"
+      got=$(ran $(seq -f "-%g-" 1 200))
+      checks=$((checks+1)); [ "$got" = "$(wrote under $(seq -f "-%g-" 1 200))" ] || bad "the processor's run with two hundred arguments with dashes is not what they give and status 0"
+      fails a-b -
+      fails $L64
     };;
 esac

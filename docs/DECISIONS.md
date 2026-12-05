@@ -1958,6 +1958,46 @@ entries are explained under "Measured" at the end.
   over ONE string that stores at most a byte a character and at most one after it; the
   miss was of the library, found by the first function that asked for more than its
   examples, and mended in a line because the fact was already there in another form.
+- A PROGRAM SHOWS ITS BUFFER HAS ROOM BY A TEST OF A LENGTH (`v3/compile/under_src.shard`,
+  `under_ir.shard`, `under_claim.shard`, `under_build.shard`; `rep.shard` `buf_rep`,
+  `fill.shard` `room_fits`, `start_rep.shard` `start_buf…`). A function that fills takes its
+  room as a hypothesis, and so did every caller; an argument is as long as it is, so no
+  program stood on a buffer. The owner: "proceed with the length check". Chosen inside it
+  and not put to the owner one by one:
+  - THE MEANING SAYS BOTH WAYS. `under` writes each argument on a line with an underscore
+    for each dash: whole in one write where it is shorter than 64 characters, a character a
+    write where it is not. The bytes are the same; which writes are made is part of what a
+    program on a World means, so the bound is in the meaning, and a reader of it sees the
+    buffer's size. Rejected: a long argument written as it is, or passed over — less code,
+    and a program nobody would want; a reserved status for "too long" — a declared failure
+    the outside has no part in, which no tie here has a form for. Not built, and the form
+    C would use where the size is not known ahead: memory whose size the program asked for;
+  - the buffer is A REPRESENTATION OF ITS OWN (`buf_rep lo hi d j`, j words from the word
+    d), handed over by a start as j of the data's words; room is shown from it and a
+    comparison of numbers (`room_fits`, `room_fits1`), which the walk closes by arithmetic
+    from what the code's test left among the hypotheses. Stated in words, not bytes, so
+    that the count a tie names is the count a start's lemma has, by matching;
+  - `room_fits1` is for ONE byte after the list read. The general statement — any bytes
+    after — wants the length of those bytes as a number the search can compute, and an
+    equation whose right side is unknown is answered by the search with the left side as
+    written; left until a function stores two;
+  - a tie whose room is to be shown states the room BEFORE the string's representation.
+    The walk settles a rule's last premise first; with the room last the lemma was asked
+    about a string not yet named and the arithmetic had an unknown in it. The examples and
+    the brief were changed to that order; the producer's `fills` ties, whose callers have
+    the room as a hypothesis, were left as written;
+  - ONE REGION for all the program writes. The function that writes a character a call
+    needs a scratch word; it is the buffer's first (`buf_cell`), and its condition is the
+    buffer's region (`changed_put64_in`). Rejected: a scratch word of its own beside the
+    buffer — the function that tests the length would then leave one region changed on one
+    side and another on the other, and a condition on two regions is in no rule
+    (`README.md`, "Not here": two functions in one chain that write different buffers).
+  Held: `under` is proven to its file by its build and run by the model and the processor
+  on fourteen cases — arguments of 63 and of 64 characters among them, failures inside a
+  line and inside a long argument (`v3/compile/test/claim_build.sh`); on the processor an
+  argument of 63 characters is one write and one of 64 is 65. The library's lemmas on both
+  engines (`kernel/test/compile_up_test.sh`, `compile_file_test.sh`). By hand, one program:
+  no producer has written one on a buffer.
 
 ## Proofs and automation
 

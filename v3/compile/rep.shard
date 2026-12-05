@@ -7,8 +7,9 @@
 ;;; each load and test, carries a value over a store or a call that stores by one `_keep`, and
 ;;; proves no arithmetic of its own. Nothing here names a stack's range: what a run may read
 ;;; or write is a fact about its range list (`readable`, `writable`). Here: a character as a
-;;; word; a string with its 0; n bytes; a scratch word a function may store in; a list of
-;;; strings as an array of addresses with a count; the kernel's argument block.
+;;; word; a string with its 0; n bytes; a scratch word a function may store in; a buffer of
+;;; several words; a list of strings as an array of addresses with a count; the kernel's
+;;; argument block.
 (import "ir_laws.shard")
 (import "../models/x86/args.shard")
 (import "../models/x86/bytes.shard")
@@ -518,6 +519,20 @@
   (= (mem_bytes (mem_put64 m (w64_val cell) (w64_val x)) (w64_val cell) (w64_val (w64 1)))
     (cons b nil))
   (by (rw (<- hb)) (exact (And.right (And.right (cell_put1 rs lo hi m cell x hr hhi h))))))
+
+;; ---- a buffer at a word: j words in [lo, hi), which a function may fill ------------------------------
+;; What a program has to show a list it makes has room: fill.shard states room for a list in a
+;; buffer, from the length it tested
+(def buf_rep ((lo Nat) (hi Nat) (d (BitVec 64)) (j Nat)) Prop
+  (and (<= lo (w64_val d)) (<= (+ (w64_val d) (* 8 j)) hi)))
+;; its first word is a scratch word
+(theorem buf_cell ((lo Nat) (hi Nat) (d (BitVec 64)) (j Nat) (hj (<= 1 j)) (h (buf_rep lo hi d j)))
+  (cell_rep lo hi d)
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (w64_val d) (* 8 j)) hi) (exact (And.right h)))
+    (have g (<= (+ (w64_val d) 8) hi) (arith))
+    (exact (And.intro h1 g))))
 
 ;; ---- a list of strings: a count, and at a word the addresses; all in [lo, hi) ------------------------
 (def argv_rep ((lo Nat) (hi Nat) (m Mem) (q (BitVec 64)) (n (BitVec 64)) (ss (List (List Nat))))

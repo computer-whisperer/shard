@@ -146,6 +146,74 @@
     (have h1 (<= lo (w64_val d)) (exact (And.left h)))
     (cases hd ((inl (hl) (apply Or.inl ((exact hl)))) (inr (hr) (apply Or.inr ((arith))))))))
 
+;; ---- room in a buffer, from a length tested ----------------------------------------------------------
+;; A buffer of j words (rep.shard `buf_rep`) has room from its address for a list of at most
+;; 8 j - 8 bytes: the eight past the last are the word store's. The premise about the length
+;; is a comparison of numbers, closed from what a test of the length left among a tie's
+;; hypotheses
+(theorem room_fits
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (j Nat)
+   (s (List Nat))
+   (hl (<= (+ (List.length s) 8) (* 8 j)))
+   (h (buf_rep lo hi d j)))
+  (room lo hi d s)
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (w64_val d) (* 8 j)) hi) (exact (And.right h)))
+    (have g (<= (+ (+ (w64_val d) (List.length s)) 8) hi) (arith))
+    (exact (And.intro h1 g))))
+;; the same for a list and one byte after it
+(theorem room_fits1
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (j Nat)
+   (s (List Nat))
+   (c Nat)
+   (hl (<= (+ (List.length s) 9) (* 8 j)))
+   (h (buf_rep lo hi d j)))
+  (room lo hi d (List.append s (cons c nil)))
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (w64_val d) (* 8 j)) hi) (exact (And.right h)))
+    (have e0
+      (= (List.length (List.append s (cons c nil))) (+ (List.length s) (List.length (cons c nil))))
+      (apply List.length_append))
+    (have el (= (List.length (List.append s (cons c nil))) (+ (List.length s) 1)) (exact e0))
+    (have g (<= (+ (+ (w64_val d) (+ (List.length s) 1)) 8) hi) (arith))
+    (show
+      (and (<= lo (w64_val d))
+        (<= (+ (+ (w64_val d) (List.length (List.append s (cons c nil)))) 8) hi)))
+    (rw el)
+    (exact (And.intro h1 g))))
+;; all of the buffer from its address on is apart from every region apart from its own: what
+;; carries a fact over a call that fills, for a caller that has the buffer and no room stated
+(theorem buf_apart_on
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (j Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (h (buf_rep lo hi d j))
+   (hd (or (<= hi lo2) (<= hi2 lo))))
+  (or (<= hi lo2) (<= hi2 (w64_val d)))
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (cases hd ((inl (hl) (apply Or.inl ((exact hl)))) (inr (hr) (apply Or.inr ((arith))))))))
+;; a word stored in a scratch word of a region: the memory but for the region — the condition
+;; of a function that says no more of a store than where it fell
+(theorem changed_put64_in
+  ((m Mem) (lo Nat) (hi Nat) (cell (BitVec 64)) (v Nat) (h (cell_rep lo hi cell)))
+  (changed_in m lo hi (mem_put64 m (w64_val cell) v))
+  (by
+    (exact
+      (same_outside_put64 m m lo hi (w64_val cell) v (same_outside_refl m lo hi) (And.left h)
+        (And.right h)))))
+
 ;; ---- the condition a function that fills leaves ----------------------------------------------------------
 ;; the memory m but for [d, hi), and the bytes of l from d, inside [lo, hi)
 (def wrote ((m Mem) (lo Nat) (hi Nat) (d (BitVec 64)) (l (List Nat)) (m2 Mem)) Prop

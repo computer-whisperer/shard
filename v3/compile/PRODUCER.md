@@ -152,14 +152,15 @@ gives (`test/shapes_ir.shard`, functions 7 to 10; the library is `fill.shard`):
   string: `(SStore (EVar d) (ENum (w64 10)) (SRet (EOp OAdd (EVar d) (ENum (w64 1)))))`
   (`fills_ir.shard`, function 2; the kit then names `compile.fill.wrote_step`);
 - THE TIE: the string `s` is a parameter of the theorem; `q`, `d`, the memory and the World
-  are quantified after it; the premises are the string's representation and ROOM — room in
-  the buffer's region [blo, bhi) for a byte of each element of a LIST AS LONG AS WHAT THE
-  CODE STORES: `(room blo bhi d s)` where it stores at most a byte a character, and the
-  string with the bytes after it, `(room blo bhi d (List.append s (cons 10 nil)))`, where it
-  stores those too (a room one byte short is no room: nothing may be stored past it) —; the
-  word is `(end_of d (F s))`, the condition `(wrote m blo bhi d (F s))`, the World the one
-  given:
-  `(forall ((q (BitVec 64)) (d (BitVec 64)) (m Mem) (w0 World)) (-> (str_rep sp hi m q s) (room blo bhi d s) (fn_ties_at p wx rs CODE (cons q (cons d nil)) m w0 (end_of d (F s)) (wrote m blo bhi d (F s)) w0)))`
+  are quantified after it; the premises are ROOM and then the string's representation, IN
+  THAT ORDER (the check settles the last premise first, and the room speaks of the string
+  that one names). Room is in the buffer's region [blo, bhi), for a byte of each element of
+  a LIST AS LONG AS WHAT THE CODE STORES: `(room blo bhi d s)` where it stores at most a
+  byte a character, and the string with the bytes after it,
+  `(room blo bhi d (List.append s (cons 10 nil)))`, where it stores those too (a room one
+  byte short is no room: nothing may be stored past it). The word is `(end_of d (F s))`, the
+  condition `(wrote m blo bhi d (F s))`, the World the one given:
+  `(forall ((q (BitVec 64)) (d (BitVec 64)) (m Mem) (w0 World)) (-> (room blo bhi d s) (str_rep sp hi m q s) (fn_ties_at p wx rs CODE (cons q (cons d nil)) m w0 (end_of d (F s)) (wrote m blo bhi d (F s)) w0)))`
   with the hint `(induct s)` (`test/shapes_claim.shard` `shapes_fill`, `shapes_fill_next`,
   `shapes_fill_undash`). Its hypotheses are the string's region read (`hrs`, `hhi`), the
   buffer's written — `(hwb (writable rs blo bhi))`, `(hbhi (<= bhi 140737488355328))` — and
@@ -183,8 +184,38 @@ A producer's own, from a meaning it was handed: `fills_src.shard` with `fills_ir
 that is not the one read, a last byte after the string, and two callers that write.
 
 Where the room comes from is not the function's to say: its caller has it as a hypothesis,
-and so on up. Nothing yet gives a program's entry room for an argument of any length, so no
-file's theorem is claimed of a program built on this.
+or shows it (next).
+
+## A program on a buffer: its room, by a test of a length
+
+A PROGRAM cannot take room as a hypothesis: an argument is as long as it is. Its code tests
+the string's length against the buffer's size, and the meaning says what is done either way
+(`under_src.shard`, `under_ir.shard`, `under_claim.shard`, `under_build.shard`: a line made
+whole and written in one write where its argument is shorter than 64 characters, a character
+a write where it is not).
+
+- THE BUFFER is words of the file's data: `NAME_data` has a `(w64 0)` for each, one after
+  another, and the entry is handed the address of the first, `(AAddr k)`. A tie that has the
+  buffer says so by `(hb (buf_rep blo bhi buf J))` — J words from the word `buf`, in the
+  region [blo, bhi) — with the region read and written (`hrb`, `hwb`, `hbhi`) and apart from
+  each other region, THE BUFFER'S FIRST: `(or (<= bhi sp) (<= hi blo))`,
+  `(or (<= bhi nlo) (<= nhi blo))`;
+- THE LENGTH is the word `say_ir.shard`'s function 0 answers (copy it; its tie is to
+  `(count_on s acc)`, and the kit names `compile.say_len.count_on_len`); the meaning's
+  `(if (< (List.length s) N) WHOLE ELSE)` is `(SIf (EVar n) CLtu (ENum (w64 N)) WHOLE ELSE)`.
+  N is at most 8 J - 8 where the code stores a byte a character, and 8 J - 9 where it stores
+  one more after them: a buffer of 9 words has room for a string shorter than 64 characters
+  and a line's end;
+- in WHOLE the function that fills is called with the buffer's address: its room is shown by
+  `compile.fill.room_fits` — or `compile.fill.room_fits1` for the string and one byte after
+  it — from `hb` and what the test left; a fact about another region is carried over the
+  call by `compile.fill.buf_apart_on`; the condition left is `(changed_in m blo bhi)`;
+- ELSE is the meaning's to say and need not use the buffer as one. Where it wants a scratch
+  word, the buffer's first word is one (`compile.rep.buf_cell`): a function that stores there
+  and writes a byte from it has `(hc (cell_rep blo bhi cell))` and the condition
+  `(changed_in m blo bhi)`, by `compile.fill.changed_put64_in` (`under_ir.shard`, function 2).
+  EVERY function of the program that says what memory it leaves says it of the ONE region,
+  the buffer's: two regions written by one program is beyond the check.
 
 ## The claim
 

@@ -310,7 +310,7 @@ Only the two ends are fixed. The chain between them is assembled from facts: def
 (the erasure, believed today) → passes → instructions → bytes.
 
 §5's chain for one function starts at its definition and passes through no program and no
-erasure. It reaches a function that returns, and twelve functions that write, three of them
+erasure. It reaches a function that returns, and thirteen functions that write, three of them
 told here (the nine more — loops over arguments, a test of a byte, a count — are
 `v3/compile/README.md`'s). `greet`
 (`v3/compile/greet_src.shard`) is a function on a World whose file is proven to end as its value
@@ -392,9 +392,9 @@ Open in §5's form, each found by the trial or by the review before it:
   answer on the outside (`v3/compile/README.md`, "A program that writes"). Not in the form: a
   function that reads; a file other than the standard output; a program that fills a buffer
   and writes it in one call (one that writes a computed character a call is in the tree, and
-  a World has how each write went: the two are different functions of it; code that fills a
-  buffer its caller gives is tied — `v3/compile/fill.shard` —, with its room a hypothesis no
-  program yet shows); a World a program
+  a World has how each write went: the two are different functions of it; one program fills
+  a buffer of its file's data and writes it, `under`, showing the buffer's room by a test of
+  a length — `v3/compile/fill.shard` —, and none asks for memory of a size it computed); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,
