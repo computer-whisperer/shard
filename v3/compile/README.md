@@ -262,9 +262,13 @@ in names; the third in which few steps it took. Now a program states its file in
   is not the file's business (`fn_gives_at`: under some condition).
 - WHAT THE START HANDS OVER is turned into what the entry's tie assumes by lemmas
   (`start_rep.shard`), one for each kind of thing — n bytes of a data word as `bytes_rep`,
-  the argument block as `args_rep`, a scratch word as `cell_rep` — and for each fact a tie
+  the argument block as `args_rep`, a scratch word as `cell_rep`, several words as a buffer,
+  `buf_rep` — and for each fact a tie
   asks of a region: readable, writable, under the top, apart from another. Their premises
-  are facts of the theorem's context or closed computations.
+  are facts of the theorem's context or closed computations. WHICH lemmas, and which
+  premises of a tie are representations, a program's KIT says (`start_kit.shard`: a piece for
+  the words, a piece for a buffer, joined by the build program): the step that proves the
+  file's theorem names none ("The compile system and its libraries" below).
 - A PROGRAM'S CLAIM ends with its start and its file's theorem, written by whoever writes
   the code:
 
@@ -275,8 +279,8 @@ in names; the third in which few steps it took. Now a program states its file in
 
 - THE BUILD PROVES IT (`file_walk.shard`): the library's theorem is applied; the entry's tie
   named after `uses` is applied to its last premise, and the tie's own premises are solved
-  together by the walk's search over the context and those lemmas — the representations
-  first, so that a region is settled before its facts are asked —; the file's facts each by
+  together by the walk's search over the context and the lemmas the kit named — the
+  representations it named first, so that a region is settled before its facts are asked —; the file's facts each by
   computation; the status by the fact the build made of the meaning. For `greet`, `say`,
   `up`, `twice` and `echo` the search takes 18 to 45 steps of a budget of 3,000 and no
   arithmetic step.
@@ -704,6 +708,37 @@ The form of a writer's view — the pair, apartness as evidence in the signature
 is left alone, the word 0 — is recorded in `docs/DECISIONS.md` as chosen here and not ruled by
 the owner.
 
+## The compile system and its libraries
+
+How a value stands in memory, and how memory is allotted, is a LIBRARY's and no part of how
+shard is compiled (`docs/LAW.md` §6 ruling 37: a project is locked to no scheme). The line, in
+this directory:
+
+- THE COMPILE SYSTEM'S OWN: the form of low-level code (`lo.shard`, `stretch.shard`), the
+  intermediate language and its laws (`ir.shard`, `ir_laws.shard`), the statement of a tie and
+  a rule for each statement form (`tie.shard`, `tie_at.shard`, `put.shard`), the words'
+  arithmetic (`num.shard`), the pass with its proof, the file's theorem and the start
+  (`x86/`), and the steps of a build (`walk.shard`, `file_walk.shard`, `stop_walk.shard`,
+  `claim_build.shard`). A tie says what code answers and leaves a CONDITION on the memory
+  left, any predicate; none of these files names a representation, a buffer or a way to
+  allot memory, and the source of a program never mentions memory.
+- A LIBRARY: definitions of how values stand in memory, lemmas of them proven by hand, the
+  intermediate code of its operations where it has any, and its pieces of a kit — the lemma
+  names a walk may use, and what a start hands over (`start_kit.shard`). Here: `rep.shard`
+  with `start_rep.shard` (a string, a list of strings, the argument block, bytes of a word,
+  a scratch word, a buffer of words), `say_len.shard` (a string's counted length),
+  `fill.shard` (a list a function makes in a buffer its caller gives; room). A program's
+  build program chooses: it names the lemmas and joins the pieces.
+- HELD (`kernel/test/compile_file_test.sh`, by reading the files): the compile system's own
+  import nothing but each other, the machine's model and the toolchain; the steps of a build
+  name no constant of this directory but a tie's rules, the numbers' lemmas and the file's
+  theorem, and no representation by its bare name.
+- NOT SHOWN: a second library that allots memory another way, against these files unchanged
+  — there is one, and for buffers only. Where one would press: a tie's answer is a TERM, so
+  an address must be a function of what is known (a mark, a list of free blocks); a failure
+  after part of the output is in no tie's outcome; and what a module's view states of the
+  representation of a value that crosses its seam is not decided (`docs/COMPILE.md` §8).
+
 ## Files
 
 | file | what it holds |
@@ -714,7 +749,8 @@ the owner.
 | `walk.shard` | THE WALK, a library on the toolchain's view (`v3/meta`): `tie_walk STATE GOAL CX` advances a goal that is a tie at a World as far as the rules go by the shape of the code and answers the state with what is left open (each open goal with the rules applied down to it, the rule it is a premise of and which premise) and notes; a test of the code that no rule settles is walked both ways and the meaning's own test settled in each side (`tw_both`, `tw_settle_all`); `tie_walk_list` splits on a list of the context first, `tie_walk_count` is by induction on what the meaning counts on, the measure read from the meaning's function (`tw_wf`); `tie_explain` says what the first moves make of an open goal and `tie_explain_form`, of a statement no rule closed, what each rule of its form left; `tie_cx` makes what a project hands it (`TwCx`) — the rules of each form (`tie_rules`), the kit, the keeps, its source functions' names — and reads each lemma's key (`TwKey`: what it concludes) from the session; the library's own lemmas of a test (`tie_tests`) and of numbers (`tie_nums`) join every walk |
 | `claim_build.shard` | THE BUILD OF A CLAIM, a library a project's build program calls (`claim_build NAME KIT WORLD`, the whole of its `main`): each file of the command line built as a module in memory in one session (the view's `module_open`, `add`), named as the file's place under the root spells so that a later file's import finds it — each import passed as a build passes one (`need_load`), the facts of the meaning stated where the file's first theorem stands (`stop_walk.shard`), each `auto` answered by the walk, for a file's theorem by `file_walk.shard`'s step, for a fact of the meaning by `stop_walk.shard`'s (`theorem_close`), or left with what is open shown —, K's record of each theorem printed; with `--write PATH` the file an accepted theorem states is written, after K accepted that the theorem's file is the bytes read; what the project hands it is its kit (`CbKit`: the rules, the lemmas, the keeps, the source functions); what a claim's author writes after `auto` is read here (`(induct X)`, `(cases X)`, `(count X)`, `(file)`, `(uses TIE…)`) |
 | `start_rep.shard` | what a start hands an entry, as the representations a tie's hypotheses are written in: n bytes of a data word (`start_bytes`, `start_bytes_in`; of the word after, `start_bytes_next`), the argument block (`start_args`), a scratch word (`start_cell`), a buffer of several of the data's words with its region's facts (`start_buf`, `start_buf_top`, `start_buf_readable`, `start_buf_writable`, `start_buf_apart`, `start_buf_apart_r`, `start_buf_under_args`), and a region's facts — under the top (`start_word_top`), readable and writable (`start_word_readable`, `start_word_writable`, `start_args_readable`, `start_data_readable`), apart (`start_words_apart`, `start_words_apart_r`, `start_word_under_args`); every data parameter is implicit and the premise that settles the unknowns stands last, for a search that solves the last first |
-| `file_walk.shard` | THE FILE'S THEOREM FOUND, a library on the toolchain's view: `file_walk STATE GOAL CX USES` applies `x86/file.shard`'s theorem for the statement, closes its last premise by the entry's tie — the tie's premises together, by the walk's search, the representations first — and the file's facts by computation; `file_lemmas`, the lemma names the step brings to a kit |
+| `file_walk.shard` | THE FILE'S THEOREM FOUND, a library on the toolchain's view: `file_walk STATE GOAL CX USES` applies `x86/file.shard`'s theorem for the statement, closes its last premise by the entry's tie — the tie's premises together, by the walk's search, the representations first — and the file's facts by computation; `FwStart`, what a kit hands it of a start: the lemmas of what the start hands over and the representations' names. It names no representation itself |
+| `start_kit.shard` | WHAT A START HANDS OVER, FOR A KIT: the pieces of `FwStart` for the libraries here — `start_words` (bytes of a data word, the argument block, a scratch word: `rep.shard` over `start_rep.shard`; the platform's outside function), `start_bufs` (a buffer of several words), `start_with`, `start_none` — which a build program joins and hands over as its kit's last part |
 | `stop_walk.shard` | THE FACTS OF A MEANING, MADE, a library on the toolchain's view: `stop_forms STATE FNS` states, as theorems with the proof `auto`, what a build wants of the functions of a meaning — of one that takes a World and gives one, that it gives the World of a process that has stopped back (`F_stops`); of one that gives a word and a World, the word (`F_status`) —, read from each function's type and equations, in the order a function's fact stands after its callees'; `stop_walk`, `stop_walk_list` and `stop_walk_count` find a fact's proof: the split on the list the function matches on, or the induction on the argument its measure counts on (`st_count`), each case in normal form and closed by the walk's search; `stop_lemmas`, the lemmas the step brings to a kit, the outside's of a write and of a test |
 | `num.shard` | WORDS AS NUMBERS: a word x stands for a number a where `(= (w64_val x) a)`. What each answer of each comparison says of two words' numbers (`ltu_says`, `ltu_denies`, … for `CLtu`, `CGeu`, `CEq`, `CNe`), and the same as the fact a meaning's test states of the numbers the words stand for (`test_…`, with what "below 1" says of a count); the word of a number computed — a sum below 2^64, a literal added or taken, a difference that is there, a count one less (`num_…`) —; and a count that falls (`…_falls`). The premise that names the words stands last in each, a bound first: a walk's search solves the last premise first |
 | `under_src.shard`, `under_ir.shard`, `under_claim.shard`, `under_build.shard` | a program that MAKES A LIST IN A BUFFER and shows the buffer has room by a TEST OF A LENGTH: each argument on a line with an underscore for each dash, whole in one write where it is shorter than 64 characters, a character a write where not. Six functions — a length, a line made in the buffer, the same a character a write with the buffer's first word for scratch, one argument, the arguments, the entry —; nine words of the file's data are the buffer. By hand; no proof kept |

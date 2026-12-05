@@ -224,7 +224,8 @@ a write where it is not).
   or `room_fits1`, `compile.fill.buf_apart_on`, `compile.say_len.count_on_len`,
   `compile.tie_at.changed_gives`, `changed_refl` and, in the second list,
   `compile.tie_at.changed_same`; where the buffer's first word is a scratch word,
-  `compile.rep.buf_cell` and `compile.fill.changed_put64_in` too.
+  `compile.rep.buf_cell` and `compile.fill.changed_put64_in` too. Its last part, what the
+  start hands over, is `(start_with (start_words) (start_bufs))`.
 
 A producer's own, from a meaning it was handed: `nums_src.shard` with `nums_ir.shard`,
 `nums_claim.shard` and `nums_build.shard` — the digits of each argument on a line, whole
@@ -324,9 +325,15 @@ lemma that says what the word handed to the loop stands for (`compile.rep.argv_c
 numbers, the word of a number one less or one more, and that a count falls are the check's
 own lemmas: a kit names none of them. A kit names NO LEMMA OF THE MEANING: that nothing is written in a
 process that has stopped, and the status the meaning gives, are facts the check states and
-proves by itself, of the functions the last list names. The lemmas of what a start hands over
-are the check's own too. The last list (`fns`) is every function of `NAME_src.shard`, and
-`compile.say_ir.count_on` where it is used. A lemma or a function is named by its module and
+proves by itself, of the functions the last list names. The last list (`fns`) is every function of `NAME_src.shard`, and
+`compile.say_ir.count_on` where it is used. AFTER IT, the kit's last part, is WHAT THE START
+HANDS OVER (`start_kit.shard`; the build program imports it and has `(use compile.start_kit)`):
+`(start_words)` for a program whose data is bytes of a word, a scratch word and the
+argument block — every example but two —; `(start_with (start_words) (start_bufs))` for a
+program with a buffer (`under_build.shard`, `nums_build.shard`); `(start_none)` for a claim
+with no file's theorem (`fills_build.shard`). The file's theorem is proven with the lemmas
+that part names and with no other of a start: a buffer whose piece is left out leaves the
+file's theorem open at a premise of the entry's tie. A lemma or a function is named by its module and
 name: the module of `v3/compile/twice_src.shard` is `compile.twice_src`.
 
 ## The check

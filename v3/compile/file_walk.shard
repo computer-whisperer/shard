@@ -4,10 +4,13 @@
 ;;; tie after `uses`. The library's theorem for the statement is applied; its last premise —
 ;;; the entry's tie in any memory the start leaves — by the tie named, whose premises are
 ;;; solved together by the walk's search (walk.shard `tw_dfs`) over the context and the lemmas
-;;; of what a start hands over (start_rep.shard, `file_lemmas`): the representations first, so
-;;; that a region is settled before its facts are asked, each list the last first; then the
-;;; facts of the assembled file, each by computation, and the status the meaning gives by a
-;;; lemma of the kit. What stays open is named as a tie's open goal is.
+;;; of what a start hands over: the representations first, so that a region is settled before
+;;; its facts are asked, each list the last first; then the facts of the assembled file, each
+;;; by computation, and the status the meaning gives by a lemma of the kit. What stays open is
+;;; named as a tie's open goal is.
+;;; THE STEP NAMES NO REPRESENTATION AND NO LEMMA OF ONE (docs/LAW.md §6 ruling 37): which
+;;; lemmas say what a start hands over, and which premises of a tie are representations, a
+;;; project's kit hands it (`FwStart`; start_kit.shard has those of the libraries here).
 (import "../meta")
 (import "../kernel/sym.shard")
 (import "../kernel/expr.shard")
@@ -36,29 +39,17 @@
 (use compile.walk.TwOut)
 (use compile.walk.TwR)
 
-;; the lemmas the step brings to a kit: what a start hands an entry, as the representations a
-;; tie asks for, and what the platform's outside function is
-(fn file_lemmas () (List Symbol)
-  (list (sym "compile.start_rep.start_bytes") (sym "compile.start_rep.start_bytes_in")
-    (sym "compile.start_rep.start_bytes_next")
-    (sym "compile.start_rep.start_args")
-    (sym "compile.start_rep.start_cell")
-    (sym "compile.start_rep.start_word_top")
-    (sym "compile.start_rep.start_word_readable")
-    (sym "compile.start_rep.start_word_writable")
-    (sym "compile.start_rep.start_args_readable")
-    (sym "compile.start_rep.start_data_readable")
-    (sym "compile.start_rep.start_words_apart")
-    (sym "compile.start_rep.start_words_apart_r")
-    (sym "compile.start_rep.start_word_under_args")
-    (sym "compile.start_rep.start_buf")
-    (sym "compile.start_rep.start_buf_top")
-    (sym "compile.start_rep.start_buf_readable")
-    (sym "compile.start_rep.start_buf_writable")
-    (sym "compile.start_rep.start_buf_apart")
-    (sym "compile.start_rep.start_buf_apart_r")
-    (sym "compile.start_rep.start_buf_under_args")
-    (sym "compile.put.put_wx_is")))
+;; what a project hands the step of its start: the lemmas of what a start hands an entry —
+;; each gives a representation a tie asks for, or a fact of a region, or what the platform's
+;; outside function is —, and the names of those representations: a premise of the entry's
+;; tie that is one of them is solved before the others
+(type FwStart (FwStart (List Symbol) (List Symbol)))
+(fn fw_start_lemmas ((s FwStart)) (List Symbol)
+  (match s
+    ((FwStart ls _) ls)))
+(fn fw_start_reps ((s FwStart)) (List Symbol)
+  (match s
+    ((FwStart _ rs) rs)))
 
 ;; ---- the premises of the library's theorem ---------------------------------------------------------------
 ;; the last of them is the entry's tie; the others are facts of the file
@@ -95,28 +86,30 @@
        ((TwR _ (some st1)) (fw_each st1 r cx (- i 1)))
        ((TwR _ none) (Prod.mk st (some (Prod.mk i g))))))))
 ;; a tie's premises in the order they are solved: what is handed over first — a
-;; representation of rep.shard settles its region —, then the regions' facts; each the last first
-(fn fw_rep ((e Expr)) Bool
-  (bool_or (tw_is e (sym "bytes_rep"))
-    (bool_or (tw_is e (sym "args_rep"))
-      (bool_or (tw_is e (sym "cell_rep")) (tw_is e (sym "buf_rep"))))))
-(fn fw_split ((st Proof) (ps (List Goal)) (reps (List Goal)) (others (List Goal)))
+;; representation, one of the names the kit gave, settles its region —, then the regions'
+;; facts; each the last first
+(fn fw_rep ((names (List Symbol)) (e Expr)) Bool
+  (match names
+    (nil false)
+    ((cons n r) (if (tw_is e n) true (fw_rep r e)))))
+(fn fw_split
+  ((st Proof) (names (List Symbol)) (ps (List Goal)) (reps (List Goal)) (others (List Goal)))
   (Prod (List Goal) (List Goal))
   (match ps
     (nil (Prod.mk reps others))
     ((cons p r)
      (match (goal_open st p)
        ((Prod.mk st1 (Prod.mk _ t))
-        (if (fw_rep (tw_end (resolved st1 t))) (fw_split st r (cons p reps) others)
-        (fw_split st r reps (cons p others))))))))
+        (if (fw_rep names (tw_end (resolved st1 t))) (fw_split st names r (cons p reps) others)
+        (fw_split st names r reps (cons p others))))))))
 (fn fw_goals ((gs (List Goal)) (d Int)) (List TwG)
   (match gs
     (nil nil)
     ((cons g r) (cons (TwG g d) (fw_goals r d)))))
-(fn fw_order ((st Proof) (ps (List Goal))) (List Goal)
-  (match (fw_split st ps nil nil)
+(fn fw_order ((st Proof) (names (List Symbol)) (ps (List Goal))) (List Goal)
+  (match (fw_split st names ps nil nil)
     ((Prod.mk reps others) (append reps others))))
-(fn fw_tie ((st Proof) (g0 Goal) (cx TwCx) (tie Symbol)) TwOut
+(fn fw_tie ((st Proof) (g0 Goal) (cx TwCx) (names (List Symbol)) (tie Symbol)) TwOut
   (match (tw_ready st g0)
     ((TwIn st1 g hyps t)
      (match (goal_step st1 g (NApply (SSym (sym "compile.x86.file.fn_gives_intro")) nil))
@@ -128,11 +121,11 @@
           ((Refused x why)
            (TwOut st2 (list (TwOpen g2 nil tie -1)) (list (append (chars_of_sym x) (cons 32 why)))))
           ((Done (Prod.mk st3 prems))
-           (match (tw_dfs st3 (fw_goals (fw_order st3 prems) 2) cx (tw_cx_kit cx) 3000)
+           (match (tw_dfs st3 (fw_goals (fw_order st3 names prems) 2) cx (tw_cx_kit cx) 3000)
              ((TwR b (some st4))
               (TwOut st4 nil (list (append (utf8 "the tie's premises: steps left ") (show_int b)))))
              ((TwR b none)
-              (match (fw_each st3 (fw_order st3 prems) cx (- (len prems) 1))
+              (match (fw_each st3 (fw_order st3 names prems) cx (- (len prems) 1))
                 ((Prod.mk st4 none)
                  (TwOut st3 (list (TwOpen g2 nil tie -2))
                    (list (utf8 "each premise closes alone, not together"))))
@@ -140,14 +133,16 @@
                  (TwOut st4 (list (TwOpen pg (list tie) tie i)) nil))))))))
        (_ (TwOut st1 (list (TwOpen g nil (sym "compile.x86.file.fn_gives_intro") -1)) nil))))))
 ;; ---- the step ---------------------------------------------------------------------------------------------
-;; the theorem that gives the goal's statement: a program of its arguments, or of none
+;; the theorem that gives the goal's statement: a program of its arguments, or of none. `names`
+;; are the representations' names the kit gave (`fw_start_reps`); the lemmas it gave with them
+;; stand in the context's kit
 (fn fw_intro ((st Proof) (g Goal)) Symbol
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk _ t))
      (if (tw_is (resolved st1 t) (sym "file_ends_plain"))
        (sym "compile.x86.file.file_ends_plain_intro")
        (sym "compile.x86.file.file_ends_intro")))))
-(fn file_walk ((st Proof) (g Goal) (cx TwCx) (uses (List Symbol))) TwOut
+(fn file_walk ((st Proof) (g Goal) (cx TwCx) (names (List Symbol)) (uses (List Symbol))) TwOut
   (match uses
     (nil (TwOut st (list (TwOpen g nil (sym "no_tie_named") -1)) nil))
     ((cons tie _)
@@ -159,7 +154,7 @@
         (match (fw_last prems nil)
           ((Prod.mk facts none) (TwOut st1 nil (list (utf8 "no premises"))))
           ((Prod.mk facts (some tg))
-           (match (fw_tie st1 tg cx tie)
+           (match (fw_tie st1 tg cx names tie)
              ((TwOut st2 nil ns)
               (match (fw_facts st2 facts cx 0 nil)
                 ((Prod.mk st3 opens)

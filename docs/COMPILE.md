@@ -446,3 +446,6 @@ may be built by other means (the owner's words: `LAW.md` §6, 18).
    second fact (§5; `LAW.md` §6, 20).
 7. A source file states everything that is claimed: nothing an author writes names anything in a
    file a tool wrote beside it (§5; `LAW.md` §6, 21).
+8. How a value stands in memory, and how memory is allotted, is a library a lowering chooses —
+   regions, boxes on a heap, another — and no part of the compile system: a project is locked
+   to none (`LAW.md` §6, 37; `v3/compile/README.md`, "The compile system and its libraries").

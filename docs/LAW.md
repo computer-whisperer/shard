@@ -598,6 +598,12 @@ admitted that the logic does not derive.
     around"; and where the line between the compile system and a library runs in the files
     (the agent's reading, not the owner's: the statement of a tie, the intermediate language,
     the pass, the walk and the file's step name no representation and no scheme).
+    Three questions put after it, each with a lean — mend first the one place where the
+    file's step named a library's representations; a zero-filled segment declared in the
+    executable as the first source of raw memory; a second way of allotting memory built
+    against the same compile system before the tree —: "yes to all three, proceed with the
+    file-step fix" (a bare assent: checkpoints; `DECISIONS.md`, "HOW MEMORY IS ALLOTTED IS A
+    LIBRARY'S").
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

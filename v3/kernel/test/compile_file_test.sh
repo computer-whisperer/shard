@@ -16,7 +16,8 @@
 # Held here, on whichever engine runs it: the two libraries load with nothing refused and
 # nothing pending; the file's functions and what a program's process ends in are definitions
 # with their equations; the statements are accepted; and each theorem is accepted on Lean's
-# axioms and on no parameter.
+# axioms and on no parameter. And THE LINE between the compile system and a library of
+# representations is held by reading the files (the last checks; docs/LAW.md §6 ruling 37).
 # Exit code = the number of checks that failed.
 NAME=compile_file_test; . "$(dirname "$0")/x86_common.sh"
 C=v3/compile
@@ -40,6 +41,35 @@ for t in compile.x86.file.fn_gives_intro compile.x86.file.file_ends_core compile
   other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
   checks=$((checks+1)); [ -z "${other// /}" ] || bad "$t rests on $other"
   checks=$((checks+1)); grep "^ACCEPT $t " "$OUT/load.txt" | grep -q ' params= ' || bad "$t rests on a parameter"
+done
+
+# THE LINE (docs/LAW.md §6 ruling 37): how a value stands in memory, and how memory is allotted,
+# is a library's, and reaches a build by its kit alone. Held by reading the files. The
+# compile system's own — the form of low-level code, the intermediate language, the statement
+# of a tie and its rules, the pass with its proof, the file's theorem and the start, the steps
+# of a build — import nothing but each other, the machine's model and the toolchain; and the
+# steps of a build name no constant of v3/compile but a tie's rules, the numbers' lemmas and
+# the file's theorem, and no representation by its bare name. A file is added to CORE by
+# someone who means it to be part of how shard is compiled.
+CORE="lo stretch ir ir_laws tie tie_at put num walk file_walk stop_walk claim_build x86/pass x86/file x86/startup x86/code x86/module x86/link x86/put x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
+names=" $(for c in $CORE; do basename "$c"; done | tr '\n' ' ')"
+for f in $CORE; do
+  checks=$((checks+1))
+  [ -f "$C/$f.shard" ] || { bad "the line: no file $C/$f.shard"; continue; }
+  for i in $(grep -o '^(import "[^"]*")' "$C/$f.shard" | sed 's/(import "//; s/")//'); do
+    case "$i" in
+      */models/x86/*|*/kernel/*|*/ast/*|*/meta|*/std/*) ;;
+      *) case "$names" in
+           *" $(basename "$i" .shard) "*) ;;
+           *) bad "the line: $f.shard imports $i, which is not the compile system's own";;
+         esac;;
+    esac
+  done
+done
+for f in walk file_walk stop_walk claim_build; do
+  checks=$((checks+1))
+  other=$(sed 's/;.*//' "$C/$f.shard" | grep -o '(sym "[^"]*")' | sed 's/(sym "//; s/")//' | grep -E '^compile\.|_rep$' | grep -v -E '^compile\.(tie_at|num|x86\.file)\.' | sort -u | tr '\n' ' ')
+  [ -z "${other// /}" ] || bad "the line: $f.shard names $other— a library's, which a kit hands over"
 done
 
 echo "$NAME: $checks checks, $fail failed"

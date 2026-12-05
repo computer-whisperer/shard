@@ -2017,6 +2017,42 @@ entries are explained under "Measured" at the end.
   argument handled with a scratch word in the buffer (`under`'s way, by hand only); a buffer
   that is not the data's second word (`start_buf_apart_r` is held by the library's test
   alone); more than one session.
+- HOW MEMORY IS ALLOTTED IS A LIBRARY'S; THE FILE'S STEP NAMES NO REPRESENTATION (2026-12-05;
+  `LAW.md` §6 ruling 37). On a proposal for data a program builds (a region with a mark;
+  `arc-2026-11-20/region_page.md`, not ratified) the owner's reservation was that no scheme
+  for allotting memory take up space in how shard is compiled. Read against the files, the
+  line held but in one place, made the same day for `under`'s buffer: the step that proves a
+  file's theorem named four representations (`fw_rep`) and held the list of the lemmas of
+  what a start hands over (`file_lemmas`, the buffer's seven among them). And
+  `x86/file.shard` imported `rep.shard` and used nothing of it. Put to the owner with two
+  more questions, each with a lean; the answer: "yes to all three, proceed with the file-step
+  fix" (a bare assent to stated leans: checkpoints, cheap to reopen). The three: the leak is
+  mended before the region library is begun; a zero-filled segment of fixed size declared in
+  the executable is acceptable as the first source of raw memory (the platform's, not a
+  scheme's: it hands over an address and a size); a second, different way of allotting
+  memory is built against the same compile system between the region library's first
+  program and the tree, as the evidence that the line holds.
+  - Chosen: WHAT A START HANDS OVER IS A PART OF A PROJECT'S KIT (`claim_build.shard` `CbKit`,
+    its last field; `file_walk.shard` `FwStart`: the lemmas, and the names of the
+    representations they give, which the step solves first). The pieces for the libraries
+    here stand beside them (`start_kit.shard`: `start_words`, `start_bufs`, joined by
+    `start_with`; `start_none`), and each of the seventeen build programs names its own.
+    Rejected: the lists copied into each build program — thirty names in fourteen files, and
+    a producer's to get wrong; a registry the step reads — the step would again know where
+    libraries are.
+  - THE LINE IS A TEST (`kernel/test/compile_file_test.sh`, by reading the files): the compile
+    system's own files import nothing but each other, the machine's model and the toolchain,
+    and the steps of a build name no constant of `v3/compile` but a tie's rules, the
+    numbers' lemmas and the file's theorem, and no representation by its bare name. A file
+    joins the list by an edit of the test. Tried on a planted name and a planted import:
+    both refused.
+  - Held: a program on a buffer whose kit leaves the buffer's piece out has its file's
+    theorem LEFT OPEN at a premise of the entry's tie (`nums`, tried once by hand; not a
+    standing test — a build of five minutes for it was not thought worth a place in CI).
+  - NOT SHOWN, and where a second library would press: a tie's answer is a term, so an
+    address is a function of what is known; a failure after part of the output is in no
+    tie's outcome (out of memory decided once at the entry needs none); what a view states
+    of the representation of a value that crosses a seam (`COMPILE.md` §8).
 
 ## Proofs and automation
 
