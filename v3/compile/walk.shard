@@ -1086,6 +1086,7 @@
     (sym "compile.num.word_falls")
     (sym "compile.num.pred_falls")
     (sym "compile.num.pred_falls_lt")
+    (sym "compile.num.pred_le")
     (sym "compile.num.left_falls")
     (sym "compile.num.len_falls")
     (sym "models.x86.word.loop_descends")))
@@ -1343,14 +1344,50 @@
            (match (term_source st1 m)
              ((Refused y why) (Refused y why))
              ((Done ms) (goal_step st1 g (NWf (SSym x) ms (n1 ih) nil)))))))))))
-;; each counted function opened once, at its first application in the goal
-(fn tw_once ((st Proof) (g Goal) (cs (List (Prod Symbol Symbol)))) (Prod Proof Goal)
+;; each counted function opened once: at the arguments its first application in the goal has,
+;; and at EVERY place the goal applies it to those — a tie's word and its condition may both
+;; name the function's value, and what the function's own body applies it to is another
+;; application, left closed. The arguments are read before any function is opened (one opened
+;; shows the calls its body makes of the others); where they have no source, the first place
+(fn tw_srcs ((st Proof) (as (List Expr))) (Option (List SExpr))
+  (match as
+    (nil (some nil))
+    ((cons a r)
+     (match (term_source st a)
+       ((Refused _ _) none)
+       ((Done x)
+        (match (tw_srcs st r)
+          (none none)
+          ((some xs) (some (cons x xs)))))))))
+(fn tw_once_at ((st Proof) (t Expr) (cs (List (Prod Symbol Symbol))))
+  (List (Prod Symbol (Option SExpr)))
   (match cs
+    (nil nil)
+    ((cons (Prod.mk f e) r)
+     (cons
+       (Prod.mk e
+         (match (tw_count_call t (list (Prod.mk f e)))
+           (none none)
+           ((some (Prod.mk _ args))
+            (match (tw_srcs st args)
+              (none none)
+              ((some xs) (some (SList (cons (SSym e) xs))))))))
+       (tw_once_at st t r)))))
+(fn tw_once_go ((st Proof) (g Goal) (es (List (Prod Symbol (Option SExpr))))) (Prod Proof Goal)
+  (match es
     (nil (Prod.mk st g))
-    ((cons (Prod.mk _ e) r)
-     (match (goal_step st g (NRw false (SSym e) 1 none nil))
-       ((Done (Prod.mk st1 (cons g1 nil))) (tw_once st1 g1 r))
-       (_ (tw_once st g r))))))
+    ((cons (Prod.mk e x) r)
+     (let
+       ((res (Tried (Prod Proof (List Goal)))
+          (match x
+            (none (goal_step st g (NRw false (SSym e) 1 none nil)))
+            ((some sx) (goal_step st g (NRw false sx 0 none nil))))))
+       (match res
+         ((Done (Prod.mk st1 (cons g1 nil))) (tw_once_go st1 g1 r))
+         (_ (tw_once_go st g r)))))))
+(fn tw_once ((st Proof) (g Goal) (cs (List (Prod Symbol Symbol)))) (Prod Proof Goal)
+  (match (goal_open st g)
+    ((Prod.mk st1 (Prod.mk _ t0)) (tw_once_go st1 g (tw_once_at st1 (resolved st1 t0) cs)))))
 (fn tw_each_once
   ((st Proof) (gs (List Goal)) (cx TwCx) (acc (List TwOpen)) (notes (List (List Int))))
   TwOut

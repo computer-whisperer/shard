@@ -2281,6 +2281,23 @@ entries are explained under "Measured" at the end.
   comparison with them and did not change for it. `Nat.max` has no realization, so the
   maximum is the library's own `top`.
   NOT SHOWN: a tree built; a nested type (`OPEN.md` §3); the type's lemmas made by a step.
+- A COUNTED FUNCTION IS OPENED AT EVERY PLACE THE GOAL APPLIES IT TO THE TIE'S ARGUMENTS
+  (2026-12-06). Inside a count's induction the walk rewrote a counted function's one equation
+  at the FIRST place the goal applied the function, which is all there was while a counted
+  meaning stood in a tie's World alone. A function whose VALUE the tie names twice — its word
+  the address of what was built, its condition what was built — was opened in the word and
+  left closed in the condition, and no lemma's conclusion fits a condition that names a
+  function unopened. Now each counted function of the build's source functions is opened at
+  the arguments its first application in the statement has, at every place the statement
+  applies it to those; the arguments of all are read before any is opened, since one opened
+  shows the calls its body makes of the others, and those stay closed — they are the
+  induction's hypothesis' (`walk.shard` `tw_once`). With it the number fact a tail call of
+  itself wants where a tie's depth is its count, `(<= (- n 1) n)` (`num.shard` `pred_le`,
+  among the walk's own number lemmas). Stated for no layout of memory. Chosen because a
+  reader of a text into a tree — two functions of the meaning on one fuel, the tree and the
+  text left — was tied with no proof once it stood, and stayed open at each return before.
+  Rejected: a condition written so that it names the function once (a pair of the two
+  results): the tie's word names the tree too.
 - The runtime's collector keeps a collection's marks: a cell that outlived one collection is
   not read by the next, which marks from the roots through the cells made since and stops at
   a marked one; a full collection, which forgets the marks and reads every reachable cell,

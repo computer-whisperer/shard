@@ -340,7 +340,8 @@ through a recursion. No file holds these facts. A program's build states them an
   obligation its definition was accepted with (`F.dec_1`, over the arguments packed as one):
   the fact is by induction on the argument the measure counts on — the one it speaks of
   that the function's call of itself changes —, with the arguments it speaks of that stay
-  for parameters beside it; inside the induction the function is opened once, and the call
+  for parameters beside it; inside the induction the function is opened once — at the
+  arguments the statement applies it to, at every place it does —, and the call
   that goes round is the hypothesis', its descent a lemma of the library's (`num.shard`
   `…_falls`, `models/x86/word.shard` `count_descends`) from what the test's side assumed.
   The one equation of such a function REWRITES ITS OWN RESULT, so the normal form takes none
@@ -385,7 +386,10 @@ that, and are the walk's since `skip` and `tally`:
 - A LOOP THAT COUNTS IS TIED BY INDUCTION ON ITS COUNT. A meaning's function that calls
   itself under a measure is tied with the hint `(count X)`, X the local it counts on: the
   measure is read from the function (as its fact's is, above), the function opened once
-  inside the induction so that its test shows, the code's test walked both ways, and the
+  inside the induction so that its test shows — each counted function of the meaning at the
+  arguments the tie applies it to, at EVERY place it does (a tie's word and its condition may
+  both name its value), the calls its own body makes left closed —, the code's test walked
+  both ways, and the
   tail call that goes round closed by the induction's hypothesis. The rule of a tail call
   (`at_tail`) states that the callee's World is the caller's BEFORE it asks for the callee's
   tie: the walk reads the World off the meaning, so the hypothesis is asked for at the count
