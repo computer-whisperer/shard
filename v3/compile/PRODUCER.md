@@ -15,7 +15,7 @@ revises. A producer's output is only as good as what the check accepts.
 
 This document is the whole of what a producer is told; it is written to be handed to a model
 as it stands. The first producers were sessions of a small model given this text and the
-check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums` below). All paths are from the repository's top; the files
+check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift` below). All paths are from the repository's top; the files
 stand in `v3/compile/`.
 
 Five complete worked examples are there. READ THEM FIRST, all four files of each; a
@@ -28,12 +28,14 @@ and the file's theorem" below):
     skip_src.shard  skip_ir.shard  skip_claim.shard  skip_build.shard    a test on a byte of an argument
     tally_src.shard tally_ir.shard tally_claim.shard tally_build.shard   a loop that counts a number down
 
-and eight that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
+and ten that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
 `shout_*.shard`, `wrap_*.shard`, `digits_*.shard` (two tests of a byte, one after the other),
 `bars_*.shard` (a count taken from a string's length, the loop that counts called from
 the loop over the arguments), `flags_*.shard` (a test of a byte, then the rest of the
-string written) and `nums_*.shard` (a line made in a buffer whose room a test of a length
-shows).
+string written), `nums_*.shard` (a line made in a buffer whose room a test of a length
+shows), `back_*.shard` (a chain of cells built in a region and followed, each string in
+brackets) and `sift_*.shard` (the same, what follows the chain calling a function that tests
+a byte).
 
 Also read the statements (not the proofs) in `rep.shard`: it is the vocabulary a claim's
 hypotheses are written in, and the lemmas a kit names.
@@ -307,6 +309,11 @@ what is done with each string and in the numbers.
   `"fill.shard"` and `"short.shard"` with what `rev_claim.shard` imports, and has their
   `use` lines.
 
+Two producers' own, each from a meaning it was handed: `back_src.shard` with `back_ir.shard`,
+`back_claim.shard` and `back_build.shard` — each string in brackets, two more data words
+handed down to the follower, a region of 21 words — and `sift_src.shard` with its three — the
+follower calling a function that tests a byte (`skip_ir.shard`'s), a region of 39 words.
+
 ## The claim
 
 One theorem for each function of the code, in the order of the code, named `NAME_at_tieI`.
@@ -454,7 +461,9 @@ an executable file — run it.
 - Write only the three files. Change nothing else, and do not change the meaning.
 - No proof text: every proof in the claim is `(auto walk …)`.
 - Where a needed lemma exists nowhere, do not invent it: say which fact is missing.
-- Keep parentheses balanced.
+- Keep parentheses balanced. The three files are kept in the tree's format:
+  `v3/fmt.sh --fix FILE…` rewrites them (the check does not ask it; run it before the last
+  run of the check).
 - A file's header says what the file is; of the code, that a producer wrote it from the
   meaning and this document (the examples' "by hand" is theirs).
 

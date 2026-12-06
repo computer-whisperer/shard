@@ -2138,6 +2138,31 @@ entries are explained under "Measured" at the end.
   Not shown: a wrapper for a program of no argument; a need that is not a count the code
   already has (a sum of lengths); a status reserved by a convention across programs — 75 is
   `rev`'s own choice, 74 the platform's for a failed write.
+- TWO PRODUCERS' PROGRAMS ON A REGION, ONE HELD OUT (2026-12-05; the stage's test:
+  `v3/compile/back_*.shard`, `v3/compile/sift_*.shard`; `PRODUCER.md`, "A value built in a
+  region"). Each a session of a small model handed a meaning, the brief and the check, with
+  "room for at least N arguments" and the region's size left to it. Chosen by me and not put
+  to the owner: the two programs — `back`, `rev`'s chain with `wrap`'s brackets, and `sift`,
+  `rev`'s chain with `skip`'s test of a byte in what the follower calls, which no example
+  and no producer's program does; `rev` itself is the brief's example by hand, where the
+  proposal had a producer write it.
+  - `back`: one session, 147,764 tokens, 33 tool calls, six minutes, ONE run of the check,
+    which passed (11 questions, K accepted 16, a file of 1536 bytes); a region of 21 words
+    and the limit 11, from the brief's bound.
+  - `sift`: one session, 132,732 tokens, 24 tool calls, eight minutes; the first run of the
+    check passed (13 questions, K accepted 18, 1938 bytes; a second run only after the
+    formatter); a region of 39 words and the limit 20; the kit is `rev`'s with the one lemma
+    a test of a byte asks for.
+  No lemma was added, nothing of the walk or the library changed, and no proof is in either
+  claim. Verified by reading the files, running the check again and running each file: the
+  last count the region has room for is turned over, the next gives 75.
+  What the sessions said of the brief: it does not say the files are kept in the tree's
+  format (added to its rules); where the data words' addresses stand among an entry's
+  parameters is the producer's choice and it does not say so (left: any order is proven).
+  NOT SHOWN: a value that is not `region.shard`'s chain of strings — both programs build
+  the same value with the same builder, copied from `rev`, and differ in what follows the
+  chain; a builder a producer wrote (one that leaves strings out wants a lemma the library
+  lacks, room for fewer cells than strings); a region larger than words the start-up pushes.
 
 ## Proofs and automation
 

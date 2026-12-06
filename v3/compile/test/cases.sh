@@ -531,4 +531,75 @@ case $P in
       checks=$((checks+1)); [ "$got" = "$(wrote rev "a b" "" "$AZ$AZ$AZ" x)" ] || bad "the processor's run with a long argument among short ones is: $got"
       fails a bc
     };;
+  back)
+    # a producer's: the arguments the last first, each in square brackets on a line of its
+    # own, turned over by a chain of cells built in a region of 21 words of the file's data;
+    # with eleven arguments or more after the name the status is 75 and nothing is written
+    SIZE=1536; STEPS=200000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 11 ]; then { for a in "$@"; do printf '[%s]\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; ten arguments, the most the region
+    # has room for, and eleven, the fewest it has not; no argument; no name; an empty argument
+    # among others; a failure at the first call, at the argument after its bracket, between
+    # the closing bracket and the line's end; the process ended at the first call and after a
+    # bracket
+    add "$(wrote back a bc def)" 0 back a bc def
+    add "$(wrote back a bc)" 1,1,1,1,1,1,1,1,1 back a bc
+    add "$(wrote back a bc def)" 100,100,100,100,100,100,100,100,100 back a bc def
+    add "$(wrote back 1 2 3 4 5 6 7 8 9 10)" 0 back 1 2 3 4 5 6 7 8 9 10
+    add "exit 75" 0 back 1 2 3 4 5 6 7 8 9 10 11
+    add "exit 0" 0 back
+    add "exit 0" 0
+    add "$(wrote back x "" y)" 0 back x "" y
+    add "exit 74" e5 back a bc
+    add "exit 74, wrote 5b" 1,e9 back a bc
+    add "exit 74, wrote 5b 62 63 5d" 0,0,1,e9 back a bc
+    add "killed" k back a bc
+    add "killed, wrote 5b" 3,k back a bc
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 10))
+      checks=$((checks+1)); [ "$got" = "$(wrote back $(seq 1 10))" ] || bad "the processor's run with ten arguments is: $got"
+      got=$(ran $(seq 1 11))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with eleven arguments is: $got"
+      fails a bc
+    };;
+  sift)
+    # a producer's, held out: the arguments the last first, each on a line of its own, but one
+    # that begins with a dash; turned over by a chain of cells built in a region of 39 words
+    # of the file's data; with twenty arguments or more after the name the status is 75 and
+    # nothing is written
+    SIZE=1938; STEPS=200000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 20 ]; then { for a in "$@"; do case $a in -*) ;; *) printf '%s\n' "$a";; esac; done; } | tac | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; nineteen arguments, the most the
+    # region has room for, and twenty, the fewest it has not; no argument; no name; an empty
+    # argument and one with a dash among others; every argument with a dash; a failure at the
+    # first call, inside a string, at the first line's end, at the second line; the process
+    # ended at the first call and after a line
+    add "$(wrote sift a -x bc)" 0 sift a -x bc
+    add "$(wrote sift a bc)" 1,1,1,1,1 sift a bc
+    add "$(wrote sift a -x bc def)" 100,100 sift a -x bc def
+    add "$(wrote sift 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19)" 0 sift 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+    add "exit 75" 0 sift 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+    add "exit 0" 0 sift
+    add "exit 0" 0
+    add "$(wrote sift x "" -y)" 0 sift x "" -y
+    add "exit 0" 0 sift -a - -b
+    add "exit 74" e5 sift a bc
+    add "exit 74, wrote 62" 1,e9 sift a bc
+    add "exit 74, wrote 62 63" 0,e9 sift a bc
+    add "exit 74, wrote 62 63 0a" 0,0,e9 sift a bc
+    add "killed" k sift a bc
+    add "killed, wrote 62 63 0a" 0,0,k sift a bc
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 19))
+      checks=$((checks+1)); [ "$got" = "$(wrote sift $(seq 1 19))" ] || bad "the processor's run with nineteen arguments is: $got"
+      got=$(ran $(seq 1 20))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with twenty arguments is: $got"
+      got=$(ran -a x "" -- y)
+      checks=$((checks+1)); [ "$got" = "$(wrote sift -a x "" -- y)" ] || bad "the processor's run with dashed arguments among others is: $got"
+      fails a bc
+    };;
 esac
