@@ -1159,35 +1159,74 @@
                         acc)))))
                (out (PolOut n out)))))))))))
 ;; a closure with each discharged obligation replaced by what its proof rests on (to a
-;; fixpoint: a proof may rest on another discharged obligation), the one proved last first
+;; fixpoint: a proof may rest on another discharged obligation), the one proved last first.
+;; The account is asked of a name once, as the name enters the list (dis_marks, marks_union):
+;; a round reads what was found, and a closure of n names with d of them proved costs n
+;; lookups by name and d passes over numbers
 (fn discharge_axs ((ds Dis) (axs (List Name)) (fuel Int)) (List Name)
+  (marks_names (discharge_marks ds (dis_marks ds axs) fuel)))
+(fn discharge_marks ((ds Dis) (ms (List (Prod Name (Option (Prod Int (List Name)))))) (fuel Int))
+  (List (Prod Name (Option (Prod Int (List Name)))))
   (measure (Int.natAbs fuel))
-  (if (< fuel 1) axs
-  (match (last_discharged ds axs none)
-    (none axs)
-    ((some (Prod.mk k (Prod.mk _ rest)))
-     (discharge_axs ds (names_union (names_without axs k) rest) (- fuel 1))))))
-;; the obligation of a closure that was proved last, with the count it was proved at
-(fn last_discharged ((ds Dis) (axs (List Name)) (best (Option (Prod Name (Prod Int (List Name))))))
-  (Option (Prod Name (Prod Int (List Name))))
+  (if (< fuel 1) ms
+  (match (marks_last ms (Prod.mk Anon none))
+    ((Prod.mk _ none) ms)
+    ((Prod.mk _ (some (Prod.mk at rest)))
+     (discharge_marks ds (marks_union ds (marks_without ms at) rest) (- fuel 1))))))
+;; a closure's names, each with what the account holds of it: the count it was proved at and
+;; what its proof rests on, where it is a proved obligation. Two names are never proved at one
+;; count (dis_add), so a count names its obligation
+(fn dis_marks ((ds Dis) (axs (List Name))) (List (Prod Name (Option (Prod Int (List Name)))))
   (measure (struct axs))
   (match axs
+    (nil nil)
+    ((cons a r) (cons (Prod.mk a (dis_find ds a)) (dis_marks ds r)))))
+(fn marks_names ((ms (List (Prod Name (Option (Prod Int (List Name))))))) (List Name)
+  (measure (struct ms))
+  (match ms
+    (nil nil)
+    ((cons (Prod.mk n _) r) (cons n (marks_names r)))))
+;; the count a marked name was proved at; -1 for a name that is no proved obligation
+(fn mark_at ((e (Prod Name (Option (Prod Int (List Name)))))) Int
+  (match e
+    ((Prod.mk _ (some (Prod.mk at _))) at)
+    ((Prod.mk _ none) -1)))
+;; the name of a marked closure that was proved last (the first of them at one count); `best`
+;; where none is proved
+(fn marks_last
+  ((ms (List (Prod Name (Option (Prod Int (List Name))))))
+   (best (Prod Name (Option (Prod Int (List Name))))))
+  (Prod Name (Option (Prod Int (List Name))))
+  (measure (struct ms))
+  (match ms
     (nil best)
-    ((cons a r)
-     (last_discharged ds r
-       (match (dis_find ds a)
-         (none best)
-         ((some (Prod.mk at rest))
-          (match best
-            (none (some (Prod.mk a (Prod.mk at rest))))
-            ((some (Prod.mk _ (Prod.mk at0 _)))
-             (if (< at0 at) (some (Prod.mk a (Prod.mk at rest))) best)))))))))
+    ((cons e r) (marks_last r (if (< (mark_at best) (mark_at e)) e best)))))
+;; a marked closure without the obligation proved at the count
+(fn marks_without ((ms (List (Prod Name (Option (Prod Int (List Name)))))) (at Int))
+  (List (Prod Name (Option (Prod Int (List Name)))))
+  (measure (struct ms))
+  (match ms
+    (nil nil)
+    ((cons e r) (if (= (mark_at e) at) (marks_without r at) (cons e (marks_without r at))))))
+;; a marked closure with names joined as names_union joins them: one the closure lacks goes to
+;; the front, with what the account holds of it
+(fn marks_union ((ds Dis) (ms (List (Prod Name (Option (Prod Int (List Name)))))) (b (List Name)))
+  (List (Prod Name (Option (Prod Int (List Name)))))
+  (measure (struct b))
+  (match b
+    (nil ms)
+    ((cons x r) (marks_union ds (if (marks_have ms x) ms (cons (Prod.mk x (dis_find ds x)) ms)) r))))
+(fn marks_have ((ms (List (Prod Name (Option (Prod Int (List Name)))))) (x Name)) Bool
+  (measure (struct ms))
+  (match ms
+    (nil false)
+    ((cons (Prod.mk n _) r) (if (name_eq x n) true (marks_have r x)))))
 (fn names_without ((ns (List Name)) (k Name)) (List Name)
   (measure (struct ns))
   (match ns
     (nil nil)
     ((cons n r) (if (name_eq n k) (names_without r k) (cons n (names_without r k))))))
-(fulfills discharge_axs.dec_1 (by (intro p h k at rest hm) (apply natAbs_pred (arith))))
+(fulfills discharge_marks.dec_1 (by (intro p h w at rest hm) (apply natAbs_pred (arith))))
 
 (fn mix_recs ((f Fx) (rs (List Rec))) Fx
   (measure (struct rs))
@@ -6390,36 +6429,54 @@
 ;; measure has its obligation stated over the calls its recursion stands behind, so in the
 ;; main line the proof rests on the view's parameters; here it rests on none. An obligation
 ;; whose proof does not enter stays, for link_discharged: what the proof rested on in the main
-;; line (the proof's own LINK-ERROR says why it did not)
-(fn link_proved ((l Load) (lk Lk) (ax AxMemo) (axs (List Name)) (skip (List Name)) (fuel Int))
-  (Prod Lk (Prod AxMemo (List Name)))
+;; line (the proof's own LINK-ERROR says why it did not) — its mark is cleared, so no later
+;; round takes it up. The closure is marked from the main line's account (dis_marks)
+(fn link_proved
+  ((l Load) (lk Lk) (ax AxMemo) (ms (List (Prod Name (Option (Prod Int (List Name)))))) (fuel Int))
+  (Prod Lk (Prod AxMemo (List (Prod Name (Option (Prod Int (List Name)))))))
   (measure (Int.natAbs fuel))
-  (if (< fuel 1) (Prod.mk lk (Prod.mk ax axs))
-  (match (last_discharged (Load.discharged l) (names_less axs skip) none)
-    (none (Prod.mk lk (Prod.mk ax axs)))
-    ((some (Prod.mk k (Prod.mk _ _)))
+  (if (< fuel 1) (Prod.mk lk (Prod.mk ax ms))
+  (match (marks_last ms (Prod.mk Anon none))
+    ((Prod.mk _ none) (Prod.mk lk (Prod.mk ax ms)))
+    ((Prod.mk k (some (Prod.mk at _)))
      (match (link_enter lk (obligation_proof k))
-       (none (link_proved l lk ax axs (cons k skip) (- fuel 1)))
+       (none (link_proved l lk ax (marks_clear ms at) (- fuel 1)))
        ((some lk1)
         (match (axioms_of (Lk.el lk1) ax (obligation_proof k))
           ((Prod.mk ax1 (some rests))
-           (link_proved l lk1 ax1 (names_union (names_without axs k) rests) skip (- fuel 1)))
-          ((Prod.mk ax1 none) (link_proved l lk1 ax1 axs (cons k skip) (- fuel 1))))))))))
-(fulfills link_proved.dec_1 (by (intro p h k w1 w2 hm hn) (apply natAbs_pred (arith))))
+           (link_proved l lk1 ax1 (marks_union (Load.discharged l) (marks_without ms at) rests)
+             (- fuel 1)))
+          ((Prod.mk ax1 none) (link_proved l lk1 ax1 (marks_clear ms at) (- fuel 1))))))))))
+;; a marked closure with the obligation proved at the count left in it as a name that is none
+(fn marks_clear ((ms (List (Prod Name (Option (Prod Int (List Name)))))) (at Int))
+  (List (Prod Name (Option (Prod Int (List Name)))))
+  (measure (struct ms))
+  (match ms
+    (nil nil)
+    ((cons e r)
+     (cons
+       (if (= (mark_at e) at)
+         (match e
+           ((Prod.mk n _) (Prod.mk n none)))
+         e)
+       (marks_clear r at)))))
+(fulfills link_proved.dec_1 (by (intro p h k at w hm hn) (apply natAbs_pred (arith))))
 (fulfills link_proved.dec_2
-  (by (intro p h k w1 w2 hm lk1 hs ax1 rests ha) (apply natAbs_pred (arith))))
-(fulfills link_proved.dec_3 (by (intro p h k w1 w2 hm lk1 hs ax1 ha) (apply natAbs_pred (arith))))
+  (by (intro p h k at w hm lk1 hs ax1 rests ha) (apply natAbs_pred (arith))))
+(fulfills link_proved.dec_3 (by (intro p h k at w hm lk1 hs ax1 ha) (apply natAbs_pred (arith))))
 ;; a linked declaration's record: its closure in the linked environment, the obligations the
 ;; main line proved by their linked proofs (link_proved), the rest by their accounts
 (fn link_record ((l Load) (lk Lk) (ax AxMemo) (n Name)) (Prod Lk (Prod AxMemo Rec))
   (match (axioms_of (Lk.el lk) ax n)
     ((Prod.mk ax1 none) (Prod.mk lk (Prod.mk ax1 (RLinkErr n (sym "closure_bound") nil))))
     ((Prod.mk ax1 (some axs0))
-     (match (link_proved l lk ax1 axs0 nil (+ 1 (dis_count (Load.discharged l))))
-       ((Prod.mk lk1 (Prod.mk ax2 axs1))
+     (match
+       (link_proved l lk ax1 (dis_marks (Load.discharged l) axs0)
+         (+ 1 (dis_count (Load.discharged l))))
+       ((Prod.mk lk1 (Prod.mk ax2 ms))
         (let
           ((axs
-             (link_discharged (cons (Load.discharged l) (fork_dis (Load.linked l))) axs1
+             (link_discharged (cons (Load.discharged l) (fork_dis (Load.linked l))) (marks_names ms)
                (+ 2 (len (Load.linked l))))))
           (Prod.mk lk1
             (Prod.mk ax2
