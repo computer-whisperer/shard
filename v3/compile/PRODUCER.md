@@ -232,6 +232,81 @@ A producer's own, from a meaning it was handed: `nums_src.shard` with `nums_ir.s
 where the argument is shorter than 24 characters, a mark of two bytes from a data word
 where it is not.
 
+## A value built in a region: a chain of cells
+
+A meaning may want a list in ANOTHER ORDER than the code meets it — the arguments the last
+first: `(rev_each (rev_onto r nil) w)`, `rev_src.shard`. Its code BUILDS the list turned over
+as a CHAIN OF CELLS in a region and then follows the chain (`rev_ir.shard`, `rev_claim.shard`,
+`rev_build.shard`: read all four files; the library is `region.shard` — read its statements).
+A program of this kind has the functions `rev` has, in its order, and a producer's differs in
+what is done with each string and in the numbers.
+
+- THE REGION is words of the file's data, as a buffer is ("A program on a buffer": a
+  `(w64 0)` for each of its J words in `NAME_data`, the entry handed the first one's address,
+  `(hb (buf_rep blo bhi g J))`, the region read and written, apart from each other region,
+  the region's first). Its FIRST WORD holds the MARK, the address of its first free byte. A
+  CELL is two words at the mark: a string's address, then the next cell's address — 0 where
+  the chain ends.
+- THE MEANING has a function that turns a list over onto another, as `rev_onto` is written:
+  `(nil acc)`, `((cons s r) (ONTO r (cons s acc)))`. The chain the code builds of a list `ss`
+  on the chain of `acc` is the chain of `(ONTO ss acc)`.
+- THE BUILDER (`rev_code3`; copy it, with its own index in its tail call): handed the list's
+  address `q`, its count `n`, the region's address `g` and the chain so far `a`, it answers
+  the first cell's address. For each string it loads the mark, stores the string's address at
+  the mark and the chain so far at the mark + 8, stores the mark + 16 in the region's first
+  word, and goes on with the cell as the chain so far. ITS TIE (`rev_at_tie3`): the list `ss`
+  is a parameter of the theorem; quantified after it are the list the chain so far stands
+  for, `acc`, then `q`, `n`, `a`, the mark `f`, the memory and the World; the premises are
+  `(chain_room bhi f ss)`, `(reg_rep blo bhi m g f)`, `(chain_in g f sp hi m a acc)`,
+  `(argv_rep sp hi m q n ss)` IN THAT ORDER; the word is `(pushed a f ss)`; the condition
+  `(chained m blo bhi sp hi g (marked f ss) (pushed a f ss) (ONTO ss acc))`; the World `w0`;
+  the hint `(induct ss)`, and no `uses`. Its hypotheses: `f3` (itself), the strings' region
+  read, the region read and written, `(hAB (or (<= bhi sp) (<= hi blo)))`.
+- THE FOLLOWER (`rev_code2`): handed a cell's address `a`, it tests
+  `(SIf (EVar a) CLtu (ENum (w64 1)) END MORE)`; in MORE the string's address is
+  `(ELoad (EVar a))` and the next cell's is the word at `a + 8`:
+  `(SLet t (EOp OAdd (EVar a) (ENum (w64 8))))`, `(SLet a (ELoad (EVar t)))`. ITS TIE
+  (`rev_at_tie2`): the list `l` a parameter; `a`, the memory and the World quantified after
+  it; the premise `(chain_rep blo bhi sp hi m a l)` first, then what else it reads; the
+  condition `(unchanged m)`; the World the meaning's function over `l`; the hint
+  `(induct l)`. It reads the region and the strings' region; it writes neither.
+- THE CALLER (`rev_code4`, `rev_at_tie4`) calls the builder with the chain 0,
+  `(SCall c (CFn 3) (list (EVar q) (EVar n) (EVar g) (ENum (w64 0))) …)`, and then the
+  follower with `c`. It has the mark `f`, the room `(hroom (chain_room bhi f ss))` and the
+  region `(hreg (reg_rep blo bhi m g f))` among its hypotheses, as its callee's tie states
+  them; its condition is `(changed_in m blo bhi)`, its World `(F (ONTO ss nil) w0)`.
+- THE FUNCTION THAT MAKES THE REGION (`rev_code5`, `rev_at_tie5`) is one of its own, and does
+  nothing else: the address after the region's first word, stored in that word —
+  `(SLet t (EOp OAdd (EVar g) (ENum (w64 8))))`, `(SStore (EVar g) (EVar t) …)` —, then a
+  tail call of the caller. It has `(hb (buf_rep blo bhi g J))`, `(hc (cell_rep blo bhi g))`
+  and the room from the region's start, `(hroom (chain_room bhi (w64_add g (w64 8)) ss))`.
+  A store and then a call that changes the memory, in one function, is beyond the check.
+- THE ENTRY shows the room by a test of the COUNT of the arguments after the name, `c`:
+  `(SIf (EVar c) CLtu (ENum (w64 N)) BUILD (SRet (ENum (w64 75))))`. A region of J words has
+  room for a cell of each of fewer than N strings where N IS AT MOST (J + 1) / 2 (the
+  lemma's premise: 16 times the count and 8, at most 8 J): 16 for 31 words, 11 for 21. With
+  N or more the code ends with the status 75 before anything is done. THE MEANING DOES NOT
+  SAY SO, and the file's theorem is of the meaning WRAPPED (`short.shard`):
+
+      (theorem NAME_file_ends ()
+        (file_ends_as NAME_data NAME_argd NAME_prog I (or_short NAME_need N (w64 75) NAME))
+        (auto walk (file) (uses NAME_at_tieI)))
+
+  `NAME_need` is a function the producer writes in `NAME_ir.shard`, as `rev_need` is
+  written: the number of arguments after the name, what the code needs a cell of each of.
+  The ENTRY'S TIE says the word and the World of the meaning wrapped —
+  `(Prod.fst (or_short NAME_need N (w64 75) NAME args w0))` for its word,
+  `(Prod.snd (or_short NAME_need N (w64 75) NAME args w0))` for its World (`rev_at_tie6`);
+  every other tie is of the meaning's own functions.
+- EVERY function that says what memory it leaves says it of the ONE region.
+- THE KIT is `rev_build.shard`'s whole list, with what else the code's own loads, tests and
+  writes need; its last list has the meaning's functions, `compile.say_ir.count_on`,
+  `compile.region.pushed`, `compile.region.marked`, the producer's `NAME_need` (module
+  `compile.NAME_ir`) and `compile.short.or_short`; what the start hands over is
+  `(start_with (start_words) (start_bufs))`. The claim imports `"region.shard"`,
+  `"fill.shard"` and `"short.shard"` with what `rev_claim.shard` imports, and has their
+  `use` lines.
+
 ## The claim
 
 One theorem for each function of the code, in the order of the code, named `NAME_at_tieI`.

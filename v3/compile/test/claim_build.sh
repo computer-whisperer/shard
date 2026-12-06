@@ -92,7 +92,7 @@ case $P in
   flags) TIES="flags_at_tie0 flags_at_tie1 flags_at_tie2 flags_at_tie3 flags_at_tie4 flags_at_tie5"; FACTS="flags_line_stops flags_status flags_each_stops";;
   under) TIES="under_at_tie0 under_at_tie1 under_at_tie2 under_at_tie3 under_at_tie4 under_at_tie5"; FACTS="under_each_stops under_status under_line_stops under_all_stops";;
   nums)  TIES="nums_at_tie0 nums_at_tie1 nums_at_tie2 nums_at_tie3 nums_at_tie4"; FACTS="nums_line_stops nums_status nums_all_stops";;
-  rev)   TIES="rev_at_tie0 rev_at_tie1 rev_at_tie2 rev_at_tie3 rev_at_tie4 rev_at_tie5 rev_at_tie6"; FACTS="rev_line_stops rev_status rev_each_stops rev_some_stops";;
+  rev)   TIES="rev_at_tie0 rev_at_tie1 rev_at_tie2 rev_at_tie3 rev_at_tie4 rev_at_tie5 rev_at_tie6"; FACTS="rev_line_stops rev_status rev_each_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
   *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, fills)"; exit 1;;
 esac

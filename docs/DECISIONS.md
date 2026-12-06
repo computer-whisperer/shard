@@ -1970,7 +1970,8 @@ entries are explained under "Measured" at the end.
     program on a World means, so the bound is in the meaning, and a reader of it sees the
     buffer's size. Rejected: a long argument written as it is, or passed over — less code,
     and a program nobody would want; a reserved status for "too long" — a declared failure
-    the outside has no part in, which no tie here has a form for. Not built, and the form
+    the outside has no part in, which no tie here had a form for then (it has since:
+    `short.shard`, `rev`). Not built, and the form
     C would use where the size is not known ahead: memory whose size the program asked for;
   - the buffer is A REPRESENTATION OF ITS OWN (`buf_rep lo hi d j`, j words from the word
     d), handed over by a start as j of the data's words; room is shown from it and a
@@ -2091,15 +2092,52 @@ entries are explained under "Measured" at the end.
     store that makes the buffer a region stands in a function of its own, before the one
     that builds and follows: one function with a store and then a call that changes the
     memory would want a condition carried over two changes, which the walk does not do.
-  - ITS MEANING SAYS BOTH WAYS — sixteen arguments or more, nothing written — and that is a
-    DEPARTURE from the proposal, whose design had a status reserved for "not enough memory"
-    and a source that does not mention it: `x86/file.shard` `file_ends_intro` takes ONE
-    status of a program whatever its arguments (premise `hs`), so a program that exits 0 or
-    75 has no file's theorem until that is a function of the arguments. Not built here.
+  - Its meaning first said both ways — sixteen arguments or more, nothing written —, the
+    file's theorem then taking one status of a program whatever its arguments. That is
+    mended and `rev`'s source says nothing of memory: the entry below, "A PROGRAM'S STATUS
+    MAY DIFFER WITH WHAT IT IS HANDED".
   Not shown: a producer's program on a region (no section of the brief yet); a second type
   of value — the chain's lemmas are by hand and its own; raw memory other than the file's
   data words (the zero-filled segment the owner agreed to as the first source is not
   built); a region given back; a second way of allotting.
+- A PROGRAM'S STATUS MAY DIFFER WITH WHAT IT IS HANDED; A FILE THAT REFUSES SOME INPUTS SAYS
+  SO IN ITS THEOREM (2026-12-05; the proposal's item 5, in the stage the owner released;
+  `v3/compile/x86/file.shard`, `v3/compile/file_walk.shard`, `v3/compile/short.shard`,
+  `v3/compile/rev_*.shard`). `file_ends_as` always said a file ends as its meaning says,
+  status and World; the theorem a build applies for it (`file_ends_intro`) asked that the
+  meaning give ONE status whatever its arguments (premise `hs`) and the entry's tie to that
+  word. So a program that ends with 0 or with 75 had no file's theorem. Chosen:
+  - THE PREMISE IS GONE, for any program: the entry's tie is asked to the status and the
+    World the meaning gives of the start's arguments and World. A tie that says a closed
+    word — every program before — is fitted by one lemma (`fn_gives_word`): the file's step
+    applies the tie with its word unknown, then shows that word to be the meaning's status,
+    by computation or by the status fact a build makes, as `hs` was shown. A change to the
+    compile system's own files, stated of no way to allot memory (ruling 37). With it the
+    build's facts (`stop_walk.shard`) pass over a function whose status is not one closed
+    word — they noted it as a function with no fact, and a note is a failure of a program's
+    test; nothing is wanted of it now.
+    Rejected: the status a function of the arguments, an unknown the tie settles — the
+    unknown is made outside the scope of the arguments, so settling it wants a unifier of
+    patterns, and a status may depend on the World too (a program that reads); a second
+    theorem beside the first — two ways through the file's step for one statement.
+  - THE WRAPPER (`short.shard` `or_short NEED LIMIT STATUS MEANING`): the meaning where what
+    the arguments need is under the limit, else the status and the World as it was. The need
+    is a NUMBER the lowering states of the arguments (`rev_ir.shard` `rev_need`: a cell of
+    each argument after the name), so the wrapper's test is a comparison of numbers — the
+    form of a meaning's test the walk settles from the code's (`walk.shard`, "a meaning's
+    test, settled") — and nothing in the walk changed. The source says nothing of memory;
+    the theorem says exactly which inputs are refused. `rev` was proven so at the first turn
+    of the check; sixteen arguments give 75 on the processor.
+    Rejected: `fits` a proposition with its decision as a parameter — every use carries an
+    instance, and the walk's settling reads comparisons; a Boolean — the walk would want a
+    lemma from a comparison's answer to each such function; the need in bytes of the region
+    (`1 + 2 k` words against 31) — the arithmetic from the count the code tests to that form
+    is one more step of the settling for no gain to a reader: the limit is in the units of
+    the input, and the room's own arithmetic is `chain_room_fits`'s, shown where the cells
+    are built.
+  Not shown: a wrapper for a program of no argument; a need that is not a count the code
+  already has (a sum of lengths); a status reserved by a convention across programs — 75 is
+  `rev`'s own choice, 74 the platform's for a failed write.
 
 ## Proofs and automation
 

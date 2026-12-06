@@ -48,7 +48,7 @@ args_runs() {
   got=$(ran)
   checks=$((checks+1)); [ "$got" = "$NOARG" ] || bad "the processor's run with no argument is: $got"
   got=$(ran $(seq 1 200))
-  checks=$((checks+1)); [ "$got" = "$(wrote $P $(seq 1 200))" ] || bad "the processor's run with two hundred arguments is not what they give and status 0"
+  checks=$((checks+1)); [ "$got" = "$(wrote $P $(seq 1 200))" ] || bad "the processor's run with two hundred arguments is: $got"
   if [ "$NOARG" = "exit 0" ]; then
     "$F" >&- 2>/dev/null; rc=$?
     checks=$((checks+1)); [ "$rc" = 0 ] || bad "with its output closed and no argument the file's status is $rc: it writes nothing, and the theorem says 0"
@@ -497,9 +497,10 @@ case $P in
     };;
   rev)
     # the arguments the last first, each on a line of its own: turned over by a chain of cells
-    # built in a region of the file's data; with sixteen arguments or more nothing is written
+    # built in a region of the file's data; with sixteen arguments or more after the name —
+    # more cells than the region has room for — the status is 75 and nothing is written
     SIZE=1598; STEPS=200000; NOARG="exit 0"
-    wrote() { shift; if [ $# -lt 16 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 0"; fi; }
+    wrote() { shift; if [ $# -lt 16 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call — a string and its line's end are a write each, and what
     # is not taken is offered again —; more than was offered; fifteen arguments, the most the
     # region has room for, and sixteen, the fewest it has not; no argument; no name; an empty
@@ -509,7 +510,7 @@ case $P in
     add "$(wrote rev a bc)" 1,1,1,1,1 rev a bc
     add "$(wrote rev a bc def)" 100,100 rev a bc def
     add "$(wrote rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)" 0 rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
-    add "exit 0" 0 rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+    add "exit 75" 0 rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
     add "exit 0" 0 rev
     add "exit 0" 0
     add "$(wrote rev x "" y)" 0 rev x "" y
@@ -525,7 +526,7 @@ case $P in
       got=$(ran $(seq 1 15))
       checks=$((checks+1)); [ "$got" = "$(wrote rev $(seq 1 15))" ] || bad "the processor's run with fifteen arguments is: $got"
       got=$(ran $(seq 1 16))
-      checks=$((checks+1)); [ "$got" = "exit 0" ] || bad "the processor's run with sixteen arguments is: $got"
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with sixteen arguments is: $got"
       got=$(ran "a b" "" "$AZ$AZ$AZ" x)
       checks=$((checks+1)); [ "$got" = "$(wrote rev "a b" "" "$AZ$AZ$AZ" x)" ] || bad "the processor's run with a long argument among short ones is: $got"
       fails a bc
