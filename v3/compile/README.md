@@ -1180,8 +1180,9 @@ process ended at a
 pipe nobody reads, for `say` and `up` a pipe that does not block and fills, and for `echo`
 the bytes the system's own `echo` writes. Each program's build is a checked load of the
 view's implementation, about three minutes alone and about 4 GB while it lasts; its run is a
-minute or two; `V3_CLAIM_JOBS` of them go side by side (8 by default, each then about five
-minutes):
+minute or two (`thrice`'s six) and holds from 4 GB to 36 GB by the program (`thrice` 36,
+`sift` 20, `back`, `under` and `rev` 15); `V3_CLAIM_JOBS` of them go side by side (3 by
+default):
 
 ```sh
 v3/compile/test/claim_build.sh          # or some of them by name: v3/compile/test/claim_build.sh rev thrice
