@@ -3313,9 +3313,14 @@ measurements; measure again before building on one.
   64%, 35% or 15% more time. The checks before the push: 32 binaries built and their C text
   the same from both engines; the toolchain's check (32 roots, 184,653 declarations, none
   failed); the suite on the binaries (81 entrypoints; the native tie 86 checks, one more for
-  `v3/pins/emit/big_field`; 626 and 40 of the two build tests); the replay gate. One build
-  program of the compile step, alone (`say`; the largest resident set of a process of it):
-  its checked build 161 s at 3.9 GB, the built program's run 40 s at 5.4 GB. The census
+  `v3/pins/emit/big_field`; 626 and 40 of the two build tests); the replay gate. The seven
+  build programs of the compile step (the largest resident set of a process; `say` alone,
+  the six others side by side): a checked build 3.8 to 4.3 GB, 161 s alone; the built
+  program's run after it `greet` 1.4 GB, `twice` 4.7, `shout` 5.0, `up` 5.2, `say` 5.4,
+  `wrap` 5.7, `echo` 9.3, in 40 s alone and 50 to 80 s side by side. Of those runs the most a
+  full collection found live was 0.2 GB (`greet`) and 1.3 to 2.0 GB (the others), and the
+  heap's extent three to six times that (`echo`: 1.6 GB live, 4.3 GB marked at the last
+  collection, 9.8 GB of heap). The census
   of the loader's closure by its checked load (`v3/tools/load.shard` with K's directory and
   the facilities'): 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
   proved, of 798 functions; 188 s at 3 GB.

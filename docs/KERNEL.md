@@ -667,7 +667,10 @@ grows. The marks are a second per-slot bitmap that a sweep leaves set: a cell th
 collection is not read by the next one, which marks only through the cells made since. A full
 collection clears the marks and reads every reachable cell; it runs when the marked bytes have
 doubled since the last full one. A collection is due after an allocation of twice the marked
-bytes, 64 MiB at the least, so a binary's memory stays near three times what is marked.
+bytes, 64 MiB at the least, so a binary's memory stays near three times what is marked. What
+is marked is the live cells and those that died since the last full collection — twice the
+live ones before a full collection is due —, so the heap reaches three to six times the live
+data (measured on the runs of the compile step's build programs, `DECISIONS.md` Measured).
 
 The collector rests on one rule of whoever fills a cell: every field is stored before the next
 allocation, and none is stored a second time. A marked cell then names marked cells only. The
@@ -864,7 +867,7 @@ one.
 `v3/kernel/test/*_test.shard` and `v3/kernel/k/test/*_test.shard` (run as `$EVAL direct FILE`; the
 exit code is the failure count), `v3/kernel/test/*_test.sh` and `v3/tools/*/test/*_test.sh`.
 `V3_ENGINE=native` runs them on the binaries through the shim; `V3_TEST_OUT=DIR` keeps each
-entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's two tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs is a checked load of minutes at 4 GB, and the built program's run after it holds 5.4 GB for under a minute (`V3_CLAIM_JOBS` is how many `claim_build.sh` starts at a time).
+entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's two tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs is a checked load of minutes at 4 GB, and the built program's run after it holds from 1 to 9 GB by the program for about a minute (`V3_CLAIM_JOBS` is how many `claim_build.sh` starts at a time).
 Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove it on exit.
 
 | entrypoint | purpose |
