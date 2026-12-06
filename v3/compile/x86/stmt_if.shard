@@ -39,6 +39,7 @@
   ((xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
    (ts (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
    (p (List IFn))
    (nl Nat)
    (a Nat)
@@ -48,7 +49,7 @@
    (t IStm)
    (e IStm)
    (code (List Instr))
-   (h (= (cstm xs fs ts p nl a (SIf x cc y t e)) (some code))))
+   (h (= (cstm xs fs ts zs p nl a (SIf x cc y t e)) (some code))))
   (exists ((ix Instr))
     (and (= (ld_atom 0 x nl) (some ix))
       (exists ((iy Instr))
@@ -56,14 +57,14 @@
           (exists ((ct (List Instr)))
             (and
               (=
-                (cstm xs fs ts p nl
+                (cstm xs fs ts zs p nl
                   (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
                   t)
                 (some ct))
               (exists ((ce (List Instr)))
                 (and
                   (=
-                    (cstm xs fs ts p nl
+                    (cstm xs fs ts zs p nl
                       (+ (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
                         (isize ct))
                       e)
@@ -75,7 +76,7 @@
                           (cons (Jcc (jcc_not cc) (isize ct)) (List.append ct ce))))))))))))))
   (by
     (have g
-      (-> (= (cstm xs fs ts p nl a (SIf x cc y t e)) (some code))
+      (-> (= (cstm xs fs ts zs p nl a (SIf x cc y t e)) (some code))
         (exists ((ix Instr))
           (and (= (ld_atom 0 x nl) (some ix))
             (exists ((iy Instr))
@@ -83,14 +84,14 @@
                 (exists ((ct (List Instr)))
                   (and
                     (=
-                      (cstm xs fs ts p nl
+                      (cstm xs fs ts zs p nl
                         (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
                         t)
                       (some ct))
                     (exists ((ce (List Instr)))
                       (and
                         (=
-                          (cstm xs fs ts p nl
+                          (cstm xs fs ts zs p nl
                             (+ (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
                               (isize ct))
                             e)
@@ -108,7 +109,7 @@
              ((none () (reduce) (intro h0) (exact (absurd (Eq.symm h0) (Option.some_ne_none code))))
               (some (iy1) (reduce)
                 (cases
-                  (cstm xs fs ts p nl
+                  (cstm xs fs ts zs p nl
                     (+ a (+ (+ (List.length (encode ix1)) (List.length (encode iy1))) 9))
                     t)
                   hct
@@ -116,7 +117,7 @@
                      (exact (absurd (Eq.symm h0) (Option.some_ne_none code))))
                    (some (ct1) (reduce)
                      (cases
-                       (cstm xs fs ts p nl
+                       (cstm xs fs ts zs p nl
                          (+ (+ a (+ (+ (List.length (encode ix1)) (List.length (encode iy1))) 9))
                            (isize ct1))
                          e)
@@ -160,12 +161,15 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
    (ts (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (n1 Fuel)
    (sb IStm)
    (cb (List Instr))
@@ -182,12 +186,12 @@
    (m0 Mem)
    (j Nat)
    (sl (List (BitVec 64)))
-   (ih (sim p wx rs tbl clo chi xs fs ts n1))
+   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
    (hjmp (forall ((c2 Cpu)) (-> (reaches (at_pc C (w64 ab)) c2) (reaches C c2))))
-   (hrb (= (wrun n1 p wx rs sb ls mi o) (some out)))
-   (hcb (= (cstm xs fs ts p nl ab sb) (some cb)))
+   (hrb (= (wrun n1 p wx rs dp sb ls mi o) (some out)))
+   (hcb (= (cstm xs fs ts zs p nl ab sb) (some cb)))
    (hpb (placed tbl ab cb))
-   (hsn (<= (sneed xs fs ts p nl sb) j))
+   (hsn (<= (+ (sneed xs fs ts zs bw p nl sb) (* bw dp)) j))
    (w (framed c0 tbl clo chi f (+ d 6) m0 C j (app sl (saved c0))))
    (hls (= ls (app (List.take nl (regs6 C)) sl)))
    (hsl (= (List.length sl) (nsl nl)))
@@ -327,12 +331,15 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
    (ts (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (n1 Fuel)
    (x IExp)
    (cc ICmp)
@@ -360,18 +367,19 @@
    (ce (List Instr))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs tbl clo chi xs fs ts n1))
+   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
    (hvx (= (ieval rs ls mi x) (some vx)))
    (hvy (= (ieval rs ls mi y) (some vy)))
-   (hrb (= (wrun n1 p wx rs (if (icmp cc vx vy) t e) ls mi o) (some out)))
+   (hrb (= (wrun n1 p wx rs dp (if (icmp cc vx vy) t e) ls mi o) (some out)))
    (hix (= (ld_atom 0 x nl) (some ix)))
    (hiy (= (ld_atom 1 y nl) (some iy)))
    (hct
-     (= (cstm xs fs ts p nl (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9)) t)
+     (=
+       (cstm xs fs ts zs p nl (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9)) t)
        (some ct)))
    (hce
      (=
-       (cstm xs fs ts p nl
+       (cstm xs fs ts zs p nl
          (+ (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9)) (isize ct))
          e)
        (some ce)))
@@ -380,8 +388,8 @@
        (cons ix
          (cons iy
            (cons (AluRmR BCmp (RmReg 0) 1) (cons (Jcc (jcc_not cc) (isize ct)) (List.append ct ce)))))))
-   (hsnt (<= (sneed xs fs ts p nl t) j))
-   (hsne (<= (sneed xs fs ts p nl e) j))
+   (hsnt (<= (+ (sneed xs fs ts zs bw p nl t) (* bw dp)) j))
+   (hsne (<= (+ (sneed xs fs ts zs bw p nl e) (* bw dp)) j))
    (hrip (= (Cpu.rip c) (w64 a)))
    (w (framed c0 tbl clo chi f (+ d 6) m0 c j (app sl (saved c0))))
    (hls (= ls (app (List.take nl (regs6 c)) sl)))
@@ -446,7 +454,7 @@
          (have hcc (= (cc_holds (jcc_not cc) (Cpu.flags (i_s3 c vx vy a ix iy))) (some false))
            (exact (jcc_not_ok cc vx vy true hc)))
          (have e2 (= (if (icmp cc vx vy) t e) t) (rw hc) rfl)
-         (have hrx (= (wrun n1 p wx rs t ls mi o) (some out)) (rw (<- e2)) (exact hrb))
+         (have hrx (= (wrun n1 p wx rs dp t ls mi o) (some out)) (rw (<- e2)) (exact hrb))
          (have hjmp
            (forall ((c2 Cpu))
              (->
@@ -471,7 +479,7 @@
              ((rw eA) (exact hr))))
          (exact
            (arrives_from rs f (+ d 6) c0 c (i_s3 c vx vy a ix iy) o out r03
-             (if_branch p wx rs tbl clo chi xs fs ts n1 t ct
+             (if_branch p wx rs dp tbl clo chi xs fs ts zs bw n1 t ct
                (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
                ls
                mi
@@ -502,7 +510,7 @@
          (have hcc (= (cc_holds (jcc_not cc) (Cpu.flags (i_s3 c vx vy a ix iy))) (some true))
            (exact (jcc_not_ok cc vx vy false hc)))
          (have e2 (= (if (icmp cc vx vy) t e) e) (rw hc) rfl)
-         (have hrx (= (wrun n1 p wx rs e ls mi o) (some out)) (rw (<- e2)) (exact hrb))
+         (have hrx (= (wrun n1 p wx rs dp e ls mi o) (some out)) (rw (<- e2)) (exact hrb))
          (have hjmp
            (forall ((c2 Cpu))
              (->
@@ -529,7 +537,7 @@
              ((rw eA) (exact hr))))
          (exact
            (arrives_from rs f (+ d 6) c0 c (i_s3 c vx vy a ix iy) o out r03
-             (if_branch p wx rs tbl clo chi xs fs ts n1 e ce
+             (if_branch p wx rs dp tbl clo chi xs fs ts zs bw n1 e ce
                (+ (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9)) (isize ct))
                ls
                mi
@@ -561,12 +569,15 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
    (ts (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (n1 Fuel)
    (x IExp)
    (cc ICmp)
@@ -589,11 +600,11 @@
    (sl (List (BitVec 64)))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs tbl clo chi xs fs ts n1))
-   (hrun (= (wrun (FS n1) p wx rs (SIf x cc y t e) ls mi o) (some out)))
-   (hcs (= (cstm xs fs ts p nl a (SIf x cc y t e)) (some code)))
+   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (hrun (= (wrun (FS n1) p wx rs dp (SIf x cc y t e) ls mi o) (some out)))
+   (hcs (= (cstm xs fs ts zs p nl a (SIf x cc y t e)) (some code)))
    (hpl (placed tbl a code))
-   (hsn (<= (sneed xs fs ts p nl (SIf x cc y t e)) j))
+   (hsn (<= (+ (sneed xs fs ts zs bw p nl (SIf x cc y t e)) (* bw dp)) j))
    (hrip (= (Cpu.rip c) (w64 a)))
    (w (framed c0 tbl clo chi f (+ d 6) m0 c j (app sl (saved c0))))
    (hls (= ls (app (List.take nl (regs6 c)) sl)))
@@ -604,16 +615,21 @@
    (hdo (data_ok c0 rs clo chi f (+ d 6))))
   (arrives rs f (+ d 6) c0 c o out)
   (by
-    (have hm (<= (mx (sneed xs fs ts p nl t) (sneed xs fs ts p nl e)) j) (exact hsn))
-    (have hsnt (<= (sneed xs fs ts p nl t) j)
-      (exact (And.left (mx_le (sneed xs fs ts p nl t) (sneed xs fs ts p nl e) j hm))))
-    (have hsne (<= (sneed xs fs ts p nl e) j)
-      (exact (And.right (mx_le (sneed xs fs ts p nl t) (sneed xs fs ts p nl e) j hm))))
-    (cases (wrun_if_inv p wx rs n1 x cc y t e ls mi o out hrun)
+    (have hm (<= (+ (mx (sneed xs fs ts zs bw p nl t) (sneed xs fs ts zs bw p nl e)) (* bw dp)) j)
+      (exact hsn))
+    (have hsnt (<= (+ (sneed xs fs ts zs bw p nl t) (* bw dp)) j)
+      (exact
+        (And.left
+          (mx_le_plus (sneed xs fs ts zs bw p nl t) (sneed xs fs ts zs bw p nl e) (* bw dp) j hm))))
+    (have hsne (<= (+ (sneed xs fs ts zs bw p nl e) (* bw dp)) j)
+      (exact
+        (And.right
+          (mx_le_plus (sneed xs fs ts zs bw p nl t) (sneed xs fs ts zs bw p nl e) (* bw dp) j hm))))
+    (cases (wrun_if_inv p wx rs dp n1 x cc y t e ls mi o out hrun)
       ((intro (vx g0)
          (cases g0
            ((intro (vy g1)
-              (cases (cstm_if_inv xs fs ts p nl a x cc y t e code hcs)
+              (cases (cstm_if_inv xs fs ts zs p nl a x cc y t e code hcs)
                 ((intro (ix g3)
                    (cases (And.right g3)
                      ((intro (iy g4)
@@ -630,7 +646,10 @@
                                     (rw (<- (And.right g6)))
                                     (exact hpl))
                                   (exact
-                                    (if_core p wx rs tbl clo chi xs fs ts n1 x cc y t e ls mi o out
+                                    (if_core p wx rs dp tbl clo chi xs fs ts zs bw n1 x cc y t e ls
+                                      mi
+                                      o
+                                      out
                                       c
                                       a
                                       c0

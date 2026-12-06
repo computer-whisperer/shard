@@ -29,7 +29,7 @@ C=v3/compile
 "${LOAD[@]}" $C/x86/file.shard $C/start_rep.shard $C/short.shard > "$OUT/load.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the files did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|LOAD-ERROR|ERROR|POLICY' "$OUT/load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^LOAD: .* refused 0  pending 0 .* errors 0$' "$OUT/load.txt" || { bad "the summary is not 0 refused, 0 pending, 0 errors"; grep '^LOAD:' "$OUT/load.txt"; }
-for f in compile.x86.file.pf_put compile.x86.file.pf_base compile.x86.file.pf_outs compile.x86.file.pf_listing compile.x86.file.pf_entries compile.x86.file.pf_at compile.x86.file.pf_need compile.x86.file.pf_lines compile.x86.file.pf_d compile.x86.file.pf_xt compile.x86.file.pf_tbl compile.x86.file.pf_chi compile.x86.file.pf_image compile.x86.file.pf_instrs compile.x86.file.pf_file models.x86.world.world_res; do
+for f in compile.x86.file.pf_put compile.x86.file.pf_base compile.x86.file.pf_outs compile.x86.file.pf_listing compile.x86.file.pf_entries compile.x86.file.pf_at compile.x86.file.pf_need compile.x86.file.pf_bw compile.x86.file.pf_lines compile.x86.file.pf_d compile.x86.file.pf_xt compile.x86.file.pf_tbl compile.x86.file.pf_chi compile.x86.file.pf_image compile.x86.file.pf_instrs compile.x86.file.pf_file models.x86.world.world_res; do
   checks=$((checks+1)); grep -q "^DEFINE $f equations=." "$OUT/load.txt" || bad "$f is not a definition with its equations"
 done
 # what a process ends in, and a meaning wrapped, take a program as a function: accepted, a
@@ -37,10 +37,10 @@ done
 for f in models.x86.world.prog_res models.x86.world.plain_res compile.short.or_short; do
   checks=$((checks+1)); grep -q "^ACCEPT $f " "$OUT/load.txt" && grep -q "^TEMPLATE $f .*equations=." "$OUT/load.txt" || bad "$f is not accepted with its equations"
 done
-for d in compile.x86.file.file_ends_as compile.x86.file.file_ends_plain compile.x86.file.fn_gives_at; do
+for d in compile.x86.file.file_ends_deep compile.x86.file.file_ends_as compile.x86.file.file_ends_plain compile.x86.file.fn_gives_at compile.x86.file.fn_gives_in; do
   checks=$((checks+1)); grep -q "^ACCEPT $d " "$OUT/load.txt" || bad "the statement $d is not accepted"
 done
-for t in compile.x86.file.fn_gives_intro compile.x86.file.fn_gives_word compile.x86.file.file_ends_core compile.x86.file.file_ends_intro compile.x86.file.file_ends_plain_intro compile.start_rep.start_buf compile.start_rep.start_buf_top compile.start_rep.start_buf_readable compile.start_rep.start_buf_writable compile.start_rep.start_buf_apart compile.start_rep.start_buf_apart_r compile.start_rep.start_buf_under_args compile.start_rep.start_bytes compile.start_rep.start_bytes_in compile.start_rep.start_bytes_next compile.start_rep.start_args compile.start_rep.start_cell compile.start_rep.start_word_top compile.start_rep.start_word_readable compile.start_rep.start_word_writable compile.start_rep.start_args_readable compile.start_rep.start_data_readable compile.start_rep.start_words_apart compile.start_rep.start_words_apart_r compile.start_rep.start_word_under_args; do
+for t in compile.x86.file.fn_gives_in_intro compile.x86.file.fn_gives_in_word compile.x86.file.file_ends_deep_intro compile.x86.file.fn_gives_intro compile.x86.file.fn_gives_word compile.x86.file.file_ends_core compile.x86.file.file_ends_intro compile.x86.file.file_ends_plain_intro compile.start_rep.start_buf compile.start_rep.start_buf_top compile.start_rep.start_buf_readable compile.start_rep.start_buf_writable compile.start_rep.start_buf_apart compile.start_rep.start_buf_apart_r compile.start_rep.start_buf_under_args compile.start_rep.start_bytes compile.start_rep.start_bytes_in compile.start_rep.start_bytes_next compile.start_rep.start_args compile.start_rep.start_cell compile.start_rep.start_word_top compile.start_rep.start_word_readable compile.start_rep.start_word_writable compile.start_rep.start_args_readable compile.start_rep.start_data_readable compile.start_rep.start_words_apart compile.start_rep.start_words_apart_r compile.start_rep.start_word_under_args; do
   checks=$((checks+1)); grep -q "^ACCEPT $t " "$OUT/load.txt" || bad "$t is not accepted"
   axs=$(grep "^ACCEPT $t " "$OUT/load.txt" | sed -E 's/.*axioms=([^ ]*).*/\1/')
   other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')

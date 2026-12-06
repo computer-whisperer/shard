@@ -636,4 +636,68 @@ case $P in
       checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with eight arguments is: $got"
       fails a bc
     };;
+  nest)
+    # the arguments the last first, each on a line of its own, by a function that calls itself
+    # and goes on: a level of calls an argument, on the process's own stack; with a thousand
+    # arguments or more after the name the status is 75 and nothing is written
+    SIZE=862; STEPS=400000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 1000 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; seven arguments; no argument; no
+    # name; an empty argument among others; a failure at the first call, inside a string,
+    # after the first line; the process ended at the first call and after the first line
+    add "$(wrote nest a bc def)" 0 nest a bc def
+    add "$(wrote nest a bc)" 1,1,1,1,1 nest a bc
+    add "$(wrote nest a bc def)" 100,100 nest a bc def
+    add "$(wrote nest 1 2 3 4 5 6 7)" 0 nest 1 2 3 4 5 6 7
+    add "exit 0" 0 nest
+    add "exit 0" 0
+    add "$(wrote nest x "" y)" 0 nest x "" y
+    add "exit 74" e5 nest a bc
+    add "exit 74, wrote 62" 1,e9 nest a bc
+    add "exit 74, wrote 62 63 0a" 0,0,e9 nest a bc
+    add "killed" k nest a bc
+    add "killed, wrote 62 63 0a" 0,0,k nest a bc
+    # on the processor: 999 arguments, the deepest the entry lets through — 999 levels of the
+    # call on the stack — and a thousand, the fewest it does not
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 999))
+      checks=$((checks+1)); [ "$got" = "$(wrote nest $(seq 1 999))" ] || bad "the processor's run with 999 arguments is not their 999 lines, the last first"
+      got=$(ran $(seq 1 1000))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with a thousand arguments is: $got"
+      fails a bc
+    };;
+  mirror)
+    # the arguments each on a line of its own, in the order given and then back, the last
+    # first: a function that writes one's line, calls itself on the rest, and writes that line
+    # again; with five hundred arguments or more after the name the status is 75 and nothing
+    # is written
+    SIZE=890; STEPS=400000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 500 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; { for a in "$@"; do printf '%s\n' "$a"; done; } | tac; } | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; seven arguments; no argument; no
+    # name; an empty argument among others; a failure at the first call, inside a string,
+    # on the way back; the process ended at the first call and on the way back
+    add "$(wrote mirror a bc def)" 0 mirror a bc def
+    add "$(wrote mirror a bc)" 1,1,1,1,1,1,1,1,1,1 mirror a bc
+    add "$(wrote mirror a bc def)" 100,100 mirror a bc def
+    add "$(wrote mirror 1 2 3 4 5 6 7)" 0 mirror 1 2 3 4 5 6 7
+    add "exit 0" 0 mirror
+    add "exit 0" 0
+    add "$(wrote mirror x "" y)" 0 mirror x "" y
+    add "exit 74" e5 mirror a bc
+    add "exit 74, wrote 61 0a 62" 0,0,1,e9 mirror a bc
+    add "exit 74, wrote 61 0a 62 63 0a 62 63 0a" 0,0,0,0,0,0,e9 mirror a bc
+    add "killed" k mirror a bc
+    add "killed, wrote 61 0a 62 63 0a 62 63 0a" 0,0,0,0,0,0,k mirror a bc
+    # on the processor: 499 arguments, the deepest the entry lets through, and five hundred
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 499))
+      checks=$((checks+1)); [ "$got" = "$(wrote mirror $(seq 1 499))" ] || bad "the processor's run with 499 arguments is not their lines there and back"
+      got=$(ran $(seq 1 500))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with five hundred arguments is: $got"
+      fails a bc
+    };;
 esac

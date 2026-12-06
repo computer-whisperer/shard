@@ -1,7 +1,8 @@
 ;;; v3/compile/file_walk.shard — THE FILE'S THEOREM FOUND: the step of a build that proves that
 ;;; a program's file ends as its meaning says (x86/file.shard `file_ends_as`,
-;;; `file_ends_plain`), stated in a claim in one line with the hint `(file)` and the entry's
-;;; tie after `uses`. The library's theorem for the statement is applied; its last premise —
+;;; `file_ends_plain`, and `file_ends_deep` of a program whose run opens calls that may nest,
+;;; to the depth the statement names), stated in a claim in one line with the hint `(file)`
+;;; and the entry's tie after `uses`. The library's theorem for the statement is applied; its last premise —
 ;;; the entry's tie in any memory the start leaves, to the status and the World the meaning
 ;;; gives — by the tie named, whose premises are solved together by the walk's search
 ;;; (walk.shard `tw_dfs`) over the context and the lemmas of what a start hands over: the
@@ -120,11 +121,19 @@
 (fn fw_order ((st Proof) (names (List Symbol)) (ps (List Goal))) (List Goal)
   (match (fw_split st names ps nil nil)
     ((Prod.mk reps others) (append reps others))))
-(fn fw_tie_in ((st1 Proof) (g Goal) (gv Goal) (cx TwCx) (names (List Symbol)) (tie Symbol)) TwOut
-  (match (goal_step st1 g (NApply (SSym (sym "compile.x86.file.fn_gives_intro")) nil))
+(fn fw_tie_in
+  ((st1 Proof)
+   (g Goal)
+   (gv Goal)
+   (cx TwCx)
+   (names (List Symbol))
+   (tie Symbol)
+   (gi Symbol)
+   (gw Symbol))
+  TwOut
+  (match (goal_step st1 g (NApply (SSym gi) nil))
     ((Refused x why)
-     (TwOut st1 (list (TwOpen g nil (sym "compile.x86.file.fn_gives_intro") -1))
-       (list (append (chars_of_sym x) (cons 32 why)))))
+     (TwOut st1 (list (TwOpen g nil gi -1)) (list (append (chars_of_sym x) (cons 32 why)))))
     ((Done (Prod.mk st2 (cons g2 nil)))
      (match (goal_step st2 g2 (NApply (SSym tie) nil))
        ((Refused x why)
@@ -136,7 +145,7 @@
              ((some st5)
               (TwOut st5 nil (list (append (utf8 "the tie's premises: steps left ") (show_int b)))))
              (none
-               (TwOut st4 (list (TwOpen gv (list tie) (sym "compile.x86.file.fn_gives_word") 0))
+               (TwOut st4 (list (TwOpen gv (list tie) gw 0))
                  (list (utf8 "the tie's word is not shown to be the status the meaning gives"))))))
           ((TwR b none)
            (match (fw_each st3 (fw_order st3 names prems) cx (- (len prems) 1))
@@ -145,29 +154,41 @@
                 (list (utf8 "each premise closes alone, not together"))))
              ((Prod.mk st4 (some (Prod.mk i pg)))
               (TwOut st4 (list (TwOpen pg (list tie) tie i)) nil))))))))
-    (_ (TwOut st1 (list (TwOpen g nil (sym "compile.x86.file.fn_gives_intro") -1)) nil))))
+    (_ (TwOut st1 (list (TwOpen g nil gi -1)) nil))))
 ;; the entry's tie under the start's facts: its word may be said otherwise than the meaning's
 ;; status is (`fn_gives_word`: the equation first, then the tie), so the tie named is applied
-;; with its word unknown and the equation closed after it
-(fn fw_tie ((st Proof) (g0 Goal) (cx TwCx) (names (List Symbol)) (tie Symbol)) TwOut
+;; with its word unknown and the equation closed after it. `gi` and `gw` are the two lemmas of
+;; the statement's form: of a tie at the depth 0, or of one within the depth the file's
+;; theorem names
+(fn fw_tie
+  ((st Proof) (g0 Goal) (cx TwCx) (names (List Symbol)) (tie Symbol) (gi Symbol) (gw Symbol))
+  TwOut
   (match (tw_ready st g0)
     ((TwIn st1 g hyps t)
-     (match (goal_step st1 g (NApply (SSym (sym "compile.x86.file.fn_gives_word")) nil))
+     (match (goal_step st1 g (NApply (SSym gw) nil))
        ((Refused x why)
-        (TwOut st1 (list (TwOpen g nil (sym "compile.x86.file.fn_gives_word") -1))
-          (list (append (chars_of_sym x) (cons 32 why)))))
-       ((Done (Prod.mk st2 (cons gv (cons gt nil)))) (fw_tie_in st2 gt gv cx names tie))
-       (_ (TwOut st1 (list (TwOpen g nil (sym "compile.x86.file.fn_gives_word") -1)) nil))))))
+        (TwOut st1 (list (TwOpen g nil gw -1)) (list (append (chars_of_sym x) (cons 32 why)))))
+       ((Done (Prod.mk st2 (cons gv (cons gt nil)))) (fw_tie_in st2 gt gv cx names tie gi gw))
+       (_ (TwOut st1 (list (TwOpen g nil gw -1)) nil))))))
 ;; ---- the step ---------------------------------------------------------------------------------------------
-;; the theorem that gives the goal's statement: a program of its arguments, or of none. `names`
-;; are the representations' names the kit gave (`fw_start_reps`); the lemmas it gave with them
-;; stand in the context's kit
+;; the theorem that gives the goal's statement: a program of its arguments — at the depth 0, or
+;; within the depth its statement names —, or of none. `names` are the representations' names
+;; the kit gave (`fw_start_reps`); the lemmas it gave with them stand in the context's kit
+(fn fw_deep ((st Proof) (g Goal)) Bool
+  (match (goal_open st g)
+    ((Prod.mk st1 (Prod.mk _ t)) (tw_is (resolved st1 t) (sym "file_ends_deep")))))
 (fn fw_intro ((st Proof) (g Goal)) Symbol
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk _ t))
      (if (tw_is (resolved st1 t) (sym "file_ends_plain"))
        (sym "compile.x86.file.file_ends_plain_intro")
-       (sym "compile.x86.file.file_ends_intro")))))
+     (if (tw_is (resolved st1 t) (sym "file_ends_deep"))
+       (sym "compile.x86.file.file_ends_deep_intro")
+       (sym "compile.x86.file.file_ends_intro"))))))
+(fn fw_gi ((deep Bool)) Symbol
+  (if deep (sym "compile.x86.file.fn_gives_in_intro") (sym "compile.x86.file.fn_gives_intro")))
+(fn fw_gw ((deep Bool)) Symbol
+  (if deep (sym "compile.x86.file.fn_gives_in_word") (sym "compile.x86.file.fn_gives_word")))
 (fn file_walk ((st Proof) (g Goal) (cx TwCx) (names (List Symbol)) (uses (List Symbol))) TwOut
   (match uses
     (nil (TwOut st (list (TwOpen g nil (sym "no_tie_named") -1)) nil))
@@ -180,7 +201,7 @@
         (match (fw_last prems nil)
           ((Prod.mk facts none) (TwOut st1 nil (list (utf8 "no premises"))))
           ((Prod.mk facts (some tg))
-           (match (fw_tie st1 tg cx names tie)
+           (match (fw_tie st1 tg cx names tie (fw_gi (fw_deep st g)) (fw_gw (fw_deep st g)))
              ((TwOut st2 nil ns)
               (match (fw_facts st2 facts cx 0 nil)
                 ((Prod.mk st3 opens)

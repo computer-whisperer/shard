@@ -78,6 +78,10 @@
   (match (pair_at (pf_entries data argd p) i)
     (none 0)
     ((some en) (Prod.snd en))))
+;; the words a level of the file's module: what each level of a run's depth adds to a
+;; function's stack need (pass.shard `compile_bw`; 0 where no call of the module may nest)
+(fn pf_bw ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn))) Nat
+  (compile_bw (pf_outs data argd) p (pf_base data argd)))
 (fn pf_lines ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat)) (List Asm)
   (List.append (lines put_code)
     (label_at (pf_listing data argd p) (pf_base data argd) (pf_at data argd p i) 1)))
@@ -111,13 +115,18 @@
 ;; ---- what the file is to do --------------------------------------------------------------------------
 ;; (how a process ends whose program is a function on a World: models/x86/world.shard
 ;; `prog_res`, `plain_res`)
-;; THE FILE ENDS AS THE PROGRAM SAYS: started with its stack anywhere `stack_ok` allows, with
-;; any arguments the kernel left at the stack pointer, on any list of the kernel's answers
-(def file_ends_as
+;; THE FILE ENDS AS THE PROGRAM SAYS, ITS RUN WITHIN THE DEPTH D: started with its stack
+;; anywhere `stack_ok` allows, with any arguments the kernel left at the stack pointer, on any
+;; list of the kernel's answers. The words of stack the start is assumed are the data's, the
+;; entry's static need, and the words a level for each of the D levels a run of the entry may
+;; open (calls that may nest, ir.shard `CRec`): what the file's theorem says of its stack is
+;; this number
+(def file_ends_deep
   ((data (List (BitVec 64)))
    (argd (List Arg))
    (p (List IFn))
    (i Nat)
+   (D Nat)
    (f (-> (List (List Nat)) World (Prod (BitVec 64) World))))
   Prop
   (forall
@@ -131,9 +140,18 @@
      (as (List Answer)))
     (->
       (stack_ok lo sp hi (+ (pf_chi data argd p) 15)
-        (+ (+ (List.length data) (pf_need data argd p i)) 1))
+        (+ (+ (List.length data) (+ (pf_need data argd p i) (* (pf_bw data argd p) D))) 1))
       (args_at m sp hi args)
       (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as (prog_res f args as)))))
+;; the same of a program whose run opens no call that may nest: the depth 0, the static need
+(def file_ends_as
+  ((data (List (BitVec 64)))
+   (argd (List Arg))
+   (p (List IFn))
+   (i Nat)
+   (f (-> (List (List Nat)) World (Prod (BitVec 64) World))))
+  Prop
+  (file_ends_deep data argd p i 0 f))
 
 ;; the same of a program that is given no argument and looks at none: nothing is asked of what
 ;; the kernel left at the stack pointer
@@ -197,6 +215,52 @@
   (fn_gives_at p wx rs g vs m w0 v w)
   (by (rw hv) (exact h)))
 
+;; the same of a function tied within a depth (tie_at.shard `fn_ties_in`)
+(def fn_gives_in
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (w0 World)
+   (v (BitVec 64))
+   (w World)
+   (D Nat))
+  Prop
+  (exists ((K (-> Mem Prop))) (fn_ties_in p wx rs g vs m w0 v K w D)))
+(theorem fn_gives_in_intro
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (g IFn implicit)
+   (vs (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (w0 World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (D Nat implicit)
+   (h (fn_ties_in p wx rs g vs m w0 v K w D)))
+  (fn_gives_in p wx rs g vs m w0 v w D)
+  (by (unfold fn_gives_in) (apply (Exists.intro K) ((exact h)))))
+(theorem fn_gives_in_word
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (g IFn implicit)
+   (vs (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (w0 World implicit)
+   (v (BitVec 64) implicit)
+   (v1 (BitVec 64) implicit)
+   (w World implicit)
+   (D Nat implicit)
+   (hv (= v v1))
+   (h (fn_gives_in p wx rs g vs m w0 v1 w D)))
+  (fn_gives_in p wx rs g vs m w0 v w D)
+  (by (rw hv) (exact h)))
+
 ;; ---- the theorem -------------------------------------------------------------------------------------
 ;; ONE START: the file started on a stack and a list of answers ends with the status `v` and
 ;; the World `wq`, where the entry's code — handed the start's words in the memory the start
@@ -206,6 +270,9 @@
    (argd (List Arg))
    (p (List IFn))
    (i Nat)
+   (D Nat)
+   (nd Nat)
+   (hnd (= nd (+ (pf_need data argd p i) (* (pf_bw data argd p) D))))
    (g IFn implicit)
    (v (BitVec 64) implicit)
    (hc
@@ -241,9 +308,7 @@
    (m Mem)
    (as (List Answer))
    (wq World)
-   (hst
-     (stack_ok lo sp hi (+ (pf_chi data argd p) 15)
-       (+ (+ (List.length data) (pf_need data argd p i)) 1)))
+   (hst (stack_ok lo sp hi (+ (pf_chi data argd p) 15) (+ (+ (List.length data) nd) 1)))
    (hgive
      (forall ((m0 Mem))
        (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
@@ -253,16 +318,17 @@
          (<= hi 140737488355328)
          (holds m0 (start_base sp data) data)
          (same_outside m m0 0 sp)
-         (fn_gives_at p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
+         (fn_gives_in p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
            g
            (arg_words (w64 (start_base sp data)) argd)
            m0
            (os_world (os_start as))
            v
-           wq)))))
+           wq
+           D)))))
   (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as (world_res v wq))
   (by
-    (have hfit (<= (+ lo (* 8 (+ (+ (List.length data) (pf_need data argd p i)) 1))) sp)
+    (have hfit (<= (+ lo (* 8 (+ (+ (List.length data) nd) 1))) sp)
       (exact (And.left (And.right hst))))
     (have hsh (<= sp hi) (exact (And.left (And.right (And.right hst)))))
     (have hhi (<= hi 140737488355328) (exact (And.right (And.right (And.right hst)))))
@@ -277,13 +343,12 @@
     (have hpplaced (placed (pf_tbl data argd p i) (pf_put data argd) put_code)
       (exact (placedb_ok (pf_tbl data argd p i) put_code (pf_put data argd) hpp)))
     (have hreal
-      (wrealizes (pf_tbl data argd p i) 4194424 (pf_chi data argd p) (pf_at data argd p i)
-        (pf_need data argd p i)
+      (wrealizes (pf_tbl data argd p i) 4194424 (pf_chi data argd p) (pf_at data argd p i) nd
         (args_rs (start_base sp data) hi)
-        (wfn_ans p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi) g))
+        (wfn_ans p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi) D g))
+      (rw hnd)
       (exact
-        (wmodule_realizes p (put_wx (args_rs (start_base sp data) hi))
-          (args_rs (start_base sp data) hi)
+        (wmodule_deep p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
           (pf_tbl data argd p i)
           4194424
           (pf_chi data argd p)
@@ -303,6 +368,7 @@
               hpplaced))
           hc
           hplaced
+          D
           i
           g
           (Prod.mk (pf_at data argd p i) (pf_need data argd p i))
@@ -317,6 +383,7 @@
             (and
               (wfn_ans p (put_wx (args_rs (start_base sp data) hi))
                 (args_rs (start_base sp data) hi)
+                D
                 g
                 (arg_words (w64 (start_base sp data)) argd)
                 m0
@@ -326,7 +393,7 @@
       (intro m0 hb0 hh hsm)
       (cases (hgive m0 hb hsb hbs hsh hhi hh hsm)
         ((intro (K hk)
-           (cases (fn_ties_at_use (os_start as) hk)
+           (cases (fn_ties_in_use (os_start as) hk)
              ((intro (out gq)
                 (apply (Exists.intro out)
                   ((apply And.intro ((exact (And.left gq)))
@@ -338,8 +405,8 @@
         (pf_xt data argd p)
         (pf_at data argd p i)
         (pf_chi data argd p)
-        (pf_need data argd p i)
-        (wfn_ans p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi) g)
+        nd
+        (wfn_ans p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi) D g)
         (world_res v wq)
         as
         lo
@@ -362,7 +429,116 @@
         hans))))
 ;; A PROGRAM OF ITS ARGUMENTS: the facts of the file, and the entry's tie from what the start
 ;; leaves — to the status and the World the meaning gives on those arguments and that World:
-;; a status may be one of every start or differ with what the program is handed
+;; a status may be one of every start or differ with what the program is handed. The tie is
+;; within the depth D the statement names
+(theorem file_ends_deep_intro
+  ((data (List (BitVec 64)))
+   (argd (List Arg))
+   (p (List IFn))
+   (i Nat)
+   (D Nat)
+   (f (-> (List (List Nat)) World (Prod (BitVec 64) World)))
+   (g IFn implicit)
+   (hc
+     (= (compile (pf_outs data argd) p (pf_base data argd))
+       (some (Prod.mk (pf_listing data argd p) (pf_entries data argd p)))))
+   (he
+     (= (pair_at (pf_entries data argd p) i)
+       (some (Prod.mk (pf_at data argd p i) (pf_need data argd p i)))))
+   (ha
+     (= (assemble (start_listing data argd 1 (pf_lines data argd p i)))
+       (some (pf_image data argd p i))))
+   (hr
+     (=
+       (resolve (start_listing data argd 1 (pf_lines data argd p i))
+         (start_listing data argd 1 (pf_lines data argd p i))
+         0)
+       (some (pf_instrs data argd p i))))
+   (hl (= (layout (pf_instrs data argd p i) 4194424) (pf_tbl data argd p i)))
+   (ht
+     (= (w64_add (w64 (start_ret data argd)) (w64 (pf_d data argd p i))) (w64 (pf_at data argd p i))))
+   (hw (= (all_within (pf_tbl data argd p i) 4194424 (pf_chi data argd p)) true))
+   (hce (<= (+ 4194424 (List.length (pf_image data argd p i))) (pf_chi data argd p)))
+   (htop (<= (+ (pf_chi data argd p) 15) 140737488355328))
+   (hn (<= (List.length argd) 6))
+   (hp (= (placedb (pf_tbl data argd p i) (pf_base data argd) (pf_listing data argd p)) true))
+   (hpp (= (placedb (pf_tbl data argd p i) (pf_put data argd) put_code) true))
+   (hg (= (fn_at p i) (some g)))
+   (htie
+     (forall ((sp Nat) (hi Nat) (m0 Mem) (w0 World) (args (List (List Nat))))
+       (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
+         (= (+ (start_base sp data) (* 8 (List.length data))) sp)
+         (<= (start_base sp data) sp)
+         (<= sp hi)
+         (<= hi 140737488355328)
+         (holds m0 (start_base sp data) data)
+         (args_at m0 sp hi args)
+         (fn_gives_in p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
+           g
+           (arg_words (w64 (start_base sp data)) argd)
+           m0
+           w0
+           (Prod.fst (f args w0))
+           (Prod.snd (f args w0))
+           D)))))
+  (file_ends_deep data argd p i D f)
+  (by
+    (unfold file_ends_deep)
+    (intro lo sp hi r fl m args as hst ha0)
+    (have hgive
+      (forall ((m0 Mem))
+        (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
+          (= (+ (start_base sp data) (* 8 (List.length data))) sp)
+          (<= (start_base sp data) sp)
+          (<= sp hi)
+          (<= hi 140737488355328)
+          (holds m0 (start_base sp data) data)
+          (same_outside m m0 0 sp)
+          (fn_gives_in p (put_wx (args_rs (start_base sp data) hi))
+            (args_rs (start_base sp data) hi)
+            g
+            (arg_words (w64 (start_base sp data)) argd)
+            m0
+            (os_world (os_start as))
+            (Prod.fst (f args (os_world (os_start as))))
+            (Prod.snd (f args (os_world (os_start as))))
+            D)))
+      (intro m0 h1 h2 h3 h4 h5 hh hsm)
+      (exact
+        (htie sp hi m0 (os_world (os_start as)) args h1 h2 h3 h4 h5 hh
+          (args_at_same m m0 sp hi args hsm ha0))))
+    (show
+      (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as
+        (world_res (Prod.fst (f args (os_world (os_start as))))
+          (Prod.snd (f args (os_world (os_start as)))))))
+    (exact
+      (file_ends_core data argd p i D (+ (pf_need data argd p i) (* (pf_bw data argd p) D))
+        (Eq.refl (+ (pf_need data argd p i) (* (pf_bw data argd p) D)))
+        hc
+        he
+        ha
+        hr
+        hl
+        ht
+        hw
+        hce
+        htop
+        hn
+        hp
+        hpp
+        hg
+        lo
+        sp
+        hi
+        r
+        fl
+        m
+        as
+        (Prod.snd (f args (os_world (os_start as))))
+        hst
+        hgive))))
+;; the same of a program whose run opens no call that may nest: the depth 0, and the entry's
+;; tie as a claim states one (`fn_ties_at`)
 (theorem file_ends_intro
   ((data (List (BitVec 64)))
    (argd (List Arg))
@@ -414,37 +590,27 @@
   (file_ends_as data argd p i f)
   (by
     (unfold file_ends_as)
-    (intro lo sp hi r fl m args as hst ha0)
-    (have hgive
-      (forall ((m0 Mem))
+    (have htie2
+      (forall ((sp Nat) (hi Nat) (m0 Mem) (w0 World) (args (List (List Nat))))
         (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
           (= (+ (start_base sp data) (* 8 (List.length data))) sp)
           (<= (start_base sp data) sp)
           (<= sp hi)
           (<= hi 140737488355328)
           (holds m0 (start_base sp data) data)
-          (same_outside m m0 0 sp)
-          (fn_gives_at p (put_wx (args_rs (start_base sp data) hi))
+          (args_at m0 sp hi args)
+          (fn_gives_in p (put_wx (args_rs (start_base sp data) hi))
             (args_rs (start_base sp data) hi)
             g
             (arg_words (w64 (start_base sp data)) argd)
             m0
-            (os_world (os_start as))
-            (Prod.fst (f args (os_world (os_start as))))
-            (Prod.snd (f args (os_world (os_start as)))))))
-      (intro m0 h1 h2 h3 h4 h5 hh hsm)
-      (exact
-        (htie sp hi m0 (os_world (os_start as)) args h1 h2 h3 h4 h5 hh
-          (args_at_same m m0 sp hi args hsm ha0))))
-    (show
-      (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as
-        (world_res (Prod.fst (f args (os_world (os_start as))))
-          (Prod.snd (f args (os_world (os_start as)))))))
-    (exact
-      (file_ends_core data argd p i hc he ha hr hl ht hw hce htop hn hp hpp hg lo sp hi r fl m as
-        (Prod.snd (f args (os_world (os_start as))))
-        hst
-        hgive))))
+            w0
+            (Prod.fst (f args w0))
+            (Prod.snd (f args w0))
+            0)))
+      (intro sp hi m0 w0 args h1 h2 h3 h4 h5 hh ha0)
+      (exact (htie sp hi m0 w0 args h1 h2 h3 h4 h5 hh ha0)))
+    (exact (file_ends_deep_intro data argd p i 0 f hc he ha hr hl ht hw hce htop hn hp hpp hg htie2))))
 ;; A PROGRAM OF NO ARGUMENT: the same with nothing asked of the stack above the pointer
 (theorem file_ends_plain_intro
   ((data (List (BitVec 64)))
@@ -519,8 +685,47 @@
     (show
       (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as
         (world_res (Prod.fst (f (os_world (os_start as)))) (Prod.snd (f (os_world (os_start as)))))))
+    (have hgive2
+      (forall ((m0 Mem))
+        (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
+          (= (+ (start_base sp data) (* 8 (List.length data))) sp)
+          (<= (start_base sp data) sp)
+          (<= sp hi)
+          (<= hi 140737488355328)
+          (holds m0 (start_base sp data) data)
+          (same_outside m m0 0 sp)
+          (fn_gives_in p (put_wx (args_rs (start_base sp data) hi))
+            (args_rs (start_base sp data) hi)
+            g
+            (arg_words (w64 (start_base sp data)) argd)
+            m0
+            (os_world (os_start as))
+            (Prod.fst (f (os_world (os_start as))))
+            (Prod.snd (f (os_world (os_start as))))
+            0)))
+      (intro m0 h1 h2 h3 h4 h5 hh hsm)
+      (exact (hgive m0 h1 h2 h3 h4 h5 hh hsm)))
     (exact
-      (file_ends_core data argd p i hc he ha hr hl ht hw hce htop hn hp hpp hg lo sp hi r fl m as
+      (file_ends_core data argd p i 0 (pf_need data argd p i) (Eq.refl (pf_need data argd p i)) hc
+        he
+        ha
+        hr
+        hl
+        ht
+        hw
+        hce
+        htop
+        hn
+        hp
+        hpp
+        hg
+        lo
+        sp
+        hi
+        r
+        fl
+        m
+        as
         (Prod.snd (f (os_world (os_start as))))
         hst
-        hgive))))
+        hgive2))))

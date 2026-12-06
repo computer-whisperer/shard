@@ -51,6 +51,7 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (s IStm)
    (ls (List (BitVec 64)))
    (m Mem)
@@ -59,12 +60,13 @@
    (K (-> Mem Prop))
    (w World))
   Prop
-  (exists ((out Outcome)) (and (wends p wx rs s ls m o out) (tied out v K w))))
+  (exists ((out Outcome)) (and (wends p wx rs dp s ls m o out) (tied out v K w))))
 ;; the same of a function on its arguments
 (def fn_ties
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (g IFn)
    (vs (List (BitVec 64)))
    (m Mem)
@@ -73,7 +75,7 @@
    (K (-> Mem Prop))
    (w World))
   Prop
-  (exists ((out Outcome)) (and (wfn_ans p wx rs g vs m o out) (tied out v K w))))
+  (exists ((out Outcome)) (and (wfn_ans p wx rs dp g vs m o out) (tied out v K w))))
 
 ;; ---- conditions on the memory left ------------------------------------------------------------------
 ;; the process ended in a callee: the caller's outcome is that end where its World is the callee's
@@ -95,6 +97,7 @@
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (g IFn implicit)
    (vs (List (BitVec 64)) implicit)
    (m Mem implicit)
@@ -103,8 +106,8 @@
    (K (-> Mem Prop) implicit)
    (w World implicit)
    (hl (= (List.length vs) (IFn.params g)))
-   (hb (ties p wx rs (IFn.body g) (enter g vs) m o v K w)))
-  (fn_ties p wx rs g vs m o v K w)
+   (hb (ties p wx rs dp (IFn.body g) (enter g vs) m o v K w)))
+  (fn_ties p wx rs dp g vs m o v K w)
   (by
     (cases hb
       ((intro (out gg)
@@ -113,6 +116,7 @@
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (s IStm implicit)
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
@@ -122,8 +126,8 @@
    (w World implicit)
    (K (-> Mem Prop))
    (h (forall ((m2 Mem)) (-> (K m2) (K2 m2))))
-   (hr (ties p wx rs s ls m o v K w)))
-  (ties p wx rs s ls m o v K2 w)
+   (hr (ties p wx rs dp s ls m o v K w)))
+  (ties p wx rs dp s ls m o v K2 w)
   (by
     (cases hr
       ((intro (out gg)
@@ -134,6 +138,7 @@
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (e IExp implicit)
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
@@ -144,16 +149,17 @@
    (he (= (ieval rs ls m e) (some v)))
    (hk (K m))
    (hw (= (os_world o) w)))
-  (ties p wx rs (SRet e) ls m o v K w)
+  (ties p wx rs dp (SRet e) ls m o v K w)
   (by
     (apply (Exists.intro (ORet v m o))
-      ((apply And.intro ((exact (wends_ret p wx rs e ls m o v he)))
+      ((apply And.intro ((exact (wends_ret p wx rs dp e ls m o v he)))
          ((show (and (= v v) (and (K m) (= (os_world o) w))))
           (exact (And.intro (Eq.refl v) (And.intro hk hw)))))))))
 (theorem tie_let
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (x Nat implicit)
    (e IExp implicit)
    (k IStm implicit)
@@ -165,8 +171,8 @@
    (w World implicit)
    (w0 (BitVec 64))
    (he (= (ieval rs ls m e) (some w0)))
-   (hk (ties p wx rs k (upd ls x w0) m o v K w)))
-  (ties p wx rs (SLet x e k) ls m o v K w)
+   (hk (ties p wx rs dp k (upd ls x w0) m o v K w)))
+  (ties p wx rs dp (SLet x e k) ls m o v K w)
   (by
     (cases hk
       ((intro (out gg)
@@ -177,6 +183,7 @@
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (a IExp implicit)
    (e IExp implicit)
    (k IStm implicit)
@@ -191,8 +198,8 @@
    (ha (= (ieval rs ls m a) (some q)))
    (he (= (ieval rs ls m e) (some w0)))
    (hm (= (mapped rs (w64_val q) 8 2) true))
-   (hk (ties p wx rs k ls (mem_put64 m (w64_val q) (w64_val w0)) o v K w)))
-  (ties p wx rs (SStore a e k) ls m o v K w)
+   (hk (ties p wx rs dp k ls (mem_put64 m (w64_val q) (w64_val w0)) o v K w)))
+  (ties p wx rs dp (SStore a e k) ls m o v K w)
   (by
     (cases hk
       ((intro (out gg)
@@ -202,6 +209,7 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (a IExp)
    (cc ICmp)
    (b IExp)
@@ -218,19 +226,20 @@
    (ha (= (ieval rs ls m a) (some x)))
    (hb (= (ieval rs ls m b) (some y)))
    (hc (= (icmp cc x y) true))
-   (hr (ties p wx rs t ls m o v K w)))
-  (ties p wx rs (SIf a cc b t e) ls m o v K w)
+   (hr (ties p wx rs dp t ls m o v K w)))
+  (ties p wx rs dp (SIf a cc b t e) ls m o v K w)
   (by
     (cases hr
       ((intro (out gg)
          (apply (Exists.intro out)
            ((exact
-              (And.intro (wends_if_true p wx rs a cc b t e ls m o x y out ha hb hc (And.left gg))
+              (And.intro (wends_if_true p wx rs dp a cc b t e ls m o x y out ha hb hc (And.left gg))
                 (And.right gg))))))))))
 (theorem tie_if_false
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (a IExp)
    (cc ICmp)
    (b IExp)
@@ -247,19 +256,21 @@
    (ha (= (ieval rs ls m a) (some x)))
    (hb (= (ieval rs ls m b) (some y)))
    (hc (= (icmp cc x y) false))
-   (hr (ties p wx rs e ls m o v K w)))
-  (ties p wx rs (SIf a cc b t e) ls m o v K w)
+   (hr (ties p wx rs dp e ls m o v K w)))
+  (ties p wx rs dp (SIf a cc b t e) ls m o v K w)
   (by
     (cases hr
       ((intro (out gg)
          (apply (Exists.intro out)
            ((exact
-              (And.intro (wends_if_false p wx rs a cc b t e ls m o x y out ha hb hc (And.left gg))
+              (And.intro
+                (wends_if_false p wx rs dp a cc b t e ls m o x y out ha hb hc (And.left gg))
                 (And.right gg))))))))))
 (theorem tie_tail
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (i Nat implicit)
    (es (List IExp) implicit)
    (ls (List (BitVec 64)) implicit)
@@ -272,8 +283,8 @@
    (vs (List (BitVec 64)))
    (hes (= (ievals rs ls m es) (some vs)))
    (hg (= (fn_at p i) (some g)))
-   (hr (fn_ties p wx rs g vs m o v K w)))
-  (ties p wx rs (STail (CFn i) es) ls m o v K w)
+   (hr (fn_ties p wx rs dp g vs m o v K w)))
+  (ties p wx rs dp (STail (CFn i) es) ls m o v K w)
   (by
     (cases hr
       ((intro (out gg)
@@ -285,6 +296,7 @@
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (x Nat implicit)
    (i Nat implicit)
    (es (List IExp) implicit)
@@ -302,23 +314,23 @@
    (w1 World)
    (hes (= (ievals rs ls m es) (some vs)))
    (hg (= (fn_at p i) (some g)))
-   (hc (fn_ties p wx rs g vs m o v1 K1 w1))
+   (hc (fn_ties p wx rs dp g vs m o v1 K1 w1))
    (hlive
      (forall ((m1 Mem) (o1 Os))
-       (-> (K1 m1) (= (os_world o1) w1) (ties p wx rs k (upd ls x v1) m1 o1 v K w))))
+       (-> (K1 m1) (= (os_world o1) w1) (ties p wx rs dp k (upd ls x v1) m1 o1 v K w))))
    (hdead (-> (= (runs (World.life w1)) false) (= w w1))))
-  (ties p wx rs (SCall x (CFn i) es k) ls m o v K w)
+  (ties p wx rs dp (SCall x (CFn i) es k) ls m o v K w)
   (by
     (cases hc
       ((intro (q gq)
          (have fin
-           (-> (wfn_ans p wx rs g vs m o q) (tied q v1 K1 w1)
-             (ties p wx rs (SCall x (CFn i) es k) ls m o v K w))
+           (-> (wfn_ans p wx rs dp g vs m o q) (tied q v1 K1 w1)
+             (ties p wx rs dp (SCall x (CFn i) es k) ls m o v K w))
            (cases q
              ((ORet (v0 m0 o0) (intro hq0 ht0) (have e1 (= v0 v1) (exact (And.left ht0)))
                 (have e2 (K1 m0) (exact (And.left (And.right ht0))))
                 (have e3 (= (os_world o0) w1) (exact (And.right (And.right ht0))))
-                (have hq1 (wfn_ans p wx rs g vs m o (ORet v1 m0 o0)) (rw (<- e1)) (exact hq0))
+                (have hq1 (wfn_ans p wx rs dp g vs m o (ORet v1 m0 o0)) (rw (<- e1)) (exact hq0))
                 (cases (hlive m0 o0 e2 e3)
                   ((intro (out gk)
                      (apply (Exists.intro out)
@@ -332,11 +344,91 @@
                      (And.intro (wends_call_end g vs r hes hg hq0)
                        (tied_end r v1 K1 w1 v K w ht0 (hdead hst))))))))))
          (exact (fin (And.left gq) (And.right gq))))))))
+;; a function tied at a depth is tied at any greater one
+(theorem fn_ties_deeper
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (g IFn implicit)
+   (vs (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (o Os implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (dq Nat)
+   (hd (<= dp dq))
+   (h (fn_ties p wx rs dp g vs m o v K w)))
+  (fn_ties p wx rs dq g vs m o v K w)
+  (by
+    (cases h
+      ((intro (out gg)
+         (apply (Exists.intro out)
+           ((exact (And.intro (wfn_ans_deeper dq hd (And.left gg)) (And.right gg))))))))))
+;; a call that may nest (`CRec`), above the depth 0: the callee tied one level down, its
+;; condition K1; what follows runs at the caller's depth on ANY memory K1 holds of
+(theorem tie_rec
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (o Os implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (v1 (BitVec 64))
+   (K1 (-> Mem Prop))
+   (w1 World)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some g)))
+   (hz (Not (= dp 0)))
+   (hc (fn_ties p wx rs (- dp 1) g vs m o v1 K1 w1))
+   (hlive
+     (forall ((m1 Mem) (o1 Os))
+       (-> (K1 m1) (= (os_world o1) w1) (ties p wx rs dp k (upd ls x v1) m1 o1 v K w))))
+   (hdead (-> (= (runs (World.life w1)) false) (= w w1))))
+  (ties p wx rs dp (SCall x (CRec i) es k) ls m o v K w)
+  (by
+    (cases hc
+      ((intro (q gq)
+         (have fin
+           (-> (wfn_ans p wx rs (- dp 1) g vs m o q) (tied q v1 K1 w1)
+             (ties p wx rs dp (SCall x (CRec i) es k) ls m o v K w))
+           (cases q
+             ((ORet (v0 m0 o0) (intro hq0 ht0) (have e1 (= v0 v1) (exact (And.left ht0)))
+                (have e2 (K1 m0) (exact (And.left (And.right ht0))))
+                (have e3 (= (os_world o0) w1) (exact (And.right (And.right ht0))))
+                (have hq1 (wfn_ans p wx rs (- dp 1) g vs m o (ORet v1 m0 o0))
+                  (rw (<- e1))
+                  (exact hq0))
+                (cases (hlive m0 o0 e2 e3)
+                  ((intro (out gk)
+                     (apply (Exists.intro out)
+                       ((exact
+                          (And.intro (wends_rec g vs v1 m0 o0 hes hg hz hq1 (And.left gk))
+                            (And.right gk)))))))))
+              (OEnd (r) (intro hq0 ht0)
+                (have hst (= (runs (World.life w1)) false) (exact (And.left ht0)))
+                (apply (Exists.intro (OEnd r))
+                  ((exact
+                     (And.intro (wends_rec_end g vs r hes hg hz hq0)
+                       (tied_end r v1 K1 w1 v K w ht0 (hdead hst))))))))))
+         (exact (fin (And.left gq) (And.right gq))))))))
 ;; the same of a callee that leaves the outside as it was
 (theorem tie_call_same
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (x Nat implicit)
    (i Nat implicit)
    (es (List IExp) implicit)
@@ -353,11 +445,11 @@
    (K1 (-> Mem Prop))
    (hes (= (ievals rs ls m es) (some vs)))
    (hg (= (fn_at p i) (some g)))
-   (hc (fn_ties p wx rs g vs m o v1 K1 (os_world o)))
+   (hc (fn_ties p wx rs dp g vs m o v1 K1 (os_world o)))
    (hk
      (forall ((m1 Mem) (o1 Os))
-       (-> (K1 m1) (= (os_world o1) (os_world o)) (ties p wx rs k (upd ls x v1) m1 o1 v K w)))))
-  (ties p wx rs (SCall x (CFn i) es k) ls m o v K w)
+       (-> (K1 m1) (= (os_world o1) (os_world o)) (ties p wx rs dp k (upd ls x v1) m1 o1 v K w)))))
+  (ties p wx rs dp (SCall x (CFn i) es k) ls m o v K w)
   (by
     (apply (tie_call g vs v1 K1 (os_world o)) ((exact hes)) ((exact hg)) ((exact hc)) ((exact hk))
       ((intro hst)
@@ -368,6 +460,7 @@
   ((p (List IFn) implicit)
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
+   (dp Nat implicit)
    (x Nat implicit)
    (j Nat implicit)
    (es (List IExp) implicit)
@@ -386,15 +479,15 @@
    (hc (exists ((q Outcome)) (and (= (wx j vs m o) (some q)) (tied q v1 K1 w1))))
    (hlive
      (forall ((m1 Mem) (o1 Os))
-       (-> (K1 m1) (= (os_world o1) w1) (ties p wx rs k (upd ls x v1) m1 o1 v K w))))
+       (-> (K1 m1) (= (os_world o1) w1) (ties p wx rs dp k (upd ls x v1) m1 o1 v K w))))
    (hdead (-> (= (runs (World.life w1)) false) (= w w1))))
-  (ties p wx rs (SCall x (CExt j) es k) ls m o v K w)
+  (ties p wx rs dp (SCall x (CExt j) es k) ls m o v K w)
   (by
     (cases hc
       ((intro (q gq)
          (have fin
            (-> (= (wx j vs m o) (some q)) (tied q v1 K1 w1)
-             (ties p wx rs (SCall x (CExt j) es k) ls m o v K w))
+             (ties p wx rs dp (SCall x (CExt j) es k) ls m o v K w))
            (cases q
              ((ORet (v0 m0 o0) (intro hq0 ht0) (have e1 (= v0 v1) (exact (And.left ht0)))
                 (have e2 (K1 m0) (exact (And.left (And.right ht0))))

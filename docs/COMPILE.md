@@ -310,8 +310,8 @@ Only the two ends are fixed. The chain between them is assembled from facts: def
 (the erasure, believed today) → passes → instructions → bytes.
 
 §5's chain for one function starts at its definition and passes through no program and no
-erasure. It reaches a function that returns, and eighteen functions that write, three of them
-told here (the fifteen more — loops over arguments, a test of a byte, a count, a line made in a buffer, a chain of cells built in a region — are
+erasure. It reaches a function that returns, and twenty functions that write, three of them
+told here (the seventeen more — loops over arguments, a test of a byte, a count, a line made in a buffer, a chain of cells built in a region, cells of a pool freed and used again, a function that calls itself and goes on — are
 `v3/compile/README.md`'s). `greet`
 (`v3/compile/greet_src.shard`) is a function on a World whose file is proven to end as its value
 on the World a process starts with says, for every list of the kernel's answers — the text
@@ -400,7 +400,12 @@ Open in §5's form, each found by the trial or by the review before it:
   the views state answers that name nothing outside; and how a definition's World parameter,
   which no code holds, is dropped by a tool: the tie is by hand and nothing in the language
   marks such a parameter;
-- a stack need that depends on the arguments — recursion that is not a tail call;
+- a stack need that depends on the arguments, beyond what is built: a function that calls
+  itself and goes on is compiled, its need the words a level for each level of a run's depth
+  and the depth a term its tie states (`v3/compile/README.md`, "A function that calls itself
+  and goes on"; `LAW.md` §6 ruling 38) — not a tail call of a later function, not a depth
+  the fixed step cannot show to fall by arithmetic, and the stack is the process's own, its
+  size an assumption a file's theorem states;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A low form that follows pointers takes two parameters that no code holds — the list a chain
   of cells stands for, by which its recursion descends, and the ranges it may touch — and nothing

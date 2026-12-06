@@ -40,6 +40,7 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (cal ICallee)
    (n Nat)
    (vs (List (BitVec 64)))
@@ -47,21 +48,75 @@
    (o Os)
    (out Outcome))
   Prop
-  (and (= (List.length vs) n) (exists ((n1 Fuel)) (= (wcal_run n1 p wx rs cal vs m o) (some out)))))
-;; every callee the pass has an entry and a need for realizes its answer there
+  (and (= (List.length vs) n)
+    (exists ((n1 Fuel)) (= (wcal_run n1 p wx rs dp cal vs m o) (some out)))))
+;; every callee the pass has an entry and a need for realizes its answer there, in a run of the
+;; depth dp, with the room of that depth (inv.shard `call_room`): a function called at no cost
+;; of depth its answer at dp, one called by a call that may nest its answer one level down
 (def env_ok
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
-   (fs (List (Prod Nat Nat))))
+   (fs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat))
   Prop
   (forall ((cal ICallee) (n Nat) (en (Prod Nat Nat)))
-    (-> (= (callee_at xs fs p cal n) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (cal_ans p wx rs cal n)))))
+    (-> (= (callee_at xs fs zs p cal n) (some en))
+      (wrealizes tbl clo chi (Prod.fst en) (call_room bw dp cal (Prod.snd en)) rs
+        (cal_ans p wx rs dp cal n)))))
+;; a call whose callee's run has an outcome has room: what the statement's need counts for the
+;; call, with the words of the run's depth, covers the return address and the callee's room.
+;; A call that may nest has no outcome at the depth 0; above it, the words of one level are
+;; what the need left out
+(theorem call_fits
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (n Fuel)
+   (cal ICallee)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (q Outcome)
+   (bw Nat)
+   (k Nat)
+   (j Nat)
+   (hq (= (wcal_run n p wx rs dp cal vs m o) (some q)))
+   (h (<= (+ (call_need bw cal k) (* bw dp)) j)))
+  (<= (+ (call_room bw dp cal k) 1) j)
+  (by
+    (have g
+      (-> (= (wcal_run n p wx rs dp cal vs m o) (some q)) (<= (+ (call_need bw cal k) (* bw dp)) j)
+        (<= (+ (call_room bw dp cal k) 1) j))
+      (cases cal
+        ((CFn (i) (intro h0) (show (-> (<= (+ (+ k 1) (* bw dp)) j) (<= (+ (+ k (* bw dp)) 1) j)))
+           (intro h1)
+           (arith))
+         (CExt (i) (intro h0) (show (-> (<= (+ (+ k 1) (* bw dp)) j) (<= (+ k 1) j))) (intro h1)
+           (have h2 (<= (+ k 1) (+ (+ k 1) (* bw dp))) (exact (Nat.le_add_right (+ k 1) (* bw dp))))
+           (arith))
+         (CRec (i) (intro h0)
+           (show (-> (<= (+ (- (+ k 1) bw) (* bw dp)) j) (<= (+ (+ k (* bw (- dp 1))) 1) j)))
+           (intro h1)
+           (cases (Nat.decEq dp 0)
+             ((isTrue (hz)
+                (have h2 (= (@Option.none Outcome) (some q))
+                  (rw (<- (wcal_rec_zero p wx rs dp n i vs m o hz)))
+                  (exact h0))
+                (exact (absurd (Eq.symm h2) (Option.some_ne_none q))))
+              (isFalse (hz)
+                (have g1 (<= (+ k 1) (+ (- (+ k 1) bw) bw))
+                  (exact (Nat.le_add_of_sub_le (Nat.le_refl (- (+ k 1) bw)))))
+                (have g2 (= (* bw dp) (+ (* bw (- dp 1)) bw)) (exact (mul_pred bw dp hz)))
+                (arith))))))))
+    (exact (g hq h))))
 
 ;; ---- the arguments ------------------------------------------------------------------------------
 ;; The code of the arguments es from the i-th argument register on: from a state whose first i

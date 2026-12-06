@@ -609,6 +609,24 @@ admitted that the logic does not derive.
     defer the decision for now -- continue with the second allocation scheme." (a checkpoint:
     a region is words the start-up pushes until it is taken up again; the second scheme is
     `v3/compile/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
+38. *The stack of a function that calls itself is shown by a proven bound and one check at the
+    entry.* Released with "Good. Let's continue with recursion in the pass", and asked how a
+    compiled program is to be shown to have enough stack for a function that calls itself and
+    then goes on — each nested call takes more —, with three options: a bound that is proven
+    for each such function and compared once, at the entry, with the stack the program's
+    theorem says it assumes, a reserved status where it is short, no check at a call; a
+    comparison the compiler puts at every such call, with no bound proven and the theorem
+    weakened to "or exits with the stack's status" for inputs it does not name; or the
+    kernel's guard page as for a C program, the theorem saying "or the process is killed".
+    The owner chose the first, the option recommended to them: "Proven bound, one entry
+    check". (A choice among options put, with no reason given: a checkpoint, cheap to
+    reopen.) What it settles: no instruction tests the stack at a call, and a program's
+    theorem says for which inputs it runs. Not ruled by it, the agent's choices in building
+    it (`DECISIONS.md`, "A FUNCTION THAT CALLS ITSELF"): the stack is the process's own, and
+    the theorem states how many words of it a start is assumed — no stack of the program's
+    own, which waits on where a region's memory comes from (37); a call that may nest is
+    marked in the intermediate code and a run counts only those; the bound is a term the
+    claim's author states and the fixed step proves to fall.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

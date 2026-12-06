@@ -44,6 +44,7 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -57,28 +58,32 @@
     (-> (code_in c tbl) (args_in c vs) (room c clo chi f kc) (data_ok c rs clo chi f kc)
       (agree rs m (Cpu.mem c))
       (= (List.length vs) na)
-      (= (wcal_run n p wx rs cal vs m o) (some out))
+      (= (wcal_run n p wx rs dp cal vs m o) (some out))
       (arrives rs f kc c (at_pc c (w64 ea)) o out))))
-;; every callee a tail call may have is known so, for the fuel n
+;; every callee a tail call may have is known so, for the fuel n, with the room of the run's
+;; depth (inv.shard `tail_room`)
 (def tenv_ok
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (ts (List (Prod Nat Nat)))
+   (bw Nat)
    (n Fuel))
   Prop
   (forall ((cal ICallee) (na Nat) (en (Prod Nat Nat)))
-    (-> (= (callee_at xs ts p cal na) (some en))
-      (tail_fact p wx rs tbl clo chi cal na (Prod.fst en) (Prod.snd en) n))))
+    (-> (= (callee_at xs ts nil p cal na) (some en))
+      (tail_fact p wx rs dp tbl clo chi cal na (Prod.fst en) (tail_room bw dp cal (Prod.snd en)) n))))
 ;; code that realizes a callee's answer is known so for every fuel
 (theorem tail_of_real
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -87,14 +92,14 @@
    (ea Nat)
    (kc Nat)
    (n Fuel)
-   (hr (wrealizes tbl clo chi ea kc rs (cal_ans p wx rs cal na))))
-  (tail_fact p wx rs tbl clo chi cal na ea kc n)
+   (hr (wrealizes tbl clo chi ea kc rs (cal_ans p wx rs dp cal na))))
+  (tail_fact p wx rs dp tbl clo chi cal na ea kc n)
   (by
     (intro c vs m f o out hcode hargs hroom hdo hag hlen hq)
-    (have hans (cal_ans p wx rs cal na vs m o out)
+    (have hans (cal_ans p wx rs dp cal na vs m o out)
       (show
         (and (= (List.length vs) na)
-          (exists ((n0 Fuel)) (= (wcal_run n0 p wx rs cal vs m o) (some out)))))
+          (exists ((n0 Fuel)) (= (wcal_run n0 p wx rs dp cal vs m o) (some out)))))
       (apply And.intro ((exact hlen)) ((apply (Exists.intro n) ((exact hq))))))
     (exact (hr c vs m f o out hcode hargs hroom hdo hag hans))))
 
@@ -108,6 +113,7 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -125,7 +131,7 @@
    (vs (List (BitVec 64)))
    (o Os)
    (out Outcome)
-   (hT (tail_fact p wx rs tbl clo chi cal na ea kc n1))
+   (hT (tail_fact p wx rs dp tbl clo chi cal na ea kc n1))
    (wt (framed c0 tbl clo chi f k m0 ct k (cons (ret_addr c0) nil)))
    (h3 (= (reg ct 3) (reg c0 3)))
    (h5 (= (reg ct 5) (reg c0 5)))
@@ -138,7 +144,7 @@
    (hkm (kept_mem rs f k (Cpu.mem c0) m0))
    (hargs (args_in ct vs))
    (hlen (= (List.length vs) na))
-   (hq (= (wcal_run n1 p wx rs cal vs mi o) (some out)))
+   (hq (= (wcal_run n1 p wx rs dp cal vs mi o) (some out)))
    (hkc (<= kc k)))
   (arrives rs f k c0 (at_pc ct (w64 ea)) o out)
   (by
@@ -223,6 +229,7 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -243,9 +250,9 @@
    (na Nat)
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (hT (tail_fact p wx rs tbl clo chi cal na ea kc n1))
+   (hT (tail_fact p wx rs dp tbl clo chi cal na ea kc n1))
    (hlen (= (List.length vs) na))
-   (hq (= (wcal_run n1 p wx rs cal vs mi o) (some out)))
+   (hq (= (wcal_run n1 p wx rs dp cal vs mi o) (some out)))
    (hpl (placed tbl b (pops (cons (Jmp (rel ea (+ b 15))) nil))))
    (hkc (<= kc (+ d 6)))
    (hrip (= (Cpu.rip cs) (w64 b)))
@@ -316,7 +323,7 @@
     (exact
       (arrives_from rs f (+ d 6) c0 cs (at_pc (e6 cs b) (w64 ea)) o out
         (reaches_trans cs (e6 cs b) (at_pc (e6 cs b) (w64 ea)) rp rj)
-        (tail_law p wx rs tbl clo chi cal na ea kc n1 c0 f (+ d 6) m0 (e6 cs b) mi vs o out hT wt
+        (tail_law p wx rs dp tbl clo chi cal na ea kc n1 c0 f (+ d 6) m0 (e6 cs b) mi vs o out hT wt
           (And.left (And.right gp))
           (And.left (And.right (And.right gp)))
           (And.left (And.right (And.right (And.right gp))))
@@ -335,6 +342,7 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -364,10 +372,10 @@
    (na Nat)
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (hT (tail_fact p wx rs tbl clo chi cal na ea kc n1))
+   (hT (tail_fact p wx rs dp tbl clo chi cal na ea kc n1))
    (hvs (= (ievals rs ls mi es) (some vs)))
    (hlen (= (List.length vs) na))
-   (hq (= (wcal_run n1 p wx rs cal vs mi o) (some out)))
+   (hq (= (wcal_run n1 p wx rs dp cal vs mi o) (some out)))
    (hca (= (cargs es 0 nl) (some ca)))
    (hpl (placed tbl a (List.append ca (tail_out nl ea (+ a (isize ca))))))
    (hkc (<= kc (+ d 6)))
@@ -451,7 +459,7 @@
               (have hargsS (args_in cs vs) (exact (And.intro hl6 hxs)))
               (exact
                 (arrives_from rs f (+ d 6) c0 c cs o out (reaches_trans c c1 cs r1 rs1)
-                  (tail_jump p wx rs tbl clo chi n1 cal mi o out cs
+                  (tail_jump p wx rs dp tbl clo chi n1 cal mi o out cs
                     (+ (+ a (isize ca)) (isize (slots_out nl)))
                     c0
                     f
@@ -479,12 +487,15 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
    (ts (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (n1 Fuel)
    (cal ICallee)
    (es (List IExp))
@@ -504,11 +515,11 @@
    (sl (List (BitVec 64)))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ht (tenv_ok p wx rs tbl clo chi xs ts n1))
-   (hrun (= (wrun (FS n1) p wx rs (STail cal es) ls mi o) (some out)))
-   (hcs (= (cstm xs fs ts p nl a (STail cal es)) (some code)))
+   (ht (tenv_ok p wx rs dp tbl clo chi xs ts bw n1))
+   (hrun (= (wrun (FS n1) p wx rs dp (STail cal es) ls mi o) (some out)))
+   (hcs (= (cstm xs fs ts zs p nl a (STail cal es)) (some code)))
    (hpl (placed tbl a code))
-   (hsn (<= (sneed xs fs ts p nl (STail cal es)) j))
+   (hsn (<= (+ (sneed xs fs ts zs bw p nl (STail cal es)) (* bw dp)) j))
    (hrip (= (Cpu.rip c) (w64 a)))
    (w (framed c0 tbl clo chi f (+ d 6) m0 c j (app sl (saved c0))))
    (hls (= ls (app (List.take nl (regs6 c)) sl)))
@@ -519,13 +530,14 @@
    (hdo (data_ok c0 rs clo chi f (+ d 6))))
   (arrives rs f (+ d 6) c0 c o out)
   (by
-    (cases (wrun_tail_inv p wx rs n1 cal es ls mi o out hrun)
+    (cases (wrun_tail_inv p wx rs dp n1 cal es ls mi o out hrun)
       ((intro (vs g0)
-         (cases (cstm_tail_inv xs fs ts p nl a cal es code hcs)
+         (cases (cstm_tail_inv xs fs ts zs p nl a cal es code hcs)
            ((intro (en g1)
               (cases en
                 ((mk (ea kc)
-                   (have hcal (= (callee_at xs ts p cal (List.length es)) (some (Prod.mk ea kc)))
+                   (have hcal
+                     (= (callee_at xs ts nil p cal (List.length es)) (some (Prod.mk ea kc)))
                      (exact (And.left g1)))
                    (cases (And.right g1)
                      ((intro (ca g2)
@@ -534,20 +546,25 @@
                         (have hpl2 (placed tbl a (List.append ca (tail_out nl ea (+ a (isize ca)))))
                           (rw (<- hcd))
                           (exact hpl))
-                        (have hT (tail_fact p wx rs tbl clo chi cal (List.length es) ea kc n1)
+                        (have hT
+                          (tail_fact p wx rs dp tbl clo chi cal (List.length es) ea
+                            (tail_room bw dp cal kc)
+                            n1)
                           (exact (ht cal (List.length es) (Prod.mk ea kc) hcal)))
-                        (have hk0 (<= kc (+ (+ j (nsl nl)) 6))
-                          (exact (sneed_tail xs fs ts p nl cal es (Prod.mk ea kc) j hcal hsn)))
-                        (have hkc (<= kc (+ d 6)) (arith hk0 hj hsl))
+                        (have hk0 (<= (tail_room bw dp cal kc) (+ (+ j (nsl nl)) 6))
+                          (exact
+                            (sneed_tail xs fs ts zs bw p nl cal es (Prod.mk ea kc) j dp hcal hsn)))
+                        (have hkc (<= (tail_room bw dp cal kc) (+ d 6)) (arith hk0 hj hsl))
                         (exact
-                          (tail_core p wx rs tbl clo chi xs fs ts n1 cal es ls mi o out c a c0 f d
+                          (tail_core p wx rs dp tbl clo chi xs fs ts n1 cal es ls mi o out c a c0 f
+                            d
                             nl
                             m0
                             j
                             sl
                             vs
                             ea
-                            kc
+                            (tail_room bw dp cal kc)
                             ca
                             (List.length es)
                             hall

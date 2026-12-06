@@ -2210,6 +2210,54 @@ entries are explained under "Measured" at the end.
   carry a failure (the proposal's leak 4, still to be met); two libraries in two ranges —
   both stand in one buffer here, and a function that changes two ranges has no condition to
   say so.
+- A FUNCTION THAT CALLS ITSELF AND GOES ON: THE DEPTH OF A RUN, AND A STACK NEED THAT GROWS
+  WITH IT (2026-12-06; the owner: "Good. Let's continue with recursion in the pass", and of
+  three ways to show a program has the stack — a proven bound with one check at the entry, a
+  check at every such call, the kernel's guard page — chose the first, the one recommended:
+  `LAW.md` §6 ruling 38; `v3/compile/README.md`, "A function that calls itself and goes on").
+  Chosen because: no instruction is spent at a call (the bar is no regret against C); the
+  theorem says for which inputs the program runs, where a check at each call or a guard page
+  leave "or it fails" with the inputs unnamed; it is what ruling 24 (3) says of memory. Not
+  chosen: the check at each call (a comparison and a branch a call, and a theorem that names
+  its inputs only if the bound is proven anyway); the guard page (an assumption about one
+  kernel, nothing on a machine with none).
+  Chosen by me inside it, and not put to the owner:
+  - THE STACK IS THE PROCESS'S OWN. The file's theorem assumes a stated number of words under
+    the stack pointer at the start, as every file's theorem did with a small number; now the
+    number has the words a level times the depth in it. Not chosen: a stack of the program's
+    own in a segment the executable declares — it waits on where a region's memory comes
+    from (ruling 37, deferred). The cost: where a kernel gives less than the theorem assumes
+    the process is ended by a signal, outside what the theorem covers (seen: `nest` at its
+    depth under a 72 KB limit).
+  - A CALL THAT MAY NEST IS MARKED (`CRec`), and a run's depth counts only those. Not chosen:
+    counting every call of a function — every tie in the tree would then state a depth, and
+    the pass could bound none of them alone; or telling such a call by its callee's index —
+    the run of a statement does not know which function it stands in. The cost: whoever
+    writes the code marks the calls, and a `CFn` call of a later function is refused.
+  - THE DEPTH IS THE LAST WORD OF A TIE (`fn_ties_in … D`), and `fn_ties_at` is the same at
+    0: no claim in the tree changed, and the twelve rules keep their names and the order of
+    their premises. Not chosen: a depth in every tie.
+  - THE NEED IS TWO NUMBERS: a static need and THE WORDS A LEVEL, one a module. A function
+    at the depth d is realized with `need + bw * d` words. Not chosen: a need computed anew
+    for each depth (the pass run d times in K, and its listing shown the same each time).
+    The pass is proven for ANY words a level and ANY table that agrees with its answer;
+    which it takes is a choice checked by the pass's own second run, not proven.
+  What it cost, measured: the walk's search changed by nothing — the scratch test before any
+  edit tied a function that calls itself with the walk as it stood, and what was added are
+  rules (`in_fn`, `at_rec*`, `at_call_in*`, `at_tail_in`) and one lemma of lists
+  (`len_falls`). A PRODUCER'S PROGRAM, HELD OUT, was proven the same day: `mirror`, a small
+  model's from the brief's new section and `nest`'s files, whose function writes before its
+  call of itself and after — at its second run of the check, no proof written, no lemma
+  added (94,841 tokens, one session). The pass's proof (nine files) was carried by threading the depth, the table
+  and the words a level through its statements, the arithmetic changed at the call, the
+  tail call and the function's entry; the module's theorem is the old induction inside one
+  on the depth. `nest` — four functions, the entry's check, the file's theorem within the
+  depth 999 — was proven at the first run of the check.
+  NOT SHOWN: a tail call of a later function, or a tail call that may nest; a depth that is
+  not shown to fall by linear arithmetic (a tree's height); the words a level of each cycle
+  of calls apart; a function that calls itself twice; the check of the entry by
+  anything but a count of arguments; a recursion whose depth the input does not bound unless
+  the meaning counts it.
 
 ## Proofs and automation
 

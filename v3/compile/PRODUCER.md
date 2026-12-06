@@ -46,7 +46,11 @@ hypotheses are written in, and the lemmas a kit names.
                                       numbered 0 … P+L-1: the parameters first, the rest start at 0
     (SLet x E K)                      local x := E, then K
     (SStore A E K)                    the word E stored at address A, then K
-    (SCall x (CFn i) (list ARG…) K)   x := what function i of the program returns, then K
+    (SCall x (CFn i) (list ARG…) K)   x := what function i of the program returns, then K:
+                                      i is a function BEFORE this one in the program
+    (SCall x (CRec i) (list ARG…) K)  the same of ANY function of the program, this one among
+                                      them: a call that may nest ("A function that calls
+                                      itself and goes on")
     (SCall x (CExt 0) (list A N) K)   the platform's `write_all`: the N bytes at address A are
                                       written; x := 1; then K
     (SIf A CMP B THEN ELSE)           CMP is CLtu (unsigned <), CGeu (unsigned >=), CEq (the
@@ -314,6 +318,42 @@ Two producers' own, each from a meaning it was handed: `back_src.shard` with `ba
 handed down to the follower, a region of 21 words — and `sift_src.shard` with its three — the
 follower calling a function that tests a byte (`skip_ir.shard`'s), a region of 39 words.
 
+## A function that calls itself and goes on
+
+A loop is a tail call of the function itself: `(STail (CFn i) …)`. A meaning may instead do
+something AFTER the rest is done — `((cons s r) (LINE s (EACH r w)))`: the rest first, then
+this one's line (`nest_src.shard`). Its code calls ITSELF and then goes on
+(`nest_ir.shard`, `nest_claim.shard`, `nest_build.shard`: read all four files). What is still
+to be done waits in the function's locals, a level of calls for each element; nothing is
+allotted, and no region is needed.
+
+- THE CALL OF ITSELF is `(SCall x (CRec i) (list ARG…) K)`, `i` the function's own index:
+  `CRec`, not `CFn`. What is needed after the call — this element's string — is loaded into a
+  local BEFORE it; the arguments of the call are the locals moved on (`nest_code2`).
+- ITS TIE is `fn_ties_in`, not `fn_ties_at`: the same ten words and one more, THE DEPTH —
+  how many levels the function may open, a term in the list it is tied by:
+
+      (fn_ties_in p wx rs CODE ARGS m w0 WORD K WORLD (List.length ss))
+
+  The list is a parameter of the theorem, the hint is `(induct ss)`, as for a loop
+  (`nest_at_tie2`). Nothing else differs: the same hypotheses, the same premises.
+- A FUNCTION THAT CALLS IT — by `(CFn i)`: it is an earlier function — is tied within a depth
+  too, a NUMBER no less than the callee's can be: the entry's is the most the entry lets
+  through (`nest_at_tie3`, `999`). A function that calls neither stays `fn_ties_at`.
+- THE ENTRY tests the COUNT of the arguments after the name, `c`, as a program on a region
+  does: `(SIf (EVar c) CLtu (ENum (w64 N)) GO (SRet (ENum (w64 75))))`, with `NAME_need` the
+  number of arguments after the name and the entry's word and World those of the meaning
+  WRAPPED, `(or_short NAME_need N (w64 75) NAME args w0)` ("A value built in a region", THE
+  ENTRY). With fewer than N arguments the recursion opens at most N - 1 levels: the entry's
+  tie is within the depth N - 1, and THE FILE'S THEOREM NAMES THAT DEPTH:
+
+      (theorem NAME_file_ends ()
+        (file_ends_deep NAME_data NAME_argd NAME_prog I D (or_short NAME_need N (w64 75) NAME))
+        (auto walk (file) (uses NAME_at_tieI)))
+
+  with D the number N - 1 written out. The stack a start is assumed is for that depth.
+- THE KIT needs nothing for the call or the depth: no lemma is added for either.
+
 ## The claim
 
 One theorem for each function of the code, in the order of the code, named `NAME_at_tieI`.
@@ -432,6 +472,13 @@ theorem the last — it prints `question I: filled by the walk` — proven — o
     OPEN premise K of RULE  after: RULES…     the rules applied down to here, one a statement
       |- GOAL                                 what it could not prove
         . LEMMA refused: …                    why each fitting lemma did not apply
+
+A call and a tail call have more than one rule. Left open, such a statement is named by its
+form — `OPEN premise -1 of STail.CFn`, `SCall.CFn`, `SCall.CRec` — and under it stands each
+rule with the premise of it that stayed open (`rule compile.tie_at.at_tail: its premise 4`
+and its goal). Read the rule that fits the callee's tie: `at_tail`, `at_call…` for a callee
+tied `fn_ties_at`, `at_tail_in`, `at_call_in…` for one tied `fn_ties_in`, `at_rec…` for a
+`CRec`; the other rules' lines are no fault.
 
 Read the goal. Usual causes: the code does not compute what the representation's lemma is
 stated with (use the idioms); a hypothesis is missing from the theorem (a region, an `fI`,

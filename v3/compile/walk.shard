@@ -136,24 +136,38 @@
 ;; project's rule for a call of an outside function. A call of the program's own function has
 ;; three: of a callee that leaves the memory and the outside as they were, of one that leaves
 ;; the memory, and the rule of any callee — the first whose premises close is the one applied.
+;; Each of the three stands twice for a call that costs no depth (`CFn`): of a callee tied at
+;; the depth 0 (`fn_ties_at`, what a claim states of a function that opens no call that may
+;; nest), tried first, and of one tied within a depth of its own (`fn_ties_in`), no more than
+;; the caller's; a call that may nest (`CRec`) has the three of a callee tied within a depth
+;; BELOW the caller's. The comparison of the two depths is a premise like any other: the
+;; solver closes it, by arithmetic where nothing else does.
 ;; A form's key with `.both` after it names the rule applied where none of the form's rules
 ;; closed at any depth: a test nothing settled is walked both ways
 (fn tie_rules ((ext Symbol)) (List (Prod Symbol (List Symbol)))
   (list (Prod.mk (sym "fn_ties_at") (list (sym "compile.tie_at.at_fn")))
+    (Prod.mk (sym "fn_ties_in") (list (sym "compile.tie_at.in_fn")))
     (Prod.mk (sym "SRet") (list (sym "compile.tie_at.at_ret")))
     (Prod.mk (sym "SLet") (list (sym "compile.tie_at.at_let")))
     (Prod.mk (sym "SStore") (list (sym "compile.tie_at.at_store")))
     (Prod.mk (sym "SIf") (list (sym "compile.tie_at.at_if_true") (sym "compile.tie_at.at_if_false")))
     (Prod.mk (sym "SIf.both") (list (sym "compile.tie_at.at_if")))
-    (Prod.mk (sym "STail.CFn") (list (sym "compile.tie_at.at_tail")))
+    (Prod.mk (sym "STail.CFn")
+      (list (sym "compile.tie_at.at_tail") (sym "compile.tie_at.at_tail_in")))
     (Prod.mk (sym "SCall.CFn")
       (list (sym "compile.tie_at.at_call_pure") (sym "compile.tie_at.at_call_kept")
-        (sym "compile.tie_at.at_call")))
+        (sym "compile.tie_at.at_call")
+        (sym "compile.tie_at.at_call_in_pure")
+        (sym "compile.tie_at.at_call_in_kept")
+        (sym "compile.tie_at.at_call_in")))
+    (Prod.mk (sym "SCall.CRec")
+      (list (sym "compile.tie_at.at_rec_pure") (sym "compile.tie_at.at_rec_kept")
+        (sym "compile.tie_at.at_rec")))
     (Prod.mk (sym "SCall.CExt") (list ext))))
 (fn tie_conts () (List Symbol) (list (sym "ties_at")))
 ;; a store's next statement runs on the memory with the word; what follows a call, on the
 ;; memory the callee left
-(fn tie_moves () (List Symbol) (list (sym "SStore") (sym "SCall.CFn")))
+(fn tie_moves () (List Symbol) (list (sym "SStore") (sym "SCall.CFn") (sym "SCall.CRec")))
 (fn tw_lookup ((key Symbol) (tb (List (Prod Symbol (List Symbol))))) (List Symbol)
   (match tb
     (nil nil)
@@ -345,10 +359,14 @@
   (match (tw_head (tw_end t))
     ((some x) (tw_among x (tw_cx_conts cx)))
     (none false)))
-;; the memory a tie's goal runs on: the sixth argument of `ties_at` and of `fn_ties_at`
+;; the memory a tie's goal runs on: the sixth argument of `ties_at`, of `fn_ties_at` and of
+;; `fn_ties_in` (the depth is the last of each that has one)
 (fn tw_mem_of ((t Expr)) (Option Expr)
-  (if (bool_or (tw_is t (sym "ties_at")) (tw_is t (sym "fn_ties_at"))) (tw_nth (get_app_args t) 5)
-  none))
+  (if
+    (bool_or (tw_is t (sym "ties_at"))
+      (bool_or (tw_is t (sym "fn_ties_at")) (tw_is t (sym "fn_ties_in"))))
+    (tw_nth (get_app_args t) 5)
+    none))
 
 ;; ---- a goal made ready --------------------------------------------------------------------------------
 ;; the leading binders of its target introduced, under names no hypothesis of it has
@@ -1057,7 +1075,8 @@
     (sym "compile.num.test_eq_false_word")
     (sym "compile.num.test_ne_true_word")))
 ;; the library's lemmas of numbers that join every kit: the word of a number computed — one
-;; less, a literal added or taken, a sum, a difference (num.shard) — and a count that falls.
+;; less, a literal added or taken, a sum, a difference (num.shard) — and a count that falls,
+;; a list's length among them.
 ;; Each is tried only where it concludes what a goal states
 (fn tie_nums () (List Symbol)
   (list (sym "compile.num.num_pred") (sym "compile.num.num_add_lit") (sym "compile.num.num_sub_lit")
@@ -1068,6 +1087,7 @@
     (sym "compile.num.pred_falls")
     (sym "compile.num.pred_falls_lt")
     (sym "compile.num.left_falls")
+    (sym "compile.num.len_falls")
     (sym "models.x86.word.loop_descends")))
 ;; the names the state holds a statement for
 (fn tw_known ((st Proof) (es (List Symbol))) (List Symbol)

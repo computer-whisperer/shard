@@ -48,24 +48,27 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
    (ts (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (henv (env_ok p wx rs tbl clo chi xs fs))
+   (henv (env_ok p wx rs dp tbl clo chi xs fs zs bw))
    (htl
      (forall ((n Fuel))
-       (-> (sim p wx rs tbl clo chi xs fs ts n) (tenv_ok p wx rs tbl clo chi xs ts n))))
+       (-> (sim p wx rs dp tbl clo chi xs fs ts zs bw n) (tenv_ok p wx rs dp tbl clo chi xs ts bw n))))
    (n Fuel))
-  (sim p wx rs tbl clo chi xs fs ts n)
+  (sim p wx rs dp tbl clo chi xs fs ts zs bw n)
   (by
     (induction n
       ((FZ () (intro s ls mi o out c a code c0 f d nl m0 j sl hrun)
-         (have hn (= (wrun FZ p wx rs s ls mi o) (@Option.none Outcome)) rfl)
+         (have hn (= (wrun FZ p wx rs dp s ls mi o) (@Option.none Outcome)) rfl)
          (exact (absurd (Eq.symm (Eq.trans (Eq.symm hn) hrun)) (Option.some_ne_none out))))
        (FS (n1 ih) (intro s)
          (cases s
@@ -73,37 +76,41 @@
               (intro ls mi o out c a code c0 f d nl m0 j sl hrun hcs hpl hsn hrip w hls hsl hj hag
                 hkm hdo)
               (exact
-                (sim_let p wx rs tbl clo chi xs fs ts n1 x e k ls mi o out c a code c0 f d nl m0 j
-                  sl hall hchi ih hrun hcs hpl hsn hrip w hls hsl hj hag hkm hdo)))
+                (sim_let p wx rs dp tbl clo chi xs fs ts zs bw n1 x e k ls mi o out c a code c0 f d
+                  nl m0 j sl hall hchi ih hrun hcs hpl hsn hrip w hls hsl hj hag hkm hdo)))
             (SStore (q e k)
               (intro ls mi o out c a code c0 f d nl m0 j sl hrun hcs hpl hsn hrip w hls hsl hj hag
                 hkm hdo)
               (exact
-                (sim_store p wx rs tbl clo chi xs fs ts n1 q e k ls mi o out c a code c0 f d nl m0 j
-                  sl hall hchi ih hrun hcs hpl hsn hrip w hls hsl hj hag hkm hdo)))
+                (sim_store p wx rs dp tbl clo chi xs fs ts zs bw n1 q e k ls mi o out c a code c0 f
+                  d nl m0 j sl hall hchi ih hrun hcs hpl hsn hrip w hls hsl hj hag hkm hdo)))
             (SCall (x cal es k)
               (intro ls mi o out c a code c0 f d nl m0 j sl hrun hcs hpl hsn hrip w hls hsl hj hag
                 hkm hdo)
               (exact
-                (sim_call p wx rs tbl clo chi xs fs ts n1 x cal es k ls mi o out c a code c0 f d nl
-                  m0 j sl hall hchi henv ih hrun hcs hpl hsn hrip w hls hsl hj hag hkm hdo)))
+                (sim_call p wx rs dp tbl clo chi xs fs ts zs bw n1 x cal es k ls mi o out c a code
+                  c0 f d nl m0 j sl hall hchi henv ih hrun hcs hpl hsn hrip w hls hsl hj hag hkm hdo)))
             (SIf (x cc y t e)
               (intro ls mi o out c a code c0 f d nl m0 j sl hrun hcs hpl hsn hrip w hls hsl hj hag
                 hkm hdo)
               (exact
-                (sim_if p wx rs tbl clo chi xs fs ts n1 x cc y t e ls mi o out c a code c0 f d nl m0
-                  j sl hall hchi ih hrun hcs hpl hsn hrip w hls hsl hj hag hkm hdo)))
+                (sim_if p wx rs dp tbl clo chi xs fs ts zs bw n1 x cc y t e ls mi o out c a code c0
+                  f d nl m0 j sl hall hchi ih hrun hcs hpl hsn hrip w hls hsl hj hag hkm hdo)))
             (SRet (e)
               (intro ls mi o out c a code c0 f d nl m0 j sl hrun hcs hpl hsn hrip w hls hsl hj hag
                 hkm hdo)
               (exact
-                (sim_ret p wx rs tbl clo chi xs fs ts n1 e ls mi o out c a code c0 f d nl m0 j sl
-                  hall hchi hrun hcs hpl hrip w hls hsl hj hag hkm hdo)))
+                (sim_ret p wx rs dp tbl clo chi xs fs ts zs n1 e ls mi o out c a code c0 f d nl m0 j
+                  sl hall hchi hrun hcs hpl hrip w hls hsl hj hag hkm hdo)))
             (STail (cal es)
               (intro ls mi o out c a code c0 f d nl m0 j sl hrun hcs hpl hsn hrip w hls hsl hj hag
                 hkm hdo)
               (exact
-                (sim_tail p wx rs tbl clo chi xs fs ts n1 cal es ls mi o out c a code c0 f d nl m0 j
+                (sim_tail p wx rs dp tbl clo chi xs fs ts zs bw n1 cal es ls mi o out c a code c0 f
+                  d
+                  nl
+                  m0
+                  j
                   sl
                   hall
                   hchi
@@ -125,30 +132,35 @@
 (theorem cfn_inv
   ((xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (p (List IFn))
    (a Nat)
    (g IFn)
    (code (List Instr))
-   (h (= (cfn xs fs p a g) (some code))))
+   (h (= (cfn xs fs zs bw p a g) (some code))))
   (and (<= (IFn.params g) 6)
-    (and (<= (sneed xs fs (fts xs fs p a g) p (fnl g) (IFn.body g)) (fd0 xs fs p g))
+    (and
+      (<= (sneed xs fs (fts xs fs zs bw p a g) zs bw p (fnl g) (IFn.body g)) (fd0 xs fs zs bw p g))
       (exists ((cb (List Instr)))
         (and
           (=
-            (cstm xs fs (fts xs fs p a g) p (fnl g)
+            (cstm xs fs (fts xs fs zs bw p a g) zs p (fnl g)
               (+ a (+ (isize (pro (IFn.params g))) (isize (slots_in (fnl g)))))
               (IFn.body g))
             (some cb))
           (= code (List.append (pro (IFn.params g)) (List.append (slots_in (fnl g)) cb)))))))
   (by
     (have g0
-      (-> (= (cfn xs fs p a g) (some code))
+      (-> (= (cfn xs fs zs bw p a g) (some code))
         (and (<= (IFn.params g) 6)
-          (and (<= (sneed xs fs (fts xs fs p a g) p (fnl g) (IFn.body g)) (fd0 xs fs p g))
+          (and
+            (<= (sneed xs fs (fts xs fs zs bw p a g) zs bw p (fnl g) (IFn.body g))
+              (fd0 xs fs zs bw p g))
             (exists ((cb (List Instr)))
               (and
                 (=
-                  (cstm xs fs (fts xs fs p a g) p (fnl g)
+                  (cstm xs fs (fts xs fs zs bw p a g) zs p (fnl g)
                     (+ a (+ (isize (pro (IFn.params g))) (isize (slots_in (fnl g)))))
                     (IFn.body g))
                   (some cb))
@@ -158,12 +170,14 @@
         ((isFalse (h6) (rw (if_neg h6)) (intro h0)
            (exact (absurd (Eq.symm h0) (Option.some_ne_none code))))
          (isTrue (h6) (rw (if_pos h6))
-           (cases (Nat.decLe (sneed xs fs (fts xs fs p a g) p (fnl g) (IFn.body g)) (fd0 xs fs p g))
+           (cases
+             (Nat.decLe (sneed xs fs (fts xs fs zs bw p a g) zs bw p (fnl g) (IFn.body g))
+               (fd0 xs fs zs bw p g))
              ((isFalse (hk) (rw (if_neg hk)) (intro h0)
                 (exact (absurd (Eq.symm h0) (Option.some_ne_none code))))
               (isTrue (hk) (rw (if_pos hk))
                 (cases
-                  (cstm xs fs (fts xs fs p a g) p (fnl g)
+                  (cstm xs fs (fts xs fs zs bw p a g) zs p (fnl g)
                     (+ a (+ (isize (pro (IFn.params g))) (isize (slots_in (fnl g)))))
                     (IFn.body g))
                   hc
@@ -211,12 +225,15 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
    (ts (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (n Fuel)
    (g IFn)
    (a Nat)
@@ -230,19 +247,19 @@
    (j Nat)
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (hsim (sim p wx rs tbl clo chi xs fs ts n))
+   (hsim (sim p wx rs dp tbl clo chi xs fs ts zs bw n))
    (hcode (code_in c tbl))
    (hargs (args_in c vs))
    (hroom (room c clo chi f (+ (+ j (nsl (fnl g))) 6)))
    (hdo (data_ok c rs clo chi f (+ (+ j (nsl (fnl g))) 6)))
    (hag (agree rs m (Cpu.mem c)))
    (hlen (= (List.length vs) (IFn.params g)))
-   (hn (= (wrun n p wx rs (IFn.body g) (enter g vs) m o) (some out)))
+   (hn (= (wrun n p wx rs dp (IFn.body g) (enter g vs) m o) (some out)))
    (h6 (<= (IFn.params g) 6))
-   (hchk (<= (sneed xs fs ts p (fnl g) (IFn.body g)) j))
+   (hchk (<= (+ (sneed xs fs ts zs bw p (fnl g) (IFn.body g)) (* bw dp)) j))
    (hcb
      (=
-       (cstm xs fs ts p (fnl g) (+ a (+ (isize (pro (IFn.params g))) (isize (slots_in (fnl g)))))
+       (cstm xs fs ts zs p (fnl g) (+ a (+ (isize (pro (IFn.params g))) (isize (slots_in (fnl g)))))
          (IFn.body g))
        (some cb)))
    (hpl (placed tbl a (List.append (pro (IFn.params g)) (List.append (slots_in (fnl g)) cb)))))
@@ -420,30 +437,34 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (a Nat)
    (g IFn)
    (cb (List Instr))
    (n Fuel)
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (henv (env_ok p wx rs tbl clo chi xs fs))
+   (henv (env_ok p wx rs dp tbl clo chi xs fs zs bw))
    (hself (= (fn_at p (List.length fs)) (some g)))
-   (hsim (sim p wx rs tbl clo chi xs fs (fts xs fs p a g) n))
+   (hsim (sim p wx rs dp tbl clo chi xs fs (fts xs fs zs bw p a g) zs bw n))
    (h6 (<= (IFn.params g) 6))
-   (hchk (<= (sneed xs fs (fts xs fs p a g) p (fnl g) (IFn.body g)) (fd0 xs fs p g)))
+   (hchk
+     (<= (sneed xs fs (fts xs fs zs bw p a g) zs bw p (fnl g) (IFn.body g)) (fd0 xs fs zs bw p g)))
    (hcb
      (=
-       (cstm xs fs (fts xs fs p a g) p (fnl g)
+       (cstm xs fs (fts xs fs zs bw p a g) zs p (fnl g)
          (+ a (+ (isize (pro (IFn.params g))) (isize (slots_in (fnl g)))))
          (IFn.body g))
        (some cb)))
    (hpl (placed tbl a (List.append (pro (IFn.params g)) (List.append (slots_in (fnl g)) cb)))))
-  (tenv_ok p wx rs tbl clo chi xs (fts xs fs p a g) n)
+  (tenv_ok p wx rs dp tbl clo chi xs (fts xs fs zs bw p a g) bw n)
   (by
     (intro cal na en)
     (cases cal
@@ -461,47 +482,79 @@
                      rfl)
                    (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
                  (isTrue (e) (intro h)
-                   (have hp (= (pair_at (fts xs fs p a g) i) (some en))
+                   (have hp (= (pair_at (fts xs fs zs bw p a g) i) (some en))
                      (rw (<- h))
                      (rw (if_pos e))
                      rfl)
                    (have hp2
-                     (= (pair_at (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil)) i)
+                     (= (pair_at (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil)) i)
                        (some en))
                      (exact hp))
-                   (cases (pair_at_snoc fs (Prod.mk a (fneed xs fs p g)) i en hp2)
+                   (cases (pair_at_snoc fs (Prod.mk a (fneed xs fs zs bw p g)) i en hp2)
                      ((inl (hold)
-                        (have hc2 (= (callee_at xs fs p (CFn i) na) (some en))
+                        (have hc2 (= (callee_at xs fs zs p (CFn i) na) (some en))
                           (unfold callee_at)
                           (rw hf)
                           (show (= (if (= (IFn.params g2) na) (pair_at fs i) none) (some en)))
                           (rw (if_pos e))
                           (exact hold))
                         (exact
-                          (tail_of_real p wx rs tbl clo chi (CFn i) na (Prod.fst en) (Prod.snd en) n
+                          (tail_of_real p wx rs dp tbl clo chi (CFn i) na (Prod.fst en)
+                            (+ (Prod.snd en) (* bw dp))
+                            n
                             (henv (CFn i) na en hc2))))
                       (inr (hnew) (have ei (= i (List.length fs)) (exact (And.left hnew)))
-                        (have een (= en (Prod.mk a (fneed xs fs p g))) (exact (And.right hnew)))
+                        (have een (= en (Prod.mk a (fneed xs fs zs bw p g)))
+                          (exact (And.right hnew)))
                         (have hf2 (= (fn_at p (List.length fs)) (some g2)) (rw (<- ei)) (exact hf))
                         (have hgg (= (some g) (some g2)) (exact (Eq.trans (Eq.symm hself) hf2)))
                         (have eg (= g g2) (exact (Option.some.inj hgg)))
                         (rw een)
                         (intro c vs m f o out hcode hargs hroom hdo hag hlen hq)
-                        (have hq2 (= (wfn_run n p wx rs (some g2) vs m o) (some out))
+                        (have hq2 (= (wfn_run n p wx rs dp (some g2) vs m o) (some out))
                           (rw (<- hf))
                           (exact hq))
-                        (have hn (= (wrun n p wx rs (IFn.body g) (enter g vs) m o) (some out))
+                        (have hn (= (wrun n p wx rs dp (IFn.body g) (enter g vs) m o) (some out))
                           (rw eg)
                           (exact hq2))
                         (have hlen2 (= (List.length vs) (IFn.params g)) (rw eg) (rw e) (exact hlen))
-                        (have hroom2 (room c clo chi f (+ (+ (fd0 xs fs p g) (nsl (fnl g))) 6))
+                        (have ek
+                          (= (+ (+ (+ (fd0 xs fs zs bw p g) (nsl (fnl g))) 6) (* bw dp))
+                            (+ (+ (+ (fd0 xs fs zs bw p g) (* bw dp)) (nsl (fnl g))) 6))
+                          (arith))
+                        (have hroom2
+                          (room c clo chi f
+                            (+ (+ (+ (fd0 xs fs zs bw p g) (* bw dp)) (nsl (fnl g))) 6))
+                          (rw (<- ek))
                           (exact hroom))
-                        (have hdo2 (data_ok c rs clo chi f (+ (+ (fd0 xs fs p g) (nsl (fnl g))) 6))
+                        (have hdo2
+                          (data_ok c rs clo chi f
+                            (+ (+ (+ (fd0 xs fs zs bw p g) (* bw dp)) (nsl (fnl g))) 6))
+                          (rw (<- ek))
                           (exact hdo))
+                        (have hchk2
+                          (<=
+                            (+ (sneed xs fs (fts xs fs zs bw p a g) zs bw p (fnl g) (IFn.body g))
+                              (* bw dp))
+                            (+ (fd0 xs fs zs bw p g) (* bw dp)))
+                          (exact (Nat.add_le_add_right hchk (* bw dp))))
+                        (show
+                          (arrives rs f (+ (+ (+ (fd0 xs fs zs bw p g) (nsl (fnl g))) 6) (* bw dp))
+                            c
+                            (at_pc c (w64 a))
+                            o
+                            out))
+                        (rw ek)
                         (exact
-                          (fn_core p wx rs tbl clo chi xs fs (fts xs fs p a g) n g a cb c vs m o out
+                          (fn_core p wx rs dp tbl clo chi xs fs (fts xs fs zs bw p a g) zs bw n g a
+                            cb
+                            c
+                            vs
+                            m
+                            o
+                            out
                             f
-                            (fd0 xs fs p g)
+                            (+ (fd0 xs fs zs bw p g) (* bw dp))
                             hall
                             hchi
                             hsim
@@ -513,50 +566,86 @@
                             hlen2
                             hn
                             h6
-                            hchk
+                            hchk2
                             hcb
                             hpl))))))))))))
-       (CExt (j) (intro h) (have hc2 (= (callee_at xs fs p (CExt j) na) (some en)) (exact h))
+       (CExt (j) (intro h) (have hc2 (= (callee_at xs fs zs p (CExt j) na) (some en)) (exact h))
          (exact
-           (tail_of_real p wx rs tbl clo chi (CExt j) na (Prod.fst en) (Prod.snd en) n
-             (henv (CExt j) na en hc2))))))))
+           (tail_of_real p wx rs dp tbl clo chi (CExt j) na (Prod.fst en) (Prod.snd en) n
+             (henv (CExt j) na en hc2))))
+       (CRec (i) (unfold callee_at)
+         (cases (fn_at p i) hf
+           ((none () (reduce) (intro h)
+              (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact h))
+              (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+            (some (g2) (reduce)
+              (cases (Nat.decEq (IFn.params g2) na)
+                ((isFalse (e) (intro h)
+                   (have hn (= (@Option.none (Prod Nat Nat)) (some en))
+                     (rw (<- h))
+                     (rw (if_neg e))
+                     rfl)
+                   (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+                 (isTrue (e) (intro h)
+                   (have hn (= (@Option.none (Prod Nat Nat)) (some en))
+                     (rw (<- h))
+                     (rw (if_pos e))
+                     rfl)
+                   (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))))))))))))
 ;; THE FUNCTION'S THEOREM: where every callee the pass was given realizes its answer, a compiled
 ;; function — the function of p after those with the entries fs — its code in the table at a,
-;; realizes its own answer at a with the need the pass computes
+;; realizes its own answer at a, in a run of the depth dp, with the need the pass computes and
+;; bw words more for each level of the depth
 (theorem cfn_ok
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (a Nat)
    (g IFn)
    (code (List Instr))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (henv (env_ok p wx rs tbl clo chi xs fs))
+   (henv (env_ok p wx rs dp tbl clo chi xs fs zs bw))
    (hself (= (fn_at p (List.length fs)) (some g)))
-   (hc (= (cfn xs fs p a g) (some code)))
+   (hc (= (cfn xs fs zs bw p a g) (some code)))
    (hpl (placed tbl a code)))
-  (wrealizes tbl clo chi a (fneed xs fs p g) rs (wfn_ans p wx rs g))
+  (wrealizes tbl clo chi a (+ (fneed xs fs zs bw p g) (* bw dp)) rs (wfn_ans p wx rs dp g))
   (by
     (intro c vs m f o out hcode hargs hroom hdo hag hans)
     (have hlen (= (List.length vs) (IFn.params g)) (exact (And.left hans)))
-    (have h6 (<= (IFn.params g) 6) (exact (And.left (cfn_inv xs fs p a g code hc))))
-    (have hchk (<= (sneed xs fs (fts xs fs p a g) p (fnl g) (IFn.body g)) (fd0 xs fs p g))
-      (exact (And.left (And.right (cfn_inv xs fs p a g code hc)))))
-    (have hroom2 (room c clo chi f (+ (+ (fd0 xs fs p g) (nsl (fnl g))) 6)) (exact hroom))
-    (have hdo2 (data_ok c rs clo chi f (+ (+ (fd0 xs fs p g) (nsl (fnl g))) 6)) (exact hdo))
+    (have h6 (<= (IFn.params g) 6) (exact (And.left (cfn_inv xs fs zs bw p a g code hc))))
+    (have hchk
+      (<= (sneed xs fs (fts xs fs zs bw p a g) zs bw p (fnl g) (IFn.body g)) (fd0 xs fs zs bw p g))
+      (exact (And.left (And.right (cfn_inv xs fs zs bw p a g code hc)))))
+    (have ek
+      (= (+ (+ (+ (fd0 xs fs zs bw p g) (nsl (fnl g))) 6) (* bw dp))
+        (+ (+ (+ (fd0 xs fs zs bw p g) (* bw dp)) (nsl (fnl g))) 6))
+      (arith))
+    (have hroom2 (room c clo chi f (+ (+ (+ (fd0 xs fs zs bw p g) (* bw dp)) (nsl (fnl g))) 6))
+      (rw (<- ek))
+      (exact hroom))
+    (have hdo2 (data_ok c rs clo chi f (+ (+ (+ (fd0 xs fs zs bw p g) (* bw dp)) (nsl (fnl g))) 6))
+      (rw (<- ek))
+      (exact hdo))
+    (have hchk2
+      (<= (+ (sneed xs fs (fts xs fs zs bw p a g) zs bw p (fnl g) (IFn.body g)) (* bw dp))
+        (+ (fd0 xs fs zs bw p g) (* bw dp)))
+      (exact (Nat.add_le_add_right hchk (* bw dp))))
     (cases (And.right hans)
       ((intro (n hn)
-         (cases (And.right (And.right (cfn_inv xs fs p a g code hc)))
+         (cases (And.right (And.right (cfn_inv xs fs zs bw p a g code hc)))
            ((intro (cb g1)
               (have hcb
                 (=
-                  (cstm xs fs (fts xs fs p a g) p (fnl g)
+                  (cstm xs fs (fts xs fs zs bw p a g) zs p (fnl g)
                     (+ a (+ (isize (pro (IFn.params g))) (isize (slots_in (fnl g)))))
                     (IFn.body g))
                   (some cb))
@@ -567,18 +656,29 @@
                 (exact hpl))
               (have htl
                 (forall ((n0 Fuel))
-                  (-> (sim p wx rs tbl clo chi xs fs (fts xs fs p a g) n0)
-                    (tenv_ok p wx rs tbl clo chi xs (fts xs fs p a g) n0)))
+                  (-> (sim p wx rs dp tbl clo chi xs fs (fts xs fs zs bw p a g) zs bw n0)
+                    (tenv_ok p wx rs dp tbl clo chi xs (fts xs fs zs bw p a g) bw n0)))
                 (intro n0 hs)
                 (exact
-                  (tenv_fn p wx rs tbl clo chi xs fs a g cb n0 hall hchi henv hself hs h6 hchk hcb
-                    hpl2)))
+                  (tenv_fn p wx rs dp tbl clo chi xs fs zs bw a g cb n0 hall hchi henv hself hs h6
+                    hchk hcb hpl2)))
+              (show
+                (arrives rs f (+ (+ (+ (fd0 xs fs zs bw p g) (nsl (fnl g))) 6) (* bw dp)) c
+                  (at_pc c (w64 a))
+                  o
+                  out))
+              (rw ek)
               (exact
-                (fn_core p wx rs tbl clo chi xs fs (fts xs fs p a g) n g a cb c vs m o out f
-                  (fd0 xs fs p g)
+                (fn_core p wx rs dp tbl clo chi xs fs (fts xs fs zs bw p a g) zs bw n g a cb c vs m
+                  o
+                  out
+                  f
+                  (+ (fd0 xs fs zs bw p g) (* bw dp))
                   hall
                   hchi
-                  (sim_all p wx rs tbl clo chi xs fs (fts xs fs p a g) hall hchi henv htl n)
+                  (sim_all p wx rs dp tbl clo chi xs fs (fts xs fs zs bw p a g) zs bw hall hchi henv
+                    htl
+                    n)
                   hcode
                   hargs
                   hroom2
@@ -587,6 +687,6 @@
                   hlen
                   hn
                   h6
-                  hchk
+                  hchk2
                   hcb
                   hpl2))))))))))

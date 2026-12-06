@@ -1,6 +1,8 @@
-;;; v3/compile/x86/module.shard — a call of a function of lower index, and THE MODULE'S THEOREM:
+;;; v3/compile/x86/module.shard — a call of a function of the module, and THE MODULE'S THEOREM:
 ;;; every function of a compiled module realizes its answer, given that each function the
-;;; module calls from outside realizes its own (`module_realizes`).
+;;; module calls from outside realizes its own — at every DEPTH of a run (ir.shard), with a
+;;; stack need that grows by the words a level for each (`wmodule_deep`), and at the depth 0
+;;; with the static need alone (`wmodule_realizes`, `module_realizes`).
 (import "pass.shard")
 (import "../ir_laws.shard")
 (import "lists.shard")
@@ -51,40 +53,65 @@
          rfl)))))
 
 ;; ---- the functions compiled so far --------------------------------------------------------------------
-;; every function with an entry in fs realizes its answer there
+;; every function with an entry in fs realizes its answer there, in a run of the depth dp: with
+;; its static need and bw words more for each level of the depth
 (def fs_ok
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
-   (fs (List (Prod Nat Nat))))
+   (fs (List (Prod Nat Nat)))
+   (bw Nat))
   Prop
   (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
     (-> (= (fn_at p i) (some g)) (= (pair_at fs i) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wfn_ans p wx rs g)))))
+      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw dp)) rs (wfn_ans p wx rs dp g)))))
+;; every function with an entry in the table zs — the callees of the calls that may nest —
+;; realizes its answer there ONE LEVEL DOWN, where there is a level below
+(def zs_ok
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (zs (List (Prod Nat Nat)))
+   (bw Nat))
+  Prop
+  (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
+    (-> (Not (= dp 0)) (= (fn_at p i) (some g)) (= (pair_at zs i) (some en))
+      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw (- dp 1))) rs
+        (wfn_ans p wx rs (- dp 1) g)))))
 ;; the functions gs are the program p from the index k on
 (def suffix_at ((p (List IFn)) (k Nat) (gs (List IFn))) Prop
   (forall ((i Nat) (g IFn)) (-> (= (fn_at gs i) (some g)) (= (fn_at p (+ k i)) (some g)))))
-;; A CALL OF A FUNCTION OF THE MODULE: with the externals and the functions compiled so far
-;; realized, every callee the pass has an entry for realizes what a statement's run takes
-;; from it
+;; A CALL OF A FUNCTION OF THE MODULE: with the externals, the functions compiled so far and —
+;; one level down — the functions of the table realized, every callee the pass has an entry
+;; for realizes what a statement's run takes from it. A call that may nest takes nothing at
+;; the depth 0, where no level is below
 (theorem env_of
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
          (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
-   (hfs (fs_ok p wx rs tbl clo chi fs)))
-  (env_ok p wx rs tbl clo chi xs fs)
+   (hfs (fs_ok p wx rs dp tbl clo chi fs bw))
+   (hzs (zs_ok p wx rs dp tbl clo chi zs bw)))
+  (env_ok p wx rs dp tbl clo chi xs fs zs bw)
   (by
     (intro cal n en)
     (cases cal
@@ -104,40 +131,98 @@
                  (isTrue (e) (intro h)
                    (have hp (= (pair_at fs i) (some en)) (rw (<- h)) (rw (if_pos e)) rfl)
                    (apply
-                     (wrealizes_sub tbl clo chi (Prod.fst en) (Prod.snd en) rs (wfn_ans p wx rs g)
-                       (cal_ans p wx rs (CFn i) n))
+                     (wrealizes_sub tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw dp)) rs
+                       (wfn_ans p wx rs dp g)
+                       (cal_ans p wx rs dp (CFn i) n))
                      ((intro vs m o out ha)
                       (cases (And.right ha)
                         ((intro (n1 hn)
                            (have hl (= (List.length vs) (IFn.params g))
                              (rw e)
                              (exact (And.left ha)))
-                           (have hr2 (= (wfn_run n1 p wx rs (some g) vs m o) (some out))
+                           (have hr2 (= (wfn_run n1 p wx rs dp (some g) vs m o) (some out))
                              (rw (<- hf))
                              (exact hn))
-                           (have hr (= (wrun n1 p wx rs (IFn.body g) (enter g vs) m o) (some out))
+                           (have hr
+                             (= (wrun n1 p wx rs dp (IFn.body g) (enter g vs) m o) (some out))
                              (exact hr2))
                            (show
                              (and (= (List.length vs) (IFn.params g))
-                               (wends p wx rs (IFn.body g) (enter g vs) m o out)))
+                               (wends p wx rs dp (IFn.body g) (enter g vs) m o out)))
                            (apply And.intro ((exact hl)) ((apply (Exists.intro n1) ((exact hr)))))))))
                      ((exact (hfs i g en hf hp)))))))))))
        (CExt (j) (intro h) (have hj (= (pair_at xs j) (some en)) (exact h))
          (apply
            (wrealizes_sub tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)
-             (cal_ans p wx rs (CExt j) n))
+             (cal_ans p wx rs dp (CExt j) n))
            ((intro vs m o out ha) (cases (And.right ha) ((intro (n1 hn) (exact hn)))))
-           ((exact (hx j en hj)))))))))
+           ((exact (hx j en hj)))))
+       (CRec (i) (unfold callee_at)
+         (cases (fn_at p i) hf
+           ((none () (reduce) (intro h)
+              (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact h))
+              (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+            (some (g) (reduce)
+              (cases (Nat.decEq (IFn.params g) n)
+                ((isFalse (e) (intro h)
+                   (have hn (= (@Option.none (Prod Nat Nat)) (some en))
+                     (rw (<- h))
+                     (rw (if_neg e))
+                     rfl)
+                   (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+                 (isTrue (e) (intro h)
+                   (have hp (= (pair_at zs i) (some en)) (rw (<- h)) (rw (if_pos e)) rfl)
+                   (cases (Nat.decEq dp 0)
+                     ((isTrue (hz)
+                        (show
+                          (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw (- dp 1))) rs
+                            (cal_ans p wx rs dp (CRec i) n)))
+                        (intro c vs m f o out hcode hargs hroom hdo hag hans)
+                        (cases (And.right hans)
+                          ((intro (n1 hn)
+                             (have h2 (= (@Option.none Outcome) (some out))
+                               (rw (<- (wcal_rec_zero p wx rs dp n1 i vs m o hz)))
+                               (exact hn))
+                             (exact (absurd (Eq.symm h2) (Option.some_ne_none out)))))))
+                      (isFalse (hz)
+                        (apply
+                          (wrealizes_sub tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw (- dp 1)))
+                            rs
+                            (wfn_ans p wx rs (- dp 1) g)
+                            (cal_ans p wx rs dp (CRec i) n))
+                          ((intro vs m o out ha)
+                           (cases (And.right ha)
+                             ((intro (n1 hn)
+                                (have hl (= (List.length vs) (IFn.params g))
+                                  (rw e)
+                                  (exact (And.left ha)))
+                                (have hr2
+                                  (= (wfn_run n1 p wx rs (- dp 1) (some g) vs m o) (some out))
+                                  (rw (<- hf))
+                                  (rw (<- (wcal_rec_pos p wx rs dp n1 i vs m o hz)))
+                                  (exact hn))
+                                (have hr
+                                  (= (wrun n1 p wx rs (- dp 1) (IFn.body g) (enter g vs) m o)
+                                    (some out))
+                                  (exact hr2))
+                                (show
+                                  (and (= (List.length vs) (IFn.params g))
+                                    (wends p wx rs (- dp 1) (IFn.body g) (enter g vs) m o out)))
+                                (apply And.intro ((exact hl))
+                                  ((apply (Exists.intro n1) ((exact hr)))))))))
+                          ((exact (hzs i g en hz hf hp))))))))))))))))))
 
 ;; ---- the module ---------------------------------------------------------------------------------------
 (theorem cmod_nil
   ((xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (p (List IFn))
    (a Nat)
    (code (List Instr))
    (fo (List (Prod Nat Nat)))
-   (h (= (cmod xs fs p a nil) (some (Prod.mk code fo)))))
+   (h (= (cmod xs fs zs bw p a nil) (some (Prod.mk code fo)))))
   (= fo fs)
   (by
     (have g (= (some (Prod.mk (@List.nil Instr) fs)) (some (Prod.mk code fo))) (exact h))
@@ -146,41 +231,46 @@
 (theorem cmod_cons_inv
   ((xs (List (Prod Nat Nat)))
    (fs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (p (List IFn))
    (a Nat)
    (g IFn)
    (r (List IFn))
    (code (List Instr))
    (fo (List (Prod Nat Nat)))
-   (h (= (cmod xs fs p a (cons g r)) (some (Prod.mk code fo)))))
+   (h (= (cmod xs fs zs bw p a (cons g r)) (some (Prod.mk code fo)))))
   (exists ((cg (List Instr)))
-    (and (= (cfn xs fs p a g) (some cg))
+    (and (= (cfn xs fs zs bw p a g) (some cg))
       (exists ((cr (List Instr)))
         (and
           (=
-            (cmod xs (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil)) p (+ a (isize cg)) r)
+            (cmod xs (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil)) zs bw p
+              (+ a (isize cg))
+              r)
             (some (Prod.mk cr fo)))
           (= code (List.append cg cr))))))
   (by
     (have g0
-      (-> (= (cmod xs fs p a (cons g r)) (some (Prod.mk code fo)))
+      (-> (= (cmod xs fs zs bw p a (cons g r)) (some (Prod.mk code fo)))
         (exists ((cg (List Instr)))
-          (and (= (cfn xs fs p a g) (some cg))
+          (and (= (cfn xs fs zs bw p a g) (some cg))
             (exists ((cr (List Instr)))
               (and
                 (=
-                  (cmod xs (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil)) p
+                  (cmod xs (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil)) zs bw p
                     (+ a (isize cg))
                     r)
                   (some (Prod.mk cr fo)))
                 (= code (List.append cg cr)))))))
       (rw cmod.eq_2)
-      (cases (cfn xs fs p a g) hc
+      (cases (cfn xs fs zs bw p a g) hc
         ((none () (reduce) (intro h0)
            (exact (absurd (Eq.symm h0) (Option.some_ne_none (Prod.mk code fo)))))
          (some (cg1) (reduce)
            (cases
-             (cmod xs (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil)) p (+ a (isize cg1))
+             (cmod xs (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil)) zs bw p
+               (+ a (isize cg1))
                r)
              hm
              ((none () (reduce) (intro h0)
@@ -201,30 +291,36 @@
     (exact (g0 h))))
 ;; The functions gs, compiled from the address a after functions with the entries fs: where the
 ;; code stands in the table, gs are the program from the index |fs| on, and the functions
-;; before them are realized, every function of the answer's entries is.
+;; before them are realized at the depth dp, every function of the answer's entries is.
 (def mod_fact
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (gs (List IFn)))
   Prop
   (forall ((fs (List (Prod Nat Nat))) (a Nat) (code (List Instr)) (fo (List (Prod Nat Nat))))
-    (-> (= (cmod xs fs p a gs) (some (Prod.mk code fo))) (placed tbl a code)
+    (-> (= (cmod xs fs zs bw p a gs) (some (Prod.mk code fo))) (placed tbl a code)
       (suffix_at p (List.length fs) gs)
-      (fs_ok p wx rs tbl clo chi fs)
-      (fs_ok p wx rs tbl clo chi fo))))
+      (fs_ok p wx rs dp tbl clo chi fs bw)
+      (fs_ok p wx rs dp tbl clo chi fo bw))))
 (theorem mod_step
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (g IFn)
    (r (List IFn))
    (fs (List (Prod Nat Nat)))
@@ -237,20 +333,21 @@
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
          (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
-   (ih (mod_fact p wx rs tbl clo chi xs r))
-   (h (= (cmod xs fs p a (cons g r)) (some (Prod.mk code fo))))
+   (hzs (zs_ok p wx rs dp tbl clo chi zs bw))
+   (ih (mod_fact p wx rs dp tbl clo chi xs zs bw r))
+   (h (= (cmod xs fs zs bw p a (cons g r)) (some (Prod.mk code fo))))
    (hp (placed tbl a code))
    (hsuf (suffix_at p (List.length fs) (cons g r)))
-   (hfs (fs_ok p wx rs tbl clo chi fs)))
-  (fs_ok p wx rs tbl clo chi fo)
+   (hfs (fs_ok p wx rs dp tbl clo chi fs bw)))
+  (fs_ok p wx rs dp tbl clo chi fo bw)
   (by
-    (cases (cmod_cons_inv xs fs p a g r code fo h)
-      ((intro (cg g1) (have hcg (= (cfn xs fs p a g) (some cg)) (exact (And.left g1)))
+    (cases (cmod_cons_inv xs fs zs bw p a g r code fo h)
+      ((intro (cg g1) (have hcg (= (cfn xs fs zs bw p a g) (some cg)) (exact (And.left g1)))
          (cases (And.right g1)
            ((intro (cr g2)
               (have hcr
                 (=
-                  (cmod xs (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil)) p
+                  (cmod xs (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil)) zs bw p
                     (+ a (isize cg))
                     r)
                   (some (Prod.mk cr fo)))
@@ -261,20 +358,24 @@
                 (exact (And.right (placed_app tbl cg a cr hp2))))
               (have h0 (= (fn_at (cons g r) 0) (some g)) rfl)
               (have hg0 (= (fn_at p (List.length fs)) (some g)) (exact (hsuf 0 g h0)))
-              (have hreal (wrealizes tbl clo chi a (fneed xs fs p g) rs (wfn_ans p wx rs g))
+              (have hreal
+                (wrealizes tbl clo chi a (+ (fneed xs fs zs bw p g) (* bw dp)) rs
+                  (wfn_ans p wx rs dp g))
                 (exact
-                  (cfn_ok p wx rs tbl clo chi xs fs a g cg hall hchi
-                    (env_of p wx rs tbl clo chi xs fs hx hfs)
+                  (cfn_ok p wx rs dp tbl clo chi xs fs zs bw a g cg hall hchi
+                    (env_of p wx rs dp tbl clo chi xs fs zs bw hx hfs hzs)
                     hg0
                     hcg
                     p1)))
               (have hfs2
-                (fs_ok p wx rs tbl clo chi (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil)))
+                (fs_ok p wx rs dp tbl clo chi
+                  (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil))
+                  bw)
                 (intro i g2x en hf hpa)
-                (cases (pair_at_snoc fs (Prod.mk a (fneed xs fs p g)) i en hpa)
+                (cases (pair_at_snoc fs (Prod.mk a (fneed xs fs zs bw p g)) i en hpa)
                   ((inl (hold) (exact (hfs i g2x en hf hold)))
                    (inr (hnew) (have ei (= i (List.length fs)) (exact (And.left hnew)))
-                     (have een (= en (Prod.mk a (fneed xs fs p g))) (exact (And.right hnew)))
+                     (have een (= en (Prod.mk a (fneed xs fs zs bw p g))) (exact (And.right hnew)))
                      (have hf2 (= (fn_at p (List.length fs)) (some g2x)) (rw (<- ei)) (exact hf))
                      (have hgg (= (some g) (some g2x)) (exact (Eq.trans (Eq.symm hg0) hf2)))
                      (have eg (= g g2x) (exact (Option.some.inj hgg)))
@@ -282,7 +383,8 @@
                      (rw (<- eg))
                      (exact hreal)))))
               (have hsuf2
-                (suffix_at p (List.length (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil)))
+                (suffix_at p
+                  (List.length (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil)))
                   r)
                 (intro i g2x hf)
                 (have h1 (= (fn_at (cons g r) (+ i 1)) (some g2x))
@@ -292,14 +394,18 @@
                   (show (= (fn_at r i) (some g2x)))
                   (exact hf))
                 (have e2
-                  (= (+ (List.length (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil))) i)
+                  (=
+                    (+ (List.length (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil)))
+                      i)
                     (+ (List.length fs) (+ i 1)))
-                  (rw (len_snoc fs (Prod.mk a (fneed xs fs p g))))
+                  (rw (len_snoc fs (Prod.mk a (fneed xs fs zs bw p g))))
                   (arith))
                 (rw e2)
                 (exact (hsuf (+ i 1) g2x h1)))
               (exact
-                (ih (List.append fs (cons (Prod.mk a (fneed xs fs p g)) nil)) (+ a (isize cg)) cr fo
+                (ih (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil)) (+ a (isize cg))
+                  cr
+                  fo
                   hcr
                   p2
                   hsuf2
@@ -308,30 +414,233 @@
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (xs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
          (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
+   (hzs (zs_ok p wx rs dp tbl clo chi zs bw))
    (gs (List IFn)))
-  (mod_fact p wx rs tbl clo chi xs gs)
+  (mod_fact p wx rs dp tbl clo chi xs zs bw gs)
   (by
     (induction gs
-      ((nil () (intro fs a code fo h hp hsuf hfs) (rw (cmod_nil xs fs p a code fo h)) (exact hfs))
+      ((nil () (intro fs a code fo h hp hsuf hfs) (rw (cmod_nil xs fs zs bw p a code fo h))
+         (exact hfs))
        (cons (g r ih) (intro fs a code fo h hp hsuf hfs)
-         (exact (mod_step p wx rs tbl clo chi xs g r fs a code fo hall hchi hx ih h hp hsuf hfs)))))))
-;; THE MODULE'S THEOREM, for runs with what is outside the process (`wrun`): an external's
-;; answer and a function's are outcomes, a return or the process's end (seam.shard
-;; `wrealizes`). A program p compiled from the address base, given each external's
-;; entry and need (xs): where the pass answers a listing and the functions' entries and needs
-;; (fo), the listing stands in a table that lies in [clo, chi) below 2^64, and every external
-;; realizes its answer at its entry with its need, every function i of p realizes its answer
-;; at its entry with its need.
+         (exact
+           (mod_step p wx rs dp tbl clo chi xs zs bw g r fs a code fo hall hchi hx hzs ih h hp hsuf
+             hfs)))))))
+;; THE MODULE AT EVERY DEPTH. A program p compiled from the address base with a table zs and
+;; bw words a level, given each external's entry and need (xs): where the pass answers a
+;; listing and the functions' entries and static needs (fo), each entry of the table is the
+;; answer's, the listing stands in a table that lies in [clo, chi) below 2^64, and every
+;; external realizes its answer at its entry with its need — every function i of p realizes
+;; its answer AT THE DEPTH dp at its entry, with its static need and bw words more for each
+;; level. By induction on the depth: at each, the functions in the order they were compiled,
+;; a call that may nest by the depth below.
+(theorem mod_deep
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (xs (List (Prod Nat Nat)))
+   (zs (List (Prod Nat Nat)))
+   (bw Nat)
+   (base Nat)
+   (listing (List Instr))
+   (fo (List (Prod Nat Nat)))
+   (hall (= (all_within tbl clo chi) true))
+   (hchi (<= (+ chi 15) 18446744073709551616))
+   (hx
+     (forall ((j Nat) (en (Prod Nat Nat)))
+       (-> (= (pair_at xs j) (some en))
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
+   (hc (= (cmod xs nil zs bw p base p) (some (Prod.mk listing fo))))
+   (hzf
+     (forall ((i Nat) (en (Prod Nat Nat)))
+       (-> (= (pair_at zs i) (some en)) (= (pair_at fo i) (some en)))))
+   (hpl (placed tbl base listing))
+   (dp Nat))
+  (fs_ok p wx rs dp tbl clo chi fo bw)
+  (by
+    (have hsuf (suffix_at p (List.length (@List.nil (Prod Nat Nat))) p)
+      (intro i g h)
+      (show (= (fn_at p (+ 0 i)) (some g)))
+      (rw (Nat.zero_add i))
+      (exact h))
+    (induction dp
+      ((zero ()
+         (have hzs (zs_ok p wx rs 0 tbl clo chi zs bw)
+           (intro i g en hz)
+           (exact (absurd (Eq.refl 0) hz)))
+         (have hfs0 (fs_ok p wx rs 0 tbl clo chi nil bw)
+           (intro i g en hf hpa)
+           (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact hpa))
+           (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+         (exact
+           (mod_all p wx rs 0 tbl clo chi xs zs bw hall hchi hx hzs p nil base listing fo hc hpl
+             hsuf hfs0)))
+       (succ (d1 ih)
+         (have hzs (zs_ok p wx rs (Nat.succ d1) tbl clo chi zs bw)
+           (intro i g en hz hf hp)
+           (show
+             (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw d1)) rs
+               (wfn_ans p wx rs d1 g)))
+           (exact (ih i g en hf (hzf i en hp))))
+         (have hfs0 (fs_ok p wx rs (Nat.succ d1) tbl clo chi nil bw)
+           (intro i g en hf hpa)
+           (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact hpa))
+           (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+         (exact
+           (mod_all p wx rs (Nat.succ d1) tbl clo chi xs zs bw hall hchi hx hzs p nil base listing
+             fo
+             hc
+             hpl
+             hsuf
+             hfs0)))))))
+
+;; ---- what `compile` answers ---------------------------------------------------------------------------
+;; two tables that compare the same are the same
+(theorem pairs_eq_true ((a (List (Prod Nat Nat))))
+  (forall ((b (List (Prod Nat Nat)))) (-> (= (pairs_eq a b) true) (= a b)))
+  (by
+    (induction a
+      ((nil () (intro b)
+         (cases b
+           ((nil () (intro h) rfl)
+            (cons (y s) (intro h) (have h1 (= false true) (exact h))
+              (exact (absurd h1 Bool.false_ne_true))))))
+       (cons (x r ih) (intro b)
+         (cases b
+           ((nil () (intro h) (have h1 (= false true) (exact h))
+              (exact (absurd h1 Bool.false_ne_true)))
+            (cons (y s) (rw pairs_eq.eq_4) (reduce)
+              (cases (Nat.decEq (Prod.fst x) (Prod.fst y))
+                ((isFalse (e1) (rw (if_neg e1)) (intro h) (exact (absurd h Bool.false_ne_true)))
+                 (isTrue (e1) (rw (if_pos e1))
+                   (cases (Nat.decEq (Prod.snd x) (Prod.snd y))
+                     ((isFalse (e2) (rw (if_neg e2)) (intro h) (exact (absurd h Bool.false_ne_true)))
+                      (isTrue (e2) (rw (if_pos e2)) (intro h) (have er (= r s) (exact (ih s h)))
+                        (have ex (= x y)
+                          (cases x
+                            ((mk (x1 x2)
+                               (cases y
+                                 ((mk (y1 y2) (have f1 (= x1 y1) (exact e1))
+                                    (have f2 (= x2 y2) (exact e2))
+                                    (rw f1)
+                                    (rw f2)
+                                    rfl)))))))
+                        (rw ex)
+                        (rw er)
+                        rfl))))))))))))))
+;; WHAT THE PASS ANSWERS IS A MODULE COMPILED WITH ITS OWN TABLE: the listing and the entries
+;; are `cmod`'s on the table and the words a level `compile` chose, and each entry of that
+;; table is the answer's — there is none in a module with no call that may nest, and with one
+;; the pass answered only where the two tables are the same
+(theorem compile_inv
+  ((xs (List (Prod Nat Nat)))
+   (p (List IFn))
+   (base Nat)
+   (listing (List Instr))
+   (fo (List (Prod Nat Nat)))
+   (h (= (compile xs p base) (some (Prod.mk listing fo)))))
+  (and
+    (= (cmod xs nil (compile_zs xs p base) (compile_bw xs p base) p base p)
+      (some (Prod.mk listing fo)))
+    (forall ((i Nat) (en (Prod Nat Nat)))
+      (-> (= (pair_at (compile_zs xs p base) i) (some en)) (= (pair_at fo i) (some en)))))
+  (by
+    (have g
+      (-> (= (compile xs p base) (some (Prod.mk listing fo)))
+        (and
+          (= (cmod xs nil (compile_zs xs p base) (compile_bw xs p base) p base p)
+            (some (Prod.mk listing fo)))
+          (forall ((i Nat) (en (Prod Nat Nat)))
+            (-> (= (pair_at (compile_zs xs p base) i) (some en)) (= (pair_at fo i) (some en))))))
+      (unfold compile)
+      (cases (cmod xs nil (compile_zs xs p base) (compile_bw xs p base) p base p) hm
+        ((none () (reduce) (intro h0)
+           (exact (absurd (Eq.symm h0) (Option.some_ne_none (Prod.mk listing fo)))))
+         (some (q)
+           (cases q
+             ((mk (c1 z1) (reduce)
+                (cases (has_rec p) hr
+                  ((false () (reduce) (intro h0)
+                     (apply And.intro ((exact h0))
+                       ((intro i en)
+                        (have ez (= (compile_zs xs p base) (@List.nil (Prod Nat Nat)))
+                          (unfold compile_zs)
+                          (rw hr)
+                          rfl)
+                        (rw ez)
+                        (intro hp)
+                        (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact hp))
+                        (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))))
+                   (true () (reduce)
+                     (cases (pairs_eq z1 (compile_zs xs p base)) he
+                       ((false () (reduce) (intro h0)
+                          (exact (absurd (Eq.symm h0) (Option.some_ne_none (Prod.mk listing fo)))))
+                        (true () (reduce) (intro h0)
+                          (have hpq (= (Prod.mk c1 z1) (Prod.mk listing fo))
+                            (exact (Option.some.inj h0)))
+                          (have e2 (= z1 fo) (exact (And.right (pair_inj2 c1 z1 listing fo hpq))))
+                          (have e3 (= z1 (compile_zs xs p base))
+                            (exact (pairs_eq_true z1 (compile_zs xs p base) he)))
+                          (apply And.intro ((exact h0))
+                            ((intro i en hp) (rw (<- e2)) (rw e3) (exact hp))))))))))))))))
+    (exact (g h))))
+;; THE MODULE'S THEOREM AT A DEPTH, for runs with what is outside the process (`wrun`): a
+;; program p compiled from the address base, given each external's entry and need (xs). Where
+;; the pass answers a listing and the functions' entries and static needs (fo), the listing
+;; stands in a table that lies in [clo, chi) below 2^64, and every external realizes its
+;; answer at its entry with its need, every function i of p realizes its answer at the depth
+;; dp at its entry, with its static need and — for each level of the depth — the words a
+;; level the pass chose (pass.shard `compile_bw`).
+(theorem wmodule_deep
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (xs (List (Prod Nat Nat)))
+   (base Nat)
+   (listing (List Instr))
+   (fo (List (Prod Nat Nat)))
+   (hall (= (all_within tbl clo chi) true))
+   (hchi (<= (+ chi 15) 18446744073709551616))
+   (hx
+     (forall ((j Nat) (en (Prod Nat Nat)))
+       (-> (= (pair_at xs j) (some en))
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
+   (hc (= (compile xs p base) (some (Prod.mk listing fo))))
+   (hpl (placed tbl base listing))
+   (dp Nat))
+  (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
+    (-> (= (fn_at p i) (some g)) (= (pair_at fo i) (some en))
+      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* (compile_bw xs p base) dp)) rs
+        (wfn_ans p wx rs dp g))))
+  (exact
+    (mod_deep p wx rs tbl clo chi xs (compile_zs xs p base) (compile_bw xs p base) base listing fo
+      hall
+      hchi
+      hx
+      (And.left (compile_inv xs p base listing fo hc))
+      (And.right (compile_inv xs p base listing fo hc))
+      hpl
+      dp)))
+;; THE MODULE'S THEOREM of a run that opens no call that may nest (the depth 0): every
+;; function realizes its answer at its entry with its static need
 (theorem wmodule_realizes
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
@@ -353,25 +662,14 @@
    (hpl (placed tbl base listing)))
   (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
     (-> (= (fn_at p i) (some g)) (= (pair_at fo i) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wfn_ans p wx rs g))))
-  (by
-    (have hc2 (= (cmod xs nil p base p) (some (Prod.mk listing fo))) (exact hc))
-    (have hsuf (suffix_at p (List.length (@List.nil (Prod Nat Nat))) p)
-      (intro i g h)
-      (show (= (fn_at p (+ 0 i)) (some g)))
-      (rw (Nat.zero_add i))
-      (exact h))
-    (have hfs0 (fs_ok p wx rs tbl clo chi nil)
-      (intro i g en hf hpa)
-      (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact hpa))
-      (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
-    (exact (mod_all p wx rs tbl clo chi xs hall hchi hx p nil base listing fo hc2 hpl hsuf hfs0))))
+      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wfn_ans p wx rs 0 g))))
+  (exact (wmodule_deep p wx rs tbl clo chi xs base listing fo hall hchi hx hc hpl 0)))
 
 
 ;; ---- one function alone: its callees are externals -----------------------------------------------
-;; The first function of a program, compiled with no function before it, its code in the table
-;; at a: where every external realizes its answer, the function realizes its own. Its calls are
-;; of externals; its tail calls of externals or of itself.
+;; The first function of a program, compiled with no function before it and no table, its code
+;; in the table at a: where every external realizes its answer, the function realizes its own
+;; at the depth 0. Its calls are of externals; its tail calls of externals or of itself.
 (theorem wfn_realizes_ext
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
@@ -390,18 +688,21 @@
        (-> (= (pair_at xs j) (some en))
          (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
    (hself (= (fn_at p 0) (some g)))
-   (hc (= (cfn xs nil p a g) (some code)))
+   (hc (= (cfn xs nil nil 0 p a g) (some code)))
    (hpl (placed tbl a code)))
-  (wrealizes tbl clo chi a (fneed xs nil p g) rs (wfn_ans p wx rs g))
+  (wrealizes tbl clo chi a (fneed xs nil nil 0 p g) rs (wfn_ans p wx rs 0 g))
   (by
-    (have hfs0 (fs_ok p wx rs tbl clo chi nil)
+    (have hfs0 (fs_ok p wx rs 0 tbl clo chi nil 0)
       (intro i g0 en hf hpa)
       (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact hpa))
       (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+    (have hzs (zs_ok p wx rs 0 tbl clo chi nil 0)
+      (intro i g0 en hz)
+      (exact (absurd (Eq.refl 0) hz)))
     (have hs (= (fn_at p (List.length (@List.nil (Prod Nat Nat)))) (some g)) (exact hself))
     (exact
-      (cfn_ok p wx rs tbl clo chi xs nil a g code hall hchi
-        (env_of p wx rs tbl clo chi xs nil hx hfs0)
+      (cfn_ok p wx rs 0 tbl clo chi xs nil nil 0 a g code hall hchi
+        (env_of p wx rs 0 tbl clo chi xs nil nil 0 hx hfs0 hzs)
         hs
         hc
         hpl))))
@@ -463,11 +764,11 @@
    (e Nat)
    (k Nat)
    (g IFn)
-   (hr (wrealizes tbl clo chi e k rs (wfn_ans p (wlift ext) rs g))))
+   (hr (wrealizes tbl clo chi e k rs (wfn_ans p (wlift ext) rs 0 g))))
   (realizes tbl clo chi e k rs (fn_ans p ext rs g))
   (by
     (intro c vs v m m2 f o hcode hargs hroom hdo hag hans)
-    (have hw (wfn_ans p (wlift ext) rs g vs m o (ORet v m2 o))
+    (have hw (wfn_ans p (wlift ext) rs 0 g vs m o (ORet v m2 o))
       (exact (And.intro (And.left hans) ((And.right hans) o))))
     (exact (hr c vs m f o (ORet v m2 o) hcode hargs hroom hdo hag hw))))
 ;; THE MODULE'S THEOREM for answers that name nothing outside the process
@@ -525,11 +826,11 @@
        (-> (= (pair_at xs j) (some en))
          (realizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (ext_ans ext j)))))
    (hself (= (fn_at p 0) (some g)))
-   (hc (= (cfn xs nil p a g) (some code)))
+   (hc (= (cfn xs nil nil 0 p a g) (some code)))
    (hpl (placed tbl a code)))
-  (realizes tbl clo chi a (fneed xs nil p g) rs (fn_ans p ext rs g))
+  (realizes tbl clo chi a (fneed xs nil nil 0 p g) rs (fn_ans p ext rs g))
   (exact
-    (unlift_fn p ext rs tbl clo chi a (fneed xs nil p g) g
+    (unlift_fn p ext rs tbl clo chi a (fneed xs nil nil 0 p g) g
       (wfn_realizes_ext p (wlift ext) rs tbl clo chi xs a g code hall hchi
         (lift_exts ext rs tbl clo chi xs hx)
         hself

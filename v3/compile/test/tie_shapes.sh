@@ -118,9 +118,12 @@ for t in shapes_fill_no_room shapes_fill_wrong; do
   k=$((k+1))
 done
 # where each is open: the copy with no room at its store, the wrong bytes at what the tail
-# call's condition is to give
+# call's condition is to give — a tail call has two rules (its callee tied with no depth, or
+# within one: tie_at.shard), so the report names the statement's form and under it each
+# rule with the premise of it that stayed open
 checks=$((checks+1)); grep -A3 -x "question $((k-2)): LEFT OPEN" "$OUT/run.txt" | grep -q "OPEN premise 1 of compile.tie_at.at_ret" || bad "the copy with no room is not open at what it returns"
-checks=$((checks+1)); grep -A1 -x "question $((k-1)): LEFT OPEN" "$OUT/run.txt" | grep -q "OPEN premise 4 of compile.tie_at.at_tail" || bad "the copy of other bytes is not open at its tail call's condition"
+checks=$((checks+1)); grep -A1 -x "question $((k-1)): LEFT OPEN" "$OUT/run.txt" | grep -q "OPEN premise -1 of STail.CFn " || bad "the copy of other bytes is not open at its tail call"
+checks=$((checks+1)); grep -A3 -x "question $((k-1)): LEFT OPEN" "$OUT/run.txt" | grep -qx "    rule compile.tie_at.at_tail: its premise 4" || bad "the copy of other bytes is not open at its tail call's condition"
 # a test nothing settled is walked both ways: in the four loops, the test of a number, the
 # test the meaning does not make and the test for a dash of the copy without them
 checks=$((checks+1)); [ "$(grep -c 'compile.tie_at.at_if: no rule settled the test; each way walked$' "$OUT/run.txt")" = 7 ] || bad "the tests walked both ways are not seven"
