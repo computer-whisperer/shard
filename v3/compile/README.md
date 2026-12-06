@@ -1179,8 +1179,9 @@ model's run (twelve cases for `greet`, `twice`, `shout`, `wrap`, `tally`, `bars`
 process ended at a
 pipe nobody reads, for `say` and `up` a pipe that does not block and fills, and for `echo`
 the bytes the system's own `echo` writes. Each program's build is a checked load of the
-view's implementation, about five minutes alone and 12 GB while it lasts; its run is a minute
-or two; `V3_CLAIM_JOBS` of them go side by side (3 by default):
+view's implementation, about three minutes alone and about 4 GB while it lasts; its run is a
+minute or two; `V3_CLAIM_JOBS` of them go side by side (8 by default, each then about five
+minutes):
 
 ```sh
 v3/compile/test/claim_build.sh          # or some of them by name: v3/compile/test/claim_build.sh rev thrice
@@ -1188,7 +1189,7 @@ v3/compile/test/claim_build.sh          # or some of them by name: v3/compile/te
 
 And `v3/compile/test/stop_facts.sh`, what a build makes of a meaning, on functions in shapes
 no program has: which facts are stated and accepted, which are not stated, which are stated
-and left, and that the build goes on (one checked build, about six minutes):
+and left, and that the build goes on (one checked build, about three minutes):
 
 ```sh
 v3/compile/test/stop_facts.sh
@@ -1197,7 +1198,7 @@ v3/compile/test/stop_facts.sh
 And `v3/compile/test/tie_shapes.sh`, not yet among the suite's entrypoints: what a walk ties,
 on code and meanings in shapes no program has: that a build of meanings that count ends, the
 facts made of them, the ties filled — those of code that makes a list in a buffer among
-them — and the three that must be left (one checked build, about six minutes):
+them — and the three that must be left (one checked build, about three minutes):
 
 ```sh
 v3/compile/test/tie_shapes.sh

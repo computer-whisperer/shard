@@ -31,7 +31,7 @@
 #    three, and the build's exit code says a tie is left.
 # NATIVE ONLY, and not yet among v3/test.sh's entrypoints (test/claim_build.sh and
 # test/stop_facts.sh are, under V3_NATIVE=1): the program is built by the native loader
-# (`v3/build.sh SRC OUT --native`, minutes, 12 GB while it lasts) — after `v3/build.sh --all`. K's records are read from the program's own printing (docs/LAW.md §6
+# (`v3/build.sh SRC OUT --native`, about three minutes, about 4 GB while it lasts) — after `v3/build.sh --all`. K's records are read from the program's own printing (docs/LAW.md §6
 # ruling 35).
 # Exit code = the number of checks that failed.
 set -u
