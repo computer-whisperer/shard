@@ -406,6 +406,11 @@ Open in §5's form, each found by the trial or by the review before it:
   and goes on"; `LAW.md` §6 ruling 38) — not a tail call of a later function, not a depth
   the fixed step cannot show to fall by arithmetic, and the stack is the process's own, its
   size an assumption a file's theorem states;
+- a meaning's own types, beyond what is built: a function that WALKS a tree of a type the
+  meaning declares is tied with no proof, by an induction whose cases the fixed step reads
+  from the type, the tree standing as a library has it (`v3/compile/README.md`, "A tree: a
+  split on any type of the meaning") — not a tree BUILT, not a nested type, and the lemmas
+  of how a type stands in memory are written by hand for each type;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A low form that follows pointers takes two parameters that no code holds — the list a chain
   of cells stands for, by which its recursion descends, and the ranges it may touch — and nothing

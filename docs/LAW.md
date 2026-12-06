@@ -626,7 +626,12 @@ admitted that the logic does not derive.
     the theorem states how many words of it a start is assumed — no stack of the program's
     own, which waits on where a region's memory comes from (37); a call that may nest is
     marked in the intermediate code and a run counts only those; the bound is a term the
-    claim's author states and the fixed step proves to fall.
+    claim's author states and the fixed step proves to fall. Put to the owner after it was
+    built — the stack the process's own with the amount assumed stated in the theorem, calls
+    that may nest marked, one figure of words a level for a module, and that a kernel giving
+    less than the theorem assumes ends the process —: "Those choices for the stack option
+    look good, and we can continue with the tree segment" (2026-12-06; an assent with no
+    reason given: a checkpoint; and the release of the tree by name).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

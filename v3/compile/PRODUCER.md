@@ -387,6 +387,10 @@ How a theorem is split — the hints after `auto walk`:
 - a function that tests a list ONCE (the entry; a first step before a loop): the list is a
   parameter, the representations are premises `(-> REP… (fn_ties_at …))`, hint `(cases LIST)`;
 - a function that COUNTS: hint `(count N)`, as "A count" above says;
+- `(induct X)` and `(cases X)` split on a local of ANY type — a list, a number, a tree of
+  the meaning's own (`sx.shard`) —: the cases are the type's constructors, and an induction
+  has a hypothesis for each part of the type itself (a tree's sub-list AND the items after
+  it: `test/shapes_claim.shard` `shapes_tree`);
 - `(uses T…)`: the theorems of this claim for the functions this one calls (not itself).
 A function that writes nothing and returns a word (the length) is tied to that word and to the
 World `w0` unchanged: see `say_at_tie0` — a loop over the string's bytes, so `(induct s)`, the

@@ -2258,6 +2258,29 @@ entries are explained under "Measured" at the end.
   of calls apart; a function that calls itself twice; the check of the entry by
   anything but a count of arguments; a recursion whose depth the input does not bound unless
   the meaning counts it.
+- A SPLIT IS ON A LOCAL OF ANY TYPE, ITS CASES READ FROM THE TYPE (`v3/compile/walk.shard`
+  `tw_arms`; `stop_walk.shard` `st_shape`). The walk's `(induct X)` and `(cases X)` had the
+  two cases of a list written into them, and the build stated no fact of a function that
+  matched on anything but a list. A tree of a meaning's own type (`sx.shard`: no item, a
+  word and the items after, a sub-list and the items after) wanted an induction with two
+  hypotheses. The cases are now read from the recursor of the local's type, which the
+  session holds: after its motive a premise for each constructor, whose binders are the
+  fields and then a hypothesis for each field of the type itself. Chosen over the hint
+  naming the constructors and their fields — a producer would write per theorem what the
+  type already says — and over a call of the view that answers a type's constructors (a
+  change of the toolchain's interface for what `statement_of` already gives). The names a
+  case binds are the walk's (`c`, `r`, `c3`…; `ih`, `ih2`…): a list's are what they were.
+  It is a change of the compile system's own, stated for no layout: `tree.shard`, the
+  library that says how such a tree stands in memory (blocks of four words), is named by a
+  kit and by nothing of the walk. What it bought, measured before the library was written
+  (a scratch test, then `test/tie_shapes.sh` `shapes_tree`): a function that walks a tree —
+  itself called for a sub-list, a call that may nest, and by a tail call for the items
+  after — tied within the depth of the tree's brackets at the first run, the fact of its
+  meaning in a stopped process made by the same induction, no proof written. The depth's
+  descent (`ht`, a maximum) is three lemmas of the type the kit names; the walk closes the
+  comparison with them and did not change for it. `Nat.max` has no realization, so the
+  maximum is the library's own `top`.
+  NOT SHOWN: a tree built; a nested type (`OPEN.md` §3); the type's lemmas made by a step.
 - The runtime's collector keeps a collection's marks: a cell that outlived one collection is
   not read by the next, which marks from the roots through the cells made since and stops at
   a marked one; a full collection, which forgets the marks and reads every reachable cell,
