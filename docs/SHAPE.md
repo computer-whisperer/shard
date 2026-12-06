@@ -359,7 +359,7 @@ be built to is `COMPILE.md`.
   writes what it computed writes a character a call, and a World has how each write went;
   two programs, `under` and `nums`, make a list in a buffer of their file's data and write it whole,
   its room shown by a test of a length (`v3/compile/fill.shard`) —; a
-  tool that drops a definition's World parameter — the seventeen programs that write have
+  tool that drops a definition's World parameter — the eighteen programs that write have
   their intermediate code written by hand or by a producer, and their ties claimed and
   proven by their builds;
 - in the pass: more than six parameters, a function's call of itself that is not a tail call,

@@ -2,7 +2,7 @@
 
 The first pieces of the compile system (`docs/COMPILE.md` §5): an intermediate machine with its
 laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64
-instructions with its theorem, a link theorem, and twenty-three programs taken through every layer to
+instructions with its theorem, a link theorem, and twenty-four programs taken through every layer to
 a file the processor runs — six functions over words with calls, a test and a loop; `argsum`,
 a program of its command-line arguments, proven for every list of them; `greet`, a program
 that writes, proven for every list of the kernel's answers; `say`, a program of its arguments
@@ -19,7 +19,7 @@ file with the `dot` an author wrote in instructions and in another with the comp
 program's is a module behind a view. The machine's model is `v3/models/x86` (its README).
 
 No tool reads a `bin` form, and nothing turns a shard definition into intermediate code by
-rule. For seventeen programs — `greet`, `say`, `up`, `skip`, `tally`, `under`, `rev`, and ten more, `twice`,
+rule. For eighteen programs — `greet`, `say`, `up`, `skip`, `tally`, `under`, `rev`, `thrice`, and ten more, `twice`,
 `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back` and `sift`, whose intermediate code and claim were written
 by a PRODUCER, a session of a small model handed the
 program's meaning and a brief (`PRODUCER.md`) — the proofs and the executable are made by the
@@ -331,7 +331,7 @@ through a recursion. No file holds these facts. A program's build states them an
 - WHERE: the theorems are read into the module the build makes of the claim, where the
   claim's first theorem stands, each with the proof `auto` and the hint `(stops)`; each is a
   question as a tie is, K decides it, and the build prints each as it states it (`fact: …`).
-  For the seventeen programs: 50 facts, each accepted on no axiom.
+  For the eighteen programs: 53 facts, each accepted on no axiom.
 - A FUNCTION THAT TESTS, AND ONE THAT COUNTS. A test in a right side — an `if` over a
   proposition — asks the fact of each side (`v3/std/world.shard` `stop_if`, `stop_dif`). A
   function with no pattern that calls itself does so under a measure, which is read from the
@@ -778,9 +778,57 @@ choose, not how shard is compiled).
   file's theorem is of its meaning wrapped (`or_short NAME_need N (w64 75) NAME`), and on
   the processor the last count the region has room for is turned over and the next gives 75.
 - NOT HERE: memory other than the file's data words — a region is words the start-up pushes,
-  eleven bytes of file a word (a segment declared in the executable; `mmap`); a value that
-  is not a chain of strings — the chain's lemmas are by hand and of that one type; giving a
-  region back; a second way of allotting.
+  eleven bytes of file a word (a segment declared in the executable; `mmap`: the owner
+  deferred which, `docs/LAW.md` §6 ruling 37); a value that is not a chain of strings — the
+  chain's lemmas are by hand and of that one type; giving a region back.
+
+### A pool of blocks with a free list, beside a region
+
+A region gives nothing back singly. `pool.shard` is a SECOND WAY TO ALLOT, built to hold the
+line of `docs/LAW.md` §6 ruling 37 to a test: blocks of one size — two words, a cell — are
+given back ONE AT A TIME and used again. Nothing of the compile system changed for it: not the
+walk, not a tie's form, not the intermediate language, not the pass.
+
+- THE POOL STANDS ON A REGION (`LAW.md` §6 ruling 24: a heap is a library over a region). In
+  one buffer the first word is the pool's HEAD — the first free block's address, 0 of none —
+  and the second the region's mark; a free block's first word holds the next free block's
+  address. An ALLOCATION takes the first free block where there is one and a fresh block at
+  the mark where there is none; a FREE stores the old head in the block and the block's
+  address in the head.
+- THE STATE IS ONE PREDICATE (`pool_st … g0 base top fl a cs l`): the free blocks `fl`, a
+  list of addresses that no code holds; one chain of cells at `a`, its cells' addresses
+  `cs`, the strings `l` it holds; every block in [`base`, `top`) and apart from every other —
+  what lets a store into one block leave the others as they are. Under `base` stands what
+  the region built before the pool was made.
+- AN ADDRESS IS A FUNCTION OF THE STATE, not of a mark alone: an allocation answers
+  `(palloc_adr top fl)`; a function that allocates a cell for each string of a list answers
+  `(pbuilt a top fl ss)`; one that follows a chain and frees its cells leaves the free list
+  `(pfreed cs fl l)`. A tie's word and condition are still terms a walk computes and
+  matches: the form of a tie held (the worry was that a free list would want "some address
+  that holds the value").
+- THE CODE'S SHAPE, as the walk has it: `alloc` is a function of its own, its tie split on
+  the free list — none, or a first —; a builder calls it, stores two words in the block and
+  goes round; a follower writes a cell's string, loads the next cell, frees the cell — two
+  stores — and goes round. ROOM is a hypothesis of a function that allocates
+  (`pool_room`: fresh blocks for the strings the free list has none for); after a list's
+  cells are built and freed the same list has room again with no fresh block
+  (`pool_room_again`).
+- THE KILL-TEST CAME FIRST: the library's 39 lemmas assumed, the code tied by the walk as it
+  stood, at the first run. The lemmas were then proven by hand — 77 theorems in the file, the
+  two long ones a block made a chain's first cell (`hold_link`) and a cell freed
+  (`pst_free`); every part was accepted at its first checked load.
+- `thrice` (`thrice_src.shard`, by hand) is the program, and it stands on BOTH libraries: its
+  arguments the last first, three times — once by a chain of the region's, never given back,
+  then twice by a chain of the pool's, each cell freed as the chain is followed; the third
+  listing's cells are the blocks the second gave back. Thirteen functions and the file's
+  theorem, no proof written but one lemma of its meaning (`thrice_len.shard`: a list turned
+  over is as long as it was), proven at the first run of the check. Its file is 2448 bytes;
+  one buffer of 30 words has room for seven arguments — a cell of the region's and one of the
+  pool's for each, where three chains of the region's would want a third more —, and with
+  eight the status is 75.
+- NOT HERE: a producer's program on the pool, and the brief's section for one; a block of
+  another size, or a heap of several; a pool whose chain is not of strings; more than one
+  chain at a time in a pool's state; a free of a cell that is not a chain's first.
 
 ## The compile system and its libraries
 
@@ -838,13 +886,15 @@ this directory:
 | `test/stop_facts.sh`, `test/stops_src.shard`, `test/stops_claim.shard`, `test/stops_build.shard` | the made facts' test, native only: functions of a World in shapes no program has, a file that ties no code and a build program of their own; held: which facts are stated and K accepts, which are not stated and why, which are stated and left — one that is not so —, the two ways round, and that the build goes on |
 | `greet_claim.shard`, `say_claim.shard`, `up_claim.shard` | the CLAIMS: each program's ties at a World, its start (`NAME_data`, `NAME_argd`) and its file's theorem (`NAME_file_ends`), each proof `auto` with the hints the build reads; loaded alone, two, five and five pending |
 | `greet_build.shard`, `say_build.shard`, `up_build.shard` | each program's build program: the kit it hands `claim_build.shard`, and a `main` that is the library's |
-| `test/claim_build.sh`, `test/cases.sh`, `test/says.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie, the file's theorem and the equation of the file's bytes on Lean's axioms and no parameter, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument the six side by side |
+| `test/claim_build.sh`, `test/cases.sh`, `test/says.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie, the file's theorem and the equation of the file's bytes on Lean's axioms and no parameter, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument all nineteen, `V3_CLAIM_JOBS` at a time |
 | `PRODUCER.md`, `claim_check.sh` | what a producer of a claim is told, as it is handed to a model; and the check it runs, a minute or two a turn — the build program read as programs alone and run on the claim, each file's parentheses counted first; the executable written where the claim states its file |
 | `nums_src.shard`; `nums_ir.shard`, `nums_claim.shard`, `nums_build.shard` | a PRODUCER'S program on a buffer: the meaning it was handed — of each argument its digits on a line, whole in one write where the argument is shorter than 24 characters, a question mark on a line where not — and what it wrote: five functions of code, a buffer of four words, five ties, the start and the file's theorem, a kit; no proof |
 | `back_src.shard`; `back_ir.shard`, `back_claim.shard`, `back_build.shard` | a PRODUCER'S program on a region: the meaning it was handed — the arguments the last first, each in square brackets on a line — and what it wrote: seven functions of code, a region of 21 words with the limit 11, `back_need`, seven ties, the start and the file's theorem of the meaning wrapped, a kit; no proof |
 | `sift_src.shard`; `sift_ir.shard`, `sift_claim.shard`, `sift_build.shard` | a PRODUCER'S program on a region, HELD OUT: the meaning it was handed — the arguments the last first, each on a line, one that begins with a dash left out — and what it wrote: nine functions of code, the follower calling one that tests a byte, a region of 39 words with the limit 20, `sift_need`, nine ties, the start and the file's theorem of the meaning wrapped, a kit; no proof |
 | `short.shard` | A PROGRAM THAT REFUSES SOME INPUTS: `(or_short NEED LIMIT STATUS MEANING)`, the meaning of a file whose code does what a source says only where what the arguments need — a number the lowering states of them — is under a limit it tests at its entry, and ends with a status of its own for the others before anything is done; a file's theorem stated of it says which inputs are refused. It names no way of allotting memory |
 | `region.shard` | A REGION WITH A MARK, AND A CHAIN OF CELLS IN IT, one way to allot memory: `reg_rep` (the mark, the address of the region's first free byte, in its first word), `reg_load`, `reg_mark_store`, `reg_init` (a buffer made a region); a list of strings as cells of two words (`chain_at`, `chain_rep` for a function that follows, `chain_in` for one that builds), room for a cell a string (`chain_room`, `chain_room_fits` from a count tested, `chain_room_tail`), the layout as functions of the mark and the list (`pushed`, `marked`), a cell's three stores (`cell_store0`, `cell_store1`, `cell_alloc_frame`, `chain_push`, `reg_bump`), the condition a builder leaves (`chained`, with `chained_refl`, `chained_step`, `chained_chain`, `chained_same`, `chained_changed`), and a chain followed (`chain_nil_test`, `chain_cons_test`, `chain_cons_load`, `chain_cons_head`, `chain_next_load`, `chain_cons_tail`); 25 lemmas, by hand |
+| `pool.shard` | A POOL OF BLOCKS WITH A FREE LIST, a second way to allot memory, standing on a region's mark: `pool_st` (the head word, the mark, the free blocks, one chain and its cells' addresses, every block apart from every other), `pool_hold` (a block taken, in no chain yet), `pool_room`; the layout as functions of the state (`palloc_adr`, `palloc_top`, `pbuilt`, `ptop`, `pfl`, `pcells`, `pfreed`); an allocation (`pool_head_load`, `pool_nil_test`, `pool_cons_test`, `pool_take_fresh`, `pool_take_pop`), a block made a chain's first cell (`pst_link`), a chain followed and its first cell freed (`pst_cell_load`, `pst_next_load`, `pst_free`), the conditions (`pool_took`, `pooled`), room again after a list's cells are freed (`pool_room_again`), and a pool made beside what a region built (`pool_make`, `reg_init_at`, `pool_fits_region`, `pool_fits_pool`); 77 theorems, by hand |
+| `thrice_src.shard`, `thrice_len.shard`, `thrice_ir.shard`, `thrice_claim.shard`, `thrice_build.shard` | a program on TWO WAYS OF ALLOTTING, the first that frees memory and uses it again: the arguments the last first, three times — once by a chain of a region's, twice by a chain of a pool's whose cells are freed as it is followed —; with eight arguments or more the status is 75 and nothing is written. Thirteen functions, thirteen ties and the file's theorem, by hand; one lemma of the meaning by hand (`thrice_len.shard`); no other proof |
 | `rev_src.shard`, `rev_ir.shard`, `rev_claim.shard`, `rev_build.shard` | a program that BUILDS A VALUE OF LINKED PARTS: the arguments the last first, a line each, turned over by a chain of cells built in a region of 31 words of the file's data and then followed; with sixteen arguments or more the status is 75 and nothing is written — said by the file's theorem, of the meaning wrapped (`short.shard`, `rev_need`), not by the source. Seven functions — a length, a line, the follower, the builder, the two joined, the region made of the buffer, the entry —, seven ties and the file's theorem, by hand; no proof |
 | `twice_src.shard`, `echo_src.shard`, `shout_src.shard`, `wrap_src.shard`, `digits_src.shard`, `bars_src.shard`, `flags_src.shard` | seven meanings a producer was handed: functions on a World, and nothing proven of them but, of `bars`' function that counts, that it ends |
 | `fills_src.shard`; `fills_ir.shard`, `fills_claim.shard`, `fills_build.shard` | FUNCTIONS, with no file: a meaning a producer was handed — three lists made of a string (its digits; an underscore for each dash; the string and a line's end) and two functions on a World that write one whole — and what the producer wrote of it over `fill.shard`: five functions of code, five ties, a kit; no proof |
@@ -952,7 +1002,7 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
 
 ## Not here
 
-- the step from a definition to intermediate code by rule, and, for all but seventeen programs, the
+- the step from a definition to intermediate code by rule, and, for all but eighteen programs, the
   proofs above the pass made by a tool: a function's low form, its intermediate code and its
   two facts are by hand, but for the ties and the files of `greet`, `say`, `up`, `skip`,
   `tally`, `under`, `rev`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags` and `nums`, which each program's build
@@ -1043,12 +1093,12 @@ EVAL=v3/bin/eval v3/kernel/test/compile_modules_test.sh
 Three more, native only. Two are entrypoints of the suite under `V3_NATIVE=1` and steps of
 CI's `native` job. `v3/compile/test/claim_build.sh`, the
 build programs of `greet`, `say`, `up`, `twice`, `echo`, `shout`, `wrap`, `skip`, `tally`,
-`digits`, `bars`, `flags`, `under`, `nums`, `rev`, `back` and `sift`, and of `fills`, a claim of functions with no file — where the facts
-each build makes of its meaning, the ties of the seventeen and their files' theorems are checked, the
+`digits`, `bars`, `flags`, `under`, `nums`, `rev`, `back`, `sift` and `thrice`, and of `fills`, a claim of functions with no file — where the facts
+each build makes of its meaning, the ties of the eighteen and their files' theorems are checked, the
 files written, and each file's cases and
 processor's runs made: the theorem's right side against what was expected and against the
 model's run (twelve cases for `greet`, `twice`, `shout`, `wrap`, `tally` and `bars`, seventeen for
-`say`, sixteen for `up`, thirteen for `echo`, `digits`, `flags` and `back`, fourteen for `skip`, `under`, `nums` and `rev`, fifteen for `sift`), the text or the lines and status 0, a failed write's status, the
+`say`, sixteen for `up`, thirteen for `echo`, `digits`, `flags` and `back`, fourteen for `skip`, `under`, `nums`, `rev` and `thrice`, fifteen for `sift`), the text or the lines and status 0, a failed write's status, the
 process ended at a
 pipe nobody reads, for `say` and `up` a pipe that does not block and fills, and for `echo`
 the bytes the system's own `echo` writes. Each program's build is a checked load of the
@@ -1056,7 +1106,7 @@ view's implementation, about five minutes alone and 12 GB while it lasts; its ru
 or two; `V3_CLAIM_JOBS` of them go side by side (3 by default):
 
 ```sh
-v3/compile/test/claim_build.sh          # or some of: greet say up twice echo shout wrap skip tally digits bars flags
+v3/compile/test/claim_build.sh          # or some of them by name: v3/compile/test/claim_build.sh rev thrice
 ```
 
 And `v3/compile/test/stop_facts.sh`, what a build makes of a meaning, on functions in shapes

@@ -602,4 +602,38 @@ case $P in
       checks=$((checks+1)); [ "$got" = "$(wrote sift -a x "" -- y)" ] || bad "the processor's run with dashed arguments among others is: $got"
       fails a bc
     };;
+  thrice)
+    # the arguments the last first, each on a line of its own, three times over: once by a
+    # chain of cells of a region's, twice by a chain of a pool's, its cells freed as it is
+    # followed and used again; one buffer of 30 words of the file's data; with eight
+    # arguments or more after the name the status is 75 and nothing is written
+    SIZE=2448; STEPS=400000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 8 ]; then { for i in 1 2 3; do { for a in "$@"; do printf '%s\n' "$a"; done; } | tac; done; } | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; seven arguments, the most the
+    # buffer has room for, and eight, the fewest it has not; no argument; no name; an empty
+    # argument among others; a failure at the first call, inside a string, in the second
+    # listing, in the third; the process ended at the first call and after the first listing
+    add "$(wrote thrice a bc def)" 0 thrice a bc def
+    add "$(wrote thrice a bc)" 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 thrice a bc
+    add "$(wrote thrice a bc def)" 100,100 thrice a bc def
+    add "$(wrote thrice 1 2 3 4 5 6 7)" 0 thrice 1 2 3 4 5 6 7
+    add "exit 75" 0 thrice 1 2 3 4 5 6 7 8
+    add "exit 0" 0 thrice
+    add "exit 0" 0
+    add "$(wrote thrice x "" y)" 0 thrice x "" y
+    add "exit 74" e5 thrice a bc
+    add "exit 74, wrote 62" 1,e9 thrice a bc
+    add "exit 74, wrote 62 63 0a 61 0a 62 63" 0,0,0,0,0,e9 thrice a bc
+    add "exit 74, wrote 62 63 0a 61 0a 62 63 0a 61 0a 62 63 0a" 0,0,0,0,0,0,0,0,0,0,e9 thrice a bc
+    add "killed" k thrice a bc
+    add "killed, wrote 62 63 0a 61 0a" 0,0,0,0,k thrice a bc
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 7))
+      checks=$((checks+1)); [ "$got" = "$(wrote thrice $(seq 1 7))" ] || bad "the processor's run with seven arguments is: $got"
+      got=$(ran $(seq 1 8))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with eight arguments is: $got"
+      fails a bc
+    };;
 esac

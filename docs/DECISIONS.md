@@ -2163,6 +2163,53 @@ entries are explained under "Measured" at the end.
   the same value with the same builder, copied from `rev`, and differ in what follows the
   chain; a builder a producer wrote (one that leaves strings out wants a lemma the library
   lacks, room for fewer cells than strings); a region larger than words the start-up pushes.
+- A POOL OF BLOCKS WITH A FREE LIST: THE SECOND WAY TO ALLOT, AND WHAT IT SHOWED OF THE LINE
+  (2026-12-05; the owner, on being put where a region's memory comes from as options: "We
+  can defer the decision for now -- continue with the second allocation scheme.";
+  `v3/compile/pool.shard`, `v3/compile/thrice_*.shard`; `v3/compile/README.md`, "A pool of
+  blocks with a free list"). The evidence ruling 37's line wanted: a second, different
+  library against the same compile system with no change to it, and one program on both.
+  Chosen by me and not put to the owner:
+  - A POOL — blocks of one size, a free list threaded through the free ones, allocate the
+    first free block or a fresh one, free by pushing — because it is the smallest scheme
+    that gives memory back ONE OBJECT AT A TIME and uses it again, which a region cannot,
+    and a heap of several sizes is pools.
+    Rejected: "boxes", a uniform layout with a header — a question of how a value stands,
+    not of allotting (`LAW.md` §6 ruling 36 keeps it off the path as the one layout); a heap
+    with split and merge — the pool's proof and arithmetic on sizes, no new question for the
+    compile system; a free list threaded at the start — a loop tied by a count with the free
+    list in the tie's CONDITION, where the walk settles no test (a change to the walk), or
+    links known at build, which addresses are not.
+  - IT STANDS ON THE REGION LIBRARY (ruling 24: a heap is a library over a region): fresh
+    blocks come at the region's mark, the head word under the mark's word, so that what the
+    region built and the pool's blocks are apart by range.
+  - THE STATE AS ONE PREDICATE with the free blocks and a chain's cells as LISTS OF
+    ADDRESSES no code holds, and every address the code computes a FUNCTION of that state
+    (`palloc_adr`, `pbuilt`, `pfreed`). So the tie's form held: its word and condition are
+    terms. The leak the proposal listed third — a free list wanting "some address that holds
+    the value" — did not open.
+    Rejected: the cells' apartness as a predicate of two lists beside the chain's — the
+    chain's own predicate threads the free list instead, and no lemma splits a list of
+    cells; room as a count less the free blocks — a difference of naturals in every lemma;
+    it is said with both sides added to.
+  - `alloc` A FUNCTION OF ITS OWN, because its test is a test of a list (the free blocks),
+    and the walk splits a tie on one list: its callers go by its tie.
+  - THE KILL-TEST FIRST, the lemmas assumed: passed at its first run, the walk as it stood.
+    Then the lemmas by hand: 77 theorems, each part accepted at its first checked load.
+  - `thrice` BY HAND, on both libraries in one buffer: a chain of the region's, then the
+    pool made above it, a chain of the pool's built, followed and freed, and again from the
+    freed blocks. Proven to its file at the first run of the check. One lemma of its
+    MEANING by hand (`thrice_len.shard`): the room of the second build wants the length of
+    a list turned over, which no build's facts state.
+  NO FILE OF THE COMPILE SYSTEM CHANGED: `walk.shard`, `tie_at.shard`, `file_walk.shard`,
+  `stop_walk.shard`, `claim_build.shard`, `ir.shard`, `x86/*` are as the region's stage left
+  them. `region.shard` gained one lemma (`chained_reg`: the mark a builder leaves).
+  NOT SHOWN: a producer's program on the pool (no section of the brief); a pool with more
+  than one chain, or a chain not of strings; a block of another size; a scheme that fails
+  after part of its work — a check at each allocation — which would want a tie's outcome to
+  carry a failure (the proposal's leak 4, still to be met); two libraries in two ranges —
+  both stand in one buffer here, and a function that changes two ranges has no condition to
+  say so.
 
 ## Proofs and automation
 

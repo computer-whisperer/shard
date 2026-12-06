@@ -6,8 +6,10 @@
 # (v3/compile/NAME_build.shard) — `under`, by hand, the first program whose code makes a list
 # in a buffer and shows by a test of a length that the buffer has room, `nums`, a
 # producer's program on such a buffer, `rev`, by hand, the first whose code BUILDS A VALUE
-# OF LINKED PARTS, a chain of cells in a region (v3/compile/region.shard), and `back` and
-# `sift`, two producers' programs on such a region — and `fills`, a
+# OF LINKED PARTS, a chain of cells in a region (v3/compile/region.shard), `back` and
+# `sift`, two producers' programs on such a region, and `thrice`, by hand, the first that
+# FREES MEMORY AND USES IT AGAIN: a pool of blocks with a free list beside a region
+# (v3/compile/pool.shard) — and `fills`, a
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/fill.shard); of it the claim, the build, the facts and the ties are held, and
@@ -56,7 +58,7 @@ cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev back sift fills
+  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice fills
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -96,8 +98,9 @@ case $P in
   rev)   TIES="rev_at_tie0 rev_at_tie1 rev_at_tie2 rev_at_tie3 rev_at_tie4 rev_at_tie5 rev_at_tie6"; FACTS="rev_line_stops rev_status rev_each_stops";;
   back)  TIES="back_at_tie0 back_at_tie1 back_at_tie2 back_at_tie3 back_at_tie4 back_at_tie5 back_at_tie6"; FACTS="back_item_stops back_status back_each_stops";;
   sift)  TIES="sift_at_tie0 sift_at_tie1 sift_at_tie2 sift_at_tie3 sift_at_tie4 sift_at_tie5 sift_at_tie6 sift_at_tie7 sift_at_tie8"; FACTS="sift_line_stops sift_status sift_each_stops";;
+  thrice) TIES="thrice_at_tie0 thrice_at_tie1 thrice_at_tie2 thrice_at_tie3 thrice_at_tie4 thrice_at_tie5 thrice_at_tie6 thrice_at_tie7 thrice_at_tie8 thrice_at_tie9 thrice_at_tie10 thrice_at_tie11 thrice_at_tie12"; FACTS="thrice_line_stops thrice_status thrice_each_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, fills)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, fills)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }

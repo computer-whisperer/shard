@@ -603,7 +603,12 @@ admitted that the logic does not derive.
     executable as the first source of raw memory; a second way of allotting memory built
     against the same compile system before the tree —: "yes to all three, proceed with the
     file-step fix" (a bare assent: checkpoints; `DECISIONS.md`, "HOW MEMORY IS ALLOTTED IS A
-    LIBRARY'S").
+    LIBRARY'S"). After the first library and its programs stood, put where a region's memory
+    comes from as three options — a segment declared in the executable, a block the start-up
+    reserves on the stack, or leaving it until a program needs a large region —: "We can
+    defer the decision for now -- continue with the second allocation scheme." (a checkpoint:
+    a region is words the start-up pushes until it is taken up again; the second scheme is
+    `v3/compile/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
