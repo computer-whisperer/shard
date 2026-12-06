@@ -2,12 +2,17 @@
 
 The first pieces of the compile system (`docs/COMPILE.md` §5): an intermediate machine with its
 laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64
-instructions with its theorem, a link theorem, and thirteen programs taken through every layer to
+instructions with its theorem, a link theorem, and twenty-six programs taken through every layer to
 a file the processor runs — six functions over words with calls, a test and a loop; `argsum`,
 a program of its command-line arguments, proven for every list of them; `greet`, a program
 that writes, proven for every list of the kernel's answers; `say`, a program of its arguments
 that writes in a loop, proven for every list of both; `up`, one whose code stores what it
 computed, proven likewise; `twice`, `echo`, `shout` and `wrap`, four more that write in a loop;
+`skip`, `digits` and `flags`, which test a byte of each argument, and `tally` and `bars`, which count;
+`under` and `nums`, which make a line in a buffer and write it in one write; `rev`, `back` and
+`sift`, which build a chain of cells in a region and follow it; `thrice`, which frees cells of
+a pool and uses them again; `nest` and `mirror`, whose function calls itself and goes on, a
+level of calls an argument on the stack;
 `dot`, a
 sum of products over two buffers; `sqdiff`, a compiled caller of `dot` across a seam, in one
 file with the `dot` an author wrote in instructions and in another with the compiled one;
@@ -16,8 +21,9 @@ file with the `dot` an author wrote in instructions and in another with the comp
 program's is a module behind a view. The machine's model is `v3/models/x86` (its README).
 
 No tool reads a `bin` form, and nothing turns a shard definition into intermediate code by
-rule. For seven programs — `greet`, `say`, `up`, and four more, `twice`, `echo`, `shout` and
-`wrap`, whose intermediate code and claim were written by a PRODUCER, a session of a small model handed the
+rule. For twenty programs — `greet`, `say`, `up`, `skip`, `tally`, `under`, `rev`, `thrice`, `nest`, and eleven more, `twice`,
+`echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift` and `mirror`, whose intermediate code and claim were written
+by a PRODUCER, a session of a small model handed the
 program's meaning and a brief (`PRODUCER.md`) — the proofs and the executable are made by the
 program's own BUILD PROGRAM from a claim: no tie of theirs, no layer of their files and no
 lemma of their meanings is written by hand ("A program's file, made by its build", "The facts
@@ -253,15 +259,21 @@ in names; the third in which few steps it took. Now a program states its file in
   nothing of the stack above the pointer.
 - ONE THEOREM gives either (`file_ends_core`; `file_ends_intro`, `file_ends_plain_intro`)
   from the facts of the assembled file — the pass's answer, the assembler's bytes, the
-  layout, the table's end: closed computations once the program is known —, the status the
-  meaning gives, and the entry's tie in ANY memory the start-up leaves: one that holds the
-  data words at their base, with the arguments above them. The memory condition of that tie
+  layout, the table's end: closed computations once the program is known — and the entry's
+  tie in ANY memory the start-up leaves — one that holds the data words at their base, with
+  the arguments above them —, to the status and the World the meaning gives of that start:
+  a status may be one whatever the program is handed, or differ with it (`fn_gives_word`
+  lets a tie say a closed word where the meaning gives one). The memory condition of that tie
   is not the file's business (`fn_gives_at`: under some condition).
 - WHAT THE START HANDS OVER is turned into what the entry's tie assumes by lemmas
   (`start_rep.shard`), one for each kind of thing — n bytes of a data word as `bytes_rep`,
-  the argument block as `args_rep`, a scratch word as `cell_rep` — and for each fact a tie
+  the argument block as `args_rep`, a scratch word as `cell_rep`, several words as a buffer,
+  `buf_rep` — and for each fact a tie
   asks of a region: readable, writable, under the top, apart from another. Their premises
-  are facts of the theorem's context or closed computations.
+  are facts of the theorem's context or closed computations. WHICH lemmas, and which
+  premises of a tie are representations, a program's KIT says (`start_kit.shard`: a piece for
+  the words, a piece for a buffer, joined by the build program): the step that proves the
+  file's theorem names none ("The compile system and its libraries" below).
 - A PROGRAM'S CLAIM ends with its start and its file's theorem, written by whoever writes
   the code:
 
@@ -272,9 +284,11 @@ in names; the third in which few steps it took. Now a program states its file in
 
 - THE BUILD PROVES IT (`file_walk.shard`): the library's theorem is applied; the entry's tie
   named after `uses` is applied to its last premise, and the tie's own premises are solved
-  together by the walk's search over the context and those lemmas — the representations
-  first, so that a region is settled before its facts are asked —; the file's facts each by
-  computation; the status by the fact the build made of the meaning. For `greet`, `say`,
+  together by the walk's search over the context and the lemmas the kit named — the
+  representations it named first, so that a region is settled before its facts are asked —; the
+  word the tie is stated with is then shown to be the status the meaning gives — by
+  computation where the tie says it as the meaning does, by the fact the build made of the
+  meaning where it says a closed word —; the file's facts each by computation. For `greet`, `say`,
   `up`, `twice` and `echo` the search takes 18 to 45 steps of a budget of 3,000 and no
   arithmetic step.
 - THE BUILD WRITES THE FILE (`claim_build.shard`, `--write PATH`). The file's term is taken
@@ -292,7 +306,8 @@ in names; the third in which few steps it took. Now a program states its file in
 
 A tie's rules ask one thing of the MEANING wherever a process may have stopped — at a write,
 at a call: that what the meaning does after that point leaves the World as it is. And a
-file's theorem asks the status the meaning gives. Each is a fact of a function of the
+file's theorem asks the status the meaning gives, which an entry's tie may say as one closed
+word. Each is a fact of a function of the
 meaning, and of a function that calls itself it wants an induction of its own: K does not see
 through a recursion. No file holds these facts. A program's build states them and proves them
 (`stop_walk.shard`, called by `claim_build.shard`), from the functions its kit already names:
@@ -318,15 +333,192 @@ through a recursion. No file holds these facts. A program's build states them an
 - WHERE: the theorems are read into the module the build makes of the claim, where the
   claim's first theorem stands, each with the proof `auto` and the hint `(stops)`; each is a
   question as a tie is, K decides it, and the build prints each as it states it (`fact: …`).
-  For the seven programs: 20 facts, each accepted on no axiom.
+  For the twenty programs: 59 facts, each accepted on no axiom.
+- A FUNCTION THAT TESTS, AND ONE THAT COUNTS. A test in a right side — an `if` over a
+  proposition — asks the fact of each side (`v3/std/world.shard` `stop_if`, `stop_dif`). A
+  function with no pattern that calls itself does so under a measure, which is read from the
+  obligation its definition was accepted with (`F.dec_1`, over the arguments packed as one):
+  the fact is by induction on the argument the measure counts on — the one it speaks of
+  that the function's call of itself changes —, with the arguments it speaks of that stay
+  for parameters beside it; inside the induction the function is opened once, and the call
+  that goes round is the hypothesis', its descent a lemma of the library's (`num.shard`
+  `…_falls`, `models/x86/word.shard` `count_descends`) from what the test's side assumed.
+  The one equation of such a function REWRITES ITS OWN RESULT, so the normal form takes none
+  of them (`walk.shard` `tw_self`): with it a build did not end.
 - WHAT IT DOES NOT COVER, and what then: a function that matches on more than one argument,
-  or on one that is not a list, has no fact stated and a line says why; one that calls itself
-  on a number, or does something in a stopped process, has its fact stated and its question
+  or on one that is not a list, or whose measure is of several parts or counts on two
+  arguments, has no fact stated and a line says why (a status that is not one closed word
+  is passed over with no line: nothing is wanted of it); one that does something in a stopped
+  process has its fact stated and its question
   left (`NO FACT MADE`, the record pending with the cause `no_fact_made`), with what is open
   shown. The build goes on either way — the facts are a means, and K accepts a tie or it does
   not: a tie that wants a fact nobody made stays open. The two ways round are the walk's own:
   a lemma the kit names is used whoever proved it, and a claim may state a fact itself with
   the hint `(stops)` (`test/stop_facts.sh` holds each of these of shapes no program has).
+
+### A test on data, and a count
+
+A walk settles a branch of the code by a lemma of the kit that gives the comparison's answer
+from the SHAPE of the data — an empty string's first byte is below 1 — and so ties code only
+to a meaning whose every choice is a match on a list. Two things most programs do are outside
+that, and are the walk's since `skip` and `tally`:
+
+- A TEST NOTHING SETTLES IS WALKED BOTH WAYS. Where neither rule of a branch closes its test
+  at any depth, the rule `tie_at.shard` `at_if` is applied: each side tied under what the
+  comparison answered, `(= (icmp cc x y) true)` or `false`. In each side the MEANING'S OWN
+  TEST is settled from that answer: each `if` in the goal's World over a proposition C — the
+  meaning's functions are in normal form, so its test shows — has C or its denial proven by
+  the one search, from the lemmas that read a comparison back (`num.shard` `test_…`: what
+  `icmp` answered says of the numbers the two words stand for), whose premises the
+  hypotheses and the kit close (`rep.shard` `str_cons_val`: the byte read stands for the
+  string's first character); the `if` is rewritten to its side, and the proof of C stays
+  among the hypotheses for what follows. It is the code that is followed, so a function may
+  hold more than one test, and a test of the code the meaning does not make is two sides
+  that end alike. `skip_line` tests whether an argument begins with a dash.
+- THE CODE'S TEST IS ANY OF THE FOUR COMPARISONS of two words: below, not below, the same,
+  not the same (`ir.shard` `ICmp`). Each is tied as any is and read back by its lemmas
+  (`num.shard`), and the lowering has the jump for each (`x86/pass.shard` `jcc_not`): the
+  jump over the first branch is taken exactly where the comparison does not hold
+  (`x86/stmt_if.shard` `jcc_not_ok`, from what a comparison leaves in the flags —
+  `models/x86/laws.shard` `cmp_e`, `cmp_ne` for the two of the same). `skip` asks "is the
+  byte 45" by `CEq`.
+- A LOOP THAT COUNTS IS TIED BY INDUCTION ON ITS COUNT. A meaning's function that calls
+  itself under a measure is tied with the hint `(count X)`, X the local it counts on: the
+  measure is read from the function (as its fact's is, above), the function opened once
+  inside the induction so that its test shows, the code's test walked both ways, and the
+  tail call that goes round closed by the induction's hypothesis. The rule of a tail call
+  (`at_tail`) states that the callee's World is the caller's BEFORE it asks for the callee's
+  tie: the walk reads the World off the meaning, so the hypothesis is asked for at the count
+  the meaning goes on with, not at one guessed from the code.
+- A WORD STANDS FOR A NUMBER. A meaning may count on a machine word — then it says what the
+  machine does, wrap and all, and nothing more is asked — or on a natural number. For that a
+  tie's hypothesis says of a word x and a number n `(= (w64_val x) n)`, and the library
+  carries it through what the code computes (`num.shard` `num_…`: one less, a literal added
+  or taken, a sum, a difference). A sum is the meaning's only where it stays below 2^64:
+  the premise is closed by linear arithmetic over the goal's hypotheses — the tie's own, the
+  tests passed on the way, the range of each word they speak of — so a loop up to a bound
+  needs none stated, and a sum of two numbers the tie knows nothing of takes its bound as a
+  HYPOTHESIS OF THE CLAIM. A program whose tie has one has a file theorem that is
+  conditional on it; none of the tree's has. Where a search asks what a word stands for, a
+  fact is asked before `rfl`, which would answer with the word's number as written
+  (`tw_asks`).
+- THE STOP PREMISE is solved as deep as the meaning goes — a chain of the made facts, one a
+  function, with no choice in it — and not to the depth of the other premises: five writes
+  in a row were one too many before.
+- What is held: `test/tie_shapes.sh`, on shapes no program has — the three kinds of count,
+  the same code tied to a meaning in words and to one in numbers, a count and a test asked
+  by the comparisons for the same and for not the same, a sum with its bound and, left open
+  as it must be, without it.
+
+### A list a function makes, in a buffer its caller gives
+
+Every program above reads values the kernel left in memory, or its file holds. Here is how a
+value that code MAKES stands (`fill.shard`): a list of bytes, stored one after another from
+an address the caller hands over. It is the form of C's — a caller-given buffer, the answer
+the address after the last byte — and no program of the tree is built on it yet: it is held
+by ties of code in four shapes (`test/tie_shapes.sh`).
+
+- A function that fills is handed a word d inside a region [lo, hi) it may write. Its tie
+  says three things and nothing else of the memory it leaves: its WORD is `(end_of d l)`, the
+  address after the bytes of the list l its meaning makes; its CONDITION is
+  `(wrote m lo hi d l)` — the memory given but for [d, hi), the bytes of l from d, all inside
+  the region —; and it asks of its caller `(room lo hi d s)`, room from d for a byte of each
+  element of a list s: the list it reads, where it stores at most a byte for each.
+- The condition is stated FROM d ON, with no word for what stands before d. A function that
+  stores a byte and goes on at the next address gets from its tail call the bytes of the
+  rest from d + 1, and one lemma makes of that its own condition (`wrote_cons`: the byte at d
+  is the stored word's lowest; the memory before d is as it was). No list is joined to
+  another and nothing is said of a prefix, so the tie is by plain induction on the list
+  read.
+- `end_of` is a function BY RECURSION ON THE LIST, one address further an element. A kit
+  names it among the source's functions, so the walk's normal form of the meaning steps the
+  tie's word as the code steps its local: where the meaning makes `(cons c …)` the word
+  becomes `(end_of (w64_add d (w64 1)) …)`, the very word the tail call's tie has, and where
+  it makes nothing the word is d. No arithmetic on a length is asked of the walk. A
+  meaning's own test — a character kept or passed over — stands inside the word and the
+  condition and is settled from the code's test as one in a World is.
+- `room` says nothing of a memory, so nothing carries it over a store; its lemmas are the
+  store's permission (`room_store`), the room left after a byte (`room_tail`) and after an
+  element that stores none (`room_skip`), and that the word stored — and all of the buffer
+  from d on — is apart from every region apart from the buffer's (`room_apart`,
+  `room_apart_on`): what carries a string over the store and over a call that fills.
+- A CALLER that writes the bytes out takes their count as the difference of the two words:
+  the three facts a write asks for are lemmas of `wrote` in that form (`wrote_put_map`,
+  `wrote_put_top`, `wrote_put_bytes`); what it knew of other regions is carried over the
+  call by `wrote_same`, and the condition it leaves — the memory given but for the buffer —
+  is `wrote_changed`.
+- THE STORE IS OF A WORD, a shortcut with a name: the intermediate language has no store of
+  one byte, so the byte wanted is the stored word's lowest and the seven above it fall on
+  addresses the next stores write again, or after the list — and `room` keeps eight bytes
+  past the last. With a store of a byte the eight go, in `room`'s body and in the proof of
+  `wrote_cons`; no statement of `fill.shard` and no claim over it changes its form.
+- WHERE ROOM COMES FROM is the program's to show, as in C: nothing makes a buffer fit an
+  argument of any length. A PROGRAM TESTS THE LENGTH against the buffer's size, and its
+  meaning says what is done either way. `under` is the first (`under_src.shard`,
+  `under_ir.shard`, `under_claim.shard`, `under_build.shard`; by hand): each argument on a
+  line with an underscore for each dash — the line made in a buffer and written in ONE
+  write where the argument is shorter than 64 characters, a character a write where it is
+  not; the bytes are the same either way, and which writes are made is the meaning's.
+  What it took:
+  - a BUFFER as a representation (`rep.shard` `buf_rep lo hi d j`: j words from the word d,
+    in the region), which a start hands over as j of the data's words, with the region's
+    facts (`start_rep.shard` `start_buf…`; the file's step settles a buffer's region before
+    its facts, as it does a scratch word's);
+  - room FROM A LENGTH: `room_fits`, and `room_fits1` for a list and one byte after it — a
+    buffer of j words has room for a list of at most 8 j - 8 bytes, the premise about the
+    length a comparison of numbers that the walk closes from what the code's test left
+    among the hypotheses. The code's test is of the word a loop counted
+    (`say_ir.shard`'s function 0) and settles the meaning's `(< (List.length s) 64)` as a
+    test of a count does;
+  - a tie that is to have its room SHOWN states the room BEFORE the string's
+    representation: the walk settles the last premise first, and the room's lemma can do
+    nothing with a string not yet named;
+  - one region for all a program writes: the function that writes a character a call keeps
+    it in the buffer's first word, a scratch word (`buf_cell`), and says as every other
+    function does that the memory left is the one given but for the buffer
+    (`changed_put64_in`). Two regions written by one program would want a condition on
+    two, which no rule here has.
+  Its file is 1540 bytes: a start that pushes a line's end and nine words of buffer,
+  `write_all`'s lines, six functions. On the processor an argument of 63 characters is one
+  write and one of 64 is 65.
+- A PRODUCER'S PROGRAM ON A BUFFER: `nums` (`nums_src.shard`, the meaning it was handed;
+  `nums_ir.shard`, `nums_claim.shard`, `nums_build.shard`, its own). Of each argument its
+  digits on a line — made in the buffer and written in one write where the argument is
+  shorter than 24 characters, a question mark on a line where it is not. Three of its
+  functions are `under`'s — the length, the loop over the arguments, the entry —; what is
+  not: the list drops what it does not keep (`room_skip`) and ends in a byte the string
+  has not, the bound is another, and the long argument is answered from a data word of
+  two bytes with no store. A session
+  of a small model, handed the brief, the check and no word on how many functions, how
+  large a buffer or which data words, wrote five functions, a buffer of FOUR words — the
+  least `room_fits1` takes for 24: 23 + 9 = 32 —, a start of the mark's word and the
+  buffer, and the five ties with the file's theorem; all proven at its second turn of the
+  check, the first lost to a kit copied from `under`'s, which names no lemma for an element
+  dropped. No lemma was added and no rule changed. Its file is 1217 bytes; on the
+  processor an argument of 23 digits is one write of 24 bytes, and one of 24 characters
+  the mark's two.
+- What is held (`test/tie_shapes.sh`): a string copied, copied with each character changed
+  and copied without its dashes are each tied with NO PROOF WRITTEN, and so is a caller that
+  has the copy made and writes it in one write; the copy with no room promised stays open
+  at its store, and the copy said to leave other bytes than it stores at what its tail
+  call's condition is to give. The walk was not changed for any of it. The library's
+  nineteen lemmas are checked on both engines (`kernel/test/compile_up_test.sh`).
+- WHAT A PRODUCER MADE OF IT (`fills_src.shard`, the meaning it was handed; `fills_ir.shard`,
+  `fills_claim.shard`, `fills_build.shard`, its own; `test/claim_build.sh` holds them). Five
+  functions no example has: the digits of a string — a test either side of a range —, a
+  string with an underscore for each dash — a byte stored that is not the one read —, a
+  string with a line's end after it, and two that have one of those lists made and write
+  it in one write. A session of a small model, handed the brief and the check, had three
+  proven at its second turn (the first lost to a parenthesis) and left two, saying which
+  fact was missing and writing no proof of it: the line's end is a byte MORE than the string
+  has characters, stored and then answered with no call after it. That took one lemma more
+  here, proven by hand in a line from `wrote_cons` — `wrote_step`, the same of one memory —
+  and a sentence of the brief: room is stated for a list AS LONG AS WHAT THE CODE STORES,
+  `(room blo bhi d (List.append s (cons 10 nil)))`, and the room's lemmas meet it as they
+  are, the list joined standing as a `cons` wherever the string does. A second session,
+  handed the brief so changed, restated the room in the two ties, named the lemma in the
+  kit, and all five were proven at its first turn. Not taken: that the eight bytes kept
+  past the last would have held the line's end — they are the word store's, and go with it.
 
 ### A producer of claims
 
@@ -375,15 +567,34 @@ argument in square brackets on a line) was produced from a meaning that is funct
   handed three functions and the brief, whose kit rule had lost its sentence on the
   meaning's lemmas. Its build stated and proved the three facts the proofs want, and the four
   ties and the file's theorem were filled at the first turn of the check that got past the
-  count of parentheses (two turns went to that). It is the only one of the seven with two
+  count of parentheses (two turns went to that). It was the first with two
   data words of different lengths — a bracket, and a bracket with a line's end — and three
   writes a line, the first before the argument.
-- What this does not show. The four programs are of the examples' kind, loops over arguments
-  that write; `shout` and `wrap` are near copies of `say`, and one session is one run. The
-  meanings were written first. The code is
+- `digits` (each argument that begins with a digit, on a line) and `bars` (for each argument
+  a row of as many stars as it has bytes) were produced after the walk learned to follow a
+  test both ways and to tie a count, from the brief with its two sections on them and the
+  examples `skip` and `tally`; neither meaning had been run through a build before. Each is
+  one session of the same small model. `digits` was proven at the first turn of the check:
+  its session made its files from `skip`'s and changed the function that tests — two tests
+  of the byte one after the other, `(< c 48)` and `(< c 58)`, where `skip` asks for one
+  number. `bars` was proven at the second turn, the first lost to a count of
+  parentheses: four functions in an order of its own, the loop that counts called — not as a
+  tail call — from the loop over the arguments, with the length a third function counted
+  for its number (`say_len.shard` `count_on_len`, which the session found for its kit).
+- `flags` (of each argument that begins with a dash, what follows the dash, on a line) was
+  produced after the lowering was given the jumps for the same and for not the same, from
+  the brief as it then stood and a meaning no build had run: one session of the same small
+  model, proven to its file at the second turn of the check, the first lost to a count of
+  parentheses. Its session kept five of `skip`'s six functions and wrote the one that
+  tests: the dash asked by `CEq`, then the string's address one further and a call — not a
+  tail call — of the function that writes a string and a line's end, on the REST of the
+  string (`rep.shard` `str_cons_tail`), an arrangement no example has.
+- What this does not show. The eight programs are of the examples' kind, loops over arguments
+  that write; `shout` and `wrap` are near copies of `say`, `digits` of `skip`, `flags` all
+  but one function of `skip`, `nums` three of its five functions `under`'s, and one session is one run. The meanings were written first. The code is
   whatever was proven, not the least: `echo`'s seven functions hold two with the same body. And
-  the walk proves ties of the kinds its examples show — not a loop counted on a word, a test no
-  lemma of a representation decides, or a store of a byte.
+  the walk proves ties of the kinds its examples show — not a test of a meaning that is not a
+  comparison of numbers, a count on two arguments, a product, or a store of a byte.
 
 ## A function as a module
 
@@ -506,26 +717,264 @@ The form of a writer's view — the pair, apartness as evidence in the signature
 is left alone, the word 0 — is recorded in `docs/DECISIONS.md` as chosen here and not ruled by
 the owner.
 
+### A region with a mark, and a value of linked parts
+
+`fill.shard` makes a list of bytes where its caller says. `region.shard` is the first library
+in which code ALLOTS: a region is a stretch of memory whose first word holds a mark, the
+address of its first free byte; a function that builds a value loads the mark, stores the
+value's words from it and stores the mark moved on. Nothing is given back singly: what is under
+the mark stays, and the region's holder moves the mark back when all in it is dead (design:
+`arc-2026-11-20/region_page.md`; `docs/LAW.md` §6 rulings 24 and 37 — a library a lowering may
+choose, not how shard is compiled).
+
+- THE FIRST VALUE BUILT SO is a list of strings as a CHAIN: cells of two words, a string's
+  address and the next cell's, 0 where the list ends. The address of what a function builds
+  is a function of the mark and of the list (`pushed`, `marked`), as `end_of` is of a list's
+  bytes, so a tie's word is a term a walk computes and matches.
+- A FUNCTION THAT BUILDS takes room for a cell of each string, the region with its mark, the
+  chain so far under the mark and the list, in that order; the accumulator of its meaning
+  and the mark are quantified with the words that change. Its condition (`chained`) is that
+  the region holds the list as a chain at the word it answers. ROOM is shown once, by the
+  function that tested how many strings there are (`chain_room_fits`).
+- `rev` (`rev_src.shard`, by hand) is the program: its arguments the last first, turned over
+  by a chain built in a region of 31 of the file's data words and then followed. Seven
+  functions and the file's theorem, no proof written, proven at the first turn of the check.
+  Its file is 1598 bytes; on the processor fifteen arguments come out turned over, and
+  sixteen give the status 75 and nothing written, as its file's theorem says.
+- NOT ENOUGH ROOM IS THE FILE'S THEOREM'S TO SAY, NOT THE SOURCE'S. `rev`'s meaning says
+  nothing of memory. Its code tests at the entry, before anything is done, whether the region
+  has room for a cell of each argument, and ends with the status 75 where it has not; the
+  theorem is of the meaning WRAPPED (`short.shard`):
+  `(file_ends_as … (or_short rev_need 16 (w64 75) rev))` — where what the code needs of the
+  arguments (`rev_ir.shard` `rev_need`, a cell of each after the name) is under 16 the file
+  ends as `rev` says, else with 75 and the World as it was. So the theorem says exactly which
+  inputs are refused. The entry's tie is stated to that meaning's status and World; the walk
+  follows the code's test both ways and settles the wrapper's from it, as it does a test in a
+  meaning. For this the file's theorem was widened, for any program (`x86/file.shard`): it
+  took ONE status of a program whatever its arguments; it now takes the entry's tie to the
+  status the meaning gives of the start's arguments and World (`file_ends_intro`,
+  `fn_gives_word`).
+- WHAT THE WALK NEEDED, neither change naming a region (`walk.shard`):
+  - A STATEMENT'S WORDS ARE READ OFF THE ENVIRONMENT. A rule's premise that asks what an
+    expression of locals and numerals is was answered with a lookup in the whole
+    environment, so a store's memory held the environment twice and a term doubled at each
+    statement. The word is now read from the environment's term and `rfl` only checks.
+  - STORES ARE MATCHED AS WRITTEN. A lemma whose conclusion names a memory as stores is
+    tried only where the goal has those stores as written. One that did not fit was refused
+    only after both memories were unfolded: three quarters of the walk's time over a
+    function with two stores (measured). No example before had two stores on one path.
+  With both, a function that stores three words and calls itself is tied in seconds where
+  it did not finish in ten minutes; the fifteen older claims fill as before, to the byte.
+  And `tie_at.shard` gained `unchanged_gives`: a callee that changes nothing, tail called
+  after a change.
+- TWO PRODUCERS' PROGRAMS ON A REGION, each a session of a small model handed a meaning, the
+  brief's section "A value built in a region" and the check, each proven at the FIRST run of
+  the check with no lemma added and nothing of the walk changed. `back` (`back_src.shard`):
+  the arguments the last first, each in square brackets — a region of 21 words, the limit
+  11, two more data words handed down to the follower; seven functions, a file of 1536
+  bytes. `sift` (`sift_src.shard`), HELD OUT — no example and no other producer's program
+  follows a chain and tests what it finds there: the arguments the last first, those that
+  begin with a dash left out — the follower calls a function that tests a byte, as `skip`'s
+  does; a region of 39 words, the limit 20; nine functions, a file of 1938 bytes. Each
+  session chose its region's size and worked the limit out from the brief's bound; each
+  file's theorem is of its meaning wrapped (`or_short NAME_need N (w64 75) NAME`), and on
+  the processor the last count the region has room for is turned over and the next gives 75.
+- NOT HERE: memory other than the file's data words — a region is words the start-up pushes,
+  eleven bytes of file a word (a segment declared in the executable; `mmap`: the owner
+  deferred which, `docs/LAW.md` §6 ruling 37); a value that is not a chain of strings — the
+  chain's lemmas are by hand and of that one type; giving a region back.
+
+### A pool of blocks with a free list, beside a region
+
+A region gives nothing back singly. `pool.shard` is a SECOND WAY TO ALLOT, built to hold the
+line of `docs/LAW.md` §6 ruling 37 to a test: blocks of one size — two words, a cell — are
+given back ONE AT A TIME and used again. Nothing of the compile system changed for it: not the
+walk, not a tie's form, not the intermediate language, not the pass.
+
+- THE POOL STANDS ON A REGION (`LAW.md` §6 ruling 24: a heap is a library over a region). In
+  one buffer the first word is the pool's HEAD — the first free block's address, 0 of none —
+  and the second the region's mark; a free block's first word holds the next free block's
+  address. An ALLOCATION takes the first free block where there is one and a fresh block at
+  the mark where there is none; a FREE stores the old head in the block and the block's
+  address in the head.
+- THE STATE IS ONE PREDICATE (`pool_st … g0 base top fl a cs l`): the free blocks `fl`, a
+  list of addresses that no code holds; one chain of cells at `a`, its cells' addresses
+  `cs`, the strings `l` it holds; every block in [`base`, `top`) and apart from every other —
+  what lets a store into one block leave the others as they are. Under `base` stands what
+  the region built before the pool was made.
+- AN ADDRESS IS A FUNCTION OF THE STATE, not of a mark alone: an allocation answers
+  `(palloc_adr top fl)`; a function that allocates a cell for each string of a list answers
+  `(pbuilt a top fl ss)`; one that follows a chain and frees its cells leaves the free list
+  `(pfreed cs fl l)`. A tie's word and condition are still terms a walk computes and
+  matches: the form of a tie held (the worry was that a free list would want "some address
+  that holds the value").
+- THE CODE'S SHAPE, as the walk has it: `alloc` is a function of its own, its tie split on
+  the free list — none, or a first —; a builder calls it, stores two words in the block and
+  goes round; a follower writes a cell's string, loads the next cell, frees the cell — two
+  stores — and goes round. ROOM is a hypothesis of a function that allocates
+  (`pool_room`: fresh blocks for the strings the free list has none for); after a list's
+  cells are built and freed the same list has room again with no fresh block
+  (`pool_room_again`).
+- THE KILL-TEST CAME FIRST: the library's 39 lemmas assumed, the code tied by the walk as it
+  stood, at the first run. The lemmas were then proven by hand — 77 theorems in the file, the
+  two long ones a block made a chain's first cell (`hold_link`) and a cell freed
+  (`pst_free`); every part was accepted at its first checked load.
+- `thrice` (`thrice_src.shard`, by hand) is the program, and it stands on BOTH libraries: its
+  arguments the last first, three times — once by a chain of the region's, never given back,
+  then twice by a chain of the pool's, each cell freed as the chain is followed; the third
+  listing's cells are the blocks the second gave back. Thirteen functions and the file's
+  theorem, no proof written but one lemma of its meaning (`thrice_len.shard`: a list turned
+  over is as long as it was), proven at the first run of the check. Its file is 2448 bytes;
+  one buffer of 30 words has room for seven arguments — a cell of the region's and one of the
+  pool's for each, where three chains of the region's would want a third more —, and with
+  eight the status is 75.
+- NOT HERE: a producer's program on the pool, and the brief's section for one; a block of
+  another size, or a heap of several; a pool whose chain is not of strings; more than one
+  chain at a time in a pool's state; a free of a cell that is not a chain's first.
+
+### A function that calls itself and goes on: the depth of a run
+
+A loop is a function's tail call of itself: the frame is given back before the jump, and the
+stack a run needs does not grow. A function that calls itself and THEN GOES ON — the rest
+written before this one's line, a tree's children visited before the node is closed — keeps a
+frame open for each call it is inside. How much stack such a program has is the owner's
+choice of three (`LAW.md` §6 ruling 38): A BOUND THAT IS PROVEN, AND ONE CHECK AT THE ENTRY.
+No instruction tests the stack at a call.
+
+- THE RUN COUNTS DEPTH (`ir.shard`). A call that may nest without bound is written
+  `(CRec i)`: of the caller itself, or of any function of the module. A run has a DEPTH
+  beside its fuel — how many such calls may stand open at once: a `CRec` call needs a depth
+  above 0 and runs its callee at one less; nothing else changes it; a run at a depth is a
+  run at any greater (`ir_laws.shard` `wrun_deeper`). `(CFn i)` stays the call that costs no
+  depth, and the pass admits it where it always did: of an earlier function, or in a tail
+  call of the function itself. Code with no `CRec` runs at the depth 0, and every statement
+  about it reads as it did.
+- A TIE IS WITHIN A DEPTH (`tie_at.shard`): `(fn_ties_in p wx rs CODE ARGS m w0 WORD K WORLD
+  D)`, the depth its last word — a term in what the function is tied to: the length of the
+  list it recurses on, a tree's size. `fn_ties_at` is that at the depth 0, so no claim that
+  stood changed. The rule of a call that may nest (`at_rec`, with `at_rec_kept` and
+  `at_rec_pure`) asks the callee's tie within a depth BELOW the caller's; a call that costs
+  no depth of a callee tied within a depth of its own asks no more than the caller's
+  (`at_call_in…`, `at_tail_in`: an entry calling the recursion). The comparison is a premise
+  like any other: the walk closes it — that a list without its first element is shorter is
+  among the lemmas every kit has (`num.shard` `len_falls`) —, and a function that calls
+  itself is tied by the induction a loop is tied by, the call of itself by the hypothesis.
+  Before any of this was built, the walk as it stood tied such a function: nothing of a
+  tie's search had to change for a call of the function itself.
+- THE PASS (`x86/pass.shard`) compiles a `CRec` call as it compiles any call; its callee's
+  entry is looked up in a table of ALL the module's functions, which is the pass's own
+  answer (`compile` makes it in a first pass and answers only where the second gives the
+  same). A function's stack need becomes two numbers: its STATIC need, as before, and THE
+  WORDS A LEVEL (`compile_bw`) — what one more open call adds: for a function that calls
+  itself, its frame and the return address. A module with no such call is compiled as it
+  was, with none of either.
+- THE MODULE'S THEOREM IS AT EVERY DEPTH (`x86/module.shard` `wmodule_deep`): every function
+  realizes its answer at the depth d with its static need and the words a level d times
+  over. The proof is the old one inside an induction on the depth — at each depth the
+  functions in the order they were compiled, a call that may nest by the depth below; at the
+  depth 0 no run takes one. `wmodule_realizes` and `module_realizes` are its case at 0, their
+  statements as they were.
+- THE FILE'S THEOREM NAMES THE DEPTH (`x86/file.shard` `file_ends_deep data argd p i D f`):
+  the start is assumed the data's words, the entry's static need, and the words a level D
+  times over — on the process's own stack, the number the theorem states. Every file's
+  theorem here assumes a number of words under the stack pointer; this one's grows with D.
+  `file_ends_as` is the same at the depth 0.
+- `nest` (`nest_src.shard`, by hand) is the program: its arguments the last first, a line
+  each, with no region — the function writes the rest before its own line, and the string
+  still to be written waits in a frame. The entry lets through fewer than a thousand
+  arguments and answers 75 else (`short.shard`), so a run is within the depth 999; four
+  functions and the file's theorem, each proven at the first run of the check with no proof
+  written and no lemma added. Its file is 862 bytes; the words a level are 7, the stack its
+  theorem assumes 7008 words, 56 KB. On the processor 999 arguments come back reversed and a
+  thousand give 75; under a stack limit below what the theorem assumes the kernel ends the
+  process — which the theorem does not speak of, as no file's theorem here does.
+- A PRODUCER'S PROGRAM, HELD OUT: `mirror` (`mirror_src.shard`, the meaning it was handed;
+  `mirror_ir.shard`, `mirror_claim.shard`, `mirror_build.shard`, a small model's, one
+  session's, from the brief's section "A function that calls itself and goes on" and the
+  four files of `nest`): each argument's line, the rest there and back, its line again — of
+  `a b c` the lines a b c c b a. Its function writes BEFORE its call of itself and after,
+  which the example it was shown does not. Proven at its second run of the check, the first
+  lost to a parenthesis; no proof written, no lemma added, its kit `nest`'s. 890 bytes;
+  within the depth 499.
+- NOT HERE: a tail call of a later function, or a tail call that may nest (two functions
+  that loop through each other); the words a level are one number a module, the costliest
+  call's; a depth the walk cannot show to fall by arithmetic; a function that calls itself
+  twice (a tree's two children); a stack of the program's own (the stack is the process's,
+  its size an assumption the theorem states).
+
+## The compile system and its libraries
+
+How a value stands in memory, and how memory is allotted, is a LIBRARY's and no part of how
+shard is compiled (`docs/LAW.md` §6 ruling 37: a project is locked to no scheme). The line, in
+this directory:
+
+- THE COMPILE SYSTEM'S OWN: the form of low-level code (`lo.shard`, `stretch.shard`), the
+  intermediate language and its laws (`ir.shard`, `ir_laws.shard`), the statement of a tie and
+  a rule for each statement form (`tie.shard`, `tie_at.shard`, `put.shard`), the words'
+  arithmetic (`num.shard`), the pass with its proof, the file's theorem and the start
+  (`x86/`), and the steps of a build (`walk.shard`, `file_walk.shard`, `stop_walk.shard`,
+  `claim_build.shard`). A tie says what code answers and leaves a CONDITION on the memory
+  left, any predicate; none of these files names a representation, a buffer or a way to
+  allot memory, and the source of a program never mentions memory.
+- A LIBRARY: definitions of how values stand in memory, lemmas of them proven by hand, the
+  intermediate code of its operations where it has any, and its pieces of a kit — the lemma
+  names a walk may use, and what a start hands over (`start_kit.shard`). Here: `rep.shard`
+  with `start_rep.shard` (a string, a list of strings, the argument block, bytes of a word,
+  a scratch word, a buffer of words), `say_len.shard` (a string's counted length),
+  `fill.shard` (a list a function makes in a buffer its caller gives; room), `region.shard`
+  (a region with a mark, and a chain of cells built in it). A program's
+  build program chooses: it names the lemmas and joins the pieces.
+- HELD (`kernel/test/compile_file_test.sh`, by reading the files): the compile system's own
+  import nothing but each other, the machine's model and the toolchain; the steps of a build
+  name no constant of this directory but a tie's rules, the numbers' lemmas and the file's
+  theorem, and no representation by its bare name.
+- TWO LIBRARIES THAT MAKE VALUES stand on these files: `fill.shard` (bytes in a caller's
+  buffer) and `region.shard` (cells allotted at a mark). The second came with two changes
+  of the walk, neither of which names it ("A region with a mark" below).
+- NOT SHOWN: a second library that ALLOTS memory another way — a pool of blocks, boxes on a
+  heap — against these files unchanged. Where one would press: a tie's answer is a TERM, so
+  an address must be a function of what is known (a mark, a list of free blocks); a failure
+  after part of the output is in no tie's outcome; and what a module's view states of the
+  representation of a value that crosses its seam is not decided (`docs/COMPILE.md` §8).
+
 ## Files
 
 | file | what it holds |
 |---|---|
 | `ir.shard` | the intermediate machine: expressions (a constant, a local, an operation of two, a load of a word, a load of a byte), statements in tail form (a local set, a store, a call, a two-way branch, and at each leaf a return or a tail call — no loop: a loop is a function's tail call of itself), a function (`IFn`: parameters, further locals, a body), ONE run by a fuel, with what is outside a process (`wrun`, `wends`, `wfn_ans`), in which an external's answer is an outcome; and, for code that names nothing outside, its answer as a word and a memory for every outside (`iends`, `fn_ans`: definitions over that run). No proof: the pass reads this file |
 | `tie.shard` | a function tied to its code: the statement of a statement's run and of a function's (`ties`, `fn_ties`: the outcome is the value's, a word and a World, under a condition on the memory left), the two conditions functions give (`unchanged`, `changed_in`), and a rule for each statement form — `tie_ret`, `tie_let`, `tie_store`, `tie_if_true`, `tie_if_false`, `tie_tail`, for a call of what is itself tied `tie_call`, `tie_ext` and `tie_call_same` (a callee that leaves the outside as it was), and `tie_weaken` for a weaker condition |
-| `tie_at.shard` | the tie AT A WORLD (`ties_at`, `fn_ties_at`: `tie.shard`'s tie for any outside whose World is a given one; at an outside's own World it is that tie, `fn_ties_at_use`), and a rule for each statement form over it, each proven from `tie.shard`'s and made to be applied by name with nothing written — `at_fn`, `at_ret`, `at_let`, `at_store`, `at_if_true`, `at_if_false`, `at_tail` (the callee keeps its condition and World: `cond_gives`, with `cond_gives_refl` and `changed_gives`, and an equation between the Worlds), `at_call` and, for a callee that leaves the memory as it was, `at_call_kept` and `at_call_pure` (the outside too); the facts about a condition a walk applies, stated in the condition's word (`unchanged_refl`; `changed_refl`, `changed_put64`; `changed_same` for a lemma that asks in the model's); the World of a value written as a pair (`pair_world`); the rule of an outside function is its file's (`put.shard` `at_put`) |
-| `walk.shard` | THE WALK, a library on the toolchain's view (`v3/meta`): `tie_walk STATE GOAL CX` advances a goal that is a tie at a World as far as the rules go by the shape of the code and answers the state with what is left open (each open goal with the rules applied down to it, the rule it is a premise of and which premise) and notes; `tie_walk_list` splits on a list of the context first; `tie_explain` says what the first moves make of an open goal and `tie_explain_form`, of a statement no rule closed, what each rule of its form left; `tie_cx` makes what a project hands it (`TwCx`) — the rules of each form (`tie_rules`), the kit, the keeps, its source functions' names — and reads each lemma's key (`TwKey`: what it concludes) from the session |
-| `claim_build.shard` | THE BUILD OF A CLAIM, a library a project's build program calls (`claim_build NAME KIT WORLD`, the whole of its `main`): each file of the command line built as a module in memory in one session (the view's `module_open`, `add`), named as the file's place under the root spells so that a later file's import finds it — each import passed as a build passes one (`need_load`), the facts of the meaning stated where the file's first theorem stands (`stop_walk.shard`), each `auto` answered by the walk, for a file's theorem by `file_walk.shard`'s step, for a fact of the meaning by `stop_walk.shard`'s (`theorem_close`), or left with what is open shown —, K's record of each theorem printed; with `--write PATH` the file an accepted theorem states is written, after K accepted that the theorem's file is the bytes read; what the project hands it is its kit (`CbKit`: the rules, the lemmas, the keeps, the source functions); what a claim's author writes after `auto` is read here (`(induct X)`, `(cases X)`, `(file)`, `(uses TIE…)`) |
-| `start_rep.shard` | what a start hands an entry, as the representations a tie's hypotheses are written in: n bytes of a data word (`start_bytes`, `start_bytes_in`; of the word after, `start_bytes_next`), the argument block (`start_args`), a scratch word (`start_cell`), and a region's facts — under the top (`start_word_top`), readable and writable (`start_word_readable`, `start_word_writable`, `start_args_readable`, `start_data_readable`), apart (`start_words_apart`, `start_words_apart_r`, `start_word_under_args`); every data parameter is implicit and the premise that settles the unknowns stands last, for a search that solves the last first |
-| `file_walk.shard` | THE FILE'S THEOREM FOUND, a library on the toolchain's view: `file_walk STATE GOAL CX USES` applies `x86/file.shard`'s theorem for the statement, closes its last premise by the entry's tie — the tie's premises together, by the walk's search, the representations first — and the file's facts by computation; `file_lemmas`, the lemma names the step brings to a kit |
-| `stop_walk.shard` | THE FACTS OF A MEANING, MADE, a library on the toolchain's view: `stop_forms STATE FNS` states, as theorems with the proof `auto`, what a build wants of the functions of a meaning — of one that takes a World and gives one, that it gives the World of a process that has stopped back (`F_stops`); of one that gives a word and a World, the word (`F_status`) —, read from each function's type and equations, in the order a function's fact stands after its callees'; `stop_walk` and `stop_walk_list` find a fact's proof: the split on the list the function matches on, each case in normal form and closed by the walk's search; `stop_lemmas`, the one lemma the step brings to a kit, the outside write's |
+| `tie_at.shard` | the tie AT A WORLD (`ties_at`, `fn_ties_at`: `tie.shard`'s tie for any outside whose World is a given one; at an outside's own World it is that tie, `fn_ties_at_use`), and a rule for each statement form over it, each proven from `tie.shard`'s and made to be applied by name with nothing written — `at_fn`, `at_ret`, `at_let`, `at_store`, `at_if_true`, `at_if_false`, `at_if` (both sides, each under what the comparison answered), `at_tail` (the callee keeps its condition and World: an equation between the Worlds, stated before the callee's tie is asked for, and `cond_gives`, with `cond_gives_refl` and `changed_gives`), `at_call` and, for a callee that leaves the memory as it was, `at_call_kept` and `at_call_pure` (the outside too); the facts about a condition a walk applies, stated in the condition's word (`unchanged_refl`; `changed_refl`, `changed_put64`; `changed_same` for a lemma that asks in the model's); the World of a value written as a pair (`pair_world`); the rule of an outside function is its file's (`put.shard` `at_put`) |
+| `walk.shard` | THE WALK, a library on the toolchain's view (`v3/meta`): `tie_walk STATE GOAL CX` advances a goal that is a tie at a World as far as the rules go by the shape of the code and answers the state with what is left open (each open goal with the rules applied down to it, the rule it is a premise of and which premise) and notes; a test of the code that no rule settles is walked both ways and the meaning's own test settled in each side (`tw_both`, `tw_settle_all`); `tie_walk_list` splits on a list of the context first, `tie_walk_count` is by induction on what the meaning counts on, the measure read from the meaning's function (`tw_wf`); `tie_explain` says what the first moves make of an open goal and `tie_explain_form`, of a statement no rule closed, what each rule of its form left; `tie_cx` makes what a project hands it (`TwCx`) — the rules of each form (`tie_rules`), the kit, the keeps, its source functions' names — and reads each lemma's key (`TwKey`: what it concludes) from the session; the library's own lemmas of a test (`tie_tests`) and of numbers (`tie_nums`) join every walk |
+| `claim_build.shard` | THE BUILD OF A CLAIM, a library a project's build program calls (`claim_build NAME KIT WORLD`, the whole of its `main`): each file of the command line built as a module in memory in one session (the view's `module_open`, `add`), named as the file's place under the root spells so that a later file's import finds it — each import passed as a build passes one (`need_load`), the facts of the meaning stated where the file's first theorem stands (`stop_walk.shard`), each `auto` answered by the walk, for a file's theorem by `file_walk.shard`'s step, for a fact of the meaning by `stop_walk.shard`'s (`theorem_close`), or left with what is open shown —, K's record of each theorem printed; with `--write PATH` the file an accepted theorem states is written, after K accepted that the theorem's file is the bytes read; what the project hands it is its kit (`CbKit`: the rules, the lemmas, the keeps, the source functions); what a claim's author writes after `auto` is read here (`(induct X)`, `(cases X)`, `(count X)`, `(file)`, `(uses TIE…)`) |
+| `start_rep.shard` | what a start hands an entry, as the representations a tie's hypotheses are written in: n bytes of a data word (`start_bytes`, `start_bytes_in`; of the word after, `start_bytes_next`), the argument block (`start_args`), a scratch word (`start_cell`), a buffer of several of the data's words with its region's facts (`start_buf`, `start_buf_top`, `start_buf_readable`, `start_buf_writable`, `start_buf_apart`, `start_buf_apart_r`, `start_buf_under_args`), and a region's facts — under the top (`start_word_top`), readable and writable (`start_word_readable`, `start_word_writable`, `start_args_readable`, `start_data_readable`), apart (`start_words_apart`, `start_words_apart_r`, `start_word_under_args`); every data parameter is implicit and the premise that settles the unknowns stands last, for a search that solves the last first |
+| `file_walk.shard` | THE FILE'S THEOREM FOUND, a library on the toolchain's view: `file_walk STATE GOAL CX USES` applies `x86/file.shard`'s theorem for the statement, closes its last premise by the entry's tie — the tie's premises together, by the walk's search, the representations first; then the tie's word shown to be the status the meaning gives, by computation or by a lemma of the kit — and the file's facts by computation; `FwStart`, what a kit hands it of a start: the lemmas of what the start hands over and the representations' names. It names no representation itself |
+| `start_kit.shard` | WHAT A START HANDS OVER, FOR A KIT: the pieces of `FwStart` for the libraries here — `start_words` (bytes of a data word, the argument block, a scratch word: `rep.shard` over `start_rep.shard`; the platform's outside function), `start_bufs` (a buffer of several words), `start_with`, `start_none` — which a build program joins and hands over as its kit's last part |
+| `stop_walk.shard` | THE FACTS OF A MEANING, MADE, a library on the toolchain's view: `stop_forms STATE FNS` states, as theorems with the proof `auto`, what a build wants of the functions of a meaning — of one that takes a World and gives one, that it gives the World of a process that has stopped back (`F_stops`); of one that gives a word and a World, the word, where its equations give one closed word (`F_status`; of a status that differs nothing is stated, and a tie says it as the meaning does) —, read from each function's type and equations, in the order a function's fact stands after its callees'; `stop_walk`, `stop_walk_list` and `stop_walk_count` find a fact's proof: the split on the list the function matches on, or the induction on the argument its measure counts on (`st_count`), each case in normal form and closed by the walk's search; `stop_lemmas`, the lemmas the step brings to a kit, the outside's of a write and of a test |
+| `num.shard` | WORDS AS NUMBERS: a word x stands for a number a where `(= (w64_val x) a)`. What each answer of each comparison says of two words' numbers (`ltu_says`, `ltu_denies`, … for `CLtu`, `CGeu`, `CEq`, `CNe`), and the same as the fact a meaning's test states of the numbers the words stand for (`test_…`, with what "below 1" says of a count); the word of a number computed — a sum below 2^64, a literal added or taken, a difference that is there, a count one less (`num_…`) —; and a count that falls (`…_falls`). The premise that names the words stands last in each, a bound first: a walk's search solves the last premise first |
+| `under_src.shard`, `under_ir.shard`, `under_claim.shard`, `under_build.shard` | a program that MAKES A LIST IN A BUFFER and shows the buffer has room by a TEST OF A LENGTH: each argument on a line with an underscore for each dash, whole in one write where it is shorter than 64 characters, a character a write where not. Six functions — a length, a line made in the buffer, the same a character a write with the buffer's first word for scratch, one argument, the arguments, the entry —; nine words of the file's data are the buffer. By hand; no proof kept |
+| `skip_src.shard`, `skip_ir.shard`, `skip_claim.shard`, `skip_build.shard` | a program that TESTS A BYTE: each argument on a line but one that begins with a dash. Six functions; the dash asked by `CEq`; the tie of the function that tests is split on its string and its second test walked both ways. No proof kept |
+| `tally_src.shard`, `tally_ir.shard`, `tally_claim.shard`, `tally_build.shard` | a program that COUNTS: a star for each argument, then a line's end. Its meaning counts a number down under a measure; its loop counts a word; the tie says the word stands for the number and is by induction on the count (`(count n)`). No proof kept |
+| `test/tie_shapes.sh`, `test/shapes_src.shard`, `test/shapes_ir.shard`, `test/shapes_claim.shard`, `test/shapes_build.shard` | the test of a walk's reach, native only: meanings that count and that test, code for them, their ties and a build program of their own; held: that the build ends, which facts are made and how each is stated, which ties are filled — five writes in a row, a count on a word, on a number down, up to a bound, a count down and a test of a number asked by `CEq` and `CNe`, a sum with its bound, a test the meaning does not make, three functions that fill a buffer and a caller that writes it out (`fill.shard`) — and that the sum with no bound, the copy with no room and the copy of other bytes are left open |
 | `test/stop_facts.sh`, `test/stops_src.shard`, `test/stops_claim.shard`, `test/stops_build.shard` | the made facts' test, native only: functions of a World in shapes no program has, a file that ties no code and a build program of their own; held: which facts are stated and K accepts, which are not stated and why, which are stated and left — one that is not so —, the two ways round, and that the build goes on |
 | `greet_claim.shard`, `say_claim.shard`, `up_claim.shard` | the CLAIMS: each program's ties at a World, its start (`NAME_data`, `NAME_argd`) and its file's theorem (`NAME_file_ends`), each proof `auto` with the hints the build reads; loaded alone, two, five and five pending |
 | `greet_build.shard`, `say_build.shard`, `up_build.shard` | each program's build program: the kit it hands `claim_build.shard`, and a `main` that is the library's |
-| `test/claim_build.sh`, `test/cases.sh`, `test/says.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie, the file's theorem and the equation of the file's bytes on Lean's axioms and no parameter, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument the six side by side |
+| `test/claim_build.sh`, `test/cases.sh`, `test/says.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie, the file's theorem and the equation of the file's bytes on Lean's axioms and no parameter, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument all twenty-one, `V3_CLAIM_JOBS` at a time |
 | `PRODUCER.md`, `claim_check.sh` | what a producer of a claim is told, as it is handed to a model; and the check it runs, a minute or two a turn — the build program read as programs alone and run on the claim, each file's parentheses counted first; the executable written where the claim states its file |
-| `twice_src.shard`, `echo_src.shard`, `shout_src.shard`, `wrap_src.shard` | four meanings a producer was handed: functions on a World, and nothing proven of them |
-| `twice_ir.shard`, `twice_claim.shard`, `twice_build.shard`; `echo_…`; `shout_…`; `wrap_…` | what a producer wrote of each: the intermediate code, the claim — four ties, seven, four and four —, the build program and its kit; no proof. The start and the file's theorem at the end of `twice`'s and `echo`'s claims were added with the file's library; `shout`'s and `wrap`'s are their producers' |
-| `rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`) |
+| `nums_src.shard`; `nums_ir.shard`, `nums_claim.shard`, `nums_build.shard` | a PRODUCER'S program on a buffer: the meaning it was handed — of each argument its digits on a line, whole in one write where the argument is shorter than 24 characters, a question mark on a line where not — and what it wrote: five functions of code, a buffer of four words, five ties, the start and the file's theorem, a kit; no proof |
+| `back_src.shard`; `back_ir.shard`, `back_claim.shard`, `back_build.shard` | a PRODUCER'S program on a region: the meaning it was handed — the arguments the last first, each in square brackets on a line — and what it wrote: seven functions of code, a region of 21 words with the limit 11, `back_need`, seven ties, the start and the file's theorem of the meaning wrapped, a kit; no proof |
+| `sift_src.shard`; `sift_ir.shard`, `sift_claim.shard`, `sift_build.shard` | a PRODUCER'S program on a region, HELD OUT: the meaning it was handed — the arguments the last first, each on a line, one that begins with a dash left out — and what it wrote: nine functions of code, the follower calling one that tests a byte, a region of 39 words with the limit 20, `sift_need`, nine ties, the start and the file's theorem of the meaning wrapped, a kit; no proof |
+| `short.shard` | A PROGRAM THAT REFUSES SOME INPUTS: `(or_short NEED LIMIT STATUS MEANING)`, the meaning of a file whose code does what a source says only where what the arguments need — a number the lowering states of them — is under a limit it tests at its entry, and ends with a status of its own for the others before anything is done; a file's theorem stated of it says which inputs are refused. It names no way of allotting memory |
+| `region.shard` | A REGION WITH A MARK, AND A CHAIN OF CELLS IN IT, one way to allot memory: `reg_rep` (the mark, the address of the region's first free byte, in its first word), `reg_load`, `reg_mark_store`, `reg_init` (a buffer made a region); a list of strings as cells of two words (`chain_at`, `chain_rep` for a function that follows, `chain_in` for one that builds), room for a cell a string (`chain_room`, `chain_room_fits` from a count tested, `chain_room_tail`), the layout as functions of the mark and the list (`pushed`, `marked`), a cell's three stores (`cell_store0`, `cell_store1`, `cell_alloc_frame`, `chain_push`, `reg_bump`), the condition a builder leaves (`chained`, with `chained_refl`, `chained_step`, `chained_chain`, `chained_same`, `chained_changed`), and a chain followed (`chain_nil_test`, `chain_cons_test`, `chain_cons_load`, `chain_cons_head`, `chain_next_load`, `chain_cons_tail`); 25 lemmas, by hand |
+| `pool.shard` | A POOL OF BLOCKS WITH A FREE LIST, a second way to allot memory, standing on a region's mark: `pool_st` (the head word, the mark, the free blocks, one chain and its cells' addresses, every block apart from every other), `pool_hold` (a block taken, in no chain yet), `pool_room`; the layout as functions of the state (`palloc_adr`, `palloc_top`, `pbuilt`, `ptop`, `pfl`, `pcells`, `pfreed`); an allocation (`pool_head_load`, `pool_nil_test`, `pool_cons_test`, `pool_take_fresh`, `pool_take_pop`), a block made a chain's first cell (`pst_link`), a chain followed and its first cell freed (`pst_cell_load`, `pst_next_load`, `pst_free`), the conditions (`pool_took`, `pooled`), room again after a list's cells are freed (`pool_room_again`), and a pool made beside what a region built (`pool_make`, `reg_init_at`, `pool_fits_region`, `pool_fits_pool`); 77 theorems, by hand |
+| `thrice_src.shard`, `thrice_len.shard`, `thrice_ir.shard`, `thrice_claim.shard`, `thrice_build.shard` | a program on TWO WAYS OF ALLOTTING, the first that frees memory and uses it again: the arguments the last first, three times — once by a chain of a region's, twice by a chain of a pool's whose cells are freed as it is followed —; with eight arguments or more the status is 75 and nothing is written. Thirteen functions, thirteen ties and the file's theorem, by hand; one lemma of the meaning by hand (`thrice_len.shard`); no other proof |
+| `mirror_src.shard`; `mirror_ir.shard`, `mirror_claim.shard`, `mirror_build.shard` | a PRODUCER'S program with a function that calls itself and goes on, HELD OUT: the meaning it was handed — each argument's line, the rest there and back, its line again —; the code, the claim and the build program a small model wrote from the brief and `nest`'s four files: four functions, the recursion's tie within the depth `(List.length ss)`, the entry's within 499, `file_ends_deep … 499 …`; proven at its second run of the check, no proof written |
+| `nest_src.shard`, `nest_ir.shard`, `nest_claim.shard`, `nest_build.shard` | a program with A FUNCTION THAT CALLS ITSELF AND GOES ON: the arguments the last first, a line each, by recursion on the stack — the meaning (three functions, none of which names where anything is kept), the code by hand (four functions: a string's length, a line, the function that calls itself by a call that may nest and then writes its own line, the entry that lets through fewer than a thousand arguments and answers 75 else), the claim (the recursion's tie within the depth `(List.length ss)`, the entry's within 999, the file's theorem `file_ends_deep … 999 …`) and the build program; proven at the first run of the check, no proof written, no lemma added |
+| `rev_src.shard`, `rev_ir.shard`, `rev_claim.shard`, `rev_build.shard` | a program that BUILDS A VALUE OF LINKED PARTS: the arguments the last first, a line each, turned over by a chain of cells built in a region of 31 words of the file's data and then followed; with sixteen arguments or more the status is 75 and nothing is written — said by the file's theorem, of the meaning wrapped (`short.shard`, `rev_need`), not by the source. Seven functions — a length, a line, the follower, the builder, the two joined, the region made of the buffer, the entry —, seven ties and the file's theorem, by hand; no proof |
+| `twice_src.shard`, `echo_src.shard`, `shout_src.shard`, `wrap_src.shard`, `digits_src.shard`, `bars_src.shard`, `flags_src.shard` | seven meanings a producer was handed: functions on a World, and nothing proven of them but, of `bars`' function that counts, that it ends |
+| `fills_src.shard`; `fills_ir.shard`, `fills_claim.shard`, `fills_build.shard` | FUNCTIONS, with no file: a meaning a producer was handed — three lists made of a string (its digits; an underscore for each dash; the string and a line's end) and two functions on a World that write one whole — and what the producer wrote of it over `fill.shard`: five functions of code, five ties, a kit; no proof |
+| `twice_ir.shard`, `twice_claim.shard`, `twice_build.shard`; `echo_…`; `shout_…`; `wrap_…`; `digits_…`; `bars_…`; `flags_…` | what a producer wrote of each: the intermediate code, the claim — four ties, seven, four, four, six, four and six —, the build program and its kit; no proof. The start and the file's theorem at the end of `twice`'s and `echo`'s claims were added with the file's library; those of the other five are their producers' |
+| `rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a buffer of several words (`buf_rep`, whose first word is a scratch word: `buf_cell`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes, the number a word of it stands for (`str_cons_val`: the byte read, the first character; `argv_count`, `args_cons_count`: a count, the list's length) and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`) |
+| `fill.shard` | A LIST A FUNCTION MAKES, in a buffer its caller gives: the address after its bytes (`end_of`, by recursion on the list — a kit names it among the source's functions), the room a function that fills asks for (`room`, with the store's permission, the room after a byte and after an element that stores none, and that the buffer from the address on is apart from other regions), the condition it leaves (`wrote`: the memory given but for the buffer from that address, the list's bytes from it) with `wrote_nil`, `wrote_cons` — a stored word's lowest byte, then the rest —, `wrote_step` — the same of a function that stores and then answers —, what carries a fact over the call, the condition of a caller, and the three facts a write of the bytes asks for, their count the difference of the two words. And what a PROGRAM needs: room in a buffer of j words from a length tested (`room_fits`, `room_fits1`), that the buffer from its address on is apart from other regions (`buf_apart_on`), and the condition of a store in a scratch word of a region (`changed_put64_in`). Its lemmas are proven by hand; the ties that cite them are `test/tie_shapes.sh`'s |
 | `put.shard` | the platform's `write_all` as a function outside a module: its answer on what is outside the process (`put_out`, `put_ext`), that answer as the platform's function on a World (`put_all`, `put_fail`, `put_kill`), that the answer's outcome is tied to it (`put_tied`), the rule for a call of it (`tie_put`, by `tie.shard`'s rule for a call of what is tied) and that rule at a World (`at_put`), and the outside functions of a module whose one outside function it is (`put_wx`) |
 | `greet_src.shard`, `greet_ir.shard` | a program that writes: its meaning on a World, and its intermediate code — one function that calls `write_all` twice; that the code is tied and that its file ends as the meaning says is `greet_claim.shard`'s, with no proof kept |
 | `up_src.shard`, `up_ir.shard` | a program whose code stores: its meaning on a World — each character replaced by the next, one write a character —; and its intermediate code — four functions, the first of which stores; that each function's code is tied and that its file ends as the meaning says is `up_claim.shard`'s, with no proof kept |
@@ -536,6 +985,7 @@ the owner.
 | `calls_lo.shard`, `calls_ir.shard` | the first program: its six functions with the loop's two cases, and their intermediate code with a tie for each |
 | `argsum_src.shard`, `argsum_ir.shard` | a program of its command-line arguments: its meaning over a list of lists of bytes — a string's digits, the sum over the strings, the first argument passed over —, and its intermediate code, three functions, with a tie for each from the meaning straight to the code where a memory holds the arguments (`args_at`) |
 | `wide_ir.shard` | intermediate code of five functions of more than six locals each, tied to no meaning: what a compiled file is run on to compare the pass's code for locals in the frame with the intermediate machine |
+| `cmp_ir.shard` | intermediate code of four functions, one for each comparison, tied to no meaning: what a compiled file is run on to compare the pass's jump for each with the intermediate machine |
 | `two.shard` | functions of two buffers of one count that only read: the type of such a low form (`Reads2`), and such a function as the answer of a function called from outside — `two_ext`, `two_ans`, on words that have the evidence (`two_ext_is`), whatever it answers (`two_ans_inv`), and that code whose run answers the function's value answers what the answer says (`two_ans_tie`); and what such a function reads, from its first fact: its value is one in two memories that agree on the two buffers' words (`Means2`, `reads_on`) |
 | `upd.shard` | functions of two buffers of one count that write the first: that two buffers lie apart (`apart`), the type of such a low form (`Upd2`), and such a function as the answer of a function called from outside — `upd_ext`, `upd_ans`, `upd_ext_is`, `upd_ans_inv`, `upd_ans_tie`, as `two.shard`'s —; and across a call that writes: a read clear of what was written reads the same (`rd_same`), and the memories before and after agree on a buffer apart from the written one (`kept_apart`) |
 | `stretch.shard` | a stretch of a range of words from ANY address b (a file's data: where a kernel puts it is not the file's to know): the range (`data_rs`), and the evidence a low form asks about a stretch of it, by its offset — mapped (`start_buf`), apart from another (`start_apart`), held at the address the start-up computes (`start_addr`, `start_holds`). All that is asked of b: the range ends at or below 2^47 |
@@ -558,8 +1008,8 @@ the owner.
 | `x86/link.shard` | `start_exits_top`: for any data and any arguments, the start-up followed by any lines, where the function called realizes an answer over a range from the data's first word to any address of the stack's range, the file exits as the answer says, the answer asked on a memory that is the start's from the stack pointer up (`first_above`: the image lies below the stack; the start-up pushes below the stack pointer); `start_exits`, its corollary for the data's range alone. By induction on the data (`pushes_run`) and on the arguments (`args_run`), over a table known from an address on (`tail_at`). `holds_app`, `holds_mid`: a memory that holds the data holds each stretch of it. For every start `stack_ok` allows: the stack's range and the stack pointer are unknowns. `link_exits`: the theorem for the sample. `start_ends_top` and `start_ends` are the theorems for a function whose answer is an outcome — the file ends as the outcome says —, proven first; the three above are their corollaries for an answer that names nothing outside |
 | `x86/calls_file.shard` `calls_run.shard` `calls_main.shard` | the first program compiled and its file; the module's theorem met by it and the theorem that the file exits with 22; the file written |
 | `x86/argsum_file.shard` `argsum_run.shard` `argsum_main.shard` | `argsum` compiled after a start-up that pushes nothing and hands over the stack pointer's address, and its file; the module's theorem met by it and the theorem that the file exits with `argsum` of any arguments; the file written, and the evaluator's status for lists of arguments |
-| `x86/file.shard` | A PROGRAM'S FILE as a function of its start's data and handed addresses, its module and the entry's index (`pf_put`, `pf_base`, `pf_listing`, `pf_entries`, `pf_at`, `pf_need`, `pf_lines`, `pf_tbl`, `pf_chi`, `pf_image`, `pf_instrs`; `pf_file`, the executable's bytes): `write_all`'s lines after the start-up, the module compiled after them with `write_all` as its one outside function; `file_ends_as` and `file_ends_plain`, that the file ends as a program of its arguments, or of none, says (`models/x86/world.shard` `prog_res`, `plain_res`); `fn_gives_at`, a tie at a World under some condition on the memory; `file_ends_core`, from the file's facts and the entry's tie in any memory that holds the data words, and the two theorems a build applies, `file_ends_intro` and `file_ends_plain_intro`. The files of `greet`, `say`, `up`, `twice` and `echo` are this function at their claims' values |
-| `x86/calls_cases_main.shard` | a module run one call at a time — the first program's, or `wide_ir.shard`'s —: a file of six first instructions for a function of two parameters on two given words, and the word the intermediate machine's run returns, for a test to compare |
+| `x86/file.shard` | A PROGRAM'S FILE as a function of its start's data and handed addresses, its module and the entry's index (`pf_put`, `pf_base`, `pf_listing`, `pf_entries`, `pf_at`, `pf_need`, `pf_lines`, `pf_tbl`, `pf_chi`, `pf_image`, `pf_instrs`; `pf_file`, the executable's bytes): `write_all`'s lines after the start-up, the module compiled after them with `write_all` as its one outside function; `file_ends_as` and `file_ends_plain`, that the file ends as a program of its arguments, or of none, says (`models/x86/world.shard` `prog_res`, `plain_res`); `fn_gives_at`, a tie at a World under some condition on the memory; `file_ends_core`, from the file's facts and the entry's tie in any memory that holds the data words, and the two theorems a build applies, `file_ends_intro` and `file_ends_plain_intro`, each from the entry's tie to the status and the World the meaning gives of a start (a status may differ with the arguments), with `fn_gives_word` for a tie that says its word otherwise. The files of `greet`, `say`, `up`, `twice` and `echo` are this function at their claims' values |
+| `x86/calls_cases_main.shard` | a module run one call at a time — the first program's, `wide_ir.shard`'s or `cmp_ir.shard`'s —: a file of six first instructions for a function of two parameters on two given words, and the word the intermediate machine's run returns, for a test to compare |
 | `x86/dot_file.shard` `dot_run.shard` `dot_main.shard` | `dot` compiled and its file; the two theorems above; the file written |
 | `x86/sqdiff_hand_file.shard` `sqdiff_hand_run.shard` `sqdiff_hand_main.shard` | `sqdiff` compiled after the hand-written `dot`, and that file (names `sqh_`); the outside function's fact, the module's theorem met and the theorem that the file exits with 27; the file written |
 | `x86/sqdiff_comp_file.shard` `sqdiff_comp_run.shard` `sqdiff_comp_main.shard` | the same with `dot`'s compiled module in the hand-written lines' place (names `sqc_`) |
@@ -585,14 +1035,17 @@ second, a proof over a function's own rows holds in any file that has them.
 listing stands in a table (`placed`), and each outside callee realizes its answer at the entry
 and with the need `xs` gives, then every function of `p` realizes its own answer — `wfn_ans`,
 the run of its intermediate code with what is outside the process — at the entry and with the
-need the pass answered. The proof is one, over `wrun`: the law of a call is by the callee's
+need the pass answered — of a run at the depth 0, one that opens no call that may nest. It is
+the case at 0 of `wmodule_deep`: at the depth d, with that need and the words a level d times
+over (`compile_bw`), by induction on d around the induction over the functions. The proof is
+one, over `wrun`: the law of a call is by the callee's
 outcome, a return or the process's end. `module_realizes` is its corollary for code that names
 nothing outside (`fn_ans`: the same run, for every outside, the outside left as it was), and
 its statement is as it was. It covers every
 form the pass accepts and nothing else: the pass refuses what it does not compile (a seventh
-parameter, an expression deeper than the temporaries, a comparison other than unsigned below and not
-below, a call's argument that is not a constant or a local, a call of itself that is not a tail
-call).
+parameter, an expression deeper than the temporaries, a call's argument that is not a
+constant or a local, a call at no cost of depth of a function that is not an earlier one, a
+tail call that may nest).
 
 `start_ends_top` (`x86/link.shard`) is the link for a function whose answer is an outcome: the
 file ends as the outcome says (`models/x86/linux.shard` `exit_of`) — the function returned,
@@ -626,14 +1079,17 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
 
 ## Not here
 
-- the step from a definition to intermediate code by rule, and, for all but seven programs, the
+- the step from a definition to intermediate code by rule, and, for all but twenty programs, the
   proofs above the pass made by a tool: a function's low form, its intermediate code and its
-  two facts are by hand, but for the ties and the files of `greet`, `say`, `up`, `twice`,
-  `echo`, `shout` and `wrap`, which each program's build proves and writes, and the code and
-  claims of the last four, which a producer wrote; the file of a program of several modules behind views
+  two facts are by hand, but for the ties and the files of `greet`, `say`, `up`, `skip`,
+  `tally`, `under`, `rev`, `thrice`, `nest`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift` and `mirror`, which each program's build
+  proves and writes, and the code and claims of the last eleven, which a producer wrote; the file of a program of
+  several modules behind views
   is linked by hand; and no fact is made of a function of a meaning that matches on more than
-  one argument or on something that is not a list, or that calls itself on a number
+  one argument or on something that is not a list, or whose measure counts on two arguments
   (`stop_walk.shard`): a lemma the kit names stands in;
+- a walk that settles a meaning's test which is not a comparison of numbers, ties a loop
+  whose measure two arguments change, or carries a word through a product;
 - a rule of `iends` for a tail call of an outside function: no proof here uses one;
 - hand-written code at the seam that writes memory or keeps a frame. The trial's hand-written
   `addto` and `both` (`v3/models/x86/buffers_facts.shard`) are not at the seam: their contracts
@@ -644,8 +1100,13 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   arguments do not name;
 - `say`'s and `argsum`'s ties by the representations of `rep.shard`: each proves in place
   the facts those lemmas give;
-- a store of one byte, a division: `up` stores a word and writes its first byte; a buffer
-  filled and written in one call;
+- a store of one byte, a division: `up` stores a word and writes its first byte, and code
+  that fills a buffer stores a word a byte with eight bytes kept past the last
+  (`fill.shard`); memory whose size a program asks for — `under` shows a buffer of its
+  file's data has room by a test of a length, and says what is done where it has not —, a
+  list made back to front or in place, a function that stores more than one byte past the
+  list it reads, a program that writes two regions, and a value made that is not a list of
+  bytes;
 - what a function that writes reads, as a fact: `reads_on` is for a function that only reads;
 - a low form that follows pointers, whose evidence names values no code holds;
 - hand-written code at another address: `dot`'s contract is over its own rows, at the addresses
@@ -661,8 +1122,8 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   (`v3/std/host.shard`); a module behind a view whose answer is an outcome — the views state
   answers that name nothing outside; a rule of a tie for a store and for a tail call of an
   outside function — no tie here uses one; a program that writes what it computed: `say`
-  writes bytes the kernel left, `greet` bytes its file holds, and no code here fills a buffer
-  and writes it; and a tool that writes a claim: the intermediate code of `greet`, `say` and
+  writes bytes the kernel left, `greet` bytes its file holds, and two programs, `under` and `nums`, fill
+  a buffer and write it (`fill.shard`); and a tool that writes a claim: the intermediate code of `greet`, `say` and
   `up`, the statements of their ties and the kits their build programs hand the walk are
   by hand — the proofs are not —, and the World a meaning takes is a parameter no code
   holds, which nothing in the language marks;
@@ -697,38 +1158,51 @@ linked environment on Lean's three axioms and no parameter), `compile_writer_tes
 same for the function that writes, its two callers and their file), `compile_calls_file_test.sh`,
 `compile_dot_file_test.sh`, `compile_sqdiff_hand_file_test.sh`,
 `compile_sqdiff_comp_file_test.sh`, `compile_gap_file_test.sh` and
-`compile_total_file_test.sh` (each file run by the model and the processor), `compile_calls_cases_test.sh` (eight calls of the first program's
-functions compared between the intermediate machine, the model and the processor). Natively
+`compile_total_file_test.sh` (each file run by the model and the processor), `compile_calls_cases_test.sh` (calls of the first program's
+functions, of functions with locals in the frame and of the four comparisons, each compared
+between the intermediate machine, the model and the processor). Natively
 each takes under two minutes:
 
 ```sh
 EVAL=v3/bin/eval v3/kernel/test/compile_modules_test.sh
 ```
 
-Two more, native only: entrypoints of the suite under `V3_NATIVE=1` and steps of CI's `native`
-job. `v3/compile/test/claim_build.sh`, the
-build programs of `greet`, `say`, `up`, `twice`, `echo`, `shout` and `wrap` — where the facts
-each build makes of its meaning, the ties of the seven and their files' theorems are checked, the
+Three more, native only. Two are entrypoints of the suite under `V3_NATIVE=1` and steps of
+CI's `native` job. `v3/compile/test/claim_build.sh`, the
+build programs of `greet`, `say`, `up`, `twice`, `echo`, `shout`, `wrap`, `skip`, `tally`,
+`digits`, `bars`, `flags`, `under`, `nums`, `rev`, `back`, `sift`, `thrice`, `nest` and `mirror`, and of `fills`, a claim of functions with no file — where the facts
+each build makes of its meaning, the ties of the twenty and their files' theorems are checked, the
 files written, and each file's cases and
 processor's runs made: the theorem's right side against what was expected and against the
-model's run (twelve cases for `greet`, `twice`, `shout` and `wrap`, seventeen for `say`, sixteen for
-`up`, thirteen for `echo`), the text or the lines and status 0, a failed write's status, the
+model's run (twelve cases for `greet`, `twice`, `shout`, `wrap`, `tally`, `bars`, `nest` and `mirror`, seventeen for
+`say`, sixteen for `up`, thirteen for `echo`, `digits`, `flags` and `back`, fourteen for `skip`, `under`, `nums`, `rev` and `thrice`, fifteen for `sift`), the text or the lines and status 0, a failed write's status, the
 process ended at a
 pipe nobody reads, for `say` and `up` a pipe that does not block and fills, and for `echo`
 the bytes the system's own `echo` writes. Each program's build is a checked load of the
-view's implementation, about five minutes alone and 12 GB while it lasts; its run is a minute
-or two; `V3_CLAIM_JOBS` of them go side by side (3 by default):
+view's implementation, about three minutes alone and about 4 GB while it lasts; its run is a
+minute or two (`thrice`'s six) and holds from 4 GB to 36 GB by the program (`thrice` 36,
+`sift` 20, `back`, `under` and `rev` 15); `V3_CLAIM_JOBS` of them go side by side (3 by
+default):
 
 ```sh
-v3/compile/test/claim_build.sh          # or one of: greet say up twice echo shout wrap
+v3/compile/test/claim_build.sh          # or some of them by name: v3/compile/test/claim_build.sh rev thrice
 ```
 
 And `v3/compile/test/stop_facts.sh`, what a build makes of a meaning, on functions in shapes
 no program has: which facts are stated and accepted, which are not stated, which are stated
-and left, and that the build goes on (one checked build, about six minutes):
+and left, and that the build goes on (one checked build, about three minutes):
 
 ```sh
 v3/compile/test/stop_facts.sh
+```
+
+And `v3/compile/test/tie_shapes.sh`, not yet among the suite's entrypoints: what a walk ties,
+on code and meanings in shapes no program has: that a build of meanings that count ends, the
+facts made of them, the ties filled — those of code that makes a list in a buffer among
+them — and the three that must be left (one checked build, about three minutes):
+
+```sh
+v3/compile/test/tie_shapes.sh
 ```
 
 A fault planted in the pass is refused by its proof, one in a function, its code or its file by

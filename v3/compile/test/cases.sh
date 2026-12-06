@@ -1,5 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
-# which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap), its scratch
+# which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap, skip, tally,
+# digits, bars, flags, under, nums, rev), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -47,7 +48,7 @@ args_runs() {
   got=$(ran)
   checks=$((checks+1)); [ "$got" = "$NOARG" ] || bad "the processor's run with no argument is: $got"
   got=$(ran $(seq 1 200))
-  checks=$((checks+1)); [ "$got" = "$(wrote $P $(seq 1 200))" ] || bad "the processor's run with two hundred arguments is not what they give and status 0"
+  checks=$((checks+1)); [ "$got" = "$(wrote $P $(seq 1 200))" ] || bad "the processor's run with two hundred arguments is: $got"
   if [ "$NOARG" = "exit 0" ]; then
     "$F" >&- 2>/dev/null; rc=$?
     checks=$((checks+1)); [ "$rc" = 0 ] || bad "with its output closed and no argument the file's status is $rc: it writes nothing, and the theorem says 0"
@@ -273,5 +274,430 @@ case $P in
     chip_runs() {
       args_runs
       fails hi yo
+    };;
+  skip)
+    # each argument after the name on a line of its own, but one that begins with a dash; the
+    # line's end from one word of the file's data
+    SIZE=1071; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do case $a in -*) ;; *) printf '%s\n' "$a";; esac; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; arguments that begin with a dash
+    # among others, one a dash alone, one with a dash inside; arguments that begin with the
+    # byte before a dash and the byte after it; every argument with a dash; no
+    # argument; no name; an empty argument; a failure at the first call, inside an argument,
+    # at a line's end; the process ended at the first call and at a line's end
+    add "$(wrote skip hi yo)" 0 skip hi yo
+    add "$(wrote skip hi yo)" 1,1,1,1,1,1 skip hi yo
+    add "$(wrote skip hi yo)" 100,100,100,100 skip hi yo
+    add "$(wrote skip a -b c -- - d-e)" 0 skip a -b c -- - d-e
+    add "$(wrote skip ,x .y)" 0 skip ,x .y
+    add "exit 0" 0 skip -x -y
+    add "exit 0" 0 skip
+    add "exit 0" 0
+    add "$(wrote skip "" x)" 0 skip "" x
+    add "exit 74" e5 skip hi
+    add "exit 74, wrote 68" 1,e9 skip hi yo
+    add "exit 74, wrote 68 69" 0,e9 skip hi
+    add "killed" k skip hi
+    add "killed, wrote 68 69" 3,k skip hi yo
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran a -b c -- - d-e)
+      checks=$((checks+1)); [ "$got" = "$(wrote skip a -b c -- - d-e)" ] || bad "the processor's run with arguments that begin with a dash is: $got"
+      fails hi yo
+    };;
+  tally)
+    # a star for each argument after the name, a write each, then a line's end; with the name
+    # alone the line's end
+    SIZE=562; STEPS=20000; NOARG="exit 0, wrote 0a"
+    wrote() { shift; { for a in "$@"; do printf '*'; done; printf '\n'; } | all_taken; }
+    # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
+    # name; an empty argument; a failure at the first call, at the second star, at the line's
+    # end; the process ended at the first call and after a star
+    add "$(wrote tally hi yo)" 0 tally hi yo
+    add "$(wrote tally hi yo)" 1,1,1 tally hi yo
+    add "$(wrote tally hi yo)" 100,100,100 tally hi yo
+    add "$(wrote tally 1 2 3 4 5 6 7 8 9 10 11 12)" 0 tally 1 2 3 4 5 6 7 8 9 10 11 12
+    add "$(wrote tally)" 0 tally
+    add "exit 0" 0
+    add "$(wrote tally "" x)" 0 tally "" x
+    add "exit 74" e5 tally hi
+    add "exit 74, wrote 2a" 0,e9 tally hi yo
+    add "exit 74, wrote 2a 2a" 0,0,e9 tally hi yo
+    add "killed" k tally hi
+    add "killed, wrote 2a" 1,k tally hi yo
+    chip_runs() {
+      args_runs
+      fails hi yo
+    };;
+  digits)
+    # each argument after the name that begins with a digit, on a line of its own; the line's
+    # end from one word of the file's data
+    SIZE=1093; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do case $a in [0-9]*) printf '%s\n' "$a";; esac; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; arguments that begin with a digit
+    # among others — the bytes just below and just above the digits (a `/` alone parts two cases, so it has a letter after it), a dash before a digit —;
+    # no argument with a digit; no argument; no name; an empty argument; a failure at the
+    # first call, inside an argument, at a line's end; the process ended at the first call
+    # and at a line's end
+    add "$(wrote digits 1x 22)" 0 digits 1x 22
+    add "$(wrote digits 1x 22)" 1,1,1,1,1,1 digits 1x 22
+    add "$(wrote digits 1x 22)" 100,100,100,100 digits 1x 22
+    add "$(wrote digits 7 a 0 /x : 9z -1 58)" 0 digits 7 a 0 /x : 9z -1 58
+    add "exit 0" 0 digits a -b
+    add "exit 0" 0 digits
+    add "exit 0" 0
+    add "$(wrote digits "" 3)" 0 digits "" 3
+    add "exit 74" e5 digits 12
+    add "exit 74, wrote 31" 1,e9 digits 12 34
+    add "exit 74, wrote 31 32" 0,e9 digits 12
+    add "killed" k digits 12
+    add "killed, wrote 31 32" 3,k digits 12 34
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran 7 a 0 /x : 9z -1 58)
+      checks=$((checks+1)); [ "$got" = "$(wrote digits 7 a 0 /x : 9z -1 58)" ] || bad "the processor's run with arguments that begin with a digit among others is: $got"
+      fails 12 34
+    };;
+  bars)
+    # for each argument after the name a row of as many stars as it has bytes, a write each,
+    # then a line's end
+    SIZE=933; STEPS=40000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do printf '%*s' ${#a} '' | tr ' ' '*'; printf '\n'; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; six arguments, each a byte longer;
+    # no argument; no name; an empty argument; a failure at the first call, at the second
+    # star, at the line's end; the process ended at the first call and after a star
+    add "$(wrote bars hi y)" 0 bars hi y
+    add "$(wrote bars hi y)" 1,1,1,1,1 bars hi y
+    add "$(wrote bars hi y)" 100,100,100,100,100 bars hi y
+    add "$(wrote bars 1 22 333 4444 55555 666666)" 0 bars 1 22 333 4444 55555 666666
+    add "exit 0" 0 bars
+    add "exit 0" 0
+    add "$(wrote bars "" x)" 0 bars "" x
+    add "exit 74" e5 bars hi
+    add "exit 74, wrote 2a" 0,e9 bars hi y
+    add "exit 74, wrote 2a 2a" 0,0,e9 bars hi y
+    add "killed" k bars hi
+    add "killed, wrote 2a" 1,k bars hi y
+    chip_runs() {
+      args_runs
+      fails hi yo
+    };;
+  flags)
+    # of each argument after the name that begins with a dash, what follows the dash, on a
+    # line of its own; the line's end from one word of the file's data
+    SIZE=1083; STEPS=20000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do case $a in -*) printf '%s\n' "${a#-}";; esac; done; } | all_taken; }
+    # all at once; one byte a call; more than was offered; arguments that begin with a dash
+    # among others — a dash alone, two dashes, a dash inside, the byte before a dash and the
+    # byte after it —; no argument with a dash; no argument; no name; an empty argument; a
+    # failure at the first call, inside an argument, at a line's end; the process ended at the
+    # first call and at a line's end
+    add "$(wrote flags -hi -yo)" 0 flags -hi -yo
+    add "$(wrote flags -hi -yo)" 1,1,1,1,1,1 flags -hi -yo
+    add "$(wrote flags -hi -yo)" 100,100,100,100 flags -hi -yo
+    add "$(wrote flags a -b c -- - d-e ,x .y)" 0 flags a -b c -- - d-e ,x .y
+    add "exit 0" 0 flags x y
+    add "exit 0" 0 flags
+    add "exit 0" 0
+    add "$(wrote flags "" -x)" 0 flags "" -x
+    add "exit 74" e5 flags -hi
+    add "exit 74, wrote 68" 1,e9 flags -hi -yo
+    add "exit 74, wrote 68 69" 0,e9 flags -hi
+    add "killed" k flags -hi
+    add "killed, wrote 68 69" 3,k flags -hi -yo
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran a -b c -- - d-e ,x .y)
+      checks=$((checks+1)); [ "$got" = "$(wrote flags a -b c -- - d-e ,x .y)" ] || bad "the processor's run with arguments that begin with a dash among others is: $got"
+      got=$(ran $(seq -f "-%g" 1 200))
+      checks=$((checks+1)); [ "$got" = "$(wrote flags $(seq -f "-%g" 1 200))" ] || bad "the processor's run with two hundred arguments that begin with a dash is not what they give and status 0"
+      fails -hi -yo
+    };;
+  under)
+    # each argument on a line of its own with an underscore for each dash: made in a buffer
+    # of the file's data and written in ONE write where it is shorter than 64 characters, a
+    # character a write and then the line's end where it is not
+    SIZE=1540; STEPS=100000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do printf '%s\n' "$a" | tr - _; done; } | all_taken; }
+    # 63 characters, the longest made whole, and 64, the shortest that is not
+    L63=$(printf 'a-%.0s' $(seq 1 31))b; L64=$(printf 'a-%.0s' $(seq 1 32))
+    # all at once; one byte a call — a line is one write, and what is not taken is offered
+    # again —; more than was offered; the longest argument made whole and the shortest that
+    # is not, a short one after it; no argument; no name; an empty argument and a dash alone;
+    # a failure at the first call, inside a line, at the second line, at the third character
+    # of a long argument; the process ended at the first call and at the second line
+    add "$(wrote under a-b -)" 0 under a-b -
+    add "$(wrote under a-b -)" 1,1,1,1,1,1 under a-b -
+    add "$(wrote under a-b -)" 100,100 under a-b -
+    add "$(wrote under $L63)" 0 under $L63
+    add "$(wrote under $L64 x-)" 0 under $L64 x-
+    add "exit 0" 0 under
+    add "exit 0" 0
+    add "$(wrote under "" -)" 0 under "" -
+    add "exit 74" e5 under a-b
+    add "exit 74, wrote 61" 1,e9 under a-b
+    add "exit 74, wrote 61 5f 62 0a" 0,e9 under a-b -
+    add "exit 74, wrote 61 5f" 0,0,e9 under $L64
+    add "killed" k under a-b
+    add "killed, wrote 61 5f 62 0a" 4,k under a-b -
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $L63)
+      checks=$((checks+1)); [ "$got" = "$(wrote under $L63)" ] || bad "the processor's run with an argument of 63 characters is: $got"
+      got=$(ran $L64 x- $L64$L64$L64 -)
+      checks=$((checks+1)); [ "$got" = "$(wrote under $L64 x- $L64$L64$L64 -)" ] || bad "the processor's run with arguments of 64 characters and more among short ones is: $got"
+      got=$(ran $(seq -f "-%g-" 1 200))
+      checks=$((checks+1)); [ "$got" = "$(wrote under $(seq -f "-%g-" 1 200))" ] || bad "the processor's run with two hundred arguments with dashes is not what they give and status 0"
+      fails a-b -
+      fails $L64
+    };;
+  nums)
+    # of each argument its digits on a line of their own: made in a buffer of the file's data
+    # and written in ONE write where the argument is shorter than 24 characters; a question
+    # mark on a line, and nothing of the argument, where it is not. A producer's code
+    SIZE=1217; STEPS=100000; NOARG="exit 0"
+    wrote() { shift; { for a in "$@"; do if [ ${#a} -lt 24 ]; then printf '%s\n' "$(printf '%s' "$a" | tr -cd 0-9)"; else printf '?\n'; fi; done; } | all_taken; }
+    # 23 characters, the longest whose digits are written — all of them digits, the most the
+    # buffer is to hold —, and 24, the shortest answered with the mark
+    L23=12345678901234567890123; L24=${L23}4
+    # all at once; one byte a call — a line is one write, and what is not taken is offered
+    # again —; more than was offered; the longest argument whose digits are written and the
+    # shortest that is not, a short one after it; no argument; no name; an empty argument and
+    # one with no digit; a failure at the first call, inside a line, at the second line,
+    # inside the mark's line; the process ended at the first call and at the second line
+    add "$(wrote nums a1b2 x)" 0 nums a1b2 x
+    add "$(wrote nums a1b2 x)" 1,1,1,1 nums a1b2 x
+    add "$(wrote nums a1b2 x)" 100,100 nums a1b2 x
+    add "$(wrote nums $L23)" 0 nums $L23
+    add "$(wrote nums $L24 7)" 0 nums $L24 7
+    add "exit 0" 0 nums
+    add "exit 0" 0
+    add "$(wrote nums "" x-y)" 0 nums "" x-y
+    add "exit 74" e5 nums a1b2
+    add "exit 74, wrote 31" 1,e9 nums a1b2
+    add "exit 74, wrote 31 32 0a" 0,e9 nums a1b2 x
+    add "exit 74, wrote 3f" 1,e9 nums $L24
+    add "killed" k nums a1b2
+    add "killed, wrote 31 32 0a" 3,k nums a1b2 x
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $L23)
+      checks=$((checks+1)); [ "$got" = "$(wrote nums $L23)" ] || bad "the processor's run with an argument of 23 digits is: $got"
+      got=$(ran $L24 7 $L24$L24$L24 a1b2c3)
+      checks=$((checks+1)); [ "$got" = "$(wrote nums $L24 7 $L24$L24$L24 a1b2c3)" ] || bad "the processor's run with arguments of 24 characters and more among short ones is: $got"
+      got=$(ran $(seq -f "a%gb" 1 200))
+      checks=$((checks+1)); [ "$got" = "$(wrote nums $(seq -f "a%gb" 1 200))" ] || bad "the processor's run with two hundred arguments with letters about their digits is not what they give and status 0"
+      fails a1b2 x
+      fails $L24
+    };;
+  rev)
+    # the arguments the last first, each on a line of its own: turned over by a chain of cells
+    # built in a region of the file's data; with sixteen arguments or more after the name —
+    # more cells than the region has room for — the status is 75 and nothing is written
+    SIZE=1598; STEPS=200000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 16 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call — a string and its line's end are a write each, and what
+    # is not taken is offered again —; more than was offered; fifteen arguments, the most the
+    # region has room for, and sixteen, the fewest it has not; no argument; no name; an empty
+    # argument among others; a failure at the first call, inside a string, at the first
+    # line's end, at the second line; the process ended at the first call and after a line
+    add "$(wrote rev a bc def)" 0 rev a bc def
+    add "$(wrote rev a bc)" 1,1,1,1,1 rev a bc
+    add "$(wrote rev a bc def)" 100,100 rev a bc def
+    add "$(wrote rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)" 0 rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+    add "exit 75" 0 rev 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+    add "exit 0" 0 rev
+    add "exit 0" 0
+    add "$(wrote rev x "" y)" 0 rev x "" y
+    add "exit 74" e5 rev a bc
+    add "exit 74, wrote 62" 1,e9 rev a bc
+    add "exit 74, wrote 62 63" 0,e9 rev a bc
+    add "exit 74, wrote 62 63 0a" 0,0,e9 rev a bc
+    add "killed" k rev a bc
+    add "killed, wrote 62 63 0a" 0,0,k rev a bc
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 15))
+      checks=$((checks+1)); [ "$got" = "$(wrote rev $(seq 1 15))" ] || bad "the processor's run with fifteen arguments is: $got"
+      got=$(ran $(seq 1 16))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with sixteen arguments is: $got"
+      got=$(ran "a b" "" "$AZ$AZ$AZ" x)
+      checks=$((checks+1)); [ "$got" = "$(wrote rev "a b" "" "$AZ$AZ$AZ" x)" ] || bad "the processor's run with a long argument among short ones is: $got"
+      fails a bc
+    };;
+  back)
+    # a producer's: the arguments the last first, each in square brackets on a line of its
+    # own, turned over by a chain of cells built in a region of 21 words of the file's data;
+    # with eleven arguments or more after the name the status is 75 and nothing is written
+    SIZE=1536; STEPS=200000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 11 ]; then { for a in "$@"; do printf '[%s]\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; ten arguments, the most the region
+    # has room for, and eleven, the fewest it has not; no argument; no name; an empty argument
+    # among others; a failure at the first call, at the argument after its bracket, between
+    # the closing bracket and the line's end; the process ended at the first call and after a
+    # bracket
+    add "$(wrote back a bc def)" 0 back a bc def
+    add "$(wrote back a bc)" 1,1,1,1,1,1,1,1,1 back a bc
+    add "$(wrote back a bc def)" 100,100,100,100,100,100,100,100,100 back a bc def
+    add "$(wrote back 1 2 3 4 5 6 7 8 9 10)" 0 back 1 2 3 4 5 6 7 8 9 10
+    add "exit 75" 0 back 1 2 3 4 5 6 7 8 9 10 11
+    add "exit 0" 0 back
+    add "exit 0" 0
+    add "$(wrote back x "" y)" 0 back x "" y
+    add "exit 74" e5 back a bc
+    add "exit 74, wrote 5b" 1,e9 back a bc
+    add "exit 74, wrote 5b 62 63 5d" 0,0,1,e9 back a bc
+    add "killed" k back a bc
+    add "killed, wrote 5b" 3,k back a bc
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 10))
+      checks=$((checks+1)); [ "$got" = "$(wrote back $(seq 1 10))" ] || bad "the processor's run with ten arguments is: $got"
+      got=$(ran $(seq 1 11))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with eleven arguments is: $got"
+      fails a bc
+    };;
+  sift)
+    # a producer's, held out: the arguments the last first, each on a line of its own, but one
+    # that begins with a dash; turned over by a chain of cells built in a region of 39 words
+    # of the file's data; with twenty arguments or more after the name the status is 75 and
+    # nothing is written
+    SIZE=1938; STEPS=200000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 20 ]; then { for a in "$@"; do case $a in -*) ;; *) printf '%s\n' "$a";; esac; done; } | tac | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; nineteen arguments, the most the
+    # region has room for, and twenty, the fewest it has not; no argument; no name; an empty
+    # argument and one with a dash among others; every argument with a dash; a failure at the
+    # first call, inside a string, at the first line's end, at the second line; the process
+    # ended at the first call and after a line
+    add "$(wrote sift a -x bc)" 0 sift a -x bc
+    add "$(wrote sift a bc)" 1,1,1,1,1 sift a bc
+    add "$(wrote sift a -x bc def)" 100,100 sift a -x bc def
+    add "$(wrote sift 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19)" 0 sift 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+    add "exit 75" 0 sift 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+    add "exit 0" 0 sift
+    add "exit 0" 0
+    add "$(wrote sift x "" -y)" 0 sift x "" -y
+    add "exit 0" 0 sift -a - -b
+    add "exit 74" e5 sift a bc
+    add "exit 74, wrote 62" 1,e9 sift a bc
+    add "exit 74, wrote 62 63" 0,e9 sift a bc
+    add "exit 74, wrote 62 63 0a" 0,0,e9 sift a bc
+    add "killed" k sift a bc
+    add "killed, wrote 62 63 0a" 0,0,k sift a bc
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 19))
+      checks=$((checks+1)); [ "$got" = "$(wrote sift $(seq 1 19))" ] || bad "the processor's run with nineteen arguments is: $got"
+      got=$(ran $(seq 1 20))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with twenty arguments is: $got"
+      got=$(ran -a x "" -- y)
+      checks=$((checks+1)); [ "$got" = "$(wrote sift -a x "" -- y)" ] || bad "the processor's run with dashed arguments among others is: $got"
+      fails a bc
+    };;
+  thrice)
+    # the arguments the last first, each on a line of its own, three times over: once by a
+    # chain of cells of a region's, twice by a chain of a pool's, its cells freed as it is
+    # followed and used again; one buffer of 30 words of the file's data; with eight
+    # arguments or more after the name the status is 75 and nothing is written
+    SIZE=2448; STEPS=400000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 8 ]; then { for i in 1 2 3; do { for a in "$@"; do printf '%s\n' "$a"; done; } | tac; done; } | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; seven arguments, the most the
+    # buffer has room for, and eight, the fewest it has not; no argument; no name; an empty
+    # argument among others; a failure at the first call, inside a string, in the second
+    # listing, in the third; the process ended at the first call and after the first listing
+    add "$(wrote thrice a bc def)" 0 thrice a bc def
+    add "$(wrote thrice a bc)" 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 thrice a bc
+    add "$(wrote thrice a bc def)" 100,100 thrice a bc def
+    add "$(wrote thrice 1 2 3 4 5 6 7)" 0 thrice 1 2 3 4 5 6 7
+    add "exit 75" 0 thrice 1 2 3 4 5 6 7 8
+    add "exit 0" 0 thrice
+    add "exit 0" 0
+    add "$(wrote thrice x "" y)" 0 thrice x "" y
+    add "exit 74" e5 thrice a bc
+    add "exit 74, wrote 62" 1,e9 thrice a bc
+    add "exit 74, wrote 62 63 0a 61 0a 62 63" 0,0,0,0,0,e9 thrice a bc
+    add "exit 74, wrote 62 63 0a 61 0a 62 63 0a 61 0a 62 63 0a" 0,0,0,0,0,0,0,0,0,0,e9 thrice a bc
+    add "killed" k thrice a bc
+    add "killed, wrote 62 63 0a 61 0a" 0,0,0,0,k thrice a bc
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 7))
+      checks=$((checks+1)); [ "$got" = "$(wrote thrice $(seq 1 7))" ] || bad "the processor's run with seven arguments is: $got"
+      got=$(ran $(seq 1 8))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with eight arguments is: $got"
+      fails a bc
+    };;
+  nest)
+    # the arguments the last first, each on a line of its own, by a function that calls itself
+    # and goes on: a level of calls an argument, on the process's own stack; with a thousand
+    # arguments or more after the name the status is 75 and nothing is written
+    SIZE=862; STEPS=400000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 1000 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; seven arguments; no argument; no
+    # name; an empty argument among others; a failure at the first call, inside a string,
+    # after the first line; the process ended at the first call and after the first line
+    add "$(wrote nest a bc def)" 0 nest a bc def
+    add "$(wrote nest a bc)" 1,1,1,1,1 nest a bc
+    add "$(wrote nest a bc def)" 100,100 nest a bc def
+    add "$(wrote nest 1 2 3 4 5 6 7)" 0 nest 1 2 3 4 5 6 7
+    add "exit 0" 0 nest
+    add "exit 0" 0
+    add "$(wrote nest x "" y)" 0 nest x "" y
+    add "exit 74" e5 nest a bc
+    add "exit 74, wrote 62" 1,e9 nest a bc
+    add "exit 74, wrote 62 63 0a" 0,0,e9 nest a bc
+    add "killed" k nest a bc
+    add "killed, wrote 62 63 0a" 0,0,k nest a bc
+    # on the processor: 999 arguments, the deepest the entry lets through — 999 levels of the
+    # call on the stack — and a thousand, the fewest it does not
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 999))
+      checks=$((checks+1)); [ "$got" = "$(wrote nest $(seq 1 999))" ] || bad "the processor's run with 999 arguments is not their 999 lines, the last first"
+      got=$(ran $(seq 1 1000))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with a thousand arguments is: $got"
+      fails a bc
+    };;
+  mirror)
+    # the arguments each on a line of its own, in the order given and then back, the last
+    # first: a function that writes one's line, calls itself on the rest, and writes that line
+    # again; with five hundred arguments or more after the name the status is 75 and nothing
+    # is written
+    SIZE=890; STEPS=400000; NOARG="exit 0"
+    wrote() { shift; if [ $# -lt 500 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; { for a in "$@"; do printf '%s\n' "$a"; done; } | tac; } | all_taken; else echo "exit 75"; fi; }
+    # all at once; one byte a call; more than was offered; seven arguments; no argument; no
+    # name; an empty argument among others; a failure at the first call, inside a string,
+    # on the way back; the process ended at the first call and on the way back
+    add "$(wrote mirror a bc def)" 0 mirror a bc def
+    add "$(wrote mirror a bc)" 1,1,1,1,1,1,1,1,1,1 mirror a bc
+    add "$(wrote mirror a bc def)" 100,100 mirror a bc def
+    add "$(wrote mirror 1 2 3 4 5 6 7)" 0 mirror 1 2 3 4 5 6 7
+    add "exit 0" 0 mirror
+    add "exit 0" 0
+    add "$(wrote mirror x "" y)" 0 mirror x "" y
+    add "exit 74" e5 mirror a bc
+    add "exit 74, wrote 61 0a 62" 0,0,1,e9 mirror a bc
+    add "exit 74, wrote 61 0a 62 63 0a 62 63 0a" 0,0,0,0,0,0,e9 mirror a bc
+    add "killed" k mirror a bc
+    add "killed, wrote 61 0a 62 63 0a 62 63 0a" 0,0,0,0,0,0,k mirror a bc
+    # on the processor: 499 arguments, the deepest the entry lets through, and five hundred
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran $(seq 1 499))
+      checks=$((checks+1)); [ "$got" = "$(wrote mirror $(seq 1 499))" ] || bad "the processor's run with 499 arguments is not their lines there and back"
+      got=$(ran $(seq 1 500))
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with five hundred arguments is: $got"
+      fails a bc
     };;
 esac

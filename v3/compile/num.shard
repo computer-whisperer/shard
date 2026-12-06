@@ -1,0 +1,345 @@
+;;; v3/compile/num.shard — WORDS AS NUMBERS: what a comparison and an arithmetic step of a
+;;; function's code say of the numbers its meaning is written with. A function's code
+;;; computes with 64-bit words (ir.shard); a meaning may be written with words — then it
+;;; says what the machine does and nothing here is asked — or with natural numbers. A word x
+;;; STANDS FOR a number a where `(= (w64_val x) a)`: a tie's hypothesis says so of a word the
+;;; code is given, and the lemmas here carry it through what the code does.
+;;;
+;;;   test_…   a comparison the code made (`icmp`, either answer), as the fact the meaning's
+;;;            test states of the two numbers: a walk settles a meaning's `if` with them in
+;;;            each branch of a test nothing decided beforehand (walk.shard)
+;;;   num_…    the word of a sum, of a difference, of a count one less: the number, where the
+;;;            sum is below 2^64 — a premise, closed from the tie's hypotheses and the tests
+;;;            on the way by arithmetic — and nothing is taken that is not there
+;;;   …_falls  a count that goes down: what an induction on it asks at the call that goes round
+;;;
+;;; Each is stated with the premise that names the words LAST where a walk's search must read
+;;; them off a hypothesis first (it solves the last premise first), and a premise that wants
+;;; them known — a bound — first.
+(import "ir_laws.shard")
+(use compile.ir)
+(use compile.ir.ICmp)
+(use compile.ir_laws)
+(use models.x86.word)
+(use Init.Bool false true)
+
+;; ---- a comparison, read back ----------------------------------------------------------------------
+(theorem icmp_eq_true ((a (BitVec 64)) (b (BitVec 64)) (h (= (w64_val a) (w64_val b))))
+  (= (icmp CEq a b) true)
+  (by (show (= (if (= (w64_val a) (w64_val b)) true false) true)) (rw (if_pos h)) rfl))
+(theorem icmp_eq_false ((a (BitVec 64)) (b (BitVec 64)) (h (Not (= (w64_val a) (w64_val b)))))
+  (= (icmp CEq a b) false)
+  (by (show (= (if (= (w64_val a) (w64_val b)) true false) false)) (rw (if_neg h)) rfl))
+(theorem icmp_ne_true ((a (BitVec 64)) (b (BitVec 64)) (h (Not (= (w64_val a) (w64_val b)))))
+  (= (icmp CNe a b) true)
+  (by (show (= (if (= (w64_val a) (w64_val b)) false true) true)) (rw (if_neg h)) rfl))
+(theorem icmp_ne_false ((a (BitVec 64)) (b (BitVec 64)) (h (= (w64_val a) (w64_val b))))
+  (= (icmp CNe a b) false)
+  (by (show (= (if (= (w64_val a) (w64_val b)) false true) false)) (rw (if_pos h)) rfl))
+(theorem icmp_geu_true ((a (BitVec 64)) (b (BitVec 64)) (h (Not (< (w64_val a) (w64_val b)))))
+  (= (icmp CGeu a b) true)
+  (by (show (= (if (icmp CLtu a b) false true) true)) (rw (icmp_ltu_false a b h)) rfl))
+(theorem icmp_geu_false ((a (BitVec 64)) (b (BitVec 64)) (h (< (w64_val a) (w64_val b))))
+  (= (icmp CGeu a b) false)
+  (by (show (= (if (icmp CLtu a b) false true) false)) (rw (icmp_ltu_true a b h)) rfl))
+;; what each answer says of the two words' numbers
+(theorem ltu_says ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CLtu x y) true)))
+  (< (w64_val x) (w64_val y))
+  (by
+    (cases (Nat.decLt (w64_val x) (w64_val y))
+      ((isTrue (h) (exact h))
+       (isFalse (h)
+         (exact (absurd (Eq.trans (Eq.symm (icmp_ltu_false x y h)) hc) Bool.false_ne_true)))))))
+(theorem ltu_denies ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CLtu x y) false)))
+  (Not (< (w64_val x) (w64_val y)))
+  (by
+    (cases (Nat.decLt (w64_val x) (w64_val y))
+      ((isTrue (h) (exact (absurd (Eq.trans (Eq.symm hc) (icmp_ltu_true x y h)) Bool.false_ne_true)))
+       (isFalse (h) (exact h))))))
+(theorem geu_says ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CGeu x y) true)))
+  (Not (< (w64_val x) (w64_val y)))
+  (by
+    (cases (Nat.decLt (w64_val x) (w64_val y))
+      ((isTrue (h)
+         (exact (absurd (Eq.trans (Eq.symm (icmp_geu_false x y h)) hc) Bool.false_ne_true)))
+       (isFalse (h) (exact h))))))
+(theorem geu_denies ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CGeu x y) false)))
+  (< (w64_val x) (w64_val y))
+  (by
+    (cases (Nat.decLt (w64_val x) (w64_val y))
+      ((isTrue (h) (exact h))
+       (isFalse (h)
+         (exact (absurd (Eq.trans (Eq.symm hc) (icmp_geu_true x y h)) Bool.false_ne_true)))))))
+(theorem eq_says ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CEq x y) true)))
+  (= (w64_val x) (w64_val y))
+  (by
+    (cases (Nat.decEq (w64_val x) (w64_val y))
+      ((isTrue (h) (exact h))
+       (isFalse (h)
+         (exact (absurd (Eq.trans (Eq.symm (icmp_eq_false x y h)) hc) Bool.false_ne_true)))))))
+(theorem eq_denies ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CEq x y) false)))
+  (Not (= (w64_val x) (w64_val y)))
+  (by
+    (cases (Nat.decEq (w64_val x) (w64_val y))
+      ((isTrue (h) (exact (absurd (Eq.trans (Eq.symm hc) (icmp_eq_true x y h)) Bool.false_ne_true)))
+       (isFalse (h) (exact h))))))
+(theorem ne_says ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CNe x y) true)))
+  (Not (= (w64_val x) (w64_val y)))
+  (by
+    (cases (Nat.decEq (w64_val x) (w64_val y))
+      ((isTrue (h) (exact (absurd (Eq.trans (Eq.symm (icmp_ne_false x y h)) hc) Bool.false_ne_true)))
+       (isFalse (h) (exact h))))))
+(theorem ne_denies ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CNe x y) false)))
+  (= (w64_val x) (w64_val y))
+  (by
+    (cases (Nat.decEq (w64_val x) (w64_val y))
+      ((isTrue (h) (exact h))
+       (isFalse (h) (exact (absurd (Eq.trans (Eq.symm hc) (icmp_ne_true x y h)) Bool.false_ne_true)))))))
+
+;; ---- a test the code made, as the fact a meaning's test states -----------------------------------
+;; x and y stand for the numbers a and b. For a meaning written with words a is `(w64_val x)`
+;; itself and the first two premises are `rfl`; a literal's is a computation
+(theorem test_ltu_true
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CLtu x y) true)))
+  (< a b)
+  (by (rw (<- ha)) (rw (<- hb)) (exact (ltu_says x y hc))))
+(theorem test_ltu_false
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CLtu x y) false)))
+  (Not (< a b))
+  (by (rw (<- ha)) (rw (<- hb)) (exact (ltu_denies x y hc))))
+(theorem test_geu_true
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CGeu x y) true)))
+  (Not (< a b))
+  (by (rw (<- ha)) (rw (<- hb)) (exact (geu_says x y hc))))
+(theorem test_geu_false
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CGeu x y) false)))
+  (< a b)
+  (by (rw (<- ha)) (rw (<- hb)) (exact (geu_denies x y hc))))
+(theorem test_eq_true
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CEq x y) true)))
+  (= a b)
+  (by (rw (<- ha)) (rw (<- hb)) (exact (eq_says x y hc))))
+(theorem test_eq_false
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CEq x y) false)))
+  (Not (= a b))
+  (by (rw (<- ha)) (rw (<- hb)) (exact (eq_denies x y hc))))
+(theorem test_ne_true
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CNe x y) true)))
+  (Not (= a b))
+  (by (rw (<- ha)) (rw (<- hb)) (exact (ne_says x y hc))))
+(theorem test_ne_false
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CNe x y) false)))
+  (= a b)
+  (by (rw (<- ha)) (rw (<- hb)) (exact (ne_denies x y hc))))
+;; the same where the meaning's test is written the other way round: `(<= b a)` for "not a < b"
+(theorem test_ltu_false_le
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CLtu x y) false)))
+  (<= b a)
+  (by (exact (Nat.le_of_not_lt (test_ltu_false ha hb hc)))))
+(theorem test_ltu_true_le
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CLtu x y) true)))
+  (Not (<= b a))
+  (by (exact (Nat.not_le_of_gt (test_ltu_true ha hb hc)))))
+(theorem test_geu_true_le
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CGeu x y) true)))
+  (<= b a)
+  (by (exact (Nat.le_of_not_lt (test_geu_true ha hb hc)))))
+(theorem test_geu_false_le
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CGeu x y) false)))
+  (Not (<= b a))
+  (by (exact (Nat.not_le_of_gt (test_geu_false ha hb hc)))))
+;; and where the meaning compares the two WORDS
+(theorem test_eq_true_word ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CEq x y) true))) (= x y)
+  (by (exact (BitVec.eq_of_toNat_eq (eq_says x y hc)))))
+(theorem test_ne_false_word ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CNe x y) false))) (= x y)
+  (by (exact (BitVec.eq_of_toNat_eq (ne_denies x y hc)))))
+(theorem test_eq_false_word ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CEq x y) false)))
+  (Not (= x y))
+  (by (intro e) (have ev (= (w64_val x) (w64_val y)) (rw e) rfl) (exact (eq_denies x y hc ev))))
+(theorem test_ne_true_word ((x (BitVec 64)) (y (BitVec 64)) (hc (= (icmp CNe x y) true)))
+  (Not (= x y))
+  (by (intro e) (have ev (= (w64_val x) (w64_val y)) (rw e) rfl) (exact (ne_says x y hc ev))))
+
+;; ---- a count asked whether it is spent by `below 1` ------------------------------------------------
+;; not below a bound greater than k: not k — not below 1: not 0
+(theorem test_ltu_false_ne
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (k Nat implicit)
+   (hk (< k b))
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b))
+   (hc (= (icmp CLtu x y) false)))
+  (Not (= a k))
+  (by
+    (have h (Not (< a b)) (exact (test_ltu_false ha hb hc)))
+    (intro e)
+    (have h2 (Not (< k b)) (rw (<- e)) (exact h))
+    (exact (h2 hk))))
+;; below 1: 0
+(theorem test_ltu_one
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) 1))
+   (hc (= (icmp CLtu x y) true)))
+  (= a 0)
+  (by (have h (< a 1) (exact (test_ltu_true ha hb hc))) (arith)))
+
+;; ---- the word of a number computed ----------------------------------------------------------------
+;; a sum below 2^64: no wrap. The bound stands first, to be closed once the two numbers are
+;; read off the facts of the words
+(theorem num_add
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (hk (< (+ a b) 18446744073709551616))
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b)))
+  (= (w64_val (w64_add x y)) (+ a b))
+  (by
+    (have hm (= (w64_val (w64_add x y)) (Nat.mod (+ (w64_val x) (w64_val y)) 18446744073709551616))
+      rfl)
+    (rw hm)
+    (rw ha)
+    (rw hb)
+    (exact (Nat.mod_eq_of_lt hk))))
+;; the same of a literal added, read as the numeral it is
+(theorem num_add_lit
+  ((x (BitVec 64) implicit)
+   (a Nat implicit)
+   (k Nat implicit)
+   (hk (< (+ a k) 18446744073709551616))
+   (ha (= (w64_val x) a)))
+  (= (w64_val (w64_add x (w64 k))) (+ a k))
+  (by (exact (w64_val_add x a k ha hk))))
+;; a difference that is there: no wrap
+(theorem num_sub
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (hk (<= b a))
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b)))
+  (= (w64_val (w64_sub x y)) (- a b))
+  (by
+    (have hy (< b 18446744073709551616) (rw (<- hb)) (exact (w64_val_lt y)))
+    (have e (= (w64_val x) (+ (- a b) b)) (rw ha) (exact (Eq.symm (Nat.sub_add_cancel hk))))
+    (have ey (= y (w64 b)) (exact (w64_eq_of_val y b hb)))
+    (rw ey)
+    (exact (w64_val_sub x (- a b) b e hy))))
+(theorem num_sub_lit
+  ((x (BitVec 64) implicit) (a Nat implicit) (k Nat implicit) (hk (<= k a)) (ha (= (w64_val x) a)))
+  (= (w64_val (w64_sub x (w64 k))) (- a k))
+  (by
+    (have hx (< a 18446744073709551616) (rw (<- ha)) (exact (w64_val_lt x)))
+    (have hk2 (< k 18446744073709551616) (arith))
+    (have e (= (w64_val x) (+ (- a k) k)) (rw ha) (exact (Eq.symm (Nat.sub_add_cancel hk))))
+    (exact (w64_val_sub x (- a k) k e hk2))))
+;; one less than a count that is not 0
+(theorem num_pred
+  ((x (BitVec 64) implicit) (a Nat implicit) (hk (Not (= a 0))) (ha (= (w64_val x) a)))
+  (= (w64_val (w64_sub x (w64 1))) (- a 1))
+  (by (exact (num_sub_lit (Nat.pos_of_ne_zero hk) ha))))
+;; a word is the word of the number it stands for: what a function returns, where its meaning
+;; is a number
+(theorem num_word ((x (BitVec 64) implicit) (a Nat implicit) (ha (= (w64_val x) a))) (= x (w64 a))
+  (by (exact (w64_eq_of_val x a ha))))
+
+;; ---- a count that goes down, or up to a bound ------------------------------------------------------
+;; what an induction on the count asks where the function goes round. A word not below 1, and
+;; one not 0, less 1 (models/x86/word.shard `count_descends`)
+(theorem word_falls ((n (BitVec 64)) (h (Not (= (w64_val n) 0))))
+  (< (w64_val (w64_sub n (w64 1))) (w64_val n))
+  (by
+    (have hn (Not (< (w64_val n) 1)) (intro hl) (have hz (= (w64_val n) 0) (arith)) (exact (h hz)))
+    (exact (count_descends n hn))))
+;; a number not 0, and one not below 1, less 1
+(theorem pred_falls ((n Nat) (h (Not (= n 0)))) (< (- n 1) n)
+  (by (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(theorem pred_falls_lt ((n Nat) (h (Not (< n 1)))) (< (- n 1) n)
+  (by (exact (Nat.sub_lt (Nat.le_of_not_lt h) (Nat.zero_lt_succ 0)))))
+;; a list without its first element is shorter: what a recursion on a list descends by, and
+;; how the depth of a call that may nest is shown to be below its caller's
+(theorem len_falls ((A Type) (c A) (r (List A))) (< (List.length r) (List.length (List.cons c r)))
+  (by (exact (Nat.lt_succ_self (List.length r)))))
+;; an index below its bound, one more: what is left falls
+(theorem left_falls ((n Nat) (i Nat) (h (< i n))) (< (- n (+ i 1)) (- n i))
+  (by (apply Nat.sub_lt_sub_left (exact h) (exact (Nat.lt_succ_self i)))))

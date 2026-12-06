@@ -7,6 +7,14 @@
 ;;; function of the same program, or an external one whose answer the run is given: from the
 ;;; argument words and the memory, a result word and the memory after, or nothing.
 ;;; A run is big-step, counted by a fuel no statement mentions: every statement run takes one.
+;;; A call of a function of the program is written in one of two ways. `(CFn i)` is a call
+;;; that costs no depth: the pass admits it of a function before the caller, or in a tail call
+;;; of the caller itself. `(CRec i)` is a call that may NEST WITHOUT BOUND — of the caller
+;;; itself, or of any function of the program — and a run has a DEPTH beside its fuel: how
+;;; many such calls may stand open at once. A `CRec` call needs a depth above 0 and runs its
+;;; callee at one less; nothing else changes it. A run at a depth is a run at any greater one
+;;; (ir_laws.shard `wrun_deeper`); the stack a run needs is a function of its depth (the
+;;; pass's theorem, x86/module.shard).
 ;;; A run has what is outside a process (models/x86/linux.shard `Os`): an external's answer may
 ;;; change it, or end the process, and a run in which a callee ends the process has ended
 ;;; (`Outcome`). Code that calls nothing outside is the case in which what is outside stays as
@@ -28,7 +36,7 @@
 
 (type IOp (OAdd) (OSub) (OMul) (OAnd) (OOr) (OXor))
 (type ICmp (CLtu) (CGeu) (CEq) (CNe))
-(type ICallee (CFn Nat) (CExt Nat))
+(type ICallee (CFn Nat) (CExt Nat) (CRec Nat))
 (type IExp (ENum (BitVec 64)) (EVar Nat) (EOp IOp IExp IExp) (ELoad IExp) (ELoad8 IExp))
 (type IStm
   (SLet Nat IExp IStm)
@@ -109,12 +117,13 @@
 ;; The statement s run with the locals ls, the memory m and what is outside o, to its outcome:
 ;; it returns a word and leaves a memory and an outside, or the process ended in a callee.
 ;; Nothing where the fuel runs out, an access lies outside the ranges, a callee is not there,
-;; or an external answers nothing.
+;; an external answers nothing, or a `CRec` call is met at the depth 0.
 (fn wrun
   ((n Fuel)
    (p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (s IStm)
    (ls (List (BitVec 64)))
    (m Mem)
@@ -128,7 +137,7 @@
        ((SLet x e k)
         (match (ieval rs ls m e)
           (none none)
-          ((some v) (wrun n1 p wx rs k (upd ls x v) m o))))
+          ((some v) (wrun n1 p wx rs dp k (upd ls x v) m o))))
        ((SStore a e k)
         (match (ieval rs ls m a)
           (none none)
@@ -137,7 +146,7 @@
              (none none)
              ((some v)
               (if (mapped rs (w64_val q) 8 2)
-                (wrun n1 p wx rs k ls (mem_put64 m (w64_val q) (w64_val v)) o)
+                (wrun n1 p wx rs dp k ls (mem_put64 m (w64_val q) (w64_val v)) o)
                 none))))))
        ((SCall x f es k)
         (match (ievals rs ls m es)
@@ -150,12 +159,17 @@
                   ((CFn i)
                    (match (fn_at p i)
                      (none none)
-                     ((some g) (wrun n1 p wx rs (IFn.body g) (enter g vs) m o)))))))
+                     ((some g) (wrun n1 p wx rs dp (IFn.body g) (enter g vs) m o))))
+                  ((CRec i)
+                   (if (= dp 0) none
+                   (match (fn_at p i)
+                     (none none)
+                     ((some g) (wrun n1 p wx rs (- dp 1) (IFn.body g) (enter g vs) m o))))))))
              (match a
                (none none)
                ((some r)
                 (match r
-                  ((ORet v m1 o1) (wrun n1 p wx rs k (upd ls x v) m1 o1))
+                  ((ORet v m1 o1) (wrun n1 p wx rs dp k (upd ls x v) m1 o1))
                   ((OEnd e) (some (OEnd e))))))))))
        ((SIf a cc b t e)
         (match (ieval rs ls m a)
@@ -163,7 +177,7 @@
           ((some x)
            (match (ieval rs ls m b)
              (none none)
-             ((some y) (wrun n1 p wx rs (if (icmp cc x y) t e) ls m o))))))
+             ((some y) (wrun n1 p wx rs dp (if (icmp cc x y) t e) ls m o))))))
        ((SRet e)
         (match (ieval rs ls m e)
           (none none)
@@ -177,31 +191,39 @@
              ((CFn i)
               (match (fn_at p i)
                 (none none)
-                ((some g) (wrun n1 p wx rs (IFn.body g) (enter g vs) m o))))))))))))
-;; the statement s, run with ls, m and o, comes to the outcome `out`
+                ((some g) (wrun n1 p wx rs dp (IFn.body g) (enter g vs) m o))))
+             ((CRec i)
+              (if (= dp 0) none
+              (match (fn_at p i)
+                (none none)
+                ((some g) (wrun n1 p wx rs (- dp 1) (IFn.body g) (enter g vs) m o)))))))))))))
+;; the statement s, run with ls, m and o at the depth dp, comes to the outcome `out`
 (def wends
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (s IStm)
    (ls (List (BitVec 64)))
    (m Mem)
    (o Os)
    (out Outcome))
   Prop
-  (exists ((n Fuel)) (= (wrun n p wx rs s ls m o) (some out))))
-;; a function's answer with the outside: its body run on the arguments, as many as its parameters
+  (exists ((n Fuel)) (= (wrun n p wx rs dp s ls m o) (some out))))
+;; a function's answer with the outside, at the depth dp: its body run on the arguments, as
+;; many as its parameters
 (def wfn_ans
   ((p (List IFn))
    (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (dp Nat)
    (g IFn)
    (vs (List (BitVec 64)))
    (m Mem)
    (o Os)
    (out Outcome))
   Prop
-  (and (= (List.length vs) (IFn.params g)) (wends p wx rs (IFn.body g) (enter g vs) m o out)))
+  (and (= (List.length vs) (IFn.params g)) (wends p wx rs dp (IFn.body g) (enter g vs) m o out)))
 
 ;; ---- code that names nothing outside ---------------------------------------------------------
 ;; an external that leaves what is outside as it was: its answer, as a run takes one
@@ -217,8 +239,8 @@
     ((some r) (some (ORet (Prod.fst r) (Prod.snd r) o)))))
 ;; no external answers
 (fn no_ext ((j Nat) (vs (List (BitVec 64))) (m Mem)) (Option (Prod (BitVec 64) Mem)) none)
-;; the statement s, run with ls and m on such externals, returns v and leaves the memory m2,
-;; whatever is outside, and leaves that as it was
+;; the statement s, run with ls and m on such externals at the depth 0, returns v and leaves
+;; the memory m2, whatever is outside, and leaves that as it was
 (def iends
   ((p (List IFn))
    (ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
@@ -229,7 +251,7 @@
    (v (BitVec 64))
    (m2 Mem))
   Prop
-  (forall ((o Os)) (wends p (wlift ext) rs s ls m o (ORet v m2 o))))
+  (forall ((o Os)) (wends p (wlift ext) rs 0 s ls m o (ORet v m2 o))))
 ;; a function's answer: its body run on the arguments, as many as its parameters
 (def fn_ans
   ((p (List IFn))

@@ -1,29 +1,32 @@
 ;;; v3/compile/x86/calls_cases_main.shard — a module run one call at a time, to compare the
-;;; pass's code with the intermediate machine: the first program's (../calls_ir.shard), or the
-;;; functions of more than six locals (../wide_ir.shard). For a function of two parameters and
+;;; pass's code with the intermediate machine: the first program's (../calls_ir.shard), the
+;;; functions of more than six locals (../wide_ir.shard), or the four comparisons
+;;; (../cmp_ir.shard). For a function of two parameters and
 ;;; two words, a file of six instructions — the two argument words, a call of the function,
 ;;; exit with the low byte of what it returned — and then the module's instructions as the pass
 ;;; answers them at 4194449, the address after those six, encoded by the assembler's `encode`.
 ;;;
 ;;;   load.shard --root v3 --init … --run compile.x86.calls_cases_main.main v3/compile/x86/calls_cases_main.shard -- MODULE PATH I A B …
 ;;;
-;;; MODULE is `calls` or `wide`. For each PATH I A B: the file for the module's function I on
+;;; MODULE is `calls`, `wide` or `cmp`. For each PATH I A B: the file for the module's function I on
 ;;; the words A and B written to PATH, and a line `I A B = V` printed, V the word the
 ;;; intermediate machine's run of that function returns — whose low byte is what the file's own
 ;;; run exits with (kernel/test/compile_calls_cases_test.sh compares the three). Status 2 where
-;;; a run has no value, a file is not written or the module is not one of the two.
+;;; a run has no value, a file is not written or the module is not one of the three.
 (import "../../std/bytes.shard")
 (import "../../std/derive.shard")
 (import "../../std/host.shard")
 (import "pass.shard")
 (import "../calls_ir.shard")
 (import "../wide_ir.shard")
+(import "../cmp_ir.shard")
 (use std.bytes)
 (use std.derive)
 (use std.host)
 (use std.mem)
 (use compile.calls_ir)
 (use compile.wide_ir)
+(use compile.cmp_ir)
 (use compile.ir)
 (use compile.ir.IFn)
 (use compile.x86.pass)
@@ -47,7 +50,7 @@
     (none none)
     ((some g)
      (match
-       (wrun (fuel_of 10000) pg no_wx nil (IFn.body g) (enter g (cons (w64 a) (cons (w64 b) nil)))
+       (wrun (fuel_of 10000) pg no_wx nil 0 (IFn.body g) (enter g (cons (w64 a) (cons (w64 b) nil)))
          mem_empty
          (os_start nil))
        (none none)
@@ -106,11 +109,13 @@
        ((Prod.mk ok w1) (put_each pg r (if ok good false) w1))))
     (nil (exit (if good 0 2) w))
     (_ (exit 2 w))))
-;; the module a name stands for: `calls` (99 97 108 108 115), `wide` (119 105 100 101)
+;; the module a name stands for: `calls` (99 97 108 108 115), `wide` (119 105 100 101), `cmp`
+;; (99 109 112)
 (fn module_of ((name (List Nat))) (Option (List IFn))
   (match name
     ((cons 99 (cons 97 (cons 108 (cons 108 (cons 115 nil))))) (some calls_prog))
     ((cons 119 (cons 105 (cons 100 (cons 101 nil)))) (some wide_prog))
+    ((cons 99 (cons 109 (cons 112 nil))) (some cmp_prog))
     (_ none)))
 (fn main ((w World)) World
   (match (get_args w)

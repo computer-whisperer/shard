@@ -14,10 +14,14 @@
 ;;;
 ;;; WHAT A PROJECT HANDS IT (`CbKit`): the rules of each statement form (walk.shard
 ;;; `tie_rules` with the rule of its outside function), the lemmas of its kit in the order
-;;; they are tried, the lemmas that carry a fact to another memory, and its source functions.
+;;; they are tried, the lemmas that carry a fact to another memory, its source functions, and
+;;; what its start hands over (file_walk.shard `FwStart`: the lemmas a file's theorem is
+;;; proven with and the names of the representations they give). How a value stands in
+;;; memory is the project's libraries' and reaches the build by the kit alone: nothing here,
+;;; in the walk or in the file's step names a representation (docs/LAW.md §6 ruling 37).
 ;;; What a claim's author writes after `auto` is read here: `(induct X)` or `(cases X)`, the
-;;; list the theorem is split on; `(uses T…)`, the theorems of the same module it cites — the
-;;; ties of the functions its code calls. A FILE'S THEOREM (x86/file.shard `file_ends_as`,
+;;; list the theorem is split on; `(count X)`, the local its meaning counts on; `(uses T…)`,
+;;; the theorems of the same module it cites — the ties of the functions its code calls. A FILE'S THEOREM (x86/file.shard `file_ends_as`,
 ;;; `file_ends_plain`) is a question as a tie is, with the hint `(file)` and the entry's tie
 ;;; after `uses`: the step that answers it is file_walk.shard's.
 ;;; WHAT IT MAKES OF THE MEANING: where a file's first theorem stands, the facts the proofs
@@ -78,12 +82,13 @@
 (use compile.walk.TwWhy)
 
 ;; ---- what a project hands the build -------------------------------------------------------------------
-;; the rules of each form; the kit; the keeps; the source functions
-(type CbKit (CbKit (List (Prod Symbol (List Symbol))) (List Symbol) (List Symbol) (List Symbol)))
+;; the rules of each form; the kit; the keeps; the source functions; what the start hands over
+(type CbKit
+  (CbKit (List (Prod Symbol (List Symbol))) (List Symbol) (List Symbol) (List Symbol) FwStart))
 ;; the context of one goal's walk: the ties the theorem cites stand before the kit
 (fn cb_cx ((kit CbKit) (st Proof) (contracts (List Symbol))) TwCx
   (match kit
-    ((CbKit rules lemmas keeps fns) (tie_cx st rules (append contracts lemmas) keeps fns))))
+    ((CbKit rules lemmas keeps fns _) (tie_cx st rules (append contracts lemmas) keeps fns))))
 
 ;; ---- display ------------------------------------------------------------------------------------------
 (fn cb_take ((bs (List Int)) (n Int)) (List Int)
@@ -173,16 +178,18 @@
      (if (sym_eq k (sym "stops")) (CbStops)
      (cb_step r))))
     ((cons _ r) (cb_step r))))
-;; (induct X) / (cases X): the list the theorem is split on; (uses T…): the ties above it —
-;; for a file's theorem, the entry's
-(type CbSplit (CbNone) (CbInd Symbol) (CbCases Symbol))
+;; (induct X) / (cases X): the list the theorem is split on; (count X): the local its meaning
+;; counts on, a function that calls itself under a measure (walk.shard "a count"); (uses T…):
+;; the ties above it — for a file's theorem, the entry's
+(type CbSplit (CbNone) (CbInd Symbol) (CbCases Symbol) (CbCount Symbol))
 (fn cb_split ((hs (List SExpr))) CbSplit
   (match hs
     (nil (CbNone))
     ((cons (SList (cons (SSym k) (cons (SSym x) nil))) r)
      (if (sym_eq k (sym "induct")) (CbInd x)
      (if (sym_eq k (sym "cases")) (CbCases x)
-     (cb_split r))))
+     (if (sym_eq k (sym "count")) (CbCount x)
+     (cb_split r)))))
     ((cons _ r) (cb_split r))))
 ;; `md`: the module being built, whose theorems the names after `uses` are
 (fn cb_named ((md (List Int)) (xs (List SExpr))) (List Symbol)
@@ -199,38 +206,54 @@
 
 ;; ---- one question ---------------------------------------------------------------------------------------
 ;; the kit of a question: the project's with the facts the build made of its meaning
-;; (`cb_kit_with`, at the question); then the outside's own fact of a stop; a file's theorem
-;; brings the lemmas of what a start hands over
-(fn cb_kit_for ((kit CbKit) (step CbStep)) CbKit
+;; (`cb_kit_with`, at the question); then the outside's own fact of a stop and the library's
+;; lemmas of numbers that the session holds; a file's theorem brings the lemmas the kit
+;; names for what its start hands over
+(fn cb_kit_for ((kit CbKit) (st Proof) (step CbStep)) CbKit
   (match kit
-    ((CbKit rules lemmas keeps fns)
+    ((CbKit rules lemmas keeps fns start)
      (CbKit rules
        (append lemmas
-         (append (stop_lemmas)
-           (match step
-             ((CbFile) (file_lemmas))
-             (_ nil))))
+         (append (tw_known st (stop_lemmas))
+           (append (tw_known st (tie_nums))
+             (match step
+               ((CbFile) (fw_start_lemmas start))
+               (_ nil)))))
        keeps
-       fns))))
+       fns
+       start))))
 (fn cb_kit_with ((kit CbKit) (made (List Symbol))) CbKit
   (match kit
-    ((CbKit rules lemmas keeps fns) (CbKit rules (append lemmas made) keeps fns))))
+    ((CbKit rules lemmas keeps fns start) (CbKit rules (append lemmas made) keeps fns start))))
 (fn cb_kit_fns ((kit CbKit)) (List Symbol)
   (match kit
-    ((CbKit _ _ _ fns) fns)))
-(fn cb_walk ((st Proof) (g Goal) (cx TwCx) (step CbStep) (sp CbSplit) (uses (List Symbol))) TwOut
+    ((CbKit _ _ _ fns _) fns)))
+(fn cb_kit_reps ((kit CbKit)) (List Symbol)
+  (match kit
+    ((CbKit _ _ _ _ start) (fw_start_reps start))))
+(fn cb_walk
+  ((st Proof)
+   (g Goal)
+   (cx TwCx)
+   (reps (List Symbol))
+   (step CbStep)
+   (sp CbSplit)
+   (uses (List Symbol)))
+  TwOut
   (match step
-    ((CbFile) (file_walk st g cx uses))
+    ((CbFile) (file_walk st g cx reps uses))
     ((CbStops)
      (match sp
        ((CbNone) (stop_walk st g cx))
        ((CbInd x) (stop_walk_list st g cx true x))
-       ((CbCases x) (stop_walk_list st g cx false x))))
+       ((CbCases x) (stop_walk_list st g cx false x))
+       ((CbCount x) (stop_walk_count st g cx x))))
     ((CbTie)
      (match sp
        ((CbNone) (tie_walk st g cx))
        ((CbInd x) (tie_walk_list st g cx true x (sym "c") (sym "r") (sym "ih")))
-       ((CbCases x) (tie_walk_list st g cx false x (sym "c") (sym "r") (sym "ih")))))))
+       ((CbCases x) (tie_walk_list st g cx false x (sym "c") (sym "r") (sym "ih")))
+       ((CbCount x) (tie_walk_count st g cx x (sym "ih")))))))
 ;; a question the walk did not fill is left. A tie or a file's theorem left is the build's
 ;; failure. A fact of the meaning not made is not: its record says so (`no_fact_made`), the
 ;; build goes on, and a tie that wants the fact stays open unless the kit gives it another way
@@ -332,12 +355,13 @@
         (let
           ((cx TwCx
              (cb_cx
-               (cb_kit_for (cb_kit_with kit (st_held (proving_state p) made))
+               (cb_kit_for (cb_kit_with kit (tw_known (proving_state p) made)) (proving_state p)
                  (cb_step (proving_hints p)))
                (proving_state p)
                (cb_uses md (proving_hints p)))))
           (match
-            (cb_walk (proving_state p) (proving_goal p) cx (cb_step (proving_hints p))
+            (cb_walk (proving_state p) (proving_goal p) cx (cb_kit_reps kit)
+              (cb_step (proving_hints p))
               (cb_split (proving_hints p))
               (cb_uses md (proving_hints p)))
             ((TwOut st nil ns)
@@ -487,7 +511,9 @@
      (if (name_eq md mine)
        (match (statement_of st k)
          ((some t)
-          (if (bool_or (tw_is t (sym "file_ends_as")) (tw_is t (sym "file_ends_plain")))
+          (if
+            (bool_or (tw_is t (sym "file_ends_as"))
+              (bool_or (tw_is t (sym "file_ends_plain")) (tw_is t (sym "file_ends_deep"))))
             (cons (Prod.mk k (get_app_args t)) (cb_stated st mine r))
             (cb_stated st mine r)))
          (none (cb_stated st mine r)))

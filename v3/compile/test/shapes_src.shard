@@ -1,0 +1,70 @@
+;;; v3/compile/test/shapes_src.shard — meanings in shapes no program of the tree has, for the
+;;; test of what a walk ties (test/tie_shapes.sh, over walk.shard and stop_walk.shard): five
+;;; writes one inside another; functions that COUNT — on a word, on a number down, on a number
+;;; up to a bound —; one that TESTS a number; and one whose measure counts on two arguments,
+;;; of which the build makes no fact.
+(import "../../std/world.shard")
+(import "../../models/x86/word.shard")
+(use std.world)
+(use std.world.World)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; five lines, each two bytes of the program's own
+(fn line_a () (List Nat) (list 97 10))
+(fn line_b () (List Nat) (list 98 10))
+(fn line_c () (List Nat) (list 99 10))
+(fn line_d () (List Nat) (list 100 10))
+(fn line_e () (List Nat) (list 101 10))
+(fn five_lines ((w World)) (Prod (BitVec 64) World)
+  (Prod.mk (w64 0)
+    (write_all line_e (write_all line_d (write_all line_c (write_all line_b (write_all line_a w)))))))
+;; n stars, the count a word: the meaning says what the machine does
+(fn down_w ((n (BitVec 64)) (w World)) World
+  (measure (w64_val n))
+  (dif h (< (w64_val n) 1) w (down_w (w64_sub n (w64 1)) (write_all (list 42) w))))
+(fulfills down_w.dec_1 (by (intro p h) (apply count_descends (exact h))))
+;; n stars, the count a number
+(fn down ((n Nat) (w World)) World
+  (measure n)
+  (dif h (= n 0) w (down (- n 1) (write_all (list 42) w))))
+(fulfills down.dec_1
+  (by (intro p h) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+;; a star for each number from i up to n
+(fn up_to ((i Nat) (n Nat) (w World)) World
+  (measure (- n i))
+  (dif h (< i n) (up_to (+ i 1) n (write_all (list 42) w)) w))
+(fulfills up_to.dec_1
+  (by (intro p h) (apply Nat.sub_lt_sub_left (exact h) (exact (Nat.lt_succ_self (proj PProd 0 p))))))
+;; a byte written unless it is a dash
+(fn dash_or ((c Nat) (w World)) World (if (= c 45) w (write_all (list c) w)))
+;; its measure counts on two arguments, each another at the call: no fact is made of it
+(fn zig ((a Nat) (b Nat) (w World)) World
+  (measure (+ a b))
+  (dif h (= a 0) w (zig b (- a 1) (write_all (list 46) w))))
+(fulfills zig.dec_1
+  (by
+    (intro p h)
+    (have e (= (+ (- (proj PProd 0 p) 1) 1) (proj PProd 0 p))
+      (exact (Nat.sub_add_cancel (Nat.pos_of_ne_zero h))))
+    (arith)))
+
+;; a list a function MAKES of a string: each character as it is; each replaced by the one
+;; after it; those that are not a dash
+(fn kept ((s (List Nat))) (List Nat)
+  (measure (struct s))
+  (match s
+    (nil nil)
+    ((cons c r) (cons c (kept r)))))
+(fn nexts ((s (List Nat))) (List Nat)
+  (measure (struct s))
+  (match s
+    (nil nil)
+    ((cons c r) (cons (% (+ c 1) 256) (nexts r)))))
+(fn undash ((s (List Nat))) (List Nat)
+  (measure (struct s))
+  (match s
+    (nil nil)
+    ((cons c r) (if (= c 45) (undash r) (cons c (undash r))))))
+;; a line made whole, then written in one write
+(fn kept_line ((s (List Nat)) (w World)) World (write_all (kept s) w))

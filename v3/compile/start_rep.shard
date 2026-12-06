@@ -2,7 +2,8 @@
 ;;; (rep.shard). A start's data stands from an address b, word by word (`holds`), under the
 ;;; stack pointer the kernel left; the address of its word k is written as the start computes
 ;;; it, `(w64_add (w64 b) (w64 (* 8 k)))`. One lemma for each kind of thing handed over — bytes
-;;; of a data word, the argument block, a scratch word — and for each fact a tie asks of a
+;;; of a data word, the argument block, a scratch word, a buffer of several words — and for
+;;; each fact a tie asks of a
 ;;; region: readable, writable, under the top, apart from another. Each premise is a fact of
 ;;; the context or is closed by computation once the data is known, and the premises are
 ;;; ordered for a search that solves the last first (file_walk.shard): the fact that settles
@@ -243,6 +244,93 @@
     (exact
       (writable_in (args_rs b hi) b hi (+ b (* 8 k)) (+ (+ b (* 8 k)) 8) (args_rs_writable b hi) h1
         h2))))
+;; a BUFFER: j of the data's words from the word k on, in their own region, which may be read
+;; and written, lies under the top, and is apart from each word outside it and from the
+;; arguments
+(theorem start_buf
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (j Nat implicit)
+   (hk (<= (+ k j) (List.length data)))
+   (hb (<= (+ b (* 8 (List.length data))) 140737488355328)))
+  (buf_rep (+ b (* 8 k)) (+ (+ b (* 8 k)) (* 8 j)) (w64_add (w64 b) (w64 (* 8 k))) j)
+  (by
+    (have hkl (<= k (List.length data)) (arith))
+    (have ea (= (w64_val (w64_add (w64 b) (w64 (* 8 k)))) (+ b (* 8 k)))
+      (exact (start_addr b (List.length data) k hb hkl)))
+    (show
+      (and (<= (+ b (* 8 k)) (w64_val (w64_add (w64 b) (w64 (* 8 k)))))
+        (<= (+ (w64_val (w64_add (w64 b) (w64 (* 8 k)))) (* 8 j)) (+ (+ b (* 8 k)) (* 8 j)))))
+    (rw ea)
+    (exact (And.intro (Nat.le_refl (+ b (* 8 k))) (Nat.le_refl (+ (+ b (* 8 k)) (* 8 j)))))))
+(theorem start_buf_top
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (j Nat implicit)
+   (hk (<= (+ k j) (List.length data)))
+   (hb (<= (+ b (* 8 (List.length data))) 140737488355328)))
+  (<= (+ (+ b (* 8 k)) (* 8 j)) 140737488355328)
+  (by (arith)))
+(theorem start_buf_readable
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (j Nat implicit)
+   (sp Nat implicit)
+   (hi Nat implicit)
+   (hk (<= (+ k j) (List.length data)))
+   (hsh (<= sp hi))
+   (hs (= (+ b (* 8 (List.length data))) sp)))
+  (readable (args_rs b hi) (+ b (* 8 k)) (+ (+ b (* 8 k)) (* 8 j)))
+  (by
+    (have h1 (<= b (+ b (* 8 k))) (arith))
+    (have h2 (<= (+ (+ b (* 8 k)) (* 8 j)) hi) (arith))
+    (exact
+      (readable_in (args_rs b hi) b hi (+ b (* 8 k)) (+ (+ b (* 8 k)) (* 8 j))
+        (args_rs_readable b hi)
+        h1
+        h2))))
+(theorem start_buf_writable
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (j Nat implicit)
+   (sp Nat implicit)
+   (hi Nat implicit)
+   (hk (<= (+ k j) (List.length data)))
+   (hsh (<= sp hi))
+   (hs (= (+ b (* 8 (List.length data))) sp)))
+  (writable (args_rs b hi) (+ b (* 8 k)) (+ (+ b (* 8 k)) (* 8 j)))
+  (by
+    (have h1 (<= b (+ b (* 8 k))) (arith))
+    (have h2 (<= (+ (+ b (* 8 k)) (* 8 j)) hi) (arith))
+    (exact
+      (writable_in (args_rs b hi) b hi (+ b (* 8 k)) (+ (+ b (* 8 k)) (* 8 j))
+        (args_rs_writable b hi)
+        h1
+        h2))))
+;; the buffer's region first: a word i before it, or after it
+(theorem start_buf_apart
+  ((b Nat implicit) (k Nat implicit) (j Nat implicit) (i Nat implicit) (h (< i k)))
+  (or (<= (+ (+ b (* 8 k)) (* 8 j)) (+ b (* 8 i))) (<= (+ (+ b (* 8 i)) 8) (+ b (* 8 k))))
+  (by (apply Or.inr ((arith)))))
+(theorem start_buf_apart_r
+  ((b Nat implicit) (k Nat implicit) (j Nat implicit) (i Nat implicit) (h (<= (+ k j) i)))
+  (or (<= (+ (+ b (* 8 k)) (* 8 j)) (+ b (* 8 i))) (<= (+ (+ b (* 8 i)) 8) (+ b (* 8 k))))
+  (by (apply Or.inl ((arith)))))
+(theorem start_buf_under_args
+  ((b Nat implicit)
+   (data (List (BitVec 64)) implicit)
+   (k Nat implicit)
+   (j Nat implicit)
+   (sp Nat implicit)
+   (hi Nat implicit)
+   (hk (<= (+ k j) (List.length data)))
+   (hs (= (+ b (* 8 (List.length data))) sp)))
+  (or (<= (+ (+ b (* 8 k)) (* 8 j)) sp) (<= hi (+ b (* 8 k))))
+  (by (apply Or.inl ((arith)))))
 ;; two words' regions are apart, and a word's region and the arguments'
 (theorem start_words_apart ((b Nat implicit) (j Nat implicit) (k Nat implicit) (h (< j k)))
   (or (<= (+ (+ b (* 8 k)) 8) (+ b (* 8 j))) (<= (+ (+ b (* 8 j)) 8) (+ b (* 8 k))))

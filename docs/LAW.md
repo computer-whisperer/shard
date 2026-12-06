@@ -543,6 +543,90 @@ admitted that the logic does not derive.
     model — is checked on both engines, and what an example program's build derives is
     checked where that build runs. Below the second level a document or a tool's output says
     that the build program reports K's acceptance, not that K accepts.)
+36. *The compile system ends fully general and at the bar of no regrets against C; a model may
+    fill in hard translations and proofs while the system is bootstrapped.* Asked where
+    coverage stands and what compiling `shardfmt` takes, the agent described what the claim
+    form reaches — twelve programs of about six functions, none of which creates data — and
+    recommended, for the bulk, one translation by rule over a uniform layout of every value,
+    proven once, with memory never given back. The owner: "I think we need to keep in mind:
+    this needs to end in a fully general system that can achieve the 'no regret vs C' bar. An
+    LLM is an acceptable tool extension for bootstrapping shard (use you or haiku to fill in
+    hard translations or proofs) but the scheme must be applicable to programs far more
+    complicated than the scope you described we handle today. That described scope is
+    narrower than I had hoped, and I want to make sure you didn't design it to be that way
+    indefinitely." (Given with its reason.) What it settles: the recommendation is
+    withdrawn — it was the route of boxed values proven once, which the agent had put to the
+    owner on 2026-11-24 and which the owner's answer then had put off the path ("my goal here
+    is to have no regrets with using shard on a project versus c or rust, extending to
+    embedded projects as well" … "Enabling the key representation changes that enable
+    performant software is something the C lowering process can't achieve in how it is built
+    right now (lists as linear memory is the top one in my mind)"; 19), and which the agent
+    raised again without saying so —; and the producer's rule as the agent had proposed it, "a model writes a
+    small claim, never proof text" (assented to in one word: a checkpoint), is the goal for the
+    bulk and not a bound on the system. The agent had first read the words above as that
+    rule's end, and the owner: "One point I want to clarify: 'a model writes code and a
+    statement, never a proof' -- I agree that for the bulk of operations where we are simply
+    using the llm as an absurdly overkill compiler, allowing it to complete the job without
+    writing the proof is a worthy goal. Nevertheless, I expect many situations where a key
+    complex lowering or kernel design may require a hand-written proof as part of the design
+    to do something the normal pipeline can't." (Given with its reason.) Asked which kernel:
+    "I meant 'kernel' as in a compute kernel -- a complex hand-tuned piece of x86 proven to
+    match a high level function." So two kinds of work
+    meet at a function's statement: a producer's claim, proven by the fixed step with no
+    proof written, and a design whose proof is written out because the pipeline does not
+    reach it. Not ruled: what marks a function as the second kind, and when a proof written
+    out for one design is to become a rule of the pipeline.
+37. *How memory is allotted is a library's, not the compile system's.* On a proposal for data
+    a program builds — a region with a mark, nothing given back singly, a whole region reused
+    by its holder, the need shown by one comparison at the entry — put with four decisions
+    (who gives memory back; what is done when there is not enough; where a region comes from
+    at the start; the stack of a recursion): "The one major reservation I have here is to
+    ensure this is not baked into the core architecture of the compilation system we have
+    been building. It looks like an adequate initial allocation scheme to build a library and
+    initial proofs around, but it shouldn't lock us into this particular allocation scheme
+    indefinitely. It seems reasonable if an agentic compilation process decides 'use the basic
+    region allocation library in our lowered version so we don't have to reinvent it' but not
+    if it takes up space in the core architecture of how to compile something with shard.
+    Your earlier proposal to just use a box and heap system is another approach that may make
+    sense in situations, but deciding to build a project in shard should not lock you to one
+    or the other." (Given with its reason.) What it settles: a scheme for allotting memory —
+    regions, boxes on a heap, another — is a library a lowering may choose, and no part of how
+    shard is compiled; 24's answers, which read as what the compiler does, are the first such
+    library's; and boxes on a heap, put off the path as THE layout of every value (36), are
+    not put off as a library. Not ruled by it: the four decisions themselves, beyond that
+    regions are "an adequate initial allocation scheme to build a library and initial proofs
+    around"; and where the line between the compile system and a library runs in the files
+    (the agent's reading, not the owner's: the statement of a tie, the intermediate language,
+    the pass, the walk and the file's step name no representation and no scheme).
+    Three questions put after it, each with a lean — mend first the one place where the
+    file's step named a library's representations; a zero-filled segment declared in the
+    executable as the first source of raw memory; a second way of allotting memory built
+    against the same compile system before the tree —: "yes to all three, proceed with the
+    file-step fix" (a bare assent: checkpoints; `DECISIONS.md`, "HOW MEMORY IS ALLOTTED IS A
+    LIBRARY'S"). After the first library and its programs stood, put where a region's memory
+    comes from as three options — a segment declared in the executable, a block the start-up
+    reserves on the stack, or leaving it until a program needs a large region —: "We can
+    defer the decision for now -- continue with the second allocation scheme." (a checkpoint:
+    a region is words the start-up pushes until it is taken up again; the second scheme is
+    `v3/compile/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
+38. *The stack of a function that calls itself is shown by a proven bound and one check at the
+    entry.* Released with "Good. Let's continue with recursion in the pass", and asked how a
+    compiled program is to be shown to have enough stack for a function that calls itself and
+    then goes on — each nested call takes more —, with three options: a bound that is proven
+    for each such function and compared once, at the entry, with the stack the program's
+    theorem says it assumes, a reserved status where it is short, no check at a call; a
+    comparison the compiler puts at every such call, with no bound proven and the theorem
+    weakened to "or exits with the stack's status" for inputs it does not name; or the
+    kernel's guard page as for a C program, the theorem saying "or the process is killed".
+    The owner chose the first, the option recommended to them: "Proven bound, one entry
+    check". (A choice among options put, with no reason given: a checkpoint, cheap to
+    reopen.) What it settles: no instruction tests the stack at a call, and a program's
+    theorem says for which inputs it runs. Not ruled by it, the agent's choices in building
+    it (`DECISIONS.md`, "A FUNCTION THAT CALLS ITSELF"): the stack is the process's own, and
+    the theorem states how many words of it a start is assumed — no stack of the program's
+    own, which waits on where a region's memory comes from (37); a call that may nest is
+    marked in the intermediate code and a run counts only those; the bound is a term the
+    claim's author states and the fixed step proves to fall.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

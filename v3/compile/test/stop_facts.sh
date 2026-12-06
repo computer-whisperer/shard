@@ -66,11 +66,12 @@ checks=$((checks+1)); grep -q "^fact: (theorem pre_stops () (forall ((x std.worl
 checks=$((checks+1)); [ "$(grep -n '^fact: (theorem both_stops ' "$OUT/run.txt" | cut -d: -f1)" -gt "$(grep -n '^fact: (theorem sep_each_stops ' "$OUT/run.txt" | cut -d: -f1)" ] 2>/dev/null || bad "both's fact is not stated after the facts of the functions it calls"
 checks=$((checks+1)); grep -q "^fact: (theorem ends_status ((a0 (List (List Nat)))) (forall ((x std.world.World)) (= (Prod.fst ($S.ends a0 x)) (models.x86.word.w64 3))) (auto walk (stops) (cases a0)))\$" "$OUT/run.txt" || bad "the status fact of ends is not the word 3 by cases"
 
-# no fact stated, with the reason; a function that is not one of a World passed over
+# no fact stated, with the reason; a function that is not one of a World, and one whose
+# status is not one closed word, passed over
 checks=$((checks+1)); grep -qx "no fact stated of $S.pairs: it matches on more than one argument" "$OUT/run.txt" || bad "no line says why pairs has no fact"
-checks=$((checks+1)); grep -qx "no fact stated of $S.ends_two: its equations do not each give a pair written out with one closed word" "$OUT/run.txt" || bad "no line says why ends_two has no fact"
+checks=$((checks+1)); [ "$(grep -c "no fact stated of $S.ends_two" "$OUT/run.txt")" = 0 ] || bad "a line says ends_two has no fact: a status that is not one closed word wants none"
 checks=$((checks+1)); [ "$(grep -c -E '\(theorem (pairs_stops|ends_two_status|plain_)|claim\.(pairs_stops|ends_two_status|plain_)' "$OUT/run.txt")" = 0 ] || bad "a fact is stated of pairs, ends_two or plain"
-checks=$((checks+1)); [ "$(grep -c '^no fact stated of ' "$OUT/run.txt")" = 2 ] || bad "the functions no fact is stated of are not two"
+checks=$((checks+1)); [ "$(grep -c '^no fact stated of ' "$OUT/run.txt")" = 1 ] || bad "the functions no fact is stated of are not one"
 
 # stated and not proven: pending with its cause, the open goal shown, nothing accepted
 for f in rise_stops after_rise_stops; do

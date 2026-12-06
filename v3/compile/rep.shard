@@ -7,8 +7,9 @@
 ;;; each load and test, carries a value over a store or a call that stores by one `_keep`, and
 ;;; proves no arithmetic of its own. Nothing here names a stack's range: what a run may read
 ;;; or write is a fact about its range list (`readable`, `writable`). Here: a character as a
-;;; word; a string with its 0; n bytes; a scratch word a function may store in; a list of
-;;; strings as an array of addresses with a count; the kernel's argument block.
+;;; word; a string with its 0; n bytes; a scratch word a function may store in; a buffer of
+;;; several words; a list of strings as an array of addresses with a count; the kernel's
+;;; argument block.
 (import "ir_laws.shard")
 (import "../models/x86/args.shard")
 (import "../models/x86/bytes.shard")
@@ -257,6 +258,31 @@
     (have hc64 (< c 18446744073709551616) (arith))
     (rw hb)
     (exact (And.intro (w64_val_small c hc64) hc256))))
+;; and stands for its number: what a test of the byte says of the character (num.shard)
+(theorem str_cons_val
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (c Nat)
+   (r (List Nat))
+   (h (str_rep lo hi m q (cons c r))))
+  (= (w64_val (w64 (mem_get m (w64_val q)))) c)
+  (by (exact (And.left (str_cons_chr lo hi m q c r h)))))
+;; and its lowest byte is the character: what a store of the word leaves at its address
+(theorem str_cons_low
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (c Nat)
+   (r (List Nat))
+   (h (str_rep lo hi m q (cons c r))))
+  (= (% (w64_val (w64 (mem_get m (w64_val q)))) 256) c)
+  (by
+    (have hc (chr_rep (w64 (mem_get m (w64_val q))) c) (exact (str_cons_chr lo hi m q c r h)))
+    (rw (And.left hc))
+    (exact (Nat.mod_eq_of_lt (And.right hc)))))
 (theorem str_cons_tail
   ((lo Nat)
    (hi Nat)
@@ -494,6 +520,20 @@
     (cons b nil))
   (by (rw (<- hb)) (exact (And.right (And.right (cell_put1 rs lo hi m cell x hr hhi h))))))
 
+;; ---- a buffer at a word: j words in [lo, hi), which a function may fill ------------------------------
+;; What a program has to show a list it makes has room: fill.shard states room for a list in a
+;; buffer, from the length it tested
+(def buf_rep ((lo Nat) (hi Nat) (d (BitVec 64)) (j Nat)) Prop
+  (and (<= lo (w64_val d)) (<= (+ (w64_val d) (* 8 j)) hi)))
+;; its first word is a scratch word
+(theorem buf_cell ((lo Nat) (hi Nat) (d (BitVec 64)) (j Nat) (hj (<= 1 j)) (h (buf_rep lo hi d j)))
+  (cell_rep lo hi d)
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (w64_val d) (* 8 j)) hi) (exact (And.right h)))
+    (have g (<= (+ (w64_val d) 8) hi) (arith))
+    (exact (And.intro h1 g))))
+
 ;; ---- a list of strings: a count, and at a word the addresses; all in [lo, hi) ------------------------
 (def argv_rep ((lo Nat) (hi Nat) (m Mem) (q (BitVec 64)) (n (BitVec 64)) (ss (List (List Nat))))
   Prop
@@ -524,6 +564,18 @@
           (And.intro h2
             (argv_at_keep m m2 lo hi a c hs hd ss (w64_val q) h1 h2
               (And.right (And.right (And.right h))))))))))
+;; the count stands for the list's length (num.shard): what a meaning that counts the strings
+;; is tied by
+(theorem argv_count
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (n (BitVec 64))
+   (ss (List (List Nat)))
+   (h (argv_rep lo hi m q n ss)))
+  (= (w64_val n) (List.length ss))
+  (by (exact (And.left h))))
 (theorem argv_nil_test
   ((lo Nat) (hi Nat) (m Mem) (q (BitVec 64)) (n (BitVec 64)) (h (argv_rep lo hi m q n nil)))
   (= (icmp CLtu n (w64 1)) true)
@@ -713,3 +765,15 @@
     (rw hq)
     (rw hc)
     (exact (And.intro e2 (And.intro g1 (And.intro g2 p4))))))
+;; the count the kernel left, less the name: the number of the arguments after it
+(theorem args_cons_count
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (name (List Nat))
+   (r (List (List Nat)))
+   (hhi (<= hi 140737488355328))
+   (h (args_rep lo hi m q (cons name r))))
+  (= (w64_val (w64_sub (w64 (mem_le64 m (w64_val q))) (w64 1))) (List.length r))
+  (by (exact (And.left (args_cons_tail lo hi m q name r hhi h)))))

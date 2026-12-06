@@ -22,7 +22,23 @@
 ;;; application is what a search costs, and nine in ten were of a fact about something else.
 ;;; The search is BOUNDED: to a depth, tried at 1 first, then 2, 3 — so a form with two rules
 ;;; (a branch) is settled by the rule whose test closes at the least depth —, and to a count
-;;; of steps.
+;;; of steps. Two premises are taken another way: the one that says what the meaning does
+;;; after a stop, a chain with no choice in it, is solved as deep as the meaning goes; and a
+;;; comparison of numbers that nothing else closes goes to linear arithmetic over the goal's
+;;; hypotheses — how a sum is shown to stay below 2^64.
+;;; A STATEMENT'S WORDS are read off the environment's term before anything is searched: a
+;;; premise that asks what an expression of locals and numerals is has its unknown settled
+;;; with the word the local holds, and `rfl` only checks — answered by `rfl` alone it was a
+;;; lookup in the whole environment, and a term doubled at each statement. And a lemma whose
+;;; conclusion names a memory as STORES is tried only where the goal has those stores AS
+;;; WRITTEN: one that does not fit is refused by the view only after both memories are
+;;; unfolded, which is the search's seconds ("stores are matched as written" below).
+;;; A TEST NOTHING SETTLES beforehand — no lemma of the kit gives the comparison's answer from
+;;; the shape of the data — is walked BOTH WAYS (`at_if`), each branch under what the
+;;; comparison answered; there the meaning's own test, an `if` in the goal's World, is
+;;; settled from that answer and rewritten to the side it takes ("a meaning's test, settled").
+;;; A LOOP THAT COUNTS is tied by induction on what its meaning counts on, the measure read
+;;; from the meaning's function ("a count").
 ;;; The MEANING — the goal's World — is put in normal form once, by the equations of the
 ;;; program's own functions and the one that takes a value written as a pair apart. Where the memory a statement runs on is not the one before it
 ;;; (a store, a call), each hypothesis about another memory is CARRIED: stated of the memory
@@ -40,8 +56,10 @@
 ;;; `tie_explain_form`, of a statement no rule closed, what each rule of its form left).
 ;;;
 ;;; What it does not do: carry a fact about what a function left unchanged over more than one
-;;; change of memory; split on a branch's test where no lemma of the kit decides it (the
-;;; statement comes back open).
+;;; change of memory; settle a meaning's test that is not an `if` over a comparison of numbers
+;;; the code's words stand for (the branch is walked, and what the meaning's test leaves
+;;; unsettled comes back open at its end); an induction on a measure of several parts, or on
+;;; one that two arguments change.
 
 (import "../meta")
 (import "../kernel/name.shard")
@@ -61,7 +79,9 @@
 (use kernel.sym)
 (use kernel.util)
 (use kernel.expr.Expr)
+(use kernel.expr.Literal)
 (use kernel.name.Name)
+(use ast.script.EArg)
 (use ast.script.Node)
 (use ast.script.Tried)
 (use ast.sexpr.SExpr)
@@ -74,52 +94,80 @@
 ;; whole cost (measured), and most refusals are of a fact about another thing altogether.
 ;; A definition is not seen through — the kit states a lemma at the head its goal has.
 (type TwKey (TwKey (Option Symbol) (Option Symbol)))
-;; a lemma of the kit: its name, what it concludes
-(type TwL (TwL Symbol TwKey))
+;; a lemma of the kit: its name, the key of what it concludes, and what it concludes as
+;; written — the statement under its binders, a variable of the lemma a bound variable
+(type TwL (TwL Symbol TwKey (Option Expr)))
 
 ;; ---- what a project hands the walk -------------------------------------------------------------------
 ;; the rules of each form, by the form's key; the heads whose goals are walked; the forms
-;; whose next statement runs on another memory; the kit; the keeps; the meaning's equations
+;; whose next statement runs on another memory; the kit; the keeps; the meaning's equations;
+;; the lemmas a meaning's test is settled by; the meaning's functions that call themselves
+;; under a measure, each with its one equation
 (type TwCx
   (TwCx (List (Prod Symbol (List Symbol))) (List Symbol) (List Symbol) (List TwL) (List TwL)
-    (List Symbol)))
+    (List Symbol)
+    (List TwL)
+    (List (Prod Symbol Symbol))))
 (fn tw_cx_rules ((cx TwCx)) (List (Prod Symbol (List Symbol)))
   (match cx
-    ((TwCx r _ _ _ _ _) r)))
+    ((TwCx r _ _ _ _ _ _ _) r)))
 (fn tw_cx_conts ((cx TwCx)) (List Symbol)
   (match cx
-    ((TwCx _ c _ _ _ _) c)))
+    ((TwCx _ c _ _ _ _ _ _) c)))
 (fn tw_cx_moves ((cx TwCx)) (List Symbol)
   (match cx
-    ((TwCx _ _ m _ _ _) m)))
+    ((TwCx _ _ m _ _ _ _ _) m)))
 (fn tw_cx_kit ((cx TwCx)) (List TwL)
   (match cx
-    ((TwCx _ _ _ k _ _) k)))
+    ((TwCx _ _ _ k _ _ _ _) k)))
 (fn tw_cx_keeps ((cx TwCx)) (List TwL)
   (match cx
-    ((TwCx _ _ _ _ k _) k)))
+    ((TwCx _ _ _ _ k _ _ _) k)))
 (fn tw_cx_eqs ((cx TwCx)) (List Symbol)
   (match cx
-    ((TwCx _ _ _ _ _ e) e)))
+    ((TwCx _ _ _ _ _ e _ _) e)))
+(fn tw_cx_tests ((cx TwCx)) (List TwL)
+  (match cx
+    ((TwCx _ _ _ _ _ _ t _) t)))
+(fn tw_cx_counted ((cx TwCx)) (List (Prod Symbol Symbol))
+  (match cx
+    ((TwCx _ _ _ _ _ _ _ c) c)))
 ;; the rules of the intermediate language's forms (v3/compile/tie_at.shard); `ext` is the
 ;; project's rule for a call of an outside function. A call of the program's own function has
 ;; three: of a callee that leaves the memory and the outside as they were, of one that leaves
-;; the memory, and the rule of any callee — the first whose premises close is the one applied
+;; the memory, and the rule of any callee — the first whose premises close is the one applied.
+;; Each of the three stands twice for a call that costs no depth (`CFn`): of a callee tied at
+;; the depth 0 (`fn_ties_at`, what a claim states of a function that opens no call that may
+;; nest), tried first, and of one tied within a depth of its own (`fn_ties_in`), no more than
+;; the caller's; a call that may nest (`CRec`) has the three of a callee tied within a depth
+;; BELOW the caller's. The comparison of the two depths is a premise like any other: the
+;; solver closes it, by arithmetic where nothing else does.
+;; A form's key with `.both` after it names the rule applied where none of the form's rules
+;; closed at any depth: a test nothing settled is walked both ways
 (fn tie_rules ((ext Symbol)) (List (Prod Symbol (List Symbol)))
   (list (Prod.mk (sym "fn_ties_at") (list (sym "compile.tie_at.at_fn")))
+    (Prod.mk (sym "fn_ties_in") (list (sym "compile.tie_at.in_fn")))
     (Prod.mk (sym "SRet") (list (sym "compile.tie_at.at_ret")))
     (Prod.mk (sym "SLet") (list (sym "compile.tie_at.at_let")))
     (Prod.mk (sym "SStore") (list (sym "compile.tie_at.at_store")))
     (Prod.mk (sym "SIf") (list (sym "compile.tie_at.at_if_true") (sym "compile.tie_at.at_if_false")))
-    (Prod.mk (sym "STail.CFn") (list (sym "compile.tie_at.at_tail")))
+    (Prod.mk (sym "SIf.both") (list (sym "compile.tie_at.at_if")))
+    (Prod.mk (sym "STail.CFn")
+      (list (sym "compile.tie_at.at_tail") (sym "compile.tie_at.at_tail_in")))
     (Prod.mk (sym "SCall.CFn")
       (list (sym "compile.tie_at.at_call_pure") (sym "compile.tie_at.at_call_kept")
-        (sym "compile.tie_at.at_call")))
+        (sym "compile.tie_at.at_call")
+        (sym "compile.tie_at.at_call_in_pure")
+        (sym "compile.tie_at.at_call_in_kept")
+        (sym "compile.tie_at.at_call_in")))
+    (Prod.mk (sym "SCall.CRec")
+      (list (sym "compile.tie_at.at_rec_pure") (sym "compile.tie_at.at_rec_kept")
+        (sym "compile.tie_at.at_rec")))
     (Prod.mk (sym "SCall.CExt") (list ext))))
 (fn tie_conts () (List Symbol) (list (sym "ties_at")))
 ;; a store's next statement runs on the memory with the word; what follows a call, on the
 ;; memory the callee left
-(fn tie_moves () (List Symbol) (list (sym "SStore") (sym "SCall.CFn")))
+(fn tie_moves () (List Symbol) (list (sym "SStore") (sym "SCall.CFn") (sym "SCall.CRec")))
 (fn tw_lookup ((key Symbol) (tb (List (Prod Symbol (List Symbol))))) (List Symbol)
   (match tb
     (nil nil)
@@ -144,10 +192,45 @@
     (match (statement_of st (tw_name e))
       (none nil)
       ((some _) (cons e (tw_eqs_of st f (+ k 1) (- left 1))))))))
+;; whether a term names a constant
+(fn tw_mentions ((e Expr) (n Name)) Bool
+  (match e
+    ((Const _ k _) (name_eq k n))
+    ((App _ f a) (if (tw_mentions f n) true (tw_mentions a n)))
+    ((Lam _ _ _ t b) (if (tw_mentions t n) true (tw_mentions b n)))
+    ((Pi _ _ _ t b) (if (tw_mentions t n) true (tw_mentions b n)))
+    ((Let _ _ t v b)
+     (if (tw_mentions t n) true
+     (if (tw_mentions v n) true
+     (tw_mentions b n))))
+    ((Proj _ _ _ x) (tw_mentions x n))
+    (_ false)))
+(fn tw_all_vars ((ps (List Expr))) Bool
+  (match ps
+    (nil true)
+    ((cons (BVar _ _) r) (tw_all_vars r))
+    (_ false)))
+;; an equation that REWRITES ITS OWN RESULT: every pattern of its left side a variable and
+;; its right side naming the function — the one equation of a function that calls itself
+;; under a measure. A normal form by it has no end (a rewrite a turn, each on a larger term)
+(fn tw_self ((st Proof) (f Symbol) (e Symbol)) Bool
+  (match (statement_of st (tw_name e))
+    (none false)
+    ((some t)
+     (match (get_app_args (tw_end t))
+       ((cons _ (cons l (cons rhs nil)))
+        (bool_and (tw_all_vars (get_app_args l)) (tw_mentions rhs (tw_name f))))
+       (_ false)))))
+(fn tw_plain ((st Proof) (f Symbol) (es (List Symbol))) (List Symbol)
+  (match es
+    (nil nil)
+    ((cons e r) (if (tw_self st f e) (tw_plain st f r) (cons e (tw_plain st f r))))))
+;; the equations a meaning is put in normal form by: each function's, but one that rewrites
+;; its own result
 (fn tw_eqs ((st Proof) (fs (List Symbol))) (List Symbol)
   (match fs
     (nil nil)
-    ((cons f r) (append (tw_eqs_of st f 1 64) (tw_eqs st r)))))
+    ((cons f r) (append (tw_plain st f (tw_eqs_of st f 1 64)) (tw_eqs st r)))))
 (fn tw_fresh ((k Int)) Name (n1 (sym_of_chars (append (utf8 "tw") (show_nat k)))))
 (fn tw_names ((k Int) (n Int)) (List Name)
   (if (= n 0) nil (cons (tw_fresh k) (tw_names (+ k 1) (- n 1)))))
@@ -205,16 +288,62 @@
     (nil nil)
     ((cons l r)
      (cons
-       (TwL l
-         (match (statement_of st (tw_name l))
-           (none (TwKey none none))
-           ((some t) (tw_key_of t))))
+       (match (statement_of st (tw_name l))
+         (none (TwL l (TwKey none none) none))
+         ((some t) (TwL l (tw_key_of t) (some (tw_end t)))))
        (tw_keyed st r)))))
-;; the lemmas whose key fits a goal's, in the kit's order
-(fn tw_fit_kit ((ls (List TwL)) (k TwKey)) (List Symbol)
+;; STORES ARE MATCHED AS WRITTEN. A lemma whose conclusion names a memory as stores —
+;; `(mem_put64 M A V)`, one in another — is tried on a goal only where the goal has those
+;; stores as written at that place: the same constants at the same places, a variable of the
+;; lemma or an unknown open. An application refused costs the search little; one whose stores
+;; do not fit is refused only after the two memories were unfolded to be told apart, which is
+;; seconds (measured: three in four of a walk's seconds over a function with two stores), and
+;; the walk writes each store's address and word as the words the locals hold ("a
+;; statement's words" below), so what fits, fits as written.
+(fn tw_same_args ((ps (List Expr)) (ts (List Expr))) Bool
+  (match ps
+    (nil true)
+    ((cons p r)
+     (match ts
+       (nil true)
+       ((cons t r2) (if (tw_same p t) (tw_same_args r r2) false))))))
+(fn tw_same ((p Expr) (t Expr)) Bool
+  (match (get_app_fn p)
+    ((Const _ pn _)
+     (match (get_app_fn t)
+       ((Const _ tn _) (if (name_eq pn tn) (tw_same_args (get_app_args p) (get_app_args t)) false))
+       ((MVar _ _) true)
+       ((Lit _ _) true)
+       (_ false)))
+    (_ true)))
+(fn tw_may_args ((ps (List Expr)) (ts (List Expr))) Bool
+  (match ps
+    (nil true)
+    ((cons p r)
+     (match ts
+       (nil true)
+       ((cons t r2) (if (tw_may p t) (tw_may_args r r2) false))))))
+(fn tw_may ((p Expr) (t Expr)) Bool
+  (match (get_app_fn p)
+    ((Const _ pn _)
+     (if (tw_is p (sym "mem_put64")) (tw_same p t)
+     (match (get_app_fn t)
+       ((Const _ tn _) (if (name_eq pn tn) (tw_may_args (get_app_args p) (get_app_args t)) true))
+       (_ true))))
+    (_ true)))
+;; the lemmas whose key fits a goal's and whose stores fit the goal's as written, in the
+;; kit's order; `t` the goal's target
+(fn tw_fit_kit ((ls (List TwL)) (k TwKey) (t Expr)) (List Symbol)
   (match ls
     (nil nil)
-    ((cons (TwL l lk) r) (if (tw_fits lk k) (cons l (tw_fit_kit r k)) (tw_fit_kit r k)))))
+    ((cons (TwL l lk lc) r)
+     (if
+       (bool_and (tw_fits lk k)
+         (match lc
+           (none true)
+           ((some c) (tw_may c (tw_end t)))))
+       (cons l (tw_fit_kit r k t))
+       (tw_fit_kit r k t)))))
 ;; the same of hypotheses, by their types
 (fn tw_fit_hyps ((st Proof) (hs (List Expr)) (k TwKey)) (List Expr)
   (match hs
@@ -230,10 +359,14 @@
   (match (tw_head (tw_end t))
     ((some x) (tw_among x (tw_cx_conts cx)))
     (none false)))
-;; the memory a tie's goal runs on: the sixth argument of `ties_at` and of `fn_ties_at`
+;; the memory a tie's goal runs on: the sixth argument of `ties_at`, of `fn_ties_at` and of
+;; `fn_ties_in` (the depth is the last of each that has one)
 (fn tw_mem_of ((t Expr)) (Option Expr)
-  (if (bool_or (tw_is t (sym "ties_at")) (tw_is t (sym "fn_ties_at"))) (tw_nth (get_app_args t) 5)
-  none))
+  (if
+    (bool_or (tw_is t (sym "ties_at"))
+      (bool_or (tw_is t (sym "fn_ties_at")) (tw_is t (sym "fn_ties_in"))))
+    (tw_nth (get_app_args t) 5)
+    none))
 
 ;; ---- a goal made ready --------------------------------------------------------------------------------
 ;; the leading binders of its target introduced, under names no hypothesis of it has
@@ -277,6 +410,188 @@
   (if (tw_is t (sym "Eq")) (list (NRfl))
   (if (bool_or (tw_is t (sym "lt")) (tw_is t (sym "le"))) (list (NDecide))
   nil)))
+;; an equation whose right side is an unknown and whose left is not: it asks WHAT something
+;; is — the number a word stands for, the bytes at an address. `rfl` answers with the left
+;; side as written, which is true and tells the rest nothing; so a fact is asked first
+(fn tw_asks ((t Expr)) Bool
+  (if (tw_is t (sym "Eq"))
+    (match (get_app_args t)
+      ((cons _ (cons l (cons r nil))) (bool_and (tw_unknown r) (bool_not (tw_unknown l))))
+      (_ false))
+    false))
+;; the words whose numbers a term speaks of: the X of each `(w64_val X)`
+(fn tw_has ((x Expr) (xs (List Expr))) Bool
+  (match xs
+    (nil false)
+    ((cons y r) (if (expr_eq x y) true (tw_has x r)))))
+(fn tw_vals ((e Expr) (acc (List Expr))) (List Expr)
+  (match e
+    ((App _ f a)
+     (tw_vals a
+       (tw_vals f
+         (match f
+           ((Const _ (Str _ k) _)
+            (if (bool_and (sym_eq k (sym "w64_val")) (bool_not (tw_has a acc))) (cons a acc) acc))
+           (_ acc)))))
+    (_ acc)))
+(fn tw_vals_hyps ((st Proof) (hs (List Expr)) (acc (List Expr))) (List Expr)
+  (match hs
+    (nil acc)
+    ((cons h r)
+     (match (type_of st h)
+       ((Prod.mk st1 (some ty)) (tw_vals_hyps st r (tw_vals (resolved st1 ty) acc)))
+       ((Prod.mk _ none) (tw_vals_hyps st r acc))))))
+;; each such word is below 2^64: the facts arithmetic is handed
+(fn tw_bounds ((st Proof) (xs (List Expr))) (List SExpr)
+  (match xs
+    (nil nil)
+    ((cons x r)
+     (match (term_source st x)
+       ((Done sx)
+        (cons (SList (list (SSym (sym "models.x86.word.w64_val_lt")) sx)) (tw_bounds st r)))
+       ((Refused _ _) (tw_bounds st r))))))
+;; what is tried last on a comparison of numbers with nothing unknown in it: linear
+;; arithmetic from the goal's hypotheses — the tie's own, the tests on the way — and the
+;; range of each word they speak of. It is how a sum is shown to be below 2^64
+(fn tw_sums ((st Proof) (hyps (List Expr)) (t Expr)) (List Node)
+  (if (has_mvar t) nil
+  (if (bool_or (bool_or (tw_is t (sym "lt")) (tw_is t (sym "le"))) (tw_is t (sym "Not")))
+    (list (NArith false (tw_bounds st (tw_vals_hyps st hyps (tw_vals t nil))) nil))
+    nil)))
+;; ---- a statement's words, read off the environment ---------------------------------------------------
+;; A premise that asks what an expression of locals and numerals is — `(= (ieval rs LS m E)
+;; (some ?v))`, `(= (ievals rs LS m ES) (some ?vs))` — is answered by `rfl` with the unknown
+;; as the left side computes it: a LOOKUP in the whole environment, `(nth LS k)`. The next
+;; statement's environment and memory would hold that lookup, the environment within it, and
+;; a term would double at each statement (as a tree: what a refused step's message writes
+;; out). So the word is read off the environment's term here and the unknown settled with it
+;; before `rfl` runs, which then only checks: the word a local holds, a numeral's, an
+;; operation's of two such. A load's word is a lemma's to give, not this. Where the
+;; environment is not `upd`s over `(enter CODE (cons …))`, or the local is one no argument and
+;; no `upd` gave, nothing is settled and `rfl` answers as before.
+(fn tw_lit ((e Expr)) (Option Int)
+  (match e
+    ((Lit _ (LitNat n)) (some n))
+    (_
+      (if (tw_is e (sym "ofNat"))
+        (match (get_app_args e)
+          ((cons _ (cons (Lit _ (LitNat n)) _)) (some n))
+          (_ none))
+        none))))
+(fn tw_cons_nth ((xs Expr) (k Int)) (Option Expr)
+  (if (tw_is xs (sym "cons"))
+    (match (get_app_args xs)
+      ((cons _ (cons x (cons r nil))) (if (= k 0) (some x) (tw_cons_nth r (- k 1))))
+      (_ none))
+    none))
+(fn tw_local ((ls Expr) (k Int)) (Option Expr)
+  (if (tw_is ls (sym "upd"))
+    (match (get_app_args ls)
+      ((cons xs (cons i (cons v nil)))
+       (match (tw_lit i)
+         ((some j) (if (= j k) (some v) (tw_local xs k)))
+         (none none)))
+      (_ none))
+  (if (tw_is ls (sym "enter"))
+    (match (get_app_args ls)
+      ((cons _ (cons vs nil)) (tw_cons_nth vs k))
+      (_ none))
+    none)))
+(fn tw_op ((o Expr)) (Option Symbol)
+  (if (tw_is o (sym "OAdd")) (some (sym "models.x86.word.w64_add"))
+  (if (tw_is o (sym "OSub")) (some (sym "models.x86.word.w64_sub"))
+  (if (tw_is o (sym "OMul")) (some (sym "models.x86.word.w64_mul"))
+  (if (tw_is o (sym "OAnd")) (some (sym "models.x86.word.w64_and"))
+  (if (tw_is o (sym "OOr")) (some (sym "models.x86.word.w64_or"))
+  (if (tw_is o (sym "OXor")) (some (sym "models.x86.word.w64_xor"))
+  none)))))))
+;; a constant applied to checked terms, each handed over with its type
+(fn tw_app2 ((st Proof) (k Symbol) (x Expr) (y Expr)) (Option (Prod Proof Expr))
+  (match (type_of st x)
+    ((Prod.mk st1 (some tx))
+     (match (type_of st1 y)
+       ((Prod.mk st2 (some ty))
+        (match (apply_const st2 (tw_name k) (list (AVal x tx) (AVal y ty)) none)
+          ((Done (Prod.mk st3 (Prod.mk t _))) (some (Prod.mk st3 t)))
+          ((Refused _ _) none)))
+       ((Prod.mk _ none) none)))
+    ((Prod.mk _ none) none)))
+(fn tw_word ((st Proof) (ls Expr) (e Expr)) (Option (Prod Proof Expr))
+  (if (tw_is e (sym "EVar"))
+    (match (get_app_args e)
+      ((cons k nil)
+       (match (tw_lit k)
+         ((some i)
+          (match (tw_local ls i)
+            ((some v) (some (Prod.mk st v)))
+            (none none)))
+         (none none)))
+      (_ none))
+  (if (tw_is e (sym "ENum"))
+    (match (get_app_args e)
+      ((cons w nil) (some (Prod.mk st w)))
+      (_ none))
+  (if (tw_is e (sym "EOp"))
+    (match (get_app_args e)
+      ((cons o (cons a (cons b nil)))
+       (match (tw_op o)
+         ((some k)
+          (match (tw_word st ls a)
+            ((some (Prod.mk st1 x))
+             (match (tw_word st1 ls b)
+               ((some (Prod.mk st2 y)) (tw_app2 st2 k x y))
+               (none none)))
+            (none none)))
+         (none none)))
+      (_ none))
+    none))))
+;; the words of a list of expressions, as the list `ievals` answers with: built from its end
+(fn tw_word_list ((st Proof) (ls Expr) (es Expr) (lty Expr)) (Option (Prod Proof Expr))
+  (if (tw_is es (sym "nil"))
+    (match (apply_const st (tw_name (sym "List.nil")) nil (some lty))
+      ((Done (Prod.mk st1 (Prod.mk t _))) (some (Prod.mk st1 t)))
+      ((Refused _ _) none))
+  (if (tw_is es (sym "cons"))
+    (match (get_app_args es)
+      ((cons _ (cons e (cons r nil)))
+       (match (tw_word st ls e)
+         ((some (Prod.mk st1 v))
+          (match (tw_word_list st1 ls r lty)
+            ((some (Prod.mk st2 vs)) (tw_app2 st2 (sym "List.cons") v vs))
+            (none none)))
+         (none none)))
+      (_ none))
+    none)))
+;; the state in which such a premise's unknown is the words read; none where the target is
+;; not one, its right side is not `(some ?x)`, or a word was not read
+(fn tw_words ((st Proof) (t Expr)) (Option Proof)
+  (if (tw_is t (sym "Eq"))
+    (match (get_app_args t)
+      ((cons _ (cons l (cons r nil)))
+       (if (tw_is r (sym "some"))
+         (match (get_app_args r)
+           ((cons _ (cons x nil))
+            (if (tw_unknown x)
+              (match (get_app_args l)
+                ((cons _ (cons ls (cons _ (cons e nil))))
+                 (if (tw_is l (sym "ieval"))
+                   (match (tw_word st ls e)
+                     ((some (Prod.mk st1 v)) (unify_terms st1 x v))
+                     (none none))
+                 (if (tw_is l (sym "ievals"))
+                   (match (type_of st x)
+                     ((Prod.mk st1 (some lty))
+                      (match (tw_word_list st1 ls e lty)
+                        ((some (Prod.mk st2 vs)) (unify_terms st2 x vs))
+                        (none none)))
+                     ((Prod.mk _ none) none))
+                   none)))
+                (_ none))
+              none))
+           (_ none))
+         none))
+      (_ none))
+    none))
 ;; every goal of the list closed, or none: the first way that closes the first goal AND
 ;; leaves the rest closable. `kit`: the lemmas this search may apply; `b`: the steps it may
 ;; still take — a step is an application or a computation that went through
@@ -287,25 +602,53 @@
     ((cons (TwG g0 d) rest)
      (match (tw_ready st g0)
        ((TwIn st3 g hyps t0)
-        (if (tw_unknown (resolved st3 t0)) (TwR b none)
-        (match (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b)
-          ((TwR b1 (some r)) (TwR b1 (some r)))
-          ((TwR b1 none) (tw_by_facts st3 g d hyps (tw_key_of (resolved st3 t0)) rest cx kit b1))))))))))
+        (let
+          ((first TwR
+             (match (tw_words st3 (resolved st3 t0))
+               ((some st4) (tw_by_step st4 g (list (NRfl)) rest cx kit b))
+               (none (TwR b none)))))
+          (match first
+            ((TwR b0 (some r)) (TwR b0 (some r)))
+            ((TwR b0 none) (tw_dfs_go st3 g d hyps t0 rest cx kit b0))))))))))
+;; the goal by the ways a search has: computation, the facts, arithmetic
+(fn tw_dfs_go
+  ((st3 Proof)
+   (g Goal)
+   (d Int)
+   (hyps (List Expr))
+   (t0 Expr)
+   (rest (List TwG))
+   (cx TwCx)
+   (kit (List TwL))
+   (b Int))
+  TwR
+  (if (< b 1) (TwR 0 none)
+  (if (tw_unknown (resolved st3 t0)) (TwR b none)
+  (if (tw_asks (resolved st3 t0))
+    (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b)
+      ((TwR b1 (some r)) (TwR b1 (some r)))
+      ((TwR b1 none) (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b1)))
+    (match (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b)
+      ((TwR b1 (some r)) (TwR b1 (some r)))
+      ((TwR b1 none)
+       (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b1)
+         ((TwR b2 (some r)) (TwR b2 (some r)))
+         ((TwR b2 none) (tw_by_step st3 g (tw_sums st3 hyps (resolved st3 t0)) rest cx kit b2)))))))))
 ;; the hypotheses whose key fits, the latest first; then the kit's lemmas whose key fits
 (fn tw_by_facts
   ((st Proof)
    (g Goal)
    (d Int)
    (hyps (List Expr))
-   (k TwKey)
+   (t Expr)
    (rest (List TwG))
    (cx TwCx)
    (kit (List TwL))
    (b Int))
   TwR
-  (match (tw_by_hyps st g d hyps (tw_fit_hyps st (rev hyps) k) rest cx kit b)
+  (match (tw_by_hyps st g d hyps (tw_fit_hyps st (rev hyps) (tw_key_of t)) rest cx kit b)
     ((TwR b2 (some r)) (TwR b2 (some r)))
-    ((TwR b2 none) (tw_by_kit st g d (tw_fit_kit kit k) rest cx kit b2))))
+    ((TwR b2 none) (tw_by_kit st g d (tw_fit_kit kit (tw_key_of t) t) rest cx kit b2))))
 (fn tw_by_step
   ((st Proof) (g Goal) (nds (List Node)) (rest (List TwG)) (cx TwCx) (kit (List TwL)) (b Int))
   TwR
@@ -439,6 +782,107 @@
          ((Prod.mk _ none) (tw_carry_in st g hyps m1 cx (+ i 1) n ok no)))))
     (TwC st g ok no)))
 
+;; ---- a meaning's test, settled --------------------------------------------------------------------------
+;; In a branch of a test of the code that nothing settled beforehand (`at_if`), the goal holds
+;; what the comparison answered, and the meaning — the goal's World, or its word — may hold a
+;; test of its own: an `if` over a proposition C. C or its denial is proven by the one solver
+;; from the answer — the lemmas that read a comparison back (`tie_tests`), whose premises the
+;; hypotheses and the kit close — and the `if` is rewritten to the side it takes. The proof
+;; stays among the goal's hypotheses: what follows — a count's descent, a sum's bound — reads
+;; it there.
+;; the conditions of the tests a term holds, the outermost first: of each `ite` and `dite`
+;; whose condition is closed
+(fn tw_test_at ((e Expr) (acc (List Expr))) (List Expr)
+  (if (bool_or (tw_is e (sym "ite")) (tw_is e (sym "dite")))
+    (match (tw_nth (get_app_args e) 1)
+      ((some c) (if (bool_or (has_loose_bvars c) (tw_has c acc)) acc (append acc (list c))))
+      (none acc))
+    acc))
+(fn tw_tests_in ((e Expr) (acc (List Expr))) (List Expr)
+  (match e
+    ((App _ f a) (tw_tests_in a (tw_tests_in f (tw_test_at e acc))))
+    ((Lam _ _ _ _ b) (tw_tests_in b acc))
+    (_ acc)))
+;; those of a tie's word and World: the eighth and the tenth argument of `ties_at`
+(fn tw_goal_tests ((t Expr)) (List Expr)
+  (match (tw_nth (get_app_args t) 9)
+    (none nil)
+    ((some w)
+     (tw_tests_in w
+       (match (tw_nth (get_app_args t) 7)
+         (none nil)
+         ((some v) (tw_tests_in v nil)))))))
+(fn tw_not ((c Expr)) Expr (mk_app (mk_const (tw_name (sym "Not")) nil) c))
+;; a proposition proven: by a hypothesis, or by a lemma that reads a comparison back
+(fn tw_settle ((st Proof) (g0 Goal) (cx TwCx)) (Option Proof)
+  (match (tw_ready st g0)
+    ((TwIn st1 g hyps t0)
+     (match
+       (tw_by_hyps st1 g (tw_depth) hyps (tw_fit_hyps st1 (rev hyps) (tw_key_of (resolved st1 t0)))
+         nil
+         cx
+         (tw_cx_kit cx)
+         (tw_budget))
+       ((TwR _ (some r)) (some r))
+       ((TwR b none)
+        (match
+          (tw_by_kit st1 g (tw_depth)
+            (tw_fit_kit (tw_cx_tests cx) (tw_key_of (resolved st1 t0)) (resolved st1 t0))
+            nil
+            cx
+            (tw_cx_kit cx)
+            b)
+          ((TwR _ r) r)))))))
+;; the proposition stated as a hypothesis of the goal and proven so: the goal that has it
+(fn tw_have_settled ((st Proof) (g Goal) (hyps (List Expr)) (c Expr) (cx TwCx))
+  (Option (Prod Proof Goal))
+  (match (have_term st g hyps (tw_fresh (len hyps)) c)
+    ((Done (Prod.mk st1 (cons gp (cons gr nil))))
+     (match (tw_settle st1 gp cx)
+       ((some st2) (some (Prod.mk st2 gr)))
+       (none none)))
+    (_ none)))
+;; the tests over it rewritten to the side taken, by the hypothesis `h`: none where no test
+;; is rewritten
+(fn tw_side ((st Proof) (g Goal) (rule Symbol) (h Symbol)) (Option (Prod Proof Goal))
+  (match (goal_step st g (NSimp (list (Prod.mk false (SList (list (SSym rule) (SSym h)))))))
+    ((Done (Prod.mk st1 (cons g1 nil))) (some (Prod.mk st1 g1)))
+    (_ none)))
+(fn tw_sided ((st Proof) (g Goal) (h Symbol) (yes Bool)) (Option (Prod Proof Goal))
+  (match (tw_side st g (if yes (sym "if_pos") (sym "if_neg")) h)
+    ((some (Prod.mk st1 g1))
+     (match (tw_side st1 g1 (if yes (sym "dif_pos") (sym "dif_neg")) h)
+       ((some r) (some r))
+       (none (some (Prod.mk st1 g1)))))
+    (none (tw_side st g (if yes (sym "dif_pos") (sym "dif_neg")) h))))
+(fn tw_hyp_sym ((k Int)) Symbol (sym_of_chars (append (utf8 "tw") (show_nat k))))
+;; the first of the conditions that is settled, either way: the goal after
+(fn tw_settle_one ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (c Expr))
+  (Option (Prod Proof Goal))
+  (match (tw_have_settled st g hyps c cx)
+    ((some (Prod.mk st1 g1)) (tw_sided st1 g1 (tw_hyp_sym (len hyps)) true))
+    (none
+      (match (tw_have_settled st g hyps (tw_not c) cx)
+        ((some (Prod.mk st1 g1)) (tw_sided st1 g1 (tw_hyp_sym (len hyps)) false))
+        (none none)))))
+(fn tw_settle_first ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (cs (List Expr)))
+  (Option (Prod Proof Goal))
+  (match cs
+    (nil none)
+    ((cons c r)
+     (match (tw_settle_one st g hyps cx c)
+       ((some x) (some x))
+       (none (tw_settle_first st g hyps cx r))))))
+;; every test of the goal's meaning that can be settled, settled: a round a test, each from
+;; an opening of its own (a term of one opening is no term of the next)
+(fn tw_settle_all ((st Proof) (g Goal) (cx TwCx) (left Int)) (Prod Proof Goal)
+  (if (= left 0) (Prod.mk st g)
+  (match (goal_open st g)
+    ((Prod.mk st1 (Prod.mk hyps t0))
+     (match (tw_settle_first st1 g hyps cx (tw_goal_tests (resolved st1 t0)))
+       (none (Prod.mk st1 g))
+       ((some (Prod.mk st2 g2)) (tw_settle_all st2 g2 cx (- left 1))))))))
+
 ;; ---- the walk -----------------------------------------------------------------------------------------
 ;; an open goal: the rules applied down to it, the rule it is a premise of — or the key of a
 ;; statement no rule's premises closed for —, and which premise: from 0; -1 the statement
@@ -485,6 +929,22 @@
     ((cons g rest) (cons (TwOpen g path r -2) (tw_opens rest path r)))))
 ;; a rule's premises in the order they stand: a walked one is kept, any other is solved to
 ;; the depth d
+;; A premise that says what the meaning does once the process has stopped —
+;;   (-> (= (runs (World.life w1)) false) (= w w1))
+;; — is closed by one fact a function the meaning still applies (stop_walk.shard), each the
+;; premise of the one outside it: a chain as deep as the meaning is, with no choice in it. It
+;; is solved to that depth, whatever depth the rule is tried at
+(fn tw_stop_depth () Int 12)
+(fn tw_stop_budget () Int 2000)
+(fn tw_is_stop ((t Expr)) Bool
+  (match t
+    ((Pi _ _ _ a _)
+     (if (tw_is a (sym "Eq"))
+       (match (tw_nth (get_app_args a) 1)
+         ((some l) (tw_is l (sym "runs")))
+         (none false))
+       false))
+    (_ false)))
 (fn tw_prems ((st Proof) (ps (List Goal)) (cx TwCx) (d Int) (i Int) (conts (List Goal))) TwP
   (match ps
     (nil (TwP st (rev conts) none nil))
@@ -492,13 +952,18 @@
      (match (goal_open st p)
        ((Prod.mk st1 (Prod.mk _ t0))
         (if (tw_walked (resolved st1 t0) cx) (tw_prems st1 r cx d (+ i 1) (cons p conts))
-        (match (tw_dfs st1 (list (TwG p d)) cx (tw_cx_kit cx) (tw_budget))
+        (match
+          (if (tw_is_stop (resolved st1 t0))
+            (tw_dfs st1 (list (TwG p (tw_stop_depth))) cx (tw_cx_kit cx) (tw_stop_budget))
+            (tw_dfs st1 (list (TwG p d)) cx (tw_cx_kit cx) (tw_budget)))
           ((TwR _ (some st2)) (tw_prems st2 r cx d (+ i 1) conts))
           ((TwR _ none) (TwP st1 (rev conts) (some (Prod.mk i p)) r)))))))))
 (fn tw_note ((a (List Int)) (x Symbol) (b (List Int)) (n Int)) (List Int)
   (append a (append (chars_of_sym x) (append b (show_int n)))))
-;; `moved`: the goal is the next statement of a form after which the memory is another
-(fn tw_walk ((st Proof) (g0 Goal) (cx TwCx) (moved Bool) (path (List Symbol))) TwOut
+;; `moved`: the goal is the next statement of a form after which the memory is another;
+;; `split`: it is a branch of a test nothing settled, under what the comparison answered — the
+;; meaning's tests are settled from it, and the meaning put in normal form again
+(fn tw_walk ((st Proof) (g0 Goal) (cx TwCx) (moved Bool) (split Bool) (path (List Symbol))) TwOut
   (match (tw_ready st g0)
     ((TwIn st3 g hyps t0)
      (if moved
@@ -508,7 +973,14 @@
             (if (< 0 no)
               (list (tw_note (utf8 "a new memory: ") (sym "facts") (utf8 " not carried: ") no))
               nil))))
-       (tw_form st3 g (resolved st3 t0) cx path nil)))))
+     (if split
+       (match (tw_settle_all st3 g cx 8)
+         ((Prod.mk st4 g4)
+          (match (tw_norm st4 g4 cx)
+            ((Prod.mk st5 g5)
+             (match (goal_open st5 g5)
+               ((Prod.mk st6 (Prod.mk _ t6)) (tw_form st6 g5 (resolved st6 t6) cx path nil)))))))
+       (tw_form st3 g (resolved st3 t0) cx path nil))))))
 ;; the goal with its binders introduced and its facts carried: its form's rules. `t` is its
 ;; target as one opening gave it — read for its form, never handed back
 (fn tw_form ((st Proof) (g Goal) (t Expr) (cx TwCx) (path (List Symbol)) (notes (List (List Int))))
@@ -526,14 +998,14 @@
   (match rules
     (nil
       (if (< d (tw_depth)) (tw_try st g cx path key (tw_lookup key (tw_cx_rules cx)) (+ d 1))
-      (TwOut st (list (TwOpen g path key -1)) nil)))
+      (tw_both st g cx path key (tw_lookup (tw_key_both key) (tw_cx_rules cx)))))
     ((cons r rest)
      (match (goal_step st g (NApply (SSym r) nil))
        ((Refused _ _) (tw_try st g cx path key rest d))
        ((Done (Prod.mk st1 prems))
         (match (tw_prems st1 prems cx d 0 nil)
           ((TwP st2 conts none _)
-           (tw_conts st2 conts cx (tw_among key (tw_cx_moves cx)) (append path (list r)) nil
+           (tw_conts st2 conts cx (tw_among key (tw_cx_moves cx)) false (append path (list r)) nil
              (if (< 1 d) (list (tw_note (utf8 "") r (utf8 ": its premises closed at depth ") d))
              nil)))
           ((TwP st2 conts (some (Prod.mk i pg)) later)
@@ -544,11 +1016,29 @@
                (cons (TwOpen pg path r i) (tw_opens (append later conts) (append path (list r)) r))
                nil)
              (tw_try st g cx path key rest d)))))))))
+;; where no rule of a form closed at any depth: the rule that takes the form every way it
+;; can go (`KEY.both` in the table), each way walked under what it assumes; with none, or its
+;; own premises open, the statement itself is what is open
+(fn tw_key_both ((key Symbol)) Symbol (sym_of_chars (append (chars_of_sym key) (utf8 ".both"))))
+(fn tw_both ((st Proof) (g Goal) (cx TwCx) (path (List Symbol)) (key Symbol) (rules (List Symbol)))
+  TwOut
+  (match rules
+    (nil (TwOut st (list (TwOpen g path key -1)) nil))
+    ((cons r rest)
+     (match (goal_step st g (NApply (SSym r) nil))
+       ((Refused _ _) (tw_both st g cx path key rest))
+       ((Done (Prod.mk st1 prems))
+        (match (tw_prems st1 prems cx (tw_depth) 0 nil)
+          ((TwP st2 conts none _)
+           (tw_conts st2 conts cx false true (append path (list r)) nil
+             (list (append (chars_of_sym r) (utf8 ": no rule settled the test; each way walked")))))
+          ((TwP _ _ (some _) _) (tw_both st g cx path key rest))))))))
 (fn tw_conts
   ((st Proof)
    (cs (List Goal))
    (cx TwCx)
    (moved Bool)
+   (split Bool)
    (path (List Symbol))
    (acc (List TwOpen))
    (notes (List (List Int))))
@@ -556,13 +1046,67 @@
   (match cs
     (nil (TwOut st acc notes))
     ((cons c r)
-     (match (tw_walk st c cx moved path)
-       ((TwOut st1 opens ns) (tw_conts st1 r cx moved path (append acc opens) (append notes ns)))))))
+     (match (tw_walk st c cx moved split path)
+       ((TwOut st1 opens ns)
+        (tw_conts st1 r cx moved split path (append acc opens) (append notes ns)))))))
 
 ;; ---- what a project calls -------------------------------------------------------------------------------
 ;; the tie's own equations, by which a meaning is put in normal form after the program's: the
 ;; World of a value written as a pair
 (fn tie_eqs () (List Symbol) (list (sym "compile.tie_at.pair_world")))
+;; the lemmas a meaning's test is settled by, from the comparison the code made: the
+;; library's (num.shard), each tried where it concludes what the test states
+(fn tie_tests () (List Symbol)
+  (list (sym "compile.num.test_ltu_true") (sym "compile.num.test_ltu_false")
+    (sym "compile.num.test_geu_true")
+    (sym "compile.num.test_geu_false")
+    (sym "compile.num.test_eq_true")
+    (sym "compile.num.test_eq_false")
+    (sym "compile.num.test_ne_true")
+    (sym "compile.num.test_ne_false")
+    (sym "compile.num.test_ltu_false_le")
+    (sym "compile.num.test_ltu_true_le")
+    (sym "compile.num.test_geu_true_le")
+    (sym "compile.num.test_geu_false_le")
+    (sym "compile.num.test_ltu_false_ne")
+    (sym "compile.num.test_ltu_one")
+    (sym "compile.num.test_eq_true_word")
+    (sym "compile.num.test_ne_false_word")
+    (sym "compile.num.test_eq_false_word")
+    (sym "compile.num.test_ne_true_word")))
+;; the library's lemmas of numbers that join every kit: the word of a number computed — one
+;; less, a literal added or taken, a sum, a difference (num.shard) — and a count that falls,
+;; a list's length among them.
+;; Each is tried only where it concludes what a goal states
+(fn tie_nums () (List Symbol)
+  (list (sym "compile.num.num_pred") (sym "compile.num.num_add_lit") (sym "compile.num.num_sub_lit")
+    (sym "compile.num.num_add")
+    (sym "compile.num.num_sub")
+    (sym "models.x86.word.count_descends")
+    (sym "compile.num.word_falls")
+    (sym "compile.num.pred_falls")
+    (sym "compile.num.pred_falls_lt")
+    (sym "compile.num.left_falls")
+    (sym "compile.num.len_falls")
+    (sym "models.x86.word.loop_descends")))
+;; the names the state holds a statement for
+(fn tw_known ((st Proof) (es (List Symbol))) (List Symbol)
+  (match es
+    (nil nil)
+    ((cons e r)
+     (match (statement_of st (tw_name e))
+       (none (tw_known st r))
+       ((some _) (cons e (tw_known st r)))))))
+;; the functions that call themselves under a measure, each with its one equation
+(fn tw_counted_of ((st Proof) (f Symbol) (es (List Symbol))) (List (Prod Symbol Symbol))
+  (match es
+    (nil nil)
+    ((cons e r)
+     (if (tw_self st f e) (cons (Prod.mk f e) (tw_counted_of st f r)) (tw_counted_of st f r)))))
+(fn tw_counted ((st Proof) (fs (List Symbol))) (List (Prod Symbol Symbol))
+  (match fs
+    (nil nil)
+    ((cons f r) (append (tw_counted_of st f (tw_eqs_of st f 1 64)) (tw_counted st r)))))
 ;; the context of one goal's walk: the lemmas' keys and the source functions' equations are
 ;; read from the state the goal is in
 (fn tie_cx
@@ -573,7 +1117,9 @@
    (fns (List Symbol)))
   TwCx
   (TwCx rules (tie_conts) (tie_moves) (tw_keyed st kit) (tw_keyed st keeps)
-    (append (tw_eqs st fns) (tie_eqs))))
+    (append (tw_eqs st fns) (tie_eqs))
+    (tw_keyed st (tw_known st (tie_tests)))
+    (tw_counted st fns)))
 (fn tw_rules_sx ((es (List Symbol))) (List (Prod Bool SExpr))
   (match es
     (nil nil)
@@ -590,7 +1136,7 @@
   (match (tw_intro st g0)
     ((Prod.mk st1 g1)
      (match (tw_norm st1 g1 cx)
-       ((Prod.mk st2 g2) (tw_walk st2 g2 cx false nil))))))
+       ((Prod.mk st2 g2) (tw_walk st2 g2 cx false false nil))))))
 (fn tw_each ((st Proof) (gs (List Goal)) (cx TwCx) (acc (List TwOpen)) (notes (List (List Int))))
   TwOut
   (match gs
@@ -617,6 +1163,142 @@
     ((Refused _ _) (TwOut st (list (TwOpen g nil (sym "split") -1)) nil))
     ((Done (Prod.mk st1 gs)) (tw_each st1 gs cx nil nil))))
 
+;; ---- a count: the induction on it -----------------------------------------------------------------------
+;; A function of the meaning that calls itself under a measure has ONE equation, which the
+;; normal form leaves alone (`tw_self`). A tie whose meaning is such a function is proven by
+;; induction on the measure: the author names the local the function counts on, `(count X)`.
+;; The measure is read from the function itself — the session holds the obligation its
+;; definition was accepted with, `F.dec_1`: over the function's arguments packed as one, that
+;; the measure at each call of itself is below the measure at the arguments — and stated of
+;; the arguments the tie applies the function to. Inside the induction the function is opened
+;; ONCE, so that its test shows: the code's own test, walked both ways, settles it, and the
+;; call that goes round is the hypothesis' — its descent a lemma of the kit (`tie_nums`), from
+;; what the test left among the hypotheses.
+;; the function, of the list, that a name is
+(fn tw_counted_fn ((k Name) (cs (List (Prod Symbol Symbol)))) (Option Symbol)
+  (match cs
+    (nil none)
+    ((cons (Prod.mk f _) r) (if (name_eq k (tw_name f)) (some f) (tw_counted_fn k r)))))
+;; the first application of one in a term, the outermost first: the function, its arguments
+(fn tw_counted_head ((e Expr) (cs (List (Prod Symbol Symbol)))) (Option Symbol)
+  (match (get_app_fn e)
+    ((Const _ k _) (tw_counted_fn k cs))
+    (_ none)))
+(fn tw_count_call ((e Expr) (cs (List (Prod Symbol Symbol)))) (Option (Prod Symbol (List Expr)))
+  (match e
+    ((App _ f a)
+     (match (tw_counted_head e cs)
+       ((some g) (some (Prod.mk g (get_app_args e))))
+       (none
+         (match (tw_count_call f cs)
+           ((some x) (some x))
+           (none (tw_count_call a cs))))))
+    ((Pi _ _ _ d b)
+     (match (tw_count_call b cs)
+       ((some x) (some x))
+       (none (tw_count_call d cs))))
+    ((Lam _ _ _ _ b) (tw_count_call b cs))
+    (_ none)))
+;; the arguments left that a term denotes of the packed arguments, the bound variable p: p
+;; itself, or the second part of what its inside denotes
+(fn tw_tuple ((e Expr) (p Int) (args (List Expr))) (Option (List Expr))
+  (match e
+    ((BVar _ i) (if (= i p) (some args) none))
+    ((Proj _ _ i x)
+     (if (= i 1)
+       (match (tw_tuple x p args)
+         ((some (cons _ r)) (some r))
+         (_ none))
+       none))
+    (_ none)))
+;; the one argument a term denotes: the first part of two or more left, or the last left
+(fn tw_first_of ((e Expr) (p Int) (args (List Expr))) (Option Expr)
+  (match e
+    ((Proj _ _ i x)
+     (if (= i 0)
+       (match (tw_tuple x p args)
+         ((some (cons a (cons _ _))) (some a))
+         (_ none))
+       none))
+    (_ none)))
+(fn tw_elem ((e Expr) (p Int) (args (List Expr))) (Option Expr)
+  (match (tw_first_of e p args)
+    ((some a) (some a))
+    (none
+      (match (tw_tuple e p args)
+        ((some (cons a nil)) (some a))
+        (_ none)))))
+(fn tw_unpack ((e Expr) (p Int) (args (List Expr))) Expr
+  (match (tw_elem e p args)
+    ((some a) a)
+    (none
+      (match e
+        ((App _ f a) (mk_app (tw_unpack f p args) (tw_unpack a p args)))
+        (_ e)))))
+(fn tw_dec_name ((f Symbol)) Symbol (sym_of_chars (append (chars_of_sym f) (utf8 ".dec_1"))))
+;; the measure of a function at arguments: none where the obligation does not end in one
+;; number below another, or the measure speaks of what the arguments do not give
+(fn tw_measure ((st Proof) (f Symbol) (args (List Expr))) (Option Expr)
+  (match (statement_of st (tw_name (tw_dec_name f)))
+    (none none)
+    ((some t)
+     (if (tw_is (tw_end t) (sym "lt"))
+       (match (rev (get_app_args (tw_end t)))
+         ((cons m _)
+          (if (has_loose_bvars (tw_unpack m (- (tw_count_pis t) 1) args)) none
+          (some (tw_unpack m (- (tw_count_pis t) 1) args))))
+         (nil none))
+       none))))
+;; the induction: on the local x, under the measure of the counted function the goal applies;
+;; the goals inside it, each with the hypothesis `ih`
+(fn tw_wf ((st Proof) (g Goal) (cx TwCx) (x Symbol) (ih Symbol)) (Tried (Prod Proof (List Goal)))
+  (match (goal_open st g)
+    ((Prod.mk st1 (Prod.mk _ t0))
+     (match (tw_count_call (resolved st1 t0) (tw_cx_counted cx))
+       (none
+         (Refused (sym "count")
+           (utf8
+             "the statement applies no function of the build's source functions that calls itself under a measure")))
+       ((some (Prod.mk f args))
+        (match (tw_measure st1 f args)
+          (none
+            (Refused (sym "count")
+              (append (chars_of_sym f)
+                (utf8
+                  ": its measure is not read — one number of the arguments, none of them bound in the statement"))))
+          ((some m)
+           (match (term_source st1 m)
+             ((Refused y why) (Refused y why))
+             ((Done ms) (goal_step st1 g (NWf (SSym x) ms (n1 ih) nil)))))))))))
+;; each counted function opened once, at its first application in the goal
+(fn tw_once ((st Proof) (g Goal) (cs (List (Prod Symbol Symbol)))) (Prod Proof Goal)
+  (match cs
+    (nil (Prod.mk st g))
+    ((cons (Prod.mk _ e) r)
+     (match (goal_step st g (NRw false (SSym e) 1 none nil))
+       ((Done (Prod.mk st1 (cons g1 nil))) (tw_once st1 g1 r))
+       (_ (tw_once st g r))))))
+(fn tw_each_once
+  ((st Proof) (gs (List Goal)) (cx TwCx) (acc (List TwOpen)) (notes (List (List Int))))
+  TwOut
+  (match gs
+    (nil (TwOut st acc notes))
+    ((cons g r)
+     (match (tw_intro st g)
+       ((Prod.mk st1 g1)
+        (match (tw_once st1 g1 (tw_cx_counted cx))
+          ((Prod.mk st2 g2)
+           (match (tw_norm st2 g2 cx)
+             ((Prod.mk st3 g3)
+              (match (tw_walk st3 g3 cx false false nil)
+                ((TwOut st4 opens ns) (tw_each_once st4 r cx (append acc opens) (append notes ns)))))))))))))
+;; a tie proven by induction on a count
+(fn tie_walk_count ((st Proof) (g Goal) (cx TwCx) (x Symbol) (ih Symbol)) TwOut
+  (match (tw_wf st g cx x ih)
+    ((Refused y why)
+     (TwOut st (list (TwOpen g nil (sym "count") -1)) (list (append (chars_of_sym y) (cons 32 why)))))
+    ((Done (Prod.mk st1 gs)) (tw_each_once st1 gs cx nil nil))))
+
 ;; ---- an open goal explained -----------------------------------------------------------------------------
 ;; what the solver's first moves make of a goal, for a person: what `rfl` answers, and which
 ;; hypotheses and lemmas of the kit apply, with the premises each leaves
@@ -640,7 +1322,7 @@
   (List (List Int))
   (match ls
     (nil acc)
-    ((cons (TwL l lk) r)
+    ((cons (TwL l lk _) r)
      (tw_explain_kit st g k r
        (match (goal_step st g (NApply (SSym l) nil))
          ((Done (Prod.mk _ ps))
