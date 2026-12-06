@@ -28,7 +28,7 @@
 # current and fails otherwise, and the compile step's two that build a project's own build
 # program checked against the view and run it (compile/test/claim_build.sh, stop_facts.sh).
 # Those two are not of the pool: such a build is a checked load of the view's implementation
-# and holds 12 GB while it lasts, so they run in a lane of their own beside it, one after the other
+# and holds 3 GB for minutes, so they run in a lane of their own beside it, one after the other
 # (claim_build.sh starts V3_CLAIM_JOBS of its builds at a time, 3 by default).
 # Without V3_NATIVE they are not run and the last line says so; CI's `native` job runs them
 # beside this suite.

@@ -31,13 +31,27 @@
  * the runtime's own five cells are roots by name. Marking is sound
  * against false roots because a per-16B-slot START BITMAP (set on every
  * fresh bump allocation) validates that a candidate points at a real cell
- * head before any deref or mark; the mark itself is the top bit of the
- * 32-bit tag, cleared by the sweep so the hot rt_tag path is untouched
- * between collections. Reclaimed cells go to size-segregated free lists
- * (non-moving — conservative roots can't be relocated). Nothing here is
- * proven: a binary that differs from the other engines is wrong or they are
- * (LAW.md rule 21), and the ties (test/native_tie_test.sh, test/suite_tie.sh)
- * compare it with the Rust bootstrap byte for byte.
+ * head before any deref or mark, and a cell on a free list carries a tag of
+ * its own (RT_TAG_FREE_), so a stale word that names one marks nothing.
+ * Reclaimed cells go to size-segregated free lists (non-moving —
+ * conservative roots can't be relocated).
+ *
+ * The marks are a second bitmap, and a sweep leaves them set: a cell that
+ * outlived a collection is not read by the next, which marks from the roots
+ * through the cells made since and stops at a marked one. A FULL collection
+ * clears the marks first and reads every reachable cell; it is the one that
+ * frees what died among the marked. This rests on ONE RULE of whoever fills
+ * a cell — the generated text and this file: every field of a cell is stored
+ * before the next rt_alloc, and no field is stored a second time. A cell is
+ * then whole at every collection, and a marked cell names marked cells only:
+ * the collection that marked it read its fields and marked what they name.
+ * (A cell filled after a collection had marked it would name a cell the
+ * next collection frees.) cgen.shard keeps the rule in cg_ctor: an operand
+ * whose C allocates is bound before the cell is made.
+ *
+ * Nothing here is proven: a binary that differs from the other engines is
+ * wrong or they are (LAW.md rule 21), and the ties (test/native_tie_test.sh,
+ * test/suite_tie.sh) compare it with the Rust bootstrap byte for byte.
  */
 #ifndef RT_H
 #define RT_H
@@ -83,8 +97,9 @@ static inline value_t rt_field(value_t v, uint32_t i) {
    constructor of more fields and a bignum stops below it (RT_BIG_MAXLIMB), so
    rt_alloc never indexes past the free lists. */
 #define RT_MAX_ARITY 125
-/* a cell of the tag and the arity, its fields the caller's to set. A
-   collection runs nowhere but inside this call (the second half). */
+/* a cell of the tag and the arity, its fields the caller's to set: every one
+   of them before the next call of this, and once (the collector's rule,
+   above). A collection runs nowhere but inside this call (the second half). */
 value_t rt_alloc(uint32_t tag, uint32_t arity);
 /* the nullary cells the runtime keeps, made in rt_init from the generated
    tag macros */
@@ -304,8 +319,9 @@ void rt_init(int argc, char **argv);
 #ifdef RT_MAIN
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <time.h>
 
-#define RT_MARK_ 0x80000000u  /* GC mark = top bit of tag (free; tags <= BIG_) */
+#define RT_TAG_FREE_ 0x7ffffffdu  /* a cell on a free list: no constructor's tag, nor the bignum's */
 
 void rt_trap(const char *msg) {
   fprintf(stderr, "rt trap: %s\n", msg);
@@ -327,19 +343,28 @@ _Static_assert(((sizeof(rt_cell) + RT_MAX_ARITY * sizeof(value_t) + 15) >> 4) < 
                "RT_MAX_ARITY is the last arity inside the size classes");
 static rt_cell *rt_free[RT_NCLASS];   /* size-segregated free lists */
 static uint8_t *rt_startmap;          /* 1 bit per 16B slot: is a cell head */
+static uint8_t *rt_markmap;           /* 1 bit per 16B slot: the cell there outlived a collection */
 static char *rt_stack_base;           /* high end of the C stack (set in init) */
 static int rt_gc_on = 0;              /* enabled at the end of rt_init */
-static char *rt_gc_trigger;           /* next GC when bump passes this */
-/* ADAPTIVE spacing: collect after max(live, MIN) fresh bump bytes, capped at
-   MAX. Spacing proportional to the live set keeps GC cost amortized-constant
-   per allocated byte AND holds the heap extent (and so RSS + sweep length +
-   fresh-page faults) at a small multiple of live. A FIXED 2 GiB spacing
-   grows the extent by 2 GiB per cycle regardless of a tiny live set: ~30% of
-   wall time in fresh-page faults and 32 GB RSS on a nested evaluation. MAX
-   bounds processes run in parallel: peak resident ~= live + MAX each. */
+/* WHEN: a collection is due once SPACING bytes were asked of rt_alloc since
+   the last one, and runs at the first request after that which no free list
+   serves — so what a sweep freed is used before the heap grows, and the
+   heap's extent (and so the resident memory) stays near the marked bytes
+   plus one spacing. The spacing is RT_GC_SPACING times the marked bytes, MIN
+   at the least: a collection costs the marking of what was made since the
+   last one and a sweep of the whole extent, so a spacing in proportion to
+   the marked bytes keeps that cost amortized-constant per allocated byte.
+   A collection is FULL when the marked bytes have reached RT_GC_FULL times
+   what the last full one left marked — the live bytes then —, or when the
+   region is at its end; until then the cells that died among the marked
+   are kept, about as many bytes as that at the most. */
 #define RT_GC_MIN_SPACING (64ul << 20)
-#define RT_GC_MAX_SPACING (2ul << 30)
-static size_t rt_live_bytes = 0;      /* live bytes found by the last sweep */
+#define RT_GC_SPACING 2
+#define RT_GC_FULL 2
+static long long rt_alloc_bytes;      /* bytes asked of rt_alloc so far */
+static long long rt_gc_due;           /* rt_alloc_bytes past which a collection is due */
+static size_t rt_marked_bytes = 0;    /* marked bytes found by the last sweep */
+static size_t rt_marked_full = 0;     /* the same at the last full collection: the live bytes then */
 
 /* ---- stats (SHARD_STATS=1 dumps to stderr at exit) ---------------------- */
 /* Counters are unconditional (one increment per event — noise next to the
@@ -347,10 +372,15 @@ static size_t rt_live_bytes = 0;      /* live bytes found by the last sweep */
    counters live in the GENERATED file (rt_fnctr_g/rt_fnname_g, one slot per
    fn, incremented at fn entry AND self-tail iteration); main binds them here
    before rt_init so the dump can rank them. The measured quantities: total
-   calls (checker work), allocations (term construction), GC live peak (peak
-   live terms), maxrss. */
-static long long rt_stat_allocs, rt_stat_alloc_bytes, rt_stat_gcs;
+   calls (checker work), allocations (term construction), the collections and
+   their two phases' time, GC live peak (the most a full collection found
+   live), maxrss. */
+static long long rt_stat_allocs, rt_stat_gcs, rt_stat_gcs_full, rt_stat_mark_ns, rt_stat_sweep_ns;
 static size_t rt_stat_live_peak;
+static long long rt_now_ns(void) {
+  struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec * 1000000000ll + ts.tv_nsec;
+}
 static long long *rt_fnctr_p; static const char *const *rt_fnname_p;
 static int rt_nfn_p;
 void rt_stats_bind(long long *c, const char *const *n, int k) {
@@ -364,6 +394,12 @@ static inline void rt_setstart(char *p) {
 static inline int rt_isstart(char *p) {
   size_t s = rt_slot(p); return (rt_startmap[s >> 3] >> (s & 7)) & 1;
 }
+static inline void rt_setmark(char *p) {
+  size_t s = rt_slot(p); rt_markmap[s >> 3] |= (uint8_t)(1u << (s & 7));
+}
+static inline int rt_ismarked(char *p) {
+  size_t s = rt_slot(p); return (rt_markmap[s >> 3] >> (s & 7)) & 1;
+}
 
 /* mark stack: cells marked but not yet scanned. Grows by doubling. */
 static rt_cell **rt_mstk; static size_t rt_mtop, rt_mcap;
@@ -372,16 +408,17 @@ static void rt_mgrow(void) {
   rt_mstk = (rt_cell **)realloc(rt_mstk, rt_mcap * sizeof(rt_cell *));
   if (!rt_mstk) rt_trap("gc: mark stack realloc failed");
 }
-/* if v is an unmarked valid cell head, mark it and return it, else 0. */
+/* if v is the head of an unmarked cell in use, mark it and return it, else 0. */
 static inline rt_cell *rt_try_mark(value_t v) {
   if (v & 1) return 0;                 /* small int */
   char *p = (char *)v;
   if (p < rt_heap_base || p >= rt_heap) return 0;   /* not in live heap */
   if (((uintptr_t)p) & 15) return 0;   /* cells are 16-aligned */
   if (!rt_isstart(p)) return 0;        /* not a real cell head (false root) */
+  if (rt_ismarked(p)) return 0;        /* reached already, or it outlived an earlier collection */
   rt_cell *c = (rt_cell *)p;
-  if (c->tag & RT_MARK_) return 0;     /* already marked */
-  c->tag |= RT_MARK_;
+  if (c->tag == RT_TAG_FREE_) return 0; /* on a free list (a stale word) */
+  rt_setmark(p);
   return c;
 }
 static inline void rt_mpush(value_t v) {
@@ -406,8 +443,11 @@ static void rt_scan_range(char *lo, char *hi) {
     rt_mpush(*(value_t *)p);
 }
 value_t rt_true_, rt_false_, rt_nil_, rt_none_, rt_unit_world;
-static void rt_gc(void) {
-  rt_stat_gcs++;
+/* a collection; a full one forgets the marks first */
+static void rt_gc(int full) {
+  long long t0 = rt_now_ns();
+  rt_stat_gcs++; rt_stat_gcs_full += full;
+  if (full) memset(rt_markmap, 0, (rt_slot(rt_heap) >> 3) + 1);
   for (int i = 0; i < RT_NCLASS; i++) rt_free[i] = 0;
   rt_mtop = 0;
   /* roots: the preallocated singletons, callee-saved registers, the stack */
@@ -431,38 +471,41 @@ static void rt_gc(void) {
 #endif
   rt_scan_range(sp, rt_stack_base);
   while (rt_mtop) rt_scan(rt_mstk[--rt_mtop]);
-  /* sweep: linear walk; live -> clear mark, dead -> size-class free list */
-  size_t live = 0;
+  long long t1 = rt_now_ns();
+  /* sweep: linear walk; marked -> stays, the mark with it; unmarked -> its
+     size class's free list, under the tag no mark takes */
+  size_t marked = 0;
   for (char *p = rt_heap_base; p < rt_heap; ) {
     rt_cell *c = (rt_cell *)p;
     size_t sz = rt_cellsz(c->arity);
-    if (c->tag & RT_MARK_) { c->tag &= ~RT_MARK_; live += sz; }
-    else { unsigned cl = (unsigned)(sz >> 4);
+    if (rt_ismarked(p)) marked += sz;
+    else { unsigned cl = (unsigned)(sz >> 4); c->tag = RT_TAG_FREE_;
            c->fields[0] = (value_t)rt_free[cl]; rt_free[cl] = c; }
     p += sz;
   }
-  rt_live_bytes = live;
-  if (live > rt_stat_live_peak) rt_stat_live_peak = live;
+  rt_marked_bytes = marked;
+  if (full) { rt_marked_full = marked;
+              if (marked > rt_stat_live_peak) rt_stat_live_peak = marked; }
+  rt_stat_mark_ns += t1 - t0; rt_stat_sweep_ns += rt_now_ns() - t1;
 }
 
 value_t rt_alloc(uint32_t tag, uint32_t arity) {
   size_t sz = rt_cellsz(arity);
-  rt_stat_allocs++; rt_stat_alloc_bytes += (long long)sz;
+  rt_stat_allocs++; rt_alloc_bytes += (long long)sz;
   unsigned cl = (unsigned)(sz >> 4);
   for (;;) {
     rt_cell *c = rt_free[cl];
     if (c) { rt_free[cl] = (rt_cell *)c->fields[0];
              c->tag = tag; c->arity = arity; return (value_t)c; }
-    if (rt_gc_on && rt_heap + sz > rt_gc_trigger) {
-      rt_gc();
-      size_t spacing = rt_live_bytes;
+    int at_end = rt_heap + sz > rt_heap_end;
+    if (rt_gc_on && (rt_alloc_bytes > rt_gc_due || at_end)) {
+      rt_gc(at_end || rt_marked_bytes >= RT_GC_FULL * rt_marked_full);
+      size_t spacing = RT_GC_SPACING * rt_marked_bytes;
       if (spacing < RT_GC_MIN_SPACING) spacing = RT_GC_MIN_SPACING;
-      if (spacing > RT_GC_MAX_SPACING) spacing = RT_GC_MAX_SPACING;
-      rt_gc_trigger = rt_heap + spacing;
-      if (rt_gc_trigger > rt_heap_end) rt_gc_trigger = rt_heap_end;
+      rt_gc_due = rt_alloc_bytes + (long long)spacing;
       if (rt_free[cl]) continue;       /* sweep produced a cell of this class */
     }
-    if (rt_heap + sz > rt_heap_end) rt_trap("heap exhausted");
+    if (at_end) rt_trap("heap exhausted");
     rt_cell *nc = (rt_cell *)rt_heap; rt_heap += sz; rt_setstart((char *)nc);
     nc->tag = tag; nc->arity = arity; return (value_t)nc;
   }
@@ -913,10 +956,13 @@ static void rt_stats_dump(void) {
   fprintf(stderr, "== shard stats\n");
   fprintf(stderr, "calls_total %lld\n", total);
   fprintf(stderr, "allocs %lld\n", rt_stat_allocs);
-  fprintf(stderr, "alloc_bytes %lld\n", rt_stat_alloc_bytes);
+  fprintf(stderr, "alloc_bytes %lld\n", rt_alloc_bytes);
   fprintf(stderr, "gcs %lld\n", rt_stat_gcs);
+  fprintf(stderr, "gcs_full %lld\n", rt_stat_gcs_full);
+  fprintf(stderr, "gc_mark_ms %lld\n", rt_stat_mark_ns / 1000000);
+  fprintf(stderr, "gc_sweep_ms %lld\n", rt_stat_sweep_ns / 1000000);
   fprintf(stderr, "live_peak_bytes %zu\n", rt_stat_live_peak);
-  fprintf(stderr, "live_last_bytes %zu\n", rt_live_bytes);
+  fprintf(stderr, "marked_last_bytes %zu\n", rt_marked_bytes);
   fprintf(stderr, "heap_extent_bytes %zu\n", (size_t)(rt_heap - rt_heap_base));
   fprintf(stderr, "maxrss_kb %ld\n", ru.ru_maxrss);
   if (!rt_nfn_p) return;
@@ -954,7 +1000,10 @@ void rt_init(int argc, char **argv) {
   rt_startmap = mmap(0, (cap >> 4) >> 3, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (rt_startmap == MAP_FAILED) rt_trap("startmap mmap failed");
-  rt_gc_trigger = rt_heap + RT_GC_MIN_SPACING;
+  rt_markmap = mmap(0, (cap >> 4) >> 3, PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  if (rt_markmap == MAP_FAILED) rt_trap("markmap mmap failed");
+  rt_gc_due = RT_GC_MIN_SPACING;
   rt_true_  = rt_alloc(RT_TAG_True, 0);
   rt_false_ = rt_alloc(RT_TAG_False, 0);
   rt_nil_   = rt_alloc(RT_TAG_Nil, 0);

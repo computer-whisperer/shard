@@ -1,0 +1,47 @@
+;; a numeral past 63 bits written straight into a constructor. The binary's collector reads a
+;; cell that outlived a collection once, so every field of a cell is stored before the next
+;; allocation (rt.h), and a numeral of this size is a cell of its own: its cell is made before the
+;; constructor's. 680,000 boxes stand in one list, the first 230,000 made holding one numeral of
+;; 1,000 bits and the rest another, so the list outlives the two collections its making causes
+;; — one among the first boxes, one among the rest —, and each box is then read back. Were a
+;; numeral's cell made after its box's, the box caught between the two by the first collection
+;; would lose its numeral at the second and read the other numeral in its place
+(type World (World Int))
+(type Box (Mk Int Int))
+(extern write_line ((bytes (List Int)) (w World)) World)
+(use Init.List cons nil)
+(fn byte_ints ((bs (List UInt8))) (List Int)
+  (measure (struct bs))
+  (match bs
+    (nil nil)
+    ((cons b r) (cons (Int.ofNat (Fin.val (BitVec.toFin (UInt8.toBitVec b)))) (byte_ints r)))))
+;; a literal is a String; its bytes as the list the externs take
+(fn utf8 ((s String)) (List Int) (byte_ints (Array.toList (ByteArray.data (String.toByteArray s)))))
+(fn mk ((k Int)) Box
+  (if (< 450000 k)
+    (Mk
+      3858250964163664151601655629294465108668563029965419164112966496665611407088786419153324370999392168551412858674546713514313652228812060119751238732640772923784953672422761029791382906861291063158433093372952049727543548976754888997758661424760508468677735916443826088508745872423830978304455970762649
+      k)
+    (Mk
+      3606632272572553039358957329100325561659614734397075013711827752501160230578562212048733825122019831936860030989679012018601257725611655335428489419308817472311142892828705536889314687227061720649534247486344484985043546336310886635273938188696889289286463841678609387741971659124828875064849853515625
+      k)))
+(fn numeral ((k Int)) Int
+  (if (< 450000 k)
+    3858250964163664151601655629294465108668563029965419164112966496665611407088786419153324370999392168551412858674546713514313652228812060119751238732640772923784953672422761029791382906861291063158433093372952049727543548976754888997758661424760508468677735916443826088508745872423830978304455970762649
+    3606632272572553039358957329100325561659614734397075013711827752501160230578562212048733825122019831936860030989679012018601257725611655335428489419308817472311142892828705536889314687227061720649534247486344484985043546336310886635273938188696889289286463841678609387741971659124828875064849853515625))
+(fn build ((k Int) (acc (List Box))) (List Box)
+  (measure k)
+  (if (= k 0) acc (build (- k 1) (cons (mk k) acc))))
+;; 0 where the box holds the numeral of its number, 1 where it holds anything else
+(fn off ((b Box)) Int
+  (match b
+    ((Mk n k) (if (= n (numeral k)) 0 1))))
+(fn wrong ((bs (List Box)) (acc Int)) Int
+  (measure (struct bs))
+  (match bs
+    (nil acc)
+    ((cons b r) (wrong r (+ acc (off b))))))
+(fn main ((w World)) World
+  (write_line
+    (if (= (wrong (build 680000 nil) 0) 0) (utf8 "big field: ok") (utf8 "big field: wrong"))
+    w))

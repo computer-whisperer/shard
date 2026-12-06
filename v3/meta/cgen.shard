@@ -286,10 +286,17 @@
 (type CgRs (CgsOk (List CgDoc)) (CgsErr (List Int)))
 
 ;; a numeral inside the runtime's small integers is a C constant; outside, parsed at run time
+;; into a cell
+(fn cg_small ((n Int)) Bool (bool_and (<= -4611686018427387904 n) (<= n 4611686018427387903)))
 (fn cg_int ((n Int)) CgDoc
-  (if (bool_and (<= -4611686018427387904 n) (<= n 4611686018427387903))
-    (cg_cat3 (CgS (utf8 "rt_tag_int(")) (cg_num n) (CgS (utf8 "LL)")))
-    (cg_cat3 (CgS (utf8 "rt_big_dec(\"")) (cg_num n) (CgS (utf8 "\")")))))
+  (if (cg_small n) (cg_cat3 (CgS (utf8 "rt_tag_int(")) (cg_num n) (CgS (utf8 "LL)")))
+  (cg_cat3 (CgS (utf8 "rt_big_dec(\"")) (cg_num n) (CgS (utf8 "\")")))))
+;; an atom whose C allocates: a numeral outside the small integers
+(fn cg_allocates ((t ETerm)) Bool
+  (match t
+    ((ELit (LNat n)) (bool_not (cg_small n)))
+    ((ELit (LInt n)) (bool_not (cg_small n)))
+    (_ false)))
 (fn cg_atom ((t ETerm) (env (List (List Int))) (cx CgCx)) CgR
   (match t
     ((EBVar i)
@@ -320,7 +327,10 @@
 ;; NAME(a, b, …)
 (fn cg_apply ((f (List Int)) (ds (List CgDoc))) CgDoc
   (cg_cat4 (CgS f) (CgS (utf8 "(")) (cg_commas ds) (CgS (utf8 ")"))))
-;; an allocation, as a statement expression; the four cells the runtime keeps by name
+;; an allocation, as a statement expression; the four cells the runtime keeps by name. The
+;; runtime's collector reads a cell that outlived a collection once, so every field is stored
+;; before the next allocation (rt.h): an operand that allocates is bound before the cell is made
+;; (cg_binds) and stored by that name
 (fn cg_ctor ((c Name) (as (List ETerm)) (env (List (List Int))) (cx CgCx)) CgR
   (match (cg_tag_of cx c)
     (none (CgErr (append (utf8 "an unknown constructor: ") (show_name c))))
@@ -340,19 +350,39 @@
            ((CgsOk ds)
             (CgOk
               (cg_cat4
-                (cg_cat3 (CgS (utf8 "({ value_t c_ = rt_alloc(")) (cg_num tag) (CgS (utf8 ", ")))
-                (cg_cat3 (cg_num (len ds)) (CgS (utf8 "); ")) (cg_stores ds 0))
-                (CgS (utf8 " c_; })"))
-                (CgS (utf8 "")))))))))))
-(fn cg_stores ((ds (List CgDoc)) (i Int)) CgDoc
-  (measure (List.length ds))
-  (match ds
+                (cg_cat3 (CgS (utf8 "({ ")) (cg_binds as ds 0) (CgS (utf8 "value_t c_ = rt_alloc(")))
+                (cg_cat4 (cg_num tag) (CgS (utf8 ", ")) (cg_num (len ds)) (CgS (utf8 "); ")))
+                (cg_stores as ds 0)
+                (CgS (utf8 " c_; })")))))))))))
+;; the name the operand at place i of a constructor is bound to, where it is bound
+(fn cg_bound ((i Int)) CgDoc (cg_cat3 (CgS (utf8 "b")) (cg_num i) (CgS (utf8 "_"))))
+;; the bindings before a constructor's cell: each operand that allocates, its C in ds
+(fn cg_binds ((as (List ETerm)) (ds (List CgDoc)) (i Int)) CgDoc
+  (measure (struct as))
+  (match as
     (nil (CgS nil))
-    ((cons d r)
-     (cg_cat4 (cg_cat3 (CgS (utf8 "rt_cellof(c_)->fields[")) (cg_num i) (CgS (utf8 "] = "))) d
-       (CgS (utf8 "; "))
-       (cg_stores r (+ i 1))))))
-(fulfills cg_stores.dec_1 (by (intro p d r h) (rw h) (rw List.length_cons) (arith)))
+    ((cons a ar)
+     (match ds
+       (nil (CgS nil))
+       ((cons d r)
+        (if (cg_allocates a)
+          (cg_cat4 (cg_cat3 (CgS (utf8 "value_t ")) (cg_bound i) (CgS (utf8 " = "))) d
+            (CgS (utf8 "; "))
+            (cg_binds ar r (+ i 1)))
+          (cg_binds ar r (+ i 1))))))))
+;; the stores of a constructor's fields: an operand's C, or the name it was bound to
+(fn cg_stores ((as (List ETerm)) (ds (List CgDoc)) (i Int)) CgDoc
+  (measure (struct as))
+  (match as
+    (nil (CgS nil))
+    ((cons a ar)
+     (match ds
+       (nil (CgS nil))
+       ((cons d r)
+        (cg_cat4 (cg_cat3 (CgS (utf8 "rt_cellof(c_)->fields[")) (cg_num i) (CgS (utf8 "] = ")))
+          (if (cg_allocates a) (cg_bound i) d)
+          (CgS (utf8 "; "))
+          (cg_stores ar r (+ i 1))))))))
 (fn cg_rhs ((t ETerm) (env (List (List Int))) (cx CgCx)) CgR
   (match t
     ((ECtor c as) (cg_ctor c as env cx))
@@ -553,7 +583,7 @@
             ((LInt v) v)
             (_ 0))))
        ;; a C case label is a small integer; a larger scrutinee takes the default
-       (if (bool_not (bool_and (<= -4611686018427387904 n) (<= n 4611686018427387903)))
+       (if (bool_not (cg_small n))
          (CgErr (utf8 "a numeral pattern outside the runtime's small integers"))
          (match (cg_tail body env cx (+ ind 1))
            ((CgErr m) (CgErr m))
