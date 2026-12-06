@@ -2161,8 +2161,8 @@ Figures that still calibrate the decisions above. On the development machine (24
 unless said. "Native" is the compiled loader; "bootstrap" is the Rust evaluator. Several are single
 measurements; measure again before building on one.
 
-- Init export: 6,490,422 lines, 57,977 declarations. Full replay by K: native 380–435 s at ~29 GB
-  peak; bootstrap 4,591 s at 8.0 GB (one theorem of it takes about 25 minutes).
+- Init export: 6,490,422 lines, 57,977 declarations. Full replay by K: native 504–539 s at 42 GB
+  peak (2026-12-05; 4.7 GB of it live data at the most, `OPEN.md` §3); bootstrap 4,591 s at 8.0 GB (one theorem of it takes about 25 minutes).
 - K's nodes with ids, cached hashes and memo tables: export chunks 0–4 check in 7.8–18.6 s each,
   flat in the DAG size; as plain trees 13 / 28 / 48 / — / 118 s.
 - K's limits per declaration: 10^8 ticks, depth 8,192. One evaluator-run proof as a single theorem
