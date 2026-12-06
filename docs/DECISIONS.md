@@ -2282,7 +2282,13 @@ entries are explained under "Measured" at the end.
   a tag of its own for a cell on a free list, so that a stale word marks nothing; the two
   constants; no upper bound on the spacing, where the collector before stopped at 2 GiB. Known
   and left: a sweep walks every cell of the heap at every collection and is most of a
-  collection's time (`OPEN.md` §3).
+  collection's time (`OPEN.md` §3). And the room it leaves: a collection is due after an
+  allocation of twice the marked bytes, so the heap reaches three to six times the live data
+  — the run of the compile step's largest build program holds 35 GB for 8 GB live. The
+  owner, to the two — leave it; a collection due sooner, for less memory and more time, the
+  time not measured —: "Leave the collector as is" (2026-12-06; the agent's lean, no reason
+  given: a checkpoint). So the compile step's build programs go three side by side on the
+  development machine (`OPEN.md` §1, §3).
 
 ## Proofs and automation
 
@@ -2610,7 +2616,8 @@ entries are explained under "Measured" at the end.
   neither is built: together they take a fifth off a checked load of the toolchain and
   nothing off the Init replay, and names at no cost at all would take a third off the load
   (Measured). The agent's reading of "proper refinements": a fast representation of a name
-  is the lowering's to make, proven to refine the plain one, not K's source's to carry.
+  is the lowering's to make, proven to refine the plain one, not K's source's to carry. The
+  owner, with the measurements: "leave names alone" (2026-12-06).
 
 ## Layout
 

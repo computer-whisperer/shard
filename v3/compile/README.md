@@ -1196,7 +1196,7 @@ and left, and that the build goes on (one checked build, about three minutes):
 v3/compile/test/stop_facts.sh
 ```
 
-And `v3/compile/test/tie_shapes.sh`, not yet among the suite's entrypoints: what a walk ties,
+And `v3/compile/test/tie_shapes.sh`: what a walk ties,
 on code and meanings in shapes no program has: that a build of meanings that count ends, the
 facts made of them, the ties filled — those of code that makes a list in a buffer among
 them — and the three that must be left (one checked build, about three minutes):
