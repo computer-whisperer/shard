@@ -1807,6 +1807,31 @@ entries are explained under "Measured" at the end.
   sentence on the meaning's lemmas, wrote the code, the claim and the kit; the build stated
   and proved three facts, and the check filled the four ties and the file's theorem at the
   first turn that got past the count of parentheses. One session, a near copy of `say`.
+- The runtime's collector keeps a collection's marks: a cell that outlived one collection is
+  not read by the next, which marks from the roots through the cells made since and stops at
+  a marked one; a full collection, which forgets the marks and reads every reachable cell,
+  runs when the marked bytes have doubled since the last full one, and is the one that frees
+  what died among the marked. A collection is due by the bytes allocated since the last —
+  twice the marked bytes, 64 MiB at the least — and runs at the first request no free list
+  serves, so what a sweep freed is used before the heap grows (`rt.h`). Not the collector
+  before it, which collected by the heap's growth and marked everything each time: its heap
+  grew by one spacing at every collection, whatever stood on the free lists, and a binary
+  held ten times its live data. Not that collector with the trigger alone changed, which was
+  what the agent first proposed and the owner first agreed to: it holds the memory and pays
+  15% to 64% more time, every collection marking the long-lived data again (Measured). The
+  owner, to the three — leave it, the trigger alone, this one —: "Let's proceed with the
+  collector that keeps survivors marked". It rests on one rule of whoever fills a cell, the
+  generated C and the runtime's own builders: every field is stored before the next
+  allocation and none a second time — a marked cell then names marked cells only. The
+  generated C broke it in one form, a numeral outside 63 bits written straight into a
+  constructor (the numeral's cell was made after the constructor's, between the stores);
+  such an operand is now bound before the cell is made (`cgen.shard` `cg_ctor`, `cg_binds`;
+  `v3/pins/emit/big_field`, which the form before fails on this collector). Chosen inside it
+  and not put to the owner one by one: the marks as a second bitmap beside the cell starts';
+  a tag of its own for a cell on a free list, so that a stale word marks nothing; the two
+  constants; no upper bound on the spacing, where the collector before stopped at 2 GiB. Known
+  and left: a sweep walks every cell of the heap at every collection and is most of a
+  collection's time (`OPEN.md` §3).
 
 ## Proofs and automation
 
@@ -2125,6 +2150,16 @@ entries are explained under "Measured" at the end.
   at every round. The lists are the ones the rounds made before, by the same steps in the
   same order — a count names its obligation, so the one proved last is found and taken out
   by number —, and the records of a load are the same bytes (Measured).
+- A change that makes K's source more complex for speed waits for a doubling of the checker's
+  throughput. The owner, asked whether to keep a hash in each name or to index K's join of
+  two closures of axioms: "test both approaches to making names cheap. Chasing 10%-scale
+  efficiency gains now at cost of making the core kernel source more complex before our
+  lowering process can make those proper refinements is not worth it, but if we can ~double
+  our checker throughput then I am willing to entertain them now." Both were measured and
+  neither is built: together they take a fifth off a checked load of the toolchain and
+  nothing off the Init replay, and names at no cost at all would take a third off the load
+  (Measured). The agent's reading of "proper refinements": a fast representation of a name
+  is the lowering's to make, proven to refine the plain one, not K's source's to carry.
 
 ## Layout
 
@@ -2161,8 +2196,8 @@ Figures that still calibrate the decisions above. On the development machine (24
 unless said. "Native" is the compiled loader; "bootstrap" is the Rust evaluator. Several are single
 measurements; measure again before building on one.
 
-- Init export: 6,490,422 lines, 57,977 declarations. Full replay by K: native 504–539 s at 42 GB
-  peak (2026-12-05; 4.7 GB of it live data at the most, `OPEN.md` §3); bootstrap 4,591 s at 8.0 GB (one theorem of it takes about 25 minutes).
+- Init export: 6,490,422 lines, 57,977 declarations. Full replay by K: native 540 s at 28 GB
+  peak (2026-12-06; 4.0 GB of it live data at the most a full collection found); bootstrap 4,591 s at 8.0 GB (one theorem of it takes about 25 minutes).
 - K's nodes with ids, cached hashes and memo tables: export chunks 0–4 check in 7.8–18.6 s each,
   flat in the DAG size; as plain trees 13 / 28 / 48 / — / 118 s.
 - K's limits per declaration: 10^8 ticks, depth 8,192. One evaluator-run proof as a single theorem
@@ -3266,3 +3301,33 @@ measurements; measure again before building on one.
   failed), the suite on the binaries with the tie and the build programs (81 entrypoints;
   626 and 40 checks of the two build tests, the pipeline's counts), `stop_facts`' build 167
   s. Live data peaks at 0.9 GB of the 12 GB resident (`SHARD_STATS`).
+- The runtime's collector before and after it kept its marks (2026-12-06; natively; one
+  loader's C over each runtime, the outputs the same bytes). The checked load of the
+  toolchain, alone: 161 s at 11.4 GB before, 154 s at 3.1 GB after; four such loads at once:
+  179–181 s each before, 183–188 s after. After: 157 collections for 46, ten of them full;
+  marking 3 s and sweeping 18 s of the 154. The Init replay: 540 s at 27.6 GB after, 504–539
+  s at 42 GB before; 179 collections, 25 full, marking 17 s and sweeping 83 s of 604 where
+  two replays ran side by side. The trigger alone changed on the collector before — a
+  collection by the bytes allocated since the last, at one, two or four times the live
+  bytes; five loads at once, the unchanged one 294 s —: the load at 2.1, 3.0 or 4.8 GB for
+  64%, 35% or 15% more time. The checks before the push: 32 binaries built and their C text
+  the same from both engines; the toolchain's check (32 roots, 184,653 declarations, none
+  failed); the suite on the binaries (81 entrypoints; the native tie 86 checks, one more for
+  `v3/pins/emit/big_field`; 626 and 40 of the two build tests); the replay gate. The census
+  of the loader's closure by its checked load (`v3/tools/load.shard` with K's directory and
+  the facilities'): 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
+  proved, of 798 functions; 188 s at 3 GB.
+- Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
+  On the checked load of the toolchain, four loaders side by side, run twice, every output
+  the same bytes: a hash kept in each name — emulated in the emitted C: a third field in a
+  name's cell, filled where the cell is made from the parent's hash and the component;
+  `hash_name` reads it and `name_eq` compares the two hashes first — 15% and 18% less time;
+  K's join of closures through an index of the names gathered so far (`k/axioms.shard`
+  `closures_of`, the lists the same, in the same order) 9% and 5% less; both 19% and 17%
+  less. Calls: 46.3 thousand million; 30.8 with the hash, 37.1 with the index, 29.1 with
+  both. A hash does not spare the comparison of two equal names, which a table's hit is;
+  and in a profile of the loader with both changes what is left of comparing and hashing
+  names is 19% of its time, so names at no cost at all are 1.5 times the throughput at the
+  most. On the Init replay the two change nothing: 604 s without, 607 s with both, side by
+  side. After them the load's time is allocation and collection (over a third of the
+  samples), the maps keyed by integers (12%), and K's inference and conversion.

@@ -270,9 +270,9 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 | `ev.shard` | 1,887 | `ev`, the definition of "run": links a `Prog` into a private form (constructors as tags, functions as indices) and runs it as a machine with an explicit continuation, fuel spent per function entry. Also `prepare`/`invoke`/`invoke_run` (the handle and its two doors), the argument validation, the text codec for command-line arguments, `run_prog`, the loop over a run's host calls (`run_loop`: a definition by the calls the run may still make, 10^18 at its start, `host_calls_max`), the extern wire by declared type (six host calls), the effect trace. | `host`, `prog`, `intmap`, `util` | `run.shard` (the door on a load), `api.shard` (`program_run`, through `run.shard`; a tactic library's run, through `producer.shard`), tests `ev_test`, `prims_test`, `entry_test`, `handle_test`, `rows_test`, `project_test`, `loader_test`, `calc_harness` |
 | `run.shard` | 183 | A load's program run from an entry, the command line's `--run`: `run_load`/`run_load_as` prepare the entry at `ev`'s checked door with effects, refuse it `preconditioned` for what the load's environment shows of it that the program does not state (an evidence binder, a proposition field of a parameter's constructor), read the arguments by the text codec and invoke once. | `loader`, `ev`, K's view (`kernel.k`), `kw`, `etable`, `prog` | `api.shard` (`program_run`: the command's `--run`, `--lowered`), `test/entry_test.shard` |
 | `lower.shard` | 951 | Back end stage 1, `lw_prog : Prog → Prog`: to a named form, the seven expression rows for Init's primitives whose runtime operation differs (`Nat.sub div mod`, `Int.tdiv tmod ediv emod`), lifting of `if`/`match` in operand position, nested patterns to flat chains, every operand an atom, back to indices. `lw_role` gives the eight wire roles. Refuses unlinked `sig`s, primitives with no runtime operation, string patterns. | `prog`, `name`, `util` | `emit.shard`, `cgen.shard` (`lw_role`), `load.shard` (`--lowered`) |
-| `cgen.shard` | 853 | Back end stage 2, `cg_prog`: the restricted form transcribed to C over `rt.h` — name mangling, tags (900–908 by role, others from 1000, odd for a type's second constructor), per-function text, the files (`prog.h` with what every unit reads, `main.c` with the tables and `main`, parts of 400 functions), each `.c` a translation unit of its own. Refuses anything outside the restricted form, a numeral pattern past the small integers, an extern with no shim, a missing `main` or one with parameters before the World, a constructor of more than 125 fields, a constructor named as a cell of the runtime at another place in its type. | `lower`, `prog`, `intmap`, `name`, `util` | `emit.shard` |
+| `cgen.shard` | 881 | Back end stage 2, `cg_prog`: the restricted form transcribed to C over `rt.h` — name mangling, tags (900–908 by role, others from 1000, odd for a type's second constructor), per-function text, a constructor's cell filled before the next allocation (an operand that allocates is bound first: the collector's rule), the files (`prog.h` with what every unit reads, `main.c` with the tables and `main`, parts of 400 functions), each `.c` a translation unit of its own. Refuses anything outside the restricted form, a numeral pattern past the small integers, an extern with no shim, a missing `main` or one with parameters before the World, a constructor of more than 125 fields, a constructor named as a cell of the runtime at another place in its type. | `lower`, `prog`, `intmap`, `name`, `util` | `emit.shard` |
 | `emit.shard` | 105 | The back end's driver `emit_prog`: lowering, generation, the `map` lines (C name, kind, identity, source file), the module count. | `prog`, `etable`, `lower`, `cgen` | `load.shard` (`--emit`) |
-| `rt.h` | 966 (C) | The runtime under the generated C, in two halves. Every unit's: tagged small integers, cells, the primitives' inline paths, declarations of the rest. `main.c`'s alone (`RT_MAIN`), once in a program: the allocator, the conservative mark–sweep collector, bignum arithmetic, seven extern shims, traps, `SHARD_STATS` counters, `rt_init`. | libc, GNU C extensions, Linux `mmap`/`setrlimit` | generated C (`cc … -I v3/kernel`: `v3/build.sh`) |
+| `rt.h` | 1015 (C) | The runtime under the generated C, in two halves. Every unit's: tagged small integers, cells, the primitives' inline paths, declarations of the rest. `main.c`'s alone (`RT_MAIN`), once in a program: the allocator, the conservative mark–sweep collector that keeps its marks between collections, bignum arithmetic, seven extern shims, traps, `SHARD_STATS` counters, `rt_init`. | libc, GNU C extensions, Linux `mmap`/`setrlimit` | generated C (`cc … -I v3/kernel`: `v3/build.sh`) |
 | `host.shard` | 21 | The toolchain's World type and seven extern declarations, text as `(List Int)` (`get_args read_file read_range write write_line write_file exit`). | — | every toolchain entrypoint; `ev.shard` (its driver performs six of them through these) |
 | `v3/tools/load.shard` | 305 | The loader's command line, on the view. In this area: `--run MODULE.FN … -- ARG…` with `--fuel`, `--trace`, `--lowered` (`main_run` over `program_run`, the exit codes 2–6), `--emit DIR` (`main_emit` over `program_c`: writes the C parts, `map`, `sources`; the `EMIT:` line), `--dump` (`main_dump` over `program_text`), `--facts OUT` (`write_facts` over `facts_text`). | the view; `api.shard` puts each call over `run.shard`, `emit.shard`, `dump.shard`, `facts.shard`, `lower.shard` | `eval direct v3/tools/load.shard …`, `v3/bin/load …`; `v3/build.sh` (the emit); most shell tests |
 | `dump.shard` | 290 | A `Prog` as the canonical text that the bootstrap's `eval dump` also prints: one line per declaration, sorted; a stated projection (last name components). | `prog`, `etable` | `load.shard --dump`; `test/parity_test.sh`, `test/plain_test.sh`, `test/template_test.sh` |
@@ -661,8 +661,20 @@ evaluator's tags do, so a binary takes the branch `ev` takes on a value of any t
 non-moving mark–sweep collector that runs only inside an allocation. Its roots are the C stack,
 the callee-saved registers and the five cells the runtime keeps (the generated text holds no
 value outside its functions); a per-slot bitmap of cell starts rejects words
-that only look like pointers. Freed cells go to free lists by size. A collection follows every
-64 MiB to 2 GiB of fresh allocation, in proportion to what the last one found live.
+that only look like pointers, and a freed cell carries a tag of its own, so a stale word that
+names one marks nothing. Freed cells go to free lists by size and are used before the heap
+grows. The marks are a second per-slot bitmap that a sweep leaves set: a cell that outlived a
+collection is not read by the next one, which marks only through the cells made since. A full
+collection clears the marks and reads every reachable cell; it runs when the marked bytes have
+doubled since the last full one. A collection is due after an allocation of twice the marked
+bytes, 64 MiB at the least, so a binary's memory stays near three times what is marked.
+
+The collector rests on one rule of whoever fills a cell: every field is stored before the next
+allocation, and none is stored a second time. A marked cell then names marked cells only. The
+generator keeps it — a constructor's operands are variables and small numerals, and a numeral
+past 63 bits, which is a cell of its own, is bound before the constructor's cell is made
+(`cg_ctor`; `v3/pins/emit/big_field`) — and so do the runtime's own builders of lists, pairs
+and numbers.
 
 | limit | what happens |
 |---|---|
@@ -852,7 +864,7 @@ one.
 `v3/kernel/test/*_test.shard` and `v3/kernel/k/test/*_test.shard` (run as `$EVAL direct FILE`; the
 exit code is the failure count), `v3/kernel/test/*_test.sh` and `v3/tools/*/test/*_test.sh`.
 `V3_ENGINE=native` runs them on the binaries through the shim; `V3_TEST_OUT=DIR` keeps each
-entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's two tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs holds 12 GB (`V3_CLAIM_JOBS`, 3 by default, is how many `claim_build.sh` starts at a time).
+entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's two tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs is a checked load of minutes at 3 GB (`V3_CLAIM_JOBS`, 3 by default, is how many `claim_build.sh` starts at a time).
 Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove it on exit.
 
 | entrypoint | purpose |
@@ -981,9 +993,9 @@ the push that carried the code.
 The whole push is examined, so code pushed with its documents is gated, and any doubt (a new
 branch, a manual run) runs the gates. `glab ci run -b main` forces a full run.
 
-*Durations:* the loader's own closure (9,174 declarations) emits in about 128 s on the
-bootstrap as a build reads it, and in 10 s by the loader's binary, on the dev box, and its C text — 32 units — compiles in 8 s side by side; the checked load of that closure, the toolchain's check, is 116 s on the binary; the export takes 77 s and its axiom oracle 15 s; the full
-replay 420 s on the dev box and 1,260 s on the CI runner, at 29 GB; the index about 1,950 s on
+*Durations:* the loader's own closure (10,274 declarations) emits in about 160 s on the
+bootstrap as a build reads it, and in 16 s by the loader's binary, on the dev box, and its C text — 35 units — compiles in 11 s side by side; the checked load of that closure, the toolchain's check, is 188 s on the binary at 3 GB; the export takes 77 s and its axiom oracle 15 s; the full
+replay 540 s on the dev box and near four times that on the CI runner, at 28 GB; the index about 1,950 s on
 the bootstrap on the CI runner, 14 times the binary's. The runner takes 2 to 3 times the dev
 box's time for a step (`DECISIONS.md`, Measured, has a pipeline's minutes). CI's timeouts
 are 30 min (`host`), 4 h (`v3`, `native`: the suite on the bootstrap takes 1 h 10 on the
