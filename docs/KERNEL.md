@@ -864,7 +864,7 @@ one.
 `v3/kernel/test/*_test.shard` and `v3/kernel/k/test/*_test.shard` (run as `$EVAL direct FILE`; the
 exit code is the failure count), `v3/kernel/test/*_test.sh` and `v3/tools/*/test/*_test.sh`.
 `V3_ENGINE=native` runs them on the binaries through the shim; `V3_TEST_OUT=DIR` keeps each
-entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's two tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs is a checked load of minutes at 3 GB (`V3_CLAIM_JOBS`, 3 by default, is how many `claim_build.sh` starts at a time).
+entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's two tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs is a checked load of minutes at 4 GB, and the built program's run after it holds 5.4 GB for under a minute (`V3_CLAIM_JOBS` is how many `claim_build.sh` starts at a time).
 Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove it on exit.
 
 | entrypoint | purpose |
