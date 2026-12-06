@@ -2109,6 +2109,22 @@ entries are explained under "Measured" at the end.
   that branch's session as it relayed them: "pass a message to the agent working in the
   main branch on the toolchain fix. Let's treat that agent as the main kernel editor"; and
   here: "I figured it would be best to concentrate kernel changes here".
+- Work on the toolchain's speed is taken where it slows the bootstrap, and stands behind work
+  on the core algorithm otherwise; not a cache or a mode that lets one part of a check be
+  skipped. The owner, of a record that would have let a build skip the toolchain's check: "I
+  don't think this is the right approach. Check operations being slow is a global issue for
+  shard, and adding a cache on this specific part of it likely adds complexity that is too
+  specific."; and of the costs a profile of the check then showed: "These are things that
+  normally I would consider slating for implementation optimizations over the core
+  algorithm. However, since this is slowing down the bootstrap process, let's go ahead with
+  the changes."
+- The loader asks its account of proved obligations about a name once, as the name enters a
+  closure, and each round of the replacement reads what was found (`loader.shard`
+  `dis_marks`, `discharge_marks`; the link's `link_proved` on the same list, an obligation
+  whose proof does not enter left in it with its mark cleared); not a lookup of every name
+  at every round. The lists are the ones the rounds made before, by the same steps in the
+  same order — a count names its obligation, so the one proved last is found and taken out
+  by number —, and the records of a load are the same bytes (Measured).
 
 ## Layout
 
@@ -3230,3 +3246,23 @@ measurements; measure again before building on one.
   the trial's nine stored proofs out of date — their key is the statement's dependencies —
   and `prove` wrote them again. The seventeen x86 and compile entrypoints pass natively,
   1,006 checks, the processor's runs among them.
+- Where a checked load's time goes, and the loader's account asked once a name (2026-12-05;
+  natively, single measurements). The load: a client's root with K's directory and the
+  facilities' as further roots (`v3/compile/greet_build.shard v3/kernel/k v3/meta`) — 78
+  modules, 42,853 declarations accepted, 2,137 obligations discharged; 315 s, 12.5 GB
+  resident. By `perf`'s samples (49 a second, 14,866): 42% under `discharge_axs`, which
+  asked the account about every name of a closure at every round — 247 million lookups,
+  each a hash of the name's bytes —; 7% K's joining of closures (`k/axioms.shard`
+  `closures_of`, every name of one list compared with every name of the other); K's
+  inference 12% and conversion 11%, overlapping; allocation and collection 20%; the reader
+  2%; the elaborator, the unifier, the proof steps, the definer and the erasure under 5%
+  together. Two samples in three stood in the hashing and comparing of names
+  (`name.shard` `mix`, `name_eq`; `sym_eq`; `int_list_eq`; `im_find`), whoever asked. The
+  unifier's fallback to K's head-normal forms (`unify.shard` `unify_fallback`): no sample.
+  With the account asked once a name: 194 s, and 46.3 thousand million calls for 71.9. The loader before and after, on one tree,
+  print the same bytes for that load (55,323 lines, 40,674 `ACCEPT` records) and for the
+  linked load of the loader's driver (55,110 lines, 31 `LINK` records). The checks before
+  the push: 32 binaries built, the toolchain's check (32 roots, 184,637 declarations, none
+  failed), the suite on the binaries with the tie and the build programs (81 entrypoints;
+  626 and 40 checks of the two build tests, the pipeline's counts), `stop_facts`' build 167
+  s. Live data peaks at 0.9 GB of the 12 GB resident (`SHARD_STATS`).
