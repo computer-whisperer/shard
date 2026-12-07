@@ -15,7 +15,8 @@ revises. A producer's output is only as good as what the check accepts.
 
 This document is the whole of what a producer is told; it is written to be handed to a model
 as it stands. The first producers were sessions of a small model given this text and the
-check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift` below).
+check (`twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mend`
+below).
 
 WHERE THINGS STAND. All paths are from the repository's top. A program's files stand in a
 directory of its own, `v3/compile/examples/NAME/`: the meaning a producer is handed is
@@ -38,14 +39,15 @@ and the file's theorem" below):
     skip_src.shard  skip_ir.shard  skip_claim.shard  skip_build.shard    a test on a byte of an argument
     tally_src.shard tally_ir.shard tally_claim.shard tally_build.shard   a loop that counts a number down
 
-and ten that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
+and eleven that a producer wrote from this document: `twice_*.shard`, `echo_*.shard`,
 `shout_*.shard`, `wrap_*.shard`, `digits_*.shard` (two tests of a byte, one after the other),
 `bars_*.shard` (a count taken from a string's length, the loop that counts called from
 the loop over the arguments), `flags_*.shard` (a test of a byte, then the rest of the
 string written), `nums_*.shard` (a line made in a buffer whose room a test of a length
 shows), `back_*.shard` (a chain of cells built in a region and followed, each string in
-brackets) and `sift_*.shard` (the same, what follows the chain calling a function that tests
-a byte).
+brackets), `sift_*.shard` (the same, what follows the chain calling a function that tests
+a byte) and `mend_*.shard` (a text read into a tree of blocks in a region, and the tree
+written back).
 
 Also read the statements (not the proofs) in `lib/rep.shard`: it is the vocabulary a claim's
 hypotheses are written in, and the lemmas a kit names.
@@ -364,6 +366,120 @@ allotted, and no region is needed.
   with D the number N - 1 written out. The stack a start is assumed is for that depth.
 - THE KIT needs nothing for the call or the depth: no lemma is added for either.
 
+## A tree read from a text and built in a region
+
+A meaning may read its input into a TREE and then go over the tree: `tree_src.shard` reads a
+text of a small bracket language and writes its items, a word a line, each indented by its
+depth of brackets (`tree_ir.shard`, `tree_claim.shard`, `tree_build.shard`: read all four
+files). The type is `sx.shard`'s — `(Nil)`, `(Word s r)` a word and the items after it,
+`(Sub c r)` a list's items and the items after it —, and the libraries are `text.shard`
+(`hd`, `tl`), `tree.shard` (a tree that stands in memory, followed), `grow.shard` (a tree
+built at a mark) and `scan.shard` (a text read through a cursor): read their statements. A
+program of this kind has `tree`'s functions in `tree`'s order — the length; what the walker
+calls; the walker; the reader; then FIVE small functions down from the entry — and a
+producer's differs in what the walker does, in the bytes the reader tests, and in the
+numbers. THIS IS ONE LIBRARY'S WAY to read a tree, not the compile system's: this section is
+for a meaning written as `tree`'s is.
+
+- THE MEANING'S READER is two functions of a FUEL `n` and the text `s`: `rd_t n s`, the tree,
+  and `rd_r n s`, the text a list leaves unread. Each tests the text's first byte, `(hd s)`
+  — 0 at the text's end —, in a fixed order: the end; the bytes passed over; the byte that
+  closes a list; the byte that opens one; any other byte is a word of that one byte,
+  `(Word (cons (hd s) nil) …)`. The fuel is the text's length, and it is counted down in the
+  code as in the meaning.
+- THE REGION is J words of the file's data, as a buffer is ("A program on a buffer":
+  `(hb (buf_rep blo bhi buf J))`, the region read and written, apart from each other region,
+  the region's first). A node is a BLOCK of four words; blocks stand from the region's
+  SECOND word up. k bytes into the region is THE MARK'S WORD, which holds the address of the
+  first free byte; the word after it, k + 8 bytes in, is THE CURSOR'S, which holds the
+  address of the next unread byte of the text. The code allots a block for a byte of the
+  text at most: a text shorter than N bytes has room where `32·(N − 1) + 8 <= k`, and the
+  two words fit where `J = k / 8 + 2` (k a multiple of 8). `tree`: N = 16, k = 512, J = 66.
+- THE READER'S CODE (`tree_code3`: copy it, with its own index in its three calls and the
+  meaning's own bytes in its tests, the tests in the meaning's order; a second byte passed
+  over is a second test with the same tail call). It is handed the fuel, the cursor's
+  address and the address of the mark's word, and answers the tree's address. Copy as they
+  stand: the test for the text's end first, then the cursor's word stored, then the other
+  tests of the byte; a list's block made after BOTH its calls and a word's after its one; a
+  block's four stores and then the mark's word, in that order. ITS TIE (`tree_at_tie3`: copy it, with the names): the fuel `n` is a
+  parameter of the theorem; the text, the fuel's word, the mark, the memory and the World
+  are quantified after it; the premises are `(= (w64_val x) n)`, `(txt_room g f s)`,
+  `(top_rep blo bhi m g f)`, `(cur_at sp hi m cur s)` IN THAT ORDER; the word is
+  `(sx_root f (rd_t n s))`, the condition
+  `(txt_built m blo bhi sp hi g f cur s (rd_t n s) (rd_r n s))`, the World `w0`, the depth
+  `n`; it is `fn_ties_in`, and the hint is `(count n)` with no `uses`. Among its hypotheses
+  are `(hcr (cur_rep blo bhi g cur))` and `(hAB (or (<= bhi sp) (<= hi blo)))`.
+- THE WALKER is handed a node's address `a` and what else the meaning's function takes (the
+  address of each data word it writes; `tree`'s depth, a word the meaning is written with).
+  No item: `(SIf (EVar a) CLtu (ENum (w64 1)) NO-ITEM SOME)`. In SOME the block's first word
+  says which: `(SLet t (ELoad (EVar a)))`, `(SIf (EVar t) CLtu (ENum (w64 1)) WORD LIST)`. In
+  WORD the bytes' address is `(ELoad (EOp OAdd (EVar a) (ENum (w64 8))))`, their count the
+  word at `a + 16`, the items after the word the node at `a + 24`; `(SCall x (CExt 0) (list
+  (EVar bytes) (EVar count)) K)` writes the word `s`. In LIST the list's items are the node
+  at `a + 8` and the items after the list the node at `a + 16`. The meaning's call of itself
+  for a list's items is `(SCall x (CRec i) …)`, a call that may nest — load what is wanted
+  after it BEFORE it —; its call for the items after, the last thing it does, is
+  `(STail (CFn i) …)`. ITS TIE (`tree_at_tie2`): the tree `t` is a parameter; `a`, the
+  meaning's own words, the memory and the World are quantified after it; the premises are
+  `(sx_rep blo bhi sp hi m a t)` first, then each data word's bytes — a `bytes_rep` of its
+  own for each word, in a region of its own —; the condition is
+  `(unchanged m)`, the World the meaning's function of `t`; it is `fn_ties_in` within the
+  depth `(ht t)`, and the hint is `(induct t)`. It reads the region and the text's region (a
+  word's bytes are the text's own) and each data word's; it writes none.
+- THE FIVE FUNCTIONS FROM THE ENTRY (`tree_code4` to `tree_code8`, `tree_at_tie4` to
+  `tree_at_tie8`). EACH DOES ONE THING AND HANDS ON, and its tie has as HYPOTHESES the facts
+  the one before it made — so that what a tie's proof must find is one lemma away. Copy
+  them, the code and the ties, with the indexes, the data words handed down, the numbers N,
+  k, k + 8, J and the depth D = N − 1 changed, and the World the meaning's. From the entry
+  down:
+  - THE ENTRY (8) passes over the name ("the argument block"); its word and World are those
+    of the meaning WRAPPED, `(or_short NAME_need N (w64 75) NAME args w0)`; hint
+    `(cases args)`. `NAME_need` and `text_need` are written in `NAME_ir.shard` as `tree`'s
+    are: the length of the first argument after the name.
+  - THE FIRST ARGUMENT (7): none, nothing; else the text's address loaded and handed on. Hint
+    `(cases ss)`. Its word and World are stated AS THE ENTRY'S STAND ONCE ITS ARGUMENTS ARE
+    TAKEN APART — `Prod.fst` and `Prod.snd` of
+    `(if (< (text_need ss) N) (Prod.mk (w64 0) (NAME_first ss w0)) (Prod.mk (w64 75) w0))` —
+    and NOT with `or_short`: a tie stated with `or_short` here does not fit the goal the
+    entry's tail call leaves.
+  - THE TEXT (6): its length by function 0 from the count 0, and THE TEST
+    `(SIf (EVar n) CLtu (ENum (w64 N)) GO (SRet (ENum (w64 75))))`. Stated the same way, with
+    what `NAME_first` does of the text `s` written out:
+    `(if (< (List.length s) N) (Prod.mk (w64 0) WHAT-IS-DONE-OF-s) (Prod.mk (w64 75) w0))` —
+    `tree`'s is `(show (rd_t (List.length s) s) (w64 0) w0)`.
+  - THE REGION MADE (5), and nothing else: `buf + k` is the address of the mark's word and
+    `buf + 8` is stored in it; `buf + k + 8` is the cursor's address and the text's address
+    is stored in it; then a tail call. It has `(hb (buf_rep blo bhi buf J))`,
+    `(hcg (cell_rep blo bhi (w64_add buf (w64 k))))`, the same of k + 8 (`hcc`; each number
+    written out), the fuel's
+    equation `(hfuel (= (w64_val x) (List.length s)))`, the bound
+    `(hlen (< (List.length s) N))` and the text `(hs (str_rep sp hi m q s))`.
+  - READ, THEN WHAT THE MEANING DOES OF THE TREE (4): the reader called with the fuel, the
+    cursor's address and the mark's word's, and then what `NAME_first` does of the tree it
+    answers. It has `hfuel`, `hlen`, `(hroom (txt_room g f s))`, `(htop (top_rep blo bhi m g f))`
+    and `(hcur (cur_at sp hi m cur s))`; `(uses …)` names the reader's tie and the walker's.
+  The condition of each of the five is `(changed_in m blo bhi)`; each is `fn_ties_in` within
+  the depth D, a number written out.
+- THE FILE: `NAME_data` is the data words and then J words `(w64 0)` — COUNT THEM: the
+  argument block's `(AAddr K)` is the number of all the words, and a list a few words short
+  leaves the file's theorem open at a premise of the entry's tie —; the theorem is
+  `(file_ends_deep NAME_data NAME_argd NAME_prog I D (or_short NAME_need N (w64 75) NAME))`
+  ("A function that calls itself and goes on").
+- EVERY function that says what memory it leaves says it of the ONE region.
+- THE KIT is `tree_build.shard`'s whole list with the names changed: its last list has the
+  meaning's functions, `compile.lib.len.count_on`, the producer's `text_need` and
+  `NAME_need`, `compile.short.or_short`, `compile.lib.grow.sx_mark` and
+  `compile.lib.grow.sx_root`; what the start hands over is
+  `(start_with (start_words) (start_bufs))`. The claim imports what `tree_claim.shard`
+  imports and has its `use` lines.
+- THE CHECK of a program of this kind runs for about seven minutes and holds about 40 GB
+  of memory: one run at a time, and none beside another build.
+
+A producer's own, from a meaning it was handed: `mend_src.shard` with `mend_ir.shard`,
+`mend_claim.shard` and `mend_build.shard` — other brackets, two bytes passed over, a walker
+that writes before and after its call that nests, a write after the walk, three data words,
+a region of 47 words for a text shorter than twelve bytes.
+
 ## The claim
 
 One theorem for each function of the code, in the order of the code, named `NAME_at_tieI`.
@@ -388,6 +504,10 @@ Its hypotheses, which the examples show in full:
   `(argv_rep sp hi m q n ss)`, `(args_rep sp hi m q args)`, `(bytes_rep nlo nhi m nl 1 (list 10))`.
   The words the code is called with are the words these name.
 A theorem needs every hypothesis the theorems it cites need.
+
+A NAME OF THE MEANING THAT A `use` LINE ALSO BRINGS — `wr` is a function of `models.x86.x86`
+too — is written with its module wherever the claim names it:
+`compile.examples.NAME.NAME_src.wr`. The check's `READ-ERROR … ambiguous_name` says which.
 
 How a theorem is split — the hints after `auto walk`:
 - a function that LOOPS over a list: the list is a parameter of the theorem, and the words
@@ -479,7 +599,7 @@ name: the module of `v3/compile/examples/twice/twice_src.shard` is `compile.exam
     v3/compile/claim_check.sh NAME
 
 from the repository's top builds the build program of `v3/compile/examples/NAME/` and runs it
-on the claim (a minute or two).
+on the claim (a minute or two; about seven for a program that reads a tree).
 It first counts each file's parentheses and names the line of a form left open.
 Then it states the facts it makes of the meaning's functions, a `fact:` line each, and they
 are its first questions. For each question — those facts, the ties in their order, the file's
@@ -536,8 +656,8 @@ an executable file — run it.
 The meaning is written before the producer starts: its functions, nothing proven of them but
 that a function that counts does end (the `fulfills` line beside it). What the proofs want of
 those functions the check makes (`stop_walk.shard`), of a function that takes one World and
-either matches on at most one list, calling itself, if it does, on that list's rest, or
-counts on one of its arguments. And the check proves ties of the kinds the examples show: a
+either matches on at most one of its arguments — a list, a tree —, calling itself, if it
+does, on that argument's parts, or counts on one of its arguments. And the check proves ties of the kinds the examples show: a
 test of the meaning that is not a comparison of numbers, a count on two arguments at once, a
 product, a store of a byte and reading input are beyond it; a program's module calls one
 outside function, the platform's `write_all`.

@@ -14,7 +14,7 @@
 # `file_ends_deep`), `mirror`, a producer's program with such a function, and `tree`, by hand,
 # the first whose data is A TREE: a text read into blocks in a region by a function that calls
 # itself twice, and shown by one that calls itself and goes round (v3/compile/lib/grow.shard,
-# scan.shard, tree.shard) — and `fills`, a
+# scan.shard, tree.shard), `mend`, a producer's program on such a tree — and `fills`, a
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/lib/fill.shard); of it the claim, the build, the facts and the ties are held, and
@@ -54,18 +54,18 @@
 #
 # With no argument every program is checked, V3_CLAIM_JOBS of them at a time (default 3: a
 # program's build holds about 4 GB while it lasts, and the built program's run after it from
-# 4 GB to 38 GB by the program — `tree` 38, `thrice` 36, `sift` 20, `back`, `under` and `rev` 15, `nums`
+# 4 GB to 38 GB by the program — `tree` 38, `mend` 37, `thrice` 36, `sift` 20, `back`, `under` and `rev` 15, `nums`
 # 10, the others under 10; docs/OPEN.md §1). NATIVE ONLY — an entrypoint of
 # v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load of the view's implementation:
-# about three minutes alone; its run is a minute or two, `thrice`'s and `tree`'s six) — after `v3/build.sh --all`.
+# about three minutes alone; its run is a minute or two, `thrice`'s, `tree`'s and `mend`'s six) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree fills
+  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend fills
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -109,8 +109,9 @@ case $P in
   nest)  TIES="nest_at_tie0 nest_at_tie1 nest_at_tie2 nest_at_tie3"; FACTS="nest_line_stops nest_status nest_each_stops";;
   mirror) TIES="mirror_at_tie0 mirror_at_tie1 mirror_at_tie2 mirror_at_tie3"; FACTS="mirror_line_stops mirror_status mirror_each_stops";;
   tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
+  mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, fills)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }

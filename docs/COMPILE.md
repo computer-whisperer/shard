@@ -408,9 +408,10 @@ Open in §5's form, each found by the trial or by the review before it:
   size an assumption a file's theorem states;
 - a meaning's own types, beyond what is built: a function that WALKS a tree of a type the
   meaning declares is tied with no proof, by an induction whose cases the fixed step reads
-  from the type, the tree standing as a library has it; and one program READS a text into
-  such a tree, built in a region by a function that calls itself twice, and shows it, proven
-  to its file (`v3/compile/README.md`, "A tree: a split on any type of the meaning", "A tree
+  from the type, the tree standing as a library has it; and two programs READ a text into
+  such a tree, built in a region by a function that calls itself twice, and show it or write
+  it back, each proven to its file — the second a producer's, from the brief
+  (`v3/compile/README.md`, "A tree: a split on any type of the meaning", "A tree
   built, and read from a text") — not a nested type, not a word of more than a byte, not a
   reader whose meaning matches on its text, and the lemmas of how a type stands in memory
   and is built are written by hand for each type;

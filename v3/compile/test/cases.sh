@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree), its scratch
+# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -756,6 +756,68 @@ case $P in
       checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with a text of sixteen bytes is: $got"
       got=$(ran '(a (b c)) d (e)')
       checks=$((checks+1)); [ "$got" = "$(wrote tree '(a (b c)) d (e)')" ] || bad "the processor's run with lists and words is: $got"
+      fails a bc
+    };;
+  mend)
+    # the first argument, a small bracket language, written back on one line, mended: what
+    # parts two items is dropped, every list is closed, and nothing is written of what
+    # follows a `]` that closes nothing; then a line's end. The text is read into a tree of
+    # blocks in a region of the file's data, and the tree written. A producer's. A word is
+    # one byte; a space or a comma parts two items. With a text of twelve bytes or more —
+    # more blocks than the region has room for — the status is 75 and nothing is written
+    SIZE=2721; STEPS=400000; NOARG="exit 0"
+    wrote() {
+      shift; [ $# = 0 ] && { echo "exit 0"; return; }
+      local t=$1 d=0 i c
+      [ ${#t} -lt 12 ] || { echo "exit 75"; return; }
+      { for ((i = 0; i < ${#t}; i++)); do c=${t:i:1}
+          case $c in
+            ' '|',') ;;
+            '[') printf '['; d=$((d+1));;
+            ']') [ $d = 0 ] && break; printf ']'; d=$((d-1));;
+            *) printf '%s' "$c";;
+          esac
+        done
+        for ((; d > 0; d--)); do printf ']'; done
+        printf '\n'; } | all_taken
+    }
+    # a text of words and lists, parted by spaces and commas; lists three deep; lists left
+    # open; a `]` that closes nothing, with a word after it; eleven bytes, the most the
+    # region has room for, and twelve, the fewest it has not; an empty text, of which the
+    # line's end is written; no text; no name; a second argument, which is not read; a
+    # failure at the first call, after a word, after a bracket; the process ended at the
+    # first call and inside a list
+    add "$(wrote mend 'a [b, c] d')" 0 mend 'a [b, c] d'
+    add "$(wrote mend '[a[b[c]]]')" 0 mend '[a[b[c]]]'
+    add "$(wrote mend '[a [b')" 0 mend '[a [b'
+    add "$(wrote mend 'a] b')" 0 mend 'a] b'
+    add "$(wrote mend '[a[b[c[d[e[')" 0 mend '[a[b[c[d[e['
+    add "exit 75" 0 mend '0123456789ab'
+    add "$(wrote mend '')" 0 mend ''
+    add "exit 0" 0 mend
+    add "exit 0" 0
+    add "$(wrote mend 'x,y' z)" 0 mend 'x,y' z
+    add "exit 74" e5 mend 'a [b]'
+    add "exit 74, wrote 61" 0,e9 mend 'a [b]'
+    add "exit 74, wrote 61 5b" 0,0,e9 mend 'a [b]'
+    add "killed" k mend 'a [b]'
+    add "killed, wrote 61 5b 62" 0,0,0,k mend 'a [b]'
+    # on the processor: eleven bytes of one list inside another — eleven levels of each call
+    # that may nest —, a word ten lists deep, eleven words, and twelve bytes, the fewest the
+    # entry does not let through
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran '[[[[[[[[[[[')
+      checks=$((checks+1)); [ "$got" = "$(wrote mend '[[[[[[[[[[[')" ] || bad "the processor's run with eleven lists one inside another is: $got"
+      got=$(ran '[[[[[[[[[[a')
+      checks=$((checks+1)); [ "$got" = "$(wrote mend '[[[[[[[[[[a')" ] || bad "the processor's run with a word ten lists deep is: $got"
+      got=$(ran 'abcdefghijk')
+      checks=$((checks+1)); [ "$got" = "$(wrote mend 'abcdefghijk')" ] || bad "the processor's run with eleven words is: $got"
+      got=$(ran '0123456789ab')
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with a text of twelve bytes is: $got"
+      got=$(ran '[a,[b c]]d[')
+      checks=$((checks+1)); [ "$got" = "$(wrote mend '[a,[b c]]d[')" ] || bad "the processor's run with lists and words is: $got"
       fails a bc
     };;
 esac

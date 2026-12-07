@@ -2333,6 +2333,35 @@ entries are explained under "Measured" at the end.
   restated —, with no change of the compile system in this step; 68 lemmas by hand, all the
   type's or the library's. A copy of a tree, the builder with no reader, was tied the same
   way outside the tree and is not kept.
+- A PRODUCER'S PROGRAM ON A TREE, HELD OUT (2026-12-06; the stage's test:
+  `v3/compile/examples/mend/mend_*.shard`; `PRODUCER.md`, "A tree read from a text and built
+  in a region"). One session of a small model (Claude Haiku) handed the meaning, the brief
+  and the check, with the bound — a text of twelve bytes or more is refused — and "the
+  smallest region"; how many functions, which data words and every number were left to it.
+  Chosen by me and not put to the owner: the meaning, `mend`, a text written back on one
+  line with what parts two items dropped and each list closed. It differs from `tree` where
+  a copy would hide the result: other brackets; TWO bytes passed over, so one more test in
+  the reader; a walker that writes before and after its call that nests and takes no depth;
+  a write after the walk, so the function that reads and walks is two calls, a write and a
+  return where `tree`'s is a call and a tail call; three data words; another bound.
+  - The session: 185,201 tokens, 39 tool calls, 27 minutes, most of them four runs of the
+    check at six to seven minutes each. THE THIRD RUN PASSED (12 questions, K accepted 17, a
+    file of 2,721 bytes); the fourth, after the formatter, the same. Eight functions; a
+    region of 47 words, the mark's word 360 bytes in, from the brief's bound.
+  - The two runs that did not pass: a name of the meaning, `wr`, that a `use` line of the
+    claim also brings (the reader's error named both; it wrote the name with its module);
+    and a list of 40 data words where 50 were meant, which left the file's theorem open at
+    the entry's argument block. Neither was a fault of a tie. Both are in the brief now.
+  - NO LEMMA ADDED, NO CHANGE OF THE COMPILE SYSTEM OR A LIBRARY. The kit is `tree`'s with
+    the names changed.
+  - Verified by the agent that ran the test: no proof text in the three files; the check run
+    again (the same line; 384 seconds, 40 GB); the file run by the processor on words and
+    lists, lists left open, a `]` that closes nothing, eleven lists one inside another,
+    twelve bytes (75), a full device (74).
+  - WHAT IT DOES NOT SHOW: the reader's code and the five functions from the entry are
+    `tree`'s with bytes, indexes and numbers changed, as the brief tells a producer to write
+    them. A reader of another shape — a word of several bytes, a second kind of node — or a
+    tree of another type wants lemmas by hand first, which no producer was asked for.
 - The runtime's collector keeps a collection's marks: a cell that outlived one collection is
   not read by the next, which marks from the roots through the cells made since and stops at
   a marked one; a full collection, which forgets the marks and reads every reachable cell,

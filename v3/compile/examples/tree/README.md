@@ -15,4 +15,4 @@
 - WRITTEN BY HAND.
 - LIBRARIES: `../../lib/len.shard`, `../../lib/rep.shard`, `../../lib/sx.shard`, `../../lib/text.shard`, `../../lib/tree.shard`, `../../lib/grow.shard`, `../../lib/scan.shard`.
 - CHECKED BY: `../../test/claim_build.sh tree` (the gate, native only) and `../../claim_check.sh tree`
-  (a producer's loop, a minute or two).
+  (a producer's loop, about seven minutes).

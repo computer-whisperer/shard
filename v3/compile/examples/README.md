@@ -22,7 +22,7 @@ build makes every proof, K checks each, and the executable is written from the t
 | a value of linked parts, built in a region | `rev`, `back` (m), `sift` (m) | cells allotted at a mark, a reserved status where they do not fit (`../lib/region.shard`) |
 | memory given back and used again | `thrice` | a pool with a free list (`../lib/pool.shard`) |
 | a function that calls itself and goes on | `nest`, `mirror` (m) | a run's depth, shown by one check at the entry |
-| data that is a tree, read from the input | `tree` | blocks allotted at a mark by a function that calls itself twice; a second result through a cursor; room asked of the input (`../lib/grow.shard`, `../lib/scan.shard`, `../lib/tree.shard`) |
+| data that is a tree, read from the input | `tree`, `mend` (m) | blocks allotted at a mark by a function that calls itself twice; a second result through a cursor; room asked of the input (`../lib/grow.shard`, `../lib/scan.shard`, `../lib/tree.shard`) |
 
 ## Functions that answer a number, every step proven by hand; modules; hand-written x86
 
