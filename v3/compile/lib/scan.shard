@@ -1,0 +1,1238 @@
+;;; v3/compile/lib/scan.shard — A TREE READ FROM A TEXT: what a function that reads a zero-ended
+;;; string into a tree (grow.shard) stands on. The CURSOR is a word of the region above the
+;;; mark's that holds the address of the text left (`cur_rep`, `cur_at`): a reader's second
+;;; result goes through it, and its tie's word is the tree's address. The text is seen as
+;;; text.shard has it — `(hd s)` the byte at the cursor, 0 at the end, `(tl s)` the text after
+;;; it — so each test of a reader's meaning is one a compare of the code settles.
+;;; ROOM IS ASKED OF THE INPUT: `txt_room g f s`, a block for each byte of the text. What a
+;;; reader leaves, `txt_built`, carries the bound that makes that enough — no more blocks made
+;;; than bytes read — so no lemma is written for a reader's own meaning. An item's word is
+;;; one byte long here. By hand, for the one type (docs/LAW.md §6 ruling 37).
+(import "rep.shard")
+(import "../tie_at.shard")
+(import "tree.shard")
+(import "../../models/x86/bytes.shard")
+(import "grow.shard")
+(import "text.shard")
+(use std.mem)
+(use compile.ir)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir_laws)
+(use compile.lib.rep)
+(use compile.lib.sx)
+(use compile.lib.sx.Sx)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.lib.tree)
+(use compile.lib.grow)
+(use compile.lib.text)
+(use models.x86.bytes)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+(def cur_rep ((lo Nat) (hi Nat) (g (BitVec 64)) (cur (BitVec 64))) Prop
+  (and (<= lo (w64_val g)) (and (<= (+ (w64_val g) 8) (w64_val cur)) (<= (+ (w64_val cur) 8) hi))))
+(def cur_at ((slo Nat) (shi Nat) (m Mem) (cur (BitVec 64)) (s (List Nat))) Prop
+  (str_rep slo shi m (w64 (mem_le64 m (w64_val cur))) s))
+(def txt_room ((g (BitVec 64)) (f (BitVec 64)) (s (List Nat))) Prop
+  (<= (+ (w64_val f) (* 32 (List.length s))) (w64_val g)))
+(def txt_built
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (m2 Mem))
+  Prop
+  (and (sx_built m lo hi slo shi g f t m2)
+    (and (cur_at slo shi m2 cur rest) (<= (+ (cnt t) (List.length rest)) (List.length s)))))
+
+;; ---- the text as a zero-ended string is seen ---------------------------------------------------------
+(theorem str_hd0 ((lo Nat) (hi Nat) (m Mem) (q (BitVec 64)) (s (List Nat)))
+  (-> (str_rep lo hi m q s) (= (w64_val (w64 (mem_get m (w64_val q)))) (hd s)))
+  (by
+    (cases s
+      ((nil () (intro h) (have hz (= (mem_get m (w64_val q)) 0) (exact (And.right (And.right h))))
+         (have hz0 (< 0 18446744073709551616) (decide))
+         (rw hz)
+         (rw hd.eq_1)
+         (exact (w64_val_small 0 hz0)))
+       (cons (c r) (intro h) (rw hd.eq_2) (exact (str_cons_val lo hi m q c r h)))))))
+(theorem str_step0
+  ((lo Nat) (hi Nat) (m Mem) (q (BitVec 64)) (hhi (<= hi 140737488355328)) (s (List Nat)))
+  (-> (str_rep lo hi m q s) (Not (= (hd s) 0)) (str_rep lo hi m (w64_add q (w64 1)) (tl s)))
+  (by
+    (cases s
+      ((nil () (intro h hne) (have z (= (hd nil) 0) (exact hd.eq_1)) (exact (absurd z hne)))
+       (cons (c r) (intro h hne) (rw tl.eq_2) (exact (str_cons_tail lo hi m q c r hhi h)))))))
+(theorem str_first0 ((lo Nat) (hi Nat) (m Mem) (q (BitVec 64)) (s (List Nat)))
+  (-> (str_rep lo hi m q s) (Not (= (hd s) 0)) (bytes_rep lo hi m q 1 (cons (hd s) nil)))
+  (by
+    (cases s
+      ((nil () (intro h hne) (have z (= (hd nil) 0) (exact hd.eq_1)) (exact (absurd z hne)))
+       (cons (c r) (intro h hne) (have h1 (<= lo (w64_val q)) (exact (And.left h)))
+         (have h2 (< (+ (w64_val q) (+ (List.length r) 1)) hi) (exact (And.left (And.right h))))
+         (have hs (str_at m (w64_val q) (cons c r)) (exact (And.right (And.right h))))
+         (have hb (= (mem_get m (w64_val q)) c) (exact (And.left hs)))
+         (have k2 (<= (+ (w64_val q) 1) hi) (arith))
+         (have e1
+           (= (mem_bytes m (w64_val q) 1)
+             (cons (mem_get m (w64_val q)) (mem_bytes m (+ (w64_val q) 1) 0)))
+           (exact (mem_bytes_succ m (w64_val q) 0)))
+         (have eb (= (mem_bytes m (w64_val q) 1) (cons c nil))
+           (rw e1)
+           (rw (mem_bytes_zero m (+ (w64_val q) 1)))
+           (rw hb)
+           rfl)
+         (rw hd.eq_2)
+         (exact (And.intro h1 (And.intro k2 eb))))))))
+
+;; ---- the cursor: its load, the string it is on, its store, another memory ----------------------------
+(theorem cur_load
+  ((rs (List Seg) implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (g (BitVec 64) implicit)
+   (cur (BitVec 64) implicit)
+   (m Mem implicit)
+   (ls (List (BitVec 64)) implicit)
+   (e IExp implicit)
+   (hr (readable rs lo hi))
+   (he (= (ieval rs ls m e) (some cur)))
+   (hc (cur_rep lo hi g cur)))
+  (= (ieval rs ls m (ELoad e)) (some (w64 (mem_le64 m (w64_val cur)))))
+  (by
+    (have c1 (<= lo (w64_val g)) (exact (And.left hc)))
+    (have c2 (<= (+ (w64_val g) 8) (w64_val cur)) (exact (And.left (And.right hc))))
+    (have c3 (<= (+ (w64_val cur) 8) hi) (exact (And.right (And.right hc))))
+    (have k1 (<= lo (w64_val cur)) (arith))
+    (exact (ieval_load rs ls m e cur he (hr (w64_val cur) 8 k1 c3)))))
+(theorem cur_store
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (cur (BitVec 64))
+   (hw (writable rs lo hi))
+   (hc (cur_rep lo hi g cur)))
+  (= (mapped rs (w64_val cur) 8 2) true)
+  (by
+    (have c1 (<= lo (w64_val g)) (exact (And.left hc)))
+    (have c2 (<= (+ (w64_val g) 8) (w64_val cur)) (exact (And.left (And.right hc))))
+    (have c3 (<= (+ (w64_val cur) 8) hi) (exact (And.right (And.right hc))))
+    (have k1 (<= lo (w64_val cur)) (arith))
+    (exact (hw (w64_val cur) 8 k1 c3))))
+(theorem cur_str
+  ((slo Nat) (shi Nat) (m Mem) (cur (BitVec 64)) (s (List Nat)) (h (cur_at slo shi m cur s)))
+  (str_rep slo shi m (w64 (mem_le64 m (w64_val cur))) s)
+  (by (exact h)))
+(theorem cur_hd_val
+  ((slo Nat) (shi Nat) (m Mem) (cur (BitVec 64)) (s (List Nat)) (h (cur_at slo shi m cur s)))
+  (= (w64_val (w64 (mem_get m (w64_val (w64 (mem_le64 m (w64_val cur))))))) (hd s))
+  (by (exact (str_hd0 slo shi m (w64 (mem_le64 m (w64_val cur))) s h))))
+(theorem cur_off ((lo Nat) (hi Nat) (g (BitVec 64)) (cur (BitVec 64)) (h (cur_rep lo hi g cur)))
+  (or (<= (+ (w64_val cur) 8) (w64_val g)) (<= (+ (w64_val g) 8) (w64_val cur)))
+  (by (apply Or.inr ((exact (And.left (And.right h)))))))
+;; the mark in another memory: where the change is apart from its word
+(theorem top_keep
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (m2 Mem)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (x Nat)
+   (y Nat)
+   (h (top_rep lo hi m g f))
+   (hs (same_outside m m2 x y))
+   (hd (or (<= y (w64_val g)) (<= (+ (w64_val g) 8) x))))
+  (top_rep lo hi m2 g f)
+  (by
+    (have t0 (< 0 (w64_val f)) (exact (And.left h)))
+    (have t1 (<= lo (w64_val f)) (exact (And.left (And.right h))))
+    (have t2 (<= (w64_val f) (w64_val g)) (exact (And.left (And.right (And.right h)))))
+    (have t3 (<= (+ (w64_val g) 8) hi) (exact (And.left (And.right (And.right (And.right h))))))
+    (have t4 (= (mem_le64 m (w64_val g)) (w64_val f))
+      (exact (And.right (And.right (And.right (And.right h))))))
+    (have hx (or (<= (+ (w64_val g) 8) x) (<= y (w64_val g)))
+      (cases hd ((inl (hl) (apply Or.inr ((exact hl)))) (inr (hr) (apply Or.inl ((exact hr)))))))
+    (have e (= (mem_le64 m2 (w64_val g)) (mem_le64 m (w64_val g)))
+      (exact (le64_same m m2 x y (w64_val g) hs hx)))
+    (have t4b (= (mem_le64 m2 (w64_val g)) (w64_val f)) (rw e) (exact t4))
+    (exact (And.intro t0 (And.intro t1 (And.intro t2 (And.intro t3 t4b)))))))
+;; the cursor in another memory: where the change is apart from its word and from the text
+(theorem cur_over
+  ((slo Nat)
+   (shi Nat)
+   (m Mem)
+   (m2 Mem)
+   (cur (BitVec 64))
+   (s (List Nat))
+   (x Nat)
+   (y Nat)
+   (hs (same_outside m m2 x y))
+   (hx (or (<= (+ (w64_val cur) 8) x) (<= y (w64_val cur))))
+   (hd (or (<= y slo) (<= shi x)))
+   (h (cur_at slo shi m cur s)))
+  (cur_at slo shi m2 cur s)
+  (by
+    (have e (= (mem_le64 m2 (w64_val cur)) (mem_le64 m (w64_val cur)))
+      (exact (le64_same m m2 x y (w64_val cur) hs hx)))
+    (have k (str_rep slo shi m2 (w64 (mem_le64 m (w64_val cur))) s)
+      (exact (str_keep slo shi m m2 (w64 (mem_le64 m (w64_val cur))) s x y h hs hd)))
+    (show (str_rep slo shi m2 (w64 (mem_le64 m2 (w64_val cur))) s))
+    (rw e)
+    (exact k)))
+;; the cursor's own range is apart from the text
+(theorem cur_apart
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (cur (BitVec 64))
+   (hAB (or (<= hi slo) (<= shi lo)))
+   (hc (cur_rep lo hi g cur)))
+  (or (<= (+ (w64_val cur) 8) slo) (<= shi (w64_val cur)))
+  (by
+    (have c1 (<= lo (w64_val g)) (exact (And.left hc)))
+    (have c2 (<= (+ (w64_val g) 8) (w64_val cur)) (exact (And.left (And.right hc))))
+    (have c3 (<= (+ (w64_val cur) 8) hi) (exact (And.right (And.right hc))))
+    (cases hAB ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith))))))))
+;; the cursor moved on by a byte that is not the end
+(theorem cur_step
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (cur (BitVec 64))
+   (m Mem)
+   (s (List Nat))
+   (hshi (<= shi 140737488355328))
+   (hAB (or (<= hi slo) (<= shi lo)))
+   (hc (cur_rep lo hi g cur))
+   (hne (Not (= (hd s) 0)))
+   (h (cur_at slo shi m cur s)))
+  (cur_at slo shi
+    (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+    cur
+    (tl s))
+  (by
+    (have a (str_rep slo shi m (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)) (tl s))
+      (exact (str_step0 slo shi m (w64 (mem_le64 m (w64_val cur))) hshi s h hne)))
+    (have fr
+      (same_outside m
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        (w64_val cur)
+        (+ (w64_val cur) 8))
+      (exact (cell_frame m cur (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))))
+    (have hd2 (or (<= (+ (w64_val cur) 8) slo) (<= shi (w64_val cur)))
+      (exact (cur_apart lo hi slo shi g cur hAB hc)))
+    (have b
+      (str_rep slo shi
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))
+        (tl s))
+      (exact
+        (str_keep slo shi m
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))
+          (tl s)
+          (w64_val cur)
+          (+ (w64_val cur) 8)
+          a
+          fr
+          hd2)))
+    (have ew
+      (=
+        (w64
+          (mem_le64
+            (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+            (w64_val cur)))
+        (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)))
+      (exact (le64_put64_word m (w64_val cur) (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)))))
+    (show
+      (str_rep slo shi
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        (w64
+          (mem_le64
+            (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+            (w64_val cur)))
+        (tl s)))
+    (rw ew)
+    (exact b)))
+;; a store at the cursor changes nothing outside the region above a mark
+(theorem cur_frame
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (v Nat)
+   (hc (cur_rep lo hi g cur))
+   (ht (top_rep lo hi m g f)))
+  (same_outside m (mem_put64 m (w64_val cur) v) (w64_val f) hi)
+  (by
+    (have c2 (<= (+ (w64_val g) 8) (w64_val cur)) (exact (And.left (And.right hc))))
+    (have c3 (<= (+ (w64_val cur) 8) hi) (exact (And.right (And.right hc))))
+    (have t2 (<= (w64_val f) (w64_val g)) (exact (And.left (And.right (And.right ht)))))
+    (have k1 (<= (w64_val f) (w64_val cur)) (arith))
+    (exact
+      (same_outside_put64 m m (w64_val f) hi (w64_val cur) v (same_outside_refl m (w64_val f) hi) k1
+        c3))))
+
+;; ---- room, and what a reader leaves ------------------------------------------------------------------
+(theorem txt_room_tl ((g (BitVec 64)) (f (BitVec 64)) (s (List Nat)) (h (txt_room g f s)))
+  (txt_room g f (tl s))
+  (by
+    (have h1 (<= (+ (w64_val f) (* 32 (List.length s))) (w64_val g)) (exact h))
+    (have hl (<= (List.length (tl s)) (List.length s)) (exact (tl_len s)))
+    (show (<= (+ (w64_val f) (* 32 (List.length (tl s)))) (w64_val g)))
+    (arith)))
+(theorem txt_room_next
+  ((m0 Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (m1 Mem)
+   (hroom (txt_room g f s))
+   (h1 (txt_built m0 lo hi slo shi g f cur s t rest m1)))
+  (txt_room g (sx_mark f t) rest)
+  (by
+    (have r0 (<= (+ (w64_val f) (* 32 (List.length s))) (w64_val g)) (exact hroom))
+    (have cr (<= (+ (cnt t) (List.length rest)) (List.length s)) (exact (And.right (And.right h1))))
+    (have hc (<= (+ (w64_val f) (* 32 (cnt t))) (w64_val g)) (arith))
+    (have e (= (w64_val (sx_mark f t)) (+ (w64_val f) (* 32 (cnt t))))
+      (exact (sx_mark_val g t f hc)))
+    (show (<= (+ (w64_val (sx_mark f t)) (* 32 (List.length rest))) (w64_val g)))
+    (rw e)
+    (arith)))
+(theorem txt_built_top
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (m2 Mem)
+   (h (txt_built m lo hi slo shi g f cur s t rest m2)))
+  (top_rep lo hi m2 g (sx_mark f t))
+  (by (exact (sx_built_top m lo hi slo shi g f t m2 (And.left h)))))
+(theorem txt_built_cur
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (m2 Mem)
+   (h (txt_built m lo hi slo shi g f cur s t rest m2)))
+  (cur_at slo shi m2 cur rest)
+  (by (exact (And.left (And.right h)))))
+;; nothing read: the fuel spent, or the text at its end
+(theorem txt_nil
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (ht (top_rep lo hi m g f))
+   (hc (cur_at slo shi m cur s)))
+  (txt_built m lo hi slo shi g f cur s Nil s m)
+  (by
+    (have cr (<= (+ (cnt Nil) (List.length s)) (List.length s)) (rw cnt.eq_1) (arith))
+    (exact (And.intro (sx_built_nil m lo hi slo shi g f ht) (And.intro hc cr)))))
+;; a `)` read: no item, the cursor past it
+(theorem txt_close
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (hshi (<= shi 140737488355328))
+   (hAB (or (<= hi slo) (<= shi lo)))
+   (hcr (cur_rep lo hi g cur))
+   (hne (Not (= (hd s) 0)))
+   (ht (top_rep lo hi m g f))
+   (hc (cur_at slo shi m cur s)))
+  (txt_built m lo hi slo shi g f cur s Nil (tl s)
+    (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)))))
+  (by
+    (have ht2
+      (top_rep lo hi
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        g
+        f)
+      (exact
+        (top_keep lo hi m
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          g
+          f
+          (w64_val cur)
+          (+ (w64_val cur) 8)
+          ht
+          (cell_frame m cur (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          (cur_off lo hi g cur hcr))))
+    (have b0
+      (sx_built
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        lo
+        hi
+        slo
+        shi
+        g
+        f
+        Nil
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)))))
+      (exact
+        (sx_built_nil
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          lo
+          hi
+          slo
+          shi
+          g
+          f
+          ht2)))
+    (have b
+      (sx_built m lo hi slo shi g f Nil
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)))))
+      (exact
+        (sx_built_from m
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          lo
+          hi
+          slo
+          shi
+          g
+          f
+          Nil
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          (cur_frame lo hi m g f cur (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)))
+            hcr
+            ht)
+          b0)))
+    (have c
+      (cur_at slo shi
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        cur
+        (tl s))
+      (exact (cur_step lo hi slo shi g cur m s hshi hAB hcr hne hc)))
+    (have hl (<= (List.length (tl s)) (List.length s)) (exact (tl_len s)))
+    (have cr (<= (+ (cnt Nil) (List.length (tl s))) (List.length s)) (rw cnt.eq_1) (arith))
+    (exact (And.intro b (And.intro c cr)))))
+;; a byte passed over: what the reader leaves of the rest is what it leaves of the text
+(theorem txt_skip
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (v Nat)
+   (hcr (cur_rep lo hi g cur))
+   (ht (top_rep lo hi m g f)))
+  (cond_gives (txt_built (mem_put64 m (w64_val cur) v) lo hi slo shi g f cur (tl s) t rest)
+    (txt_built m lo hi slo shi g f cur s t rest))
+  (by
+    (unfold cond_gives)
+    (intro m2 hk)
+    (have b1 (sx_built (mem_put64 m (w64_val cur) v) lo hi slo shi g f t m2) (exact (And.left hk)))
+    (have c1 (cur_at slo shi m2 cur rest) (exact (And.left (And.right hk))))
+    (have cr (<= (+ (cnt t) (List.length rest)) (List.length (tl s)))
+      (exact (And.right (And.right hk))))
+    (have b (sx_built m lo hi slo shi g f t m2)
+      (exact
+        (sx_built_from m (mem_put64 m (w64_val cur) v) lo hi slo shi g f t m2
+          (cur_frame lo hi m g f cur v hcr ht)
+          b1)))
+    (have hl (<= (List.length (tl s)) (List.length s)) (exact (tl_len s)))
+    (have cr2 (<= (+ (cnt t) (List.length rest)) (List.length s)) (arith))
+    (exact (And.intro b (And.intro c1 cr2)))))
+
+;; ---- a node's block after its parts were read ----------------------------------------------------------
+(theorem txt_word_room
+  ((m0 Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (w (List Nat))
+   (t1 Sx)
+   (rest1 (List Nat))
+   (m1 Mem)
+   (hroom (txt_room g f s))
+   (hne (Not (= (hd s) 0)))
+   (h1 (txt_built m0 lo hi slo shi g f cur (tl s) t1 rest1 m1)))
+  (sx_room g f (Word w t1))
+  (by
+    (have r0 (<= (+ (w64_val f) (* 32 (List.length s))) (w64_val g)) (exact hroom))
+    (have cr (<= (+ (cnt t1) (List.length rest1)) (List.length (tl s)))
+      (exact (And.right (And.right h1))))
+    (have lt (< (List.length (tl s)) (List.length s)) (exact (tl_len_lt s hne)))
+    (show (<= (+ (w64_val f) (* 32 (+ 1 (cnt t1)))) (w64_val g)))
+    (arith)))
+(theorem txt_sub_room
+  ((m0 Mem)
+   (m1 Mem)
+   (m1b Mem)
+   (m2 Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t1 Sx)
+   (rest1 (List Nat))
+   (t2 Sx)
+   (rest2 (List Nat))
+   (hroom (txt_room g f s))
+   (hne (Not (= (hd s) 0)))
+   (h1 (txt_built m0 lo hi slo shi g f cur (tl s) t1 rest1 m1))
+   (h2 (txt_built m1b lo hi slo shi g (sx_mark f t1) cur rest1 t2 rest2 m2)))
+  (sx_room g f (Sub t1 t2))
+  (by
+    (have r0 (<= (+ (w64_val f) (* 32 (List.length s))) (w64_val g)) (exact hroom))
+    (have cr1 (<= (+ (cnt t1) (List.length rest1)) (List.length (tl s)))
+      (exact (And.right (And.right h1))))
+    (have cr2 (<= (+ (cnt t2) (List.length rest2)) (List.length rest1))
+      (exact (And.right (And.right h2))))
+    (have lt (< (List.length (tl s)) (List.length s)) (exact (tl_len_lt s hne)))
+    (show (<= (+ (w64_val f) (* 32 (+ 1 (+ (cnt t1) (cnt t2))))) (w64_val g)))
+    (arith)))
+(theorem txt_sub_free
+  ((m Mem)
+   (m0 Mem)
+   (m1 Mem)
+   (m1b Mem)
+   (m2 Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t1 Sx)
+   (rest1 (List Nat))
+   (t2 Sx)
+   (rest2 (List Nat))
+   (hroom (txt_room g f s))
+   (ht (top_rep lo hi m g f))
+   (hne (Not (= (hd s) 0)))
+   (h1 (txt_built m0 lo hi slo shi g f cur (tl s) t1 rest1 m1))
+   (h2 (txt_built m1b lo hi slo shi g (sx_mark f t1) cur rest1 t2 rest2 m2)))
+  (blk_at lo hi (sx_mark (sx_mark f t1) t2))
+  (by
+    (exact
+      (sx_sub_free lo hi m g f t1 t2
+        (txt_sub_room m0 m1 m1b m2 lo hi slo shi g f cur s t1 rest1 t2 rest2 hroom hne h1 h2)
+        ht))))
+(theorem txt_word_free
+  ((m Mem)
+   (m0 Mem)
+   (m1 Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t1 Sx)
+   (rest1 (List Nat))
+   (hroom (txt_room g f s))
+   (ht (top_rep lo hi m g f))
+   (hne (Not (= (hd s) 0)))
+   (h1 (txt_built m0 lo hi slo shi g f cur (tl s) t1 rest1 m1)))
+  (blk_at lo hi (sx_mark f t1))
+  (by
+    (exact
+      (sx_word_free lo hi m g f (cons (hd s) nil) t1
+        (txt_word_room m0 lo hi slo shi g f cur s (cons (hd s) nil) t1 rest1 m1 hroom hne h1)
+        ht))))
+;; a word of one byte read, then the items after it: its block
+(theorem txt_push_word
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (m1 Mem)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t1 Sx)
+   (rest1 (List Nat))
+   (hshi (<= shi 140737488355328))
+   (hAB (or (<= hi slo) (<= shi lo)))
+   (hcr (cur_rep lo hi g cur))
+   (hroom (txt_room g f s))
+   (hne (Not (= (hd s) 0)))
+   (ht (top_rep lo hi m g f))
+   (hc (cur_at slo shi m cur s))
+   (h1
+     (txt_built
+       (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+       lo
+       hi
+       slo
+       shi
+       g
+       f
+       cur
+       (tl s)
+       t1
+       rest1
+       m1)))
+  (txt_built m lo hi slo shi g f cur s (Word (cons (hd s) nil) t1) rest1
+    (mem_put64
+      (mem_put64
+        (mem_put64
+          (mem_put64 (mem_put64 m1 (w64_val (sx_mark f t1)) (w64_val (w64 0)))
+            (w64_val (w64_add (sx_mark f t1) (w64 8)))
+            (w64_val (w64 (mem_le64 m (w64_val cur)))))
+          (w64_val (w64_add (sx_mark f t1) (w64 16)))
+          (w64_val (w64 1)))
+        (w64_val (w64_add (sx_mark f t1) (w64 24)))
+        (w64_val (sx_root f t1)))
+      (w64_val g)
+      (w64_val (w64_add (sx_mark f t1) (w64 32)))))
+  (by
+    (have b1
+      (sx_built
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        lo
+        hi
+        slo
+        shi
+        g
+        f
+        t1
+        m1)
+      (exact (And.left h1)))
+    (have c1 (cur_at slo shi m1 cur rest1) (exact (And.left (And.right h1))))
+    (have cr1 (<= (+ (cnt t1) (List.length rest1)) (List.length (tl s)))
+      (exact (And.right (And.right h1))))
+    (have lt (< (List.length (tl s)) (List.length s)) (exact (tl_len_lt s hne)))
+    (have b1m (sx_built m lo hi slo shi g f t1 m1)
+      (exact
+        (sx_built_from m
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          lo
+          hi
+          slo
+          shi
+          g
+          f
+          t1
+          m1
+          (cur_frame lo hi m g f cur (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)))
+            hcr
+            ht)
+          b1)))
+    (have hw (sx_room g f (Word (cons (hd s) nil) t1))
+      (exact
+        (txt_word_room
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          lo
+          hi
+          slo
+          shi
+          g
+          f
+          cur
+          s
+          (cons (hd s) nil)
+          t1
+          rest1
+          m1
+          hroom
+          hne
+          h1)))
+    (have by0 (bytes_rep slo shi m (w64 (mem_le64 m (w64_val cur))) 1 (cons (hd s) nil))
+      (exact (str_first0 slo shi m (w64 (mem_le64 m (w64_val cur))) s hc hne)))
+    (have hd2 (or (<= (+ (w64_val cur) 8) slo) (<= shi (w64_val cur)))
+      (exact (cur_apart lo hi slo shi g cur hAB hcr)))
+    (have by1
+      (bytes_rep slo shi
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        (w64 (mem_le64 m (w64_val cur)))
+        1
+        (cons (hd s) nil))
+      (exact
+        (bytes_keep slo shi m
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          (w64 (mem_le64 m (w64_val cur)))
+          1
+          (cons (hd s) nil)
+          (w64_val cur)
+          (+ (w64_val cur) 8)
+          by0
+          (cell_frame m cur (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          hd2)))
+    (have by2 (bytes_rep slo shi m1 (w64 (mem_le64 m (w64_val cur))) 1 (cons (hd s) nil))
+      (exact
+        (bytes_keep slo shi
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          m1
+          (w64 (mem_le64 m (w64_val cur)))
+          1
+          (cons (hd s) nil)
+          lo
+          hi
+          by1
+          (sx_built_same
+            (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+            lo
+            hi
+            slo
+            shi
+            g
+            f
+            t1
+            m1
+            b1)
+          hAB)))
+    (have hz1 (< 1 18446744073709551616) (decide))
+    (have hy (= (w64_val (w64 1)) 1) (exact (w64_val_small 1 hz1)))
+    (have sxw
+      (sx_built m lo hi slo shi g f (Word (cons (hd s) nil) t1)
+        (mem_put64
+          (mem_put64
+            (mem_put64
+              (mem_put64 (mem_put64 m1 (w64_val (sx_mark f t1)) (w64_val (w64 0)))
+                (w64_val (w64_add (sx_mark f t1) (w64 8)))
+                (w64_val (w64 (mem_le64 m (w64_val cur)))))
+              (w64_val (w64_add (sx_mark f t1) (w64 16)))
+              (w64_val (w64 1)))
+            (w64_val (w64_add (sx_mark f t1) (w64 24)))
+            (w64_val (sx_root f t1)))
+          (w64_val g)
+          (w64_val (w64_add (sx_mark f t1) (w64 32)))))
+      (exact
+        (sx_push_word lo hi slo shi m m1 g f (w64 (mem_le64 m (w64_val cur))) (w64 1) 1
+          (cons (hd s) nil)
+          t1
+          hAB
+          hw
+          hy
+          by2
+          b1m)))
+    (have eF (= (w64_val (sx_mark f t1)) (+ (w64_val f) (* 32 (cnt t1))))
+      (exact (And.left (sx_word_blk g f (cons (hd s) nil) t1 hw))))
+    (have kg (<= (+ (+ (w64_val f) (* 32 (cnt t1))) 32) (w64_val g))
+      (exact (And.right (sx_word_blk g f (cons (hd s) nil) t1 hw))))
+    (have ga (<= (+ (w64_val (sx_mark f t1)) 32) (w64_val g)) (rw eF) (exact kg))
+    (have fF (<= (w64_val f) (w64_val (sx_mark f t1))) (rw eF) (arith))
+    (have t1l (<= lo (w64_val f)) (exact (And.left (And.right ht))))
+    (have t3 (<= (+ (w64_val g) 8) hi) (exact (And.left (And.right (And.right (And.right ht))))))
+    (have c2 (<= (+ (w64_val g) 8) (w64_val cur)) (exact (And.left (And.right hcr))))
+    (have hx
+      (or (<= (+ (w64_val cur) 8) (w64_val (sx_mark f t1))) (<= (+ (w64_val g) 8) (w64_val cur)))
+      (apply Or.inr ((exact c2))))
+    (have hdF (or (<= (+ (w64_val g) 8) slo) (<= shi (w64_val (sx_mark f t1))))
+      (cases hAB ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith)))))))
+    (have cW
+      (cur_at slo shi
+        (mem_put64
+          (mem_put64
+            (mem_put64
+              (mem_put64 (mem_put64 m1 (w64_val (sx_mark f t1)) (w64_val (w64 0)))
+                (w64_val (w64_add (sx_mark f t1) (w64 8)))
+                (w64_val (w64 (mem_le64 m (w64_val cur)))))
+              (w64_val (w64_add (sx_mark f t1) (w64 16)))
+              (w64_val (w64 1)))
+            (w64_val (w64_add (sx_mark f t1) (w64 24)))
+            (w64_val (sx_root f t1)))
+          (w64_val g)
+          (w64_val (w64_add (sx_mark f t1) (w64 32))))
+        cur
+        rest1)
+      (exact
+        (cur_over slo shi m1
+          (mem_put64
+            (mem_put64
+              (mem_put64
+                (mem_put64 (mem_put64 m1 (w64_val (sx_mark f t1)) (w64_val (w64 0)))
+                  (w64_val (w64_add (sx_mark f t1) (w64 8)))
+                  (w64_val (w64 (mem_le64 m (w64_val cur)))))
+                (w64_val (w64_add (sx_mark f t1) (w64 16)))
+                (w64_val (w64 1)))
+              (w64_val (w64_add (sx_mark f t1) (w64 24)))
+              (w64_val (sx_root f t1)))
+            (w64_val g)
+            (w64_val (w64_add (sx_mark f t1) (w64 32))))
+          cur
+          rest1
+          (w64_val (sx_mark f t1))
+          (+ (w64_val g) 8)
+          (blk_frame_w m1 (sx_mark f t1) g (w64_val (w64 0))
+            (w64_val (w64 (mem_le64 m (w64_val cur))))
+            (w64_val (w64 1))
+            (w64_val (sx_root f t1))
+            (w64_val (w64_add (sx_mark f t1) (w64 32)))
+            ga)
+          hx
+          hdF
+          c1)))
+    (have crW (<= (+ (cnt (Word (cons (hd s) nil) t1)) (List.length rest1)) (List.length s))
+      (show (<= (+ (+ 1 (cnt t1)) (List.length rest1)) (List.length s)))
+      (arith))
+    (exact (And.intro sxw (And.intro cW crW)))))
+;; a `(` read, the items of its list, then the items after it: its block
+(theorem txt_push_sub
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (m1 Mem)
+   (m2 Mem)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t1 Sx)
+   (rest1 (List Nat))
+   (t2 Sx)
+   (rest2 (List Nat))
+   (hAB (or (<= hi slo) (<= shi lo)))
+   (hcr (cur_rep lo hi g cur))
+   (hroom (txt_room g f s))
+   (hne (Not (= (hd s) 0)))
+   (ht (top_rep lo hi m g f))
+   (h1
+     (txt_built
+       (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+       lo
+       hi
+       slo
+       shi
+       g
+       f
+       cur
+       (tl s)
+       t1
+       rest1
+       m1))
+   (h2 (txt_built m1 lo hi slo shi g (sx_mark f t1) cur rest1 t2 rest2 m2)))
+  (txt_built m lo hi slo shi g f cur s (Sub t1 t2) rest2
+    (mem_put64
+      (mem_put64
+        (mem_put64
+          (mem_put64 (mem_put64 m2 (w64_val (sx_mark (sx_mark f t1) t2)) (w64_val (w64 1)))
+            (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 8)))
+            (w64_val (sx_root f t1)))
+          (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 16)))
+          (w64_val (sx_root (sx_mark f t1) t2)))
+        (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 24)))
+        (w64_val (w64 0)))
+      (w64_val g)
+      (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 32)))))
+  (by
+    (have b1
+      (sx_built
+        (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+        lo
+        hi
+        slo
+        shi
+        g
+        f
+        t1
+        m1)
+      (exact (And.left h1)))
+    (have cr1 (<= (+ (cnt t1) (List.length rest1)) (List.length (tl s)))
+      (exact (And.right (And.right h1))))
+    (have b2 (sx_built m1 lo hi slo shi g (sx_mark f t1) t2 m2) (exact (And.left h2)))
+    (have c2a (cur_at slo shi m2 cur rest2) (exact (And.left (And.right h2))))
+    (have cr2 (<= (+ (cnt t2) (List.length rest2)) (List.length rest1))
+      (exact (And.right (And.right h2))))
+    (have lt (< (List.length (tl s)) (List.length s)) (exact (tl_len_lt s hne)))
+    (have b1m (sx_built m lo hi slo shi g f t1 m1)
+      (exact
+        (sx_built_from m
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          lo
+          hi
+          slo
+          shi
+          g
+          f
+          t1
+          m1
+          (cur_frame lo hi m g f cur (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1)))
+            hcr
+            ht)
+          b1)))
+    (have hsr (sx_room g f (Sub t1 t2))
+      (exact
+        (txt_sub_room
+          (mem_put64 m (w64_val cur) (w64_val (w64_add (w64 (mem_le64 m (w64_val cur))) (w64 1))))
+          m1
+          m1
+          m2
+          lo
+          hi
+          slo
+          shi
+          g
+          f
+          cur
+          s
+          t1
+          rest1
+          t2
+          rest2
+          hroom
+          hne
+          h1
+          h2)))
+    (have sxs
+      (sx_built m lo hi slo shi g f (Sub t1 t2)
+        (mem_put64
+          (mem_put64
+            (mem_put64
+              (mem_put64 (mem_put64 m2 (w64_val (sx_mark (sx_mark f t1) t2)) (w64_val (w64 1)))
+                (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 8)))
+                (w64_val (sx_root f t1)))
+              (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 16)))
+              (w64_val (sx_root (sx_mark f t1) t2)))
+            (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 24)))
+            (w64_val (w64 0)))
+          (w64_val g)
+          (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 32)))))
+      (exact (sx_push_sub lo hi slo shi m m1 m2 g f t1 t2 hAB hsr b1m b2)))
+    (have er
+      (= (w64_val (sx_mark (sx_mark f t1) t2)) (+ (+ (w64_val f) (* 32 (cnt t1))) (* 32 (cnt t2))))
+      (exact (And.left (And.right (sx_sub_blk g f t1 t2 hsr)))))
+    (have kg (<= (+ (+ (+ (w64_val f) (* 32 (cnt t1))) (* 32 (cnt t2))) 32) (w64_val g))
+      (exact (And.right (And.right (sx_sub_blk g f t1 t2 hsr)))))
+    (have ga (<= (+ (w64_val (sx_mark (sx_mark f t1) t2)) 32) (w64_val g)) (rw er) (exact kg))
+    (have fF (<= (w64_val f) (w64_val (sx_mark (sx_mark f t1) t2))) (rw er) (arith))
+    (have t1l (<= lo (w64_val f)) (exact (And.left (And.right ht))))
+    (have t3 (<= (+ (w64_val g) 8) hi) (exact (And.left (And.right (And.right (And.right ht))))))
+    (have c2 (<= (+ (w64_val g) 8) (w64_val cur)) (exact (And.left (And.right hcr))))
+    (have hx
+      (or (<= (+ (w64_val cur) 8) (w64_val (sx_mark (sx_mark f t1) t2)))
+        (<= (+ (w64_val g) 8) (w64_val cur)))
+      (apply Or.inr ((exact c2))))
+    (have hdF (or (<= (+ (w64_val g) 8) slo) (<= shi (w64_val (sx_mark (sx_mark f t1) t2))))
+      (cases hAB ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith)))))))
+    (have cS
+      (cur_at slo shi
+        (mem_put64
+          (mem_put64
+            (mem_put64
+              (mem_put64 (mem_put64 m2 (w64_val (sx_mark (sx_mark f t1) t2)) (w64_val (w64 1)))
+                (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 8)))
+                (w64_val (sx_root f t1)))
+              (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 16)))
+              (w64_val (sx_root (sx_mark f t1) t2)))
+            (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 24)))
+            (w64_val (w64 0)))
+          (w64_val g)
+          (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 32))))
+        cur
+        rest2)
+      (exact
+        (cur_over slo shi m2
+          (mem_put64
+            (mem_put64
+              (mem_put64
+                (mem_put64 (mem_put64 m2 (w64_val (sx_mark (sx_mark f t1) t2)) (w64_val (w64 1)))
+                  (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 8)))
+                  (w64_val (sx_root f t1)))
+                (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 16)))
+                (w64_val (sx_root (sx_mark f t1) t2)))
+              (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 24)))
+              (w64_val (w64 0)))
+            (w64_val g)
+            (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 32))))
+          cur
+          rest2
+          (w64_val (sx_mark (sx_mark f t1) t2))
+          (+ (w64_val g) 8)
+          (blk_frame_w m2 (sx_mark (sx_mark f t1) t2) g (w64_val (w64 1)) (w64_val (sx_root f t1))
+            (w64_val (sx_root (sx_mark f t1) t2))
+            (w64_val (w64 0))
+            (w64_val (w64_add (sx_mark (sx_mark f t1) t2) (w64 32)))
+            ga)
+          hx
+          hdF
+          c2a)))
+    (have crS (<= (+ (cnt (Sub t1 t2)) (List.length rest2)) (List.length s))
+      (show (<= (+ (+ 1 (+ (cnt t1) (cnt t2))) (List.length rest2)) (List.length s)))
+      (arith))
+    (exact (And.intro sxs (And.intro cS crS)))))
+
+;; ---- a region with a cursor made of a buffer, and what a reader's caller has of it -----------------------
+;; the cursor's word k2 bytes into a buffer whose mark's word is k bytes in (grow.shard
+;; `top_made`): the two words stand as a reader asks
+(theorem cur_fits
+  ((lo Nat)
+   (hi Nat)
+   (b (BitVec 64))
+   (j Nat)
+   (k Nat)
+   (k2 Nat)
+   (hhi (<= hi 140737488355328))
+   (hkk (<= (+ k 8) k2))
+   (hk2 (<= (+ k2 8) (* 8 j)))
+   (h (buf_rep lo hi b j)))
+  (cur_rep lo hi (w64_add b (w64 k)) (w64_add b (w64 k2)))
+  (by
+    (have b1 (<= lo (w64_val b)) (exact (And.left h)))
+    (have b2 (<= (+ (w64_val b) (* 8 j)) hi) (exact (And.right h)))
+    (have hw (< (+ (w64_val b) k) 18446744073709551616) (arith))
+    (have hw2 (< (+ (w64_val b) k2) 18446744073709551616) (arith))
+    (have eg (= (w64_val (w64_add b (w64 k))) (+ (w64_val b) k))
+      (exact (w64_val_add b (w64_val b) k (Eq.refl (w64_val b)) hw)))
+    (have ec (= (w64_val (w64_add b (w64 k2))) (+ (w64_val b) k2))
+      (exact (w64_val_add b (w64_val b) k2 (Eq.refl (w64_val b)) hw2)))
+    (have c1 (<= lo (w64_val (w64_add b (w64 k)))) (rw eg) (arith))
+    (have c2 (<= (+ (w64_val (w64_add b (w64 k))) 8) (w64_val (w64_add b (w64 k2))))
+      (rw eg)
+      (rw ec)
+      (arith))
+    (have c3 (<= (+ (w64_val (w64_add b (w64 k2))) 8) hi) (rw ec) (arith))
+    (exact (And.intro c1 (And.intro c2 c3)))))
+;; the mark stored and then a text's address stored in the cursor's word: the cursor is on
+;; the text
+(theorem cur_made
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (b (BitVec 64))
+   (j Nat)
+   (k Nat)
+   (k2 Nat)
+   (u Nat)
+   (q (BitVec 64))
+   (s (List Nat))
+   (hhi (<= hi 140737488355328))
+   (hkk (<= (+ k 8) k2))
+   (hk2 (<= (+ k2 8) (* 8 j)))
+   (hAB (or (<= hi slo) (<= shi lo)))
+   (hb (buf_rep lo hi b j))
+   (h (str_rep slo shi m q s)))
+  (cur_at slo shi
+    (mem_put64 (mem_put64 m (w64_val (w64_add b (w64 k))) u) (w64_val (w64_add b (w64 k2)))
+      (w64_val q))
+    (w64_add b (w64 k2))
+    s)
+  (by
+    (have hk (<= (+ k 8) (* 8 j)) (arith))
+    (have cg (cell_rep lo hi (w64_add b (w64 k))) (exact (top_cell lo hi b j k hhi hk hb)))
+    (have cc (cell_rep lo hi (w64_add b (w64 k2))) (exact (top_cell lo hi b j k2 hhi hk2 hb)))
+    (have dg
+      (or (<= (+ (w64_val (w64_add b (w64 k))) 8) slo) (<= shi (w64_val (w64_add b (w64 k)))))
+      (exact (cell_apart lo hi (w64_add b (w64 k)) slo shi cg hAB)))
+    (have dc
+      (or (<= (+ (w64_val (w64_add b (w64 k2))) 8) slo) (<= shi (w64_val (w64_add b (w64 k2)))))
+      (exact (cell_apart lo hi (w64_add b (w64 k2)) slo shi cc hAB)))
+    (have a1 (str_rep slo shi (mem_put64 m (w64_val (w64_add b (w64 k))) u) q s)
+      (exact
+        (str_keep slo shi m (mem_put64 m (w64_val (w64_add b (w64 k))) u) q s
+          (w64_val (w64_add b (w64 k)))
+          (+ (w64_val (w64_add b (w64 k))) 8)
+          h
+          (cell_frame m (w64_add b (w64 k)) u)
+          dg)))
+    (have a2
+      (str_rep slo shi
+        (mem_put64 (mem_put64 m (w64_val (w64_add b (w64 k))) u) (w64_val (w64_add b (w64 k2)))
+          (w64_val q))
+        q
+        s)
+      (exact
+        (str_keep slo shi (mem_put64 m (w64_val (w64_add b (w64 k))) u)
+          (mem_put64 (mem_put64 m (w64_val (w64_add b (w64 k))) u) (w64_val (w64_add b (w64 k2)))
+            (w64_val q))
+          q
+          s
+          (w64_val (w64_add b (w64 k2)))
+          (+ (w64_val (w64_add b (w64 k2))) 8)
+          a1
+          (cell_frame (mem_put64 m (w64_val (w64_add b (w64 k))) u) (w64_add b (w64 k2)) (w64_val q))
+          dc)))
+    (have ew
+      (=
+        (w64
+          (mem_le64
+            (mem_put64 (mem_put64 m (w64_val (w64_add b (w64 k))) u) (w64_val (w64_add b (w64 k2)))
+              (w64_val q))
+            (w64_val (w64_add b (w64 k2)))))
+        q)
+      (exact
+        (le64_put64_word (mem_put64 m (w64_val (w64_add b (w64 k))) u)
+          (w64_val (w64_add b (w64 k2)))
+          q)))
+    (show
+      (str_rep slo shi
+        (mem_put64 (mem_put64 m (w64_val (w64_add b (w64 k))) u) (w64_val (w64_add b (w64 k2)))
+          (w64_val q))
+        (w64
+          (mem_le64
+            (mem_put64 (mem_put64 m (w64_val (w64_add b (w64 k))) u) (w64_val (w64_add b (w64 k2)))
+              (w64_val q))
+            (w64_val (w64_add b (w64 k2)))))
+        s))
+    (rw ew)
+    (exact a2)))
+;; a text of which 32 bytes a byte fit under the mark's word has room
+(theorem txt_room_fits
+  ((lo Nat)
+   (hi Nat)
+   (b (BitVec 64))
+   (j Nat)
+   (k Nat)
+   (s (List Nat))
+   (hhi (<= hi 140737488355328))
+   (hk (<= (+ k 8) (* 8 j)))
+   (hl (<= (+ (* 32 (List.length s)) 8) k))
+   (h (buf_rep lo hi b j)))
+  (txt_room (w64_add b (w64 k)) (w64_add b (w64 8)) s)
+  (by
+    (have b1 (<= lo (w64_val b)) (exact (And.left h)))
+    (have b2 (<= (+ (w64_val b) (* 8 j)) hi) (exact (And.right h)))
+    (have hw (< (+ (w64_val b) k) 18446744073709551616) (arith))
+    (have hw8 (< (+ (w64_val b) 8) 18446744073709551616) (arith))
+    (have eg (= (w64_val (w64_add b (w64 k))) (+ (w64_val b) k))
+      (exact (w64_val_add b (w64_val b) k (Eq.refl (w64_val b)) hw)))
+    (have ef (= (w64_val (w64_add b (w64 8))) (+ (w64_val b) 8))
+      (exact (w64_val_add b (w64_val b) 8 (Eq.refl (w64_val b)) hw8)))
+    (show
+      (<= (+ (w64_val (w64_add b (w64 8))) (* 32 (List.length s))) (w64_val (w64_add b (w64 k)))))
+    (rw ef)
+    (rw eg)
+    (arith)))
+;; what a reader leaves: the tree stands at its root; nothing outside the region is changed;
+;; and the tree is no deeper than the text is long
+(theorem txt_built_tree
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (m2 Mem)
+   (h (txt_built m lo hi slo shi g f cur s t rest m2)))
+  (sx_rep lo hi slo shi m2 (sx_root f t) t)
+  (by (exact (sx_built_tree m lo hi slo shi g f t m2 (And.left h)))))
+(theorem txt_built_same
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (m2 Mem)
+   (h (txt_built m lo hi slo shi g f cur s t rest m2)))
+  (same_outside m m2 lo hi)
+  (by (exact (sx_built_same m lo hi slo shi g f t m2 (And.left h)))))
+(theorem txt_built_changed
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (m2 Mem)
+   (h (txt_built m lo hi slo shi g f cur s t rest m2)))
+  (changed_in m lo hi m2)
+  (by (exact (sx_built_changed m lo hi slo shi g f t m2 (And.left h)))))
+(theorem txt_built_ht
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (g (BitVec 64))
+   (f (BitVec 64))
+   (cur (BitVec 64))
+   (s (List Nat))
+   (t Sx)
+   (rest (List Nat))
+   (m2 Mem)
+   (d Nat)
+   (hd (<= (List.length s) d))
+   (h (txt_built m lo hi slo shi g f cur s t rest m2)))
+  (<= (ht t) d)
+  (by
+    (have cr (<= (+ (cnt t) (List.length rest)) (List.length s)) (exact (And.right (And.right h))))
+    (have hc (<= (ht t) (cnt t)) (exact (ht_le_cnt t)))
+    (arith)))

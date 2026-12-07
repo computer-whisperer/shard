@@ -2,7 +2,7 @@
 
 The first pieces of the compile system (`docs/COMPILE.md` §5): an intermediate machine with its
 laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64
-instructions with its theorem, a link theorem, and twenty-six programs taken through every layer to
+instructions with its theorem, a link theorem, and twenty-seven programs taken through every layer to
 a file the processor runs — six functions over words with calls, a test and a loop; `argsum`,
 a program of its command-line arguments, proven for every list of them; `greet`, a program
 that writes, proven for every list of the kernel's answers; `say`, a program of its arguments
@@ -12,7 +12,8 @@ computed, proven likewise; `twice`, `echo`, `shout` and `wrap`, four more that w
 `under` and `nums`, which make a line in a buffer and write it in one write; `rev`, `back` and
 `sift`, which build a chain of cells in a region and follow it; `thrice`, which frees cells of
 a pool and uses them again; `nest` and `mirror`, whose function calls itself and goes on, a
-level of calls an argument on the stack;
+level of calls an argument on the stack; `tree`, which reads a text into a tree of blocks in a
+region and shows it;
 `dot`, a
 sum of products over two buffers; `sqdiff`, a compiled caller of `dot` across a seam, in one
 file with the `dot` an author wrote in instructions and in another with the compiled one;
@@ -26,7 +27,7 @@ README each and a table by kind of task (`examples/README.md`); `test/` the test
 below says what each part is and how long it is meant to stay.
 
 No tool reads a `bin` form, and nothing turns a shard definition into intermediate code by
-rule. For twenty programs — `greet`, `say`, `up`, `skip`, `tally`, `under`, `rev`, `thrice`, `nest`, and eleven more, `twice`,
+rule. For twenty-one programs — `greet`, `say`, `up`, `skip`, `tally`, `under`, `rev`, `thrice`, `nest`, `tree`, and eleven more, `twice`,
 `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift` and `mirror`, whose intermediate code and claim were written
 by a PRODUCER, a session of a small model handed the
 program's meaning and a brief (`PRODUCER.md`) — the proofs and the executable are made by the
@@ -338,7 +339,7 @@ through a recursion. No file holds these facts. A program's build states them an
 - WHERE: the theorems are read into the module the build makes of the claim, where the
   claim's first theorem stands, each with the proof `auto` and the hint `(stops)`; each is a
   question as a tie is, K decides it, and the build prints each as it states it (`fact: …`).
-  For the twenty programs: 59 facts, each accepted on no axiom.
+  For the twenty-one programs: 63 facts, each accepted on no axiom.
 - A FUNCTION THAT TESTS, AND ONE THAT COUNTS. A test in a right side — an `if` over a
   proposition — asks the fact of each side (`v3/std/world.shard` `stop_if`, `stop_dif`). A
   function with no pattern that calls itself does so under a measure, which is read from the
@@ -943,8 +944,70 @@ items after —, the address 0 is no item, and a word's bytes stand where they s
   strings. A function over the type is the producer's and has no proof. The lemmas are
   checked on both engines, on Lean's axioms and no parameter
   (`compile/test/compile_up_test.sh`).
-- NOT HERE: a tree BUILT (a function whose two calls of itself both go on, with memory
-  allotted between them); a program on a tree to its file; a type's lemmas made by a step.
+- NOT HERE: a type's lemmas made by a step; a second type.
+
+### A tree built, and read from a text
+
+`tree` (`examples/tree/`) reads its argument — `a (b c) d` — into a tree and writes the items a
+line each, indented by their depth of brackets. Its data is a tree whose size and shape the
+input decides: built by a function that calls itself TWICE and goes on after both, with
+memory allotted between the calls, and walked by the function of the section above with a
+depth to indent by. All nine ties and the file's theorem are made by the build; no lemma is
+the program's own.
+
+- BLOCKS AT A MARK WHOSE WORD STANDS ABOVE THEM (`lib/grow.shard`). A region is a buffer:
+  blocks from its second word up, the mark's word above them (`top_rep`). A block is allotted
+  AFTER a node's parts are built, so it is written once, whole, at the mark. Then what a
+  builder from the mark f changes is ONE range, and a tree built before stands over a later
+  build by one frame; `region.shard`, whose mark's word is below its cells, restates its
+  whole chain at each step, which two builds whose memories are not known cannot do. Where a
+  tree's top block stands and where the mark is after it are functions of the mark and the
+  tree by the code's own order (`sx_root`, `sx_mark`), named among the kit's source
+  functions as a region's `pushed` and `marked` are. What a builder leaves is one condition,
+  `sx_built`: nothing changed below the mark it started from, the mark moved on, the tree
+  at its root.
+- TWO RESULTS OF ONE FUNCTION, WITH NO PAIR (`lib/scan.shard`). A reader gives a tree and the
+  text it left unread. A tie has one word: the tree's address. The text left goes through
+  memory — a CURSOR, a word of the region above the mark's that holds the address of the
+  next byte — and the meaning is two functions, `rd_t n s` the tree and `rd_r n s` the text
+  left. What the reader leaves is `txt_built`: the tree built, the cursor on the text left.
+- THE MEANING TESTS BYTES (`lib/text.shard`): `(hd s)` is the text's first byte, 0 at its
+  end, `(tl s)` the text after it — a zero-ended string as the code sees it —, so each test
+  of the reader's meaning is one a compare of the code settles, and one hint serves, the
+  count on the fuel. A meaning that matched on the text would want a second split inside
+  that count. THIS IS A LIBRARY'S FORM AND NO RULE OF THE COMPILE SYSTEM: the owner agreed
+  to it for this program "As long as a client program that needs something else is free to
+  implement its own solution" (`docs/LAW.md` §6 ruling 39). `scan.shard`'s lemmas are
+  stated with `hd` and `tl`; a reader written another way brings lemmas of its own, and
+  nothing in the walk, the tie or the brief asks for this form.
+- ROOM IS ASKED OF THE INPUT, AND THE CONDITION CARRIES THE BOUND. What a reader needs is
+  not known before it has read: `txt_room g f s` asks a block for each byte of the text, and
+  `txt_built` says no more blocks were made than bytes read. So the hypothesis names no
+  function of the meaning, the bound is proven inside the tie's count by the library's
+  lemmas, and the entry shows room by ONE test of the text's length (`txt_room_fits`) —
+  sixteen bytes or more, the status 75 (ruling 24). The depth the entry lets through is the
+  same number: a tree is no deeper than it has items (`sx.shard` `ht_le_cnt`), and it has no
+  more items than the text has bytes (`txt_built_ht`).
+- THE FUEL IS IN THE CODE: the reader's code takes the fuel and counts it down, a compare a
+  call, so its recursion is the meaning's own and its tie is by `(count n)` with no
+  hypothesis that the fuel suffices. A shortcut, named: a reader in C would not carry it.
+- THE ENTRY IS FIVE SMALL FUNCTIONS (`tree_ir.shard` 4 to 8), each of whose ties asks of the
+  walk one lemma from what it holds: the name passed over; the first argument taken; its
+  length taken and tested; the region made — the mark and the cursor stored, `top_made`,
+  `cur_made` —; the text read and the tree shown. The two ties between the entry's and the
+  region's state the value as the entry's stands once its arguments are taken apart.
+- ONE CHANGE OF THE COMPILE SYSTEM, which names no scheme: inside a count's induction a
+  counted function is opened at EVERY place the goal applies it to the tie's arguments
+  (`walk.shard` `tw_once`) — the reader's tree stands in its tie's word and in its
+  condition. `num.shard` has one lemma more (`pred_le`).
+- WHAT IS BY HAND is the type's and the library's, written once: `grow.shard` (31 lemmas),
+  `scan.shard` (33), `text.shard` (2), two more of `sx.shard`. Checked on both engines
+  (`compile/test/compile_up_test.sh`).
+- NOT HERE: a word of more than one byte; a reader that fills its parent's field and so
+  loops over a list's items (this one's stack is a level an item of the outermost list it
+  is in, not a level a bracket); a builder that is no reader — a copy of a tree was tied
+  outside the tree and its room lemmas are not kept —; a text that is not an argument; a
+  producer's program on a tree.
 
 ## The compile system and its libraries
 
@@ -969,20 +1032,24 @@ libraries in `lib/`):
   `fill.shard` (a list a function makes in a buffer its caller gives; room), `region.shard`
   (a region with a mark, and a chain of cells built in it), `pool.shard` (a pool of blocks
   with a free list), `tree.shard` (a tree of `sx.shard`'s type as blocks of four words,
-  followed). A program's
+  followed), `grow.shard` (such a tree built at a mark), `scan.shard` over `text.shard`
+  (such a tree read from a text). A program's
   build program chooses: it names the lemmas and joins the pieces.
 - HELD (`compile/test/compile_file_test.sh`, by reading the files): the compile system's own
   import nothing but each other, the machine's model and the toolchain; the steps of a build
   name no constant of this directory but a tie's rules, the numbers' lemmas and the file's
   theorem, and no representation by its bare name.
-- TWO LIBRARIES THAT MAKE VALUES stand on these files: `fill.shard` (bytes in a caller's
-  buffer) and `region.shard` (cells allotted at a mark). The second came with two changes
-  of the walk, neither of which names it ("A region with a mark" below).
-- NOT SHOWN: a second library that ALLOTS memory another way — a pool of blocks, boxes on a
-  heap — against these files unchanged. Where one would press: a tie's answer is a TERM, so
-  an address must be a function of what is known (a mark, a list of free blocks); a failure
-  after part of the output is in no tie's outcome; and what a module's view states of the
-  representation of a value that crosses its seam is not decided (`docs/COMPILE.md` §8).
+- FOUR LIBRARIES THAT MAKE VALUES stand on these files: `fill.shard` (bytes in a caller's
+  buffer), `region.shard` (cells allotted at a mark), `pool.shard` (blocks given back and
+  used again) and `grow.shard` with `scan.shard` (a tree's blocks at a mark, read from a
+  text). The second came with two changes of the walk and the fourth with one, none of
+  which names a library ("A region with a mark", "A tree built" below); the third with
+  none.
+- NOT SHOWN: boxes on a heap. Where a library presses: a tie's answer is a TERM, so an
+  address must be a function of what is known (a mark, a list of free blocks, a tree and
+  the mark it was built from); a failure after part of the output is in no tie's outcome;
+  and what a module's view states of the representation of a value that crosses its seam
+  is not decided (`docs/COMPILE.md` §8, `docs/LIBRARIES.md` §5).
 
 ## Files
 
@@ -1037,8 +1104,11 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | file | what it holds |
 |---|---|
 | `lib/region.shard` | A REGION WITH A MARK, AND A CHAIN OF CELLS IN IT, one way to allot memory: `reg_rep` (the mark, the address of the region's first free byte, in its first word), `reg_load`, `reg_mark_store`, `reg_init` (a buffer made a region); a list of strings as cells of two words (`chain_at`, `chain_rep` for a function that follows, `chain_in` for one that builds), room for a cell a string (`chain_room`, `chain_room_fits` from a count tested, `chain_room_tail`), the layout as functions of the mark and the list (`pushed`, `marked`), a cell's three stores (`cell_store0`, `cell_store1`, `cell_alloc_frame`, `chain_push`, `reg_bump`), the condition a builder leaves (`chained`, with `chained_refl`, `chained_step`, `chained_chain`, `chained_same`, `chained_changed`), and a chain followed (`chain_nil_test`, `chain_cons_test`, `chain_cons_load`, `chain_cons_head`, `chain_next_load`, `chain_cons_tail`); 25 lemmas, by hand |
-| `lib/sx.shard` | A TREE OF A MEANING: the type `Sx` — no item, a word and the items after it, a sub-list and the items after it —, the depth of its brackets (`ht`, with `top`, the greater of two numbers) and the three lemmas that the depth falls into a sub-list and does not rise along the items after; nothing of memory |
+| `lib/sx.shard` | A TREE OF A MEANING: the type `Sx` — no item, a word and the items after it, a sub-list and the items after it —, the depth of its brackets (`ht`, with `top`, the greater of two numbers) and the three lemmas that the depth falls into a sub-list and does not rise along the items after; the number of its items (`cnt`), and that a tree is no deeper than it has items (`ht_le_cnt`); nothing of memory |
 | `lib/tree.shard` | A TREE IN MEMORY, one layout: a node a block of four words (`sx_at`, `sx_rep`), the test of an address against 0 (`sx_nil_test`, `sx_word_test`, `sx_sub_test`), the tag's load and test (`sx_word_tag`, `sx_sub_tag`, `sx_word_tag_test`, `sx_sub_tag_test`), a field's load (`sx_word_load8`, `…16`, `…24`, `sx_sub_load8`, `…16`, over `sx_word_block`, `sx_sub_block`, `blk_val`, `blk_load`), and what stands at each field (`sx_word_bytes`, `sx_word_tail`, `sx_sub_child`, `sx_sub_tail`); twenty lemmas, by hand |
+| `lib/grow.shard` | A TREE BUILT, the half of the tree's library for a function that makes one: the mark's word above the blocks (`top_rep`, `top_load`, `top_store`, kept over a change elsewhere by `scan.shard`'s `top_keep`), where a tree's top block stands and the mark after it as functions of the mark and the tree (`sx_root`, `sx_mark`, with `sx_mark_val`: no wrap where there is room), room for a tree (`sx_room`), a free block's four stores and what five stores leave (`blk_store0` … `blk_store24`, `blk_set`, `blk_made`), a node's block made (`sx_word_made`, `sx_sub_made`, `sx_push_word`, `sx_push_sub`), what a builder leaves (`sx_built`, with what it gives: `sx_built_top`, `sx_built_tree`, `sx_built_same`, `sx_built_changed`, `sx_built_from`), a tree in another memory and a wider range (`sx_at_keep`, `sx_at_widen`), and a region made of a buffer (`top_cell`, `top_made`, `top_made_changed`). By hand, for the one type |
+| `lib/text.shard` | A TEXT AS A ZERO-ENDED STRING IS SEEN: `hd`, its first byte or 0, and `tl`, the text after it, with the two lemmas that the text after is no longer and is shorter where there is a byte; nothing of memory. One way to write a reader's meaning — a library's, and no rule of the compile system |
+| `lib/scan.shard` | A TREE READ FROM A TEXT: the cursor, a word of the region above the mark's that holds the address of the text left (`cur_rep`, `cur_at`, its load and store, the byte at it and its test, `cur_step`, `cur_frame`, `cur_over`); room asked of the text (`txt_room`, `txt_room_tl`, `txt_room_next`, `txt_room_fits` from a length tested); what a reader leaves (`txt_built`: the tree built, the cursor on the text left, no more blocks than bytes read) at each of a reader's ends (`txt_nil`, `txt_close`, `txt_skip`, `txt_push_word`, `txt_push_sub`) and what a caller has of it (`txt_built_tree`, `txt_built_top`, `txt_built_cur`, `txt_built_same`, `txt_built_changed`, `txt_built_ht`: the tree no deeper than the text is long); and the region with its cursor made of a buffer (`cur_fits`, `cur_made`). By hand, for the one type |
 | `lib/pool.shard` | A POOL OF BLOCKS WITH A FREE LIST, a second way to allot memory, standing on a region's mark: `pool_st` (the head word, the mark, the free blocks, one chain and its cells' addresses, every block apart from every other), `pool_hold` (a block taken, in no chain yet), `pool_room`; the layout as functions of the state (`palloc_adr`, `palloc_top`, `pbuilt`, `ptop`, `pfl`, `pcells`, `pfreed`); an allocation (`pool_head_load`, `pool_nil_test`, `pool_cons_test`, `pool_take_fresh`, `pool_take_pop`), a block made a chain's first cell (`pst_link`), a chain followed and its first cell freed (`pst_cell_load`, `pst_next_load`, `pst_free`), the conditions (`pool_took`, `pooled`), room again after a list's cells are freed (`pool_room_again`), and a pool made beside what a region built (`pool_make`, `reg_init_at`, `pool_fits_region`, `pool_fits_pool`); 77 theorems, by hand |
 | `lib/rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a buffer of several words (`buf_rep`, whose first word is a scratch word: `buf_cell`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes, the number a word of it stands for (`str_cons_val`: the byte read, the first character; `argv_count`, `args_cons_count`: a count, the list's length) and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`) |
 | `lib/fill.shard` | A LIST A FUNCTION MAKES, in a buffer its caller gives: the address after its bytes (`end_of`, by recursion on the list — a kit names it among the source's functions), the room a function that fills asks for (`room`, with the store's permission, the room after a byte and after an element that stores none, and that the buffer from the address on is apart from other regions), the condition it leaves (`wrote`: the memory given but for the buffer from that address, the list's bytes from it) with `wrote_nil`, `wrote_cons` — a stored word's lowest byte, then the rest —, `wrote_step` — the same of a function that stores and then answers —, what carries a fact over the call, the condition of a caller, and the three facts a write of the bytes asks for, their count the difference of the two words. And what a PROGRAM needs: room in a buffer of j words from a length tested (`room_fits`, `room_fits1`), that the buffer from its address on is apart from other regions (`buf_apart_on`), and the condition of a store in a scratch word of a region (`changed_put64_in`). Its lemmas are proven by hand; the ties that cite them are `test/tie_shapes.sh`'s |
@@ -1060,6 +1130,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `examples/back/`: `back_src.shard`; `back_ir.shard`, `back_claim.shard`, `back_build.shard` | a PRODUCER'S program on a region: the meaning it was handed — the arguments the last first, each in square brackets on a line — and what it wrote: seven functions of code, a region of 21 words with the limit 11, `back_need`, seven ties, the start and the file's theorem of the meaning wrapped, a kit; no proof |
 | `examples/sift/`: `sift_src.shard`; `sift_ir.shard`, `sift_claim.shard`, `sift_build.shard` | a PRODUCER'S program on a region, HELD OUT: the meaning it was handed — the arguments the last first, each on a line, one that begins with a dash left out — and what it wrote: nine functions of code, the follower calling one that tests a byte, a region of 39 words with the limit 20, `sift_need`, nine ties, the start and the file's theorem of the meaning wrapped, a kit; no proof |
 | `examples/thrice/`: `thrice_src.shard`, `thrice_len.shard`, `thrice_ir.shard`, `thrice_claim.shard`, `thrice_build.shard` | a program on TWO WAYS OF ALLOTTING, the first that frees memory and uses it again: the arguments the last first, three times — once by a chain of a region's, twice by a chain of a pool's whose cells are freed as it is followed —; with eight arguments or more the status is 75 and nothing is written. Thirteen functions, thirteen ties and the file's theorem, by hand; one lemma of the meaning by hand (`thrice_len.shard`); no other proof |
+| `examples/tree/`: `tree_src.shard`, `tree_ir.shard`, `tree_claim.shard`, `tree_build.shard` | a program whose data is A TREE READ FROM ITS INPUT: the items of a text of a small bracket language, a word a line, each indented by its depth of brackets — the meaning (a reader on a fuel as two functions, the tree and the text left, written with the text's first byte and the text after; an indent; the tree shown; none of which names where anything is kept), the code by hand (nine functions: a length, an indent, the tree shown by a call that may nest and a tail call, the reader by two calls that may nest with its blocks stored after them, and five of the entry — the name passed over, the first argument, its length tested, the region made, the text read and shown), the claim (nine ties and the file's theorem within the depth 15, each `auto walk`) and the build program with its kit. A text of sixteen bytes or more: the status 75, nothing written |
 | `examples/mirror/`: `mirror_src.shard`; `mirror_ir.shard`, `mirror_claim.shard`, `mirror_build.shard` | a PRODUCER'S program with a function that calls itself and goes on, HELD OUT: the meaning it was handed — each argument's line, the rest there and back, its line again —; the code, the claim and the build program a small model wrote from the brief and `nest`'s four files: four functions, the recursion's tie within the depth `(List.length ss)`, the entry's within 499, `file_ends_deep … 499 …`; proven at its second run of the check, no proof written |
 | `examples/nest/`: `nest_src.shard`, `nest_ir.shard`, `nest_claim.shard`, `nest_build.shard` | a program with A FUNCTION THAT CALLS ITSELF AND GOES ON: the arguments the last first, a line each, by recursion on the stack — the meaning (three functions, none of which names where anything is kept), the code by hand (four functions: a string's length, a line, the function that calls itself by a call that may nest and then writes its own line, the entry that lets through fewer than a thousand arguments and answers 75 else), the claim (the recursion's tie within the depth `(List.length ss)`, the entry's within 999, the file's theorem `file_ends_deep … 999 …`) and the build program; proven at the first run of the check, no proof written, no lemma added |
 | `examples/rev/`: `rev_src.shard`, `rev_ir.shard`, `rev_claim.shard`, `rev_build.shard` | a program that BUILDS A VALUE OF LINKED PARTS: the arguments the last first, a line each, turned over by a chain of cells built in a region of 31 words of the file's data and then followed; with sixteen arguments or more the status is 75 and nothing is written — said by the file's theorem, of the meaning wrapped (`short.shard`, `rev_need`), not by the source. Seven functions — a length, a line, the follower, the builder, the two joined, the region made of the buffer, the entry —, seven ties and the file's theorem, by hand; no proof |
@@ -1160,10 +1231,10 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
 
 ## Not here
 
-- the step from a definition to intermediate code by rule, and, for all but twenty programs, the
+- the step from a definition to intermediate code by rule, and, for all but twenty-one programs, the
   proofs above the pass made by a tool: a function's low form, its intermediate code and its
   two facts are by hand, but for the ties and the files of `greet`, `say`, `up`, `skip`,
-  `tally`, `under`, `rev`, `thrice`, `nest`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift` and `mirror`, which each program's build
+  `tally`, `under`, `rev`, `thrice`, `nest`, `tree`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift` and `mirror`, which each program's build
   proves and writes, and the code and claims of the last eleven, which a producer wrote; the file of a program of
   several modules behind views
   is linked by hand; and no fact is made of a function of a meaning that matches on more than
@@ -1252,17 +1323,17 @@ EVAL=v3/bin/eval v3/compile/test/compile_modules_test.sh
 Three more, native only. Two are entrypoints of the suite under `V3_NATIVE=1` and steps of
 CI's `native` job. `v3/compile/test/claim_build.sh`, the
 build programs of `greet`, `say`, `up`, `twice`, `echo`, `shout`, `wrap`, `skip`, `tally`,
-`digits`, `bars`, `flags`, `under`, `nums`, `rev`, `back`, `sift`, `thrice`, `nest` and `mirror`, and of `fills`, a claim of functions with no file — where the facts
-each build makes of its meaning, the ties of the twenty and their files' theorems are checked, the
+`digits`, `bars`, `flags`, `under`, `nums`, `rev`, `back`, `sift`, `thrice`, `nest`, `mirror` and `tree`, and of `fills`, a claim of functions with no file — where the facts
+each build makes of its meaning, the ties of the twenty-one and their files' theorems are checked, the
 files written, and each file's cases and
 processor's runs made: the theorem's right side against what was expected and against the
 model's run (twelve cases for `greet`, `twice`, `shout`, `wrap`, `tally`, `bars`, `nest` and `mirror`, seventeen for
-`say`, sixteen for `up`, thirteen for `echo`, `digits`, `flags` and `back`, fourteen for `skip`, `under`, `nums`, `rev` and `thrice`, fifteen for `sift`), the text or the lines and status 0, a failed write's status, the
+`say`, sixteen for `up`, thirteen for `echo`, `digits`, `flags` and `back`, fourteen for `skip`, `under`, `nums`, `rev` and `thrice`, fifteen for `sift` and `tree`), the text or the lines and status 0, a failed write's status, the
 process ended at a
 pipe nobody reads, for `say` and `up` a pipe that does not block and fills, and for `echo`
 the bytes the system's own `echo` writes. Each program's build is a checked load of the
 view's implementation, about three minutes alone and about 4 GB while it lasts; its run is a
-minute or two (`thrice`'s six) and holds from 4 GB to 36 GB by the program (`thrice` 36,
+minute or two (`thrice`'s and `tree`'s six) and holds from 4 GB to 38 GB by the program (`tree` 38, `thrice` 36,
 `sift` 20, `back`, `under` and `rev` 15); `V3_CLAIM_JOBS` of them go side by side (3 by
 default):
 

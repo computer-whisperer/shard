@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags, under, nums, rev), its scratch
+# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -698,6 +698,64 @@ case $P in
       checks=$((checks+1)); [ "$got" = "$(wrote mirror $(seq 1 499))" ] || bad "the processor's run with 499 arguments is not their lines there and back"
       got=$(ran $(seq 1 500))
       checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with five hundred arguments is: $got"
+      fails a bc
+    };;
+  tree)
+    # the items of the first argument, a small bracket language, a word a line, each after a
+    # space for each bracket it stands in: the text read into a tree of blocks in a region of
+    # the file's data, and the tree shown. A word is one byte; a space parts two items; a `)`
+    # that closes nothing ends the text. With a text of sixteen bytes or more — more blocks
+    # than the region has room for — the status is 75 and nothing is written
+    SIZE=2953; STEPS=400000; NOARG="exit 0"
+    wrote() {
+      shift; [ $# = 0 ] && { echo "exit 0"; return; }
+      local t=$1 d=0 i c
+      [ ${#t} -lt 16 ] || { echo "exit 75"; return; }
+      { for ((i = 0; i < ${#t}; i++)); do c=${t:i:1}
+          case $c in
+            ' ') ;;
+            '(') d=$((d+1));;
+            ')') [ $d = 0 ] && break; d=$((d-1));;
+            *) printf '%*s%s\n' $d '' "$c";;
+          esac
+        done; } | all_taken
+    }
+    # a text of words and lists; lists three deep; a list left open; a `)` that closes
+    # nothing, with a word after it; fifteen bytes, the most the region has room for, and
+    # sixteen, the fewest it has not; an empty text; no text; no name; a second argument,
+    # which is not read; a failure at the first call, after a word, after a line; the process
+    # ended at the first call and after a line
+    add "$(wrote tree 'a (b c) d')" 0 tree 'a (b c) d'
+    add "$(wrote tree '(a (b (c)))')" 0 tree '(a (b (c)))'
+    add "$(wrote tree '((a b')" 0 tree '((a b'
+    add "$(wrote tree 'a ) b')" 0 tree 'a ) b'
+    add "$(wrote tree '(a(b(c(d(e(f(g(')" 0 tree '(a(b(c(d(e(f(g('
+    add "exit 75" 0 tree '0123456789abcdef'
+    add "exit 0" 0 tree ''
+    add "exit 0" 0 tree
+    add "exit 0" 0
+    add "$(wrote tree 'x y' z)" 0 tree 'x y' z
+    add "exit 74" e5 tree 'a (b)'
+    add "exit 74, wrote 61" 0,e9 tree 'a (b)'
+    add "exit 74, wrote 61 0a" 0,0,e9 tree 'a (b)'
+    add "killed" k tree 'a (b)'
+    add "killed, wrote 61 0a 20" 0,0,0,k tree 'a (b)'
+    # on the processor: fifteen bytes of one list inside another — fifteen levels of each
+    # call that may nest —, fifteen words, and sixteen bytes, the fewest the entry does not
+    # let through
+    chip_runs() {
+      local got
+      args_runs
+      got=$(ran '(((((((((((((((')
+      checks=$((checks+1)); [ "$got" = "exit 0" ] || bad "the processor's run with fifteen lists one inside another is: $got"
+      got=$(ran '((((((((((((((a')
+      checks=$((checks+1)); [ "$got" = "$(wrote tree '((((((((((((((a')" ] || bad "the processor's run with a word fourteen lists deep is: $got"
+      got=$(ran 'abcdefghijklmno')
+      checks=$((checks+1)); [ "$got" = "$(wrote tree 'abcdefghijklmno')" ] || bad "the processor's run with fifteen words is: $got"
+      got=$(ran '0123456789abcdef')
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with a text of sixteen bytes is: $got"
+      got=$(ran '(a (b c)) d (e)')
+      checks=$((checks+1)); [ "$got" = "$(wrote tree '(a (b c)) d (e)')" ] || bad "the processor's run with lists and words is: $got"
       fails a bc
     };;
 esac

@@ -2298,6 +2298,41 @@ entries are explained under "Measured" at the end.
   text left — was tied with no proof once it stood, and stayed open at each return before.
   Rejected: a condition written so that it names the function once (a pair of the two
   results): the tie's word names the tree too.
+- A TREE BUILT AND READ FROM A TEXT (`v3/compile/lib/grow.shard`, `scan.shard`, `text.shard`;
+  `examples/tree/`; 2026-12-06). The choices are the agent's but the last, each a library's
+  or the example's and none the compile system's (`LAW.md` §6 rulings 37 and 39):
+  - THE MARK'S WORD STANDS ABOVE THE BLOCKS, and a block is allotted after its node's parts.
+    Chosen because what a builder from a mark changes is then one range, so a tree built by
+    a first call of a function stands over the second call's build by one frame lemma.
+    Rejected: `region.shard`'s layout, the mark's word below the cells and the whole chain
+    restated at each step — two builds whose memories are not known cannot restate it.
+  - A SECOND RESULT GOES THROUGH MEMORY: a cursor, a word of the region, and the meaning is
+    two functions. Rejected: a meaning that returns a pair — the walk has no normal form for
+    a pair taken apart under a count, and a tie has one word.
+  - ROOM IS ASKED OF THE INPUT — a block a byte of the text — and what a reader leaves says
+    it made no more blocks than it read bytes. Rejected: room asked of the result (the tree
+    read): the hypothesis would name the meaning's function, which the walk normalizes in
+    the goal only, and the entry would want a lemma written for each reader.
+  - THE FUEL IS IN THE CODE, counted down a call. Chosen because the code's recursion is then
+    the meaning's own and no tie asks that the fuel suffices. A shortcut: C would not carry
+    it. Rejected for now: a reader with no fuel, tied by a lemma for each reader that what a
+    call leaves unread is shorter than what it was given.
+  - A WORD IS ONE BYTE, and the region is 66 words, room for a text under sixteen bytes: the
+    least that shows the shape.
+  - THE ENTRY IS FIVE FUNCTIONS, so that each tie asks of the walk one lemma from what it
+    holds; the two ties between the entry's and the region's state the value in the form the
+    entry's has once its arguments are taken apart, since a wrapped form names an argument
+    (the program's name) that the opened form has dropped and nothing can find again.
+  - THE MARK'S REPRESENTATION SAYS THE MARK IS ABOVE 0, where the scratch form said the
+    region's base is: an entry has no fact about where the start's buffer stands, and the
+    blocks begin at the buffer's second word.
+  - THE MEANING TESTS BYTES AND DOES NOT MATCH ON THE TEXT: the owner's, with its condition
+    (ruling 39). Rejected for now: a second split inside a count in the walk.
+  Measured: the nine ties and the file's theorem filled at the build's fourth run — the
+  three before it wanted a lemma for the two stores that make the region and the two ties
+  restated —, with no change of the compile system in this step; 68 lemmas by hand, all the
+  type's or the library's. A copy of a tree, the builder with no reader, was tied the same
+  way outside the tree and is not kept.
 - The runtime's collector keeps a collection's marks: a cell that outlived one collection is
   not read by the next, which marks from the roots through the cells made since and stops at
   a marked one; a full collection, which forgets the marks and reads every reachable cell,

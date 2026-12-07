@@ -11,7 +11,10 @@
 # FREES MEMORY AND USES IT AGAIN: a pool of blocks with a free list beside a region
 # (v3/compile/lib/pool.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
 # AND GOES ON, its file's theorem within a stated depth (v3/compile/x86/file.shard
-# `file_ends_deep`), and `mirror`, a producer's program with such a function — and `fills`, a
+# `file_ends_deep`), `mirror`, a producer's program with such a function, and `tree`, by hand,
+# the first whose data is A TREE: a text read into blocks in a region by a function that calls
+# itself twice, and shown by one that calls itself and goes round (v3/compile/lib/grow.shard,
+# scan.shard, tree.shard) — and `fills`, a
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/lib/fill.shard); of it the claim, the build, the facts and the ties are held, and
@@ -51,18 +54,18 @@
 #
 # With no argument every program is checked, V3_CLAIM_JOBS of them at a time (default 3: a
 # program's build holds about 4 GB while it lasts, and the built program's run after it from
-# 4 GB to 36 GB by the program — `thrice` 36, `sift` 20, `back`, `under` and `rev` 15, `nums`
+# 4 GB to 38 GB by the program — `tree` 38, `thrice` 36, `sift` 20, `back`, `under` and `rev` 15, `nums`
 # 10, the others under 10; docs/OPEN.md §1). NATIVE ONLY — an entrypoint of
 # v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load of the view's implementation:
-# about three minutes alone; its run is a minute or two, `thrice`'s six) — after `v3/build.sh --all`.
+# about three minutes alone; its run is a minute or two, `thrice`'s and `tree`'s six) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror fills
+  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree fills
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -105,8 +108,9 @@ case $P in
   thrice) TIES="thrice_at_tie0 thrice_at_tie1 thrice_at_tie2 thrice_at_tie3 thrice_at_tie4 thrice_at_tie5 thrice_at_tie6 thrice_at_tie7 thrice_at_tie8 thrice_at_tie9 thrice_at_tie10 thrice_at_tie11 thrice_at_tie12"; FACTS="thrice_line_stops thrice_status thrice_each_stops";;
   nest)  TIES="nest_at_tie0 nest_at_tie1 nest_at_tie2 nest_at_tie3"; FACTS="nest_line_stops nest_status nest_each_stops";;
   mirror) TIES="mirror_at_tie0 mirror_at_tie1 mirror_at_tie2 mirror_at_tie3"; FACTS="mirror_line_stops mirror_status mirror_each_stops";;
+  tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, fills)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, fills)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }

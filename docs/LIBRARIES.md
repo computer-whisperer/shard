@@ -74,14 +74,14 @@ What follows from the table:
   `total`), each compiled on its own, and five files are made of them, four with more than
   one function's code. Each file is linked BY HAND: it states its own placement facts, and
   its theorem is written out. Their ties are by hand too.
-- **The twenty-one programs whose proofs a build makes are one module each.** A build
+- **The twenty-two programs whose proofs a build makes are one module each.** A build
   program proves the module's ties and its file. The tie's rules cover a call of a function
   of the same module (`tie_at.shard` `at_call`, `at_rec`) and of `write_all` (`put.shard`
   `at_put`); none is for a call of another module's function by its view.
 - **A library holds no code.** `v3/compile/lib/` is definitions of how values stand in
   memory, lemmas, and pieces of a kit; no file there holds intermediate code. The code that
   uses a library is written in each program's module — the loop that counts a string's bytes
-  stands in seventeen of them — and tied again by each program's build.
+  stands in eighteen of them — and tied again by each program's build.
 - **The answer at a seam is stated once for each shape of signature**: two buffers read
   (`lib/two.shard`), two of which the first is written (`lib/upd.shard`). Not once for any.
 

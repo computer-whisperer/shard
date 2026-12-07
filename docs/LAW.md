@@ -632,6 +632,20 @@ admitted that the logic does not derive.
     less than the theorem assumes ends the process —: "Those choices for the stack option
     look good, and we can continue with the tree segment" (2026-12-06; an assent with no
     reason given: a checkpoint; and the release of the tree by name).
+39. *The form a reader's meaning takes is a library's, and a client may write its own.* Asked,
+    before the first program on a tree was built, how the meaning of a function that reads a
+    text is to be written — through two helpers, the text's first byte and the text after
+    it, with numbers compared, the form in which a reader had been proven with no proof
+    written; or by a match on the text, which wants a further change of the fixed step, not
+    built —, the agent's lean the first: "As long as a client program that needs something
+    else is free to implement its own solution, I am good with your lean for how to implement
+    the tree program. Proceed." (Given with its condition.) What it settles: `tree` is
+    written in the first form, and that form is a LIBRARY's (`v3/compile/lib/text.shard`,
+    with the lemmas of `scan.shard` stated for it) and no rule of the compile system —
+    nothing in the walk, the statement of a tie or the brief asks for it, and a client that
+    reads another way writes lemmas of its own (ruling 37's line, for a meaning's form as
+    for a layout of memory). Not ruled by it: the agent's other choices in that program
+    (`DECISIONS.md`, "A TREE BUILT AND READ FROM A TEXT").
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
