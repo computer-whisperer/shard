@@ -14,6 +14,7 @@ and a program that runs. The goal is programs whose behaviour is proven down to 
 | [`docs/OPEN.md`](docs/OPEN.md) | known defects, what is missing, and who needs it |
 | [`docs/COMPILE.md`](docs/COMPILE.md) | the statement the compile system is to be built to; of it the tree holds a machine's model, a trial of low-level code, and a first pass with two programs through every layer |
 | [`docs/META.md`](docs/META.md) | proposed, not built: the interface by which a shard program uses the toolchain as a library — declarations, proofs, runs and searches in memory |
+| [`docs/LIBRARIES.md`](docs/LIBRARIES.md) | proposed, not ratified, not built: how a compiled library hands a program that depends on it code and proof — one statement fixed at a function's entry, no format of bytes; and what a view must still come to say of a library's data and memory |
 | [`docs/AUTHORING.md`](docs/AUTHORING.md) | how to write a program and prove something about it |
 | [`docs/LANGUAGE.md`](docs/LANGUAGE.md) | reference: every form, every proof step, every record the loader prints |
 | [`docs/KERNEL.md`](docs/KERNEL.md) | reference: the toolchain's files, the checker, the trust base in detail, build and gates |
