@@ -1,0 +1,63 @@
+;;; v3/compile/examples/nest/nest_ir.shard — `nest` (nest_src.shard) in the intermediate language, by hand:
+;;; what nest_claim.shard states its ties of. Four functions: 0 a string's length and 1 a
+;;; string on a line (say_ir.shard's); 2 THE FUNCTION THAT CALLS ITSELF AND GOES ON — the
+;;; address of the next string's address and how many are left: it takes the string's
+;;; address, calls ITSELF on the rest by a call that may nest (`CRec`, ir.shard), and only
+;;; then writes its own line; each argument is a level of calls, its string's address kept in
+;;; the level's frame —; 3 the entry: the count, then with fewer than a thousand arguments
+;;; after the name the recursion, else the status 75 and nothing done — the stack the file's
+;;; theorem assumes is for that depth and no more (nest_claim.shard `nest_file_ends`) — and
+;;; `nest_need`, what the code needs of its arguments, for the file's theorem to say so.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+(fn nest_code0 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1)))))))))
+(fn nest_code1 () IFn
+  (MkIFn 2 2
+    (SCall 2 (CFn 0) (list (EVar 0) (ENum (w64 0)))
+      (SCall 3 (CExt 0) (list (EVar 0) (EVar 2))
+        (SCall 3 (CExt 0) (list (EVar 1) (ENum (w64 1))) (SRet (ENum (w64 0))))))))
+;; 2: the address of the next string's address, how many are left, the line's end's address;
+;;    a local for the string's address, one for what the call returns. The rest first — the
+;;    function itself, one level down —, then this string's line by a tail call of 1
+(fn nest_code2 () IFn
+  (MkIFn 3 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 3 (ELoad (EVar 0))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+          (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+            (SCall 4 (CRec 2) (list (EVar 0) (EVar 1) (EVar 2))
+              (STail (CFn 1) (list (EVar 3) (EVar 2))))))))))
+;; 3: the entry — the address the kernel left the stack pointer at, the line's end's; a local
+;;    for the count. With no argument nothing is written; WITH A THOUSAND OR MORE after the
+;;    name — more levels than the stack the file is assumed has room for — the status is 75,
+;;    before anything is done
+(fn nest_code3 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
+            (SIf (EVar 2) CLtu (ENum (w64 1000)) (STail (CFn 2) (list (EVar 0) (EVar 2) (EVar 1)))
+              (SRet (ENum (w64 75))))))))))
+;; what this code needs of its arguments: a level of calls for each after the name. The file
+;; does what `nest` says where that is under a thousand (nest_claim.shard `nest_file_ends`,
+;; short.shard)
+(fn nest_need ((args (List (List Nat)))) Nat
+  (match args
+    (nil 0)
+    ((cons name r) (List.length r))))
+(fn nest_prog () (List IFn) (list nest_code0 nest_code1 nest_code2 nest_code3))

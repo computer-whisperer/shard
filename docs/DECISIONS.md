@@ -1625,7 +1625,7 @@ entries are explained under "Measured" at the end.
   buffer's address as numbers — are refused for an unknown start and accepted for the
   runner's.
 - Chosen in joining hand-written code through the seam (`v3/compile/lo.shard`, `two.shard`,
-  `x86/dot_hand.shard`, the views `dot/` and `sqdiff/`), not put to the owner one by one; the
+  `examples/dot/dot_hand.shard`, the views `dot/` and `sqdiff/`), not put to the owner one by one; the
   first of them the owner ratified on its report (`LAW.md` §6, 22). The answer of a
   function called from outside its module is its low form: the function of the argument words
   and the memory that the intermediate machine's run takes for it is the low form's value where
@@ -1654,7 +1654,7 @@ entries are explained under "Measured" at the end.
   function that writes is at the seam yet. In the file of two compiled modules each goes
   through the pass on its own, the second handed the entry and the stack need the pass answered
   for the first; nothing joins two modules' intermediate code.
-- Chosen for a function at a seam that writes memory (`v3/compile/upd.shard`, the views
+- Chosen for a function at a seam that writes memory (`v3/compile/lib/upd.shard`, the views
   `addto/`, `both/`, `total/`), and not ruled by the owner: tried outside the tree, reported
   with these four named as the owner's to rule on, and moved into the tree on "Go ahead and move
   it in" — a go for the move and no ruling on the four. (1) The low form's value is a pair, the
@@ -1678,7 +1678,7 @@ entries are explained under "Measured" at the end.
   memory after — it would name a function that writes a list into a memory, which the model does
   not have. A caller's view states both again of itself, and asks the same evidence of its
   caller: what the view below asks and says of memory passes up through every view above it.
-- What a function reads is no law of its view (`v3/compile/two.shard` `reads_on`; proposed to
+- What a function reads is no law of its view (`v3/compile/lib/two.shard` `reads_on`; proposed to
   the owner as a law added to a reader's view, and on "proceed with the reader's interface step"
   found to need none). A reader's first fact gives its value for whatever lists stand at its two
   addresses, so for the words read out of either of two memories that agree on its buffers'
@@ -1828,7 +1828,7 @@ entries are explained under "Measured" at the end.
   - a test nothing settles is followed in the CODE's order (`tie_at.shard` `at_if`, applied
     where neither rule of a branch closed), and the meaning's `if` is settled in each side
     from what the comparison answered — not the meaning's test split first and the code's
-    answer derived from it, the shape of the hand proofs (`dot/tie.shard`), which wants the
+    answer derived from it, the shape of the hand proofs (`examples/dot/dot/tie.shard`), which wants the
     walk to know where a meaning tests before it reads the code;
   - a count's induction is on the measure READ FROM THE FUNCTION (`F.dec_1`), the hint naming
     only the local counted on; the function is opened once inside it. No theorem a side of
@@ -1840,7 +1840,7 @@ entries are explained under "Measured" at the end.
     the tie is asked for at the World the meaning names; and a search that asks what a word
     stands for asks a fact before `rfl`;
   - a word stands for a number by a hypothesis `(= (w64_val x) n)` of the tie, as the
-    counted length already did (`say_len.shard`); BOUNDS ARE THE CLAIM'S HYPOTHESES, in its
+    counted length already did (`lib/len.shard`); BOUNDS ARE THE CLAIM'S HYPOTHESES, in its
     author's words, closed where they can be by linear arithmetic from the tests on the way
     and the words' ranges. So a file's theorem of a program whose tie keeps one is
     conditional on it. No program of the tree has one: every count in them comes from what
@@ -1878,8 +1878,8 @@ entries are explained under "Measured" at the end.
     (`tally`).
   Held: for each of the four comparisons, on a word below, the same as and above the other
   and on two that agree in the low byte alone, the intermediate machine, the model's run of
-  the pass's file and the processor's agree (`v3/kernel/test/compile_calls_cases_test.sh`,
-  `v3/compile/cmp_ir.shard`); a count down to zero asked by `CEq` and a test of a number
+  the pass's file and the processor's agree (`v3/compile/test/compile_calls_cases_test.sh`,
+  `v3/compile/test/calls/cmp_ir.shard`); a count down to zero asked by `CEq` and a test of a number
   asked by `CNe` are tied (`v3/compile/test/tie_shapes.sh`); `skip` is proven to its file
   and run (`v3/compile/test/claim_build.sh`). The brief was then tried on a meaning no build
   had run, `flags` — of each argument that begins with a dash, what follows the dash —: one
@@ -1888,7 +1888,7 @@ entries are explained under "Measured" at the end.
   to a count of parentheses. One session; five of its six functions are `skip`'s. No
   program of the tree asks by `CNe`: that jump is held by the comparisons' test and the
   shape alone.
-- A LIST A FUNCTION MAKES STANDS IN A BUFFER ITS CALLER GIVES (`v3/compile/fill.shard`; ties
+- A LIST A FUNCTION MAKES STANDS IN A BUFFER ITS CALLER GIVES (`v3/compile/lib/fill.shard`; ties
   of code on it in `v3/compile/test/tie_shapes.sh`). Until here every value a tie spoke of
   was one the kernel left in memory or the file held; the owner, on what was to follow
   `LAW.md` §6 ruling 36 — a representation designed and proven by hand, then functions on it
@@ -1927,14 +1927,14 @@ entries are explained under "Measured" at the end.
     makes a buffer fit an argument of any length; a program owes a test of a length against
     the buffer's size, or memory whose size it asked for.
   Held: the first fourteen lemmas are accepted on both engines
-  (`v3/kernel/test/compile_up_test.sh`); a string copied, copied with each character
+  (`v3/compile/test/compile_up_test.sh`); a string copied, copied with each character
   changed, copied without its dashes, and a caller that has the copy made and writes it in
   one write are tied with no proof written and no change to the walk; the copy with no room
   promised and the copy said to leave other bytes than it stores stay open, each where it
   is wrong.
   THEN TRIED WITH A PRODUCER (the owner: "proceed with step 2"): a session of a small model
   (Claude Haiku), handed the brief's section, the check and a meaning of five functions no
-  example has (`v3/compile/fills_src.shard`: the digits of a string, an underscore for each
+  example has (`v3/compile/examples/fills/fills_src.shard`: the digits of a string, an underscore for each
   dash, the string and a line's end, and two that write one of those lists in one write).
   Three were proven at its second turn, the first lost to a count of parentheses. Two it
   left, naming the fact that was missing and writing no proof: the line's end is a byte more
@@ -1958,7 +1958,7 @@ entries are explained under "Measured" at the end.
   over ONE string that stores at most a byte a character and at most one after it; the
   miss was of the library, found by the first function that asked for more than its
   examples, and mended in a line because the fact was already there in another form.
-- A PROGRAM SHOWS ITS BUFFER HAS ROOM BY A TEST OF A LENGTH (`v3/compile/under_src.shard`,
+- A PROGRAM SHOWS ITS BUFFER HAS ROOM BY A TEST OF A LENGTH (`v3/compile/examples/under/under_src.shard`,
   `under_ir.shard`, `under_claim.shard`, `under_build.shard`; `rep.shard` `buf_rep`,
   `fill.shard` `room_fits`, `start_rep.shard` `start_buf…`). A function that fills takes its
   room as a hypothesis, and so did every caller; an argument is as long as it is, so no
@@ -1997,10 +1997,10 @@ entries are explained under "Measured" at the end.
   on fourteen cases — arguments of 63 and of 64 characters among them, failures inside a
   line and inside a long argument (`v3/compile/test/claim_build.sh`); on the processor an
   argument of 63 characters is one write and one of 64 is 65. The library's lemmas on both
-  engines (`kernel/test/compile_up_test.sh`, `compile_file_test.sh`).
+  engines (`compile/test/compile_up_test.sh`, `compile_file_test.sh`).
   THEN HANDED TO A PRODUCER (2026-12-05; the owner: "proceed with the producer test").
   `under` was by hand, so nothing showed that the brief carries a program on a buffer. A
-  session of a small model was handed a meaning no build had run (`v3/compile/nums_src.shard`:
+  session of a small model was handed a meaning no build had run (`v3/compile/examples/nums/nums_src.shard`:
   of each argument its digits on a line, whole in one write where the argument is shorter
   than 24 characters, a question mark on a line where not), the brief and the check, and no
   word on how many functions, how large a buffer, or which data words. It wrote five
@@ -2041,7 +2041,7 @@ entries are explained under "Measured" at the end.
     Rejected: the lists copied into each build program — thirty names in fourteen files, and
     a producer's to get wrong; a registry the step reads — the step would again know where
     libraries are.
-  - THE LINE IS A TEST (`kernel/test/compile_file_test.sh`, by reading the files): the compile
+  - THE LINE IS A TEST (`compile/test/compile_file_test.sh`, by reading the files): the compile
     system's own files import nothing but each other, the machine's model and the toolchain,
     and the steps of a build name no constant of `v3/compile` but a tie's rules, the
     numbers' lemmas and the file's theorem, and no representation by its bare name. A file
@@ -2055,8 +2055,8 @@ entries are explained under "Measured" at the end.
     tie's outcome (out of memory decided once at the entry needs none); what a view states
     of the representation of a value that crosses a seam (`COMPILE.md` §8).
 - A REGION WITH A MARK: THE FIRST LIBRARY IN WHICH CODE ALLOTS, AND WHAT THE WALK NEEDED FOR
-  IT (2026-12-05; the owner: "Let's continue with stage 1"; `v3/compile/region.shard`,
-  `v3/compile/rev_src.shard`; `v3/compile/README.md`, "A region with a mark"). Built of the
+  IT (2026-12-05; the owner: "Let's continue with stage 1"; `v3/compile/lib/region.shard`,
+  `v3/compile/examples/rev/rev_src.shard`; `v3/compile/README.md`, "A region with a mark"). Built of the
   proposal's first stage: the region, its mark in its first word, a chain of two-word cells
   as the first value of linked parts, room as a hypothesis shown once from a count, the
   address of what is built a function of the mark and the list. Chosen:
@@ -2103,7 +2103,7 @@ entries are explained under "Measured" at the end.
 - A PROGRAM'S STATUS MAY DIFFER WITH WHAT IT IS HANDED; A FILE THAT REFUSES SOME INPUTS SAYS
   SO IN ITS THEOREM (2026-12-05; the proposal's item 5, in the stage the owner released;
   `v3/compile/x86/file.shard`, `v3/compile/file_walk.shard`, `v3/compile/short.shard`,
-  `v3/compile/rev_*.shard`). `file_ends_as` always said a file ends as its meaning says,
+  `v3/compile/examples/rev/rev_*.shard`). `file_ends_as` always said a file ends as its meaning says,
   status and World; the theorem a build applies for it (`file_ends_intro`) asked that the
   meaning give ONE status whatever its arguments (premise `hs`) and the entry's tie to that
   word. So a program that ends with 0 or with 75 had no file's theorem. Chosen:
@@ -2139,7 +2139,7 @@ entries are explained under "Measured" at the end.
   already has (a sum of lengths); a status reserved by a convention across programs — 75 is
   `rev`'s own choice, 74 the platform's for a failed write.
 - TWO PRODUCERS' PROGRAMS ON A REGION, ONE HELD OUT (2026-12-05; the stage's test:
-  `v3/compile/back_*.shard`, `v3/compile/sift_*.shard`; `PRODUCER.md`, "A value built in a
+  `v3/compile/examples/back/back_*.shard`, `v3/compile/examples/sift/sift_*.shard`; `PRODUCER.md`, "A value built in a
   region"). Each a session of a small model handed a meaning, the brief and the check, with
   "room for at least N arguments" and the region's size left to it. Chosen by me and not put
   to the owner: the two programs — `back`, `rev`'s chain with `wrap`'s brackets, and `sift`,
@@ -2166,7 +2166,7 @@ entries are explained under "Measured" at the end.
 - A POOL OF BLOCKS WITH A FREE LIST: THE SECOND WAY TO ALLOT, AND WHAT IT SHOWED OF THE LINE
   (2026-12-05; the owner, on being put where a region's memory comes from as options: "We
   can defer the decision for now -- continue with the second allocation scheme.";
-  `v3/compile/pool.shard`, `v3/compile/thrice_*.shard`; `v3/compile/README.md`, "A pool of
+  `v3/compile/lib/pool.shard`, `v3/compile/examples/thrice/thrice_*.shard`; `v3/compile/README.md`, "A pool of
   blocks with a free list"). The evidence ruling 37's line wanted: a second, different
   library against the same compile system with no change to it, and one program on both.
   Chosen by me and not put to the owner:
@@ -3548,7 +3548,7 @@ measurements; measure again before building on one.
   from 17 s to 15 s.
 - Hand-written code joined through the seam (`v3/compile`, 12,100 lines; natively, CPU seconds,
   single measurements). The hand-written `dot` against the seam's statement is 230 lines
-  (`x86/dot_hand.shard`), 50 of them that the low form's value is the same on memories that
+  (`examples/dot/dot_hand.shard`), 50 of them that the low form's value is the same on memories that
   agree on the ranges; stating its contract over its own rows changed seven names in its proof
   and added three lines at its caller, and that a part of a table is in place where the whole
   is, is 75 lines once. An answer where evidence exists is 30 lines; `dot`'s answer with its two
@@ -3781,7 +3781,7 @@ measurements; measure again before building on one.
   1,006 checks, the processor's runs among them.
 - Where a checked load's time goes, and the loader's account asked once a name (2026-12-05;
   natively, single measurements). The load: a client's root with K's directory and the
-  facilities' as further roots (`v3/compile/greet_build.shard v3/kernel/k v3/meta`) — 78
+  facilities' as further roots (`v3/compile/examples/greet/greet_build.shard v3/kernel/k v3/meta`) — 78
   modules, 42,853 declarations accepted, 2,137 obligations discharged; 315 s, 12.5 GB
   resident. By `perf`'s samples (49 a second, 14,866): 42% under `discharge_axs`, which
   asked the account about every name of a closure at every round — 247 million lookups,

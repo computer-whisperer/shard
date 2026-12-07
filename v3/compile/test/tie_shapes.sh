@@ -22,11 +22,11 @@
 #    code that the meaning does not make — each test nothing settled beforehand walked both
 #    ways;
 #  - a tie is filled and accepted of code that MAKES A LIST IN A BUFFER its caller gives
-#    (v3/compile/fill.shard): a string copied, copied with each character changed, copied
+#    (v3/compile/lib/fill.shard): a string copied, copied with each character changed, copied
 #    without its dashes — each function's word the address after its bytes, its condition
 #    that they stand from the address given —, and a caller that writes the bytes in one
 #    write, their count the difference of the two words;
-#  - a tie is filled and accepted of code that WALKS A TREE (v3/compile/tree.shard, of the
+#  - a tie is filled and accepted of code that WALKS A TREE (v3/compile/lib/tree.shard, of the
 #    meaning's own type, sx.shard): a function that calls itself for a sub-list — a call that
 #    may nest, within the depth of the tree's brackets — and again, by a tail call, for the
 #    items after; by induction on the tree, its cases read from the type; and the fact of the
@@ -136,7 +136,7 @@ checks=$((checks+1)); [ "$(grep -c 'compile.tie_at.at_if: no rule settled the te
 # the split's cases read from the type; the tie is filled with the call for a sub-list (a
 # call that may nest) and the tail call for the items after, each by a hypothesis of the
 # induction
-checks=$((checks+1)); grep -q "^fact: (theorem tree_lines_stops ((a0 compile.sx.Sx)) (forall ((x std.world.World) (w std.world.World)) .* (auto walk (stops) (induct a0)))\$" "$OUT/run.txt" || bad "tree_lines' fact is not by induction on its tree"
+checks=$((checks+1)); grep -q "^fact: (theorem tree_lines_stops ((a0 compile.lib.sx.Sx)) (forall ((x std.world.World) (w std.world.World)) .* (auto walk (stops) (induct a0)))\$" "$OUT/run.txt" || bad "tree_lines' fact is not by induction on its tree"
 checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k (shapes_tree) is not filled by the walk"
 ok $M.shapes_tree
 checks=$((checks+1)); grep -A4 -x "question $k: filled by the walk" "$OUT/run.txt" | grep -q "note: compile.tie_at.at_rec_kept: its premises closed" || bad "the tree's walk is not tied through its call that nests"

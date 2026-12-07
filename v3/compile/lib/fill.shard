@@ -1,0 +1,399 @@
+;;; v3/compile/lib/fill.shard — A LIST A FUNCTION MAKES, IN A BUFFER ITS CALLER GIVES: how a value
+;;; that code builds stands in memory. rep.shard's representations are of values a function is
+;;; given; here is one of a value it leaves. The code is handed a word d inside a region
+;;; [lo, hi) it may write, stores a byte at d for each element of the list and goes on at the
+;;; next address; its tie says, with nothing else about the memory it leaves:
+;;;
+;;;   its word        (end_of d l)         the address after the last byte
+;;;   its condition   (wrote m lo hi d l)  the memory given but for [d, hi), the bytes of l
+;;;                                        from d, all inside the region
+;;;
+;;; and asks of its caller `(room lo hi d s)`: room from d for a byte of each element of a
+;;; list s — the list it reads, where it writes at most a byte for each; where it writes more,
+;;; a list as long as what it writes: the list read and the bytes after it,
+;;; `(List.append s (cons 10 nil))`. A caller that goes on to write the bytes out takes their
+;;; count as the difference of the two words (`wrote_put_…`), and leaves the memory given but
+;;; for the region (`wrote_changed`).
+;;;
+;;; `end_of` is by recursion on the list, so that a walk's normal form of a meaning
+;;; (walk.shard) steps it as the code steps its word: a kit names it among the source's
+;;; functions. `room` says nothing of a memory, so nothing carries it over a store.
+;;;
+;;; THE STORE IS OF A WORD (ir.shard has no store of one byte): the byte wanted is the word's
+;;; lowest, and the seven above it fall on addresses the next stores write again or that lie
+;;; after the list — so `room` keeps eight bytes past the last. With a store of a byte the
+;;; eight go, in `room`'s body and in `wrote_cons`; no statement here changes its form.
+(import "rep.shard")
+(import "../tie_at.shard")
+(use std.mem)
+(use compile.ir)
+(use compile.lib.rep)
+(use compile.tie)
+(use compile.tie_at)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; ---- the address after a list's bytes ------------------------------------------------------------------
+(fn end_of ((d (BitVec 64)) (l (List Nat))) (BitVec 64)
+  (measure (struct l))
+  (match l
+    (nil d)
+    ((cons c r) (end_of (w64_add d (w64 1)) r))))
+;; it is d and the list's length, where that does not wrap
+(theorem end_val ((l (List Nat)))
+  (forall ((d (BitVec 64)))
+    (-> (< (+ (w64_val d) (List.length l)) 18446744073709551616)
+      (= (w64_val (end_of d l)) (+ (w64_val d) (List.length l)))))
+  (by
+    (induction l
+      ((nil () (intro d h) (show (= (w64_val d) (+ (w64_val d) 0))) rfl)
+       (cons (c r ih) (intro d h0)
+         (have h (< (+ (w64_val d) (+ (List.length r) 1)) 18446744073709551616) (exact h0))
+         (have hk (< (+ (w64_val d) 1) 18446744073709551616) (arith))
+         (have e1 (= (w64_val (w64_add d (w64 1))) (+ (w64_val d) 1))
+           (exact (w64_val_add d (w64_val d) 1 (Eq.refl (w64_val d)) hk)))
+         (have h2 (< (+ (w64_val (w64_add d (w64 1))) (List.length r)) 18446744073709551616)
+           (rw e1)
+           (arith))
+         (show (= (w64_val (end_of (w64_add d (w64 1)) r)) (+ (w64_val d) (+ (List.length r) 1))))
+         (rw (ih (w64_add d (w64 1)) h2))
+         (rw e1)
+         (arith))))))
+
+;; ---- room: from d, inside [lo, hi), for a byte of each element of s ----------------------------------
+(def room ((lo Nat) (hi Nat) (d (BitVec 64)) (s (List Nat))) Prop
+  (and (<= lo (w64_val d)) (<= (+ (+ (w64_val d) (List.length s)) 8) hi)))
+;; the store at d is one the run may make
+(theorem room_store
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (c Nat)
+   (r (List Nat))
+   (hw (writable rs lo hi))
+   (h (room lo hi d (cons c r))))
+  (= (mapped rs (w64_val d) 8 2) true)
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (+ (w64_val d) (+ (List.length r) 1)) 8) hi) (exact (And.right h)))
+    (have h3 (<= (+ (w64_val d) 8) hi) (arith))
+    (exact (hw (w64_val d) 8 h1 h3))))
+;; a byte written: room for the rest from the next address
+(theorem room_tail
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (c Nat)
+   (r (List Nat))
+   (hhi (<= hi 140737488355328))
+   (h (room lo hi d (cons c r))))
+  (room lo hi (w64_add d (w64 1)) r)
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (+ (w64_val d) (+ (List.length r) 1)) 8) hi) (exact (And.right h)))
+    (have hk (< (+ (w64_val d) 1) 18446744073709551616) (arith))
+    (have e (= (w64_val (w64_add d (w64 1))) (+ (w64_val d) 1))
+      (exact (w64_val_add d (w64_val d) 1 (Eq.refl (w64_val d)) hk)))
+    (have g1 (<= lo (+ (w64_val d) 1)) (arith))
+    (have g2 (<= (+ (+ (+ (w64_val d) 1) (List.length r)) 8) hi) (arith))
+    (show
+      (and (<= lo (w64_val (w64_add d (w64 1))))
+        (<= (+ (+ (w64_val (w64_add d (w64 1))) (List.length r)) 8) hi)))
+    (rw e)
+    (exact (And.intro g1 g2))))
+;; an element that writes nothing: room for the rest from the same address
+(theorem room_skip
+  ((lo Nat) (hi Nat) (d (BitVec 64)) (c Nat) (r (List Nat)) (h (room lo hi d (cons c r))))
+  (room lo hi d r)
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (+ (w64_val d) (+ (List.length r) 1)) 8) hi) (exact (And.right h)))
+    (have g2 (<= (+ (+ (w64_val d) (List.length r)) 8) hi) (arith))
+    (exact (And.intro h1 g2))))
+;; the word stored at d is apart from every region apart from the buffer's
+(theorem room_apart
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (s (List Nat))
+   (lo2 Nat)
+   (hi2 Nat)
+   (h (room lo hi d s))
+   (hd (or (<= hi lo2) (<= hi2 lo))))
+  (or (<= (+ (w64_val d) 8) lo2) (<= hi2 (w64_val d)))
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (+ (w64_val d) (List.length s)) 8) hi) (exact (And.right h)))
+    (cases hd ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith))))))))
+;; and so is all of the buffer from d on: what a function that fills from d may have changed
+(theorem room_apart_on
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (s (List Nat))
+   (lo2 Nat)
+   (hi2 Nat)
+   (h (room lo hi d s))
+   (hd (or (<= hi lo2) (<= hi2 lo))))
+  (or (<= hi lo2) (<= hi2 (w64_val d)))
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (cases hd ((inl (hl) (apply Or.inl ((exact hl)))) (inr (hr) (apply Or.inr ((arith))))))))
+
+;; ---- room in a buffer, from a length tested ----------------------------------------------------------
+;; A buffer of j words (rep.shard `buf_rep`) has room from its address for a list of at most
+;; 8 j - 8 bytes: the eight past the last are the word store's. The premise about the length
+;; is a comparison of numbers, closed from what a test of the length left among a tie's
+;; hypotheses
+(theorem room_fits
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (j Nat)
+   (s (List Nat))
+   (hl (<= (+ (List.length s) 8) (* 8 j)))
+   (h (buf_rep lo hi d j)))
+  (room lo hi d s)
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (w64_val d) (* 8 j)) hi) (exact (And.right h)))
+    (have g (<= (+ (+ (w64_val d) (List.length s)) 8) hi) (arith))
+    (exact (And.intro h1 g))))
+;; the same for a list and one byte after it
+(theorem room_fits1
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (j Nat)
+   (s (List Nat))
+   (c Nat)
+   (hl (<= (+ (List.length s) 9) (* 8 j)))
+   (h (buf_rep lo hi d j)))
+  (room lo hi d (List.append s (cons c nil)))
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (w64_val d) (* 8 j)) hi) (exact (And.right h)))
+    (have e0
+      (= (List.length (List.append s (cons c nil))) (+ (List.length s) (List.length (cons c nil))))
+      (apply List.length_append))
+    (have el (= (List.length (List.append s (cons c nil))) (+ (List.length s) 1)) (exact e0))
+    (have g (<= (+ (+ (w64_val d) (+ (List.length s) 1)) 8) hi) (arith))
+    (show
+      (and (<= lo (w64_val d))
+        (<= (+ (+ (w64_val d) (List.length (List.append s (cons c nil)))) 8) hi)))
+    (rw el)
+    (exact (And.intro h1 g))))
+;; all of the buffer from its address on is apart from every region apart from its own: what
+;; carries a fact over a call that fills, for a caller that has the buffer and no room stated
+(theorem buf_apart_on
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (j Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (h (buf_rep lo hi d j))
+   (hd (or (<= hi lo2) (<= hi2 lo))))
+  (or (<= hi lo2) (<= hi2 (w64_val d)))
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (cases hd ((inl (hl) (apply Or.inl ((exact hl)))) (inr (hr) (apply Or.inr ((arith))))))))
+;; a word stored in a scratch word of a region: the memory but for the region — the condition
+;; of a function that says no more of a store than where it fell
+(theorem changed_put64_in
+  ((m Mem) (lo Nat) (hi Nat) (cell (BitVec 64)) (v Nat) (h (cell_rep lo hi cell)))
+  (changed_in m lo hi (mem_put64 m (w64_val cell) v))
+  (by
+    (exact
+      (same_outside_put64 m m lo hi (w64_val cell) v (same_outside_refl m lo hi) (And.left h)
+        (And.right h)))))
+
+;; ---- the condition a function that fills leaves ----------------------------------------------------------
+;; the memory m but for [d, hi), and the bytes of l from d, inside [lo, hi)
+(def wrote ((m Mem) (lo Nat) (hi Nat) (d (BitVec 64)) (l (List Nat)) (m2 Mem)) Prop
+  (and (same_outside m m2 (w64_val d) hi)
+    (and (<= lo (w64_val d))
+      (and (<= (+ (w64_val d) (List.length l)) hi) (= (mem_bytes m2 (w64_val d) (List.length l)) l)))))
+;; nothing written: the memory given
+(theorem wrote_nil ((m Mem) (lo Nat) (hi Nat) (d (BitVec 64)) (s (List Nat)) (h (room lo hi d s)))
+  (wrote m lo hi d nil m)
+  (by
+    (have h1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have h2 (<= (+ (+ (w64_val d) (List.length s)) 8) hi) (exact (And.right h)))
+    (have g3 (<= (+ (w64_val d) 0) hi) (arith))
+    (exact
+      (And.intro (same_outside_refl m (w64_val d) hi)
+        (And.intro h1 (And.intro g3 (mem_bytes_zero m (w64_val d))))))))
+;; a word stored at d whose lowest byte is c, then the rest written from the next address: c
+;; and the rest from d. What a tail call's condition gives the function that made it
+(theorem wrote_cons
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (x (BitVec 64))
+   (c Nat)
+   (l (List Nat))
+   (c0 Nat)
+   (s0 (List Nat))
+   (hhi (<= hi 140737488355328))
+   (hb (= (% (w64_val x) 256) c))
+   (h (room lo hi d (cons c0 s0))))
+  (cond_gives (wrote (mem_put64 m (w64_val d) (w64_val x)) lo hi (w64_add d (w64 1)) l)
+    (wrote m lo hi d (cons c l)))
+  (by
+    (unfold cond_gives)
+    (intro m2 hw)
+    (have r1 (<= lo (w64_val d)) (exact (And.left h)))
+    (have r2 (<= (+ (+ (w64_val d) (+ (List.length s0) 1)) 8) hi) (exact (And.right h)))
+    (have hk (< (+ (w64_val d) 1) 18446744073709551616) (arith))
+    (have e (= (w64_val (w64_add d (w64 1))) (+ (w64_val d) 1))
+      (exact (w64_val_add d (w64_val d) 1 (Eq.refl (w64_val d)) hk)))
+    (have w1
+      (same_outside (mem_put64 m (w64_val d) (w64_val x)) m2 (w64_val (w64_add d (w64 1))) hi)
+      (exact (And.left hw)))
+    (have w3 (<= (+ (w64_val (w64_add d (w64 1))) (List.length l)) hi)
+      (exact (And.left (And.right (And.right hw)))))
+    (have w4 (= (mem_bytes m2 (w64_val (w64_add d (w64 1))) (List.length l)) l)
+      (exact (And.right (And.right (And.right hw)))))
+    (have k8 (<= (+ (w64_val d) 8) hi) (arith))
+    (have kle (<= (w64_val d) (w64_val (w64_add d (w64 1)))) (rw e) (arith))
+    (have a1 (same_outside m (mem_put64 m (w64_val d) (w64_val x)) (w64_val d) hi)
+      (exact
+        (same_outside_put64 m m (w64_val d) hi (w64_val d) (w64_val x)
+          (same_outside_refl m (w64_val d) hi)
+          (Nat.le_refl (w64_val d))
+          k8)))
+    (have a2 (same_outside (mem_put64 m (w64_val d) (w64_val x)) m2 (w64_val d) hi)
+      (exact
+        (same_outside_widen (mem_put64 m (w64_val d) (w64_val x)) m2 (w64_val (w64_add d (w64 1)))
+          hi
+          (w64_val d)
+          hi
+          w1
+          kle
+          (Nat.le_refl hi))))
+    (have g1 (same_outside m m2 (w64_val d) hi)
+      (exact (same_outside_trans m (mem_put64 m (w64_val d) (w64_val x)) m2 (w64_val d) hi a1 a2)))
+    (have hx (or (< (w64_val d) (w64_val (w64_add d (w64 1)))) (<= hi (w64_val d)))
+      (apply Or.inl ((rw e) (arith))))
+    (have b1
+      (= (mem_get m2 (w64_val d)) (mem_get (mem_put64 m (w64_val d) (w64_val x)) (w64_val d)))
+      (exact (w1 (w64_val d) hx)))
+    (have w3b (<= (+ (+ (w64_val d) 1) (List.length l)) hi) (rw (<- e)) (exact w3))
+    (have g3 (<= (+ (w64_val d) (+ (List.length l) 1)) hi) (arith))
+    (have w4b (= (mem_bytes m2 (+ (w64_val d) 1) (List.length l)) l) (rw (<- e)) (exact w4))
+    (have g4 (= (mem_bytes m2 (w64_val d) (+ (List.length l) 1)) (cons c l))
+      (rw (mem_bytes_succ m2 (w64_val d) (List.length l)))
+      (rw b1)
+      (rw (mem_put64_low m (w64_val d) (w64_val x)))
+      (rw hb)
+      (rw w4b)
+      rfl)
+    (exact (And.intro g1 (And.intro r1 (And.intro g3 g4))))))
+;; the same of one memory: what a function that stores and then ANSWERS, with no call after
+;; the store, says of the memory it leaves — a last byte, a line's end after a string
+(theorem wrote_step
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (x (BitVec 64))
+   (c Nat)
+   (l (List Nat))
+   (c0 Nat)
+   (s0 (List Nat))
+   (m2 Mem)
+   (hhi (<= hi 140737488355328))
+   (hb (= (% (w64_val x) 256) c))
+   (h (room lo hi d (cons c0 s0)))
+   (hw (wrote (mem_put64 m (w64_val d) (w64_val x)) lo hi (w64_add d (w64 1)) l m2)))
+  (wrote m lo hi d (cons c l) m2)
+  (exact (wrote_cons m lo hi d x c l c0 s0 hhi hb h m2 hw)))
+;; the memory is the one given but for [d, hi): what carries a fact about another region over
+;; the call
+(theorem wrote_same
+  ((m Mem) (lo Nat) (hi Nat) (d (BitVec 64)) (l (List Nat)) (m2 Mem) (h (wrote m lo hi d l m2)))
+  (same_outside m m2 (w64_val d) hi)
+  (exact (And.left h)))
+;; and so but for the region: the condition of a caller that says no more
+(theorem wrote_changed
+  ((m Mem) (lo Nat) (hi Nat) (d (BitVec 64)) (l (List Nat)) (m2 Mem) (h (wrote m lo hi d l m2)))
+  (changed_in m lo hi m2)
+  (by
+    (exact
+      (same_outside_widen m m2 (w64_val d) hi lo hi (And.left h) (And.left (And.right h))
+        (Nat.le_refl hi)))))
+;; the two words' difference is the list's length
+(theorem wrote_len
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (l (List Nat))
+   (m2 Mem)
+   (hhi (<= hi 140737488355328))
+   (h (wrote m lo hi d l m2)))
+  (= (w64_val (w64_sub (end_of d l) d)) (List.length l))
+  (by
+    (have h3 (<= (+ (w64_val d) (List.length l)) hi) (exact (And.left (And.right (And.right h)))))
+    (have hb (< (+ (w64_val d) (List.length l)) 18446744073709551616) (arith))
+    (have e1 (= (w64_val (end_of d l)) (+ (List.length l) (w64_val d)))
+      (rw (end_val l d hb))
+      (exact (Nat.add_comm (w64_val d) (List.length l))))
+    (have e2 (= (w64_val (w64_sub (end_of d l) (w64 (w64_val d)))) (List.length l))
+      (exact (w64_val_sub (end_of d l) (List.length l) (w64_val d) e1 (w64_val_lt d))))
+    (have e3 (= (w64_sub (end_of d l) (w64 (w64_val d))) (w64_sub (end_of d l) d))
+      (rw (w64_of_val d))
+      rfl)
+    (rw (<- e3))
+    (exact e2)))
+;; a write of the bytes, their count the difference of the function's word and d: the three
+;; facts the write asks for, one fact a lemma
+(theorem wrote_put_map
+  ((rs (List Seg))
+   (m Mem)
+   (lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (l (List Nat))
+   (m2 Mem)
+   (hr (readable rs lo hi))
+   (hhi (<= hi 140737488355328))
+   (h (wrote m lo hi d l m2)))
+  (= (mapped rs (w64_val d) (w64_val (w64_sub (end_of d l) d)) 4) true)
+  (by
+    (rw (wrote_len m lo hi d l m2 hhi h))
+    (exact
+      (hr (w64_val d) (List.length l) (And.left (And.right h)) (And.left (And.right (And.right h)))))))
+(theorem wrote_put_top
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (l (List Nat))
+   (m2 Mem)
+   (hhi (<= hi 140737488355328))
+   (h (wrote m lo hi d l m2)))
+  (<= (+ (w64_val d) (w64_val (w64_sub (end_of d l) d))) 140737488355328)
+  (by
+    (have h3 (<= (+ (w64_val d) (List.length l)) hi) (exact (And.left (And.right (And.right h)))))
+    (rw (wrote_len m lo hi d l m2 hhi h))
+    (arith)))
+(theorem wrote_put_bytes
+  ((m Mem)
+   (lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (l (List Nat))
+   (m2 Mem)
+   (hhi (<= hi 140737488355328))
+   (h (wrote m lo hi d l m2)))
+  (= (mem_bytes m2 (w64_val d) (w64_val (w64_sub (end_of d l) d))) l)
+  (by (rw (wrote_len m lo hi d l m2 hhi h)) (exact (And.right (And.right (And.right h))))))

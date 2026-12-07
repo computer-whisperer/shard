@@ -1,0 +1,59 @@
+;;; v3/compile/examples/up/up_ir.shard — `up` (up_src.shard) in the intermediate language, by hand: code
+;;; that STORES. Four functions: 0 a string — a byte is loaded, the next character's word is
+;;; stored in a scratch word, one byte is written from there, and the function goes on at the
+;;; next address; 1 a line — the string, then the line's end; 2 the arguments — a line for the
+;;; string at each address; 3 the entry — the count, then the arguments after the name. That
+;;; each function's code is tied to its value is CLAIMED in up_claim.shard, with no proof kept:
+;;; `up`'s build program (up_build.shard) makes the proofs at each build. That the file of
+;;; this code ends as `up` says is claimed there too (`up_file_ends`) and proven by the same
+;;; build.
+(import "../../ir.shard")
+(import "up_src.shard")
+(use std.world)
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.examples.up.up_src)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; ---- the code -------------------------------------------------------------------------------------
+;; 0: a string — load a byte; 0 ends it; else STORE the next character's word in the scratch
+;;    word, write one byte from there, go on at the next address
+(fn up_code0 () IFn
+  (MkIFn 2 2
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SStore (EVar 1) (EOp OAdd (EVar 2) (ENum (w64 1)))
+          (SCall 3 (CExt 0) (cons (EVar 1) (cons (ENum (w64 1)) nil))
+            (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+              (STail (CFn 0) (cons (EVar 0) (cons (EVar 1) nil))))))))))
+;; 1: a line — the string, then the line's end
+(fn up_code1 () IFn
+  (MkIFn 3 1
+    (SCall 3 (CFn 0) (cons (EVar 0) (cons (EVar 1) nil))
+      (SCall 3 (CExt 0) (cons (EVar 2) (cons (ENum (w64 1)) nil)) (SRet (ENum (w64 0)))))))
+;; 2: the arguments — a line for the string at each address
+(fn up_code2 () IFn
+  (MkIFn 4 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 4 (ELoad (EVar 0))
+        (SCall 5 (CFn 1) (cons (EVar 4) (cons (EVar 2) (cons (EVar 3) nil)))
+          (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+            (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+              (STail (CFn 2) (cons (EVar 0) (cons (EVar 1) (cons (EVar 2) (cons (EVar 3) nil))))))))))))
+;; 3: the entry — the count, then the arguments after the name
+(fn up_code3 () IFn
+  (MkIFn 3 1
+    (SLet 3 (ELoad (EVar 0))
+      (SIf (EVar 3) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 3 (EOp OSub (EVar 3) (ENum (w64 1)))
+            (STail (CFn 2) (cons (EVar 0) (cons (EVar 3) (cons (EVar 1) (cons (EVar 2) nil)))))))))))
+
+;; the four as one program
+(fn up_prog () (List IFn) (cons up_code0 (cons up_code1 (cons up_code2 (cons up_code3 nil)))))

@@ -514,7 +514,7 @@ admitted that the logic does not derive.
     abuild. A function no other module calls may skip the middle version." (Given without
     reasons: cheap to reopen. That "can be" is leave and not an order is the agent's reading.
     So the tree holds a CLAIM — a function's code and its tie's statement, the proof `auto`
-    — and no proof of it: `v3/compile/up_claim.shard` is the first. Ruling 20's three levels
+    — and no proof of it: `v3/compile/examples/up/up_claim.shard` is the first. Ruling 20's three levels
     are then what a module shows other modules.)
 35. *A verdict is the word of whoever ran the check, and a project chooses how strong a word it
     needs.* The agent had put as open whose word the verdict on a claim is: a claim's proofs
@@ -608,7 +608,7 @@ admitted that the logic does not derive.
     reserves on the stack, or leaving it until a program needs a large region —: "We can
     defer the decision for now -- continue with the second allocation scheme." (a checkpoint:
     a region is words the start-up pushes until it is taken up again; the second scheme is
-    `v3/compile/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
+    `v3/compile/lib/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
 38. *The stack of a function that calls itself is shown by a proven bound and one check at the
     entry.* Released with "Good. Let's continue with recursion in the pass", and asked how a
     compiled program is to be shown to have enough stack for a function that calls itself and

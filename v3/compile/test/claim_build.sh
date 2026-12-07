@@ -3,23 +3,23 @@
 # proofs are claimed, not written: `greet`, `say`, `up`, `skip` — a test on a byte, walked both
 # ways — and `tally` — a loop that counts —, and `twice`, `echo`, `shout`, `wrap`, `digits`,
 # `bars` and `flags`, whose code and claim a producer wrote (v3/compile/PRODUCER.md)
-# (v3/compile/NAME_build.shard) — `under`, by hand, the first program whose code makes a list
+# (v3/compile/examples/NAME/NAME_build.shard) — `under`, by hand, the first program whose code makes a list
 # in a buffer and shows by a test of a length that the buffer has room, `nums`, a
 # producer's program on such a buffer, `rev`, by hand, the first whose code BUILDS A VALUE
-# OF LINKED PARTS, a chain of cells in a region (v3/compile/region.shard), `back` and
+# OF LINKED PARTS, a chain of cells in a region (v3/compile/lib/region.shard), `back` and
 # `sift`, two producers' programs on such a region, `thrice`, by hand, the first that
 # FREES MEMORY AND USES IT AGAIN: a pool of blocks with a free list beside a region
-# (v3/compile/pool.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
+# (v3/compile/lib/pool.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
 # AND GOES ON, its file's theorem within a stated depth (v3/compile/x86/file.shard
 # `file_ends_deep`), and `mirror`, a producer's program with such a function — and `fills`, a
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
-# (v3/compile/fill.shard); of it the claim, the build, the facts and the ties are held, and
+# (v3/compile/lib/fill.shard); of it the claim, the build, the facts and the ties are held, and
 # nothing of a file. Each is a
 # project's own program: it links the toolchain's view (v3/meta) and the library that builds a
 # claim (v3/compile/claim_build.shard, over the walk, v3/compile/walk.shard, and the file's
 # step, v3/compile/file_walk.shard), hands it the program's kit, and builds the claim
-# (v3/compile/NAME_claim.shard) as a module in memory: the tie of each function's code, stated
+# (v3/compile/examples/NAME/NAME_claim.shard) as a module in memory: the tie of each function's code, stated
 # at a World, and the theorem that the program's FILE ends as its meaning says
 # (v3/compile/x86/file.shard), each with its proof `auto` and each answered with the proof
 # state the library filled the goal in; K decides each. Before them the build states what the
@@ -47,7 +47,7 @@
 # program is a project's, and its report is the level of verdict these projects chose
 # (docs/LAW.md §6 ruling 35). So these programs' proofs and files are checked here, on the
 # native engine alone; the libraries they rest on are checked on both by
-# kernel/test/compile_file_test.sh, compile_NAME_test.sh and compile_produced_test.sh.
+# compile/test/compile_file_test.sh, compile_NAME_test.sh and compile_produced_test.sh.
 #
 # With no argument every program is checked, V3_CLAIM_JOBS of them at a time (default 3: a
 # program's build holds about 4 GB while it lasts, and the built program's run after it from
@@ -117,6 +117,9 @@ trap 'rm -rf "$OUT"' EXIT
 fail=0; checks=0
 bad() { echo "$NAME: $*"; fail=$((fail+1)); }
 C=v3/compile
+# the program's directory and the module prefix of its files
+E=$C/examples/$P
+M=compile.examples.$P
 LOAD=(v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX")
 # the model's runner, and the theorem's right side evaluated
 RUN=("${LOAD[@]}" --run models.x86.run_main.main v3/models/x86/run_main.shard --)
@@ -125,20 +128,20 @@ THEOREMS="$TIES $FILE"
 n=$(echo $THEOREMS | wc -w)
 
 # ---- (1) the claim alone: read, nothing refused, its theorems pending
-"${LOAD[@]}" $C/${P}_claim.shard > "$OUT/claim.txt" 2>&1
+"${LOAD[@]}" $E/${P}_claim.shard > "$OUT/claim.txt" 2>&1
 checks=$((checks+1)); grep -q "^LOAD: .* refused 0  pending $n .* errors 0\$" "$OUT/claim.txt" || { bad "the claim alone is not 0 refused, $n pending, 0 errors"; grep -E '^LOAD:|READ-ERROR|LOAD-ERROR|REFUSE' "$OUT/claim.txt" | head -5 | cut -c1-300; }
 for t in $THEOREMS; do
-  checks=$((checks+1)); grep -q "^PENDING compile.${P}_claim.$t auto_missing" "$OUT/claim.txt" || bad "$t is not pending in the claim alone"
+  checks=$((checks+1)); grep -q "^PENDING $M.${P}_claim.$t auto_missing" "$OUT/claim.txt" || bad "$t is not pending in the claim alone"
 done
 # and the meaning's file proves nothing of what the build makes: the family has no instance
 # written by hand
-checks=$((checks+1)); [ "$(grep -c -E '^\(theorem [a-z0-9_]+_(status|stopped|dead|stops)[ )]' $C/${P}_src.shard)" = 0 ] || bad "$C/${P}_src.shard states a fact the build makes"
+checks=$((checks+1)); [ "$(grep -c -E '^\(theorem [a-z0-9_]+_(status|stopped|dead|stops)[ )]' $E/${P}_src.shard)" = 0 ] || bad "$E/${P}_src.shard states a fact the build makes"
 
 # ---- (2) the program: loaded checked against the view, built natively. The build keeps its
 # text under the binary's name (v3/bin/emit/), so each program's binary has a name of its own
 PROG="$OUT/${NAME}_prog"
 s=$(date +%s)
-v3/build.sh $C/$NAME.shard "$PROG" --native --root v3 > "$OUT/build.txt" 2>&1; rc=$?
+v3/build.sh $E/$NAME.shard "$PROG" --native --root v3 > "$OUT/build.txt" 2>&1; rc=$?
 b=$(( $(date +%s) - s ))
 checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$PROG" ]; } || { bad "the program did not build (exit $rc)"; tail -5 "$OUT/build.txt" | cut -c1-300; }
 
@@ -155,7 +158,7 @@ ok() { # NAME: accepted, on Lean's axioms alone, on no parameter
 F="$OUT/$P"
 s=$(date +%s)
 WRITE=(); [ -z "$FILE" ] || WRITE=(--write "$F")
-"$PROG" v3 "$EXPORT" "$INDEX" $C/${P}_claim.shard "${WRITE[@]}" > "$OUT/run.txt" 2>&1; rc=$?
+"$PROG" v3 "$EXPORT" "$INDEX" $E/${P}_claim.shard "${WRITE[@]}" > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
 # the facts of the meaning are the first questions, in the order they are stated
@@ -166,11 +169,11 @@ done
 k=0
 for t in $FACTS $THEOREMS; do
   checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k ($t) is not filled by the walk"
-  ok compile.${P}_claim.$t
+  ok $M.${P}_claim.$t
   k=$((k+1))
 done
 checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal, an error, a question left or a fact not made"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt" | head -5 | cut -c1-300; }
-checks=$((checks+1)); grep -qx "module compile.${P}_claim: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module compile.${P}_claim did not close in a session with no failure"
+checks=$((checks+1)); grep -qx "module $M.${P}_claim: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module $M.${P}_claim did not close in a session with no failure"
 if [ -z "$FILE" ]; then
   # functions with no file: nothing is written, and nothing is said of one
   checks=$((checks+1)); [ "$(grep -c -E '^file of |^written: ' "$OUT/run.txt")" = 0 ] || bad "a file is spoken of, and the claim states none"
@@ -179,10 +182,10 @@ if [ -z "$FILE" ]; then
   exit $fail
 fi
 . $C/test/cases.sh
-checks=$((checks+1)); grep -qx "file of compile.${P}_claim.${P}_file_ends: $SIZE bytes" "$OUT/run.txt" || { bad "the file read off the theorem is not $SIZE bytes"; grep '^file of' "$OUT/run.txt"; }
+checks=$((checks+1)); grep -qx "file of $M.${P}_claim.${P}_file_ends: $SIZE bytes" "$OUT/run.txt" || { bad "the file read off the theorem is not $SIZE bytes"; grep '^file of' "$OUT/run.txt"; }
 # K accepted that the file's term is the bytes read: on no axiom at all
-ok compile.${P}_claim_file.written
-checks=$((checks+1)); grep "^K: ACCEPT compile.${P}_claim_file.written " "$OUT/run.txt" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
+ok $M.${P}_claim_file.written
+checks=$((checks+1)); grep "^K: ACCEPT $M.${P}_claim_file.written " "$OUT/run.txt" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
 checks=$((checks+1)); grep -qx "written: $F" "$OUT/run.txt" && [ "$(stat -c %s "$F" 2>/dev/null)" = "$SIZE" ] || bad "the file is not written at its $SIZE bytes"
 
 # ---- (4) the cases: what the theorem says of each is what was expected, and is the model's

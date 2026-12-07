@@ -1,0 +1,74 @@
+;;; v3/compile/examples/nums/nums_ir.shard — `nums` (nums_src.shard) in the intermediate language. Written by a
+;;; producer from the meaning (nums_src.shard) and the brief (PRODUCER.md, "A program on a buffer"
+;;; and "A list a function makes"); what nums_claim.shard states its ties of.
+;;; Five functions: 0 a string's length (under_ir.shard's function 0, the same loop); 1 the digits
+;;; of a string made in the buffer with a line's end after them, its answer the address after
+;;; the line's end; 2 one argument — its length, then below 24 the line made by 1 and written in
+;;; one write from the buffer, else the question-mark line written from the data word; 3 the
+;;; arguments, a line for each; 4 the entry. Callees come before their callers.
+(import "../../ir.shard")
+(import "nums_src.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.examples.nums.nums_src)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; ---- the code -------------------------------------------------------------------------------------
+;; 0: a string's length — the string's address, the count so far; a third local for the byte
+(fn nums_code0 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1)))))))))
+;; 1: the digits of a string made in the buffer — the string's address, the address to store at.
+;;    A byte of 0 ends the string: the line's end is stored and the answer is the address after
+;;    it. A byte under 48 is skipped, one under 58 is stored, the rest are skipped
+(fn nums_code1 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1))
+        (SStore (EVar 1) (ENum (w64 10)) (SRet (EOp OAdd (EVar 1) (ENum (w64 1)))))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SIf (EVar 2) CLtu (ENum (w64 48)) (STail (CFn 1) (list (EVar 0) (EVar 1)))
+            (SIf (EVar 2) CLtu (ENum (w64 58))
+              (SStore (EVar 1) (EVar 2)
+                (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 1) (list (EVar 0) (EVar 1)))))
+              (STail (CFn 1) (list (EVar 0) (EVar 1))))))))))
+;; 2: one argument — the string's address, the buffer's, the question-mark line's word's (the
+;;    data word, whose two bytes are 63 and 10); locals for the length and for what a call returns
+(fn nums_code2 () IFn
+  (MkIFn 3 2
+    (SCall 3 (CFn 0) (list (EVar 0) (ENum (w64 0)))
+      (SIf (EVar 3) CLtu (ENum (w64 24))
+        (SCall 4 (CFn 1) (list (EVar 0) (EVar 1))
+          (SLet 4 (EOp OSub (EVar 4) (EVar 1))
+            (SCall 4 (CExt 0) (list (EVar 1) (EVar 4)) (SRet (ENum (w64 0))))))
+        (SCall 4 (CExt 0) (list (EVar 2) (ENum (w64 2))) (SRet (ENum (w64 0))))))))
+;; 3: the arguments — the list's address, its count, the buffer's address, the question line's
+;;    word's address; a line for the string at each address
+(fn nums_code3 () IFn
+  (MkIFn 4 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 4 (ELoad (EVar 0))
+        (SCall 5 (CFn 2) (list (EVar 4) (EVar 2) (EVar 3))
+          (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+            (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+              (STail (CFn 3) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3))))))))))
+;; 4: the entry — the count, then the arguments after the name
+(fn nums_code4 () IFn
+  (MkIFn 3 1
+    (SLet 3 (ELoad (EVar 0))
+      (SIf (EVar 3) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 3 (EOp OSub (EVar 3) (ENum (w64 1)))
+            (STail (CFn 3) (list (EVar 0) (EVar 3) (EVar 1) (EVar 2)))))))))
+
+;; the five as one program
+(fn nums_prog () (List IFn) (list nums_code0 nums_code1 nums_code2 nums_code3 nums_code4))

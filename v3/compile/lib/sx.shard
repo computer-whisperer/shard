@@ -1,0 +1,43 @@
+;;; v3/compile/lib/sx.shard — A TREE OF A MEANING: a list of items, an item a word or a list of
+;;; items, as `(a (b c) d)` is written. It is the first-child / next-sibling form of "a node
+;;; is a word or a list of nodes": `Word s r` a word s and the items after it, `Sub c r` a
+;;; list c of items and the items after it, `Nil` no item. (A type whose constructor takes a
+;;; list of itself is a nested one, and a function over it has no structural recursion yet:
+;;; docs/OPEN.md §3.) Nothing here says where a tree is kept: how one stands in memory is
+;;; tree.shard's, a library a lowering may choose (docs/LAW.md §6 ruling 37).
+;;; `ht` is the depth of brackets: the levels of calls a walk of a tree opens when it calls
+;;; itself for a sub-list and goes round for the items after — the depth a tie of such a
+;;; walk is stated within (tie_at.shard `fn_ties_in`), with the lemmas that it falls.
+
+(type Sx (Nil) (Word (List Nat) Sx) (Sub Sx Sx))
+(use compile.lib.sx.Sx)
+
+;; the greater of two numbers
+(fn top ((a Nat) (b Nat)) Nat (if (< a b) b a))
+(theorem top_left ((a Nat) (b Nat)) (<= a (top a b))
+  (by
+    (unfold top)
+    (cases (Nat.decLt a b)
+      ((isTrue (h) (rw (if_pos h)) (arith)) (isFalse (h) (rw (if_neg h)) (arith))))))
+(theorem top_right ((a Nat) (b Nat)) (<= b (top a b))
+  (by
+    (unfold top)
+    (cases (Nat.decLt a b)
+      ((isTrue (h) (rw (if_pos h)) (arith)) (isFalse (h) (rw (if_neg h)) (arith))))))
+;; the depth of brackets
+(fn ht ((t Sx)) Nat
+  (measure (struct t))
+  (match t
+    ((Nil) 0)
+    ((Word s r) (ht r))
+    ((Sub c r) (top (+ 1 (ht c)) (ht r)))))
+;; it falls into a sub-list, and does not rise along the items after
+(theorem ht_sub_child ((c Sx) (r Sx)) (< (ht c) (ht (Sub c r)))
+  (by
+    (rw ht.eq_3)
+    (have k (<= (+ 1 (ht c)) (top (+ 1 (ht c)) (ht r))) (exact (top_left (+ 1 (ht c)) (ht r))))
+    (arith)))
+(theorem ht_sub_tail ((c Sx) (r Sx)) (<= (ht r) (ht (Sub c r)))
+  (by (rw ht.eq_3) (exact (top_right (+ 1 (ht c)) (ht r)))))
+(theorem ht_word_tail ((s (List Nat)) (r Sx)) (<= (ht r) (ht (Word s r)))
+  (by (rw ht.eq_2) (exact (Nat.le_refl (ht r)))))

@@ -109,7 +109,7 @@ inside the stack's range. The first argument is by convention the name the progr
 the model does not say there is one. Nothing is said of the word after the last address, of the
 environment, of the auxiliary vector, or of the stack pointer's alignment. A theorem about a file
 that reads its arguments is for every `args` and every start that holds them
-(`v3/compile/x86/argsum_run.shard`). A file's first instructions push below the stack pointer,
+(`v3/compile/test/argsum/argsum_run.shard`). A file's first instructions push below the stack pointer,
 so the memory a function is entered with holds the same arguments (`args.shard`
 `args_at_same`).
 
@@ -278,7 +278,7 @@ check of an index; `addto`'s loop writes into the buffer it was given. Proven:
   trial's table, so it holds in any file whose table has those rows at those addresses
   (`part.shard` `code_in_part`); `both` uses it by that (`dot_rows_in`). From it the compile
   system proves that these instructions meet its statement at a module's seam, and links a
-  compiled caller against them (`v3/compile/x86/dot_hand.shard`, `v3/compile/README.md`).
+  compiled caller against them (`v3/compile/examples/dot/dot_hand.shard`, `v3/compile/README.md`).
 - `addto_contract`: from such a state, the first buffer mapped to write and its counted words
   clear of the code, of the second buffer and of the return address, the processor comes to a
   state at the return address in which the first buffer's memory holds the list `addto` returns,
