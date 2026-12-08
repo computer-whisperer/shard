@@ -2592,14 +2592,17 @@ entries are explained under "Measured" at the end.
   main branch on the toolchain fix. Let's treat that agent as the main kernel editor"; and
   here: "I figured it would be best to concentrate kernel changes here".
 - Work on the toolchain's speed is taken where it slows the bootstrap, and stands behind work
-  on the core algorithm otherwise; not a cache or a mode that lets one part of a check be
-  skipped. The owner, of a record that would have let a build skip the toolchain's check: "I
+  on the core algorithm otherwise; not a cache made for the toolchain's own check alone. The
+  owner, of a record that would have let a build skip the toolchain's check: "I
   don't think this is the right approach. Check operations being slow is a global issue for
   shard, and adding a cache on this specific part of it likely adds complexity that is too
   specific."; and of the costs a profile of the check then showed: "These are things that
   normally I would consider slating for implementation optimizations over the core
   algorithm. However, since this is slowing down the bootstrap process, let's go ahead with
-  the changes."
+  the changes." And later, of what the refusal covers (2026-12-08): "the original point was
+  to not build a one-time use cache just for the kernel checks" — a cache that is general
+  and optional is an open question of design (`OPEN.md` §3, "an implementation linked as
+  already checked"); none is built.
 - The loader asks its account of proved obligations about a name once, as the name enters a
   closure, and each round of the replacement reads what was found (`loader.shard`
   `dis_marks`, `discharge_marks`; the link's `link_proved` on the same list, an obligation
