@@ -2600,9 +2600,17 @@ entries are explained under "Measured" at the end.
   normally I would consider slating for implementation optimizations over the core
   algorithm. However, since this is slowing down the bootstrap process, let's go ahead with
   the changes." And later, of what the refusal covers (2026-12-08): "the original point was
-  to not build a one-time use cache just for the kernel checks" — a cache that is general
-  and optional is an open question of design (`OPEN.md` §3, "an implementation linked as
-  already checked"); none is built.
+  to not build a one-time use cache just for the kernel checks".
+- A library's check is to be kept and used again — the outcome of the check of a directory
+  behind its view, for any such directory, used by a later load that reads the same bytes,
+  where the caller asks for it — and a build that rests on a kept check counts as checked;
+  not every build checking every library it links again, and not the checker's environment
+  kept (K's state written out and read back: it is what a later check would continue inside,
+  `OPEN.md` §3). CI's check of the toolchain's sources (`toolchain_check.sh`) uses none. The
+  owner: "if normal daily use of shard in a project involves running the same heavy pass
+  multiple times, then a cache of some kind seems necessary"; and: "Agreed with building the
+  library record then, and that a build that rests on such can count as checked." Its design
+  is being settled with the owner; nothing of it is built (2026-12-08).
 - The loader asks its account of proved obligations about a name once, as the name enters a
   closure, and each round of the replacement reads what was found (`loader.shard`
   `dis_marks`, `discharge_marks`; the link's `link_proved` on the same list, an obligation
