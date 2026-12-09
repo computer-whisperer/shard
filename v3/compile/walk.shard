@@ -1086,6 +1086,7 @@
     (sym "compile.num.word_falls")
     (sym "compile.num.pred_falls")
     (sym "compile.num.pred_falls_lt")
+    (sym "compile.num.pred_le")
     (sym "compile.num.left_falls")
     (sym "compile.num.len_falls")
     (sym "models.x86.word.loop_descends")))
@@ -1144,23 +1145,96 @@
     ((cons g r)
      (match (tie_walk st g cx)
        ((TwOut st1 opens ns) (tw_each st1 r cx (append acc opens) (append notes ns)))))))
-;; a goal split on a list of its context — by induction (`ih` the hypothesis' name) or by
-;; cases: the goal of each case
-(fn tw_split ((st Proof) (g Goal) (ind Bool) (x Symbol) (c Symbol) (r Symbol) (ih Symbol))
-  (Tried (Prod Proof (List Goal)))
-  (goal_step st g
-    (if ind
-      (NInduction (SSym x) none
-        (list (NArm (n1 (sym "nil")) nil nil)
-          (NArm (n1 (sym "cons")) (list (n1 c) (n1 r) (n1 ih)) nil)))
-      (NCases (SSym x) none
-        (list (NArm (n1 (sym "nil")) nil nil) (NArm (n1 (sym "cons")) (list (n1 c) (n1 r)) nil))))))
+;; ---- a split on a local: its type's cases -----------------------------------------------------------
+;; A goal is split on a local of its context by induction or by cases. THE ARMS ARE READ FROM
+;; THE LOCAL'S TYPE — a list, a number, a tree of the meaning's own —: the session holds the
+;; type's recursor (`T.rec`), in whose statement, after the motive, stands a premise for each
+;; constructor; its binders are the constructor's fields and then, for each field of the type
+;; itself, the hypothesis of it, and it ends in the motive at the constructor applied.
+;; where the motive stands among a recursor's binders: its statement ends in the motive applied
+(fn tw_motive_at ((t Expr)) (Option Int)
+  (match (get_app_fn (tw_end t))
+    ((BVar _ i) (some (- (- (tw_count_pis t) 1) i)))
+    (_ none)))
+;; whether a type read under d binders ends in the motive applied
+(fn tw_ends_in ((ty Expr) (d Int) (pm Int)) Bool
+  (match (get_app_fn (tw_end ty))
+    ((BVar _ i) (= i (- (- (+ d (tw_count_pis ty)) pm) 1)))
+    (_ false)))
+;; a premise's binders counted: the fields, the hypotheses
+(fn tw_minor_count ((ty Expr) (d Int) (pm Int) (nf Int) (ni Int)) (Prod Int Int)
+  (match ty
+    ((Pi _ _ _ dom b)
+     (if (tw_ends_in dom d pm) (tw_minor_count b (+ d 1) pm nf (+ ni 1))
+     (tw_minor_count b (+ d 1) pm (+ nf 1) ni)))
+    (_ (Prod.mk nf ni))))
+;; the constructor a premise is of: the head of what its end applies the motive to
+(fn tw_minor_ctor ((ty Expr)) (Option Symbol)
+  (match (rev (get_app_args (tw_end ty)))
+    ((cons a _) (tw_head a))
+    (nil none)))
+;; a constructor's short name, the number of its fields, the number of its hypotheses
+(type TwArm (TwArm Symbol Int Int))
+(fn tw_arms_go ((t Expr) (d Int) (pm Int) (acc (List TwArm))) (List TwArm)
+  (match t
+    ((Pi _ _ _ dom b)
+     (if (bool_and (< pm d) (tw_ends_in dom d pm))
+       (match (tw_minor_ctor dom)
+         ((some k)
+          (match (tw_minor_count dom d pm 0 0)
+            ((Prod.mk nf ni) (tw_arms_go b (+ d 1) pm (cons (TwArm k nf ni) acc)))))
+         (none (tw_arms_go b (+ d 1) pm acc)))
+       (tw_arms_go b (+ d 1) pm acc)))
+    (_ (rev acc))))
+;; the names a case binds: the fields `c`, `r`, `c3`, …; the hypotheses `ih`, `ih2`, …
+(fn tw_field_names ((k Int) (n Int)) (List Name)
+  (if (= n 0) nil
+  (cons
+    (n1
+      (if (= k 0) (sym "c")
+      (if (= k 1) (sym "r")
+      (sym_of_chars (append (utf8 "c") (show_nat (+ k 1)))))))
+    (tw_field_names (+ k 1) (- n 1)))))
+(fn tw_ih_names ((k Int) (n Int)) (List Name)
+  (if (= n 0) nil
+  (cons (n1 (if (= k 0) (sym "ih") (sym_of_chars (append (utf8 "ih") (show_nat (+ k 1))))))
+    (tw_ih_names (+ k 1) (- n 1)))))
+(fn tw_arm_nodes ((as (List TwArm)) (ind Bool)) (List Node)
+  (match as
+    (nil nil)
+    ((cons (TwArm k nf ni) r)
+     (cons (NArm (n1 k) (append (tw_field_names 0 nf) (if ind (tw_ih_names 0 ni) nil)) nil)
+       (tw_arm_nodes r ind)))))
+;; the arms of a split on the local x: refused where x is not read, or its type's recursor
+(fn tw_arms ((st Proof) (g Goal) (x Symbol) (ind Bool)) (Tried (List Node))
+  (match (goal_open st g)
+    ((Prod.mk st1 _)
+     (match (read_term st1 (SSym x) none)
+       ((Refused y why) (Refused y why))
+       ((Done (Prod.mk st2 (Prod.mk _ ty)))
+        (match (get_app_fn (resolved st2 ty))
+          ((Const _ k _)
+           (match (statement_of st2 (Str k (sym "rec")))
+             (none
+               (Refused (sym "split")
+                 (append (show_name k) (utf8 ": the session holds no recursor of the type"))))
+             ((some t)
+              (match (tw_motive_at t)
+                (none
+                  (Refused (sym "split")
+                    (utf8 "the recursor's statement does not end in its motive")))
+                ((some pm) (Done (tw_arm_nodes (tw_arms_go t 0 pm nil) ind)))))))
+          (_ (Refused (sym "split") (utf8 "the local's type is not a type by name")))))))))
+(fn tw_split ((st Proof) (g Goal) (ind Bool) (x Symbol)) (Tried (Prod Proof (List Goal)))
+  (match (tw_arms st g x ind)
+    ((Refused y why) (Refused y why))
+    ((Done arms)
+     (goal_step st g (if ind (NInduction (SSym x) none arms) (NCases (SSym x) none arms))))))
 ;; the goal split so, and each case walked
-(fn tie_walk_list
-  ((st Proof) (g Goal) (cx TwCx) (ind Bool) (x Symbol) (c Symbol) (r Symbol) (ih Symbol))
-  TwOut
-  (match (tw_split st g ind x c r ih)
-    ((Refused _ _) (TwOut st (list (TwOpen g nil (sym "split") -1)) nil))
+(fn tie_walk_list ((st Proof) (g Goal) (cx TwCx) (ind Bool) (x Symbol)) TwOut
+  (match (tw_split st g ind x)
+    ((Refused y why)
+     (TwOut st (list (TwOpen g nil (sym "split") -1)) (list (append (chars_of_sym y) (cons 32 why)))))
     ((Done (Prod.mk st1 gs)) (tw_each st1 gs cx nil nil))))
 
 ;; ---- a count: the induction on it -----------------------------------------------------------------------
@@ -1270,14 +1344,50 @@
            (match (term_source st1 m)
              ((Refused y why) (Refused y why))
              ((Done ms) (goal_step st1 g (NWf (SSym x) ms (n1 ih) nil)))))))))))
-;; each counted function opened once, at its first application in the goal
-(fn tw_once ((st Proof) (g Goal) (cs (List (Prod Symbol Symbol)))) (Prod Proof Goal)
+;; each counted function opened once: at the arguments its first application in the goal has,
+;; and at EVERY place the goal applies it to those — a tie's word and its condition may both
+;; name the function's value, and what the function's own body applies it to is another
+;; application, left closed. The arguments are read before any function is opened (one opened
+;; shows the calls its body makes of the others); where they have no source, the first place
+(fn tw_srcs ((st Proof) (as (List Expr))) (Option (List SExpr))
+  (match as
+    (nil (some nil))
+    ((cons a r)
+     (match (term_source st a)
+       ((Refused _ _) none)
+       ((Done x)
+        (match (tw_srcs st r)
+          (none none)
+          ((some xs) (some (cons x xs)))))))))
+(fn tw_once_at ((st Proof) (t Expr) (cs (List (Prod Symbol Symbol))))
+  (List (Prod Symbol (Option SExpr)))
   (match cs
+    (nil nil)
+    ((cons (Prod.mk f e) r)
+     (cons
+       (Prod.mk e
+         (match (tw_count_call t (list (Prod.mk f e)))
+           (none none)
+           ((some (Prod.mk _ args))
+            (match (tw_srcs st args)
+              (none none)
+              ((some xs) (some (SList (cons (SSym e) xs))))))))
+       (tw_once_at st t r)))))
+(fn tw_once_go ((st Proof) (g Goal) (es (List (Prod Symbol (Option SExpr))))) (Prod Proof Goal)
+  (match es
     (nil (Prod.mk st g))
-    ((cons (Prod.mk _ e) r)
-     (match (goal_step st g (NRw false (SSym e) 1 none nil))
-       ((Done (Prod.mk st1 (cons g1 nil))) (tw_once st1 g1 r))
-       (_ (tw_once st g r))))))
+    ((cons (Prod.mk e x) r)
+     (let
+       ((res (Tried (Prod Proof (List Goal)))
+          (match x
+            (none (goal_step st g (NRw false (SSym e) 1 none nil)))
+            ((some sx) (goal_step st g (NRw false sx 0 none nil))))))
+       (match res
+         ((Done (Prod.mk st1 (cons g1 nil))) (tw_once_go st1 g1 r))
+         (_ (tw_once_go st g r)))))))
+(fn tw_once ((st Proof) (g Goal) (cs (List (Prod Symbol Symbol)))) (Prod Proof Goal)
+  (match (goal_open st g)
+    ((Prod.mk st1 (Prod.mk _ t0)) (tw_once_go st1 g (tw_once_at st1 (resolved st1 t0) cs)))))
 (fn tw_each_once
   ((st Proof) (gs (List Goal)) (cx TwCx) (acc (List TwOpen)) (notes (List (List Int))))
   TwOut

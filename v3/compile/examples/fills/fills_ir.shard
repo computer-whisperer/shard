@@ -1,0 +1,71 @@
+;;; v3/compile/examples/fills/fills_ir.shard — code for the five meanings of fills_src.shard, in the intermediate
+;;; language. Written by a producer from the meaning (fills_src.shard) and the brief
+;;; (PRODUCER.md, "A list a function makes"); what fills_claim.shard states its ties of.
+;;; Three functions make a list of bytes in a buffer the caller gives (the buffer's address d;
+;;; the answer is the address after the last byte stored): 0 digits_of, 1 undashed, 2 line_of.
+;;; Two write one of those lists in ONE write: 3 digits_out (calls 0), 4 whole_line (calls 2).
+;;; Callees come before their callers: function 0 is called by 3, function 2 by 4.
+(import "../../ir.shard")
+(import "fills_src.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.examples.fills.fills_src)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; ---- the code -----------------------------------------------------------------------------------
+;; function 0, digits_of: the string's address, the buffer's address; a third local for the byte.
+;; A byte of 0 ends the string and the answer is the address after the last byte stored; a byte
+;; under 48 is skipped, one under 58 is stored, the rest are skipped
+(fn fills_code0 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SIf (EVar 2) CLtu (ENum (w64 48))
+          (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1))))
+          (SIf (EVar 2) CLtu (ENum (w64 58))
+            (SStore (EVar 1) (EVar 2)
+              (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+                (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1))))))
+            (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1))))))))))
+;; function 1, undashed: a dash is stored as an underscore, any other byte as it is
+(fn fills_code1 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SIf (EVar 2) CEq (ENum (w64 45))
+            (SStore (EVar 1) (ENum (w64 95))
+              (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 1) (list (EVar 0) (EVar 1)))))
+            (SStore (EVar 1) (EVar 2)
+              (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 1) (list (EVar 0) (EVar 1)))))))))))
+;; function 2, line_of: each byte as it is; at the string's end a line's end (10), and the
+;; answer is the address after it
+(fn fills_code2 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1))
+        (SStore (EVar 1) (ENum (w64 10)) (SRet (EOp OAdd (EVar 1) (ENum (w64 1)))))
+        (SStore (EVar 1) (EVar 2)
+          (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+            (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 2) (list (EVar 0) (EVar 1))))))))))
+;; function 3, digits_out: the list digits_of makes is stored at the buffer's address, then
+;; written in one write from that address to the answer; two locals more, the word digits_of
+;; answers and the count
+(fn fills_code3 () IFn
+  (MkIFn 2 2
+    (SCall 2 (CFn 0) (list (EVar 0) (EVar 1))
+      (SLet 3 (EOp OSub (EVar 2) (EVar 1))
+        (SCall 2 (CExt 0) (list (EVar 1) (EVar 3)) (SRet (ENum (w64 0))))))))
+;; function 4, whole_line: the same with the line made by function 2
+(fn fills_code4 () IFn
+  (MkIFn 2 2
+    (SCall 2 (CFn 2) (list (EVar 0) (EVar 1))
+      (SLet 3 (EOp OSub (EVar 2) (EVar 1))
+        (SCall 2 (CExt 0) (list (EVar 1) (EVar 3)) (SRet (ENum (w64 0))))))))
+(fn fills_prog () (List IFn) (list fills_code0 fills_code1 fills_code2 fills_code3 fills_code4))

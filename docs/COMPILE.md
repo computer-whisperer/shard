@@ -313,14 +313,14 @@ Only the two ends are fixed. The chain between them is assembled from facts: def
 erasure. It reaches a function that returns, and twenty functions that write, three of them
 told here (the seventeen more — loops over arguments, a test of a byte, a count, a line made in a buffer, a chain of cells built in a region, cells of a pool freed and used again, a function that calls itself and goes on — are
 `v3/compile/README.md`'s). `greet`
-(`v3/compile/greet_src.shard`) is a function on a World whose file is proven to end as its value
+(`v3/compile/examples/greet/greet_src.shard`) is a function on a World whose file is proven to end as its value
 on the World a process starts with says, for every list of the kernel's answers — the text
 written and status 0, or a failed write's reserved status with the bytes taken before it, or
-the process ended by the kernel. `say` (`v3/compile/say_src.shard`) writes each of its
+the process ended by the kernel. `say` (`v3/compile/examples/say/say_src.shard`) writes each of its
 arguments on a line of its own in a loop, and its file is proven so for every list of
 arguments and every list of answers: a write that stops the process ends the loop in the
 code, and in the function the arguments after it write nothing. `up`
-(`v3/compile/up_src.shard`) writes each argument with every character replaced by the one
+(`v3/compile/examples/up/up_src.shard`) writes each argument with every character replaced by the one
 after it: the character is computed, so its code stores — in a scratch word of the file's
 data — and its file is proven so too. What code says of the memory it leaves is a condition
 on it, and what it reads is stated by representations that say where a value stands
@@ -394,7 +394,7 @@ Open in §5's form, each found by the trial or by the review before it:
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of
-  a length — `v3/compile/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/pool.shard` —, and none asks for memory of a size it computed); a World a program
+  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/pool.shard` —, and none asks for memory of a size it computed); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,
@@ -406,6 +406,15 @@ Open in §5's form, each found by the trial or by the review before it:
   and goes on"; `LAW.md` §6 ruling 38) — not a tail call of a later function, not a depth
   the fixed step cannot show to fall by arithmetic, and the stack is the process's own, its
   size an assumption a file's theorem states;
+- a meaning's own types, beyond what is built: a function that WALKS a tree of a type the
+  meaning declares is tied with no proof, by an induction whose cases the fixed step reads
+  from the type, the tree standing as a library has it; and two programs READ a text into
+  such a tree, built in a region by a function that calls itself twice, and show it or write
+  it back, each proven to its file — the second a producer's, from the brief
+  (`v3/compile/README.md`, "A tree: a split on any type of the meaning", "A tree
+  built, and read from a text") — not a nested type, not a word of more than a byte, not a
+  reader whose meaning matches on its text, and the lemmas of how a type stands in memory
+  and is built are written by hand for each type;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A low form that follows pointers takes two parameters that no code holds — the list a chain
   of cells stands for, by which its recursion descends, and the ranges it may touch — and nothing

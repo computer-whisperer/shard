@@ -1,0 +1,110 @@
+;;; v3/compile/examples/sift/sift_ir.shard — `sift` (sift_src.shard) in the intermediate language. A PRODUCER
+;;; wrote it from the meaning and PRODUCER.md ("A value built in a region", "A test on data").
+;;; It is rev_ir.shard's program — the arguments turned over into a chain of cells in a region,
+;;; then the chain followed — with skip_ir.shard's test of a string's first byte in place of
+;;; rev's line: what each string on the chain does is skip's one line (a dash passes over it).
+;;; Nine functions: 0 a string's length and 1 a string written, 2 one string and a line's end
+;;; (skip_ir.shard's 0, 1, 2); 3 one line, the test on the first byte (skip_ir.shard's 3); 4 the
+;;; FOLLOWER of a chain — a cell's address, 0 where the chain ends: the line of the string at the
+;;; cell's first word, then the cell at its second —; 5 the BUILDER — for each string of a list a
+;;; cell allotted at the region's mark; 6 a list turned over in the region and then followed; 7
+;;; the region made of the buffer — the mark stored in its first word — and then 6; 8 the entry:
+;;; the count, then with fewer than twenty arguments after the name 7, else the status 75 and
+;;; nothing done — and `sift_need`, what the code needs of its arguments, for the file's theorem
+;;; to say so.
+;;; The region is 39 words of the file's data (sift_claim.shard), the mark's word and 38 more:
+;;; room for a cell of each of nineteen strings (16 · 19 + 8 = 312 = 8 · 39), so N = 20.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; 0: the length of a string
+(fn sift_code0 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1)))))))))
+;; 1: one string written
+(fn sift_code1 () IFn
+  (MkIFn 1 2
+    (SCall 1 (CFn 0) (list (EVar 0) (ENum (w64 0)))
+      (SCall 2 (CExt 0) (list (EVar 0) (EVar 1)) (SRet (ENum (w64 0)))))))
+;; 2: one string and a line's end: the string's address, the line's end's address
+(fn sift_code2 () IFn
+  (MkIFn 2 1
+    (SCall 2 (CFn 1) (list (EVar 0))
+      (SCall 2 (CExt 0) (list (EVar 1) (ENum (w64 1))) (SRet (ENum (w64 0)))))))
+;; 3: one line: the string's address, the line's end's address; the byte read, what a call
+;; returns. An empty string: the line's end; one that begins with a dash: nothing
+(fn sift_code3 () IFn
+  (MkIFn 2 2
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1))
+        (SCall 3 (CExt 0) (list (EVar 1) (ENum (w64 1))) (SRet (ENum (w64 0))))
+        (SIf (EVar 2) CEq (ENum (w64 45)) (SRet (ENum (w64 0)))
+          (STail (CFn 2) (list (EVar 0) (EVar 1))))))))
+;; 4: the follower — a cell's address (0 where the chain ends), the line's end's address: the
+;;    line of the cell's string, then the next cell
+(fn sift_code4 () IFn
+  (MkIFn 2 2
+    (SIf (EVar 0) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 2 (ELoad (EVar 0))
+        (SCall 3 (CFn 3) (list (EVar 2) (EVar 1))
+          (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 8)))
+            (SLet 0 (ELoad (EVar 2)) (STail (CFn 4) (list (EVar 0) (EVar 1))))))))))
+;; 5: the builder — the list's address, its count, the region's address, the chain so far
+(fn sift_code5 () IFn
+  (MkIFn 4 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (EVar 3))
+      (SLet 4 (ELoad (EVar 0))
+        (SLet 5 (ELoad (EVar 2))
+          (SStore (EVar 5) (EVar 4)
+            (SLet 4 (EOp OAdd (EVar 5) (ENum (w64 8)))
+              (SStore (EVar 4) (EVar 3)
+                (SLet 4 (EOp OAdd (EVar 5) (ENum (w64 16)))
+                  (SStore (EVar 2) (EVar 4)
+                    (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+                      (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+                        (STail (CFn 5) (list (EVar 0) (EVar 1) (EVar 2) (EVar 5)))))))))))))))
+;; 6: a list turned over in the region and followed — the list's address, its count, the
+;;    region's address, the line's end's: the builder from an empty chain, then the follower
+(fn sift_code6 () IFn
+  (MkIFn 4 1
+    (SCall 4 (CFn 5) (list (EVar 0) (EVar 1) (EVar 2) (ENum (w64 0)))
+      (STail (CFn 4) (list (EVar 4) (EVar 3))))))
+;; 7: the region made — the same four; the mark, the address after the region's first word,
+;;    is stored in that word — and then 6
+(fn sift_code7 () IFn
+  (MkIFn 4 1
+    (SLet 4 (EOp OAdd (EVar 2) (ENum (w64 8)))
+      (SStore (EVar 2) (EVar 4) (STail (CFn 6) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))))))
+;; 8: the entry — the address the kernel left the stack pointer at, the region's, the line's
+;;    end's; a local for the count. With no argument nothing is written; WITH TWENTY OR MORE
+;;    after the name — more cells than the region has room for — the status is 75, before
+;;    anything is done
+(fn sift_code8 () IFn
+  (MkIFn 3 1
+    (SLet 3 (ELoad (EVar 0))
+      (SIf (EVar 3) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 3 (EOp OSub (EVar 3) (ENum (w64 1)))
+            (SIf (EVar 3) CLtu (ENum (w64 20))
+              (STail (CFn 7) (list (EVar 0) (EVar 3) (EVar 1) (EVar 2)))
+              (SRet (ENum (w64 75))))))))))
+;; what this code needs of its arguments: a cell of each after the name. The file does what
+;; `sift` says where that is under twenty (sift_claim.shard `sift_file_ends`, short.shard)
+(fn sift_need ((args (List (List Nat)))) Nat
+  (match args
+    (nil 0)
+    ((cons name r) (List.length r))))
+(fn sift_prog () (List IFn)
+  (list sift_code0 sift_code1 sift_code2 sift_code3 sift_code4 sift_code5 sift_code6 sift_code7
+    sift_code8))

@@ -1,0 +1,66 @@
+;;; v3/compile/examples/mirror/mirror_ir.shard — `mirror` (mirror_src.shard) in the intermediate language,
+;;; written by a producer from the meaning and v3/compile/PRODUCER.md, and what
+;;; mirror_claim.shard states its ties of. Four functions: 0 a string's length and 1 a string on
+;;; a line (nest_ir.shard's, the same code: a line of `mirror` is a line of `nest`); 2 THE
+;;; FUNCTION THAT CALLS ITSELF AND GOES ON — it takes the string's address, writes its line,
+;;; then calls ITSELF on the rest by a call that may nest (`CRec`, ir.shard), and only then
+;;; writes its line again: the string's address is kept in the level's frame across the call;
+;;; 3 the entry: the count, then with fewer than five hundred arguments after the name the
+;;; recursion, else the status 75 and nothing done — the stack the file's theorem assumes is
+;;; for that depth and no more (mirror_claim.shard `mirror_file_ends`) — and `mirror_need`,
+;;; what the code needs of its arguments, for the file's theorem to say so.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+(fn mirror_code0 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1)))))))))
+(fn mirror_code1 () IFn
+  (MkIFn 2 2
+    (SCall 2 (CFn 0) (list (EVar 0) (ENum (w64 0)))
+      (SCall 3 (CExt 0) (list (EVar 0) (EVar 2))
+        (SCall 3 (CExt 0) (list (EVar 1) (ENum (w64 1))) (SRet (ENum (w64 0))))))))
+;; 2: the address of the next string's address, how many are left, the line's end's address;
+;;    a local for the string's address, one for what each call returns, one for the recursion's.
+;;    This string's line first, then the rest by the function itself, one level down, then this
+;;    string's line again
+(fn mirror_code2 () IFn
+  (MkIFn 3 3
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 3 (ELoad (EVar 0))
+        (SCall 4 (CFn 1) (list (EVar 3) (EVar 2))
+          (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+            (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+              (SCall 5 (CRec 2) (list (EVar 0) (EVar 1) (EVar 2))
+                (SCall 4 (CFn 1) (list (EVar 3) (EVar 2)) (SRet (ENum (w64 0))))))))))))
+;; 3: the entry — the address the kernel left the stack pointer at, the line's end's; a local
+;;    for the count. With no argument nothing is written; WITH FIVE HUNDRED OR MORE after the
+;;    name — more levels than the stack the file is assumed has room for — the status is 75,
+;;    before anything is done
+(fn mirror_code3 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
+            (SIf (EVar 2) CLtu (ENum (w64 500)) (STail (CFn 2) (list (EVar 0) (EVar 2) (EVar 1)))
+              (SRet (ENum (w64 75))))))))))
+;; what this code needs of its arguments: a level of calls for each after the name. The file
+;; does what `mirror` says where that is under five hundred (mirror_claim.shard
+;; `mirror_file_ends`, short.shard)
+(fn mirror_need ((args (List (List Nat)))) Nat
+  (match args
+    (nil 0)
+    ((cons name r) (List.length r))))
+(fn mirror_prog () (List IFn) (list mirror_code0 mirror_code1 mirror_code2 mirror_code3))

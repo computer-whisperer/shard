@@ -1,0 +1,87 @@
+;;; v3/compile/examples/tree/tree_src.shard — `tree TEXT`: the items of a small bracket language,
+;;; a word a line, each indented by its depth of brackets. `tree 'a (b c) d'` writes a, then b
+;;; and c a space in, then d. The text is read into a tree (../../lib/sx.shard) — `rd_t`, on a
+;;; FUEL, the text's length, with `rd_r` the text a list leaves unread — and the tree is shown
+;;; (`show`). A word is one byte long; a space parts two items; a `)` or the text's end closes
+;;; a list. The text is seen as ../../lib/text.shard has it: its first byte, 0 at its end,
+;;; and the text after. Nothing here says where a tree is kept, or that there is a limit.
+(import "../../../std/world.shard")
+(import "../../../models/x86/word.shard")
+(import "../../lib/sx.shard")
+(import "../../lib/text.shard")
+(use std.world)
+(use std.world.Life)
+(use std.world.World)
+(use compile.lib.sx)
+(use compile.lib.sx.Sx)
+(use compile.lib.text)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; the text a list's items leave unread: after its `)`, or at the text's end
+(fn rd_r ((n Nat) (s (List Nat))) (List Nat)
+  (measure n)
+  (dif h (= n 0) s
+    (if (= (hd s) 0) s
+    (if (= (hd s) 32) (rd_r (- n 1) (tl s))
+    (if (= (hd s) 41) (tl s)
+    (if (= (hd s) 40) (rd_r (- n 1) (rd_r (- n 1) (tl s)))
+    (rd_r (- n 1) (tl s))))))))
+(fulfills rd_r.dec_1
+  (by (intro p h h1 h2 h3 h4) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_r.dec_2
+  (by (intro p h h1 h2 h3 h4) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_r.dec_3
+  (by (intro p h h1 h2) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+;; a list's items: a space passed over; a `(` a list and then the items after its `)`; any
+;; other byte a word and then the items after it
+(fn rd_t ((n Nat) (s (List Nat))) Sx
+  (measure n)
+  (dif h (= n 0) Nil
+    (if (= (hd s) 0) Nil
+    (if (= (hd s) 32) (rd_t (- n 1) (tl s))
+    (if (= (hd s) 41) Nil
+    (if (= (hd s) 40) (Sub (rd_t (- n 1) (tl s)) (rd_t (- n 1) (rd_r (- n 1) (tl s))))
+    (Word (cons (hd s) nil) (rd_t (- n 1) (tl s)))))))))
+(fulfills rd_t.dec_1
+  (by (intro p h h1 h2 h3 h4) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_t.dec_2
+  (by (intro p h h1 h2 h3 h4) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_t.dec_3
+  (by (intro p h h1 h2) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+;; d spaces, the count a word
+(fn pad ((d (BitVec 64)) (w World)) World
+  (measure (w64_val d))
+  (dif h (< (w64_val d) 1) w (pad (w64_sub d (w64 1)) (write_all (list 32) w))))
+(fulfills pad.dec_1 (by (intro p h) (apply count_descends (exact h))))
+;; a tree's items at the depth d: a word on a line after d spaces, a list's items one deeper
+(fn show ((t Sx) (d (BitVec 64)) (w World)) World
+  (measure (struct t))
+  (match t
+    ((Nil) w)
+    ((Word s r) (show r d (write_all (list 10) (write_all s (pad d w)))))
+    ((Sub c r) (show r d (show c (w64_add d (w64 1)) w)))))
+;; the first of a list of arguments, read and shown; none, nothing
+(fn tree_first ((ss (List (List Nat))) (w World)) World
+  (match ss
+    (nil w)
+    ((cons s r) (show (rd_t (List.length s) s) (w64 0) w))))
+;; the program: the argument after the name; its status is 0
+(fn tree ((args (List (List Nat))) (w World)) (Prod (BitVec 64) World)
+  (match args
+    (nil (Prod.mk (w64 0) w))
+    ((cons name r) (Prod.mk (w64 0) (tree_first r w)))))
+;; of `a (b) c`: a, a list of b, c
+(theorem sample_rd ()
+  (= (rd_t 7 (list 97 32 40 98 41 32 99))
+    (Word (list 97) (Sub (Word (list 98) Nil) (Word (list 99) Nil))))
+  (by rfl))
+;; of `tree 'a (b c) d'`, where the outside takes all it is offered: a, b and c a space in, d
+(theorem sample_tree ()
+  (=
+    (World.out
+      (Prod.snd
+        (tree (list (list 116 114 101 101) (list 97 32 40 98 32 99 41 32 100))
+          (MkWorld nil nil Live))))
+    (list 97 10 32 98 10 32 99 10 100 10))
+  (by rfl))

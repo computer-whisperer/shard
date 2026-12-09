@@ -37,11 +37,12 @@
 # (.gitlab-ci.yml gives them); the compile step's programs come on top for the minutes their
 # builds and runs are many.
 # The job is as long as its longest chain of single processes, which is one build program of
-# the compile step — its build, its run, the model's run of its cases —, so the records and
+# the compile step — the records it waits for, its build, its run —, so the records and
 # the compile step's three run at the ordinary priority and the four others under `nice`:
 # where two share a processor, the chain's goes first.
-# Sized for the runner, not for a desk: with the runner's counts the compile step's programs
-# hold 210 GB at their peak (compile/test/claim_build.sh) and the toolchain check 3 GB a root.
+# Sized for the runner, not for a desk: with the runner's counts the peaks of the compile
+# step's programs add up to about 285 GB (compile/test/claim_build.sh) and the toolchain check
+# holds 3 GB a root.
 set -u
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT

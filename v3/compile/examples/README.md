@@ -1,0 +1,39 @@
+# v3/compile/examples
+
+One directory a program: what a client of the compile system writes for each kind of task,
+kept as the tree's standing evidence — each is built, proven and run by a test. A directory's
+own README says what the program does, what was written for it and how much of that is proof.
+`(m)` marks a program a small model wrote from its meaning, the brief (`../PRODUCER.md`) and
+the check; the others are by hand.
+
+## Programs that write, proven with no proof written
+
+The client writes the meaning (functions on a World), its code in the intermediate language,
+a claim — one statement a function, each proof `auto walk` — and a kit of lemma names. The
+build makes every proof, K checks each, and the executable is written from the theorem.
+
+| kind of task | programs | what is new in it |
+|---|---|---|
+| a program that writes | `greet`, `say`, `twice` (m), `echo` (m), `shout` (m), `wrap` (m) | writes, a loop over the arguments |
+| code that stores what it computed | `up` | a store to a scratch word, a memory that changes |
+| a test on the data | `skip`, `digits` (m), `flags` (m) | a branch nothing settles beforehand, walked both ways |
+| a loop that counts | `tally`, `bars` (m) | induction on a number the code's word stands for |
+| a list made in a buffer the caller gives | `under`, `nums` (m), `fills` (m) | room shown by a test of a length (`../lib/fill.shard`) |
+| a value of linked parts, built in a region | `rev`, `back` (m), `sift` (m) | cells allotted at a mark, a reserved status where they do not fit (`../lib/region.shard`) |
+| memory given back and used again | `thrice` | a pool with a free list (`../lib/pool.shard`) |
+| a function that calls itself and goes on | `nest`, `mirror` (m) | a run's depth, shown by one check at the entry |
+| data that is a tree, read from the input | `tree`, `mend` (m) | blocks allotted at a mark by a function that calls itself twice; a second result through a cursor; room asked of the input (`../lib/grow.shard`, `../lib/scan.shard`, `../lib/tree.shard`) |
+
+## Functions that answer a number, every step proven by hand; modules; hand-written x86
+
+The older line: no World, and the low form, its fact, the tie and the file's run are written
+out by hand — what the builds above now make. They stay for what only they show.
+
+| kind of task | programs | what only it shows |
+|---|---|---|
+| a function proven by hand at every step, and the same function as hand-written x86 behind one interface | `dot` | ten instructions with a contract proven on the processor's model, interchangeable with the compiled module |
+| a caller across a module boundary | `sqdiff`, `gap` | a proof that rests on the callee's interface alone; one executable with the hand-written callee, one with the compiled; three modules deep |
+| a function that writes into its caller's buffer, and its callers | `addto`, `both`, `total` | an interface that states what is left alone; four modules in one file |
+
+Not an example of a client's work, and so under `../test/`: `calls` (every shape of a call
+through the pass) and `argsum` (the command line read in the older form).

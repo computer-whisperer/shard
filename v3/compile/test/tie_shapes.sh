@@ -22,10 +22,15 @@
 #    code that the meaning does not make — each test nothing settled beforehand walked both
 #    ways;
 #  - a tie is filled and accepted of code that MAKES A LIST IN A BUFFER its caller gives
-#    (v3/compile/fill.shard): a string copied, copied with each character changed, copied
+#    (v3/compile/lib/fill.shard): a string copied, copied with each character changed, copied
 #    without its dashes — each function's word the address after its bytes, its condition
 #    that they stand from the address given —, and a caller that writes the bytes in one
 #    write, their count the difference of the two words;
+#  - a tie is filled and accepted of code that WALKS A TREE (v3/compile/lib/tree.shard, of the
+#    meaning's own type, sx.shard): a function that calls itself for a sub-list — a call that
+#    may nest, within the depth of the tree's brackets — and again, by a tail call, for the
+#    items after; by induction on the tree, its cases read from the type; and the fact of the
+#    meaning's function in a stopped process is made by the same induction;
 #  - the sum WITH NO BOUND is LEFT OPEN — it is not so —, and so are the copy with NO ROOM
 #    promised and the copy said to leave OTHER BYTES than it stores: nothing accepted of the
 #    three, and the build's exit code says a tie is left.
@@ -72,7 +77,7 @@ ok() { # NAME: accepted, on Lean's axioms alone, on no parameter
   checks=$((checks+1)); grep "^K: ACCEPT $t " "$OUT/run.txt" | grep -q ' params=$' || bad "$t rests on a parameter"
 }
 # the facts of the meaning: stated, each a question filled, K's record
-FACTS="five_lines_status down_w_stops down_stops up_to_stops dash_or_stops kept_line_stops"
+FACTS="five_lines_status down_w_stops down_stops up_to_stops dash_or_stops kept_line_stops tree_lines_stops"
 TIES="shapes_five shapes_down_w shapes_down shapes_up shapes_down_eq shapes_dash shapes_sum"
 k=0
 for f in $FACTS; do
@@ -127,7 +132,16 @@ checks=$((checks+1)); grep -A3 -x "question $((k-1)): LEFT OPEN" "$OUT/run.txt" 
 # a test nothing settled is walked both ways: in the four loops, the test of a number, the
 # test the meaning does not make and the test for a dash of the copy without them
 checks=$((checks+1)); [ "$(grep -c 'compile.tie_at.at_if: no rule settled the test; each way walked$' "$OUT/run.txt")" = 7 ] || bad "the tests walked both ways are not seven"
-checks=$((checks+1)); [ "$(grep -c 'filled by the walk$' "$OUT/run.txt")" = 18 ] || bad "the questions filled are not eighteen"
+# a walk of a tree: the last question. The fact of its meaning is by induction on the tree,
+# the split's cases read from the type; the tie is filled with the call for a sub-list (a
+# call that may nest) and the tail call for the items after, each by a hypothesis of the
+# induction
+checks=$((checks+1)); grep -q "^fact: (theorem tree_lines_stops ((a0 compile.lib.sx.Sx)) (forall ((x std.world.World) (w std.world.World)) .* (auto walk (stops) (induct a0)))\$" "$OUT/run.txt" || bad "tree_lines' fact is not by induction on its tree"
+checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k (shapes_tree) is not filled by the walk"
+ok $M.shapes_tree
+checks=$((checks+1)); grep -A4 -x "question $k: filled by the walk" "$OUT/run.txt" | grep -q "note: compile.tie_at.at_rec_kept: its premises closed" || bad "the tree's walk is not tied through its call that nests"
+checks=$((checks+1)); [ "$(grep -A4 -x "question $k: filled by the walk" "$OUT/run.txt" | grep -c 'note: compile.tie_at.at_tail_in: its premises closed')" = 2 ] || bad "the tree's walk is not tied through its two tail calls of itself"
+checks=$((checks+1)); [ "$(grep -c 'filled by the walk$' "$OUT/run.txt")" = 20 ] || bad "the questions filled are not twenty"
 checks=$((checks+1)); [ "$(grep -c 'LEFT OPEN$' "$OUT/run.txt")" = 3 ] || bad "the questions left open are not three"
 checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^READ-ERROR|^LOAD-ERROR' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal or an error"; grep -E '^K: REFUSE|^READ-ERROR|^LOAD-ERROR' "$OUT/run.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); [ "$(grep -c '^PENDING ' "$OUT/run.txt")" = 3 ] || bad "the pending records are not three"

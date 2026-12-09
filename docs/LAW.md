@@ -523,7 +523,7 @@ admitted that the logic does not derive.
     abuild. A function no other module calls may skip the middle version." (Given without
     reasons: cheap to reopen. That "can be" is leave and not an order is the agent's reading.
     So the tree holds a CLAIM — a function's code and its tie's statement, the proof `auto`
-    — and no proof of it: `v3/compile/up_claim.shard` is the first. Ruling 20's three levels
+    — and no proof of it: `v3/compile/examples/up/up_claim.shard` is the first. Ruling 20's three levels
     are then what a module shows other modules.)
 35. *A verdict is the word of whoever ran the check, and a project chooses how strong a word it
     needs.* The agent had put as open whose word the verdict on a claim is: a claim's proofs
@@ -617,7 +617,7 @@ admitted that the logic does not derive.
     reserves on the stack, or leaving it until a program needs a large region —: "We can
     defer the decision for now -- continue with the second allocation scheme." (a checkpoint:
     a region is words the start-up pushes until it is taken up again; the second scheme is
-    `v3/compile/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
+    `v3/compile/lib/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
 38. *The stack of a function that calls itself is shown by a proven bound and one check at the
     entry.* Released with "Good. Let's continue with recursion in the pass", and asked how a
     compiled program is to be shown to have enough stack for a function that calls itself and
@@ -635,7 +635,26 @@ admitted that the logic does not derive.
     the theorem states how many words of it a start is assumed — no stack of the program's
     own, which waits on where a region's memory comes from (37); a call that may nest is
     marked in the intermediate code and a run counts only those; the bound is a term the
-    claim's author states and the fixed step proves to fall.
+    claim's author states and the fixed step proves to fall. Put to the owner after it was
+    built — the stack the process's own with the amount assumed stated in the theorem, calls
+    that may nest marked, one figure of words a level for a module, and that a kernel giving
+    less than the theorem assumes ends the process —: "Those choices for the stack option
+    look good, and we can continue with the tree segment" (2026-12-06; an assent with no
+    reason given: a checkpoint; and the release of the tree by name).
+39. *The form a reader's meaning takes is a library's, and a client may write its own.* Asked,
+    before the first program on a tree was built, how the meaning of a function that reads a
+    text is to be written — through two helpers, the text's first byte and the text after
+    it, with numbers compared, the form in which a reader had been proven with no proof
+    written; or by a match on the text, which wants a further change of the fixed step, not
+    built —, the agent's lean the first: "As long as a client program that needs something
+    else is free to implement its own solution, I am good with your lean for how to implement
+    the tree program. Proceed." (Given with its condition.) What it settles: `tree` is
+    written in the first form, and that form is a LIBRARY's (`v3/compile/lib/text.shard`,
+    with the lemmas of `scan.shard` stated for it) and no rule of the compile system —
+    nothing in the walk, the statement of a tie or the brief asks for it, and a client that
+    reads another way writes lemmas of its own (ruling 37's line, for a meaning's form as
+    for a layout of memory). Not ruled by it: the agent's other choices in that program
+    (`DECISIONS.md`, "A TREE BUILT AND READ FROM A TEXT").
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # v3/compile/claim_check.sh NAME — THE CHECK a producer of a claim runs (v3/compile/PRODUCER.md):
-# the program's build program (v3/compile/NAME_build.shard) is built and run on its claim
-# (v3/compile/NAME_claim.shard) — the tie of each function's code and, where the claim states
+# the build program of the program in the directory v3/compile/examples/NAME (NAME_build.shard)
+# is built and run on its claim (NAME_claim.shard) — the tie of each function's code and, where the claim states
 # it, the theorem of the program's file —, and what it prints is shown: the facts the build
 # states of the meaning's functions (stop_walk.shard), each question filled by the walk and
 # K's record of each theorem, or the goals that stayed open with what the walk made of them. Where the claim states the file's theorem the executable is written to
@@ -15,7 +15,7 @@
 set -u
 cd "$(dirname "$0")/../.."
 [ $# = 1 ] || { echo "usage: v3/compile/claim_check.sh NAME"; exit 2; }
-N=$1; C=v3/compile
+N=$1; C=v3/compile/examples/$N
 # a file's parentheses: the line of a `)` that closes nothing, or of the top-level form left
 # open — the reader's own error names a byte, which costs a producer a turn
 parens() {

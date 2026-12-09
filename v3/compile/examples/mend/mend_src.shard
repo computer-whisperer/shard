@@ -1,0 +1,88 @@
+;;; v3/compile/examples/mend/mend_src.shard — `mend TEXT`: the items of a small bracket language
+;;; written back on one line, mended: what parts two items is dropped, every list is closed,
+;;; and nothing is written of what follows a `]` that closes no list. `mend 'a [b, c] d'`
+;;; writes `a[bc]d`; `mend '[a [b'` writes `[a[b]]`; `mend 'a] b'` writes `a`. The text is
+;;; read into a tree (../../lib/sx.shard) — `rd_t`, on a FUEL, the text's length, with `rd_r`
+;;; the text a list leaves unread — and the tree is written (`wr`), then a line's end. A word
+;;; is one byte long; a space or a comma parts two items; a `]` or the text's end closes a
+;;; list. The text is seen as ../../lib/text.shard has it: its first byte, 0 at its end, and
+;;; the text after. Nothing here says where a tree is kept, or that there is a limit.
+(import "../../../std/world.shard")
+(import "../../../models/x86/word.shard")
+(import "../../lib/sx.shard")
+(import "../../lib/text.shard")
+(use std.world)
+(use std.world.Life)
+(use std.world.World)
+(use compile.lib.sx)
+(use compile.lib.sx.Sx)
+(use compile.lib.text)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; the text a list's items leave unread: after its `]`, or at the text's end
+(fn rd_r ((n Nat) (s (List Nat))) (List Nat)
+  (measure n)
+  (dif h (= n 0) s
+    (if (= (hd s) 0) s
+    (if (= (hd s) 32) (rd_r (- n 1) (tl s))
+    (if (= (hd s) 44) (rd_r (- n 1) (tl s))
+    (if (= (hd s) 93) (tl s)
+    (if (= (hd s) 91) (rd_r (- n 1) (rd_r (- n 1) (tl s)))
+    (rd_r (- n 1) (tl s)))))))))
+(fulfills rd_r.dec_1
+  (by (intro p h h1 h2 h3 h4 h5) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_r.dec_2
+  (by (intro p h h1 h2 h3 h4 h5) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_r.dec_3
+  (by (intro p h h1 h2 h3) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_r.dec_4
+  (by (intro p h h1 h2) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+;; a list's items: a space or a comma passed over; a `[` a list and then the items after its
+;; `]`; any other byte a word and then the items after it
+(fn rd_t ((n Nat) (s (List Nat))) Sx
+  (measure n)
+  (dif h (= n 0) Nil
+    (if (= (hd s) 0) Nil
+    (if (= (hd s) 32) (rd_t (- n 1) (tl s))
+    (if (= (hd s) 44) (rd_t (- n 1) (tl s))
+    (if (= (hd s) 93) Nil
+    (if (= (hd s) 91) (Sub (rd_t (- n 1) (tl s)) (rd_t (- n 1) (rd_r (- n 1) (tl s))))
+    (Word (cons (hd s) nil) (rd_t (- n 1) (tl s))))))))))
+(fulfills rd_t.dec_1
+  (by (intro p h h1 h2 h3 h4 h5) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_t.dec_2
+  (by (intro p h h1 h2 h3 h4 h5) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_t.dec_3
+  (by (intro p h h1 h2 h3) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+(fulfills rd_t.dec_4
+  (by (intro p h h1 h2) (exact (Nat.sub_lt (Nat.pos_of_ne_zero h) (Nat.zero_lt_succ 0)))))
+;; a tree's items written: a word's bytes; a list's items between `[` and `]`
+(fn wr ((t Sx) (w World)) World
+  (measure (struct t))
+  (match t
+    ((Nil) w)
+    ((Word s r) (wr r (write_all s w)))
+    ((Sub c r) (wr r (write_all (list 93) (wr c (write_all (list 91) w)))))))
+;; the first of a list of arguments, read and written, then a line's end; none, nothing
+(fn mend_first ((ss (List (List Nat))) (w World)) World
+  (match ss
+    (nil w)
+    ((cons s r) (write_all (list 10) (wr (rd_t (List.length s) s) w)))))
+;; the program: the argument after the name; its status is 0
+(fn mend ((args (List (List Nat))) (w World)) (Prod (BitVec 64) World)
+  (match args
+    (nil (Prod.mk (w64 0) w))
+    ((cons name r) (Prod.mk (w64 0) (mend_first r w)))))
+;; of `a,[b] c`: a, a list of b, c
+(theorem sample_rd ()
+  (= (rd_t 7 (list 97 44 91 98 93 32 99))
+    (Word (list 97) (Sub (Word (list 98) Nil) (Word (list 99) Nil))))
+  (by rfl))
+;; of `mend '[a [b'`, where the outside takes all it is offered: `[a[b]]` and a line's end
+(theorem sample_mend ()
+  (=
+    (World.out
+      (Prod.snd (mend (list (list 109 101 110 100) (list 91 97 32 91 98)) (MkWorld nil nil Live))))
+    (list 91 97 91 98 93 93 10))
+  (by rfl))

@@ -1625,7 +1625,7 @@ entries are explained under "Measured" at the end.
   buffer's address as numbers — are refused for an unknown start and accepted for the
   runner's.
 - Chosen in joining hand-written code through the seam (`v3/compile/lo.shard`, `two.shard`,
-  `x86/dot_hand.shard`, the views `dot/` and `sqdiff/`), not put to the owner one by one; the
+  `examples/dot/dot_hand.shard`, the views `dot/` and `sqdiff/`), not put to the owner one by one; the
   first of them the owner ratified on its report (`LAW.md` §6, 22). The answer of a
   function called from outside its module is its low form: the function of the argument words
   and the memory that the intermediate machine's run takes for it is the low form's value where
@@ -1654,7 +1654,7 @@ entries are explained under "Measured" at the end.
   function that writes is at the seam yet. In the file of two compiled modules each goes
   through the pass on its own, the second handed the entry and the stack need the pass answered
   for the first; nothing joins two modules' intermediate code.
-- Chosen for a function at a seam that writes memory (`v3/compile/upd.shard`, the views
+- Chosen for a function at a seam that writes memory (`v3/compile/lib/upd.shard`, the views
   `addto/`, `both/`, `total/`), and not ruled by the owner: tried outside the tree, reported
   with these four named as the owner's to rule on, and moved into the tree on "Go ahead and move
   it in" — a go for the move and no ruling on the four. (1) The low form's value is a pair, the
@@ -1678,7 +1678,7 @@ entries are explained under "Measured" at the end.
   memory after — it would name a function that writes a list into a memory, which the model does
   not have. A caller's view states both again of itself, and asks the same evidence of its
   caller: what the view below asks and says of memory passes up through every view above it.
-- What a function reads is no law of its view (`v3/compile/two.shard` `reads_on`; proposed to
+- What a function reads is no law of its view (`v3/compile/lib/two.shard` `reads_on`; proposed to
   the owner as a law added to a reader's view, and on "proceed with the reader's interface step"
   found to need none). A reader's first fact gives its value for whatever lists stand at its two
   addresses, so for the words read out of either of two memories that agree on its buffers'
@@ -1828,7 +1828,7 @@ entries are explained under "Measured" at the end.
   - a test nothing settles is followed in the CODE's order (`tie_at.shard` `at_if`, applied
     where neither rule of a branch closed), and the meaning's `if` is settled in each side
     from what the comparison answered — not the meaning's test split first and the code's
-    answer derived from it, the shape of the hand proofs (`dot/tie.shard`), which wants the
+    answer derived from it, the shape of the hand proofs (`examples/dot/dot/tie.shard`), which wants the
     walk to know where a meaning tests before it reads the code;
   - a count's induction is on the measure READ FROM THE FUNCTION (`F.dec_1`), the hint naming
     only the local counted on; the function is opened once inside it. No theorem a side of
@@ -1840,7 +1840,7 @@ entries are explained under "Measured" at the end.
     the tie is asked for at the World the meaning names; and a search that asks what a word
     stands for asks a fact before `rfl`;
   - a word stands for a number by a hypothesis `(= (w64_val x) n)` of the tie, as the
-    counted length already did (`say_len.shard`); BOUNDS ARE THE CLAIM'S HYPOTHESES, in its
+    counted length already did (`lib/len.shard`); BOUNDS ARE THE CLAIM'S HYPOTHESES, in its
     author's words, closed where they can be by linear arithmetic from the tests on the way
     and the words' ranges. So a file's theorem of a program whose tie keeps one is
     conditional on it. No program of the tree has one: every count in them comes from what
@@ -1878,8 +1878,8 @@ entries are explained under "Measured" at the end.
     (`tally`).
   Held: for each of the four comparisons, on a word below, the same as and above the other
   and on two that agree in the low byte alone, the intermediate machine, the model's run of
-  the pass's file and the processor's agree (`v3/kernel/test/compile_calls_cases_test.sh`,
-  `v3/compile/cmp_ir.shard`); a count down to zero asked by `CEq` and a test of a number
+  the pass's file and the processor's agree (`v3/compile/test/compile_calls_cases_test.sh`,
+  `v3/compile/test/calls/cmp_ir.shard`); a count down to zero asked by `CEq` and a test of a number
   asked by `CNe` are tied (`v3/compile/test/tie_shapes.sh`); `skip` is proven to its file
   and run (`v3/compile/test/claim_build.sh`). The brief was then tried on a meaning no build
   had run, `flags` — of each argument that begins with a dash, what follows the dash —: one
@@ -1888,7 +1888,7 @@ entries are explained under "Measured" at the end.
   to a count of parentheses. One session; five of its six functions are `skip`'s. No
   program of the tree asks by `CNe`: that jump is held by the comparisons' test and the
   shape alone.
-- A LIST A FUNCTION MAKES STANDS IN A BUFFER ITS CALLER GIVES (`v3/compile/fill.shard`; ties
+- A LIST A FUNCTION MAKES STANDS IN A BUFFER ITS CALLER GIVES (`v3/compile/lib/fill.shard`; ties
   of code on it in `v3/compile/test/tie_shapes.sh`). Until here every value a tie spoke of
   was one the kernel left in memory or the file held; the owner, on what was to follow
   `LAW.md` §6 ruling 36 — a representation designed and proven by hand, then functions on it
@@ -1927,14 +1927,14 @@ entries are explained under "Measured" at the end.
     makes a buffer fit an argument of any length; a program owes a test of a length against
     the buffer's size, or memory whose size it asked for.
   Held: the first fourteen lemmas are accepted on both engines
-  (`v3/kernel/test/compile_up_test.sh`); a string copied, copied with each character
+  (`v3/compile/test/compile_up_test.sh`); a string copied, copied with each character
   changed, copied without its dashes, and a caller that has the copy made and writes it in
   one write are tied with no proof written and no change to the walk; the copy with no room
   promised and the copy said to leave other bytes than it stores stay open, each where it
   is wrong.
   THEN TRIED WITH A PRODUCER (the owner: "proceed with step 2"): a session of a small model
   (Claude Haiku), handed the brief's section, the check and a meaning of five functions no
-  example has (`v3/compile/fills_src.shard`: the digits of a string, an underscore for each
+  example has (`v3/compile/examples/fills/fills_src.shard`: the digits of a string, an underscore for each
   dash, the string and a line's end, and two that write one of those lists in one write).
   Three were proven at its second turn, the first lost to a count of parentheses. Two it
   left, naming the fact that was missing and writing no proof: the line's end is a byte more
@@ -1958,7 +1958,7 @@ entries are explained under "Measured" at the end.
   over ONE string that stores at most a byte a character and at most one after it; the
   miss was of the library, found by the first function that asked for more than its
   examples, and mended in a line because the fact was already there in another form.
-- A PROGRAM SHOWS ITS BUFFER HAS ROOM BY A TEST OF A LENGTH (`v3/compile/under_src.shard`,
+- A PROGRAM SHOWS ITS BUFFER HAS ROOM BY A TEST OF A LENGTH (`v3/compile/examples/under/under_src.shard`,
   `under_ir.shard`, `under_claim.shard`, `under_build.shard`; `rep.shard` `buf_rep`,
   `fill.shard` `room_fits`, `start_rep.shard` `start_buf…`). A function that fills takes its
   room as a hypothesis, and so did every caller; an argument is as long as it is, so no
@@ -1997,10 +1997,10 @@ entries are explained under "Measured" at the end.
   on fourteen cases — arguments of 63 and of 64 characters among them, failures inside a
   line and inside a long argument (`v3/compile/test/claim_build.sh`); on the processor an
   argument of 63 characters is one write and one of 64 is 65. The library's lemmas on both
-  engines (`kernel/test/compile_up_test.sh`, `compile_file_test.sh`).
+  engines (`compile/test/compile_up_test.sh`, `compile_file_test.sh`).
   THEN HANDED TO A PRODUCER (2026-12-05; the owner: "proceed with the producer test").
   `under` was by hand, so nothing showed that the brief carries a program on a buffer. A
-  session of a small model was handed a meaning no build had run (`v3/compile/nums_src.shard`:
+  session of a small model was handed a meaning no build had run (`v3/compile/examples/nums/nums_src.shard`:
   of each argument its digits on a line, whole in one write where the argument is shorter
   than 24 characters, a question mark on a line where not), the brief and the check, and no
   word on how many functions, how large a buffer, or which data words. It wrote five
@@ -2041,7 +2041,7 @@ entries are explained under "Measured" at the end.
     Rejected: the lists copied into each build program — thirty names in fourteen files, and
     a producer's to get wrong; a registry the step reads — the step would again know where
     libraries are.
-  - THE LINE IS A TEST (`kernel/test/compile_file_test.sh`, by reading the files): the compile
+  - THE LINE IS A TEST (`compile/test/compile_file_test.sh`, by reading the files): the compile
     system's own files import nothing but each other, the machine's model and the toolchain,
     and the steps of a build name no constant of `v3/compile` but a tie's rules, the
     numbers' lemmas and the file's theorem, and no representation by its bare name. A file
@@ -2055,8 +2055,8 @@ entries are explained under "Measured" at the end.
     tie's outcome (out of memory decided once at the entry needs none); what a view states
     of the representation of a value that crosses a seam (`COMPILE.md` §8).
 - A REGION WITH A MARK: THE FIRST LIBRARY IN WHICH CODE ALLOTS, AND WHAT THE WALK NEEDED FOR
-  IT (2026-12-05; the owner: "Let's continue with stage 1"; `v3/compile/region.shard`,
-  `v3/compile/rev_src.shard`; `v3/compile/README.md`, "A region with a mark"). Built of the
+  IT (2026-12-05; the owner: "Let's continue with stage 1"; `v3/compile/lib/region.shard`,
+  `v3/compile/examples/rev/rev_src.shard`; `v3/compile/README.md`, "A region with a mark"). Built of the
   proposal's first stage: the region, its mark in its first word, a chain of two-word cells
   as the first value of linked parts, room as a hypothesis shown once from a count, the
   address of what is built a function of the mark and the list. Chosen:
@@ -2103,7 +2103,7 @@ entries are explained under "Measured" at the end.
 - A PROGRAM'S STATUS MAY DIFFER WITH WHAT IT IS HANDED; A FILE THAT REFUSES SOME INPUTS SAYS
   SO IN ITS THEOREM (2026-12-05; the proposal's item 5, in the stage the owner released;
   `v3/compile/x86/file.shard`, `v3/compile/file_walk.shard`, `v3/compile/short.shard`,
-  `v3/compile/rev_*.shard`). `file_ends_as` always said a file ends as its meaning says,
+  `v3/compile/examples/rev/rev_*.shard`). `file_ends_as` always said a file ends as its meaning says,
   status and World; the theorem a build applies for it (`file_ends_intro`) asked that the
   meaning give ONE status whatever its arguments (premise `hs`) and the entry's tie to that
   word. So a program that ends with 0 or with 75 had no file's theorem. Chosen:
@@ -2139,7 +2139,7 @@ entries are explained under "Measured" at the end.
   already has (a sum of lengths); a status reserved by a convention across programs — 75 is
   `rev`'s own choice, 74 the platform's for a failed write.
 - TWO PRODUCERS' PROGRAMS ON A REGION, ONE HELD OUT (2026-12-05; the stage's test:
-  `v3/compile/back_*.shard`, `v3/compile/sift_*.shard`; `PRODUCER.md`, "A value built in a
+  `v3/compile/examples/back/back_*.shard`, `v3/compile/examples/sift/sift_*.shard`; `PRODUCER.md`, "A value built in a
   region"). Each a session of a small model handed a meaning, the brief and the check, with
   "room for at least N arguments" and the region's size left to it. Chosen by me and not put
   to the owner: the two programs — `back`, `rev`'s chain with `wrap`'s brackets, and `sift`,
@@ -2166,7 +2166,7 @@ entries are explained under "Measured" at the end.
 - A POOL OF BLOCKS WITH A FREE LIST: THE SECOND WAY TO ALLOT, AND WHAT IT SHOWED OF THE LINE
   (2026-12-05; the owner, on being put where a region's memory comes from as options: "We
   can defer the decision for now -- continue with the second allocation scheme.";
-  `v3/compile/pool.shard`, `v3/compile/thrice_*.shard`; `v3/compile/README.md`, "A pool of
+  `v3/compile/lib/pool.shard`, `v3/compile/examples/thrice/thrice_*.shard`; `v3/compile/README.md`, "A pool of
   blocks with a free list"). The evidence ruling 37's line wanted: a second, different
   library against the same compile system with no change to it, and one program on both.
   Chosen by me and not put to the owner:
@@ -2258,6 +2258,134 @@ entries are explained under "Measured" at the end.
   of calls apart; a function that calls itself twice; the check of the entry by
   anything but a count of arguments; a recursion whose depth the input does not bound unless
   the meaning counts it.
+- A SPLIT IS ON A LOCAL OF ANY TYPE, ITS CASES READ FROM THE TYPE (`v3/compile/walk.shard`
+  `tw_arms`; `stop_walk.shard` `st_shape`). The walk's `(induct X)` and `(cases X)` had the
+  two cases of a list written into them, and the build stated no fact of a function that
+  matched on anything but a list. A tree of a meaning's own type (`sx.shard`: no item, a
+  word and the items after, a sub-list and the items after) wanted an induction with two
+  hypotheses. The cases are now read from the recursor of the local's type, which the
+  session holds: after its motive a premise for each constructor, whose binders are the
+  fields and then a hypothesis for each field of the type itself. Chosen over the hint
+  naming the constructors and their fields — a producer would write per theorem what the
+  type already says — and over a call of the view that answers a type's constructors (a
+  change of the toolchain's interface for what `statement_of` already gives). The names a
+  case binds are the walk's (`c`, `r`, `c3`…; `ih`, `ih2`…): a list's are what they were.
+  It is a change of the compile system's own, stated for no layout: `tree.shard`, the
+  library that says how such a tree stands in memory (blocks of four words), is named by a
+  kit and by nothing of the walk. What it bought, measured before the library was written
+  (a scratch test, then `test/tie_shapes.sh` `shapes_tree`): a function that walks a tree —
+  itself called for a sub-list, a call that may nest, and by a tail call for the items
+  after — tied within the depth of the tree's brackets at the first run, the fact of its
+  meaning in a stopped process made by the same induction, no proof written. The depth's
+  descent (`ht`, a maximum) is three lemmas of the type the kit names; the walk closes the
+  comparison with them and did not change for it. `Nat.max` has no realization, so the
+  maximum is the library's own `top`.
+  NOT SHOWN: a tree built; a nested type (`OPEN.md` §3); the type's lemmas made by a step.
+- A COUNTED FUNCTION IS OPENED AT EVERY PLACE THE GOAL APPLIES IT TO THE TIE'S ARGUMENTS
+  (2026-12-06). Inside a count's induction the walk rewrote a counted function's one equation
+  at the FIRST place the goal applied the function, which is all there was while a counted
+  meaning stood in a tie's World alone. A function whose VALUE the tie names twice — its word
+  the address of what was built, its condition what was built — was opened in the word and
+  left closed in the condition, and no lemma's conclusion fits a condition that names a
+  function unopened. Now each counted function of the build's source functions is opened at
+  the arguments its first application in the statement has, at every place the statement
+  applies it to those; the arguments of all are read before any is opened, since one opened
+  shows the calls its body makes of the others, and those stay closed — they are the
+  induction's hypothesis' (`walk.shard` `tw_once`). With it the number fact a tail call of
+  itself wants where a tie's depth is its count, `(<= (- n 1) n)` (`num.shard` `pred_le`,
+  among the walk's own number lemmas). Stated for no layout of memory. Chosen because a
+  reader of a text into a tree — two functions of the meaning on one fuel, the tree and the
+  text left — was tied with no proof once it stood, and stayed open at each return before.
+  Rejected: a condition written so that it names the function once (a pair of the two
+  results): the tie's word names the tree too.
+- A TREE BUILT AND READ FROM A TEXT (`v3/compile/lib/grow.shard`, `scan.shard`, `text.shard`;
+  `examples/tree/`; 2026-12-06). The choices are the agent's but the last, each a library's
+  or the example's and none the compile system's (`LAW.md` §6 rulings 37 and 39):
+  - THE MARK'S WORD STANDS ABOVE THE BLOCKS, and a block is allotted after its node's parts.
+    Chosen because what a builder from a mark changes is then one range, so a tree built by
+    a first call of a function stands over the second call's build by one frame lemma.
+    Rejected: `region.shard`'s layout, the mark's word below the cells and the whole chain
+    restated at each step — two builds whose memories are not known cannot restate it.
+  - A SECOND RESULT GOES THROUGH MEMORY: a cursor, a word of the region, and the meaning is
+    two functions. Rejected: a meaning that returns a pair — the walk has no normal form for
+    a pair taken apart under a count, and a tie has one word.
+  - ROOM IS ASKED OF THE INPUT — a block a byte of the text — and what a reader leaves says
+    it made no more blocks than it read bytes. Rejected: room asked of the result (the tree
+    read): the hypothesis would name the meaning's function, which the walk normalizes in
+    the goal only, and the entry would want a lemma written for each reader.
+  - THE FUEL IS IN THE CODE, counted down a call. Chosen because the code's recursion is then
+    the meaning's own and no tie asks that the fuel suffices. A shortcut: C would not carry
+    it. Rejected for now: a reader with no fuel, tied by a lemma for each reader that what a
+    call leaves unread is shorter than what it was given.
+  - A WORD IS ONE BYTE, and the region is 66 words, room for a text under sixteen bytes: the
+    least that shows the shape.
+  - THE ENTRY IS FIVE FUNCTIONS, so that each tie asks of the walk one lemma from what it
+    holds; the two ties between the entry's and the region's state the value in the form the
+    entry's has once its arguments are taken apart, since a wrapped form names an argument
+    (the program's name) that the opened form has dropped and nothing can find again.
+  - THE MARK'S REPRESENTATION SAYS THE MARK IS ABOVE 0, where the scratch form said the
+    region's base is: an entry has no fact about where the start's buffer stands, and the
+    blocks begin at the buffer's second word.
+  - THE MEANING TESTS BYTES AND DOES NOT MATCH ON THE TEXT: the owner's, with its condition
+    (ruling 39). Rejected for now: a second split inside a count in the walk.
+  Measured: the nine ties and the file's theorem filled at the build's fourth run — the
+  three before it wanted a lemma for the two stores that make the region and the two ties
+  restated —, with no change of the compile system in this step; 68 lemmas by hand, all the
+  type's or the library's. A copy of a tree, the builder with no reader, was tied the same
+  way outside the tree and is not kept.
+- A PRODUCER'S PROGRAM ON A TREE, HELD OUT (2026-12-06; the stage's test:
+  `v3/compile/examples/mend/mend_*.shard`; `PRODUCER.md`, "A tree read from a text and built
+  in a region"). One session of a small model (Claude Haiku) handed the meaning, the brief
+  and the check, with the bound — a text of twelve bytes or more is refused — and "the
+  smallest region"; how many functions, which data words and every number were left to it.
+  Chosen by me and not put to the owner: the meaning, `mend`, a text written back on one
+  line with what parts two items dropped and each list closed. It differs from `tree` where
+  a copy would hide the result: other brackets; TWO bytes passed over, so one more test in
+  the reader; a walker that writes before and after its call that nests and takes no depth;
+  a write after the walk, so the function that reads and walks is two calls, a write and a
+  return where `tree`'s is a call and a tail call; three data words; another bound.
+  - The session: 185,201 tokens, 39 tool calls, 27 minutes, most of them four runs of the
+    check at six to seven minutes each. THE THIRD RUN PASSED (12 questions, K accepted 17, a
+    file of 2,721 bytes); the fourth, after the formatter, the same. Eight functions; a
+    region of 47 words, the mark's word 360 bytes in, from the brief's bound.
+  - The two runs that did not pass: a name of the meaning, `wr`, that a `use` line of the
+    claim also brings (the reader's error named both; it wrote the name with its module);
+    and a list of 40 data words where 50 were meant, which left the file's theorem open at
+    the entry's argument block. Neither was a fault of a tie. Both are in the brief now.
+  - NO LEMMA ADDED, NO CHANGE OF THE COMPILE SYSTEM OR A LIBRARY. The kit is `tree`'s with
+    the names changed.
+  - Verified by the agent that ran the test: no proof text in the three files; the check run
+    again (the same line; 384 seconds, 40 GB); the file run by the processor on words and
+    lists, lists left open, a `]` that closes nothing, eleven lists one inside another,
+    twelve bytes (75), a full device (74).
+  - WHAT IT DOES NOT SHOW: the reader's code and the five functions from the entry are
+    `tree`'s with bytes, indexes and numbers changed, as the brief tells a producer to write
+    them. A reader of another shape — a word of several bytes, a second kind of node — or a
+    tree of another type wants lemmas by hand first, which no producer was asked for.
+- THE MODEL'S RUN OF A FILE'S CASES IS THE RUNNER BUILT AS A PROGRAM (2026-12-09;
+  `v3/compile/test/claim_build.sh` section (4), `cases.sh`; found from the main session's
+  reading of CI's `native` job, the mend chosen in building and not put to the owner).
+  `claim_build.sh` builds `v3/models/x86/run_main.shard` natively for each program it checks
+  (`v3/build.sh … --native`: 8 seconds, a load of the model's thirteen modules and a compile;
+  it links no view of the toolchain) and runs the file's cases with that. Measured on the dev
+  box: `thrice`'s fourteen cases 4 seconds for about 980 under the loader's `--run` of the
+  runner, `mend`'s fifteen 1 second for about 1,250, `sift`'s 2 for about 930, every line as
+  expected; `claim_build.sh thrice` whole 587 seconds for 1,954. On the runner that one
+  process was 3,170 seconds, longer than the program's build and run together, and
+  `thrice` was the `native` job's last step to end.
+  Chosen because the loader's `--run` evaluates the runner — the model interpreted by an
+  interpreter — and nothing in what the test holds asks for that: each case's line is held
+  to the theorem's right side evaluated and to what was expected, and the four-argument
+  run to the processor's. The kernel's own tests of the model (`x86_test.sh` and its
+  kin) still run it under the loader on both engines.
+  Rejected: the cases split over several starts of the loader (the main session's
+  suggestion: a start is 20 seconds and 1.3 GB, the runs stay interpreted — `thrice` 265
+  seconds with a start for each case and all fourteen at once); the theorem's side and the
+  model's run side by side (the first is 6 seconds).
+  Beside it, on the bootstrap suite, where no built runner is to be had:
+  `compile_argsum_file_test.sh` starts the runner once for its seven lists (`cases`) where
+  it started it seven times (`args`), and `compile_calls_cases_test.sh` once for its three
+  modules' files where it started it three times.
 - The runtime's collector keeps a collection's marks: a cell that outlived one collection is
   not read by the next, which marks from the roots through the cells made since and stops at
   a marked one; a full collection, which forgets the marks and reads every reachable cell,
@@ -3577,7 +3705,7 @@ measurements; measure again before building on one.
   from 17 s to 15 s.
 - Hand-written code joined through the seam (`v3/compile`, 12,100 lines; natively, CPU seconds,
   single measurements). The hand-written `dot` against the seam's statement is 230 lines
-  (`x86/dot_hand.shard`), 50 of them that the low form's value is the same on memories that
+  (`examples/dot/dot_hand.shard`), 50 of them that the low form's value is the same on memories that
   agree on the ranges; stating its contract over its own rows changed seven names in its proof
   and added three lines at its caller, and that a part of a table is in place where the whole
   is, is 75 lines once. An answer where evidence exists is 30 lines; `dot`'s answer with its two
@@ -3810,7 +3938,7 @@ measurements; measure again before building on one.
   1,006 checks, the processor's runs among them.
 - Where a checked load's time goes, and the loader's account asked once a name (2026-12-05;
   natively, single measurements). The load: a client's root with K's directory and the
-  facilities' as further roots (`v3/compile/greet_build.shard v3/kernel/k v3/meta`) — 78
+  facilities' as further roots (`v3/compile/examples/greet/greet_build.shard v3/kernel/k v3/meta`) — 78
   modules, 42,853 declarations accepted, 2,137 obligations discharged; 315 s, 12.5 GB
   resident. By `perf`'s samples (49 a second, 14,866): 42% under `discharge_axs`, which
   asked the account about every name of a closure at every round — 247 million lookups,

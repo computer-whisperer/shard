@@ -1,0 +1,152 @@
+;;; v3/compile/examples/tree/tree_ir.shard — `tree` (tree_src.shard) in the intermediate language, by
+;;; hand. Nine functions: 0 a string's length; 1 an indent, a space a write; 2 the tree shown —
+;;; it calls itself for a list's items, a call that may nest, a level a bracket, and goes
+;;; round for the items after; 3 THE READER — the fuel, the cursor's address, the address of
+;;; the mark's word: it calls itself for a list's items and again for the items after, and
+;;; makes an item's block when the items after it are read; 4 a text read and shown; 5 the
+;;; region made of the buffer the start gives; 6 the text's length taken and tested; 7 the
+;;; first argument after the name; 8 the entry.
+;;; THE REGION is the buffer's 66 words: blocks of four words from its second, the mark's word
+;;; 512 bytes in and the cursor's after it (../../lib/grow.shard, scan.shard). A text of 16
+;;; bytes or more is not read — a block a byte would not fit —: the status is 75, before
+;;; anything is done (`tree_need`, ../../short.shard). The reader's fuel is in the code: it
+;;; is counted down, a compare a call.
+;;; That each function's code is tied to its value is CLAIMED in tree_claim.shard, with no
+;;; proof kept: the build program (tree_build.shard) makes the proofs at each build.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; ---- the code -------------------------------------------------------------------------------------
+;; 0: a string's length — the string's address, the count so far; a third local for the byte
+(fn tree_code0 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 1)))))))))
+;; 1: an indent — the depth, a space's address; what a call returns. A space a write, the
+;;    depth counted down
+(fn tree_code1 () IFn
+  (MkIFn 2 1
+    (SIf (EVar 0) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SCall 2 (CExt 0) (list (EVar 1) (ENum (w64 1)))
+        (SLet 0 (EOp OSub (EVar 0) (ENum (w64 1))) (STail (CFn 1) (list (EVar 0) (EVar 1))))))))
+;; 2: a tree shown — a node's address, the depth, a line's end's address, a space's; a
+;;    word's address or a list's, a count or a depth, what a call returns. No item: nothing.
+;;    A word: the indent, its bytes and a line's end written, then the items after by a tail
+;;    call of itself. A list: ITSELF CALLED for its items one deeper — a call that may nest —
+;;    and then the items after by a tail call of itself
+(fn tree_code2 () IFn
+  (MkIFn 4 3
+    (SIf (EVar 0) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 4 (ELoad (EVar 0))
+        (SIf (EVar 4) CLtu (ENum (w64 1))
+          (SCall 6 (CFn 1) (list (EVar 1) (EVar 3))
+            (SLet 4 (ELoad (EOp OAdd (EVar 0) (ENum (w64 8))))
+              (SLet 5 (ELoad (EOp OAdd (EVar 0) (ENum (w64 16))))
+                (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 24))))
+                  (SCall 6 (CExt 0) (list (EVar 4) (EVar 5))
+                    (SCall 6 (CExt 0) (list (EVar 2) (ENum (w64 1)))
+                      (STail (CFn 2) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))))))))
+          (SLet 4 (ELoad (EOp OAdd (EVar 0) (ENum (w64 8))))
+            (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 16))))
+              (SLet 5 (EOp OAdd (EVar 1) (ENum (w64 1)))
+                (SCall 6 (CRec 2) (list (EVar 4) (EVar 5) (EVar 2) (EVar 3))
+                  (STail (CFn 2) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3))))))))))))
+;; 3: THE READER — the fuel, the cursor's address, the address of the mark's word; the text's
+;;    address, its byte, an address, what two calls return. No fuel or the text's end: no
+;;    item. A byte read and the cursor moved past it: a space is passed over by a tail call;
+;;    a `)` ends the list; a `(` reads a list and then the items after it, and makes the
+;;    list's block; any other byte is a word, and the items after it are read before its
+;;    block is made. A block is four words stored at the mark, and the mark moved past them
+(fn tree_code3 () IFn
+  (MkIFn 3 5
+    (SIf (EVar 0) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 0 (EOp OSub (EVar 0) (ENum (w64 1)))
+        (SLet 3 (ELoad (EVar 1))
+          (SLet 4 (ELoad8 (EVar 3))
+            (SIf (EVar 4) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
+              (SLet 5 (EOp OAdd (EVar 3) (ENum (w64 1)))
+                (SStore (EVar 1) (EVar 5)
+                  (SIf (EVar 4) CEq (ENum (w64 32))
+                    (STail (CFn 3) (list (EVar 0) (EVar 1) (EVar 2)))
+                    (SIf (EVar 4) CEq (ENum (w64 41)) (SRet (ENum (w64 0)))
+                      (SIf (EVar 4) CEq (ENum (w64 40))
+                        (SCall 6 (CRec 3) (list (EVar 0) (EVar 1) (EVar 2))
+                          (SCall 7 (CRec 3) (list (EVar 0) (EVar 1) (EVar 2))
+                            (SLet 5 (ELoad (EVar 2))
+                              (SStore (EVar 5) (ENum (w64 1))
+                                (SStore (EOp OAdd (EVar 5) (ENum (w64 8))) (EVar 6)
+                                  (SStore (EOp OAdd (EVar 5) (ENum (w64 16))) (EVar 7)
+                                    (SStore (EOp OAdd (EVar 5) (ENum (w64 24))) (ENum (w64 0))
+                                      (SStore (EVar 2) (EOp OAdd (EVar 5) (ENum (w64 32)))
+                                        (SRet (EVar 5))))))))))
+                        (SCall 6 (CRec 3) (list (EVar 0) (EVar 1) (EVar 2))
+                          (SLet 5 (ELoad (EVar 2))
+                            (SStore (EVar 5) (ENum (w64 0))
+                              (SStore (EOp OAdd (EVar 5) (ENum (w64 8))) (EVar 3)
+                                (SStore (EOp OAdd (EVar 5) (ENum (w64 16))) (ENum (w64 1))
+                                  (SStore (EOp OAdd (EVar 5) (ENum (w64 24))) (EVar 6)
+                                    (SStore (EVar 2) (EOp OAdd (EVar 5) (ENum (w64 32)))
+                                      (SRet (EVar 5)))))))))))))))))))))
+;; 4: a text read and shown — the fuel, the cursor's address, the mark's word's, a line's
+;;    end's, a space's; the tree's address
+(fn tree_code4 () IFn
+  (MkIFn 5 1
+    (SCall 5 (CFn 3) (list (EVar 0) (EVar 1) (EVar 2))
+      (STail (CFn 2) (list (EVar 5) (ENum (w64 0)) (EVar 3) (EVar 4))))))
+;; 5: the region made — the fuel, the text's address, the buffer's, a line's end's, a
+;;    space's; the address of the mark's word and of the cursor's. The mark is the buffer's
+;;    second word; the cursor is on the text
+(fn tree_code5 () IFn
+  (MkIFn 5 2
+    (SLet 5 (EOp OAdd (EVar 2) (ENum (w64 512)))
+      (SStore (EVar 5) (EOp OAdd (EVar 2) (ENum (w64 8)))
+        (SLet 6 (EOp OAdd (EVar 2) (ENum (w64 520)))
+          (SStore (EVar 6) (EVar 1)
+            (STail (CFn 4) (list (EVar 0) (EVar 6) (EVar 5) (EVar 3) (EVar 4)))))))))
+;; 6: a text — its address, the buffer's, a line's end's, a space's; its length. A TEXT OF
+;;    SIXTEEN BYTES OR MORE — more blocks than the region has room for — is not read: the
+;;    status is 75
+(fn tree_code6 () IFn
+  (MkIFn 4 1
+    (SCall 4 (CFn 0) (list (EVar 0) (ENum (w64 0)))
+      (SIf (EVar 4) CLtu (ENum (w64 16))
+        (STail (CFn 5) (list (EVar 4) (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+        (SRet (ENum (w64 75)))))))
+;; 7: the arguments after the name — the address of the first's address, how many, the
+;;    buffer's, a line's end's, a space's; the text's address. None: nothing
+(fn tree_code7 () IFn
+  (MkIFn 5 1
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 5 (ELoad (EVar 0)) (STail (CFn 6) (list (EVar 5) (EVar 2) (EVar 3) (EVar 4)))))))
+;; 8: the entry — the address the kernel left the stack pointer at, the buffer's, a line's
+;;    end's, a space's; the count. The name is passed over
+(fn tree_code8 () IFn
+  (MkIFn 4 1
+    (SLet 4 (ELoad (EVar 0))
+      (SIf (EVar 4) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 4 (EOp OSub (EVar 4) (ENum (w64 1)))
+            (STail (CFn 7) (list (EVar 0) (EVar 4) (EVar 1) (EVar 2) (EVar 3)))))))))
+;; what this code needs of its arguments: a block for each byte of the text. The file does
+;; what `tree` says where that is under sixteen (tree_claim.shard `tree_file_ends`)
+(fn text_need ((ss (List (List Nat)))) Nat
+  (match ss
+    (nil 0)
+    ((cons s r) (List.length s))))
+(fn tree_need ((args (List (List Nat)))) Nat
+  (match args
+    (nil 0)
+    ((cons name r) (text_need r))))
+(fn tree_prog () (List IFn)
+  (list tree_code0 tree_code1 tree_code2 tree_code3 tree_code4 tree_code5 tree_code6 tree_code7
+    tree_code8))

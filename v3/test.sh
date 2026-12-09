@@ -10,8 +10,9 @@
 #
 # The entrypoints: every *_test.shard of kernel/test/, ast/test/, meta/test/ and k/test/, the
 # client of the facilities' view (examples/prover/),
-# every *_test.sh of kernel/test/ (the shell tests of all three directories), each tool's own
-# under tools/NAME/test/ (the formatter's), and the search's under search/test/.
+# every *_test.sh of kernel/test/ (the shell tests of all three directories), the compile
+# system's under compile/test/, each tool's own under tools/NAME/test/ (the formatter's), and
+# the search's under search/test/.
 #
 # The entrypoints are independent processes over read-only sources (each shell test keeps
 # its scratch in directories of its own, under the system's temporary directory or as
@@ -27,9 +28,10 @@
 # (kernel/test/native_tie_test.sh), which needs every binary of the inventory present and
 # current and fails otherwise, and the compile step's three that build a project's own build
 # program checked against the view and run it (compile/test/claim_build.sh, stop_facts.sh,
-# tie_shapes.sh). Those three are not of the pool: such a build is a checked load of the
-# view's implementation and holds 4 GB for minutes, and the program's run after it from 1 to
-# 36 GB by the program, for one to six minutes (claim_build.sh's header has them), so they
+# tie_shapes.sh). Those three are not of the pool: such a build is a load of the view's
+# implementation checked — on the kept checks of the view when they stand (v3/build.sh, KEPT
+# CHECKS), in minutes when they do not — at 4 GB, and the program's run after it holds from 1
+# to 38 GB by the program, for one to six minutes (claim_build.sh's header has them), so they
 # run in a lane of their own beside it, one after the other (claim_build.sh starts
 # V3_CLAIM_JOBS of its builds at a time).
 # Without V3_NATIVE they are not run and the last line says so; CI's `native` job runs them
@@ -65,9 +67,9 @@ run_one() {   # ENTRYPOINT INDEX: its output, exit code and seconds under $OUT
 }
 export -f run_one
 export OUT
-tests=(v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard $(ls v3/kernel/test/*_test.sh | grep -v native_tie_test.sh) v3/tools/*/test/*_test.sh v3/search/test/*_test.sh)
+tests=(v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard $(ls v3/kernel/test/*_test.sh | grep -v native_tie_test.sh) v3/compile/test/*_test.sh v3/tools/*/test/*_test.sh v3/search/test/*_test.sh)
 [ "${V3_NATIVE:-0}" = 1 ] && tests+=(v3/kernel/test/native_tie_test.sh v3/compile/test/claim_build.sh v3/compile/test/stop_facts.sh v3/compile/test/tie_shapes.sh)
-heavy() { case $1 in v3/compile/test/*) return 0;; esac; return 1; }   # a lane of their own, one at a time
+heavy() { case $1 in v3/compile/test/claim_build.sh|v3/compile/test/stop_facts.sh|v3/compile/test/tie_shapes.sh) return 0;; esac; return 1; }   # a lane of their own, one at a time
 ( for i in "${!tests[@]}"; do if heavy "${tests[$i]}"; then run_one "${tests[$i]}" "$i"; fi; done ) &
 for i in "${!tests[@]}"; do heavy "${tests[$i]}" || printf '%s %s\n' "${tests[$i]}" "$i"; done | xargs -P "$JOBS" -L 1 bash -c 'run_one "$0" "$1"'
 wait
