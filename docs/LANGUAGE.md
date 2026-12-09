@@ -469,6 +469,83 @@ LOAD-ERROR lib/lib.shard …` (`v3/pins/loader/impl_read_error`, `impl_load_erro
 written there resolves from the implementation's directory, also where the view is in the
 directory form (`view_dir_form_private`).
 
+### A kept check
+
+The check of a large implementation is most of a load that links it. A load given `--kept DIR`
+(the view's `session_kept`) keeps each such check under DIR and uses it again while nothing the
+check read has changed. It is asked for: a load without the flag checks every implementation
+itself, as above.
+
+**What is kept.** With `--kept`, a directory given as a root is not checked in a fork of the load.
+It is checked **on its own**: by a load from a fresh start — the same root, export and instance
+budget, the constants the toolchain builds by name fetched, and nothing the consumer's load read —
+given the directory as its one root. That check depends on the files it reads and on nothing
+else. Its record is `DIR/MODULE.kept` (`lib.kept`, `kernel.k.kept`), and holds:
+
+- every file the check read, with its bytes: the view, the implementation, its private files and
+  sidecars, files outside the directory that it imports;
+- every path it looked for and did not find: a sidecar that does not exist, the other place a
+  view may stand;
+- the export's record count and size, and the instance budget;
+- each module it read, with its hash;
+- the order in which the check declared its programs;
+- every record the check printed.
+
+**When it is used.** A later load given the same DIR reads the record and compares each file it
+names with the tree's, byte for byte; a path that was absent must be absent still. No hash stands
+in for a comparison. Where every file is the same and the export and the budget are the record's,
+the check is not run. Otherwise the directory is checked on its own again and the record replaced.
+
+**The programs.** A build links the implementation's programs, so a kept check must give those
+too. They are read from the record's own copy of the files, by the reading of programs alone
+(`--unchecked`'s): no file of the tree is read between the comparison and that reading. A record
+is therefore written only where that reading, tried when the record is made, gives the program
+the check gave: every declaration of the one is a declaration of the other, by its identity, its
+module and the text `--dump` prints for it. The two readings declare in different orders where a
+function calls one written below it — the check declares the callee first — so the record keeps
+the check's order, and a load that uses it takes the programs in that order: the C text of a
+build is then the same bytes with a record as without. Where the reading of programs alone does
+not give the check's program, the check stands for the load that made it and nothing is written;
+the next load checks again. A function with a proof inside its body is such a case: that
+reading refuses it (`unchecked_proof`).
+
+**What ties a consumer to a kept check.** Without `--kept`, K compares each implementation with
+the view's parameter as the consumer's own load holds it. With it, that comparison was made in
+the kept check, against the view as that check read it. The tie is the view: its file is among
+the record's files, so its bytes are the same, and every module that both the consumer's load and
+the kept check read — the view's among them — is compared by its hash, `LOAD-ERROR FILE
+module_differs` where the two are not one, as for a file a fork and the main line both read.
+
+**What the load prints.** One `KEPT` record, then the check's records as the lines the check
+printed — the lines a load of the directory alone prints after its view:
+
+```
+KEPT lib used
+IMPL MODULE outside file=outside.shard hash=… sees=outside
+IMPL DEFINE lib.push equations=lib.push.eq_1
+DISCHARGE lib.push defined
+```
+
+| record | meaning |
+|---|---|
+| `KEPT D used` | the record stood for the check |
+| `KEPT D checked: WHY` | the directory was checked on its own and the record written; WHY is why none stood for it: `no record`, `the record does not read`, `the record is of another directory, export or budget`, `FILE is not what the record holds` (the first such file); or, of a record that read and whose files were the same, that they did not read as programs or its order was not theirs |
+| `KEPT D unkept: WHY` | checked on its own, and no record could be written: the files do not read as programs without the check, or give another program; a file changed while it was checked; the record's file cannot be written |
+| `KEPT D failed` | checked on its own, and it did not pass: its records are errors of the load, nothing is written, and a record that stood there stays. A check that could not begin and recorded no error of its own is `LOAD-ERROR D kept_unchecked`: no implementation was checked |
+
+The counts line counts the check's records as it counts a fork's. Where the consumer read, before
+the view, a file the implementation reads as well, the lines of that file are among the check's;
+a fork does not read such a file again, so a load without `--kept` prints none for it.
+
+**Limits.** The command refuses `--kept` beside `--link`, `--state`, `--both`, `--unchecked` and
+`--facts`, which ask for what a kept check does not hold; a session that sets one of those, or cites names
+or states proofs as a prover's does, checks in its fork and keeps nothing. The link of a session
+that rests on a kept check is `LOAD-ERROR D link_kept`. A record names no loader: it is to be read
+by the loader that wrote it, and the caller sees to that — `v3/build.sh` names DIR by the loader
+binary's stamp. The record ends in a count and a sum of its lines, so one that was cut short or
+damaged does not read; that is against accident, not against whoever can write DIR, who can as
+well write the binary beside it.
+
 The fork's environment never becomes the main line's: in the main load the parameters stay
 parameters (`PARAM lib.stack_refl requirement` is still there after `DISCHARGE … proved`). Only the
 fork's programs are merged, each implementing `fn` in the place of its `sig fn`; its constants are
@@ -2113,6 +2190,7 @@ trusted because two fingerprints agree.
 | `DISCHARGE` | `N KIND` | a view parameter met by the implementation (`type`, `fn`, `defined`, `proved`, `pending`), or an obligation proved by a `fulfills` (`proved`) | — |
 | `IMPL-ERROR` | `N REASON: MESSAGE` | the implementation check failed at the parameter N | errors |
 | `IMPL` | another record | a record from the implementation's fork | as that record |
+| `KEPT` | `D STATE[: WHY]` | under `--kept`: what became of the check of the directory D — `used`, `checked`, `unkept`, `failed` ("A kept check"); the check's records follow as the lines it printed | — (the lines: as the records they print) |
 | `LINK` | `N axioms=A,… params=P,…` | under `--link`: K accepted N in the linked environment, where each discharged parameter is its implementation; its closure there, and the view parameters still in it | — |
 | `LINK-ERROR` | `N REASON: at C[ — MESSAGE]` | under `--link`: N did not enter the linked environment; K's reason at the constant C, or `link_cycle`, `link_unknown`, `link_shape`, `link_fuel`, `closure_bound` | errors |
 | `READ-ERROR` | `FILE REASON: MESSAGE` | a form could not be read | errors |

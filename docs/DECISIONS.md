@@ -2601,16 +2601,38 @@ entries are explained under "Measured" at the end.
   algorithm. However, since this is slowing down the bootstrap process, let's go ahead with
   the changes." And later, of what the refusal covers (2026-12-08): "the original point was
   to not build a one-time use cache just for the kernel checks".
-- A library's check is to be kept and used again — the outcome of the check of a directory
-  behind its view, for any such directory, used by a later load that reads the same bytes,
-  where the caller asks for it — and a build that rests on a kept check counts as checked;
-  not every build checking every library it links again, and not the checker's environment
-  kept (K's state written out and read back: it is what a later check would continue inside,
-  `OPEN.md` §3). CI's check of the toolchain's sources (`toolchain_check.sh`) uses none. The
-  owner: "if normal daily use of shard in a project involves running the same heavy pass
-  multiple times, then a cache of some kind seems necessary"; and: "Agreed with building the
-  library record then, and that a build that rests on such can count as checked." Its design
-  is being settled with the owner; nothing of it is built (2026-12-08).
+- A library's check is kept and used again — the outcome of the check of a directory behind
+  its view, for any such directory, used by a later load that reads the same bytes, where the
+  caller asks for it (the loader's `--kept`, `LANGUAGE.md` "A kept check") — and a build that
+  rests on a kept check counts as checked; not every build checking every library it links
+  again, and not the checker's environment kept (K's state written out and read back: it is
+  what a later check would continue inside, `OPEN.md` §3). CI's check of the toolchain's
+  sources (`toolchain_check.sh`) uses none. The owner: "if normal daily use of shard in a
+  project involves running the same heavy pass multiple times, then a cache of some kind
+  seems necessary"; and: "Agreed with building the library record then, and that a build
+  that rests on such can count as checked." Three choices of its form were put to the owner
+  (2026-12-08), who answered "Agreed with your leans, let's build it.":
+  - The kept check is the directory checked on its own, from a fresh start; not the check a
+    load makes in a fork of itself, which begins from whatever that load held when it read
+    the view, so that its outcome is a function of the consumer as well. A load that keeps
+    checks therefore runs the check on its own where no record stands, a few seconds more
+    than the fork's.
+  - A load that rests on a record prints the check's own lines after one line that says so;
+    not one line in their place. What a load prints with and without a record can then be
+    compared whole, which is the test.
+  - The record keeps no programs: a build reads them again, as programs alone, from the
+    record's copy of the files. A directory whose functions do not read so — a proof inside
+    a function's body — has no record and is checked by every load (`OPEN.md` §3); not a
+    text of programs written and read back, which nothing in the system reads yet.
+  Chosen while it was built: a record is valid by the bytes of every file the check read or
+  looked for, and no hash stands in for them; it is written only where the reading of
+  programs alone gives the program the check gave, compared then, and it keeps the order
+  in which the check declared them — the two readings differ in that where a function calls
+  one written below it, and the C text of a build is to be the same bytes with a record as
+  without; a module that the
+  consumer's load and the kept check both read is compared by its hash, as a fork's is; and
+  the link refuses a session that rests on a kept check, where it would otherwise find
+  nothing to link and say nothing.
 - The loader asks its account of proved obligations about a name once, as the name enters a
   closure, and each round of the replacement reads what was found (`loader.shard`
   `dis_marks`, `discharge_marks`; the link's `link_proved` on the same list, an obligation

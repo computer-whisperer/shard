@@ -1,0 +1,361 @@
+;;; v3/meta/kept.shard — the record of a kept check as a file (docs/LANGUAGE.md "A kept
+;;; check"): what a check of a sealed directory read and what it printed, written once and
+;;; read back by a later load, which uses it only where every file it names holds the same
+;;; bytes still (loader.shard `kc_check`). Here: the record (`KcRec`), its text (`kc_text`) and
+;;; the text read back (`kc_parse`); where a reading takes its files from (`KcSrc`); the reads
+;;; of a check, each path once (`kc_once`).
+;;;
+;;; THE TEXT is lines, so that a reader walks it by its structure alone:
+;;;   shard-kept VERSION
+;;;   dir DIR                     the directory checked, from the root
+;;;   export RECORDS BYTES        the export of Lean's library the check ran on (its index's header)
+;;;   budget N                    the instance budget it ran under
+;;;   module HASH NAME FILE       a module the check read: what K accepted of it (its hash)
+;;;   order N…                    the check's declarations in its order, each by its place among
+;;;                               the declarations the reading of programs alone gives
+;;;   file PATH                   a file the check read, from the root; then its bytes:
+;;;   |LINE                         each line that ends in a line break,
+;;;   \REST                         and what follows the last one, where that is not empty
+;;;   absent PATH                 a file the check looked for and did not find
+;;;   rec C LINE                  a record of the check as the line it printed, and the count it
+;;;                               adds to (the position in the counts line, 8: none)
+;;;   end N SUM                   how many lines stand above, and their sum (hash_bytes)
+;;; A text that is cut short, or altered so that the sum no longer holds, does not read: the
+;;; load checks again. The sum is against accident, not against a forger: who can write the
+;;; record can write the binary a build leaves beside it.
+(import "scope.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.name)
+(use kernel.sym)
+(use kernel.util)
+(use ast.sexpr)
+(use kernel.name.Name)
+
+(fn kc_version () Int 1)
+;; a file a reading asked the host for: its path from the root, and its bytes — none: there
+;; was no such file
+(type KcFile (KcFile (List Int) (Option (List Int))))
+;; a module a check read: its name, its file, its hash
+(type KcMod (KcMod Name (List Int) Int))
+;; the record: the directory, the export's records and bytes, the instance budget, the modules,
+;; the order of the check's declarations (kc_order), the files in the order they were first
+;; read, the check's records oldest first — each the count it adds to and its line
+(record KcRec (dir (List Int)) (records Int) (bytes Int) (budget Int) (mods (List KcMod))
+  (order (List Int))
+  (files (List KcFile))
+  (recs (List (Prod Int (List Int)))))
+;; a record made: a `make` is written in the file that declares the record
+(fn kc_rec
+  ((dir (List Int))
+   (records Int)
+   (bytes Int)
+   (budget Int)
+   (mods (List KcMod))
+   (order (List Int))
+   (files (List KcFile))
+   (recs (List (Prod Int (List Int)))))
+  KcRec
+  (make KcRec (dir dir) (records records) (bytes bytes) (budget budget) (mods mods) (order order)
+    (files files)
+    (recs recs)))
+;; where a load reads its tree's files: the host; the host, each read noted (newest first) —
+;; a check that may be kept —; the files of a record, and the paths asked for that it does
+;; not hold
+(type KcSrc (KcHost) (KcLog (List KcFile)) (KcHeld (List KcFile) (List (List Int))))
+
+(fn kc_find ((fs (List KcFile)) (p (List Int))) (Option (Option (List Int)))
+  (measure (struct fs))
+  (match fs
+    (nil none)
+    ((cons (KcFile q b) r) (if (int_list_eq p q) (some b) (kc_find r p)))))
+(fn kc_bytes_eq ((a (Option (List Int))) (b (Option (List Int)))) Bool
+  (match a
+    (none
+      (match b
+        (none true)
+        ((some _) false)))
+    ((some x)
+     (match b
+       (none false)
+       ((some y) (int_list_eq x y))))))
+;; a check's reads, oldest first, each path once; or the path that was read twice with two
+;; answers: a file that changed while it was checked
+(type KcOnce (KcOnce (List KcFile)) (KcTwice (List Int)))
+(fn kc_once ((rs (List KcFile)) (acc (List KcFile))) KcOnce
+  (measure (struct rs))
+  (match rs
+    (nil (KcOnce (rev acc)))
+    ((cons (KcFile p b) r)
+     (match (kc_find acc p)
+       (none (kc_once r (cons (KcFile p b) acc)))
+       ((some b0) (if (kc_bytes_eq b0 b) (kc_once r acc) (KcTwice p)))))))
+
+;; ---- the text written ---------------------------------------------------------------------
+(fn kc_text ((k KcRec)) (List Int)
+  (let ((body (kc_lines k)))
+    (rev
+      (kc_bytes_onto
+        (list
+          (append (utf8 "end ") (append (show_nat (len body)) (cons 32 (show_nat (kc_sum body 0))))))
+        (kc_bytes_onto body nil)))))
+;; each line and a line break after it, onto `acc`, newest byte first
+(fn kc_bytes_onto ((ls (List (List Int))) (acc (List Int))) (List Int)
+  (measure (struct ls))
+  (match ls
+    (nil acc)
+    ((cons x r) (kc_bytes_onto r (cons 10 (rev_onto x acc))))))
+(fn kc_sum ((ls (List (List Int))) (acc Int)) Int
+  (measure (struct ls))
+  (match ls
+    (nil acc)
+    ((cons x r) (kc_sum r (mix (hash_bytes x acc) 10)))))
+(fn kc_lines ((k KcRec)) (List (List Int))
+  (rev
+    (kc_recs_onto (KcRec.recs k)
+      (kc_files_onto (KcRec.files k)
+        (cons (append (utf8 "order") (kc_numbers (KcRec.order k)))
+          (kc_mods_onto (KcRec.mods k)
+            (list (append (utf8 "budget ") (show_nat (KcRec.budget k)))
+              (append (utf8 "export ")
+                (append (show_nat (KcRec.records k)) (cons 32 (show_nat (KcRec.bytes k)))))
+              (append (utf8 "dir ") (KcRec.dir k))
+              (append (utf8 "shard-kept ") (show_nat (kc_version))))))))))
+;; numbers, a space before each
+(fn kc_numbers ((ns (List Int))) (List Int)
+  (measure (struct ns))
+  (match ns
+    (nil nil)
+    ((cons x r) (cons 32 (append (show_nat x) (kc_numbers r))))))
+(fn kc_mods_onto ((ms (List KcMod)) (acc (List (List Int)))) (List (List Int))
+  (measure (struct ms))
+  (match ms
+    (nil acc)
+    ((cons (KcMod n file h) r)
+     (kc_mods_onto r
+       (cons
+         (append (utf8 "module ")
+           (append (show_nat h) (cons 32 (append (show_name n) (cons 32 file)))))
+         acc)))))
+(fn kc_files_onto ((fs (List KcFile)) (acc (List (List Int)))) (List (List Int))
+  (measure (struct fs))
+  (match fs
+    (nil acc)
+    ((cons (KcFile p none) r) (kc_files_onto r (cons (append (utf8 "absent ") p) acc)))
+    ((cons (KcFile p (some bs)) r)
+     (kc_files_onto r (kc_file_onto bs nil (cons (append (utf8 "file ") p) acc))))))
+;; a file's bytes as lines onto `acc`: `|` before each line that ends in a line break, `\`
+;; before what follows the last one
+(fn kc_file_onto ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+  (measure (struct bs))
+  (match bs
+    (nil
+      (match cur
+        (nil acc)
+        (_ (cons (cons 92 (rev cur)) acc))))
+    ((cons c r)
+     (if (= c 10) (kc_file_onto r nil (cons (cons 124 (rev cur)) acc))
+     (kc_file_onto r (cons c cur) acc)))))
+(fn kc_recs_onto ((rs (List (Prod Int (List Int)))) (acc (List (List Int)))) (List (List Int))
+  (measure (struct rs))
+  (match rs
+    (nil acc)
+    ((cons (Prod.mk c line) r)
+     (kc_recs_onto r (cons (append (utf8 "rec ") (append (show_nat c) (cons 32 line))) acc)))))
+;; can the record be written: a path or a record's line that holds a line break has no line
+;; of the text
+(fn kc_paths_plain ((fs (List KcFile))) Bool
+  (measure (struct fs))
+  (match fs
+    (nil true)
+    ((cons (KcFile p _) r) (if (mem_int 10 p) false (kc_paths_plain r)))))
+(fn kc_recs_plain ((rs (List (Prod Int (List Int))))) Bool
+  (measure (struct rs))
+  (match rs
+    (nil true)
+    ((cons (Prod.mk _ line) r) (if (mem_int 10 line) false (kc_recs_plain r)))))
+
+;; ---- the text read ------------------------------------------------------------------------
+;; the reading of a record's lines: what was read so far (its lists newest first); the file
+;; being read — its path, and its bytes so far, newest first —; how many lines were read and
+;; their sum; and where the reading stands — `head`: the first line is to come; `body`;
+;; `done`: the end line held; `bad`: the text is no record
+(record KcSt (k KcRec) (path (Option (List Int))) (text (List Int)) (n Int) (sum Int) (at Symbol))
+(fn kc_parse ((bs (List Int))) (Option KcRec)
+  (let
+    ((st
+       (kc_all (kc_split bs nil nil)
+         (make KcSt
+           (k
+             (make KcRec (dir nil) (records 0) (bytes 0) (budget 0) (mods nil) (order nil)
+               (files nil)
+               (recs nil)))
+           (path none)
+           (text nil)
+           (n 0)
+           (sum 0)
+           (at (sym "head"))))))
+    (if (sym_eq (KcSt.at st) (sym "done"))
+      (let ((k (KcSt.k st)))
+        (some
+          (with KcRec k (mods (rev (KcRec.mods k))) (files (rev (KcRec.files k)))
+            (recs (rev (KcRec.recs k))))))
+      none)))
+;; a text's lines: what stands before each line break, and what follows the last one where
+;; that is not empty
+(fn kc_split ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+  (measure (struct bs))
+  (match bs
+    (nil
+      (rev
+        (match cur
+          (nil acc)
+          (_ (cons (rev cur) acc)))))
+    ((cons c r) (if (= c 10) (kc_split r nil (cons (rev cur) acc)) (kc_split r (cons c cur) acc)))))
+(fn kc_all ((ls (List (List Int))) (st KcSt)) KcSt
+  (measure (struct ls))
+  (match ls
+    (nil st)
+    ((cons x r) (kc_all r (kc_step st x)))))
+(fn kc_bad ((st KcSt)) KcSt (with KcSt st (at (sym "bad"))))
+;; one line: nothing after the end; the end line closes the file being read and must hold the
+;; count and the sum of the lines above it; any other line is counted and read
+(fn kc_step ((st KcSt) (line (List Int))) KcSt
+  (if (bool_or (sym_eq (KcSt.at st) (sym "bad")) (sym_eq (KcSt.at st) (sym "done"))) (kc_bad st)
+  (match (starts_with_lit (utf8 "end ") line)
+    ((some rest)
+     (match (kc_two rest)
+       ((some (Prod.mk n s))
+        (if
+          (bool_and (sym_eq (KcSt.at st) (sym "body"))
+            (bool_and (= n (KcSt.n st)) (= s (KcSt.sum st))))
+          (with KcSt (kc_close st) (at (sym "done")))
+          (kc_bad st)))
+       (none (kc_bad st))))
+    (none
+      (kc_line (with KcSt st (n (+ (KcSt.n st) 1)) (sum (mix (hash_bytes line (KcSt.sum st)) 10)))
+        line)))))
+;; the file being read is whole: it joins the record's files
+(fn kc_close ((st KcSt)) KcSt
+  (match (KcSt.path st)
+    (none st)
+    ((some p)
+     (let ((k (KcSt.k st)))
+       (with KcSt st
+         (k (with KcRec k (files (cons (KcFile p (some (rev (KcSt.text st)))) (KcRec.files k)))))
+         (path none)
+         (text nil))))))
+(fn kc_line ((st KcSt) (line (List Int))) KcSt
+  (match line
+    (nil (kc_bad st))
+    ((cons c rest)
+     (if (= c 124) (kc_more st (cons 10 (rev_onto rest (KcSt.text st))))
+     (if (= c 92) (kc_more st (rev_onto rest (KcSt.text st)))
+     (kc_head (kc_close st) line))))))
+;; bytes of the file being read; outside a file they are no record's
+(fn kc_more ((st KcSt) (text (List Int))) KcSt
+  (match (KcSt.path st)
+    (none (kc_bad st))
+    ((some _) (with KcSt st (text text)))))
+;; a line that is not a file's bytes: the first names the version; then, in the body, one of
+;; the kinds above
+(fn kc_head ((st KcSt) (line (List Int))) KcSt
+  (if (sym_eq (KcSt.at st) (sym "head"))
+    (match (starts_with_lit (utf8 "shard-kept ") line)
+      ((some v)
+       (if (bool_and (kc_number v) (= (digits_val v 0) (kc_version)))
+         (with KcSt st (at (sym "body")))
+         (kc_bad st)))
+      (none (kc_bad st)))
+    (let ((k (KcSt.k st)))
+      (match (starts_with_lit (utf8 "rec ") line)
+        ((some rest)
+         (match (kc_word rest nil)
+           ((some (Prod.mk c text))
+            (if (kc_number c)
+              (with KcSt st
+                (k (with KcRec k (recs (cons (Prod.mk (digits_val c 0) text) (KcRec.recs k))))))
+              (kc_bad st)))
+           (none (kc_bad st))))
+        (none
+          (match (starts_with_lit (utf8 "file ") line)
+            ((some p) (with KcSt st (path (some p)) (text nil)))
+            (none
+              (match (starts_with_lit (utf8 "absent ") line)
+                ((some p)
+                 (with KcSt st (k (with KcRec k (files (cons (KcFile p none) (KcRec.files k)))))))
+                (none
+                  (match (starts_with_lit (utf8 "module ") line)
+                    ((some rest) (kc_module st rest))
+                    (none
+                      (match (starts_with_lit (utf8 "order") line)
+                        ((some rest)
+                         (match (kc_spaced rest nil false nil)
+                           ((some ns) (with KcSt st (k (with KcRec k (order ns)))))
+                           (none (kc_bad st))))
+                        (none
+                          (match (starts_with_lit (utf8 "dir ") line)
+                            ((some d) (with KcSt st (k (with KcRec k (dir d)))))
+                            (none
+                              (match (starts_with_lit (utf8 "export ") line)
+                                ((some rest)
+                                 (match (kc_two rest)
+                                   ((some (Prod.mk a b))
+                                    (with KcSt st (k (with KcRec k (records a) (bytes b)))))
+                                   (none (kc_bad st))))
+                                (none
+                                  (match (starts_with_lit (utf8 "budget ") line)
+                                    ((some v)
+                                     (if (kc_number v)
+                                       (with KcSt st (k (with KcRec k (budget (digits_val v 0)))))
+                                       (kc_bad st)))
+                                    (none (kc_bad st))))))))))))))))))))
+;; numbers with a space before each, as kc_numbers writes them; none where the text is other
+(fn kc_spaced ((bs (List Int)) (cur (List Int)) (open Bool) (acc (List Int))) (Option (List Int))
+  (measure (struct bs))
+  (match bs
+    (nil
+      (if open (if (kc_number (rev cur)) (some (rev (cons (digits_val (rev cur) 0) acc))) none)
+      (some (rev acc))))
+    ((cons c r)
+     (if (= c 32)
+       (if open
+         (if (kc_number (rev cur)) (kc_spaced r nil true (cons (digits_val (rev cur) 0) acc)) none)
+         (kc_spaced r nil true acc))
+     (if open (kc_spaced r (cons c cur) true acc)
+     none)))))
+;; `HASH NAME FILE`
+(fn kc_module ((st KcSt) (rest (List Int))) KcSt
+  (match (kc_word rest nil)
+    ((some (Prod.mk h r1))
+     (match (kc_word r1 nil)
+       ((some (Prod.mk nm file))
+        (match (name_of_bytes nm nil Anon)
+          ((some n)
+           (if (kc_number h)
+             (let ((k (KcSt.k st)))
+               (with KcSt st
+                 (k (with KcRec k (mods (cons (KcMod n file (digits_val h 0)) (KcRec.mods k)))))))
+             (kc_bad st)))
+          (none (kc_bad st))))
+       (none (kc_bad st))))
+    (none (kc_bad st))))
+;; what stands before the first space, and what stands after it; none where there is no space
+(fn kc_word ((bs (List Int)) (cur (List Int))) (Option (Prod (List Int) (List Int)))
+  (measure (struct bs))
+  (match bs
+    (nil none)
+    ((cons c r) (if (= c 32) (some (Prod.mk (rev cur) r)) (kc_word r (cons c cur))))))
+;; digits, and at least one
+(fn kc_number ((bs (List Int))) Bool
+  (match bs
+    (nil false)
+    (_ (all_digits bs))))
+;; `N M`: two numbers
+(fn kc_two ((bs (List Int))) (Option (Prod Int Int))
+  (match (kc_word bs nil)
+    ((some (Prod.mk a b))
+     (if (bool_and (kc_number a) (kc_number b)) (some (Prod.mk (digits_val a 0) (digits_val b 0)))
+     none))
+    (none none)))

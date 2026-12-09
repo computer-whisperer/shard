@@ -35,6 +35,7 @@
 (import "arith.shard")
 (import "thread.shard")
 (import "dump.shard")
+(import "kept.shard")
 (import "../ast/base.shard")
 (import "../ast/records.shard")
 (use Init.Bool false true)
@@ -98,6 +99,10 @@
 (use ast.records.Auto)
 (use ast.records.Fill)
 (use meta.Fit)
+(use meta.KcFile)
+(use meta.KcMod)
+(use meta.KcOnce)
+(use meta.KcSrc)
 (use ast.records.Side)
 (use meta.ReqCtx)
 (use meta.Resolved)
@@ -392,7 +397,11 @@
   (pre (Option CheckedEnv))  ; the environment as it stood before the main line's first view parameter: where the linked environment starts (link)
   (states (Option (IntMap (List (Prod Name Int)))))  ; the state's check (thread.shard): None in a plain load; under the driver's --state the modes of the functions judged so far
   (asked (Option Asking))  ; the question the reading stopped at: an `auto` whose proof is for whoever holds the reading to give — a build's loop from the file's sidecar (mod_follow, check_follow), a program that holds the reading itself (api.shard). load_forms returns with it set and the forms below it unread (Load.later); None everywhere else
-  (needs (Option Needed)))  ; the import the reading stopped at (load_forms), for whoever holds the reading to have loaded; None everywhere else
+  (needs (Option Needed))  ; the import the reading stopped at (load_forms), for whoever holds the reading to have loaded; None everywhere else
+  (keep (List Int))  ; the directory the load's kept checks are read from and written to (the view's `session_kept`, the driver's --kept); empty: the load keeps none and uses none
+  (src KcSrc)  ; where the load's files are read from (ld_read): the host; the host with each read noted, in a check that may be kept; the files of a record
+  (rested (List KcOf))  ; the kept checks the load rests on, newest first (kc_take)
+  (start (Option Load)))  ; the fresh start the load's kept checks begin from, made at the first of them (kc_start)
 (fn load0 ((root (List (List Int)))) Load
   (make Load (root root) (env (env_empty)) (memo (memos_empty)) (mods nil) (init InitNone)
     (tbl IMEmpty)
@@ -426,7 +435,11 @@
     (pre none)
     (states none)
     (asked none)
-    (needs none)))
+    (needs none)
+    (keep nil)
+    (src KcHost)
+    (rested nil)
+    (start none)))
 ;; a fresh root load from a load's Init state: the Init load carried — the
 ;; base's environment of Init alone, its records and ordinals, the export and index handle;
 ;; everything of the old root reset to load0's, the old root's own declarations gone, and with
@@ -437,8 +450,9 @@
     ((InitSt x _ (InitBase env done inits))
      (with Load (load0 root) (env env) (init (InitSt x done (InitBase env done inits)))
        (inits inits)
-       (budget (Load.budget l))))
-    (i (with Load (load0 root) (init i) (budget (Load.budget l))))))
+       (budget (Load.budget l))
+       (keep (Load.keep l))))
+    (i (with Load (load0 root) (init i) (budget (Load.budget l)) (keep (Load.keep l))))))
 ;; has the load declared nothing? Every admission of a native declaration enters the
 ;; declaration table (tbl) with the environment it extends
 (fn ld_undeclared ((l Load)) Bool
@@ -525,19 +539,43 @@
 ;; What comes back: the proofs, and the file's forms with the code put in (apply_fills) — from
 ;; here on a fn whose holes have code is read as a fn written with that code
 (type Sided (Sided (List Auto) (List SExpr)))
+;; A FILE OF THE LOAD'S TREE is read here, by its path from the root: a module's file, a view,
+;; an implementation, a sidecar, and each place a view is looked for (view_any) — every read
+;; a reading makes of the tree. From the host; in a check that may be kept, from the host with the answer
+;; noted — the bytes, or that there was no such file —; in a reading that stands on a record,
+;; from the record's files, and a path the record does not hold is noted and answered as no
+;; file (kc_plain refuses such a reading). Lean's export is not read here: it is the index's
+;; to read by ranges, and a record names it by the index's header
+(fn ld_read ((l Load) (rel (List Int)) (w World)) (Prod (Prod Load (Option (List Int))) World)
+  (match (Load.src l)
+    (KcHost
+      (match (read_file (root_path l rel) w)
+        ((Prod.mk r w1) (Prod.mk (Prod.mk l r) w1))))
+    ((KcLog rs)
+     (match (read_file (root_path l rel) w)
+       ((Prod.mk r w1)
+        (Prod.mk (Prod.mk (with Load l (src (KcLog (cons (KcFile rel r) rs)))) r) w1))))
+    ((KcHeld fs strays)
+     (match (kc_find fs rel)
+       ((some r) (Prod.mk (Prod.mk l r) w))
+       (none (Prod.mk (Prod.mk (with Load l (src (KcHeld fs (cons rel strays)))) none) w))))))
+;; a path from the root as the host is asked for it
+(fn root_path ((l Load) (rel (List Int))) (List Int)
+  (match (Load.root l)
+    (nil rel)
+    (root (append (join_path root) (cons 47 rel)))))
 (fn sided_autos ((s Sided)) (List Auto)
   (match s
     ((Sided as _) as)))
 (fn sided_forms ((s Sided)) (List SExpr)
   (match s
     ((Sided _ fs) fs)))
-(fn read_sidecar ((l Load) (ident Name) (rel (List (List Int))) (forms (List SExpr)) (w World))
+(fn read_sidecar ((l0 Load) (ident Name) (rel (List (List Int))) (forms (List SExpr)) (w World))
   (Prod (Prod Load Sided) World)
-  (let
-    ((path (append (drop_shard_suffix (join_path (append (Load.root l) rel))) (utf8 ".auto.shard"))))
-    (match (read_file path w)
-      ((Prod.mk none w1) (Prod.mk (Prod.mk l (Sided nil forms)) w1))
-      ((Prod.mk (some src) w1)
+  (let ((path (root_path l0 (append (drop_shard_suffix (join_path rel)) (utf8 ".auto.shard")))))
+    (match (ld_read l0 (append (drop_shard_suffix (join_path rel)) (utf8 ".auto.shard")) w)
+      ((Prod.mk (Prod.mk l none) w1) (Prod.mk (Prod.mk l (Sided nil forms)) w1))
+      ((Prod.mk (Prod.mk l (some src)) w1)
        (match (read_all src)
          ((RAErr e off)
           (Prod.mk
@@ -3807,7 +3845,13 @@
 ;; load's own, then each linked implementation's — its fork's, which held what the
 ;; implementation's files demanded of Init and the main line never fetched
 (type Cited (Cited ESt CheckedEnv (List Name)))
-(fn ld_cited ((l Load)) (List Cited) (cons (cited_of l) (cited_each (Load.linked l))))
+;; a kept check a load rests on (kc_take): the directory; the modules the check read, with
+;; what K accepted of each (its hash) — compared with the load's own reading of the same
+;; file, as a fork's modules are (forks_agree) —; and the tables its programs were read by
+;; (--facts)
+(record KcOf (dir (List Int)) (mods (List Loaded)) (cited Cited))
+(fn ld_cited ((l Load)) (List Cited)
+  (cons (cited_of l) (append (cited_each (Load.linked l)) (kc_cited (Load.rested l)))))
 (fn cited_of ((l Load)) Cited (Cited (Load.etab l) (Load.env l) (ld_cited_init l)))
 (fn cited_each ((ls (List Load))) (List Cited)
   (measure (struct ls))
@@ -3861,7 +3905,9 @@
 ;; — and a pair that differs is an error of the load (forks_agree). The proofs do not rest on
 ;; this: what a load claims of a linked program is K's check in one environment (THE LINK).
 (fn ld_before_module ((l Load) (mp Name)) Load
-  (if (fork_read (Load.linked l) mp) (ld_with_e l (es_forget_module (Load.etab l) mp)) l))
+  (if (bool_or (fork_read (Load.linked l) mp) (kc_read (Load.rested l) mp))
+    (ld_with_e l (es_forget_module (Load.etab l) mp))
+    l))
 (fn fork_read ((fs (List Load)) (mp Name)) Bool
   (measure (struct fs))
   (match fs
@@ -3875,9 +3921,11 @@
 ;; root added
 (fn forks_agree ((l0 Load) (l1 Load)) Load
   (differ_recs l1
-    (agree_forks (Load.mods l0) (Load.mods l1) (Load.linked l1)
-      (- (len (Load.linked l1)) (len (Load.linked l0)))
-      nil)))
+    (kc_agree (Load.mods l0) (Load.mods l1) (Load.rested l1)
+      (- (len (Load.rested l1)) (len (Load.rested l0)))
+      (agree_forks (Load.mods l0) (Load.mods l1) (Load.linked l1)
+        (- (len (Load.linked l1)) (len (Load.linked l0)))
+        nil))))
 (fn agree_forks
   ((old (List Loaded)) (now (List Loaded)) (fs (List Load)) (fresh Int) (acc (List Loaded)))
   (List Loaded)
@@ -4244,16 +4292,17 @@
       (if (< fuel 0)
         (Prod.mk (Prod.mk (ld_rec l (RLoadErr (join_path rel) (sym "import_depth") (utf8 ""))) none)
           w)
-        (match (read_file (join_path (append (Load.root l) rel)) w)
-          ((Prod.mk none w1)
+        (match (ld_read l (join_path rel) w)
+          ((Prod.mk (Prod.mk la none) w1)
            (Prod.mk
              (Prod.mk
-               (ld_rec l
+               (ld_rec la
                  (RLoadErr (join_path rel) (sym "missing_file")
-                   (join_path (append (Load.root l) rel))))
+                   (join_path (append (Load.root la) rel))))
                none)
              w1))
-          ((Prod.mk (some src) w1) (text_open (ld_before_module l mp) rel mp view src w1))))))))
+          ((Prod.mk (Prod.mk la (some src)) w1)
+           (text_open (ld_before_module la mp) rel mp view src w1))))))))
 ;; a module's text as the module `mp`: a file's that path_open read, or the base's
 ;; (base.shard), which no file holds. The text read, its record forms expanded, the prefix its
 ;; declarations take found, its leading directives split off, its sidecar read — and its first
@@ -4272,10 +4321,10 @@
        ((RxErr e m) (Prod.mk (Prod.mk (ld_rec l (RReadErr (join_path rel) e m)) none) w))
        ((RxOk forms)
         (match (sealed_ident l rel mp view w)
-          ((Prod.mk ip w1)
+          ((Prod.mk (Prod.mk la ip) w1)
            (match (split_directives forms nil)
              ((Prod.mk dirs rest)
-              (match (read_sidecar l ip rel rest w1)
+              (match (read_sidecar la ip rel rest w1)
                 ((Prod.mk (Prod.mk l1 sd) w2)
                  (match
                    (mod_list l1 (mod_new (fx_start mp ip rel view (sided_autos sd)) true) dirs rest
@@ -4334,7 +4383,7 @@
                  w))
               (none
                 (match (sealed_above l nil rel w)
-                  ((Prod.mk (some d) w1)
+                  ((Prod.mk (Prod.mk _ (some d)) w1)
                    (Prod.mk
                      (Refused (sym "private_module")
                        (append (show_name mp)
@@ -4342,10 +4391,10 @@
                            (append (join_path d)
                              (utf8 " — a module made in memory is named outside it")))))
                      w1))
-                  ((Prod.mk none w1)
+                  ((Prod.mk (Prod.mk la none) w1)
                    (Prod.mk
                      (Done
-                       (Prod.mk (ld_before_module l mp)
+                       (Prod.mk (ld_before_module la mp)
                          (mod_new (fx_start mp mp rel false nil) false)))
                      w1))))))
            ((MPBad m) (Prod.mk (Refused (sym "bad_module_name") m) w))
@@ -4519,18 +4568,18 @@
 ;; directly inside a directory that has a view (one module across the directory's files; the
 ;; view and the implementation already carry it)
 (fn sealed_ident ((l Load) (rel (List (List Int))) (mp Name) (view Bool) (w World))
-  (Prod Name World)
-  (if view (Prod.mk mp w)
+  (Prod (Prod Load Name) World)
+  (if view (Prod.mk (Prod.mk l mp) w)
   (let ((d (dir_of rel)))
     (match d
-      (nil (Prod.mk mp w))
+      (nil (Prod.mk (Prod.mk l mp) w))
       (_
         (match (has_view l d w)
-          ((Prod.mk true w1)
+          ((Prod.mk (Prod.mk la true) w1)
            (match (dir_module d)
-             ((MPOk dm) (Prod.mk dm w1))
-             (_ (Prod.mk mp w1))))
-          ((Prod.mk false w1) (Prod.mk mp w1))))))))
+             ((MPOk dm) (Prod.mk (Prod.mk la dm) w1))
+             (_ (Prod.mk (Prod.mk la mp) w1))))
+          ((Prod.mk (Prod.mk la false) w1) (Prod.mk (Prod.mk la mp) w1))))))))
 ;; the realize heads, once the directives made their targets visible and the demand of Init
 ;; is in the environment
 (fn pre_register_late ((l Load) (f Fx) (forms (List SExpr))) (Prod (Option Fx) Load)
@@ -5198,19 +5247,25 @@
           none)
         w))
     ((cons c r)
-     (match (read_file (join_path (append (Load.root l) c)) w)
-       ((Prod.mk none w1) (view_open l dir mp r fuel w1))
-       ((Prod.mk (some _) w1) (path_open l c mp true fuel w1))))))
+     (match (ld_read l (join_path c) w)
+       ((Prod.mk (Prod.mk la none) w1) (view_open la dir mp r fuel w1))
+       ((Prod.mk (Prod.mk la (some _)) w1) (path_open la c mp true fuel w1))))))
 
 ;; the loader given DIR itself: the view, then the implementation checked
 ;; against it in a fork from the view's fork point — the one its module keeps, whether this
 ;; root loaded the view or a consumer did earlier
 (fn load_dir_checked ((l Load) (dir (List (List Int))) (fuel Int) (w World)) (Prod Load World)
   (match (dir_open l dir fuel w)
-    ((Prod.mk (Prod.mk l1 none) w1) (check_impl l1 dir (stored_fork l1 dir) w1))
+    ((Prod.mk (Prod.mk l1 none) w1) (dir_checked l1 dir w1))
     ((Prod.mk (Prod.mk l1 (some ms)) w1)
      (match (mod_follow l1 ms (- fuel 1) (read_steps) w1)
-       ((Prod.mk (Prod.mk l2 _) w2) (check_impl l2 dir (stored_fork l2 dir) w2))))))
+       ((Prod.mk (Prod.mk l2 _) w2) (dir_checked l2 dir w2))))))
+;; the view is read: its implementation checked in a fork of this load — or, in a load that
+;; keeps checks, by the kept check of the directory (kc_check)
+(fn dir_checked ((l Load) (dir (List (List Int))) (w World)) (Prod Load World)
+  (match (stored_fork l dir)
+    (none (check_impl l dir none w))
+    ((some fp) (if (kc_applies l) (kc_check l dir w) (check_impl l dir (some fp) w)))))
 ;; the fork point a view's module keeps
 (fn stored_fork ((l Load) (dir (List (List Int)))) (Option ForkPt)
   (match (dir_module dir)
@@ -5570,19 +5625,19 @@
 ;; record forms expanded, its sidecar read, its heads registered, its own demand of Init
 ;; fetched. None: there is no check to run — a module that is no view's, or an implementation
 ;; that cannot be opened, whose records are the main line's from here
-(fn ck_open ((l1 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World))
+(fn ck_open ((l0 Load) (dir (List (List Int))) (fp (Option ForkPt)) (w1 World))
   (Prod (Prod Load (Option (Prod Load Ck))) World)
   (match fp
-    (none (Prod.mk (Prod.mk l1 none) w1))
-    ((some (ForkPt lf f rest))
+    (none (Prod.mk (Prod.mk l0 none) w1))
+    ((some (ForkPt lf0 f rest))
      (match (impl_file dir)
        (none
          (Prod.mk
-           (Prod.mk (ld_rec l1 (RLoadErr (join_path dir) (sym "bad_module_name") (utf8 ""))) none)
+           (Prod.mk (ld_rec l0 (RLoadErr (join_path dir) (sym "bad_module_name") (utf8 ""))) none)
            w1))
        ((some ifile)
-        (match (read_file (join_path (append (Load.root l1) ifile)) w1)
-          ((Prod.mk none w2)
+        (match (ld_read l0 (join_path ifile) w1)
+          ((Prod.mk (Prod.mk l1 none) w2)
            (Prod.mk
              (Prod.mk
                (ld_rec l1
@@ -5590,7 +5645,7 @@
                    (join_path (append (Load.root l1) ifile))))
                none)
              w2))
-          ((Prod.mk (some src) w2)
+          ((Prod.mk (Prod.mk l1 (some src)) w2)
            (match (read_all src)
              ((RAErr e off)
               (Prod.mk
@@ -5604,21 +5659,28 @@
                 ((RxErr e m)
                  (Prod.mk (Prod.mk (ld_rec l1 (RReadErr (join_path ifile) e m)) none) w2))
                 ((RxOk iforms)
-                 (match (read_sidecar (ld_with_recs_raw lf nil) (Fx.ident f) ifile iforms w2)
+                 (match
+                   (read_sidecar (ld_with_recs_raw (ld_src_of lf0 l1) nil) (Fx.ident f) ifile iforms
+                     w2)
                    ((Prod.mk (Prod.mk lfs sd) w2s)
                     (match (ld_recs_head lfs)
                       ((some (RLoadErr _ _ _))
-                       (Prod.mk (Prod.mk (merge_impl_recs l1 (ld_recs lfs)) none) w2s))  ; the implementation's sidecar does not read: its load error, and the check ends
+                       (Prod.mk (Prod.mk (merge_impl_recs (ld_src_join l1 lfs) (ld_recs lfs)) none)
+                         w2s))  ; the implementation's sidecar does not read: its load error, and the check ends
                       (_
                         (match
                           (pre_register_file lfs (fx_as_impl f ifile (sided_autos sd))
                             (sided_forms sd))
-                          ((Prod.mk none lf0)
-                           (Prod.mk (Prod.mk (merge_impl_recs l1 (ld_recs lf0)) none) w2s))
-                          ((Prod.mk (some f0) lf0)
-                           (match (impl_demand lf0 f0 (sided_forms sd) w2s)
+                          ((Prod.mk none lfr)
+                           (Prod.mk
+                             (Prod.mk (merge_impl_recs (ld_src_join l1 lfr) (ld_recs lfr)) none)
+                             w2s))
+                          ((Prod.mk (some f0) lfr)
+                           (match (impl_demand lfr f0 (sided_forms sd) w2s)
                              ((Prod.mk (Prod.mk lf1 false) w2d)
-                              (Prod.mk (Prod.mk (merge_impl_recs l1 (ld_recs lf1)) none) w2d))
+                              (Prod.mk
+                                (Prod.mk (merge_impl_recs (ld_src_join l1 lf1) (ld_recs lf1)) none)
+                                w2d))
                              ((Prod.mk (Prod.mk lf1 true) w2d)
                               (Prod.mk
                                 (Prod.mk l1
@@ -5635,8 +5697,418 @@
 ;; the check ended, the fork as it stands: its records enter the main line under IMPL, its
 ;; programs are merged into the main line's, and the fork is kept for the link
 (fn check_close ((l Load) (lf Load)) Load
-  (ld_keep_fork (ld_with_e (merge_impl_recs l (ld_recs lf)) (es_merge (Load.etab l) (Load.etab lf)))
+  (ld_keep_fork
+    (ld_with_e (merge_impl_recs (ld_src_join l lf) (ld_recs lf))
+      (es_merge (Load.etab l) (Load.etab lf)))
     lf))
+;; THE FORK READS WHERE THE MAIN LINE READS. A fork point is the load as it stood when the
+;; view was read, and the check begins later: the fork takes the main line's source as it is
+;; then (ld_src_of), and when the check ends what the fork noted is the main line's again
+;; (ld_src_join) — the reads of a check that may be kept, the paths a record did not hold
+(fn ld_src_of ((lf Load) (l Load)) Load (with Load lf (src (Load.src l))))
+(fn ld_src_join ((l Load) (lf Load)) Load (with Load l (src (Load.src lf))))
+;; ---- a kept check -----------------------------------------------------------------------------
+;; A KEPT CHECK (docs/LANGUAGE.md "A kept check"). In a load that keeps checks (Load.keep, a
+;; directory of records) the implementation of a directory given as a root is not checked in
+;; a fork of this load. Its check is THE DIRECTORY CHECKED ON ITS OWN: a load of its own from
+;; a fresh start — this load's root, export and instance budget, and nothing this load read
+;; (kc_start) — given the directory as its one root (kc_run). That check is a function of the
+;; files it reads, so its outcome is written down beside those files' bytes and stands for the
+;; check wherever the bytes are the same.
+;;   kc_check  the directory's record read (kept.shard kc_parse), and used where it is of this
+;;             directory, export and budget (kc_fits) and every file it names — read, or looked
+;;             for and absent — is on the host what the record holds, byte for byte (kc_same);
+;;   kc_use    then: the record's files read as programs alone, a load of its own on the
+;;             record's copy of them (kc_reader), and those programs taken with the record's
+;;             lines. No file is read from the host between the comparison and that reading;
+;;   kc_fresh  otherwise: the directory checked on its own, each read noted (KcLog); its
+;;             programs and its lines taken; and where it passed, the record made (kc_made);
+;;   kc_made   the record is written only where the files the check read, read as programs
+;;             alone, give the program the check gave, declaration for declaration, and it
+;;             holds the check's order of them (kc_order): what kc_use takes later is then
+;;             what was checked, as it was checked;
+;;   kc_take   what this load takes of the check either way: its programs, merged as a fork's
+;;             are (es_merge); a KEPT record, and the check's records as the lines it printed
+;;             (RKeptRec); the modules it read, each compared with this load's own reading of
+;;             the same file after every root (forks_agree), as a fork's are — and where this
+;;             load comes to read such a file after the check, its own reading declares the
+;;             file's functions (ld_before_module), as after a fork.
+;; What this load reads itself — the view, a consumer — K checks here as in any load. The tie
+;; between the two is the view: its file is among the record's, and its module is read by
+;; both with one hash. A load that asks for more than the plain check — the state's check,
+;; both readings, programs alone, a prover's session — checks in its fork as ever
+;; (kc_applies), and the link refuses a load that rests on a kept check (kc_unlinked).
+(fn kc_applies ((l Load)) Bool
+  (bool_and (< 0 (len (Load.keep l)))
+    (bool_and (bool_not (Load.unchecked l))
+      (bool_and (bool_not (Load.both l))
+        (bool_and (sym_eq (Load.mode l) (sym "off"))
+          (bool_and (= (len (Load.kit l)) 0)
+            (match (Load.states l)
+              (none true)
+              ((some _) false))))))))
+(fn ld_with_keep ((l Load) (dir (List Int))) Load (with Load l (keep dir)))
+;; THE FRESH START of a load's kept checks: the load's root, the export it opened and its
+;; instance budget, with the toolchain's kit fetched from the export (init_kit: the constants
+;; the toolchain builds by name, which every file's demand asks for) and nothing else —
+;; nothing this load read, declared or fetched. Made at the first kept check and held
+;; (Load.start), so that the checks of one load fetch the kit once; what a check fetches
+;; beyond it is its own
+(fn kc_start ((l Load) (w World)) (Prod (Prod Load Load) World)
+  (match (Load.start l)
+    ((some lb) (Prod.mk (Prod.mk l lb) w))
+    (none
+      (match
+        (init_fetch
+          (with Load (load0 (Load.root l))
+            (init
+              (match (Load.init l)
+                ((InitSt x _ _) (InitSt x (odd0) (InitBase (env_empty) (odd0) IMEmpty)))
+                (i i)))
+            (budget (Load.budget l)))
+          (init_kit)
+          w)
+        ((Prod.mk (Prod.mk lb _) w1) (Prod.mk (Prod.mk (with Load l (start (some lb))) lb) w1))))))
+;; the load that reads a record's files as programs alone, from the fresh start
+(fn kc_reader ((lb Load) (fs (List KcFile))) Load
+  (with Load lb (unchecked true) (src (KcHeld fs nil))))
+(fn ld_failures ((l Load)) Int (load_failures (rec_counts (ld_recs l) (zero_counts))))
+;; the record's file: DIR's module name under the load's directory of records
+(fn kc_file ((l Load) (dir (List (List Int)))) (List Int)
+  (append (Load.keep l)
+    (cons 47
+      (append
+        (match (dir_module dir)
+          ((MPOk mp) (show_name mp))
+          (_ (utf8 "_")))
+        (utf8 ".kept")))))
+;; the export a load runs on, as its index's header names it: its records and its bytes
+(fn kc_export ((l Load)) (Prod Int Int)
+  (match (Load.init l)
+    ((InitSt x _ _) (Prod.mk (ix_hdr_records (odx_hdr x)) (ix_hdr_bytes (odx_hdr x))))
+    (_ (Prod.mk 0 0))))
+(fn kc_fits ((l Load) (dir (List (List Int))) (k KcRec)) Bool
+  (match (kc_export l)
+    ((Prod.mk n b)
+     (bool_and (int_list_eq (KcRec.dir k) (join_path dir))
+       (bool_and (= (KcRec.records k) n)
+         (bool_and (= (KcRec.bytes k) b) (= (KcRec.budget k) (Load.budget l))))))))
+;; every file of a record against the host: the first path that is not what the record holds
+;; — other bytes, a file where there was none, none where there was one
+(fn kc_same ((l Load) (fs (List KcFile)) (w World)) (Prod (Option (List Int)) World)
+  (measure (struct fs))
+  (match fs
+    (nil (Prod.mk none w))
+    ((cons (KcFile p b) r)
+     (match (read_file (root_path l p) w)
+       ((Prod.mk now w1) (if (kc_bytes_eq b now) (kc_same l r w1) (Prod.mk (some p) w1)))))))
+(fn kc_check ((l0 Load) (dir (List (List Int))) (w0 World)) (Prod Load World)
+  (match (kc_start l0 w0)
+    ((Prod.mk (Prod.mk l lb) w)
+     (match (read_file (kc_file l dir) w)
+       ((Prod.mk none w1) (kc_fresh l lb dir (utf8 "no record") w1))
+       ((Prod.mk (some bs) w1)
+        (match (kc_parse bs)
+          (none (kc_fresh l lb dir (utf8 "the record does not read") w1))
+          ((some k)
+           (if (bool_not (kc_fits l dir k))
+             (kc_fresh l lb dir (utf8 "the record is of another directory, export or budget") w1)
+             (match (kc_same l (KcRec.files k) w1)
+               ((Prod.mk (some p) w2)
+                (kc_fresh l lb dir (append p (utf8 " is not what the record holds")) w2))
+               ((Prod.mk none w2) (kc_use l lb dir k w2)))))))))))
+;; a directory checked in the load `l0`, a fresh one: its view read, its implementation
+;; checked against it in a fork, what the two read twice compared — a root's whole course.
+;; The load as it ends, and how many records it held when the view was read: those after
+;; are the check's
+(fn kc_run ((l0 Load) (dir (List (List Int))) (w World)) (Prod (Prod Load Int) World)
+  (match (dir_open l0 dir (import_depth) w)
+    ((Prod.mk (Prod.mk l1 none) w1) (kc_ran l0 l1 dir w1))
+    ((Prod.mk (Prod.mk l1 (some ms)) w1)
+     (match (mod_follow l1 ms (- (import_depth) 1) (read_steps) w1)
+       ((Prod.mk (Prod.mk l2 _) w2) (kc_ran l0 l2 dir w2))))))
+(fn kc_ran ((l0 Load) (l Load) (dir (List (List Int))) (w World)) (Prod (Prod Load Int) World)
+  (match (check_impl l dir (stored_fork l dir) w)
+    ((Prod.mk l1 w1) (Prod.mk (Prod.mk (forks_agree l0 l1) (len (Load.recs l))) w1))))
+;; the fork of a plain reading that can stand for a check's programs: nothing refused, no file
+;; asked for beyond the record's, and the one fork of its one check
+(fn kc_plain ((lu Load)) (Option Load)
+  (if (bool_and (= (ld_failures lu) 0) (kc_none_strayed (Load.src lu)))
+    (match (Load.linked lu)
+      ((cons lf nil) (some lf))
+      (_ none))
+    none))
+(fn kc_none_strayed ((s KcSrc)) Bool
+  (match s
+    ((KcHeld _ nil) true)
+    ((KcHeld _ _) false)
+    (_ true)))
+(fn kc_use ((l Load) (lb Load) (dir (List (List Int))) (k KcRec) (w World)) (Prod Load World)
+  (match (kc_run (kc_reader lb (KcRec.files k)) dir w)
+    ((Prod.mk (Prod.mk lu _) w1)
+     (match (kc_plain lu)
+       ((some lf)
+        (match (kc_ordered (es_decls (Load.etab lf)) (KcRec.order k))
+          ((some ds)
+           (Prod.mk
+             (kc_take l dir (some (Prod.mk lf ds)) (kc_mods_held (KcRec.mods k)) (KcRec.recs k)
+               (sym "used")
+               nil)
+             w1))
+          (none (kc_fresh l lb dir (utf8 "the record's order is not of its files") w1))))
+       (none (kc_fresh l lb dir (utf8 "the record's files do not read as programs") w1))))))
+;; the directory checked on its own, from the fresh start `lb`. `why` is why no record stood
+;; for it
+(fn kc_fresh ((l Load) (lb Load) (dir (List (List Int))) (why (List Int)) (w World))
+  (Prod Load World)
+  (match (kc_run (with Load lb (src (KcLog nil))) dir w)
+    ((Prod.mk (Prod.mk lc nv) w1)
+     (let ((lines (kc_lines_of lc nv)))
+       (match (Load.linked lc)
+         ((cons lf nil)
+          (let ((took (some (Prod.mk lf (es_decls (Load.etab lf))))))
+            (if (< 0 (ld_failures lc))
+              (Prod.mk (kc_take l dir took (kc_mods_of lc lf) lines (sym "failed") nil) w1)
+              (match (kc_made l lb dir lc lf lines w1)
+                ((Prod.mk (some reason) w2)
+                 (Prod.mk (kc_take l dir took (kc_mods_of lc lf) lines (sym "unkept") reason) w2))
+                ((Prod.mk none w2)
+                 (Prod.mk (kc_take l dir took (kc_mods_of lc lf) lines (sym "checked") why) w2))))))
+         (_
+           ;; the check did not run to a fork: its records say why — and where none of them
+           ;; is an error, this one is: no implementation was checked
+           (Prod.mk
+             (if (< 0 (ld_failures lc)) (kc_take l dir none nil lines (sym "failed") nil)
+             (ld_rec (kc_take l dir none nil lines (sym "failed") nil)
+               (RLoadErr (join_path dir) (sym "kept_unchecked")
+                 (utf8 "the directory's check on its own did not run"))))
+             w1)))))))
+;; the record of a check that passed, made and written; or why none is kept. `lc` is the
+;; check's load and `lf` its fork
+(fn kc_made
+  ((l Load)
+   (lb Load)
+   (dir (List (List Int)))
+   (lc Load)
+   (lf Load)
+   (lines (List (Prod Int (List Int))))
+   (w World))
+  (Prod (Option (List Int)) World)
+  (match (kc_once (rev (kc_noted (Load.src lc))) nil)
+    ((KcTwice p) (Prod.mk (some (append p (utf8 " changed while it was checked"))) w))
+    ((KcOnce files)
+     (if (bool_not (bool_and (kc_paths_plain files) (kc_recs_plain lines)))
+       (Prod.mk (some (utf8 "a path or a record of the check holds a line break")) w)
+       (match (kc_run (kc_reader lb files) dir w)
+         ((Prod.mk (Prod.mk lu _) w1)
+          (match (kc_plain lu)
+            (none
+              (Prod.mk (some (utf8 "the files it read do not read as programs without the check"))
+                w1))
+            ((some fu)
+             (match (kc_order (Load.etab lf) (Load.etab fu))
+               ((Prod.mk (some m) _) (Prod.mk (some m) w1))
+               ((Prod.mk none order)
+                (match (kc_export lc)
+                  ((Prod.mk n b)
+                   (match
+                     (write_file (kc_file l dir)
+                       (kc_text
+                         (kc_rec (join_path dir) n b (Load.budget lc)
+                           (kc_mods_text (kc_mods_of lc lf))
+                           order
+                           files
+                           lines))
+                       w1)
+                     ((Prod.mk true w2) (Prod.mk none w2))
+                     ((Prod.mk false w2)
+                      (Prod.mk (some (append (utf8 "cannot write ") (kc_file l dir))) w2)))))))))))))))
+(fn kc_noted ((s KcSrc)) (List KcFile)
+  (match s
+    ((KcLog rs) rs)
+    (_ nil)))
+;; the records a load made after its first `nv`, oldest first: each the count it adds to and
+;; the line it prints as
+(fn kc_lines_of ((lc Load) (nv Int)) (List (Prod Int (List Int)))
+  (kc_rec_lines (take (- (len (Load.recs lc)) nv) (Load.recs lc)) nil))
+(fn kc_rec_lines ((rs (List Rec)) (acc (List (Prod Int (List Int))))) (List (Prod Int (List Int)))
+  (measure (struct rs))
+  (match rs
+    (nil acc)
+    ((cons x r) (kc_rec_lines r (cons (Prod.mk (rec_place x) (show_rec x)) acc)))))
+;; the modules a check read: its fork's, and those of its own line the fork does not hold —
+;; the view among them
+(fn kc_mods_of ((lc Load) (lf Load)) (List Loaded)
+  (append (mods_lacking (Load.mods lc) (Load.mods lf)) (Load.mods lf)))
+(fn mods_lacking ((ms (List Loaded)) (held (List Loaded))) (List Loaded)
+  (measure (struct ms))
+  (match ms
+    (nil nil)
+    ((cons m r)
+     (match (ld_find_mod held (Loaded.path m))
+       ((some _) (mods_lacking r held))
+       (none (cons m (mods_lacking r held)))))))
+(fn kc_mods_text ((ms (List Loaded))) (List KcMod)
+  (measure (struct ms))
+  (match ms
+    (nil nil)
+    ((cons m r) (cons (KcMod (Loaded.path m) (Loaded.file m) (Loaded.hash m)) (kc_mods_text r)))))
+(fn kc_mods_held ((ms (List KcMod))) (List Loaded)
+  (measure (struct ms))
+  (match ms
+    (nil nil)
+    ((cons (KcMod n file h) r)
+     (cons
+       (make Loaded (path n) (file file) (hash h) (closure nil) (fork none) (ok true) (ident n)
+         (opened nil))
+       (kc_mods_held r)))))
+;; what the load takes of a check: the programs of its fork — its declarations as `ds` has
+;; them, the check's own order —, the check noted among those the load rests on; the KEPT
+;; record; the check's lines
+(fn kc_take
+  ((l Load)
+   (dir (List (List Int)))
+   (lf (Option (Prod Load (List EDecl))))
+   (mods (List Loaded))
+   (lines (List (Prod Int (List Int))))
+   (k Symbol)
+   (why (List Int)))
+  Load
+  (kc_recs
+    (ld_rec
+      (match lf
+        (none l)
+        ((some (Prod.mk f ds))
+         (with Load (ld_with_e l (es_merge_in (Load.etab l) ds (Load.etab f)))
+           (rested
+             (cons (make KcOf (dir (join_path dir)) (mods mods) (cited (cited_of f)))
+               (Load.rested l))))))
+      (RKept (join_path dir) k why))
+    lines))
+(fn kc_recs ((l Load) (lines (List (Prod Int (List Int))))) Load
+  (measure (struct lines))
+  (match lines
+    (nil l)
+    ((cons (Prod.mk at line) r)
+     (kc_recs (ld_with_recs_raw l (cons (RKeptRec line at) (Load.recs l))) r))))
+(fn kc_cited ((ks (List KcOf))) (List Cited)
+  (measure (struct ks))
+  (match ks
+    (nil nil)
+    ((cons k r) (cons (KcOf.cited k) (kc_cited r)))))
+;; did a kept check the load rests on read the module
+(fn kc_read ((ks (List KcOf)) (mp Name)) Bool
+  (measure (struct ks))
+  (match ks
+    (nil false)
+    ((cons k r)
+     (match (ld_find_mod (KcOf.mods k) mp)
+       ((some _) true)
+       (none (kc_read r mp))))))
+;; the kept checks' modules against the load's, as the forks' are (agree_forks)
+(fn kc_agree
+  ((old (List Loaded)) (now (List Loaded)) (ks (List KcOf)) (fresh Int) (acc (List Loaded)))
+  (List Loaded)
+  (measure (struct ks))
+  (match ks
+    (nil acc)
+    ((cons k r) (kc_agree old now r (- fresh 1) (agree_mods old now (KcOf.mods k) fresh acc)))))
+;; THE TWO READINGS OF A CHECK'S FILES, the check's (`a`) and that of programs alone (`b`),
+;; must give one program, and the record says in what order. Each declaration of `a`, in
+;; order, is found among `b`'s — by its identity, the module it is registered under and the
+;; dump's text of it (dump.shard: what the two readings of a fn are compared by, both_cmp) —
+;; and its place there noted: the order differs where a function calls one written below it,
+;; which the check declares first. None where every declaration of each is one of the other,
+;; once, and the holes are the same; else the first declaration that is not, as a sentence
+(fn kc_order ((a ESt) (b ESt)) (Prod (Option (List Int)) (List Int))
+  (if (bool_not (= (len (es_decls a)) (len (es_decls b))))
+    (Prod.mk (some (utf8 "read as programs alone, the declarations are not as many as the check's"))
+      nil)
+  (if (bool_not (holes_same (es_holes a) (es_holes b)))
+    (Prod.mk (some (utf8 "read as programs alone, the holes are not the check's")) nil)
+    (match (kc_places a (es_decls a) b (kc_placed (es_decls b) 0 IMEmpty) nil)
+      ((Prod.mk (some n) _)
+       (Prod.mk
+         (some
+           (append (utf8 "read as a program alone, ")
+             (append (show_name n) (utf8 " is not the program the check gave"))))
+         nil))
+      ((Prod.mk none order) (Prod.mk none order))))))
+;; declarations by identity, each with its place in the list
+(fn kc_placed ((ds (List EDecl)) (i Int) (m (IntMap (List (Prod Int EDecl)))))
+  (IntMap (List (Prod Int EDecl)))
+  (measure (struct ds))
+  (match ds
+    (nil m)
+    ((cons d r)
+     (let ((h (name_key (edecl_name d))))
+       (kc_placed r (+ i 1)
+         (im_insert m h
+           (append
+             (match (im_find m h)
+               ((some e) e)
+               (none nil))
+             (list (Prod.mk i d)))))))))
+(fn kc_places
+  ((a ESt) (xs (List EDecl)) (b ESt) (m (IntMap (List (Prod Int EDecl)))) (acc (List Int)))
+  (Prod (Option Name) (List Int))
+  (measure (struct xs))
+  (match xs
+    (nil (Prod.mk none (rev acc)))
+    ((cons x xr)
+     (let ((h (name_key (edecl_name x))))
+       (match
+         (kc_pick a x b
+           (match (im_find m h)
+             ((some e) e)
+             (none nil))
+           nil)
+         (none (Prod.mk (some (edecl_name x)) nil))
+         ((some (Prod.mk i rest)) (kc_places a xr b (im_insert m h rest) (cons i acc))))))))
+;; the first of the entries that is `x`: its place, and the entries without it
+(fn kc_pick ((a ESt) (x EDecl) (b ESt) (es (List (Prod Int EDecl))) (seen (List (Prod Int EDecl))))
+  (Option (Prod Int (List (Prod Int EDecl))))
+  (measure (struct es))
+  (match es
+    (nil none)
+    ((cons (Prod.mk i y) r)
+     (if (decl_same a x b y) (some (Prod.mk i (rev_onto seen r)))
+     (kc_pick a x b r (cons (Prod.mk i y) seen))))))
+;; declarations in a record's order: at each place of the order, the declaration that stands
+;; at that place in `ds`. None where the order is not of this list — another length, a place
+;; the list does not have
+(fn kc_ordered ((ds (List EDecl)) (order (List Int))) (Option (List EDecl))
+  (if (bool_not (= (len ds) (len order))) none (kc_at (kc_numbered ds 0 IMEmpty) order nil)))
+(fn kc_numbered ((ds (List EDecl)) (i Int) (m (IntMap EDecl))) (IntMap EDecl)
+  (measure (struct ds))
+  (match ds
+    (nil m)
+    ((cons d r) (kc_numbered r (+ i 1) (im_insert m i d)))))
+(fn kc_at ((m (IntMap EDecl)) (order (List Int)) (acc (List EDecl))) (Option (List EDecl))
+  (measure (struct order))
+  (match order
+    (nil (some (rev acc)))
+    ((cons i r)
+     (match (im_find m i)
+       ((some d) (kc_at m r (cons d acc)))
+       (none none)))))
+(fn decl_same ((a ESt) (x EDecl) (b ESt) (y EDecl)) Bool
+  (bool_and (name_eq (edecl_name x) (edecl_name y))
+    (bool_and
+      (name_eq (entry_module (es_tbl a) (edecl_name x)) (entry_module (es_tbl b) (edecl_name y)))
+      (int_list_eq (dm_decl a x) (dm_decl b y)))))
+(fn holes_same ((xs (List (Prod Name (List Name)))) (ys (List (Prod Name (List Name))))) Bool
+  (measure (struct xs))
+  (match xs
+    (nil
+      (match ys
+        (nil true)
+        (_ false)))
+    ((cons (Prod.mk n ps) xr)
+     (match ys
+       (nil false)
+       ((cons (Prod.mk m qs) yr)
+        (if (bool_and (name_eq n m) (names_eq ps qs)) (holes_same xr yr) false))))))
 ;; (sig type (NAME …)) / (sig type NAME) / (sig fn NAME …): its kind and qualified name
 (fn sig_kind_name ((sc Scope) (s SExpr)) (Option (Prod Symbol Name))
   (match s
@@ -6017,18 +6489,18 @@
 ;; (import "PATH"): relative to the importing file's directory, under the root. The
 ;; root-relative path it names, where the importer may import it; None: refused, the record
 ;; says why
-(fn import_file ((l Load) (f Fx) (p (List Int)) (w World))
+(fn import_file ((l0 Load) (f Fx) (p (List Int)) (w World))
   (Prod (Prod Load (Option (List (List Int)))) World)
   (match (starts_with_lit (utf8 "/") p)
     ((some _)
-     (Prod.mk (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "absolute_import") p)) none) w))
+     (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "absolute_import") p)) none) w))
     (none
       (match (norm_parts (append (dir_of (Fx.parts f)) (split_path p nil nil)) nil)
         (none
-          (Prod.mk (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "import_outside_root") p)) none) w))
+          (Prod.mk (Prod.mk (ld_rec l0 (RLoadErr (fx_file f) (sym "import_outside_root") p)) none) w))
         ((some rel)
-         (match (sealed_above l (dir_of (Fx.parts f)) (seal_target rel) w)
-           ((Prod.mk (some d) w1)
+         (match (sealed_above l0 (dir_of (Fx.parts f)) (seal_target rel) w)
+           ((Prod.mk (Prod.mk l (some d)) w1)
             (Prod.mk
               (Prod.mk
                 (ld_rec l
@@ -6038,7 +6510,7 @@
                         (append (join_path d) (utf8 " — import the directory"))))))
                 none)
               w1))
-           ((Prod.mk none w1)
+           ((Prod.mk (Prod.mk l none) w1)
             (match (module_of rel)
               ((MPOk _)
                (if (bool_and (Fx.view f) (parts_under (dir_of rel) (view_dir (Fx.parts f))))
@@ -6072,21 +6544,21 @@
       ((cons last above) (if (int_list_eq last (utf8 "mod.req")) (rev above) d))
       (nil d))))
 (fn sealed_above ((l Load) (importer (List (List Int))) (target (List (List Int))) (w World))
-  (Prod (Option (List (List Int))) World)
+  (Prod (Prod Load (Option (List (List Int)))) World)
   (sealed_go l importer nil target w))
 (fn sealed_go
   ((l Load) (importer (List (List Int))) (acc (List (List Int))) (rest (List (List Int))) (w World))
-  (Prod (Option (List (List Int))) World)
+  (Prod (Prod Load (Option (List (List Int)))) World)
   (measure (struct rest))
   (match rest
-    (nil (Prod.mk none w))
-    ((cons _ nil) (Prod.mk none w))
+    (nil (Prod.mk (Prod.mk l none) w))
+    ((cons _ nil) (Prod.mk (Prod.mk l none) w))
     ((cons p r)
      (let ((d (append acc (list p))))
        (if (parts_under importer d) (sealed_go l importer d r w)
        (match (has_view l d w)
-         ((Prod.mk true w1) (Prod.mk (some d) w1))
-         ((Prod.mk false w1) (sealed_go l importer d r w1))))))))
+         ((Prod.mk (Prod.mk la true) w1) (Prod.mk (Prod.mk la (some d)) w1))
+         ((Prod.mk (Prod.mk la false) w1) (sealed_go la importer d r w1))))))))
 ;; `a` is `d` or below it
 (fn parts_under ((a (List (List Int))) (d (List (List Int)))) Bool
   (measure (struct d))
@@ -6096,16 +6568,16 @@
      (match a
        ((cons y s) (if (int_list_eq x y) (parts_under s r) false))
        (nil false)))))
-(fn has_view ((l Load) (d (List (List Int))) (w World)) (Prod Bool World)
+(fn has_view ((l Load) (d (List (List Int))) (w World)) (Prod (Prod Load Bool) World)
   (view_any l (view_candidates d) w))
-(fn view_any ((l Load) (cands (List (List (List Int)))) (w World)) (Prod Bool World)
+(fn view_any ((l Load) (cands (List (List (List Int)))) (w World)) (Prod (Prod Load Bool) World)
   (measure (struct cands))
   (match cands
-    (nil (Prod.mk false w))
+    (nil (Prod.mk (Prod.mk l false) w))
     ((cons c r)
-     (match (read_file (join_path (append (Load.root l) c)) w)
-       ((Prod.mk (some _) w1) (Prod.mk true w1))
-       ((Prod.mk none w1) (view_any l r w1))))))
+     (match (ld_read l (join_path c) w)
+       ((Prod.mk (Prod.mk la (some _)) w1) (Prod.mk (Prod.mk la true) w1))
+       ((Prod.mk (Prod.mk la none) w1) (view_any la r w1))))))
 ;; an import whose module was to be loaded (a need met): the importer sees what the module
 ;; sees; a module that failed, or is not there — its file missing, a cycle, a name no module
 ;; has —, fails the importer
@@ -6509,17 +6981,31 @@
     ((cons _ r) (link_targets l lk ax r))))
 ;; the link of a load: nothing where the main line met no view parameter or no fork left a
 ;; constant for one
-(fn link_load ((l Load)) Load
-  (match (Load.pre l)
-    (none l)
-    ((some pre)
-     (link_targets l
-       (make Lk (el pre) (main (Load.env l)) (forks (fork_envs (Load.linked l)))
-         (impl (link_impls (Load.linked l) IMEmpty))
-         (busy IMEmpty)
-         (bad none))
-       (ax_memo_empty)
-       (ld_recs l)))))
+(fn link_load ((l0 Load)) Load
+  (let ((l (kc_unlinked l0 (Load.rested l0))))
+    (match (Load.pre l)
+      (none l)
+      ((some pre)
+       (link_targets l
+         (make Lk (el pre) (main (Load.env l)) (forks (fork_envs (Load.linked l)))
+           (impl (link_impls (Load.linked l) IMEmpty))
+           (busy IMEmpty)
+           (bad none))
+         (ax_memo_empty)
+         (ld_recs l))))))
+;; the link of a load that rests on a kept check has no implementation of that directory to
+;; enter: K holds none of its constants in this load. An error of the load, for each
+(fn kc_unlinked ((l Load) (ks (List KcOf))) Load
+  (measure (struct ks))
+  (match ks
+    (nil l)
+    ((cons k r)
+     (kc_unlinked
+       (ld_rec l
+         (RLoadErr (KcOf.dir k) (sym "link_kept")
+           (utf8
+             "the check of this directory was a kept one, and the link enters an implementation this load checked: link in a load that keeps no checks")))
+       r))))
 (fulfills link_walk.dec_1 (by (intro p h hb n ready rest hs w he) (apply natAbs_pred (arith))))
 (fulfills link_walk.dec_2
   (by (intro p h hb n ready rest hs he env i hf hh hr hz) (apply natAbs_pred (arith))))
@@ -6725,7 +7211,16 @@
          (append (utf8 " of=")
            (append (show_name c)
              (append (utf8 " shapes=")
-               (append (join_commas shapes) (append (utf8 " equations=") (show_names_c eqs)))))))))))
+               (append (join_commas shapes) (append (utf8 " equations=") (show_names_c eqs)))))))))
+    ((RKept dir k m)
+     (append (utf8 "KEPT ")
+       (append dir
+         (append (utf8 " ")
+           (append (chars_of_sym k)
+             (match m
+               (nil (utf8 ""))
+               (_ (append (utf8 ": ") m))))))))
+    ((RKeptRec line _) line)))
 (fn join_commas ((ss (List (List Int)))) (List Int)
   (measure (struct ss))
   (match ss
@@ -6778,8 +7273,23 @@
        ((RFilled _ _) acc)
        ((RBin _ _ _ _ _ _) acc)
        ((RBinErr _ _ _) (list a b u c d e f (+ g 1)))
-       ((RInstance _ _ _ _) (list a b u c d e (+ f 1) g))))
+       ((RInstance _ _ _ _) (list a b u c d e (+ f 1) g))
+       ((RKept _ _ _) acc)
+       ((RKeptRec _ at) (count_at acc at))))
     (_ acc)))
+;; the counts with one more at a position; past the last: as they are
+(fn count_at ((cs (List Int)) (at Int)) (List Int)
+  (measure (struct cs))
+  (match cs
+    (nil nil)
+    ((cons c r) (if (= at 0) (cons (+ c 1) r) (cons c (count_at r (- at 1)))))))
+;; the position of the count a record adds to; 8: none
+(fn rec_place ((x Rec)) Int (count_place (rec_count x (zero_counts)) 0))
+(fn count_place ((cs (List Int)) (i Int)) Int
+  (measure (struct cs))
+  (match cs
+    (nil i)
+    ((cons c r) (if (< 0 c) i (count_place r (+ i 1))))))
 (fn show_counts_load ((cs (List Int))) (List Int)
   (match cs
     ((cons a (cons b (cons u (cons c (cons d (cons e (cons f (cons g nil))))))))

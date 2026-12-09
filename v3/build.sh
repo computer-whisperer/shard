@@ -6,14 +6,17 @@
 # stands in for the evaluator written in shard as the Rust bootstrap does (LAW.md rule 21), and
 # the byte-ties (v3/t0_full.sh; kernel/test/native_tie_test.sh) hold the two engines together.
 #
-#   v3/build.sh [SRC [OUT]] [--native] [--unchecked] [--root DIR] [EXTRA…]   one root: SRC's
-#                        closure (default v3/kernel/t0.shard) into OUT (default v3/bin/STEM);
+#   v3/build.sh [SRC [OUT]] [--native] [--unchecked] [--no-kept] [--root DIR] [EXTRA…]   one
+#                        root: SRC's closure (default v3/kernel/t0.shard) into OUT (default
+#                        v3/bin/STEM);
 #                        --root the loader's root (default v3); EXTRA… (after OUT) further roots
 #                        for the load: the directories of the views the program links (none
 #                        named: K's and the facilities', when the closure consumes the view);
 #                        --native: the emit by the loader's binary (THE EMIT'S ENGINE, below);
 #                        --unchecked: a root outside the inventory read as the inventory's are,
-#                        its binary left without a stamp (THE READING, below)
+#                        its binary left without a stamp (THE READING, below);
+#                        --no-kept: every directory among EXTRA checked by this load itself
+#                        (KEPT CHECKS, below)
 #   v3/build.sh --all [--bootstrap]   the inventory below: the loader first, on the bootstrap,
 #                        then the other roots by its binary, V3_BUILD_JOBS at a time (default
 #                        8); under --bootstrap every root on the bootstrap, side by side; a
@@ -80,6 +83,22 @@
 # build is removed — and the shim never runs it. The flag on a root of the inventory is
 # refused: that root is read so already, and stamped.
 #
+# KEPT CHECKS. A checked load of a program that links a view's directory checks the
+# implementation behind the view, which for the toolchain's own two is most of the build (on
+# the dev box the load of one of the compile step's build programs is 189 s, of which
+# v3/kernel/k is 31 and v3/meta 141).
+# A checked build therefore loads with `--kept v3/bin/kept/STAMP` (tools/load.shard;
+# docs/LANGUAGE.md "A kept check"): each directory among EXTRA is checked on its own once, what
+# that check read and printed is written there, and a later build uses the record while every
+# file it names is byte for byte what it was (that load: 27 s; 211 s the time the records are
+# written; the C text is the same bytes either way). STAMP is the loader's own stamp as the sources
+# stand, so a record is read only by the loader that wrote it, and the records of other loaders
+# are removed when a new directory is made. A build that rests on a kept check is a checked
+# build and is stamped as one; its OK line says what became of each check (`kept checks:
+# kernel/k used, meta used`). `--no-kept` asks for the load that checks everything itself; a
+# root read `--unchecked` and the roots of the inventory keep and use none, and so does CI's
+# check of the toolchain's sources (kernel/test/toolchain_check.sh).
+#
 # THE STAMP: sha256 over the root's closure sources (the emit's `sources` list),
 # the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, the loader's command v3/tools/load.shard, k/*.shard, k's view —,
 # the runtime (v3/kernel/rt.h) and the compiler's flags — v3/bin/NAME.stamp beside the binary;
@@ -102,6 +121,7 @@ cd "$(dirname "$0")/.."
 RUST_EVAL=${RUST_EVAL:-./rust_bootstrap/target/release/eval}
 CFLAGS="-O2"
 UNCHECKED=""   # set by the flag --unchecked alone, never by the environment
+NOKEPT=""      # set by the flag --no-kept alone
 [ -x "$RUST_EVAL" ] || { echo "missing $RUST_EVAL (cargo build --release in rust_bootstrap/)"; exit 1; }
 
 inventory() {   # NAME SRC per root, parity's list
@@ -162,9 +182,21 @@ loader_current() {
   local st; st=$(stamp_of load)
   [ -x v3/bin/load ] && [ -n "$st" ] && [ "$(cat v3/bin/load.stamp 2>/dev/null)" = "$st" ]
 }
+# kept_dir: the directory of this loader's kept checks, made when it is not there — the other
+# loaders' removed then; empty where the loader was never emitted (KEPT CHECKS)
+kept_dir() {
+  local st d; st=$(stamp_of load); [ -n "$st" ] || return 0
+  d=v3/bin/kept/$st
+  if [ ! -d "$d" ]; then
+    mkdir -p "$d" || return 0
+    find v3/bin/kept -mindepth 1 -maxdepth 1 ! -name "$st" -exec rm -rf {} + 2>/dev/null
+  fi
+  echo "$d"
+}
 # emit_text ENGINE DIR ROOT SRC EXTRA…: the load, the lowering and the C text of SRC's closure
 # into DIR by the loader on ENGINE; the loader's lines on stdout, its exit code returned. The
-# load is --unchecked for a root of the inventory and under UNCHECKED (THE READING)
+# load is --unchecked for a root of the inventory and under UNCHECKED (THE READING); any other
+# keeps its directories' checks unless NOKEPT (KEPT CHECKS)
 emit_text() {
   local engine=$1 dir=$2 root=$3 src=$4; shift 4
   # Init on demand: the pinned export and its index. Every root of the toolchain needs them —
@@ -173,6 +205,9 @@ emit_text() {
   local init="" flag=""
   read -r EXPORT INDEX < <(v3/kernel/test/init_index.sh --current 2>/dev/null) && [ -n "${INDEX:-}" ] && init="--init $EXPORT --init-index $INDEX"
   { toolchain_root "$src" || [ -n "$UNCHECKED" ]; } && flag=--unchecked
+  if [ -z "$flag" ] && [ -z "$NOKEPT" ] && [ $# -gt 0 ]; then
+    local kd; kd=$(kept_dir); [ -z "$kd" ] || flag="--kept $kd"
+  fi
   case $engine in
     native) v3/bin/load --root "$root" $init $flag --emit "$dir" "$src" "$@";;
     *)      "$RUST_EVAL" direct v3/tools/load.shard --root "$root" $init $flag --emit "$dir" "$src" "$@";;
@@ -244,7 +279,7 @@ compile() {
 # and one that stood beside OUT removed
 build_one() {
   local engine=$1 name=$2 src=$3 out=$4 root=$5; shift 5
-  local emit=v3/bin/emit/$name log=v3/bin/$name.build.log s t_emit t_cc entry rc snap err changed
+  local emit=v3/bin/emit/$name log=v3/bin/$name.build.log s t_emit t_cc entry rc snap err changed kept
   if [ "$engine" = native ]; then
     [ "$src" != v3/tools/load.shard ] || { echo "FAIL: $name: the loader's own root is built on the bootstrap, never by a binary"; return 1; }
     loader_current || { echo "FAIL: $name: v3/bin/load is missing or stale, and nothing falls back to the bootstrap (v3/build.sh v3/tools/load.shard, or --all)"; return 1; }
@@ -280,7 +315,9 @@ build_one() {
     echo "FAIL: $name: changed during the build: $(echo "$changed" | head -3 | tr '\n' ' ')— no stamp is written; build again"; return 1
   fi
   stamp_of "$name" > "$out.stamp"
-  echo "OK: $out ($(sed -n 's/^EMIT: [^ ]* entry=[^ ]* //p' "$log" | tail -1); emit $t_emit s, cc $t_cc s)"
+  # what became of each directory's check under --kept, as the loader said it (KEPT CHECKS)
+  kept=$(sed -n 's/^KEPT \([^ ]*\) \([a-z]*\).*/\1 \2/p' "$log" | paste -sd, - | sed 's/,/, /g')
+  echo "OK: $out ($(sed -n 's/^EMIT: [^ ]* entry=[^ ]* //p' "$log" | tail -1); emit $t_emit s, cc $t_cc s${kept:+; kept checks: $kept})"
 }
 # The Init index current before any emit. Where the index's own driver has no current binary
 # — a fresh tree, or after a change of meta/index.shard or meta/prog/initindex.shard — the
@@ -319,8 +356,8 @@ tie_one() {
   rm -rf "$d" "$d.log" "$d.diff"; return 0
 }
 export -f stamp_files stamp_of sums snapshot changed_since extra_roots secs build_one inventory
-export -f toolchain_root loader_current emit_text same_text tie_one cc_unit compile
-export RUST_EVAL CFLAGS
+export -f toolchain_root loader_current kept_dir emit_text same_text tie_one cc_unit compile
+export RUST_EVAL CFLAGS NOKEPT
 
 case ${1:-} in
   --list) inventory; exit 0;;
@@ -389,6 +426,7 @@ case ${1:-} in
         --root) ROOT=$2; shift 2;;
         --native) ENGINE=native; shift;;
         --unchecked) UNCHECKED=1; shift;;
+        --no-kept) NOKEPT=1; shift;;
         *) EXTRA+=("$1"); shift;;
       esac
     done

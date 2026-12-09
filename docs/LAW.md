@@ -143,6 +143,12 @@ The detail, file by file, is in `KERNEL.md`.
   obligation by what its proof rests on.
 - That the statement means what its author intended. K checks the term the elaborator built; a
   mistake in the reader or the elaborator yields a true theorem about something else.
+- Where a load rests on a kept check (`--kept`, `LANGUAGE.md` "A kept check"), for what that
+  check accepted: that the record under the directory given is what this loader wrote when it
+  ran the check on the files the record holds, and that nothing altered it since — the
+  directory is believed as a build's outputs are —; and the loader's comparison of those
+  files with the tree's, byte for byte. K ran, in another process. CI's check of the
+  toolchain's own sources rests on none.
 
 **For a compiled binary to behave as its contract says**, all of the above for each requirement, and:
 
@@ -154,6 +160,9 @@ The detail, file by file, is in `KERNEL.md`.
   system defines itself (`ast/base.shard`). A wrong row makes a program compute what its
   definition does not; it proves nothing, K reading the definition alone;
 - the check that the World is used once;
+- for the programs of a directory whose check was a kept one, that the reading of programs
+  alone gives the program the check gave: compared when the record is written, declaration
+  for declaration, by the text `--dump` prints (a projection: `v3/meta/dump.shard`);
 - the compiler, its runtime, the C compiler, libc and the operating system.
 
 The contract says nothing about memory or time.

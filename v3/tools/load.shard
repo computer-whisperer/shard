@@ -6,7 +6,7 @@
 ;;;   eval direct v3/tools/load.shard COMMON --run MODULE.FN [--fuel N] [--trace FILE]
 ;;;     [--lowered] FILE… [-- ARG…]
 ;;;   COMMON = --root DIR [--init EXPORT --init-index INDEX] [--instance-budget N] [--state]
-;;;            [--facts OUT] [--unchecked] [--link]
+;;;            [--facts OUT] [--unchecked] [--link] [--kept DIR]
 ;;; loads each FILE (under DIR, spelled from the same base) as a module with
 ;;; its imports (the view's `load_file`) and prints the records (docs/LANGUAGE.md "What
 ;;; the loader prints") — one line per module and declaration —
@@ -23,6 +23,12 @@
 ;;; environment where each such parameter's name is its implementation (LINK records; a refusal
 ;;; is LINK-ERROR and an error of the load). Where the records are printed; without the flag a
 ;;; load prints none of it and checks nothing twice.
+;;; `--kept DIR`: the load keeps checks (`session_kept`; docs/LANGUAGE.md "A kept check"): a
+;;; directory among the files is checked on its own and the check's record written under DIR,
+;;; or the record there used in its place where every file it names is unchanged — `KEPT D
+;;; used`, `checked`, `unkept` or `failed`, then the check's records. DIR must exist. Refused
+;;; with --link, --state, --both, --unchecked and --facts, which ask for what a kept check does
+;;; not hold.
 ;;; `--unchecked`: every `fn` is read as a program alone (`RUNNABLE fn F why=unchecked
 ;;; route=e_first`): nothing checks its types and it has no definition, so a type error is not
 ;;; refused. A `theorem` and a `fulfills` are passed over: the functions they speak of have no
@@ -57,7 +63,7 @@
 ;;; (`program_c`) — DIR/main.c, DIR/prog.h and the parts, DIR/map
 ;;; (each declaration against its identity and source) and DIR/sources (each module's source
 ;;; file and hash); `EMIT: DIR entry=FILE modules=N declarations=M` names the file that holds
-;;; `main`.
+;;; `main`; under --kept the load's KEPT records are printed before it.
 ;;; What the back end cannot take is refused (`EMIT: …`, exit 2) and nothing is written.
 
 (import "../meta")
@@ -83,6 +89,7 @@
 (use ast.sexpr)
 (use kernel.host.World)
 (use ast.prog.Emitted)
+(use ast.records.Rec)
 (use ast.prog.RunRes)
 (use ast.script.Tried)
 
@@ -99,7 +106,8 @@
   (lowered Bool)  ; the lowered run
   (both Bool)  ; the two readings' comparison
   (unchecked Bool)  ; every fn a program alone
-  (link Bool))  ; the link after the files
+  (link Bool)  ; the link after the files
+  (kept (List Int)))  ; the directory of kept checks; empty: none
 (fn parse_args ((args (List (List Int))) (a Args)) Args
   (measure (struct args))
   (match args
@@ -126,7 +134,8 @@
           (bool_or (int_list_eq x (utf8 "--fuel"))
             (bool_or (int_list_eq x (utf8 "--emit"))
               (bool_or (int_list_eq x (utf8 "--instance-budget"))
-                (bool_or (int_list_eq x (utf8 "--trace")) (int_list_eq x (utf8 "--facts")))))))))))
+                (bool_or (int_list_eq x (utf8 "--trace"))
+                  (bool_or (int_list_eq x (utf8 "--facts")) (int_list_eq x (utf8 "--kept"))))))))))))
 (fn flag_value ((a Args) (x (List Int)) (v (List Int))) Args
   (if (int_list_eq x (utf8 "--root")) (with Args a (root v))
   (if (int_list_eq x (utf8 "--init")) (with Args a (export v))
@@ -136,7 +145,8 @@
   (if (int_list_eq x (utf8 "--emit")) (with Args a (emit v))
   (if (int_list_eq x (utf8 "--instance-budget")) (with Args a (budget (digits_val v 0)))
   (if (int_list_eq x (utf8 "--facts")) (with Args a (facts v))
-  (with Args a (trace v)))))))))))
+  (if (int_list_eq x (utf8 "--kept")) (with Args a (kept v))
+  (with Args a (trace v))))))))))))
 
 ;; the fuel of a run where the command line names none
 (fn default_fuel () Int 1000000000000)
@@ -172,10 +182,17 @@
               (lowered false)
               (both false)
               (unchecked false)
-              (link false)))))
+              (link false)
+              (kept nil)))))
        (let ((s0 (load_flags a (session_start (Args.root a) (Args.export a) (Args.index a)))))
          (if (= (len (session_root s0)) 0)
            (exit 2 (write_line (utf8 "load: --root DIR is required") w1))
+         (if (kept_misused a)
+           (exit 2
+             (write_line
+               (utf8
+                 "load: --kept is a plain checked load's: not with --link, --state, --both, --unchecked or --facts")
+               w1))
          (if (Args.dump a) (main_dump s0 (Args.files a) (Args.facts a) w1)
          (if (< 0 (len (Args.emit a))) (main_emit s0 (Args.files a) (Args.emit a) w1)
          (match (Args.run a)
@@ -183,14 +200,21 @@
            ((some entry)
             (main_run s0 (Args.files a) entry (Args.argv a) (Args.fuel a) (Args.trace a)
               (Args.lowered a)
-              w1)))))))))))
-;; the session under the command's --instance-budget, --state, --both and --unchecked
+              w1))))))))))))
+;; the session under the command's --instance-budget, --state, --both, --unchecked and --kept
 (fn load_flags ((a Args) (s Session)) Session
   (let
     ((s1 (if (< (Args.budget a) 0) s (session_budget s (Args.budget a))))
      (s2 (if (Args.state a) (session_states s1) s1))
-     (s3 (if (Args.both a) (session_both s2) s2)))
-    (if (Args.unchecked a) (session_unchecked s3) s3)))
+     (s3 (if (Args.both a) (session_both s2) s2))
+     (s4 (if (Args.unchecked a) (session_unchecked s3) s3)))
+    (if (< 0 (len (Args.kept a))) (session_kept s4 (Args.kept a)) s4)))
+;; --kept beside a flag that asks for what a kept check does not hold
+(fn kept_misused ((a Args)) Bool
+  (bool_and (< 0 (len (Args.kept a)))
+    (bool_or (Args.link a)
+      (bool_or (Args.state a)
+        (bool_or (Args.both a) (bool_or (Args.unchecked a) (< 0 (len (Args.facts a)))))))))
 ;; a load that refused something or met an error: its records and counts, and exit 2
 (fn failed_load ((s Session) (w World)) World
   (exit 2 (write_line (append (utf8 "LOAD: ") (counts_line s)) (print_recs (records s) w))))
@@ -236,7 +260,15 @@
                    (append entry
                      (append (utf8 " modules=")
                        (append (show_nat nmod) (append (utf8 " declarations=") (show_nat ndecl))))))))
-             w3)))))))))
+             (print_kept (records s) w3))))))))))
+;; the KEPT records of a load: what became of each directory's check under --kept, which a
+;; build says before its EMIT line
+(fn print_kept ((rs (List Rec)) (w World)) World
+  (measure (struct rs))
+  (match rs
+    (nil w)
+    ((cons (RKept d k m) r) (print_kept r (write_line (record_line (RKept d k m)) w)))
+    ((cons _ r) (print_kept r w))))
 ;; every file written under DIR; the first path that cannot be written
 (fn write_under ((dir (List Int)) (fs (List (Prod (List Int) (List Int)))) (w World))
   (Prod (Option (List Int)) World)
