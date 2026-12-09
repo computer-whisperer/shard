@@ -2706,6 +2706,14 @@ entries are explained under "Measured" at the end.
   its own; not one after another — the tie was 59 of a pipeline's 88 minutes with one core of
   64 busy. What is compared is unchanged, and a log's order does not depend on the count. The
   owner: "go ahead with the two CI changes".
+- The suite starts the entrypoints that take longest on the bootstrap first (`v3/test.sh`,
+  `first`: ten names, by their seconds on the runner); not the list's order, in which an
+  entrypoint of 57 minutes that started 19 minutes in ended last and the suite was 76
+  minutes for a longest entrypoint of 61 (Measured, #907). The list is a hint kept by hand:
+  stale, it costs time and changes no result, and the log is in the list's order either
+  way. Not the last run's seconds carried from one pipeline to the next, which would keep
+  itself: a cache between pipelines for ten names. The session's own choice (2026-12-09),
+  built before it was put to the owner.
 - Before a push the dev box runs the checks a change can move, and the pipeline runs the
   whole gate after it; not the whole gate on the dev box first — 40 minutes before every
   push, most of it over what the change cannot reach. For a measure or a proof beside a

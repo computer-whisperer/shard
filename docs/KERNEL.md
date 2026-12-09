@@ -867,7 +867,9 @@ one.
 ### `v3/test.sh`
 
 `bash v3/test.sh` runs every *entrypoint* — a test program or script — `V3_TEST_JOBS` at a time
-(default 8) and exits with the number that failed. The entrypoints are found by pattern:
+(default 8) and exits with the number that failed. The ten that take longest on the bootstrap
+start first (the script's `first`, a hint kept by hand), so a run is as long as its longest
+entrypoint; the log is in the list's order whatever started first. The entrypoints are found by pattern:
 `v3/kernel/test/*_test.shard` and `v3/kernel/k/test/*_test.shard` (run as `$EVAL direct FILE`; the
 exit code is the failure count), `v3/kernel/test/*_test.sh`, the compile system's
 `v3/compile/test/*_test.sh` (the `compile_…` rows below) and `v3/tools/*/test/*_test.sh`.
