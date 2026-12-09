@@ -4048,3 +4048,15 @@ measurements; measure again before building on one.
   `replay` 2,270 s. The runner takes four jobs at a time and 904 held three: this pipeline's
   `replay` waited 39 min for a place and its `native` 1 h 14, and the pipeline was 3 h 11
   for jobs of 1 h 14, 38 min and 1 h 56.
+- The same after the merge of `compiler`, the model's run of a build program's cases on a
+  built runner (#907, 2026-12-09, `e6b113a6`; no other pipeline on the runner): the pipeline
+  1 h 20. `native` 4,150 s — the build 659, the kept checks 1,050 from the moment the
+  loader's binary stood, the emit tie 446, the native tie 1,745, the suite on the binaries
+  1,870, the toolchain check 2,970, so every gate ended 3,629 s into the script;
+  `stop_facts.sh` 309, `tie_shapes.sh` 1,163 (its program's run 893 s, 90 on the dev box),
+  `claim_build.sh` 2,396 (twenty-three builds of 394 s on average, the longest run 1,543),
+  the script 4,001. `v3` 4,728 s: the suite 4,578, 70,422 seconds of entrypoints 24 at a
+  time, the longest 3,678 (the loader pins' harness), the last to end
+  `compile_modules_test.sh`, 3,420 s from a start 1,157 s in — the kept seconds scheduled
+  24 at a time in the list's order end at 4,577, and longest first at 3,678 (computed, not
+  run). `replay` 2,985 s, the replay itself 2,614.
