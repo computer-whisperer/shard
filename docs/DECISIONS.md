@@ -3907,3 +3907,16 @@ measurements; measure again before building on one.
   A process at the ordinary priority beside niced ones in a group held to a count of
   processors (the dev box, a group of 4, 2026-12-09): a fixed piece of work 4.1 s alone,
   4.3 s beside 3 niced loops, 16.5 s beside 12; with no limit and 12 beside it, 4.4 s.
+- The same with the four steps that start together at 32 between them (#905, 2026-12-09,
+  `0b6f41f2`; the `compiler` branch's pipeline 904 on the runner, its `native` job beside
+  this one from start to end): `native` 6,952 s — the build 538 (the loader's emit 426), the
+  kept checks 956; from the build's end the emit tie 320, the native tie 1,049, the suite on
+  the binaries 1,246, the toolchain check 3,155, so every gate ended 3,693 s into the script
+  where 903's ended at 5,462; from the kept checks' end `stop_facts.sh` 218, `tie_shapes.sh`
+  283 and `claim_build.sh` 5,353 (its builds 365 to 451 s each, the twenty-three of the
+  three scripts compiling their C text at the same time; `thrice`: its run 2,076, the model's
+  run of its cases 2,826, the script's last 47 min). `v3` 4,411 s, 73,614 seconds of
+  entrypoints over the 58 that took 65,378 on 902, with 904's three jobs beside it;
+  `replay` 2,270 s. The runner takes four jobs at a time and 904 held three: this pipeline's
+  `replay` waited 39 min for a place and its `native` 1 h 14, and the pipeline was 3 h 11
+  for jobs of 1 h 14, 38 min and 1 h 56.
