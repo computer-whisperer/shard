@@ -6,10 +6,13 @@
 # states of the meaning's functions (stop_walk.shard), each question filled by the walk and
 # K's record of each theorem, or the goals that stayed open with what the walk made of them. Where the claim states the file's theorem the executable is written to
 # v3/.cache/claim_check/NAME, after K accepted that the theorem's file is those bytes.
-# A producer's loop, not a gate: the build program is built read as programs alone
-# (`v3/build.sh … --unchecked`, as the toolchain's own roots are read) so that a turn takes a
-# minute; the gate that loads it checked against the view is test/claim_build.sh. Needs
-# `v3/build.sh --all`.
+# A producer's loop: the build program is loaded checked against the view, as the gate loads it
+# (test/claim_build.sh) — a kit that does not type is refused here with the type expected and
+# the type found, where the reading of programs alone built it and its run ended in a trap of
+# the runtime. The build is half a minute on the kept checks of the toolchain's two views
+# (v3/build.sh, KEPT CHECKS; three minutes the one time it makes them), and a turn a minute
+# or two with the run. What the gate checks beyond this: the names of the ties and facts, the
+# file's bytes, the cases on the model and on the processor. Needs `v3/build.sh --all`.
 # Exit 0: every question filled, K accepted each, every module closed with no failure, and the
 # file written where the claim states one.
 set -u
@@ -37,13 +40,14 @@ done
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh --current) || { echo "CHECK: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 2; }
 D=v3/.cache/claim_check; mkdir -p "$D"
 # the binary has a name of its own, NAME_check: a build keeps its text and its log by that name
-# (v3/bin/emit/, v3/bin/NAME_check.build.log), and the checked binary of test/claim_build.sh
-# and its stamp are another's
+# (v3/bin/emit/, v3/bin/NAME_check.build.log), and the gate's build of the same program
+# (test/claim_build.sh) keeps its own by another
 P=$D/${N}_check
-v3/build.sh "$C/${N}_build.shard" "$P" --native --unchecked --root v3 > "$D/$N.build.txt" 2>&1 || {
+# a build that fails: the build's own line, then the loader's — what it refused and why, whole
+v3/build.sh "$C/${N}_build.shard" "$P" --native --root v3 > "$D/$N.build.txt" 2>&1 || {
   echo "CHECK: the build program does not build ($C/${N}_build.shard):"
-  cut -c1-700 "$D/$N.build.txt" | head -6
-  grep -E '^(READ-ERROR|LOAD-ERROR)' "v3/bin/${N}_check.build.log" 2>/dev/null | head -8 | cut -c1-700; exit 2; }
+  grep -v -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR) ' "$D/$N.build.txt" | head -4 | cut -c1-700
+  grep -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR) ' "v3/bin/${N}_check.build.log" 2>/dev/null | head -8 | cut -c1-700; exit 2; }
 # the file is asked for where the claim states its theorem (the hint `(file)`)
 WRITE=(); grep -q '(auto walk (file)' "$C/${N}_claim.shard" && WRITE=(--write "$D/$N")
 R=$D/$N.run.txt

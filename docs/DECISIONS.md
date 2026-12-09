@@ -2386,6 +2386,24 @@ entries are explained under "Measured" at the end.
   `compile_argsum_file_test.sh` starts the runner once for its seven lists (`cases`) where
   it started it seven times (`args`), and `compile_calls_cases_test.sh` once for its three
   modules' files where it started it three times.
+- THE PRODUCER'S CHECK LOADS THE BUILD PROGRAM CHECKED (2026-12-09; `v3/compile/claim_check.sh`).
+  The owner: "Go ahead and make claim_check.sh checked". The check builds a program's build
+  program as the gate does (`v3/build.sh … --native`, a checked load against the view) and
+  no longer `--unchecked`. Measured on the dev box, on the toolchain's kept checks: the
+  build 32 seconds and 3.4 GB, for 22 seconds and 2.6 GB read as programs alone; a turn of
+  the check 76 seconds for `greet` and 391 for `mend`.
+  Chosen because the reading of programs alone was there for its time — three minutes
+  checked, before a directory's check was kept — and what it cost stays: it builds what a
+  checked load refuses. A kit with a text where a list of lemma names stands was built and
+  its run ended `rt trap: inexhaustive match in kernel.sym.chars_of_sym`; checked, the
+  build is refused in 24 seconds with `type_mismatch: expected (List Symbol), found (List
+  Int)`. And a change to a file every build program is made of (`walk.shard`) passed this
+  check and failed each of the gate's twenty-one builds, an hour later (2026-12-06). The
+  rule that an ordinary root is never built `--unchecked` (below, of a build's reading)
+  now has no exception in this tree: the flag's one user left is its own test
+  (`build_test.sh`).
+  Rejected: both readings kept, the fast one for the loop and the checked one before a
+  gate — ten seconds a turn saved, and a second answer to "does it build".
 - The runtime's collector keeps a collection's marks: a cell that outlived one collection is
   not read by the next, which marks from the roots through the cells made since and stops at
   a marked one; a full collection, which forgets the marks and reads every reachable cell,
