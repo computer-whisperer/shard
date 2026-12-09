@@ -22,7 +22,8 @@
 #  - and the build GOES ON: the module closes, the session holds no failure, the exit code is 0.
 # NATIVE ONLY, an entrypoint of v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job,
 # as test/claim_build.sh is: the
-# program is built by the native loader (`v3/build.sh SRC OUT --native`, minutes) — after
+# program is built by the native loader (`v3/build.sh SRC OUT --native`: half a minute on the kept checks of the toolchain's two
+# views, about three where the load makes them) — after
 # `v3/build.sh --all`. K's records are read from the program's own printing (docs/LAW.md §6
 # ruling 35).
 # Exit code = the number of checks that failed.

@@ -60,8 +60,11 @@
 # 4 GB to 38 GB by the program — `tree` 38, `mend` 37, `thrice` 36, `sift` 20, `back`, `under` and `rev` 15, `nums`
 # 10, the others under 10; docs/OPEN.md §1). NATIVE ONLY — an entrypoint of
 # v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
-# native loader (`v3/build.sh SRC OUT --native`, a checked load of the view's implementation:
-# about three minutes alone; its run is a minute or two, `thrice`'s, `tree`'s and `mend`'s six) — after `v3/build.sh --all`.
+# native loader (`v3/build.sh SRC OUT --native`, a checked load that links the implementations
+# of the toolchain's two views: half a minute on their kept checks, which `v3/build.sh --keep`
+# makes — about three minutes, once for a loader — and the sweep runs before its builds start;
+# about three minutes for a build that finds none and checks the two itself. Its run is a
+# minute or two, `thrice`'s, `tree`'s and `mend`'s six) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -72,6 +75,11 @@ if [ $# != 1 ]; then
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
+  # the kept checks of the toolchain's two views, made or found standing before the builds
+  # start: builds started at the same moment find no record and each makes the two itself
+  # (v3/build.sh, KEPT CHECKS). No check of this test — a build that finds no record checks
+  # the directories itself, and its own checks decide
+  echo "   (claim_build: $(v3/build.sh --keep 2>&1 | tail -1))"
   printf '%s\n' "$@" | xargs -P "${V3_CLAIM_JOBS:-3}" -n 1 bash -c '"$0" "$2" > "$1/$2.txt" 2>&1' "$ME" "$ALL"
   total=0; failed=0
   for p in "$@"; do

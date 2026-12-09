@@ -106,8 +106,10 @@ The agent's, from the tree:
    public and only laws about it are behind the view, as today: "The meaning and the code as
    data are not behind the view" (`COMPILE.md` §5).
 7. **A library's proofs should be checked in the library's build.** A build program's run
-   holds 4 to 36 GB and a checked build of one takes about three minutes before its run
-   (`OPEN.md` §1, §3). What a dependent's build proves again grows with everything below it.
+   holds 4 to 38 GB (`OPEN.md` §1), and its checked build checks the implementations of the
+   toolchain's two views first: about three minutes, half a minute where those checks are
+   kept (`LANGUAGE.md`, "A kept check"). What a dependent's build proves again grows with
+   everything below it.
 8. **Code for the dependent's own types cannot be made ahead** at the bar of ruling 36: a
    sort of the dependent's records, a container of them. It is made in the dependent's build
    or it is boxed.
@@ -219,13 +221,19 @@ almost no inlining across modules" (ruling 20).
   parameter its implementation. Whether a project runs it over its libraries or takes the
   word of each library's own build is the project's choice of level (ruling 35).
 
-OPEN: how the result of a library's build is kept so a dependent's build does not make it
-again. `COMPILE.md` §8 has it open ("how results are stored and reused between builds").
-The owner refused a record that would have let a build skip the toolchain's own check —
-"Check operations being slow is a global issue for shard, and adding a cache on this
-specific part of it likely adds complexity that is too specific" (`DECISIONS.md`) — and this
-document does not reopen that; it notes that separately built libraries ask the question
-again, for a library's proofs, and that an answer for them would have to be general.
+The check of a library's directory is kept. A load that is asked to (`--kept`) checks a
+directory behind its view on its own, keeps the outcome, and a later load that reads the
+same bytes uses it; a build that rests on a kept check counts as checked (`LANGUAGE.md`,
+"A kept check"; `DECISIONS.md`: "if normal daily use of shard in a project involves running
+the same heavy pass multiple times, then a cache of some kind seems necessary"). So a
+library's own proofs, where they are text in its directory, are checked once and not by
+each dependent. A directory with a proof inside a function's body has no record
+(`OPEN.md` §3).
+
+OPEN: what a library's BUILD PROGRAM made — the code, and the proofs of its ties, which are
+the outcome of a run and not text in the directory — and how a dependent's build has it
+without making it again. `COMPILE.md` §8 has it open ("how results are stored and reused
+between builds").
 
 ## 5. What this does not answer: what a view must come to say
 
@@ -280,7 +288,8 @@ None is asked now. If the proposal goes on, these are what it turns on:
    exception.
 3. That no format of bytes is designed.
 4. That optimisation across modules is on intermediate code only.
-5. How a library's checked results are kept between builds (§4.6).
+5. How what a library's build program made is kept between builds (§4.6); the check of its
+   directory is kept.
 6. For each matter of §5, its form — each when an example needs it.
 
 ## 8. Tests that would refute it
