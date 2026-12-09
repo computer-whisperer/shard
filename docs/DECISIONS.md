@@ -2633,6 +2633,36 @@ entries are explained under "Measured" at the end.
   consumer's load and the kept check both read is compared by its hash, as a fork's is; and
   the link refuses a session that rests on a kept check, where it would otherwise find
   nothing to link and say nothing.
+- CI's `native` job runs its steps at the same time once the toolchain is built
+  (`v3/native.sh`); not one after the other, which made a pipeline 3 h 58 for a job whose
+  steps read nothing of each other and which ran one to four processes on its 32 cores for
+  2.4 of those hours (Measured, #898). Each step's output is held and printed in a fixed
+  order, and every step runs to its end whatever another's result. With it:
+  - The kept checks of the toolchain's two views are made once, beside the build, as soon as
+    the loader's binary stands (`v3/build.sh --keep`: the two directories loaded alone); not
+    left to the first build that finds no record — the compile step's builds start at the
+    same moment, each finds none, and each makes the two itself.
+  - The native tie does not run the loader pins' harness; not the same comparison twice a
+    pipeline — the harness is an entrypoint of the suite, the suite's two runs are compared
+    entrypoint by entrypoint (`suite_tie.sh`), and under the bootstrap it is one process of
+    54 minutes on the runner. What went with it: the tie compared the two streams apart with
+    nothing normalized, where the suite's comparison takes them as one text and reads a count
+    of seconds as one.
+  - The Rust evaluator is built with `panic = "abort"`: an internal error of the evaluator
+    ends its process at once (a shell's exit 134, where an unwound panic gave 101), and
+    whatever runs on it takes 15 to 21 % less time (Measured); not link-time optimisation
+    or one unit of code generation, which change nothing that was measured, and not a build
+    guided by a profile, which is 3 % more for a second build and a training run in every
+    job.
+  - The compile step's three scripts run at the ordinary priority and the other steps under
+    `nice`: together the steps ask for more than the job's cores, and the job is as long as
+    its longest chain of single processes, a build program of the compile step.
+  Put to the owner as a list with what each takes off a pipeline (2026-12-09), who answered:
+  "Go ahead with your lean". On the same list and not built: a job of its own for the
+  compile step (it would build the toolchain again or carry it as an artifact, and running
+  the steps at the same time gives what it would); the replay stepping aside on a push that
+  changed nothing its binary is built from; a newer push cancelling a pipeline that is
+  running. What remains long is in `OPEN.md` §3.
 - The loader asks its account of proved obligations about a name once, as the name enters a
   closure, and each round of the replacement reads what was found (`loader.shard`
   `dis_marks`, `discharge_marks`; the link's `link_proved` on the same list, an obligation
@@ -3829,3 +3859,24 @@ measurements; measure again before building on one.
   most. On the Init replay the two change nothing: 604 s without, 607 s with both, side by
   side. After them the load's time is allocation and collection (over a third of the
   samples), the maps keyed by integers (12%), and K's inference and conversion.
+- A pipeline with the `native` job's steps one after the other (#898, 2026-12-07; the runner,
+  seconds from the job logs): `native` 14,201 s and with it the pipeline — the build 861
+  (the twelve roots over the whole toolchain 500 to 716 s of emit each, the loader's 603 and
+  its compile 52), the emit tie 100, the toolchain check 1,896, the native tie 3,457 (3,221
+  of it the loader pins' harness under the bootstrap, one process), the suite on the binaries
+  703, `claim_build.sh` 5,574 (`thrice`: its build 860, its run 1,542, then the model's run
+  of its cases, one process the log does not time), `stop_facts.sh` 779 (one build, 764),
+  `tie_shapes.sh` 677 (one build, 632). `v3` 4,688 s: 78,475 seconds of entrypoints at 24 at
+  a time, 40,858 of them the compile step's tests, the longest entrypoint 4,142. `replay`
+  2,740 s, the replay itself 2,325 at 26 GB. Of the 53 code pushes behind the last 60
+  pipelines, 25 changed only `v3/compile/` and documents.
+- The Rust evaluator built with `panic = "abort"` (2026-12-09; the old build and the new
+  side by side, the output the same bytes): a loader's start on the smallest pin 32 s to
+  25, five pairs; `rows_test.shard` 93 s to 79; `matcher_test.shard` 97 s to 80; the
+  loader's own emit 177 s to 151, the C text the same 39 files. `lto = "fat"`, `lto =
+  "thin"` and `codegen-units = 1` alone: 32 s each, as without; all three with the abort
+  24.6 s; a build guided by a profile of that start 24.0 s. In a profile of the start the
+  evaluator's own loop is 71 % of the samples (`push_args`, `eval_ir`).
+- The kept checks of the toolchain's two views made by a load of the two directories alone
+  (`v3/build.sh --keep`, 2026-12-09): 217 s, and each record the same bytes as the one a
+  client's load writes (3.4 MB and 10.1 MB).

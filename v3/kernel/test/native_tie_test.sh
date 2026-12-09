@@ -27,11 +27,14 @@
 # view), a dump, an example, a program run under ev with and without fuel; (4) prove
 # regenerating two examples' sidecars and a measure run; (5) t0 over the export's first 3,000
 # lines with -v -a -p, the usage line, the wrong-pin fixture; (6) initindex building and
-# verifying an index over the same lines; (7) one harness, loader_pins_test, over every
-# loader pin; (8) the tree's authored files byte-identical before and after. Exit = the
-# checks that failed. Run after `v3/build.sh --all`; v3/test.sh runs it under V3_NATIVE=1.
+# verifying an index over the same lines; (7) the tree's authored files byte-identical before
+# and after. Exit = the checks that failed. Run after `v3/build.sh --all`; v3/test.sh runs it
+# under V3_NATIVE=1.
+# A test program of the inventory is no workload here (the shim's check runs one): each is an
+# entrypoint of the suite, and the suite's two runs are compared entrypoint by entrypoint
+# (suite_tie.sh; CI's suite_tie job).
 #
-# The workloads of (2) to (7) are independent of each other and run V3_TIE_JOBS at a time
+# The workloads of (2) to (6) are independent of each other and run V3_TIE_JOBS at a time
 # (default 8), each under both engines in turn; the log's order is fixed (below, THE WORKLOADS).
 cd "$(dirname "$0")/../../.."
 # the bootstrap side, never the shim: v3/test.sh exports EVAL=v3/bin/eval under V3_ENGINE=native
@@ -217,9 +220,8 @@ for ex in auto tactic; do
   mkdir -p "$SCRATCH/$ex"; for f in v3/examples/$ex/*.shard; do case $f in *.auto.shard) ;; *) cp "$f" "$SCRATCH/$ex/";; esac; done
 done
 
-# started longest first — (7) the harness over every loader pin, the two runs of t0 under ev,
-# calc's binary — so that the last to end is not one that waited for a place
-VERDICT='^loader_pins_test: failures = ' unit harness tie "harness loader_pins_test" loader_pins_test
+# started longest first — the two runs of t0 under ev, calc's binary — so that the last to end
+# is not one that waited for a place
 VERDICT='^T0: ' unit load_run_t0 tie "load run t0" load --root v3 $INIT --unchecked --run kernel.t0.main v3/kernel/t0.shard v3/kernel/k -- -a "$SCRATCH/fix300.ndjson"
 VERDICT='^RUN: out of fuel' unit load_run_fuel tie "load run fuel" load --root v3 $INIT --unchecked --fuel 20000 --run kernel.t0.main v3/kernel/t0.shard v3/kernel/k -- -a "$SCRATCH/fix300.ndjson"
 unit calc calc_binary
@@ -256,10 +258,8 @@ collect prove_auto prove_use_split prove_measure
 echo "native_tie_test: prove tied over two sidecars regenerated and a measure run"
 collect t0_fixture t0_usage t0_wrong_pin initindex
 echo "native_tie_test: t0 and initindex tied over the export's first 3,000 lines and their usage lines"
-collect harness
-echo "native_tie_test: the loader pins' harness tied"
 
-# ---- (8) the authored tree untouched
+# ---- (7) the authored tree untouched
 checks=$((checks+1)); [ "$(tree_state)" = "$before" ] || { bad "the tree's authored files changed under the tie"; diff <(echo "$before") <(tree_state) | head -5; }
 
 echo "native_tie_test: $checks checks, $fail failed, in $(( $(date +%s) - s0 )) s"

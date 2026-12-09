@@ -304,7 +304,8 @@ export's chunks), `v3/tools/prove.shard` (the prover's command), `initindex.shar
 
 | script | what it does | called by |
 |---|---|---|
-| `v3/build.sh` | the emit — on the bootstrap or by the loader's binary —, then `cc` on the text's units side by side and the link; the inventory, the stamp, the shim `v3/bin/eval`; the emit tie (`--tie`) | CI, `v3/fmt.sh`, the shim (`--stamp`), `native_tie_test.sh`, `bin_test.sh`, `build_test.sh`, `shardfmt_test.sh` |
+| `v3/build.sh` | the emit — on the bootstrap or by the loader's binary —, then `cc` on the text's units side by side and the link; the inventory, the stamp, the shim `v3/bin/eval`; the emit tie (`--tie`); the kept checks of the toolchain's two views made ahead of the builds that use them (`--keep`) | CI, `v3/fmt.sh`, the shim (`--stamp`), `native_tie_test.sh`, `bin_test.sh`, `build_test.sh`, `shardfmt_test.sh` |
+| `v3/native.sh` | CI's `native` job in one script: the toolchain built on the bootstrap and, beside it, the kept checks as soon as the loader's binary stands; then the emit tie, the toolchain check, the native tie, the suite on the binaries and the compile step's three scripts at the same time, each one's output held and printed in a fixed order | CI (`native`) |
 | `v3/test.sh` | every entrypoint on one engine, in parallel; keeps outputs for the suite tie | CI (`v3`, `native`), authors |
 | `v3/fmt.sh` | lists or rewrites sources that are not canonical; builds `v3/bin/shardfmt` when stale | authors; `shardfmt_test.sh` (`--list`) |
 | `v3/t0_full.sh` | the engines' tie on 100,000 lines, then the full Init replay against its pins | CI (`v3`), `test/t0_gate_test.sh` (with stub engines) |
@@ -728,7 +729,10 @@ and runs FILE's `main` on `(World 0)` with ARGS as the arguments; the exit code 
 or 2 when the closure does not load or the run fails. `eval dump [--root DIR] [--facts F] FILE…`
 prints the closure read as a canonical text and runs nothing; its exit code is 3 when a form was
 left unread. DIR is the package root, `v3` where none is named, as for `v3/build.sh`. It performs
-the host calls itself and is trusted by review; its 28 unit tests run in CI.
+the host calls itself and is trusted by review; its unit tests run in CI. A panic — an
+internal error of the evaluator, never a program's — ends the process at once, exit 134 under
+a shell: the release build compiles nothing in for unwinding (`Cargo.toml`, `panic = "abort"`),
+and what runs on the evaluator takes 15 to 21 % less time for it.
 
 *Its reader* (`plain/`) reads the toolchain's own sources and an ordinary program alike. A file
 is a module named by its path under DIR, a name an identity resolved through the file's scope,
@@ -819,10 +823,9 @@ binary without a stamp; the flag on a root of the inventory is refused.
 *The engine of an emit.* The loader's own root is emitted on the bootstrap and never by a
 binary, so no binary builds its successor. A missing or stale `v3/bin/load` fails a build that
 names it (`--native`, or a root of `--all` after the loader's); nothing falls back to the
-bootstrap. On the dev box `--all` builds the 32 binaries in 364 s at 8 roots at a time: the
-loader's emit 159 s and its compile 11 s, then the other 31, whose compiles fill the machine.
-The tie of that build, the bootstrap emitting 31 roots again 8 at a time, is 710 s beside one
-other test of the suite.
+bootstrap. On the dev box `--all` builds the loader in 141 s of emit and 10 s of compile, then
+the other 31 at 8 roots at a time, whose compiles fill the machine, in about 180 s.
+The tie of that build, the bootstrap emitting 31 roots again 8 at a time, is 393 s.
 
 *The readings of a toolchain root.* A build compiles the reading of programs alone, and so
 does every test that runs or dumps a toolchain root: `--unchecked`. `parity_test.sh` holds
@@ -985,12 +988,16 @@ closure equal to Lean's own (`v3/t0_axioms_cmp.sh`); and all 20 accelerator cand
 | `host` | host | `bin/ci_docs_only.sh --self-test`; the Rust evaluator built; `cargo test` |
 | `v3` | gate | the export; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
 | `replay` | gate | the export; the Init index; `v3/build.sh`; `v3/t0_full.sh` |
-| `native` | gate | the export; the Init index; `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time; `v3/build.sh --tie`; `toolchain_check.sh`, 24 roots at a time; the native tie, 24 workloads at a time; the suite on the binaries, 24 entrypoints at a time (outputs kept); the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
+| `native` | gate | the export; the Init index; then `v3/native.sh`: `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time, with `v3/build.sh --keep` beside it once the loader's binary stands; then, at the same time, `v3/build.sh --tie`; `toolchain_check.sh`, 24 roots at a time; the native tie, 24 workloads at a time; the suite on the binaries, 24 entrypoints at a time (outputs kept); the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
 | `suite_tie` | tie | `suite_tie.sh` over the two kept runs |
 
 The three gate jobs run side by side on one machine, each held to 32 of its 64 cores by the
 runner; the work inside a job is processes of one thread each, so a job's time is its longest
-single process — in `v3`, the suite's longest entrypoint under the bootstrap.
+single process — in `v3`, the suite's longest entrypoint under the bootstrap. In `native` the
+steps after the build ask together for more than the 32 cores, and the job is the build and
+then its longest chain of single processes: one build program of the compile step, its build,
+its run and the model's run of its cases. The compile step's scripts run at the ordinary
+priority and the other steps under `nice`, so the chain keeps its time (`v3/native.sh`).
 
 *Documents-only pushes.* When every file a push changed ends in `.md`, `v3`, `replay`, `native`
 and `suite_tie` print `DOCUMENTATION-ONLY PUSH` and end green in seconds
@@ -999,12 +1006,12 @@ the push that carried the code.
 The whole push is examined, so code pushed with its documents is gated, and any doubt (a new
 branch, a manual run) runs the gates. `glab ci run -b main` forces a full run.
 
-*Durations:* the loader's own closure (10,274 declarations) emits in about 160 s on the
+*Durations:* the loader's own closure (10,406 declarations) emits in about 140 s on the
 bootstrap as a build reads it, and in 16 s by the loader's binary, on the dev box, and its C text — 35 units — compiles in 11 s side by side; the checked load of that closure, the toolchain's check, is 188 s on the binary at 3 GB; the export takes 77 s and its axiom oracle 15 s; the full
 replay 540 s on the dev box and near four times that on the CI runner, at 28 GB; the index about 1,950 s on
 the bootstrap on the CI runner, 14 times the binary's. The runner takes 2 to 3 times the dev
 box's time for a step (`DECISIONS.md`, Measured, has a pipeline's minutes). CI's timeouts
 are 30 min (`host`), 4 h (`v3`: the suite on the bootstrap takes 1 h 10 on the
 runner, its longest entry `compile_argsum_file_test` 1 h 01 of that), 6 h (`native`: 3 h 20
-to 3 h 55 with another pipeline's jobs beside it for part of the time, a little over half
-of it the compile step's build programs), 3 h (`replay`) and 20 min (`suite_tie`).
+to 3 h 57 while its steps ran one after the other, a little over half of it the compile
+step's build programs; at the same time they are, on those steps' times, 1 h 50), 3 h (`replay`) and 20 min (`suite_tie`).

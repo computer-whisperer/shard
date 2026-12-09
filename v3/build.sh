@@ -24,6 +24,9 @@
 #   v3/build.sh --tie    after --all: the C text of every root of the inventory produced again
 #                        by the engine that did not build it and compared with the build's, byte
 #                        for byte, V3_BUILD_JOBS roots at a time; exit = the roots not the same
+#   v3/build.sh --keep   after the loader's binary is built: the kept checks of the toolchain's
+#                        two views made, or found standing, by one load on that binary (KEPT
+#                        CHECKS, below); exit 0 = both records stand
 #   v3/build.sh --stamp NAME   the stamp v3/bin/NAME would carry now (empty: never emitted)
 #   v3/build.sh --list   the inventory: NAME SRC
 #   v3/build.sh --shim   the engine shim v3/bin/eval (--all writes it last): the bootstrap's
@@ -47,9 +50,9 @@
 #
 # THE EMIT'S ENGINE. An emit is a run of the loader, and the loader runs on the bootstrap
 # (`eval direct v3/tools/load.shard …`) or as its own binary (`v3/bin/load …`). `--all` builds
-# the loader's binary on the bootstrap and every other root by that binary: on the dev box 32
-# binaries in 364 s at 8 roots at a time — the loader's emit 159 s and its compile 11 s, then
-# the other 31, whose compiles fill the machine. One root is emitted on the
+# the loader's binary on the bootstrap and every other root by that binary: on the dev box the
+# loader's emit is 141 s and its compile 10 s, then the other 31 at 8 roots at a time, whose
+# compiles fill the machine, about 180 s. One root is emitted on the
 # bootstrap unless --native names the binary. The binary must then be current: a missing or
 # stale v3/bin/load fails the build, and nothing falls back to the bootstrap. The loader's own
 # root is built on the bootstrap alone, so the chain has one link and no binary builds its
@@ -98,6 +101,9 @@
 # kernel/k used, meta used`). `--no-kept` asks for the load that checks everything itself; a
 # root read `--unchecked` and the roots of the inventory keep and use none, and so does CI's
 # check of the toolchain's sources (kernel/test/toolchain_check.sh).
+# Builds started at the same moment each find no record, and each makes the two itself: nothing
+# is saved. `--keep` makes them first — one load of the two directories alone, no program
+# built —, and CI's native job runs it before the compile step's builds start (v3/native.sh).
 #
 # THE STAMP: sha256 over the root's closure sources (the emit's `sources` list),
 # the toolchain's sources — v3/kernel/*.shard v3/ast/*.shard v3/meta/*.shard v3/meta/prog/*.shard, the back end among them, the loader's command v3/tools/load.shard, k/*.shard, k's view —,
@@ -373,6 +379,21 @@ case ${1:-} in
     engine=${V3_ALL_ENGINE:-native}; [ "$src" = v3/tools/load.shard ] && engine=bootstrap
     build_one "$engine" "$name" "$src" "v3/bin/$name" v3 $(extra_roots "$src");;
   --tie-one) tie_one "$2" "$3";;   # NAME SRC (the --tie worker)
+  --keep)   # the two views' directories loaded alone with --kept: each record made or found
+    ensure_index || exit 1
+    loader_current || { echo "v3/build.sh --keep: v3/bin/load is missing or stale (v3/build.sh --all)"; exit 1; }
+    read -r EXPORT INDEX < <(v3/kernel/test/init_index.sh --current 2>/dev/null) && [ -n "${INDEX:-}" ] || { echo "v3/build.sh --keep: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
+    kd=$(kept_dir); log=$(mktemp); trap 'rm -f "$log"' EXIT
+    s=$(date +%s)
+    v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX" --kept "$kd" v3/kernel/k v3/meta > "$log" 2>&1; rc=$?
+    kept=$(sed -n 's/^KEPT \([^ ]*\) \([a-z]*\).*/\1 \2/p' "$log" | paste -sd, - | sed 's/,/, /g')
+    # a record stands where the loader used one or wrote one after its check (`checked`); it
+    # says `unkept` of a directory it will not keep and `failed` of one its check refused
+    if [ "$rc" = 0 ] && [ "$(grep -c -E '^KEPT [^ ]+ (used|checked)' "$log")" = 2 ]; then
+      echo "v3/build.sh --keep: $kept, in $(secs $s) s ($kd)"; exit 0
+    fi
+    echo "FAIL: --keep: the load exits $rc${kept:+; $kept}"; grep -m3 -E '^(KEPT|REFUSE|ERROR|READ-ERROR|LOAD-ERROR|IMPL REFUSE|IMPL-ERROR) ' "$log" | cut -c1-300
+    exit 1;;
   --tie)
     ensure_index || exit 1
     JOBS=${V3_BUILD_JOBS:-8}

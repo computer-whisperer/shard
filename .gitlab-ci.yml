@@ -9,11 +9,11 @@
 #   replay      the full replay of the pinned Lean `Init` export on compiled K against its
 #               pinned verdict (v3/t0_full.sh).
 #   native      every root of the inventory built by V3's own back end on the bootstrap
-#               (v3/build.sh --all --bootstrap: meta/lower.shard, meta/cgen.shard, cc), each
-#               root's C text tied to the loader binary's emit of it (v3/build.sh --tie), the
-#               toolchain's own sources loaded checked by the loader's binary
-#               (kernel/test/toolchain_check.sh), the byte-tie gate, the suite on the
-#               binaries, then the compile step's build programs (compile/test/).
+#               (v3/build.sh --all --bootstrap: meta/lower.shard, meta/cgen.shard, cc); then,
+#               side by side (v3/native.sh), each root's C text tied to the loader binary's
+#               emit of it (v3/build.sh --tie), the toolchain's own sources loaded checked by
+#               the loader's binary (kernel/test/toolchain_check.sh), the byte-tie gate, the
+#               suite on the binaries and the compile step's build programs (compile/test/).
 #   suite_tie   the two suite runs compared entrypoint by entrypoint.
 #
 # NO HAND-OFF BETWEEN JOBS but the suite's kept outputs (v3 and native to suite_tie): each gate
@@ -25,7 +25,11 @@
 # are cores: 24 entrypoints of the suite at a time (V3_TEST_JOBS), 28 roots of the build
 # (V3_BUILD_JOBS) and 28 compiles of their C text over all of them (V3_CC_JOBS, whose default
 # is what `nproc` prints), 24 workloads of the byte-tie gate (V3_TIE_JOBS). A job's time is then its
-# longest single process — in `v3` the suite's longest entrypoint under the bootstrap.
+# longest single process — in `v3` the suite's longest entrypoint under the bootstrap. In
+# `native` the steps after the build run at the same time and ask together for more than the
+# 32 cores: the job is as long as the build and then its longest chain of single processes, a
+# build program of the compile step, which runs at the ordinary priority while the other steps
+# run under `nice` (v3/native.sh).
 #
 # DOCUMENTATION-ONLY PUSHES. A push that changed only `.md` files gates nothing:
 # `v3`, `replay`, `native` and `suite_tie` ask bin/ci_docs_only.sh first and step aside — each
@@ -104,9 +108,9 @@ v3:
 # The Init replay (v3/t0_full.sh): K compiled by V3's back end (v3/build.sh), unproven, so the
 # run first byte-ties the binary's verbose per-declaration output against the bootstrap on a
 # prefix, then replays the whole pinned Lean `Init` export and requires the pinned verdict
-# line (v3/t0_expected.txt). One process for twenty minutes, so it has a job of its own beside
-# the suite and waits for nothing. The replay holds a 30 GB peak resident set (the export
-# tables hold every referenced node) — the high-cpu machine has the memory.
+# line (v3/t0_expected.txt). One process for forty minutes on the runner, so it has a job of
+# its own beside the suite and waits for nothing. The replay holds a 26 GB peak resident set
+# (the export tables hold every referenced node) — the high-cpu machine has the memory.
 replay:
   stage: gate
   tags:
@@ -136,31 +140,36 @@ replay:
     when: always
     expire_in: 30 days
 
-# The native toolchain: every root of the inventory built — the V3 loader's emit
-# (load.shard --emit: meta/lower.shard, meta/cgen.shard) and cc into v3/bin/ —, every emit
-# on the bootstrap here, so that no binary of a pipeline rests on another. An author's build
-# (v3/build.sh --all) has the loader's binary emit the other roots; the emit tie (v3/build.sh
-# --tie) is what that rests on: the loader's binary emits every root again and each text is
-# the bootstrap's, byte for byte — seconds a root. Then the check of the toolchain's sources
-# (kernel/test/toolchain_check.sh): every other load of a toolchain root reads it --unchecked,
-# and here the loader's binary loads each root checked — nothing refused, its program the
-# bootstrap reader's text —, the small roots on the bootstrap too. Then the
-# byte-tie gate (kernel/test/native_tie_test.sh): the suite's workloads under the bootstrap
-# and the binaries, stdout, stderr, exit status and artifacts byte for byte; then the whole
-# suite on the binaries (V3_ENGINE=native: the shim v3/bin/eval), its outputs kept for the
-# suite_tie job below. Last the compile step's build programs
-# (compile/test/claim_build.sh, stop_facts.sh, tie_shapes.sh): each a project's own program,
-# built by the loader's binary checked against the view and run — what such a build derives
-# is checked on this engine alone (docs/LAW.md §6 ruling 35); a build of one holds 4 GB and
-# its run up to 36, 210 GB for claim_build.sh's twenty-one together, and the runner has the
-# memory for all of them at once (V3_CLAIM_JOBS). Its own job beside `v3` so that the bootstrap
-# suite keeps its time. The byte-tie gate's workloads run side by side, each under both engines in
-# turn.
-# THE TIME LIMIT. The job has taken 3 h 20 to 3 h 55 (pipelines 892 to 895, each beside
-# another pipeline's jobs for part of its time), a little over half of it the compile step's
-# three scripts; at 4 h a run that had two pipelines beside it was cut with no check failed
-# (pipeline 896, 2026-12-07). 6 h is room for such a run, not a size the job is meant to
-# reach.
+# The native toolchain (v3/native.sh). First every root of the inventory built — the V3
+# loader's emit (load.shard --emit: meta/lower.shard, meta/cgen.shard) and cc into v3/bin/ —,
+# every emit on the bootstrap here, so that no binary of a pipeline rests on another. Then, at
+# the same time:
+#   the emit tie (v3/build.sh --tie). An author's build (v3/build.sh --all) has the loader's
+#     binary emit the other roots, and this is what that rests on: the loader's binary emits
+#     every root again and each text is the bootstrap's, byte for byte — seconds a root.
+#   the check of the toolchain's sources (kernel/test/toolchain_check.sh). Every other load of
+#     a toolchain root reads it --unchecked; here the loader's binary loads each root checked
+#     — nothing refused, its program the bootstrap reader's text —, the small roots on the
+#     bootstrap too.
+#   the byte-tie gate (kernel/test/native_tie_test.sh): fixed workloads under the bootstrap
+#     and the binaries, stdout, stderr, exit status and artifacts byte for byte, the workloads
+#     side by side, each under both engines in turn.
+#   the whole suite on the binaries (V3_ENGINE=native: the shim v3/bin/eval), its outputs kept
+#     for the suite_tie job below.
+#   the compile step's build programs (compile/test/claim_build.sh, stop_facts.sh,
+#     tie_shapes.sh): each a project's own program, built by the loader's binary checked
+#     against the view and run — what such a build derives is checked on this engine alone
+#     (docs/LAW.md §6 ruling 35). The check of the view's implementation is made once, beside
+#     the build, as soon as the loader's binary stands (v3/build.sh --keep), and every one of
+#     these builds rests on that record. A program's run holds up to 36 GB, 210 GB for
+#     claim_build.sh's twenty-one together, and the runner has the memory for all of them at
+#     once (V3_CLAIM_JOBS).
+# Its own job beside `v3` so that the bootstrap suite keeps its time.
+# THE TIME LIMIT. With its steps one after the other the job took up to 3 h 57 (pipeline 898),
+# a little over half of it the compile step's three scripts, and at a limit of 4 h a run that
+# had two pipelines beside it was cut with no check failed (pipeline 896, 2026-12-07). Side by
+# side the job is the build and then its longest step, on pipeline 898's times 1 h 50. 6 h is
+# room for a run beside other pipelines, not a size the job is meant to reach.
 native:
   stage: gate
   tags:
@@ -182,14 +191,7 @@ native:
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - v3/export.sh
     - v3/kernel/test/init_index.sh
-    - V3_BUILD_JOBS=28 V3_CC_JOBS=28 v3/build.sh --all --bootstrap
-    - V3_BUILD_JOBS=28 v3/build.sh --tie
-    - V3_CHECK_JOBS=24 v3/kernel/test/toolchain_check.sh
-    - V3_TIE_JOBS=24 v3/kernel/test/native_tie_test.sh
-    - V3_TEST_JOBS=24 V3_ENGINE=native V3_TEST_OUT=v3/bin/suite/native bash v3/test.sh
-    - V3_CLAIM_JOBS=24 v3/compile/test/claim_build.sh
-    - v3/compile/test/stop_facts.sh
-    - v3/compile/test/tie_shapes.sh
+    - V3_BUILD_JOBS=28 V3_CC_JOBS=28 V3_CHECK_JOBS=24 V3_TIE_JOBS=24 V3_TEST_JOBS=24 V3_CLAIM_JOBS=24 v3/native.sh
   artifacts:
     paths:
       - v3/bin/*.build.log
