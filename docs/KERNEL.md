@@ -988,16 +988,21 @@ closure equal to Lean's own (`v3/t0_axioms_cmp.sh`); and all 20 accelerator cand
 | `host` | host | `bin/ci_docs_only.sh --self-test`; the Rust evaluator built; `cargo test` |
 | `v3` | gate | the export; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
 | `replay` | gate | the export; the Init index; `v3/build.sh`; `v3/t0_full.sh` |
-| `native` | gate | the export; the Init index; then `v3/native.sh`: `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time, with `v3/build.sh --keep` beside it once the loader's binary stands; then, at the same time, `v3/build.sh --tie`; `toolchain_check.sh`, 24 roots at a time; the native tie, 24 workloads at a time; the suite on the binaries, 24 entrypoints at a time (outputs kept); the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
+| `native` | gate | the export; the Init index; then `v3/native.sh`: `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time, with `v3/build.sh --keep` beside it once the loader's binary stands; then, at the same time, `v3/build.sh --tie`, 4 roots at a time; `toolchain_check.sh`, 14 roots at a time; the native tie, 4 workloads at a time; the suite on the binaries, 10 entrypoints at a time (outputs kept); and, once the kept checks stand, the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
 | `suite_tie` | tie | `suite_tie.sh` over the two kept runs |
 
 The three gate jobs run side by side on one machine, each held to 32 of its 64 cores by the
 runner; the work inside a job is processes of one thread each, so a job's time is its longest
 single process — in `v3`, the suite's longest entrypoint under the bootstrap. In `native` the
-steps after the build ask together for more than the 32 cores, and the job is the build and
-then its longest chain of single processes: one build program of the compile step, its build,
-its run and the model's run of its cases. The compile step's scripts run at the ordinary
-priority and the other steps under `nice`, so the chain keeps its time (`v3/native.sh`).
+job is the build and then its longest chain of single processes: one build program of the
+compile step, its build, its run and the model's run of its cases. The runner's limit is on
+all a job's processes together — asked for more than the 32, every process is held back with
+the rest, whatever its priority —, so the four steps that start when the build ends have 32
+between them, and the compile step's scripts come on top at the ordinary priority, the four
+under `nice` (`v3/native.sh`). The three jobs' processes are more than the machine's 32
+physical cores, and each job is the slower for the others: `v3` took 1 h 07 with `native`
+at one to 28 processes beside it and 1 h 35 beside two `native` jobs, one of them at its
+limit throughout (pipelines 902, 903).
 
 *Documents-only pushes.* When every file a push changed ends in `.md`, `v3`, `replay`, `native`
 and `suite_tie` print `DOCUMENTATION-ONLY PUSH` and end green in seconds
@@ -1011,7 +1016,9 @@ bootstrap as a build reads it, and in 16 s by the loader's binary, on the dev bo
 replay 540 s on the dev box and near four times that on the CI runner, at 28 GB; the index about 1,950 s on
 the bootstrap on the CI runner, 14 times the binary's. The runner takes 2 to 3 times the dev
 box's time for a step (`DECISIONS.md`, Measured, has a pipeline's minutes). CI's timeouts
-are 30 min (`host`), 4 h (`v3`: the suite on the bootstrap takes 1 h 10 on the
-runner, its longest entry `compile_argsum_file_test` 1 h 01 of that), 6 h (`native`: 3 h 20
-to 3 h 57 while its steps ran one after the other, a little over half of it the compile
-step's build programs; at the same time they are, on those steps' times, 1 h 50), 3 h (`replay`) and 20 min (`suite_tie`).
+are 30 min (`host`), 4 h (`v3`: the suite on the bootstrap takes 1 h 05 to 1 h 32 on the
+runner by what else runs there, its longest entry `compile_argsum_file_test` 58 to 86 min
+of that), 6 h (`native`: 2 h 12 with its steps at the same time and another pipeline beside
+it, the last 38 min one process, the model's run of a build program's cases; 3 h 20 to
+3 h 57 while the steps ran one after the other), 3 h (`replay`: 41 min alone, 1 h beside two
+`native` jobs) and 20 min (`suite_tie`).

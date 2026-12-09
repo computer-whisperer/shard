@@ -27,13 +27,19 @@
 # a line with its exit status and its seconds; one line is printed at once when a step ends.
 # Every step runs to its end whatever another's result. Exit = the steps that failed.
 #
-# HOW MANY AT A TIME. Each step takes its count from the environment as it does alone
-# (V3_BUILD_JOBS, V3_CC_JOBS, V3_CHECK_JOBS, V3_TIE_JOBS, V3_TEST_JOBS, V3_CLAIM_JOBS), so
-# together they ask for more processors than the job has. The job is as long as its longest
-# chain of single processes, which is one build program of the compile step — its build, its
-# run, the model's run of its cases —, so the records and the compile step's three run at the
-# ordinary priority and the four others under `nice`: those take the processors the chain
-# leaves, and the work done is the same.
+# HOW MANY AT A TIME. Each step takes its count from the environment: the build V3_BUILD_JOBS
+# and V3_CC_JOBS, the toolchain check V3_CHECK_JOBS, the suite V3_TEST_JOBS, the native tie
+# and, here, the emit tie V3_TIE_JOBS, the compile step's programs V3_CLAIM_JOBS. CI holds
+# the job to a count of processors, and the limit is on all its processes together: asked for
+# more, every process of the job is stopped for a part of each moment, whatever its priority
+# — `nice` orders the processes that share a processor and exempts none from the limit. So
+# the counts of the four steps that start together add up to the job's processors
+# (.gitlab-ci.yml gives them); the compile step's programs come on top for the minutes their
+# builds and runs are many.
+# The job is as long as its longest chain of single processes, which is one build program of
+# the compile step — its build, its run, the model's run of its cases —, so the records and
+# the compile step's three run at the ordinary priority and the four others under `nice`:
+# where two share a processor, the chain's goes first.
 # Sized for the runner, not for a desk: with the runner's counts the compile step's programs
 # hold 210 GB at their peak (compile/test/claim_build.sh) and the toolchain check 3 GB a root.
 set -u
@@ -69,7 +75,7 @@ if [ "$rc" != 0 ]; then
 fi
 
 # ---- the gates, side by side
-run emit_tie        nice -n 10 v3/build.sh --tie &
+run emit_tie        nice -n 10 env V3_BUILD_JOBS="${V3_TIE_JOBS:-8}" v3/build.sh --tie &
 run toolchain_check nice -n 10 v3/kernel/test/toolchain_check.sh &
 run native_tie      nice -n 10 v3/kernel/test/native_tie_test.sh &
 run suite           nice -n 10 env V3_ENGINE=native V3_TEST_OUT=v3/bin/suite/native bash v3/test.sh &

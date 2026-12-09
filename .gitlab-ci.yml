@@ -22,14 +22,20 @@
 # HOW MANY AT A TIME. `v3`, `replay` and `native` run side by side on the high-cpu runner, whose
 # jobs are each held to 32 cores of the machine's 64 (the runner's `cpu_limit`; `nproc` prints
 # 64). Inside a job the work is independent processes of one thread each, so the counts below
-# are cores: 24 entrypoints of the suite at a time (V3_TEST_JOBS), 28 roots of the build
-# (V3_BUILD_JOBS) and 28 compiles of their C text over all of them (V3_CC_JOBS, whose default
-# is what `nproc` prints), 24 workloads of the byte-tie gate (V3_TIE_JOBS). A job's time is then its
-# longest single process — in `v3` the suite's longest entrypoint under the bootstrap. In
-# `native` the steps after the build run at the same time and ask together for more than the
-# 32 cores: the job is as long as the build and then its longest chain of single processes, a
-# build program of the compile step, which runs at the ordinary priority while the other steps
-# run under `nice` (v3/native.sh).
+# are cores: in `v3` 24 entrypoints of the suite at a time (V3_TEST_JOBS), and the job's time
+# is its longest single process, the suite's longest entrypoint under the bootstrap. In
+# `native` the build has 28 roots at a time (V3_BUILD_JOBS) and 28 compiles of their C text
+# over all of them (V3_CC_JOBS, whose default is what `nproc` prints). The steps after it run
+# at the same time, and the 32 cores are a limit on all the job's processes together: asked
+# for more, every process of the job is held back with the rest, whatever its priority
+# (pipeline 903, each step at 24: the suite's entrypoints took six times their seconds and
+# the one process that keeps the toolchain's checks twice its own). So the four steps that
+# start together have 32 between them — 14 roots of the toolchain check (V3_CHECK_JOBS), 10
+# entrypoints of the suite (V3_TEST_JOBS), 4 workloads of the byte-tie gate and 4 roots of
+# the emit tie (V3_TIE_JOBS) — and the compile step's build programs come on top, all at once
+# (V3_CLAIM_JOBS), for the minutes their builds and runs are many. The job is as long as the
+# build and then its longest chain of single processes, a build program of the compile step,
+# which runs at the ordinary priority while the four run under `nice` (v3/native.sh).
 #
 # DOCUMENTATION-ONLY PUSHES. A push that changed only `.md` files gates nothing:
 # `v3`, `replay`, `native` and `suite_tie` ask bin/ci_docs_only.sh first and step aside — each
@@ -165,11 +171,10 @@ replay:
 #     claim_build.sh's twenty-one together, and the runner has the memory for all of them at
 #     once (V3_CLAIM_JOBS).
 # Its own job beside `v3` so that the bootstrap suite keeps its time.
-# THE TIME LIMIT. With its steps one after the other the job took up to 3 h 57 (pipeline 898),
-# a little over half of it the compile step's three scripts, and at a limit of 4 h a run that
-# had two pipelines beside it was cut with no check failed (pipeline 896, 2026-12-07). Side by
-# side the job is the build and then its longest step, on pipeline 898's times 1 h 50. 6 h is
-# room for a run beside other pipelines, not a size the job is meant to reach.
+# THE TIME LIMIT. The job takes about two hours (docs/KERNEL.md has the times measured), and
+# longer with other pipelines on the runner: at a limit of 4 h a run that had two pipelines
+# beside it was cut with no check failed (pipeline 896, 2026-12-07, its steps then one after
+# the other). 6 h is room, not a size the job is meant to reach.
 native:
   stage: gate
   tags:
@@ -191,7 +196,7 @@ native:
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - v3/export.sh
     - v3/kernel/test/init_index.sh
-    - V3_BUILD_JOBS=28 V3_CC_JOBS=28 V3_CHECK_JOBS=24 V3_TIE_JOBS=24 V3_TEST_JOBS=24 V3_CLAIM_JOBS=24 v3/native.sh
+    - V3_BUILD_JOBS=28 V3_CC_JOBS=28 V3_CHECK_JOBS=14 V3_TEST_JOBS=10 V3_TIE_JOBS=4 V3_CLAIM_JOBS=24 v3/native.sh
   artifacts:
     paths:
       - v3/bin/*.build.log

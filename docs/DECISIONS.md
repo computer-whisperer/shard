@@ -2654,9 +2654,15 @@ entries are explained under "Measured" at the end.
     or one unit of code generation, which change nothing that was measured, and not a build
     guided by a profile, which is 3 % more for a second build and a training run in every
     job.
-  - The compile step's three scripts run at the ordinary priority and the other steps under
-    `nice`: together the steps ask for more than the job's cores, and the job is as long as
-    its longest chain of single processes, a build program of the compile step.
+  - The four steps that start when the build ends have the job's 32 cores between them —
+    14 roots of the toolchain check, 10 entrypoints of the suite, 4 workloads of the native
+    tie, 4 roots of the emit tie —, and the compile step's three scripts come on top, at
+    the ordinary priority where the four run under `nice`: the job is as long as its
+    longest chain of single processes, a build program of the compile step. Not every step
+    at the count it has alone with `nice` to order them, which was built first (`dd8cf00a`):
+    the runner's limit is on all a job's processes together, a process at the ordinary
+    priority is stopped with the rest when they ask for more, and with 24 to each step every
+    process took two to six times its seconds (Measured, #903).
   Put to the owner as a list with what each takes off a pipeline (2026-12-09), who answered:
   "Go ahead with your lean". On the same list and not built: a job of its own for the
   compile step (it would build the toolchain again or carry it as an artifact, and running
@@ -3880,3 +3886,24 @@ measurements; measure again before building on one.
 - The kept checks of the toolchain's two views made by a load of the two directories alone
   (`v3/build.sh --keep`, 2026-12-09): 217 s, and each record the same bytes as the one a
   client's load writes (3.4 MB and 10.1 MB).
+- A pipeline with the `native` job's steps at the same time, 24 to each (#903, 2026-12-09,
+  `dd8cf00a`; the pipeline before it still on the runner, its `native` job beside this one
+  from start to end): 2 h 13 for 898's 3 h 58. `native` 7,937 s — the build 805 (the
+  loader's binary standing at 716), the kept checks 1,200 from there; from the build's end
+  the emit tie 287, the native tie 2,298, the suite on the binaries 3,452 (its entrypoints
+  52,976 seconds together where the same 48 took 9,091 on 898), the toolchain check 4,657;
+  from the kept checks' end `stop_facts.sh` 343, `tie_shapes.sh` 432 and `claim_build.sh`
+  5,847 (its builds 307 to 575 s each on the kept checks; `thrice`: its build 575, its run
+  2,280, the model's run of its cases the rest). The gates had all ended 5,462 s into the
+  script, and the last 2,300 were that one process. `v3` 5,672 s, 98,582 seconds of
+  entrypoints over the 57 that 902 has too, on the evaluator's faster build; `replay`
+  3,607 s.
+  The pipeline before (#902, `90d00fd7`, the steps one after the other; alone on the runner
+  for its first 1 h 31): `v3` 4,049 s, 63,765 seconds over those 57 entrypoints; `replay`
+  2,477 s; `native` 13,791 s — the build 640, the emit tie 74, the toolchain check 1,654, the
+  native tie 3,302, the suite 932, `claim_build.sh` 6,773 (its twenty-one builds started
+  together, each made the kept checks itself, 1,227 to 1,909 s a build), then on those
+  records `stop_facts.sh` 117 and `tie_shapes.sh` 148, a build 102 s where 898's took 764.
+  A process at the ordinary priority beside niced ones in a group held to a count of
+  processors (the dev box, a group of 4, 2026-12-09): a fixed piece of work 4.1 s alone,
+  4.3 s beside 3 niced loops, 16.5 s beside 12; with no limit and 12 beside it, 4.4 s.
