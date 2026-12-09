@@ -17,20 +17,26 @@ NAME=compile_calls_cases_test; . "$(dirname "$0")/../../kernel/test/x86_common.s
 no_chip
 C=v3/compile
 
-# batch MODULE CASE…: the module's cases written, run by the model and by the processor
-batch() {
-  local mod=$1; shift; local cases=("$@")
-  local args=() files=() n=0 c
-  for c in "${cases[@]}"; do args+=("$OUT/$mod$n" $c); files+=("$OUT/$mod$n"); n=$((n+1)); done
+# written MODULE CASE…: the files of the module's calls written, and added to FILES.
+# held MODULE CASE…: each call's file as the model ran it and as the processor runs it.
+# Between the two the model runs every file of the three modules in ONE start of its runner
+# (a start of the loader costs more than the runs), a line each in the order of FILES
+FILES=()
+written() {
+  local mod=$1; shift; local args=() n=0 c
+  for c in "$@"; do args+=("$OUT/$mod$n" $c); FILES+=("$OUT/$mod$n"); n=$((n+1)); done
   "${LOAD[@]}" --run compile.test.calls.calls_cases_main.main $C/test/calls/calls_cases_main.shard -- "$mod" "${args[@]}" > "$OUT/${mod}run.txt" 2>&1; rc=$?
-  checks=$((checks+1)); [ "$rc" = 0 ] || { bad "$mod: the files of the ${#cases[@]} calls were not written (exit $rc)"; tail -3 "$OUT/${mod}run.txt" | cut -c1-200; }
-  "${RUN[@]}" run 2000 "${files[@]}" 2>&1 | tail -${#cases[@]} > "$OUT/${mod}model.txt"
-  n=0
-  for c in "${cases[@]}"; do
+  checks=$((checks+1)); [ "$rc" = 0 ] || { bad "$mod: the files of the $# calls were not written (exit $rc)"; tail -3 "$OUT/${mod}run.txt" | cut -c1-200; }
+}
+line=0
+held() {
+  local mod=$1; shift; local n=0 c v want m
+  for c in "$@"; do
+    line=$((line+1))
     v=$(grep "^$c = " "$OUT/${mod}run.txt" | sed 's/.* = //')
     checks=$((checks+1)); [ -n "$v" ] || { bad "$mod: the intermediate machine's run of $c printed no word"; v=0; }
     want="exit $((v % 256))"
-    m=$(sed -n "$((n+1))p" "$OUT/${mod}model.txt")
+    m=$(sed -n "${line}p" "$OUT/model.txt")
     checks=$((checks+1)); [ "$m" = "$want" ] || bad "$mod, function and arguments $c: the model's run is $m, the intermediate machine's word gives $want"
     if [ $onchip = 1 ]; then
       checks=$((checks+1)); [ "$(chip "$OUT/$mod$n")" = "$want" ] || bad "$mod, function and arguments $c: the processor's run is $(chip "$OUT/$mod$n"), the model's $want"
@@ -38,9 +44,16 @@ batch() {
     n=$((n+1))
   done
 }
-batch calls "2 3 5" "2 9 5" "3 3 0" "3 10 0" "4 3 5" "3 12 7" "1 9 4" "0 7 8"
-batch wide "0 3 5" "0 250 9" "1 7 8" "1 200 77" "2 3 5" "2 9 5" "3 4 0" "3 10 1" "4 6 2"
-batch cmp "0 3 5" "0 5 5" "0 9 5" "0 261 5" "1 3 5" "1 5 5" "1 9 5" "1 261 5" \
-  "2 3 5" "2 5 5" "2 9 5" "2 261 5" "3 3 5" "3 5 5" "3 9 5" "3 261 5"
+calls=("2 3 5" "2 9 5" "3 3 0" "3 10 0" "4 3 5" "3 12 7" "1 9 4" "0 7 8")
+wide=("0 3 5" "0 250 9" "1 7 8" "1 200 77" "2 3 5" "2 9 5" "3 4 0" "3 10 1" "4 6 2")
+cmp=("0 3 5" "0 5 5" "0 9 5" "0 261 5" "1 3 5" "1 5 5" "1 9 5" "1 261 5" \
+  "2 3 5" "2 5 5" "2 9 5" "2 261 5" "3 3 5" "3 5 5" "3 9 5" "3 261 5")
+written calls "${calls[@]}"
+written wide "${wide[@]}"
+written cmp "${cmp[@]}"
+"${RUN[@]}" run 2000 "${FILES[@]}" 2>&1 | tail -${#FILES[@]} > "$OUT/model.txt"
+held calls "${calls[@]}"
+held wide "${wide[@]}"
+held cmp "${cmp[@]}"
 echo "$NAME: $checks checks, $fail failed"
 exit $fail

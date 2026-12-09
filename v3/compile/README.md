@@ -1347,7 +1347,10 @@ the bytes the system's own `echo` writes. Each program's build is a checked load
 view's implementation, about three minutes alone and about 4 GB while it lasts; its run is a
 minute or two (`thrice`'s, `tree`'s and `mend`'s six) and holds from 4 GB to 38 GB by the program (`tree` 38, `mend` 37, `thrice` 36,
 `sift` 20, `back`, `under` and `rev` 15); `V3_CLAIM_JOBS` of them go side by side (3 by
-default):
+default). The model runs a file's cases as a program of its own: the test builds the model's
+runner (`v3/models/x86/run_main.shard`) natively, 8 seconds, and a program's cases take
+seconds — under the loader's `--run` of the runner `thrice`'s fourteen take a quarter of an
+hour:
 
 ```sh
 v3/compile/test/claim_build.sh          # or some of them by name: v3/compile/test/claim_build.sh rev thrice

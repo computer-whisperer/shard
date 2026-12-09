@@ -42,7 +42,10 @@
 # taken at once, a byte or a few a call, more than was offered, no argument, no name, an empty
 # argument, failures and the process ended by the kernel at several places — the theorem's
 # right side, evaluated (v3/compile/test/says.shard), is what was expected and is the model's
-# run of the file, one line each; and the processor's runs: what the program is to write and
+# run of the file, one line each — the model's runner (v3/models/x86/run_main.shard) built as
+# a program of its own for it: a build of seconds, and a program's cases run in seconds where
+# the loader's `--run` of the runner took a quarter of an hour for `thrice`'s fourteen —; and
+# the processor's runs: what the program is to write and
 # status 0, the same as the model's run; with the output closed, to a full device and to a
 # pipe nobody reads the status of a failed write or the kernel's signal; for `say` and `up` a
 # pipe that fills.
@@ -126,8 +129,9 @@ C=v3/compile
 E=$C/examples/$P
 M=compile.examples.$P
 LOAD=(v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX")
-# the model's runner, and the theorem's right side evaluated
-RUN=("${LOAD[@]}" --run models.x86.run_main.main v3/models/x86/run_main.shard --)
+# the model's runner, built in (4), and the theorem's right side evaluated
+MODEL="$OUT/${NAME}_model"
+RUN=("$MODEL")
 SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard -- "$P")
 THEOREMS="$TIES $FILE"
 n=$(echo $THEOREMS | wc -w)
@@ -194,7 +198,10 @@ checks=$((checks+1)); grep "^K: ACCEPT $M.${P}_claim_file.written " "$OUT/run.tx
 checks=$((checks+1)); grep -qx "written: $F" "$OUT/run.txt" && [ "$(stat -c %s "$F" 2>/dev/null)" = "$SIZE" ] || bad "the file is not written at its $SIZE bytes"
 
 # ---- (4) the cases: what the theorem says of each is what was expected, and is the model's
-# run of the file
+# run of the file. The runner links no view of the toolchain: its build is a load of the
+# model's files and a compile
+v3/build.sh v3/models/x86/run_main.shard "$MODEL" --native --root v3 > "$OUT/model.txt" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$MODEL" ]; } || { bad "the model's runner did not build (exit $rc)"; tail -5 "$OUT/model.txt" | cut -c1-300; }
 "${SAYS[@]}" "${CASES[@]}" 2>&1 | tail -${#WANT[@]} > "$OUT/says.txt"
 "${RUN[@]}" cases $STEPS "$F" "${CASES[@]}" 2>&1 | tail -${#WANT[@]} > "$OUT/runs.txt"
 for i in "${!WANT[@]}"; do

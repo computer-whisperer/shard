@@ -2362,6 +2362,30 @@ entries are explained under "Measured" at the end.
     `tree`'s with bytes, indexes and numbers changed, as the brief tells a producer to write
     them. A reader of another shape — a word of several bytes, a second kind of node — or a
     tree of another type wants lemmas by hand first, which no producer was asked for.
+- THE MODEL'S RUN OF A FILE'S CASES IS THE RUNNER BUILT AS A PROGRAM (2026-12-09;
+  `v3/compile/test/claim_build.sh` section (4), `cases.sh`; found from the main session's
+  reading of CI's `native` job, the mend chosen in building and not put to the owner).
+  `claim_build.sh` builds `v3/models/x86/run_main.shard` natively for each program it checks
+  (`v3/build.sh … --native`: 8 seconds, a load of the model's thirteen modules and a compile;
+  it links no view of the toolchain) and runs the file's cases with that. Measured on the dev
+  box: `thrice`'s fourteen cases 4 seconds for about 980 under the loader's `--run` of the
+  runner, `mend`'s fifteen 1 second for about 1,250, `sift`'s 2 for about 930, every line as
+  expected; `claim_build.sh thrice` whole 587 seconds for 1,954. On the runner that one
+  process was 3,170 seconds, longer than the program's build and run together, and
+  `thrice` was the `native` job's last step to end.
+  Chosen because the loader's `--run` evaluates the runner — the model interpreted by an
+  interpreter — and nothing in what the test holds asks for that: each case's line is held
+  to the theorem's right side evaluated and to what was expected, and the four-argument
+  run to the processor's. The kernel's own tests of the model (`x86_test.sh` and its
+  kin) still run it under the loader on both engines.
+  Rejected: the cases split over several starts of the loader (the main session's
+  suggestion: a start is 20 seconds and 1.3 GB, the runs stay interpreted — `thrice` 265
+  seconds with a start for each case and all fourteen at once); the theorem's side and the
+  model's run side by side (the first is 6 seconds).
+  Beside it, on the bootstrap suite, where no built runner is to be had:
+  `compile_argsum_file_test.sh` starts the runner once for its seven lists (`cases`) where
+  it started it seven times (`args`), and `compile_calls_cases_test.sh` once for its three
+  modules' files where it started it three times.
 - The runtime's collector keeps a collection's marks: a cell that outlived one collection is
   not read by the next, which marks from the roots through the cells made since and stops at
   a marked one; a full collection, which forgets the marks and reads every reachable cell,
