@@ -60,11 +60,13 @@ v3/build.sh $T/shapes_build.shard "$PROG" --native --root v3 > "$OUT/build.txt" 
 b=$(( $(date +%s) - s ))
 checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$PROG" ]; } || { bad "the program did not build (exit $rc)"; tail -5 "$OUT/build.txt" | cut -c1-300; }
 
-# ---- the run: it ends, within a bound many times what it takes (a minute or two)
+# ---- the run: it ends, within a bound many times what it takes — a minute and a half on the
+# dev box (one process, 1.2 GB), seven minutes on CI's runner alone, and fifteen there beside
+# the other steps of the `native` job, which together are over the job's cores (v3/native.sh)
 s=$(date +%s)
-timeout 1500 "$PROG" v3 "$EXPORT" "$INDEX" $T/shapes_claim.shard > "$OUT/run.txt" 2>&1; rc=$?
+timeout 6000 "$PROG" v3 "$EXPORT" "$INDEX" $T/shapes_claim.shard > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
-checks=$((checks+1)); [ "$rc" != 124 ] || bad "the build did not finish in 1500 s"
+checks=$((checks+1)); [ "$rc" != 124 ] || bad "the build did not finish in 6000 s"
 checks=$((checks+1)); [ "$rc" = 1 ] || { bad "the build's exit code is $rc, not 1: three ties are to be left, and nothing else is to fail"; grep -v -E '^question|^fact:|^K: ACCEPT|^  note' "$OUT/run.txt" | head -12 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "module $M: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module did not close in a session with no failure"
 
