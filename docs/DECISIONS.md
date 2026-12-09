@@ -2715,6 +2715,25 @@ entries are explained under "Measured" at the end.
   way. Not the last run's seconds carried from one pipeline to the next, which would keep
   itself: a cache between pipelines for ten names. The session's own choice (2026-12-09),
   built before it was put to the owner.
+- The Init replay runs where no replay of the files it reads is on record
+  (`bin/ci_replay_record.sh`): a replay that passes writes the stamp of its commit's files —
+  every one but documents and `v3/compile/`, and the image's compilers — into a record the
+  runner's cache carries, and a `replay` job whose commit has that stamp ends in seconds and
+  names the job that ran it. Not a replay on every push: one process of 44 minutes and one
+  of the runner's four places, for a push that changed nothing it reads — 17 of the last 60
+  code pushes, with the compile step's tests where they are now. Not the push's diff, as a
+  documents-only push is told (`bin/ci_docs_only.sh`) and as it was put to the owner: a push
+  that follows one whose replay failed, was cancelled or is still running would step aside
+  with no replay of its tree behind it, and its green would say nothing about the tree; on
+  the record a green says the replay passed on these files, in the job named. What the stamp
+  leaves out is a list of two, so a new file is read as an input until it is named, and each
+  replay that runs checks the sources of K's binary against the list before it writes. Not
+  the list of files the replay opens (81, Measured below), under which five more of the 60
+  would step aside: a file the replay comes to read would have to be added by hand, and
+  nothing would say so. A record that is lost — two replays ending side by side — costs one
+  replay. The owner, asked whether the replay should step aside on pushes that cannot
+  change it: "Go ahead with the replay stepping aside too" (2026-12-09); the record in
+  place of the push's diff is the session's choice, built before it was put to him.
 - Before a push the dev box runs the checks a change can move, and the pipeline runs the
   whole gate after it; not the whole gate on the dev box first — 40 minutes before every
   push, most of it over what the change cannot reach. For a measure or a proof beside a
@@ -4081,3 +4100,12 @@ measurements; measure again before building on one.
   `tie_shapes.sh` 1,063 (its program's run 903), `claim_build.sh` 2,387 (twenty-three builds
   of 358 s on average, the longest run 1,550), the script 4,018. `replay` 3,049 s, the
   replay itself 2,611. The checks counted as on #907.
+- What the replay job reads (2026-12-09, the dev box, `strace -f` of `v3/build.sh` for K's
+  binary and of `v3/t0_full.sh` through its tie): 81 tracked files outside one program — the
+  loader's and K's sources under `v3/ast`, `v3/kernel`, `v3/kernel/k`, `v3/meta`,
+  `v3/meta/prog` and `v3/tools/load.shard`, `init.facts`, `rt.h` and four scripts —, none of
+  them a document or under `v3/compile/`. The one program is the build's `sha256sum` over
+  every `.shard` under `v3`, 1,003 files, 207 of them under `v3/compile/`: the build hashes
+  its tree before the emit and compares, after the compile, only the files of the binary's
+  stamp. Not traced: `cargo build` (`rust_bootstrap/`), `v3/export.sh` (`v3/axioms.lean`),
+  the replay past its first 100,000 lines (the binary over the export alone).

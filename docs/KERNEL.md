@@ -308,12 +308,13 @@ export's chunks), `v3/tools/prove.shard` (the prover's command), `initindex.shar
 | `v3/native.sh` | CI's `native` job in one script: the toolchain built on the bootstrap and, beside it, the kept checks as soon as the loader's binary stands; then the emit tie, the toolchain check, the native tie, the suite on the binaries and the compile step's three scripts at the same time, each one's output held and printed in a fixed order | CI (`native`) |
 | `v3/test.sh` | every entrypoint on one engine, in parallel; keeps outputs for the suite tie | CI (`v3`, `native`), authors |
 | `v3/fmt.sh` | lists or rewrites sources that are not canonical; builds `v3/bin/shardfmt` when stale | authors; `shardfmt_test.sh` (`--list`) |
-| `v3/t0_full.sh` | the engines' tie on 100,000 lines, then the full Init replay against its pins | CI (`v3`), `test/t0_gate_test.sh` (with stub engines) |
+| `v3/t0_full.sh` | the engines' tie on 100,000 lines, then the full Init replay against its pins | CI (`replay`), `test/t0_gate_test.sh` (with stub engines) |
 | `v3/t0_axioms_cmp.sh` | K's axiom closures against Lean's oracle file | `v3/t0_full.sh`, `test/t0_fixture_test.sh` |
 | `v3/export.sh` | installs Lean (elan), builds lean4export, exports `Init` and the axiom oracle into `.shard-cache/v3-export` | CI, authors (once) |
 | `v3/kernel/test/init_index.sh` | keeps `v3/.cache/init.index` current and prints `EXPORT INDEX`; `--current` never builds | `v3/test.sh`, `v3/build.sh`, most shell tests |
 | `v3/kernel/test/suite_tie.sh` | compares two kept suite runs | CI (`suite_tie`), `native_tie_test.sh` (its self-test) |
 | `bin/ci_docs_only.sh` | exit 0 when a push changed only `.md` files; `--self-test` | CI (every gate job's first line; `host` runs the self-test) |
+| `bin/ci_replay_record.sh` | `--stands`: exit 0 when a replay of the commit's files is on record; `--passed` writes the record; `--stamp`; `--self-test` | CI (`replay`; `host` runs the self-test) |
 | `.gitlab-ci.yml` | the five jobs `host`, `v3`, `replay`, `native`, `suite_tie` | GitLab |
 
 ## K
@@ -988,9 +989,9 @@ closure equal to Lean's own (`v3/t0_axioms_cmp.sh`); and all 20 accelerator cand
 
 | job | stage | runs |
 |---|---|---|
-| `host` | host | `bin/ci_docs_only.sh --self-test`; the Rust evaluator built; `cargo test` |
+| `host` | host | `bin/ci_docs_only.sh --self-test`; `bin/ci_replay_record.sh --self-test`; the Rust evaluator built; `cargo test` |
 | `v3` | gate | the export; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
-| `replay` | gate | the export; the Init index; `v3/build.sh`; `v3/t0_full.sh` |
+| `replay` | gate | where no replay of the commit's files is on record (`bin/ci_replay_record.sh --stands`): the export; the Init index; `v3/build.sh`; `v3/t0_full.sh`; the pass written into the record |
 | `native` | gate | the export; the Init index; then `v3/native.sh`: `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time, with `v3/build.sh --keep` beside it once the loader's binary stands; then, at the same time, `v3/build.sh --tie`, 4 roots at a time; `toolchain_check.sh`, 14 roots at a time; the native tie, 4 workloads at a time; the suite on the binaries, 10 entrypoints at a time (outputs kept); and, once the kept checks stand, the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
 | `suite_tie` | tie | `suite_tie.sh` over the two kept runs |
 
@@ -1013,6 +1014,19 @@ and `suite_tie` print `DOCUMENTATION-ONLY PUSH` and end green in seconds
 the push that carried the code.
 The whole push is examined, so code pushed with its documents is gated, and any doubt (a new
 branch, a manual run) runs the gates. `glab ci run -b main` forces a full run.
+
+*The replay on record.* The Init replay is one process of 44 minutes on the runner, and it
+reads the Rust evaluator, the toolchain's sources and the scripts of the export and the
+build. A replay that passes writes a stamp into `v3/.cache/replay.record`, which the runner's
+cache carries from job to job: sha256 over every file of the commit as git names it — mode,
+content, path — except `.md` files and `v3/compile/`, and over the image's `rustc` and `cc`
+versions. A `replay` job whose commit has a stamp on record prints `REPLAY ON RECORD`, names
+the pipeline and the job that ran the replay, and ends green in seconds. That green says the
+replay passed on these files, in the job named; the question is about the commit's files and
+not about the push, so a push that follows one whose replay failed or has not ended runs the
+replay itself. A file is in the stamp until the script names it as left out, and each replay
+that runs checks the sources of K's binary against that list before it writes. A run that is
+not a push's — `glab ci run -b main` — always replays.
 
 *Durations:* the loader's own closure (10,406 declarations) emits in about 140 s on the
 bootstrap as a build reads it, and in 16 s by the loader's binary, on the dev box, and its C text — 35 units — compiles in 11 s side by side; the checked load of that closure, the toolchain's check, is 188 s on the binary at 3 GB; the export takes 77 s and its axiom oracle 15 s; the full

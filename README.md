@@ -42,7 +42,7 @@ generation's tree and every document written before the cleanup) and `v2-kernel-
 | `v3/search/` | `find`'s README and its test (the code is in `v3/meta/`): search for the unknown values, the fillings of a function's holes and the function bodies that make a goal answer yes; what is found for a hole goes to the file's sidecar, beside the proofs `prove` finds |
 | `v3/pins/` | small sources, each stating the outcome it expects |
 | `rust_bootstrap/` | the Rust evaluator the toolchain runs on |
-| `bin/` | `ci_docs_only.sh`, which lets a push of documents alone skip the gates |
+| `bin/` | `ci_docs_only.sh`, which lets a push of documents alone skip the gates; `ci_replay_record.sh`, which lets the Init replay step aside where it has passed on the same files |
 | `tools/zed-shard/` | an editor grammar |
 
 ## Build, run, gate

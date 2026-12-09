@@ -7,7 +7,8 @@
 #               self-test. Untagged: any runner.
 #   v3          the suite on the bootstrap.
 #   replay      the full replay of the pinned Lean `Init` export on compiled K against its
-#               pinned verdict (v3/t0_full.sh).
+#               pinned verdict (v3/t0_full.sh) — run where no replay of the files it reads is
+#               on record (THE REPLAY ON RECORD, below).
 #   native      every root of the inventory built by V3's own back end on the bootstrap
 #               (v3/build.sh --all --bootstrap: meta/lower.shard, meta/cgen.shard, cc); then,
 #               side by side (v3/native.sh), each root's C text tied to the loader binary's
@@ -49,6 +50,19 @@
 #   glab ci run -b main
 # The `host` job is not asked — it is seconds — and runs the script's self-test first, on the
 # runner's own git.
+#
+# THE REPLAY ON RECORD. The replay reads the Rust evaluator, the toolchain's sources and the
+# scripts of the export and the build, and most pushes change none of them. A replay that
+# passes writes the stamp of its commit's files — all of them but documents and v3/compile/ —
+# into a record that the runner's cache carries, and a `replay` job that finds its own
+# commit's stamp there steps aside: it ends green in seconds with "REPLAY ON RECORD" in its
+# log, and the pipeline and the job that ran the replay (bin/ci_replay_record.sh has the stamp
+# and what makes it sound; the host job runs its self-test). Such a green says that the replay
+# passed on these files, in the job it names — not that this pipeline ran it. The question is
+# about the commit's files, not about the push: a push that follows one whose replay failed,
+# was cancelled or has not ended finds no record and runs the replay itself. A run that is
+# not a push's always replays:
+#   glab ci run -b main
 
 stages:
   - host
@@ -74,6 +88,7 @@ host:
       - rust_bootstrap/target/
   script:
     - bin/ci_docs_only.sh --self-test
+    - bin/ci_replay_record.sh --self-test
     - echo "runner cores:" $(nproc) && (free -g || true)
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - cargo test --release --manifest-path rust_bootstrap/Cargo.toml
@@ -114,9 +129,12 @@ v3:
 # The Init replay (v3/t0_full.sh): K compiled by V3's back end (v3/build.sh), unproven, so the
 # run first byte-ties the binary's verbose per-declaration output against the bootstrap on a
 # prefix, then replays the whole pinned Lean `Init` export and requires the pinned verdict
-# line (v3/t0_expected.txt). One process for forty minutes on the runner, so it has a job of
-# its own beside the suite and waits for nothing. The replay holds a 26 GB peak resident set
-# (the export tables hold every referenced node) — the high-cpu machine has the memory.
+# line (v3/t0_expected.txt). One process for forty-five minutes on the runner, so it has a
+# job of its own beside the suite and waits for nothing. The replay holds a 26 GB peak
+# resident set (the export tables hold every referenced node) — the high-cpu machine has the
+# memory. Where the record holds a pass for the commit's files the job steps aside (THE REPLAY
+# ON RECORD, above); the record has a cache key of its own, so that no other job's cache takes
+# its place, and the job's last line writes it.
 replay:
   stage: gate
   tags:
@@ -132,14 +150,23 @@ replay:
         - rust_bootstrap/target/
         - v3/.cache/init.index
         - v3/.cache/init.index.stamp
+    - key: shard-replay-record
+      paths:
+        - v3/.cache/replay.record
   script:
     - *docs_only
+    - |
+      if bin/ci_replay_record.sh --stands; then
+        echo "REPLAY ON RECORD: the replay passed on these files in the job named above, this job steps aside (.gitlab-ci.yml, the header)"
+        exit 0
+      fi
     - echo "runner cores:" $(nproc) && (free -g || true)
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - v3/export.sh
     - v3/kernel/test/init_index.sh
     - V3_CC_JOBS=28 v3/build.sh
     - v3/t0_full.sh v3_t0_full.log
+    - bin/ci_replay_record.sh --passed
   artifacts:
     paths:
       - v3_t0_full.log
