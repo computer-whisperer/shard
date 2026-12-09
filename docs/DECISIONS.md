@@ -2709,7 +2709,8 @@ entries are explained under "Measured" at the end.
 - The suite starts the entrypoints that take longest on the bootstrap first (`v3/test.sh`,
   `first`: ten names, by their seconds on the runner); not the list's order, in which an
   entrypoint of 57 minutes that started 19 minutes in ended last and the suite was 76
-  minutes for a longest entrypoint of 61 (Measured, #907). The list is a hint kept by hand:
+  minutes for a longest entrypoint of 61 (Measured, #907; 61 minutes with the ten first,
+  #911). The list is a hint kept by hand:
   stale, it costs time and changes no result, and the log is in the list's order either
   way. Not the last run's seconds carried from one pipeline to the next, which would keep
   itself: a cache between pipelines for ten names. The session's own choice (2026-12-09),
@@ -4068,3 +4069,15 @@ measurements; measure again before building on one.
   `compile_modules_test.sh`, 3,420 s from a start 1,157 s in — the kept seconds scheduled
   24 at a time in the list's order end at 4,577, and longest first at 3,678 (computed, not
   run). `replay` 2,985 s, the replay itself 2,614.
+- The same with the suite's ten longest entrypoints started first (#911, 2026-12-09,
+  `f2bbab27`; no other pipeline on the runner): the pipeline 1 h 10. `v3` 3,843 s: the suite
+  3,690 (3,678 computed), as long as its two longest entrypoints, the loader pins' harness
+  and `compile_modules_test.sh`, 3,689 s each; 71,263 seconds of entrypoints, 2,969 at 24 at
+  a time. Three of the ten took longer than on #907 — `compile_modules_test.sh` 3,689 for
+  3,420, `compile_writer_test.sh` 3,199 for 2,665, `compile_up_test.sh` 2,709 for 2,299 —,
+  the other seven within 111 s of it. `native` 4,170 s — the build 620, the kept checks
+  1,071, the emit tie 395, the native tie 1,315, the suite on the binaries 1,475, the
+  toolchain check 2,882 and ended 3,502 s into the script; `stop_facts.sh` 195,
+  `tie_shapes.sh` 1,063 (its program's run 903), `claim_build.sh` 2,387 (twenty-three builds
+  of 358 s on average, the longest run 1,550), the script 4,018. `replay` 3,049 s, the
+  replay itself 2,611. The checks counted as on #907.
