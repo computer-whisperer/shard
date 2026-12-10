@@ -748,8 +748,12 @@ admitted that the logic does not derive.
     the library's function by a proof by hand at the level of a tie's rules, `say` calling
     it as an outside function, and the linked file right on the processor where the kernel
     takes a write in part, fails one, or ends the process. The hand-written loop of ruling
-    28 was deleted there and nothing missed it. Not done by it: the loop's tie made by a
-    build with no proof written.)
+    28 was deleted there and nothing missed it. Then, on "Good; let's continue with the
+    recommended walk work.", the loop's tie was made by a build with no proof written, there
+    too: the walk takes a call by what it answered and lets the meaning go on, in each
+    branch, by a fact the project names; the proof by hand was deleted. By hand still: a
+    rule for each system call and a dozen small lemmas, four of them the function's own.
+    That change of the walk has not been run on the tree's programs.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
