@@ -629,7 +629,11 @@ premise of the entry's tie that the start does not provide: `NAME_argd` in anoth
 than the entry's parameters, a data word with another value than the entry's tie says, or a
 hypothesis of the entry's tie that is not of the kinds listed above. `READ-ERROR`,
 `LOAD-ERROR` or `REFUSE` lines mean a file does not load: a wrong name, a wrong import, a
-missing `use`, a parenthesis.
+missing `use`, a parenthesis. Under `CHECK: the build program does not build` they are of
+`NAME_build.shard`, which is checked before it runs: `REFUSE … type_mismatch: expected T,
+found U` is an argument of the kit in the wrong place or of the wrong kind — a text where a
+list of `(sym "…")` stands, an argument left out —, `unknown_head` a name that does not
+exist.
 
 A fact of the meaning the check could not prove is `question I: NO FACT MADE, the build goes
 on`, and a line `no fact stated of F: WHY` names a function of the meaning it states nothing
