@@ -765,7 +765,10 @@ admitted that the logic does not derive.
     assumption, the file right on the processor for a file that fits, one that does not,
     one that is not there, a read that fails and a pipe that delivers in pieces. A loop
     that goes on by one byte got no tie, and a model that breaks a law of `read` got no
-    file. Not proven there: what that program wrote, from the laws alone.)
+    file. And what that program writes was proven from the laws of the four calls with
+    no model named: where the process still runs after it, there is a file at the path, and
+    what the process has written is what it had written before and then all that the file
+    holds.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
