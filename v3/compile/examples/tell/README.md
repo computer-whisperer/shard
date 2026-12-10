@@ -1,0 +1,35 @@
+# `tell`
+
+- KIND OF TASK: a call of a function of another module, across its view; a program and a
+  library, each built on its own and linked into one file.
+- WHAT IT DOES: what `say` does — each argument after its name on a line of its own. Its
+  meaning is `say`'s (`../say/say_src.shard`); its code has no loop for a string's length: it
+  calls the string-length library's function, its second outside function.
+- THE LIBRARY (`strlen/`, a directory behind a view; `strlen_ir.shard`; `strlen_build.shard`):
+  the view (`strlen/mod.req.shard`) states what a caller is given — `count_at`, with the fact
+  a call is tied by, `count_at_use`; neither names the library's code —, the law of its code,
+  `count_tied`, and what its code linked is, `count_linked`. The implementation
+  (`strlen/strlen.shard`) is one form: the law's proof left `auto`. The code is public as
+  data, beside the directory (`strlen_ir.shard`): a build that links it compiles it. The
+  library's build program checks the directory against the view and the walk finds the law's
+  proof (`../../lib_build.shard`).
+- WHAT A CLIENT OF THE LIBRARY WROTE: its code (`tell_ir.shard`, three functions); the claim
+  (`tell_claim.shard`: 4 statements — a tie a function, each with ONE hypothesis about the
+  library, `(hlen (count_at wx 1 rs))`, then the theorem of the linked file — each proof
+  `auto walk`); and the build program with its kit (`tell_build.shard`: `say`'s kit with
+  `count_at_use`, two rules for a call of an outside function, and for the file's step
+  `count_linked`). No file of the client's names the library's code.
+- PROOF WRITTEN: none, by the client or by the library. Each build makes its proofs and K
+  checks each. The file's theorem rests on one parameter, the library's law; the link in the
+  logic (`tell_link.shard`: one session with both, `../../lib_build.shard` `link_build`)
+  closes it on none.
+- THE FILE: 819 bytes, `say`'s byte for byte — `write_all`'s code, the library's module, the
+  program's (`../../x86/file2.shard`).
+- WRITTEN BY HAND.
+- LIBRARIES: `strlen/` (this example's own), `../../lib/len.shard`, `../../lib/rep.shard`.
+- CHECKED BY: `../../test/seam_link.sh` (the gate, native only; `../../test/claim_build.sh
+  tell` runs it): the library's build, a wrong library's build failing, the program's build,
+  `say`'s cases on the model and the processor, the link.
+- NOT SHOWN: more than one library in a file; a library that calls another; a library's
+  function that writes memory or the World, or that calls itself and goes on; a value of the
+  library's whose representation the view hides (`docs/LIBRARIES.md` §5).

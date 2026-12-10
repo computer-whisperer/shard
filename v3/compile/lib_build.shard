@@ -1,0 +1,139 @@
+;;; v3/compile/lib_build.shard — THE BUILD OF A LIBRARY BEHIND A VIEW. A directory's
+;;; implementation is checked against its view in a fork of the session (the toolchain's
+;;; `check_open`); each proof left `auto` — a theorem of the implementation, a law's
+;;; `fulfills` — is a question answered by the walk with the library's kit, as a claim's is
+;;; (claim_build.shard `cb_drive`), and K decides. The program's exit code is 0 where
+;;; the check ended with no failure and no law left pending.
+;;;
+;;;   (lib_build NAME KIT WORLD) → WORLD      command line: ROOT EXPORT INDEX DIR
+;;;
+;;; AND ONE SESSION THAT HOLDS A PROGRAM AND ITS LIBRARY (`link_build`): the program's claim
+;;; built with its kit (claim_build.shard `cb_build`), the library's directory checked with the
+;;; library's, and then THE LINK IN THE LOGIC (the toolchain's `session_linked`,
+;;; docs/LANGUAGE.md "The link"): K checks once more each theorem of the program that rests on
+;;; a law of the library's view, where the law is the proof this session found. Its `LINK`
+;;; records are printed: one with `params=` empty is the closed fact. The library's proof is
+;;; made again here — nothing of its own build is kept between the two.
+;;;
+;;;   (link_build NAME KIT LIBKIT WORLD) → WORLD   command line: ROOT EXPORT INDEX CLAIM DIR
+(import "../meta")
+(import "../kernel/host.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/util.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/records.shard")
+(import "walk.shard")
+(import "claim_build.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use kernel.host)
+(use kernel.sym)
+(use kernel.util)
+(use ast.records)
+(use ast.sexpr)
+(use compile.claim_build)
+(use compile.walk)
+(use kernel.host.World)
+(use ast.records.Added)
+(use ast.records.Rec)
+(use ast.sexpr.SExpr)
+(use compile.claim_build.CbKit)
+
+;; turns enough for a view's imports and a library's questions
+(fn lb_turns () (List SExpr) (cb_turns (cb_turns (cb_turns (list (SList nil))))))
+(fn lb_recs ((rs (List Rec)) (w World)) World
+  (match rs
+    (nil w)
+    ((cons r t) (lb_recs t (write_line (record_line r) w)))))
+;; a record's line says a law was left: `DISCHARGE NAME pending`
+(fn lb_has ((pat (List Int)) (xs (List Int))) Bool
+  (match xs
+    (nil false)
+    ((cons x r)
+     (match (cb_drop pat xs)
+       ((some _) true)
+       (none (lb_has pat r))))))
+(fn lb_pending ((rs (List Rec))) Int
+  (match rs
+    (nil 0)
+    ((cons r t) (+ (if (lb_has (utf8 " pending") (record_line r)) 1 0) (lb_pending t)))))
+(fn lb_check ((kit CbKit) (s Session) (md (List Int)) (dir (List Int)) (w World)) World
+  (match (file_open s dir w)
+    ((Prod.mk r w1)
+     (match (cb_drive kit nil md r (lb_turns) 0 w1)
+       ((Prod.mk (Added s1 _ rs1) w2)
+        (match (check_open s1 dir (lb_recs rs1 (write_line (utf8 "-- the view --") w2)))
+          ((Prod.mk r2 w3)
+           (match (cb_drive kit nil md r2 (lb_turns) 0 (write_line (utf8 "-- the check --") w3))
+             ((Prod.mk (Added s2 _ rs2) w4)
+              (let
+                ((w5 World
+                   (write_line
+                     (append (utf8 "library ")
+                       (append md
+                         (append (utf8 ": failures of the session: ")
+                           (append (show_int (failures s2))
+                             (append (utf8 "; laws left pending: ") (show_int (lb_pending rs2)))))))
+                     (lb_recs rs2 w4))))
+                (if (bool_and (= (failures s2) 0) (= (lb_pending rs2) 0)) w5 (exit 1 w5))))
+             ((Prod.mk _ w4)
+              (exit 1 (write_line (utf8 "the check stopped: a question or an import is open") w4)))))))
+       ((Prod.mk _ w2)
+        (exit 1 (write_line (utf8 "the view stopped: a question or an import is open") w2)))))))
+;; the link's records
+(fn lb_links ((rs (List Rec)) (w World)) World
+  (match rs
+    (nil w)
+    ((cons r t)
+     (lb_links t
+       (match (cb_drop (utf8 "LINK") (record_line r))
+         ((some _) (write_line (record_line r) w))
+         (none w))))))
+(fn lb_link
+  ((kit CbKit)
+   (libkit CbKit)
+   (s Session)
+   (md (List Int))
+   (file (List Int))
+   (lib (List Int))
+   (dir (List Int))
+   (w World))
+  World
+  (match (cb_build kit s md file w)
+    ((Prod.mk none w2) (exit 1 w2))
+    ((Prod.mk (some (Prod.mk s1 _)) w2)
+     (match (check_open s1 dir (write_line (utf8 "-- the library's check --") w2))
+       ((Prod.mk r2 w3)
+        (match (cb_drive libkit nil lib r2 (lb_turns) 0 w3)
+          ((Prod.mk (Added s2 _ rs2) w4)
+           (let ((s3 Session (session_linked s2)))
+             (let
+               ((w5 World
+                  (write_line (counts_line s3)
+                    (lb_links (records s3) (write_line (utf8 "-- the link --") (lb_recs rs2 w4))))))
+               (if (bool_and (= (failures s3) 0) (= (lb_pending rs2) 0)) w5 (exit 1 w5)))))
+          ((Prod.mk _ w4)
+           (exit 1 (write_line (utf8 "the check stopped: a question or an import is open") w4)))))))))
+(fn lib_build ((name (List Int)) (kit CbKit) (w World)) World
+  (match (get_args w)
+    ((Prod.mk (cons root (cons export (cons index (cons dir nil)))) w1)
+     (match (cb_drop (append root (utf8 "/")) dir)
+       (none (exit 2 (write_line (append (utf8 "not a directory under the root: ") dir) w1)))
+       ((some rel) (lb_check kit (session_start root export index) (cb_dots rel) dir w1))))
+    ((Prod.mk _ w1)
+     (exit 2 (write_line (append (utf8 "usage: ") (append name (utf8 " ROOT EXPORT INDEX DIR"))) w1)))))
+(fn link_build ((name (List Int)) (kit CbKit) (libkit CbKit) (w World)) World
+  (match (get_args w)
+    ((Prod.mk (cons root (cons export (cons index (cons file (cons dir nil))))) w1)
+     (match (cb_module root file)
+       (none (exit 2 (write_line (append (utf8 "not a .shard file under the root: ") file) w1)))
+       ((some md)
+        (match (cb_drop (append root (utf8 "/")) dir)
+          (none (exit 2 (write_line (append (utf8 "not a directory under the root: ") dir) w1)))
+          ((some rel)
+           (lb_link kit libkit (session_start root export index) md file (cb_dots rel) dir w1))))))
+    ((Prod.mk _ w1)
+     (exit 2
+       (write_line (append (utf8 "usage: ") (append name (utf8 " ROOT EXPORT INDEX CLAIM DIR"))) w1)))))

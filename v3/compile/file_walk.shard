@@ -43,17 +43,48 @@
 (use compile.walk.TwOut)
 (use compile.walk.TwR)
 
+;; A FORM OF A FILE'S THEOREM: the statement's head; the theorem that gives it from the facts
+;; of the assembled file and the entry's tie, its last premise; the function whose value on
+;; the statement's first arguments is the file's bytes, and how many of them it takes. The
+;; three forms of x86/file.shard — one module and the platform's `write_all` — are this
+;; file's own (`fw_forms_own`); a library that lays a file out another way brings its form in
+;; its piece of a kit
+(type FwForm (FwForm Symbol Symbol Symbol Int))
+(fn fw_forms_own () (List FwForm)
+  (list
+    (FwForm (sym "file_ends_plain") (sym "compile.x86.file.file_ends_plain_intro")
+      (sym "compile.x86.file.pf_file")
+      4)
+    (FwForm (sym "file_ends_deep") (sym "compile.x86.file.file_ends_deep_intro")
+      (sym "compile.x86.file.pf_file")
+      4)
+    (FwForm (sym "file_ends_as") (sym "compile.x86.file.file_ends_intro")
+      (sym "compile.x86.file.pf_file")
+      4)))
+;; the form a statement is of: a kit's forms before this file's own
+(fn fw_form_in ((t Expr) (fs (List FwForm))) (Option FwForm)
+  (match fs
+    (nil none)
+    ((cons f r)
+     (match f
+       ((FwForm h _ _ _) (if (tw_is t h) (some f) (fw_form_in t r)))))))
+(fn fw_form_of ((t Expr) (forms (List FwForm))) (Option FwForm)
+  (fw_form_in t (append forms (fw_forms_own))))
 ;; what a project hands the step of its start: the lemmas of what a start hands an entry —
-;; each gives a representation a tie asks for, or a fact of a region, or what the platform's
-;; outside function is —, and the names of those representations: a premise of the entry's
-;; tie that is one of them is solved before the others
-(type FwStart (FwStart (List Symbol) (List Symbol)))
+;; each gives a representation a tie asks for, or a fact of a region, or what an outside
+;; function is —, the names of those representations: a premise of the entry's tie that is
+;; one of them is solved before the others; and the forms of a file's theorem its libraries
+;; bring
+(type FwStart (FwStart (List Symbol) (List Symbol) (List FwForm)))
 (fn fw_start_lemmas ((s FwStart)) (List Symbol)
   (match s
-    ((FwStart ls _) ls)))
+    ((FwStart ls _ _) ls)))
 (fn fw_start_reps ((s FwStart)) (List Symbol)
   (match s
-    ((FwStart _ rs) rs)))
+    ((FwStart _ rs _) rs)))
+(fn fw_start_forms ((s FwStart)) (List FwForm)
+  (match s
+    ((FwStart _ _ fs) fs)))
 
 ;; ---- the premises of the library's theorem ---------------------------------------------------------------
 ;; the last of them is the entry's tie; the others are facts of the file
@@ -171,29 +202,30 @@
        ((Done (Prod.mk st2 (cons gv (cons gt nil)))) (fw_tie_in st2 gt gv cx names tie gi gw))
        (_ (TwOut st1 (list (TwOpen g nil gw -1)) nil))))))
 ;; ---- the step ---------------------------------------------------------------------------------------------
-;; the theorem that gives the goal's statement: a program of its arguments — at the depth 0, or
-;; within the depth its statement names —, or of none. `names` are the representations' names
-;; the kit gave (`fw_start_reps`); the lemmas it gave with them stand in the context's kit
+;; the theorem that gives the goal's statement, by its form (`fw_form_of`): of this file's
+;; own, a program of its arguments — at the depth 0, or within the depth its statement names
+;; —, or of none. `names` are the representations' names the kit gave (`fw_start_reps`); the
+;; lemmas it gave with them stand in the context's kit; `forms`, the forms it gave
 (fn fw_deep ((st Proof) (g Goal)) Bool
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk _ t)) (tw_is (resolved st1 t) (sym "file_ends_deep")))))
-(fn fw_intro ((st Proof) (g Goal)) Symbol
+(fn fw_intro ((st Proof) (g Goal) (forms (List FwForm))) Symbol
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk _ t))
-     (if (tw_is (resolved st1 t) (sym "file_ends_plain"))
-       (sym "compile.x86.file.file_ends_plain_intro")
-     (if (tw_is (resolved st1 t) (sym "file_ends_deep"))
-       (sym "compile.x86.file.file_ends_deep_intro")
-       (sym "compile.x86.file.file_ends_intro"))))))
+     (match (fw_form_of (resolved st1 t) forms)
+       ((some (FwForm _ intro _ _)) intro)
+       (none (sym "compile.x86.file.file_ends_intro"))))))
 (fn fw_gi ((deep Bool)) Symbol
   (if deep (sym "compile.x86.file.fn_gives_in_intro") (sym "compile.x86.file.fn_gives_intro")))
 (fn fw_gw ((deep Bool)) Symbol
   (if deep (sym "compile.x86.file.fn_gives_in_word") (sym "compile.x86.file.fn_gives_word")))
-(fn file_walk ((st Proof) (g Goal) (cx TwCx) (names (List Symbol)) (uses (List Symbol))) TwOut
+(fn file_walk
+  ((st Proof) (g Goal) (cx TwCx) (names (List Symbol)) (forms (List FwForm)) (uses (List Symbol)))
+  TwOut
   (match uses
     (nil (TwOut st (list (TwOpen g nil (sym "no_tie_named") -1)) nil))
     ((cons tie _)
-     (match (goal_step st g (NApply (SSym (fw_intro st g)) nil))
+     (match (goal_step st g (NApply (SSym (fw_intro st g forms)) nil))
        ((Refused x why)
         (TwOut st (list (TwOpen g nil (sym "compile.x86.file.file_ends_intro") -1))
           (list (append (chars_of_sym x) (cons 32 why)))))

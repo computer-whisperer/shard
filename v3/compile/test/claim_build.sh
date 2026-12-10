@@ -18,7 +18,9 @@
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/lib/fill.shard); of it the claim, the build, the facts and the ties are held, and
-# nothing of a file. Each is a
+# nothing of a file — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
+# A VIEW, built on its own and linked: a script of its own (seam_link.sh), run here as a
+# program of the sweep. Each is a
 # project's own program: it links the toolchain's view (v3/meta) and the library that builds a
 # claim (v3/compile/claim_build.shard, over the walk, v3/compile/walk.shard, and the file's
 # step, v3/compile/file_walk.shard), hands it the program's kit, and builds the claim
@@ -71,7 +73,7 @@ cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend fills
+  [ $# = 0 ] && set -- greet say up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend fills tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -94,6 +96,8 @@ if [ $# != 1 ]; then
 fi
 
 P=$1
+# a program and a library behind a view: its own script, which ends with this one's summary line
+[ "$P" = tell ] && exec v3/compile/test/seam_link.sh
 # TIES: the claim's theorems before the file's. FACTS: what the build makes of the meaning, in
 # the order it states them — a function's after those of the functions it calls. FILE: the
 # name of the file's theorem; none for functions that are no program
@@ -122,7 +126,7 @@ case $P in
   tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }

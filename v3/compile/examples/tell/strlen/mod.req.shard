@@ -1,0 +1,105 @@
+;;; v3/compile/examples/tell/strlen — the string-length library, A MODULE BEHIND A VIEW. This view is the
+;;; whole of what any other module knows of it:
+;;;   `count_at`      what it is for outside function j of a run to be the library's `count`:
+;;;                   of any string standing in a region the run may read, it answers the
+;;;                   count the meaning gives (../../../lib/len.shard `count_on`), the
+;;;                   memory and the World as they were. A caller's tie has this as its one
+;;;                   hypothesis about the library, and `count_at_use` is the fact a call is
+;;;                   tied by. Neither names the library's code.
+;;;   `count_tied`    the LAW the library's own build proves: its code (../strlen_ir.shard,
+;;;                   public as data) is tied to that count.
+;;;   `count_linked`  for a build that links the library: an outside function that answers as
+;;;                   the library's code runs (../../../ext_at.shard `run_ext`) is `count`. A
+;;;                   file's theorem that uses it rests on the law, a parameter.
+(import "../../../ext_at.shard")
+(import "../strlen_ir.shard")
+(import "../../../lib/rep.shard")
+(import "../../../lib/len.shard")
+(use std.mem)
+(use std.world)
+(use std.world.World)
+(use compile.ir)
+(use compile.ir.IFn)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.lib.rep)
+(use compile.lib.len)
+(use compile.ext_at)
+(use compile.examples.tell.strlen_ir)
+(use models.x86.linux)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.x86)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- what a caller is given ---------------------------------------------------------------------
+(def count_at ((wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat) (rs (List Seg)))
+  Prop
+  (forall ((lo Nat) (hi Nat) (s (List Nat)) (q (BitVec 64)) (acc (BitVec 64)) (m Mem) (w0 World))
+    (-> (readable rs lo hi) (<= hi 140737488355328) (str_rep lo hi m q s)
+      (ext_ties_at wx j (cons q (cons acc nil)) m w0 (count_on s acc) (unchanged m) w0))))
+(theorem count_at_use
+  ((wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (j Nat implicit)
+   (rs (List Seg) implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (s (List Nat) implicit)
+   (q (BitVec 64) implicit)
+   (acc (BitVec 64) implicit)
+   (m Mem implicit)
+   (w0 World implicit)
+   (h (count_at wx j rs))
+   (hr (readable rs lo hi))
+   (hhi (<= hi 140737488355328))
+   (hs (str_rep lo hi m q s)))
+  (ext_ties_at wx j (cons q (cons acc nil)) m w0 (count_on s acc) (unchanged m) w0)
+  (exact (h lo hi s q acc m w0 hr hhi hs)))
+
+;; ---- the law: the library's code is tied to the count ---------------------------------------------
+;; in any program that has the code at 0, with any outside functions: it calls none
+(requirement count_tied
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (sp Nat)
+   (hi Nat)
+   (f0 (= (fn_at p 0) (some strlen_code0)))
+   (hrs (readable rs sp hi))
+   (hhi (<= hi 140737488355328))
+   (s (List Nat)))
+  (forall ((q (BitVec 64)) (acc (BitVec 64)) (m Mem) (w0 World))
+    (-> (str_rep sp hi m q s)
+      (fn_ties_at p wx rs strlen_code0 (cons q (cons acc nil)) m w0 (count_on s acc) (unchanged m)
+        w0))))
+
+;; ---- the link ---------------------------------------------------------------------------------------
+;; where outside function j of a run answers as the library's code runs — with any outside
+;; functions of its own: it calls none —, it is `count`
+(theorem count_linked
+  ((wx2 (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (j Nat implicit)
+   (rs (List Seg) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (hj
+     (forall ((vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j vs m o) (run_ext strlen_prog wx rs 0 strlen_code0 vs m o)))))
+  (count_at wx2 j rs)
+  (by
+    (unfold count_at)
+    (intro lo hi s q acc m w0 hr hhi hs)
+    (have f0 (= (fn_at strlen_prog 0) (some strlen_code0)) rfl)
+    (have ht
+      (fn_ties_in strlen_prog wx rs strlen_code0 (cons q (cons acc nil)) m w0 (count_on s acc)
+        (unchanged m)
+        w0
+        0)
+      (exact (count_tied strlen_prog wx rs lo hi f0 hr hhi s q acc m w0 hs)))
+    (exact
+      (ext_of_tie strlen_prog wx rs 0 strlen_code0 wx2 j hj (cons q (cons acc nil)) m w0
+        (count_on s acc)
+        (unchanged m)
+        w0
+        ht))))

@@ -1,6 +1,9 @@
 # Compiled libraries: what a module hands a program that depends on it
 
-**Status: a proposal, 2026-12-06. Not ratified, and nothing of it is built.** The owner asked
+**Status: a proposal, 2026-12-06. Not ratified.** Its first test (§8, A) was built
+2026-12-10 and passed: `v3/compile/examples/tell/`, with `ext_at.shard`, `x86/file2.shard`
+and `lib_build.shard` (`v3/compile/README.md`, "A library behind a view"); what that test
+chose is in `DECISIONS.md` as the builder's, and it ratifies nothing here. The owner asked
 for it as "a theoretical 'how we think this should work' article -- not ratified yet, but
 something to pin the idea and ground future discussion." §2 is what the tree holds, read from
 the files. §4 is the proposal, the agent's. §5 is what the proposal does not answer. Where a
@@ -74,19 +77,26 @@ What follows from the table:
   `total`), each compiled on its own, and five files are made of them, four with more than
   one function's code. Each file is linked BY HAND: it states its own placement facts, and
   its theorem is written out. Their ties are by hand too.
-- **The twenty-three programs whose proofs a build makes are one module each.** A build
+- **Twenty-three programs whose proofs a build makes are one module each.** A build
   program proves the module's ties and its file. The tie's rules cover a call of a function
   of the same module (`tie_at.shard` `at_call`, `at_rec`) and of `write_all` (`put.shard`
-  `at_put`); none is for a call of another module's function by its view.
+  `at_put`).
+- **One is two modules** (`examples/tell`, test A of §8): its string-length loop stands in a
+  library behind a view, proven by the library's own build; the caller's ties close a call
+  across the view by one rule (`ext_at.shard` `at_ext_pure`) with no proof written; one file
+  has both, its theorem resting on the library's law, and the link in the logic closes it.
+  The link is for one library, not a list (§4.3 is not built).
 - **A library holds no code.** `v3/compile/lib/` is definitions of how values stand in
   memory, lemmas, and pieces of a kit; no file there holds intermediate code. The code that
   uses a library is written in each program's module — the loop that counts a string's bytes
-  stands in eighteen of them — and tied again by each program's build.
+  stands in eighteen of them — and tied again by each program's build. The one library with
+  code is `examples/tell/strlen/`.
 - **The answer at a seam is stated once for each shape of signature**: two buffers read
   (`lib/two.shard`), two of which the first is written (`lib/upd.shard`). Not once for any.
 
-So the two lines have not met: modules behind views are by hand, and what is proven with no
-proof written has no seam inside it.
+So the two lines have met once: a library and its caller, each proven by its build. The
+older modules behind views are by hand, and no file made by a build has more than one
+library in it.
 
 ## 3. Constraints
 
@@ -305,6 +315,16 @@ Each is small and none is started.
 | E | whether the size of what `place` gives depends on the addresses it is given | whether the root can lay code out in one step | it does, and layout must repeat until sizes settle (a cost, not a refutation) |
 
 A is first: it joins the two lines of §2, and B to D each stand on its link.
+
+**A was run, 2026-12-10, and the proposal did not fail it**: the caller's three ties closed
+at the first run with one hypothesis about the callee and no lemma about its inside, no
+proof written for the call, no change to the walk. It did not measure a link over a list:
+the file's theorem is for one library (200 lines of proof beside `x86/file.shard`'s, the
+module's theorem used twice). What it showed that §4 does not say: a dependent's build
+passes on a library whose code is wrong — its theorem is conditional on the library's law —
+so the library's own build, or the link in the logic, has to be in the same gate; and the
+fact a caller is given was stated against the meaning under a representation, with no low
+form (`DECISIONS.md`).
 
 ## 9. The owner's words
 

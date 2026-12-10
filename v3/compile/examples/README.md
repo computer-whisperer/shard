@@ -24,6 +24,12 @@ build makes every proof, K checks each, and the executable is written from the t
 | a function that calls itself and goes on | `nest`, `mirror` (m) | a run's depth, shown by one check at the entry |
 | data that is a tree, read from the input | `tree`, `mend` (m) | blocks allotted at a mark by a function that calls itself twice; a second result through a cursor; room asked of the input (`../lib/grow.shard`, `../lib/scan.shard`, `../lib/tree.shard`) |
 
+## A program and a library behind a view, each built on its own, linked
+
+| kind of task | programs | what is new in it |
+|---|---|---|
+| a call of a function of another module, across its view | `tell` (with its library `tell/strlen/`) | the library publishes what a caller is given and proves a law of its code in its own build; the caller's proofs have one hypothesis about it and no proof written; one file has both modules, its theorem resting on the library's law; the link in the logic closes it |
+
 ## Functions that answer a number, every step proven by hand; modules; hand-written x86
 
 The older line: no World, and the low form, its fact, the tie and the file's run are written

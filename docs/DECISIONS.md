@@ -2386,6 +2386,52 @@ entries are explained under "Measured" at the end.
   `compile_argsum_file_test.sh` starts the runner once for its seven lists (`cases`) where
   it started it seven times (`args`), and `compile_calls_cases_test.sh` once for its three
   modules' files where it started it three times.
+- A LIBRARY BEHIND A VIEW, BUILT ON ITS OWN AND LINKED BY A BUILD: THE FACT AT THE SEAM IS A TIE
+  WITH THE CODE TAKEN OUT (2026-12-10; `v3/compile/ext_at.shard`, `x86/file2.shard`,
+  `lib_build.shard`, `examples/tell/`). The owner, on aiming at shardfmt compiled or at how
+  libraries must interact first, and then on the order put to them — the seam's test, then
+  shardfmt's root, a representation from a type's declaration, its libraries —: "Agreed,
+  let's proceed." (an assent to the order; what follows is the builder's and NOT ruled.)
+  The test is test A of `docs/LIBRARIES.md` §8, a proposal that is not ratified.
+  Chosen, each open to the owner:
+  (1) WHAT A CALLER IS GIVEN of a function outside its module is `ext_ties_at`: the outside
+  function answers an outcome that is the value's — a function's tie (`fn_ties_at`) with the
+  program and the code taken out. A library states it once, as a definition of its view over
+  its meaning and a representation (`count_at`: where a string stands, the count the meaning
+  gives), and a caller's tie takes it as a hypothesis. Chosen because a walk closes a call by
+  it as it closes a call inside a module — one rule, the callee's fact a premise — with no
+  proof written and no change to the walk (measured: three ties at the first run), and
+  because the platform's `write_all` is already of that form (`put_tied`). IT HAS NO LOW
+  FORM BETWEEN: ruling 22 words the answer at a seam as "the value of the callee's low form",
+  and left open a low form whose demands name values no code holds — here the demand names
+  the string —; and the ruling that a function may skip the middle version is of one "no
+  other module calls". Rejected for now, not refuted: a low form for each exported function
+  (`lib/two.shard`'s way: one statement a signature, and the first fact by hand — what these
+  builds exist to avoid).
+  (2) THE ANSWER OF A COMPILED FUNCTION CALLED FROM OUTSIDE is its run's outcome where it has
+  one (`run_ext`), by `Classical.choose`, as `lo.shard`'s `ans_on` is by a decision nothing
+  computes; a run has one outcome (`wends_one`), so a function's tie is that answer's
+  (`ext_of_tie`) and code that realizes the run realizes it (`ext_realizes`). Rejected: an
+  answer defined from the library's contract — the pass's theorem is of the run, and a
+  second statement would want a proof for each library.
+  (3) THE LAW IS THE TIE, AND ITS PROOF IS THE LIBRARY'S BUILD'S: `(fulfills count_tied (auto
+  walk …))`, answered in the fork that checks the directory (`check_open`). A dependent's
+  theorem rests on it as a parameter, and its build passes whatever the library's code is;
+  the library's own build, or the link in the logic in one session (`link_build`), is what
+  finds a wrong library (`test/seam_link.sh` holds both). Rejected: the dependent's build
+  proving the library's ties again (what every example did: the length loop stands in
+  eighteen); a hypothesis in the file's theorem in place of a parameter (it would pass up
+  through every dependent's statement).
+  (4) THE LINKED FILE IS FOR ONE LIBRARY (`x86/file2.shard`: `write_all`, the library, the
+  program), its theorem the module's theorem used twice. Not built: the link over a list of
+  modules that `docs/LIBRARIES.md` §4.3 proposes — left for a program that has two (the
+  formatter's root). The forms of a file's theorem a build knows became a table a kit
+  extends (`file_walk.shard` `FwForm`), so a second form is a library's piece and no change
+  to the build.
+  Measured (dev box, single runs): the library's build 10 s, 1.4 GB; the program's 47 s,
+  4.7 GB (`say`'s, one module: 46.5 s, 4.8 GB); the link's session 61.5 s, 5.2 GB; the file
+  819 bytes, `say`'s byte for byte. By hand, once for any library: `ext_at.shard` 257 lines,
+  `x86/file2.shard` 467 (200 of them the theorem's proof), `lib_build.shard` 139.
 - THE PRODUCER'S CHECK LOADS THE BUILD PROGRAM CHECKED (2026-12-09; `v3/compile/claim_check.sh`).
   The owner: "Go ahead and make claim_check.sh checked". The check builds a program's build
   program as the gate does (`v3/build.sh … --native`, a checked load against the view) and
