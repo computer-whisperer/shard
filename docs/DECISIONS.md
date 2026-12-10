@@ -2571,6 +2571,43 @@ entries are explained under "Measured" at the end.
   bytes. Known and left: the room is 64 words in the test, each pushed by eleven bytes of
   start-up code, and the build of that file's theorem holds 20 GB; a start that reserves
   room without pushing it is a proof of the start-up's own, not written (`OPEN.md` §2).
+- The form of a linked file: a list of modules, each naming what it imports (2026-12-10;
+  built for a test outside the tree — nothing of it is in `v3/`). A library is one compiled
+  module, and the functions of it a dependent can call are those its claim or its view says
+  something of; a module names each outside function it calls as a pair — the position in
+  the file of the part that has it, and the function's index there —; a file is the system
+  call's code, then each library's module after what it calls, then the program's; and the
+  file's theorem is proven once, by induction on what stands before a module: every function
+  of every part realizes its answer, the stub by its own theorem, a module by the module's
+  theorem with the parts below it as its outside functions. The owner, of the agent's remark
+  that the linked form took one library function: "libraries with more than one externally
+  visible function are somewhat important. When do you think we should fix that?" — and, to
+  that design with the order "this, then the tree's programs onto the interface, then a
+  start that reserves a room": "Agreed, proceed." (no reason given: a checkpoint). Not: every
+  library's code joined into one module for the pass — a library's ties would be made again
+  for each program, and its calls renumbered —; not an object that names its own libraries
+  as values, a tree — a module two others use would be laid out twice unless parts were
+  compared. Chosen inside it and not put to the owner one by one: the system call's code is
+  position 0 and is imported like any other part, so "a module's outside function 0 is the
+  kernel" is said by no file's form (a program that calls no system call imports none); a
+  position is a number, written in the one statement that knows the order, a file's; a
+  program carries the WHOLE of each module it imports from, as a C program carries an object
+  file — the test's `say` holds the read loop it never calls, 268 bytes of its 1288 —; what
+  an outside function of a program IS in a file — the system call, or a library's function
+  run on that library's own outside functions — is settled by computation on the file as
+  written, so a build is handed no lemma of it, only each imported function's own lemma that
+  an outside function which answers as its code runs is what a caller is given; the rule of a
+  call of a library's function is one for any such function, the function's fact a lemma of
+  its library, except where the meaning tells an argument that the words passed do not — the
+  bytes of a `write_all` —, which keeps a rule of its own; the platform's two functions are
+  one module, and the pieces of a kit that prove its ties are stated once. Known and left: a
+  library function whose run opens a call that may nest does not cross a seam — an answer
+  there is a run at the depth 0, and the pass is told one stack need for an outside function,
+  not one a level —; the libraries of the test are cited by name, not behind views of their
+  own, and the program that links takes one view's directory; the session that links makes
+  every library's ties again, so its time grows with them (`say`, with the platform's two
+  functions where it had one: 116 s and 14 GB for 82 s and 9 GB on the form of one function); nothing leaves out a function or
+  a module that nothing calls.
 
 ## Proofs and automation
 

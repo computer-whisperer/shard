@@ -768,7 +768,11 @@ admitted that the logic does not derive.
     file. And what that program writes was proven from the laws of the four calls with
     no model named: where the process still runs after it, there is a file at the path, and
     what the process has written is what it had written before and then all that the file
-    holds.)
+    holds. The platform's two functions were then made ONE module of their own and the
+    program's file a list of modules, each naming what it imports (`DECISIONS.md`, "The form
+    of a linked file"): the program holds no code of the platform's, is linked with no
+    assumption, and does the same on the processor; with the two imports exchanged, or one
+    naming a part that is not there, no file is written.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

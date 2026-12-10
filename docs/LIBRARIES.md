@@ -90,8 +90,8 @@ What follows from the table:
   across the view by one rule (`ext_at.shard` `at_ext_pure`) with no proof written; one file
   has both, its theorem resting on the library's law in the caller's own build, and the link
   in the logic closes it. The session that links is the one that writes the file: the
-  caller's build alone is refused one. The link is for one library, not a list (§4.3 is not
-  built).
+  caller's build alone is refused one. The link is for one library, not a list (§4.3 is
+  built outside the tree only, §8).
 - **A library holds no code.** `v3/compile/lib/` is definitions of how values stand in
   memory, lemmas, and pieces of a kit; no file there holds intermediate code. The code that
   uses a library is written in each program's module — the loop that counts a string's bytes
@@ -344,6 +344,17 @@ and the build as first made wrote the file of it; the owner ruled that out (§4.
 file is written by the session that links. And the fact a caller is given was stated against
 the meaning under a representation, with no low form — which the owner has since ruled the
 form of a seam (§9; `LAW.md` §6, 41).
+
+**§4.3 was run outside the tree, 2026-12-10, for compiled modules**
+(`DECISIONS.md`, "The form of a linked file"): a file of the system call's code, a list of
+library modules and the program's, each naming its imports, its theorem proven once by
+induction on what stands before a module (850 lines, the module's theorem used once a
+module). Two programs stand on it, each linked with the platform's two functions as one
+module, one of them calling both. What it showed that §4 did not say: what an outside function IS in a file computes, so a build is
+handed nothing of the link but each imported function's own lemma; and a call's rule is one
+for any library function only where the words passed tell every argument of the meaning. It
+did not test an object made another way (`place` is the pass's for every part but the system
+call's code), a link over views of their own, or a function that may nest.
 
 ## 9. The owner's words
 
