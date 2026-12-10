@@ -2386,6 +2386,33 @@ entries are explained under "Measured" at the end.
   `compile_argsum_file_test.sh` starts the runner once for its seven lists (`cases`) where
   it started it seven times (`args`), and `compile_calls_cases_test.sh` once for its three
   modules' files where it started it three times.
+- A LOW FORM IS A MODULE'S OWN; WHAT CROSSES A SEAM IS STATED AGAINST THE MEANING (2026-12-10;
+  the owner's ruling, `LAW.md` §6, 41, with their words; `COMPILE.md` §5). It makes the form
+  of (1) in the entry of the library behind a view, below, the form of a seam, and replaces
+  the sentence of ruling 22 — a caller's proof is given the value of the callee's low form.
+  Chosen because a view hides a low form's body: a caller had its name and two laws, and
+  could do no more with them than chain them into the one fact now published. Of the two
+  things a low form did at a seam, standing for the callee as a function is done for
+  compiled code by the outcome of its run ((2) below), once for every library; and being
+  what a caller's own low form calls matters only to a caller that keeps one. And because of
+  what the other way costs: a low form of an exported function is written by hand, no tool
+  deriving one, and wants one of each function it calls — for the formatter's two libraries
+  about ninety functions, where a build makes the proofs of a meaning and its code with
+  nothing written.
+  What it costs, said to the owner before the ruling: how a value that crosses stands in
+  memory is part of the interface, so a library that changes the layout changes its view;
+  two implementations of one function share nothing unless the module keeps a low form
+  inside, which it may; and what a function leaves of memory has to be said in the fact its
+  view states — for a callee that writes, not yet built.
+  Rejected: a low form published for each exported function (the form of `dot`, `sqdiff`,
+  `gap`, `addto`, `both`, `total`: its signature and two laws) — for the reasons above; and
+  a low form published where a module has one and not otherwise — two forms of a seam, and
+  a caller's proof that differs by what it calls.
+  Not tested in the form, and said so: hand-written machine code as a library's function
+  (`write_all`'s answer is written by hand over words and memory, `put.shard` `put_ext`);
+  a hand-proven caller that keeps a low form and calls a library. Not ruled: (2) and (4) of
+  the entry below; what becomes of the six modules of the earlier form — the builder's
+  proposal is to leave each until a build-proven program shows what it shows.
 - AN EXECUTABLE IS WRITTEN ONLY OF A THEOREM K HOLDS ON NO PARAMETER (2026-12-10;
   `v3/compile/claim_build.shard` `cb_held`, `lib_build.shard` `link_build`,
   `test/seam_link.sh`). As first built (the entry below, (3)), a program's build wrote its
@@ -2423,9 +2450,11 @@ entries are explained under "Measured" at the end.
   `lib_build.shard`, `examples/tell/`). The owner, on aiming at shardfmt compiled or at how
   libraries must interact first, and then on the order put to them — the seam's test, then
   shardfmt's root, a representation from a type's declaration, its libraries —: "Agreed,
-  let's proceed." (an assent to the order; what follows is the builder's and NOT ruled.)
+  let's proceed." (an assent to the order; what follows was the builder's. Since ruled by
+  the owner: (1)'s form, a seam with no low form — the first entry above; and of (3), where
+  a file is written — the second. (2) and (4) are still the builder's.)
   The test is test A of `docs/LIBRARIES.md` §8, a proposal that is not ratified.
-  Chosen, each open to the owner:
+  Chosen:
   (1) WHAT A CALLER IS GIVEN of a function outside its module is `ext_ties_at`: the outside
   function answers an outcome that is the value's — a function's tie (`fn_ties_at`) with the
   program and the code taken out. A library states it once, as a definition of its view over
@@ -2434,12 +2463,10 @@ entries are explained under "Measured" at the end.
   it as it closes a call inside a module — one rule, the callee's fact a premise — with no
   proof written and no change to the walk (measured: three ties at the first run), and
   because the platform's `write_all` is already of that form (`put_tied`). IT HAS NO LOW
-  FORM BETWEEN: ruling 22 words the answer at a seam as "the value of the callee's low form",
-  and left open a low form whose demands name values no code holds — here the demand names
-  the string —; and the ruling that a function may skip the middle version is of one "no
-  other module calls". Rejected for now, not refuted: a low form for each exported function
-  (`lib/two.shard`'s way: one statement a signature, and the first fact by hand — what these
-  builds exist to avoid).
+  FORM BETWEEN, which ruling 22's sentence asked for and ruling 34's leave did not reach —
+  the owner has since ruled it the form (the first entry above). Rejected: a low form for
+  each exported function (`lib/two.shard`'s way: one statement a signature, and the first
+  fact by hand — what these builds exist to avoid).
   (2) THE ANSWER OF A COMPILED FUNCTION CALLED FROM OUTSIDE is its run's outcome where it has
   one (`run_ext`), by `Classical.choose`, as `lo.shard`'s `ans_on` is by a decision nothing
   computes; a run has one outcome (`wends_one`), so a function's tie is that answer's

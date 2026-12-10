@@ -5,7 +5,8 @@
 and `lib_build.shard` (`v3/compile/README.md`, "A library behind a view"); what that test
 chose is in `DECISIONS.md` as the builder's, and it ratifies nothing here. One thing the
 owner has ruled since, on that test's report: an executable is written only where K holds
-its theorem on no parameter (§4.6, §9). The owner asked
+its theorem on no parameter (§4.6, §9); and a low form is a module's own, what crosses a seam
+being stated against the meaning under a representation (`LAW.md` §6, 41; §9). The owner asked
 for it as "a theoretical 'how we think this should work' article -- not ratified yet, but
 something to pin the idea and ground future discussion." §2 is what the tree holds, read from
 the files. §4 is the proposal, the agent's. §5 is what the proposal does not answer. Where a
@@ -69,9 +70,10 @@ What follows from the table:
 - **Compiled code can already be put anywhere, proof included.** The pass takes the address
   as an argument and its theorem holds for every address. Nothing about a compiled module is
   proven at an address.
-- **Nobody proves machine code for a compiled function.** What a module's author proves — the
-  low form means the meaning, the intermediate code answers the low form — names no address
-  and no machine. The pass's theorem, proven once, is the rest.
+- **Nobody proves machine code for a compiled function.** What a module's author proves, or
+  its build makes — the intermediate code answers the meaning, through a low form in the six
+  modules written before ruling 41 — names no address and no machine. The pass's theorem,
+  proven once, is the rest.
 - **Hand-written instructions are the exception.** `dot`'s ten are proven over their own rows
   at the addresses they were written for: a file has them at 4194547 or not at all
   (`v3/compile/README.md`, "Not here").
@@ -148,10 +150,15 @@ functions have the answers `ins` and which calls outside functions with the answ
             then each function realizes its answer in `ins` at the entry `place` gave
 
 `meets` is the module's theorem (§2) with the pass taken out of its statement: `place` is
-`compile xs p` there, and may be any function here. The answers are the views' — a low
-form's value where its evidence exists —, so no intermediate code is in the statement: "the
-intermediate is inside the second fact" (ruling 20). A stack need is a number, or a number a
-level of a run's depth, as the pass's theorem has it (ruling 38).
+`compile xs p` there, and may be any function here. The answers are what the seam's
+statement is stated with. As built for one compiled library (§8, A) a function's answer is
+the outcome of its intermediate code's run (`ext_at.shard` `run_ext`), which the module's law
+ties to the meaning under a representation (ruling 41): the library's intermediate code is
+named in what the LINK uses of it and in nothing a caller's proof uses. So an object made
+another way — written by hand, generated — needs an answer of its own, which is not built
+(the platform's `write_all` has one written by hand, `put.shard` `put_ext`). In the six
+earlier modules the answer is a low form's value where its evidence exists. A stack need is a
+number, or a number a level of a run's depth, as the pass's theorem has it (ruling 38).
 
 By constraint 6, `place` and what it computes with are ordinary public definitions, and
 `meets` is a law of the module's view: a dependent's file theorem rests on it as on any
@@ -165,7 +172,7 @@ has chosen the addresses, and holds a theorem for whatever it chose.
 
 | made | from | `meets` comes from | when |
 |---|---|---|---|
-| **compiled** — the default | intermediate code and its ties | the pass's theorem, and a law that brings a run's answer to the low form's (`realizes_sub`); nothing new is proven on the machine | ahead, in the library's build |
+| **compiled** — the default | intermediate code and its ties | the pass's theorem, and a law of the seam that the code realizes its run's outcome (`x86/file2.shard` `ext_realizes`); nothing new is proven on the machine | ahead, in the library's build |
 | **written by hand** — ruling 36's compute kernel | instructions that run at any address | the author's proof on the machine's model, for every base | ahead |
 | **generated** | a function of the library, run in the dependent's build with what the dependent chose: an element's type and how it stands in memory, a way to allot memory (ruling 37) | made in that run and checked there by K | at the dependent's build |
 
@@ -263,9 +270,9 @@ says, and for a library with data of its own that is the larger part. Each of th
 in `COMPILE.md` §8 and wants examples before a design — here the owner's caution applies in
 full.
 
-- **A type across a seam.** A view hides a function's body, but a low form's signature is
-  machine words, ranges of memory and evidence. A dependent that holds a library's value
-  holds an address. Two forms, both wanted at the bar of ruling 36: the representation
+- **A type across a seam.** A view hides a function's body, but what it states of the
+  function names how its arguments stand in memory (ruling 41). A dependent that holds a
+  library's value holds an address. Two forms, both wanted at the bar of ruling 36: the representation
   HIDDEN — the view states "a tree stands at this address" as a predicate no consumer can
   open, with laws, and the dependent can only call the library —; or PUBLISHED — the layout
   is in the view as a struct is in a C header, the dependent reads a field with its own
@@ -335,7 +342,8 @@ module's theorem used twice). What it showed that §4 did not say: K accepts a d
 theorem on a library whose code is wrong — the theorem is conditional on the library's law —
 and the build as first made wrote the file of it; the owner ruled that out (§4.6, §9), and a
 file is written by the session that links. And the fact a caller is given was stated against
-the meaning under a representation, with no low form (`DECISIONS.md`).
+the meaning under a representation, with no low form — which the owner has since ruled the
+form of a seam (§9; `LAW.md` §6, 41).
 
 ## 9. The owner's words
 
@@ -370,10 +378,18 @@ disconnect. How did we build a full binary where it's end-to-end check passed wh
 subcomponent of it did not have closing proofs? Why is it not a full end-to-end check?" —
 and, to the change put to them, that an executable is written only by a run in which K
 holds the file's theorem with no assumption left: "Yes, go ahead and make that change"
-(§4.6; `DECISIONS.md`).
+(§4.6; `DECISIONS.md`; `LAW.md` §6, 40).
+
+Ruled the same day, on what test A published at its seam: "Thinking though it, is there any
+real reason to use the low form at the interface? It's intended to be a step on the way to
+the full lowering, and any place that has it will also have a fully lowered version." — and,
+of the ruling put to them, that the low form is optional and internal and the fact published
+at a module's boundary is stated against the meaning under a memory layout: "Yes, let's rule
+that and update the docs" (`LAW.md` §6, 41).
 
 The rulings it rests on are in `LAW.md` §6: 20 (one statement at the seam, whatever made the
-code), 22 (a caller's proof is given the callee's low form and nothing below), 23 (a
+code), 22 and 41 (a caller's proof is given what the callee publishes, stated against its
+meaning, and nothing below), 23 (a
 function as a module, and the link), 24 and 38 (needs shown at the entry), 32 (a project
 owns its build; the compile system is libraries it calls), 34 (what is derived from a claim
 is made again by a build), 35 (a verdict is the word of whoever ran the check), 36 (the bar;

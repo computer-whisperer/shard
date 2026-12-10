@@ -309,6 +309,9 @@ admitted that the logic does not derive.
     of its trial, of the form in `COMPILE.md` §5 — three levels of shard for a function a
     module exports, two facts, one statement at the seam whatever produced the code, the
     intermediate inside the second fact: "Good -- this looks good to be the paradigm."
+    (Ruling 41 revised the middle of the three levels: a low form is a module's own, to keep
+    or not, and no longer something a module shows. The rest stands — a module is the unit,
+    and one statement crosses the seam whatever produced the code.)
 21. *What a tool writes.* On a compile step that writes lemmas: "I think we should answer that
     carefully. I do want metaprogramming to be a first-class entity in shard, but don't have a
     clear vision for how to enable that yet. In any case, the compilation process emitting some
@@ -335,9 +338,13 @@ admitted that the logic does not derive.
     function calls a function outside its module, the caller's proof is given this about the
     call: it returns the value of the callee's low form, and leaves memory as the low form
     says, whenever the arguments meet what the low form demands; whether they meet it is a
-    question in the logic, not a check any program runs —: "Ratify it". (Stated in
-    `COMPILE.md` §5. Not settled by it: how it extends to a low form whose demands name values
-    no code holds.)
+    question in the logic, not a check any program runs —: "Ratify it". (That sentence held
+    until ruling 41, which replaced it: what a caller's proof is given is stated against the
+    callee's meaning, under the way memory holds its arguments, and no low form is named.
+    What it had left open — a low form whose demands name values no code holds — is answered
+    there: the published fact names the value and how it stands. The concern above stands
+    and is what the form is held to: a caller's proof rests on what a callee publishes and on
+    nothing below it. Stated in `COMPILE.md` §5.)
 23. *A function as a module, and the link.* On the report of a trial of the three functions
     behind views — a caller's proof rests on the view of what it calls and on nothing below,
     and the views fell short in two places: a signature could carry no evidence, and nothing
@@ -523,8 +530,8 @@ admitted that the logic does not derive.
     abuild. A function no other module calls may skip the middle version." (Given without
     reasons: cheap to reopen. That "can be" is leave and not an order is the agent's reading.
     So the tree holds a CLAIM — a function's code and its tie's statement, the proof `auto`
-    — and no proof of it: `v3/compile/examples/up/up_claim.shard` is the first. Ruling 20's three levels
-    are then what a module shows other modules.)
+    — and no proof of it: `v3/compile/examples/up/up_claim.shard` is the first. Ruling 41
+    extended the leave to a function other modules call.)
 35. *A verdict is the word of whoever ran the check, and a project chooses how strong a word it
     needs.* The agent had put as open whose word the verdict on a claim is: a claim's proofs
     are made by the project's own build program (32, 34), so K's records of them reach a
@@ -655,6 +662,47 @@ admitted that the logic does not derive.
     reads another way writes lemmas of its own (ruling 37's line, for a meaning's form as
     for a layout of memory). Not ruled by it: the agent's other choices in that program
     (`DECISIONS.md`, "A TREE BUILT AND READ FROM A TEXT").
+40. *An executable is written only where its theorem rests on no assumption.* The agent had
+    built a program and a library behind a view, each proven by its own build, and reported
+    among its choices that a program built against a library whose code was wrong had been
+    accepted — its theorem conditional on the library's law, a view's parameter — and its
+    file written, so that a gate would have to run the library's build beside it: "The fact
+    that 2 happened tells me we have a disconnect. How did we build a full binary where it's
+    end-to-end check passed while a subcomponent of it did not have closing proofs? Why is it
+    not a full end-to-end check?" And of the change then put to them — an executable is
+    written only by a run in which K holds the file's theorem with no assumption left —:
+    "Yes, go ahead and make that change". (What it settles: a tool that writes an executable
+    is the end-to-end check of it. A build asked for a file of a theorem that rests on a
+    view's parameter writes none and fails; the session that links a program and its library
+    writes the file, after the link left no parameter — `v3/compile/claim_build.shard`,
+    `lib_build.shard`, `DECISIONS.md`. Not settled: what spares a large library's proofs in
+    each dependent's link, which makes them again.)
+41. *A low form is a module's own; what crosses a seam is stated against the meaning.* The
+    agent had published, of a library's function, one fact — where a string stands in
+    memory, the call answers the count the meaning gives — with no low form, against the
+    sentence of ruling 22, and laid out what followed from that. The owner: "Thinking though
+    it, is there any real reason to use the low form at the interface? It's intended to be a
+    step on the way to the full lowering, and any place that has it will also have a fully
+    lowered version." The agent's answer: none it could find. A view hides a low form's
+    body, so a caller could only ever chain its two laws into that one fact; of the two
+    things a low form did at a seam, standing for the callee as a function is done for
+    compiled code by the outcome of the callee's run, and being what a caller's own low form
+    calls matters only to a caller that keeps one; and for compiled code the step on the way
+    is the intermediate code. Then, of the ruling put to them — the low form is optional and
+    internal, and the fact published at a module's boundary is stated against the meaning
+    under a memory layout —: "Yes, let's rule that and update the docs". (It replaces the
+    sentence ratified in ruling 22 and the middle of ruling 20's three levels as something a
+    module shows, and extends ruling 34's leave to a function other modules call. Where a
+    low form stays worth keeping is inside a module: a loop's argument made once between two
+    functions, for two implementations to share. Said to the owner as NOT tested in this
+    form: hand-written machine code as a library's function — `write_all`, the one such
+    function of the build-proven programs, has its answer written by hand as a function
+    over words and memory —, and a hand-proven caller that keeps a low form of its own and
+    calls a library. Not ruled by it: that the answer of a compiled function called from
+    outside is its run's outcome, taken by classical choice — the agent's, put to the owner
+    with what follows from it (`DECISIONS.md`) —; and what becomes of the six modules
+    written in the form before it, `dot`, `sqdiff`, `gap`, `addto`, `both` and `total`,
+    which the agent proposed to leave until a build-proven program shows what each shows.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

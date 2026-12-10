@@ -33,7 +33,9 @@ build makes every proof, K checks each, and the executable is written from the t
 ## Functions that answer a number, every step proven by hand; modules; hand-written x86
 
 The older line: no World, and the low form, its fact, the tie and the file's run are written
-out by hand — what the builds above now make. They stay for what only they show.
+out by hand — what the builds above now make. They stay for what only they show. The six
+modules behind views among them publish a low form, the form of a seam before the owner's
+ruling that a low form is a module's own (`docs/LAW.md` §6, 41).
 
 | kind of task | programs | what only it shows |
 |---|---|---|

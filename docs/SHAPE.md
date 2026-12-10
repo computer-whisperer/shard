@@ -365,9 +365,9 @@ be built to is `COMPILE.md`.
 - in the pass: more than six parameters, a call of the evaluator's host, a declared failure
   other than a failed write's;
 - at the seam, hand-written code that writes memory or keeps a frame — the trial's other two
-  contracts are in their own form —, a low form that follows pointers (the program of its
-  arguments has none: its code is tied straight to its meaning), and hand-written code at an
-  address other than the one it was written for;
+  contracts are in their own form —, hand-written code as a library's function in the form a
+  seam now has (`LAW.md` §6, 41), and hand-written code at an address other than the one it
+  was written for;
 - any link between the machine's model and what the present compiler emits;
 - a way to turn a large computed result (megabytes of compiled output) into a theorem;
 - the link from a binary's system calls to the `World` its contract speaks of.

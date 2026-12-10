@@ -611,7 +611,10 @@ argument in square brackets on a line) was produced from a meaning that is funct
 ## A function as a module
 
 `dot`, `sqdiff`, `gap`, `addto`, `both` and `total` are directories with a view
-(`docs/LANGUAGE.md`, "Views"). For a function `F`:
+(`docs/LANGUAGE.md`, "Views"), written in the form a seam had before the owner's ruling that a
+low form is a module's own (`docs/LAW.md` §6, 41): each publishes a low form's signature and
+two laws, where `tell`'s library publishes one fact against the meaning ("A library behind a
+view", below). For a function `F`:
 
 | | where | who sees it |
 |---|---|---|
@@ -1075,10 +1078,10 @@ written by the session that links the two, and by no other.
   build that wrote the file of the conditional theorem: `docs/DECISIONS.md`.
 
 The fact published at this seam is stated against the MEANING under a representation — where
-a string stands, the call answers the meaning's count — with no low form between
-(`docs/COMPILE.md` §5 has the answer at a seam as a low form's value). That, the form of
-`ext_ties_at`, and the answer of a compiled function by choice are recorded in
-`docs/DECISIONS.md` as chosen here and not ruled by the owner.
+a string stands, the call answers the meaning's count — with no low form between. That is the
+owner's ruling for a seam (`docs/LAW.md` §6, 41; `docs/COMPILE.md` §5): a low form is a
+module's own, to keep or not. The answer of a compiled function by choice and the link for
+one library are recorded in `docs/DECISIONS.md` as chosen here and not ruled by the owner.
 
 ## The compile system and its libraries
 
@@ -1338,7 +1341,8 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   list it reads, a program that writes two regions, and a value made that is not a list of
   bytes;
 - what a function that writes reads, as a fact: `reads_on` is for a function that only reads;
-- a low form that follows pointers, whose evidence names values no code holds;
+- a view, in the form a seam now has, of a function that takes or returns a value of a type
+  the meaning declares — a chain of cells, a tree: `tell`'s library takes a string of bytes;
 - hand-written code at another address: `dot`'s contract is over its own rows, at the addresses
   it was written for, so a file has it at 4194547 — where the lines after the sample's
   start-up stand — or not at all;
@@ -1365,8 +1369,6 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   its depth and stack across the seam; what a library's build made, kept for a dependent's —
   the link's session makes the library's proof again; and a view that hides how a value of
   the library's stands in memory (`docs/LIBRARIES.md` §5);
-- one statement of the answer of a low form called from outside, for any signature: `two.shard`
-  and `upd.shard` state it for a signature each;
 - the first program as a module behind a view: its six functions are plain files.
 
 ## Tests
