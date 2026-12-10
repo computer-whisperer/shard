@@ -449,7 +449,11 @@ admitted that the logic does not derive.
     the question quoted here — the message before the last — which the last message's first
     step, "one thread, one conversation", agrees with. That the World is in no compiled code,
     a parameter only a proof has, was named to the owner as a dependency and answered by the
-    same "Agreed"; nothing in the language marks such a parameter.)
+    same "Agreed"; nothing in the language marks such a parameter. The first option — a
+    platform function as an ordinary function on a World that is a record — stood until
+    ruling 42, which replaced it: the kernel stands behind an opaque interface, and the
+    World of the option is the model that implements it. What this ruling says of threads
+    and of a World as one caller's conversation stands.)
 
 30. *What a search finds goes to the sidecar; the search is a library.* Asked where a function
     that `find` found should live — the agent leaned toward the tool rewriting the hole in the
@@ -519,7 +523,8 @@ admitted that the logic does not derive.
     theorem's statement is spelled, and asked: "Your recommendation for "At a World" sounds
     fine -- we can proceed with that." (An assent to a recommendation: a checkpoint. The two
     statements are one by definition, and a tie at an outside's own World is the tie
-    `tie.shard` states.)
+    `tie.shard` states. Under ruling 42 the World of an outside is a function of the
+    kernel's interface that only the model implements; where it stands is not ruled.)
 
 34. *What is derived from a claim is made again by a build; a function no other module calls
     may skip the middle form.* Given before rulings 31 to 33 and written here after them. The
@@ -703,6 +708,41 @@ admitted that the logic does not derive.
     with what follows from it (`DECISIONS.md`) —; and what becomes of the six modules
     written in the form before it, `dot`, `sqdiff`, `gap`, `addto`, `both` and `total`,
     which the agent proposed to leave until a build-proven program shows what each shows.)
+42. *The kernel stands behind an opaque interface at the level of system calls; a platform
+    function is a library over it.* Asked which routes run a program for real, the agent had
+    answered that a program on the modelled World of ruling 29 is run by no engine against a
+    kernel. The owner: "This makes me think we should rework things somewhat. The whole
+    point of the model is to be able to talk about "what this does, assuming the kernel works
+    like x". It sounds like, the way it works right now, applications are calling directly
+    into the ordinary shard model of the kernel rather than at an opaque kernel interface we
+    can assume behavior of. What are your thoughts?" The agent agreed, named its own lean at
+    ruling 29 as the fault, and proposed: one kernel interface as a view — a World no
+    program sees into, a small set of calls at the level of system calls, and laws that
+    state what the kernel is taken to promise, in the form of ruling 28 —, with two
+    implementations: the model, which proves the laws and is linked for a binary's theorem,
+    so that the theorem still rests on no assumption (ruling 40); and the host in the
+    engines, where the laws are the stated trust. `write_all` and its like become ordinary
+    library functions over the calls, run by the engines and compiled like any function.
+    The owner: "Fresh context to do this right. Agreed with the overall proposal -- I see us
+    building our own platform libraries over time, using an opaque syscall interface as
+    described. Let's proceed with that test." (Chosen because a theorem about a program then
+    names the kernel's laws it rests on; an engine can run the same program against a real
+    kernel, where nothing can stand in for a function defined on a record; and a platform
+    function is written and proven as any library is. Set aside: ruling 29's first option as
+    built. Its "no axiom" is kept — the model proves the laws. The test those words released
+    passed, in files outside the tree: `say` over such a view, with `sys_write` and
+    `sys_exit` the calls and `write_all` a function over them; the build closed every tie
+    and the file's theorem from the laws, each named among what the theorem rests on; the
+    link, with the model as the view, left none and wrote the file the tree's build writes,
+    byte for byte; a model that breaks a law got no file; and what `say` writes was proven
+    from the laws of the two calls with no model named. Nothing of it stands in `v3/`: the
+    tree's programs are on `std/world.shard` as ruling 29 built it, and moving them is not
+    released. Not ruled: how a view comes to have a second implementation, the host's — the
+    loader takes one, from the view's directory —; where the model's part of the interface
+    lives, the World of an outside, which names the x86 model's state and which a host
+    cannot implement; what the kernel is taken to promise of `open` and `read`; and
+    `write_all` compiled from the intermediate language over a one-instruction call, which
+    the test did not do — its code there is the hand-written loop of ruling 28.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
