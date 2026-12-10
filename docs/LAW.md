@@ -740,9 +740,16 @@ admitted that the logic does not derive.
     released. Not ruled: how a view comes to have a second implementation, the host's — the
     loader takes one, from the view's directory —; where the model's part of the interface
     lives, the World of an outside, which names the x86 model's state and which a host
-    cannot implement; what the kernel is taken to promise of `open` and `read`; and
-    `write_all` compiled from the intermediate language over a one-instruction call, which
-    the test did not do — its code there is the hand-written loop of ruling 28.)
+    cannot implement; and what the kernel is taken to promise of `open` and `read`. A
+    second test, released by "Agreed, let's proceed with the second test", passed in files
+    outside the tree as well: `write_all` compiled from the intermediate language as a loop
+    over the calls, with ONE piece of code by hand for every system call — six instructions
+    that move the call's number and arguments and make the call —, the loop's code tied to
+    the library's function by a proof by hand at the level of a tie's rules, `say` calling
+    it as an outside function, and the linked file right on the processor where the kernel
+    takes a write in part, fails one, or ends the process. The hand-written loop of ruling
+    28 was deleted there and nothing missed it. Not done by it: the loop's tie made by a
+    build with no proof written.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
