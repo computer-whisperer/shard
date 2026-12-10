@@ -2540,6 +2540,37 @@ entries are explained under "Measured" at the end.
   time not measured —: "Leave the collector as is" (2026-12-06; the agent's lean, no reason
   given: a checkpoint). So the compile step's build programs go three side by side on the
   development machine (`OPEN.md` §1, §3).
+- What the kernel is taken to promise of `open` and `read`, and where a file is read to
+  (2026-12-10; chosen for a test outside the tree, `LAW.md` §6 ruling 42 — nothing of it is
+  in `v3/`). Of the calls: the form of `write` (ruling 28). In a process that runs, `open`,
+  to read, returns a descriptor — a number below 2^31; there is then a file at the path,
+  what it holds is bytes, and the descriptor has all of it to give —, or fails with an
+  error's number, or ends the process; `read`, of an open descriptor, gives a count of the
+  bytes it has yet to give, from the first — at most as many as were asked for and as are
+  left, at least one where one was asked for and one is left, so none only at the end of the
+  file —, and the descriptor then has the rest, or fails, or ends the process. A World shows
+  what the file at a path holds and what an open descriptor has yet to give, so a theorem
+  can say of a program's output that it is the file's content. Not a World that shows
+  nothing of files, the bytes read being an input of a run as the kernel's answers are: a
+  theorem could then say "what it read" and not "the file". Of the room: a stretch of the
+  words a file's start pushes (`v3/compile/x86/startup.shard`), and a program that refuses a
+  file that leaves no byte of the room free; memory from the kernel at run time later. The
+  owner, to the two as the agent's leans: "Agreed with the leans -- proceed." (no reason
+  given: a checkpoint). Chosen inside it and not put to the owner one by one: the kernel
+  may end the process at any call that takes an answer, `open` and `read` as `write`; the
+  descriptor's number is the answer's, any below 2^31 — the model predicts none —; a call
+  the model has no rule for is stuck, not failed: a `read` of a descriptor no `open` of the
+  run returned, an `open` with other flags than to read, a path with no 0 among its first
+  4096 bytes or not mapped; a file is taken as it is when the process starts and nothing in
+  the model changes one — that nothing else writes a file while it is read is part of what
+  is promised —; a run's input from outside is a kernel, its answers and its files, where
+  it was a list of answers; no `close`. And two promises that hold whatever else is so,
+  found wanting when a program had to write what it had read back from memory: what a
+  `read` gives is bytes, each below 256, and never more of them than were asked for. In the
+  model both hold by construction — what a file holds and what a read gives are taken as
+  bytes. Known and left: the room is 64 words in the test, each pushed by eleven bytes of
+  start-up code, and the build of that file's theorem holds 20 GB; a start that reserves
+  room without pushing it is a proof of the start-up's own, not written (`OPEN.md` §2).
 
 ## Proofs and automation
 

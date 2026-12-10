@@ -740,7 +740,9 @@ admitted that the logic does not derive.
     released. Not ruled: how a view comes to have a second implementation, the host's — the
     loader takes one, from the view's directory —; where the model's part of the interface
     lives, the World of an outside, which names the x86 model's state and which a host
-    cannot implement; and what the kernel is taken to promise of `open` and `read`. A
+    cannot implement. What the kernel is taken to promise of `open` and `read` was chosen
+    later, by assent (`DECISIONS.md`, "What the kernel is taken to promise of `open` and
+    `read`"). A
     second test, released by "Agreed, let's proceed with the second test", passed in files
     outside the tree as well: `write_all` compiled from the intermediate language as a loop
     over the calls, with ONE piece of code by hand for every system call — six instructions
@@ -753,7 +755,17 @@ admitted that the logic does not derive.
     too: the walk takes a call by what it answered and lets the meaning go on, in each
     branch, by a fact the project names; the proof by hand was deleted. By hand still: a
     rule for each system call and a dozen small lemmas, four of them the function's own.
-    That change of the walk has not been run on the tree's programs.)
+    That change of the walk has not been run on the tree's programs. And reading, on
+    "Agreed with the leans -- proceed.", outside the tree as well: the view with `open` and
+    `read`, a World that shows what a file holds and what an open descriptor has yet to
+    give; the model with a kernel's files; the same six instructions realizing all four
+    calls, a `read` that stores bytes among them; a loop of `read` calls compiled and tied
+    to its library function by that walk, unchanged; and a program that writes out the
+    file named by its argument — every tie made by its build, the link leaving no
+    assumption, the file right on the processor for a file that fits, one that does not,
+    one that is not there, a read that fails and a pipe that delivers in pieces. A loop
+    that goes on by one byte got no tie, and a model that breaks a law of `read` got no
+    file. Not proven there: what that program wrote, from the laws alone.)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
