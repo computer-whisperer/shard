@@ -2386,6 +2386,38 @@ entries are explained under "Measured" at the end.
   `compile_argsum_file_test.sh` starts the runner once for its seven lists (`cases`) where
   it started it seven times (`args`), and `compile_calls_cases_test.sh` once for its three
   modules' files where it started it three times.
+- AN EXECUTABLE IS WRITTEN ONLY OF A THEOREM K HOLDS ON NO PARAMETER (2026-12-10;
+  `v3/compile/claim_build.shard` `cb_held`, `lib_build.shard` `link_build`,
+  `test/seam_link.sh`). As first built (the entry below, (3)), a program's build wrote its
+  file on any accept; `tell`'s file theorem is accepted on the library's law, a parameter;
+  so a program built against a library whose code is wrong was accepted, exit 0, and its
+  file — wrong on the processor — written. The builder found it by a fault run and reported
+  it as a choice: a gate must hold the library's build beside the program's. The owner:
+  "The fact that 2 happened tells me we have a disconnect. How did we build a full binary
+  where it's end-to-end check passed while a subcomponent of it did not have closing proofs?
+  Why is it not a full end-to-end check?" — and, to the change put to them, that an
+  executable is written only by a run in which K holds the file's theorem with no assumption
+  left: "Yes, go ahead and make that change".
+  Now: a build asked for a file of a theorem that rests on a parameter writes none, says
+  which law, and exits 1; the session that holds a program and its library (`link_build`)
+  writes the file, after the link's record of the theorem on no parameter, where no law is
+  left pending and the session holds no failure. `tell`'s executable is written by
+  `tell_link.shard`.
+  Chosen because a theorem on a parameter is true whatever the library's code is, and
+  neither an exit code nor a file on a disk says which kind of accept it came from: the
+  build's word was more than K held.
+  Kept: the program's build alone, as the caller's half — a caller is proven from the view
+  with the library's proofs unopened, which is what the seam's test measured.
+  Rejected: the write left with the program's build and a gate that runs the library's build
+  beside it (what was built first — the fact was in two runs' outputs and in no tool); the
+  program's build proving the library's law itself (a dependent would make every library's
+  proofs in its own session, which a view is there to spare — and the link's session does
+  exactly that, once, where a file is wanted).
+  Cost, and what is not designed: the link's session makes the library's proof again (65 s
+  and 5.9 GB, for the program's own 48 s and 4.7 GB). The toolchain's link takes no kept
+  check of a library in its place (`session_linked`: `link_kept`) — it puts the law's PROOF
+  where the parameter stood, and a kept check holds none — so what spares a large library's
+  proofs in each dependent's link is open.
 - A LIBRARY BEHIND A VIEW, BUILT ON ITS OWN AND LINKED BY A BUILD: THE FACT AT THE SEAM IS A TIE
   WITH THE CODE TAKEN OUT (2026-12-10; `v3/compile/ext_at.shard`, `x86/file2.shard`,
   `lib_build.shard`, `examples/tell/`). The owner, on aiming at shardfmt compiled or at how
@@ -2416,9 +2448,10 @@ entries are explained under "Measured" at the end.
   second statement would want a proof for each library.
   (3) THE LAW IS THE TIE, AND ITS PROOF IS THE LIBRARY'S BUILD'S: `(fulfills count_tied (auto
   walk …))`, answered in the fork that checks the directory (`check_open`). A dependent's
-  theorem rests on it as a parameter, and its build passes whatever the library's code is;
-  the library's own build, or the link in the logic in one session (`link_build`), is what
-  finds a wrong library (`test/seam_link.sh` holds both). Rejected: the dependent's build
+  theorem rests on it as a parameter, and K accepts it whatever the library's code is; the
+  library's own build, or the link in the logic in one session (`link_build`), is what
+  finds a wrong library — and the file is written by the link's session alone (the entry
+  above, the owner's). Rejected: the dependent's build
   proving the library's ties again (what every example did: the length loop stands in
   eighteen); a hypothesis in the file's theorem in place of a parameter (it would pass up
   through every dependent's statement).

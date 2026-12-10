@@ -3,7 +3,9 @@
 **Status: a proposal, 2026-12-06. Not ratified.** Its first test (§8, A) was built
 2026-12-10 and passed: `v3/compile/examples/tell/`, with `ext_at.shard`, `x86/file2.shard`
 and `lib_build.shard` (`v3/compile/README.md`, "A library behind a view"); what that test
-chose is in `DECISIONS.md` as the builder's, and it ratifies nothing here. The owner asked
+chose is in `DECISIONS.md` as the builder's, and it ratifies nothing here. One thing the
+owner has ruled since, on that test's report: an executable is written only where K holds
+its theorem on no parameter (§4.6, §9). The owner asked
 for it as "a theoretical 'how we think this should work' article -- not ratified yet, but
 something to pin the idea and ground future discussion." §2 is what the tree holds, read from
 the files. §4 is the proposal, the agent's. §5 is what the proposal does not answer. Where a
@@ -84,8 +86,10 @@ What follows from the table:
 - **One is two modules** (`examples/tell`, test A of §8): its string-length loop stands in a
   library behind a view, proven by the library's own build; the caller's ties close a call
   across the view by one rule (`ext_at.shard` `at_ext_pure`) with no proof written; one file
-  has both, its theorem resting on the library's law, and the link in the logic closes it.
-  The link is for one library, not a list (§4.3 is not built).
+  has both, its theorem resting on the library's law in the caller's own build, and the link
+  in the logic closes it. The session that links is the one that writes the file: the
+  caller's build alone is refused one. The link is for one library, not a list (§4.3 is not
+  built).
 - **A library holds no code.** `v3/compile/lib/` is definitions of how values stand in
   memory, lemmas, and pieces of a kit; no file there holds intermediate code. The code that
   uses a library is written in each program's module — the loop that counts a string's bytes
@@ -228,8 +232,15 @@ almost no inlining across modules" (ruling 20).
   laws as parameters (`params=`).
 - What a generator makes is checked in the dependent's build.
 - The link in the logic (`--link`) checks the dependent's theorems once more with every
-  parameter its implementation. Whether a project runs it over its libraries or takes the
-  word of each library's own build is the project's choice of level (ruling 35).
+  parameter its implementation. Of a theorem, whether a project runs it over its libraries
+  or takes the word of each library's own build is the project's choice of level (ruling 35).
+- Of an EXECUTABLE it is not a choice (the owner, 2026-12-10, §9): a file is written only of
+  a theorem K holds on no parameter, so by a session that linked, after the link. A theorem
+  on a library's law says what the file does IF the law holds of the library's code, and K
+  accepts it whatever that code is. Built for one library (`v3/compile/lib_build.shard`
+  `link_build`); the link's session makes the library's proof again, and the toolchain's link
+  takes no kept check in its place (`link_kept`) — what spares that for a large library is
+  not designed.
 
 The check of a library's directory is kept. A load that is asked to (`--kept`) checks a
 directory behind its view on its own, keeps the outcome, and a later load that reads the
@@ -320,11 +331,11 @@ A is first: it joins the two lines of §2, and B to D each stand on its link.
 at the first run with one hypothesis about the callee and no lemma about its inside, no
 proof written for the call, no change to the walk. It did not measure a link over a list:
 the file's theorem is for one library (200 lines of proof beside `x86/file.shard`'s, the
-module's theorem used twice). What it showed that §4 does not say: a dependent's build
-passes on a library whose code is wrong — its theorem is conditional on the library's law —
-so the library's own build, or the link in the logic, has to be in the same gate; and the
-fact a caller is given was stated against the meaning under a representation, with no low
-form (`DECISIONS.md`).
+module's theorem used twice). What it showed that §4 did not say: K accepts a dependent's
+theorem on a library whose code is wrong — the theorem is conditional on the library's law —
+and the build as first made wrote the file of it; the owner ruled that out (§4.6, §9), and a
+file is written by the session that links. And the fact a caller is given was stated against
+the meaning under a representation, with no low form (`DECISIONS.md`).
 
 ## 9. The owner's words
 
@@ -351,7 +362,15 @@ The question, 2026-12-06:
 And: "Don't blindly agree with my concepts here: review the shape of shard overall and come
 back with what constraints you see and what kind of a scheme you think would work well and
 you would appreciate using." On the answer, the request for this document (the status line
-above). Nothing in it is agreed.
+above). Nothing in it is agreed, but what follows.
+
+Ruled, 2026-12-10, on test A's report that a program built against a library whose code is
+wrong was accepted and its file written: "The fact that 2 happened tells me we have a
+disconnect. How did we build a full binary where it's end-to-end check passed while a
+subcomponent of it did not have closing proofs? Why is it not a full end-to-end check?" —
+and, to the change put to them, that an executable is written only by a run in which K
+holds the file's theorem with no assumption left: "Yes, go ahead and make that change"
+(§4.6; `DECISIONS.md`).
 
 The rulings it rests on are in `LAW.md` §6: 20 (one statement at the seam, whatever made the
 code), 22 (a caller's proof is given the callee's low form and nothing below), 23 (a

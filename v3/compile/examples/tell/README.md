@@ -20,16 +20,19 @@
   `count_at_use`, two rules for a call of an outside function, and for the file's step
   `count_linked`). No file of the client's names the library's code.
 - PROOF WRITTEN: none, by the client or by the library. Each build makes its proofs and K
-  checks each. The file's theorem rests on one parameter, the library's law; the link in the
-  logic (`tell_link.shard`: one session with both, `../../lib_build.shard` `link_build`)
-  closes it on none.
-- THE FILE: 819 bytes, `say`'s byte for byte — `write_all`'s code, the library's module, the
-  program's (`../../x86/file2.shard`).
+  checks each. In the client's own build the file's theorem rests on one parameter, the
+  library's law: it says what the file does IF the law holds of the library's code, and that
+  build writes no file (asked for one, it exits 1).
+- THE FILE: written by `tell_link.shard`, the session that holds the program and the library
+  (`../../lib_build.shard` `link_build`), after the link in the logic left the file's theorem
+  on NO parameter. 819 bytes, `say`'s byte for byte — `write_all`'s code, the library's
+  module, the program's (`../../x86/file2.shard`).
 - WRITTEN BY HAND.
 - LIBRARIES: `strlen/` (this example's own), `../../lib/len.shard`, `../../lib/rep.shard`.
 - CHECKED BY: `../../test/seam_link.sh` (the gate, native only; `../../test/claim_build.sh
-  tell` runs it): the library's build, a wrong library's build failing, the program's build,
-  `say`'s cases on the model and the processor, the link.
+  tell` runs it): the library's build; a wrong library's build failing; the program's build
+  alone, refused a file; the link, which writes it; `say`'s cases on the model and the
+  processor; and the program linked with the wrong library, which gets no file.
 - NOT SHOWN: more than one library in a file; a library that calls another; a library's
   function that writes memory or the World, or that calls itself and goes on; a value of the
   library's whose representation the view hides (`docs/LIBRARIES.md` §5).

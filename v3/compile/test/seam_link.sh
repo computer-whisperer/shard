@@ -8,27 +8,33 @@
 #      its file's theorem and the library's law pending — no proof of any is in the tree —;
 #      what the view proves of the library's code linked rests on the law, a parameter; and no
 #      file of the program names the library's code;
-#  (2) the three programs load checked against the toolchain's view and build;
+#  (2) the four programs load checked against the toolchain's view and build;
 #  (3) THE LIBRARY'S BUILD (strlen_build.shard, v3/compile/lib_build.shard): its directory
 #      checked against its view, the law's proof found by the walk, K's accept on Lean's axioms
 #      and no parameter, the law discharged;
 #  (4) a library whose code is WRONG (test/badlen/, counting two a byte) under the same law:
 #      its build leaves the law open and fails;
-#  (5) THE PROGRAM'S BUILD (tell_build.shard): the facts of the meaning, each tie on no
-#      parameter — of the library a tie has a hypothesis, not a parameter —, and the theorem of
-#      the LINKED file (v3/compile/x86/file2.shard) accepted on Lean's axioms and ONE
-#      parameter, the library's law; the file's bytes accepted and written;
-#  (6) the file's cases: `tell`'s meaning is `say`'s, so `say`'s cases (cases.sh) and its
-#      theorem's right side (says.shard) — on the model and (7) on the processor;
-#  (8) THE LINK IN THE LOGIC (tell_link.shard): one session with the program's build and the
-#      library's check, and K's check of the file's theorem once more where the law is its
-#      proof: accepted on Lean's axioms and NO parameter.
-# A dependent's build passes whatever the library's code is — its theorem is conditional on
-# the law —, so a gate holds the library's build, or the link, beside it: here both.
+#  (5) THE PROGRAM'S BUILD ALONE (tell_build.shard), the caller's half: the facts of the
+#      meaning, each tie on no parameter — of the library a tie has a hypothesis, not a
+#      parameter —, and the theorem of the LINKED file (v3/compile/x86/file2.shard) accepted on
+#      Lean's axioms and ONE parameter, the library's law. ASKED FOR THE FILE IT WRITES NONE
+#      and exits 1: its theorem says what the file does IF the law holds;
+#  (6) THE LINK (tell_link.shard), THE SESSION THAT WRITES THE EXECUTABLE: the program's build
+#      and the library's check in one session, K's check of the file's theorem once more where
+#      the law is its proof — accepted on Lean's axioms and NO parameter — and, after that
+#      record, the file's bytes accepted and written;
+#  (7) the file's cases: `tell`'s meaning is `say`'s, so `say`'s cases (cases.sh) and its
+#      theorem's right side (says.shard) — on the model and (8) on the processor;
+#  (9) THE PROGRAM LINKED WITH THE WRONG LIBRARY (test/badtell_claim.shard,
+#      test/badtell_link.shard): K accepts the file's theorem on the library's law — it is
+#      true, the law being false of the code —, the library's check leaves the law open, the
+#      link holds the theorem on no parameter nowhere, and NO FILE IS WRITTEN: exit 1.
+# An executable exists only where K holds its theorem with no parameter left: (5) and (9) are
+# the two ways one could be written of a conditional theorem, and each is refused.
 # NATIVE ONLY, after `v3/build.sh --all`; run by claim_build.sh as its program `tell` (so by
-# v3/test.sh under V3_NATIVE=1 and CI's `native` job). Three builds, half a minute each on
-# the kept checks of the toolchain's two views; the runs 10 s, 10 s, 50 s and a minute; the
-# largest holds 5 GB. Exit code = the number of checks that failed.
+# v3/test.sh under V3_NATIVE=1 and CI's `native` job). Four builds, half a minute each on
+# the kept checks of the toolchain's two views; the runs 10 s, 10 s, 50 s, 65 s and 50 s; the
+# largest, the link's, holds 6 GB. Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
 NAME=tell_build
@@ -73,10 +79,11 @@ checks=$((checks+1)); grep -qx "DISCHARGE $L.count_tied pending" "$OUT/claim.txt
 checks=$((checks+1)); grep "^ACCEPT $L.count_linked " "$OUT/claim.txt" | grep -q " params=$L.count_tied " || bad "what the view proves of the library's code linked does not rest on the law alone"
 checks=$((checks+1)); [ "$(cat $E/tell_ir.shard $E/tell_claim.shard $E/tell_build.shard | grep -c 'strlen_code0\|strlen/strlen')" = 0 ] || bad "a file of the program names the library's code or its implementation"
 
-# ---- (2) the three programs: loaded checked against the view, built natively
+# ---- (2) the four programs: loaded checked against the view, built natively
 s=$(date +%s)
-for b in strlen_build tell_build tell_link; do
-  v3/build.sh $E/$b.shard "$OUT/${b}_prog" --native --root v3 > "$OUT/$b.build.txt" 2>&1; rc=$?
+for src in $E/strlen_build $E/tell_build $E/tell_link $C/test/badtell_link; do
+  b=$(basename $src)
+  v3/build.sh $src.shard "$OUT/${b}_prog" --native --root v3 > "$OUT/$b.build.txt" 2>&1; rc=$?
   checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$OUT/${b}_prog" ]; } || { bad "$b did not build (exit $rc)"; tail -5 "$OUT/$b.build.txt" | cut -c1-300; }
 done
 b=$(( $(date +%s) - s ))
@@ -98,39 +105,64 @@ checks=$((checks+1)); grep -qx "question 0: LEFT OPEN" "$OUT/badlib.txt" || bad 
 checks=$((checks+1)); grep -qx "DISCHARGE compile.test.badlen.count_tied pending" "$OUT/badlib.txt" || bad "the wrong library's law is not recorded pending"
 checks=$((checks+1)); [ "$(grep -c "^IMPL ACCEPT compile.test.badlen.count_tied " "$OUT/badlib.txt")" = 0 ] || bad "K accepted the law of a library whose code is wrong"
 
-# ---- (5) the program's build
-ok() { # NAME: accepted, on Lean's axioms alone, on no parameter
+# ---- (5) the program's build alone: the caller's half, and no file
+ok() { # NAME: accepted, on Lean's axioms alone, on no parameter — in $REC
   local t=$1
-  checks=$((checks+1)); grep -q "^K: ACCEPT $t " "$OUT/run.txt" || bad "K did not accept $t"
-  checks=$((checks+1)); lean_only "$(grep "^K: ACCEPT $t " "$OUT/run.txt")" || bad "$t rests on more than Lean's axioms"
-  checks=$((checks+1)); grep "^K: ACCEPT $t " "$OUT/run.txt" | grep -q ' params=$' || bad "$t rests on a parameter"
+  checks=$((checks+1)); grep -q "^K: ACCEPT $t " "$REC" || bad "K did not accept $t"
+  checks=$((checks+1)); lean_only "$(grep "^K: ACCEPT $t " "$REC")" || bad "$t rests on more than Lean's axioms"
+  checks=$((checks+1)); grep "^K: ACCEPT $t " "$REC" | grep -q ' params=$' || bad "$t rests on a parameter"
 }
+clean() { # FILE WHAT: no refusal, error, question left or fact not made
+  checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$1")" = 0 ] || { bad "$2 has a refusal, an error, a question left or a fact not made"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$1" | head -5 | cut -c1-300; }
+}
+T=$M.tell_claim.tell_file_ends
 F="$OUT/tell"
-"$OUT/tell_build_prog" v3 "$EXPORT" "$INDEX" $E/tell_claim.shard --write "$F" > "$OUT/run.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
-checks=$((checks+1)); [ "$(grep -c '^fact: ' "$OUT/run.txt")" = "$(echo $FACTS | wc -w)" ] || { bad "the facts stated are not $FACTS"; grep '^fact: ' "$OUT/run.txt" | cut -c1-120; }
+REC="$OUT/run.txt"
+"$OUT/tell_build_prog" v3 "$EXPORT" "$INDEX" $E/tell_claim.shard --write "$OUT/tell_alone" > "$REC" 2>&1; rc=$?
+checks=$((checks+1)); [ "$(grep -c '^fact: ' "$REC")" = "$(echo $FACTS | wc -w)" ] || { bad "the facts stated are not $FACTS"; grep '^fact: ' "$REC" | cut -c1-120; }
 k=0
 for t in $FACTS $TIES; do
-  checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k ($t) is not filled by the walk"
+  checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$REC" || bad "question $k ($t) is not filled by the walk"
   ok $M.tell_claim.$t
   k=$((k+1))
 done
 # the file's theorem: filled, accepted, and resting on the library's law and on nothing else
-T=$M.tell_claim.tell_file_ends
-checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k (tell_file_ends) is not filled by the walk"
-checks=$((checks+1)); grep -q "^K: ACCEPT $T " "$OUT/run.txt" || bad "K did not accept tell_file_ends"
-checks=$((checks+1)); lean_only "$(grep "^K: ACCEPT $T " "$OUT/run.txt")" "$L.count_tied" || bad "tell_file_ends rests on more than Lean's axioms and the library's law"
-checks=$((checks+1)); grep "^K: ACCEPT $T " "$OUT/run.txt" | grep -q " params=$L.count_tied\$" || bad "tell_file_ends does not rest on the library's law alone, as a parameter"
-checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal, an error, a question left or a fact not made"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt" | head -5 | cut -c1-300; }
-checks=$((checks+1)); grep -qx "module $M.tell_claim: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module $M.tell_claim did not close in a session with no failure"
-. $C/test/cases.sh
-checks=$((checks+1)); grep -qx "file of $T: $SIZE bytes" "$OUT/run.txt" || { bad "the file read off the theorem is not $SIZE bytes, the bytes of say's"; grep '^file of' "$OUT/run.txt"; }
-ok $M.tell_claim_file.written
-checks=$((checks+1)); grep "^K: ACCEPT $M.tell_claim_file.written " "$OUT/run.txt" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
-checks=$((checks+1)); grep -qx "written: $F" "$OUT/run.txt" && [ "$(stat -c %s "$F" 2>/dev/null)" = "$SIZE" ] || bad "the file is not written at its $SIZE bytes"
+checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$REC" || bad "question $k (tell_file_ends) is not filled by the walk"
+checks=$((checks+1)); grep -q "^K: ACCEPT $T " "$REC" || bad "K did not accept tell_file_ends"
+checks=$((checks+1)); lean_only "$(grep "^K: ACCEPT $T " "$REC")" "$L.count_tied" || bad "tell_file_ends rests on more than Lean's axioms and the library's law"
+checks=$((checks+1)); grep "^K: ACCEPT $T " "$REC" | grep -q " params=$L.count_tied\$" || bad "tell_file_ends does not rest on the library's law alone, as a parameter"
+clean "$REC" "the program's build"
+checks=$((checks+1)); grep -qx "module $M.tell_claim: closed; failures of the session: 0" "$REC" || bad "the module $M.tell_claim did not close in a session with no failure"
+# and no file: the theorem is conditional on the law, which this session has not proven
+checks=$((checks+1)); [ "$rc" = 1 ] || bad "the program's build alone, asked for the file, exits $rc, not 1"
+checks=$((checks+1)); grep -q "^no file written: $T rests on a parameter, a library's law ($L.count_tied)" "$REC" || { bad "the program's build alone does not say why it writes no file"; grep -E '^no file|^written|^file of' "$REC" | cut -c1-300; }
+checks=$((checks+1)); [ "$(grep -c -E '^written: |^file of ' "$REC")" = 0 ] || bad "the program's build alone read or wrote a file of a conditional theorem"
+checks=$((checks+1)); [ ! -e "$OUT/tell_alone" ] || bad "the program's build alone wrote a file of a conditional theorem"
 r=$(( $(date +%s) - s ))
 
-# ---- (6) the cases: what the theorem says of each is what was expected, and is the model's
+# ---- (6) the link in the logic, the session that writes the file: the theorem on no
+# parameter, then the bytes
+s=$(date +%s)
+REC="$OUT/link.txt"
+"$OUT/tell_link_prog" v3 "$EXPORT" "$INDEX" $E/tell_claim.shard $E/strlen --write "$F" > "$REC" 2>&1; rc=$?
+k=$(( $(date +%s) - s ))
+checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the link's session failed (exit $rc)"; grep -E 'LEFT OPEN|PENDING|REFUSE|ERROR|stopped|^no file' "$REC" | head -8 | cut -c1-300; }
+clean "$REC" "the link's session"
+checks=$((checks+1)); grep -qx "DISCHARGE $L.count_tied proved" "$REC" || bad "the law is not discharged in the link's session"
+for t in $T $L.count_linked; do
+  checks=$((checks+1)); grep "^LINK $t " "$REC" | grep -q ' params=$' || { bad "the link does not hold $t on no parameter"; grep "^LINK" "$REC" | cut -c1-200; }
+  checks=$((checks+1)); lean_only "$(grep "^LINK $t " "$REC")" || bad "linked, $t rests on more than Lean's axioms"
+done
+checks=$((checks+1)); [ "$(grep -c '^LINK-ERROR' "$REC")" = 0 ] || bad "the link has an error"
+. $C/test/cases.sh
+checks=$((checks+1)); grep -qx "file of $T: $SIZE bytes" "$REC" || { bad "the file read off the theorem is not $SIZE bytes, the bytes of say's"; grep '^file of' "$REC"; }
+ok $M.tell_claim_file.written
+checks=$((checks+1)); grep "^K: ACCEPT $M.tell_claim_file.written " "$REC" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
+checks=$((checks+1)); grep -qx "written: $F" "$REC" && [ "$(stat -c %s "$F" 2>/dev/null)" = "$SIZE" ] || bad "the file is not written at its $SIZE bytes"
+# the file is written AFTER the record that closes its theorem
+checks=$((checks+1)); [ "$(grep -n -E "^LINK $T .* params=\$|^written: " "$REC" | sed -n '1p' | grep -c "LINK $T ")" = 1 ] || bad "the file is not written after the link's record of its theorem"
+
+# ---- (7) the cases: what the theorem says of each is what was expected, and is the model's
 # run of the linked file
 v3/build.sh v3/models/x86/run_main.shard "$MODEL" --native --root v3 > "$OUT/model.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$MODEL" ]; } || { bad "the model's runner did not build (exit $rc)"; tail -5 "$OUT/model.txt" | cut -c1-300; }
@@ -142,7 +174,7 @@ for i in "${!WANT[@]}"; do
   checks=$((checks+1)); [ "$rn" = "$sy" ] || bad "in case $((i+1)) the model's run is: $rn — the theorem says: $sy"
 done
 
-# ---- (7) the processor
+# ---- (8) the processor
 if [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ]; then
   chmod +x "$F"
   chip_runs
@@ -150,18 +182,24 @@ else
   echo "$NAME: not an x86-64 Linux machine: the processor's runs are skipped"
 fi
 
-# ---- (8) the link in the logic: one session, the file's theorem on no parameter
+# ---- (9) the program linked with the wrong library: K accepts its theorem on the law, the
+# library's check leaves the law open, and no file is written
 s=$(date +%s)
-"$OUT/tell_link_prog" v3 "$EXPORT" "$INDEX" $E/tell_claim.shard $E/strlen > "$OUT/link.txt" 2>&1; rc=$?
-k=$(( $(date +%s) - s ))
-checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the link's session failed (exit $rc)"; grep -E 'LEFT OPEN|PENDING|REFUSE|ERROR|stopped' "$OUT/link.txt" | head -8 | cut -c1-300; }
-checks=$((checks+1)); grep -qx "DISCHARGE $L.count_tied proved" "$OUT/link.txt" || bad "the law is not discharged in the link's session"
-for t in $T $L.count_linked; do
-  checks=$((checks+1)); grep "^LINK $t " "$OUT/link.txt" | grep -q ' params=$' || { bad "the link does not hold $t on no parameter"; grep "^LINK" "$OUT/link.txt" | cut -c1-200; }
-  checks=$((checks+1)); lean_only "$(grep "^LINK $t " "$OUT/link.txt")" || bad "linked, $t rests on more than Lean's axioms"
-done
-checks=$((checks+1)); [ "$(grep -c '^LINK-ERROR' "$OUT/link.txt")" = 0 ] || bad "the link has an error"
+BT=compile.test.badtell_claim.tell_file_ends
+BL=compile.test.badlen.count_tied
+REC="$OUT/badlink.txt"
+"$OUT/badtell_link_prog" v3 "$EXPORT" "$INDEX" $C/test/badtell_claim.shard $C/test/badlen --write "$OUT/badtell" > "$REC" 2>&1; rc=$?
+x=$(( $(date +%s) - s ))
+checks=$((checks+1)); [ "$rc" = 1 ] || bad "the link with the wrong library exits $rc, not 1"
+checks=$((checks+1)); grep "^K: ACCEPT $BT " "$REC" | grep -q " params=$BL\$" || { bad "K did not accept the wrong program's file theorem on the library's law: the case is not the one meant"; grep -E "tell_file_ends|REFUSE|ERROR" "$REC" | head -4 | cut -c1-300; }
+checks=$((checks+1)); grep -qx "module compile.test.badtell_claim: closed; failures of the session: 0" "$REC" || bad "the wrong program's claim did not close in a session with no failure"
+checks=$((checks+1)); grep -qx "question 0: LEFT OPEN" "$REC" || bad "linked, the wrong library's law is not left open"
+checks=$((checks+1)); grep -qx "DISCHARGE $BL pending" "$REC" || bad "linked, the wrong library's law is not recorded pending"
+checks=$((checks+1)); [ "$(grep -c "^LINK $BT " "$REC")" = 0 ] || bad "the link holds the wrong program's file theorem"
+checks=$((checks+1)); grep -q "^no file written: " "$REC" || bad "the link with the wrong library does not say it writes no file"
+checks=$((checks+1)); [ "$(grep -c -E '^written: |^file of ' "$REC")" = 0 ] || bad "the link with the wrong library read or wrote a file"
+checks=$((checks+1)); [ ! -e "$OUT/badtell" ] || bad "the link with the wrong library wrote a file"
 
-echo "   ($NAME: three programs built in $b s; the library's build, the wrong library's and the program's run in $r s; the link in $k s)"
+echo "   ($NAME: four programs built in $b s; the library's build, the wrong library's and the program's alone in $r s; the link, which writes the file, in $k s; the link with the wrong library in $x s)"
 echo "$NAME: $checks checks, $fail failed"
 exit $fail

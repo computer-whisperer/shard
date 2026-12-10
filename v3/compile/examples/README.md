@@ -28,7 +28,7 @@ build makes every proof, K checks each, and the executable is written from the t
 
 | kind of task | programs | what is new in it |
 |---|---|---|
-| a call of a function of another module, across its view | `tell` (with its library `tell/strlen/`) | the library publishes what a caller is given and proves a law of its code in its own build; the caller's proofs have one hypothesis about it and no proof written; one file has both modules, its theorem resting on the library's law; the link in the logic closes it |
+| a call of a function of another module, across its view | `tell` (with its library `tell/strlen/`) | the library publishes what a caller is given and proves a law of its code in its own build; the caller's proofs have one hypothesis about it and no proof written; one file has both modules; in the caller's own build its theorem rests on the library's law and no file is written; the session that links the two closes the theorem on no parameter and writes the file |
 
 ## Functions that answer a number, every step proven by hand; modules; hand-written x86
 
