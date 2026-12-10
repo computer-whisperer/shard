@@ -10,9 +10,9 @@
 #   5. a file outside the closure edited      -> the build passes: only the stamp's files count
 #   6. a source touched, its content the same -> the build passes
 #   7. a function given a type error          -> the build fails at the emit: the load is checked
-#   8. the same source built --unchecked      -> a binary that runs, and no stamp beside it:
-#                                                the one step 6 left is removed
-#   9. --unchecked on a root of the inventory -> refused before anything is built
+#   8. the same source, the loader's flag     -> refused before anything is built: no word
+#      --unchecked on the build's command        of the build's command reaches the loader as
+#                                                a flag, and the stamp that stands is kept
 # The edit of step 3 happens between the emit and the stamp, where a stamp taken from the
 # sources as they are then would mark the edited source as built. Exit = the checks that failed.
 set -u
@@ -105,15 +105,11 @@ build none
 checks=$((checks+1)); [ "$rc" != 0 ] && grep -q "^FAIL: $NAME: the emit" "$SCRATCH/build.txt" || { bad "a checked build of a source with a type error did not fail at the emit (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
 checks=$((checks+1)); [ -s "$OUT.stamp" ] || bad "a build that failed at the emit took the stamp of the binary that stands"
 
-# 8. the same source read as a build reads the toolchain's roots: a binary, and no stamp
+# 8. the loader's command has a flag that reads every `fn` as a program alone; the build has
+# none, and a word it does not know is no root for the loader: refused, nothing built
 v3/build.sh "$SRC" "$OUT" --root "$ROOT" --unchecked > "$SCRATCH/build.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 0 ] && [ "$("$OUT" 2>&1)" = "version three" ] || { bad "an unchecked build did not make the binary (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
-checks=$((checks+1)); grep -q "^OK: $OUT, unchecked and without a stamp" "$SCRATCH/build.txt" || { bad "an unchecked build does not say what it is"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
-checks=$((checks+1)); [ ! -e "$OUT.stamp" ] || bad "a stamp stands beside an unchecked binary"
-
-# 9. a root of the inventory is read so already, and stamped: the flag on it is refused
-v3/build.sh v3/kernel/t0.shard "$SCRATCH/t0" --unchecked > "$SCRATCH/build.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 2 ] && grep -q -- "--unchecked: v3/kernel/t0.shard is a root of the inventory" "$SCRATCH/build.txt" && [ ! -e "$SCRATCH/t0" ] || { bad "--unchecked on a root of the inventory was not refused (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
+checks=$((checks+1)); [ "$rc" = 2 ] && grep -q -- "--unchecked is no flag of a build" "$SCRATCH/build.txt" || { bad "--unchecked on the build's command was not refused (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }
+checks=$((checks+1)); [ -s "$OUT.stamp" ] && ! grep -q '^OK: ' "$SCRATCH/build.txt" || bad "a refused command built something, or took the stamp of the binary that stands"
 
 echo "build_test: $checks checks, $fail failed"
 exit $fail

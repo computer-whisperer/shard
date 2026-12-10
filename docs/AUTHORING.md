@@ -346,7 +346,7 @@ E=./rust_bootstrap/target/release/eval; I="--init $EXPORT --init-index $INDEX"
 $E direct v3/tools/load.shard --root v3 $I FILE [DIR…]                        # check; prints the records
 $E direct v3/tools/load.shard --root v3 $I --run MODULE.main FILE [DIR…] -- ARG…   # run main
 $E direct v3/tools/prove.shard --root v3 $I FILE                                  # write FILE's sidecar
-v3/build.sh FILE OUT [--native] [--unchecked] [--root v3] [DIR…]               # a native binary at OUT
+v3/build.sh FILE OUT [--native] [--root v3] [DIR…]                             # a native binary at OUT
 ```
 
 `v3/bin/load ARG…` and `v3/bin/prove ARG…` are the same two programs compiled
@@ -373,14 +373,12 @@ the C compiler fails the console shows `FAIL: NAME: cc:` with the compiler's fir
 the path of the log. A source edited while its build runs fails the build, and no stamp is
 written: build again.
 
-**A build without the check.** `v3/build.sh FILE OUT --unchecked` reads the file as a build
-reads the toolchain's own sources: each `fn` is a program, nothing is type-checked, a `theorem`
-is passed over. For a program that links a view (`DIR…`), the implementation behind the view is
-not checked either, which is where a checked build of such a program spends its minutes: a
-client of `v3/meta`'s view builds in 26 s under the flag and in 362 s without it (`--native`,
-the dev box). The binary gets no stamp, a stamp that stood at `OUT.stamp` is removed, and
-`v3/bin/eval` refuses to run it. It is for a turn of development; a test builds without the
-flag.
+**Every build of your program is checked.** `v3/build.sh` has no flag that skips the check,
+and it refuses a word beginning with `--` that it does not know, so none reaches the loader's
+command. For a program that links a view (`DIR…`), the implementation behind the view is
+checked once and kept (`v3/build.sh --keep`; `v3/bin/kept/`): a client of `v3/meta`'s view
+builds in about half a minute on the kept checks, and in about three minutes the one time
+they are made (`--native`, the dev box).
 
 ## 14. The library
 

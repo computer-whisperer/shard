@@ -817,9 +817,9 @@ A difference is a defect of the back end; the fix goes there and the build is re
 search's driver (`find`), `v3/meta/test/calc_harness`, and every `*_test.shard` of
 `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/`, `v3/kernel/k/test/` and
 `v3/examples/prover/`. The formatter is built on demand by `v3/fmt.sh`. A root of the inventory
-is loaded `--unchecked`; any other SRC is loaded checked, as every load is, unless the build is
-given `--unchecked`. That build reads SRC as the inventory's roots are read and leaves its
-binary without a stamp; the flag on a root of the inventory is refused.
+is loaded `--unchecked`; any other SRC is loaded checked, as every load is. The build has no
+flag for the other reading, and it refuses a word beginning with `--` that it does not know,
+so none reaches the loader's command.
 
 *The engine of an emit.* The loader's own root is emitted on the bootstrap and never by a
 binary, so no binary builds its successor. A missing or stale `v3/bin/load` fails a build that
@@ -851,10 +851,9 @@ or the C compiler. A build hashes every file that can enter its stamp before the
 and compares the stamp's files with those hashes after the compile: when one was edited, created
 or removed while the build ran, the build fails with `FAIL: NAME: changed during the build:
 FILE…` and leaves no stamp beside the binary. A file outside the stamp, or one touched with its
-content unchanged, fails nothing (`build_test.sh`). A build under `--unchecked` writes no stamp
-and removes one that stood beside OUT, before the link replaces the binary: a stamp says the
-binary is a build of sources that are checked where a load checks them, and the shim runs no
-binary without a current one.
+content unchanged, fails nothing (`build_test.sh`). A stamp says the binary is a build of
+sources that are checked where a load checks them, and the shim runs no binary without a
+current one.
 
 *What a build writes.* By default everything is under `v3/bin/` (untracked): `NAME`,
 `NAME.stamp`, `NAME.build.log`, `emit/NAME/` (`main.c`, `prog.h`, the parts, `map`, `sources`,
@@ -907,7 +906,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `k/test/nested_test.shard` | nested inductives |
 | `k/test/tc_test.shard` | the type checker on a hand-built environment |
 | `bin_test.sh` | calc's `bin`: record, requirements, trace, native binary, two negatives |
-| `build_test.sh` | `v3/build.sh` on one small program through a stand-in C compiler: the first error of a failed compile shown, a source edited during the build refused a stamp; a source with a type error fails a checked build and builds `--unchecked`, without a stamp; the flag refused on a root of the inventory |
+| `build_test.sh` | `v3/build.sh` on one small program through a stand-in C compiler: the first error of a failed compile shown, a source edited during the build refused a stamp; a source with a type error fails the build at the emit; the loader's `--unchecked` on the build's command refused |
 | `calc_main_test.sh` | calc's `main` under `--run` prints the model's output, byte for byte |
 | `calc_test.sh` | calc's functions under `ev` against recorded reference answers |
 | `define_test.sh` | calc's functions get definitions with equations; theorems citing them accepted |

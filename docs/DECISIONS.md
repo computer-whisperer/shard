@@ -2400,8 +2400,7 @@ entries are explained under "Measured" at the end.
   Int)`. And a change to a file every build program is made of (`walk.shard`) passed this
   check and failed each of the gate's twenty-one builds, an hour later (2026-12-06). The
   rule that an ordinary root is never built `--unchecked` (below, of a build's reading)
-  now has no exception in this tree: the flag's one user left is its own test
-  (`build_test.sh`).
+  now has no exception in this tree, and `v3/build.sh` has no flag for one.
   Rejected: both readings kept, the fast one for the loop and the checked one before a
   gate — ten seconds a turn saved, and a second answer to "does it build".
 - The runtime's collector keeps a collection's marks: a cell that outlived one collection is
@@ -2685,6 +2684,15 @@ entries are explained under "Measured" at the end.
   every toolchain root so), and `parity_test.sh` holds the build's program to the bootstrap
   reader's text.
   An ordinary root is never built `--unchecked`: its contract is what the check proves.
+  `v3/build.sh` has no flag for it (2026-12-09). The owner: "Agreed with the merge and
+  removing the unchecked flag and related tests and docs." The flag it had, for a root
+  outside the inventory, was there for a build program's six-minute checked build
+  (2026-12-01); on the toolchain's kept checks that build is half a minute, and the flag's
+  last user, the producer's check, builds checked (above). With the flag gone the build
+  refuses a word that begins with `--` and is no flag of its own, before anything is built
+  (`build_test.sh`, case 8) — the session's addition, not asked for: the words after OUT are
+  roots on the loader's command line, and that command has an `--unchecked` of its own,
+  which an unknown word passed through would have reached.
 - The check of the toolchain's own sources — every root loaded checked, nothing refused, its
   program the bootstrap reader's text — runs on the loader's binary (`toolchain_check.sh`,
   CI's `native` job); not on the bootstrap, where it is the loader interpreted running the
@@ -4127,3 +4135,9 @@ measurements; measure again before building on one.
   its tree before the emit and compares, after the compile, only the files of the binary's
   stamp. Not traced: `cargo build` (`rust_bootstrap/`), `v3/export.sh` (`v3/axioms.lean`),
   the replay past its first 100,000 lines (the binary over the export alone).
+- The replay's record on the runner (2026-12-09 and 10). Pipeline #913, the push that
+  brought the record: no record was there, the replay ran (2,626 s, the job 3,011) and wrote
+  its stamp. That job started again by hand: the stamp found, the job over in 44 seconds.
+  Pipeline #914, the first push after it that changed only `v3/compile/`: the job over in
+  17 seconds, naming #913's job; the pipeline 1 h 10 as before, its length the `native`
+  job's (4,147 s).
