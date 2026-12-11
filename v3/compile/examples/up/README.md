@@ -6,8 +6,8 @@
   language (`up_ir.shard`, 59 lines); the claim (`up_claim.shard`, 177 lines: 5 statements —
   the tie of each function's code, then the theorem of the program's file — each proof `auto walk`); and
   the build program with its kit of lemma names (`up_build.shard`, 70 lines).
-- PROOF WRITTEN: none. The build makes every proof and K checks each; the executable is written after K accepted that the theorem's file is the bytes written.
+- PROOF WRITTEN: none. The build makes every proof and K checks each; the same run checks the views the program rests on — the kernel's, the platform module's — and links, and the executable is written after the link left the file's theorem on no parameter and K accepted that its file is the bytes written.
 - WRITTEN BY HAND.
 - LIBRARIES: `../../lib/rep.shard`.
 - CHECKED BY: `../../test/claim_build.sh up` (the gate, native only) and `../../claim_check.sh up`
-  (a producer's loop, a minute or two).
+  (a producer's loop, two to five minutes).

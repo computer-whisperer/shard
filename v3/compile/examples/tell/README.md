@@ -20,13 +20,14 @@
   `count_at_use`, two rules for a call of an outside function, and for the file's step
   `count_linked`). No file of the client's names the library's code.
 - PROOF WRITTEN: none, by the client or by the library. Each build makes its proofs and K
-  checks each. In the client's own build the file's theorem rests on one parameter, the
-  library's law: it says what the file does IF the law holds of the library's code, and that
-  build writes no file (asked for one, it exits 1).
-- THE FILE: written by `tell_link.shard`, the session that holds the program and the library
-  (`../../lib_build.shard` `link_build`), after the link in the logic left the file's theorem
-  on NO parameter. 819 bytes, `say`'s byte for byte — `write_all`'s code, the library's
-  module, the program's (`../../x86/file2.shard`).
+  checks each. In the client's own build the file's theorem rests on parameters — the
+  library's law, beside the kernel's view and the platform module's law —: it says what the
+  file does IF the laws hold, and that build writes no file (asked for one, it exits 1).
+- THE FILE: written by `tell_link.shard`, the session that holds the program and checks
+  three views' directories — the kernel's (`v3/os/world`), the platform module's
+  (`../../plat/io`) and the library's — (`../../lib_build.shard` `link_build`), after the link
+  in the logic left the file's theorem on NO parameter. 1288 bytes: the system call's code,
+  the platform's module, the library's module, the program's (`../../x86/file.shard`).
 - WRITTEN BY HAND.
 - LIBRARIES: `strlen/` (this example's own), `../../lib/len.shard`, `../../lib/rep.shard`.
 - CHECKED BY: `../../test/seam_link.sh` (the gate, native only; `../../test/claim_build.sh

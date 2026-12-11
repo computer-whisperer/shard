@@ -56,9 +56,11 @@ to is `COMPILE.md`.
    run-time value.
 10. Effects go through the World. Each World value is used at most once on every path. A World is
     one caller's conversation with the outside — the answers it will still be given, and what it
-    has done — and never the state of a kernel. What a call of the platform does is an ordinary
-    function on a World, with no axiom (`v3/std/world.shard`), and a compiled binary's theorem
-    is for every list of answers (ruling 29). The toolchain's own programs still call six
+    has done — and never the state of a kernel. For a compiled binary the World stands behind
+    a view at the level of system calls (`v3/os/world`): what a call does is a law, proven of
+    the machine's model, with no axiom; a platform function is an ordinary function over the
+    calls (`v3/os/write.shard`); and the binary's theorem is for every list of answers
+    (rulings 29 and 42). The toolchain's own programs still call six
     externs that have no definition (`v3/std/host.shard`): what such a call does is stated as
     axioms, and a binary's contract names the axioms it trusts.
 11. The evaluator defines what "run" means. Every other way of running is compared with it.
@@ -729,52 +731,33 @@ admitted that the logic does not derive.
     names the kernel's laws it rests on; an engine can run the same program against a real
     kernel, where nothing can stand in for a function defined on a record; and a platform
     function is written and proven as any library is. Set aside: ruling 29's first option as
-    built. Its "no axiom" is kept — the model proves the laws. The test those words released
-    passed, in files outside the tree: `say` over such a view, with `sys_write` and
-    `sys_exit` the calls and `write_all` a function over them; the build closed every tie
-    and the file's theorem from the laws, each named among what the theorem rests on; the
-    link, with the model as the view, left none and wrote the file the tree's build writes,
-    byte for byte; a model that breaks a law got no file; and what `say` writes was proven
-    from the laws of the two calls with no model named. Nothing of it stands in `v3/`: the
-    tree's programs are on `std/world.shard` as ruling 29 built it, and moving them is not
-    released. Not ruled: how a view comes to have a second implementation, the host's — the
+    built. Its "no axiom" is kept — the model proves the laws. BUILT IN THE TREE, after four
+    tests outside it, on the owner's "Good. Let's land this and update the tree's programs.":
+    the view `v3/os/world` — the calls `sys_write`, `sys_read`, `sys_open` and `sys_exit`,
+    and a World that shows what a process has written, what a file holds and what an open
+    descriptor has yet to give —, the model its implementation, every law proven of it;
+    `write_all` and `read_all` ordinary functions over the calls (`v3/os/write.shard`,
+    `v3/os/read.shard`), compiled as loops over ONE piece of code written by hand for every
+    system call — six instructions —, each loop's code tied to its library function by a
+    build with no proof written, the walk taking a call by what it answered; the two a
+    module behind a view of its own (`v3/compile/plat/io`); and every program of
+    `v3/compile/examples` a function on that World, its theorems resting on the views' laws
+    as parameters until the session that links checks the views' directories and leaves
+    none — the session that writes the file (ruling 40). Of two programs what is written is
+    proven from the calls' laws with no model named (`say_says.shard`, `show_says.shard`).
+    The hand-written loop of ruling 28 and the World record of ruling 29 are gone from the
+    tree. What the kernel is taken to promise of `open` and `read`, and the form of a file
+    of several modules, were chosen by assent (`DECISIONS.md`: "What the kernel is taken to
+    promise of `open` and `read`", "The form of a linked file", "The landing of the kernel's
+    view"). Not ruled: how a view comes to have a second implementation, the host's — the
     loader takes one, from the view's directory —; where the model's part of the interface
     lives, the World of an outside, which names the x86 model's state and which a host
-    cannot implement. What the kernel is taken to promise of `open` and `read` was chosen
-    later, by assent (`DECISIONS.md`, "What the kernel is taken to promise of `open` and
-    `read`"). A
-    second test, released by "Agreed, let's proceed with the second test", passed in files
-    outside the tree as well: `write_all` compiled from the intermediate language as a loop
-    over the calls, with ONE piece of code by hand for every system call — six instructions
-    that move the call's number and arguments and make the call —, the loop's code tied to
-    the library's function by a proof by hand at the level of a tie's rules, `say` calling
-    it as an outside function, and the linked file right on the processor where the kernel
-    takes a write in part, fails one, or ends the process. The hand-written loop of ruling
-    28 was deleted there and nothing missed it. Then, on "Good; let's continue with the
-    recommended walk work.", the loop's tie was made by a build with no proof written, there
-    too: the walk takes a call by what it answered and lets the meaning go on, in each
-    branch, by a fact the project names; the proof by hand was deleted. By hand still: a
-    rule for each system call and a dozen small lemmas, four of them the function's own.
-    That change of the walk has not been run on the tree's programs. And reading, on
-    "Agreed with the leans -- proceed.", outside the tree as well: the view with `open` and
-    `read`, a World that shows what a file holds and what an open descriptor has yet to
-    give; the model with a kernel's files; the same six instructions realizing all four
-    calls, a `read` that stores bytes among them; a loop of `read` calls compiled and tied
-    to its library function by that walk, unchanged; and a program that writes out the
-    file named by its argument — every tie made by its build, the link leaving no
-    assumption, the file right on the processor for a file that fits, one that does not,
-    one that is not there, a read that fails and a pipe that delivers in pieces. A loop
-    that goes on by one byte got no tie, and a model that breaks a law of `read` got no
-    file. And what that program writes was proven from the laws of the four calls with
-    no model named: where the process still runs after it, there is a file at the path, and
-    what the process has written is what it had written before and then all that the file
-    holds. The platform's two functions were then made ONE module of their own and the
-    program's file a list of modules, each naming what it imports (`DECISIONS.md`, "The form
-    of a linked file"): the program holds no code of the platform's, is linked with no
-    assumption, and does the same on the processor; with the two imports exchanged, or one
-    naming a part that is not there, no file is written.)
+    cannot implement. So a program an engine runs is not on this World (`OPEN.md` §2).)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
+
+Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
+after ruling 42 is the agent's and has not been read by the owner.
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
 21" on reading the rule; its second slow check is written from their go-ahead for the ordinary

@@ -30,28 +30,24 @@
 # Exit code = the number of checks that failed.
 NAME=compile_file_test; . "$(dirname "$0")/../../kernel/test/x86_common.sh"
 C=v3/compile
+. $C/test/held.sh
 
-"${LOAD[@]}" $C/x86/file.shard $C/x86/file2.shard $C/start_rep.shard $C/short.shard > "$OUT/load.txt" 2>&1; rc=$?
+"${LOAD[@]}" $C/x86/file.shard $C/start_rep.shard $C/short.shard > "$OUT/load.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the files did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|LOAD-ERROR|ERROR|POLICY' "$OUT/load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^LOAD: .* refused 0  pending 0 .* errors 0$' "$OUT/load.txt" || { bad "the summary is not 0 refused, 0 pending, 0 errors"; grep '^LOAD:' "$OUT/load.txt"; }
-for f in compile.x86.file.pf_put compile.x86.file.pf_base compile.x86.file.pf_outs compile.x86.file.pf_listing compile.x86.file.pf_entries compile.x86.file.pf_at compile.x86.file.pf_need compile.x86.file.pf_bw compile.x86.file.pf_lines compile.x86.file.pf_d compile.x86.file.pf_xt compile.x86.file.pf_tbl compile.x86.file.pf_chi compile.x86.file.pf_image compile.x86.file.pf_instrs compile.x86.file.pf_file models.x86.world.world_res; do
+for f in compile.x86.file.lk_place compile.x86.file.pf_parts compile.x86.file.pf_base compile.x86.file.pf_xs compile.x86.file.pf_listing compile.x86.file.pf_entries compile.x86.file.pf_at compile.x86.file.pf_need compile.x86.file.pf_bw compile.x86.file.pf_lines compile.x86.file.pf_d compile.x86.file.pf_xt compile.x86.file.pf_tbl compile.x86.file.pf_chi compile.x86.file.pf_image compile.x86.file.pf_instrs compile.x86.file.pf_file models.x86.world.world_res; do
   checks=$((checks+1)); grep -q "^DEFINE $f equations=." "$OUT/load.txt" || bad "$f is not a definition with its equations"
 done
-checks=$((checks+1)); grep -q "^DEFINE compile.x86.file2.pf2_file equations=." "$OUT/load.txt" || bad "compile.x86.file2.pf2_file is not a definition with its equations"
 # what a process ends in, and a meaning wrapped, take a program as a function: accepted, a
 # template with its equations
 for f in models.x86.world.prog_res models.x86.world.plain_res compile.short.or_short; do
   checks=$((checks+1)); grep -q "^ACCEPT $f " "$OUT/load.txt" && grep -q "^TEMPLATE $f .*equations=." "$OUT/load.txt" || bad "$f is not accepted with its equations"
 done
-for d in compile.x86.file.file_ends_deep compile.x86.file.file_ends_as compile.x86.file.file_ends_plain compile.x86.file.fn_gives_at compile.x86.file.fn_gives_in compile.ext_at.ext_ties_at compile.ext_at.run_ext compile.x86.file2.wx2 compile.x86.file2.file2_ends_as; do
+for d in compile.x86.file.file_ends_deep compile.x86.file.file_ends_as compile.x86.file.file_ends_plain compile.x86.file.fn_gives_at compile.x86.file.fn_gives_in compile.ext_at.ext_ties_at compile.ext_at.run_ext; do
   checks=$((checks+1)); grep -q "^ACCEPT $d " "$OUT/load.txt" || bad "the statement $d is not accepted"
 done
-for t in compile.x86.file.fn_gives_in_intro compile.x86.file.fn_gives_in_word compile.x86.file.file_ends_deep_intro compile.x86.file.fn_gives_intro compile.x86.file.fn_gives_word compile.x86.file.file_ends_core compile.x86.file.file_ends_intro compile.x86.file.file_ends_plain_intro compile.start_rep.start_buf compile.start_rep.start_buf_top compile.start_rep.start_buf_readable compile.start_rep.start_buf_writable compile.start_rep.start_buf_apart compile.start_rep.start_buf_apart_r compile.start_rep.start_buf_under_args compile.start_rep.start_bytes compile.start_rep.start_bytes_in compile.start_rep.start_bytes_next compile.start_rep.start_args compile.start_rep.start_cell compile.start_rep.start_word_top compile.start_rep.start_word_readable compile.start_rep.start_word_writable compile.start_rep.start_args_readable compile.start_rep.start_data_readable compile.start_rep.start_words_apart compile.start_rep.start_words_apart_r compile.start_rep.start_word_under_args compile.ext_at.at_ext_pure compile.ext_at.wends_one compile.ext_at.wfn_ans_one compile.ext_at.run_ext_is compile.ext_at.run_ext_inv compile.ext_at.ext_of_tie compile.x86.module.two_outs_realize compile.x86.file2.ext_realizes compile.x86.file2.wx2_put compile.x86.file2.wx2_lib compile.x86.file2.file2_ends_intro; do
-  checks=$((checks+1)); grep -q "^ACCEPT $t " "$OUT/load.txt" || bad "$t is not accepted"
-  axs=$(grep "^ACCEPT $t " "$OUT/load.txt" | sed -E 's/.*axioms=([^ ]*).*/\1/')
-  other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
-  checks=$((checks+1)); [ -z "${other// /}" ] || bad "$t rests on $other"
-  checks=$((checks+1)); grep "^ACCEPT $t " "$OUT/load.txt" | grep -q ' params= ' || bad "$t rests on a parameter"
+for t in compile.x86.file.fn_gives_in_intro compile.x86.file.fn_gives_in_word compile.x86.file.file_ends_deep_intro compile.x86.file.fn_gives_intro compile.x86.file.fn_gives_word compile.x86.file.file_ends_core compile.x86.file.file_ends_intro compile.x86.file.file_ends_plain_intro compile.start_rep.start_buf compile.start_rep.start_buf_top compile.start_rep.start_buf_readable compile.start_rep.start_buf_writable compile.start_rep.start_buf_apart compile.start_rep.start_buf_apart_r compile.start_rep.start_buf_under_args compile.start_rep.start_bytes compile.start_rep.start_bytes_in compile.start_rep.start_bytes_next compile.start_rep.start_args compile.start_rep.start_cell compile.start_rep.start_word_top compile.start_rep.start_word_readable compile.start_rep.start_word_writable compile.start_rep.start_args_readable compile.start_rep.start_data_readable compile.start_rep.start_words_apart compile.start_rep.start_words_apart_r compile.start_rep.start_word_under_args compile.ext_at.at_ext_pure compile.ext_at.wends_one compile.ext_at.wfn_ans_one compile.ext_at.run_ext_is compile.ext_at.run_ext_inv compile.ext_at.ext_of_tie compile.x86.file.ext_realizes compile.x86.file.lk_outs_realize compile.x86.file.lk_inv_then compile.x86.file.lk_parts_realize compile.x86.file.lk_mod_deep compile.lnk.lk_ans_here compile.lnk.lk_wx_next; do
+  held $t "$OUT/load.txt"
 done
 
 # THE LINE (docs/LAW.md §6 ruling 37): how a value stands in memory, and how memory is allotted,
@@ -62,7 +58,7 @@ done
 # steps of a build name no constant of v3/compile but a tie's rules, the numbers' lemmas and
 # the file's theorem, and no representation by its bare name. A file is added to CORE by
 # someone who means it to be part of how shard is compiled.
-CORE="lo stretch ir ir_laws tie tie_at ext_at put num walk file_walk stop_walk claim_build lib_build x86/pass x86/file x86/file2 x86/startup x86/code x86/module x86/link x86/put x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
+CORE="lo stretch ir ir_laws tie tie_at ext_at sys lnk num walk file_walk stop_walk claim_build lib_build x86/pass x86/file x86/startup x86/code x86/module x86/link x86/sys x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
 names=" $(for c in $CORE; do basename "$c"; done | tr '\n' ' ')"
 for f in $CORE; do
   checks=$((checks+1))

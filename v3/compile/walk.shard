@@ -39,6 +39,10 @@
 ;;; settled from that answer and rewritten to the side it takes ("a meaning's test, settled").
 ;;; A LOOP THAT COUNTS is tied by induction on what its meaning counts on, the measure read
 ;;; from the meaning's function ("a count").
+;;; A BRANCH'S OWN FACTS MOVE THE MEANING: in a branch walked under what it assumes — a test's
+;;; answer, or what a call answered, where a form's `.both` rule takes the form every way —,
+;;; an equation of the meaning with premises the branch closes is applied to the goal ("a
+;;; meaning's step, taken"; the table's `World.step`).
 ;;; The MEANING — the goal's World — is put in normal form once, by the equations of the
 ;;; program's own functions and the one that takes a value written as a pair apart. Where the memory a statement runs on is not the one before it
 ;;; (a store, a call), each hypothesis about another memory is CARRIED: stated of the memory
@@ -145,8 +149,8 @@
 ;; A form's key with `.both` after it names the rule applied where none of the form's rules
 ;; closed at any depth: a test nothing settled is walked both ways
 ;; A project whose module calls more than one kind of outside function hands the rule of each
-;; (`tie_rules_exts`), tried in the order given: the platform's `write_all` (put.shard
-;; `at_put`), a library's function tied at a World (ext_at.shard `at_ext_pure`)
+;; (`tie_rules_exts`), tried in the order given: the platform's `write_all` (plat/wa.shard
+;; `at_put2`), a library's function tied at a World (ext_at.shard `at_ext`, `at_ext_pure`)
 (fn tie_rules_exts ((exts (List Symbol))) (List (Prod Symbol (List Symbol)))
   (list (Prod.mk (sym "fn_ties_at") (list (sym "compile.tie_at.at_fn")))
     (Prod.mk (sym "fn_ties_in") (list (sym "compile.tie_at.in_fn")))
@@ -887,6 +891,40 @@
        (none (Prod.mk st1 g))
        ((some (Prod.mk st2 g2)) (tw_settle_all st2 g2 cx (- left 1))))))))
 
+;; ---- a meaning's step, taken -----------------------------------------------------------------------------
+;; In a branch walked under what it assumes — a test's answer, what a call answered — the
+;; meaning may go on by a fact that holds only there: an equation of one of its functions with
+;; premises, which no normal form can use (`World.step` in the rules' table: the project's,
+;; tried in the order given). Each is tried as a rewriting of the goal: where its left side
+;; stands in the goal and the one solver closes its premises — from the branch's hypotheses
+;; and the kit, the last premise first, so that the one that names what the branch assumed
+;; settles the lemma's unknowns —, the goal is the rewritten one. A step is a rewriting step:
+;; its goals are the lemma's premises, then the goal after.
+(fn tw_last ((gs (List Goal)) (acc (List Goal))) (Option (Prod (List Goal) Goal))
+  (match gs
+    (nil none)
+    ((cons g nil) (some (Prod.mk (rev acc) g)))
+    ((cons g r) (tw_last r (cons g acc)))))
+(fn tw_step_one ((st Proof) (g Goal) (cx TwCx) (ls (List Symbol))) (Option (Prod Proof Goal))
+  (match ls
+    (nil none)
+    ((cons l r)
+     (match (goal_step st g (NRw false (SSym l) 0 none nil))
+       ((Done (Prod.mk st1 gs))
+        (match (tw_last gs nil)
+          (none (tw_step_one st g cx r))
+          ((some (Prod.mk prems g1))
+           (match (tw_dfs st1 (tw_push prems (tw_depth) nil) cx (tw_cx_kit cx) (tw_budget))
+             ((TwR _ (some st2)) (some (Prod.mk st2 g1)))
+             ((TwR _ none) (tw_step_one st g cx r))))))
+       (_ (tw_step_one st g cx r))))))
+;; every step the branch allows, one after another: a step may make room for the next
+(fn tw_step_all ((st Proof) (g Goal) (cx TwCx) (left Int)) (Prod Proof Goal)
+  (if (= left 0) (Prod.mk st g)
+  (match (tw_step_one st g cx (tw_lookup (sym "World.step") (tw_cx_rules cx)))
+    (none (Prod.mk st g))
+    ((some (Prod.mk st1 g1)) (tw_step_all st1 g1 cx (- left 1))))))
+
 ;; ---- the walk -----------------------------------------------------------------------------------------
 ;; an open goal: the rules applied down to it, the rule it is a premise of — or the key of a
 ;; statement no rule's premises closed for —, and which premise: from 0; -1 the statement
@@ -979,11 +1017,13 @@
               nil))))
      (if split
        (match (tw_settle_all st3 g cx 8)
-         ((Prod.mk st4 g4)
-          (match (tw_norm st4 g4 cx)
-            ((Prod.mk st5 g5)
-             (match (goal_open st5 g5)
-               ((Prod.mk st6 (Prod.mk _ t6)) (tw_form st6 g5 (resolved st6 t6) cx path nil)))))))
+         ((Prod.mk st4a g4a)
+          (match (tw_step_all st4a g4a cx 4)
+            ((Prod.mk st4 g4)
+             (match (tw_norm st4 g4 cx)
+               ((Prod.mk st5 g5)
+                (match (goal_open st5 g5)
+                  ((Prod.mk st6 (Prod.mk _ t6)) (tw_form st6 g5 (resolved st6 t6) cx path nil)))))))))
        (tw_form st3 g (resolved st3 t0) cx path nil))))))
 ;; the goal with its binders introduced and its facts carried: its form's rules. `t` is its
 ;; target as one opening gave it — read for its form, never handed back
@@ -1015,7 +1055,8 @@
           ((TwP st2 conts (some (Prod.mk i pg)) later)
            (if
              (bool_and (bool_and (= d (tw_depth)) (= (len rest) 0))
-               (= (len (tw_lookup key (tw_cx_rules cx))) 1))
+               (bool_and (= (len (tw_lookup key (tw_cx_rules cx))) 1)
+                 (= (len (tw_lookup (tw_key_both key) (tw_cx_rules cx))) 0)))
              (TwOut st2
                (cons (TwOpen pg path r i) (tw_opens (append later conts) (append path (list r)) r))
                nil)

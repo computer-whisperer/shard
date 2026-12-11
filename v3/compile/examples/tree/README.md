@@ -6,7 +6,7 @@
   language (`tree_ir.shard`, 152 lines); the claim (`tree_claim.shard`, 472 lines: 10 statements —
   the tie of each function's code, then the theorem of the program's file — each proof `auto walk`); and
   the build program with its kit of lemma names (`tree_build.shard`, 120 lines).
-- PROOF WRITTEN: none. The build makes every proof and K checks each; the executable is written after K accepted that the theorem's file is the bytes written.
+- PROOF WRITTEN: none. The build makes every proof and K checks each; the same run checks the views the program rests on — the kernel's, the platform module's — and links, and the executable is written after the link left the file's theorem on no parameter and K accepted that its file is the bytes written.
 - HOW THE MEANING IS WRITTEN: the reader tests the text's first byte (`hd`, `tl` of
   `../../lib/text.shard`) and does not match on the text, and it counts a FUEL down, as its
   code does. That is the form `../../lib/scan.shard`'s lemmas are stated for — a library's

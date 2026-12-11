@@ -14,15 +14,13 @@ it.
 | `word.shard` | the machine word, Init's `(BitVec 64)`: `w64` (a number mod 2^64 as a word), `w64_val` (its number), `w64_add`, `w64_sub`, `w64_mul`, `w64_and`, `w64_or`, `w64_xor`, `w64_msb`, the sign extensions `sx8`, `sx32`, and facts of a word's number |
 | `words.shard` | a buffer of machine words as a value, a list: the word at an index (`nth`), the list with one replaced (`upd`), an access that takes the evidence that its index is in range (`word_at`, `put_at`) |
 | `x86.shard` | the registers `Regs`, the flags `Flags`, a mapped range `Seg`, the state `Cpu`; memory access (`load64`, `store64`, and `load8`, a byte as a word); `fetch`; the instructions `Instr` and `decode`; the flags of each operation; `exec` and `step`; why a step is stuck, `Why` |
-| `linux.shard` | an executable file read (`elf_load`), what the kernel leaves at a process's start (`Start`; `start_at`, a start with the stack's range and the stack pointer given; `stack_ok`, what the model takes a kernel to promise a file of them; `runner_start`, the one start the runner makes), what stands at the stack pointer then — a process's arguments (`args_at`) —, its first state (`boot`), what is outside a process (`Os`: the kernel's answers to come, each an `Answer`, and the bytes written to descriptor 1), system calls (`on_syscall`, `write_to`), a run (`run`, `run_file`), the machine's system (`ends`; `exits`, of a file that writes nothing), what a loop that writes all of some bytes comes to under the answers (`send`, `sends_end`), and what a call of a function comes to — it returns, or the process ends in it (`Outcome`) — with how a file ends by it where its start-up exits with the word returned (`exit_of`) |
+| `linux.shard` | an executable file read (`elf_load`), what the kernel leaves at a process's start (`Start`; `start_at`, a start with the stack's range and the stack pointer given; `stack_ok`, what the model takes a kernel to promise a file of them; `runner_start`, the one start the runner makes), what stands at the stack pointer then — a process's arguments (`args_at`) —, its first state (`boot`), what is outside a process (`Os`: the kernel's answers to come, each an `Answer`, the bytes written to descriptor 1, and the files — what stands at each path and what each open descriptor has yet to give; a run's input from outside is a `Kern`, the answers and the files), system calls (`on_syscall`: `write_to`, `read_to`, `open_to`, `exit`), a run (`run`, `run_file`), the machine's system (`ends`; `exits`, of a file that writes nothing), and what a call of a function comes to — it returns, or the process ends in it (`Outcome`) — with how a file ends by it where its start-up exits with the word returned (`exit_of`) |
 | `asm.shard` | the assembler: `encode`, an instruction's bytes; a listing with labels, `Asm`, and instructions as its lines (`lines`); `assemble`, a listing's bytes, checked by the model's decoder; the fact `assemble_decodes` |
 | `elf.shard` | an executable file written: `elf_exec code`, the smallest file Linux runs |
-| `write.shard` | writing bytes out: the rules of the system call `write` by the kernel's next answer (`write_took`, `write_err`, `write_kill`), and `write_all` — fourteen instructions by hand that offer a range's bytes to descriptor 1 until all are taken — with its contract for any address, any range and every list of answers (`write_all_ok`); where it returns, rax holds 1 |
-| `world.shard` | a program's World (`v3/std/world.shard`) against what is outside a process: the World of an `Os` (`os_world`) and of a process's start (`world_of`), with of each answer how the call went and nothing of the registers; that the model's loop is the platform's `write_all` (`send_put`); how a file ends by a program's value, a word and a World (`world_res`), and so how a process ends whose program is a function of its arguments and a World, or of a World alone (`prog_res`, `plain_res`: what the theorem of a file made by its build says, `v3/compile/x86/file.shard`); and when the outcome of code is such a value, under a condition on the memory the code left (`tied`, `tied_weaken`, `tied_exit`) |
+| `write.shard` | the system call `write` at the processor: what a run's step is at a `syscall` whose registers ask for a write, by the kernel's next answer (`write_call`; `write_took`, `write_err`, `write_kill`) |
+| `read.shard` | the system calls `read` and `open` the same way (`read_call`; `read_took`, `read_err`, `read_kill`; `open_call`; `open_fd`, `open_absent`, `open_err`, `open_kill`), and bytes stored in memory as a `read` stores them: what such a store leaves as it was, and what stands there after (`put_all_other`, `mem_bytes_put_all`) |
+| `world.shard` | a program's World (the view `v3/os/world`, of which this model is the implementation: `v3/os/world/world.shard`) against what is outside a process; how a file ends by a program's value, a word and a World (`world_res`), and so how a process ends whose program is a function of its arguments and a World, or of a World alone (`prog_res`, `plain_res`: what the theorem of a file made by its build says, `v3/compile/x86/file.shard`); and when the outcome of code is such a value, under a condition on the memory the code left (`tied`, `tied_weaken`, `tied_exit`) |
 | `bytes.shard` | the bytes of a word that stands in memory: the eight bytes from an address are the eight low bytes of the number read there (`le64_bytes`), which is below 2^64 (`le64_lt`); so where a number's word is read, its bytes are known (`held_bytes`) |
-| `hello.shard` | a file that writes: a listing by hand that writes two pieces of text with `write_all` and exits with 0; what its process ends as, on a list of answers (`hello_res`) |
-| `hello_run.shard` | that file from end to end: started with its stack anywhere and on any list of answers, it ends as `hello_res` says (`hello_ends`) |
-| `hello_main.shard` | the file written; what the theorem says of lists of answers, printed |
 | `exit42.shard` | the first program, its file, and the theorems `exit42_run` and `exit42_exits`; a `main` that writes the file |
 | `demo.shard` | a demonstration: three shard functions over machine words, a listing for them compiled by hand, and the listing's file; a `main` that writes the file |
 | `args.shard` | laws of a process's arguments: a memory that is the start's from the stack pointer up holds the same arguments (`args_at_same`); a string's bytes are the bytes of memory at its address (`str_bytes`); the range a function reads them through, from the stack pointer to the top of the stack's range (`args_rs`) |
@@ -85,10 +83,11 @@ flags, the stack's range and the memory under the image — whatever the kernel 
 60 (`exit`) ends the process with the low byte of `rdi`; 1 is `write`; any other is stuck.
 
 **What is outside a process.** A run takes, beside the processor's state, an `Os`: the answers
-the kernel will give the process's calls, in order, and the bytes the process has written to
-descriptor 1. The answers are an input of a run, as the arguments are: the model does not say
+the kernel will give the process's calls, in order, the bytes the process has written to
+descriptor 1, and the files — what stands at each path, and what each open descriptor has yet
+to give. The answers and the files are an input of a run (`Kern`), as the arguments are: the model does not say
 what a kernel answers, and a statement about a file is for every list of them. An answer says
-how a call that offers bytes went (`How`, the platform's type: `v3/std/world.shard`) — `(HTook a)`: the kernel took a of them, at least one and at
+how a call that offers bytes went (`How`, the platform's type: `v3/os/how.shard`) — `(HTook a)`: the kernel took a of them, at least one and at
 most what was offered, all for a = 0; `(HErr e)`: it failed, and the call returns the negative
 of an error number from 1 to 4095; `HKill`: it ended the process there, as it does by a signal
 at a write to a pipe nobody reads — and what the call leaves in `rcx` and `r11`, which Linux
@@ -97,8 +96,15 @@ the empty list is a kernel that never takes less and never fails. No flag is kno
 that returns. `write` has a rule for descriptor 1 and for bytes that are all mapped to read: the
 bytes the answer takes, from the first, are written and their count returned. A write to
 another descriptor, or from bytes not mapped, is stuck — Linux answers the second with an error;
-the model does not say so, and a proven program does not ask. Nothing is read: no `read`, no
-`open`, no descriptor but 1.
+the model does not say so, and a proven program does not ask. `open` has a rule for a path
+to read — its bytes up to a 0 within 4096, mapped to read —: by the answer, a descriptor
+whose number is the answer's, below 2^31, with all the file holds to give; the error of a
+path no file stands at; the answer's error; or the process's end. `read` has a rule for a
+descriptor an `open` of the run returned and a room mapped to write: the answer's count of
+what the descriptor has left — at most what was asked for and what is left, at least one
+where one was asked for and one is left — is stored as bytes and returned, and the
+descriptor keeps the rest. Any other `open` or `read` is stuck. A file is what it was when
+the process started: nothing in the model changes one, and there is no `close`.
 
 **A process's arguments.** `(args_at m sp hi args)` is what the model takes the kernel to leave
 at the stack pointer `sp` of a start whose memory is `m` and whose stack's range ends at `hi`,
@@ -119,18 +125,14 @@ status out)`, the process exited with the status having written `out`, or `(RKil
 kernel ended it. No statement names the count. `(exits file start status)` is the statement of
 a file that writes nothing: for EVERY list of answers it ends with `(RExit status nil)`.
 
-**Writing all of some bytes.** `(send answers bytes)` is what a loop comes to that offers the
-bytes until all are taken, each call taking one answer: `(SAll left)`, every byte taken and
-these answers left; `(SFail written)`, an answer failed; `(SKill written)`, the kernel ended
-the process. `(sends_end answers before pieces status)` is how a process ends that writes
-pieces one after another so and then exits with the status: with the status and everything
-written; with `status_io`, 74, where a call failed; or ended by the kernel — each with what was
-taken before. A theorem about a file that writes is an equation in it (`hello_ends`).
-
-**A program's World.** A program does not have an `Os`: it has a World (`v3/std/world.shard`),
-its own conversation with the outside — of each answer how the call went, and nothing of
-registers —, and the platform's `write_all` is a function on it. `world.shard` joins the two:
-`send` on the kernel's answers is `write_all`'s loop on the World's (`send_put`), and the
+**A program's World.** A program does not have an `Os`: it has a World BEHIND A VIEW
+(`v3/os/world`), opaque — the system calls it takes, what it shows (whether its process
+still runs, the bytes written, what a file holds and what a descriptor has yet to give) and
+the calls' laws —, and the platform's functions are ordinary functions over those calls
+(`v3/os/write.shard`, `v3/os/read.shard`). This model is the view's implementation
+(`v3/os/world/world.shard`): each law is proven of it, and the view's second part says what
+the World of an `Os` is (`os_world`) and that a call's rule here is the view's call there.
+`world.shard` joins a program's value to a run: the
 outcome of code that was called — a return with what is outside as the code left it, or the
 process's end (`Outcome`) — is a program's value, a word and a World, when it is `tied` to it,
 under a condition on the memory the code left: code that stores cannot name that memory, it
@@ -207,16 +209,13 @@ run (`comes_of_move`), and is transitive. `(ends_at c o r)`: a run from there en
 a range's bytes (`mem_bytes`): how many, the first k and the rest, and that a memory which
 differs only in a range they lie outside of has the same (`mem_bytes_outside`).
 
-**Writing** (`write.shard`). At a system call whose registers ask for a write to descriptor 1
-of bytes mapped to read, the run's step is the kernel's next answer (`write_call`); the three
-kinds each have their rule. `write_all` is fourteen instructions: while bytes are left it
-offers them all, moves on by the count returned, and exits with 74 where the result is above
-what it offered — a count never is, an error always. Its contract `write_all_ok`, for the code
-at any address, any range and every list of answers, by induction on the answers: what the
-code comes to is what `send` says — every byte written and the code returned in a state with
-the same memory, the stack pointer above the return address and the registers a callee keeps;
-or the process ended, the bytes taken before that written. It is used twice in `hello_ends`:
-the answers the first call leaves are the second's.
+**The calls** (`write.shard`, `read.shard`). At a system call whose registers ask for a write
+to descriptor 1 of bytes mapped to read, the run's step is the kernel's next answer
+(`write_call`); the three kinds each have their rule (`write_took`, `write_err`,
+`write_kill`). The same of `read` — the bytes given are stored and their count returned, and
+what such a store leaves as it was is `put_all_other` — and of `open`. Writing ALL of some
+bytes is no code of the model's: the platform's `write_all` is a loop over the call,
+compiled (`v3/compile/plat/wa.shard`).
 
 **A function's frame** (`frame.shard`). `(holds m p ws)`: the words `ws` stand in the memory
 `m` from the address `p`, eight bytes each — a buffer a function was handed, or the words a
@@ -362,7 +361,7 @@ in place after it — is a hypothesis of the run's lemma, which the frame's desc
 
 Believed: that the model is the processor and the kernel, where it has a rule. The evidence is
 `kernel/test/x86_test.sh` (the assembler and the demonstration are `x86_asm_test.sh`'s, the trial
-`x86_trial_test.sh`'s, a file that writes `x86_write_test.sh`'s). It runs the first program's file and the programs of `test/*.hex` —
+`x86_trial_test.sh`'s, the kernel's calls and a program's view of them `x86_write_test.sh`'s). It runs the first program's file and the programs of `test/*.hex` —
 sums and differences with their carries, a product, the fourteen conditions over the four flags,
 sign extension at its edge, memory through each form of operand, the stack, a call — under the model
 and, on an x86-64 Linux machine, on the processor: where the model's run exits, the processor's
@@ -377,18 +376,16 @@ each fault. That was checked with a tool outside the tree.
 The assembler's bytes for three of the programs, written as listings, are the bytes assembled by
 hand.
 
-Of what is outside a process the evidence is `x86_write_test.sh`, on the file `hello.shard`
-describes, 236 bytes: for twelve lists of answers — everything taken at once, one byte a call,
-more than was offered, a failure before any byte and between the pieces, the process ended —
-the right side of the file's theorem, evaluated, and the model's run are one line; and the
-processor's runs are what three of the model's kinds of answer say: the text and status 0; the
-status 74 with the output closed, to `/dev/full`, and to a pipe nobody reads where the signal
-is ignored; the process ended by the kernel at such a pipe otherwise. That a kernel takes fewer
-bytes than it was offered is not made to happen on the processor: only the model's runs and
-the theorem cover it. Two faults planted, each refused by K: the loop moving its address back
-by the count instead of on (at the turn's statement), and the file asking for five bytes of
-its second piece (at the file's table). The same runs are made of a file of COMPILED code
-that writes, by `compile_greet_test.sh`.
+Of what is outside a process the evidence is the compiled programs' files
+(`v3/compile/test/claim_build.sh`): for lists of answers — everything taken at once, one
+byte a call, more than was offered, failures and the process ended at several places — the
+right side of a file's theorem, evaluated, and the model's run are one line; and the
+processor's runs are what three of the model's kinds of answer say: the text and status 0;
+the status 74 with the output closed, to `/dev/full`, and to a pipe nobody reads where the
+signal is ignored; the process ended by the kernel at such a pipe otherwise. That a kernel
+takes fewer bytes than it was offered is not made to happen on the processor: only the
+model's runs and the theorem cover it. `x86_write_test.sh` holds the calls' rules and that
+every law of the kernel's view is proven of this model.
 
 Not here: any other instruction (a `nop` is stuck); operands of 8, 16 and 32 bits but the one
 `mov` and a byte's read; a system call but `exit` and `write`, a descriptor but 1, anything

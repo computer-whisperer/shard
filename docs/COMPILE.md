@@ -109,7 +109,7 @@ linking: code that calls a function may be joined with anything the callee is re
 |---|---|---|
 | the logic | a function | a `fn`'s definition |
 | shard run | a program as data (`ast/prog.shard`) under `ev.shard`, each host call answered from the input | `ev`'s machine is a definition, by its fuel (`ev_term`); the loop over host calls that answers each from an input is not written: the toolchain's own (`run_loop`) asks the host, and is a definition by a count of the calls a run may make |
-| x86-64 under Linux | the bytes of an executable file, run on the answers the kernel gives its calls | `v3/models/x86`, begun: sixteen instructions, laws for them, what a kernel leaves at a process's stack pointer — its arguments —, the system call `write` under every answer a kernel may give it and a file by hand proven to write as those answers decide, three contracts of code written by hand and one file proven by them to exit as its functions compute; files of compiled code proven so, among them ones with hand-written code that the compiled code calls (§5), and two files of compiled code that write — one in a loop over its arguments —, each proven to end as its program's value on a World says (§6) |
+| x86-64 under Linux | the bytes of an executable file, run on the answers the kernel gives its calls | `v3/models/x86`, begun: sixteen instructions, laws for them, what a kernel leaves at a process's stack pointer — its arguments —, the system calls `write`, `read` and `open` under every answer a kernel may give them, a kernel's files, three contracts of code written by hand and one file proven by them to exit as its functions compute; files of compiled code proven so, among them ones with hand-written code that the compiled code calls (§5), and two files of compiled code that write — one in a loop over its arguments —, each proven to end as its program's value on a World says (§6) |
 | others | a shader language, another processor | when a consumer comes; its floor may be a stated model above the bytes |
 
 No general form of a machine is designed before a second, different machine exists.
@@ -179,13 +179,17 @@ view (below, "A function as a module"). So are a function that writes into a buf
 given and two callers above it, compiled and in one file, proven to that file's exit status;
 the form of that function's view is the tree's and not agreed by the owner (below, "A function
 that writes"). Of these each function's low form, its intermediate code and the certificate
-are written by hand. Beside them stand the programs whose proofs a build makes (twenty-four
+are written by hand. Beside them stand the programs whose proofs a build makes (twenty-five
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
-library behind a view that publishes its function as the form now has it. It does not hold:
-in that form, a function across a seam that writes memory or the World, hand-written code as
-a library's function, and a file of more than one library; and, in either, hand-written code
-at a seam that writes memory or keeps a frame.
+library behind a view that publishes its function as the form now has it. Every one of them
+calls the platform's functions across a seam: `write_all` and `read_all` are a compiled module
+behind a view (`v3/compile/plat/io`), a function of it writes memory and the World, and a
+program's file is a list of modules, each naming what it imports (`v3/compile/README.md`, "A
+file of several modules"). It does not hold: in that form, hand-written code as a library's
+function — but the system call's six instructions —, and a library's function whose run
+opens a call that may nest; and, in either, hand-written code at a seam that writes memory
+or keeps a frame.
 
 A module is the unit that is compiled, and a function is what crosses from one module to another.
 
@@ -287,8 +291,10 @@ stated with depends on what made the code. Of a compiled function it is the outc
 intermediate code's run, where the run has one (`v3/compile/ext_at.shard` `run_ext`): no
 program computes it — it is taken by classical choice, the agent's choice and not ruled
 (`DECISIONS.md`) —, the pass's theorem gives that the code realizes it, and the module's law
-that it is what the meaning gives. Of the platform's hand-written `write_all` it is a function
-written over words and a memory (`v3/compile/put.shard` `put_ext`). In the six modules of the
+that it is what the meaning gives. Of the kernel it is the system call's, a function written
+over words, a memory and what is outside (`v3/compile/sys.shard` `sys_ext`), whose code is
+the one piece written by hand (`v3/compile/x86/sys.shard`); the platform's `write_all` and
+`read_all` are compiled functions over it. In the six modules of the
 earlier form it is the low form where its evidence exists (`v3/compile/lo.shard` `ans_on`), and
 a hand-written function's author states a contract from the meaning, under the way memory holds
 its arguments, which a law of the statement brings to that answer.
@@ -355,7 +361,7 @@ Only the two ends are fixed. The chain between them is assembled from facts: def
 erasure. It reaches a function that returns, and twenty functions that write, three of them
 told here (the seventeen more — loops over arguments, a test of a byte, a count, a line made in a buffer, a chain of cells built in a region, cells of a pool freed and used again, a function that calls itself and goes on — are
 `v3/compile/README.md`'s). `greet`
-(`v3/compile/examples/greet/greet_src.shard`) is a function on a World whose file is proven to end as its value
+(`v3/compile/examples/greet/greet_src.shard`) is a function on a World — the kernel behind a view at the level of system calls (`v3/os/world`; `LAW.md` §6, 42) — whose file is proven to end as its value
 on the World a process starts with says, for every list of the kernel's answers — the text
 written and status 0, or a failed write's reserved status with the bytes taken before it, or
 the process ended by the kernel. `say` (`v3/compile/examples/say/say_src.shard`) writes each of its
@@ -367,7 +373,8 @@ after it: the character is computed, so its code stores — in a scratch word of
 data — and its file is proven so too. What code says of the memory it leaves is a condition
 on it, and what it reads is stated by representations that say where a value stands
 (`v3/compile/README.md`, "A program whose code stores"). The host call there is the
-platform's `write_all`, an ordinary function on the World and no extern (`LAW.md` §3, 10).
+platform's `write_all`, an ordinary function over the system calls of the kernel's view
+(`v3/os/world`, `v3/os/write.shard`) and no extern (`LAW.md` §3, 10; §6, 42).
 How this section's fact, which names `main`'s program and the evaluator's host calls, is
 assembled from §5's is open (§8).
 
@@ -428,11 +435,13 @@ how results are stored and reused between builds; names and directories.
 
 Open in §5's form, each found by the trial or by the review before it:
 
-- an outcome other than a return is in the form for one platform function: the intermediate
+- an outcome other than a return is in the form for the kernel's calls: the intermediate
   machine's run with what is outside a process, the pass's theorem and the link have a call's
-  outcome — a return, or the process's end — and `write_all` is the one function with an
-  answer on the outside (`v3/compile/README.md`, "A program that writes"). Not in the form: a
-  function that reads; a file other than the standard output; a program that fills a buffer
+  outcome — a return, or the process's end — and the system call is the one function with an
+  answer on the outside that is written by hand; `write_all` and `read_all` are compiled over
+  it, and one program opens a file and reads it (`v3/compile/README.md`, "A program that
+  writes", "A file of several modules"). Not in the form: a file written other than the
+  standard output; `close`; a room for what is read but words the start pushes; a program that fills a buffer
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of

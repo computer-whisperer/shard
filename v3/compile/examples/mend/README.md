@@ -6,7 +6,7 @@
   language (`mend_ir.shard`, 146 lines); the claim (`mend_claim.shard`, 474 lines: 9 statements —
   the tie of each function's code, then the theorem of the program's file — each proof `auto walk`); and
   the build program with its kit of lemma names (`mend_build.shard`, 119 lines).
-- PROOF WRITTEN: none. The build makes every proof and K checks each; the executable is written after K accepted that the theorem's file is the bytes written.
+- PROOF WRITTEN: none. The build makes every proof and K checks each; the same run checks the views the program rests on — the kernel's, the platform module's — and links, and the executable is written after the link left the file's theorem on no parameter and K accepted that its file is the bytes written.
 - WRITTEN BY: the meaning by hand; the code, the claim and the build program by ONE SESSION OF
   A SMALL MODEL handed the meaning, the brief (`../../PRODUCER.md`, "A tree read from a text
   and built in a region"), the check, and the bound — twelve bytes — with "the smallest

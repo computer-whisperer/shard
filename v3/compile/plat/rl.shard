@@ -1,0 +1,425 @@
+;;; v3/compile/plat/rl.shard — READING A FILE'S BYTES, COMPILED: the loop of os/read.shard
+;;; `read_go` in the intermediate language, over the system call (../sys.shard), and its KIT,
+;;; for a build that makes its tie with no proof written. The code is a function of a module
+;;; that has it at index 1: a descriptor, an address and the room there; it returns the
+;;; address after the last byte read. What its meaning's value says of the code's word and
+;;; of the memory it leaves is here (`end_word`; the memory is the one it was given with the
+;;; bytes read stored at the address). The kit: the meaning's steps under what a branch of
+;;; the code assumes — each said three times, of the word, the memory and the World, since a
+;;; tail call's tie must fit the caller's by matching —, and the room left after a round.
+(import "wl.shard")
+(import "../../os/read.shard")
+(import "../../models/x86/read.shard")
+(use std.mem)
+(use os.how)
+(use os.how.Life)
+(use os.how.Got)
+(use std.list)
+(use os.world)
+(use os.read)
+(use os.how.Opened)
+(use models.x86.read)
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.ir_laws)
+(use compile.num)
+(use compile.sys)
+(use compile.tie)
+(use compile.plat.wl)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; ---- the code -------------------------------------------------------------------------------------
+;; locals: 0 the descriptor, 1 the address, 2 the room left; 3 what a call returns
+(fn rl_more () IStm
+  (SLet 1 (EOp OAdd (EVar 1) (EVar 3))
+    (SLet 2 (EOp OSub (EVar 2) (EVar 3)) (STail (CFn 1) (list (EVar 0) (EVar 1) (EVar 2))))))
+(fn rl_quit () IStm
+  (SCall 3 (CExt 0) (list (ENum (w64 60)) (ENum (w64 74)) (ENum (w64 0)) (ENum (w64 0)))
+    (SRet (ENum (w64 1)))))
+;; after the call: a word above the room asked for is an error; a count of 0 is the file's end
+(fn rl_test () IStm
+  (SIf (EVar 2) CLtu (EVar 3) rl_quit (SIf (EVar 3) CLtu (ENum (w64 1)) (SRet (EVar 1)) rl_more)))
+(fn rl_call () IStm (SCall 3 (CExt 0) (list (ENum (w64 0)) (EVar 0) (EVar 1) (EVar 2)) rl_test))
+(fn rl_code () IFn (MkIFn 3 1 (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1)) rl_call)))
+
+;; ---- what the code's word is ------------------------------------------------------------------------
+;; the address after the bytes read from a: a itself where none was
+(fn end_word ((a (BitVec 64)) (bs (List Nat))) (BitVec 64)
+  (match bs
+    (nil a)
+    ((cons _ _) (w64 (+ (w64_val a) (List.length bs))))))
+(theorem end_word_is ((a (BitVec 64)) (bs (List Nat)))
+  (= (end_word a bs) (w64 (+ (w64_val a) (List.length bs))))
+  (by
+    (cases bs
+      ((nil () (show (= a (w64 (+ (w64_val a) 0)))) (exact (Eq.symm (w64_of_val a))))
+       (cons (b t) rfl)))))
+;; bytes stored, then more after them
+(theorem put_all_append ((bs (List Nat)) (xs (List Nat)))
+  (forall ((m Mem) (a Nat))
+    (= (put_all m a (List.append bs xs)) (put_all (put_all m a bs) (+ a (List.length bs)) xs)))
+  (by
+    (induction bs
+      ((nil () (intro m a) (show (= (put_all m a xs) (put_all m (+ a 0) xs))) rfl)
+       (cons (b r ih) (intro m a)
+         (show
+           (= (put_all (mem_set m a b) (+ a 1) (List.append r xs))
+             (put_all (put_all (mem_set m a b) (+ a 1) r) (+ a (+ (List.length r) 1)) xs)))
+         (rw (ih (mem_set m a b) (+ a 1)))
+         (rw (Nat.add_assoc a 1 (List.length r)))
+         (rw (Nat.add_comm 1 (List.length r)))
+         rfl)))))
+(theorem len0_nil ((bs (List Nat)) (h (= (List.length bs) 0))) (= bs nil)
+  (by
+    (have g (-> (= (List.length bs) 0) (= bs nil))
+      (cases bs
+        ((nil () (intro h0) rfl)
+         (cons (b t) (intro h0) (have h1 (= (+ (List.length t) 1) 0) (exact h0))
+           (have hf False (arith h1))
+           (exact (False.elim hf))))))
+    (exact (g h))))
+
+;; ---- a count the kernel returned, tested against 1 --------------------------------------------------
+(theorem rl_k_pos
+  ((n (BitVec 64)) (k Nat) (hz (= (icmp CLtu (w64 k) (w64 1)) false)) (hkn (<= k (w64_val n))))
+  (<= 1 k)
+  (by
+    (have hk64 (< k 18446744073709551616) (exact (Nat.lt_of_le_of_lt hkn (w64_val_lt n))))
+    (have ek (= (w64_val (w64 k)) k) (exact (w64_val_small k hk64)))
+    (have h1 (<= 1 (w64_val (w64 k))) (exact (wl_some (w64 k) hz)))
+    (arith h1 ek)))
+(theorem rl_k_zero
+  ((n (BitVec 64)) (k Nat) (hz (= (icmp CLtu (w64 k) (w64 1)) true)) (hkn (<= k (w64_val n))))
+  (= k 0)
+  (by
+    (have hk64 (< k 18446744073709551616) (exact (Nat.lt_of_le_of_lt hkn (w64_val_lt n))))
+    (have ek (= (w64_val (w64 k)) k) (exact (w64_val_small k hk64)))
+    (have hlt (< (w64_val (w64 k)) (w64_val (w64 1))) (exact (ltu_says (w64 k) (w64 1) hz)))
+    (have hlt1 (< (w64_val (w64 k)) 1) (exact hlt))
+    (arith hlt1 ek)))
+;; the room and the address after k bytes, as numbers
+(theorem rl_en ((n (BitVec 64)) (k Nat) (hkn (<= k (w64_val n))))
+  (= (w64_val (w64_sub n (w64 k))) (- (w64_val n) k))
+  (by
+    (have hk64 (< k 18446744073709551616) (exact (Nat.lt_of_le_of_lt hkn (w64_val_lt n))))
+    (exact (w64_val_sub n (- (w64_val n) k) k (Eq.symm (Nat.sub_add_cancel hkn)) hk64))))
+(theorem rl_ea
+  ((a (BitVec 64))
+   (n (BitVec 64))
+   (k Nat)
+   (hkn (<= k (w64_val n)))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328)))
+  (= (w64_val (w64_add a (w64 k))) (+ (w64_val a) k))
+  (by
+    (have hlit (< 140737488355328 18446744073709551616) (decide))
+    (have ha64 (< (+ (w64_val a) k) 18446744073709551616)
+      (exact (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.add_le_add_left hkn (w64_val a)) hb) hlit)))
+    (exact (w64_val_add a (w64_val a) k (Eq.refl (w64_val a)) ha64))))
+
+;; ---- THE MEANING'S STEPS, each under what a branch assumes --------------------------------------------
+;; no room: nothing is read — the word, the memory, the World
+(theorem rl_none_word
+  ((f (List Nat))
+   (fd Nat)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (hc (= (icmp CLtu n (w64 1)) true)))
+  (= (end_word a (Prod.fst (read_go f fd (w64_val n) w))) a)
+  (by
+    (have hlt (< (w64_val n) (w64_val (w64 1))) (exact (ltu_says n (w64 1) hc)))
+    (have hlt1 (< (w64_val n) 1) (exact hlt))
+    (have h0 (= (w64_val n) 0) (arith hlt1))
+    (rw h0)
+    (rw (read_go_none f fd w))
+    rfl))
+(theorem rl_none_mem
+  ((f (List Nat))
+   (fd Nat)
+   (m Mem)
+   (a0 Nat)
+   (n (BitVec 64))
+   (w World)
+   (hc (= (icmp CLtu n (w64 1)) true)))
+  (= (put_all m a0 (Prod.fst (read_go f fd (w64_val n) w))) m)
+  (by
+    (have hlt (< (w64_val n) (w64_val (w64 1))) (exact (ltu_says n (w64 1) hc)))
+    (have hlt1 (< (w64_val n) 1) (exact hlt))
+    (have h0 (= (w64_val n) 0) (arith hlt1))
+    (rw h0)
+    (rw (read_go_none f fd w))
+    rfl))
+(theorem rl_none_world
+  ((f (List Nat)) (fd Nat) (n (BitVec 64)) (w World) (hc (= (icmp CLtu n (w64 1)) true)))
+  (= (Prod.snd (read_go f fd (w64_val n) w)) w)
+  (by
+    (have hlt (< (w64_val n) (w64_val (w64 1))) (exact (ltu_says n (w64 1) hc)))
+    (have hlt1 (< (w64_val n) 1) (exact hlt))
+    (have h0 (= (w64_val n) 0) (arith hlt1))
+    (rw h0)
+    (rw (read_go_none f fd w))
+    rfl))
+;; the call gave no byte: the end of the file
+(theorem rl_eof_word
+  ((x Nat)
+   (fr (List Nat))
+   (fd Nat)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (bs (List Nat))
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (hz (= (icmp CLtu (w64 (List.length bs)) (w64 1)) true))
+   (hkn (<= (List.length bs) (w64_val n)))
+   (he (= (sys_read fd (w64_val n) w) (Prod.mk (GBytes bs) w1))))
+  (= (end_word a (Prod.fst (read_go (cons x fr) fd (w64_val n) w))) a)
+  (by
+    (rw
+      (read_go_eof x fr fd (w64_val n) bs w w1 (wl_some n hc) (rl_k_zero n (List.length bs) hz hkn)
+        he))
+    rfl))
+(theorem rl_eof_mem
+  ((x Nat)
+   (fr (List Nat))
+   (fd Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (bs (List Nat))
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (hz (= (icmp CLtu (w64 (List.length bs)) (w64 1)) true))
+   (hkn (<= (List.length bs) (w64_val n)))
+   (he (= (sys_read fd (w64_val n) w) (Prod.mk (GBytes bs) w1))))
+  (= (put_all m (w64_val a) (Prod.fst (read_go (cons x fr) fd (w64_val n) w)))
+    (put_all m (w64_val a) bs))
+  (by
+    (have eb (= bs nil) (exact (len0_nil bs (rl_k_zero n (List.length bs) hz hkn))))
+    (rw
+      (read_go_eof x fr fd (w64_val n) bs w w1 (wl_some n hc) (rl_k_zero n (List.length bs) hz hkn)
+        he))
+    (rw eb)
+    rfl))
+(theorem rl_eof_world
+  ((x Nat)
+   (fr (List Nat))
+   (fd Nat)
+   (n (BitVec 64))
+   (w World)
+   (bs (List Nat))
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (hz (= (icmp CLtu (w64 (List.length bs)) (w64 1)) true))
+   (hkn (<= (List.length bs) (w64_val n)))
+   (he (= (sys_read fd (w64_val n) w) (Prod.mk (GBytes bs) w1))))
+  (= (Prod.snd (read_go (cons x fr) fd (w64_val n) w)) w1)
+  (by
+    (rw
+      (read_go_eof x fr fd (w64_val n) bs w w1 (wl_some n hc) (rl_k_zero n (List.length bs) hz hkn)
+        he))
+    rfl))
+;; the call gave bytes: the rounds go on, the address that many further, the room that many less
+(theorem rl_took_word
+  ((x Nat)
+   (fr (List Nat))
+   (fd Nat)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (bs (List Nat))
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (hz (= (icmp CLtu (w64 (List.length bs)) (w64 1)) false))
+   (hkn (<= (List.length bs) (w64_val n)))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328))
+   (he (= (sys_read fd (w64_val n) w) (Prod.mk (GBytes bs) w1))))
+  (= (end_word a (Prod.fst (read_go (cons x fr) fd (w64_val n) w)))
+    (end_word (w64_add a (w64 (List.length bs)))
+      (Prod.fst (read_go fr fd (w64_val (w64_sub n (w64 (List.length bs)))) w1))))
+  (by
+    (rw
+      (read_go_took x fr fd (w64_val n) bs w w1 (wl_some n hc) (rl_k_pos n (List.length bs) hz hkn)
+        he))
+    (rw (rl_en n (List.length bs) hkn))
+    (show
+      (=
+        (end_word a (List.append bs (Prod.fst (read_go fr fd (- (w64_val n) (List.length bs)) w1))))
+        (end_word (w64_add a (w64 (List.length bs)))
+          (Prod.fst (read_go fr fd (- (w64_val n) (List.length bs)) w1)))))
+    (rw
+      (end_word_is a (List.append bs (Prod.fst (read_go fr fd (- (w64_val n) (List.length bs)) w1)))))
+    (rw
+      (end_word_is (w64_add a (w64 (List.length bs)))
+        (Prod.fst (read_go fr fd (- (w64_val n) (List.length bs)) w1))))
+    (rw (rl_ea a n (List.length bs) hkn hb))
+    (rw (list_len_append Nat bs (Prod.fst (read_go fr fd (- (w64_val n) (List.length bs)) w1))))
+    (rw
+      (Nat.add_assoc (w64_val a) (List.length bs)
+        (List.length (Prod.fst (read_go fr fd (- (w64_val n) (List.length bs)) w1)))))
+    rfl))
+(theorem rl_took_mem
+  ((x Nat)
+   (fr (List Nat))
+   (fd Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (bs (List Nat))
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (hz (= (icmp CLtu (w64 (List.length bs)) (w64 1)) false))
+   (hkn (<= (List.length bs) (w64_val n)))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328))
+   (he (= (sys_read fd (w64_val n) w) (Prod.mk (GBytes bs) w1))))
+  (= (put_all m (w64_val a) (Prod.fst (read_go (cons x fr) fd (w64_val n) w)))
+    (put_all (put_all m (w64_val a) bs) (w64_val (w64_add a (w64 (List.length bs))))
+      (Prod.fst (read_go fr fd (w64_val (w64_sub n (w64 (List.length bs)))) w1))))
+  (by
+    (rw
+      (read_go_took x fr fd (w64_val n) bs w w1 (wl_some n hc) (rl_k_pos n (List.length bs) hz hkn)
+        he))
+    (rw (rl_en n (List.length bs) hkn))
+    (rw (rl_ea a n (List.length bs) hkn hb))
+    (exact
+      (put_all_append bs (Prod.fst (read_go fr fd (- (w64_val n) (List.length bs)) w1)) m
+        (w64_val a)))))
+(theorem rl_took_world
+  ((x Nat)
+   (fr (List Nat))
+   (fd Nat)
+   (n (BitVec 64))
+   (w World)
+   (bs (List Nat))
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (hz (= (icmp CLtu (w64 (List.length bs)) (w64 1)) false))
+   (hkn (<= (List.length bs) (w64_val n)))
+   (he (= (sys_read fd (w64_val n) w) (Prod.mk (GBytes bs) w1))))
+  (= (Prod.snd (read_go (cons x fr) fd (w64_val n) w))
+    (Prod.snd (read_go fr fd (w64_val (w64_sub n (w64 (List.length bs)))) w1)))
+  (by
+    (rw
+      (read_go_took x fr fd (w64_val n) bs w w1 (wl_some n hc) (rl_k_pos n (List.length bs) hz hkn)
+        he))
+    (rw (rl_en n (List.length bs) hkn))
+    rfl))
+;; the call failed: the process exits
+(theorem rl_err_world
+  ((x Nat)
+   (fr (List Nat))
+   (fd Nat)
+   (n (BitVec 64))
+   (w World)
+   (e Nat)
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (he (= (sys_read fd (w64_val n) w) (Prod.mk (GErr e) w1))))
+  (= (Prod.snd (read_go (cons x fr) fd (w64_val n) w)) (sys_exit status_io w1))
+  (by (rw (read_go_err x fr fd (w64_val n) e w w1 (wl_some n hc) he)) rfl))
+;; the call ended the process: the World it left
+(theorem rl_ended
+  ((x Nat)
+   (fr (List Nat))
+   (fd Nat)
+   (n (BitVec 64))
+   (w World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (h (= (runs (life (Prod.snd (sys_read fd (w64_val n) w)))) false)))
+  (= (Prod.snd (read_go (cons x fr) fd (w64_val n) w)) (Prod.snd (sys_read fd (w64_val n) w)))
+  (exact (read_go_ended x fr fd (w64_val n) w (wl_some n hc) h)))
+
+;; ---- the room left after a round: what the function is called again with -----------------------------
+(theorem rl_rest_fits
+  ((x Nat)
+   (fr (List Nat))
+   (n (BitVec 64))
+   (k Nat)
+   (hn (<= (w64_val n) (List.length (cons x fr))))
+   (hz (= (icmp CLtu (w64 k) (w64 1)) false))
+   (hkn (<= k (w64_val n))))
+  (<= (w64_val (w64_sub n (w64 k))) (List.length fr))
+  (exact (wl_rest_fits x fr n k hn (rl_k_pos n k hz hkn) hkn)))
+(theorem rl_rest_mapped
+  ((rs (List Seg))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (k Nat)
+   (hm (= (mapped rs (w64_val a) (w64_val n) 2) true))
+   (hkn (<= k (w64_val n)))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328)))
+  (= (mapped rs (w64_val (w64_add a (w64 k))) (w64_val (w64_sub n (w64 k))) 2) true)
+  (by
+    (have hs (= (+ (+ (w64_val a) k) (- (w64_val n) k)) (+ (w64_val a) (w64_val n)))
+      (rw (Nat.add_assoc (w64_val a) k (- (w64_val n) k)))
+      (rw (Nat.add_sub_of_le hkn))
+      rfl)
+    (rw (rl_ea a n k hkn hb))
+    (rw (rl_en n k hkn))
+    (exact
+      (mapped_part rs (w64_val a) (w64_val n) (+ (w64_val a) k) (- (w64_val n) k) 2
+        (Nat.le_add_right (w64_val a) k)
+        (Nat.le_of_eq hs)
+        hm))))
+
+;; ---- for a caller ---------------------------------------------------------------------------------------
+;; the count of the bytes read: the word the code returned less the address
+(theorem end_count
+  ((d (BitVec 64)) (bs (List Nat)) (hfit (< (+ (w64_val d) (List.length bs)) 18446744073709551616)))
+  (= (w64_val (w64_sub (end_word d bs) d)) (List.length bs))
+  (by
+    (have hv (= (w64_val (w64 (+ (w64_val d) (List.length bs)))) (+ (List.length bs) (w64_val d)))
+      (rw (w64_val_small (+ (w64_val d) (List.length bs)) hfit))
+      (exact (Nat.add_comm (w64_val d) (List.length bs))))
+    (have e1
+      (= (w64_val (w64_sub (w64 (+ (w64_val d) (List.length bs))) (w64 (w64_val d))))
+        (List.length bs))
+      (exact
+        (w64_val_sub (w64 (+ (w64_val d) (List.length bs))) (List.length bs) (w64_val d) hv
+          (w64_val_lt d))))
+    (have e2
+      (= (w64_sub (w64 (+ (w64_val d) (List.length bs))) d)
+        (w64_sub (w64 (+ (w64_val d) (List.length bs))) (w64 (w64_val d))))
+      (rw (w64_of_val d))
+      rfl)
+    (rw (end_word_is d bs))
+    (rw e2)
+    (exact e1)))
+;; what an `open` returned, by the equation a branch has of it: the meaning goes on by these
+(theorem sys_open_fst
+  ((path (List Nat)) (w World) (r Opened) (w1 World) (he (= (sys_open path w) (Prod.mk r w1))))
+  (= (Prod.fst (sys_open path w)) r)
+  (by (rw he) rfl))
+(theorem sys_open_snd
+  ((path (List Nat)) (w World) (r Opened) (w1 World) (he (= (sys_open path w) (Prod.mk r w1))))
+  (= (Prod.snd (sys_open path w)) w1)
+  (by (rw he) rfl))
+;; the test a caller makes of the word an `open` returned: a descriptor is no error's word, an
+;; error's word is
+(theorem fd_not_err ((fd Nat) (h (< fd 2147483648))) (= (icmp CLtu (w64 4294967295) (w64 fd)) false)
+  (by
+    (have h64 (< fd 18446744073709551616) (arith h))
+    (have ef (= (w64_val (w64 fd)) fd) (exact (w64_val_small fd h64)))
+    (have e1 (= (w64_val (w64 4294967295)) 4294967295) rfl)
+    (have hn (Not (< (w64_val (w64 4294967295)) (w64_val (w64 fd)))) (rw ef) (rw e1) (arith h))
+    (exact (icmp_ltu_false (w64 4294967295) (w64 fd) hn))))
+(theorem err_is_err ((e Nat)) (= (icmp CLtu (w64 4294967295) (err_word e)) true)
+  (by
+    (have hbig (<= 18446744073709547521 (w64_val (err_word e)))
+      (exact (models.x86.write.err_word_big e)))
+    (have e1 (= (w64_val (w64 4294967295)) 4294967295) rfl)
+    (have hlt (< (w64_val (w64 4294967295)) (w64_val (err_word e))) (rw e1) (arith hbig))
+    (exact (icmp_ltu_true (w64 4294967295) (err_word e) hlt))))

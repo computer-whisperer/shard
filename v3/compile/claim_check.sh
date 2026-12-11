@@ -4,14 +4,17 @@
 # is built and run on its claim (NAME_claim.shard) — the tie of each function's code and, where the claim states
 # it, the theorem of the program's file —, and what it prints is shown: the facts the build
 # states of the meaning's functions (stop_walk.shard), each question filled by the walk and
-# K's record of each theorem, or the goals that stayed open with what the walk made of them. Where the claim states the file's theorem the executable is written to
-# v3/.cache/claim_check/NAME, after K accepted that the theorem's file is those bytes.
+# K's record of each theorem, or the goals that stayed open with what the walk made of them. Then, where every question was filled, the views the
+# claim rests on are checked and LINKED in the same run (the kernel's, v3/os/world; the
+# platform module's, v3/compile/plat/io): where the claim states the file's theorem the
+# executable is written to v3/.cache/claim_check/NAME, after the link left that theorem on
+# no parameter and K accepted that its file is those bytes.
 # A producer's loop: the build program is loaded checked against the view, as the gate loads it
 # (test/claim_build.sh) — a kit that does not type is refused here with the type expected and
 # the type found, where the reading of programs alone built it and its run ended in a trap of
 # the runtime. The build is half a minute on the kept checks of the toolchain's two views
-# (v3/build.sh, KEPT CHECKS; three minutes the one time it makes them), and a turn a minute
-# or two with the run. What the gate checks beyond this: the names of the ties and facts, the
+# (v3/build.sh, KEPT CHECKS; three minutes the one time it makes them), and a turn two to
+# five minutes with the run — a run that leaves a question open ends before the link, sooner. What the gate checks beyond this: the names of the ties and facts, the
 # file's bytes, the cases on the model and on the processor. Needs `v3/build.sh --all`.
 # Exit 0: every question filled, K accepted each, every module closed with no failure, and the
 # file written where the claim states one.
@@ -50,8 +53,12 @@ v3/build.sh "$C/${N}_build.shard" "$P" --native --root v3 > "$D/$N.build.txt" 2>
   grep -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR) ' "v3/bin/${N}_check.build.log" 2>/dev/null | head -8 | cut -c1-700; exit 2; }
 # the file is asked for where the claim states its theorem (the hint `(file)`)
 WRITE=(); grep -q '(auto walk (file)' "$C/${N}_claim.shard" && WRITE=(--write "$D/$N")
+# THE VIEWS the claim's theorems rest on — the kernel's, and the platform module's where the
+# claim imports it —: the same run checks their directories and links, after every question
+# of the claim is filled, and it is the link that leaves the file's theorem on no parameter
+VIEWS=(v3/os/world); grep -q '^(import "../../plat/io")' "$C/${N}_claim.shard" && VIEWS+=(v3/compile/plat/io)
 R=$D/$N.run.txt
-"$P" v3 "$EXPORT" "$INDEX" "$C/${N}_claim.shard" "${WRITE[@]}" > "$R" 2>&1; rc=$?
+"$P" v3 "$EXPORT" "$INDEX" "$C/${N}_claim.shard" "${VIEWS[@]}" "${WRITE[@]}" > "$R" 2>&1; rc=$?
 cut -c1-"${CHECK_COLS:-1400}" "$R" | head -"${CHECK_LINES:-80}"
 file="no file's theorem in the claim"; [ ${#WRITE[@]} = 0 ] || file="file not written"
 grep -q "^written: $D/$N\$" "$R" && { chmod +x "$D/$N"; file="file written: $D/$N ($(stat -c %s "$D/$N") bytes)"; }

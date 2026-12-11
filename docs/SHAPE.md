@@ -235,13 +235,13 @@ be built to is `COMPILE.md`.
   of its two functions' code (`demo_run.shard` `demo_exits`);
 - a tactic library (`derive.shard`) that writes the proof of a run of a listing's instructions
   from the listing's table; nine of the trial's lemmas are proven by it;
-- output (`linux.shard`, `write.shard`, `hello_run.shard`): a run takes the answers the kernel
-  will give the process's calls — it took some of the bytes offered, it failed, it ended the
-  process — as an input, and ends with a status and the bytes written, or ended by the kernel;
-  the system call `write` to descriptor 1; a loop by hand that offers a range's bytes until all
-  are taken and exits with 74 where a call fails, its contract proven once for any address and
-  every list of answers; and a file by hand that writes two pieces of text with it, proven to
-  end as a function of the answers says (`hello_ends`), for a stack anywhere. Every other
+- what is outside a process (`linux.shard`, `write.shard`, `read.shard`): a run takes the
+  answers the kernel will give the process's calls — it took some of the bytes offered, it
+  failed, it ended the process — and the kernel's files as an input, and ends with a status
+  and the bytes written, or ended by the kernel; the system calls `write` to descriptor 1,
+  `open` of a path to read and `read` of an open descriptor, each with a rule for each kind
+  of answer. A loop that writes or reads all of something is no code of the model's: it is
+  compiled (`v3/compile/plat`). Every other
   file's theorem (`exits`) says, in the same words as before, that it writes nothing whatever
   the kernel would answer;
 - a program's World against what is outside a process (`world.shard`): the model's loop is the
@@ -290,12 +290,13 @@ be built to is `COMPILE.md`.
   after its name. Its intermediate code, by hand, is tied straight to its meaning over a list
   of byte lists;
 - a compiled program that writes (`greet_src.shard`, `greet_claim.shard` `greet_file_ends`):
-  `greet` is a function on a World (`v3/std/world.shard`) that writes a text in two pieces
-  with the platform's `write_all`. Its intermediate code, by hand, calls `write_all` as an
-  outside function whose answer is given on what is outside the process (`put.shard`) and
-  whose code — two moves and the model's loop — realizes it wherever it stands
-  (`x86/put.shard` `put_realizes`); the code is tied to the function by the rule for a call
-  that writes (`tie_put`); and the file, started with its stack anywhere and on EVERY list of
+  `greet` is a function on a World — the kernel behind a view at the level of system calls
+  (`v3/os/world`) — that writes a text in two pieces with the platform's `write_all`, a
+  function over those calls. Its intermediate code, by hand, calls `write_all` as an outside
+  function; that function is compiled too, a loop over the one piece of code written by hand
+  for every system call (`v3/compile/plat`, `x86/sys.shard`), and stands in a module behind a
+  view of its own; the code is tied to the function by the rule for a call that writes
+  (`at_put2`); and the file, started with its stack anywhere and on EVERY list of
   the kernel's answers, ends as the function's value on the World a process starts with says:
   the text and status 0, a failed write's status 74 with the bytes taken before it, or ended
   by the kernel. The link for such a file is `start_ends`; `start_exits` is its corollary.
@@ -359,7 +360,7 @@ be built to is `COMPILE.md`.
   writes what it computed writes a character a call, and a World has how each write went;
   two programs, `under` and `nums`, make a list in a buffer of their file's data and write it whole,
   its room shown by a test of a length (`v3/compile/lib/fill.shard`) —; a
-  tool that drops a definition's World parameter — the twenty-three programs that write have
+  tool that drops a definition's World parameter — the twenty-four programs that write have
   their intermediate code written by hand or by a producer, and their ties claimed and
   proven by their builds;
 - in the pass: more than six parameters, a call of the evaluator's host, a declared failure

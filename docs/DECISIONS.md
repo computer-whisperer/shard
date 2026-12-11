@@ -2541,8 +2541,8 @@ entries are explained under "Measured" at the end.
   given: a checkpoint). So the compile step's build programs go three side by side on the
   development machine (`OPEN.md` §1, §3).
 - What the kernel is taken to promise of `open` and `read`, and where a file is read to
-  (2026-12-10; chosen for a test outside the tree, `LAW.md` §6 ruling 42 — nothing of it is
-  in `v3/`). Of the calls: the form of `write` (ruling 28). In a process that runs, `open`,
+  (2026-12-10; chosen for a test outside the tree, `LAW.md` §6 ruling 42, and in the tree
+  since the landing below: `v3/os/world`). Of the calls: the form of `write` (ruling 28). In a process that runs, `open`,
   to read, returns a descriptor — a number below 2^31; there is then a file at the path,
   what it holds is bytes, and the descriptor has all of it to give —, or fails with an
   error's number, or ends the process; `read`, of an open descriptor, gives a count of the
@@ -2572,7 +2572,8 @@ entries are explained under "Measured" at the end.
   start-up code, and the build of that file's theorem holds 20 GB; a start that reserves
   room without pushing it is a proof of the start-up's own, not written (`OPEN.md` §2).
 - The form of a linked file: a list of modules, each naming what it imports (2026-12-10;
-  built for a test outside the tree — nothing of it is in `v3/`). A library is one compiled
+  built for a test outside the tree, and in the tree since the landing below:
+  `v3/compile/lnk.shard`, `v3/compile/x86/file.shard`). A library is one compiled
   module, and the functions of it a dependent can call are those its claim or its view says
   something of; a module names each outside function it calls as a pair — the position in
   the file of the part that has it, and the function's index there —; a file is the system
@@ -2608,6 +2609,50 @@ entries are explained under "Measured" at the end.
   every library's ties again, so its time grows with them (`say`, with the platform's two
   functions where it had one: 116 s and 14 GB for 82 s and 9 GB on the form of one function); nothing leaves out a function or
   a module that nothing calls.
+- The landing of the kernel's view: every program of `v3/compile/examples` on it
+  (2026-12-10). The owner, to the question whether moving the tree's programs onto the
+  kernel's interface and the list form was released: "Good. Let's land this and update the
+  tree's programs." What follows was chosen by the agent inside that and not put to the owner
+  one by one.
+  THE PLATFORM'S MODULE STANDS BEHIND A VIEW OF ITS OWN (`v3/compile/plat/io/`), its two
+  loops' ties the view's laws — in the test outside the tree it was a claim cited by name.
+  Because a program's claim that imports a file of pending proofs does not load alone, and
+  the gate holds that a claim alone loads with its theorems pending and nothing refused;
+  behind a view the ties are parameters of a program's theorems, as a library's law is. So a
+  session that links checks two directories for every program, the kernel's and the
+  module's, and three for `tell`; the program's kit holds nothing of the module's — the
+  module's kit is the libraries' kit of the session (`lib_build.shard` `link_build`,
+  `kit_join`).
+  THE VIEW AND THE PLATFORM'S FUNCTIONS STAND IN `v3/os/`, not `v3/std/`. The view's second
+  part names the x86 model's state, so its files import the model; `v3/std` imports nothing
+  but itself, and its test holds that (`kernel/test/std_test.sh`). Not: the view split in
+  two, a program's part in `std` and the model's part by the model — one implementation
+  would have to give both, and a view over another's type is not designed (`OPEN.md` §2).
+  THE FILE'S FORM IS ONE: `v3/compile/x86/file.shard` became the list form, under the three
+  statements the tree had (`file_ends_as`, `file_ends_deep`, `file_ends_plain`) with two
+  arguments more — what stands before the program, and its imports —; the form of one
+  module and the form of one library (`x86/file2.shard`) are gone. The program's module is
+  taken at the depth its statement names; a library's function is a run at the depth 0.
+  ONE BUILD PROGRAM A PROGRAM: `NAME_build`'s `main` builds the claim and, where the views'
+  directories are named on its command line, checks them, links and writes the file; with
+  none named it checks the ties against the views and writes nothing. Not a second program
+  that links (as `tell` keeps, `tell_link`, for its test of the caller's half alone): two
+  binaries a program for one session's work.
+  GONE WITH THE WORLD RECORD: the hand-written loop of `write_all` on the machine's model and
+  the file `hello` proven with it (about 2,200 lines: `models/x86/write.shard`'s loop,
+  `hello*.shard`) — `say`'s file holds what `hello`'s test held, and
+  `kernel/test/x86_write_test.sh` now holds the calls' rules and every law of the view
+  proven of the model —; and the `sample_…` theorem of eleven meanings, which evaluated the
+  meaning on a World record by `rfl`: a meaning over an opaque World is evaluated where the
+  model is linked, which the tests do for each program's cases (`test/says.shard`, with the
+  view's directory a root of the load). For `say` and `show` a theorem from the calls' laws
+  says what is written (`say_says.shard`, `show_says.shard`); the other programs have none.
+  WHAT IT COSTS, measured: every program's file is 469 bytes larger — the system call's
+  code and the module's two compiled loops stand where a hand-written loop of fifty bytes
+  did, and the read loop, 268 of them, is carried by programs that never read —; and a
+  program's run holds about twice the memory and takes about twice the time its build
+  alone did, since the session checks each theorem once against the views and once more
+  linked, and proves the module's laws again (`OPEN.md` §1, §2).
 
 ## Proofs and automation
 

@@ -1,0 +1,261 @@
+;;; v3/os/write.shard — A PLATFORM LIBRARY OVER THE KERNEL'S VIEW:
+;;; `write_all`, all of some bytes written to the standard output, an ordinary
+;;; function over the system calls of os/world. Each fact here is proven from the view's laws:
+;;; nothing knows what a World is made of.
+(import "../std/list.shard")
+(import "how.shard")
+(import "world")
+(use os.how)
+(use os.how.Life)
+(use os.how.Wrote)
+(use std.list)
+(use os.world)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; The bytes bs offered until all are taken: nothing is offered where none is left; each call
+;; offers all that is left; a failed call ends the process with `status_io`. The first list
+;; bounds the calls — a count is at least one, so as many calls as there are bytes suffice
+;; (`write_all` gives it the bytes themselves).
+(fn write_go ((f (List Nat)) (bs (List Nat)) (w World)) World
+  (measure (struct f))
+  (match f
+    (nil w)
+    ((cons _ fr)
+     (match bs
+       (nil w)
+       ((cons _ _)
+        (match (sys_write bs w)
+          ((Prod.mk r w1)
+           (match r
+             ((WTook k) (write_go fr (List.drop k bs) w1))
+             ((WErr _) (sys_exit status_io w1))))))))))
+;; ALL OF SOME BYTES WRITTEN to the standard output
+(fn write_all ((bs (List Nat)) (w World)) World (write_go bs bs w))
+
+;; ---- no byte left; a process that has stopped ---------------------------------------------------
+(theorem write_go_nil ((f (List Nat)) (w World)) (= (write_go f nil w) w)
+  (by (cases f ((nil () rfl) (cons (x fr) rfl)))))
+;; a process that has stopped writes nothing more: each call leaves its World
+(theorem write_go_stopped ((f (List Nat)))
+  (forall ((bs (List Nat)) (w World)) (-> (= (runs (life w)) false) (= (write_go f bs w) w)))
+  (by
+    (induction f
+      ((nil () (intro bs w h) rfl)
+       (cons (x fr ih) (intro bs w h)
+         (cases bs
+           ((nil () rfl)
+            (cons (b t)
+              (have e0 (= (Prod.snd (sys_write (cons b t) w)) w)
+                (exact (sys_write_stopped (cons b t) w h)))
+              (rw write_go.eq_3)
+              (cases (sys_write (cons b t) w) hp
+                ((mk (r w1)
+                   (have e (= w1 w)
+                     (have e1 (= (Prod.snd (Prod.mk r w1)) w) (rw (<- hp)) (exact e0))
+                     (exact e1))
+                   (rw e)
+                   (cases r
+                     ((WTook (k) (exact (ih (List.drop k (cons b t)) w h)))
+                      (WErr (e2) (exact (sys_exit_stopped status_io w h))))))))))))))))
+(theorem write_all_stopped ((bs (List Nat)) (w World) (h (= (runs (life w)) false)))
+  (= (write_all bs w) w)
+  (by (unfold write_all) (exact (write_go_stopped bs bs w h))))
+;; the same over anything that is the stopped World — the form in which the fact composes
+(theorem write_all_dead
+  ((bs (List Nat)) (x World) (w World) (hx (= x w)) (h (= (runs (life w)) false)))
+  (= (write_all bs x) w)
+  (by (rw hx) (exact (write_all_stopped bs w h))))
+
+;; ---- WHAT `write_all` DOES, FROM WHAT THE KERNEL IS TAKEN TO PROMISE OF `write` ------------------
+;; a process that runs after the calls ran before them
+(theorem write_go_was_live
+  ((f (List Nat)) (bs (List Nat)) (w World) (h (= (life (write_go f bs w)) Live)))
+  (= (life w) Live)
+  (by
+    (cases (life w) hl
+      ((Live () rfl)
+       (Exited (s) (have hd (= (runs (life w)) false) (rw hl) rfl)
+         (have e (= (write_go f bs w) w) (exact (write_go_stopped f bs w hd)))
+         (have h2 (= (life w) Live) (rw (<- e)) (exact h))
+         (rw (<- hl))
+         (exact h2))
+       (Killed () (have hd (= (runs (life w)) false) (rw hl) rfl)
+         (have e (= (write_go f bs w) w) (exact (write_go_stopped f bs w hd)))
+         (have h2 (= (life w) Live) (rw (<- e)) (exact h))
+         (rw (<- hl))
+         (exact h2))))))
+;; In a process that runs, and still runs after the calls: every byte was written, in order,
+;; after what was written before. By the law of `write` (os/world `sys_write_live`): a call
+;; takes a count of at least one, fails — and the process exits —, or ends the process.
+(theorem write_go_writes ((f (List Nat)))
+  (forall ((bs (List Nat)) (w World))
+    (-> (<= (List.length bs) (List.length f)) (= (life w) Live) (= (life (write_go f bs w)) Live)
+      (= (output (write_go f bs w)) (List.append (output w) bs))))
+  (by
+    (induction f
+      ((nil () (intro bs w)
+         (cases bs
+           ((nil () (intro hf hl h) (show (= (output w) (List.append (output w) nil)))
+              (rw (list_append_nil_right Nat (output w)))
+              rfl)
+            (cons (b t) (intro hf) (exact (absurd hf (Nat.not_succ_le_zero (List.length t))))))))
+       (cons (x fr ih) (intro bs w)
+         (cases bs
+           ((nil () (intro hf hl h) (show (= (output w) (List.append (output w) nil)))
+              (rw (list_append_nil_right Nat (output w)))
+              rfl)
+            (cons (b t) (intro hf hl) (rw write_go.eq_3)
+              (cases (sys_write_live (cons b t) w hl)
+                ((inl (ht)
+                   (cases ht
+                     ((intro (k hk)
+                        (cases (sys_write (cons b t) w) hp
+                          ((mk (r w1)
+                             (have e1 (= r (WTook k))
+                               (have e1a (= (Prod.fst (Prod.mk r w1)) (WTook k))
+                                 (rw (<- hp))
+                                 (exact (And.left hk)))
+                               (exact e1a))
+                             (have e2 (= (life w1) Live)
+                               (have e2a (= (life (Prod.snd (Prod.mk r w1))) Live)
+                                 (rw (<- hp))
+                                 (exact (And.left (And.right (And.right (And.right hk))))))
+                               (exact e2a))
+                             (have e3
+                               (= (output w1) (List.append (output w) (List.take k (cons b t))))
+                               (have e3a
+                                 (= (output (Prod.snd (Prod.mk r w1)))
+                                   (List.append (output w) (List.take k (cons b t))))
+                                 (rw (<- hp))
+                                 (exact (And.right (And.right (And.right (And.right hk))))))
+                               (exact e3a))
+                             (rw e1)
+                             (show
+                               (-> (= (life (write_go fr (List.drop k (cons b t)) w1)) Live)
+                                 (= (output (write_go fr (List.drop k (cons b t)) w1))
+                                   (List.append (output w) (cons b t)))))
+                             (intro h)
+                             (have h1 (<= 1 (List.length (cons b t)))
+                               (exact (Nat.succ_le_succ (Nat.zero_le (List.length t)))))
+                             (have hs
+                               (<= (+ (List.length (List.drop k (cons b t))) 1)
+                                 (List.length (cons b t)))
+                               (exact
+                                 (list_drop_shortens Nat k (cons b t)
+                                   ((And.left (And.right (And.right hk))) h1)
+                                   h1)))
+                             (have hlen (<= (List.length (List.drop k (cons b t))) (List.length fr))
+                               (exact (Nat.le_of_succ_le_succ (Nat.le_trans hs hf))))
+                             (rw (ih (List.drop k (cons b t)) w1 hlen e2 h))
+                             (rw e3)
+                             (rw
+                               (List.append_assoc (output w) (List.take k (cons b t))
+                                 (List.drop k (cons b t))))
+                             (rw (List.take_append_drop k (cons b t)))
+                             rfl)))))))
+                 (inr (hr)
+                   (cases hr
+                     ((inl (he)
+                        (cases he
+                          ((intro (e hk)
+                             (cases (sys_write (cons b t) w) hp
+                               ((mk (r w1)
+                                  (have e1 (= r (WErr e))
+                                    (have e1a (= (Prod.fst (Prod.mk r w1)) (WErr e))
+                                      (rw (<- hp))
+                                      (exact (And.left hk)))
+                                    (exact e1a))
+                                  (have e2 (= (life w1) Live)
+                                    (have e2a (= (life (Prod.snd (Prod.mk r w1))) Live)
+                                      (rw (<- hp))
+                                      (exact (And.left (And.right hk))))
+                                    (exact e2a))
+                                  (rw e1)
+                                  (show
+                                    (-> (= (life (sys_exit status_io w1)) Live)
+                                      (= (output (sys_exit status_io w1))
+                                        (List.append (output w) (cons b t)))))
+                                  (intro h)
+                                  (have hx
+                                    (= (life (sys_exit status_io w1)) (Exited (% status_io 256)))
+                                    (exact (And.left (sys_exit_live status_io w1 e2))))
+                                  (have hb (= (runs (life (sys_exit status_io w1))) false)
+                                    (rw hx)
+                                    rfl)
+                                  (have ht (= (runs (life (sys_exit status_io w1))) true)
+                                    (rw h)
+                                    rfl)
+                                  (exact (absurd (Eq.trans (Eq.symm hb) ht) Bool.false_ne_true)))))))))
+                      (inr (hk)
+                        (cases (sys_write (cons b t) w) hp
+                          ((mk (r w1)
+                             (have e2 (= (life w1) Killed)
+                               (have e2a (= (life (Prod.snd (Prod.mk r w1))) Killed)
+                                 (rw (<- hp))
+                                 (exact (And.left hk)))
+                               (exact e2a))
+                             (have hd (= (runs (life w1)) false) (rw e2) rfl)
+                             (cases r
+                               ((WTook (k2)
+                                  (show
+                                    (-> (= (life (write_go fr (List.drop k2 (cons b t)) w1)) Live)
+                                      (= (output (write_go fr (List.drop k2 (cons b t)) w1))
+                                        (List.append (output w) (cons b t)))))
+                                  (rw (write_go_stopped fr (List.drop k2 (cons b t)) w1 hd))
+                                  (intro h)
+                                  (have ht (= (runs (life w1)) true) (rw h) rfl)
+                                  (exact (absurd (Eq.trans (Eq.symm hd) ht) Bool.false_ne_true)))
+                                (WErr (e3)
+                                  (show
+                                    (-> (= (life (sys_exit status_io w1)) Live)
+                                      (= (output (sys_exit status_io w1))
+                                        (List.append (output w) (cons b t)))))
+                                  (rw (sys_exit_stopped status_io w1 hd))
+                                  (intro h)
+                                  (have ht (= (runs (life w1)) true) (rw h) rfl)
+                                  (exact (absurd (Eq.trans (Eq.symm hd) ht) Bool.false_ne_true))))))))))))))))))))))
+;; so of `write_all`: where the process runs before it and after it, all the bytes were written
+(theorem write_all_was_live ((bs (List Nat)) (w World) (h (= (life (write_all bs w)) Live)))
+  (= (life w) Live)
+  (exact (write_go_was_live bs bs w h)))
+(theorem write_all_writes
+  ((bs (List Nat)) (w World) (hl (= (life w) Live)) (h (= (life (write_all bs w)) Live)))
+  (= (output (write_all bs w)) (List.append (output w) bs))
+  (exact (write_go_writes bs bs w (Nat.le_refl (List.length bs)) hl h)))
+
+;; ---- one round of the calls, by what the call answered -----------------------------------------------
+;; (what a proof of `write_all`'s compiled code rewrites its meaning by)
+(theorem write_go_took ((x Nat) (fr (List Nat)) (k Nat) (bs (List Nat)))
+  (forall ((w World) (w1 World))
+    (-> (<= 1 (List.length bs)) (= (sys_write bs w) (Prod.mk (WTook k) w1))
+      (= (write_go (cons x fr) bs w) (write_go fr (List.drop k bs) w1))))
+  (by
+    (cases bs
+      ((nil () (intro w w1 hb) (exact (absurd hb (Nat.not_succ_le_zero 0))))
+       (cons (b t) (intro w w1 hb h) (rw write_go.eq_3) (rw h) rfl)))))
+(theorem write_go_err ((x Nat) (fr (List Nat)) (e Nat) (bs (List Nat)))
+  (forall ((w World) (w1 World))
+    (-> (<= 1 (List.length bs)) (= (sys_write bs w) (Prod.mk (WErr e) w1))
+      (= (write_go (cons x fr) bs w) (sys_exit status_io w1))))
+  (by
+    (cases bs
+      ((nil () (intro w w1 hb) (exact (absurd hb (Nat.not_succ_le_zero 0))))
+       (cons (b t) (intro w w1 hb h) (rw write_go.eq_3) (rw h) rfl)))))
+;; where the call ended the process: the World it left
+(theorem write_go_ended ((x Nat) (fr (List Nat)) (bs (List Nat)))
+  (forall ((w World))
+    (-> (<= 1 (List.length bs)) (= (runs (life (Prod.snd (sys_write bs w)))) false)
+      (= (write_go (cons x fr) bs w) (Prod.snd (sys_write bs w)))))
+  (by
+    (cases bs
+      ((nil () (intro w hb) (exact (absurd hb (Nat.not_succ_le_zero 0))))
+       (cons (b t) (intro w hb h) (rw write_go.eq_3)
+         (cases (sys_write (cons b t) w) hp
+           ((mk (r w1)
+              (have hd (= (runs (life w1)) false)
+                (have hd1 (= (runs (life (Prod.snd (Prod.mk r w1)))) false) (rw (<- hp)) (exact h))
+                (exact hd1))
+              (cases r
+                ((WTook (k) (exact (write_go_stopped fr (List.drop k (cons b t)) w1 hd)))
+                 (WErr (e) (exact (sys_exit_stopped status_io w1 hd)))))))))))))

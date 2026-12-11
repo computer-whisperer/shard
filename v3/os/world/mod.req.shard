@@ -1,0 +1,283 @@
+;;; v3/os/world — THE KERNEL AS A PROGRAM HAS IT, BEHIND A VIEW: the calls are
+;;; system calls. A `World` is opaque: a program and every theorem
+;;; about it know what is here and no more. Two parts.
+;;;   THE PROGRAM'S PART: what a World shows (`life`, `output`, `file`, `unread`), the calls
+;;;   (`sys_write`, `sys_exit`, `sys_open`, `sys_read`), and what the kernel is taken to
+;;;   promise of each — the laws.
+;;;   THE MODEL'S PART (marked): the World of what is outside a process of the x86 model
+;;;   (`os_world`), and that the model's kernel answers a call there as the call's value says.
+;;;   It names the model's `Os`; a host could not implement it. Where it lives is an open
+;;;   question of the design.
+(import "../../std/list.shard")
+(import "../how.shard")
+(import "../../models/x86/linux.shard")
+(use os.how)
+(use os.how.How)
+(use os.how.Life)
+(use os.how.Wrote)
+(use os.how.Opened)
+(use os.how.Got)
+(use os.how.Fs)
+(use std.map)
+(use models.x86.linux)
+(use models.x86.linux.Os)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the program's part -------------------------------------------------------------------------
+(sig type World)
+;; whether the process still runs, and the bytes it has written to its standard output
+(sig fn life ((w World)) Life)
+(sig fn output ((w World)) (List Nat))
+;; `write`: the bytes offered to the standard output; what the call returns, and the World after
+(sig fn sys_write ((bs (List Nat)) (w World)) (Prod Wrote World))
+;; `exit`: the process ends with the status
+(sig fn sys_exit ((status Nat) (w World)) World)
+
+;; WHAT THE KERNEL IS TAKEN TO PROMISE OF `write` (docs/LAW.md §6 ruling 28). In a process that
+;; runs, one of three: it takes a count of the bytes, from the first — at least one where one
+;; is offered, at most all —, they are then written and the process goes on; it fails with an
+;; error's number, nothing written, and the process goes on; or it ends the process, nothing
+;; written.
+(requirement sys_write_live ((bs (List Nat)) (w World) (h (= (life w) Live)))
+  (or
+    (exists ((k Nat))
+      (and (= (Prod.fst (sys_write bs w)) (WTook k))
+        (and (<= k (List.length bs))
+          (and (-> (<= 1 (List.length bs)) (<= 1 k))
+            (and (= (life (Prod.snd (sys_write bs w))) Live)
+              (= (output (Prod.snd (sys_write bs w))) (List.append (output w) (List.take k bs))))))))
+    (or
+      (exists ((e Nat))
+        (and (= (Prod.fst (sys_write bs w)) (WErr e))
+          (and (= (life (Prod.snd (sys_write bs w))) Live)
+            (= (output (Prod.snd (sys_write bs w))) (output w)))))
+      (and (= (life (Prod.snd (sys_write bs w))) Killed)
+        (= (output (Prod.snd (sys_write bs w))) (output w))))))
+;; OF `exit`: the process has exited with the status's low byte, what it wrote as it was
+(requirement sys_exit_live ((status Nat) (w World) (h (= (life w) Live)))
+  (and (= (life (sys_exit status w)) (Exited (% status 256)))
+    (= (output (sys_exit status w)) (output w))))
+;; A PROCESS THAT HAS STOPPED DOES NOTHING MORE: a call leaves its World as it was
+(requirement sys_write_stopped ((bs (List Nat)) (w World) (h (= (runs (life w)) false)))
+  (= (Prod.snd (sys_write bs w)) w))
+(requirement sys_exit_stopped ((status Nat) (w World) (h (= (runs (life w)) false)))
+  (= (sys_exit status w) w))
+
+;; ---- reading a file ------------------------------------------------------------------------------
+;; what the file at a path holds, where there is one the process may open to read; and what an
+;; open descriptor has yet to give
+(sig fn file ((path (List Nat)) (w World)) (Option (List Nat)))
+(sig fn unread ((fd Nat) (w World)) (Option (List Nat)))
+;; `open`, to read: the path; what the call returns, and the World after
+(sig fn sys_open ((path (List Nat)) (w World)) (Prod Opened World))
+;; `read`: the descriptor and the most bytes asked for; what the call returns, and the World after
+(sig fn sys_read ((fd Nat) (n Nat) (w World)) (Prod Got World))
+
+;; WHAT THE KERNEL IS TAKEN TO PROMISE OF `open`. In a process that runs, one of three: it
+;; returns a descriptor, a number below 2^31 — there is then a file at the path, what it holds
+;; is bytes, and the descriptor has all of it to give —; it fails with an error's number; or it
+;; ends the process. Nothing is written either way. A file is taken as it is when it is
+;; opened: that nothing else changes it while it is read is part of the promise.
+(requirement sys_open_live ((path (List Nat)) (w World) (h (= (life w) Live)))
+  (or
+    (exists ((fd Nat))
+      (exists ((bs (List Nat)))
+        (and (= (Prod.fst (sys_open path w)) (OFd fd))
+          (and (< fd 2147483648)
+            (and (= (file path w) (some bs))
+              (and (= (as_bytes bs) bs)
+                (and (= (unread fd (Prod.snd (sys_open path w))) (some bs))
+                  (and (= (life (Prod.snd (sys_open path w))) Live)
+                    (= (output (Prod.snd (sys_open path w))) (output w))))))))))
+    (or
+      (exists ((e Nat))
+        (and (= (Prod.fst (sys_open path w)) (OErr e))
+          (and (= (life (Prod.snd (sys_open path w))) Live)
+            (= (output (Prod.snd (sys_open path w))) (output w)))))
+      (and (= (life (Prod.snd (sys_open path w))) Killed)
+        (= (output (Prod.snd (sys_open path w))) (output w))))))
+;; OF `read`, of a descriptor that is open with `left` to give. In a process that runs, one of
+;; three: it gives a count of those bytes, from the first, each as a byte — at most as many as were asked for
+;; and as are left, and at least one where one was asked for and one is left: NONE ONLY AT THE
+;; END OF THE FILE —, and the descriptor then has the rest to give; it fails with an error's
+;; number; or it ends the process. Nothing is written either way.
+(requirement sys_read_live
+  ((fd Nat)
+   (n Nat)
+   (w World)
+   (left (List Nat))
+   (h (= (life w) Live))
+   (hu (= (unread fd w) (some left))))
+  (or
+    (exists ((k Nat))
+      (and (= (Prod.fst (sys_read fd n w)) (GBytes (as_bytes (List.take k left))))
+        (and (<= k n)
+          (and (<= k (List.length left))
+            (and (-> (<= 1 n) (<= 1 (List.length left)) (<= 1 k))
+              (and (= (unread fd (Prod.snd (sys_read fd n w))) (some (List.drop k left)))
+                (and (= (life (Prod.snd (sys_read fd n w))) Live)
+                  (= (output (Prod.snd (sys_read fd n w))) (output w)))))))))
+    (or
+      (exists ((e Nat))
+        (and (= (Prod.fst (sys_read fd n w)) (GErr e))
+          (and (= (life (Prod.snd (sys_read fd n w))) Live)
+            (= (output (Prod.snd (sys_read fd n w))) (output w)))))
+      (and (= (life (Prod.snd (sys_read fd n w))) Killed)
+        (= (output (Prod.snd (sys_read fd n w))) (output w))))))
+;; WHAT A `read` GIVES IS BYTES, and never more of them than were asked for, whatever else is
+;; so
+(requirement sys_read_bytes ((fd Nat) (n Nat) (w World))
+  (= (as_bytes (got_bytes (Prod.fst (sys_read fd n w)))) (got_bytes (Prod.fst (sys_read fd n w)))))
+(requirement sys_read_most ((fd Nat) (n Nat) (w World))
+  (<= (List.length (got_bytes (Prod.fst (sys_read fd n w)))) n))
+(requirement sys_open_stopped ((path (List Nat)) (w World) (h (= (runs (life w)) false)))
+  (= (Prod.snd (sys_open path w)) w))
+(requirement sys_read_stopped ((fd Nat) (n Nat) (w World) (h (= (runs (life w)) false)))
+  (= (Prod.snd (sys_read fd n w)) w))
+
+;; a test after a stop: the stopped World either way
+(theorem stop_if
+  ((C Prop) (d (Decidable C)) (a World) (b World) (w World) (ha (= a w)) (hb (= b w)))
+  (= (@ite World C d a b) w)
+  (by (cases d ((isFalse (h) (exact hb)) (isTrue (h) (exact ha))))))
+(theorem stop_dif
+  ((C Prop)
+   (d (Decidable C))
+   (a (-> C World))
+   (b (-> (Not C) World))
+   (w World)
+   (ha (forall ((h C)) (= (a h) w)))
+   (hb (forall ((h (Not C))) (= (b h) w))))
+  (= (@dite World C d a b) w)
+  (by (cases d ((isFalse (h) (exact (hb h))) (isTrue (h) (exact (ha h)))))))
+
+;; an exit after a stop, in the form a chain of calls after a stop is proven by
+(theorem sys_exit_dead ((s Nat) (x World) (w World) (hx (= x w)) (h (= (runs (life w)) false)))
+  (= (sys_exit s x) w)
+  (by (rw hx) (exact (sys_exit_stopped s w h))))
+
+(theorem sys_open_dead
+  ((path (List Nat)) (x World) (w World) (hx (= x w)) (h (= (runs (life w)) false)))
+  (= (Prod.snd (sys_open path x)) w)
+  (by (rw hx) (exact (sys_open_stopped path w h))))
+
+;; ---- the model's part ---------------------------------------------------------------------------
+;; the World of what is outside a process that runs
+(sig fn os_world ((o Os)) World)
+(requirement os_live ((o Os)) (= (life (os_world o)) Live))
+(requirement os_output ((o Os)) (= (output (os_world o)) (Os.out o)))
+;; THE MODEL'S KERNEL AT A `write` IS THE CALL (linux.shard `write_to`): by its next answer, the
+;; call's value at the World of the outside is the count it returns and the World of the
+;; outside it leaves; the error and that World; or a World of a process the kernel ended
+(requirement os_write_took
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (bs (List Nat))
+   (t Nat)
+   (h (= (Answer.how (next_answer as)) (HTook t))))
+  (= (sys_write bs (os_world (MkOs as out fs)))
+    (Prod.mk (WTook (took t (List.length bs)))
+      (os_world
+        (MkOs (rest_answers as) (List.append out (List.take (took t (List.length bs)) bs)) fs)))))
+(requirement os_write_err
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (bs (List Nat))
+   (e Nat)
+   (h (= (Answer.how (next_answer as)) (HErr e))))
+  (= (sys_write bs (os_world (MkOs as out fs)))
+    (Prod.mk (WErr e) (os_world (MkOs (rest_answers as) out fs)))))
+(requirement os_write_kill
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (bs (List Nat))
+   (h (= (Answer.how (next_answer as)) HKill)))
+  (and (= (life (Prod.snd (sys_write bs (os_world (MkOs as out fs))))) Killed)
+    (= (output (Prod.snd (sys_write bs (os_world (MkOs as out fs))))) out)))
+;; what the World of an outside shows of files is what the model's outside holds
+(requirement os_file ((o Os) (path (List Nat)))
+  (= (file path (os_world o)) (file_at (Fs.files (Os.fs o)) path)))
+(requirement os_unread ((o Os) (fd Nat))
+  (= (unread fd (os_world o)) (map_lookup fd (Fs.open (Os.fs o)))))
+;; THE MODEL'S KERNEL AT AN `open` IS THE CALL (linux.shard `open_to`)
+(requirement os_open_took
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (path (List Nat))
+   (t Nat)
+   (bs (List Nat))
+   (h (= (Answer.how (next_answer as)) (HTook t)))
+   (hf (= (file_at (Fs.files fs) path) (some bs))))
+  (= (sys_open path (os_world (MkOs as out fs)))
+    (Prod.mk (OFd (fd_of t)) (os_world (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs))))))
+(requirement os_open_absent
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (path (List Nat))
+   (t Nat)
+   (h (= (Answer.how (next_answer as)) (HTook t)))
+   (hf (= (file_at (Fs.files fs) path) none)))
+  (= (sys_open path (os_world (MkOs as out fs)))
+    (Prod.mk (OErr err_absent) (os_world (MkOs (rest_answers as) out fs)))))
+(requirement os_open_err
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (path (List Nat))
+   (e Nat)
+   (h (= (Answer.how (next_answer as)) (HErr e))))
+  (= (sys_open path (os_world (MkOs as out fs)))
+    (Prod.mk (OErr e) (os_world (MkOs (rest_answers as) out fs)))))
+(requirement os_open_kill
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (path (List Nat))
+   (h (= (Answer.how (next_answer as)) HKill)))
+  (and (= (life (Prod.snd (sys_open path (os_world (MkOs as out fs))))) Killed)
+    (= (output (Prod.snd (sys_open path (os_world (MkOs as out fs))))) out)))
+;; AND AT A `read` of a descriptor the model has open (linux.shard `read_to`)
+(requirement os_read_took
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (fd Nat)
+   (n Nat)
+   (left (List Nat))
+   (t Nat)
+   (h (= (Answer.how (next_answer as)) (HTook t)))
+   (hl (= (map_lookup fd (Fs.open fs)) (some left))))
+  (= (sys_read fd n (os_world (MkOs as out fs)))
+    (Prod.mk (GBytes (as_bytes (List.take (gave t n (List.length left)) left)))
+      (os_world
+        (MkOs (rest_answers as) out (fs_set fs fd (List.drop (gave t n (List.length left)) left)))))))
+(requirement os_read_err
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (fd Nat)
+   (n Nat)
+   (left (List Nat))
+   (e Nat)
+   (h (= (Answer.how (next_answer as)) (HErr e)))
+   (hl (= (map_lookup fd (Fs.open fs)) (some left))))
+  (= (sys_read fd n (os_world (MkOs as out fs)))
+    (Prod.mk (GErr e) (os_world (MkOs (rest_answers as) out fs)))))
+(requirement os_read_kill
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (fd Nat)
+   (n Nat)
+   (left (List Nat))
+   (h (= (Answer.how (next_answer as)) HKill))
+   (hl (= (map_lookup fd (Fs.open fs)) (some left))))
+  (and (= (life (Prod.snd (sys_read fd n (os_world (MkOs as out fs))))) Killed)
+    (= (output (Prod.snd (sys_read fd n (os_world (MkOs as out fs))))) out)))

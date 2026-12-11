@@ -1,0 +1,192 @@
+;;; v3/os/how.shard — the data a statement about the kernel is written over: how the outside
+;;; answers a call that offers it bytes, what a call of `write` returns, whether a process
+;;; still runs. Plain types: a program's World itself is behind the view os/world.
+(import "../std/map.shard")
+(use std.map)
+(use Init.Bool false true)
+(use Init.Option none some)
+(use Init.List cons nil)
+
+;; How the outside answers a call that offers it bytes: it took some of them; it failed, with an
+;; error's number; or it ended the process there — as a kernel does, by a signal, at a write to
+;; a pipe that nobody reads.
+(type How (HTook Nat) (HErr Nat) (HKill))
+;; how many bytes the answer `(HTook a)` takes of the n a call offers: a of them — at least one,
+;; where one is offered, and at most n —, and all of them for a = 0. Every answer so stands for
+;; a count a kernel may return, and every such count has its answer.
+(fn took ((a Nat) (n Nat)) Nat
+  (if (= a 0) n
+  (if (<= n a) n
+  a)))
+;; of n bytes offered, one at the least, an answer takes at least one and no more than n
+(theorem took_le ((t Nat) (n Nat)) (<= (took t n) n)
+  (by
+    (unfold took)
+    (cases (Nat.decEq t 0)
+      ((isTrue (h) (rw (if_pos h)) (arith))
+       (isFalse (h) (rw (if_neg h))
+         (cases (Nat.decLe n t)
+           ((isTrue (h2) (rw (if_pos h2)) (arith)) (isFalse (h2) (rw (if_neg h2)) (arith h2)))))))))
+(theorem took_pos ((t Nat) (n Nat) (hn (<= 1 n))) (<= 1 (took t n))
+  (by
+    (unfold took)
+    (cases (Nat.decEq t 0)
+      ((isTrue (h) (rw (if_pos h)) (exact hn))
+       (isFalse (h) (rw (if_neg h))
+         (cases (Nat.decLe n t)
+           ((isTrue (h2) (rw (if_pos h2)) (exact hn))
+            (isFalse (h2) (rw (if_neg h2)) (exact (Nat.pos_of_ne_zero h))))))))))
+;; an answer of no count takes everything offered
+(theorem took_zero ((n Nat)) (= (took 0 n) n) (by rfl))
+
+;; what a call of `write` returns to a process that goes on: the count of bytes taken, or an
+;; error's number
+(type Wrote (WTook Nat) (WErr Nat))
+;; whether the process still runs: it does; it exited, with a status; or the outside ended it
+(type Life (Live) (Exited Nat) (Killed))
+(fn runs ((l Life)) Bool
+  (match l
+    (Live true)
+    ((Exited _) false)
+    (Killed false)))
+;; The status a program exits with where the kernel fails a write: a loop that writes stops
+;; there.
+(fn status_io () Nat 74)
+;; ---- reading ------------------------------------------------------------------------------------
+;; the lesser of two numbers
+(fn least ((a Nat) (b Nat)) Nat (if (<= a b) a b))
+(theorem least_le_left ((a Nat) (b Nat)) (<= (least a b) a)
+  (by
+    (unfold least)
+    (cases (Nat.decLe a b)
+      ((isTrue (h) (rw (if_pos h)) (arith)) (isFalse (h) (rw (if_neg h)) (arith h))))))
+(theorem least_le_right ((a Nat) (b Nat)) (<= (least a b) b)
+  (by
+    (unfold least)
+    (cases (Nat.decLe a b)
+      ((isTrue (h) (rw (if_pos h)) (exact h)) (isFalse (h) (rw (if_neg h)) (arith))))))
+(theorem least_pos ((a Nat) (b Nat) (ha (<= 1 a)) (hb (<= 1 b))) (<= 1 (least a b))
+  (by
+    (unfold least)
+    (cases (Nat.decLe a b)
+      ((isTrue (h) (rw (if_pos h)) (exact ha)) (isFalse (h) (rw (if_neg h)) (exact hb))))))
+;; How many bytes a call that asks for at most n is given, of the l a descriptor has yet to
+;; give, for the answer `(HTook t)`: at least one where one is asked for and one is left, at
+;; most n and at most l — and none only where none is asked for or none is left: the end of
+;; the file.
+(fn gave ((t Nat) (n Nat) (l Nat)) Nat (took t (least n l)))
+(theorem gave_le_asked ((t Nat) (n Nat) (l Nat)) (<= (gave t n l) n)
+  (by
+    (have h1 (<= (took t (least n l)) (least n l)) (exact (took_le t (least n l))))
+    (have h2 (<= (least n l) n) (exact (least_le_left n l)))
+    (show (<= (took t (least n l)) n))
+    (arith)))
+(theorem gave_le_left ((t Nat) (n Nat) (l Nat)) (<= (gave t n l) l)
+  (by
+    (have h1 (<= (took t (least n l)) (least n l)) (exact (took_le t (least n l))))
+    (have h2 (<= (least n l) l) (exact (least_le_right n l)))
+    (show (<= (took t (least n l)) l))
+    (arith)))
+(theorem gave_pos ((t Nat) (n Nat) (l Nat) (hn (<= 1 n)) (hl (<= 1 l))) (<= 1 (gave t n l))
+  (exact (took_pos t (least n l) (least_pos n l hn hl))))
+
+;; what a call of `open` returns to a process that goes on: a descriptor, or an error's number
+(type Opened (OFd Nat) (OErr Nat))
+;; what a call of `read` returns to a process that goes on: the bytes it was given — none at
+;; the end of the file —, or an error's number
+(type Got (GBytes (List Nat)) (GErr Nat))
+;; What a process may read, as far as a statement follows it: the files — each a path and the
+;; bytes the file there holds, for the files the process may open to read —, and the
+;; descriptors it has open, each with the bytes it has yet to give.
+(record Fs (files (List (Prod (List Nat) (List Nat)))) (open (Map (List Nat))))
+;; two lists of bytes are the same
+(fn bytes_eq ((a (List Nat)) (b (List Nat))) Bool
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil true)
+        ((cons _ _) false)))
+    ((cons x r)
+     (match b
+       (nil false)
+       ((cons y s) (if (= x y) (bytes_eq r s) false))))))
+;; a list of numbers as bytes: each its low eight bits. A list IS bytes where this is itself
+(fn as_bytes ((bs (List Nat))) (List Nat)
+  (measure (struct bs))
+  (match bs
+    (nil nil)
+    ((cons b r) (cons (% b 256) (as_bytes r)))))
+(theorem as_bytes_length ((bs (List Nat))) (= (List.length (as_bytes bs)) (List.length bs))
+  (by
+    (induction bs
+      ((nil () rfl)
+       (cons (b r ih) (show (= (+ (List.length (as_bytes r)) 1) (+ (List.length r) 1))) (rw ih) rfl)))))
+(theorem as_bytes_idem ((bs (List Nat))) (= (as_bytes (as_bytes bs)) (as_bytes bs))
+  (by
+    (induction bs
+      ((nil () rfl)
+       (cons (b r ih)
+         (show (= (cons (% (% b 256) 256) (as_bytes (as_bytes r))) (cons (% b 256) (as_bytes r))))
+         (rw ih)
+         (rw (Nat.mod_mod b 256))
+         rfl)))))
+(theorem as_bytes_append ((a (List Nat)) (b (List Nat)))
+  (= (as_bytes (List.append a b)) (List.append (as_bytes a) (as_bytes b)))
+  (by
+    (induction a
+      ((nil () rfl)
+       (cons (x r ih)
+         (show
+           (= (cons (% x 256) (as_bytes (List.append r b)))
+             (cons (% x 256) (List.append (as_bytes r) (as_bytes b)))))
+         (rw ih)
+         rfl)))))
+;; what the files hold at a path: the first entry's whose path it is, as bytes
+(fn file_at ((fs (List (Prod (List Nat) (List Nat)))) (path (List Nat))) (Option (List Nat))
+  (measure (struct fs))
+  (match fs
+    (nil none)
+    ((cons e r) (if (bytes_eq (Prod.fst e) path) (some (as_bytes (Prod.snd e))) (file_at r path)))))
+;; the descriptors a process starts with: none that it reads a file by
+(fn fs_start ((files (List (Prod (List Nat) (List Nat))))) Fs (MkFs files (map_empty)))
+;; the descriptor fd now has the bytes bs to give
+(fn fs_set ((s Fs) (fd Nat) (bs (List Nat))) Fs (MkFs (Fs.files s) (map_insert fd bs (Fs.open s))))
+;; the error a call of `open` returns where the file is not there, as an answer's number
+;; (models/x86/linux.shard `err_word`: the error number 2)
+(fn err_absent () Nat 1)
+;; a descriptor is a number below 2^31
+(fn fd_of ((t Nat)) Nat (% t 2147483648))
+(theorem fd_of_lt ((t Nat)) (< (fd_of t) 2147483648)
+  (by (have h0 (< 0 2147483648) (decide)) (exact (Nat.mod_lt t h0))))
+;; the bytes a call of `read` gave: none where it failed
+(fn got_bytes ((g Got)) (List Nat)
+  (match g
+    ((GBytes bs) bs)
+    ((GErr _) nil)))
+(theorem got_cases ((g Got))
+  (or (exists ((bs (List Nat))) (= g (GBytes bs))) (exists ((e Nat)) (= g (GErr e))))
+  (by
+    (cases g
+      ((GBytes (bs) (apply Or.inl ((apply (Exists.intro bs) ((rfl))))))
+       (GErr (e) (apply Or.inr ((apply (Exists.intro e) ((rfl))))))))))
+;; what a file holds is bytes
+(theorem file_at_bytes ((fs (List (Prod (List Nat) (List Nat)))) (path (List Nat)) (bs (List Nat)))
+  (-> (= (file_at fs path) (some bs)) (= (as_bytes bs) bs))
+  (by
+    (induction fs
+      ((nil () (intro h) (have hn (= (@Option.none (List Nat)) (some bs)) (exact h))
+         (exact (absurd (Eq.symm hn) (Option.some_ne_none bs))))
+       (cons (e r ih)
+         (cases (bytes_eq (Prod.fst e) path) hq
+           ((true () (intro h)
+              (have hs (= (some (as_bytes (Prod.snd e))) (some bs))
+                (rw (<- h))
+                (rw file_at.eq_2)
+                (rw hq)
+                rfl)
+              (rw (<- (Option.some.inj hs)))
+              (exact (as_bytes_idem (Prod.snd e))))
+            (false () (intro h)
+              (have hs (= (file_at r path) (some bs)) (rw (<- h)) (rw file_at.eq_2) (rw hq) rfl)
+              (exact (ih hs))))))))))
