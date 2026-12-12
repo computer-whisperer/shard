@@ -317,7 +317,7 @@ that has no intermediate form. By default nobody proves on it by hand. Two steps
   if each function the module calls from outside meets the seam's statement for its answer, each
   function of the compiled module meets it for its own.
 
-**Linking.** A file is a start-up and listings one after another. Proven once: a file that holds,
+**Linking.** A file is a start-up and listings one after another. The start-up is data: a count of words it leaves as a room without writing them, the words it pushes under the room, and what it hands the function it calls. Proven once: a file that holds,
 among any other lines, a function that meets the seam's statement exits as that function's answer
 says — started with its stack anywhere: the stack's range and the stack pointer are unknowns of
 the theorem, held to what the model takes a kernel to promise (`stack_ok`,
@@ -441,7 +441,7 @@ Open in §5's form, each found by the trial or by the review before it:
   answer on the outside that is written by hand; `write_all` and `read_all` are compiled over
   it, and one program opens a file and reads it (`v3/compile/README.md`, "A program that
   writes", "A file of several modules"). Not in the form: a file written other than the
-  standard output; `close`; a room for what is read but words the start pushes; a program that fills a buffer
+  standard output; `close`; a room whose size the input decides — a room is a count of words fixed in the file, which the start leaves under the stack pointer (`v3/compile/x86/startup.shard`) —; a program that fills a buffer
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of

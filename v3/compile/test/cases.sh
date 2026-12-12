@@ -420,7 +420,7 @@ case $P in
     # each argument on a line of its own with an underscore for each dash: made in a buffer
     # of the file's data and written in ONE write where it is shorter than 64 characters, a
     # character a write and then the line's end where it is not
-    SIZE=2009; STEPS=300000; NOARG="exit 0"
+    SIZE=1914; STEPS=300000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do printf '%s\n' "$a" | tr - _; done; } | all_taken; }
     # 63 characters, the longest made whole, and 64, the shortest that is not
     L63=$(printf 'a-%.0s' $(seq 1 31))b; L64=$(printf 'a-%.0s' $(seq 1 32))
@@ -459,7 +459,7 @@ case $P in
     # of each argument its digits on a line of their own: made in a buffer of the file's data
     # and written in ONE write where the argument is shorter than 24 characters; a question
     # mark on a line, and nothing of the argument, where it is not. A producer's code
-    SIZE=1686; STEPS=300000; NOARG="exit 0"
+    SIZE=1646; STEPS=300000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do if [ ${#a} -lt 24 ]; then printf '%s\n' "$(printf '%s' "$a" | tr -cd 0-9)"; else printf '?\n'; fi; done; } | all_taken; }
     # 23 characters, the longest whose digits are written — all of them digits, the most the
     # buffer is to hold —, and 24, the shortest answered with the mark
@@ -499,7 +499,7 @@ case $P in
     # the arguments the last first, each on a line of its own: turned over by a chain of cells
     # built in a region of the file's data; with sixteen arguments or more after the name —
     # more cells than the region has room for — the status is 75 and nothing is written
-    SIZE=2067; STEPS=600000; NOARG="exit 0"
+    SIZE=1733; STEPS=600000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 16 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call — a string and its line's end are a write each, and what
     # is not taken is offered again —; more than was offered; fifteen arguments, the most the
@@ -535,7 +535,7 @@ case $P in
     # a producer's: the arguments the last first, each in square brackets on a line of its
     # own, turned over by a chain of cells built in a region of 21 words of the file's data;
     # with eleven arguments or more after the name the status is 75 and nothing is written
-    SIZE=2005; STEPS=600000; NOARG="exit 0"
+    SIZE=1781; STEPS=600000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 11 ]; then { for a in "$@"; do printf '[%s]\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call; more than was offered; ten arguments, the most the region
     # has room for, and eleven, the fewest it has not; no argument; no name; an empty argument
@@ -569,7 +569,7 @@ case $P in
     # that begins with a dash; turned over by a chain of cells built in a region of 39 words
     # of the file's data; with twenty arguments or more after the name the status is 75 and
     # nothing is written
-    SIZE=2407; STEPS=600000; NOARG="exit 0"
+    SIZE=1985; STEPS=600000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 20 ]; then { for a in "$@"; do case $a in -*) ;; *) printf '%s\n' "$a";; esac; done; } | tac | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call; more than was offered; nineteen arguments, the most the
     # region has room for, and twenty, the fewest it has not; no argument; no name; an empty
@@ -607,7 +607,7 @@ case $P in
     # chain of cells of a region's, twice by a chain of a pool's, its cells freed as it is
     # followed and used again; one buffer of 30 words of the file's data; with eight
     # arguments or more after the name the status is 75 and nothing is written
-    SIZE=2917; STEPS=1200000; NOARG="exit 0"
+    SIZE=2594; STEPS=1200000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 8 ]; then { for i in 1 2 3; do { for a in "$@"; do printf '%s\n' "$a"; done; } | tac; done; } | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call; more than was offered; seven arguments, the most the
     # buffer has room for, and eight, the fewest it has not; no argument; no name; an empty
@@ -706,7 +706,7 @@ case $P in
     # the file's data, and the tree shown. A word is one byte; a space parts two items; a `)`
     # that closes nothing ends the text. With a text of sixteen bytes or more — more blocks
     # than the region has room for — the status is 75 and nothing is written
-    SIZE=3422; STEPS=1200000; NOARG="exit 0"
+    SIZE=2703; STEPS=1200000; NOARG="exit 0"
     wrote() {
       shift; [ $# = 0 ] && { echo "exit 0"; return; }
       local t=$1 d=0 i c
@@ -765,7 +765,7 @@ case $P in
     # blocks in a region of the file's data, and the tree written. A producer's. A word is
     # one byte; a space or a comma parts two items. With a text of twelve bytes or more —
     # more blocks than the region has room for — the status is 75 and nothing is written
-    SIZE=3190; STEPS=1200000; NOARG="exit 0"
+    SIZE=2680; STEPS=1200000; NOARG="exit 0"
     wrote() {
       shift; [ $# = 0 ] && { echo "exit 0"; return; }
       local t=$1 d=0 i c
@@ -822,9 +822,10 @@ case $P in
     };;
   show)
     # the file named by the argument after the name, written out: opened, read into a room of
-    # 512 bytes, written. NO CASE ON THE MODEL: the runner gives a kernel no file; the
-    # processor's runs are these
-    SIZE=2349; STEPS=0
+    # 1048576 bytes — which the start leaves under the stack pointer and pushes no word of
+    # (x86/startup.shard) —, written. NO CASE ON THE MODEL: the runner gives a kernel no file;
+    # the processor's runs are these
+    SIZE=1652; STEPS=0
     shown() { # WHAT STATUS EXPECTED-OUTPUT|- ARG…: the file run with ARG…
       local what=$1 want=$2 exp=$3 got; shift 3
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
@@ -834,13 +835,16 @@ case $P in
     chip_runs() {
       local rc
       printf 'hello, file\nsecond line\n' > "$OUT/small"; : > "$OUT/empty"
-      head -c 511 /dev/urandom > "$OUT/b511"; head -c 512 /dev/urandom > "$OUT/b512"
+      head -c 5000 /dev/urandom > "$OUT/b5000"; head -c 100000 /dev/urandom > "$OUT/b100k"
+      head -c 1048575 /dev/urandom > "$OUT/bmax"; head -c 1048576 /dev/urandom > "$OUT/bfull"
       shown "a small file" 0 "$OUT/small" "$OUT/small"
       shown "no argument" 2 -
       shown "a path that is not there" 1 - "$OUT/absent"
       shown "an empty file" 0 - "$OUT/empty"
-      shown "511 bytes" 0 "$OUT/b511" "$OUT/b511"
-      shown "512 bytes, which leave no byte of the room free" 3 - "$OUT/b512"
+      shown "5000 bytes" 0 "$OUT/b5000" "$OUT/b5000"
+      shown "100000 bytes" 0 "$OUT/b100k" "$OUT/b100k"
+      shown "1048575 bytes, the room less one" 0 "$OUT/bmax" "$OUT/bmax"
+      shown "1048576 bytes, which leave no byte of the room free" 3 - "$OUT/bfull"
       shown "a path of 5000 bytes" 2 - "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
       shown "a directory, whose read fails" 74 - "$OUT"
       if [ -c /dev/full ]; then

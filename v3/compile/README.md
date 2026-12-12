@@ -268,10 +268,11 @@ from what the start-up leaves. The first two differed between programs in three 
 in names; the third in which few steps it took. Now a program states its file in one line.
 
 - THE FILE IS A FUNCTION (`x86/file.shard`) of what a program says of its start — the data
-  words the start-up pushes and the addresses it hands the entry (`x86/startup.shard`
-  `Arg`) —, of its module and of the entry's index: `write_all`'s lines stand after the
-  start-up, the module's after them, and `(pf_file DATA ARGD PROG I)` is the executable's
-  bytes. `file_ends_as` says that file ends as a function of the arguments and a World says,
+  words the start-up pushes, the count of words it leaves as a room, and the addresses it
+  hands the entry (`x86/startup.shard` `Arg`) —, of what stands before its module, of its
+  module, its imports and the entry's index: the system call's code and each library's
+  module stand after the start-up, the program's module after them, and
+  `(pf_file DATA ROOM ARGD LNK PROG IMPORTS I)` is the executable's bytes. `file_ends_as` says that file ends as a function of the arguments and a World says,
   for every stack `stack_ok` allows, any arguments the kernel left and every list of its
   answers; `file_ends_plain` says the same of a program that takes no argument, asking
   nothing of the stack above the pointer.
@@ -279,7 +280,7 @@ in names; the third in which few steps it took. Now a program states its file in
   from the facts of the assembled file — the pass's answer, the assembler's bytes, the
   layout, the table's end: closed computations once the program is known — and the entry's
   tie in ANY memory the start-up leaves — one that holds the data words at their base, with
-  the arguments above them —, to the status and the World the meaning gives of that start:
+  the room above them, of which nothing is said, and the arguments above that —, to the status and the World the meaning gives of that start:
   a status may be one whatever the program is handed, or differ with it (`fn_gives_word`
   lets a tie say a closed word where the meaning gives one). The memory condition of that tie
   is not the file's business (`fn_gives_at`: under some condition).
@@ -297,7 +298,8 @@ in names; the third in which few steps it took. Now a program states its file in
 
       (fn say_data () (List (BitVec 64)) (list (w64 10)))
       (fn say_argd () (List Arg) (list (AAddr 1) (AAddr 0)))
-      (theorem say_file_ends () (file_ends_as say_data say_argd say_prog 3 say)
+      (theorem say_file_ends ()
+        (file_ends_as say_data 0 say_argd io_lnk say_prog (list (Prod.mk 1 0)) 3 say)
         (auto walk (file) (uses say_at_tie3)))
 
 - THE BUILD PROVES IT (`file_walk.shard`): the library's theorem is applied; the entry's tie
@@ -500,8 +502,8 @@ by ties of code in four shapes (`test/tie_shapes.sh`).
     function does that the memory left is the one given but for the buffer
     (`changed_put64_in`). Two regions written by one program would want a condition on
     two, which no rule here has.
-  Its file is 1540 bytes: a start that pushes a line's end and nine words of buffer,
-  `write_all`'s lines, six functions. On the processor an argument of 63 characters is one
+  Its file is 1914 bytes: a start that pushes a line's end and leaves the buffer's nine
+  words as a room, the system call's code and the platform's module, six functions. On the processor an argument of 63 characters is one
   write and one of 64 is 65.
 - A PRODUCER'S PROGRAM ON A BUFFER: `nums` (`nums_src.shard`, the meaning it was handed;
   `nums_ir.shard`, `nums_claim.shard`, `nums_build.shard`, its own). Of each argument its
@@ -516,7 +518,7 @@ by ties of code in four shapes (`test/tie_shapes.sh`).
   least `room_fits1` takes for 24: 23 + 9 = 32 —, a start of the mark's word and the
   buffer, and the five ties with the file's theorem; all proven at its second turn of the
   check, the first lost to a kit copied from `under`'s, which names no lemma for an element
-  dropped. No lemma was added and no rule changed. Its file is 1217 bytes; on the
+  dropped. No lemma was added and no rule changed. Its file is 1646 bytes; on the
   processor an argument of 23 digits is one write of 24 bytes, and one of 24 characters
   the mark's two.
 - What is held (`test/tie_shapes.sh`): a string copied, copied with each character changed
@@ -766,7 +768,7 @@ choose, not how shard is compiled).
 - `rev` (`rev_src.shard`, by hand) is the program: its arguments the last first, turned over
   by a chain built in a region of 31 of the file's data words and then followed. Seven
   functions and the file's theorem, no proof written, proven at the first turn of the check.
-  Its file is 1598 bytes; on the processor fifteen arguments come out turned over, and
+  Its file is 1733 bytes; on the processor fifteen arguments come out turned over, and
   sixteen give the status 75 and nothing written, as its file's theorem says.
 - NOT ENOUGH ROOM IS THE FILE'S THEOREM'S TO SAY, NOT THE SOURCE'S. `rev`'s meaning says
   nothing of memory. Its code tests at the entry, before anything is done, whether the region
@@ -802,13 +804,15 @@ choose, not how shard is compiled).
   bytes. `sift` (`sift_src.shard`), HELD OUT — no example and no other producer's program
   follows a chain and tests what it finds there: the arguments the last first, those that
   begin with a dash left out — the follower calls a function that tests a byte, as `skip`'s
-  does; a region of 39 words, the limit 20; nine functions, a file of 1938 bytes. Each
+  does; a region of 39 words, the limit 20; nine functions, a file of 1985 bytes. Each
   session chose its region's size and worked the limit out from the brief's bound; each
   file's theorem is of its meaning wrapped (`or_short NAME_need N (w64 75) NAME`), and on
   the processor the last count the region has room for is turned over and the next gives 75.
-- NOT HERE: memory other than the file's data words — a region is words the start-up pushes,
-  eleven bytes of file a word (a segment declared in the executable; `mmap`: the owner
-  deferred which, `docs/LAW.md` §6 ruling 37); a value that is not a chain of strings — the
+- NOT HERE: memory other than what a file's start hands over — a region is a room the
+  start-up leaves under the stack pointer the kernel left, one instruction whatever its
+  size, and what the file's theorem assumes of the kernel's stack grows by it
+  (`x86/startup.shard`; a segment declared in the executable, or `mmap` at run time: not
+  built, `docs/LAW.md` §6 ruling 37); a value that is not a chain of strings — the
   chain's lemmas are by hand and of that one type; giving a region back.
 
 ### A pool of blocks with a free list, beside a region
@@ -851,7 +855,7 @@ walk, not a tie's form, not the intermediate language, not the pass.
   then twice by a chain of the pool's, each cell freed as the chain is followed; the third
   listing's cells are the blocks the second gave back. Thirteen functions and the file's
   theorem, no proof written but one lemma of its meaning (`thrice_len.shard`: a list turned
-  over is as long as it was), proven at the first run of the check. Its file is 2448 bytes;
+  over is as long as it was), proven at the first run of the check. Its file is 2594 bytes;
   one buffer of 30 words has room for seven arguments — a cell of the region's and one of the
   pool's for each, where three chains of the region's would want a third more —, and with
   eight the status is 75.
@@ -911,7 +915,7 @@ No instruction tests the stack at a call.
   still to be written waits in a frame. The entry lets through fewer than a thousand
   arguments and answers 75 else (`short.shard`), so a run is within the depth 999; four
   functions and the file's theorem, each proven at the first run of the check with no proof
-  written and no lemma added. Its file is 862 bytes; the words a level are 7, the stack its
+  written and no lemma added. Its file is 1331 bytes; the words a level are 7, the stack its
   theorem assumes 7008 words, 56 KB. On the processor 999 arguments come back reversed and a
   thousand give 75; under a stack limit below what the theorem assumes the kernel ends the
   process — which the theorem does not speak of, as no file's theorem here does.
@@ -921,7 +925,7 @@ No instruction tests the stack at a call.
   four files of `nest`): each argument's line, the rest there and back, its line again — of
   `a b c` the lines a b c c b a. Its function writes BEFORE its call of itself and after,
   which the example it was shown does not. Proven at its second run of the check, the first
-  lost to a parenthesis; no proof written, no lemma added, its kit `nest`'s. 890 bytes;
+  lost to a parenthesis; no proof written, no lemma added, its kit `nest`'s. 1359 bytes;
   within the depth 499.
 - NOT HERE: a tail call of a later function, or a tail call that may nest (two functions
   that loop through each other); the words a level are one number a module, the costliest
@@ -1129,13 +1133,13 @@ the program's (`x86/file.shard`; `lnk.shard` names no machine).
   system call's code by its own theorem, a module by the module's theorem with the parts
   below it as its outside functions —; then the program's module the same way, at the depth
   its file's statement names (`lk_mod_deep`), and the start (`file_ends_core`). A file's
-  statement is one line of a claim: `(file_ends_as DATA ARGD LNK PROG IMPORTS I MEANING)`,
+  statement is one line of a claim: `(file_ends_as DATA ROOM ARGD LNK PROG IMPORTS I MEANING)`,
   `file_ends_deep` with a depth before the meaning, `file_ends_plain` of a program of no
   argument.
 - `show` (`examples/show/`) OPENS AND READS A FILE: it imports the system call, `write_all`
   and `read_all` — `(list (Prod.mk 0 0) (Prod.mk 1 0) (Prod.mk 1 1))` —, calls `open` itself,
-  reads into a room of 64 words its start pushes, and refuses a file that leaves no byte of
-  the room free. Its call of `read_all` is tied by the rule of a call of any tied outside
+  reads into a room of 131072 words — a mebibyte — that its start leaves and pushes no word
+  of, and refuses a file that leaves no byte of the room free. Its call of `read_all` is tied by the rule of a call of any tied outside
   function (`ext_at.shard` `at_ext`) with the library's fact (`plat/io_ir.shard`
   `reads_use`). What it writes is proven from the calls' laws with no model named
   (`show_says.shard` `show_shows`): where the process still runs after it, there is a file at
@@ -1235,9 +1239,9 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `x86/expr.shard` `x86/entry.shard` `x86/stmt.shard` `x86/stmt_store.shard` `x86/call.shard` `x86/stmt_call.shard` `x86/stmt_if.shard` `x86/tail.shard` | the proof by cases: an expression (`cexp_all`), into a function and out of it (the six pushes, the frame's locals made and given back, the six pops), a local set from rax in its register or its word of the frame (`set_loc`) and a return, a store, the law of a call and a call as a statement, a branch, a tail call |
 | `x86/function.shard` `x86/module.shard` | the statement for every statement (`sim_all`), a compiled function (`cfn_ok`), the module's theorem for runs with the outside (`wmodule_realizes`) and from it the one for answers that name nothing outside (`module_realizes`, by `lift_ext` and `unlift_fn`), what a list of one outside function, and of two, has at an index (`pair_at_one`, `pair_at_two`), and that code which realizes the answer of a module's one outside function, or of each of two, meets the theorem's hypothesis about outside functions (`one_out_realizes`, `two_outs_realize`) |
 | `x86/sys.shard` | THE SYSTEM CALL'S CODE at the seam: six instructions — the call's number and its three arguments into their registers, `syscall`, `ret` —, and that they realize the kernel's answer in any table that has them, for every call (`sys_ans_realizes`): the only code written by hand for a program's dealings with the kernel |
-| `x86/startup.shard` | a file's start-up as data: the words `data` it pushes, the last first, and at most six arguments (`Arg`), each a word or the address of one of the data's words, taken from the stack pointer when the start-up runs; then a call, and exit with the low byte of rax. The listing (`start_listing`) and the table its instructions lay out to (`start_table`), what the start-up hands the function it calls (`start_base`, `start_rs`, `arg_words`), the sample the tree's files share — two buffers of three words and their count —, and a compiled listing as lines with a label at one entry. No proof: a file's writer reads this file |
-| `x86/link.shard` | `start_exits_top`: for any data and any arguments, the start-up followed by any lines, where the function called realizes an answer over a range from the data's first word to any address of the stack's range, the file exits as the answer says, the answer asked on a memory that is the start's from the stack pointer up (`first_above`: the image lies below the stack; the start-up pushes below the stack pointer); `start_exits`, its corollary for the data's range alone. By induction on the data (`pushes_run`) and on the arguments (`args_run`), over a table known from an address on (`tail_at`). `holds_app`, `holds_mid`: a memory that holds the data holds each stretch of it. For every start `stack_ok` allows: the stack's range and the stack pointer are unknowns. `link_exits`: the theorem for the sample. `start_ends_top` and `start_ends` are the theorems for a function whose answer is an outcome — the file ends as the outcome says —, proven first; the three above are their corollaries for an answer that names nothing outside |
-| `x86/file.shard` | A PROGRAM'S FILE AND THE MODULES IT RESTS ON, LINKED: the layout by computation (`lk_place`: the system call's code, then each module compiled at the end of what stands before it, given its imports' entries and stack needs); the file as a function of its start's data and handed addresses, what stands before the program (`lnk.shard` `Lnk`), its module, its imports and the entry's index (`pf_parts`, `pf_base`, `pf_xs`, `pf_listing`, `pf_entries`, `pf_at`, `pf_need`, `pf_bw`, `pf_lines`, `pf_tbl`, `pf_chi`, `pf_image`, `pf_instrs`; `pf_file`, the executable's bytes); that every function of every part realizes its answer, by induction on what stands before the program (`ext_realizes`, `lk_parts_realize`), and the program's module at a depth (`lk_mod_deep`); `file_ends_as` and `file_ends_plain`, that the file ends as a program of its arguments, or of none, says (`models/x86/world.shard` `prog_res`, `plain_res`); `fn_gives_at`, a tie at a World under some condition on the memory; `file_ends_core`, from the file's facts and the entry's tie in any memory that holds the data words, and the two theorems a build applies, `file_ends_intro` and `file_ends_plain_intro`, each from the entry's tie to the status and the World the meaning gives of a start (a status may differ with the arguments), with `fn_gives_word` for a tie that says its word otherwise. The files of `greet`, `say`, `up`, `twice` and `echo` are this function at their claims' values |
+| `x86/startup.shard` | a file's start-up as data: the room it leaves — `nroom` words under the stack pointer the kernel left, by one `sub rsp, 8·nroom` (`reserve_lines`; no instruction for no room), written by nothing —, the words `data` it pushes under the room, the last first, and at most six arguments (`Arg`), each a word or the address of a word of the data or of the room, taken from the stack pointer when the start-up runs; then a call, and exit with the low byte of rax. The listing (`start_listing`) and the table its instructions lay out to (`start_table`), what the start-up hands the function it calls (`start_base`, `start_rs`, `arg_words`), the sample the tree's files share — two buffers of three words and their count —, and a compiled listing as lines with a label at one entry. No proof: a file's writer reads this file |
+| `x86/link.shard` | `start_exits_top`: for any data, any room and any arguments, the start-up followed by any lines, where the function called realizes an answer over a range from the data's first word to any address of the stack's range, the file exits as the answer says, the answer asked on a memory that is the start's from the stack pointer up (`first_above`: the image lies below the stack; the start-up pushes below the stack pointer); `start_exits`, its corollary for the range of the data and the room alone. The room by one step or none (`reserve_run`), then by induction on the data (`pushes_run`) and on the arguments (`args_run`), over a table known from an address on (`tail_at`). `holds_app`, `holds_mid`: a memory that holds the data holds each stretch of it. For every start `stack_ok` allows: the stack's range and the stack pointer are unknowns. `link_exits`: the theorem for the sample. `start_ends_top` and `start_ends` are the theorems for a function whose answer is an outcome — the file ends as the outcome says —, proven first; the three above are their corollaries for an answer that names nothing outside |
+| `x86/file.shard` | A PROGRAM'S FILE AND THE MODULES IT RESTS ON, LINKED: the layout by computation (`lk_place`: the system call's code, then each module compiled at the end of what stands before it, given its imports' entries and stack needs); the file as a function of its start's data, room and handed addresses, what stands before the program (`lnk.shard` `Lnk`), its module, its imports and the entry's index (`pf_parts`, `pf_base`, `pf_xs`, `pf_listing`, `pf_entries`, `pf_at`, `pf_need`, `pf_bw`, `pf_lines`, `pf_tbl`, `pf_chi`, `pf_image`, `pf_instrs`; `pf_file`, the executable's bytes); that every function of every part realizes its answer, by induction on what stands before the program (`ext_realizes`, `lk_parts_realize`), and the program's module at a depth (`lk_mod_deep`); `file_ends_as` and `file_ends_plain`, that the file ends as a program of its arguments, or of none, says (`models/x86/world.shard` `prog_res`, `plain_res`); `fn_gives_at`, a tie at a World under some condition on the memory; `file_ends_core`, from the file's facts and the entry's tie in any memory that holds the data words under a room nothing is said of, and the two theorems a build applies, `file_ends_intro` and `file_ends_plain_intro`, each from the entry's tie to the status and the World the meaning gives of a start (a status may differ with the arguments), with `fn_gives_word` for a tie that says its word otherwise. The files of `greet`, `say`, `up`, `twice` and `echo` are this function at their claims' values |
 
 ### `lib/` — libraries
 
@@ -1413,7 +1417,7 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   the evaluator does not run a caller's intermediate code against it;
 - a file of the tree with data other than the sample's: the function each of seven files
   enters takes the sample's three words, so the first program's entry takes two addresses it
-  does not use; a file whose data is not pushed by its start-up;
+  does not use; a file whose data is initialized otherwise than by its start-up's pushes;
 - of what is outside a process: a function that reads, a descriptor other than the standard
   output, a declared failure other than a failed write's, a call of the evaluator's host
   (`v3/std/host.shard`); a module behind a view whose answer is an outcome — the views state

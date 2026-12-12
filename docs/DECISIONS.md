@@ -2683,6 +2683,43 @@ entries are explained under "Measured" at the end.
   program's run holds about twice the memory and takes about twice the time its build
   alone did, since the session checks each theorem once against the views and once more
   linked, and proves the module's laws again (`OPEN.md` §1, §2).
+- A room is left by a file's start, not pushed (2026-12-12). Where a buffer's memory comes
+  from the owner had settled for now as "space reserved in the executable for now, with a
+  size check at entry, and memory from the kernel at run time later" (2026-12-10, assent to
+  the agent's lean), and the first program that reads had its room as 64 zero words of the
+  start's data, each a `mov` and a `push`, eleven bytes of file. The owner, to "the next
+  step in the agreed order is the start-up that reserves a room": "Proceed with the
+  reserving start-up once the pipeline is green." What follows was chosen by the agent
+  inside that and not put to the owner one by one.
+  THE ROOM IS STACK: `nroom` words under the stack pointer the kernel left, made by one
+  `sub rsp, 8·nroom` that runs before the data's pushes — so the data stands lowest, the
+  room above it, the kernel's block above that, and an address handed to the entry is
+  numbered through all three (`x86/startup.shard`). Not a second segment of the
+  executable, which the file's header, the loaded-file lemma and every address of the file
+  layer would move for; not the instruction after the pushes, which would number the room
+  below the data and move every data word's address in the lemmas that hand them over.
+  NOTHING NEW IS ASKED OF THE KERNEL IN KIND: a file's theorem already states how many
+  words of stack it assumes under the stack pointer (`stack_ok`), and that number grows by
+  the room. It is asked in amount: `show`'s theorem assumes a mebibyte, and under a stack
+  limit below that the kernel ends the process at the room's first touch — a segmentation
+  fault, of which the theorem says nothing because its assumption is not met.
+  NOTHING IS SAID OF WHAT A ROOM HOLDS: a buffer's and a region's ties asked only where it
+  lies (`buf_rep`), never that it was zero.
+  NO INSTRUCTION FOR NO ROOM, so a file without one is byte for byte what it was; the
+  instruction's length is written by arithmetic (four bytes below sixteen words, else
+  seven) and a file's layout, a computation K runs, is where it is held to the assembler's.
+  THE ROOM IS AN ARGUMENT OF EVERY FILE'S STATEMENT, after the data:
+  `(file_ends_as DATA ROOM ARGD LNK PROG IMPORTS I MEANING)` and the two beside it — 0 in
+  fifteen of the twenty-four files.
+  THE EIGHT PROGRAMS WITH A BUFFER OR A REGION OF PUSHED ZEROS HAVE A ROOM FOR IT NOW
+  (`under`, `nums`, `rev`, `back`, `sift`, `thrice`, `tree`, `mend`): their data keeps its
+  first words, the statement names the count, and no tie, no code and no handed address
+  changes, the numbering being the same. Not asked for; done because pushed zeros were the
+  stand-in for this.
+  Measured: `show`'s file 1652 bytes for 2349, its run 130 s and 16 GB for 237 s and 32;
+  `tree`'s file 2703 bytes for 3422, its run 500 s for 629 and a heap of 59 GB for the 64
+  of the runtime's whole region. The pushes were a fifth of the largest run's time; they
+  were not what puts the largest runs at the region's end (`OPEN.md` §1).
 
 ## Proofs and automation
 

@@ -115,7 +115,7 @@ inside the stack's range. The first argument is by convention the name the progr
 the model does not say there is one. Nothing is said of the word after the last address, of the
 environment, of the auxiliary vector, or of the stack pointer's alignment. A theorem about a file
 that reads its arguments is for every `args` and every start that holds them
-(`v3/compile/test/argsum/argsum_run.shard`). A file's first instructions push below the stack pointer,
+(`v3/compile/test/argsum/argsum_run.shard`). A file's first instructions write below the stack pointer only,
 so the memory a function is entered with holds the same arguments (`args.shard`
 `args_at_same`).
 

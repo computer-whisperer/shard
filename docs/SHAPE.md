@@ -276,8 +276,8 @@ be built to is `COMPILE.md`.
   tail calls;
 - a link theorem (`x86/link.shard` `start_exits`): a file of a start-up and any lines exits as
   the answer of the function it calls says, where that function meets the statement. The
-  start-up is data: the words it pushes, and at most six arguments, each a word or the address
-  of one of those words. The theorem is for every start with the stack anywhere: its range and
+  start-up is data: a count of words it leaves as a room, the words it pushes, and at most six
+  arguments, each a word or the address of one of those words. The theorem is for every start with the stack anywhere: its range and
   the stack pointer are unknowns, held to `stack_ok` (`models/x86/linux.shard`) — the range
   above the code, room under the pointer for the words the file needs. The function's data
   range may reach above the data to what the kernel left there (`start_exits_top`), and the
@@ -351,7 +351,7 @@ be built to is `COMPILE.md`.
 - the step from a definition to intermediate code: no tool reads a definition, and the proofs
   above the pass are written by hand, a function at a time;
 - a build: nothing reads a `bin` form and assembles a file's facts; a compiled file's data is
-  what its start-up pushes, and the tree's files that have data share one sample;
+  what its start-up pushes or leaves as a room, and the tree's files that have data share one sample;
 - of a process's start, beyond its arguments: the environment and the auxiliary vector; memory
   whose size the arguments decide, and the size check at the entry that goes with it;
 - of what is outside a process: anything read (`read`, `open`, standard input), a descriptor

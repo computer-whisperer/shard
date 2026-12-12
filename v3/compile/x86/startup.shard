@@ -10,6 +10,12 @@
 ;;; hands the function, the sample the tree's files share, and a compiled listing as lines with
 ;;; a label at one entry. That a file so started exits as the function's answer says is
 ;;; link.shard's. Every word is moved by the ten-byte form: the start-up is not tuned for size.
+;;; A ROOM is memory the start-up leaves without writing it: `nroom` words between the data's last
+;;; word and the stack pointer the kernel left, made by one `sub rsp, 8 nroom` before the first
+;;; push — and by no instruction where `nroom` is 0. What stands in a room is whatever the
+;;; process's memory held there: nothing is said of it. The address of the data's word k is
+;;; `(AAddr k)`; of the room's word j, `(AAddr (+ (List.length data) j))`; of the word after the
+;;; room's last — the stack pointer the kernel left — `(AAddr (+ (List.length data) nroom))`.
 (import "pass.shard")
 (import "../../models/x86/asm.shard")
 (import "../stretch.shard")
@@ -26,6 +32,16 @@
 (use Init.List cons nil)
 
 ;; ---- the listing ----------------------------------------------------------------------------------
+;; the room left: `sub rsp, 8n`, and nothing for no room
+(fn reserve_instr ((n Nat)) Instr (AluRmI BSub (RmReg 4) (* 8 n)))
+;; its bytes: four where 8n is below 128, else seven (that the assembler's are as many is a
+;; fact of a file, checked where its table is laid out)
+(fn reserve_size ((n Nat)) Nat
+  (if (= n 0) 0
+  (if (< n 16) 4
+  7)))
+(fn reserve_lines ((n Nat) (rest (List Asm))) (List Asm)
+  (if (= n 0) rest (cons (AI (reserve_instr n)) rest)))
 ;; the data pushed, a word by `mov rax, x` and `push rax`: of the list x :: r the words of r
 ;; first, so the list stands in memory with its head at the lowest address
 (fn push_lines ((xs (List (BitVec 64))) (rest (List Asm))) (List Asm)
@@ -54,12 +70,18 @@
   (cons (ACall l)
     (cons (AI (MovRmR (RmReg 7) 0)) (cons (AI (MovRI32 0 60)) (cons (AI Syscall) extra)))))
 ;; a file's listing: the start-up, then any lines
-(fn start_listing ((data (List (BitVec 64))) (args (List Arg)) (l Nat) (extra (List Asm)))
+(fn start_listing
+  ((data (List (BitVec 64))) (nroom Nat) (args (List Arg)) (l Nat) (extra (List Asm)))
   (List Asm)
-  (push_lines data (arg_lines args 0 (exit_lines l extra))))
+  (reserve_lines nroom (push_lines data (arg_lines args 0 (exit_lines l extra)))))
 
 ;; ---- the table ------------------------------------------------------------------------------------
-;; the start-up's instructions by address. The two rows of one word's push at the address p,
+;; the start-up's instructions by address. The room's row at the address pc, where there is a
+;; room
+(fn reserve_rows ((n Nat) (pc Nat) (rest (List (Prod Nat (Prod Instr Nat)))))
+  (List (Prod Nat (Prod Instr Nat)))
+  (if (= n 0) rest (cons (Prod.mk pc (Prod.mk (reserve_instr n) (reserve_size n))) rest)))
+;; The two rows of one word's push at the address p,
 ;; eleven bytes
 (fn push_pair ((x (BitVec 64)) (p Nat) (rest (List (Prod Nat (Prod Instr Nat)))))
   (List (Prod Nat (Prod Instr Nat)))
@@ -104,28 +126,38 @@
     (cons (Prod.mk (+ pc 5) (Prod.mk (MovRmR (RmReg 7) 0) 3))
       (cons (Prod.mk (+ pc 8) (Prod.mk (MovRI32 0 60) 5))
         (cons (Prod.mk (+ pc 13) (Prod.mk Syscall 2)) xt)))))
-;; where the arguments' moves begin, where the call stands, the address it returns to, and the
-;; first address after the start-up
-(fn start_moves ((data (List (BitVec 64)))) Nat (+ 4194424 (* 11 (List.length data))))
-(fn start_call ((data (List (BitVec 64))) (args (List Arg))) Nat
-  (+ (start_moves data) (args_size args)))
-(fn start_ret ((data (List (BitVec 64))) (args (List Arg))) Nat (+ (start_call data args) 5))
-(fn start_end ((data (List (BitVec 64))) (args (List Arg))) Nat (+ (start_call data args) 15))
+;; where the data's pushes begin, where the arguments' moves begin, where the call stands, the
+;; address it returns to, and the first address after the start-up
+(fn start_pushes ((nroom Nat)) Nat (+ 4194424 (reserve_size nroom)))
+(fn start_moves ((data (List (BitVec 64))) (nroom Nat)) Nat
+  (+ (start_pushes nroom) (* 11 (List.length data))))
+(fn start_call ((data (List (BitVec 64))) (nroom Nat) (args (List Arg))) Nat
+  (+ (start_moves data nroom) (args_size args)))
+(fn start_ret ((data (List (BitVec 64))) (nroom Nat) (args (List Arg))) Nat
+  (+ (start_call data nroom args) 5))
+(fn start_end ((data (List (BitVec 64))) (nroom Nat) (args (List Arg))) Nat
+  (+ (start_call data nroom args) 15))
 ;; a file's table: the start-up's rows, then the rows xt of the lines appended, from `start_end`
 (fn start_table
-  ((data (List (BitVec 64))) (args (List Arg)) (d Nat) (xt (List (Prod Nat (Prod Instr Nat)))))
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (args (List Arg))
+   (d Nat)
+   (xt (List (Prod Nat (Prod Instr Nat)))))
   (List (Prod Nat (Prod Instr Nat)))
-  (push_rows data 4194424
-    (arg_rows args 0 (start_moves data) (exit_rows (start_call data args) d xt))))
+  (reserve_rows nroom 4194424
+    (push_rows data (start_pushes nroom)
+      (arg_rows args 0 (start_moves data nroom) (exit_rows (start_call data nroom args) d xt)))))
 
 ;; ---- what the start-up hands the function it calls ----------------------------------------------
-;; The data stands under the stack pointer the process starts with, sp, from `start_base`.
-;; Where that is, a file is not told (`stack_ok`, models/x86/linux.shard): the start-up's
-;; instructions take the stack pointer as they find it.
-(fn start_base ((sp Nat) (data (List (BitVec 64)))) Nat (- sp (* 8 (List.length data))))
-;; the data ranges: the data's words, to read and to write
-(fn start_rs ((sp Nat) (data (List (BitVec 64)))) (List Seg)
-  (data_rs (start_base sp data) (List.length data)))
+;; The data, and the room above it, stand under the stack pointer the process starts with, sp,
+;; from `start_base`. Where that is, a file is not told (`stack_ok`, models/x86/linux.shard): the
+;; start-up's instructions take the stack pointer as they find it.
+(fn start_base ((sp Nat) (data (List (BitVec 64))) (nroom Nat)) Nat
+  (- sp (* 8 (+ (List.length data) nroom))))
+;; the data ranges: the data's words and the room's, to read and to write
+(fn start_rs ((sp Nat) (data (List (BitVec 64))) (nroom Nat)) (List Seg)
+  (data_rs (start_base sp data nroom) (+ (List.length data) nroom)))
 ;; the argument words, where the data stands at the word sp
 (fn arg_word ((sp (BitVec 64)) (a Arg)) (BitVec 64)
   (match a
@@ -149,13 +181,13 @@
 (fn link_argd () (List Arg) (cons (AAddr 3) (cons (AAddr 0) (cons (AWord (w64 3)) nil))))
 ;; where the data stands in a process started with the stack pointer sp, the argument words
 ;; there — the two buffers' addresses and the count — and the data ranges: the six words
-(fn link_base ((sp Nat)) Nat (start_base sp link_data))
+(fn link_base ((sp Nat)) Nat (start_base sp link_data 0))
 (fn link_args ((sp Nat)) (List (BitVec 64)) (arg_words (w64 (link_base sp)) link_argd))
-(fn link_rs ((sp Nat)) (List Seg) (start_rs sp link_data))
+(fn link_rs ((sp Nat)) (List Seg) (start_rs sp link_data 0))
 (fn link_listing ((l Nat) (extra (List Asm))) (List Asm)
-  (start_listing link_data link_argd l extra))
+  (start_listing link_data 0 link_argd l extra))
 (fn link_table ((d Nat) (xt (List (Prod Nat (Prod Instr Nat))))) (List (Prod Nat (Prod Instr Nat)))
-  (start_table link_data link_argd d xt))
+  (start_table link_data 0 link_argd d xt))
 
 ;; ---- the lines after the start-up ----------------------------------------------------------------
 ;; instructions as lines, from the address a, the label l before the one that stands at `at`
