@@ -2563,13 +2563,14 @@ entries are explained under "Measured" at the end.
   collector's roots are the stack and the registers as that call's entry saved them, which
   an inlined copy inside a function of `main.c` holding a value would not be; the compiled
   runtime is the same instructions with and without the mark today. Known and left, the
-  room being the owner's to change ("Leave the collector as is"): the runs of the compile
-  step's three largest build programs end at the 64 GB region or near it — `tree`'s heap 32
-  bytes short of the last byte, the fault one small cell away, `mend`'s at the last byte or
-  at 61 GB as its collections fall, each with 12 GB live at the most, `thrice`'s at 62 GB
-  with 20 live. A run at the region's end lives by full collections — `mend`'s takes the
-  time it took before — and ends as `heap exhausted` once one size of cell has none freed,
-  whatever stands free in other sizes (`OPEN.md` §1, §3).
+  room being the owner's to change ("Leave the collector as is"): a run at the region's end
+  lives by full collections — `mend`'s took the time it took before — and ends as `heap
+  exhausted` once one size of cell has none freed, whatever stands free in other sizes. The
+  compile step's three largest build programs ended there or near it that day — `tree`'s
+  heap 32 bytes short of the last byte, the fault one small cell away, `mend`'s at the last
+  byte or at 61 GB as its collections fell, `thrice`'s at 62 GB —; their heaps reach 48 to
+  55 GB since their buffers are rooms ("A room is left by a file's start, not pushed",
+  below; `OPEN.md` §1, §3).
 - What the kernel is taken to promise of `open` and `read`, and where a file is read to
   (2026-12-10; chosen for a test outside the tree, `LAW.md` §6 ruling 42, and in the tree
   since the landing below: `v3/os/world`). Of the calls: the form of `write` (ruling 28). In a process that runs, `open`,
@@ -2716,10 +2717,12 @@ entries are explained under "Measured" at the end.
   first words, the statement names the count, and no tie, no code and no handed address
   changes, the numbering being the same. Not asked for; done because pushed zeros were the
   stand-in for this.
-  Measured: `show`'s file 1652 bytes for 2349, its run 130 s and 16 GB for 237 s and 32;
-  `tree`'s file 2703 bytes for 3422, its run 500 s for 629 and a heap of 59 GB for the 64
-  of the runtime's whole region. The pushes were a fifth of the largest run's time; they
-  were not what puts the largest runs at the region's end (`OPEN.md` §1).
+  Measured, each build program run alone on the tree's sources (`OPEN.md` §1): `show`'s
+  file 1652 bytes for 2349, its run 120 s and 18 GB for 237 s and 32; the eight files 40 to
+  719 bytes shorter (`tree`'s 2703 for 3422); and the three largest runs a fifth to a third
+  shorter and off the end of the runtime's region of 64 GB — `tree`'s 434 s for 629 with a
+  heap of 55 GB for all 64, `mend`'s 436 s for 568 with 48 GB for 61 to 64, `thrice`'s 458 s
+  for 582 with 50 GB for 62.
 
 ## Proofs and automation
 
