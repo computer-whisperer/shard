@@ -2563,11 +2563,13 @@ entries are explained under "Measured" at the end.
   collector's roots are the stack and the registers as that call's entry saved them, which
   an inlined copy inside a function of `main.c` holding a value would not be; the compiled
   runtime is the same instructions with and without the mark today. Known and left, the
-  room being the owner's to change ("Leave the collector as is"): the run of `mend`'s build
-  program fills the 64 GB region, with 12 GB live at the most, and by their resident memory
-  so do `thrice`'s and `tree`'s; a run at the region's end lives by full collections — `mend`'s
-  takes the time it took before — and ends as `heap exhausted` once one size of cell has
-  none freed, whatever stands free in other sizes (`OPEN.md` §1, §3).
+  room being the owner's to change ("Leave the collector as is"): the runs of the compile
+  step's three largest build programs end at the 64 GB region or near it — `tree`'s heap 32
+  bytes short of the last byte, the fault one small cell away, `mend`'s at the last byte or
+  at 61 GB as its collections fall, each with 12 GB live at the most, `thrice`'s at 62 GB
+  with 20 live. A run at the region's end lives by full collections — `mend`'s takes the
+  time it took before — and ends as `heap exhausted` once one size of cell has none freed,
+  whatever stands free in other sizes (`OPEN.md` §1, §3).
 - What the kernel is taken to promise of `open` and `read`, and where a file is read to
   (2026-12-10; chosen for a test outside the tree, `LAW.md` §6 ruling 42, and in the tree
   since the landing below: `v3/os/world`). Of the calls: the form of `write` (ruling 28). In a process that runs, `open`,
