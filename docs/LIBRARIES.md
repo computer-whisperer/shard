@@ -1,6 +1,12 @@
 # Compiled libraries: what a module hands a program that depends on it
 
-**Status: a proposal, 2026-12-06. Not ratified, and nothing of it is built.** The owner asked
+**Status: a proposal, 2026-12-06. Not ratified.** Its first test (§8, A) was built
+2026-12-10 and passed: `v3/compile/examples/tell/`, with `ext_at.shard`, `x86/file.shard`
+and `lib_build.shard` (`v3/compile/README.md`, "A library behind a view"); what that test
+chose is in `DECISIONS.md` as the builder's, and it ratifies nothing here. One thing the
+owner has ruled since, on that test's report: an executable is written only where K holds
+its theorem on no parameter (§4.6, §9); and a low form is a module's own, what crosses a seam
+being stated against the meaning under a representation (`LAW.md` §6, 41; §9). The owner asked
 for it as "a theoretical 'how we think this should work' article -- not ratified yet, but
 something to pin the idea and ground future discussion." §2 is what the tree holds, read from
 the files. §4 is the proposal, the agent's. §5 is what the proposal does not answer. Where a
@@ -64,9 +70,10 @@ What follows from the table:
 - **Compiled code can already be put anywhere, proof included.** The pass takes the address
   as an argument and its theorem holds for every address. Nothing about a compiled module is
   proven at an address.
-- **Nobody proves machine code for a compiled function.** What a module's author proves — the
-  low form means the meaning, the intermediate code answers the low form — names no address
-  and no machine. The pass's theorem, proven once, is the rest.
+- **Nobody proves machine code for a compiled function.** What a module's author proves, or
+  its build makes — the intermediate code answers the meaning, through a low form in the six
+  modules written before ruling 41 — names no address and no machine. The pass's theorem,
+  proven once, is the rest.
 - **Hand-written instructions are the exception.** `dot`'s ten are proven over their own rows
   at the addresses they were written for: a file has them at 4194547 or not at all
   (`v3/compile/README.md`, "Not here").
@@ -74,19 +81,30 @@ What follows from the table:
   `total`), each compiled on its own, and five files are made of them, four with more than
   one function's code. Each file is linked BY HAND: it states its own placement facts, and
   its theorem is written out. Their ties are by hand too.
-- **The twenty-three programs whose proofs a build makes are one module each.** A build
-  program proves the module's ties and its file. The tie's rules cover a call of a function
-  of the same module (`tie_at.shard` `at_call`, `at_rec`) and of `write_all` (`put.shard`
-  `at_put`); none is for a call of another module's function by its view.
+- **Twenty-four programs whose proofs a build makes are one module each of their own**, and
+  every one is linked with the platform's module (below). A build program proves the
+  module's ties and its file. The tie's rules cover a call of a function
+  of the same module (`tie_at.shard` `at_call`, `at_rec`), of `write_all` (`plat/wa.shard`
+  `at_put2`) and of any outside function tied at a World (`ext_at.shard` `at_ext`).
+- **One has a library of its own** (`examples/tell`, test A of §8): its string-length loop stands in a
+  library behind a view, proven by the library's own build; the caller's ties close a call
+  across the view by one rule (`ext_at.shard` `at_ext_pure`) with no proof written; one file
+  has both, its theorem resting on the library's law in the caller's own build, and the link
+  in the logic closes it. The session that links is the one that writes the file: the
+  caller's build alone is refused one. The file is of a LIST of modules, and the link of as
+  many views as the session names: §4.3 is built for compiled modules (§8).
 - **A library holds no code.** `v3/compile/lib/` is definitions of how values stand in
   memory, lemmas, and pieces of a kit; no file there holds intermediate code. The code that
   uses a library is written in each program's module — the loop that counts a string's bytes
-  stands in eighteen of them — and tied again by each program's build.
+  stands in eighteen of them — and tied again by each program's build. The libraries with
+  code are two: `examples/tell/strlen/`, and THE PLATFORM'S MODULE, `plat/io/` — `write_all`
+  and `read_all` compiled, behind a view whose laws are the two loops' ties; every program's
+  file has it, and the session that links a program checks its directory with the kernel's.
 - **The answer at a seam is stated once for each shape of signature**: two buffers read
   (`lib/two.shard`), two of which the first is written (`lib/upd.shard`). Not once for any.
 
-So the two lines have not met: modules behind views are by hand, and what is proven with no
-proof written has no seam inside it.
+So the two lines have met: a library and its callers, each proven by its build, and a file
+of several modules made by a build. The older modules behind views are by hand.
 
 ## 3. Constraints
 
@@ -134,10 +152,15 @@ functions have the answers `ins` and which calls outside functions with the answ
             then each function realizes its answer in `ins` at the entry `place` gave
 
 `meets` is the module's theorem (§2) with the pass taken out of its statement: `place` is
-`compile xs p` there, and may be any function here. The answers are the views' — a low
-form's value where its evidence exists —, so no intermediate code is in the statement: "the
-intermediate is inside the second fact" (ruling 20). A stack need is a number, or a number a
-level of a run's depth, as the pass's theorem has it (ruling 38).
+`compile xs p` there, and may be any function here. The answers are what the seam's
+statement is stated with. As built for one compiled library (§8, A) a function's answer is
+the outcome of its intermediate code's run (`ext_at.shard` `run_ext`), which the module's law
+ties to the meaning under a representation (ruling 41): the library's intermediate code is
+named in what the LINK uses of it and in nothing a caller's proof uses. So an object made
+another way — written by hand, generated — needs an answer of its own, which is not built
+(the system call has one written by hand, `sys.shard` `sys_ext`). In the six
+earlier modules the answer is a low form's value where its evidence exists. A stack need is a
+number, or a number a level of a run's depth, as the pass's theorem has it (ruling 38).
 
 By constraint 6, `place` and what it computes with are ordinary public definitions, and
 `meets` is a law of the module's view: a dependent's file theorem rests on it as on any
@@ -151,7 +174,7 @@ has chosen the addresses, and holds a theorem for whatever it chose.
 
 | made | from | `meets` comes from | when |
 |---|---|---|---|
-| **compiled** — the default | intermediate code and its ties | the pass's theorem, and a law that brings a run's answer to the low form's (`realizes_sub`); nothing new is proven on the machine | ahead, in the library's build |
+| **compiled** — the default | intermediate code and its ties | the pass's theorem, and a law of the seam that the code realizes its run's outcome (`x86/file.shard` `ext_realizes`); nothing new is proven on the machine | ahead, in the library's build |
 | **written by hand** — ruling 36's compute kernel | instructions that run at any address | the author's proof on the machine's model, for every base | ahead |
 | **generated** | a function of the library, run in the dependent's build with what the dependent chose: an element's type and how it stands in memory, a way to allot memory (ruling 37) | made in that run and checked there by K | at the dependent's build |
 
@@ -218,8 +241,15 @@ almost no inlining across modules" (ruling 20).
   laws as parameters (`params=`).
 - What a generator makes is checked in the dependent's build.
 - The link in the logic (`--link`) checks the dependent's theorems once more with every
-  parameter its implementation. Whether a project runs it over its libraries or takes the
-  word of each library's own build is the project's choice of level (ruling 35).
+  parameter its implementation. Of a theorem, whether a project runs it over its libraries
+  or takes the word of each library's own build is the project's choice of level (ruling 35).
+- Of an EXECUTABLE it is not a choice (the owner, 2026-12-10, §9): a file is written only of
+  a theorem K holds on no parameter, so by a session that linked, after the link. A theorem
+  on a library's law says what the file does IF the law holds of the library's code, and K
+  accepts it whatever that code is. Built for one library (`v3/compile/lib_build.shard`
+  `link_build`); the link's session makes the library's proof again, and the toolchain's link
+  takes no kept check in its place (`link_kept`) — what spares that for a large library is
+  not designed.
 
 The check of a library's directory is kept. A load that is asked to (`--kept`) checks a
 directory behind its view on its own, keeps the outcome, and a later load that reads the
@@ -242,9 +272,9 @@ says, and for a library with data of its own that is the larger part. Each of th
 in `COMPILE.md` §8 and wants examples before a design — here the owner's caution applies in
 full.
 
-- **A type across a seam.** A view hides a function's body, but a low form's signature is
-  machine words, ranges of memory and evidence. A dependent that holds a library's value
-  holds an address. Two forms, both wanted at the bar of ruling 36: the representation
+- **A type across a seam.** A view hides a function's body, but what it states of the
+  function names how its arguments stand in memory (ruling 41). A dependent that holds a
+  library's value holds an address. Two forms, both wanted at the bar of ruling 36: the representation
   HIDDEN — the view states "a tree stands at this address" as a predicate no consumer can
   open, with laws, and the dependent can only call the library —; or PUBLISHED — the layout
   is in the view as a struct is in a C header, the dependent reads a field with its own
@@ -306,6 +336,28 @@ Each is small and none is started.
 
 A is first: it joins the two lines of §2, and B to D each stand on its link.
 
+**A was run, 2026-12-10, and the proposal did not fail it**: the caller's three ties closed
+at the first run with one hypothesis about the callee and no lemma about its inside, no
+proof written for the call, no change to the walk. It did not measure a link over a list:
+the file's theorem is for one library (200 lines of proof beside `x86/file.shard`'s, the
+module's theorem used twice). What it showed that §4 did not say: K accepts a dependent's
+theorem on a library whose code is wrong — the theorem is conditional on the library's law —
+and the build as first made wrote the file of it; the owner ruled that out (§4.6, §9), and a
+file is written by the session that links. And the fact a caller is given was stated against
+the meaning under a representation, with no low form — which the owner has since ruled the
+form of a seam (§9; `LAW.md` §6, 41).
+
+**§4.3 was built, 2026-12-10, for compiled modules — outside the tree first, then in it**
+(`DECISIONS.md`, "The form of a linked file"): a file of the system call's code, a list of
+library modules and the program's, each naming its imports, its theorem proven once by
+induction on what stands before a module (850 lines, the module's theorem used once a
+module). Every program of `v3/compile/examples` stands on it, each linked with the platform's
+two functions as one module behind a view, one of them calling both. What it showed that §4 did not say: what an outside function IS in a file computes, so a build is
+handed nothing of the link but each imported function's own lemma; and a call's rule is one
+for any library function only where the words passed tell every argument of the meaning. It
+did not test an object made another way (`place` is the pass's for every part but the system
+call's code), a link over views of their own, or a function that may nest.
+
 ## 9. The owner's words
 
 The question, 2026-12-06:
@@ -331,10 +383,26 @@ The question, 2026-12-06:
 And: "Don't blindly agree with my concepts here: review the shape of shard overall and come
 back with what constraints you see and what kind of a scheme you think would work well and
 you would appreciate using." On the answer, the request for this document (the status line
-above). Nothing in it is agreed.
+above). Nothing in it is agreed, but what follows.
+
+Ruled, 2026-12-10, on test A's report that a program built against a library whose code is
+wrong was accepted and its file written: "The fact that 2 happened tells me we have a
+disconnect. How did we build a full binary where it's end-to-end check passed while a
+subcomponent of it did not have closing proofs? Why is it not a full end-to-end check?" —
+and, to the change put to them, that an executable is written only by a run in which K
+holds the file's theorem with no assumption left: "Yes, go ahead and make that change"
+(§4.6; `DECISIONS.md`; `LAW.md` §6, 40).
+
+Ruled the same day, on what test A published at its seam: "Thinking though it, is there any
+real reason to use the low form at the interface? It's intended to be a step on the way to
+the full lowering, and any place that has it will also have a fully lowered version." — and,
+of the ruling put to them, that the low form is optional and internal and the fact published
+at a module's boundary is stated against the meaning under a memory layout: "Yes, let's rule
+that and update the docs" (`LAW.md` §6, 41).
 
 The rulings it rests on are in `LAW.md` §6: 20 (one statement at the seam, whatever made the
-code), 22 (a caller's proof is given the callee's low form and nothing below), 23 (a
+code), 22 and 41 (a caller's proof is given what the callee publishes, stated against its
+meaning, and nothing below), 23 (a
 function as a module, and the link), 24 and 38 (needs shown at the entry), 32 (a project
 owns its build; the compile system is libraries it calls), 34 (what is derived from a claim
 is made again by a build), 35 (a verdict is the word of whoever ran the check), 36 (the bar;

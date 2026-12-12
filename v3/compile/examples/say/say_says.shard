@@ -1,0 +1,73 @@
+;;; say_says.shard — WHAT `say` DOES, ASSUMING THE KERNEL WORKS AS ITS VIEW SAYS (the kill-test
+;;; of 2026-12-10, part B): in a process that runs and still runs when `say` is done, its
+;;; standard output has gained each argument after the first, a line's end after each. From
+;;; the library's fact about `write_all` (os/write.shard), which is from the view's laws of
+;;; the calls. No model is named: the statement is of any World the laws hold of.
+(import "say_src.shard")
+(use os.how)
+(use os.how.Life)
+(use std.list)
+(use os.world)
+(use os.write)
+(use compile.examples.say.say_src)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; the arguments as lines
+(fn lines ((ss (List (List Nat)))) (List Nat)
+  (measure (struct ss))
+  (match ss
+    (nil nil)
+    ((cons s r) (List.append (List.append s (cons 10 nil)) (lines r)))))
+(theorem say_line_was_live ((s (List Nat)) (w World) (h (= (life (say_line s w)) Live)))
+  (= (life w) Live)
+  (exact (write_all_was_live s w (write_all_was_live (cons 10 nil) (write_all s w) h))))
+(theorem say_line_writes
+  ((s (List Nat)) (w World) (hl (= (life w) Live)) (h (= (life (say_line s w)) Live)))
+  (= (output (say_line s w)) (List.append (output w) (List.append s (cons 10 nil))))
+  (by
+    (have h1 (= (life (write_all s w)) Live)
+      (exact (write_all_was_live (cons 10 nil) (write_all s w) h)))
+    (show
+      (= (output (write_all (cons 10 nil) (write_all s w)))
+        (List.append (output w) (List.append s (cons 10 nil)))))
+    (rw (write_all_writes (cons 10 nil) (write_all s w) h1 h))
+    (rw (write_all_writes s w hl h1))
+    (rw (List.append_assoc (output w) s (cons 10 nil)))
+    rfl))
+(theorem say_each_was_live ((ss (List (List Nat))))
+  (forall ((w World)) (-> (= (life (say_each ss w)) Live) (= (life w) Live)))
+  (by
+    (induction ss
+      ((nil () (intro w h) (exact h))
+       (cons (s r ih) (intro w h)
+         (have h1 (= (life (say_line s w)) Live) (exact (ih (say_line s w) h)))
+         (exact (say_line_was_live s w h1)))))))
+(theorem say_each_writes ((ss (List (List Nat))))
+  (forall ((w World))
+    (-> (= (life w) Live) (= (life (say_each ss w)) Live)
+      (= (output (say_each ss w)) (List.append (output w) (lines ss)))))
+  (by
+    (induction ss
+      ((nil () (intro w hl h) (show (= (output w) (List.append (output w) nil)))
+         (rw (list_append_nil_right Nat (output w)))
+         rfl)
+       (cons (s r ih) (intro w hl h)
+         (have h1 (= (life (say_line s w)) Live) (exact (say_each_was_live r (say_line s w) h)))
+         (show
+           (= (output (say_each r (say_line s w)))
+             (List.append (output w) (List.append (List.append s (cons 10 nil)) (lines r)))))
+         (rw (ih (say_line s w) h1 h))
+         (rw (say_line_writes s w hl h1))
+         (rw (List.append_assoc (output w) (List.append s (cons 10 nil)) (lines r)))
+         rfl)))))
+;; OF THE PROGRAM: run in a process that runs, by a kernel of which the view's laws hold, and
+;; still running when it is done, it has written each argument after its name as a line
+(theorem say_writes
+  ((name (List Nat))
+   (r (List (List Nat)))
+   (w World)
+   (hl (= (life w) Live))
+   (h (= (life (Prod.snd (say (cons name r) w))) Live)))
+  (= (output (Prod.snd (say (cons name r) w))) (List.append (output w) (lines r)))
+  (exact (say_each_writes r w hl h)))

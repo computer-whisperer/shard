@@ -1,0 +1,423 @@
+;;; v3/os/world/world.shard — THE MODEL, the implementation of the view: a World is one caller's
+;;; conversation with the outside — the answers it will still be given, the bytes it has
+;;; written, whether its process still runs, and what it may read: the files and its open
+;;; descriptors. Each law of the view is proven here; nothing of
+;;; this file is seen outside the directory.
+(import "../../std/list.shard")
+(import "../how.shard")
+(import "../../models/x86/linux.shard")
+(use os.how)
+(use os.how.How)
+(use os.how.Life)
+(use os.how.Wrote)
+(use os.how.Opened)
+(use os.how.Got)
+(use os.how.Fs)
+(use std.map)
+(use std.list)
+(use models.x86.linux)
+(use models.x86.linux.Answer)
+(use models.x86.linux.Os)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the World --------------------------------------------------------------------------------
+(record World (ans (List How)) (out (List Nat)) (lf Life) (fs Fs))
+(fn life ((w World)) Life (World.lf w))
+(fn output ((w World)) (List Nat) (World.out w))
+;; the answer to the next call and the answers after it; answers used up are an outside that
+;; takes all it is offered
+(fn next_how ((hs (List How))) How
+  (match hs
+    (nil (HTook 0))
+    ((cons h _) h)))
+(fn rest_hows ((hs (List How))) (List How)
+  (match hs
+    (nil nil)
+    ((cons _ r) r)))
+;; a write in a process that runs, as the next answer decides
+(fn write_live ((bs (List Nat)) (ans (List How)) (out (List Nat)) (fs Fs)) (Prod Wrote World)
+  (match (next_how ans)
+    ((HTook t)
+     (Prod.mk (WTook (took t (List.length bs)))
+       (MkWorld (rest_hows ans) (List.append out (List.take (took t (List.length bs)) bs)) Live fs)))
+    ((HErr e) (Prod.mk (WErr e) (MkWorld (rest_hows ans) out Live fs)))
+    (HKill (Prod.mk (WErr 0) (MkWorld nil out Killed fs)))))
+(fn sys_write ((bs (List Nat)) (w World)) (Prod Wrote World)
+  (match (World.lf w)
+    (Live (write_live bs (World.ans w) (World.out w) (World.fs w)))
+    ((Exited _) (Prod.mk (WErr 0) w))
+    (Killed (Prod.mk (WErr 0) w))))
+(fn sys_exit ((status Nat) (w World)) World
+  (match (World.lf w)
+    (Live (MkWorld nil (World.out w) (Exited (% status 256)) (World.fs w)))
+    ((Exited _) w)
+    (Killed w)))
+;; ---- reading a file ----------------------------------------------------------------------------
+(fn file ((path (List Nat)) (w World)) (Option (List Nat)) (file_at (Fs.files (World.fs w)) path))
+(fn unread ((fd Nat) (w World)) (Option (List Nat)) (map_lookup fd (Fs.open (World.fs w))))
+;; an open in a process that runs, as the next answer decides
+(fn open_live ((path (List Nat)) (ans (List How)) (out (List Nat)) (fs Fs)) (Prod Opened World)
+  (match (next_how ans)
+    ((HTook t)
+     (match (file_at (Fs.files fs) path)
+       (none (Prod.mk (OErr err_absent) (MkWorld (rest_hows ans) out Live fs)))
+       ((some bs)
+        (Prod.mk (OFd (fd_of t)) (MkWorld (rest_hows ans) out Live (fs_set fs (fd_of t) bs))))))
+    ((HErr e) (Prod.mk (OErr e) (MkWorld (rest_hows ans) out Live fs)))
+    (HKill (Prod.mk (OErr 0) (MkWorld nil out Killed fs)))))
+(fn sys_open ((path (List Nat)) (w World)) (Prod Opened World)
+  (match (World.lf w)
+    (Live (open_live path (World.ans w) (World.out w) (World.fs w)))
+    ((Exited _) (Prod.mk (OErr 0) w))
+    (Killed (Prod.mk (OErr 0) w))))
+;; a read of a descriptor with `left` to give, in a process that runs, as the next answer decides
+(fn read_live ((fd Nat) (n Nat) (left (List Nat)) (ans (List How)) (out (List Nat)) (fs Fs))
+  (Prod Got World)
+  (match (next_how ans)
+    ((HTook t)
+     (Prod.mk (GBytes (as_bytes (List.take (gave t n (List.length left)) left)))
+       (MkWorld (rest_hows ans) out Live
+         (fs_set fs fd (List.drop (gave t n (List.length left)) left)))))
+    ((HErr e) (Prod.mk (GErr e) (MkWorld (rest_hows ans) out Live fs)))
+    (HKill (Prod.mk (GErr 0) (MkWorld nil out Killed fs)))))
+;; a read of a descriptor that is not open is an error, and takes no answer
+(fn read_at ((fd Nat) (n Nat) (w World) (o (Option (List Nat)))) (Prod Got World)
+  (match o
+    (none (Prod.mk (GErr 8) w))
+    ((some left) (read_live fd n left (World.ans w) (World.out w) (World.fs w)))))
+(fn sys_read ((fd Nat) (n Nat) (w World)) (Prod Got World)
+  (match (World.lf w)
+    (Live (read_at fd n w (map_lookup fd (Fs.open (World.fs w)))))
+    ((Exited _) (Prod.mk (GErr 0) w))
+    (Killed (Prod.mk (GErr 0) w))))
+
+(fulfills sys_write_live
+  (by
+    (have hl (= (World.lf w) Live) (exact h))
+    (have e (= (sys_write bs w) (write_live bs (World.ans w) (World.out w) (World.fs w)))
+      (unfold sys_write)
+      (rw hl)
+      rfl)
+    (rw e)
+    (unfold write_live)
+    (cases (next_how (World.ans w)) hh
+      ((HTook (t)
+         (apply Or.inl
+           ((apply (Exists.intro (took t (List.length bs)))
+              ((apply And.intro (rfl)
+                 ((apply And.intro ((exact (took_le t (List.length bs))))
+                    ((apply And.intro ((intro hp) (exact (took_pos t (List.length bs) hp)))
+                       ((apply And.intro (rfl) (rfl)))))))))))))
+       (HErr (e0)
+         (apply Or.inr
+           ((apply Or.inl
+              ((apply (Exists.intro e0) ((apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))))
+       (HKill () (apply Or.inr ((apply Or.inr ((apply And.intro (rfl) (rfl)))))))))))
+(fulfills sys_exit_live
+  (by
+    (have hl (= (World.lf w) Live) (exact h))
+    (have e (= (sys_exit status w) (MkWorld nil (World.out w) (Exited (% status 256)) (World.fs w)))
+      (unfold sys_exit)
+      (rw hl)
+      rfl)
+    (rw e)
+    (apply And.intro (rfl) (rfl))))
+(fulfills sys_write_stopped
+  (by
+    (have g (-> (= (runs (World.lf w)) false) (= (Prod.snd (sys_write bs w)) w))
+      (unfold sys_write)
+      (cases (World.lf w) hl
+        ((Live () (intro h0) (have h1 (= true false) (exact h0))
+           (exact (absurd (Eq.symm h1) Bool.false_ne_true)))
+         (Exited (s) (intro h0) rfl)
+         (Killed () (intro h0) rfl))))
+    (exact (g h))))
+(fulfills sys_exit_stopped
+  (by
+    (have g (-> (= (runs (World.lf w)) false) (= (sys_exit status w) w))
+      (unfold sys_exit)
+      (cases (World.lf w) hl
+        ((Live () (intro h0) (have h1 (= true false) (exact h0))
+           (exact (absurd (Eq.symm h1) Bool.false_ne_true)))
+         (Exited (s) (intro h0) rfl)
+         (Killed () (intro h0) rfl))))
+    (exact (g h))))
+
+;; ---- the World of what is outside a process of the x86 model -----------------------------------
+(fn hows ((as (List Answer))) (List How)
+  (measure (struct as))
+  (match as
+    (nil nil)
+    ((cons a r) (cons (Answer.how a) (hows r)))))
+(fn os_world ((o Os)) World (MkWorld (hows (Os.ans o)) (Os.out o) Live (Os.fs o)))
+(fulfills os_live (by rfl))
+(fulfills os_output (by rfl))
+(theorem next_hows ((as (List Answer))) (= (next_how (hows as)) (Answer.how (next_answer as)))
+  (by (cases as ((nil () rfl) (cons (a r) rfl)))))
+(theorem rest_hows_is ((as (List Answer))) (= (rest_hows (hows as)) (hows (rest_answers as)))
+  (by (cases as ((nil () rfl) (cons (a r) rfl)))))
+(fulfills os_write_took
+  (by
+    (show
+      (= (write_live bs (hows as) out fs)
+        (Prod.mk (WTook (took t (List.length bs)))
+          (MkWorld (hows (rest_answers as))
+            (List.append out (List.take (took t (List.length bs)) bs))
+            Live
+            fs))))
+    (unfold write_live)
+    (rw (next_hows as))
+    (rw h)
+    (rw (rest_hows_is as))
+    rfl))
+(fulfills os_write_err
+  (by
+    (show
+      (= (write_live bs (hows as) out fs)
+        (Prod.mk (WErr e) (MkWorld (hows (rest_answers as)) out Live fs))))
+    (unfold write_live)
+    (rw (next_hows as))
+    (rw h)
+    (rw (rest_hows_is as))
+    rfl))
+(fulfills os_write_kill
+  (by
+    (show
+      (and (= (life (Prod.snd (write_live bs (hows as) out fs))) Killed)
+        (= (output (Prod.snd (write_live bs (hows as) out fs))) out)))
+    (unfold write_live)
+    (rw (next_hows as))
+    (rw h)
+    (apply And.intro (rfl) (rfl))))
+;; ---- the laws of reading ------------------------------------------------------------------------
+(fulfills sys_open_live
+  (by
+    (have hl (= (World.lf w) Live) (exact h))
+    (have e (= (sys_open path w) (open_live path (World.ans w) (World.out w) (World.fs w)))
+      (unfold sys_open)
+      (rw hl)
+      rfl)
+    (rw e)
+    (unfold open_live)
+    (cases (next_how (World.ans w)) hh
+      ((HTook (t)
+         (cases (file_at (Fs.files (World.fs w)) path) hf
+           ((none ()
+              (apply Or.inr
+                ((apply Or.inl
+                   ((apply (Exists.intro err_absent)
+                      ((apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))))
+            (some (bs)
+              (apply Or.inl
+                ((apply (Exists.intro (fd_of t))
+                   ((apply (Exists.intro bs)
+                      ((apply And.intro (rfl)
+                         ((apply And.intro ((exact (fd_of_lt t)))
+                            ((apply And.intro ((exact hf))
+                               ((apply And.intro
+                                  ((exact (file_at_bytes (Fs.files (World.fs w)) path bs hf)))
+                                  ((apply And.intro
+                                     ((exact
+                                        (map_lookup_insert_eq (List Nat) (fd_of t) bs
+                                          (Fs.open (World.fs w)))))
+                                     ((apply And.intro (rfl) (rfl))))))))))))))))))))))
+       (HErr (e0)
+         (apply Or.inr
+           ((apply Or.inl
+              ((apply (Exists.intro e0) ((apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))))
+       (HKill () (apply Or.inr ((apply Or.inr ((apply And.intro (rfl) (rfl)))))))))))
+(fulfills sys_read_live
+  (by
+    (have hl (= (World.lf w) Live) (exact h))
+    (have hu2 (= (map_lookup fd (Fs.open (World.fs w))) (some left)) (exact hu))
+    (have e (= (sys_read fd n w) (read_live fd n left (World.ans w) (World.out w) (World.fs w)))
+      (unfold sys_read)
+      (rw hl)
+      (rw hu2)
+      rfl)
+    (rw e)
+    (unfold read_live)
+    (cases (next_how (World.ans w)) hh
+      ((HTook (t)
+         (apply Or.inl
+           ((apply (Exists.intro (gave t n (List.length left)))
+              ((apply And.intro (rfl)
+                 ((apply And.intro ((exact (gave_le_asked t n (List.length left))))
+                    ((apply And.intro ((exact (gave_le_left t n (List.length left))))
+                       ((apply And.intro
+                          ((intro hn hk) (exact (gave_pos t n (List.length left) hn hk)))
+                          ((apply And.intro
+                             ((exact
+                                (map_lookup_insert_eq (List Nat) fd
+                                  (List.drop (gave t n (List.length left)) left)
+                                  (Fs.open (World.fs w)))))
+                             ((apply And.intro (rfl) (rfl)))))))))))))))))
+       (HErr (e0)
+         (apply Or.inr
+           ((apply Or.inl
+              ((apply (Exists.intro e0) ((apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))))
+       (HKill () (apply Or.inr ((apply Or.inr ((apply And.intro (rfl) (rfl)))))))))))
+(fulfills sys_open_stopped
+  (by
+    (have g (-> (= (runs (World.lf w)) false) (= (Prod.snd (sys_open path w)) w))
+      (unfold sys_open)
+      (cases (World.lf w) hl
+        ((Live () (intro h0) (have h1 (= true false) (exact h0))
+           (exact (absurd (Eq.symm h1) Bool.false_ne_true)))
+         (Exited (s) (intro h0) rfl)
+         (Killed () (intro h0) rfl))))
+    (exact (g h))))
+(fulfills sys_read_stopped
+  (by
+    (have g (-> (= (runs (World.lf w)) false) (= (Prod.snd (sys_read fd n w)) w))
+      (unfold sys_read)
+      (cases (World.lf w) hl
+        ((Live () (intro h0) (have h1 (= true false) (exact h0))
+           (exact (absurd (Eq.symm h1) Bool.false_ne_true)))
+         (Exited (s) (intro h0) rfl)
+         (Killed () (intro h0) rfl))))
+    (exact (g h))))
+(fulfills os_file (by rfl))
+(fulfills os_unread (by rfl))
+(fulfills os_open_took
+  (by
+    (show
+      (= (open_live path (hows as) out fs)
+        (Prod.mk (OFd (fd_of t))
+          (MkWorld (hows (rest_answers as)) out Live (fs_set fs (fd_of t) bs)))))
+    (unfold open_live)
+    (rw (next_hows as))
+    (rw h)
+    (rw (rest_hows_is as))
+    (rw hf)
+    rfl))
+(fulfills os_open_absent
+  (by
+    (show
+      (= (open_live path (hows as) out fs)
+        (Prod.mk (OErr err_absent) (MkWorld (hows (rest_answers as)) out Live fs))))
+    (unfold open_live)
+    (rw (next_hows as))
+    (rw h)
+    (rw (rest_hows_is as))
+    (rw hf)
+    rfl))
+(fulfills os_open_err
+  (by
+    (show
+      (= (open_live path (hows as) out fs)
+        (Prod.mk (OErr e) (MkWorld (hows (rest_answers as)) out Live fs))))
+    (unfold open_live)
+    (rw (next_hows as))
+    (rw h)
+    (rw (rest_hows_is as))
+    rfl))
+(fulfills os_open_kill
+  (by
+    (show
+      (and (= (life (Prod.snd (open_live path (hows as) out fs))) Killed)
+        (= (output (Prod.snd (open_live path (hows as) out fs))) out)))
+    (unfold open_live)
+    (rw (next_hows as))
+    (rw h)
+    (apply And.intro (rfl) (rfl))))
+(theorem read_os
+  ((as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (fd Nat)
+   (n Nat)
+   (left (List Nat))
+   (hl (= (map_lookup fd (Fs.open fs)) (some left))))
+  (= (sys_read fd n (os_world (MkOs as out fs))) (read_live fd n left (hows as) out fs))
+  (by
+    (show
+      (= (read_at fd n (os_world (MkOs as out fs)) (map_lookup fd (Fs.open fs)))
+        (read_live fd n left (hows as) out fs)))
+    (rw hl)
+    rfl))
+(fulfills os_read_took
+  (by
+    (rw (read_os as out fs fd n left hl))
+    (unfold read_live)
+    (rw (next_hows as))
+    (rw h)
+    (rw (rest_hows_is as))
+    rfl))
+(fulfills os_read_err
+  (by
+    (rw (read_os as out fs fd n left hl))
+    (unfold read_live)
+    (rw (next_hows as))
+    (rw h)
+    (rw (rest_hows_is as))
+    rfl))
+(fulfills os_read_kill
+  (by
+    (rw (read_os as out fs fd n left hl))
+    (unfold read_live)
+    (rw (next_hows as))
+    (rw h)
+    (apply And.intro (rfl) (rfl))))
+(fulfills sys_read_most
+  (by
+    (unfold sys_read)
+    (cases (World.lf w) hl
+      ((Live ()
+         (show
+           (<=
+             (List.length
+               (got_bytes (Prod.fst (read_at fd n w (map_lookup fd (Fs.open (World.fs w)))))))
+             n))
+         (cases (map_lookup fd (Fs.open (World.fs w))) hm
+           ((none () (exact (Nat.zero_le n)))
+            (some (left)
+              (show
+                (<=
+                  (List.length
+                    (got_bytes
+                      (Prod.fst (read_live fd n left (World.ans w) (World.out w) (World.fs w)))))
+                  n))
+              (unfold read_live)
+              (cases (next_how (World.ans w)) hh
+                ((HTook (t)
+                   (show
+                     (<= (List.length (as_bytes (List.take (gave t n (List.length left)) left))) n))
+                   (rw (as_bytes_length (List.take (gave t n (List.length left)) left)))
+                   (rw
+                     (list_take_len Nat (gave t n (List.length left)) left
+                       (gave_le_left t n (List.length left))))
+                   (exact (gave_le_asked t n (List.length left))))
+                 (HErr (e) (exact (Nat.zero_le n)))
+                 (HKill () (exact (Nat.zero_le n)))))))))
+       (Exited (s) (exact (Nat.zero_le n)))
+       (Killed () (exact (Nat.zero_le n)))))))
+(fulfills sys_read_bytes
+  (by
+    (unfold sys_read)
+    (cases (World.lf w) hl
+      ((Live ()
+         (show
+           (=
+             (as_bytes
+               (got_bytes (Prod.fst (read_at fd n w (map_lookup fd (Fs.open (World.fs w)))))))
+             (got_bytes (Prod.fst (read_at fd n w (map_lookup fd (Fs.open (World.fs w))))))))
+         (cases (map_lookup fd (Fs.open (World.fs w))) hm
+           ((none () rfl)
+            (some (left)
+              (show
+                (=
+                  (as_bytes
+                    (got_bytes
+                      (Prod.fst (read_live fd n left (World.ans w) (World.out w) (World.fs w)))))
+                  (got_bytes
+                    (Prod.fst (read_live fd n left (World.ans w) (World.out w) (World.fs w))))))
+              (unfold read_live)
+              (cases (next_how (World.ans w)) hh
+                ((HTook (t) (exact (as_bytes_idem (List.take (gave t n (List.length left)) left))))
+                 (HErr (e) rfl)
+                 (HKill () rfl)))))))
+       (Exited (s) rfl)
+       (Killed () rfl)))))

@@ -1,29 +1,54 @@
 ;;; v3/compile/x86/file.shard — A PROGRAM'S FILE, made by no hand: the executable of a World
-;;; program whose module's one outside function is the platform's `write_all`, as a FUNCTION of
-;;; what the program says of its start — the data words the start pushes, the addresses it
-;;; hands the entry (startup.shard) — of its module and of the entry's index (`pf_file`); what
-;;; it is for that file to end as the program's meaning says (`file_ends_as`, a program of its
-;;; arguments; `file_ends_plain`, a program of none); and the theorems that give it
-;;; (`file_ends_intro`, `file_ends_plain_intro`, both from `file_ends_core`) from the facts of
-;;; the assembled file — each closed by computation at a program — and the entry's tie in any
-;;; memory the start leaves. A program states its file's theorem in one line and its build
-;;; proves it (../file_walk.shard); what the start hands over is turned into the
-;;; representations a tie asks for by ../start_rep.shard.
+;;; program and THE MODULES IT RESTS ON, linked. After the start-up stands the system call's
+;;; code (sys.shard `sys_code`), then each library's module, compiled on its own by the pass,
+;;; then the program's — what stands before the program an `Lnk` (../lnk.shard, with the
+;;; answers `lk_ans` and a module's outside functions `lk_wx`), each module naming what it
+;;; imports as the position of a part and a function's index there.
+;;;   `lk_place put f`     THE LAYOUT, by computation: each part's base, listing and entries —
+;;;       the system call's code at `put`, a module at the end of what stands before it,
+;;;       given the entry and stack need of each of its imports
+;;;   `pf_file`            THE FILE, a function of what the program says of its start — the
+;;;       data words the start pushes, the addresses it hands the entry (startup.shard) —, of
+;;;       what stands before the program, its module, its imports and the entry's index
+;;;   `file_ends_as`       what it is for that file to end as the program's meaning says, a
+;;;       program of its arguments; `file_ends_deep`, the same of a run within a depth D;
+;;;       `file_ends_plain`, of a program of no argument
+;;;   `file_ends_intro`, `file_ends_deep_intro`, `file_ends_plain_intro`, from `file_ends_core`:
+;;;       THE THEOREMS that give it from the facts of the assembled file — each closed by
+;;;       computation at a program — and the entry's tie in any memory the start leaves, its
+;;;       outside functions `lk_wx`.
+;;; Proven once, by induction on what stands before the program (`lk_parts_realize`): every
+;;; function of every part realizes its answer at its entry — the system call's code by its
+;;; own theorem (sys.shard `sys_ans_realizes`), a module by the module's theorem
+;;; (module.shard `wmodule_realizes`), its outside functions by the parts below it; then the
+;;; program's module by the same theorem at the depth (`wmodule_deep`). Nothing is proven of
+;;; a library's code here but that the pass compiled it. A program states its file's theorem
+;;; in one line and its build proves it (../file_walk.shard); what the start hands over is
+;;; turned into the representations a tie asks for by ../start_rep.shard.
+;;; Not here: a part that is neither the system call's code nor a compiled module
+;;; (hand-written code as a library's function), a LIBRARY's function whose run opens a call
+;;; that may nest (its answer is a run at the depth 0), and leaving out a module nothing calls.
 (import "pass.shard")
 (import "code.shard")
 (import "startup.shard")
-(import "put.shard")
+(import "sys.shard")
 (import "module.shard")
 (import "link.shard")
-(import "../put.shard")
+(import "../sys.shard")
 (import "../tie_at.shard")
+(import "../ext_at.shard")
+(import "../lnk.shard")
 (import "../../models/x86/bytes.shard")
 (import "../../models/x86/args.shard")
 (import "../../models/x86/world.shard")
 (use std.mem)
-(use std.world)
+(use os.world)
+(use os.how)
 (use compile.ir)
-(use compile.put)
+(use compile.sys)
+(use compile.ext_at)
+(use compile.lnk)
+(use compile.lnk.Lnk)
 (use compile.stretch)
 (use compile.tie)
 (use compile.tie_at)
@@ -31,7 +56,7 @@
 (use compile.x86.link)
 (use compile.x86.module)
 (use compile.x86.pass)
-(use compile.x86.put)
+(use compile.x86.sys)
 (use compile.x86.seam)
 (use compile.x86.startup)
 (use compile.x86.startup.Arg)
@@ -54,63 +79,638 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 
-;; ---- the file ---------------------------------------------------------------------------------------
-;; after the start-up stand `write_all`'s instructions, then the module's, compiled with
-;; `write_all` as its one outside function
-(fn pf_put ((data (List (BitVec 64))) (argd (List Arg))) Nat (start_end data argd))
-(fn pf_base ((data (List (BitVec 64))) (argd (List Arg))) Nat
-  (+ (start_end data argd) (isize put_code)))
-(fn pf_outs ((data (List (BitVec 64))) (argd (List Arg))) (List (Prod Nat Nat))
-  (cons (Prod.mk (pf_put data argd) 0) nil))
-(fn pf_listing ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn))) (List Instr)
-  (match (compile (pf_outs data argd) p (pf_base data argd))
+;; ---- code that realizes a function's run realizes its answer at a seam -----------------------------------
+;; where outside function j of a run answers as a compiled function's own run does
+;; (../ext_at.shard `run_ext`), code that realizes the function's run realizes that outside
+;; function's answer: what the module's theorem gives of a library is what the theorem asks
+;; of a caller's outside function
+(theorem ext_realizes
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (E Nat)
+   (k Nat)
+   (rs (List Seg))
+   (p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (dp Nat)
+   (g IFn)
+   (wx2 (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (j Nat)
+   (hj
+     (forall ((vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j vs m o) (run_ext p wx rs dp g vs m o))))
+   (hr (wrealizes tbl clo chi E k rs (wfn_ans p wx rs dp g))))
+  (wrealizes tbl clo chi E k rs (wext_ans wx2 j))
+  (by
+    (apply (wrealizes_sub tbl clo chi E k rs (wfn_ans p wx rs dp g) (wext_ans wx2 j))
+      ((intro vs m o out h)
+       (have h2 (= (wx2 j vs m o) (some out)) (exact h))
+       (exact (run_ext_inv p wx rs dp g vs m o out (Eq.trans (Eq.symm (hj vs m o)) h2))))
+      ((exact hr)))))
+
+;; ---- the layout -----------------------------------------------------------------------------------------
+;; A part: its base address, its listing and each function's entry and stack need. The parts
+;; of a file stand in a list the LATEST FIRST, so the part of position k is the one with k
+;; parts after it.
+(fn lk_ent ((ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))) (k Nat) (i Nat))
+  (Option (Prod Nat Nat))
+  (measure (struct ps))
+  (match ps
+    (nil none)
+    ((cons x r) (if (= k (List.length r)) (pair_at (Prod.snd (Prod.snd x)) i) (lk_ent r k i)))))
+;; the entry and need of each import
+(fn lk_outs
+  ((ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))) (imps (List (Prod Nat Nat))))
+  (Option (List (Prod Nat Nat)))
+  (measure (struct imps))
+  (match imps
+    (nil (some nil))
+    ((cons ki r)
+     (match (lk_ent ps (Prod.fst ki) (Prod.snd ki))
+       (none none)
+       ((some en)
+        (match (lk_outs ps r)
+          (none none)
+          ((some xs) (some (cons en xs)))))))))
+;; where the next part goes: after the latest
+(fn lk_end ((ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))) (put Nat)) Nat
+  (match ps
+    (nil put)
+    ((cons x _) (+ (Prod.fst x) (isize (Prod.fst (Prod.snd x)))))))
+;; the stub at `put`, its one function's entry there with no word of stack; then each module
+;; compiled at the end of what stands before it, given the entries of its imports
+(fn lk_place ((put Nat) (f Lnk))
+  (Option (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat))))))
+  (measure (struct f))
+  (match f
+    (LStub (some (cons (Prod.mk put (Prod.mk sys_code (cons (Prod.mk put 0) nil))) nil)))
+    ((LThen g l imps)
+     (match (lk_place put g)
+       (none none)
+       ((some ps)
+        (match (lk_outs ps imps)
+          (none none)
+          ((some xs)
+           (match (compile xs l (lk_end ps put))
+             (none none)
+             ((some q) (some (cons (Prod.mk (lk_end ps put) q) ps)))))))))))
+;; every part's listing stands in a table, as a check
+(fn lk_placedb
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))))
+  Bool
+  (measure (struct ps))
+  (match ps
+    (nil true)
+    ((cons x r) (if (placedb tbl (Prod.fst x) (Prod.fst (Prod.snd x))) (lk_placedb tbl r) false))))
+;; the parts' rows and lines, the earliest first
+(fn lk_xt ((ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))))
+  (List (Prod Nat (Prod Instr Nat)))
+  (measure (struct ps))
+  (match ps
+    (nil nil)
+    ((cons x r) (List.append (lk_xt r) (layout (Prod.fst (Prod.snd x)) (Prod.fst x))))))
+(fn lk_lines ((ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat))))))) (List Asm)
+  (measure (struct ps))
+  (match ps
+    (nil nil)
+    ((cons x r) (List.append (lk_lines r) (lines (Prod.fst (Prod.snd x)))))))
+
+;; ---- every part realizes its answer ---------------------------------------------------------------------
+(def lk_inv
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (rs (List Seg))
+   (f Lnk)
+   (ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))))
+  Prop
+  (forall ((k Nat) (i Nat) (en (Prod Nat Nat)))
+    (-> (= (lk_ent ps k i) (some en))
+      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans (lk_ans rs f k) i)))))
+;; so each import of a module that stands on the parts does: what the module's theorem asks
+;; of a module's outside functions
+(theorem lk_outs_realize
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (rs (List Seg))
+   (f Lnk)
+   (ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat))))))
+   (hinv (lk_inv tbl clo chi rs f ps))
+   (imps (List (Prod Nat Nat))))
+  (forall ((xs (List (Prod Nat Nat))))
+    (-> (= (lk_outs ps imps) (some xs))
+      (forall ((j Nat) (en (Prod Nat Nat)))
+        (-> (= (pair_at xs j) (some en))
+          (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans (lk_wx rs f imps) j))))))
+  (by
+    (induction imps
+      ((nil () (intro xs h j en hj)
+         (have e (= (some (@List.nil (Prod Nat Nat))) (some xs)) (rw (<- h)) rfl)
+         (have e2 (= (@List.nil (Prod Nat Nat)) xs) (exact (Option.some.inj e)))
+         (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (rw (<- hj)) (rw (<- e2)) rfl)
+         (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+       (cons (ki r ih) (intro xs h j en hj)
+         (have key
+           (-> (= (lk_outs ps (cons ki r)) (some xs))
+             (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs
+               (wext_ans (lk_wx rs f (cons ki r)) j)))
+           (rw lk_outs.eq_2)
+           (cases (lk_ent ps (Prod.fst ki) (Prod.snd ki)) he
+             ((none () (reduce) (intro h0) (exact (absurd (Eq.symm h0) (Option.some_ne_none xs))))
+              (some (e1) (reduce)
+                (cases (lk_outs ps r) hr
+                  ((none () (reduce) (intro h0)
+                     (exact (absurd (Eq.symm h0) (Option.some_ne_none xs))))
+                   (some (xr) (reduce) (intro h0)
+                     (have exs (= (cons e1 xr) xs) (exact (Option.some.inj h0)))
+                     (have hj2 (= (pair_at (cons e1 xr) j) (some en)) (rw exs) (exact hj))
+                     (cases (Nat.decEq j 0)
+                       ((isTrue (hz)
+                          (have h1 (= (some e1) (some en))
+                            (rw (<- hj2))
+                            (rw pair_at.eq_2)
+                            (rw (if_pos hz))
+                            rfl)
+                          (have ee (= e1 en) (exact (Option.some.inj h1)))
+                          (have hr1
+                            (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs
+                              (wext_ans (lk_ans rs f (Prod.fst ki)) (Prod.snd ki)))
+                            (rw (<- ee))
+                            (exact (hinv (Prod.fst ki) (Prod.snd ki) e1 he)))
+                          (apply
+                            (wrealizes_sub tbl clo chi (Prod.fst en) (Prod.snd en) rs
+                              (wext_ans (lk_ans rs f (Prod.fst ki)) (Prod.snd ki))
+                              (wext_ans (lk_wx rs f (cons ki r)) j))
+                            ((intro vs m o out h2)
+                             (have h3 (= (lk_wx rs f (cons ki r) j vs m o) (some out)) (exact h2))
+                             (have h4 (= (lk_wx rs f (cons ki r) 0 vs m o) (some out))
+                               (rw (<- hz))
+                               (exact h3))
+                             (have h5
+                               (= (lk_ans rs f (Prod.fst ki) (Prod.snd ki) vs m o) (some out))
+                               (rw (<- (lk_wx_here rs f ki r vs m o)))
+                               (exact h4))
+                             (exact h5))
+                            ((exact hr1))))
+                        (isFalse (hnz)
+                          (have h1 (= (pair_at xr (- j 1)) (some en))
+                            (rw (<- hj2))
+                            (rw pair_at.eq_2)
+                            (rw (if_neg hnz))
+                            rfl)
+                          (apply
+                            (wrealizes_sub tbl clo chi (Prod.fst en) (Prod.snd en) rs
+                              (wext_ans (lk_wx rs f r) (- j 1))
+                              (wext_ans (lk_wx rs f (cons ki r)) j))
+                            ((intro vs m o out h2)
+                             (have h3 (= (lk_wx rs f (cons ki r) j vs m o) (some out)) (exact h2))
+                             (have h4 (= (lk_wx rs f r (- j 1) vs m o) (some out))
+                               (rw (<- (lk_wx_next rs f ki r j vs m o hnz)))
+                               (exact h3))
+                             (exact h4))
+                            ((exact (ih xr hr (- j 1) en h1))))))))))))))
+         (exact (key h)))))))
+;; A MODULE THAT STANDS ON THE PARTS: each of its functions realizes its own run's answer, its
+;; outside functions the answers of its imports — the module's theorem
+(theorem lk_mod_realizes
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (rs (List Seg))
+   (f Lnk)
+   (ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat))))))
+   (l (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (xs (List (Prod Nat Nat)))
+   (base Nat)
+   (listing (List Instr))
+   (fo (List (Prod Nat Nat)))
+   (hall (= (all_within tbl clo chi) true))
+   (hchi (<= (+ chi 15) 18446744073709551616))
+   (hinv (lk_inv tbl clo chi rs f ps))
+   (hxs (= (lk_outs ps imps) (some xs)))
+   (hc (= (compile xs l base) (some (Prod.mk listing fo))))
+   (hpl (placed tbl base listing)))
+  (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
+    (-> (= (fn_at l i) (some g)) (= (pair_at fo i) (some en))
+      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wfn_ans l (lk_wx rs f imps) rs 0 g))))
+  (exact
+    (wmodule_realizes l (lk_wx rs f imps) rs tbl clo chi xs base listing fo hall hchi
+      (lk_outs_realize tbl clo chi rs f ps hinv imps xs hxs)
+      hc
+      hpl)))
+;; the same at a depth D, for the module a file is entered at: the static need and the words a
+;; level for each level (the module's theorem at a depth, module.shard `wmodule_deep`)
+(theorem lk_mod_deep
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (rs (List Seg))
+   (f Lnk)
+   (ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat))))))
+   (l (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (xs (List (Prod Nat Nat)))
+   (base Nat)
+   (listing (List Instr))
+   (fo (List (Prod Nat Nat)))
+   (hall (= (all_within tbl clo chi) true))
+   (hchi (<= (+ chi 15) 18446744073709551616))
+   (hinv (lk_inv tbl clo chi rs f ps))
+   (hxs (= (lk_outs ps imps) (some xs)))
+   (hc (= (compile xs l base) (some (Prod.mk listing fo))))
+   (hpl (placed tbl base listing))
+   (D Nat))
+  (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
+    (-> (= (fn_at l i) (some g)) (= (pair_at fo i) (some en))
+      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* (compile_bw xs l base) D)) rs
+        (wfn_ans l (lk_wx rs f imps) rs D g))))
+  (exact
+    (wmodule_deep l (lk_wx rs f imps) rs tbl clo chi xs base listing fo hall hchi
+      (lk_outs_realize tbl clo chi rs f ps hinv imps xs hxs)
+      hc
+      hpl
+      D)))
+;; the stub alone
+(theorem lk_inv_stub
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (rs (List Seg))
+   (put Nat)
+   (hall (= (all_within tbl clo chi) true))
+   (htop (<= (+ chi 15) 140737488355328))
+   (hpl (placed tbl put sys_code)))
+  (lk_inv tbl clo chi rs LStub
+    (cons (Prod.mk put (Prod.mk sys_code (cons (Prod.mk put 0) nil))) nil))
+  (by
+    (unfold lk_inv)
+    (intro k i en h)
+    (cases
+      (Nat.decEq k (List.length (@List.nil (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))))
+      ((isFalse (hk)
+         (have hn (= (@Option.none (Prod Nat Nat)) (some en))
+           (rw (<- h))
+           (rw lk_ent.eq_2)
+           (rw (if_neg hk))
+           rfl)
+         (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
+       (isTrue (hk)
+         (have h1 (= (pair_at (cons (Prod.mk put 0) nil) i) (some en))
+           (rw (<- h))
+           (rw lk_ent.eq_2)
+           (rw (if_pos hk))
+           rfl)
+         (cases (pair_at_one (Prod.mk put 0) i en h1)
+           ((intro (hi he)
+              (have hr1 (wrealizes tbl clo chi put 0 rs (sys_ans rs))
+                (exact (sys_ans_realizes tbl clo chi put rs hall htop hpl)))
+              (have hr2 (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (sys_ans rs))
+                (rw (<- he))
+                (exact hr1))
+              (apply
+                (wrealizes_sub tbl clo chi (Prod.fst en) (Prod.snd en) rs (sys_ans rs)
+                  (wext_ans (lk_ans rs LStub k) i))
+                ((intro vs m o out h2)
+                 (have h3 (= (lk_ans rs LStub k i vs m o) (some out)) (exact h2))
+                 (have h4 (= (sys_ext rs vs m o) (some out)) (exact h3))
+                 (exact h4))
+                ((exact hr2)))))))))))
+;; a module added: its functions by the module's theorem, the parts below as they were
+(theorem lk_inv_then
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (rs (List Seg))
+   (f Lnk)
+   (psg (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat))))))
+   (l (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (xs (List (Prod Nat Nat)))
+   (base Nat)
+   (q (Prod (List Instr) (List (Prod Nat Nat))))
+   (hall (= (all_within tbl clo chi) true))
+   (hchi (<= (+ chi 15) 18446744073709551616))
+   (hlen (= (List.length psg) (lk_size f)))
+   (hinv (lk_inv tbl clo chi rs f psg))
+   (hxs (= (lk_outs psg imps) (some xs)))
+   (hc (= (compile xs l base) (some q)))
+   (hpl (placed tbl base (Prod.fst q))))
+  (lk_inv tbl clo chi rs (LThen f l imps) (cons (Prod.mk base q) psg))
+  (by
+    (unfold lk_inv)
+    (intro k i en h)
+    (have hc2 (= (compile xs l base) (some (Prod.mk (Prod.fst q) (Prod.snd q))))
+      (rw hc)
+      (cases q ((mk (a b) rfl))))
+    (cases (Nat.decEq k (List.length psg))
+      ((isTrue (hk)
+         (have h1 (= (pair_at (Prod.snd q) i) (some en))
+           (rw (<- h))
+           (rw lk_ent.eq_2)
+           (rw (if_pos hk))
+           rfl)
+         (have hk2 (= k (lk_size f)) (rw (<- hlen)) (exact hk))
+         (cases (fn_at l i) hf
+           ((none () (intro c vs m fr o out hcode hargs hroom hdata hag hans)
+              (have h2 (= (lk_ans rs (LThen f l imps) k i vs m o) (some out)) (exact hans))
+              (have h3 (= (@Option.none Outcome) (some out))
+                (rw (<- (lk_ans_none rs f l imps k i hk2 hf vs m o)))
+                (exact h2))
+              (exact (absurd (Eq.symm h3) (Option.some_ne_none out))))
+            (some (g)
+              (exact
+                (ext_realizes tbl clo chi (Prod.fst en) (Prod.snd en) rs l (lk_wx rs f imps) 0 g
+                  (lk_ans rs (LThen f l imps) k)
+                  i
+                  (lk_ans_here rs f l imps k i g hk2 hf)
+                  (lk_mod_realizes tbl clo chi rs f psg l imps xs base (Prod.fst q) (Prod.snd q)
+                    hall
+                    hchi
+                    hinv
+                    hxs
+                    hc2
+                    hpl
+                    i
+                    g
+                    en
+                    hf
+                    h1)))))))
+       (isFalse (hk)
+         (have h1 (= (lk_ent psg k i) (some en)) (rw (<- h)) (rw lk_ent.eq_2) (rw (if_neg hk)) rfl)
+         (have hk2 (Not (= k (lk_size f))) (rw (<- hlen)) (exact hk))
+         (apply
+           (wrealizes_sub tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans (lk_ans rs f k) i)
+             (wext_ans (lk_ans rs (LThen f l imps) k) i))
+           ((intro vs m o out h2)
+            (have h3 (= (lk_ans rs (LThen f l imps) k i vs m o) (some out)) (exact h2))
+            (have h4 (= (lk_ans rs f k i vs m o) (some out))
+              (rw (<- (lk_ans_below rs f l imps k i hk2 vs m o)))
+              (exact h3))
+            (exact h4))
+           ((exact (hinv k i en h1)))))))))
+;; a table that has every part has each
+(theorem lk_placedb_inv
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (x (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))
+   (r (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))))
+  (-> (= (lk_placedb tbl (cons x r)) true)
+    (and (= (placedb tbl (Prod.fst x) (Prod.fst (Prod.snd x))) true) (= (lk_placedb tbl r) true)))
+  (by
+    (rw lk_placedb.eq_2)
+    (cases (placedb tbl (Prod.fst x) (Prod.fst (Prod.snd x))) hb
+      ((false () (reduce) (intro h0) (exact (absurd h0 Bool.false_ne_true)))
+       (true () (reduce) (intro h0) (exact (And.intro rfl h0)))))))
+;; EVERY PART REALIZES ITS ANSWER: in a table that lies in [clo, chi) below 2^47 less fifteen
+;; and has every part the layout placed
+(theorem lk_parts_realize
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (rs (List Seg))
+   (put Nat)
+   (hall (= (all_within tbl clo chi) true))
+   (htop (<= (+ chi 15) 140737488355328))
+   (f Lnk))
+  (forall ((ps (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))))
+    (-> (= (lk_place put f) (some ps)) (= (lk_placedb tbl ps) true)
+      (and (= (List.length ps) (lk_size f)) (lk_inv tbl clo chi rs f ps))))
+  (by
+    (have hchi (<= (+ chi 15) 18446744073709551616) (arith htop))
+    (induction f
+      ((LStub () (intro ps h hp)
+         (have e
+           (= (some (cons (Prod.mk put (Prod.mk sys_code (cons (Prod.mk put 0) nil))) nil))
+             (some ps))
+           (rw (<- h))
+           rfl)
+         (have e2 (= (cons (Prod.mk put (Prod.mk sys_code (cons (Prod.mk put 0) nil))) nil) ps)
+           (exact (Option.some.inj e)))
+         (have hp2
+           (=
+             (lk_placedb tbl (cons (Prod.mk put (Prod.mk sys_code (cons (Prod.mk put 0) nil))) nil))
+             true)
+           (rw e2)
+           (exact hp))
+         (have hpb (= (placedb tbl put sys_code) true)
+           (exact
+             (And.left
+               (lk_placedb_inv tbl (Prod.mk put (Prod.mk sys_code (cons (Prod.mk put 0) nil))) nil
+                 hp2))))
+         (have hpl (placed tbl put sys_code) (exact (placedb_ok tbl sys_code put hpb)))
+         (rw (<- e2))
+         (apply And.intro (rfl) ((exact (lk_inv_stub tbl clo chi rs put hall htop hpl)))))
+       (LThen (g l imps ih) (intro ps h hp)
+         (have key
+           (-> (= (lk_place put (LThen g l imps)) (some ps))
+             (and (= (List.length ps) (lk_size (LThen g l imps)))
+               (lk_inv tbl clo chi rs (LThen g l imps) ps)))
+           (rw lk_place.eq_2)
+           (cases (lk_place put g) h1
+             ((none () (reduce) (intro h0) (exact (absurd (Eq.symm h0) (Option.some_ne_none ps))))
+              (some (psg) (reduce)
+                (cases (lk_outs psg imps) h2
+                  ((none () (reduce) (intro h0)
+                     (exact (absurd (Eq.symm h0) (Option.some_ne_none ps))))
+                   (some (xs) (reduce)
+                     (cases (compile xs l (lk_end psg put)) h3
+                       ((none () (reduce) (intro h0)
+                          (exact (absurd (Eq.symm h0) (Option.some_ne_none ps))))
+                        (some (q) (reduce) (intro h0)
+                          (have e2 (= (cons (Prod.mk (lk_end psg put) q) psg) ps)
+                            (exact (Option.some.inj h0)))
+                          (have hp2
+                            (= (lk_placedb tbl (cons (Prod.mk (lk_end psg put) q) psg)) true)
+                            (rw e2)
+                            (exact hp))
+                          (have hpi
+                            (and (= (placedb tbl (lk_end psg put) (Prod.fst q)) true)
+                              (= (lk_placedb tbl psg) true))
+                            (exact (lk_placedb_inv tbl (Prod.mk (lk_end psg put) q) psg hp2)))
+                          (have hg
+                            (and (= (List.length psg) (lk_size g)) (lk_inv tbl clo chi rs g psg))
+                            (exact (ih psg h1 (And.right hpi))))
+                          (have hpl (placed tbl (lk_end psg put) (Prod.fst q))
+                            (exact (placedb_ok tbl (Prod.fst q) (lk_end psg put) (And.left hpi))))
+                          (rw (<- e2))
+                          (apply And.intro
+                            ((show (= (+ (List.length psg) 1) (+ (lk_size g) 1)))
+                             (rw (And.left hg))
+                             rfl)
+                            ((exact
+                               (lk_inv_then tbl clo chi rs g psg l imps xs (lk_end psg put) q hall
+                                 hchi
+                                 (And.left hg)
+                                 (And.right hg)
+                                 h2
+                                 h3
+                                 hpl))))))))))))))
+         (exact (key h)))))))
+
+;; ---- the file -------------------------------------------------------------------------------------------
+;; the parts that stand before the program, and where it goes
+(fn pf_parts ((data (List (BitVec 64))) (nroom Nat) (argd (List Arg)) (f Lnk))
+  (List (Prod Nat (Prod (List Instr) (List (Prod Nat Nat)))))
+  (match (lk_place (start_end data nroom argd) f)
     (none nil)
-    ((some (Prod.mk l f)) l)))
-(fn pf_entries ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn))) (List (Prod Nat Nat))
-  (match (compile (pf_outs data argd) p (pf_base data argd))
+    ((some ps) ps)))
+(fn pf_base ((data (List (BitVec 64))) (nroom Nat) (argd (List Arg)) (f Lnk)) Nat
+  (lk_end (pf_parts data nroom argd f) (start_end data nroom argd)))
+(fn pf_xs
+  ((data (List (BitVec 64))) (nroom Nat) (argd (List Arg)) (f Lnk) (imps (List (Prod Nat Nat))))
+  (List (Prod Nat Nat))
+  (match (lk_outs (pf_parts data nroom argd f) imps)
     (none nil)
-    ((some (Prod.mk l f)) f)))
-(fn pf_at ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat)) Nat
-  (match (pair_at (pf_entries data argd p) i)
+    ((some xs) xs)))
+(fn pf_listing
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat))))
+  (List Instr)
+  (match (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+    (none nil)
+    ((some (Prod.mk x e)) x)))
+(fn pf_entries
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat))))
+  (List (Prod Nat Nat))
+  (match (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+    (none nil)
+    ((some (Prod.mk x e)) e)))
+(fn pf_at
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  Nat
+  (match (pair_at (pf_entries data nroom argd f p imps) i)
     (none 0)
     ((some en) (Prod.fst en))))
-(fn pf_need ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat)) Nat
-  (match (pair_at (pf_entries data argd p) i)
+(fn pf_need
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  Nat
+  (match (pair_at (pf_entries data nroom argd f p imps) i)
     (none 0)
     ((some en) (Prod.snd en))))
-;; the words a level of the file's module: what each level of a run's depth adds to a
-;; function's stack need (pass.shard `compile_bw`; 0 where no call of the module may nest)
-(fn pf_bw ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn))) Nat
-  (compile_bw (pf_outs data argd) p (pf_base data argd)))
-(fn pf_lines ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat)) (List Asm)
-  (List.append (lines put_code)
-    (label_at (pf_listing data argd p) (pf_base data argd) (pf_at data argd p i) 1)))
-(fn pf_d ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat)) Nat
-  (rel (pf_at data argd p i) (start_ret data argd)))
-(fn pf_xt ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)))
+;; the words a level of the entry's module: what each level of a run's depth costs in stack
+(fn pf_bw
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat))))
+  Nat
+  (compile_bw (pf_xs data nroom argd f imps) p (pf_base data nroom argd f)))
+(fn pf_lines
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (List Asm)
+  (List.append (lk_lines (pf_parts data nroom argd f))
+    (label_at (pf_listing data nroom argd f p imps) (pf_base data nroom argd f)
+      (pf_at data nroom argd f p imps i)
+      1)))
+(fn pf_d
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  Nat
+  (rel (pf_at data nroom argd f p imps i) (start_ret data nroom argd)))
+(fn pf_xt
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat))))
   (List (Prod Nat (Prod Instr Nat)))
-  (List.append (layout put_code (pf_put data argd))
-    (layout (pf_listing data argd p) (pf_base data argd))))
-(fn pf_tbl ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat))
+  (List.append (lk_xt (pf_parts data nroom argd f))
+    (layout (pf_listing data nroom argd f p imps) (pf_base data nroom argd f))))
+(fn pf_tbl
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
   (List (Prod Nat (Prod Instr Nat)))
-  (start_table data argd (pf_d data argd p i) (pf_xt data argd p)))
-(fn pf_chi ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn))) Nat
-  (+ (pf_base data argd) (isize (pf_listing data argd p))))
-(fn pf_image ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat)) (List Nat)
-  (match (assemble (start_listing data argd 1 (pf_lines data argd p i)))
+  (start_table data nroom argd (pf_d data nroom argd f p imps i) (pf_xt data nroom argd f p imps)))
+(fn pf_chi
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat))))
+  Nat
+  (+ (pf_base data nroom argd f) (isize (pf_listing data nroom argd f p imps))))
+(fn pf_image
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (List Nat)
+  (match (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
     (none nil)
     ((some code) code)))
-(fn pf_instrs ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat)) (List Instr)
+(fn pf_instrs
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (List Instr)
   (match
-    (resolve (start_listing data argd 1 (pf_lines data argd p i))
-      (start_listing data argd 1 (pf_lines data argd p i))
+    (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+      (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
       0)
     (none nil)
     ((some is) is)))
-
 ;; THE FILE: the bytes of the executable
-(fn pf_file ((data (List (BitVec 64))) (argd (List Arg)) (p (List IFn)) (i Nat)) (List Nat)
-  (elf_exec (pf_image data argd p i)))
+(fn pf_file
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (List Nat)
+  (elf_exec (pf_image data nroom argd f p imps i)))
 
 ;; ---- what the file is to do --------------------------------------------------------------------------
 ;; (how a process ends whose program is a function on a World: models/x86/world.shard
@@ -123,50 +723,56 @@
 ;; this number
 (def file_ends_deep
   ((data (List (BitVec 64)))
+   (nroom Nat)
    (argd (List Arg))
+   (f Lnk)
    (p (List IFn))
+   (imps (List (Prod Nat Nat)))
    (i Nat)
    (D Nat)
-   (f (-> (List (List Nat)) World (Prod (BitVec 64) World))))
+   (mean (-> (List (List Nat)) World (Prod (BitVec 64) World))))
   Prop
   (forall
-    ((lo Nat)
-     (sp Nat)
-     (hi Nat)
-     (r Regs)
-     (fl Flags)
-     (m Mem)
-     (args (List (List Nat)))
-     (as (List Answer)))
+    ((lo Nat) (sp Nat) (hi Nat) (r Regs) (fl Flags) (m Mem) (args (List (List Nat))) (as Kern))
     (->
-      (stack_ok lo sp hi (+ (pf_chi data argd p) 15)
-        (+ (+ (List.length data) (+ (pf_need data argd p i) (* (pf_bw data argd p) D))) 1))
+      (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
+        (+
+          (+ (+ (List.length data) nroom)
+            (+ (pf_need data nroom argd f p imps i) (* (pf_bw data nroom argd f p imps) D)))
+          1))
       (args_at m sp hi args)
-      (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as (prog_res f args as)))))
+      (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as
+        (prog_res mean args as)))))
 ;; the same of a program whose run opens no call that may nest: the depth 0, the static need
 (def file_ends_as
   ((data (List (BitVec 64)))
+   (nroom Nat)
    (argd (List Arg))
+   (f Lnk)
    (p (List IFn))
+   (imps (List (Prod Nat Nat)))
    (i Nat)
-   (f (-> (List (List Nat)) World (Prod (BitVec 64) World))))
+   (mean (-> (List (List Nat)) World (Prod (BitVec 64) World))))
   Prop
-  (file_ends_deep data argd p i 0 f))
+  (file_ends_deep data nroom argd f p imps i 0 mean))
 
 ;; the same of a program that is given no argument and looks at none: nothing is asked of what
 ;; the kernel left at the stack pointer
 (def file_ends_plain
   ((data (List (BitVec 64)))
+   (nroom Nat)
    (argd (List Arg))
+   (f Lnk)
    (p (List IFn))
+   (imps (List (Prod Nat Nat)))
    (i Nat)
-   (f (-> World (Prod (BitVec 64) World))))
+   (mean (-> World (Prod (BitVec 64) World))))
   Prop
-  (forall ((lo Nat) (sp Nat) (hi Nat) (r Regs) (fl Flags) (m Mem) (as (List Answer)))
+  (forall ((lo Nat) (sp Nat) (hi Nat) (r Regs) (fl Flags) (m Mem) (as Kern))
     (->
-      (stack_ok lo sp hi (+ (pf_chi data argd p) 15)
-        (+ (+ (List.length data) (pf_need data argd p i)) 1))
-      (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as (plain_res f as)))))
+      (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
+        (+ (+ (+ (List.length data) nroom) (pf_need data nroom argd f p imps i)) 1))
+      (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as (plain_res mean as)))))
 
 ;; a function's tie at a World under SOME condition on the memory it leaves
 (def fn_gives_at
@@ -267,38 +873,53 @@
 ;; left, the data words standing at their base — is tied to that status and that World
 (theorem file_ends_core
   ((data (List (BitVec 64)))
+   (nroom Nat)
    (argd (List Arg))
+   (f Lnk)
    (p (List IFn))
+   (imps (List (Prod Nat Nat)))
    (i Nat)
    (D Nat)
    (nd Nat)
-   (hnd (= nd (+ (pf_need data argd p i) (* (pf_bw data argd p) D))))
+   (hnd (= nd (+ (pf_need data nroom argd f p imps i) (* (pf_bw data nroom argd f p imps) D))))
    (g IFn implicit)
    (v (BitVec 64) implicit)
+   (hlp (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
+   (hxs (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
    (hc
-     (= (compile (pf_outs data argd) p (pf_base data argd))
-       (some (Prod.mk (pf_listing data argd p) (pf_entries data argd p)))))
+     (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+       (some (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps)))))
    (he
-     (= (pair_at (pf_entries data argd p) i)
-       (some (Prod.mk (pf_at data argd p i) (pf_need data argd p i)))))
+     (= (pair_at (pf_entries data nroom argd f p imps) i)
+       (some (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i)))))
    (ha
-     (= (assemble (start_listing data argd 1 (pf_lines data argd p i)))
-       (some (pf_image data argd p i))))
+     (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
+       (some (pf_image data nroom argd f p imps i))))
    (hr
      (=
-       (resolve (start_listing data argd 1 (pf_lines data argd p i))
-         (start_listing data argd 1 (pf_lines data argd p i))
+       (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+         (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
          0)
-       (some (pf_instrs data argd p i))))
-   (hl (= (layout (pf_instrs data argd p i) 4194424) (pf_tbl data argd p i)))
+       (some (pf_instrs data nroom argd f p imps i))))
+   (hl
+     (= (layout (pf_instrs data nroom argd f p imps i) 4194424) (pf_tbl data nroom argd f p imps i)))
    (ht
-     (= (w64_add (w64 (start_ret data argd)) (w64 (pf_d data argd p i))) (w64 (pf_at data argd p i))))
-   (hw (= (all_within (pf_tbl data argd p i) 4194424 (pf_chi data argd p)) true))
-   (hce (<= (+ 4194424 (List.length (pf_image data argd p i))) (pf_chi data argd p)))
-   (htop (<= (+ (pf_chi data argd p) 15) 140737488355328))
+     (= (w64_add (w64 (start_ret data nroom argd)) (w64 (pf_d data nroom argd f p imps i)))
+       (w64 (pf_at data nroom argd f p imps i))))
+   (hw
+     (= (all_within (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps))
+       true))
+   (hce
+     (<= (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
+       (pf_chi data nroom argd f p imps)))
+   (htop (<= (+ (pf_chi data nroom argd f p imps) 15) 140737488355328))
    (hn (<= (List.length argd) 6))
-   (hp (= (placedb (pf_tbl data argd p i) (pf_base data argd) (pf_listing data argd p)) true))
-   (hpp (= (placedb (pf_tbl data argd p i) (pf_put data argd) put_code) true))
+   (hp
+     (=
+       (placedb (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
+         (pf_listing data nroom argd f p imps))
+       true))
+   (hps (= (lk_placedb (pf_tbl data nroom argd f p imps i) (pf_parts data nroom argd f)) true))
    (hg (= (fn_at p i) (some g)))
    (lo Nat)
    (sp Nat)
@@ -306,86 +927,113 @@
    (r Regs)
    (fl Flags)
    (m Mem)
-   (as (List Answer))
+   (as Kern)
    (wq World)
-   (hst (stack_ok lo sp hi (+ (pf_chi data argd p) 15) (+ (+ (List.length data) nd) 1)))
+   (hst
+     (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
+       (+ (+ (+ (List.length data) nroom) nd) 1)))
    (hgive
      (forall ((m0 Mem))
-       (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-         (= (+ (start_base sp data) (* 8 (List.length data))) sp)
-         (<= (start_base sp data) sp)
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+         (<= (start_base sp data nroom) sp)
          (<= sp hi)
          (<= hi 140737488355328)
-         (holds m0 (start_base sp data) data)
+         (holds m0 (start_base sp data nroom) data)
          (same_outside m m0 0 sp)
-         (fn_gives_in p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
+         (fn_gives_in p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+           (args_rs (start_base sp data nroom) hi)
            g
-           (arg_words (w64 (start_base sp data)) argd)
+           (arg_words (w64 (start_base sp data nroom)) argd)
            m0
            (os_world (os_start as))
            v
            wq
            D)))))
-  (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as (world_res v wq))
+  (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as (world_res v wq))
   (by
-    (have hfit (<= (+ lo (* 8 (+ (+ (List.length data) nd) 1))) sp)
+    (have hfit (<= (+ lo (* 8 (+ (+ (+ (List.length data) nroom) nd) 1))) sp)
       (exact (And.left (And.right hst))))
     (have hsh (<= sp hi) (exact (And.left (And.right (And.right hst)))))
     (have hhi (<= hi 140737488355328) (exact (And.right (And.right (And.right hst)))))
-    (have h8 (<= (* 8 (List.length data)) sp) (arith))
-    (have hsb (= (+ (start_base sp data) (* 8 (List.length data))) sp)
+    (have h8 (<= (* 8 (+ (List.length data) nroom)) sp) (arith))
+    (have hsb (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
       (exact (Nat.sub_add_cancel h8)))
-    (have hbs (<= (start_base sp data) sp) (arith))
-    (have hb (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328) (arith))
-    (have hchi (<= (+ (pf_chi data argd p) 15) 18446744073709551616) (arith))
-    (have hplaced (placed (pf_tbl data argd p i) (pf_base data argd) (pf_listing data argd p))
-      (exact (placedb_ok (pf_tbl data argd p i) (pf_listing data argd p) (pf_base data argd) hp)))
-    (have hpplaced (placed (pf_tbl data argd p i) (pf_put data argd) put_code)
-      (exact (placedb_ok (pf_tbl data argd p i) put_code (pf_put data argd) hpp)))
+    (have hbs (<= (start_base sp data nroom) sp) (arith))
+    (have hb (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+      (arith))
+    (have hchi (<= (+ (pf_chi data nroom argd f p imps) 15) 18446744073709551616) (arith))
+    (have hplaced
+      (placed (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
+        (pf_listing data nroom argd f p imps))
+      (exact
+        (placedb_ok (pf_tbl data nroom argd f p imps i) (pf_listing data nroom argd f p imps)
+          (pf_base data nroom argd f)
+          hp)))
+    ;; every part before the program realizes its answer
+    (have hparts
+      (and (= (List.length (pf_parts data nroom argd f)) (lk_size f))
+        (lk_inv (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps)
+          (args_rs (start_base sp data nroom) hi)
+          f
+          (pf_parts data nroom argd f)))
+      (exact
+        (lk_parts_realize (pf_tbl data nroom argd f p imps i) 4194424
+          (pf_chi data nroom argd f p imps)
+          (args_rs (start_base sp data nroom) hi)
+          (start_end data nroom argd)
+          hw
+          htop
+          f
+          (pf_parts data nroom argd f)
+          hlp
+          hps)))
+    ;; so the entry realizes its run's answer: the module's theorem at the depth, of the program
     (have hreal
-      (wrealizes (pf_tbl data argd p i) 4194424 (pf_chi data argd p) (pf_at data argd p i) nd
-        (args_rs (start_base sp data) hi)
-        (wfn_ans p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi) D g))
+      (wrealizes (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps)
+        (pf_at data nroom argd f p imps i)
+        nd
+        (args_rs (start_base sp data nroom) hi)
+        (wfn_ans p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+          (args_rs (start_base sp data nroom) hi)
+          D
+          g))
       (rw hnd)
       (exact
-        (wmodule_deep p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
-          (pf_tbl data argd p i)
-          4194424
-          (pf_chi data argd p)
-          (pf_outs data argd)
-          (pf_base data argd)
-          (pf_listing data argd p)
-          (pf_entries data argd p)
+        (lk_mod_deep (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps)
+          (args_rs (start_base sp data nroom) hi)
+          f
+          (pf_parts data nroom argd f)
+          p
+          imps
+          (pf_xs data nroom argd f imps)
+          (pf_base data nroom argd f)
+          (pf_listing data nroom argd f p imps)
+          (pf_entries data nroom argd f p imps)
           hw
           hchi
-          (one_out_realizes (pf_tbl data argd p i) 4194424 (pf_chi data argd p) (pf_put data argd) 0
-            (args_rs (start_base sp data) hi)
-            (put_wx (args_rs (start_base sp data) hi))
-            (put_wx_realizes (pf_tbl data argd p i) 4194424 (pf_chi data argd p) (pf_put data argd)
-              (args_rs (start_base sp data) hi)
-              hw
-              htop
-              hpplaced))
+          (And.right hparts)
+          hxs
           hc
           hplaced
           D
           i
           g
-          (Prod.mk (pf_at data argd p i) (pf_need data argd p i))
+          (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i))
           hg
           he)))
     (have hans
       (forall ((m0 Mem))
-        (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-          (holds m0 (start_base sp data) data)
+        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+          (holds m0 (start_base sp data nroom) data)
           (same_outside m m0 0 sp)
           (exists ((out Outcome))
             (and
-              (wfn_ans p (put_wx (args_rs (start_base sp data) hi))
-                (args_rs (start_base sp data) hi)
+              (wfn_ans p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+                (args_rs (start_base sp data nroom) hi)
                 D
                 g
-                (arg_words (w64 (start_base sp data)) argd)
+                (arg_words (w64 (start_base sp data nroom)) argd)
                 m0
                 (os_start as)
                 out)
@@ -399,14 +1047,18 @@
                   ((apply And.intro ((exact (And.left gq)))
                      ((exact (tied_exit out v K wq (And.right gq))))))))))))))
     (exact
-      (start_ends_top data argd 1 (pf_lines data argd p i) (pf_image data argd p i)
-        (pf_instrs data argd p i)
-        (pf_d data argd p i)
-        (pf_xt data argd p)
-        (pf_at data argd p i)
-        (pf_chi data argd p)
+      (start_ends_top data nroom argd 1 (pf_lines data nroom argd f p imps i)
+        (pf_image data nroom argd f p imps i)
+        (pf_instrs data nroom argd f p imps i)
+        (pf_d data nroom argd f p imps i)
+        (pf_xt data nroom argd f p imps)
+        (pf_at data nroom argd f p imps i)
+        (pf_chi data nroom argd f p imps)
         nd
-        (wfn_ans p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi) D g)
+        (wfn_ans p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+          (args_rs (start_base sp data nroom) hi)
+          D
+          g)
         (world_res v wq)
         as
         lo
@@ -433,87 +1085,106 @@
 ;; within the depth D the statement names
 (theorem file_ends_deep_intro
   ((data (List (BitVec 64)))
+   (nroom Nat)
    (argd (List Arg))
+   (f Lnk)
    (p (List IFn))
+   (imps (List (Prod Nat Nat)))
    (i Nat)
    (D Nat)
-   (f (-> (List (List Nat)) World (Prod (BitVec 64) World)))
+   (mean (-> (List (List Nat)) World (Prod (BitVec 64) World)))
    (g IFn implicit)
+   (hlp (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
+   (hxs (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
    (hc
-     (= (compile (pf_outs data argd) p (pf_base data argd))
-       (some (Prod.mk (pf_listing data argd p) (pf_entries data argd p)))))
+     (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+       (some (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps)))))
    (he
-     (= (pair_at (pf_entries data argd p) i)
-       (some (Prod.mk (pf_at data argd p i) (pf_need data argd p i)))))
+     (= (pair_at (pf_entries data nroom argd f p imps) i)
+       (some (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i)))))
    (ha
-     (= (assemble (start_listing data argd 1 (pf_lines data argd p i)))
-       (some (pf_image data argd p i))))
+     (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
+       (some (pf_image data nroom argd f p imps i))))
    (hr
      (=
-       (resolve (start_listing data argd 1 (pf_lines data argd p i))
-         (start_listing data argd 1 (pf_lines data argd p i))
+       (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+         (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
          0)
-       (some (pf_instrs data argd p i))))
-   (hl (= (layout (pf_instrs data argd p i) 4194424) (pf_tbl data argd p i)))
+       (some (pf_instrs data nroom argd f p imps i))))
+   (hl
+     (= (layout (pf_instrs data nroom argd f p imps i) 4194424) (pf_tbl data nroom argd f p imps i)))
    (ht
-     (= (w64_add (w64 (start_ret data argd)) (w64 (pf_d data argd p i))) (w64 (pf_at data argd p i))))
-   (hw (= (all_within (pf_tbl data argd p i) 4194424 (pf_chi data argd p)) true))
-   (hce (<= (+ 4194424 (List.length (pf_image data argd p i))) (pf_chi data argd p)))
-   (htop (<= (+ (pf_chi data argd p) 15) 140737488355328))
+     (= (w64_add (w64 (start_ret data nroom argd)) (w64 (pf_d data nroom argd f p imps i)))
+       (w64 (pf_at data nroom argd f p imps i))))
+   (hw
+     (= (all_within (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps))
+       true))
+   (hce
+     (<= (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
+       (pf_chi data nroom argd f p imps)))
+   (htop (<= (+ (pf_chi data nroom argd f p imps) 15) 140737488355328))
    (hn (<= (List.length argd) 6))
-   (hp (= (placedb (pf_tbl data argd p i) (pf_base data argd) (pf_listing data argd p)) true))
-   (hpp (= (placedb (pf_tbl data argd p i) (pf_put data argd) put_code) true))
+   (hp
+     (=
+       (placedb (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
+         (pf_listing data nroom argd f p imps))
+       true))
+   (hps (= (lk_placedb (pf_tbl data nroom argd f p imps i) (pf_parts data nroom argd f)) true))
    (hg (= (fn_at p i) (some g)))
    (htie
      (forall ((sp Nat) (hi Nat) (m0 Mem) (w0 World) (args (List (List Nat))))
-       (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-         (= (+ (start_base sp data) (* 8 (List.length data))) sp)
-         (<= (start_base sp data) sp)
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+         (<= (start_base sp data nroom) sp)
          (<= sp hi)
          (<= hi 140737488355328)
-         (holds m0 (start_base sp data) data)
+         (holds m0 (start_base sp data nroom) data)
          (args_at m0 sp hi args)
-         (fn_gives_in p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
+         (fn_gives_in p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+           (args_rs (start_base sp data nroom) hi)
            g
-           (arg_words (w64 (start_base sp data)) argd)
+           (arg_words (w64 (start_base sp data nroom)) argd)
            m0
            w0
-           (Prod.fst (f args w0))
-           (Prod.snd (f args w0))
+           (Prod.fst (mean args w0))
+           (Prod.snd (mean args w0))
            D)))))
-  (file_ends_deep data argd p i D f)
+  (file_ends_deep data nroom argd f p imps i D mean)
   (by
     (unfold file_ends_deep)
     (intro lo sp hi r fl m args as hst ha0)
     (have hgive
       (forall ((m0 Mem))
-        (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-          (= (+ (start_base sp data) (* 8 (List.length data))) sp)
-          (<= (start_base sp data) sp)
+        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+          (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+          (<= (start_base sp data nroom) sp)
           (<= sp hi)
           (<= hi 140737488355328)
-          (holds m0 (start_base sp data) data)
+          (holds m0 (start_base sp data nroom) data)
           (same_outside m m0 0 sp)
-          (fn_gives_in p (put_wx (args_rs (start_base sp data) hi))
-            (args_rs (start_base sp data) hi)
+          (fn_gives_in p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+            (args_rs (start_base sp data nroom) hi)
             g
-            (arg_words (w64 (start_base sp data)) argd)
+            (arg_words (w64 (start_base sp data nroom)) argd)
             m0
             (os_world (os_start as))
-            (Prod.fst (f args (os_world (os_start as))))
-            (Prod.snd (f args (os_world (os_start as))))
+            (Prod.fst (mean args (os_world (os_start as))))
+            (Prod.snd (mean args (os_world (os_start as))))
             D)))
       (intro m0 h1 h2 h3 h4 h5 hh hsm)
       (exact
         (htie sp hi m0 (os_world (os_start as)) args h1 h2 h3 h4 h5 hh
           (args_at_same m m0 sp hi args hsm ha0))))
     (show
-      (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as
-        (world_res (Prod.fst (f args (os_world (os_start as))))
-          (Prod.snd (f args (os_world (os_start as)))))))
+      (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as
+        (world_res (Prod.fst (mean args (os_world (os_start as))))
+          (Prod.snd (mean args (os_world (os_start as)))))))
     (exact
-      (file_ends_core data argd p i D (+ (pf_need data argd p i) (* (pf_bw data argd p) D))
-        (Eq.refl (+ (pf_need data argd p i) (* (pf_bw data argd p) D)))
+      (file_ends_core data nroom argd f p imps i D
+        (+ (pf_need data nroom argd f p imps i) (* (pf_bw data nroom argd f p imps) D))
+        (Eq.refl (+ (pf_need data nroom argd f p imps i) (* (pf_bw data nroom argd f p imps) D)))
+        hlp
+        hxs
         hc
         he
         ha
@@ -525,7 +1196,7 @@
         htop
         hn
         hp
-        hpp
+        hps
         hg
         lo
         sp
@@ -534,179 +1205,218 @@
         fl
         m
         as
-        (Prod.snd (f args (os_world (os_start as))))
+        (Prod.snd (mean args (os_world (os_start as))))
         hst
         hgive))))
 ;; the same of a program whose run opens no call that may nest: the depth 0, and the entry's
 ;; tie as a claim states one (`fn_ties_at`)
 (theorem file_ends_intro
   ((data (List (BitVec 64)))
+   (nroom Nat)
    (argd (List Arg))
+   (f Lnk)
    (p (List IFn))
+   (imps (List (Prod Nat Nat)))
    (i Nat)
-   (f (-> (List (List Nat)) World (Prod (BitVec 64) World)))
+   (mean (-> (List (List Nat)) World (Prod (BitVec 64) World)))
    (g IFn implicit)
+   (hlp (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
+   (hxs (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
    (hc
-     (= (compile (pf_outs data argd) p (pf_base data argd))
-       (some (Prod.mk (pf_listing data argd p) (pf_entries data argd p)))))
+     (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+       (some (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps)))))
    (he
-     (= (pair_at (pf_entries data argd p) i)
-       (some (Prod.mk (pf_at data argd p i) (pf_need data argd p i)))))
+     (= (pair_at (pf_entries data nroom argd f p imps) i)
+       (some (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i)))))
    (ha
-     (= (assemble (start_listing data argd 1 (pf_lines data argd p i)))
-       (some (pf_image data argd p i))))
+     (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
+       (some (pf_image data nroom argd f p imps i))))
    (hr
      (=
-       (resolve (start_listing data argd 1 (pf_lines data argd p i))
-         (start_listing data argd 1 (pf_lines data argd p i))
+       (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+         (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
          0)
-       (some (pf_instrs data argd p i))))
-   (hl (= (layout (pf_instrs data argd p i) 4194424) (pf_tbl data argd p i)))
+       (some (pf_instrs data nroom argd f p imps i))))
+   (hl
+     (= (layout (pf_instrs data nroom argd f p imps i) 4194424) (pf_tbl data nroom argd f p imps i)))
    (ht
-     (= (w64_add (w64 (start_ret data argd)) (w64 (pf_d data argd p i))) (w64 (pf_at data argd p i))))
-   (hw (= (all_within (pf_tbl data argd p i) 4194424 (pf_chi data argd p)) true))
-   (hce (<= (+ 4194424 (List.length (pf_image data argd p i))) (pf_chi data argd p)))
-   (htop (<= (+ (pf_chi data argd p) 15) 140737488355328))
+     (= (w64_add (w64 (start_ret data nroom argd)) (w64 (pf_d data nroom argd f p imps i)))
+       (w64 (pf_at data nroom argd f p imps i))))
+   (hw
+     (= (all_within (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps))
+       true))
+   (hce
+     (<= (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
+       (pf_chi data nroom argd f p imps)))
+   (htop (<= (+ (pf_chi data nroom argd f p imps) 15) 140737488355328))
    (hn (<= (List.length argd) 6))
-   (hp (= (placedb (pf_tbl data argd p i) (pf_base data argd) (pf_listing data argd p)) true))
-   (hpp (= (placedb (pf_tbl data argd p i) (pf_put data argd) put_code) true))
+   (hp
+     (=
+       (placedb (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
+         (pf_listing data nroom argd f p imps))
+       true))
+   (hps (= (lk_placedb (pf_tbl data nroom argd f p imps i) (pf_parts data nroom argd f)) true))
    (hg (= (fn_at p i) (some g)))
    (htie
      (forall ((sp Nat) (hi Nat) (m0 Mem) (w0 World) (args (List (List Nat))))
-       (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-         (= (+ (start_base sp data) (* 8 (List.length data))) sp)
-         (<= (start_base sp data) sp)
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+         (<= (start_base sp data nroom) sp)
          (<= sp hi)
          (<= hi 140737488355328)
-         (holds m0 (start_base sp data) data)
+         (holds m0 (start_base sp data nroom) data)
          (args_at m0 sp hi args)
-         (fn_gives_at p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
+         (fn_gives_at p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+           (args_rs (start_base sp data nroom) hi)
            g
-           (arg_words (w64 (start_base sp data)) argd)
+           (arg_words (w64 (start_base sp data nroom)) argd)
            m0
            w0
-           (Prod.fst (f args w0))
-           (Prod.snd (f args w0)))))))
-  (file_ends_as data argd p i f)
+           (Prod.fst (mean args w0))
+           (Prod.snd (mean args w0)))))))
+  (file_ends_as data nroom argd f p imps i mean)
   (by
     (unfold file_ends_as)
     (have htie2
       (forall ((sp Nat) (hi Nat) (m0 Mem) (w0 World) (args (List (List Nat))))
-        (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-          (= (+ (start_base sp data) (* 8 (List.length data))) sp)
-          (<= (start_base sp data) sp)
+        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+          (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+          (<= (start_base sp data nroom) sp)
           (<= sp hi)
           (<= hi 140737488355328)
-          (holds m0 (start_base sp data) data)
+          (holds m0 (start_base sp data nroom) data)
           (args_at m0 sp hi args)
-          (fn_gives_in p (put_wx (args_rs (start_base sp data) hi))
-            (args_rs (start_base sp data) hi)
+          (fn_gives_in p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+            (args_rs (start_base sp data nroom) hi)
             g
-            (arg_words (w64 (start_base sp data)) argd)
+            (arg_words (w64 (start_base sp data nroom)) argd)
             m0
             w0
-            (Prod.fst (f args w0))
-            (Prod.snd (f args w0))
+            (Prod.fst (mean args w0))
+            (Prod.snd (mean args w0))
             0)))
       (intro sp hi m0 w0 args h1 h2 h3 h4 h5 hh ha0)
       (exact (htie sp hi m0 w0 args h1 h2 h3 h4 h5 hh ha0)))
-    (exact (file_ends_deep_intro data argd p i 0 f hc he ha hr hl ht hw hce htop hn hp hpp hg htie2))))
+    (exact
+      (file_ends_deep_intro data nroom argd f p imps i 0 mean hlp hxs hc he ha hr hl ht hw hce htop
+        hn hp hps hg htie2))))
 ;; A PROGRAM OF NO ARGUMENT: the same with nothing asked of the stack above the pointer
 (theorem file_ends_plain_intro
   ((data (List (BitVec 64)))
+   (nroom Nat)
    (argd (List Arg))
+   (f Lnk)
    (p (List IFn))
+   (imps (List (Prod Nat Nat)))
    (i Nat)
-   (f (-> World (Prod (BitVec 64) World)))
+   (mean (-> World (Prod (BitVec 64) World)))
    (g IFn implicit)
+   (hlp (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
+   (hxs (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
    (hc
-     (= (compile (pf_outs data argd) p (pf_base data argd))
-       (some (Prod.mk (pf_listing data argd p) (pf_entries data argd p)))))
+     (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+       (some (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps)))))
    (he
-     (= (pair_at (pf_entries data argd p) i)
-       (some (Prod.mk (pf_at data argd p i) (pf_need data argd p i)))))
+     (= (pair_at (pf_entries data nroom argd f p imps) i)
+       (some (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i)))))
    (ha
-     (= (assemble (start_listing data argd 1 (pf_lines data argd p i)))
-       (some (pf_image data argd p i))))
+     (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
+       (some (pf_image data nroom argd f p imps i))))
    (hr
      (=
-       (resolve (start_listing data argd 1 (pf_lines data argd p i))
-         (start_listing data argd 1 (pf_lines data argd p i))
+       (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+         (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
          0)
-       (some (pf_instrs data argd p i))))
-   (hl (= (layout (pf_instrs data argd p i) 4194424) (pf_tbl data argd p i)))
+       (some (pf_instrs data nroom argd f p imps i))))
+   (hl
+     (= (layout (pf_instrs data nroom argd f p imps i) 4194424) (pf_tbl data nroom argd f p imps i)))
    (ht
-     (= (w64_add (w64 (start_ret data argd)) (w64 (pf_d data argd p i))) (w64 (pf_at data argd p i))))
-   (hw (= (all_within (pf_tbl data argd p i) 4194424 (pf_chi data argd p)) true))
-   (hce (<= (+ 4194424 (List.length (pf_image data argd p i))) (pf_chi data argd p)))
-   (htop (<= (+ (pf_chi data argd p) 15) 140737488355328))
+     (= (w64_add (w64 (start_ret data nroom argd)) (w64 (pf_d data nroom argd f p imps i)))
+       (w64 (pf_at data nroom argd f p imps i))))
+   (hw
+     (= (all_within (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps))
+       true))
+   (hce
+     (<= (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
+       (pf_chi data nroom argd f p imps)))
+   (htop (<= (+ (pf_chi data nroom argd f p imps) 15) 140737488355328))
    (hn (<= (List.length argd) 6))
-   (hp (= (placedb (pf_tbl data argd p i) (pf_base data argd) (pf_listing data argd p)) true))
-   (hpp (= (placedb (pf_tbl data argd p i) (pf_put data argd) put_code) true))
+   (hp
+     (=
+       (placedb (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
+         (pf_listing data nroom argd f p imps))
+       true))
+   (hps (= (lk_placedb (pf_tbl data nroom argd f p imps i) (pf_parts data nroom argd f)) true))
    (hg (= (fn_at p i) (some g)))
    (htie
      (forall ((sp Nat) (hi Nat) (m0 Mem) (w0 World))
-       (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-         (= (+ (start_base sp data) (* 8 (List.length data))) sp)
-         (<= (start_base sp data) sp)
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+         (<= (start_base sp data nroom) sp)
          (<= sp hi)
          (<= hi 140737488355328)
-         (holds m0 (start_base sp data) data)
-         (fn_gives_at p (put_wx (args_rs (start_base sp data) hi)) (args_rs (start_base sp data) hi)
+         (holds m0 (start_base sp data nroom) data)
+         (fn_gives_at p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+           (args_rs (start_base sp data nroom) hi)
            g
-           (arg_words (w64 (start_base sp data)) argd)
+           (arg_words (w64 (start_base sp data nroom)) argd)
            m0
            w0
-           (Prod.fst (f w0))
-           (Prod.snd (f w0)))))))
-  (file_ends_plain data argd p i f)
+           (Prod.fst (mean w0))
+           (Prod.snd (mean w0)))))))
+  (file_ends_plain data nroom argd f p imps i mean)
   (by
     (unfold file_ends_plain)
     (intro lo sp hi r fl m as hst)
     (have hgive
       (forall ((m0 Mem))
-        (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-          (= (+ (start_base sp data) (* 8 (List.length data))) sp)
-          (<= (start_base sp data) sp)
+        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+          (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+          (<= (start_base sp data nroom) sp)
           (<= sp hi)
           (<= hi 140737488355328)
-          (holds m0 (start_base sp data) data)
+          (holds m0 (start_base sp data nroom) data)
           (same_outside m m0 0 sp)
-          (fn_gives_at p (put_wx (args_rs (start_base sp data) hi))
-            (args_rs (start_base sp data) hi)
+          (fn_gives_at p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+            (args_rs (start_base sp data nroom) hi)
             g
-            (arg_words (w64 (start_base sp data)) argd)
+            (arg_words (w64 (start_base sp data nroom)) argd)
             m0
             (os_world (os_start as))
-            (Prod.fst (f (os_world (os_start as))))
-            (Prod.snd (f (os_world (os_start as)))))))
+            (Prod.fst (mean (os_world (os_start as))))
+            (Prod.snd (mean (os_world (os_start as)))))))
       (intro m0 h1 h2 h3 h4 h5 hh hsm)
       (exact (htie sp hi m0 (os_world (os_start as)) h1 h2 h3 h4 h5 hh)))
     (show
-      (ends (pf_file data argd p i) (start_at lo sp hi r fl m) as
-        (world_res (Prod.fst (f (os_world (os_start as)))) (Prod.snd (f (os_world (os_start as)))))))
+      (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as
+        (world_res (Prod.fst (mean (os_world (os_start as))))
+          (Prod.snd (mean (os_world (os_start as)))))))
     (have hgive2
       (forall ((m0 Mem))
-        (-> (<= (+ (start_base sp data) (* 8 (List.length data))) 140737488355328)
-          (= (+ (start_base sp data) (* 8 (List.length data))) sp)
-          (<= (start_base sp data) sp)
+        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+          (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+          (<= (start_base sp data nroom) sp)
           (<= sp hi)
           (<= hi 140737488355328)
-          (holds m0 (start_base sp data) data)
+          (holds m0 (start_base sp data nroom) data)
           (same_outside m m0 0 sp)
-          (fn_gives_in p (put_wx (args_rs (start_base sp data) hi))
-            (args_rs (start_base sp data) hi)
+          (fn_gives_in p (lk_wx (args_rs (start_base sp data nroom) hi) f imps)
+            (args_rs (start_base sp data nroom) hi)
             g
-            (arg_words (w64 (start_base sp data)) argd)
+            (arg_words (w64 (start_base sp data nroom)) argd)
             m0
             (os_world (os_start as))
-            (Prod.fst (f (os_world (os_start as))))
-            (Prod.snd (f (os_world (os_start as))))
+            (Prod.fst (mean (os_world (os_start as))))
+            (Prod.snd (mean (os_world (os_start as))))
             0)))
       (intro m0 h1 h2 h3 h4 h5 hh hsm)
       (exact (hgive m0 h1 h2 h3 h4 h5 hh hsm)))
     (exact
-      (file_ends_core data argd p i 0 (pf_need data argd p i) (Eq.refl (pf_need data argd p i)) hc
+      (file_ends_core data nroom argd f p imps i 0 (pf_need data nroom argd f p imps i)
+        (Eq.refl (pf_need data nroom argd f p imps i))
+        hlp
+        hxs
+        hc
         he
         ha
         hr
@@ -717,7 +1427,7 @@
         htop
         hn
         hp
-        hpp
+        hps
         hg
         lo
         sp
@@ -726,6 +1436,6 @@
         fl
         m
         as
-        (Prod.snd (f (os_world (os_start as))))
+        (Prod.snd (mean (os_world (os_start as))))
         hst
         hgive2))))

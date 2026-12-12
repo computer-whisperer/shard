@@ -10,4 +10,4 @@
 - WRITTEN BY A SMALL MODEL: a producer session handed the meaning, `../../PRODUCER.md` and the check. One session; all five proven at its first turn.
 - LIBRARIES: `../../lib/fill.shard`, `../../lib/rep.shard`.
 - CHECKED BY: `../../test/claim_build.sh fills` (the gate, native only) and `../../claim_check.sh fills`
-  (a producer's loop, a minute or two).
+  (a producer's loop, two to five minutes).

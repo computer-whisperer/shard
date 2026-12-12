@@ -329,6 +329,11 @@ void rt_trap(const char *msg) {
 }
 
 /* ---- heap -------------------------------------------------------------- */
+/* the region's size: reserved NORESERVE, paid as used. A unit that tests the
+   region's end defines a small one before the include (test/rt_heap_end.c). */
+#ifndef RT_HEAP_CAP
+#define RT_HEAP_CAP (64ul << 30)
+#endif
 static char *rt_heap, *rt_heap_base, *rt_heap_end;
 static inline size_t rt_cellsz(uint32_t arity) {
   return (sizeof(rt_cell) + arity * sizeof(value_t) + 15) & ~15ul;
@@ -443,11 +448,15 @@ static void rt_scan_range(char *lo, char *hi) {
     rt_mpush(*(value_t *)p);
 }
 value_t rt_true_, rt_false_, rt_nil_, rt_none_, rt_unit_world;
-/* a collection; a full one forgets the marks first */
+/* a collection; a full one forgets the marks first: the bytes that hold the
+   bits of the slots below rt_heap and no byte more. With the region filled to
+   its end that is the whole bitmap, and the byte after it is another
+   mapping's — the start bitmap's first, as the three mappings fall, which
+   holds the bits of the five cells the runtime keeps. */
 static void rt_gc(int full) {
   long long t0 = rt_now_ns();
   rt_stat_gcs++; rt_stat_gcs_full += full;
-  if (full) memset(rt_markmap, 0, (rt_slot(rt_heap) >> 3) + 1);
+  if (full) memset(rt_markmap, 0, (rt_slot(rt_heap) + 7) >> 3);
   for (int i = 0; i < RT_NCLASS; i++) rt_free[i] = 0;
   rt_mtop = 0;
   /* roots: the preallocated singletons, callee-saved registers, the stack */
@@ -489,7 +498,14 @@ static void rt_gc(int full) {
   rt_stat_mark_ns += t1 - t0; rt_stat_sweep_ns += rt_now_ns() - t1;
 }
 
-value_t rt_alloc(uint32_t tag, uint32_t arity) {
+/* Never inlined: the collector's roots are the stack and the callee-saved
+   registers as this function's entry saved them (the first lines of this
+   file); inlined into a function of this unit that holds a value in a
+   register, it would not see that value.
+   At the region's end every request no free list serves collects in full, and
+   traps where that leaves no cell of its size: a freed cell serves its own
+   size alone. */
+__attribute__((noinline)) value_t rt_alloc(uint32_t tag, uint32_t arity) {
   size_t sz = rt_cellsz(arity);
   rt_stat_allocs++; rt_alloc_bytes += (long long)sz;
   unsigned cl = (unsigned)(sz >> 4);
@@ -990,17 +1006,18 @@ void rt_init(int argc, char **argv) {
   rt_stack_base = (char *)argv;
   struct rlimit rl = { 2ul << 30, 2ul << 30 };
   setrlimit(RLIMIT_STACK, &rl);  /* best effort; deep non-self recursion */
-  size_t cap = 64ul << 30;       /* 64 GB reserve, NORESERVE — pay as used */
+  size_t cap = RT_HEAP_CAP;
+  size_t bits = ((cap >> 4) + 7) >> 3;   /* a bitmap's bytes: one bit per 16B slot */
   rt_heap = mmap(0, cap, PROT_READ | PROT_WRITE,
                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (rt_heap == MAP_FAILED) rt_trap("mmap failed");
   rt_heap_base = rt_heap;
   rt_heap_end = rt_heap + cap;
-  /* one start-bit per 16B slot, NORESERVE (touched pages only) */
-  rt_startmap = mmap(0, (cap >> 4) >> 3, PROT_READ | PROT_WRITE,
+  /* the two bitmaps, NORESERVE (touched pages only) */
+  rt_startmap = mmap(0, bits, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (rt_startmap == MAP_FAILED) rt_trap("startmap mmap failed");
-  rt_markmap = mmap(0, (cap >> 4) >> 3, PROT_READ | PROT_WRITE,
+  rt_markmap = mmap(0, bits, PROT_READ | PROT_WRITE,
                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (rt_markmap == MAP_FAILED) rt_trap("markmap mmap failed");
   rt_gc_due = RT_GC_MIN_SPACING;

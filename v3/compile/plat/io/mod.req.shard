@@ -1,0 +1,205 @@
+;;; v3/compile/plat/io — THE PLATFORM'S MODULE BEHIND A VIEW: what a program that calls
+;;; `write_all` or `read_all` rests on. The module's code is public data (../io_ir.shard
+;;; `io_prog`); here are THE LAWS — each of its two functions' code is tied to the library's
+;;; function, the write loop to `write_go` (os/write.shard), the read loop to `read_go`
+;;; (os/read.shard), in any program that has the code at its index and the system call as
+;;; its outside function 0 — and what follows of them: the ties as a caller's proof asks for
+;;; them (`wl_tie`, `reads_tie`) and THE LINK of each — an outside function that answers as
+;;; the module's function runs is what a caller is given (`writes_linked`, `reads_linked`;
+;;; ../wa.shard `writes_at`, ../io_ir.shard `reads_at`). The laws' proofs are the module's
+;;; own build's (../io_build.shard): a dependent's theorem rests on them as parameters, and
+;;; the session that links a program checks this directory and closes them.
+(import "../io_ir.shard")
+(import "../wl.shard")
+(use std.mem)
+(use os.how)
+(use os.world)
+(use os.write)
+(use os.read)
+(use compile.ir)
+(use compile.ir.IFn)
+(use compile.ext_at)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.plat.wa)
+(use compile.plat.wl)
+(use compile.plat.rl)
+(use compile.plat.io_ir)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- THE LAW of the write loop, function 0: its code is tied to `write_go` -------------------------------------------------------------------------
+(requirement wl_at_tie0
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (f0 (= (fn_at p 0) (some wl_code0)))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx 0 vs m0 o0) (sys_ext rs vs m0 o0))))
+   (m Mem)
+   (f (List Nat)))
+  (forall ((a (BitVec 64)) (n (BitVec 64)) (w0 World))
+    (-> (<= (w64_val n) (List.length f)) (= (mapped rs (w64_val a) (w64_val n) 4) true)
+      (<= (+ (w64_val a) (w64_val n)) 140737488355328)
+      (fn_ties_at p wx rs wl_code0 (cons a (cons n nil)) m w0 (w64 1) (unchanged m)
+        (write_go f (mem_bytes m (w64_val a) (w64_val n)) w0)))))
+
+;; ---- of `write_all`, on the bytes found in memory ------------------------------------------------------
+(theorem wl_tie
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (f0 (= (fn_at p 0) (some wl_code0)))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx 0 vs m0 o0) (sys_ext rs vs m0 o0))))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (bs (List Nat))
+   (m Mem)
+   (w0 World)
+   (hm (= (mapped rs (w64_val a) (w64_val n) 4) true))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328))
+   (hbs (= (mem_bytes m (w64_val a) (w64_val n)) bs)))
+  (fn_ties_at p wx rs wl_code0 (cons a (cons n nil)) m w0 (w64 1) (unchanged m) (write_all bs w0))
+  (by
+    (rw (<- hbs))
+    (exact
+      (wl_at_tie0 p wx rs f0 hx m (mem_bytes m (w64_val a) (w64_val n)) a n w0
+        (Nat.le_of_eq (Eq.symm (mem_bytes_length m (w64_val n) (w64_val a))))
+        hm
+        hb))))
+;; the link: where outside function j of a run answers as the module's function 0 runs, the
+;; system call the module's own outside function 0, it is `write_all`
+(theorem writes_linked
+  ((wx2 (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (j Nat implicit)
+   (rs (List Seg) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx 0 vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hj
+     (forall ((vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j vs m o) (run_ext io_prog wx rs 0 wl_code0 vs m o)))))
+  (writes_at wx2 j rs)
+  (by
+    (unfold writes_at)
+    (intro a n bs m w0 hm hb hbs)
+    (have f0 (= (fn_at io_prog 0) (some wl_code0)) rfl)
+    (have ht
+      (fn_ties_in io_prog wx rs wl_code0 (cons a (cons n nil)) m w0 (w64 1) (unchanged m)
+        (write_all bs w0)
+        0)
+      (exact (wl_tie io_prog wx rs f0 hx a n bs m w0 hm hb hbs)))
+    (exact
+      (ext_of_tie io_prog wx rs 0 wl_code0 wx2 j hj (cons a (cons n nil)) m w0 (w64 1) (unchanged m)
+        (write_all bs w0)
+        ht))))
+
+;; ---- the read loop, function 1 --------------------------------------------------------------------------
+;; in a module that has the code at index 1 and the system call as its outside function 0: of
+;; a descriptor that is open, an address with n bytes mapped to write that end below 2^47
+(requirement rl_at_tie
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (f1 (= (fn_at p 1) (some rl_code)))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx 0 vs m0 o0) (sys_ext rs vs m0 o0))))
+   (f (List Nat)))
+  (forall ((fd (BitVec 64)) (a (BitVec 64)) (n (BitVec 64)) (m Mem) (w0 World) (left (List Nat)))
+    (-> (<= (w64_val n) (List.length f)) (= (mapped rs (w64_val a) (w64_val n) 2) true)
+      (<= (+ (w64_val a) (w64_val n)) 140737488355328)
+      (= (unread (w64_val fd) w0) (some left))
+      (fn_ties_at p wx rs rl_code (cons fd (cons a (cons n nil))) m w0
+        (end_word a (Prod.fst (read_go f (w64_val fd) (w64_val n) w0)))
+        (unchanged (put_all m (w64_val a) (Prod.fst (read_go f (w64_val fd) (w64_val n) w0))))
+        (Prod.snd (read_go f (w64_val fd) (w64_val n) w0))))))
+
+;; ---- as a caller has it: `read_all`, of a descriptor and a room that are numbers ----------------------
+(theorem reads_tie
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (f1 (= (fn_at p 1) (some rl_code)))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx 0 vs m0 o0) (sys_ext rs vs m0 o0))))
+   (fd Nat)
+   (d (BitVec 64))
+   (cap Nat)
+   (m Mem)
+   (w0 World)
+   (left (List Nat))
+   (hfd (< fd 2147483648))
+   (hcap (< cap 18446744073709551616))
+   (hm (= (mapped rs (w64_val d) cap 2) true))
+   (hb (<= (+ (w64_val d) cap) 140737488355328))
+   (hu (= (unread fd w0) (some left))))
+  (fn_ties_at p wx rs rl_code (cons (w64 fd) (cons d (cons (w64 cap) nil))) m w0
+    (end_word d (Prod.fst (read_all fd cap w0)))
+    (unchanged (put_all m (w64_val d) (Prod.fst (read_all fd cap w0))))
+    (Prod.snd (read_all fd cap w0)))
+  (by
+    (have hfd64 (< fd 18446744073709551616) (arith hfd))
+    (have efd (= (w64_val (w64 fd)) fd) (exact (w64_val_small fd hfd64)))
+    (have ecap (= (w64_val (w64 cap)) cap) (exact (w64_val_small cap hcap)))
+    (have hn (<= (w64_val (w64 cap)) (List.length (rounds cap)))
+      (rw ecap)
+      (rw (rounds_length cap))
+      (exact (Nat.le_refl cap)))
+    (have hm2 (= (mapped rs (w64_val d) (w64_val (w64 cap)) 2) true) (rw ecap) (exact hm))
+    (have hb2 (<= (+ (w64_val d) (w64_val (w64 cap))) 140737488355328) (rw ecap) (exact hb))
+    (have hu2 (= (unread (w64_val (w64 fd)) w0) (some left)) (rw efd) (exact hu))
+    (have t
+      (fn_ties_at p wx rs rl_code (cons (w64 fd) (cons d (cons (w64 cap) nil))) m w0
+        (end_word d (Prod.fst (read_go (rounds cap) (w64_val (w64 fd)) (w64_val (w64 cap)) w0)))
+        (unchanged
+          (put_all m (w64_val d)
+            (Prod.fst (read_go (rounds cap) (w64_val (w64 fd)) (w64_val (w64 cap)) w0))))
+        (Prod.snd (read_go (rounds cap) (w64_val (w64 fd)) (w64_val (w64 cap)) w0)))
+      (exact (rl_at_tie p wx rs f1 hx (rounds cap) (w64 fd) d (w64 cap) m w0 left hn hm2 hb2 hu2)))
+    (have key
+      (forall ((fdn Nat) (capn Nat))
+        (-> (= (w64_val (w64 fd)) fdn) (= (w64_val (w64 cap)) capn)
+          (fn_ties_at p wx rs rl_code (cons (w64 fd) (cons d (cons (w64 cap) nil))) m w0
+            (end_word d (Prod.fst (read_go (rounds cap) fdn capn w0)))
+            (unchanged (put_all m (w64_val d) (Prod.fst (read_go (rounds cap) fdn capn w0))))
+            (Prod.snd (read_go (rounds cap) fdn capn w0)))))
+      (intro fdn capn e1 e2)
+      (rw (<- e1))
+      (rw (<- e2))
+      (exact t))
+    (exact (key fd cap efd ecap))))
+
+;; the link: where outside function j of a run answers as the module's function 1 runs, it is
+;; `read_all`
+(theorem reads_linked
+  ((wx2 (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (j Nat implicit)
+   (rs (List Seg) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx 0 vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hj
+     (forall ((vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j vs m o) (run_ext io_prog wx rs 0 rl_code vs m o)))))
+  (reads_at wx2 j rs)
+  (by
+    (unfold reads_at)
+    (intro fd d cap m w0 left hfd hcap hm hb hu)
+    (have f1 (= (fn_at io_prog 1) (some rl_code)) rfl)
+    (have ht
+      (fn_ties_in io_prog wx rs rl_code (cons (w64 fd) (cons d (cons (w64 cap) nil))) m w0
+        (end_word d (Prod.fst (read_all fd cap w0)))
+        (unchanged (put_all m (w64_val d) (Prod.fst (read_all fd cap w0))))
+        (Prod.snd (read_all fd cap w0))
+        0)
+      (exact (reads_tie io_prog wx rs f1 hx fd d cap m w0 left hfd hcap hm hb hu)))
+    (exact
+      (ext_of_tie io_prog wx rs 0 rl_code wx2 j hj (cons (w64 fd) (cons d (cons (w64 cap) nil))) m
+        w0
+        (end_word d (Prod.fst (read_all fd cap w0)))
+        (unchanged (put_all m (w64_val d) (Prod.fst (read_all fd cap w0))))
+        (Prod.snd (read_all fd cap w0))
+        ht))))

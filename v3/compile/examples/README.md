@@ -24,10 +24,24 @@ build makes every proof, K checks each, and the executable is written from the t
 | a function that calls itself and goes on | `nest`, `mirror` (m) | a run's depth, shown by one check at the entry |
 | data that is a tree, read from the input | `tree`, `mend` (m) | blocks allotted at a mark by a function that calls itself twice; a second result through a cursor; room asked of the input (`../lib/grow.shard`, `../lib/scan.shard`, `../lib/tree.shard`) |
 
+## A program that reads a file
+
+| kind of task | programs | what is new in it |
+|---|---|---|
+| a file opened and read into a room of the program's own, then written | `show` | the kernel's `open` called by the program itself, `read_all` called across the platform module's view — a function that writes memory and the World —, a room shown by one test of a count, and what is written proven from the calls' laws alone |
+
+## A program and a library behind a view, each built on its own, linked
+
+| kind of task | programs | what is new in it |
+|---|---|---|
+| a call of a function of another module, across its view | `tell` (with its library `tell/strlen/`) | the library publishes what a caller is given and proves a law of its code in its own build; the caller's proofs have one hypothesis about it and no proof written; one file has both modules; in the caller's own build its theorem rests on the library's law and no file is written; the session that links the two closes the theorem on no parameter and writes the file |
+
 ## Functions that answer a number, every step proven by hand; modules; hand-written x86
 
 The older line: no World, and the low form, its fact, the tie and the file's run are written
-out by hand — what the builds above now make. They stay for what only they show.
+out by hand — what the builds above now make. They stay for what only they show. The six
+modules behind views among them publish a low form, the form of a seam before the owner's
+ruling that a low form is a module's own (`docs/LAW.md` §6, 41).
 
 | kind of task | programs | what only it shows |
 |---|---|---|

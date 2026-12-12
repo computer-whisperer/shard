@@ -1,86 +1,59 @@
-;;; v3/models/x86/world.shard — a program's World (std/world.shard) against what is outside a
-;;; process in this model (linux.shard `Os`). A World has of the kernel's answers how each call
-;;; went and nothing of the registers a call destroys; what a process has written is the same
-;;; in both. The platform's `write_all` on the World of what is outside a process says what
-;;; the model's `send` says of it (`send_put`), so a run of a file that the model ends in a
-;;; result is the result its program's World gives (`world_res`).
+;;; models/x86/world.shard — a program's World (the view os/world) against what is outside a
+;;; process in this model (linux.shard `Os`). The World of an outside is the view's
+;;; (`os_world`); how a file ends by its program's World is said here from what a World shows
+;;; (`world_res`), and an outcome of code is tied to a program's value (`tied`). Nothing here
+;;; knows what a World is made of: each proof is from the view's laws.
 (import "linux.shard")
+(import "../../os/world")
 (use std.mem)
-(use std.world)
-(use std.world.How)
-(use std.world.Life)
-(use std.world.Put)
-(use std.world.World)
+(use os.how)
+(use os.how.How)
+(use os.how.Life)
+(use os.how.Wrote)
+(use std.list)
+(use os.world)
 (use models.x86.linux)
 (use models.x86.linux.Answer)
 (use models.x86.linux.Os)
 (use models.x86.linux.Outcome)
 (use models.x86.linux.Res)
-(use models.x86.linux.Sent)
 (use models.x86.word)
 (use Init.Bool false true)
 (use Init.List cons nil)
 
-;; the answers a program has of the kernel's: how each call went
-(fn hows ((as (List Answer))) (List How)
-  (measure (struct as))
-  (match as
-    (nil nil)
-    ((cons a r) (cons (Answer.how a) (hows r)))))
-;; the World of what is outside a process that runs, and the World a process starts with
-(fn os_world ((o Os)) World (MkWorld (hows (Os.ans o)) (Os.out o) Live))
-(fn world_of ((as (List Answer))) World (os_world (os_start as)))
+;; the World a process starts with
+(fn world_of ((as Kern)) World (os_world (os_start as)))
 ;; How a file ends whose function returned the word v and left the World w: with v's low byte
-;; where the process still ran; with the status of a failed write where one failed; ended by
-;; the kernel where it was — in each case having written what the World has.
+;; where the process still ran; with the status it exited with where it had; ended by the
+;; kernel where it was — in each case having written what the World has.
 (fn world_res ((v (BitVec 64)) (w World)) Res
-  (match (World.life w)
-    (Live (RExit (% (w64_val v) 256) (World.out w)))
-    (Failed (RExit status_io (World.out w)))
-    (Killed (RKill (World.out w)))))
+  (match (life w)
+    (Live (RExit (% (w64_val v) 256) (output w)))
+    ((Exited s) (RExit s (output w)))
+    (Killed (RKill (output w)))))
+(theorem world_res_live ((v (BitVec 64)) (w World) (h (= (life w) Live)))
+  (= (world_res v w) (RExit (% (w64_val v) 256) (output w)))
+  (by (unfold world_res) (rw h) rfl))
+(theorem world_res_exited ((v (BitVec 64)) (w World) (s Nat) (h (= (life w) (Exited s))))
+  (= (world_res v w) (RExit s (output w)))
+  (by (unfold world_res) (rw h) rfl))
+(theorem world_res_killed ((v (BitVec 64)) (w World) (h (= (life w) Killed)))
+  (= (world_res v w) (RKill (output w)))
+  (by (unfold world_res) (rw h) rfl))
+;; a process whose World is an outside's runs: that it has stopped is absurd
+(theorem os_alive ((o Os) (h (= (runs (life (os_world o))) false))) (= true false)
+  (by
+    (have g (= (runs (life (os_world o))) true) (rw (os_live o)) rfl)
+    (exact (Eq.trans (Eq.symm g) h))))
 ;; How a process ends whose program is the function f: of its arguments and the World it starts
 ;; with on a list of the kernel's answers — and of that World alone, for a program that takes
 ;; no argument. What the theorem of a program's file says (compile/x86/file.shard).
 (fn prog_res
-  ((f (-> (List (List Nat)) World (Prod (BitVec 64) World)))
-   (args (List (List Nat)))
-   (as (List Answer)))
+  ((f (-> (List (List Nat)) World (Prod (BitVec 64) World))) (args (List (List Nat))) (as Kern))
   Res
   (world_res (Prod.fst (f args (world_of as))) (Prod.snd (f args (world_of as)))))
-(fn plain_res ((f (-> World (Prod (BitVec 64) World))) (as (List Answer))) Res
+(fn plain_res ((f (-> World (Prod (BitVec 64) World))) (as Kern)) Res
   (world_res (Prod.fst (f (world_of as))) (Prod.snd (f (world_of as)))))
-
-;; ---- the model's loop is the platform's function ------------------------------------------------
-(fn sent_put ((s Sent)) Put
-  (match s
-    ((SAll l) (PAll (hows l)))
-    ((SFail q) (PFail q))
-    ((SKill q) (PKill q))))
-(theorem sent_put_after ((p (List Nat)) (s Sent))
-  (= (sent_put (sent_after p s)) (put_after p (sent_put s)))
-  (by (cases s ((SAll (l) rfl) (SFail (q) rfl) (SKill (q) rfl)))))
-(theorem send_put ((as (List Answer)))
-  (forall ((bs (List Nat))) (= (put (hows as) bs) (sent_put (send as bs))))
-  (by
-    (induction as
-      ((nil () (intro bs) rfl)
-       (cons (a r ih) (intro bs)
-         (cases bs
-           ((nil () rfl)
-            (cons (b t)
-              (show
-                (= (put (cons (Answer.how a) (hows r)) (cons b t))
-                  (sent_put (send (cons a r) (cons b t)))))
-              (rw send.eq_3)
-              (cases (Answer.how a) hh
-                ((HTook (k) (rw put.eq_3) (reduce)
-                   (rw (ih (List.drop (took k (List.length (cons b t))) (cons b t))))
-                   (exact
-                     (Eq.symm
-                       (sent_put_after (List.take (took k (List.length (cons b t))) (cons b t))
-                         (send r (List.drop (took k (List.length (cons b t))) (cons b t)))))))
-                 (HErr (e) rfl)
-                 (HKill () rfl)))))))))))
 
 ;; ---- an outcome of code against a program's value -------------------------------------------------
 ;; A program's function has a value: a word and a World. What it says of the memory it leaves
@@ -91,8 +64,7 @@
 (def tied ((out Outcome) (v (BitVec 64)) (K (-> Mem Prop)) (w World)) Prop
   (match out
     ((ORet v1 m1 o1) (and (= v1 v) (and (K m1) (= (os_world o1) w))))
-    ((OEnd r)
-     (and (= (runs (World.life w)) false) (forall ((x (BitVec 64))) (= (world_res x w) r))))))
+    ((OEnd r) (and (= (runs (life w)) false) (forall ((x (BitVec 64))) (= (world_res x w) r))))))
 ;; under a weaker condition too
 (theorem tied_weaken
   ((out Outcome)
@@ -121,11 +93,12 @@
          (intro h)
          (rw (<- (And.right (And.right h))))
          (rw (<- (And.left h)))
+         (rw (world_res_live v1 (os_world o1) (os_live o1)))
+         (rw (os_output o1))
          rfl)
        (OEnd (r)
          (show
-           (->
-             (and (= (runs (World.life w)) false) (forall ((x (BitVec 64))) (= (world_res x w) r)))
+           (-> (and (= (runs (life w)) false) (forall ((x (BitVec 64))) (= (world_res x w) r)))
              (= r (world_res v w))))
          (intro h)
          (exact (Eq.symm ((And.right h) v))))))))

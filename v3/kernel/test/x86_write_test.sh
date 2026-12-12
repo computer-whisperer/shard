@@ -1,31 +1,29 @@
 #!/usr/bin/env bash
-# v3/kernel/test/x86_write_test.sh — output at the x86-64 model's boundary (v3/models/x86): the
-# kernel's answers to a process's calls as an input of a run and the bytes it has written as
-# part of how the run ends (linux.shard); the rules of the system call `write` and the contract
-# of `write_all`, instructions that offer a range's bytes until the kernel has taken them all
-# (write.shard); and a file that writes two pieces of text with it (hello.shard), proven to end
-# as its theorem's right side says for every stack and EVERY list of answers (hello_run.shard).
-# Held here: those theorems accepted on Lean's axioms; for lists of answers — every byte taken
-# at once, one byte a call, more than was offered, a failure before any byte and between the
-# pieces, the process ended by the kernel — the theorem's right side, evaluated, and the
-# model's run of the file are one line; and the processor's runs: the text and status 0; with
-# the output closed, and to a full device, the status of a failed write; to a pipe nobody
-# reads, the process ended by the kernel — and the status of a failed write where that signal
-# is ignored.
+# v3/kernel/test/x86_write_test.sh — THE KERNEL at the x86-64 model's boundary (v3/models/x86)
+# and THE VIEW a program has of it (v3/os/world): the kernel's answers to a process's calls
+# and its files as an input of a run, the bytes it has written as part of how the run ends
+# (linux.shard); the rules of the system calls `write` (write.shard), `read` and `open`
+# (read.shard), each by the kernel's next answer; and the view — a World that is opaque, the
+# four calls, their laws — checked against the model, its implementation
+# (os/world/world.shard).
+# Held here, on whichever engine runs it: the model's rules accepted on Lean's axioms and no
+# parameter; EVERY LAW OF THE VIEW DISCHARGED by the model's proof of it — accepted on Lean's
+# axioms and no parameter —, none pending, none in error; and what the view proves of its own
+# laws accepted on the view alone.
+# A file that writes, run from end to end on every list of the kernel's answers, is a
+# compiled program's: the files of v3/compile/examples, their cases on the model and on the
+# processor (v3/compile/test/claim_build.sh).
 # Exit code = the number of checks that failed.
 NAME=x86_write_test; . "$(dirname "$0")/x86_common.sh"
-no_chip
 
-"${LOAD[@]}" $M/hello_run.shard $M/hello_main.shard > "$OUT/load.txt" 2>&1; rc=$?
+"${LOAD[@]}" $M/loaded.shard $M/write.shard $M/read.shard $M/world.shard v3/os/world > "$OUT/load.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the files did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|LOAD-ERROR|ERROR|POLICY' "$OUT/load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^LOAD: .* refused 0  pending 0 .* errors 0$' "$OUT/load.txt" || { bad "the summary is not 0 refused, 0 pending, 0 errors"; grep '^LOAD:' "$OUT/load.txt"; }
-for f in took put write_all; do
-  checks=$((checks+1)); grep -q "^DEFINE std.world.$f equations=." "$OUT/load.txt" || bad "std.world.$f is not a definition with its equations"
+for f in os.how.took os.how.gave os.how.as_bytes os.how.file_at models.x86.linux.mem_bytes models.x86.linux.write_to models.x86.linux.on_write models.x86.linux.put_all models.x86.linux.read_to models.x86.linux.on_read models.x86.linux.path_at models.x86.linux.open_to models.x86.linux.on_open models.x86.linux.on_syscall models.x86.linux.os_start models.x86.linux.move models.x86.linux.run; do
+  checks=$((checks+1)); grep -q "^DEFINE $f equations=." "$OUT/load.txt" || bad "$f is not a definition with its equations"
 done
-for f in linux.mem_bytes linux.write_to linux.on_write linux.on_syscall linux.move linux.run linux.send linux.sends_end write.write_all hello.hello_listing hello.hello_res; do
-  checks=$((checks+1)); grep -q "^DEFINE models.x86.$f equations=." "$OUT/load.txt" || bad "models.x86.$f is not a definition with its equations"
-done
-for t in laws.run_of_steps laws.comes_trans laws.comes_of_reaches laws.ends_of_comes laws.comes_of_move laws.ends_of_move laws.run_exit laws.mem_bytes_length laws.mem_bytes_take laws.mem_bytes_drop laws.mem_bytes_split laws.mem_bytes_outside loaded.loaded_byte loaded.loaded_bytes write.took_le write.took_pos write.err_word_big write.write_call write.write_took write.write_err write.write_kill write.wa_code_same write.wa_head write.wa_done write.wa_more write.wa_loop write.wa_fail write.wa_turn write.wa_turn_err write.wa_turn_kill write.returned_frame write.wa_post_step write.wa_zero write.send_took write.send_err write.send_kill write.write_all_ok hello_run.hello_assembled hello_run.hello_laid hello_run.hello_one_in hello_run.hello_two_in hello_run.hello_wa hello_run.piece_of_wa hello_run.hello_piece hello_run.hello_exit hello_run.hello_second hello_run.hello_both hello_run.hello_ends hello_run.hello_exits; do
+# the model's rules: on Lean's axioms, on no parameter
+for t in laws.run_of_steps laws.comes_trans laws.comes_of_reaches laws.ends_of_comes laws.comes_of_move laws.ends_of_move laws.run_exit laws.mem_bytes_length laws.mem_bytes_take laws.mem_bytes_drop laws.mem_bytes_split laws.mem_bytes_outside loaded.loaded_byte loaded.loaded_bytes write.err_word_big write.write_call write.write_took write.write_err write.write_kill read.put_all_other read.mem_bytes_put_all read.read_call read.read_took read.read_err read.read_kill read.open_call read.open_fd read.open_absent read.open_err read.open_kill; do
   checks=$((checks+1)); grep -q "^ACCEPT models.x86.$t " "$OUT/load.txt" || bad "models.x86.$t is not accepted"
   axs=$(grep "^ACCEPT models.x86.$t " "$OUT/load.txt" | sed -E 's/.*axioms=([^ ]*).*/\1/')
   other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
@@ -33,45 +31,33 @@ for t in laws.run_of_steps laws.comes_trans laws.comes_of_reaches laws.ends_of_c
   checks=$((checks+1)); grep "^ACCEPT models.x86.$t " "$OUT/load.txt" | grep -q ' params= ' || bad "models.x86.$t rests on a parameter"
 done
 
-# ---- the file ---------------------------------------------------------------------------------------
-HM=("${LOAD[@]}" --run models.x86.hello_main.main $M/hello_main.shard --)
-"${HM[@]}" write "$OUT/hello" > "$OUT/write.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(stat -c %s "$OUT/hello" 2>/dev/null)" = 236 ] || { bad "the writer did not write the 236 bytes (exit $rc)"; tail -3 "$OUT/write.txt" | cut -c1-200; }
-TEXT="68 65 6c 6c 6f 2c 20 77 6f 72 6c 64 0a"
-# lists of answers: all at once; one byte a call; counts that split the pieces; more than was
-# offered; a failure at the first call, inside the first piece, at the second piece's first
-# call, inside the second; the process ended at the first call, between the pieces, inside one
-SPECS=(0 1,1,1,1,1,1,1,1,1,1,1,1,1 3,1,1,2 100,100 e5 2,e9 7,e1 7,3,e4095 k 7,k 7,3,k 2,2,k)
-WANT=("exit 0, wrote $TEXT" "exit 0, wrote $TEXT" "exit 0, wrote $TEXT" "exit 0, wrote $TEXT" "exit 74" "exit 74, wrote 68 65" "exit 74, wrote 68 65 6c 6c 6f 2c 20" "exit 74, wrote 68 65 6c 6c 6f 2c 20 77 6f 72" "killed" "killed, wrote 68 65 6c 6c 6f 2c 20" "killed, wrote 68 65 6c 6c 6f 2c 20 77 6f 72" "killed, wrote 68 65 6c 6c")
-"${HM[@]}" says "${SPECS[@]}" 2>&1 | tail -${#SPECS[@]} > "$OUT/says.txt"
-"${RUN[@]}" answers 400 "$OUT/hello" "${SPECS[@]}" 2>&1 | tail -${#SPECS[@]} > "$OUT/runs.txt"
-for i in "${!SPECS[@]}"; do
-  s=$(sed -n "$((i+1))p" "$OUT/says.txt"); r=$(sed -n "$((i+1))p" "$OUT/runs.txt")
-  checks=$((checks+1)); [ "$s" = "${WANT[$i]}" ] || bad "on the answers ${SPECS[$i]} the theorem says: $s — expected: ${WANT[$i]}"
-  checks=$((checks+1)); [ "$r" = "$s" ] || bad "on the answers ${SPECS[$i]} the model's run is: $r — the theorem says: $s"
+# ---- the view against the model ---------------------------------------------------------------------
+# what a program is given: the type and the calls, each a definition of the model's
+for s in life output sys_write sys_exit file unread sys_open sys_read os_world; do
+  checks=$((checks+1)); grep -qx "DISCHARGE os.world.$s defined" "$OUT/load.txt" || bad "the view's function $s is not defined by the model"
 done
-# with no answers given the kernel takes all it is offered: the same run as `run` makes
-m=$("${RUN[@]}" run 400 "$OUT/hello" 2>&1 | tail -1)
-checks=$((checks+1)); [ "$m" = "exit 0, wrote $TEXT" ] || bad "the model's run of the file is: $m"
-
-# ---- the processor ----------------------------------------------------------------------------------
-if [ $onchip = 1 ]; then
-  chmod +x "$OUT/hello"
-  "$OUT/hello" > "$OUT/chip.out" 2>/dev/null; rc=$?
-  got="exit $rc, wrote$(od -An -tx1 -v "$OUT/chip.out" | tr -s ' \n' ' ' | sed 's/ $//')"
-  checks=$((checks+1)); [ "$got" = "exit 0, wrote $TEXT" ] || bad "the processor's run of the file is: $got"
-  "$OUT/hello" >&- 2>/dev/null; rc=$?
-  checks=$((checks+1)); [ "$rc" = 74 ] || bad "with its output closed the file's status is $rc, the model's on a failed write 74"
-  if [ -c /dev/full ]; then
-    "$OUT/hello" > /dev/full 2>/dev/null; rc=$?
-    checks=$((checks+1)); [ "$rc" = 74 ] || bad "writing to a full device the file's status is $rc, the model's on a failed write 74"
-  fi
-  # a pipe with no reader: opened for both, then for writing, and the first closed
-  rc=$( bash -c 'mkfifo "$1"; exec 3<>"$1"; exec 4>"$1"; exec 3>&-; "$0" >&4; echo $?' "$OUT/hello" "$OUT/pipe" 2>/dev/null ); rm -f "$OUT/pipe"
-  checks=$((checks+1)); [ "$rc" = 141 ] || bad "writing to a pipe nobody reads the shell reports $rc, not the signal's 141: the model's answer that ends the process"
-  rc=$( bash -c 'trap "" PIPE; mkfifo "$1"; exec 3<>"$1"; exec 4>"$1"; exec 3>&-; "$0" >&4; echo $?' "$OUT/hello" "$OUT/pipe" 2>/dev/null ); rm -f "$OUT/pipe"
-  checks=$((checks+1)); [ "$rc" = 74 ] || bad "writing to a pipe nobody reads with the signal ignored the file's status is $rc, the model's on a failed write 74"
-fi
+checks=$((checks+1)); grep -qx "DISCHARGE os.world.World type" "$OUT/load.txt" || bad "the view's World is not the model's type"
+# every law: discharged, by a proof on Lean's axioms and no parameter. The program's part —
+# what the four calls do in a process that runs, and that a process that has stopped stays as
+# it is —, then the model's part, which ties the World of what is outside to the kernel's rules
+LAWS="sys_write_live sys_exit_live sys_open_live sys_read_live sys_read_bytes sys_read_most sys_write_stopped sys_exit_stopped sys_open_stopped sys_read_stopped os_live os_output os_write_took os_write_err os_write_kill os_file os_unread os_open_took os_open_absent os_open_err os_open_kill os_read_took os_read_err os_read_kill"
+for l in $LAWS; do
+  checks=$((checks+1)); grep -qx "DISCHARGE os.world.$l proved" "$OUT/load.txt" || bad "the law $l is not discharged by the model"
+  axs=$(grep "^IMPL ACCEPT os.world.$l " "$OUT/load.txt" | sed -E 's/.*axioms=([^ ]*).*/\1/')
+  other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
+  checks=$((checks+1)); grep -q "^IMPL ACCEPT os.world.$l " "$OUT/load.txt" && [ -z "${other// /}" ] || bad "the model's proof of $l rests on $other"
+  checks=$((checks+1)); grep "^IMPL ACCEPT os.world.$l " "$OUT/load.txt" | grep -q ' params= ' || bad "the model's proof of $l rests on a parameter"
+done
+# and no law but these: a law added to the view is added here
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE os\.world\..* proved$' "$OUT/load.txt")" = "$(echo $LAWS | wc -w)" ] || bad "the laws discharged are not the $(echo $LAWS | wc -w) named here: $(grep -c '^DISCHARGE os\.world\..* proved$' "$OUT/load.txt")"
+checks=$((checks+1)); [ "$(grep -c -E '^IMPL-ERROR|^DISCHARGE .* pending$|^IMPL PENDING' "$OUT/load.txt")" = 0 ] || { bad "a law of the view is pending or in error"; grep -E '^IMPL-ERROR|^DISCHARGE .* pending$|^IMPL PENDING' "$OUT/load.txt" | head -3 | cut -c1-240; }
+# what the view proves of its own laws: on the view alone
+for t in stop_if stop_dif sys_exit_dead sys_open_dead; do
+  l=$(grep "^ACCEPT os.world.$t " "$OUT/load.txt")
+  checks=$((checks+1)); [ -n "$l" ] || { bad "os.world.$t is not accepted"; continue; }
+  other=$(echo "$l" | sed -E 's/.* axioms=([^ ]*) params=([^ ]*).*/\1,\2/' | tr ',' '\n' | grep -v '^os\.world\.' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
+  checks=$((checks+1)); [ -z "${other// /}" ] || bad "os.world.$t rests on $other"
+done
 
 echo "$NAME: $checks checks, $fail failed"
 exit $fail

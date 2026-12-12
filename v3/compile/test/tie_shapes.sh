@@ -70,13 +70,13 @@ checks=$((checks+1)); [ "$rc" != 124 ] || bad "the build did not finish in 6000 
 checks=$((checks+1)); [ "$rc" = 1 ] || { bad "the build's exit code is $rc, not 1: three ties are to be left, and nothing else is to fail"; grep -v -E '^question|^fact:|^K: ACCEPT|^  note' "$OUT/run.txt" | head -12 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "module $M: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module did not close in a session with no failure"
 
-ok() { # NAME: accepted, on Lean's axioms alone, on no parameter
-  local t=$1 axs other
+ok() { # NAME: accepted; beyond Lean's axioms it rests on the kernel's view alone (v3/os/world:
+        # the names os.world.…, as axioms and as parameters) — this build links nothing
+  local t=$1 names other
   checks=$((checks+1)); grep -q "^K: ACCEPT $t " "$OUT/run.txt" || bad "K did not accept $t"
-  axs=$(grep "^K: ACCEPT $t " "$OUT/run.txt" | sed -E 's/.* axioms=([^ ]*) params=.*/\1/')
-  other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
+  names=$(grep "^K: ACCEPT $t " "$OUT/run.txt" | sed -E 's/.* axioms=([^ ]*) params=([^ ]*).*/\1,\2/')
+  other=$(echo "$names" | tr ',' '\n' | grep -v '^os\.world\.' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
   checks=$((checks+1)); [ -z "${other// /}" ] || bad "$t rests on $other"
-  checks=$((checks+1)); grep "^K: ACCEPT $t " "$OUT/run.txt" | grep -q ' params=$' || bad "$t rests on a parameter"
 }
 # the facts of the meaning: stated, each a question filled, K's record
 FACTS="five_lines_status down_w_stops down_stops up_to_stops dash_or_stops kept_line_stops tree_lines_stops"
@@ -90,9 +90,9 @@ for f in $FACTS; do
 done
 # the forms: a count's fact has for its parameters what the measure speaks of — the argument
 # counted on, and beside it the one that stays —, every other argument under the `forall`
-checks=$((checks+1)); grep -q "^fact: (theorem down_w_stops ((a0 (BitVec 64))) (forall ((x std.world.World) (w std.world.World)) .* (auto walk (stops) (count a0)))\$" "$OUT/run.txt" || bad "down_w's fact is not by induction on its count"
-checks=$((checks+1)); grep -q "^fact: (theorem up_to_stops ((a0 Nat) (a1 Nat)) (forall ((x std.world.World) (w std.world.World)) .* (auto walk (stops) (count a0)))\$" "$OUT/run.txt" || bad "up_to's fact does not count on its index with its bound beside it"
-checks=$((checks+1)); grep -q "^fact: (theorem dash_or_stops () (forall ((a0 Nat) (x std.world.World) (w std.world.World)) .* (auto walk (stops)))\$" "$OUT/run.txt" || bad "dash_or's fact is not stated with no split"
+checks=$((checks+1)); grep -q "^fact: (theorem down_w_stops ((a0 (BitVec 64))) (forall ((x os.world.World) (w os.world.World)) .* (auto walk (stops) (count a0)))\$" "$OUT/run.txt" || bad "down_w's fact is not by induction on its count"
+checks=$((checks+1)); grep -q "^fact: (theorem up_to_stops ((a0 Nat) (a1 Nat)) (forall ((x os.world.World) (w os.world.World)) .* (auto walk (stops) (count a0)))\$" "$OUT/run.txt" || bad "up_to's fact does not count on its index with its bound beside it"
+checks=$((checks+1)); grep -q "^fact: (theorem dash_or_stops () (forall ((a0 Nat) (x os.world.World) (w os.world.World)) .* (auto walk (stops)))\$" "$OUT/run.txt" || bad "dash_or's fact is not stated with no split"
 # no fact stated of the function whose measure counts on two arguments
 checks=$((checks+1)); grep -qx "no fact stated of $S.zig: its measure does not count on one argument alone" "$OUT/run.txt" || bad "no line says why zig has no fact"
 checks=$((checks+1)); [ "$(grep -c '^no fact stated of ' "$OUT/run.txt")" = 1 ] || bad "the functions no fact is stated of are not one"
@@ -138,7 +138,7 @@ checks=$((checks+1)); [ "$(grep -c 'compile.tie_at.at_if: no rule settled the te
 # the split's cases read from the type; the tie is filled with the call for a sub-list (a
 # call that may nest) and the tail call for the items after, each by a hypothesis of the
 # induction
-checks=$((checks+1)); grep -q "^fact: (theorem tree_lines_stops ((a0 compile.lib.sx.Sx)) (forall ((x std.world.World) (w std.world.World)) .* (auto walk (stops) (induct a0)))\$" "$OUT/run.txt" || bad "tree_lines' fact is not by induction on its tree"
+checks=$((checks+1)); grep -q "^fact: (theorem tree_lines_stops ((a0 compile.lib.sx.Sx)) (forall ((x os.world.World) (w os.world.World)) .* (auto walk (stops) (induct a0)))\$" "$OUT/run.txt" || bad "tree_lines' fact is not by induction on its tree"
 checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k (shapes_tree) is not filled by the walk"
 ok $M.shapes_tree
 checks=$((checks+1)); grep -A4 -x "question $k: filled by the walk" "$OUT/run.txt" | grep -q "note: compile.tie_at.at_rec_kept: its premises closed" || bad "the tree's walk is not tied through its call that nests"

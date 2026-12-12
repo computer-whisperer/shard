@@ -1,0 +1,111 @@
+;;; v3/compile/plat/wa.shard — `write_all` (os/write.shard) COMPILED: its code in the intermediate
+;;; language, a loop over the system call (../sys.shard); what a caller is given of it; and the
+;;; rule for a call of it. The code's tie to the library's function is a LAW of the platform
+;;; module's view (io/), proven by the module's build with no proof written. No instruction is written here: the
+;;; pass compiles the code as it compiles any function's.
+(import "../sys.shard")
+(import "../ext_at.shard")
+(import "../../os/write.shard")
+(import "../../models/x86/write.shard")
+(use std.mem)
+(use os.how)
+(use os.how.How)
+(use os.how.Life)
+(use os.how.Wrote)
+(use os.world)
+(use os.write)
+(use compile.ir)
+(use compile.ir_laws)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.num)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.ext_at)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.linux.Answer)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.world)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the code -----------------------------------------------------------------------------------
+;; Function 0: the address of the next byte, the count left; a third local for what a call
+;; returned. No byte left: it returns 1. Else `write` is offered all that is left. A word
+;; above the count is an error — a count is at most what was offered —: `exit` with 74. Else
+;; the address goes on by the count taken, the count falls by it, and the function calls itself.
+(fn wl_more () IStm
+  (SLet 0 (EOp OAdd (EVar 0) (EVar 2))
+    (SLet 1 (EOp OSub (EVar 1) (EVar 2)) (STail (CFn 0) (list (EVar 0) (EVar 1))))))
+(fn wl_quit () IStm
+  (SCall 2 (CExt 0) (list (ENum (w64 60)) (ENum (w64 74)) (ENum (w64 0)) (ENum (w64 0)))
+    (SRet (ENum (w64 1)))))
+(fn wl_test () IStm (SIf (EVar 1) CLtu (EVar 2) wl_quit wl_more))
+(fn wl_call () IStm
+  (SCall 2 (CExt 0) (list (ENum (w64 1)) (ENum (w64 1)) (EVar 0) (EVar 1)) wl_test))
+(fn wl_code0 () IFn (MkIFn 2 1 (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 1))) wl_call)))
+
+;; ---- WHAT A CALLER IS GIVEN ------------------------------------------------------------------------
+;; what it is for outside function j of a run to be `write_all`: on bytes that are mapped to
+;; read and lie below 2^47, it answers the word 1, the memory as it was, and the World the
+;; library's function gives. A caller's tie has this as its one hypothesis; it names no code.
+(def writes_at ((wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat) (rs (List Seg)))
+  Prop
+  (forall ((a (BitVec 64)) (n (BitVec 64)) (bs (List Nat)) (m Mem) (w0 World))
+    (-> (= (mapped rs (w64_val a) (w64_val n) 4) true)
+      (<= (+ (w64_val a) (w64_val n)) 140737488355328)
+      (= (mem_bytes m (w64_val a) (w64_val n)) bs)
+      (ext_ties_at wx j (cons a (cons n nil)) m w0 (w64 1) (unchanged m) (write_all bs w0)))))
+;; THE RULE FOR A CALL OF IT in a program's function, in the order a walk settles it (as the
+;; rule of the hand-written loop was): the bytes found in memory, their range mapped and
+;; below 2^47; what follows is tied at the World after; and where the write stopped the
+;; process, the function's World is the World the write left.
+(theorem at_put2
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (bs (List Nat))
+   (hput (writes_at wx j rs))
+   (hes (= (ievals rs ls m es) (some (cons a (cons n nil)))))
+   (hdead (-> (= (runs (life (write_all bs wc))) false) (= w (write_all bs wc))))
+   (hbs (= (mem_bytes m (w64_val a) (w64_val n)) bs))
+   (hm (= (mapped rs (w64_val a) (w64_val n) 4) true))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328))
+   (hlive (ties_at p wx rs k (upd ls x (w64 1)) m (write_all bs wc) v K w dp)))
+  (ties_at p wx rs (SCall x (CExt j) es k) ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have hc
+      (exists ((q Outcome))
+        (and (= (wx j (cons a (cons n nil)) m o) (some q))
+          (tied q (w64 1) (unchanged m) (write_all bs wc))))
+      (exact (hput a n bs m wc hm hb hbs o ho)))
+    (apply (tie_ext (cons a (cons n nil)) (w64 1) (unchanged m) (write_all bs wc)) ((exact hes))
+      ((exact hc))
+      ((intro m1 o1 hk1 ho1) (have e (= m1 m) (exact hk1)) (rw e) (exact (hlive o1 ho1)))
+      ((exact hdead)))))

@@ -36,7 +36,12 @@
 ;;; module closed, no tie and no file's theorem was left, and the session holds no failure. That
 ;;; K accepted is the program's report: the level of verdict its project chose (ruling 35).
 ;;; With `--write PATH` the executable an accepted theorem states is written to PATH, after K
-;;; accepted that the theorem's file is the bytes written ("the file written" below).
+;;; accepted that the theorem's file is the bytes written ("the file written" below) — where
+;;; K HOLDS THE THEOREM ON NO PARAMETER. A theorem that rests on a library's law (a view's
+;;; `requirement`, `params=` in K's record) says what the file does IF the law holds of the
+;;; library's code, and this build has not opened the library: it is refused a file, and the
+;;; program exits 1. Its file is written by the session that holds the library too, after the
+;;; link in the logic left no parameter (lib_build.shard `link_build`).
 
 (import "../meta")
 (import "../kernel/host.shard")
@@ -75,6 +80,7 @@
 (use ast.script.Tried)
 (use ast.sexpr.RAll)
 (use ast.sexpr.SExpr)
+(use compile.file_walk.FwForm)
 (use compile.stop_walk.StMade)
 (use compile.walk.TwCx)
 (use compile.walk.TwOpen)
@@ -231,17 +237,21 @@
 (fn cb_kit_reps ((kit CbKit)) (List Symbol)
   (match kit
     ((CbKit _ _ _ _ start) (fw_start_reps start))))
+(fn cb_kit_forms ((kit CbKit)) (List FwForm)
+  (match kit
+    ((CbKit _ _ _ _ start) (fw_start_forms start))))
 (fn cb_walk
   ((st Proof)
    (g Goal)
    (cx TwCx)
    (reps (List Symbol))
+   (forms (List FwForm))
    (step CbStep)
    (sp CbSplit)
    (uses (List Symbol)))
   TwOut
   (match step
-    ((CbFile) (file_walk st g cx reps uses))
+    ((CbFile) (file_walk st g cx reps forms uses))
     ((CbStops)
      (match sp
        ((CbNone) (stop_walk st g cx))
@@ -360,7 +370,7 @@
                (proving_state p)
                (cb_uses md (proving_hints p)))))
           (match
-            (cb_walk (proving_state p) (proving_goal p) cx (cb_kit_reps kit)
+            (cb_walk (proving_state p) (proving_goal p) cx (cb_kit_reps kit) (cb_kit_forms kit)
               (cb_step (proving_hints p))
               (cb_split (proving_hints p))
               (cb_uses md (proving_hints p)))
@@ -494,9 +504,10 @@
               (match (add s1 m pre w2)
                 ((Prod.mk r w3) (cb_rest kit md rest (cb_drive kit nil md r (cb_turns pre) 0 w3)))))))))))))
 ;; ---- the file written -------------------------------------------------------------------------------------
-;; A module whose accepted theorem states a file (x86/file.shard `file_ends_as`,
-;; `file_ends_plain`: of `(pf_file DATA ARGD PROG I)`) has that file written where the command
-;; line asks for one. The term is taken from the accepted statement, as source; its bytes are
+;; A module whose accepted theorem states a file — a statement of one of the forms the build
+;; knows (file_walk.shard `FwForm`: x86/file.shard's `file_ends_as`, `file_ends_plain` and
+;; `file_ends_deep`, of `(pf_file DATA ROOM ARGD LNK PROG IMPORTS I)`; a kit's own) — has that file written
+;; where the command line asks for one. The term is taken from the accepted statement, as source; its bytes are
 ;; read off its head-normal form a list cell at a time (the view's `head_normal`: the
 ;; elaborator's reduction, which nothing trusts); and K IS ASKED that the term is the list
 ;; read — a theorem by `rfl` in a module made in memory, `MODULE_file`, that imports the claim.
@@ -504,22 +515,22 @@
 ;; K holds the theorem's file to be.
 ;; the accepted theorems of the module `mine` that state a file, each with its statement's
 ;; arguments
-(fn cb_stated ((st Proof) (mine Name) (rs (List Rec))) (List (Prod Name (List Expr)))
+(fn cb_stated ((st Proof) (mine Name) (rs (List Rec)) (forms (List FwForm)))
+  (List (Prod Name (Prod FwForm (List Expr))))
   (match rs
     (nil nil)
     ((cons (RAccept k md _ _ _ _) r)
      (if (name_eq md mine)
        (match (statement_of st k)
          ((some t)
-          (if
-            (bool_or (tw_is t (sym "file_ends_as"))
-              (bool_or (tw_is t (sym "file_ends_plain")) (tw_is t (sym "file_ends_deep"))))
-            (cons (Prod.mk k (get_app_args t)) (cb_stated st mine r))
-            (cb_stated st mine r)))
-         (none (cb_stated st mine r)))
-       (cb_stated st mine r)))
-    ((cons _ r) (cb_stated st mine r))))
-;; the file's term as source: `pf_file` on the statement's first four arguments
+          (match (fw_form_of t forms)
+            ((some fm) (cons (Prod.mk k (Prod.mk fm (get_app_args t))) (cb_stated st mine r forms)))
+            (none (cb_stated st mine r forms))))
+         (none (cb_stated st mine r forms)))
+       (cb_stated st mine r forms)))
+    ((cons _ r) (cb_stated st mine r forms))))
+;; the file's term as source: the form's file function on the statement's first arguments, as
+;; many as the form says (`pf_file` on seven, of x86/file.shard's forms)
 (fn cb_srcs ((st Proof) (ts (List Expr)) (n Int)) (Option (List SExpr))
   (if (= n 0) (some nil)
   (match ts
@@ -531,10 +542,12 @@
         (match (cb_srcs st r (- n 1))
           (none none)
           ((some xs) (some (cons x xs))))))))))
-(fn cb_file_src ((st Proof) (args (List Expr))) (Option SExpr)
-  (match (cb_srcs st args 4)
-    (none none)
-    ((some xs) (some (SList (cons (SSym (sym "compile.x86.file.pf_file")) xs))))))
+(fn cb_file_src ((st Proof) (fm FwForm) (args (List Expr))) (Option SExpr)
+  (match fm
+    ((FwForm _ _ file n)
+     (match (cb_srcs st args n)
+       (none none)
+       ((some xs) (some (SList (cons (SSym file) xs))))))))
 ;; a term's bytes: a list's cells, each head a numeral under 256
 (fn cb_byte ((st Proof) (e Expr)) (Prod Proof (Option Int))
   (match (head_normal st e)
@@ -616,9 +629,16 @@
                     "K did not accept that the file's term is the bytes read: nothing is written")
                   w3))))))))))
 (fn cb_written
-  ((s Session) (st Proof) (md (List Int)) (k Name) (args (List Expr)) (path (List Int)) (w World))
+  ((s Session)
+   (st Proof)
+   (md (List Int))
+   (k Name)
+   (fm FwForm)
+   (args (List Expr))
+   (path (List Int))
+   (w World))
   (Prod (Option Session) World)
-  (match (cb_file_src st args)
+  (match (cb_file_src st fm args)
     (none (Prod.mk none (write_line (utf8 "the file's term has no source") w)))
     ((some src)
      (match (read_term st src none)
@@ -638,20 +658,57 @@
                  (append (show_name k)
                    (append (utf8 ": ") (append (show_int (len bs)) (utf8 " bytes")))))
                w)))))))))
+;; A FILE IS WRITTEN OF A THEOREM K HOLDS ON NO PARAMETER, and of no other. The view
+;; parameters K's accept of `k` rests on — a library's laws, where the proof used what the
+;; library's view proves from them:
+(fn cb_rests ((k Name) (rs (List Rec))) (List Name)
+  (match rs
+    (nil nil)
+    ((cons (RAccept x _ _ _ ps _) r) (if (name_eq x k) ps (cb_rests k r)))
+    ((cons _ r) (cb_rests k r))))
+;; the link's record of `k` on no parameter (the toolchain's `session_linked`: K's check of
+;; it once more where each law is the proof the session holds)
+(fn cb_linked ((k Name) (links (List Rec))) Bool
+  (match links
+    (nil false)
+    ((cons (RLink x _ nil) r) (if (name_eq x k) true (cb_linked k r)))
+    ((cons _ r) (cb_linked k r))))
+;; held on no parameter: as accepted, or as linked
+(fn cb_held ((k Name) (rs (List Rec)) (links (List Rec))) Bool
+  (match (cb_rests k rs)
+    (nil true)
+    ((cons _ _) (cb_linked k links))))
 ;; after a module: its file written where a path is asked for and the module states one — the
-;; session after, and the path still to write
-(fn cb_write ((s Session) (md (List Int)) (rs (List Rec)) (out (Option (List Int))) (w World))
+;; session after, and the path still to write. `links`: the records of the session's link,
+;; none where the session made none
+(fn cb_write
+  ((kit CbKit)
+   (s Session)
+   (md (List Int))
+   (rs (List Rec))
+   (links (List Rec))
+   (out (Option (List Int)))
+   (w World))
   (Prod (Option (Prod Session (Option (List Int)))) World)
   (match out
     (none (Prod.mk (some (Prod.mk s none)) w))
     ((some path)
      (let ((st Proof (proof_start s nil)))
-       (match (cb_stated st (tw_name (sym_of_chars md)) rs)
+       (match (cb_stated st (tw_name (sym_of_chars md)) rs (cb_kit_forms kit))
          (nil (Prod.mk (some (Prod.mk s (some path))) w))
-         ((cons (Prod.mk k args) nil)
-          (match (cb_written s st md k args path w)
-            ((Prod.mk none w1) (Prod.mk none w1))
-            ((Prod.mk (some s1) w1) (Prod.mk (some (Prod.mk s1 none)) w1))))
+         ((cons (Prod.mk k (Prod.mk fm args)) nil)
+          (if (cb_held k rs links)
+            (match (cb_written s st md k fm args path w)
+              ((Prod.mk none w1) (Prod.mk none w1))
+              ((Prod.mk (some s1) w1) (Prod.mk (some (Prod.mk s1 none)) w1)))
+            (Prod.mk none
+              (write_line
+                (append (utf8 "no file written: ")
+                  (append (show_name k)
+                    (append (utf8 " rests on a parameter, a library's law (")
+                      (append (cb_names (cb_rests k rs))
+                        (utf8 "): a file is written where the link leaves none")))))
+                w))))
          (_ (Prod.mk none (write_line (utf8 "more than one theorem of the module states a file") w))))))))
 
 ;; the files in the order given, each in the session the one before left; `out`: the path a
@@ -678,7 +735,7 @@
         (match (cb_build kit s md f w)
           ((Prod.mk none w1) (exit 1 w1))
           ((Prod.mk (some (Prod.mk s1 rs)) w1)
-           (match (cb_write s1 md rs out w1)
+           (match (cb_write kit s1 md rs nil out w1)
              ((Prod.mk none w2) (exit 1 w2))
              ((Prod.mk (some (Prod.mk s2 out2)) w2) (cb_all kit s2 root r out2 w2))))))))))
 

@@ -1,0 +1,169 @@
+;;; v3/compile/lnk.shard — WHAT A MODULE IS LINKED AGAINST, AND THE ANSWERS OF IT: nothing here
+;;; names a machine. WHAT STANDS BEFORE A MODULE in a file is an `Lnk`: the system call's
+;;; code alone (`LStub`), or a file so far and then a module with its IMPORTS (`LThen`) — for
+;;; each outside function the module calls, in order, the position of the part that has it
+;;; and the function's index there. Positions count from the stub, 0: the system call is
+;;; function 0 of position 0, imported like any other, and the module `LThen f l imps` adds
+;;; stands at `(lk_size f)`.
+;;;   `lk_ans rs f k i`   THE ANSWER of function i of position k: the stub's is the system
+;;;       call's (sys.shard `sys_ext`); a module's function's is its own run's (ext_at.shard
+;;;       `run_ext`, at the depth 0), its outside functions the answers of its imports.
+;;;   `lk_wx rs f imps`   the outside functions of a module that stands on f with these
+;;;       imports: what a program's ties are stated of in its file's theorem.
+;;; Both compute on a file that is written out: what outside function j of a program IS — the
+;;; system call, or a library's function run on the library's own outside functions — is
+;;; settled by `rfl`, and a library's lemma for it (`X_linked`, of its claim) asks no more.
+;;; An import that names nothing — a position not in the file, a function the part has not —
+;;; has an answer here all the same (the stub's, or none): it is the LAYOUT that answers
+;;; nothing for it, and a file's theorem has the layout as a premise.
+;;; The code that realizes these answers is a target's matter (x86/linked.shard).
+(import "ext_at.shard")
+(import "sys.shard")
+(use std.mem)
+(use os.world)
+(use os.how)
+(use compile.ir)
+(use compile.ir.IFn)
+(use compile.sys)
+(use compile.ext_at)
+(use models.x86.linux)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- what stands before a module ------------------------------------------------------------------------
+(type Lnk (LStub) (LThen Lnk (List IFn) (List (Prod Nat Nat))))
+;; how many parts: the position the next module is given
+(fn lk_size ((f Lnk)) Nat
+  (measure (struct f))
+  (match f
+    (LStub 1)
+    ((LThen g _ _) (+ (lk_size g) 1))))
+
+;; an import, by the outside function's index
+(fn imp_at ((l (List (Prod Nat Nat))) (j Nat)) (Option (Prod Nat Nat))
+  (measure (struct l))
+  (match l
+    (nil none)
+    ((cons x r) (if (= j 0) (some x) (imp_at r (- j 1))))))
+
+;; ---- the answers ----------------------------------------------------------------------------------------
+;; of an import that was found: the answer of its function, in a file whose answers are A
+(def lk_pick
+  ((A (-> Nat Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (e (Option (Prod Nat Nat)))
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os))
+  (Option Outcome)
+  (match e
+    (none none)
+    ((some ki) (A (Prod.fst ki) (Prod.snd ki) vs m o))))
+;; of a function that was found: its own run's answer, where wx are its outside functions
+(def lk_run
+  ((rs (List Seg))
+   (l (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (e (Option IFn))
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os))
+  (Option Outcome)
+  (match e
+    (none none)
+    ((some c) (run_ext l wx rs 0 c vs m o))))
+(def lk_ans ((rs (List Seg)) (f Lnk) (k Nat) (i Nat) (vs (List (BitVec 64))) (m Mem) (o Os))
+  (Option Outcome)
+  (measure (struct f))
+  (match f
+    (LStub (sys_ext rs vs m o))
+    ((LThen g l imps)
+     (if (= k (lk_size g))
+       (lk_run rs l
+         (fun ((j Nat) (vs1 (List (BitVec 64))) (m1 Mem) (o1 Os))
+           (lk_pick
+             (fun ((k2 Nat) (i2 Nat) (vs2 (List (BitVec 64))) (m2 Mem) (o2 Os))
+               (lk_ans rs g k2 i2 vs2 m2 o2))
+             (imp_at imps j)
+             vs1
+             m1
+             o1))
+         (fn_at l i)
+         vs
+         m
+         o)
+       (lk_ans rs g k i vs m o)))))
+;; the outside functions of a module that stands on f: function j is its import j
+(def lk_wx
+  ((rs (List Seg))
+   (f Lnk)
+   (imps (List (Prod Nat Nat)))
+   (j Nat)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os))
+  (Option Outcome)
+  (lk_pick (lk_ans rs f) (imp_at imps j) vs m o))
+(theorem lk_wx_here
+  ((rs (List Seg))
+   (f Lnk)
+   (ki (Prod Nat Nat))
+   (r (List (Prod Nat Nat)))
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os))
+  (= (lk_wx rs f (cons ki r) 0 vs m o) (lk_ans rs f (Prod.fst ki) (Prod.snd ki) vs m o))
+  (by rfl))
+(theorem lk_wx_next
+  ((rs (List Seg))
+   (f Lnk)
+   (ki (Prod Nat Nat))
+   (r (List (Prod Nat Nat)))
+   (j Nat)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (h (Not (= j 0))))
+  (= (lk_wx rs f (cons ki r) j vs m o) (lk_wx rs f r (- j 1) vs m o))
+  (by (unfold lk_wx) (rw imp_at.eq_2) (rw (if_neg h)) rfl))
+;; a module's function, at the module's position
+(theorem lk_ans_here
+  ((rs (List Seg))
+   (f Lnk)
+   (l (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (k Nat)
+   (i Nat)
+   (c IFn)
+   (hk (= k (lk_size f)))
+   (hf (= (fn_at l i) (some c))))
+  (forall ((vs (List (BitVec 64))) (m Mem) (o Os))
+    (= (lk_ans rs (LThen f l imps) k i vs m o) (run_ext l (lk_wx rs f imps) rs 0 c vs m o)))
+  (by (intro vs m o) (rw lk_ans.eq_2) (rw (if_pos hk)) (rw hf) rfl))
+(theorem lk_ans_none
+  ((rs (List Seg))
+   (f Lnk)
+   (l (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (k Nat)
+   (i Nat)
+   (hk (= k (lk_size f)))
+   (hf (= (fn_at l i) (@Option.none IFn))))
+  (forall ((vs (List (BitVec 64))) (m Mem) (o Os))
+    (= (lk_ans rs (LThen f l imps) k i vs m o) (@Option.none Outcome)))
+  (by (intro vs m o) (rw lk_ans.eq_2) (rw (if_pos hk)) (rw hf) rfl))
+(theorem lk_ans_below
+  ((rs (List Seg))
+   (f Lnk)
+   (l (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (k Nat)
+   (i Nat)
+   (hk (Not (= k (lk_size f)))))
+  (forall ((vs (List (BitVec 64))) (m Mem) (o Os))
+    (= (lk_ans rs (LThen f l imps) k i vs m o) (lk_ans rs f k i vs m o)))
+  (by (intro vs m o) (rw lk_ans.eq_2) (rw (if_neg hk)) rfl))

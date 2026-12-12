@@ -1,0 +1,291 @@
+;;; v3/compile/ext_at.shard — AN OUTSIDE FUNCTION TIED AT A WORLD: what a function's tie is
+;;; given of a function outside its module, and how a compiled function comes to be one
+;;; (docs/COMPILE.md §5; tie_at.shard has the tie of a function of the module itself).
+;;;   `ext_ties_at wx j vs m wc v K w`   outside function j of a run answers, on these words and
+;;;       this memory, for ANY outside whose World is wc, an outcome that is the value's: the
+;;;       word v, a memory K holds of, the World w. It is a function's tie (`fn_ties_at`) with
+;;;       the code taken out: nothing in it names a program.
+;;;   `at_ext_pure`    the rule of a call of such a function that leaves the memory and the World
+;;;       as they were — applied by a walk as tie_at.shard's rules are, its callee's fact a
+;;;       premise a kit's lemma gives (a library's view states one for its function).
+;;;   `run_ext p wx rs dp g`   THE ANSWER OF A COMPILED FUNCTION CALLED FROM OUTSIDE ITS MODULE:
+;;;       the outcome its run has, where it has one, as a function of the argument words, the
+;;;       memory and what is outside. No program computes it — whether a run has an outcome is
+;;;       not decided —, and a run has at most one (`wends_one`), so it is the run's.
+;;;   `ext_of_tie`     where outside function j of a run answers so, the function's tie is that
+;;;       outside function's: what a module proves of its code is what its callers' ties ask.
+;;; Nothing here names a machine: the code that realizes `run_ext` is x86/linked.shard's matter.
+;;;   `at_ext`         the rule of a call of one whatever it leaves — memory, the World.
+;;; Not here: a callee tied within a depth of its own.
+(import "tie_at.shard")
+(use std.mem)
+(use os.world)
+(use os.how)
+(use compile.ir)
+(use compile.ir_laws)
+(use compile.ir.ICallee)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IStm)
+(use compile.tie)
+(use compile.tie_at)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.world)
+(use models.x86.x86)
+(use models.x86.x86.Fuel)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the tie of an outside function -------------------------------------------------------------------
+;; outside function j answers, for ANY outside whose World is wc, an outcome that is the
+;; value's: the word v, a memory K holds of, the World w
+(def ext_ties_at
+  ((wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (j Nat)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (wc World)
+   (v (BitVec 64))
+   (K (-> Mem Prop))
+   (w World))
+  Prop
+  (forall ((o Os))
+    (-> (= (os_world o) wc) (exists ((q Outcome)) (and (= (wx j vs m o) (some q)) (tied q v K w))))))
+
+;; a call of an outside function that leaves the memory and the World as they were: what
+;; follows runs on the memory and at the World the call was made on
+(theorem at_ext_pure
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (vs (List (BitVec 64)))
+   (v1 (BitVec 64))
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hc (ext_ties_at wx j vs m wc v1 (unchanged m) wc))
+   (hlive (ties_at p wx rs k (upd ls x v1) m wc v K w dp)))
+  (ties_at p wx rs (SCall x (CExt j) es k) ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have hc1
+      (exists ((q Outcome)) (and (= (wx j vs m o) (some q)) (tied q v1 (unchanged m) (os_world o))))
+      (rw ho)
+      (exact (hc o ho)))
+    (apply (tie_ext vs v1 (unchanged m) (os_world o)) ((exact hes)) ((exact hc1))
+      ((intro m1 o1 hk1 ho1)
+       (have e (= m1 m) (exact hk1))
+       (rw e)
+       (have ho2 (= (os_world o1) wc) (rw ho1) (exact ho))
+       (exact (hlive o1 ho2)))
+      ((intro hst)
+       (have h1 (= true false) (exact (os_alive o hst)))
+       (exact (absurd (Eq.symm h1) Bool.false_ne_true))))))
+
+;; the same of an outside function whatever it leaves: what follows runs on any memory the
+;; callee's condition holds of, at the callee's World; and where the callee stopped the
+;; process, the function's World is the callee's. The callee's fact is a premise a library's
+;; lemma gives from what its caller is given (plat/io.shard `reads_use`)
+(theorem at_ext
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (vs (List (BitVec 64)))
+   (v1 (BitVec 64))
+   (K1 (-> Mem Prop))
+   (w1 World)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hc (ext_ties_at wx j vs m wc v1 K1 w1))
+   (hdead (-> (= (runs (life w1)) false) (= w w1)))
+   (hlive (forall ((m1 Mem)) (-> (K1 m1) (ties_at p wx rs k (upd ls x v1) m1 w1 v K w dp)))))
+  (ties_at p wx rs (SCall x (CExt j) es k) ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (apply (tie_ext vs v1 K1 w1) ((exact hes)) ((exact (hc o ho)))
+      ((intro m1 o1 hk1 ho1) (exact (hlive m1 hk1 o1 ho1)))
+      ((exact hdead)))))
+
+;; ---- a run has one outcome ------------------------------------------------------------------------
+(theorem wends_one
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (s IStm)
+   (ls (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (r1 Outcome)
+   (r2 Outcome)
+   (h1 (wends p wx rs dp s ls m o r1))
+   (h2 (wends p wx rs dp s ls m o r2)))
+  (= r1 r2)
+  (by
+    (have g1 (exists ((n Fuel)) (= (wrun n p wx rs dp s ls m o) (some r1))) (exact h1))
+    (have g2 (exists ((n Fuel)) (= (wrun n p wx rs dp s ls m o) (some r2))) (exact h2))
+    (cases g1
+      ((intro (n1 e1)
+         (cases g2
+           ((intro (n2 e2)
+              (have a (= (wrun (fadd n1 n2) p wx rs dp s ls m o) (some r1))
+                (exact (wrun_back p wx rs dp s ls m o r1 n1 e1 n2)))
+              (have b (= (wrun (fadd n1 n2) p wx rs dp s ls m o) (some r2))
+                (exact (wrun_front p wx rs dp s ls m o r2 n2 e2 n1)))
+              (exact (Option.some.inj (Eq.trans (Eq.symm a) b)))))))))))
+(theorem wfn_ans_one
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (r1 Outcome)
+   (r2 Outcome)
+   (h1 (wfn_ans p wx rs dp g vs m o r1))
+   (h2 (wfn_ans p wx rs dp g vs m o r2)))
+  (= r1 r2)
+  (exact (wends_one p wx rs dp (IFn.body g) (enter g vs) m o r1 r2 (And.right h1) (And.right h2))))
+
+;; ---- the answer -------------------------------------------------------------------------------------
+(def run_ext
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os))
+  (Option Outcome)
+  (@dite (Option Outcome) (exists ((out Outcome)) (wfn_ans p wx rs dp g vs m o out))
+    (Classical.propDecidable (exists ((out Outcome)) (wfn_ans p wx rs dp g vs m o out)))
+    (fun ((h (exists ((out Outcome)) (wfn_ans p wx rs dp g vs m o out))))
+      (some (Classical.choose h)))
+    (fun ((h (Not (exists ((out Outcome)) (wfn_ans p wx rs dp g vs m o out))))) none)))
+(theorem run_ext_pos
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (h (exists ((out Outcome)) (wfn_ans p wx rs dp g vs m o out))))
+  (= (run_ext p wx rs dp g vs m o) (some (Classical.choose h)))
+  (by (unfold run_ext) (rw (dif_pos h)) rfl))
+;; it is the run's outcome
+(theorem run_ext_is
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (out Outcome)
+   (h (wfn_ans p wx rs dp g vs m o out)))
+  (= (run_ext p wx rs dp g vs m o) (some out))
+  (by
+    (have hex (exists ((q Outcome)) (wfn_ans p wx rs dp g vs m o q))
+      (apply (Exists.intro out) ((exact h))))
+    (have e (= (Classical.choose hex) out)
+      (exact
+        (wfn_ans_one p wx rs dp g vs m o (Classical.choose hex) out (Classical.choose_spec hex) h)))
+    (rw (run_ext_pos p wx rs dp g vs m o hex))
+    (rw e)
+    rfl))
+;; and answers nothing else
+(theorem run_ext_inv
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (out Outcome)
+   (e (= (run_ext p wx rs dp g vs m o) (some out))))
+  (wfn_ans p wx rs dp g vs m o out)
+  (by
+    (cases (Classical.em (exists ((q Outcome)) (wfn_ans p wx rs dp g vs m o q)))
+      ((inl (h)
+         (have e2 (= (some (Classical.choose h)) (some out))
+           (rw (<- (run_ext_pos p wx rs dp g vs m o h)))
+           (exact e))
+         (have e3 (= (Classical.choose h) out) (exact (Option.some.inj e2)))
+         (rw (<- e3))
+         (exact (Classical.choose_spec h)))
+       (inr (h)
+         (have e3 (= (run_ext p wx rs dp g vs m o) (@Option.none Outcome))
+           (unfold run_ext)
+           (rw (dif_neg h))
+           rfl)
+         (have e2 (= (@Option.none Outcome) (some out)) (rw (<- e3)) (exact e))
+         (exact (absurd (Eq.symm e2) (Option.some_ne_none out))))))))
+
+;; ---- a function's tie, across a seam -----------------------------------------------------------------
+;; where outside function j of a run answers as the function's own run does, the function's
+;; tie is that outside function's
+(theorem ext_of_tie
+  ((p (List IFn))
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (dp Nat)
+   (g IFn)
+   (wx2 (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (j Nat)
+   (hj
+     (forall ((vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j vs m o) (run_ext p wx rs dp g vs m o))))
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (wc World)
+   (v (BitVec 64))
+   (K (-> Mem Prop))
+   (w World)
+   (h (fn_ties_in p wx rs g vs m wc v K w dp)))
+  (ext_ties_at wx2 j vs m wc v K w)
+  (by
+    (unfold ext_ties_at)
+    (intro o ho)
+    (have h2 (exists ((out Outcome)) (and (wfn_ans p wx rs dp g vs m o out) (tied out v K w)))
+      (exact (h o ho)))
+    (cases h2
+      ((intro (out gq)
+         (apply (Exists.intro out)
+           ((apply And.intro
+              ((rw (hj vs m o)) (exact (run_ext_is p wx rs dp g vs m o out (And.left gq))))
+              ((exact (And.right gq)))))))))))

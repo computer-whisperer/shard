@@ -30,7 +30,8 @@
 (use models.x86.word)
 (use models.x86.x86)
 (use models.x86.linux.Answer)
-(use std.world.How)
+(use models.x86.linux.Kern)
+(use os.how.How)
 (use models.x86.linux.Res)
 (use models.x86.x86.Why)
 (use Init.Bool false true)
@@ -154,7 +155,15 @@
     ((cons x r)
      (if (= x 44) (cons (answer_of (List.reverse item)) (answers_of r nil))
      (answers_of r (cons x item))))))
-(fn run_one ((steps Nat) (st Start) (as (List Answer)) (path ByteArray) (w World)) World
+;; the kernel of a run: the answers a text gives — none for an empty one, a kernel that takes
+;; all it is offered — and no file
+(fn kern_of ((spec (List Nat))) Kern
+  (MkKern
+    (match spec
+      (nil nil)
+      ((cons _ _) (answers_of spec nil)))
+    nil))
+(fn run_one ((steps Nat) (st Start) (as Kern) (path ByteArray) (w World)) World
   (match (read_file path w)
     ((Prod.mk r w1)
      (match r
@@ -170,13 +179,13 @@
      (run_specs steps bs r
        (write_line
          (Bytes.ofNats
-           (show_res (run_file (fuel_of steps) bs start_zero (answers_of (Bytes.toNats sp) nil))))
+           (show_res (run_file (fuel_of steps) bs start_zero (kern_of (Bytes.toNats sp)))))
          w)))))
 (fn run_each ((steps Nat) (paths (List ByteArray)) (w World)) World
   (measure (struct paths))
   (match paths
     (nil w)
-    ((cons p r) (run_each steps r (run_one steps start_zero nil p w)))))
+    ((cons p r) (run_each steps r (run_one steps start_zero (kern_of nil) p w)))))
 (fn nats_each ((bs (List ByteArray))) (List (List Nat))
   (measure (struct bs))
   (match bs
@@ -205,8 +214,7 @@
        ((cons spec argv)
         (run_cases steps bs r
           (write_line
-            (Bytes.ofNats
-              (show_res (run_file (fuel_of steps) bs (start_args argv) (answers_of spec nil))))
+            (Bytes.ofNats (show_res (run_file (fuel_of steps) bs (start_args argv) (kern_of spec))))
             w)))))))
 (fn wrap_one ((src ByteArray) (dst ByteArray) (w World)) World
   (match (read_file src w)
@@ -234,7 +242,9 @@
            (if (same (Bytes.toNats cmd) (text "args"))
              (match files
                ((cons file argv)
-                (run_one (nat_of (Bytes.toNats steps) 0) (start_args (nats_each argv)) nil file w1))
+                (run_one (nat_of (Bytes.toNats steps) 0) (start_args (nats_each argv)) (kern_of nil)
+                  file
+                  w1))
                (nil (fail w1)))
            (if (same (Bytes.toNats cmd) (text "answers"))
              (match files

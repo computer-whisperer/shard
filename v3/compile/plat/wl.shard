@@ -1,0 +1,218 @@
+;;; v3/compile/plat/wl.shard — THE KIT OF `write_all`'s LOOP (plat/wa.shard `wl_code0`), for a build
+;;; that makes its tie with no proof written (the walk on a loop over a call's answer).
+;;; Three kinds of fact. Of the COUNT the code keeps beside an address: what its first test
+;;; says, and where the bytes left stand after some were taken. Of the MEANING's steps
+;;; (os/write.shard `write_go`), each under what a branch of the code assumes: these are
+;;; handed to the walk as steps (`World.step`). And of the two comparisons the code makes of
+;;; a call's word. Each is small and by hand; none speaks of an instruction.
+(import "wa.shard")
+(use std.mem)
+(use os.how)
+(use os.how.Life)
+(use os.how.Wrote)
+(use os.world)
+(use os.write)
+(use compile.ir)
+(use compile.ir.ICmp)
+(use compile.ir_laws)
+(use compile.num)
+(use compile.sys)
+(use compile.tie)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; ---- the first test: is a byte left? --------------------------------------------------------------
+;; no call left to make: no byte is left
+(theorem wl_done_nil ((n (BitVec 64)) (h (<= (w64_val n) (List.length (@List.nil Nat)))))
+  (= (icmp CLtu n (w64 1)) true)
+  (by
+    (have h0 (= (w64_val n) 0) (exact (Nat.eq_zero_of_le_zero h)))
+    (have hlt (< (w64_val n) (w64_val (w64 1))) (rw h0) (decide))
+    (exact (icmp_ltu_true n (w64 1) hlt))))
+;; the test answered no: a byte is left
+(theorem wl_some ((n (BitVec 64)) (hc (= (icmp CLtu n (w64 1)) false))) (<= 1 (w64_val n))
+  (by
+    (have hnl (Not (< (w64_val n) (w64_val (w64 1)))) (exact (ltu_denies n (w64 1) hc)))
+    (have hnl1 (Not (< (w64_val n) 1)) (exact hnl))
+    (exact (Nat.le_of_not_lt hnl1))))
+(theorem wl_bytes_some
+  ((m Mem) (a (BitVec 64)) (n (BitVec 64)) (hc (= (icmp CLtu n (w64 1)) false)))
+  (<= 1 (List.length (mem_bytes m (w64_val a) (w64_val n))))
+  (by (rw (mem_bytes_length m (w64_val n) (w64_val a))) (exact (wl_some n hc))))
+
+;; ---- the meaning's steps, each under what a branch assumes ---------------------------------------------
+;; the test answered yes: nothing is written
+(theorem wl_none
+  ((f (List Nat))
+   (m Mem)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (hc (= (icmp CLtu n (w64 1)) true)))
+  (= (write_go f (mem_bytes m (w64_val a) (w64_val n)) w) w)
+  (by
+    (have hlt (< (w64_val n) (w64_val (w64 1))) (exact (ltu_says n (w64 1) hc)))
+    (have hlt1 (< (w64_val n) 1) (exact hlt))
+    (have h0 (= (w64_val n) 0) (arith hlt1))
+    (rw h0)
+    (rw (mem_bytes_zero m (w64_val a)))
+    (exact (write_go_nil f w))))
+;; the call took k bytes: the function goes on with the bytes left, which stand k further on
+;; with the count k less
+(theorem wl_took
+  ((x Nat)
+   (fr (List Nat))
+   (m Mem)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (k Nat)
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (hkn (<= k (w64_val n)))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328))
+   (he (= (sys_write (mem_bytes m (w64_val a) (w64_val n)) w) (Prod.mk (WTook k) w1))))
+  (= (write_go (cons x fr) (mem_bytes m (w64_val a) (w64_val n)) w)
+    (write_go fr (mem_bytes m (w64_val (w64_add a (w64 k))) (w64_val (w64_sub n (w64 k)))) w1))
+  (by
+    (have hk64 (< k 18446744073709551616) (exact (Nat.lt_of_le_of_lt hkn (w64_val_lt n))))
+    (have hlit (< 140737488355328 18446744073709551616) (decide))
+    (have ha64 (< (+ (w64_val a) k) 18446744073709551616)
+      (exact (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.add_le_add_left hkn (w64_val a)) hb) hlit)))
+    (have ea (= (w64_val (w64_add a (w64 k))) (+ (w64_val a) k))
+      (exact (w64_val_add a (w64_val a) k (Eq.refl (w64_val a)) ha64)))
+    (have en (= (w64_val (w64_sub n (w64 k))) (- (w64_val n) k))
+      (exact (w64_val_sub n (- (w64_val n) k) k (Eq.symm (Nat.sub_add_cancel hkn)) hk64)))
+    (rw
+      (write_go_took x fr k (mem_bytes m (w64_val a) (w64_val n)) w w1 (wl_bytes_some m a n hc) he))
+    (rw ea)
+    (rw en)
+    (rw (mem_bytes_drop m k (w64_val a) (w64_val n) hkn))
+    rfl))
+;; the call failed: the process exits
+(theorem wl_err
+  ((x Nat)
+   (fr (List Nat))
+   (m Mem)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (e Nat)
+   (w1 World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (he (= (sys_write (mem_bytes m (w64_val a) (w64_val n)) w) (Prod.mk (WErr e) w1))))
+  (= (write_go (cons x fr) (mem_bytes m (w64_val a) (w64_val n)) w) (sys_exit status_io w1))
+  (exact
+    (write_go_err x fr e (mem_bytes m (w64_val a) (w64_val n)) w w1 (wl_bytes_some m a n hc) he)))
+;; the call ended the process: the World it left
+(theorem wl_ended
+  ((x Nat)
+   (fr (List Nat))
+   (m Mem)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (w World)
+   (hc (= (icmp CLtu n (w64 1)) false))
+   (h (= (runs (life (Prod.snd (sys_write (mem_bytes m (w64_val a) (w64_val n)) w)))) false)))
+  (= (write_go (cons x fr) (mem_bytes m (w64_val a) (w64_val n)) w)
+    (Prod.snd (sys_write (mem_bytes m (w64_val a) (w64_val n)) w)))
+  (exact (write_go_ended x fr (mem_bytes m (w64_val a) (w64_val n)) w (wl_bytes_some m a n hc) h)))
+
+;; ---- the second test: is the call's word above the count offered? --------------------------------------
+;; a count taken is not
+(theorem wl_count_ok ((n (BitVec 64)) (k Nat) (h (<= k (w64_val n))))
+  (= (icmp CLtu n (w64 k)) false)
+  (by
+    (have hk64 (< k 18446744073709551616) (exact (Nat.lt_of_le_of_lt h (w64_val_lt n))))
+    (have ek (= (w64_val (w64 k)) k) (exact (w64_val_small k hk64)))
+    (have hnk (Not (< (w64_val n) (w64_val (w64 k)))) (rw ek) (exact (Nat.not_lt_of_le h)))
+    (exact (icmp_ltu_false n (w64 k) hnk))))
+;; an error's word is, of a count of bytes that lie below 2^47
+(theorem wl_err_above
+  ((a (BitVec 64)) (n (BitVec 64)) (e Nat) (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328)))
+  (= (icmp CLtu n (err_word e)) true)
+  (by
+    (have hbig (<= 18446744073709547521 (w64_val (err_word e)))
+      (exact (models.x86.write.err_word_big e)))
+    (have hn47 (<= (w64_val n) 140737488355328)
+      (exact (Nat.le_trans (Nat.le_add_left (w64_val n) (w64_val a)) hb)))
+    (have hlit2 (< 140737488355328 18446744073709547521) (decide))
+    (have hlt2 (< (w64_val n) (w64_val (err_word e)))
+      (exact (Nat.lt_of_lt_of_le (Nat.lt_of_le_of_lt hn47 hlit2) hbig)))
+    (exact (icmp_ltu_true n (err_word e) hlt2))))
+
+;; ---- the bytes left after k were taken: what the function is called again with ------------------------
+(theorem wl_rest_fits
+  ((x Nat)
+   (fr (List Nat))
+   (n (BitVec 64))
+   (k Nat)
+   (hn (<= (w64_val n) (List.length (cons x fr))))
+   (hk1 (<= 1 k))
+   (hkn (<= k (w64_val n))))
+  (<= (w64_val (w64_sub n (w64 k))) (List.length fr))
+  (by
+    (have hk64 (< k 18446744073709551616) (exact (Nat.lt_of_le_of_lt hkn (w64_val_lt n))))
+    (have en (= (w64_val (w64_sub n (w64 k))) (- (w64_val n) k))
+      (exact (w64_val_sub n (- (w64_val n) k) k (Eq.symm (Nat.sub_add_cancel hkn)) hk64)))
+    (have hn2 (<= (w64_val n) (+ (List.length fr) 1)) (exact hn))
+    (rw en)
+    (exact (Nat.sub_le_of_le_add (Nat.le_trans hn2 (Nat.add_le_add_left hk1 (List.length fr)))))))
+(theorem wl_rest_mapped
+  ((rs (List Seg))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (k Nat)
+   (hm (= (mapped rs (w64_val a) (w64_val n) 4) true))
+   (hkn (<= k (w64_val n)))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328)))
+  (= (mapped rs (w64_val (w64_add a (w64 k))) (w64_val (w64_sub n (w64 k))) 4) true)
+  (by
+    (have hk64 (< k 18446744073709551616) (exact (Nat.lt_of_le_of_lt hkn (w64_val_lt n))))
+    (have hlit (< 140737488355328 18446744073709551616) (decide))
+    (have ha64 (< (+ (w64_val a) k) 18446744073709551616)
+      (exact (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.add_le_add_left hkn (w64_val a)) hb) hlit)))
+    (have ea (= (w64_val (w64_add a (w64 k))) (+ (w64_val a) k))
+      (exact (w64_val_add a (w64_val a) k (Eq.refl (w64_val a)) ha64)))
+    (have en (= (w64_val (w64_sub n (w64 k))) (- (w64_val n) k))
+      (exact (w64_val_sub n (- (w64_val n) k) k (Eq.symm (Nat.sub_add_cancel hkn)) hk64)))
+    (have hs (= (+ (+ (w64_val a) k) (- (w64_val n) k)) (+ (w64_val a) (w64_val n)))
+      (rw (Nat.add_assoc (w64_val a) k (- (w64_val n) k)))
+      (rw (Nat.add_sub_of_le hkn))
+      rfl)
+    (rw ea)
+    (rw en)
+    (exact
+      (mapped_part rs (w64_val a) (w64_val n) (+ (w64_val a) k) (- (w64_val n) k) 4
+        (Nat.le_add_right (w64_val a) k)
+        (Nat.le_of_eq hs)
+        hm))))
+(theorem wl_rest_top
+  ((a (BitVec 64))
+   (n (BitVec 64))
+   (k Nat)
+   (hkn (<= k (w64_val n)))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328)))
+  (<= (+ (w64_val (w64_add a (w64 k))) (w64_val (w64_sub n (w64 k)))) 140737488355328)
+  (by
+    (have hk64 (< k 18446744073709551616) (exact (Nat.lt_of_le_of_lt hkn (w64_val_lt n))))
+    (have hlit (< 140737488355328 18446744073709551616) (decide))
+    (have ha64 (< (+ (w64_val a) k) 18446744073709551616)
+      (exact (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.add_le_add_left hkn (w64_val a)) hb) hlit)))
+    (have ea (= (w64_val (w64_add a (w64 k))) (+ (w64_val a) k))
+      (exact (w64_val_add a (w64_val a) k (Eq.refl (w64_val a)) ha64)))
+    (have en (= (w64_val (w64_sub n (w64 k))) (- (w64_val n) k))
+      (exact (w64_val_sub n (- (w64_val n) k) k (Eq.symm (Nat.sub_add_cancel hkn)) hk64)))
+    (have hs (= (+ (+ (w64_val a) k) (- (w64_val n) k)) (+ (w64_val a) (w64_val n)))
+      (rw (Nat.add_assoc (w64_val a) k (- (w64_val n) k)))
+      (rw (Nat.add_sub_of_le hkn))
+      rfl)
+    (rw ea)
+    (rw en)
+    (rw hs)
+    (exact hb)))

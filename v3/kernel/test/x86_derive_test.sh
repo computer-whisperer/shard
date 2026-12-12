@@ -18,7 +18,7 @@ for f in derive.derive_block derive.walk derive.rule_of buffers_tactic.block buf
   checks=$((checks+1)); grep -q "^DEFINE models.x86.$f equations=." "$OUT/tac.txt" || bad "models.x86.$f is not a definition with its equations"
 done
 
-R="$OUT/root"; mkdir -p "$R/models/x86"; ln -s "$PWD/v3/std" "$R/std"; ln -s "$PWD/v3/kernel" "$R/kernel"; ln -s "$PWD/v3/ast" "$R/ast"
+R="$OUT/root"; mkdir -p "$R/models/x86"; ln -s "$PWD/v3/std" "$R/std"; ln -s "$PWD/v3/os" "$R/os"; ln -s "$PWD/v3/kernel" "$R/kernel"; ln -s "$PWD/v3/ast" "$R/ast"
 for f in $M/*.shard; do case "$f" in *.auto.shard) ;; *) cp "$f" "$R/models/x86/" ;; esac; done
 "$EVAL" direct v3/tools/prove.shard --root "$R" --init "$EXPORT" --init-index "$INDEX" "$R/models/x86/buffers_tactic.shard" "$R/models/x86/buffers_facts.shard" > "$OUT/prove.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 9  unsolved 0  sidecars written 1$' "$OUT/prove.txt" || { bad "prove did not derive the 9 blocks through the library"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/prove.txt" | head -5 | cut -c1-300; }

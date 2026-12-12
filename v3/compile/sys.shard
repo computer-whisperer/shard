@@ -1,0 +1,1635 @@
+;;; v3/compile/sys.shard — THE KERNEL'S CALLS AS ONE OUTSIDE FUNCTION OF A MODULE: the system
+;;; call. Its four arguments are the call's number and the call's three, and its answer
+;;; (`sys_ext`) is what the model's kernel does (models/x86/linux.shard): `write` (1) to
+;;; descriptor 1 of bytes mapped to read, `read` (0) from an open descriptor into bytes mapped
+;;; to write, `open` (2) of a path to read — each by the kernel's next answer —, and `exit`
+;;; (60). Any other call has no answer. The answer's outcome is tied to the calls of the
+;;; kernel's view (os/world `sys_write`, `sys_read`, `sys_open`, `sys_exit`) at the World of
+;;; what is outside — by the view's laws — and from that a rule for each call in a function's
+;;; code (`at_sys_write_by`, `at_sys_read_by`, `at_sys_open_by`, `at_sys_exit`). A module that
+;;; calls the kernel imports this function (lnk.shard: function 0 of position 0), and its
+;;; ties say which of its outside functions it is; the code that realizes the answer is
+;;; x86/sys.shard's: six instructions.
+(import "tie_at.shard")
+(use std.mem)
+(use os.how)
+(use os.how.How)
+(use os.how.Fs)
+(use os.how.Life)
+(use os.how.Wrote)
+(use os.how.Opened)
+(use os.how.Got)
+(use std.list)
+(use std.map)
+(use os.world)
+(use compile.ir)
+(use compile.ir_laws)
+(use compile.ir.ICallee)
+(use compile.ir.IExp)
+(use compile.ir.IStm)
+(use compile.tie)
+(use compile.tie_at)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.linux.Answer)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.linux.Res)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.world)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the answer -----------------------------------------------------------------------------------
+;; what a call of `write` returns as a word: the count, or the error
+(fn wrote_word ((r Wrote)) (BitVec 64)
+  (match r
+    ((WTook k) (w64 k))
+    ((WErr e) (err_word e))))
+;; a write of the n bytes at a, by the kernel's next answer (linux.shard `write_to`)
+(fn write_out ((m Mem) (as (List Answer)) (out (List Nat)) (fs Fs) (a Nat) (n Nat)) Outcome
+  (match (Answer.how (next_answer as))
+    ((HTook t)
+     (ORet (w64 (took t n)) m
+       (MkOs (rest_answers as) (List.append out (mem_bytes m a (took t n))) fs)))
+    ((HErr e) (ORet (err_word e) m (MkOs (rest_answers as) out fs)))
+    (HKill (OEnd (RKill out)))))
+(fn sys_ext1 ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os)) (Option Outcome)
+  (if (= (List.length vs) 4)
+    (if (= (w64_val (nth vs 0)) 60) (some (OEnd (RExit (% (w64_val (nth vs 1)) 256) (Os.out o))))
+    (if (= (w64_val (nth vs 0)) 1)
+      (if (= (w64_val (nth vs 1)) 1)
+        (if (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 4)
+          (some
+            (write_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val (nth vs 2)) (w64_val (nth vs 3))))
+          none)
+        none)
+      none))
+    none))
+;; the answer on a write's arguments that have the evidence, and on an exit's
+(theorem sys_ext1_write
+  ((rs (List Seg))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (m Mem)
+   (o Os)
+   (hm (= (mapped rs (w64_val a) (w64_val n) 4) true)))
+  (= (sys_ext1 rs (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) m o)
+    (some (write_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val a) (w64_val n))))
+  (by
+    (have hl (= (List.length (cons (w64 1) (cons (w64 1) (cons a (cons n nil))))) 4) rfl)
+    (have h1 (= (w64_val (w64 1)) 1) rfl)
+    (have h60 (Not (= (w64_val (w64 1)) 60)) (rw h1) (arith))
+    (unfold sys_ext1)
+    (rw (if_pos hl))
+    (show
+      (=
+        (if (= (w64_val (w64 1)) 60) (some (OEnd (RExit (% (w64_val (w64 1)) 256) (Os.out o))))
+        (if (= (w64_val (w64 1)) 1)
+          (if (= (w64_val (w64 1)) 1)
+            (if (mapped rs (w64_val a) (w64_val n) 4)
+              (some (write_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val a) (w64_val n)))
+              none)
+            none)
+          none))
+        (some (write_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val a) (w64_val n)))))
+    (rw (if_neg h60))
+    (rw (if_pos h1))
+    (rw hm)
+    rfl))
+(theorem sys_ext1_exit
+  ((rs (List Seg)) (s (BitVec 64)) (y (BitVec 64)) (z (BitVec 64)) (m Mem) (o Os))
+  (= (sys_ext1 rs (cons (w64 60) (cons s (cons y (cons z nil)))) m o)
+    (some (OEnd (RExit (% (w64_val s) 256) (Os.out o)))))
+  (by
+    (have hl (= (List.length (cons (w64 60) (cons s (cons y (cons z nil))))) 4) rfl)
+    (have h60 (= (w64_val (w64 60)) 60) rfl)
+    (unfold sys_ext1)
+    (rw (if_pos hl))
+    (show
+      (=
+        (if (= (w64_val (w64 60)) 60) (some (OEnd (RExit (% (w64_val s) 256) (Os.out o))))
+        (if (= (w64_val (w64 60)) 1)
+          (if (= (w64_val s) 1)
+            (if (mapped rs (w64_val y) (w64_val z) 4)
+              (some (write_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val y) (w64_val z)))
+              none)
+            none)
+          none))
+        (some (OEnd (RExit (% (w64_val s) 256) (Os.out o))))))
+    (rw (if_pos h60))
+    rfl))
+
+;; ---- reading: the answers ---------------------------------------------------------------------------
+;; a read of at most n bytes to a, from the descriptor fd that has `left` to give, by the
+;; kernel's next answer (linux.shard `read_to`)
+(fn read_out
+  ((m Mem) (as (List Answer)) (out (List Nat)) (fs Fs) (fd Nat) (left (List Nat)) (a Nat) (n Nat))
+  Outcome
+  (match (Answer.how (next_answer as))
+    ((HTook t)
+     (ORet (w64 (gave t n (List.length left)))
+       (put_all m a (as_bytes (List.take (gave t n (List.length left)) left)))
+       (MkOs (rest_answers as) out (fs_set fs fd (List.drop (gave t n (List.length left)) left)))))
+    ((HErr e) (ORet (err_word e) m (MkOs (rest_answers as) out fs)))
+    (HKill (OEnd (RKill out)))))
+;; an open of the path, by the kernel's next answer (linux.shard `open_to`)
+(fn open_out ((m Mem) (as (List Answer)) (out (List Nat)) (fs Fs) (path (List Nat))) Outcome
+  (match (Answer.how (next_answer as))
+    ((HTook t)
+     (match (file_at (Fs.files fs) path)
+       (none (ORet (err_word err_absent) m (MkOs (rest_answers as) out fs)))
+       ((some bs) (ORet (w64 (fd_of t)) m (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs))))))
+    ((HErr e) (ORet (err_word e) m (MkOs (rest_answers as) out fs)))
+    (HKill (OEnd (RKill out)))))
+;; `read` (0): of a descriptor the outside has open, to a range mapped to write
+(fn read_ext_at ((rs (List Seg)) (m Mem) (o Os) (fd Nat) (a Nat) (n Nat) (l (Option (List Nat))))
+  (Option Outcome)
+  (match l
+    (none none)
+    ((some left)
+     (if (mapped rs a n 2) (some (read_out m (Os.ans o) (Os.out o) (Os.fs o) fd left a n)) none))))
+(fn sys_read_ext ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os)) (Option Outcome)
+  (read_ext_at rs m o (w64_val (nth vs 1)) (w64_val (nth vs 2)) (w64_val (nth vs 3))
+    (map_lookup (w64_val (nth vs 1)) (Fs.open (Os.fs o)))))
+;; `open` (2), to read (the flags 0): of a path whose bytes and the 0 after them are mapped to
+;; read, the 0 among the first 4096
+(fn open_ext_at ((rs (List Seg)) (m Mem) (o Os) (a Nat) (q (Option (List Nat)))) (Option Outcome)
+  (match q
+    (none none)
+    ((some path)
+     (if (mapped rs a (+ (List.length path) 1) 4)
+       (some (open_out m (Os.ans o) (Os.out o) (Os.fs o) path))
+       none))))
+(fn sys_open_ext ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os)) (Option Outcome)
+  (if (= (w64_val (nth vs 2)) 0)
+    (open_ext_at rs m o (w64_val (nth vs 1)) (path_at m (w64_val (nth vs 1)) 4096))
+    none))
+;; THE ANSWER: by the call's number
+(fn sys_ext ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os)) (Option Outcome)
+  (if (= (List.length vs) 4)
+    (if (= (w64_val (nth vs 0)) 0) (sys_read_ext rs vs m o)
+    (if (= (w64_val (nth vs 0)) 2) (sys_open_ext rs vs m o)
+    (sys_ext1 rs vs m o)))
+    none))
+(theorem sys_ext_old
+  ((rs (List Seg))
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (hl (= (List.length vs) 4))
+   (h0 (Not (= (w64_val (nth vs 0)) 0)))
+   (h2 (Not (= (w64_val (nth vs 0)) 2))))
+  (= (sys_ext rs vs m o) (sys_ext1 rs vs m o))
+  (by (unfold sys_ext) (rw (if_pos hl)) (rw (if_neg h0)) (rw (if_neg h2)) rfl))
+(theorem sys_ext_write
+  ((rs (List Seg))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (m Mem)
+   (o Os)
+   (hm (= (mapped rs (w64_val a) (w64_val n) 4) true)))
+  (= (sys_ext rs (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) m o)
+    (some (write_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val a) (w64_val n))))
+  (by
+    (have hl (= (List.length (cons (w64 1) (cons (w64 1) (cons a (cons n nil))))) 4) rfl)
+    (have h1 (= (w64_val (nth (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) 0)) 1) rfl)
+    (have n0 (Not (= (w64_val (nth (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) 0)) 0))
+      (rw h1)
+      (arith))
+    (have n2 (Not (= (w64_val (nth (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) 0)) 2))
+      (rw h1)
+      (arith))
+    (rw (sys_ext_old rs (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) m o hl n0 n2))
+    (exact (sys_ext1_write rs a n m o hm))))
+(theorem sys_ext_exit
+  ((rs (List Seg)) (s (BitVec 64)) (y (BitVec 64)) (z (BitVec 64)) (m Mem) (o Os))
+  (= (sys_ext rs (cons (w64 60) (cons s (cons y (cons z nil)))) m o)
+    (some (OEnd (RExit (% (w64_val s) 256) (Os.out o)))))
+  (by
+    (have hl (= (List.length (cons (w64 60) (cons s (cons y (cons z nil))))) 4) rfl)
+    (have h1 (= (w64_val (nth (cons (w64 60) (cons s (cons y (cons z nil)))) 0)) 60) rfl)
+    (have n0 (Not (= (w64_val (nth (cons (w64 60) (cons s (cons y (cons z nil)))) 0)) 0))
+      (rw h1)
+      (arith))
+    (have n2 (Not (= (w64_val (nth (cons (w64 60) (cons s (cons y (cons z nil)))) 0)) 2))
+      (rw h1)
+      (arith))
+    (rw (sys_ext_old rs (cons (w64 60) (cons s (cons y (cons z nil)))) m o hl n0 n2))
+    (exact (sys_ext1_exit rs s y z m o))))
+;; the answer on a read's arguments that have the evidence, and on an open's
+(theorem sys_ext_read
+  ((rs (List Seg))
+   (fd (BitVec 64))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (m Mem)
+   (o Os)
+   (left (List Nat))
+   (hl (= (map_lookup (w64_val fd) (Fs.open (Os.fs o))) (some left)))
+   (hm (= (mapped rs (w64_val a) (w64_val n) 2) true)))
+  (= (sys_ext rs (cons (w64 0) (cons fd (cons a (cons n nil)))) m o)
+    (some (read_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val fd) left (w64_val a) (w64_val n))))
+  (by
+    (have hlen (= (List.length (cons (w64 0) (cons fd (cons a (cons n nil))))) 4) rfl)
+    (have h0 (= (w64_val (nth (cons (w64 0) (cons fd (cons a (cons n nil)))) 0)) 0) rfl)
+    (unfold sys_ext)
+    (rw (if_pos hlen))
+    (rw (if_pos h0))
+    (show
+      (=
+        (read_ext_at rs m o (w64_val fd) (w64_val a) (w64_val n)
+          (map_lookup (w64_val fd) (Fs.open (Os.fs o))))
+        (some (read_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val fd) left (w64_val a) (w64_val n)))))
+    (rw hl)
+    (show
+      (=
+        (if (mapped rs (w64_val a) (w64_val n) 2)
+          (some
+            (read_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val fd) left (w64_val a) (w64_val n)))
+          none)
+        (some (read_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val fd) left (w64_val a) (w64_val n)))))
+    (rw hm)
+    rfl))
+(theorem sys_ext_open
+  ((rs (List Seg))
+   (a (BitVec 64))
+   (y (BitVec 64))
+   (m Mem)
+   (o Os)
+   (path (List Nat))
+   (hp (= (path_at m (w64_val a) 4096) (some path)))
+   (hm (= (mapped rs (w64_val a) (+ (List.length path) 1) 4) true)))
+  (= (sys_ext rs (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) m o)
+    (some (open_out m (Os.ans o) (Os.out o) (Os.fs o) path)))
+  (by
+    (have hlen (= (List.length (cons (w64 2) (cons a (cons (w64 0) (cons y nil))))) 4) rfl)
+    (have h2 (= (w64_val (nth (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) 0)) 2) rfl)
+    (have n0 (Not (= (w64_val (nth (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) 0)) 0))
+      (rw h2)
+      (arith))
+    (have hf (= (w64_val (nth (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) 2)) 0) rfl)
+    (unfold sys_ext)
+    (rw (if_pos hlen))
+    (rw (if_neg n0))
+    (rw (if_pos h2))
+    (unfold sys_open_ext)
+    (rw (if_pos hf))
+    (show
+      (= (open_ext_at rs m o (w64_val a) (path_at m (w64_val a) 4096))
+        (some (open_out m (Os.ans o) (Os.out o) (Os.fs o) path))))
+    (rw hp)
+    (show
+      (=
+        (if (mapped rs (w64_val a) (+ (List.length path) 1) 4)
+          (some (open_out m (Os.ans o) (Os.out o) (Os.fs o) path))
+          none)
+        (some (open_out m (Os.ans o) (Os.out o) (Os.fs o) path))))
+    (rw hm)
+    rfl))
+;; a string that stands at an address, shorter than n, is the path found there
+(theorem str_path ((m Mem) (s (List Nat)))
+  (forall ((a Nat) (n Nat)) (-> (str_at m a s) (< (List.length s) n) (= (path_at m a n) (some s))))
+  (by
+    (induction s
+      ((nil () (intro a n hs hn) (have h0 (= (mem_get m a) 0) (exact hs))
+         (have hn0 (< 0 n) (exact hn))
+         (have hne (Not (= n 0)) (arith hn0))
+         (rw path_at.eq_1)
+         (rw (if_neg hne))
+         (rw (if_pos h0))
+         rfl)
+       (cons (b r ih) (intro a n hs hn) (have hb (= (mem_get m a) b) (exact (And.left hs)))
+         (have hpos (< 0 b) (exact (And.left (And.right hs))))
+         (have hr (str_at m (+ a 1) r) (exact (And.right (And.right hs))))
+         (have hn1 (< (+ (List.length r) 1) n) (exact hn))
+         (have hne (Not (= n 0)) (arith hn1))
+         (have hnz (Not (= (mem_get m a) 0)) (rw hb) (arith hpos))
+         (have hlt (< (List.length r) (- n 1)) (exact (Nat.lt_sub_of_add_lt hn1)))
+         (rw path_at.eq_1)
+         (rw (if_neg hne))
+         (rw (if_neg hnz))
+         (rw (ih (+ a 1) (- n 1) hr hlt))
+         (rw hb)
+         rfl)))))
+
+(def sys_ans ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os) (out Outcome)) Prop
+  (= (sys_ext rs vs m o) (some out)))
+;; ---- the answer is the view's call ------------------------------------------------------------------
+;; A write's outcome is tied to `sys_write` at the World of what is outside: the word it
+;; returns, the memory as it was, the World after. By the view's laws of the model's kernel.
+(theorem write_out_tied ((m Mem) (as (List Answer)) (out (List Nat)) (fs Fs) (a Nat) (n Nat))
+  (tied (write_out m as out fs a n)
+    (wrote_word (Prod.fst (sys_write (mem_bytes m a n) (os_world (MkOs as out fs)))))
+    (unchanged m)
+    (Prod.snd (sys_write (mem_bytes m a n) (os_world (MkOs as out fs)))))
+  (by
+    (unfold write_out)
+    (cases (Answer.how (next_answer as)) hh
+      ((HTook (t)
+         (have e
+           (= (sys_write (mem_bytes m a n) (os_world (MkOs as out fs)))
+             (Prod.mk (WTook (took t n))
+               (os_world (MkOs (rest_answers as) (List.append out (mem_bytes m a (took t n))) fs))))
+           (rw (os_write_took as out fs (mem_bytes m a n) t hh))
+           (rw (mem_bytes_length m n a))
+           (rw (mem_bytes_take m (took t n) a n (took_le t n)))
+           rfl)
+         (rw e)
+         (show
+           (and (= (w64 (took t n)) (w64 (took t n)))
+             (and (unchanged m m)
+               (=
+                 (os_world (MkOs (rest_answers as) (List.append out (mem_bytes m a (took t n))) fs))
+                 (os_world (MkOs (rest_answers as) (List.append out (mem_bytes m a (took t n))) fs))))))
+         (apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))
+       (HErr (e0) (rw (os_write_err as out fs (mem_bytes m a n) e0 hh))
+         (show
+           (and (= (err_word e0) (err_word e0))
+             (and (unchanged m m)
+               (= (os_world (MkOs (rest_answers as) out fs))
+                 (os_world (MkOs (rest_answers as) out fs))))))
+         (apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))
+       (HKill ()
+         (have hk
+           (and
+             (= (life (Prod.snd (sys_write (mem_bytes m a n) (os_world (MkOs as out fs))))) Killed)
+             (= (output (Prod.snd (sys_write (mem_bytes m a n) (os_world (MkOs as out fs))))) out))
+           (exact (os_write_kill as out fs (mem_bytes m a n) hh)))
+         (show
+           (and
+             (= (runs (life (Prod.snd (sys_write (mem_bytes m a n) (os_world (MkOs as out fs))))))
+               false)
+             (forall ((y (BitVec 64)))
+               (= (world_res y (Prod.snd (sys_write (mem_bytes m a n) (os_world (MkOs as out fs)))))
+                 (RKill out)))))
+         (apply And.intro ((rw (And.left hk)) rfl)
+           ((intro y)
+            (rw
+              (world_res_killed y
+                (Prod.snd (sys_write (mem_bytes m a n) (os_world (MkOs as out fs))))
+                (And.left hk)))
+            (rw (And.right hk))
+            rfl)))))))
+;; an exit's outcome is tied to `sys_exit` there, with any word and any condition: the process
+;; has ended
+(theorem exit_out_tied ((v (BitVec 64)) (K (-> Mem Prop)) (o Os) (s Nat))
+  (tied (OEnd (RExit (% s 256) (Os.out o))) v K (sys_exit s (os_world o)))
+  (by
+    (have hx
+      (and (= (life (sys_exit s (os_world o))) (Exited (% s 256)))
+        (= (output (sys_exit s (os_world o))) (output (os_world o))))
+      (exact (sys_exit_live s (os_world o) (os_live o))))
+    (show
+      (and (= (runs (life (sys_exit s (os_world o)))) false)
+        (forall ((y (BitVec 64)))
+          (= (world_res y (sys_exit s (os_world o))) (RExit (% s 256) (Os.out o))))))
+    (apply And.intro ((rw (And.left hx)) rfl)
+      ((intro y)
+       (rw (world_res_exited y (sys_exit s (os_world o)) (% s 256) (And.left hx)))
+       (rw (And.right hx))
+       (rw (os_output o))
+       rfl))))
+
+;; ---- THE RULES FOR A CALL OF THE KERNEL -------------------------------------------------------------
+;; a statement at a World no process runs in is tied to anything: there is no such outside
+(theorem ties_at_dead
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (s IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (h (= (runs (life wc)) false)))
+  (ties_at p wx rs s ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have hd (= (runs (life (os_world o))) false) (rw ho) (exact h))
+    (exact (absurd (Eq.symm (os_alive o hd)) Bool.false_ne_true))))
+;; A `write` of the n bytes at a, mapped to read: what follows is tied at the World the call
+;; leaves, the local holding the word the call returned; and where the call ended the process,
+;; the function's World is that World.
+(theorem at_sys_write
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx j vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hes (= (ievals rs ls m es) (some (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))))))
+   (hm (= (mapped rs (w64_val a) (w64_val n) 4) true))
+   (hdead
+     (-> (= (runs (life (Prod.snd (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc)))) false)
+       (= w (Prod.snd (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc)))))
+   (hlive
+     (ties_at p wx rs k
+       (upd ls x (wrote_word (Prod.fst (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc))))
+       m
+       (Prod.snd (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc))
+       v
+       K
+       w
+       dp)))
+  (ties_at p wx rs (SCall x (CExt j) es k) ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have g
+      (forall ((o2 Os))
+        (-> (= (os_world o2) wc) (ties p wx rs dp (SCall x (CExt j) es k) ls m o2 v K w)))
+      (intro o2)
+      (cases o2
+        ((MkOs (as out fs) (intro ho2)
+           (have hc
+             (exists ((q Outcome))
+               (and
+                 (= (wx j (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) m (MkOs as out fs))
+                   (some q))
+                 (tied q
+                   (wrote_word
+                     (Prod.fst
+                       (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))))
+                   (unchanged m)
+                   (Prod.snd
+                     (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))))))
+             (apply (Exists.intro (write_out m as out fs (w64_val a) (w64_val n)))
+               ((apply And.intro
+                  ((rw (hx (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) m (MkOs as out fs)))
+                   (exact (sys_ext_write rs a n m (MkOs as out fs) hm)))
+                  ((exact (write_out_tied m as out fs (w64_val a) (w64_val n))))))))
+           (apply
+             (tie_ext (cons (w64 1) (cons (w64 1) (cons a (cons n nil))))
+               (wrote_word
+                 (Prod.fst
+                   (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))))
+               (unchanged m)
+               (Prod.snd
+                 (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))))
+             ((exact hes))
+             ((exact hc))
+             ((intro m1 o1 hm1 ho1)
+              (have e (= m1 m) (exact hm1))
+              (rw e)
+              (rw ho2)
+              (have e1
+                (= (os_world o1) (Prod.snd (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc)))
+                (rw (<- ho2))
+                (exact ho1))
+              (exact (hlive o1 e1)))
+             ((rw ho2) (exact hdead)))))))
+    (exact (g o ho))))
+;; An `exit` with the status s: the process ends there, and the function's World is the World
+;; the call leaves. Nothing follows.
+(theorem at_sys_exit
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (s (BitVec 64))
+   (y (BitVec 64))
+   (z (BitVec 64))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx j vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hes (= (ievals rs ls m es) (some (cons (w64 60) (cons s (cons y (cons z nil)))))))
+   (hw (= w (sys_exit (w64_val s) wc))))
+  (ties_at p wx rs (SCall x (CExt j) es k) ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have hc
+      (exists ((q Outcome))
+        (and (= (wx j (cons (w64 60) (cons s (cons y (cons z nil)))) m o) (some q))
+          (tied q (w64 0) (unchanged m) (sys_exit (w64_val s) (os_world o)))))
+      (apply (Exists.intro (OEnd (RExit (% (w64_val s) 256) (Os.out o))))
+        ((apply And.intro
+           ((rw (hx (cons (w64 60) (cons s (cons y (cons z nil)))) m o))
+            (exact (sys_ext_exit rs s y z m o)))
+           ((exact (exit_out_tied (w64 0) (unchanged m) o (w64_val s))))))))
+    (apply
+      (tie_ext (cons (w64 60) (cons s (cons y (cons z nil)))) (w64 0) (unchanged m)
+        (sys_exit (w64_val s) (os_world o)))
+      ((exact hes))
+      ((exact hc))
+      ((intro m1 o1 hm1 ho1)
+       (have hd (= (runs (life (sys_exit (w64_val s) (os_world o)))) false)
+         (rw (And.left (sys_exit_live (w64_val s) (os_world o) (os_live o))))
+         rfl)
+       (have hd1 (= (runs (life (os_world o1))) false) (rw ho1) (exact hd))
+       (exact (absurd (Eq.symm (os_alive o1 hd1)) Bool.false_ne_true)))
+      ((intro hst) (rw ho) (exact hw)))))
+
+;; ---- the call at the World of an outside, on bytes of the memory --------------------------------------
+(theorem sys_write_took_mem
+  ((m Mem)
+   (as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (a Nat)
+   (n Nat)
+   (t Nat)
+   (hh (= (Answer.how (next_answer as)) (HTook t))))
+  (= (sys_write (mem_bytes m a n) (os_world (MkOs as out fs)))
+    (Prod.mk (WTook (took t n))
+      (os_world (MkOs (rest_answers as) (List.append out (mem_bytes m a (took t n))) fs))))
+  (by
+    (rw (os_write_took as out fs (mem_bytes m a n) t hh))
+    (rw (mem_bytes_length m n a))
+    (rw (mem_bytes_take m (took t n) a n (took_le t n)))
+    rfl))
+(theorem sys_write_err_mem
+  ((m Mem)
+   (as (List Answer))
+   (out (List Nat))
+   (fs Fs)
+   (a Nat)
+   (n Nat)
+   (e Nat)
+   (hh (= (Answer.how (next_answer as)) (HErr e))))
+  (= (sys_write (mem_bytes m a n) (os_world (MkOs as out fs)))
+    (Prod.mk (WErr e) (os_world (MkOs (rest_answers as) out fs))))
+  (exact (os_write_err as out fs (mem_bytes m a n) e hh)))
+
+;; ---- what an answer says of the call it was given -----------------------------------------------------
+(theorem sys_ext1_inv
+  ((rs (List Seg))
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (out Outcome)
+   (h (= (sys_ext1 rs vs m o) (some out))))
+  (and (= (List.length vs) 4)
+    (or
+      (and (= (w64_val (nth vs 0)) 60)
+        (= out (OEnd (RExit (% (w64_val (nth vs 1)) 256) (Os.out o)))))
+      (and (= (w64_val (nth vs 0)) 1)
+        (and (= (w64_val (nth vs 1)) 1)
+          (and (= (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 4) true)
+            (= out
+              (write_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val (nth vs 2)) (w64_val (nth vs 3)))))))))
+  (by
+    (have g
+      (-> (= (sys_ext1 rs vs m o) (some out))
+        (and (= (List.length vs) 4)
+          (or
+            (and (= (w64_val (nth vs 0)) 60)
+              (= out (OEnd (RExit (% (w64_val (nth vs 1)) 256) (Os.out o)))))
+            (and (= (w64_val (nth vs 0)) 1)
+              (and (= (w64_val (nth vs 1)) 1)
+                (and (= (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 4) true)
+                  (= out
+                    (write_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val (nth vs 2))
+                      (w64_val (nth vs 3))))))))))
+      (cases (Nat.decEq (List.length vs) 4)
+        ((isFalse (e) (intro h0)
+           (have hn (= (@Option.none Outcome) (some out))
+             (rw (<- h0))
+             (unfold sys_ext1)
+             (rw (if_neg e))
+             rfl)
+           (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+         (isTrue (e)
+           (cases (Nat.decEq (w64_val (nth vs 0)) 60)
+             ((isTrue (e60) (intro h0)
+                (have hs
+                  (= (some (OEnd (RExit (% (w64_val (nth vs 1)) 256) (Os.out o)))) (some out))
+                  (rw (<- h0))
+                  (unfold sys_ext1)
+                  (rw (if_pos e))
+                  (rw (if_pos e60))
+                  rfl)
+                (exact (And.intro e (Or.inl (And.intro e60 (Eq.symm (Option.some.inj hs)))))))
+              (isFalse (n60)
+                (cases (Nat.decEq (w64_val (nth vs 0)) 1)
+                  ((isFalse (n1) (intro h0)
+                     (have hn (= (@Option.none Outcome) (some out))
+                       (rw (<- h0))
+                       (unfold sys_ext1)
+                       (rw (if_pos e))
+                       (rw (if_neg n60))
+                       (rw (if_neg n1))
+                       rfl)
+                     (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+                   (isTrue (e1)
+                     (cases (Nat.decEq (w64_val (nth vs 1)) 1)
+                       ((isFalse (nf) (intro h0)
+                          (have hn (= (@Option.none Outcome) (some out))
+                            (rw (<- h0))
+                            (unfold sys_ext1)
+                            (rw (if_pos e))
+                            (rw (if_neg n60))
+                            (rw (if_pos e1))
+                            (rw (if_neg nf))
+                            rfl)
+                          (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+                        (isTrue (ef)
+                          (cases (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 4) hmp
+                            ((false () (intro h0)
+                               (have hn (= (@Option.none Outcome) (some out))
+                                 (rw (<- h0))
+                                 (unfold sys_ext1)
+                                 (rw (if_pos e))
+                                 (rw (if_neg n60))
+                                 (rw (if_pos e1))
+                                 (rw (if_pos ef))
+                                 (rw hmp)
+                                 rfl)
+                               (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+                             (true () (intro h0)
+                               (have hs
+                                 (=
+                                   (some
+                                     (write_out m (Os.ans o) (Os.out o) (Os.fs o)
+                                       (w64_val (nth vs 2))
+                                       (w64_val (nth vs 3))))
+                                   (some out))
+                                 (rw (<- h0))
+                                 (unfold sys_ext1)
+                                 (rw (if_pos e))
+                                 (rw (if_neg n60))
+                                 (rw (if_pos e1))
+                                 (rw (if_pos ef))
+                                 (rw hmp)
+                                 rfl)
+                               (exact
+                                 (And.intro e
+                                   (Or.inr
+                                     (And.intro e1
+                                       (And.intro ef
+                                         (And.intro (Eq.refl true) (Eq.symm (Option.some.inj hs))))))))))))))))))))))))
+    (exact (g h))))
+
+;; ---- what the new answer says of the call it was given -----------------------------------------------
+(theorem read_ext_at_inv
+  ((rs (List Seg))
+   (m Mem)
+   (o Os)
+   (fd Nat)
+   (a Nat)
+   (n Nat)
+   (l (Option (List Nat)))
+   (out Outcome)
+   (h (= (read_ext_at rs m o fd a n l) (some out))))
+  (exists ((left (List Nat)))
+    (and (= l (some left))
+      (and (= (mapped rs a n 2) true)
+        (= out (read_out m (Os.ans o) (Os.out o) (Os.fs o) fd left a n)))))
+  (by
+    (have g
+      (-> (= (read_ext_at rs m o fd a n l) (some out))
+        (exists ((left (List Nat)))
+          (and (= l (some left))
+            (and (= (mapped rs a n 2) true)
+              (= out (read_out m (Os.ans o) (Os.out o) (Os.fs o) fd left a n))))))
+      (cases l
+        ((none () (intro h0) (have hn (= (@Option.none Outcome) (some out)) (exact h0))
+           (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+         (some (left)
+           (show
+             (->
+               (=
+                 (if (mapped rs a n 2)
+                   (some (read_out m (Os.ans o) (Os.out o) (Os.fs o) fd left a n))
+                   none)
+                 (some out))
+               (exists ((l2 (List Nat)))
+                 (and (= (some left) (some l2))
+                   (and (= (mapped rs a n 2) true)
+                     (= out (read_out m (Os.ans o) (Os.out o) (Os.fs o) fd l2 a n)))))))
+           (cases (mapped rs a n 2) hmp
+             ((false () (intro h0) (have hn (= (@Option.none Outcome) (some out)) (exact h0))
+                (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+              (true () (intro h0)
+                (have hs
+                  (= (some (read_out m (Os.ans o) (Os.out o) (Os.fs o) fd left a n)) (some out))
+                  (exact h0))
+                (apply (Exists.intro left)
+                  ((exact
+                     (And.intro (Eq.refl (some left))
+                       (And.intro (Eq.refl true) (Eq.symm (Option.some.inj hs))))))))))))))
+    (exact (g h))))
+(theorem open_ext_at_inv
+  ((rs (List Seg))
+   (m Mem)
+   (o Os)
+   (a Nat)
+   (q (Option (List Nat)))
+   (out Outcome)
+   (h (= (open_ext_at rs m o a q) (some out))))
+  (exists ((path (List Nat)))
+    (and (= q (some path))
+      (and (= (mapped rs a (+ (List.length path) 1) 4) true)
+        (= out (open_out m (Os.ans o) (Os.out o) (Os.fs o) path)))))
+  (by
+    (have g
+      (-> (= (open_ext_at rs m o a q) (some out))
+        (exists ((path (List Nat)))
+          (and (= q (some path))
+            (and (= (mapped rs a (+ (List.length path) 1) 4) true)
+              (= out (open_out m (Os.ans o) (Os.out o) (Os.fs o) path))))))
+      (cases q
+        ((none () (intro h0) (have hn (= (@Option.none Outcome) (some out)) (exact h0))
+           (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+         (some (path)
+           (show
+             (->
+               (=
+                 (if (mapped rs a (+ (List.length path) 1) 4)
+                   (some (open_out m (Os.ans o) (Os.out o) (Os.fs o) path))
+                   none)
+                 (some out))
+               (exists ((p2 (List Nat)))
+                 (and (= (some path) (some p2))
+                   (and (= (mapped rs a (+ (List.length p2) 1) 4) true)
+                     (= out (open_out m (Os.ans o) (Os.out o) (Os.fs o) p2)))))))
+           (cases (mapped rs a (+ (List.length path) 1) 4) hmp
+             ((false () (intro h0) (have hn (= (@Option.none Outcome) (some out)) (exact h0))
+                (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+              (true () (intro h0)
+                (have hs (= (some (open_out m (Os.ans o) (Os.out o) (Os.fs o) path)) (some out))
+                  (exact h0))
+                (apply (Exists.intro path)
+                  ((exact
+                     (And.intro (Eq.refl (some path)) (And.intro hmp (Eq.symm (Option.some.inj hs))))))))))))))
+    (exact (g h))))
+;; the answer by its call's number: `exit` or `write` (the old answer), `read`, or `open`
+(theorem sys_ext_inv
+  ((rs (List Seg))
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (o Os)
+   (out Outcome)
+   (h (= (sys_ext rs vs m o) (some out))))
+  (and (= (List.length vs) 4)
+    (or (= (sys_ext1 rs vs m o) (some out))
+      (or
+        (and (= (w64_val (nth vs 0)) 0)
+          (exists ((left (List Nat)))
+            (and (= (map_lookup (w64_val (nth vs 1)) (Fs.open (Os.fs o))) (some left))
+              (and (= (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 2) true)
+                (= out
+                  (read_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val (nth vs 1)) left
+                    (w64_val (nth vs 2))
+                    (w64_val (nth vs 3))))))))
+        (and (= (w64_val (nth vs 0)) 2)
+          (and (= (w64_val (nth vs 2)) 0)
+            (exists ((path (List Nat)))
+              (and (= (path_at m (w64_val (nth vs 1)) 4096) (some path))
+                (and (= (mapped rs (w64_val (nth vs 1)) (+ (List.length path) 1) 4) true)
+                  (= out (open_out m (Os.ans o) (Os.out o) (Os.fs o) path))))))))))
+  (by
+    (have g
+      (-> (= (sys_ext rs vs m o) (some out))
+        (and (= (List.length vs) 4)
+          (or (= (sys_ext1 rs vs m o) (some out))
+            (or
+              (and (= (w64_val (nth vs 0)) 0)
+                (exists ((left (List Nat)))
+                  (and (= (map_lookup (w64_val (nth vs 1)) (Fs.open (Os.fs o))) (some left))
+                    (and (= (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 2) true)
+                      (= out
+                        (read_out m (Os.ans o) (Os.out o) (Os.fs o) (w64_val (nth vs 1)) left
+                          (w64_val (nth vs 2))
+                          (w64_val (nth vs 3))))))))
+              (and (= (w64_val (nth vs 0)) 2)
+                (and (= (w64_val (nth vs 2)) 0)
+                  (exists ((path (List Nat)))
+                    (and (= (path_at m (w64_val (nth vs 1)) 4096) (some path))
+                      (and (= (mapped rs (w64_val (nth vs 1)) (+ (List.length path) 1) 4) true)
+                        (= out (open_out m (Os.ans o) (Os.out o) (Os.fs o) path)))))))))))
+      (cases (Nat.decEq (List.length vs) 4)
+        ((isFalse (e) (intro h0)
+           (have hn (= (@Option.none Outcome) (some out))
+             (rw (<- h0))
+             (unfold sys_ext)
+             (rw (if_neg e))
+             rfl)
+           (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+         (isTrue (e)
+           (cases (Nat.decEq (w64_val (nth vs 0)) 0)
+             ((isTrue (e0) (intro h0)
+                (have hr
+                  (=
+                    (read_ext_at rs m o (w64_val (nth vs 1)) (w64_val (nth vs 2))
+                      (w64_val (nth vs 3))
+                      (map_lookup (w64_val (nth vs 1)) (Fs.open (Os.fs o))))
+                    (some out))
+                  (rw (<- h0))
+                  (unfold sys_ext)
+                  (rw (if_pos e))
+                  (rw (if_pos e0))
+                  rfl)
+                (exact
+                  (And.intro e
+                    (Or.inr
+                      (Or.inl
+                        (And.intro e0
+                          (read_ext_at_inv rs m o (w64_val (nth vs 1)) (w64_val (nth vs 2))
+                            (w64_val (nth vs 3))
+                            (map_lookup (w64_val (nth vs 1)) (Fs.open (Os.fs o)))
+                            out
+                            hr)))))))
+              (isFalse (n0)
+                (cases (Nat.decEq (w64_val (nth vs 0)) 2)
+                  ((isTrue (e2)
+                     (cases (Nat.decEq (w64_val (nth vs 2)) 0)
+                       ((isFalse (nf) (intro h0)
+                          (have hn (= (@Option.none Outcome) (some out))
+                            (rw (<- h0))
+                            (unfold sys_ext)
+                            (rw (if_pos e))
+                            (rw (if_neg n0))
+                            (rw (if_pos e2))
+                            (unfold sys_open_ext)
+                            (rw (if_neg nf))
+                            rfl)
+                          (exact (absurd (Eq.symm hn) (Option.some_ne_none out))))
+                        (isTrue (ef) (intro h0)
+                          (have hr
+                            (=
+                              (open_ext_at rs m o (w64_val (nth vs 1))
+                                (path_at m (w64_val (nth vs 1)) 4096))
+                              (some out))
+                            (rw (<- h0))
+                            (unfold sys_ext)
+                            (rw (if_pos e))
+                            (rw (if_neg n0))
+                            (rw (if_pos e2))
+                            (unfold sys_open_ext)
+                            (rw (if_pos ef))
+                            rfl)
+                          (exact
+                            (And.intro e
+                              (Or.inr
+                                (Or.inr
+                                  (And.intro e2
+                                    (And.intro ef
+                                      (open_ext_at_inv rs m o (w64_val (nth vs 1))
+                                        (path_at m (w64_val (nth vs 1)) 4096)
+                                        out
+                                        hr)))))))))))
+                   (isFalse (n2) (intro h0)
+                     (have hr (= (sys_ext1 rs vs m o) (some out))
+                       (rw (<- (sys_ext_old rs vs m o e n0 n2)))
+                       (exact h0))
+                     (exact (And.intro e (Or.inl hr)))))))))))))
+    (exact (g h))))
+
+;; ---- a call taken by what it answered ----------------------------------------------------------------
+;; A `write`, TAKEN BY WHAT IT ANSWERED — the rule a walk applies where the meaning goes on by
+;; the call's answer: of at least one byte at a, mapped to read. What follows is tied twice:
+;; where the kernel took a count c, at least one and at most all, at the World it left, the
+;; local holding c; and where it failed with an error e, at that World, the local holding the
+;; error's word. Where it ended the process the function's World is the World the call left.
+;; Each way is stated under the equation that says what the call's value was, for the meaning
+;; to go on by.
+(theorem at_sys_write_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx j vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hes (= (ievals rs ls m es) (some (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))))))
+   (hm (= (mapped rs (w64_val a) (w64_val n) 4) true))
+   (h1 (<= 1 (w64_val n)))
+   (hdead
+     (-> (= (runs (life (Prod.snd (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc)))) false)
+       (= w (Prod.snd (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc)))))
+   (htook
+     (forall ((c Nat) (w1 World))
+       (-> (= (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc) (Prod.mk (WTook c) w1)) (<= 1 c)
+         (<= c (w64_val n))
+         (ties_at p wx rs k (upd ls x (w64 c)) m w1 v K w dp))))
+   (herr
+     (forall ((e Nat) (w1 World))
+       (-> (= (sys_write (mem_bytes m (w64_val a) (w64_val n)) wc) (Prod.mk (WErr e) w1))
+         (ties_at p wx rs k (upd ls x (err_word e)) m w1 v K w dp)))))
+  (ties_at p wx rs (SCall x (CExt j) es k) ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have g
+      (forall ((o2 Os))
+        (-> (= (os_world o2) wc) (ties p wx rs dp (SCall x (CExt j) es k) ls m o2 v K w)))
+      (intro o2)
+      (cases o2
+        ((MkOs (as out fs) (intro ho2)
+           (have hd2
+             (->
+               (=
+                 (runs
+                   (life
+                     (Prod.snd
+                       (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs))))))
+                 false)
+               (= w
+                 (Prod.snd
+                   (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs))))))
+             (rw ho2)
+             (exact hdead))
+           (have ht2
+             (forall ((c Nat) (w1 World))
+               (->
+                 (= (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))
+                   (Prod.mk (WTook c) w1))
+                 (<= 1 c)
+                 (<= c (w64_val n))
+                 (ties_at p wx rs k (upd ls x (w64 c)) m w1 v K w dp)))
+             (rw ho2)
+             (exact htook))
+           (have he2
+             (forall ((e Nat) (w1 World))
+               (->
+                 (= (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))
+                   (Prod.mk (WErr e) w1))
+                 (ties_at p wx rs k (upd ls x (err_word e)) m w1 v K w dp)))
+             (rw ho2)
+             (exact herr))
+           (have hc
+             (exists ((q Outcome))
+               (and
+                 (= (wx j (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) m (MkOs as out fs))
+                   (some q))
+                 (tied q
+                   (wrote_word
+                     (Prod.fst
+                       (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))))
+                   (unchanged m)
+                   (Prod.snd
+                     (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))))))
+             (apply (Exists.intro (write_out m as out fs (w64_val a) (w64_val n)))
+               ((apply And.intro
+                  ((rw (hx (cons (w64 1) (cons (w64 1) (cons a (cons n nil)))) m (MkOs as out fs)))
+                   (exact (sys_ext_write rs a n m (MkOs as out fs) hm)))
+                  ((exact (write_out_tied m as out fs (w64_val a) (w64_val n))))))))
+           (apply
+             (tie_ext (cons (w64 1) (cons (w64 1) (cons a (cons n nil))))
+               (wrote_word
+                 (Prod.fst
+                   (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))))
+               (unchanged m)
+               (Prod.snd
+                 (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))))
+             ((exact hes))
+             ((exact hc))
+             ((intro m1 o1 hm1 ho1)
+              (have e (= m1 m) (exact hm1))
+              (rw e)
+              (cases (Answer.how (next_answer as)) hh
+                ((HTook (t)
+                   (have ew
+                     (=
+                       (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))
+                       (Prod.mk (WTook (took t (w64_val n)))
+                         (os_world
+                           (MkOs (rest_answers as)
+                             (List.append out (mem_bytes m (w64_val a) (took t (w64_val n))))
+                             fs))))
+                     (exact (sys_write_took_mem m as out fs (w64_val a) (w64_val n) t hh)))
+                   (have ho1b
+                     (= (os_world o1)
+                       (os_world
+                         (MkOs (rest_answers as)
+                           (List.append out (mem_bytes m (w64_val a) (took t (w64_val n))))
+                           fs)))
+                     (have t0
+                       (= (os_world o1)
+                         (Prod.snd
+                           (Prod.mk (WTook (took t (w64_val n)))
+                             (os_world
+                               (MkOs (rest_answers as)
+                                 (List.append out (mem_bytes m (w64_val a) (took t (w64_val n))))
+                                 fs)))))
+                       (rw (<- ew))
+                       (exact ho1))
+                     (exact t0))
+                   (rw ew)
+                   (exact
+                     (ht2 (took t (w64_val n))
+                       (os_world
+                         (MkOs (rest_answers as)
+                           (List.append out (mem_bytes m (w64_val a) (took t (w64_val n))))
+                           fs))
+                       ew
+                       (took_pos t (w64_val n) h1)
+                       (took_le t (w64_val n))
+                       o1
+                       ho1b)))
+                 (HErr (e0)
+                   (have ew
+                     (=
+                       (sys_write (mem_bytes m (w64_val a) (w64_val n)) (os_world (MkOs as out fs)))
+                       (Prod.mk (WErr e0) (os_world (MkOs (rest_answers as) out fs))))
+                     (exact (sys_write_err_mem m as out fs (w64_val a) (w64_val n) e0 hh)))
+                   (have ho1b (= (os_world o1) (os_world (MkOs (rest_answers as) out fs)))
+                     (have t0
+                       (= (os_world o1)
+                         (Prod.snd (Prod.mk (WErr e0) (os_world (MkOs (rest_answers as) out fs)))))
+                       (rw (<- ew))
+                       (exact ho1))
+                     (exact t0))
+                   (rw ew)
+                   (exact (he2 e0 (os_world (MkOs (rest_answers as) out fs)) ew o1 ho1b)))
+                 (HKill ()
+                   (have hk
+                     (=
+                       (life
+                         (Prod.snd
+                           (sys_write (mem_bytes m (w64_val a) (w64_val n))
+                             (os_world (MkOs as out fs)))))
+                       Killed)
+                     (exact
+                       (And.left (os_write_kill as out fs (mem_bytes m (w64_val a) (w64_val n)) hh))))
+                   (have hd1 (= (runs (life (os_world o1))) false) (rw ho1) (rw hk) rfl)
+                   (exact (absurd (Eq.symm (os_alive o1 hd1)) Bool.false_ne_true))))))
+             ((exact hd2)))))))
+    (exact (g o ho))))
+;; ---- reading, taken by what the call answered ----------------------------------------------------------
+;; A `read` of at most n bytes to a, mapped to write, from a descriptor that is open. What
+;; follows is tied twice: where the kernel gave bytes — none at the end of the file —, in the
+;; memory with those bytes stored at a, at the World it left, the local holding their count,
+;; the descriptor still open there; and where it failed with an error e, in the memory as it
+;; was, the local holding the error's word. Where it ended the process the function's World
+;; is the World the call left.
+(theorem at_sys_read_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (fd (BitVec 64))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (left (List Nat))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx j vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hes (= (ievals rs ls m es) (some (cons (w64 0) (cons fd (cons a (cons n nil)))))))
+   (hm (= (mapped rs (w64_val a) (w64_val n) 2) true))
+   (hopen (= (unread (w64_val fd) wc) (some left)))
+   (hdead
+     (-> (= (runs (life (Prod.snd (sys_read (w64_val fd) (w64_val n) wc)))) false)
+       (= w (Prod.snd (sys_read (w64_val fd) (w64_val n) wc)))))
+   (htook
+     (forall ((bs (List Nat)) (w1 World) (left1 (List Nat)))
+       (-> (= (sys_read (w64_val fd) (w64_val n) wc) (Prod.mk (GBytes bs) w1))
+         (<= (List.length bs) (w64_val n))
+         (= (unread (w64_val fd) w1) (some left1))
+         (ties_at p wx rs k (upd ls x (w64 (List.length bs))) (put_all m (w64_val a) bs) w1 v K w dp))))
+   (herr
+     (forall ((e Nat) (w1 World))
+       (-> (= (sys_read (w64_val fd) (w64_val n) wc) (Prod.mk (GErr e) w1))
+         (ties_at p wx rs k (upd ls x (err_word e)) m w1 v K w dp)))))
+  (ties_at p wx rs (SCall x (CExt j) es k) ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have g
+      (forall ((o2 Os))
+        (-> (= (os_world o2) wc) (ties p wx rs dp (SCall x (CExt j) es k) ls m o2 v K w)))
+      (intro o2)
+      (cases o2
+        ((MkOs (as out fs) (intro ho2)
+           (have t0 (= (unread (w64_val fd) (os_world (MkOs as out fs))) (some left))
+             (rw ho2)
+             (exact hopen))
+           (have t1 (= (map_lookup (w64_val fd) (Fs.open (Os.fs (MkOs as out fs)))) (some left))
+             (rw (<- (os_unread (MkOs as out fs) (w64_val fd))))
+             (exact t0))
+           (have hl (= (map_lookup (w64_val fd) (Fs.open fs)) (some left)) (exact t1))
+           (have hd2
+             (->
+               (=
+                 (runs
+                   (life (Prod.snd (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs))))))
+                 false)
+               (= w (Prod.snd (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs))))))
+             (rw ho2)
+             (exact hdead))
+           (have ht2
+             (forall ((bs (List Nat)) (w1 World) (left1 (List Nat)))
+               (->
+                 (= (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs)))
+                   (Prod.mk (GBytes bs) w1))
+                 (<= (List.length bs) (w64_val n))
+                 (= (unread (w64_val fd) w1) (some left1))
+                 (ties_at p wx rs k (upd ls x (w64 (List.length bs))) (put_all m (w64_val a) bs) w1
+                   v
+                   K
+                   w
+                   dp)))
+             (rw ho2)
+             (exact htook))
+           (have he2
+             (forall ((e Nat) (w1 World))
+               (->
+                 (= (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs)))
+                   (Prod.mk (GErr e) w1))
+                 (ties_at p wx rs k (upd ls x (err_word e)) m w1 v K w dp)))
+             (rw ho2)
+             (exact herr))
+           (have hq
+             (= (wx j (cons (w64 0) (cons fd (cons a (cons n nil)))) m (MkOs as out fs))
+               (some (read_out m as out fs (w64_val fd) left (w64_val a) (w64_val n))))
+             (rw (hx (cons (w64 0) (cons fd (cons a (cons n nil)))) m (MkOs as out fs)))
+             (exact (sys_ext_read rs fd a n m (MkOs as out fs) left t1 hm)))
+           (cases (Answer.how (next_answer as)) hh
+             ((HTook (t)
+                (have ew
+                  (= (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs)))
+                    (Prod.mk
+                      (GBytes (as_bytes (List.take (gave t (w64_val n) (List.length left)) left)))
+                      (os_world
+                        (MkOs (rest_answers as) out
+                          (fs_set fs (w64_val fd)
+                            (List.drop (gave t (w64_val n) (List.length left)) left))))))
+                  (exact (os_read_took as out fs (w64_val fd) (w64_val n) left t hh hl)))
+                (have hlen
+                  (=
+                    (List.length (as_bytes (List.take (gave t (w64_val n) (List.length left)) left)))
+                    (gave t (w64_val n) (List.length left)))
+                  (rw (as_bytes_length (List.take (gave t (w64_val n) (List.length left)) left)))
+                  (exact
+                    (list_take_len Nat (gave t (w64_val n) (List.length left)) left
+                      (gave_le_left t (w64_val n) (List.length left)))))
+                (have hro
+                  (= (read_out m as out fs (w64_val fd) left (w64_val a) (w64_val n))
+                    (ORet (w64 (gave t (w64_val n) (List.length left)))
+                      (put_all m (w64_val a)
+                        (as_bytes (List.take (gave t (w64_val n) (List.length left)) left)))
+                      (MkOs (rest_answers as) out
+                        (fs_set fs (w64_val fd)
+                          (List.drop (gave t (w64_val n) (List.length left)) left)))))
+                  (unfold read_out)
+                  (rw hh)
+                  rfl)
+                (have hu1
+                  (=
+                    (unread (w64_val fd)
+                      (os_world
+                        (MkOs (rest_answers as) out
+                          (fs_set fs (w64_val fd)
+                            (List.drop (gave t (w64_val n) (List.length left)) left)))))
+                    (some (List.drop (gave t (w64_val n) (List.length left)) left)))
+                  (rw
+                    (os_unread
+                      (MkOs (rest_answers as) out
+                        (fs_set fs (w64_val fd)
+                          (List.drop (gave t (w64_val n) (List.length left)) left)))
+                      (w64_val fd)))
+                  (exact
+                    (map_lookup_insert_eq (List Nat) (w64_val fd)
+                      (List.drop (gave t (w64_val n) (List.length left)) left)
+                      (Fs.open fs))))
+                (have hg
+                  (<=
+                    (List.length (as_bytes (List.take (gave t (w64_val n) (List.length left)) left)))
+                    (w64_val n))
+                  (rw hlen)
+                  (exact (gave_le_asked t (w64_val n) (List.length left))))
+                (apply
+                  (tie_ext (cons (w64 0) (cons fd (cons a (cons n nil))))
+                    (w64
+                      (List.length
+                        (as_bytes (List.take (gave t (w64_val n) (List.length left)) left))))
+                    (unchanged
+                      (put_all m (w64_val a)
+                        (as_bytes (List.take (gave t (w64_val n) (List.length left)) left))))
+                    (os_world
+                      (MkOs (rest_answers as) out
+                        (fs_set fs (w64_val fd)
+                          (List.drop (gave t (w64_val n) (List.length left)) left)))))
+                  ((exact hes))
+                  ((apply
+                     (Exists.intro (read_out m as out fs (w64_val fd) left (w64_val a) (w64_val n)))
+                     ((apply And.intro ((exact hq))
+                        ((rw hro)
+                         (show
+                           (and
+                             (= (w64 (gave t (w64_val n) (List.length left)))
+                               (w64
+                                 (List.length
+                                   (as_bytes
+                                     (List.take (gave t (w64_val n) (List.length left)) left)))))
+                             (and
+                               (unchanged
+                                 (put_all m (w64_val a)
+                                   (as_bytes
+                                     (List.take (gave t (w64_val n) (List.length left)) left)))
+                                 (put_all m (w64_val a)
+                                   (as_bytes
+                                     (List.take (gave t (w64_val n) (List.length left)) left))))
+                               (=
+                                 (os_world
+                                   (MkOs (rest_answers as) out
+                                     (fs_set fs (w64_val fd)
+                                       (List.drop (gave t (w64_val n) (List.length left)) left))))
+                                 (os_world
+                                   (MkOs (rest_answers as) out
+                                     (fs_set fs (w64_val fd)
+                                       (List.drop (gave t (w64_val n) (List.length left)) left))))))))
+                         (rw hlen)
+                         (apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))
+                  ((intro m1 o1 hm1 ho1)
+                   (have e
+                     (= m1
+                       (put_all m (w64_val a)
+                         (as_bytes (List.take (gave t (w64_val n) (List.length left)) left))))
+                     (exact hm1))
+                   (rw e)
+                   (exact
+                     (ht2 (as_bytes (List.take (gave t (w64_val n) (List.length left)) left))
+                       (os_world
+                         (MkOs (rest_answers as) out
+                           (fs_set fs (w64_val fd)
+                             (List.drop (gave t (w64_val n) (List.length left)) left))))
+                       (List.drop (gave t (w64_val n) (List.length left)) left)
+                       ew
+                       hg
+                       hu1
+                       o1
+                       ho1)))
+                  ((intro hst)
+                   (exact
+                     (absurd
+                       (Eq.symm
+                         (os_alive
+                           (MkOs (rest_answers as) out
+                             (fs_set fs (w64_val fd)
+                               (List.drop (gave t (w64_val n) (List.length left)) left)))
+                           hst))
+                       Bool.false_ne_true)))))
+              (HErr (e0)
+                (have ew
+                  (= (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs)))
+                    (Prod.mk (GErr e0) (os_world (MkOs (rest_answers as) out fs))))
+                  (exact (os_read_err as out fs (w64_val fd) (w64_val n) left e0 hh hl)))
+                (have hro
+                  (= (read_out m as out fs (w64_val fd) left (w64_val a) (w64_val n))
+                    (ORet (err_word e0) m (MkOs (rest_answers as) out fs)))
+                  (unfold read_out)
+                  (rw hh)
+                  rfl)
+                (apply
+                  (tie_ext (cons (w64 0) (cons fd (cons a (cons n nil)))) (err_word e0)
+                    (unchanged m)
+                    (os_world (MkOs (rest_answers as) out fs)))
+                  ((exact hes))
+                  ((apply
+                     (Exists.intro (read_out m as out fs (w64_val fd) left (w64_val a) (w64_val n)))
+                     ((apply And.intro ((exact hq))
+                        ((rw hro)
+                         (show
+                           (and (= (err_word e0) (err_word e0))
+                             (and (unchanged m m)
+                               (= (os_world (MkOs (rest_answers as) out fs))
+                                 (os_world (MkOs (rest_answers as) out fs))))))
+                         (apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))
+                  ((intro m1 o1 hm1 ho1)
+                   (have e (= m1 m) (exact hm1))
+                   (rw e)
+                   (exact (he2 e0 (os_world (MkOs (rest_answers as) out fs)) ew o1 ho1)))
+                  ((intro hst)
+                   (exact
+                     (absurd (Eq.symm (os_alive (MkOs (rest_answers as) out fs) hst))
+                       Bool.false_ne_true)))))
+              (HKill ()
+                (have hk
+                  (and
+                    (=
+                      (life
+                        (Prod.snd (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs)))))
+                      Killed)
+                    (=
+                      (output
+                        (Prod.snd (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs)))))
+                      out))
+                  (exact (os_read_kill as out fs (w64_val fd) (w64_val n) left hh hl)))
+                (have hro
+                  (= (read_out m as out fs (w64_val fd) left (w64_val a) (w64_val n))
+                    (OEnd (RKill out)))
+                  (unfold read_out)
+                  (rw hh)
+                  rfl)
+                (apply
+                  (tie_ext (cons (w64 0) (cons fd (cons a (cons n nil)))) (w64 0) (unchanged m)
+                    (Prod.snd (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs)))))
+                  ((exact hes))
+                  ((apply
+                     (Exists.intro (read_out m as out fs (w64_val fd) left (w64_val a) (w64_val n)))
+                     ((apply And.intro ((exact hq))
+                        ((rw hro)
+                         (show
+                           (and
+                             (=
+                               (runs
+                                 (life
+                                   (Prod.snd
+                                     (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs))))))
+                               false)
+                             (forall ((y (BitVec 64)))
+                               (=
+                                 (world_res y
+                                   (Prod.snd
+                                     (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs)))))
+                                 (RKill out)))))
+                         (apply And.intro ((rw (And.left hk)) rfl)
+                           ((intro y)
+                            (rw
+                              (world_res_killed y
+                                (Prod.snd
+                                  (sys_read (w64_val fd) (w64_val n) (os_world (MkOs as out fs))))
+                                (And.left hk)))
+                            (rw (And.right hk))
+                            rfl)))))))
+                  ((intro m1 o1 hm1 ho1)
+                   (have hd1 (= (runs (life (os_world o1))) false) (rw ho1) (rw (And.left hk)) rfl)
+                   (exact (absurd (Eq.symm (os_alive o1 hd1)) Bool.false_ne_true)))
+                  ((exact hd2))))))))))
+    (exact (g o ho))))
+;; An `open`, to read, of the path that stands at a — its bytes and the 0 after them mapped to
+;; read, the 0 among the first 4096. What follows is tied twice: where the kernel returned a
+;; descriptor, a number below 2^31, at the World it left, where the descriptor is open with
+;; bytes to give, the local holding the descriptor; and where it failed with an error e, the
+;; local holding the error's word. Where it ended the process the function's World is the
+;; World the call left. The memory is as it was.
+(theorem at_sys_open_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (a (BitVec 64))
+   (y (BitVec 64))
+   (path (List Nat))
+   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx j vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hes (= (ievals rs ls m es) (some (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))))))
+   (hp (= (path_at m (w64_val a) 4096) (some path)))
+   (hm (= (mapped rs (w64_val a) (+ (List.length path) 1) 4) true))
+   (hdead
+     (-> (= (runs (life (Prod.snd (sys_open path wc)))) false) (= w (Prod.snd (sys_open path wc)))))
+   (hfd
+     (forall ((fd Nat) (w1 World) (bs (List Nat)))
+       (-> (= (sys_open path wc) (Prod.mk (OFd fd) w1)) (< fd 2147483648)
+         (= (unread fd w1) (some bs))
+         (ties_at p wx rs k (upd ls x (w64 fd)) m w1 v K w dp))))
+   (herr
+     (forall ((e Nat) (w1 World))
+       (-> (= (sys_open path wc) (Prod.mk (OErr e) w1))
+         (ties_at p wx rs k (upd ls x (err_word e)) m w1 v K w dp)))))
+  (ties_at p wx rs (SCall x (CExt j) es k) ls m wc v K w dp)
+  (by
+    (unfold ties_at)
+    (intro o ho)
+    (have g
+      (forall ((o2 Os))
+        (-> (= (os_world o2) wc) (ties p wx rs dp (SCall x (CExt j) es k) ls m o2 v K w)))
+      (intro o2)
+      (cases o2
+        ((MkOs (as out fs) (intro ho2)
+           (have hd2
+             (-> (= (runs (life (Prod.snd (sys_open path (os_world (MkOs as out fs)))))) false)
+               (= w (Prod.snd (sys_open path (os_world (MkOs as out fs))))))
+             (rw ho2)
+             (exact hdead))
+           (have hf2
+             (forall ((fd Nat) (w1 World) (bs (List Nat)))
+               (-> (= (sys_open path (os_world (MkOs as out fs))) (Prod.mk (OFd fd) w1))
+                 (< fd 2147483648)
+                 (= (unread fd w1) (some bs))
+                 (ties_at p wx rs k (upd ls x (w64 fd)) m w1 v K w dp)))
+             (rw ho2)
+             (exact hfd))
+           (have he2
+             (forall ((e Nat) (w1 World))
+               (-> (= (sys_open path (os_world (MkOs as out fs))) (Prod.mk (OErr e) w1))
+                 (ties_at p wx rs k (upd ls x (err_word e)) m w1 v K w dp)))
+             (rw ho2)
+             (exact herr))
+           (have hq
+             (= (wx j (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) m (MkOs as out fs))
+               (some (open_out m as out fs path)))
+             (rw (hx (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) m (MkOs as out fs)))
+             (exact (sys_ext_open rs a y m (MkOs as out fs) path hp hm)))
+           (cases (Answer.how (next_answer as)) hh
+             ((HTook (t)
+                (cases (file_at (Fs.files fs) path) hf
+                  ((none ()
+                     (have ew
+                       (= (sys_open path (os_world (MkOs as out fs)))
+                         (Prod.mk (OErr err_absent) (os_world (MkOs (rest_answers as) out fs))))
+                       (exact (os_open_absent as out fs path t hh hf)))
+                     (have hro
+                       (= (open_out m as out fs path)
+                         (ORet (err_word err_absent) m (MkOs (rest_answers as) out fs)))
+                       (unfold open_out)
+                       (rw hh)
+                       (rw hf)
+                       rfl)
+                     (apply
+                       (tie_ext (cons (w64 2) (cons a (cons (w64 0) (cons y nil))))
+                         (err_word err_absent)
+                         (unchanged m)
+                         (os_world (MkOs (rest_answers as) out fs)))
+                       ((exact hes))
+                       ((apply (Exists.intro (open_out m as out fs path))
+                          ((apply And.intro ((exact hq))
+                             ((rw hro)
+                              (show
+                                (and (= (err_word err_absent) (err_word err_absent))
+                                  (and (unchanged m m)
+                                    (= (os_world (MkOs (rest_answers as) out fs))
+                                      (os_world (MkOs (rest_answers as) out fs))))))
+                              (apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))
+                       ((intro m1 o1 hm1 ho1)
+                        (have e (= m1 m) (exact hm1))
+                        (rw e)
+                        (exact (he2 err_absent (os_world (MkOs (rest_answers as) out fs)) ew o1 ho1)))
+                       ((intro hst)
+                        (exact
+                          (absurd (Eq.symm (os_alive (MkOs (rest_answers as) out fs) hst))
+                            Bool.false_ne_true)))))
+                   (some (bs)
+                     (have ew
+                       (= (sys_open path (os_world (MkOs as out fs)))
+                         (Prod.mk (OFd (fd_of t))
+                           (os_world (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs)))))
+                       (exact (os_open_took as out fs path t bs hh hf)))
+                     (have hro
+                       (= (open_out m as out fs path)
+                         (ORet (w64 (fd_of t)) m
+                           (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs))))
+                       (unfold open_out)
+                       (rw hh)
+                       (rw hf)
+                       rfl)
+                     (have hu1
+                       (=
+                         (unread (fd_of t)
+                           (os_world (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs))))
+                         (some bs))
+                       (rw
+                         (os_unread (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs)) (fd_of t)))
+                       (exact (map_lookup_insert_eq (List Nat) (fd_of t) bs (Fs.open fs))))
+                     (apply
+                       (tie_ext (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) (w64 (fd_of t))
+                         (unchanged m)
+                         (os_world (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs))))
+                       ((exact hes))
+                       ((apply (Exists.intro (open_out m as out fs path))
+                          ((apply And.intro ((exact hq))
+                             ((rw hro)
+                              (show
+                                (and (= (w64 (fd_of t)) (w64 (fd_of t)))
+                                  (and (unchanged m m)
+                                    (=
+                                      (os_world
+                                        (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs)))
+                                      (os_world
+                                        (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs)))))))
+                              (apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))
+                       ((intro m1 o1 hm1 ho1)
+                        (have e (= m1 m) (exact hm1))
+                        (rw e)
+                        (exact
+                          (hf2 (fd_of t)
+                            (os_world (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs)))
+                            bs
+                            ew
+                            (fd_of_lt t)
+                            hu1
+                            o1
+                            ho1)))
+                       ((intro hst)
+                        (exact
+                          (absurd
+                            (Eq.symm
+                              (os_alive (MkOs (rest_answers as) out (fs_set fs (fd_of t) bs)) hst))
+                            Bool.false_ne_true))))))))
+              (HErr (e0)
+                (have ew
+                  (= (sys_open path (os_world (MkOs as out fs)))
+                    (Prod.mk (OErr e0) (os_world (MkOs (rest_answers as) out fs))))
+                  (exact (os_open_err as out fs path e0 hh)))
+                (have hro
+                  (= (open_out m as out fs path)
+                    (ORet (err_word e0) m (MkOs (rest_answers as) out fs)))
+                  (unfold open_out)
+                  (rw hh)
+                  rfl)
+                (apply
+                  (tie_ext (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) (err_word e0)
+                    (unchanged m)
+                    (os_world (MkOs (rest_answers as) out fs)))
+                  ((exact hes))
+                  ((apply (Exists.intro (open_out m as out fs path))
+                     ((apply And.intro ((exact hq))
+                        ((rw hro)
+                         (show
+                           (and (= (err_word e0) (err_word e0))
+                             (and (unchanged m m)
+                               (= (os_world (MkOs (rest_answers as) out fs))
+                                 (os_world (MkOs (rest_answers as) out fs))))))
+                         (apply And.intro (rfl) ((apply And.intro (rfl) (rfl)))))))))
+                  ((intro m1 o1 hm1 ho1)
+                   (have e (= m1 m) (exact hm1))
+                   (rw e)
+                   (exact (he2 e0 (os_world (MkOs (rest_answers as) out fs)) ew o1 ho1)))
+                  ((intro hst)
+                   (exact
+                     (absurd (Eq.symm (os_alive (MkOs (rest_answers as) out fs) hst))
+                       Bool.false_ne_true)))))
+              (HKill ()
+                (have hk
+                  (and (= (life (Prod.snd (sys_open path (os_world (MkOs as out fs))))) Killed)
+                    (= (output (Prod.snd (sys_open path (os_world (MkOs as out fs))))) out))
+                  (exact (os_open_kill as out fs path hh)))
+                (have hro (= (open_out m as out fs path) (OEnd (RKill out)))
+                  (unfold open_out)
+                  (rw hh)
+                  rfl)
+                (apply
+                  (tie_ext (cons (w64 2) (cons a (cons (w64 0) (cons y nil)))) (w64 0) (unchanged m)
+                    (Prod.snd (sys_open path (os_world (MkOs as out fs)))))
+                  ((exact hes))
+                  ((apply (Exists.intro (open_out m as out fs path))
+                     ((apply And.intro ((exact hq))
+                        ((rw hro)
+                         (show
+                           (and
+                             (= (runs (life (Prod.snd (sys_open path (os_world (MkOs as out fs))))))
+                               false)
+                             (forall ((y0 (BitVec 64)))
+                               (=
+                                 (world_res y0
+                                   (Prod.snd (sys_open path (os_world (MkOs as out fs)))))
+                                 (RKill out)))))
+                         (apply And.intro ((rw (And.left hk)) rfl)
+                           ((intro y0)
+                            (rw
+                              (world_res_killed y0
+                                (Prod.snd (sys_open path (os_world (MkOs as out fs))))
+                                (And.left hk)))
+                            (rw (And.right hk))
+                            rfl)))))))
+                  ((intro m1 o1 hm1 ho1)
+                   (have hd1 (= (runs (life (os_world o1))) false) (rw ho1) (rw (And.left hk)) rfl)
+                   (exact (absurd (Eq.symm (os_alive o1 hd1)) Bool.false_ne_true)))
+                  ((exact hd2))))))))))
+    (exact (g o ho))))

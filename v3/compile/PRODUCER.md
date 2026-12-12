@@ -213,8 +213,11 @@ the string's length against the buffer's size, and the meaning says what is done
 whole and written in one write where its argument is shorter than 64 characters, a character
 a write where it is not).
 
-- THE BUFFER is words of the file's data: `NAME_data` has a `(w64 0)` for each, one after
-  another, and the entry is handed the address of the first, `(AAddr k)`. A tie that has the
+- THE BUFFER is a ROOM the file's start leaves above its data words: the file's theorem
+  names its count of words, J, after `NAME_data` ("The claim ends with …", below), no word
+  of it is written in `NAME_data`, and nothing is said of what it holds before the code
+  stores in it. The entry is handed the address of its first word, `(AAddr k)`, k the number
+  of data words. A tie that has the
   buffer says so by `(hb (buf_rep blo bhi buf J))` — J words from the word `buf`, in the
   region [blo, bhi) — with the region read and written (`hrb`, `hwb`, `hbhi`) and apart from
   each other region, THE BUFFER'S FIRST: `(or (<= bhi sp) (<= hi blo))`,
@@ -243,7 +246,8 @@ a write where it is not).
   `compile.tie_at.changed_gives`, `changed_refl` and, in the second list,
   `compile.tie_at.changed_same`; where the buffer's first word is a scratch word,
   `compile.lib.rep.buf_cell` and `compile.lib.fill.changed_put64_in` too. Its last part, what the
-  start hands over, is `(start_with (start_words) (start_bufs))`.
+  start hands over, is `(start_with (start_with (start_words) (start_bufs)) (start_links
+  (io_links)))`.
 
 A producer's own, from a meaning it was handed: `nums_src.shard` with `nums_ir.shard`,
 `nums_claim.shard` and `nums_build.shard` — the digits of each argument on a line, whole
@@ -259,8 +263,8 @@ as a CHAIN OF CELLS in a region and then follows the chain (`rev_ir.shard`, `rev
 A program of this kind has the functions `rev` has, in its order, and a producer's differs in
 what is done with each string and in the numbers.
 
-- THE REGION is words of the file's data, as a buffer is ("A program on a buffer": a
-  `(w64 0)` for each of its J words in `NAME_data`, the entry handed the first one's address,
+- THE REGION is a room the file's start leaves, as a buffer is ("A program on a buffer":
+  its count J in the file's theorem after `NAME_data`, the entry handed the first word's address,
   `(hb (buf_rep blo bhi g J))`, the region read and written, apart from each other region,
   the region's first). Its FIRST WORD holds the MARK, the address of its first free byte. A
   CELL is two words at the mark: a string's address, then the next cell's address — 0 where
@@ -307,7 +311,7 @@ what is done with each string and in the numbers.
   SAY SO, and the file's theorem is of the meaning WRAPPED (`short.shard`):
 
       (theorem NAME_file_ends ()
-        (file_ends_as NAME_data NAME_argd NAME_prog I (or_short NAME_need N (w64 75) NAME))
+        (file_ends_as NAME_data J NAME_argd io_lnk NAME_prog (list (Prod.mk 1 0)) I (or_short NAME_need N (w64 75) NAME))
         (auto walk (file) (uses NAME_at_tieI)))
 
   `NAME_need` is a function the producer writes in `NAME_ir.shard`, as `rev_need` is
@@ -321,7 +325,7 @@ what is done with each string and in the numbers.
   writes need; its last list has the meaning's functions, `compile.lib.len.count_on`,
   `compile.lib.region.pushed`, `compile.lib.region.marked`, the producer's `NAME_need` (module
   `compile.examples.NAME.NAME_ir`) and `compile.short.or_short`; what the start hands over is
-  `(start_with (start_words) (start_bufs))`. The claim imports `"../../lib/region.shard"`,
+  `(start_with (start_with (start_words) (start_bufs)) (start_links (io_links)))`. The claim imports `"../../lib/region.shard"`,
   `"../../lib/fill.shard"` and `"../../short.shard"` with what `rev_claim.shard` imports, and
   has their `use` lines.
 
@@ -360,7 +364,7 @@ allotted, and no region is needed.
   tie is within the depth N - 1, and THE FILE'S THEOREM NAMES THAT DEPTH:
 
       (theorem NAME_file_ends ()
-        (file_ends_deep NAME_data NAME_argd NAME_prog I D (or_short NAME_need N (w64 75) NAME))
+        (file_ends_deep NAME_data J NAME_argd io_lnk NAME_prog (list (Prod.mk 1 0)) I D (or_short NAME_need N (w64 75) NAME))
         (auto walk (file) (uses NAME_at_tieI)))
 
   with D the number N - 1 written out. The stack a start is assumed is for that depth.
@@ -387,7 +391,7 @@ for a meaning written as `tree`'s is.
   closes a list; the byte that opens one; any other byte is a word of that one byte,
   `(Word (cons (hd s) nil) …)`. The fuel is the text's length, and it is counted down in the
   code as in the meaning.
-- THE REGION is J words of the file's data, as a buffer is ("A program on a buffer":
+- THE REGION is a room of J words the file's start leaves, as a buffer is ("A program on a buffer":
   `(hb (buf_rep blo bhi buf J))`, the region read and written, apart from each other region,
   the region's first). A node is a BLOCK of four words; blocks stand from the region's
   SECOND word up. k bytes into the region is THE MARK'S WORD, which holds the address of the
@@ -460,17 +464,18 @@ for a meaning written as `tree`'s is.
     and `(hcur (cur_at sp hi m cur s))`; `(uses …)` names the reader's tie and the walker's.
   The condition of each of the five is `(changed_in m blo bhi)`; each is `fn_ties_in` within
   the depth D, a number written out.
-- THE FILE: `NAME_data` is the data words and then J words `(w64 0)` — COUNT THEM: the
-  argument block's `(AAddr K)` is the number of all the words, and a list a few words short
-  leaves the file's theorem open at a premise of the entry's tie —; the theorem is
-  `(file_ends_deep NAME_data NAME_argd NAME_prog I D (or_short NAME_need N (w64 75) NAME))`
+- THE FILE: `NAME_data` is the data words, and the region's J words are the theorem's room —
+  COUNT: the argument block's `(AAddr K)` is the number of the data words and J together,
+  and a room a few words short leaves the file's theorem open at a premise of the entry's
+  tie —; the theorem is
+  `(file_ends_deep NAME_data J NAME_argd io_lnk NAME_prog (list (Prod.mk 1 0)) I D (or_short NAME_need N (w64 75) NAME))`
   ("A function that calls itself and goes on").
 - EVERY function that says what memory it leaves says it of the ONE region.
 - THE KIT is `tree_build.shard`'s whole list with the names changed: its last list has the
   meaning's functions, `compile.lib.len.count_on`, the producer's `text_need` and
   `NAME_need`, `compile.short.or_short`, `compile.lib.grow.sx_mark` and
   `compile.lib.grow.sx_root`; what the start hands over is
-  `(start_with (start_words) (start_bufs))`. The claim imports what `tree_claim.shard`
+  `(start_with (start_with (start_words) (start_bufs)) (start_links (io_links)))`. The claim imports what `tree_claim.shard`
   imports and has its `use` lines.
 - THE CHECK of a program of this kind runs for about seven minutes and holds about 40 GB
   of memory: one run at a time, and none beside another build.
@@ -497,7 +502,8 @@ Its hypotheses, which the examples show in full:
 - `(p (List IFn))`, `(wx …)`, `(rs (List Seg))` always, exactly as in the examples;
 - `(fI (= (fn_at p I) (some NAME_codeI)))` for each function I this one calls — itself, for a
   loop — AND for each one the functions it calls need (one more than is needed does no harm);
-- `hx`, exactly as in the examples, if this function or one it calls writes;
+- `(hput (writes_at wx 0 rs))`, exactly as in the examples, if this function or one it calls
+  writes: the module's outside function 0 is the platform's `write_all`;
 - the REGIONS: for each region the code reads, `(readable rs lo hi)` and
   `(<= hi 140737488355328)`;
 - the VALUES, by their representations in the memory `m`: `(str_rep sp hi m q s)`,
@@ -526,10 +532,11 @@ A function that writes nothing and returns a word (the length) is tied to that w
 World `w0` unchanged: see `say_at_tie0` — a loop over the string's bytes, so `(induct s)`, the
 address and the count so far quantified after the string.
 
-The claim file imports what the kit names: `"../../put.shard"`, `"../../lib/rep.shard"`, the
+The claim file imports what the kit names: `"../../plat/io"` — the platform's module behind
+its view, the directory that has `write_all` compiled —, `"../../lib/rep.shard"`, the
 producer's own `"NAME_ir.shard"`, and — where the length function is used —
 `"../../lib/len.shard"` (the count `count_on` and its lemmas; the function's CODE is copied
-from `say_ir.shard`). `put.shard` brings `tie.shard`, `tie_at.shard` and the World with it; the
+from `say_ir.shard`). The view brings `tie.shard`, `tie_at.shard` and the World with it; the
 `(use …)` lines are as in `say_claim.shard`, with the program's modules for `say`'s.
 
 ## The start and the file's theorem
@@ -539,9 +546,20 @@ executable ends as the meaning says. Copy the last lines of `say_claim.shard`:
 
     (fn NAME_data () (List (BitVec 64)) (list (w64 10)))
     (fn NAME_argd () (List Arg) (list (AAddr 1) (AAddr 0)))
-    (theorem NAME_file_ends () (file_ends_as NAME_data NAME_argd NAME_prog I NAME)
+    (theorem NAME_file_ends ()
+      (file_ends_as NAME_data 0 NAME_argd io_lnk NAME_prog (list (Prod.mk 1 0)) I NAME)
       (auto walk (file) (uses NAME_at_tieI)))
 
+- `io_lnk` and `(list (Prod.mk 1 0))`: WHAT THE PROGRAM'S FILE HOLDS BEFORE ITS OWN MODULE,
+  and what the module imports. Every example's file is the system call's code, the
+  platform's module (`plat/io_ir.shard` `io_lnk`), then the program's; the module's one
+  outside function is function 0 of position 1, the platform's `write_all`. Copy both as
+  they stand.
+
+- THE NUMBER AFTER `NAME_data` is the ROOM: how many words the start-up leaves above the
+  data words without writing them — a buffer's or a region's words; 0 for a program that
+  has neither. A room's word k' is numbered after the data's: `(AAddr (+ N k'))`, N the
+  number of data words.
 - `NAME_data`: the DATA WORDS the executable's start-up puts in memory before it calls the
   entry, numbered from 0 in the order of the list — an order the producer chooses. A byte the code writes from memory — a line's end, a space — is a
   word whose low byte it is: `(w64 10)`, `(w64 32)`. A scratch word the code stores in is
@@ -551,8 +569,9 @@ executable ends as the meaning says. Copy the last lines of `say_claim.shard`:
   (`shout_claim.shard`). A longer text stands in the bytes of several words, eight a word
   (`greet_claim.shard`). The number in `(w64 N)` is written in decimal.
 - `NAME_argd`: what the entry is called with, one item for each of its parameters, in their
-  order. `(AAddr k)` is the address of data word k; `(AAddr N)`, N the number of data words,
-  is the address the kernel left the stack pointer at — the argument block. So for an entry
+  order. `(AAddr k)` is the address of data word k; `(AAddr N)`, N the number of data words
+  and the room's together, is the address the kernel left the stack pointer at — the
+  argument block. So for an entry
   of `(q, nl)` over the data `(list (w64 10))` it is `(list (AAddr 1) (AAddr 0))`.
 - I is the entry's index in `NAME_prog`, NAME the meaning's function, and the theorem after
   `uses` is the entry's tie.
@@ -564,7 +583,7 @@ executable ends as the meaning says. Copy the last lines of `say_claim.shard`:
   apart from every other region (`up_claim.shard`). Words the code only reads need nothing
   that says they lie apart (`wrap_claim.shard`, two data words of different lengths).
 - A program that takes no argument (`greet`): its meaning is a function of the World alone,
-  and the theorem is `(file_ends_plain NAME_data NAME_argd NAME_prog I NAME)`.
+  and the theorem is `(file_ends_plain NAME_data 0 NAME_argd io_lnk NAME_prog (list (Prod.mk 1 0)) I NAME)`.
 
 For these lines the claim file also imports `"../../start_rep.shard"` and
 `"../../x86/file.shard"`, with
@@ -586,10 +605,14 @@ process that has stopped, and the status the meaning gives, are facts the check 
 proves by itself, of the functions the last list names. The last list (`fns`) is every function of `NAME_src.shard`, and
 `compile.lib.len.count_on` where it is used. AFTER IT, the kit's last part, is WHAT THE START
 HANDS OVER (`start_kit.shard`; the build program imports it and has `(use compile.start_kit)`):
-`(start_words)` for a program whose data is bytes of a word, a scratch word and the
-argument block — every example but two —; `(start_with (start_words) (start_bufs))` for a
-program with a buffer (`under_build.shard`, `nums_build.shard`); `(start_none)` for a claim
-with no file's theorem (`fills_build.shard`). The file's theorem is proven with the lemmas
+`(start_with (start_words) (start_links (io_links)))` for a program whose data is bytes of a
+word, a scratch word and the argument block — every example but two —; `(start_with
+(start_with (start_words) (start_bufs)) (start_links (io_links)))` for a program with a
+buffer (`under_build.shard`, `nums_build.shard`); `(start_none)` for a claim with no file's
+theorem (`fills_build.shard`). `(start_links (io_links))` is what a file's theorem is handed
+of the platform's module; the build program imports `"../../plat/io_kit.shard"` for it, and
+its `main` hands the module's kit to the session that links (`(io_kit)`), as
+`say_build.shard`'s does. The file's theorem is proven with the lemmas
 that part names and with no other of a start: a buffer whose piece is left out leaves the
 file's theorem open at a premise of the entry's tie. A lemma or a function is named by its module and
 name: the module of `v3/compile/examples/twice/twice_src.shard` is `compile.examples.twice.twice_src`.
@@ -619,7 +642,7 @@ tied `fn_ties_at`, `at_tail_in`, `at_call_in…` for one tied `fn_ties_in`, `at_
 
 Read the goal. Usual causes: the code does not compute what the representation's lemma is
 stated with (use the idioms); a hypothesis is missing from the theorem (a region, an `fI`,
-`hx`, a representation); the World claimed is not the meaning's; a lemma is missing from the
+`hput`, a representation); the World claimed is not the meaning's; a lemma is missing from the
 kit; a theorem cited after `uses` is missing. A note `at_if: no rule settled the test; each
 way walked` is what a test on data or on a count gives, and is no fault. A goal left open with
 an `if` or a `dif` still in its World means the meaning's test was NOT settled in that
@@ -663,5 +686,6 @@ those functions the check makes (`stop_walk.shard`), of a function that takes on
 either matches on at most one of its arguments — a list, a tree —, calling itself, if it
 does, on that argument's parts, or counts on one of its arguments. And the check proves ties of the kinds the examples show: a
 test of the meaning that is not a comparison of numbers, a count on two arguments at once, a
-product, a store of a byte and reading input are beyond it; a program's module calls one
-outside function, the platform's `write_all`.
+product and a store of a byte are beyond it; a program's module here calls one outside
+function, the platform's `write_all` — a program that opens and reads a file is in the tree
+(`examples/show`, by hand), and this brief has no section for one.

@@ -56,9 +56,11 @@ to is `COMPILE.md`.
    run-time value.
 10. Effects go through the World. Each World value is used at most once on every path. A World is
     one caller's conversation with the outside — the answers it will still be given, and what it
-    has done — and never the state of a kernel. What a call of the platform does is an ordinary
-    function on a World, with no axiom (`v3/std/world.shard`), and a compiled binary's theorem
-    is for every list of answers (ruling 29). The toolchain's own programs still call six
+    has done — and never the state of a kernel. For a compiled binary the World stands behind
+    a view at the level of system calls (`v3/os/world`): what a call does is a law, proven of
+    the machine's model, with no axiom; a platform function is an ordinary function over the
+    calls (`v3/os/write.shard`); and the binary's theorem is for every list of answers
+    (rulings 29 and 42). The toolchain's own programs still call six
     externs that have no definition (`v3/std/host.shard`): what such a call does is stated as
     axioms, and a binary's contract names the axioms it trusts.
 11. The evaluator defines what "run" means. Every other way of running is compared with it.
@@ -309,6 +311,9 @@ admitted that the logic does not derive.
     of its trial, of the form in `COMPILE.md` §5 — three levels of shard for a function a
     module exports, two facts, one statement at the seam whatever produced the code, the
     intermediate inside the second fact: "Good -- this looks good to be the paradigm."
+    (Ruling 41 revised the middle of the three levels: a low form is a module's own, to keep
+    or not, and no longer something a module shows. The rest stands — a module is the unit,
+    and one statement crosses the seam whatever produced the code.)
 21. *What a tool writes.* On a compile step that writes lemmas: "I think we should answer that
     carefully. I do want metaprogramming to be a first-class entity in shard, but don't have a
     clear vision for how to enable that yet. In any case, the compilation process emitting some
@@ -335,9 +340,13 @@ admitted that the logic does not derive.
     function calls a function outside its module, the caller's proof is given this about the
     call: it returns the value of the callee's low form, and leaves memory as the low form
     says, whenever the arguments meet what the low form demands; whether they meet it is a
-    question in the logic, not a check any program runs —: "Ratify it". (Stated in
-    `COMPILE.md` §5. Not settled by it: how it extends to a low form whose demands name values
-    no code holds.)
+    question in the logic, not a check any program runs —: "Ratify it". (That sentence held
+    until ruling 41, which replaced it: what a caller's proof is given is stated against the
+    callee's meaning, under the way memory holds its arguments, and no low form is named.
+    What it had left open — a low form whose demands name values no code holds — is answered
+    there: the published fact names the value and how it stands. The concern above stands
+    and is what the form is held to: a caller's proof rests on what a callee publishes and on
+    nothing below it. Stated in `COMPILE.md` §5.)
 23. *A function as a module, and the link.* On the report of a trial of the three functions
     behind views — a caller's proof rests on the view of what it calls and on nothing below,
     and the views fell short in two places: a signature could carry no evidence, and nothing
@@ -442,7 +451,11 @@ admitted that the logic does not derive.
     the question quoted here — the message before the last — which the last message's first
     step, "one thread, one conversation", agrees with. That the World is in no compiled code,
     a parameter only a proof has, was named to the owner as a dependency and answered by the
-    same "Agreed"; nothing in the language marks such a parameter.)
+    same "Agreed"; nothing in the language marks such a parameter. The first option — a
+    platform function as an ordinary function on a World that is a record — stood until
+    ruling 42, which replaced it: the kernel stands behind an opaque interface, and the
+    World of the option is the model that implements it. What this ruling says of threads
+    and of a World as one caller's conversation stands.)
 
 30. *What a search finds goes to the sidecar; the search is a library.* Asked where a function
     that `find` found should live — the agent leaned toward the tool rewriting the hole in the
@@ -512,7 +525,8 @@ admitted that the logic does not derive.
     theorem's statement is spelled, and asked: "Your recommendation for "At a World" sounds
     fine -- we can proceed with that." (An assent to a recommendation: a checkpoint. The two
     statements are one by definition, and a tie at an outside's own World is the tie
-    `tie.shard` states.)
+    `tie.shard` states. Under ruling 42 the World of an outside is a function of the
+    kernel's interface that only the model implements; where it stands is not ruled.)
 
 34. *What is derived from a claim is made again by a build; a function no other module calls
     may skip the middle form.* Given before rulings 31 to 33 and written here after them. The
@@ -523,8 +537,8 @@ admitted that the logic does not derive.
     abuild. A function no other module calls may skip the middle version." (Given without
     reasons: cheap to reopen. That "can be" is leave and not an order is the agent's reading.
     So the tree holds a CLAIM — a function's code and its tie's statement, the proof `auto`
-    — and no proof of it: `v3/compile/examples/up/up_claim.shard` is the first. Ruling 20's three levels
-    are then what a module shows other modules.)
+    — and no proof of it: `v3/compile/examples/up/up_claim.shard` is the first. Ruling 41
+    extended the leave to a function other modules call.)
 35. *A verdict is the word of whoever ran the check, and a project chooses how strong a word it
     needs.* The agent had put as open whose word the verdict on a claim is: a claim's proofs
     are made by the project's own build program (32, 34), so K's records of them reach a
@@ -655,8 +669,95 @@ admitted that the logic does not derive.
     reads another way writes lemmas of its own (ruling 37's line, for a meaning's form as
     for a layout of memory). Not ruled by it: the agent's other choices in that program
     (`DECISIONS.md`, "A TREE BUILT AND READ FROM A TEXT").
+40. *An executable is written only where its theorem rests on no assumption.* The agent had
+    built a program and a library behind a view, each proven by its own build, and reported
+    among its choices that a program built against a library whose code was wrong had been
+    accepted — its theorem conditional on the library's law, a view's parameter — and its
+    file written, so that a gate would have to run the library's build beside it: "The fact
+    that 2 happened tells me we have a disconnect. How did we build a full binary where it's
+    end-to-end check passed while a subcomponent of it did not have closing proofs? Why is it
+    not a full end-to-end check?" And of the change then put to them — an executable is
+    written only by a run in which K holds the file's theorem with no assumption left —:
+    "Yes, go ahead and make that change". (What it settles: a tool that writes an executable
+    is the end-to-end check of it. A build asked for a file of a theorem that rests on a
+    view's parameter writes none and fails; the session that links a program and its library
+    writes the file, after the link left no parameter — `v3/compile/claim_build.shard`,
+    `lib_build.shard`, `DECISIONS.md`. Not settled: what spares a large library's proofs in
+    each dependent's link, which makes them again.)
+41. *A low form is a module's own; what crosses a seam is stated against the meaning.* The
+    agent had published, of a library's function, one fact — where a string stands in
+    memory, the call answers the count the meaning gives — with no low form, against the
+    sentence of ruling 22, and laid out what followed from that. The owner: "Thinking though
+    it, is there any real reason to use the low form at the interface? It's intended to be a
+    step on the way to the full lowering, and any place that has it will also have a fully
+    lowered version." The agent's answer: none it could find. A view hides a low form's
+    body, so a caller could only ever chain its two laws into that one fact; of the two
+    things a low form did at a seam, standing for the callee as a function is done for
+    compiled code by the outcome of the callee's run, and being what a caller's own low form
+    calls matters only to a caller that keeps one; and for compiled code the step on the way
+    is the intermediate code. Then, of the ruling put to them — the low form is optional and
+    internal, and the fact published at a module's boundary is stated against the meaning
+    under a memory layout —: "Yes, let's rule that and update the docs". (It replaces the
+    sentence ratified in ruling 22 and the middle of ruling 20's three levels as something a
+    module shows, and extends ruling 34's leave to a function other modules call. Where a
+    low form stays worth keeping is inside a module: a loop's argument made once between two
+    functions, for two implementations to share. Said to the owner as NOT tested in this
+    form: hand-written machine code as a library's function — `write_all`, the one such
+    function of the build-proven programs, has its answer written by hand as a function
+    over words and memory —, and a hand-proven caller that keeps a low form of its own and
+    calls a library. Not ruled by it: that the answer of a compiled function called from
+    outside is its run's outcome, taken by classical choice — the agent's, put to the owner
+    with what follows from it (`DECISIONS.md`) —; and what becomes of the six modules
+    written in the form before it, `dot`, `sqdiff`, `gap`, `addto`, `both` and `total`,
+    which the agent proposed to leave until a build-proven program shows what each shows.)
+42. *The kernel stands behind an opaque interface at the level of system calls; a platform
+    function is a library over it.* Asked which routes run a program for real, the agent had
+    answered that a program on the modelled World of ruling 29 is run by no engine against a
+    kernel. The owner: "This makes me think we should rework things somewhat. The whole
+    point of the model is to be able to talk about "what this does, assuming the kernel works
+    like x". It sounds like, the way it works right now, applications are calling directly
+    into the ordinary shard model of the kernel rather than at an opaque kernel interface we
+    can assume behavior of. What are your thoughts?" The agent agreed, named its own lean at
+    ruling 29 as the fault, and proposed: one kernel interface as a view — a World no
+    program sees into, a small set of calls at the level of system calls, and laws that
+    state what the kernel is taken to promise, in the form of ruling 28 —, with two
+    implementations: the model, which proves the laws and is linked for a binary's theorem,
+    so that the theorem still rests on no assumption (ruling 40); and the host in the
+    engines, where the laws are the stated trust. `write_all` and its like become ordinary
+    library functions over the calls, run by the engines and compiled like any function.
+    The owner: "Fresh context to do this right. Agreed with the overall proposal -- I see us
+    building our own platform libraries over time, using an opaque syscall interface as
+    described. Let's proceed with that test." (Chosen because a theorem about a program then
+    names the kernel's laws it rests on; an engine can run the same program against a real
+    kernel, where nothing can stand in for a function defined on a record; and a platform
+    function is written and proven as any library is. Set aside: ruling 29's first option as
+    built. Its "no axiom" is kept — the model proves the laws. BUILT IN THE TREE, after four
+    tests outside it, on the owner's "Good. Let's land this and update the tree's programs.":
+    the view `v3/os/world` — the calls `sys_write`, `sys_read`, `sys_open` and `sys_exit`,
+    and a World that shows what a process has written, what a file holds and what an open
+    descriptor has yet to give —, the model its implementation, every law proven of it;
+    `write_all` and `read_all` ordinary functions over the calls (`v3/os/write.shard`,
+    `v3/os/read.shard`), compiled as loops over ONE piece of code written by hand for every
+    system call — six instructions —, each loop's code tied to its library function by a
+    build with no proof written, the walk taking a call by what it answered; the two a
+    module behind a view of its own (`v3/compile/plat/io`); and every program of
+    `v3/compile/examples` a function on that World, its theorems resting on the views' laws
+    as parameters until the session that links checks the views' directories and leaves
+    none — the session that writes the file (ruling 40). Of two programs what is written is
+    proven from the calls' laws with no model named (`say_says.shard`, `show_says.shard`).
+    The hand-written loop of ruling 28 and the World record of ruling 29 are gone from the
+    tree. What the kernel is taken to promise of `open` and `read`, and the form of a file
+    of several modules, were chosen by assent (`DECISIONS.md`: "What the kernel is taken to
+    promise of `open` and `read`", "The form of a linked file", "The landing of the kernel's
+    view"). Not ruled: how a view comes to have a second implementation, the host's — the
+    loader takes one, from the view's directory —; where the model's part of the interface
+    lives, the World of an outside, which names the x86 model's state and which a host
+    cannot implement. So a program an engine runs is not on this World (`OPEN.md` §2).)
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
+
+Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
+after ruling 42 is the agent's and has not been read by the owner.
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
 21" on reading the rule; its second slow check is written from their go-ahead for the ordinary

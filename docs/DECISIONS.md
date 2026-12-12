@@ -2386,6 +2386,112 @@ entries are explained under "Measured" at the end.
   `compile_argsum_file_test.sh` starts the runner once for its seven lists (`cases`) where
   it started it seven times (`args`), and `compile_calls_cases_test.sh` once for its three
   modules' files where it started it three times.
+- A LOW FORM IS A MODULE'S OWN; WHAT CROSSES A SEAM IS STATED AGAINST THE MEANING (2026-12-10;
+  the owner's ruling, `LAW.md` §6, 41, with their words; `COMPILE.md` §5). It makes the form
+  of (1) in the entry of the library behind a view, below, the form of a seam, and replaces
+  the sentence of ruling 22 — a caller's proof is given the value of the callee's low form.
+  Chosen because a view hides a low form's body: a caller had its name and two laws, and
+  could do no more with them than chain them into the one fact now published. Of the two
+  things a low form did at a seam, standing for the callee as a function is done for
+  compiled code by the outcome of its run ((2) below), once for every library; and being
+  what a caller's own low form calls matters only to a caller that keeps one. And because of
+  what the other way costs: a low form of an exported function is written by hand, no tool
+  deriving one, and wants one of each function it calls — for the formatter's two libraries
+  about ninety functions, where a build makes the proofs of a meaning and its code with
+  nothing written.
+  What it costs, said to the owner before the ruling: how a value that crosses stands in
+  memory is part of the interface, so a library that changes the layout changes its view;
+  two implementations of one function share nothing unless the module keeps a low form
+  inside, which it may; and what a function leaves of memory has to be said in the fact its
+  view states — for a callee that writes, not yet built.
+  Rejected: a low form published for each exported function (the form of `dot`, `sqdiff`,
+  `gap`, `addto`, `both`, `total`: its signature and two laws) — for the reasons above; and
+  a low form published where a module has one and not otherwise — two forms of a seam, and
+  a caller's proof that differs by what it calls.
+  Not tested in the form, and said so: hand-written machine code as a library's function
+  (`write_all`'s answer is written by hand over words and memory, `put.shard` `put_ext`);
+  a hand-proven caller that keeps a low form and calls a library. Not ruled: (2) and (4) of
+  the entry below; what becomes of the six modules of the earlier form — the builder's
+  proposal is to leave each until a build-proven program shows what it shows.
+- AN EXECUTABLE IS WRITTEN ONLY OF A THEOREM K HOLDS ON NO PARAMETER (2026-12-10;
+  `v3/compile/claim_build.shard` `cb_held`, `lib_build.shard` `link_build`,
+  `test/seam_link.sh`). As first built (the entry below, (3)), a program's build wrote its
+  file on any accept; `tell`'s file theorem is accepted on the library's law, a parameter;
+  so a program built against a library whose code is wrong was accepted, exit 0, and its
+  file — wrong on the processor — written. The builder found it by a fault run and reported
+  it as a choice: a gate must hold the library's build beside the program's. The owner:
+  "The fact that 2 happened tells me we have a disconnect. How did we build a full binary
+  where it's end-to-end check passed while a subcomponent of it did not have closing proofs?
+  Why is it not a full end-to-end check?" — and, to the change put to them, that an
+  executable is written only by a run in which K holds the file's theorem with no assumption
+  left: "Yes, go ahead and make that change".
+  Now: a build asked for a file of a theorem that rests on a parameter writes none, says
+  which law, and exits 1; the session that holds a program and its library (`link_build`)
+  writes the file, after the link's record of the theorem on no parameter, where no law is
+  left pending and the session holds no failure. `tell`'s executable is written by
+  `tell_link.shard`.
+  Chosen because a theorem on a parameter is true whatever the library's code is, and
+  neither an exit code nor a file on a disk says which kind of accept it came from: the
+  build's word was more than K held.
+  Kept: the program's build alone, as the caller's half — a caller is proven from the view
+  with the library's proofs unopened, which is what the seam's test measured.
+  Rejected: the write left with the program's build and a gate that runs the library's build
+  beside it (what was built first — the fact was in two runs' outputs and in no tool); the
+  program's build proving the library's law itself (a dependent would make every library's
+  proofs in its own session, which a view is there to spare — and the link's session does
+  exactly that, once, where a file is wanted).
+  Cost, and what is not designed: the link's session makes the library's proof again (65 s
+  and 5.9 GB, for the program's own 48 s and 4.7 GB). The toolchain's link takes no kept
+  check of a library in its place (`session_linked`: `link_kept`) — it puts the law's PROOF
+  where the parameter stood, and a kept check holds none — so what spares a large library's
+  proofs in each dependent's link is open.
+- A LIBRARY BEHIND A VIEW, BUILT ON ITS OWN AND LINKED BY A BUILD: THE FACT AT THE SEAM IS A TIE
+  WITH THE CODE TAKEN OUT (2026-12-10; `v3/compile/ext_at.shard`, `x86/file2.shard`,
+  `lib_build.shard`, `examples/tell/`). The owner, on aiming at shardfmt compiled or at how
+  libraries must interact first, and then on the order put to them — the seam's test, then
+  shardfmt's root, a representation from a type's declaration, its libraries —: "Agreed,
+  let's proceed." (an assent to the order; what follows was the builder's. Since ruled by
+  the owner: (1)'s form, a seam with no low form — the first entry above; and of (3), where
+  a file is written — the second. (2) and (4) are still the builder's.)
+  The test is test A of `docs/LIBRARIES.md` §8, a proposal that is not ratified.
+  Chosen:
+  (1) WHAT A CALLER IS GIVEN of a function outside its module is `ext_ties_at`: the outside
+  function answers an outcome that is the value's — a function's tie (`fn_ties_at`) with the
+  program and the code taken out. A library states it once, as a definition of its view over
+  its meaning and a representation (`count_at`: where a string stands, the count the meaning
+  gives), and a caller's tie takes it as a hypothesis. Chosen because a walk closes a call by
+  it as it closes a call inside a module — one rule, the callee's fact a premise — with no
+  proof written and no change to the walk (measured: three ties at the first run), and
+  because the platform's `write_all` is already of that form (`put_tied`). IT HAS NO LOW
+  FORM BETWEEN, which ruling 22's sentence asked for and ruling 34's leave did not reach —
+  the owner has since ruled it the form (the first entry above). Rejected: a low form for
+  each exported function (`lib/two.shard`'s way: one statement a signature, and the first
+  fact by hand — what these builds exist to avoid).
+  (2) THE ANSWER OF A COMPILED FUNCTION CALLED FROM OUTSIDE is its run's outcome where it has
+  one (`run_ext`), by `Classical.choose`, as `lo.shard`'s `ans_on` is by a decision nothing
+  computes; a run has one outcome (`wends_one`), so a function's tie is that answer's
+  (`ext_of_tie`) and code that realizes the run realizes it (`ext_realizes`). Rejected: an
+  answer defined from the library's contract — the pass's theorem is of the run, and a
+  second statement would want a proof for each library.
+  (3) THE LAW IS THE TIE, AND ITS PROOF IS THE LIBRARY'S BUILD'S: `(fulfills count_tied (auto
+  walk …))`, answered in the fork that checks the directory (`check_open`). A dependent's
+  theorem rests on it as a parameter, and K accepts it whatever the library's code is; the
+  library's own build, or the link in the logic in one session (`link_build`), is what
+  finds a wrong library — and the file is written by the link's session alone (the entry
+  above, the owner's). Rejected: the dependent's build
+  proving the library's ties again (what every example did: the length loop stands in
+  eighteen); a hypothesis in the file's theorem in place of a parameter (it would pass up
+  through every dependent's statement).
+  (4) THE LINKED FILE IS FOR ONE LIBRARY (`x86/file2.shard`: `write_all`, the library, the
+  program), its theorem the module's theorem used twice. Not built: the link over a list of
+  modules that `docs/LIBRARIES.md` §4.3 proposes — left for a program that has two (the
+  formatter's root). The forms of a file's theorem a build knows became a table a kit
+  extends (`file_walk.shard` `FwForm`), so a second form is a library's piece and no change
+  to the build.
+  Measured (dev box, single runs): the library's build 10 s, 1.4 GB; the program's 47 s,
+  4.7 GB (`say`'s, one module: 46.5 s, 4.8 GB); the link's session 61.5 s, 5.2 GB; the file
+  819 bytes, `say`'s byte for byte. By hand, once for any library: `ext_at.shard` 257 lines,
+  `x86/file2.shard` 467 (200 of them the theorem's proof), `lib_build.shard` 139.
 - THE PRODUCER'S CHECK LOADS THE BUILD PROGRAM CHECKED (2026-12-09; `v3/compile/claim_check.sh`).
   The owner: "Go ahead and make claim_check.sh checked". The check builds a program's build
   program as the gate does (`v3/build.sh … --native`, a checked load against the view) and
@@ -2434,6 +2540,189 @@ entries are explained under "Measured" at the end.
   time not measured —: "Leave the collector as is" (2026-12-06; the agent's lean, no reason
   given: a checkpoint). So the compile step's build programs go three side by side on the
   development machine (`OPEN.md` §1, §3).
+- A run that fills the runtime's region to its last byte goes on (2026-12-11). It did not:
+  a full collection forgot the marks by clearing one byte more than the bits of the cells in
+  use take, and with the region filled to its end that byte lies past the mark bitmap — it
+  is the first of the start bitmap, which the next mapping holds, and carries the bits of the
+  region's first eight slots: the five cells the runtime keeps (true, false, nil, none, the
+  unit World). Those were then no cells to the collector, were swept and handed out again,
+  and the program ended at the first `match` on an empty list (`rt trap: inexhaustive match
+  in kernel.util.byte_ints`), or would have computed on with a false that is true. Found on
+  `mend`'s build program, whose run with the link (the landing above) holds 12 GB live at a
+  heap of 61 to 64 GB: read under a debugger at the trap — the region at its end, the start
+  bitmap's first byte zero, the five cells under the free tag. Whether a run reaches the
+  last byte turns on where its collections fall, and a path among its arguments one
+  character longer moves every one of them, so the same binary on the same sources passed
+  from one directory and failed, each time, from another. The owner, to the three —
+  the fault to the session that has the toolchain; found and fixed in the compile session;
+  the test's directory named otherwise —: "Go ahead and look for the runtime fault and fix
+  it here." Now exactly the marks' bytes are cleared (`rt.h` `rt_gc`), and
+  `kernel/test/rt_heap_end_test.sh` holds the region's end on the runtime compiled over a
+  region of 1 MiB (`RT_HEAP_CAP`, a macro for that): five of its checks fail on the runtime
+  before. Chosen by the agent beside it: `rt_alloc` is marked never to be inlined — the
+  collector's roots are the stack and the registers as that call's entry saved them, which
+  an inlined copy inside a function of `main.c` holding a value would not be; the compiled
+  runtime is the same instructions with and without the mark today. Known and left, the
+  room being the owner's to change ("Leave the collector as is"): a run at the region's end
+  lives by full collections — `mend`'s took the time it took before — and ends as `heap
+  exhausted` once one size of cell has none freed, whatever stands free in other sizes. The
+  compile step's three largest build programs ended there or near it that day — `tree`'s
+  heap 32 bytes short of the last byte, the fault one small cell away, `mend`'s at the last
+  byte or at 61 GB as its collections fell, `thrice`'s at 62 GB —; their heaps reach 48 to
+  55 GB since their buffers are rooms ("A room is left by a file's start, not pushed",
+  below; `OPEN.md` §1, §3).
+- What the kernel is taken to promise of `open` and `read`, and where a file is read to
+  (2026-12-10; chosen for a test outside the tree, `LAW.md` §6 ruling 42, and in the tree
+  since the landing below: `v3/os/world`). Of the calls: the form of `write` (ruling 28). In a process that runs, `open`,
+  to read, returns a descriptor — a number below 2^31; there is then a file at the path,
+  what it holds is bytes, and the descriptor has all of it to give —, or fails with an
+  error's number, or ends the process; `read`, of an open descriptor, gives a count of the
+  bytes it has yet to give, from the first — at most as many as were asked for and as are
+  left, at least one where one was asked for and one is left, so none only at the end of the
+  file —, and the descriptor then has the rest, or fails, or ends the process. A World shows
+  what the file at a path holds and what an open descriptor has yet to give, so a theorem
+  can say of a program's output that it is the file's content. Not a World that shows
+  nothing of files, the bytes read being an input of a run as the kernel's answers are: a
+  theorem could then say "what it read" and not "the file". Of the room: a stretch of the
+  words a file's start pushes (`v3/compile/x86/startup.shard`), and a program that refuses a
+  file that leaves no byte of the room free; memory from the kernel at run time later. The
+  owner, to the two as the agent's leans: "Agreed with the leans -- proceed." (no reason
+  given: a checkpoint). Chosen inside it and not put to the owner one by one: the kernel
+  may end the process at any call that takes an answer, `open` and `read` as `write`; the
+  descriptor's number is the answer's, any below 2^31 — the model predicts none —; a call
+  the model has no rule for is stuck, not failed: a `read` of a descriptor no `open` of the
+  run returned, an `open` with other flags than to read, a path with no 0 among its first
+  4096 bytes or not mapped; a file is taken as it is when the process starts and nothing in
+  the model changes one — that nothing else writes a file while it is read is part of what
+  is promised —; a run's input from outside is a kernel, its answers and its files, where
+  it was a list of answers; no `close`. And two promises that hold whatever else is so,
+  found wanting when a program had to write what it had read back from memory: what a
+  `read` gives is bytes, each below 256, and never more of them than were asked for. In the
+  model both hold by construction — what a file holds and what a read gives are taken as
+  bytes. Known and left: the room is 64 words in the test, each pushed by eleven bytes of
+  start-up code, and the build of that file's theorem holds 20 GB; a start that reserves
+  room without pushing it is a proof of the start-up's own, not written (`OPEN.md` §2).
+- The form of a linked file: a list of modules, each naming what it imports (2026-12-10;
+  built for a test outside the tree, and in the tree since the landing below:
+  `v3/compile/lnk.shard`, `v3/compile/x86/file.shard`). A library is one compiled
+  module, and the functions of it a dependent can call are those its claim or its view says
+  something of; a module names each outside function it calls as a pair — the position in
+  the file of the part that has it, and the function's index there —; a file is the system
+  call's code, then each library's module after what it calls, then the program's; and the
+  file's theorem is proven once, by induction on what stands before a module: every function
+  of every part realizes its answer, the stub by its own theorem, a module by the module's
+  theorem with the parts below it as its outside functions. The owner, of the agent's remark
+  that the linked form took one library function: "libraries with more than one externally
+  visible function are somewhat important. When do you think we should fix that?" — and, to
+  that design with the order "this, then the tree's programs onto the interface, then a
+  start that reserves a room": "Agreed, proceed." (no reason given: a checkpoint). Not: every
+  library's code joined into one module for the pass — a library's ties would be made again
+  for each program, and its calls renumbered —; not an object that names its own libraries
+  as values, a tree — a module two others use would be laid out twice unless parts were
+  compared. Chosen inside it and not put to the owner one by one: the system call's code is
+  position 0 and is imported like any other part, so "a module's outside function 0 is the
+  kernel" is said by no file's form (a program that calls no system call imports none); a
+  position is a number, written in the one statement that knows the order, a file's; a
+  program carries the WHOLE of each module it imports from, as a C program carries an object
+  file — the test's `say` holds the read loop it never calls, 268 bytes of its 1288 —; what
+  an outside function of a program IS in a file — the system call, or a library's function
+  run on that library's own outside functions — is settled by computation on the file as
+  written, so a build is handed no lemma of it, only each imported function's own lemma that
+  an outside function which answers as its code runs is what a caller is given; the rule of a
+  call of a library's function is one for any such function, the function's fact a lemma of
+  its library, except where the meaning tells an argument that the words passed do not — the
+  bytes of a `write_all` —, which keeps a rule of its own; the platform's two functions are
+  one module, and the pieces of a kit that prove its ties are stated once. Known and left: a
+  library function whose run opens a call that may nest does not cross a seam — an answer
+  there is a run at the depth 0, and the pass is told one stack need for an outside function,
+  not one a level —; the libraries of the test are cited by name, not behind views of their
+  own, and the program that links takes one view's directory; the session that links makes
+  every library's ties again, so its time grows with them (`say`, with the platform's two
+  functions where it had one: 116 s and 14 GB for 82 s and 9 GB on the form of one function); nothing leaves out a function or
+  a module that nothing calls.
+- The landing of the kernel's view: every program of `v3/compile/examples` on it
+  (2026-12-10). The owner, to the question whether moving the tree's programs onto the
+  kernel's interface and the list form was released: "Good. Let's land this and update the
+  tree's programs." What follows was chosen by the agent inside that and not put to the owner
+  one by one.
+  THE PLATFORM'S MODULE STANDS BEHIND A VIEW OF ITS OWN (`v3/compile/plat/io/`), its two
+  loops' ties the view's laws — in the test outside the tree it was a claim cited by name.
+  Because a program's claim that imports a file of pending proofs does not load alone, and
+  the gate holds that a claim alone loads with its theorems pending and nothing refused;
+  behind a view the ties are parameters of a program's theorems, as a library's law is. So a
+  session that links checks two directories for every program, the kernel's and the
+  module's, and three for `tell`; the program's kit holds nothing of the module's — the
+  module's kit is the libraries' kit of the session (`lib_build.shard` `link_build`,
+  `kit_join`).
+  THE VIEW AND THE PLATFORM'S FUNCTIONS STAND IN `v3/os/`, not `v3/std/`. The view's second
+  part names the x86 model's state, so its files import the model; `v3/std` imports nothing
+  but itself, and its test holds that (`kernel/test/std_test.sh`). Not: the view split in
+  two, a program's part in `std` and the model's part by the model — one implementation
+  would have to give both, and a view over another's type is not designed (`OPEN.md` §2).
+  THE FILE'S FORM IS ONE: `v3/compile/x86/file.shard` became the list form, under the three
+  statements the tree had (`file_ends_as`, `file_ends_deep`, `file_ends_plain`) with two
+  arguments more — what stands before the program, and its imports —; the form of one
+  module and the form of one library (`x86/file2.shard`) are gone. The program's module is
+  taken at the depth its statement names; a library's function is a run at the depth 0.
+  ONE BUILD PROGRAM A PROGRAM: `NAME_build`'s `main` builds the claim and, where the views'
+  directories are named on its command line, checks them, links and writes the file; with
+  none named it checks the ties against the views and writes nothing. Not a second program
+  that links (as `tell` keeps, `tell_link`, for its test of the caller's half alone): two
+  binaries a program for one session's work.
+  GONE WITH THE WORLD RECORD: the hand-written loop of `write_all` on the machine's model and
+  the file `hello` proven with it (about 2,200 lines: `models/x86/write.shard`'s loop,
+  `hello*.shard`) — `say`'s file holds what `hello`'s test held, and
+  `kernel/test/x86_write_test.sh` now holds the calls' rules and every law of the view
+  proven of the model —; and the `sample_…` theorem of eleven meanings, which evaluated the
+  meaning on a World record by `rfl`: a meaning over an opaque World is evaluated where the
+  model is linked, which the tests do for each program's cases (`test/says.shard`, with the
+  view's directory a root of the load). For `say` and `show` a theorem from the calls' laws
+  says what is written (`say_says.shard`, `show_says.shard`); the other programs have none.
+  WHAT IT COSTS, measured: every program's file is 469 bytes larger — the system call's
+  code and the module's two compiled loops stand where a hand-written loop of fifty bytes
+  did, and the read loop, 268 of them, is carried by programs that never read —; and a
+  program's run holds about twice the memory and takes about twice the time its build
+  alone did, since the session checks each theorem once against the views and once more
+  linked, and proves the module's laws again (`OPEN.md` §1, §2).
+- A room is left by a file's start, not pushed (2026-12-12). Where a buffer's memory comes
+  from the owner had settled for now as "space reserved in the executable for now, with a
+  size check at entry, and memory from the kernel at run time later" (2026-12-10, assent to
+  the agent's lean), and the first program that reads had its room as 64 zero words of the
+  start's data, each a `mov` and a `push`, eleven bytes of file. The owner, to "the next
+  step in the agreed order is the start-up that reserves a room": "Proceed with the
+  reserving start-up once the pipeline is green." What follows was chosen by the agent
+  inside that and not put to the owner one by one.
+  THE ROOM IS STACK: `nroom` words under the stack pointer the kernel left, made by one
+  `sub rsp, 8·nroom` that runs before the data's pushes — so the data stands lowest, the
+  room above it, the kernel's block above that, and an address handed to the entry is
+  numbered through all three (`x86/startup.shard`). Not a second segment of the
+  executable, which the file's header, the loaded-file lemma and every address of the file
+  layer would move for; not the instruction after the pushes, which would number the room
+  below the data and move every data word's address in the lemmas that hand them over.
+  NOTHING NEW IS ASKED OF THE KERNEL IN KIND: a file's theorem already states how many
+  words of stack it assumes under the stack pointer (`stack_ok`), and that number grows by
+  the room. It is asked in amount: `show`'s theorem assumes a mebibyte, and under a stack
+  limit below that the kernel ends the process at the room's first touch — a segmentation
+  fault, of which the theorem says nothing because its assumption is not met.
+  NOTHING IS SAID OF WHAT A ROOM HOLDS: a buffer's and a region's ties asked only where it
+  lies (`buf_rep`), never that it was zero.
+  NO INSTRUCTION FOR NO ROOM, so a file without one is byte for byte what it was; the
+  instruction's length is written by arithmetic (four bytes below sixteen words, else
+  seven) and a file's layout, a computation K runs, is where it is held to the assembler's.
+  THE ROOM IS AN ARGUMENT OF EVERY FILE'S STATEMENT, after the data:
+  `(file_ends_as DATA ROOM ARGD LNK PROG IMPORTS I MEANING)` and the two beside it — 0 in
+  fifteen of the twenty-four files.
+  THE EIGHT PROGRAMS WITH A BUFFER OR A REGION OF PUSHED ZEROS HAVE A ROOM FOR IT NOW
+  (`under`, `nums`, `rev`, `back`, `sift`, `thrice`, `tree`, `mend`): their data keeps its
+  first words, the statement names the count, and no tie, no code and no handed address
+  changes, the numbering being the same. Not asked for; done because pushed zeros were the
+  stand-in for this.
+  Measured, each build program run alone on the tree's sources (`OPEN.md` §1): `show`'s
+  file 1652 bytes for 2349, its run 120 s and 18 GB for 237 s and 32; the eight files 40 to
+  719 bytes shorter (`tree`'s 2703 for 3422); and the three largest runs a fifth to a third
+  shorter and off the end of the runtime's region of 64 GB — `tree`'s 434 s for 629 with a
+  heap of 55 GB for all 64, `mend`'s 436 s for 568 with 48 GB for 61 to 64, `thrice`'s 458 s
+  for 582 with 50 GB for 62.
 
 ## Proofs and automation
 
