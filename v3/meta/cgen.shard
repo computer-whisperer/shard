@@ -211,6 +211,103 @@
 (fulfills cg_world.dec_1 (by (intro ds w1 w2 cs r h h1) (rw h) (rw List.length_cons) (arith)))
 (fulfills cg_world.dec_2 (by (intro ds w r h) (rw h) (rw List.length_cons) (arith)))
 
+;; ---- the functions computed once -------------------------------------------------------------
+;; A function of no parameters that reaches no extern has one value in a run, so its C
+;; computes the value at the first call and answers it from a slot of the runtime's after
+;; (cg_fn, cg_once): what lower.shard lifts of a body's constants, and a table or a text a
+;; source file states as such a function. A function REACHES an extern where its body holds
+;; one or calls a function that reaches one: the least such set, found from the bodies that
+;; hold one through their callers. A call of what is no function of the program counts as an
+;; extern.
+
+;; identity → (place among the functions, parameters), a table of the tags' shape
+(fn cg_places ((ds (List EDecl)) (t (IntMap (List (Prod Name (Prod Int Int))))) (fi Int))
+  (IntMap (List (Prod Name (Prod Int Int))))
+  (measure (struct ds))
+  (match ds
+    (nil t)
+    ((cons d r)
+     (match d
+       ((EFn n _ ps _ _ _) (cg_places r (cg_tag_add t n fi (len ps)) (+ fi 1)))
+       (_ (cg_places r t fi))))))
+;; the callers of each place; the places whose body holds an extern
+(type CgReach (CgReach (IntMap (List Int)) (List Int)))
+(fn cg_callers ((cs (IntMap (List Int))) (j Int)) (List Int)
+  (match (im_find cs j)
+    ((some b) b)
+    (none nil)))
+;; one function's calls entered: it is a caller of each function it calls, and a holder where
+;; its body holds an extern (ext) or calls what is no function of the program
+(fn cg_reach_fn
+  ((gs (List Name))
+   (places (IntMap (List (Prod Name (Prod Int Int)))))
+   (fi Int)
+   (ext Bool)
+   (acc CgReach))
+  CgReach
+  (measure (struct gs))
+  (match gs
+    (nil
+      (if ext
+        (match acc
+          ((CgReach cs hs) (CgReach cs (cons fi hs))))
+        acc))
+    ((cons g r)
+     (match (cg_tag_find places g)
+       (none (cg_reach_fn r places fi true acc))
+       ((some (Prod.mk j _))
+        (match acc
+          ((CgReach cs hs)
+           (cg_reach_fn r places fi ext (CgReach (im_insert cs j (cons fi (cg_callers cs j))) hs)))))))))
+(fn cg_reach_fns
+  ((ds (List EDecl)) (places (IntMap (List (Prod Name (Prod Int Int))))) (fi Int) (acc CgReach))
+  CgReach
+  (measure (struct ds))
+  (match ds
+    (nil acc)
+    ((cons d r)
+     (match d
+       ((EFn _ _ _ _ _ body)
+        (cg_reach_fns r places (+ fi 1)
+          (cg_reach_fn (calls_acc body nil) places fi (ext_in body) acc)))
+       (_ (cg_reach_fns r places fi acc))))))
+(fn cg_marks ((hs (List Int)) (bad (IntMap Bool))) (IntMap Bool)
+  (measure (struct hs))
+  (match hs
+    (nil bad)
+    ((cons h r) (cg_marks r (im_insert bad h true)))))
+;; the callers of a place that reaches an extern reach it: each not yet marked is marked and
+;; joins the worklist
+(fn cg_spread_in ((fs (List Int)) (work (List Int)) (bad (IntMap Bool)))
+  (Prod (List Int) (IntMap Bool))
+  (measure (struct fs))
+  (match fs
+    (nil (Prod.mk work bad))
+    ((cons f r)
+     (if (im_has bad f) (cg_spread_in r work bad)
+     (cg_spread_in r (cons f work) (im_insert bad f true))))))
+;; the worklist emptied. A place joins it once, so it empties within as many steps as there are
+;; functions; past that bound the answer is none
+(fn cg_spread ((work (List Int)) (cs (IntMap (List Int))) (bad (IntMap Bool)) (fuel Int))
+  (Option (IntMap Bool))
+  (measure (Int.natAbs fuel))
+  (match work
+    (nil (some bad))
+    ((cons j r)
+     (if (< fuel 1) none
+     (match (cg_spread_in (cg_callers cs j) r bad)
+       ((Prod.mk work1 bad1) (cg_spread work1 cs bad1 (- fuel 1))))))))
+(fulfills cg_spread.dec_1 (by (intro p j r h hf work1 bad1 h1) (apply natAbs_pred (arith))))
+;; the places that reach an extern; none where the search passed its bound, which leaves no
+;; function computed once
+(fn cg_reach ((ds (List EDecl)) (nfn Int)) (Option (IntMap Bool))
+  (match (cg_reach_fns ds (cg_places ds IMEmpty 0) 0 (CgReach IMEmpty nil))
+    ((CgReach cs hs) (cg_spread hs cs (cg_marks hs IMEmpty) nfn))))
+(fn cg_is_once ((reach (Option (IntMap Bool))) (np Int) (fi Int)) Bool
+  (match reach
+    (none false)
+    ((some bad) (if (< np 1) (bool_not (im_has bad fi)) false))))
+
 ;; ---- the context of one function -----------------------------------------------------------
 (type CgCx (CgCx (IntMap (List (Prod Name (Prod Int Int)))) Name Int))  ; tags, the function, its arity
 (fn cg_cx_tags ((c CgCx)) (IntMap (List (Prod Name (Prod Int Int))))
@@ -669,21 +766,44 @@
   (cg_cat4 (cg_cat3 (CgS (utf8 "value_t ")) (CgS (cg_fname n)) (CgS (utf8 "("))) (cg_params np 0)
     (CgS (utf8 ");\n"))
     (CgS (utf8 ""))))
-;; the counter's increment sits after start_: so a self tail call counts as a call
+;; the counter's increment sits after start_: so a self tail call counts as a call. A function
+;; computed once is two C functions: its body under the name `k_…`, private to the unit, and
+;; under its own name the slot's reader (cg_once)
 (fn cg_fn
-  ((n Name) (np Int) (body ETerm) (tags (IntMap (List (Prod Name (Prod Int Int))))) (fi Int))
+  ((n Name)
+   (np Int)
+   (body ETerm)
+   (tags (IntMap (List (Prod Name (Prod Int Int)))))
+   (fi Int)
+   (once Bool))
   CgR
   (match (cg_tail body (cg_param_env np) (CgCx tags n np) 1)
     ((CgErr m) (CgErr (append m (append (utf8 " in ") (show_name n)))))
     ((CgOk bd)
      (CgOk
        (cg_cat4
-         (cg_cat3 (cg_cat3 (CgS (utf8 "value_t ")) (CgS (cg_fname n)) (CgS (utf8 "(")))
+         (cg_cat3
+           (if once (cg_cat3 (CgS (utf8 "static value_t ")) (CgS (cg_kname n)) (CgS (utf8 "(")))
+           (cg_cat3 (CgS (utf8 "value_t ")) (CgS (cg_fname n)) (CgS (utf8 "("))))
            (cg_params np 0)
            (cg_cat3 (CgS (utf8 ") {\nstart_:;\nrt_fnctr_g[")) (cg_num fi) (CgS (utf8 "]++;\n"))))
          bd
          (CgS (utf8 "}\n\n"))
-         (CgS (utf8 "")))))))
+         (if once (cg_once n fi) (CgS (utf8 ""))))))))
+;; the body of a function computed once: `k_` and the function's mangled identity
+(fn cg_kname ((n Name)) (List Int) (append (utf8 "k_") (cg_name n)))
+;; value_t s_NAME() { the slot's value where it has one; else the body's, stored }: no value
+;; is the zero word, so an empty slot is told from a full one. The slot is a root of the
+;; collector's (rt.h, rt_once_bind), and the value is on the C stack until it is stored
+(fn cg_once ((n Name) (fi Int)) CgDoc
+  (cg_cat4
+    (cg_cat4 (CgS (utf8 "value_t ")) (CgS (cg_fname n))
+      (CgS (utf8 "() {\n  value_t o_ = rt_once_g["))
+      (cg_num fi))
+    (cg_cat3 (CgS (utf8 "];\n  if (__builtin_expect(o_ == 0, 0)) { o_ = ")) (CgS (cg_kname n))
+      (CgS (utf8 "(); rt_once_g[")))
+    (cg_num fi)
+    (CgS (utf8 "] = o_; }\n  return o_;\n}\n\n"))))
 
 ;; ---- the files ---------------------------------------------------------------------------
 ;; the functions of one part file
@@ -701,19 +821,24 @@
 ;; the state of the walk over the functions: the finished parts (newest first), the current
 ;; part's text and count, the next function's index, the refusals (newest first)
 (type CgSt (CgSt (List (Prod (List Int) (List Int))) CgDoc Int Int (List (List Int))))
-(fn cg_fns ((ds (List EDecl)) (tags (IntMap (List (Prod Name (Prod Int Int))))) (st CgSt)) CgSt
+(fn cg_fns
+  ((ds (List EDecl))
+   (tags (IntMap (List (Prod Name (Prod Int Int)))))
+   (reach (Option (IntMap Bool)))
+   (st CgSt))
+  CgSt
   (measure (List.length ds))
   (match ds
     (nil (cg_flush st))
     ((cons (EFn n _ ps _ _ body) r)
      (match st
        ((CgSt parts cur k fi errs)
-        (match (cg_fn n (len ps) body tags fi)
-          ((CgErr m) (cg_fns r tags (CgSt parts cur k (+ fi 1) (cons m errs))))
+        (match (cg_fn n (len ps) body tags fi (cg_is_once reach (len ps) fi))
+          ((CgErr m) (cg_fns r tags reach (CgSt parts cur k (+ fi 1) (cons m errs))))
           ((CgOk d)
            (let ((st1 (CgSt.CgSt parts (CgCat cur d) (+ k 1) (+ fi 1) errs)))
-             (cg_fns r tags (if (<= (cg_part) (+ k 1)) (cg_flush st1) st1))))))))
-    ((cons _ r) (cg_fns r tags st))))
+             (cg_fns r tags reach (if (<= (cg_part) (+ k 1)) (cg_flush st1) st1))))))))
+    ((cons _ r) (cg_fns r tags reach st))))
 (fn cg_flush ((st CgSt)) CgSt
   (match st
     ((CgSt parts cur k fi errs)
@@ -800,24 +925,32 @@
     (cg_num (cg_role_tag role))
     (CgS (utf8 "\n"))
     rest))
-;; the counters, a slot a function: declared for every unit, and in main.c with the names
+;; the counters, a slot a function, and beside them the slots of the functions computed once,
+;; a function's at its place (a function that is not computed once leaves its own empty):
+;; declared for every unit, and in main.c with the names
 (fn cg_counters_decl ((nfn Int)) CgDoc
-  (cg_cat3 (CgS (utf8 "extern long long rt_fnctr_g[")) (cg_num (if (< nfn 1) 1 nfn))
-    (CgS (utf8 "];\n"))))
+  (cg_cat4 (CgS (utf8 "extern long long rt_fnctr_g[")) (cg_num (if (< nfn 1) 1 nfn))
+    (cg_cat3 (CgS (utf8 "];\nextern value_t rt_once_g[")) (cg_num (if (< nfn 1) 1 nfn))
+      (CgS (utf8 "];\n")))
+    (CgS (utf8 ""))))
 (fn cg_counters ((ds (List EDecl)) (nfn Int)) CgDoc
   (cg_cat4
-    (cg_cat3 (CgS (utf8 "long long rt_fnctr_g[")) (cg_num (if (< nfn 1) 1 nfn)) (CgS (utf8 "];\n")))
+    (cg_cat4 (CgS (utf8 "long long rt_fnctr_g[")) (cg_num (if (< nfn 1) 1 nfn))
+      (cg_cat3 (CgS (utf8 "];\nvalue_t rt_once_g[")) (cg_num (if (< nfn 1) 1 nfn))
+        (CgS (utf8 "];\n")))
+      (CgS (utf8 "")))
     (cg_cat3 (CgS (utf8 "static const char *const rt_fnname_g[")) (cg_num (if (< nfn 1) 1 nfn))
       (CgS (utf8 "] = {\n")))
     (cg_fnnames ds)
     (CgS (if (< nfn 1) (utf8 "  \"\"\n};\n\n") (utf8 "};\n\n")))))
-;; main: the counters bound, the runtime started, the entry called on the World
+;; main: the counters and the slots bound, the runtime started, the entry called on the World
 (fn cg_main ((entry Name) (world (Option Int)) (nfn Int)) CgDoc
   (cg_cat3
-    (cg_cat3
+    (cg_cat4
       (CgS (utf8 "int main(int argc, char **argv) {\n  rt_stats_bind(rt_fnctr_g, rt_fnname_g, "))
       (cg_num nfn)
-      (CgS (utf8 ");\n  rt_init(argc, argv);\n")))
+      (cg_cat3 (CgS (utf8 ");\n  rt_once_bind(rt_once_g, ")) (cg_num nfn) (CgS (utf8 ");\n")))
+      (CgS (utf8 "  rt_init(argc, argv);\n")))
     (match world
       (none (cg_cat3 (CgS (utf8 "  ")) (CgS (cg_fname entry)) (CgS (utf8 "(rt_unit_world);\n"))))
       ((some a)
@@ -842,7 +975,8 @@
        ((some m) (CgRefused (list m)))
        (none
          (let ((tags (cg_tags ds IMEmpty 1000)) (nfn (cg_count_fns ds 0)))
-           (match (cg_fns ds tags (CgSt nil (CgS (utf8 "")) 0 0 (cg_ctor_errs ds nil)))
+           (match
+             (cg_fns ds tags (cg_reach ds nfn) (CgSt nil (CgS (utf8 "")) 0 0 (cg_ctor_errs ds nil)))
              ((CgSt parts _ _ _ errs)
               (match errs
                 ((cons _ _) (CgRefused (rev errs)))

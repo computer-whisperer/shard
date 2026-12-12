@@ -1,0 +1,57 @@
+;; functions computed once: a function of no parameters that reaches no extern has one value,
+;; which a binary computes at its first call and keeps in a slot the collector marks. So the
+;; value is whole after collections that ran while nothing else held it — a table stated as
+;; such a function (`table`), a literal lifted out of a function with a parameter (`tag`) —,
+;; and a function of no parameters that reaches an extern, in its own body (`shout`) or
+;; through a function it calls (`shout_far`), runs at every call
+(use Init.List cons nil)
+(type World (World Int))
+(extern write_line ((bytes (List Int)) (w World)) World)
+(fn byte_ints ((bs (List UInt8))) (List Int)
+  (measure (struct bs))
+  (match bs
+    (nil nil)
+    ((cons b r) (cons (Int.ofNat (Fin.val (BitVec.toFin (UInt8.toBitVec b)))) (byte_ints r)))))
+;; a literal is a String; its bytes as the list the externs take
+(fn utf8 ((s String)) (List Int) (byte_ints (Array.toList (ByteArray.data (String.toByteArray s)))))
+(fn show_nat ((n Int)) (List Int)
+  (measure n)
+  (if (< n 10) (cons (+ 48 n) nil) (append (show_nat (/ n 10)) (cons (+ 48 (mod n 10)) nil))))
+(fn append ((xs (List Int)) (ys (List Int))) (List Int)
+  (measure (struct xs))
+  (match xs
+    (nil ys)
+    ((cons x r) (cons x (append r ys)))))
+(fn range ((n Int) (acc (List Int))) (List Int)
+  (measure n)
+  (if (< n 1) acc (range (- n 1) (cons n acc))))
+(fn sum ((xs (List Int)) (acc Int)) Int
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons x r) (sum r (+ acc x)))))
+;; a table as a function of no parameters
+(fn table () (List Int) (range 1000 nil))
+;; a literal in a function with a parameter
+(fn tag ((n Int)) (List Int) (append (utf8 "tag ") (show_nat n)))
+;; cells made and dropped, some 64 a step by a count that is no constant (a list of a fixed
+;; length would be one, made once): at 100000 steps some 200 MB, three collections' worth
+(fn churn ((n Int) (acc Int)) Int
+  (measure n)
+  (if (< n 1) acc (churn (- n 1) (+ acc (sum (range (+ 60 (mod n 8)) nil) 0)))))
+;; no parameter and an extern: in the body, and one call away
+(fn shout () World (write_line (utf8 "shout") (World 0)))
+(fn far ((w World)) World (write_line (utf8 "far") w))
+(fn shout_far () World (far (World 0)))
+(fn main ((w World)) World
+  (let
+    ((w1 (write_line (show_nat (sum (table) 0)) w))
+     (w2 (write_line (tag 1) w1))
+     (w3 (write_line (show_nat (churn 100000 0)) w2))
+     (w4 (write_line (show_nat (sum (table) 0)) w3))
+     (w5 (write_line (tag 2) w4))
+     (a (shout))
+     (b (shout))
+     (c (shout_far))
+     (d (shout_far)))
+    (write_line (utf8 "done") w5)))

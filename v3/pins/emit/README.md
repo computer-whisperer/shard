@@ -35,6 +35,7 @@ A case is one of two kinds by where its file lives, and a name marks a refusal:
 | `program_exit` | a nonzero exit after output: the status and the streams tied, never the output alone |
 | `string_escapes` | a quote, a backslash, a newline, a tab, a carriage return, UTF-8 bytes, an empty string, a string spelled like a form: each literal's bytes the same in the binary |
 | `mangle_injective` | a record's accessor `A.x` beside a plain fn `A_x`: two identities, two C names |
+| `once` | functions computed once: a table stated as a function of no parameters and a literal lifted out of a function with one are the same cells after three collections that ran while nothing else held them (the slots are the collector's roots: without that the run traps), and a function of no parameters that reaches an extern — in its body, or one call away — runs at every call |
 | `refused_numeral_pattern` | a numeral pattern past 2^62, under a constructor: no C case label for it, the emit refused with its message, nothing built — the refusal path |
 | `refused_main_params` | a `main` with a parameter before the World: a binary's start has the World alone to call it on, so the emit is refused, where the generated call would fail in the C compiler |
 | `refused_wide_ctor` | a constructor of 126 fields, one more than a cell of the runtime holds: refused, where the binary would end in a segmentation fault |

@@ -21,8 +21,11 @@
 ;;; as its cells. (JP) an `if` or a `match` in an operand's position is lifted whole to a
 ;;; function over its free variables, a call being a legal operand; a nested pattern is
 ;;; compiled per arm into a chain of flat matches, the fall-through continuation lifted once
-;;; per arm so nothing is duplicated. (ANF) every operand an atom, the bindings pushed
-;;; outward in evaluation order. Then back to the locally nameless form. A lifted function's
+;;; per arm so nothing is duplicated. (K) an application with no variable in it — a literal's
+;;; cells, a name built from literals — is lifted to a function of no parameters, the largest
+;;; such whole: the generator computes a function of no parameters once (cgen.shard), and
+;;; under `ev` the call computes what the application did. (ANF) every operand an atom, the
+;;; bindings pushed outward in evaluation order. Then back to the locally nameless form. A lifted function's
 ;;; identity is its owner's with a numeric component (`f.7`), which no source name has; its
 ;;; parameters and result carry the opaque type `JV` — RS is a run artifact.
 ;;;
@@ -646,6 +649,139 @@
 ;; the descent of lw_chain, here past lw_test, the last function it calls
 (fulfills lw_chain.dec_1 (by (intro q p body rest h) (rw h) (rw List.length_cons) (arith)))
 
+;; ---- pass K: the constants -----------------------------------------------------------------
+;; A CONSTANT is an application with no variable in it: its operands numerals and constants.
+;; It has one value wherever it stands, so the largest one — a constant that is the operand of
+;; no constant — is lifted to a function of no parameters and called where it stood (lw_lift
+;; over no free variable). Under `ev` the call computes what the application did; the generator
+;; computes a function of no parameters once where it reaches no extern (cgen.shard), so a
+;; literal's cells are built at its first use and not at each. A numeral and an application of
+;; no operand stay in place: there is nothing in them to build. The pass runs after the join
+;; points — an `if` or a `match` over no variable is by then a call of no operand — on the
+;; bodies that have parameters: a function of none is such a constant whole.
+(type LwK (LwK LwE Bool (List LwLifted) Int))  ; the term, whether it is a numeral or a constant, the lifted, the next number
+(type LwKs (LwKs (List (Prod LwE Bool)) Bool (List LwLifted) Int))  ; the operands each with that mark, whether all carry it
+
+;; a constant in place: lifted where it has operands
+(fn lw_k_const ((owner Name) (e LwE) (k Int)) LwJ
+  (match (lw_args e)
+    ((some (cons _ _)) (lw_lift owner e k))
+    (_ (LwJ e nil k))))
+;; the operands of an application that is no constant: each constant among them lifted
+(fn lw_k_settle ((owner Name) (ps (List (Prod LwE Bool))) (k Int)) LwJs
+  (measure (struct ps))
+  (match ps
+    (nil (LwJs nil nil k))
+    ((cons (Prod.mk e c) r)
+     (let ((j LwJ (if c (lw_k_const owner e k) (LwJ e nil k))))
+       (match j
+         ((LwJ re ls1 k1)
+          (match (lw_k_settle owner r k1)
+            ((LwJs rs ls2 k2) (LwJs (cons re rs) (append ls1 ls2) k2)))))))))
+(fn lw_k_terms ((ps (List (Prod LwE Bool)))) (List LwE)
+  (measure (struct ps))
+  (match ps
+    (nil nil)
+    ((cons (Prod.mk e _) r) (cons e (lw_k_terms r)))))
+;; an application over its operands as the pass left them: a constant where all of them are
+;; marked, and its constants stay inside it for whoever holds it to lift whole
+(fn lw_k_app ((owner Name) (e LwE) (r LwKs)) LwK
+  (match r
+    ((LwKs ps all ls k)
+     (if all (LwK (lw_rehead e (lw_k_terms ps)) true ls k)
+     (match (lw_k_settle owner ps k)
+       ((LwJs rs ls2 k2) (LwK (lw_rehead e rs) false (append ls ls2) k2)))))))
+;; a term where no application holds it — a body, a binding, a condition, a scrutinee: a
+;; constant there is the largest
+(fn lw_k_top ((owner Name) (e LwE) (k Int)) LwJ
+  (measure (+ (* 2 (LwE.size e)) 1))
+  (match (lw_k owner e k)
+    ((LwK e1 c ls k1)
+     (if c
+       (match (lw_k_const owner e1 k1)
+         ((LwJ e2 ls2 k2) (LwJ e2 (append ls ls2) k2)))
+       (LwJ e1 ls k1)))))
+(fn lw_k ((owner Name) (e LwE) (k Int)) LwK
+  (measure (* 2 (LwE.size e)))
+  (match e
+    ((LwVar _) (LwK e false nil k))
+    ((LwInt _) (LwK e true nil k))
+    ((LwCtor _ as) (lw_k_app owner e (lw_k_all owner as k)))
+    ((LwCall _ as) (lw_k_app owner e (lw_k_all owner as k)))
+    ((LwPrim _ as) (lw_k_app owner e (lw_k_all owner as k)))
+    ((LwExt _ as) (lw_k_app owner e (lw_k_all owner as k)))
+    ((LwIf c t f)
+     (match (lw_k_top owner c k)
+       ((LwJ rc ls1 k1)
+        (match (lw_k_top owner t k1)
+          ((LwJ rt ls2 k2)
+           (match (lw_k_top owner f k2)
+             ((LwJ rf ls3 k3) (LwK (LwIf rc rt rf) false (append ls1 (append ls2 ls3)) k3))))))))
+    ((LwMatch s arms)
+     (match (lw_k_top owner s k)
+       ((LwJ rs ls1 k1)
+        (match (lw_k_arms owner arms k1)
+          ((LwJa rarms ls2 k2) (LwK (LwMatch rs rarms) false (append ls1 ls2) k2))))))
+    ((LwLet n r body)
+     (match (lw_k_top owner r k)
+       ((LwJ rr ls1 k1)
+        (match (lw_k_top owner body k1)
+          ((LwJ rb ls2 k2) (LwK (LwLet n rr rb) false (append ls1 ls2) k2))))))
+    (LwAbsurd (LwK e false nil k))))
+(fn lw_k_all ((owner Name) (es (List LwE)) (k Int)) LwKs
+  (measure (* 2 (List_LwE.size es)))
+  (match es
+    (nil (LwKs nil true nil k))
+    ((cons e r)
+     (match (lw_k owner e k)
+       ((LwK re c ls1 k1)
+        (match (lw_k_all owner r k1)
+          ((LwKs ps all ls2 k2)
+           (LwKs (cons (Prod.mk re c) ps) (bool_and c all) (append ls1 ls2) k2))))))))
+(fn lw_k_arms ((owner Name) (arms (List LwArm)) (k Int)) LwJa
+  (measure (* 2 (List_LwArm.size arms)))
+  (match arms
+    (nil (LwJa nil nil k))
+    ((cons (LwArm p body) r)
+     (match (lw_k_top owner body k)
+       ((LwJ rb ls1 k1)
+        (match (lw_k_arms owner r k1)
+          ((LwJa rs ls2 k2) (LwJa (cons (LwArm p rb) rs) (append ls1 ls2) k2))))))))
+;; the pass's descents: a part of the term, or the same term from where no application holds it
+(fulfills lw_k_top.dec_1 (by (intro owner e k) (arith)))
+(fulfills lw_k.dec_1 (by (intro owner e k w as h) (rw h) (rw LwE.size.eq_3) (arith)))
+(fulfills lw_k.dec_2 (by (intro owner e k w as h) (rw h) (rw LwE.size.eq_4) (arith)))
+(fulfills lw_k.dec_3 (by (intro owner e k w as h) (rw h) (rw LwE.size.eq_5) (arith)))
+(fulfills lw_k.dec_4 (by (intro owner e k w as h) (rw h) (rw LwE.size.eq_6) (arith)))
+(fulfills lw_k.dec_5 (by (intro owner e k c t f h) (rw h) (rw LwE.size.eq_7) (arith)))
+(fulfills lw_k.dec_6 (by (intro owner e k c t f h rc ls1 k1) (rw h) (rw LwE.size.eq_7) (arith)))
+(fulfills lw_k.dec_7
+  (by (intro owner e k c t f h rc ls1 k1 rt ls2 k2) (rw h) (rw LwE.size.eq_7) (arith)))
+(fulfills lw_k.dec_8 (by (intro owner e k s arms h) (rw h) (rw LwE.size.eq_8) (arith)))
+(fulfills lw_k.dec_9 (by (intro owner e k s arms h rs ls1 k1) (rw h) (rw LwE.size.eq_8) (arith)))
+(fulfills lw_k.dec_10 (by (intro owner e k n r body h) (rw h) (rw LwE.size.eq_9) (arith)))
+(fulfills lw_k.dec_11 (by (intro owner e k n r body h rr ls1 k1) (rw h) (rw LwE.size.eq_9) (arith)))
+(fulfills lw_k_all.dec_1 (by (intro owner es k e r h) (rw h) (rw List_LwE.size.eq_2) (arith)))
+(fulfills lw_k_all.dec_2
+  (by (intro owner es k e r h re c ls1 k1) (rw h) (rw List_LwE.size.eq_2) (arith)))
+(fulfills lw_k_arms.dec_1
+  (by (intro owner arms k p body r h) (rw h) (rw List_LwArm.size.eq_2) (rw LwArm.size.eq_1) (arith)))
+(fulfills lw_k_arms.dec_2
+  (by (intro owner arms k p body r h rb ls1 k1) (rw h) (rw List_LwArm.size.eq_2) (arith)))
+;; the pass over one body: left as it is where it has no parameter
+(fn lw_k_body ((owner Name) (np Int) (e LwE) (k Int)) LwJ
+  (if (< np 1) (LwJ e nil k) (lw_k_top owner e k)))
+;; and over what the join points lifted of a function, each followed by its constants
+(fn lw_k_lifted ((owner Name) (ls (List LwLifted)) (k Int)) (Prod (List LwLifted) Int)
+  (measure (struct ls))
+  (match ls
+    (nil (Prod.mk nil k))
+    ((cons (LwLifted jn params body) r)
+     (match (lw_k_body owner (len params) body k)
+       ((LwJ rb ls1 k1)
+        (match (lw_k_lifted owner r k1)
+          ((Prod.mk rs k2) (Prod.mk (cons (LwLifted jn params rb) (append ls1 rs)) k2))))))))
+
 ;; ---- pass ANF: every operand an atom --------------------------------------------------------
 (type LwN (LwNOk (List (Prod Int LwE)) LwE Int) (LwNErr (List Int)))  ; the bindings, the atom
 (type LwNs (LwNsOk (List (Prod Int LwE)) (List LwE) Int) (LwNsErr (List Int)))
@@ -893,14 +1029,18 @@
       ((LwErr m) (LwFErr m))
       ((LwOk e0 k0)
        (match (lw_jp_tail n e0 k0)
-         ((LwJ e ls k)
-          (match (lw_anf_tail e k)
-            ((LwTErr m) (LwFErr m))
-            ((LwTOk rs k1)
-             (match (lw_lifted ls k1 nil)
-               ((LwFErr m) (LwFErr m))
-               ((LwFOk lifted)
-                (LwFOk (cons (EFn n nt ps rt rec (lw_term rs (lw_params np))) lifted))))))))))))
+         ((LwJ ej lsj kj)
+          (match (lw_k_body n np ej kj)
+            ((LwJ e cs kc)
+             (match (lw_k_lifted n lsj kc)
+               ((Prod.mk ls k)
+                (match (lw_anf_tail e k)
+                  ((LwTErr m) (LwFErr m))
+                  ((LwTOk rs k1)
+                   (match (lw_lifted (append cs ls) k1 nil)
+                     ((LwFErr m) (LwFErr m))
+                     ((LwFOk lifted)
+                      (LwFOk (cons (EFn n nt ps rt rec (lw_term rs (lw_params np))) lifted))))))))))))))))
 ;; the lifted functions in the order they were lifted; acc is newest first
 (fn lw_lifted ((ls (List LwLifted)) (k Int) (acc (List EDecl))) LwF
   (measure (List.length ls))

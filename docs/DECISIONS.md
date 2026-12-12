@@ -2571,6 +2571,36 @@ entries are explained under "Measured" at the end.
   byte or at 61 GB as its collections fell, `thrice`'s at 62 GB —; their heaps reach 48 to
   55 GB since their buffers are rooms ("A room is left by a file's start, not pushed",
   below; `OPEN.md` §1, §3).
+- A body's constants are lifted to functions of no parameters, and a binary computes a function
+  of no parameters once (2026-12-12). An application with no variable in it — a literal's
+  cells, `(sym "Nat")`, a name built from literals — was built again at every use: in a
+  checked load and in the run of a build program a third to two fifths of all cells allocated
+  were such literals' bytes (Measured), K asking "is this constant `Nat.add`?" by building the
+  name. Now the lowering lifts the largest such application in a body to a function of no
+  parameters (`lower.shard`, pass K); the generator gives a function of no parameters that
+  reaches no extern a slot — the body runs at the first call, and every later call answers the
+  slot (`cgen.shard` `cg_reach`, `cg_once`) —; and the slots are roots of the collector
+  (`rt.h` `rt_once_bind`). The owner, to four options put after a survey of where evaluation
+  time goes — this; a cheaper memory system; pairs and K's state without cells; text packed in
+  the Rust evaluator —: "Let's go ahead with building 1" (bare assent: a checkpoint). Not in
+  `ev` and not in the Rust bootstrap: `ev` defines a run and has no slot — a call of a function
+  of no parameters evaluates its body, so the restricted form runs under it as before —, and
+  the bootstrap's time is its own dispatch (the same idea there measured 5% on the loader's
+  emit). Not decided in the generator from the bindings of a body, which is what the measured
+  prototype did, a slot for every closed binding: which term is a constant is a judgment on
+  the program, and the generator only transcribes; lifted in the lowering, the judgment is in
+  a `Prog` that `ev` runs (`lower_test.sh`), and the generator's rule is one sentence about a
+  function. Not a slot for a function that reaches an extern: its calls are the program's
+  effects (`v3/pins/emit/once`). Not one function for equal constants at several places —
+  every `(sym "Nat")` has its own function and slot —: sharing them needs a table of terms by
+  structure in the lowering, and the measured gain is there without it. Not a table the
+  runtime fills as slots are first used: a slot a function at the function's place, as the
+  call counters are laid, needs no call and has no bound of its own. What it changes for a
+  program: the value of a function of no parameters is held to the end of the run, where it
+  was dropped after each use; and of `rt.h`'s rule that the generated text keeps no value
+  outside its functions the slots are the one exception. The loader's functions went from
+  13,845 to 19,960, its C text from 27.7 to 29.5 MB, its binary from 8.1 to 10.7 MB; the C
+  compile takes what it took.
 - What the kernel is taken to promise of `open` and `read`, and where a file is read to
   (2026-12-10; chosen for a test outside the tree, `LAW.md` §6 ruling 42, and in the tree
   since the landing below: `v3/os/world`). Of the calls: the form of `write` (ruling 28). In a process that runs, `open`,
@@ -4430,3 +4460,22 @@ measurements; measure again before building on one.
   Pipeline #914, the first push after it that changed only `v3/compile/`: the job over in
   17 seconds, naming #913's job; the pipeline 1 h 10 as before, its length the `native`
   job's (4,147 s).
+- Where evaluation time goes, and constants computed once (2026-12-12, `main` at `1c8510d9`
+  and the change after it; single runs, alone on the machine unless said). The same job, the
+  loader's emit of itself: bootstrap 141–144 s, binary 15.5 s. The bootstrap's time is its
+  interpreter's own work — three quarters in dispatch, a fifth in memory. A binary's is
+  allocation: `rt_alloc` with the collector in it is 61% of the emit's samples and 56% of the
+  run of the compile step's build program `show`; cells that hold one byte of a list are 61%
+  of all cells in the emit, 34% in a checked load of the toolchain and 39% in `show`'s run,
+  in the last two nearly all of them literals built again at each use. With constants
+  computed once, before → after, the outputs the same: the loader's emit 15.5 → 10.5 s and
+  658 → 380 million cells; the checked load of K's directory 27.5 → 22.5 s and 935 → 540
+  million cells; the checked load of the whole toolchain (the loader's root, K's directory
+  and the facilities') 171 → 153 s, 4.52 → 2.85 thousand million cells, and half of its 47
+  thousand million calls are the comparison of names either way; `show`'s run, the two side
+  by side, 143 → 114 s, 4.38 → 2.54 thousand million cells, 16.3 → 13.1 GB at the most;
+  `v3/build.sh --keep` 205 → 179 s. Tried on the
+  same runs and not built: the next free cell prefetched in `rt_alloc` (5–7%); `-O3` and
+  link-time optimisation (nothing); the call counters left out (2%, within the noise). The
+  collector switched off — a bound and no option, 19 to 28 GB held —, side by side with other
+  runs: the emit 17.0 → 10.5 s, K's directory 31.5 → 25.0 s.

@@ -12,7 +12,7 @@
  * the operations small enough to be inline, and the declarations of the
  * rest. The second, under RT_MAIN — which main.c alone #defines —, is the
  * runtime itself, once in a program: its state, the allocator and the
- * collector, the intern table, the bignum arithmetic, the externs.
+ * collector, the bignum arithmetic, the externs.
  *
  * Representation: value_t is one machine word.
  *   odd  = small int, (i << 1) | 1, i in i63.
@@ -27,12 +27,14 @@
  * which is a function call, so the C ABI guarantees every value_t live
  * across it is on the C stack or in a callee-saved register — the registers
  * spilled into rt_gc's frame, then a word scan of [sp..stack_base] captures
- * all roots: the generated text keeps no value outside its functions, and
- * the runtime's own five cells are roots by name. Marking is sound
- * against false roots because a per-16B-slot START BITMAP (set on every
- * fresh bump allocation) validates that a candidate points at a real cell
- * head before any deref or mark, and a cell on a free list carries a tag of
- * its own (RT_TAG_FREE_), so a stale word that names one marks nothing.
+ * all roots but two kinds, which are roots by name: the runtime's own five
+ * cells, and the slots of the functions the generated text computes once
+ * (rt_once_bind) — the one place it keeps a value outside its functions.
+ * Marking is sound against false roots because a per-16B-slot START BITMAP
+ * (set on every fresh bump allocation) validates that a candidate points at
+ * a real cell head before any deref or mark, and a cell on a free list
+ * carries a tag of its own (RT_TAG_FREE_), so a stale word that names one
+ * marks nothing.
  * Reclaimed cells go to size-segregated free lists (non-moving —
  * conservative roots can't be relocated).
  *
@@ -391,6 +393,13 @@ static int rt_nfn_p;
 void rt_stats_bind(long long *c, const char *const *n, int k) {
   rt_fnctr_p = c; rt_fnname_p = n; rt_nfn_p = k;
 }
+/* The slots of the functions computed once: a function of no parameters that
+   reaches no extern has one value in a run, and the generated text keeps it
+   in the function's slot from its first call on (cgen.shard, cg_once) — the
+   zero word, which no value is, in a slot not yet filled. main binds the
+   slots here before rt_init, and every collection marks from them. */
+static value_t *rt_once_p; static int rt_nonce_p;
+void rt_once_bind(value_t *v, int k) { rt_once_p = v; rt_nonce_p = k; }
 
 static inline size_t rt_slot(char *p) { return (size_t)(p - rt_heap_base) >> 4; }
 static inline void rt_setstart(char *p) {
@@ -459,9 +468,11 @@ static void rt_gc(int full) {
   if (full) memset(rt_markmap, 0, (rt_slot(rt_heap) + 7) >> 3);
   for (int i = 0; i < RT_NCLASS; i++) rt_free[i] = 0;
   rt_mtop = 0;
-  /* roots: the preallocated singletons, callee-saved registers, the stack */
+  /* roots: the preallocated singletons, the slots of the functions computed
+     once, callee-saved registers, the stack */
   rt_mpush(rt_true_); rt_mpush(rt_false_); rt_mpush(rt_nil_);
   rt_mpush(rt_none_); rt_mpush(rt_unit_world);
+  for (int i = 0; i < rt_nonce_p; i++) rt_mpush(rt_once_p[i]);
   /* Spill ALL callee-saved registers onto this frame's stack so the scan
      below catches roots the running computation keeps in registers. This is
      the GC idiom (cf. Boehm's GC_with_callee_saves_pushed) — more reliable
