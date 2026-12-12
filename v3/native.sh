@@ -34,15 +34,15 @@
 # more, every process of the job is stopped for a part of each moment, whatever its priority
 # — `nice` orders the processes that share a processor and exempts none from the limit. So
 # the counts of the four steps that start together add up to the job's processors
-# (.gitlab-ci.yml gives them); the compile step's programs come on top for the minutes their
-# builds and runs are many.
-# The job is as long as its longest chain of single processes, which is one build program of
-# the compile step — the records it waits for, its build, its run —, so the records and
-# the compile step's three run at the ordinary priority and the four others under `nice`:
-# where two share a processor, the chain's goes first.
-# Sized for the runner, not for a desk: with the runner's counts the peaks of the compile
-# step's programs add up to about 285 GB (compile/test/claim_build.sh) and the toolchain check
-# holds 3 GB a root.
+# (.gitlab-ci.yml gives them); the compile step's programs come on top, as many at a time as
+# the memory their runs hold allows (compile/test/claim_build.sh, V3_CLAIM_GB).
+# The job is as long as the records and then the compile step's build programs — each a
+# build and a run of one process, waiting its turn for memory —, so the records and the
+# compile step's three run at the ordinary priority and the four others under `nice`: where
+# two share a processor, theirs goes first.
+# Sized for the runner, not for a desk: with the runner's counts the toolchain check holds
+# 3 GB a root, fourteen roots at a time, beside the compile step's programs, which start
+# within seven tenths of the memory free and at most 280 GB.
 set -u
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT

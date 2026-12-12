@@ -1041,10 +1041,10 @@ the bootstrap on the CI runner, 14 times the binary's. The runner takes 2 to 3 t
 box's time for a step (`DECISIONS.md`, Measured, has a pipeline's minutes). CI's timeouts
 are 30 min (`host`), 4 h (`v3`: the suite on the bootstrap takes 61 min with no other
 pipeline on the runner, as long as its two longest entries — the loader pins' harness and
-`compile_modules_test.sh` —, and longer beside another pipeline), 6 h (`native`: 1 h 09 with no other pipeline on the runner — the gates and the
-compile step's build programs end within minutes of each other, a little over an hour in; 1 h 56
-beside another pipeline while the model's run of a build program's cases was still
-interpreted; 3 h 20 to 3 h 57 while the steps ran one after the other), 3 h (`replay`: 38 to
+`compile_modules_test.sh` —, and longer beside another pipeline), 6 h (`native`: 1 h 44 with no
+other pipeline on the runner — the gates end 56 min in, and the compile step's build programs,
+which wait for the memory their runs hold, 46 min after them; 3 h 20 to 3 h 57 while the steps
+ran one after the other), 3 h (`replay`: 38 to
 51 min, 1 h beside two `native` jobs) and 20 min
 (`suite_tie`). The runner takes four jobs at a time, so of two pipelines at once the later
 one's jobs wait for a place: pipeline 905 was 3 h 11, its `native` job 1 h 14 of that in
