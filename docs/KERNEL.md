@@ -273,7 +273,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 | `lower.shard` | 951 | Back end stage 1, `lw_prog : Prog → Prog`: to a named form, the seven expression rows for Init's primitives whose runtime operation differs (`Nat.sub div mod`, `Int.tdiv tmod ediv emod`), lifting of `if`/`match` in operand position, nested patterns to flat chains, every operand an atom, back to indices. `lw_role` gives the eight wire roles. Refuses unlinked `sig`s, primitives with no runtime operation, string patterns. | `prog`, `name`, `util` | `emit.shard`, `cgen.shard` (`lw_role`), `load.shard` (`--lowered`) |
 | `cgen.shard` | 881 | Back end stage 2, `cg_prog`: the restricted form transcribed to C over `rt.h` — name mangling, tags (900–908 by role, others from 1000, odd for a type's second constructor), per-function text, a constructor's cell filled before the next allocation (an operand that allocates is bound first: the collector's rule), the files (`prog.h` with what every unit reads, `main.c` with the tables and `main`, parts of 400 functions), each `.c` a translation unit of its own. Refuses anything outside the restricted form, a numeral pattern past the small integers, an extern with no shim, a missing `main` or one with parameters before the World, a constructor of more than 125 fields, a constructor named as a cell of the runtime at another place in its type. | `lower`, `prog`, `intmap`, `name`, `util` | `emit.shard` |
 | `emit.shard` | 105 | The back end's driver `emit_prog`: lowering, generation, the `map` lines (C name, kind, identity, source file), the module count. | `prog`, `etable`, `lower`, `cgen` | `load.shard` (`--emit`) |
-| `rt.h` | 1015 (C) | The runtime under the generated C, in two halves. Every unit's: tagged small integers, cells, the primitives' inline paths, declarations of the rest. `main.c`'s alone (`RT_MAIN`), once in a program: the allocator, the conservative mark–sweep collector that keeps its marks between collections, bignum arithmetic, seven extern shims, traps, `SHARD_STATS` counters, `rt_init`. | libc, GNU C extensions, Linux `mmap`/`setrlimit` | generated C (`cc … -I v3/kernel`: `v3/build.sh`) |
+| `rt.h` | 1032 (C) | The runtime under the generated C, in two halves. Every unit's: tagged small integers, cells, the primitives' inline paths, declarations of the rest. `main.c`'s alone (`RT_MAIN`), once in a program: the allocator, the conservative mark–sweep collector that keeps its marks between collections, bignum arithmetic, seven extern shims, traps, `SHARD_STATS` counters, `rt_init`. | libc, GNU C extensions, Linux `mmap`/`setrlimit` | generated C (`cc … -I v3/kernel`: `v3/build.sh`) |
 | `host.shard` | 21 | The toolchain's World type and seven extern declarations, text as `(List Int)` (`get_args read_file read_range write write_line write_file exit`). | — | every toolchain entrypoint; `ev.shard` (its driver performs six of them through these) |
 | `v3/tools/load.shard` | 305 | The loader's command line, on the view. In this area: `--run MODULE.FN … -- ARG…` with `--fuel`, `--trace`, `--lowered` (`main_run` over `program_run`, the exit codes 2–6), `--emit DIR` (`main_emit` over `program_c`: writes the C parts, `map`, `sources`; the `EMIT:` line), `--dump` (`main_dump` over `program_text`), `--facts OUT` (`write_facts` over `facts_text`). | the view; `api.shard` puts each call over `run.shard`, `emit.shard`, `dump.shard`, `facts.shard`, `lower.shard` | `eval direct v3/tools/load.shard …`, `v3/bin/load …`; `v3/build.sh` (the emit); most shell tests |
 | `dump.shard` | 290 | A `Prog` as the canonical text that the bootstrap's `eval dump` also prints: one line per declaration, sorted; a stated projection (last name components). | `prog`, `etable` | `load.shard --dump`; `test/parity_test.sh`, `test/plain_test.sh`, `test/template_test.sh` |
@@ -675,6 +675,12 @@ is marked is the live cells and those that died since the last full collection �
 live ones before a full collection is due —, so the heap reaches three to six times the live
 data (measured on the runs of the compile step's build programs, `DECISIONS.md` Measured).
 
+The region does not move or grow. A run that fills it to its last byte goes on: from there every
+request no freed cell serves runs a full collection, and the run ends, by name, only where that
+leaves no cell of the size asked — a freed cell serves its own size alone, so the region can be
+exhausted for one size while cells of another are free (`rt_heap_end_test.sh`, on the runtime
+compiled over a region of 1 MiB).
+
 The collector rests on one rule of whoever fills a cell: every field is stored before the next
 allocation, and none is stored a second time. A marked cell then names marked cells only. The
 generator keeps it — a constructor's operands are variables and small numerals, and a numeral
@@ -689,7 +695,7 @@ and numbers.
 | `bshl` or `bshr` by a negative count, which only a function nothing type-checks can pass | `rt trap: bshl shift out of range (stuck on engines)`, `bshr` likewise, exit 3. A shift takes a count of any size at `Nat` and at `Int`, as under `ev`: `(bshl 1 64)` is 18446744073709551616, `(bshr -5 64)` is −1 (`v3/pins/emit/int_bits`, `init_prim`) |
 | an `if` on a number | `rt trap: if on a value that is no constructor (stuck on the interpreted engines)`, exit 3 |
 | an integer of 2^3840 or more | `rt trap: bignum too large (exceeds 2^3840)`, exit 3: a sum, a product, a `Nat.shiftLeft` whose result is that large (any count past 3840 on a nonzero number), where `ev` computes it. The toolchain's own binaries too: `v3/bin/load` ends so on a `--run` that reaches such a number and on a theorem K evaluates past it, where the loader on the bootstrap accepts both |
-| the heap past 64 GB | `rt trap: heap exhausted` |
+| the 64 GB region filled, and a full collection that leaves no freed cell of the size asked | `rt trap: heap exhausted`, exit 3 |
 | recursion depth | a call that is not a self tail call uses the C stack; the limit is raised to 2 GB at start, best effort |
 
 A program stuck at a primitive ends differently on each engine: the Rust bootstrap run directly
@@ -948,6 +954,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `path_test.sh` | one example end to end — load, run — and three breaks that must fail |
 | `readings_test.sh` | a `fn`, a lambda it lifts and a supplied `realize` read as programs alone are the programs their elaborated bodies erase to, on one fixture; three controls reported; that reading run; a written proof refused where that reading is the only one; a build's reading over a theorem and a fulfills, passed over |
 | `route2_test.sh` | K under `ev` prints what K run directly prints, on 3,000 lines of the export |
+| `rt_heap_end_test.sh` | the runtime at the end of its region, compiled over one of 1 MiB (`test/rt_heap_end.c`): filled to the last byte it collects in full and goes on, the five cells it keeps and a kept list whole after 64 times the region's size in dropped lists; full of kept cells it ends as `heap exhausted` |
 | `state_test.sh` | K's sources never advance one version of the checker's state twice |
 | `std_test.sh` | every file of `v3/std` loaded in one process, its theorems held by name on Lean's axioms alone |
 | `t0_fixture_test.sh` | K on 3,000 lines of the export: all accepted, axiom closures equal the oracle's; one inductive record altered is `MISMATCH`, exit 1 |

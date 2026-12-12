@@ -2540,6 +2540,34 @@ entries are explained under "Measured" at the end.
   time not measured —: "Leave the collector as is" (2026-12-06; the agent's lean, no reason
   given: a checkpoint). So the compile step's build programs go three side by side on the
   development machine (`OPEN.md` §1, §3).
+- A run that fills the runtime's region to its last byte goes on (2026-12-11). It did not:
+  a full collection forgot the marks by clearing one byte more than the bits of the cells in
+  use take, and with the region filled to its end that byte lies past the mark bitmap — it
+  is the first of the start bitmap, which the next mapping holds, and carries the bits of the
+  region's first eight slots: the five cells the runtime keeps (true, false, nil, none, the
+  unit World). Those were then no cells to the collector, were swept and handed out again,
+  and the program ended at the first `match` on an empty list (`rt trap: inexhaustive match
+  in kernel.util.byte_ints`), or would have computed on with a false that is true. Found on
+  `mend`'s build program, whose run with the link (the landing above) holds 12 GB live at a
+  heap of 61 to 64 GB: read under a debugger at the trap — the region at its end, the start
+  bitmap's first byte zero, the five cells under the free tag. Whether a run reaches the
+  last byte turns on where its collections fall, and a path among its arguments one
+  character longer moves every one of them, so the same binary on the same sources passed
+  from one directory and failed, each time, from another. The owner, to the three —
+  the fault to the session that has the toolchain; found and fixed in the compile session;
+  the test's directory named otherwise —: "Go ahead and look for the runtime fault and fix
+  it here." Now exactly the marks' bytes are cleared (`rt.h` `rt_gc`), and
+  `kernel/test/rt_heap_end_test.sh` holds the region's end on the runtime compiled over a
+  region of 1 MiB (`RT_HEAP_CAP`, a macro for that): five of its checks fail on the runtime
+  before. Chosen by the agent beside it: `rt_alloc` is marked never to be inlined — the
+  collector's roots are the stack and the registers as that call's entry saved them, which
+  an inlined copy inside a function of `main.c` holding a value would not be; the compiled
+  runtime is the same instructions with and without the mark today. Known and left, the
+  room being the owner's to change ("Leave the collector as is"): the run of `mend`'s build
+  program fills the 64 GB region, with 12 GB live at the most, and by their resident memory
+  so do `thrice`'s and `tree`'s; a run at the region's end lives by full collections — `mend`'s
+  takes the time it took before — and ends as `heap exhausted` once one size of cell has
+  none freed, whatever stands free in other sizes (`OPEN.md` §1, §3).
 - What the kernel is taken to promise of `open` and `read`, and where a file is read to
   (2026-12-10; chosen for a test outside the tree, `LAW.md` §6 ruling 42, and in the tree
   since the landing below: `v3/os/world`). Of the calls: the form of `write` (ruling 28). In a process that runs, `open`,
