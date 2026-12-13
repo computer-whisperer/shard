@@ -25,6 +25,12 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 `facts`, `bits`, `migration` and `list` by name, each accepted on no axiom but Lean's `propext`,
 `Quot.sound` and `Classical.choice`.
 
+The checker's own sources call this library: K (`v3/kernel/k`) imports `list.shard` and its
+`append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below. So
+the file is in the closure of every toolchain program: a build reads it as programs alone, as it
+reads K (`LANGUAGE.md`, `--unchecked`), the Rust bootstrap reads it by the table of Init's facts
+(`v3/kernel/init.facts`), and `toolchain_check.sh` checks it with K's sources.
+
 ## `list.shard`
 
 **Programs for Init's functions.** `List.length`, `List.append`, `List.reverseAux`, `List.reverse`,

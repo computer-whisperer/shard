@@ -50,7 +50,8 @@ built to break it. It is not proven.
 **Init, Lean's library as the base.** `v3/export.sh` builds Lean v4.33.1 and exports its `Init`
 library as text. Every source file sees all of it, and a load gives K
 only the part of Init the file cites, each declaration checked again. `v3/std/` holds only
-what Init lacks, and the programs Init's own functions run as.
+what Init lacks, and the programs Init's own functions run as; K's own sources call it
+(`List.append`, `List.reverse`), so its list file is in every toolchain program's closure.
 
 **The loader** (`v3/meta/loader.shard`, driven by `load.shard`). It reads a root file and what it
 imports, one module per file, and prints one record per declaration: `ACCEPT` for a checked

@@ -32,9 +32,13 @@
 #     load without the flag defines `total` and refuses `mistyped`, a String where a list is
 #     declared, and `main` after it; under the flag each of the five fns is a program
 #     (`why=unchecked route=e_first`), nothing is defined or refused, and the program runs to
-#     its two lines — the type error is compiled, not refused. A proof written inside a fn is
-#     not passed over: build_proof.shard's `first`, a definition without the flag, is refused
-#     under it. A `theorem` and a `fulfills` are: build_theorem.shard's descent is proven and
+#     its two lines — the type error is compiled, not refused. What a load without the flag
+#     checks, the flag passes over, as the bootstrap's reader does (build_proof.shard): a proof
+#     written inside a fn — `first`, a definition without the flag, is its program under it,
+#     the same text —; the equations of a realize and the theorems its clause names —
+#     `List.take` is realized without the flag and is its body's program under it —; a
+#     function that takes a function, a template without the flag and no program under it.
+#     A `theorem` and a `fulfills` likewise: build_theorem.shard's descent is proven and
 #     its theorem accepted without the flag, and under it the load accepts and proves nothing.
 # Runs on either engine (EVAL); under v3/test.sh the two runs are compared byte for byte.
 # Exit code = the number of failed checks.
@@ -107,9 +111,15 @@ checks=$((checks+1)); [ "$rc" = 0 ] || bad "the run under --unchecked failed (ex
 checks=$((checks+1)); cmp -s "$OUT/b_run.txt" "$OUT/b_want.txt" || { bad "the run under --unchecked does not print the two lines expected"; cut -c1-200 "$OUT/b_run.txt" | head -5; }
 P='pins\.readings\.build_proof'
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/build_proof.shard > "$OUT/p_checked.txt" 2>&1; rc=$?
-checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DEFINE $P\.first " "$OUT/p_checked.txt"; } || { bad "the written proof is not checked into a definition without the flag (exit $rc)"; grep -E "$P\.first" "$OUT/p_checked.txt" | cut -c1-300; }
+checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DEFINE $P\.first " "$OUT/p_checked.txt" && grep -Eq "^REALIZE List\.take " "$OUT/p_checked.txt" && grep -Eq "^TEMPLATE $P\.twice " "$OUT/p_checked.txt"; } || { bad "without the flag the fixture is not a definition, a realization and a template (exit $rc)"; grep -E "$P\.first|List\.take|$P\.twice|^LOAD" "$OUT/p_checked.txt" | head -5 | cut -c1-300; }
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/build_proof.shard > "$OUT/p_unchecked.txt" 2>&1; rc=$?
-checks=$((checks+1)); { [ "$rc" != 0 ] && grep -Eq "^REFUSE $P\.first unchecked_proof: Fin\.mk: " "$OUT/p_unchecked.txt"; } || { bad "a written proof is not refused under --unchecked (exit $rc)"; grep -E "$P\.first" "$OUT/p_unchecked.txt" | cut -c1-300; }
+checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^RUNNABLE fn $P\.first why=unchecked route=e_first\$" "$OUT/p_unchecked.txt"; } || { bad "a fn that writes a proof is not its program under --unchecked (exit $rc)"; grep -E "$P\.first|^LOAD" "$OUT/p_unchecked.txt" | cut -c1-300; }
+checks=$((checks+1)); grep -Eq "^RUNNABLE realize List\.take why=unchecked route=e_first\$" "$OUT/p_unchecked.txt" || { bad "a realize whose equations are theorems is not its body's program under --unchecked"; grep -E "List\.take" "$OUT/p_unchecked.txt" | head -3 | cut -c1-300; }
+checks=$((checks+1)); if grep -Eq "^(ACCEPT|DEFINE|REALIZE|TEMPLATE|REFUSE) |$P\.twice" "$OUT/p_unchecked.txt"; then bad "a load under --unchecked checks, refuses or reads a template"; grep -E "^(ACCEPT|DEFINE|REALIZE|TEMPLATE|REFUSE) |$P\.twice" "$OUT/p_unchecked.txt" | head -3 | cut -c1-300; fi
+# the programs are the same text in both loads: `first` and `List.take`, and nothing of `twice`
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --dump v3/pins/readings/build_proof.shard > "$OUT/p_checked.dump" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --dump v3/pins/readings/build_proof.shard > "$OUT/p_unchecked.dump" 2>&1; ru=$?
+checks=$((checks+1)); { [ "$rc" = 0 ] && [ "$ru" = 0 ] && grep -q '^fn first ' "$OUT/p_checked.dump" && grep -q '^fn List\.take ' "$OUT/p_checked.dump" && ! grep -q 'twice' "$OUT/p_checked.dump" && cmp -s "$OUT/p_checked.dump" "$OUT/p_unchecked.dump"; } || { bad "the fixture's programs under --unchecked are not the checked load's (exit $rc, $ru)"; diff "$OUT/p_checked.dump" "$OUT/p_unchecked.dump" | head -4 | cut -c1-300; }
 T='pins\.readings\.build_theorem'
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/build_theorem.shard > "$OUT/t_checked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DISCHARGE $T\.count\.dec_1 proved\$" "$OUT/t_checked.txt" && grep -Eq "^ACCEPT $T\.count_two " "$OUT/t_checked.txt"; } || { bad "the descent is not proven or the theorem not accepted without the flag (exit $rc)"; grep -E "^(DISCHARGE|READ-ERROR|LOAD-ERROR|REFUSE) " "$OUT/t_checked.txt" | head -3 | cut -c1-300; }

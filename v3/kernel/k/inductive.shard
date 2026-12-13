@@ -189,13 +189,13 @@
 ;; name::append_after(unsigned): "s" ↦ "s_i" on the last component
 (fn name_append_after ((n Name) (i Int)) Name
   (match n
-    ((Str p s) (Str p (sym_of_chars (append (chars_of_sym s) (cons 95 (show_nat i))))))
+    ((Str p s) (Str p (sym_of_chars (List.append (chars_of_sym s) (cons 95 (show_nat i))))))
     (_ (Num n i))))
 
 ;; name::append_after(char const*): "s" ↦ "s<suffix>"
 (fn name_append_str ((n Name) (suffix (List Int))) Name
   (match n
-    ((Str p s) (Str p (sym_of_chars (append (chars_of_sym s) suffix))))
+    ((Str p s) (Str p (sym_of_chars (List.append (chars_of_sym s) suffix))))
     (_ n)))
 
 ;; name::replace_prefix(pre, new)
@@ -344,7 +344,9 @@
   (KRes A)
   (measure (struct ts))
   (match ts
-    (nil (KOk (a_st a) (a_set_ind_cnsts (a_set_nindices a (rev nidx_acc)) (rev cnst_acc))))
+    (nil
+      (KOk (a_st a)
+        (a_set_ind_cnsts (a_set_nindices a (List.reverse nidx_acc)) (List.reverse cnst_acc))))
     ((cons t r)
      (match (env_check_name (a_env a) (it_name t))
        ((some f) (KFail f))
@@ -390,7 +392,8 @@
                (if first
                  (match (a_local_for a1 t)
                    ((Prod.mk a2 p)
-                    (match (a_inst1 (a_set_params a2 (append (a_params a2) (cons p nil))) body p)
+                    (match
+                      (a_inst1 (a_set_params a2 (List.append (a_params a2) (cons p nil))) body p)
                       ((Prod.mk a3 b1)
                        (if (a_advanced a0 a3) (cit_binders a3 b1 (+ i 1) first nidx)
                        (KFail (FOut RHeartbeats (sym "cit_binders"))))))))
@@ -837,7 +840,7 @@
 (fn mri_types ((a A) (ts (List InductiveType)) (idx Int) (acc (List RecInfoF))) (KRes A)
   (measure (struct ts))
   (match ts
-    (nil (KOk (a_st a) (a_set_rec_infos a (rev acc))))
+    (nil (KOk (a_st a) (a_set_rec_infos a (List.reverse acc))))
     ((cons t r)
      (match (mri_open_type a (it_type t) 0 nil)
        ((KFail f) (KFail f))
@@ -891,7 +894,7 @@
                   (match (a_inst1 a2 body x)
                     ((Prod.mk a3 b1)
                      (if (a_advanced a0 a3)
-                       (mri_open_type a3 b1 (+ i 1) (append indices (cons x nil)))
+                       (mri_open_type a3 b1 (+ i 1) (List.append indices (cons x nil)))
                        (KFail (FOut RHeartbeats (sym "mri_open_type"))))))))))
             (_ (KOk (a_st a1) (Prod.mk a1 indices))))))))))
 (fulfills mri_open_type.dec_1
@@ -961,7 +964,7 @@
   (match ris
     (nil nil)
     ((cons (RecInfoF cfv indices major minors) r)
-     (if (= idx 0) (cons (RecInfoF cfv indices major (append minors (cons m nil))) r)
+     (if (= idx 0) (cons (RecInfoF cfv indices major (List.append minors (cons m nil))) r)
      (cons (RecInfoF cfv indices major minors) (append_minor r (- idx 1) m))))))
 
 ;; open a constructor type: returns (a, (b_u, (u, result)))
@@ -989,9 +992,9 @@
                 (match (a_inst1 (a_set_st a1 st2) body l)
                   ((Prod.mk a2 b1)
                    (if (a_advanced a0 a2)
-                     (open_ctor a2 b1 (+ i 1) (append b_u (cons l nil))
+                     (open_ctor a2 b1 (+ i 1) (List.append b_u (cons l nil))
                        (match recarg
-                         ((some _) (append u (cons l nil)))
+                         ((some _) (List.append u (cons l nil)))
                          (none u)))
                      (KFail (FOut RHeartbeats (sym "open_ctor"))))))))))))
        (_ (KOk (a_st a) (Prod.mk a (Prod.mk b_u (Prod.mk u t)))))))))
@@ -1006,7 +1009,7 @@
 (fn mk_ihs ((a A) (u (List Expr)) (acc (List Expr))) (KRes (Prod A (List Expr)))
   (measure (struct u))
   (match u
-    (nil (KOk (a_st a) (Prod.mk a (rev acc))))
+    (nil (KOk (a_st a) (Prod.mk a (List.reverse acc))))
     ((cons u_i r)
      (match (a_infer a u_i)
        ((KFail f) (KFail f))
@@ -1051,7 +1054,7 @@
                ((Prod.mk a2 x)
                 (match (a_inst1 a2 body x)
                   ((Prod.mk a3 b1)
-                   (if (a_advanced a0 a3) (open_pis a3 b1 (append xs (cons x nil)))
+                   (if (a_advanced a0 a3) (open_pis a3 b1 (List.append xs (cons x nil)))
                    (KFail (FOut RHeartbeats (sym "open_pis")))))))))
             (_ (KOk (a_st a1) (Prod.mk a1 (Prod.mk xs t)))))))))))
 (fulfills open_pis.dec_1
@@ -1070,7 +1073,7 @@
   (measure (struct ris))
   (match ris
     (nil nil)
-    ((cons (RecInfoF _ _ _ ms) r) (append ms (collect_minors r)))))
+    ((cons (RecInfoF _ _ _ ms) r) (List.append ms (collect_minors r)))))
 
 (fn declare_recursors ((a A)) (KRes A)
   (dr_go a (a_types a) 0 (collect_cs (a_rec_infos a)) (collect_minors (a_rec_infos a)) 0))
@@ -1147,7 +1150,7 @@
   (KRes (Prod A (List RecursorRule)))
   (measure (struct ctors))
   (match ctors
-    (nil (KOk (a_st a) (Prod.mk a (rev acc))))
+    (nil (KOk (a_st a) (Prod.mk a (List.reverse acc))))
     ((cons c r)
      (match (open_ctor a (ctor_type c) 0 nil nil)
        ((KFail f) (KFail f))
@@ -1178,7 +1181,7 @@
   (KRes (Prod A (List Expr)))
   (measure (struct u))
   (match u
-    (nil (KOk (a_st a) (Prod.mk a (rev acc))))
+    (nil (KOk (a_st a) (Prod.mk a (List.reverse acc))))
     ((cons u_i r)
      (match (a_infer a u_i)
        ((KFail f) (KFail f))
@@ -1303,8 +1306,9 @@
             ((Prod.mk a1 l)
              (match (a_inst1 a1 body l)
                ((Prod.mk a2 b1)
-                (if (a_advanced a0 a2) (open_ctor_plain a2 b1 (+ i 1) (append b_u (cons l nil)))
-                (KFail (FOut RHeartbeats (sym "open_ctor_plain"))))))))))
+                (if (a_advanced a0 a2)
+                  (open_ctor_plain a2 b1 (+ i 1) (List.append b_u (cons l nil)))
+                  (KFail (FOut RHeartbeats (sym "open_ctor_plain"))))))))))
        (_ (KOk (a_st a) (Prod.mk a (Prod.mk b_u t))))))))
 (fulfills open_ctor_plain.dec_1
   (by (intro p w0 a hs w1 w2 w3 w4 body ht hi a1 l hl a2 b1 hb h) (apply a_advanced_lt (exact h))))

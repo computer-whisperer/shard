@@ -102,7 +102,7 @@
 (fn ints_of ((xs (List Json)) (acc (List Int))) (Option (List Int))
   (measure (struct xs))
   (match xs
-    (nil (some (rev acc)))
+    (nil (some (List.reverse acc)))
     ((cons x r)
      (match (jint x)
        ((some n) (ints_of r (cons n acc)))
@@ -437,7 +437,7 @@
   (Option (List InductiveType))
   (measure (struct ts))
   (match ts
-    (nil (some (rev acc)))
+    (nil (some (List.reverse acc)))
     ((cons tj r)
      (match (fint tj (utf8 "name"))
        (none none)
@@ -458,7 +458,7 @@
   (Option (List Constructor))
   (measure (struct names))
   (match names
-    (nil (some (rev acc)))
+    (nil (some (List.reverse acc)))
     ((cons n r)
      (match (find_ctor_json t cs n)
        (none none)
@@ -716,9 +716,9 @@
 
 (fn show_reason ((r Reason)) (List Int)
   (match r
-    ((Malformed s) (append (utf8 "Malformed:") (chars_of_sym s)))
-    ((RuleViolation s) (append (utf8 "RuleViolation:") (chars_of_sym s)))
-    ((Unsupported s) (append (utf8 "Unsupported:") (chars_of_sym s)))
+    ((Malformed s) (List.append (utf8 "Malformed:") (chars_of_sym s)))
+    ((RuleViolation s) (List.append (utf8 "RuleViolation:") (chars_of_sym s)))
+    ((Unsupported s) (List.append (utf8 "Unsupported:") (chars_of_sym s)))
     (ConversionNotEstablished (utf8 "ConversionNotEstablished"))))
 
 (fn show_resource ((r Resource)) (List Int)
@@ -730,21 +730,27 @@
 
 (fn show_verdict ((v Verdict)) (Option (List Int))
   (match v
-    ((VAccept n) (some (append (utf8 "ACCEPT ") (show_name n))))
+    ((VAccept n) (some (List.append (utf8 "ACCEPT ") (show_name n))))
     ((VReject reason n)
-     (some (append (utf8 "REJECT ") (append (show_reason reason) (append (utf8 " ") (show_name n))))))
+     (some
+       (List.append (utf8 "REJECT ")
+         (List.append (show_reason reason) (List.append (utf8 " ") (show_name n))))))
     ((VExhaust res site n)
      (some
-       (append (utf8 "EXHAUSTED ")
-         (append (show_resource res)
-           (append (utf8 "@") (append (chars_of_sym site) (append (utf8 " ") (show_name n))))))))
+       (List.append (utf8 "EXHAUSTED ")
+         (List.append (show_resource res)
+           (List.append (utf8 "@")
+             (List.append (chars_of_sym site) (List.append (utf8 " ") (show_name n))))))))
     ((VMismatch n s)
-     (some (append (utf8 "MISMATCH ") (append (chars_of_sym s) (append (utf8 " ") (show_name n))))))
+     (some
+       (List.append (utf8 "MISMATCH ")
+         (List.append (chars_of_sym s) (List.append (utf8 " ") (show_name n))))))
     ((VUnsupported s n)
      (some
-       (append (utf8 "UNSUPPORTED ") (append (chars_of_sym s) (append (utf8 " ") (show_name n))))))
+       (List.append (utf8 "UNSUPPORTED ")
+         (List.append (chars_of_sym s) (List.append (utf8 " ") (show_name n))))))
     (VSkip none)
-    ((VMalformed k) (some (append (utf8 "MALFORMED ") k)))))
+    ((VMalformed k) (some (List.append (utf8 "MALFORMED ") k)))))
 
 ;; -a: the axiom closure of every constant an accepted record admitted
 ;; (axioms.shard), one line each — `AX name: axiom axiom …`, the axioms in
@@ -767,7 +773,7 @@
         (if (int_list_eq kind (utf8 "inductive"))
           (match (inductive_parts j)
             ((some (Prod.mk ts (Prod.mk cs rs)))
-             (append (json_names t ts) (append (json_names t cs) (json_names t rs))))
+             (List.append (json_names t ts) (List.append (json_names t cs) (json_names t rs))))
             (none (cons n nil)))
         (if (int_list_eq kind (utf8 "quot"))
           ;; one record per quotient constant; the first admits all four, each names its own
@@ -784,7 +790,7 @@
   (measure (struct ns))
   (match ns
     (nil (utf8 ""))
-    ((cons n r) (append (utf8 " ") (append (show_name n) (show_names_sp r))))))
+    ((cons n r) (List.append (utf8 " ") (List.append (show_name n) (show_names_sp r))))))
 
 (fn emit_axioms ((r Run) (ns (List Name)) (w World)) (Prod Run World)
   (measure (struct ns))
@@ -795,11 +801,12 @@
        ((Prod.mk m1 (some axs))
         (emit_axioms (run_with_memo r m1) rest
           (write_line
-            (append (utf8 "AX ") (append (show_name n) (append (utf8 ":") (show_names_sp axs))))
+            (List.append (utf8 "AX ")
+              (List.append (show_name n) (List.append (utf8 ":") (show_names_sp axs))))
             w)))
        ((Prod.mk m1 none)
         (emit_axioms (run_with_memo r m1) rest
-          (write_line (append (utf8 "AX ") (append (show_name n) (utf8 ": ?depth"))) w)))))))
+          (write_line (List.append (utf8 "AX ") (List.append (show_name n) (utf8 ": ?depth"))) w)))))))
 
 ;; process every line of a chunk; verbose = print ACCEPT lines too
 (fn process_lines ((r Run) (bs0 (List Int)) (verbose Bool) (w World)) (Prod Run World)
@@ -834,14 +841,14 @@
 (fn show_counts ((r Run)) (List Int)
   (match (run_counts r)
     ((cons a (cons b (cons c (cons d (cons e nil)))))
-     (append (utf8 "accepted ")
-       (append (show_nat a)
-         (append (utf8 "  rejected ")
-           (append (show_nat b)
-             (append (utf8 "  exhausted ")
-               (append (show_nat c)
-                 (append (utf8 "  mismatched ")
-                   (append (show_nat d) (append (utf8 "  unsupported ") (show_nat e)))))))))))
+     (List.append (utf8 "accepted ")
+       (List.append (show_nat a)
+         (List.append (utf8 "  rejected ")
+           (List.append (show_nat b)
+             (List.append (utf8 "  exhausted ")
+               (List.append (show_nat c)
+                 (List.append (utf8 "  mismatched ")
+                   (List.append (show_nat d) (List.append (utf8 "  unsupported ") (show_nat e)))))))))))
     (_ (utf8 ""))))
 
 (fn empty_run ((ax_mode Bool)) Run

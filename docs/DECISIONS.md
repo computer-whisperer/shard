@@ -1074,21 +1074,38 @@ entries are explained under "Measured" at the end.
 - A call that leaves a runtime argument implicit is refused by the classifier
   (`unwritten_argument`) and the source writes it: `Byte.decEq` in `std/derive.shard` writes
   `(@BitVec.toNat 8 …)`; not the classifier inferring it, which is unification. Follows rule 24.
-- The classifier passes a written proof over only in a function the typed route has read; where
-  its reading is the only one a written proof is `unchecked_proof`; not passing proofs over
-  everywhere — a body the logic never read would then take a `Fin` on a proof nothing checked
-  (pin `dif_scope`).
-- A build's load (`--unchecked`) passes a `theorem` and a `fulfills` over; not checking them
-  in every build — each of the 29 roots would prove again what its closure states, the
-  loader's own on the bootstrap —; not the load error a `fulfills` was there, the function
-  it names being a program that owes nothing; not refused as a proof written inside a `fn`
-  is — no value of the program rests on one, and the check of the same file is the load
-  without the flag (`toolchain_check.sh`); not the proofs kept in files outside every
-  build's closure — a function and the proof that it ends would be edited apart. Nor does
-  such a load ask the export for a constant that only a passed-over form cites: the table
-  the bootstrap reads Init by (`kernel/init.facts`, made under the flag) would else take a
-  line for each lemma a proof names, and every new proof would send it to be made again.
-  Chosen in building the pilot of the integer measures (Definitions and recursion).
+- In a load that checks, the classifier passes a written proof over only in a function the
+  typed route has read; where its reading is the only one a written proof is
+  `unchecked_proof`; not passing proofs over everywhere — a body the logic never read would
+  then take a `Fin` on a proof nothing checked (pin `dif_scope`).
+- A build's load (`--unchecked`) passes over what is proof — a `theorem`, a `fulfills`, a
+  proof written inside a `fn`, the equations of a supplied `realize` with the theorems its
+  clause names — and reads each function as the Rust reader reads it; the check of the same
+  source is the load without the flag (`toolchain_check.sh`), which also holds the checked
+  reading's program to the Rust reader's text. Not checking them in every build — each of
+  the 32 roots would prove again what its closure states, the loader's own on the bootstrap
+  —; not the load error a `fulfills` was there, the function it names being a program that
+  owes nothing; not the proofs kept in files outside every build's closure — a function and
+  the proof that it ends would be edited apart. Not a proof written inside a `fn` refused
+  under the flag, which is how it was built first — the agent's choice, by the rule of the
+  entry above, never ruled —: a file that holds such a function, the library's list file
+  among them, could then stand in no toolchain closure. The owner (2026-12-12): "I was under
+  the impression it would be implemented such that definitions that used theorems etc would
+  still be imported and used, since they still contain a valid program once erased." …
+  "Omitting the checked systems when bootstrapping the checker is valid so long as those
+  checks are validated elsewhere for that source. My intent was that we could cut the slow
+  validation passes when we are suffering from bootstrap inefficiencies, and so long as that
+  source was only the content we were already checking in our CI the omission was harmless."
+  (Given with its reason: `LAW.md` §6, 43.) A `fn` or a `realize` that takes a function is
+  passed over whole under the flag: its instances are the typed route's, the Rust reader has
+  no reading of one either, and a call of one in a toolchain source is refused; not the form
+  refused where it stands, which kept a file that only holds one out of every closure. Such
+  a load asks the export for no constant that only a `theorem` or a `fulfills` cites: the
+  table the bootstrap reads Init by (`kernel/init.facts`, made under the flag) would else
+  take a line for each lemma a proof names, and every new proof would send it to be made
+  again. A lemma that a proof inside a `fn` names does take a line, its form being read.
+  Said to the owner and accepted as the trust it is: the check a build omits is run by the
+  checker built from the same source.
 - A function that is only a program builds and reads the registry's rows by the table the
   erasure reads; not the classifier refusing every row's constructor so that the two routes
   could not disagree on a representation (pin `row_e_first` stated that).
@@ -1141,6 +1158,25 @@ entries are explained under "Measured" at the end.
   (`(use Init.List cons nil)`); not the namespaces opened whole — its own `append`, `take`
   and `drop` would then meet `List`'s and be refused — and not its old capitalised names
   kept (`LAW.md` rule 17).
+- K's sources call the library: `append` and `reverse` in `v3/kernel/k` are Init's
+  `List.append` and `List.reverse`, run as the programs of `v3/std/list.shard` (2026-12-12)
+  — 131 call sites, the first of the toolchain's own helper functions (`kernel/util.shard`)
+  to give way to the library's. The owner: "Having the kernel start depending on our
+  standard library is something I think we should consider doing now, for that same reason
+  about investing in the system. The way I see it, the kernel source is a declaration of
+  what logic is required to manipulate, check, and evaluate shard. What that logic is
+  written in only matters for how easy it is to maintain and how useful it is -- and having
+  it use our standard library is a good dogfooding point if nothing else." (`LAW.md` §6,
+  43.) K imports the library's file whole, as any program does; not a file of the library
+  made for K — the four programs it needs set apart from the lemmas —, which was built
+  first because a build could not read the whole file: the build's read was mended instead
+  (the entry on a build's load, above), and K's check and the table of Init's facts carry
+  the rest of the file — thirty of the table's 72 lines are for functions K does not call.
+  Not the helper file's other functions yet: `len`, `nth`, `take` and `drop` count in `Int`
+  where the library's count in `Nat`, and K's sizes change type with them (ruling 43: `Nat`
+  for sizes; not built). The call is written `List.append`, not opened as `append`: the
+  helper file's own `append` stands in every other toolchain file, and a citation two
+  visible names answer is refused.
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -4479,3 +4515,9 @@ measurements; measure again before building on one.
   link-time optimisation (nothing); the call counters left out (2%, within the noise). The
   collector switched off — a bound and no option, 19 to 28 GB held —, side by side with other
   runs: the emit 17.0 → 10.5 s, K's directory 31.5 → 25.0 s.
+- K on the library's list file, and a build's load that passes proofs over (2026-12-13, the
+  development machine, single runs). The checked load of K's directory is 22.5 s before and
+  after, 99 declarations more for the file's realizations and lemmas; the loader's emit of
+  itself 10.0 s; `v3/build.sh --all` 330 s and `--keep` 165 s, the kept record of K's
+  directory written with the library's file in its closure. The table of Init's facts the
+  bootstrap reads K by went from 42 to 72 lines.

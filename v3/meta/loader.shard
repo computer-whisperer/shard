@@ -1353,8 +1353,9 @@
     (match (load_decl_at (ld_forget_all l0) f s depth)
       ((Prod.mk l1 f1) (Prod.mk (ld_forget_all l1) f1))))))
 ;; under the driver's --unchecked a load reads programs, and a proof is no part of one: a
-;; theorem and a fulfills are passed over, as the bootstrap's reader passes them. (A proof
-;; written inside a fn is refused there, `unchecked_proof`: a value would rest on it.)
+;; theorem and a fulfills are passed over, as the bootstrap's reader passes them. (So is a
+;; proof written inside a fn, load_e_first, and a realize's equations, load_realize_form: the
+;; load of the same source without the flag checks each.)
 (fn passed_over ((l Load) (h Symbol)) Bool
   (bool_and (Load.unchecked l) (bool_or (sym_eq h (sym "theorem")) (sym_eq h (sym "fulfills")))))
 ;; the forms of a file that such a load reads: what the export is asked for is what their
@@ -1399,7 +1400,7 @@
             f)
           (if (bool_and (sym_eq h (sym "type")) (type_is_e_only (Load.etab l) sc (Load.env l) s))
             (load_e_form l f s)  ; E only (its namespace was opened at pre-registration, as every type's)
-          (if (sym_eq h (sym "realize")) (Prod.mk (load_realize l f s) f)
+          (if (sym_eq h (sym "realize")) (load_realize_form l f s)
           (if (sym_eq h (sym "derive")) (load_derive l f s depth)
           (if (sym_eq h (sym "fulfills"))
             (match (obligation_named l sc s)
@@ -1739,6 +1740,41 @@
     ((cons _ r) (inducts_in r))))
 ;; a realization: the E body under an admitted constant's identity; its equations admitted
 ;; as theorems through the same path as any declaration — one refused, nothing attached
+;; a fn or a supplied realize with a function-typed binder: a template. It has no program of
+;; its own, and its instances are the typed route's — so under the driver's --unchecked, where
+;; nothing enters that route, the form is passed over, as the bootstrap's reader passes it:
+;; a file that holds one loads there, and a call of one has no reading
+(fn takes_function ((s SExpr)) Bool
+  (match s
+    ((SList (cons _ (cons _ (cons (SList bs) _)))) (fn_binder_in bs))
+    (_ false)))
+(fn fn_binder_in ((bs (List SExpr))) Bool
+  (measure (struct bs))
+  (match bs
+    (nil false)
+    ((cons b r) (if (binder_takes_fn b) true (fn_binder_in r)))))
+(fn binder_takes_fn ((b SExpr)) Bool
+  (match b
+    ((SList (cons _ (cons (SList (cons (SSym a) _)) nil))) (sym_eq a (sym "->")))
+    (_ false)))
+;; a realize. Under the driver's --unchecked a supplied body is the realized constant's program
+;; and nothing more: the classifier's reading of it (classify_realize), as a fn is read there —
+;; its equations, and the theorems an (equations …) clause names, are the check's, a load
+;; without the flag. Else, and for a (realize NAME (view)), the typed route's
+(fn load_realize_form ((l Load) (f Fx) (s SExpr)) (Prod Load Fx)
+  (if (bool_and (Load.unchecked l) (takes_function s)) (Prod.mk l f)
+  (let ((l1 (scan_form l f s)) (sc (fx_scope l f)))
+    (let
+      ((plain (Option CRes)
+         (if (Load.unchecked l)
+           (classify_realize (Load.etab l1) sc (Load.env l1) (realize_subject sc (Load.env l1) s) s)
+           none)))
+      (match plain
+        ((some res)
+         (e_first_done l1 f (sym "realize") (realize_subject sc (Load.env l1) s) (sym "unchecked")
+           (sym "e_first")
+           res))
+        (none (Prod.mk (load_realize l f s) f)))))))
 (fn load_realize ((l0 Load) (f Fx) (s SExpr)) Load
   (let ((l (scan_form l0 f s)) (sc (fx_scope l0 f)))
     (match (realize_dispatch (Load.etab l) sc (Load.env l) s)
@@ -1894,14 +1930,16 @@
               (utf8 " is an admitted constant: realize it, or declare another name"))))
         f)
     (if (sym_eq (form_head s) (sym "fn"))
-      (if (Load.unchecked l1) (load_e_first l1 f s (sym "unchecked") (sym "e_first"))
-      (match (load_fn l1 f s 2)
-        ((Prod.mk l2 f2)
-         (if (= (len (Load.parked l2)) (len (Load.parked l1)))
-           ;; loaded, not parked: the readings kept of the forms that name it hold no longer
-           (match (retry_parked (ld_forget l2 (form_name sc s)) f2 (+ 1 (len (Load.parked l2))))
-             ((Prod.mk l3 f3) (settle_groups l3 f3 (+ 1 (len (Load.parked l3))))))
-           (settle_groups l2 f2 (+ 1 (len (Load.parked l2))))))))
+      (if (Load.unchecked l1)
+        (if (takes_function s) (Prod.mk l1 f)
+        (load_e_first l1 f s (sym "unchecked") (sym "e_first")))
+        (match (load_fn l1 f s 2)
+          ((Prod.mk l2 f2)
+           (if (= (len (Load.parked l2)) (len (Load.parked l1)))
+             ;; loaded, not parked: the readings kept of the forms that name it hold no longer
+             (match (retry_parked (ld_forget l2 (form_name sc s)) f2 (+ 1 (len (Load.parked l2))))
+               ((Prod.mk l3 f3) (settle_groups l3 f3 (+ 1 (len (Load.parked l3))))))
+             (settle_groups l2 f2 (+ 1 (len (Load.parked l2))))))))
     (if (sym_eq (form_head s) (sym "type")) (load_unheld_type l1 f s)
     (load_extern l1 f s))))))
 ;; a type with a field over a type K does not hold. When each such type stands below in the
@@ -2117,14 +2155,23 @@
   (match s
     ((SList (cons _ args)) args)
     (_ nil)))
-;; the classifier's program alone
+;; the classifier's program alone. A proof written in the body is refused where this reading is
+;; the form's only one in a load that checks (classify_form: nothing would check the proof);
+;; under the driver's --unchecked it is passed over (classify_checked), the proof being checked
+;; by the load of the same source without the flag — what a build omits, the check does
 (fn load_e_first ((l1 Load) (f Fx) (s SExpr) (why Symbol) (route Symbol)) (Prod Load Fx)
-  (match (classify_form (Load.etab l1) (fx_scope l1 f) (Load.env l1) s)
-    ((CErr e m) (Prod.mk (ld_rec l1 (RClassify (form_name (fx_scope l1 f) s) e m)) f))
+  (e_first_done l1 f (form_head s) (form_name (fx_scope l1 f) s) why route
+    (if (Load.unchecked l1) (classify_checked (Load.etab l1) (fx_scope l1 f) (Load.env l1) s)
+    (classify_form (Load.etab l1) (fx_scope l1 f) (Load.env l1) s))))
+;; what the classifier answered for the form of head h and name k, entered: its refusal, or
+;; its program
+(fn e_first_done ((l1 Load) (f Fx) (h Symbol) (k Name) (why Symbol) (route Symbol) (res CRes))
+  (Prod Load Fx)
+  (match res
+    ((CErr e m) (Prod.mk (ld_rec l1 (RClassify k e m)) f))
     ((COk d)
      (Prod.mk
-       (ld_rec (ld_with_e l1 (es_add_decl (Load.etab l1) d))
-         (RRun (form_head s) (edecl_name d) why route nil))
+       (ld_rec (ld_with_e l1 (es_add_decl (Load.etab l1) d)) (RRun h (edecl_name d) why route nil))
        f))
     ;; the lambdas the body lifted added, then the instances it takes built — programs, no L half
     ((COkT d lifted eds)
@@ -2133,7 +2180,7 @@
        ((Prod.mk l2 (some f2))
         (Prod.mk
           (ld_rec (ld_with_e l2 (es_add_decl (Load.etab l2) d))
-            (RRun (form_head s) (edecl_name d) why route nil))
+            (RRun h (edecl_name d) why route nil))
           f2))))))
 ;; the lambdas a body read by the classifier lifted: each a program alone, added once
 (fn add_e_lifted ((l Load) (f Fx) (ls (List EDecl)) (why Symbol) (route Symbol)) Load

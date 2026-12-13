@@ -109,7 +109,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 | `matcher.shard` (646) | Generates the auxiliary definition a `match` elaborates to (`mt_generate`) and recognizes one by regenerating it from its type (`mt_is_matcher`). | `kw.shard`, `scope.shard`, K's view. | `elab.shard` (`elab_match`), `tactic.shard` (the case step of `reduce`), `define.shard`, `realize.shard`, `erasure.shard`, `derive.shard`, `template.shard`. |
 | `kw.shard` (187) | The walk over K's terms from outside K: an environment, a local context and checker state (`W`), with K's `whnf`, `infer`, `is_def_eq`, `is_prop`, local creation and binder closing wrapped so that a failure is a value. | K's view only. | Every elaborating file: `unify`, `elab`, `tactic`, `arith`, `spelling`, `matcher`, `reader`, `loader`, `define`, `realize`, `derive`, `erase`, `erasure`, `template`, `classify`, `inhabit`, `run`, `predef`. |
 | `elab.shard` (2,927), proof-related parts | The term elaborator the steps call for every TERM, PROP, LEMMA and FACT (`elab`, `elab_type`); the elaborator state `El`; `el_finish` and `unsolved_msg` (the refusals for undetermined arguments); `decision_of` and `no_decision` (what `decide` and `if` can decide); `el_sees` (can the module cite this constant); the `pending_obligation` refusal on citing a pending name. | `unify.shard`, `matcher.shard`, `scope.shard`, `spelling.shard`, `kw.shard`. | `reader.shard`, `tactic.shard`, `arith.shard`, `engine.shard`, `derive.shard`, `loader.shard`. |
-| `loader.shard` (7,315), proof-related parts | Reads the sidecar once per file, and once for the implementation file of a view where its check begins (`read_sidecar`, over `sidecar.shard`), and puts the code it holds for functions' holes into their forms before any form is read (`apply_fills`: `FILLED`, or `PENDING fill_stale`); computes the file's parts of the key (`req_ctx`) and gives each accepted theorem its key (`accept_key`), the walk's memo kept in one field with K's memo of axiom closures (`Memos`); turns a reading and a question's answer into records (`RPending`, `RProved`, `REngine`, `RTactic`, `RSidecar`, `RRecon`; `rd_plain`, and `asked_plain` for an answer, applied to the load as it stood before the form that asked so that a form read again leaves one record); keeps the pending names (`Load.pending`); handles `(fulfills f.dec_N PROOF)` (`load_discharge`, `discharge_done`, `settle_discharge`, `fulfills_cycle`); keeps the question a reading stopped at (`Load.asked`), leaves one that a derivation's form asks (`rd_at`), finds the sidecar's entry for it (`asked_filed`: by the theorem's or the obligation's name) and answers it as a build does (`asked_sided`, over the reader's `asked_entry`); holds the names a prover wants fetched with every file (`Load.kit`); and handles a view's `fulfills` (`fulfil`, `fulfil_done`); checks a `bin`'s `requires` against pending theorems (`bin_requires`); prints every record (`show_rec`) and the counts. | `reader.shard`, `tactic.shard`, `elab.shard`, K. | `load.shard`, `api.shard`, `run.shard`, the loader tests. |
+| `loader.shard` (7,362), proof-related parts | Reads the sidecar once per file, and once for the implementation file of a view where its check begins (`read_sidecar`, over `sidecar.shard`), and puts the code it holds for functions' holes into their forms before any form is read (`apply_fills`: `FILLED`, or `PENDING fill_stale`); computes the file's parts of the key (`req_ctx`) and gives each accepted theorem its key (`accept_key`), the walk's memo kept in one field with K's memo of axiom closures (`Memos`); turns a reading and a question's answer into records (`RPending`, `RProved`, `REngine`, `RTactic`, `RSidecar`, `RRecon`; `rd_plain`, and `asked_plain` for an answer, applied to the load as it stood before the form that asked so that a form read again leaves one record); keeps the pending names (`Load.pending`); handles `(fulfills f.dec_N PROOF)` (`load_discharge`, `discharge_done`, `settle_discharge`, `fulfills_cycle`); keeps the question a reading stopped at (`Load.asked`), leaves one that a derivation's form asks (`rd_at`), finds the sidecar's entry for it (`asked_filed`: by the theorem's or the obligation's name) and answers it as a build does (`asked_sided`, over the reader's `asked_entry`); holds the names a prover wants fetched with every file (`Load.kit`); and handles a view's `fulfills` (`fulfil`, `fulfil_done`); checks a `bin`'s `requires` against pending theorems (`bin_requires`); prints every record (`show_rec`) and the counts. | `reader.shard`, `tactic.shard`, `elab.shard`, K. | `load.shard`, `api.shard`, `run.shard`, the loader tests. |
 
 #### Other files on the path of a proof
 
@@ -186,7 +186,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   names `rn_H`, the lookup `accel_ref` and `accel_ref_closure`. Produced by `gen_pins.sh`;
   checked by `t0_full.sh` (all 20 pinned on the export) and `k/test/accel_test.shard`.
   Rests on decl. Called by add (the match), t0 (`pin_candidates`), loader (`k_kit`).
-- `refgen.shard` (665) — `show_refs`: prints each candidate's identity closure as `REF ` lines
+- `refgen.shard` (674) — `show_refs`: prints each candidate's identity closure as `REF ` lines
   (the generated section of accel_pins), what a row cites above it: the names, the term nodes,
   the rows, the table's buckets and the table, the closures. Generation only. Rests on add, host. Called by t0 under
   `--pins`.
@@ -328,13 +328,13 @@ is public and outside its directory: `name`, `level`, `expr` (terms, node data, 
 | file (`v3/kernel/k/`) | lines | holds |
 |---|---|---|
 | `env.shard` | 39 | `CheckedEnv`: constants by name hash, whether `Quot` is declared, the pinned names, the node-id watermark |
-| `tc.shard` | 2,768 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions |
-| `inductive.shard` | 1,366 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
+| `tc.shard` | 2,769 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. Imports the library's list file (`v3/std/list.shard`): K's `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs realized there |
+| `inductive.shard` | 1,370 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
 | `nested.shard` | 1,050 | nested inductives through auxiliary mutual types |
 | `add.shard` | 519 | `check`: admission per kind, the `Quot` constants, the pin match, the raw entry |
 | `axioms.shard` | 277 | axiom closures |
-| `import.shard` | 854 | export records → tables → declarations → checks; generated constants against exported ones |
-| `accel_pins.shard`, `refgen.shard` | 5,136, 665 | the generated reference rows for the pins; their generator, on no checking path |
+| `import.shard` | 861 | export records → tables → declarations → checks; generated constants against exported ones |
+| `accel_pins.shard`, `refgen.shard` | 5,135, 674 | the generated reference rows for the pins; their generator, on no checking path |
 | `mod.req.shard`, `k.shard` | 109, 13 | the view; the implementation's import list |
 
 ### What `check` does
@@ -519,7 +519,7 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    evaluator runs them and supplies integer arithmetic and the host calls. What the reader reads
    is compared with the V3 loader's program on every toolchain root (`parity_test.sh`). It reads
    them by a table of facts about Init's constants kept in the tree (`v3/kernel/init.facts`,
-   39 lines: which arguments of `List.cons` or `Prod.mk` exist at run time, and the like). The
+   72 lines: which arguments of `List.cons` or `Prod.mk` exist at run time, and the like). The
    table is believed; the same test has the loader print it again from K. A checker
    run as a native binary (`v3/bin/load`, `v3/bin/t0`, …) adds the back end (`lower.shard`,
    `cgen.shard`, `emit.shard`), the runtime `rt.h`, `cc -O2`, and the bootstrap run that wrote the
@@ -795,8 +795,8 @@ seconds where the bootstrap takes minutes. A binary the loader's binary emitted 
 binary being a right compile of the loader, and `v3/build.sh --tie` is the check: each root's C
 text produced again by the other engine and compared byte for byte. CI builds every root on the
 bootstrap and runs the tie on every pipeline. A build loads a toolchain root `--unchecked`:
-each `fn` is read as a program alone, and the check of the toolchain's sources is a load
-without the flag. The binaries are faster and unproven, and must agree with the bootstrap: a
+each `fn` is read as a program alone, whatever is proof is passed over — a proof written in
+a body among it —, and the check of the toolchain's sources is a load without the flag. The binaries are faster and unproven, and must agree with the bootstrap: a
 difference fails a gate, one of the two is wrong, and what a program computes is what the
 evaluator written in shard computes (`ev.shard`; `LAW.md` rule 21).
 

@@ -3,8 +3,10 @@
 # `--kept DIR` checks a directory on its own, writes what that check read and printed under
 # DIR, and a later load uses the record where every file it names is unchanged. The fixture is
 # v3/pins/kept: a consumer, a sealed directory `lib` — a private file in which a function calls
-# one written below it, an import from outside the directory, a proof left to its sidecar —
-# and a second, `proofy`, whose implementation the reading of programs alone refuses.
+# one written below it, an import from outside the directory, a proof left to its sidecar —,
+# a second, `proofy`, whose implementation writes a proof inside a body, and a third, `shapes`,
+# whose implementation the reading of programs alone has no reading of: it calls a function
+# that takes a function.
 #
 # What must hold:
 #   the first load checks and writes (`KEPT lib checked: no record`), the second uses the
@@ -14,7 +16,9 @@
 #   the C text of a load on a used record is the C text of a load that checked, every file of
 #     it (--emit) — the declarations in the check's order, which is not the files' where a
 #     function calls one written below it, and which the record keeps;
-#   no record is written for `proofy` (`KEPT proofy unkept`), and its check stands each time;
+#   `proofy` is kept like `lib`: the reading of programs alone passes the proof over and gives
+#     the check's program;
+#   no record is written for `shapes` (`KEPT shapes unkept`), and its check stands each time;
 #   a record is not used, and the directory is checked again, after: a byte changed in a
 #     private source; in the sidecar; in the view; in a file outside the directory; the
 #     sidecar removed; a sidecar created where the check found none; a view created in the
@@ -49,7 +53,7 @@ unsorted() { [ -n "$1" ] && [ "$1" != "$(tr ' ' '\n' <<< "$1" | sort -n | paste 
 
 # ---- the fixture: checked, kept, used -------------------------------------------------------
 K=$T/k; mkdir "$K"
-roots="$F/main.shard $F/lib $F/proofy"
+roots="$F/main.shard $F/lib $F/proofy $F/shapes"
 plain=$(load --root $F $INIT $roots); rc=$?
 check "the fixture does not load without --kept (exit $rc)" [ "$rc" = 0 ]
 first=$(load --root $F $INIT --kept "$K" $roots); rc=$?
@@ -61,11 +65,15 @@ second=$(load --root $F $INIT --kept "$K" $roots); rc=$?
 check "the second load with --kept exits $rc" [ "$rc" = 0 ]
 check "the second load does not say 'KEPT lib used': $(grep '^KEPT lib' <<< "$second")" has "$second" "KEPT lib used"
 check "the load on a used record prints other records than a load without --kept" same "$(unkept "$second")" "$plain"
+# the directory with a proof inside a body: kept and used as lib is
+check "the first load does not say 'KEPT proofy checked: no record': $(grep '^KEPT proofy' <<< "$first")" has "$first" "KEPT proofy checked: no record"
+check "the first load wrote no record of proofy" [ -s "$K/proofy.kept" ]
+check "the second load does not say 'KEPT proofy used': $(grep '^KEPT proofy' <<< "$second")" has "$second" "KEPT proofy used"
 # the directory that does not read as programs alone: checked each time, never written
 for o in first second; do
-  check "the $o load does not say proofy is unkept: $(grep '^KEPT proofy' <<< "${!o}")" has "${!o}" "KEPT proofy unkept: the files it read do not read as programs without the check"
+  check "the $o load does not say shapes is unkept: $(grep '^KEPT shapes' <<< "${!o}")" has "${!o}" "KEPT shapes unkept: the files it read do not read as programs without the check"
 done
-check "a record of proofy was written" [ ! -e "$K/proofy.kept" ]
+check "a record of shapes was written" [ ! -e "$K/shapes.kept" ]
 # the record's lines are the directory's own check
 alone=$(load --root $F $INIT $F/lib); rc=$?
 check "lib does not load alone (exit $rc)" [ "$rc" = 0 ]

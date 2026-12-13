@@ -130,12 +130,13 @@ The detail, file by file, is in `KERNEL.md`.
 **For an accepted theorem to be true:**
 
 - Lean 4's type theory, and the consistency of the axioms the result lists.
-- K (`v3/kernel/k/`, about 5,800 lines, and the data types it is written over). It is reviewed
+- K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
+  of the library's functions it calls, `v3/std/list.shard`: ruling 43). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
 - The engine that runs K: the Rust bootstrap (about 5,200 lines and the Rust compiler; 3,600
   of them are the reader, which reads K's sources as it reads any program's), and the table of
-  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 39 lines, printed by
+  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 72 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
   compared with the bootstrap, not proven equal to it.
@@ -151,6 +152,10 @@ The detail, file by file, is in `KERNEL.md`.
   directory is believed as a build's outputs are —; and the loader's comparison of those
   files with the tree's, byte for byte. K ran, in another process. CI's check of the
   toolchain's own sources rests on none.
+- That the check of the toolchain's own sources is the check of what was built. A build reads
+  those sources as programs alone and passes every proof over (ruling 43); the load that
+  checks them runs on the binary built from them, and holds the checked reading's program
+  to the reader's text. The checker that checks K's source is K as built from that source.
 
 **For a compiled binary to behave as its contract says**, all of the above for each requirement, and:
 
@@ -753,6 +758,52 @@ admitted that the logic does not derive.
     loader takes one, from the view's directory —; where the model's part of the interface
     lives, the World of an outside, which names the x86 model's state and which a host
     cannot implement. So a program an engine runs is not on this World (`OPEN.md` §2).)
+
+43. *The kernel is written on the library; a build omits what its check checks; the Rust
+    reader reads what the loader gives a program.* After a survey of where evaluation time
+    goes, on the toolchain's text as lists of integers and K's own helper functions: "This
+    is less for performance and more for investing in the core constructs that make up the
+    shard project." … "Having the kernel start depending on our standard library is
+    something I think we should consider doing now, for that same reason about investing in
+    the system. The way I see it, the kernel source is a declaration of what logic is
+    required to manipulate, check, and evaluate shard. What that logic is written in only
+    matters for how easy it is to maintain and how useful it is -- and having it use our
+    standard library is a good dogfooding point if nothing else. Furthermore, defining
+    things like String there means we can have both a common definition library to pull
+    from as well as natural hooks for if we decide to have some shard evaluation processes
+    pull automated representation changes". (Given with its reason.) On three questions put
+    with a lean each — whether text is Init's `String` or a type of the library's own; K's
+    sizes; whether the Rust reader is to learn functions that take a function, the agent's
+    lean being no —: "1: yes, we can use Init's String. 2: I lean that Nat is the natural
+    tool for sizes anyway, assuming our various implementations of that are robust (and not
+    using peano numbers). … 3: I feel that K should be free to use the full shard program
+    syntax. I am happy to continue expanding the rust bootstrap implementation such that it
+    can implement that. I don't mean to allow for unrestricted use of lambdas -- we should
+    maintain the same first-order requirements there as we have established for ev.shard.
+    Anything ev.shard runs is something the rust boostrap should learn to do eventually."
+    (The third given with its reason and against the agent's lean; it is ruling 10's.) And
+    of a build's load, which passes proofs over (`--unchecked`) and had been built to refuse
+    a function with a proof written in its body: "I was under the impression it would be
+    implemented such that definitions that used theorems etc would still be imported and
+    used, since they still contain a valid program once erased." … "Omitting the checked
+    systems when bootstrapping the checker is valid so long as those checks are validated
+    elsewhere for that source. My intent was that we could cut the slow validation passes
+    when we are suffering from bootstrap inefficiencies, and so long as that source was only
+    the content we were already checking in our CI the omission was harmless." (Given with
+    its reason.) What it settles: K's sources may call the library (`v3/std`); text is to be
+    Init's `String`, the library holding its operations; sizes are to be `Nat`; the Rust
+    reader is to read every form the loader gives a program, first-order at run time as
+    rule 8 has it; and a build's load passes over whatever the load of the same source
+    without the flag checks. Built of it in the tree: K's `append` and `reverse` are Init's
+    `List.append` and `List.reverse`, their programs the library's — a pilot the owner
+    released by name, "Yes, you have permission to start the pilot" —, K importing the
+    library's list file whole; and a build's load reads a function that writes a proof as
+    its program, a supplied `realize` as its body's, and passes a function that takes a
+    function over (`DECISIONS.md`, Programs and the back end). Not built: the Rust reader's
+    and a build's reading of a call of a function that takes a function, K's sizes as
+    `Nat`, the rest of the helper file's functions in the library, anything of `String`
+    (`OPEN.md` §3). Said to the owner with the last answer and left as the trust it is: the
+    check a build omits is run by the checker built from the same source (§4).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

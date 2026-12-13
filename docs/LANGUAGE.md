@@ -506,8 +506,8 @@ function calls one written below it — the check declares the callee first — 
 the check's order, and a load that uses it takes the programs in that order: the C text of a
 build is then the same bytes with a record as without. Where the reading of programs alone does
 not give the check's program, the check stands for the load that made it and nothing is written;
-the next load checks again. A function with a proof inside its body is such a case: that
-reading refuses it (`unchecked_proof`).
+the next load checks again. A function that calls a template is such a case: that reading has
+no instance to give it.
 
 **What ties a consumer to a kept check.** Without `--kept`, K compares each implementation with
 the view's parameter as the consumer's own load holds it. With it, that comparison was made in
@@ -1158,7 +1158,7 @@ name a `def` gives a type stands for that type. Two refusals keep this honest:
 | reason | when | what to do |
 |---|---|---|
 | `unwritten_argument` | a binder is implicit *and* runtime data (`BitVec.toNat`'s width): the argument runs and is not written. The elaborator fills it in, so the typed route accepts the call and `--both` reports the function `unread` | write the call with `@` and every argument: `(@BitVec.toNat 8 x)` |
-| `unchecked_proof` | a function that is only a program writes a proof — an argument at a proposition binder, a `let` that binds one. The typed route did not read the body, and this reading passes a proof over: nothing would check it. `absurd` there is `absurd_e_first` for the same reason | give the function a reading in the logic; a `dif` reads there as the `if` it is, and its hypothesis can be passed to nothing |
+| `unchecked_proof` | in a load that checks, a function that is only a program writes a proof — an argument at a proposition binder, a `let` that binds one. The typed route did not read the body, and this reading passes a proof over: nothing would check it. `absurd` there is `absurd_e_first` for the same reason. (Under `--unchecked` the proof is passed over: the load without the flag checks it) | give the function a reading in the logic; a `dif` reads there as the `if` it is, and its hypothesis can be passed to nothing |
 
 **A function as an argument, read as a program alone.** A template's call is read in the
 elaborator's order — its bare variables, the type expected of the call, its other arguments
@@ -2139,7 +2139,7 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |
 | `--link` | after the roots, the link (above, "The link"): every declaration that rests on a view's parameter whose implementation was among the roots is checked by K once more, in an environment where the parameter's name is its implementation (`LINK` records) |
-| `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. A `fn` that writes a proof is refused (`unchecked_proof`): nothing reads it. A `theorem` and a `fulfills` are passed over: the functions they speak of have no definition there, and no program is made of a proof. The reading of a build of the toolchain (`v3/build.sh`); the check of the same sources is a load without the flag |
+| `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. What is proof is passed over, as the Rust bootstrap's reader passes it: a `theorem` and a `fulfills`; a proof written inside a `fn`, whose program is then the one the checked load gives; the equations of a supplied `realize` and the theorems its `(equations …)` clause names — the realized constant is its body's program (`RUNNABLE realize N why=unchecked route=e_first`). A `fn` or a `realize` with a function-typed binder, a template, is passed over whole: its instances are the typed route's, and a call of one has no reading here. The reading of a build of the toolchain (`v3/build.sh`), and sound only beside its check: the load of the same sources without the flag (`toolchain_check.sh`) |
 | `--facts OUT` | after a clean load, also write to OUT what the reading of programs alone takes from K about the constants of Init the loaded files cite — each one's kind, its binders written or not and run or not, an inductive's constructors (`v3/meta/facts.shard` states the format) — and the same for the files of each implementation the load linked. The Rust evaluator reads what a closure cites of Init by that table (`eval dump --root DIR --facts OUT FILE`) |
 | `--dump` | after a clean load, print the loaded program as canonical text, and nothing else |
 | `--emit DIR` | after a clean load, write the program's C text under DIR: `EMIT: DIR entry=FILE modules=N declarations=M` |
