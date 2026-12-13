@@ -73,16 +73,16 @@
 # With no argument every program is checked, at most V3_CLAIM_JOBS of them at a time (default
 # 3) AND BY MEMORY: a program's build holds about 4 GB while it lasts, and the built
 # program's run after it — the claim's proofs, the two views' directories checked, and every
-# theorem checked once more linked — from 5 GB to the runtime's region of 64 and a little
-# over, by the program (measured: docs/OPEN.md §1; a bound for each: `peak`, below). A program
+# theorem checked once more linked — from 1 GB to 18, by the program (measured:
+# docs/OPEN.md §1; a bound for each: `peak`, below). A program
 # is started where the peaks of those running and its own stay within V3_CLAIM_GB (default:
 # seven tenths of the memory free at the start, at most 280). NATIVE ONLY — an entrypoint of
 # v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load that links the implementations
 # of the toolchain's two views: half a minute on their kept checks, which `v3/build.sh --keep`
 # makes — about three minutes, once for a loader — and the sweep runs before its builds start;
-# about three minutes for a build that finds none and checks the two itself. Its run is two
-# to five minutes, `thrice`'s, `tree`'s and `mend`'s eleven) — after `v3/build.sh --all`.
+# about three minutes for a build that finds none and checks the two itself. Its run is one
+# to five minutes, `lex`'s twenty) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -90,12 +90,12 @@ ME=v3/compile/test/claim_build.sh
 # the most a program's run holds, in GB (docs/OPEN.md §1), for the sweep's lanes
 peak() {
   case $1 in
-    tree|mend|thrice) echo 70;;
-    sift) echo 46;;
-    under|rev|back) echo 34;;
-    echo|digits|nums) echo 27;;
-    greet|fills|lex) echo 5;;
-    *) echo 18;;
+    lex) echo 21;;
+    tell) echo 18;;
+    tree|mend) echo 15;;
+    rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
+    fills) echo 5;;
+    *) echo 7;;
   esac
 }
 if [ $# != 1 ]; then
