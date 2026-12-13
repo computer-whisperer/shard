@@ -7,9 +7,10 @@ use std::rc::Rc;
 use lexpr::Value;
 
 use super::facts::{Fact, Flag, Role};
-use super::settle::{self, c_type, pat_types};
+use super::settle::{self, c_type, pat_types, subst_ty};
+use super::take;
 use super::{
-    Decl, EInfo, ETy, Lit, Name, Native, NativeKind, Pat, R, Res, Scope, Tables, Tm, Unread, append, as_list,
+    Decl, EBind, EDemand, EInfo, ETy, Template, Lit, Name, Native, NativeKind, Pat, R, Res, Scope, Tables, Tm, Unread, append, as_list,
     builtin_type, head_sym, rep_row, strip_at, unread,
 };
 
@@ -25,6 +26,10 @@ pub struct Cx<'a> {
 enum Bd {
     Var(String, Option<ETy>),
     Ghost(String, bool),
+    /// where a template's instance is read from the template's source, a static parameter
+    /// at its shape: the shape's function, that function's entry where it is a constant of
+    /// the registry, the parameter's arity, the instance's captured parameters of this shape
+    Shape(String, Name, Option<&'static str>, usize, Vec<String>),
 }
 
 /// The reading context: the bound names outermost first, the fn being read
@@ -38,6 +43,7 @@ struct Rd {
 enum Hit {
     Var(usize),
     Ghost(bool),
+    Shape(Name, Option<&'static str>, usize, Vec<String>),
     None,
 }
 
@@ -55,6 +61,11 @@ impl Rd {
                 Bd::Ghost(m, p) => {
                     if m == n {
                         return Hit::Ghost(*p);
+                    }
+                }
+                Bd::Shape(m, g, p, k, caps) => {
+                    if m == n {
+                        return Hit::Shape(g.clone(), *p, *k, caps.clone());
                     }
                 }
             }
@@ -77,7 +88,7 @@ impl Rd {
             .iter()
             .filter_map(|b| match b {
                 Bd::Var(_, t) => Some(t.clone()),
-                Bd::Ghost(_, _) => None,
+                Bd::Ghost(_, _) | Bd::Shape(..) => None,
             })
             .collect()
     }
@@ -564,7 +575,7 @@ fn prop_type(cx: &Cx, r: &Rd, s: &Value) -> bool {
 fn prop_head(cx: &Cx, r: &Rd, h: &str) -> bool {
     match r.find(h) {
         Hit::Ghost(p) => p,
-        Hit::Var(_) => false,
+        Hit::Var(_) | Hit::Shape(..) => false,
         Hit::None => match cx.t.k_name(cx.sc, h) {
             Some(k) => match (cx.t.facts.get(&k), cx.t.natives.get(&k)) {
                 (_, Some(nv)) => nv.prop,
@@ -681,6 +692,7 @@ fn read_esym(cx: &Cx, r: &Rd, x: &str) -> R<Tm> {
     match r.find(x) {
         Hit::Var(i) => return Ok(Tm::BVar(i)),
         Hit::Ghost(_) => return unread("erased_in_runtime", x),
+        Hit::Shape(..) => return unread("function_value", format!("{x}: a static parameter in a runtime position")),
         Hit::None => {}
     }
     let hs = cx.t.e_values(cx.sc, x);
@@ -710,6 +722,11 @@ fn read_eapp(cx: &Cx, r: &Rd, h0: &str, args: &[&Value]) -> R<Tm> {
     match r.find(h) {
         Hit::Var(_) => return unread("bad_head", format!("{h} is a variable: there are no function values")),
         Hit::Ghost(_) => return unread("erased_in_runtime", h),
+        // a static parameter called, where an instance is read from its template's source
+        Hit::Shape(g, p, k, caps) => {
+            let ts = read_all(cx, r, args)?;
+            return shape_call(r, &g, p, k, &caps, ts);
+        }
         Hit::None => {}
     }
     let hs = cx.t.e_values(cx.sc, h);
@@ -717,7 +734,7 @@ fn read_eapp(cx: &Cx, r: &Rd, h0: &str, args: &[&Value]) -> R<Tm> {
         [(id, EInfo::Ctor { nfields, .. })] => read_known(cx, r, id, *nfields, ex, args, Kind::Ctor),
         [(id, EInfo::Fn(k))] | [(id, EInfo::Sig(k))] => read_known(cx, r, id, *k, ex, args, Kind::Call),
         [(id, EInfo::Ext(k))] => read_known(cx, r, id, *k, ex, args, Kind::Ext),
-        [(id, EInfo::Template)] => unread("template", format!("{id}: a call of a template takes an instance")),
+        [(id, EInfo::Template)] => read_template_app(cx, r, id, args),
         [(id, _)] => unread("bad_head", format!("{id} is a type")),
         [] => {
             if let Some((id, k)) = prim_of(cx.sc, h) {
@@ -738,6 +755,147 @@ fn read_eapp(cx: &Cx, r: &Rd, h0: &str, args: &[&Value]) -> R<Tm> {
         }
         [(a, _), (b, _), ..] => unread("ambiguous_head", format!("{h}: {a} and {b}")),
     }
+}
+
+/// A static parameter's call at its shape: the call of the shape's function at the
+/// instance's captured parameters, then the arguments — what that call written out reads as
+/// (classify.shard shape_call).
+fn shape_call(r: &Rd, g: &str, p: Option<&'static str>, k: usize, caps: &[String], ts: Vec<Tm>) -> R<Tm> {
+    if k != ts.len() {
+        return unread("function_value", format!("a static parameter (at {g}) applied to {} arguments, its arity {k}", ts.len()));
+    }
+    let mut all = cap_vars(r, caps);
+    all.extend(ts);
+    Ok(match p {
+        None => Tm::Call(g.to_string(), all),
+        Some(q) if cmp_prim(q) => Tm::If(Box::new(Tm::Prim(q.to_string(), all)), Box::new(dec_true()), Box::new(dec_false())),
+        Some(q) => Tm::Prim(q.to_string(), all),
+    })
+}
+
+/// The instance's captured parameters of one shape, as the variables they are where read.
+fn cap_vars(r: &Rd, caps: &[String]) -> Vec<Tm> {
+    caps.iter()
+        .map(|c| match r.find(c) {
+            Hit::Var(i) => Tm::BVar(i),
+            _ => Tm::BVar(0),
+        })
+        .collect()
+}
+
+/// (TEMPLATE ARG…): the arguments read by the template's written binders — a data position
+/// as any term, a static position as a shape, transiently the name applied to its captured
+/// terms; the instance is taken once the body is read and its types are known (take.rs).
+fn read_template_app(cx: &Cx, r: &Rd, id: &str, args: &[&Value]) -> R<Tm> {
+    let Some(tm) = cx.t.templates.get(id) else {
+        return unread("template", format!("{id}: a template whose signature has no reading"));
+    };
+    if tm.ebs.len() != args.len() {
+        return unread("unsaturated", format!("{id} takes {} arguments, given {}", tm.ebs.len(), args.len()));
+    }
+    let mut ts = Vec::new();
+    for (b, a) in tm.ebs.iter().zip(args) {
+        ts.push(match b {
+            EBind::Data(_) => read_et(cx, r, a)?,
+            EBind::Static(..) => read_static_arg(cx, r, id, a)?,
+        });
+    }
+    Ok(Tm::Call(id.to_string(), ts))
+}
+
+/// A static argument: a lambda; a name with a program and no type parameters — a fn or a
+/// sig fn of the E table, a constant of the registry —, bare or applied to runtime terms
+/// (its captured values) short of its arity.
+fn read_static_arg(cx: &Cx, r: &Rd, tm: &str, s: &Value) -> R<Tm> {
+    if let Some(x) = s.as_symbol() {
+        return read_static_head(cx, r, tm, x, &[]);
+    }
+    let items = list_of(s);
+    match items.first().and_then(|h| h.as_symbol()) {
+        Some("fun") => read_elam(cx, r, &items[1..]),
+        Some(h) => read_static_head(cx, r, tm, h, &items[1..]),
+        None => unread("function_value", format!("{tm}: a static argument is a name, or a name applied to its captured values")),
+    }
+}
+
+fn read_static_head(cx: &Cx, r: &Rd, tm: &str, h: &str, gargs: &[&Value]) -> R<Tm> {
+    match r.find(h) {
+        Hit::Var(_) => return unread("function_value", format!("{h}: a variable as a static argument")),
+        Hit::Ghost(_) => return unread("erased_in_runtime", h),
+        // a static parameter passed on: its shape's function applied to the instance's
+        // captured parameters of that shape
+        Hit::Shape(g, _, _, caps) => {
+            if !gargs.is_empty() {
+                return unread("function_value", format!("a static parameter (at {g}) applied as a static argument"));
+            }
+            return Ok(Tm::Call(g, cap_vars(r, &caps)));
+        }
+        Hit::None => {}
+    }
+    let hs = cx.t.e_values(cx.sc, h);
+    match hs.as_slice() {
+        [(id, EInfo::Fn(k))] | [(id, EInfo::Sig(k))] => {
+            let ntp = match cx.t.find_decl(id) {
+                Some(Decl::Fn { ntp, .. }) | Some(Decl::Sig { ntp, .. }) => *ntp,
+                _ => 0,
+            };
+            if ntp != 0 {
+                return unread("function_value", format!("{id}: a polymorphic fn as a static argument"));
+            }
+            if *k <= gargs.len() {
+                return unread("function_value", format!("{id} applied to {} arguments leaves none of its {k} for the static parameter", gargs.len()));
+            }
+            Ok(Tm::Call(id.clone(), read_all(cx, r, gargs)?))
+        }
+        [(id, EInfo::Ext(_))] => unread("function_value", format!("{id}: an extern as a static argument")),
+        [(id, EInfo::Template)] => unread("function_value", format!("{id}: a template as a static argument")),
+        [(id, EInfo::Ctor { .. })] => unread("function_value", format!("{id}: a constructor as a static argument")),
+        [(id, _)] => unread("unbound_name", format!("{id} is a type")),
+        [(a, _), (b, _), ..] => unread("ambiguous_head", format!("{h}: {a} and {b}")),
+        [] => {
+            // a constant of the registry is its own shape, bare or applied to its first operand
+            if let Some(k) = cx.t.k_name(cx.sc, h) {
+                if realization_of(&k).is_some() {
+                    if gargs.len() >= 2 {
+                        return unread("function_value", format!("{k} applied to {} arguments leaves none of its 2 for the static parameter", gargs.len()));
+                    }
+                    return Ok(Tm::Call(k, read_all(cx, r, gargs)?));
+                }
+            }
+            if prim_of(cx.sc, h).is_some() {
+                return unread("function_value", format!("{h}: an operator as a static argument"));
+            }
+            let _ = tm;
+            unread("unbound_name", h)
+        }
+    }
+}
+
+/// A lambda as a static argument: (fun ((x TYPE)…) E) — each binder states its type, a
+/// closed E type, and the body is read under them.
+fn read_elam(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
+    let [bs, body] = args else { return unread("bad_shape", "(fun ((x TYPE)…) E)") };
+    if bs.as_symbol().is_some() || bs.as_str().is_some() {
+        return unread("bad_shape", "(fun ((x TYPE)…) E)");
+    }
+    let bs = list_of(bs);
+    if bs.is_empty() {
+        return unread("bad_shape", "a lambda binds a variable: (fun ((x TYPE)…) E)");
+    }
+    let mut r1 = r.clone();
+    let mut types = Vec::new();
+    for b in &bs {
+        let b = list_of(b);
+        let (x, ty) = match b.as_slice() {
+            [x, ty] if x.as_symbol().is_some() => (x.as_symbol().unwrap(), *ty),
+            _ => return unread("bad_shape", "a lambda's binder is (NAME TYPE): its type is written"),
+        };
+        let t = read_ety(cx, &[], ty)?;
+        r1 = r1.bind(x, Some(t.clone()));
+        types.push(t);
+    }
+    let b = read_et(cx, &r1, body)?;
+    Ok(Tm::Lam(types, None, Box::new(b)))
 }
 
 /// A head the E table knows: its runtime arguments among those written.
@@ -1362,9 +1520,36 @@ pub fn signature(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
     let Some(h) = items.first().and_then(|h| h.as_symbol()) else { return };
     match h {
         "fn" | "realize" => {
-            let Some((id, bs, ret, _)) = fn_parts(t, sc, &items) else { return };
-            if matches!(t.einfo(&id), Some(EInfo::Template) | None) {
-                return;
+            let Some((id, bs, ret, rest)) = fn_parts(t, sc, &items) else { return };
+            match t.einfo(&id) {
+                None => return,
+                // a form that writes a binder at a function type: a template, its signature
+                // and its source kept for a call and for its instances; or, where that
+                // binder is a proof's, a fn as any
+                Some(EInfo::Template) => match template_sig(&Cx { t, sc }, &bs, ret) {
+                    Ok(Some((ebs, rt, nt))) => {
+                        let tm = Template {
+                            sc: sc.clone(),
+                            bs: bs.iter().map(|v| (*v).clone()).collect(),
+                            ret: ret.clone(),
+                            rest: rest.iter().map(|v| (*v).clone()).collect(),
+                            ebs,
+                            rt,
+                            nt,
+                        };
+                        t.templates.insert(id, tm);
+                        return;
+                    }
+                    Ok(None) => {
+                        let tag = sc.tag.clone();
+                        t.register(&id, &tag, EInfo::Fn(value_binders(&bs)));
+                    }
+                    Err(u) => {
+                        t.unread.push((id, u));
+                        return;
+                    }
+                },
+                Some(_) => {}
             }
             match read_sig(&Cx { t, sc }, &bs, ret) {
                 Ok(sig) => {
@@ -1433,14 +1618,151 @@ pub fn body(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
         let t0 = read_et(&cx, &r, b)?;
         let tys: Vec<Option<ETy>> = sig.types.iter().cloned().map(Some).collect();
         let t1 = settle::settle_ops(t, &tys, &Some(sig.ret.clone()), t0)?;
-        Ok(settle::expand_rows(t1))
+        // the instances the body takes, the lambdas it lifts
+        let mut tk = take::Tk::new(&id);
+        let t2 = take::take_instances(t, sc, &tys, t1, &mut tk)?;
+        Ok((settle::expand_rows(t2), tk))
     })();
     match res {
-        Ok(tm) => {
+        Ok((tm, tk)) => {
             if let Some(Decl::Fn { body, .. }) = t.decls.get_mut(&id) {
                 *body = Some(tm);
             }
+            take::enter(t, sc, &id, tk.lifted, tk.demands, 64);
         }
         Err(u) => t.unread.push((id, u)),
     }
+}
+
+/// (-> D… R) with a domain: the domains and the result, as written.
+fn arrow_parts<'a>(ty: &'a Value) -> Option<Vec<&'a Value>> {
+    if head_sym(ty) != Some("->") {
+        return None;
+    }
+    let items = list_of(ty);
+    if items.len() < 3 { None } else { Some(items[1..].to_vec()) }
+}
+
+/// A template's written binders as a call is read by them, from its source: `(T Type)` a
+/// type parameter, a proof or a predicate none, `(f (-> D… R))` a static parameter at its
+/// domains and result, any other its E type; with them the result's type and the count of
+/// type parameters. None where no binder is static: the form is a fn as any
+/// (classify.shard template_sig).
+fn template_sig(cx: &Cx, bs: &[&Value], ret: &Value) -> R<Option<(Vec<EBind>, ETy, usize)>> {
+    let mut tps: Vec<String> = Vec::new();
+    let mut bound: Vec<Bd> = Vec::new();
+    let mut ebs = Vec::new();
+    let mut statics = 0;
+    for b in bs {
+        let b = list_of(b);
+        let (x, ty) = match b.as_slice() {
+            [x, ty] if x.as_symbol().is_some() => (x.as_symbol().unwrap(), *ty),
+            _ => return unread("bad_binder", "a binder is (x TYPE)"),
+        };
+        if is_type_sym(ty) {
+            tps.push(x.to_string());
+            bound.push(Bd::Ghost(x.to_string(), false));
+            continue;
+        }
+        let pred = is_pred_sort(ty);
+        if pred || prop_type(cx, &Rd { bound: bound.clone(), own: None }, ty) {
+            bound.push(Bd::Ghost(x.to_string(), pred));
+            continue;
+        }
+        if let Some(parts) = arrow_parts(ty) {
+            let mut ts = Vec::new();
+            for p in &parts {
+                ts.push(read_ety(cx, &tps, p)?);
+            }
+            let res = ts.pop().unwrap();
+            ebs.push(EBind::Static(ts, res));
+            bound.push(Bd::Ghost(x.to_string(), false));
+            statics += 1;
+            continue;
+        }
+        let t = read_ety(cx, &tps, ty)?;
+        bound.push(Bd::Var(x.to_string(), Some(t.clone())));
+        ebs.push(EBind::Data(t));
+    }
+    if statics == 0 {
+        return Ok(None);
+    }
+    let rt = read_ety(cx, &tps, ret)?;
+    Ok(Some((ebs, rt, tps.len())))
+}
+
+/// An instance read from its template's source: BINDERS RET (measure M)? BODY read as the
+/// fn they are with each `(T Type)` binder at the instance's type argument and each static
+/// binder standing for its shape. The captured values are the instance's leading
+/// parameters, shape by shape, under names no source can write; the template's data binders
+/// follow. The body's names are read in the template's scope and the instances it takes
+/// are named in the taker's; a call of the template itself that is not this instance is the
+/// recursion at other shapes (classify.shard classify_instance).
+pub fn classify_instance(t: &Tables, tm: &Template, taker: &Scope, d: &EDemand) -> R<(Decl, Vec<Decl>, Vec<EDemand>)> {
+    let cx = Cx { t, sc: &tm.sc };
+    let ctys: Vec<ETy> = d.shapes.iter().flat_map(|s| s.ctys.iter().cloned()).collect();
+    let cnames: Vec<String> = (0..ctys.len()).map(|i| format!("captured {i}")).collect();
+    let mut bound: Vec<Bd> = cnames.iter().zip(&ctys).map(|(n, ty)| Bd::Var(n.clone(), Some(ty.clone()))).collect();
+    let mut tps: Vec<String> = Vec::new();
+    let mut ptypes: Vec<ETy> = Vec::new();
+    let mut shapes = d.shapes.iter();
+    let mut taken = 0;
+    let no_match = || -> Unread { Unread("function_value", format!("{}: the instance's shapes do not match the template's static parameters", d.c)) };
+    for b in &tm.bs {
+        let b = list_of(b);
+        let (x, ty) = match b.as_slice() {
+            [x, ty] if x.as_symbol().is_some() => (x.as_symbol().unwrap(), *ty),
+            _ => return unread("bad_binder", "a binder is (x TYPE)"),
+        };
+        if is_type_sym(ty) {
+            tps.push(x.to_string());
+            bound.push(Bd::Ghost(x.to_string(), false));
+            continue;
+        }
+        let pred = is_pred_sort(ty);
+        if pred || prop_type(&cx, &Rd { bound: bound.clone(), own: None }, ty) {
+            bound.push(Bd::Ghost(x.to_string(), pred));
+            continue;
+        }
+        if let Some(parts) = arrow_parts(ty) {
+            let Some(sh) = shapes.next() else { return Err(no_match()) };
+            if sh.k + 1 != parts.len() {
+                return Err(no_match());
+            }
+            let prim = match t.find_decl(&sh.g) {
+                Some(Decl::Fn { .. }) | Some(Decl::Sig { .. }) => None,
+                _ => realization_of(&sh.g),
+            };
+            let caps = cnames[taken..taken + sh.ctys.len()].to_vec();
+            taken += sh.ctys.len();
+            bound.push(Bd::Shape(x.to_string(), sh.g.clone(), prim, sh.k, caps));
+            continue;
+        }
+        let ty1 = subst_ty(&d.tye, &read_ety(&cx, &tps, ty)?);
+        bound.push(Bd::Var(x.to_string(), Some(ty1.clone())));
+        ptypes.push(ty1);
+    }
+    if shapes.next().is_some() {
+        return Err(no_match());
+    }
+    if tps.len() != d.tye.len() {
+        return unread("function_value", format!("{}: the instance's type arguments do not match the template's type parameters", d.c));
+    }
+    let rt = subst_ty(&d.tye, &read_ety(&cx, &tps, &tm.ret)?);
+    let mut all = ctys;
+    all.extend(ptypes);
+    let rest: Vec<&Value> = tm.rest.iter().collect();
+    let Some(b) = body_form(&rest) else { return unread("bad_shape", "NAME ((x TYPE)…) RET (measure M)? BODY") };
+    let r = Rd { bound, own: None };
+    let t0 = read_et(&cx, &r, b)?;
+    let tys: Vec<Option<ETy>> = all.iter().cloned().map(Some).collect();
+    let t1 = settle::settle_ops(t, &tys, &Some(rt.clone()), t0)?;
+    let mut tk = take::Tk::new(&d.name);
+    let t2 = take::take_instances(t, taker, &tys, t1, &mut tk)?;
+    if tk.demands.iter().any(|x| x.c == d.c && x.name != d.name) {
+        return unread("realize_descent", format!("{}: a recursive call at other static arguments or type arguments", d.c));
+    }
+    let demands = tk.demands.into_iter().filter(|x| x.name != d.name).collect();
+    let decl = Decl::Fn { name: d.name.clone(), ntp: 0, params: all, ret: rt, body: Some(settle::expand_rows(t2)) };
+    Ok((decl, tk.lifted, demands))
 }

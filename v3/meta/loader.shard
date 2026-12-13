@@ -364,6 +364,10 @@
 ;; the view parameters admitted,
 ;; the E table (etable.shard: every E declaration by identity and suffix),
 ;; the pending roots each realization carries
+;; a template kept as its source, for the instances read from it (classify.shard
+;; classify_instance): its identity, the scope its form stands in, its binders, its result, and
+;; what follows them — a measure, the body; an equations clause left out
+(type STm (MkSTm Name Scope (List SExpr) SExpr (List SExpr)))
 (record Load (root (List (List Int))) (env CheckedEnv) (memo Memos) (mods (List Loaded))
   (init InitSt)
   (tbl (IntMap (List (Prod Name Name))))
@@ -388,6 +392,8 @@
   (derived (List Derived))  ; the derivation table: an entry is visible where its procedure is
   (templates (List (Prod Name Template)))  ; the templates defined, for the instances a body demands
   (instances (List Demand))  ; the instances built, by name — a second taking at other arguments under one name is refused
+  (stemplates (List (Prod Name STm)))  ; the templates as their sources: under the driver's --unchecked every template — no typed route reads its form, and its instances are read from it (build_src_demands) —, under --both each beside the typed route's, for the comparison of an instance's two readings
+  (einstances (List EDemand))  ; the instances read from a template's source, by name; the typed route's are `instances`
   (budget Int)  ; the instances of one template this load may build: instance_budget, or the driver's --instance-budget
   (kit (List Name))  ; names of Lean's library every file's demand asks for besides its own tokens' and the toolchain's kit: a prover's lemmas, which its blocks cite and no file names (prove: engine.shard eng_kit); none in a build
   (both Bool)  ; the driver's --both: each fn the typed route gives a program is read by the classifier too, and the two programs compared (BOTH records)
@@ -426,6 +432,8 @@
     (derived nil)
     (templates nil)
     (instances nil)
+    (stemplates nil)
+    (einstances nil)
     (budget (instance_budget))
     (kit nil)
     (both false)
@@ -1740,10 +1748,10 @@
     ((cons _ r) (inducts_in r))))
 ;; a realization: the E body under an admitted constant's identity; its equations admitted
 ;; as theorems through the same path as any declaration — one refused, nothing attached
-;; a fn or a supplied realize with a function-typed binder: a template. It has no program of
-;; its own, and its instances are the typed route's — so under the driver's --unchecked, where
-;; nothing enters that route, the form is passed over, as the bootstrap's reader passes it:
-;; a file that holds one loads there, and a call of one has no reading
+;; a fn or a supplied realize that writes a binder at a function type: a template, where that
+;; binder is no proof (an implication is written the same way: template_sig tells them apart).
+;; A template has no program of its own. Under the driver's --unchecked nothing enters the
+;; typed route, so its signature is read from its source and so are its instances
 (fn takes_function ((s SExpr)) Bool
   (match s
     ((SList (cons _ (cons _ (cons (SList bs) _)))) (fn_binder_in bs))
@@ -1757,24 +1765,101 @@
   (match b
     ((SList (cons _ (cons (SList (cons (SSym a) _)) nil))) (sym_eq a (sym "->")))
     (_ false)))
+(fn assoc_stm ((n Name) (ts (List (Prod Name STm)))) (Option STm)
+  (measure (struct ts))
+  (match ts
+    (nil none)
+    ((cons (Prod.mk m t) r) (if (name_eq m n) (some t) (assoc_stm n r)))))
+;; the binders, the result and what follows them of a fn's or a supplied realize's form
+(fn template_parts ((s SExpr)) (Option (Prod (List SExpr) (Prod SExpr (List SExpr))))
+  (match s
+    ((SList (cons _ (cons _ (cons (SList bs) (cons ret rest)))))
+     (some (Prod.mk bs (Prod.mk ret (without_equations rest)))))
+    (_ none)))
+;; the identity a fn's form declares, or a realize's realizes
+(fn template_subject ((l Load) (f Fx) (s SExpr)) Name
+  (if (sym_eq (form_head s) (sym "realize")) (realize_subject (fx_scope l f) (Load.env l) s)
+  (form_name (fx_scope l f) s)))
+;; a file's templates as their sources, before any of its bodies is read — a body calls a
+;; template declared below it. Under the driver's --unchecked each is registered in the E
+;; table with the signature its source states (classify.shard template_sig), which a call is
+;; read by; under --both the source alone is kept, beside what the typed route registers
+(fn src_templates ((l Load) (f Fx) (forms (List SExpr))) Load
+  (measure (struct forms))
+  (match forms
+    (nil l)
+    ((cons s r)
+     (src_templates
+       (if
+         (bool_and
+           (bool_or (sym_eq (form_head s) (sym "fn")) (sym_eq (form_head s) (sym "realize")))
+           (takes_function s))
+         (src_template l f (template_subject l f s) s)
+         l)
+       f
+       r))))
+(fn src_template ((l Load) (f Fx) (k Name) (s SExpr)) Load
+  (match (template_parts s)
+    (none l)
+    ((some (Prod.mk bs (Prod.mk ret rest)))
+     (let ((stm (Prod.mk k (MkSTm k (fx_scope l f) bs ret rest))))
+       (if (bool_not (Load.unchecked l)) (with Load l (stemplates (cons stm (Load.stemplates l))))
+       (match (template_sig (Load.etab l) (fx_scope l f) (Load.env l) bs ret)
+         ((TsErr _ _) l)
+         ((TsOk ebs rt nt statics)
+          (match statics
+            (nil l)
+            (_
+              (with Load
+                (ld_with_e l
+                  (es_register (Load.etab l) k (Fx.module f) (EITemplate (len statics) ebs rt nt)))
+                (stemplates (cons stm (Load.stemplates l)))))))))))))
+;; a template's form under the driver's --unchecked: TEMPLATE, its source registered before
+;; the file's bodies (src_templates) or here; its signature's refusal where that does not
+;; read; None for a form whose arrow is a proof's — an ordinary fn
+(fn src_template_at ((l Load) (f Fx) (k Name) (s SExpr)) (Option Load)
+  (match (template_parts s)
+    (none none)
+    ((some (Prod.mk bs (Prod.mk ret _)))
+     (match (template_sig (Load.etab l) (fx_scope l f) (Load.env l) bs ret)
+       ((TsErr e m) (some (ld_rec l (RClassify k e m))))
+       ((TsOk _ _ _ statics)
+        (match statics
+          (nil none)
+          (_
+            (some
+              (ld_rec
+                (match (assoc_stm k (Load.stemplates l))
+                  ((some _) l)
+                  (none (src_template l f k s)))
+                (RTemplate k statics nil))))))))))
 ;; a realize. Under the driver's --unchecked a supplied body is the realized constant's program
 ;; and nothing more: the classifier's reading of it (classify_realize), as a fn is read there —
 ;; its equations, and the theorems an (equations …) clause names, are the check's, a load
-;; without the flag. Else, and for a (realize NAME (view)), the typed route's
+;; without the flag —, and one that takes a function is a template read from its source
+;; (src_template_at). Else, and for a (realize NAME (view)), the typed route's
 (fn load_realize_form ((l Load) (f Fx) (s SExpr)) (Prod Load Fx)
-  (if (bool_and (Load.unchecked l) (takes_function s)) (Prod.mk l f)
   (let ((l1 (scan_form l f s)) (sc (fx_scope l f)))
-    (let
-      ((plain (Option CRes)
-         (if (Load.unchecked l)
-           (classify_realize (Load.etab l1) sc (Load.env l1) (realize_subject sc (Load.env l1) s) s)
-           none)))
-      (match plain
-        ((some res)
-         (e_first_done l1 f (sym "realize") (realize_subject sc (Load.env l1) s) (sym "unchecked")
-           (sym "e_first")
-           res))
-        (none (Prod.mk (load_realize l f s) f)))))))
+    (match
+      (if (bool_and (Load.unchecked l) (takes_function s))
+        (src_template_at l1 f (realize_subject sc (Load.env l1) s) s)
+        none)
+      ((some l2) (Prod.mk l2 f))
+      (none
+        (let
+          ((plain (Option CRes)
+             (if (Load.unchecked l)
+               (classify_realize (Load.etab l1) sc (Load.env l1)
+                 (realize_subject sc (Load.env l1) s)
+                 s)
+               none)))
+          (match plain
+            ((some res)
+             (e_first_done l1 f (sym "realize") (realize_subject sc (Load.env l1) s)
+               (sym "unchecked")
+               (sym "e_first")
+               res))
+            (none (Prod.mk (load_realize l f s) f))))))))
 (fn load_realize ((l0 Load) (f Fx) (s SExpr)) Load
   (let ((l (scan_form l0 f s)) (sc (fx_scope l0 f)))
     (match (realize_dispatch (Load.etab l) sc (Load.env l) s)
@@ -1931,8 +2016,9 @@
         f)
     (if (sym_eq (form_head s) (sym "fn"))
       (if (Load.unchecked l1)
-        (if (takes_function s) (Prod.mk l1 f)
-        (load_e_first l1 f s (sym "unchecked") (sym "e_first")))
+        (match (if (takes_function s) (src_template_at l1 f (form_name sc s) s) none)
+          ((some l2) (Prod.mk l2 f))
+          (none (load_e_first l1 f s (sym "unchecked") (sym "e_first"))))
         (match (load_fn l1 f s 2)
           ((Prod.mk l2 f2)
            (if (= (len (Load.parked l2)) (len (Load.parked l1)))
@@ -2621,7 +2707,9 @@
                                          (shape_records (demand_shapes d))
                                          (decls_declare (Load.env l3) eqs)))))
                                   (match
-                                    (build_demands l4 (mix_recs (mix_recs f1 recs) recs2) name
+                                    (build_demands (both_instance l4 f1 d prog lifted)
+                                      (mix_recs (mix_recs f1 recs) recs2)
+                                      name
                                       demands
                                       (- fuel 1))
                                     ((Prod.mk l5 none) (Prod.mk l5 none))
@@ -2654,46 +2742,162 @@
     (nil (Prod.mk l (some f)))
     ((cons ed r)
      (let ((name (edemand_name ed)) (c (edemand_template ed)))
-       (match (assoc_demand name (Load.instances l))
-         ((some d0)
-          (match (edemand_to_demand (Load.etab l) (Load.env l) ed)
-            (none
-              (Prod.mk
-                (ld_rec l
-                  (RClassify taker (sym "function_value")
-                    (append (show_name name) (utf8 ": a type argument with no L reading"))))
-                none))
-            ((some d)
-             (if (demand_same d d0) (build_e_demands l f taker r)
-             (Prod.mk (ld_rec l (instance_clash taker name)) none)))))
-         (none
-           (match (over_budget l taker c)
-             ((some l1) (Prod.mk l1 none))
-             (none
-               (match (assoc_template c (Load.templates l))
-                 (none
-                   (Prod.mk (ld_rec l (RClassify taker (sym "unknown_template") (show_name c))) none))
-                 ((some tm)
-                  (match (build_instance_e (Load.etab l) (fx_scope l f) (Load.env l) tm ed)
-                    ((IEErr e m) (Prod.mk (ld_rec l (RClassify name e m)) none))
-                    ((IEOk es1 prog d lifted demands)
-                     (match (admit_lifted (ld_with_e l es1) f lifted)
-                       ((Prod.mk l1 none) (Prod.mk l1 none))
-                       ((Prod.mk l1 (some f1))
-                        (let
-                          ((l2
-                             (ld_rec
-                               (ld_add_instance
-                                 (ld_with_e l1
-                                   (es_add_decl
-                                     (es_register_all (Load.etab l1) (Fx.module f1)
-                                       (decl_infos prog))
-                                     prog))
-                                 d)
-                               (RInstance name c (shape_records (demand_shapes d)) nil))))
-                          (match (build_demands l2 f1 name demands 64)
-                            ((Prod.mk l3 none) (Prod.mk l3 none))
-                            ((Prod.mk l3 (some f3)) (build_e_demands l3 f3 taker r))))))))))))))))))
+       (if (src_only l c)
+         (match (build_src_demands l f taker (list ed) 64)
+           ((Prod.mk l1 none) (Prod.mk l1 none))
+           ((Prod.mk l1 (some f1)) (build_e_demands l1 f1 taker r)))
+         (match (assoc_demand name (Load.instances l))
+           ((some d0)
+            (match (edemand_to_demand (Load.etab l) (Load.env l) ed)
+              (none
+                (Prod.mk
+                  (ld_rec l
+                    (RClassify taker (sym "function_value")
+                      (append (show_name name) (utf8 ": a type argument with no L reading"))))
+                  none))
+              ((some d)
+               (if (demand_same d d0) (build_e_demands l f taker r)
+               (Prod.mk (ld_rec l (instance_clash taker name)) none)))))
+           (none
+             (match (over_budget l taker c)
+               ((some l1) (Prod.mk l1 none))
+               (none
+                 (match (assoc_template c (Load.templates l))
+                   (none
+                     (Prod.mk (ld_rec l (RClassify taker (sym "unknown_template") (show_name c)))
+                       none))
+                   ((some tm)
+                    (match (build_instance_e (Load.etab l) (fx_scope l f) (Load.env l) tm ed)
+                      ((IEErr e m) (Prod.mk (ld_rec l (RClassify name e m)) none))
+                      ((IEOk es1 prog d lifted demands)
+                       (match (admit_lifted (ld_with_e l es1) f lifted)
+                         ((Prod.mk l1 none) (Prod.mk l1 none))
+                         ((Prod.mk l1 (some f1))
+                          (let
+                            ((l2
+                               (ld_rec
+                                 (ld_add_instance
+                                   (ld_with_e l1
+                                     (es_add_decl
+                                       (es_register_all (Load.etab l1) (Fx.module f1)
+                                         (decl_infos prog))
+                                       prog))
+                                   d)
+                                 (RInstance name c (shape_records (demand_shapes d)) nil))))
+                            (match
+                              (build_demands (both_instance l2 f1 d prog lifted) f1 name demands 64)
+                              ((Prod.mk l3 none) (Prod.mk l3 none))
+                              ((Prod.mk l3 (some f3)) (build_e_demands l3 f3 taker r)))))))))))))))))))
+;; a template the load holds as its source alone: no typed route read its form
+(fn src_only ((l Load) (c Name)) Bool
+  (match (assoc_template c (Load.templates l))
+    ((some _) false)
+    (none
+      (match (assoc_stm c (Load.stemplates l))
+        ((some _) true)
+        (none false)))))
+;; the instances of templates read from source (the driver's --unchecked): each the
+;; classifier's reading of its template's form at the demand's types and shapes
+;; (classify.shard classify_instance) — a program, the lambdas its body lifts, the instances
+;; it takes in turn, to a fixpoint. One built under the name is reused when the demand's
+;; arguments are the same and refused when they differ; a template at its budget refuses the
+;; next
+(fn build_src_demands ((l Load) (f Fx) (taker Name) (eds (List EDemand)) (fuel Int))
+  (Prod Load (Option Fx))
+  (measure (Int.natAbs fuel) (List.length eds))
+  (if (< fuel 1)
+    (Prod.mk (ld_rec l (RClassify taker (sym "define_loop") (utf8 "the instances did not settle")))
+      none)
+    (match eds
+      (nil (Prod.mk l (some f)))
+      ((cons ed r)
+       (let ((name (edemand_name ed)) (c (edemand_template ed)))
+         (match (assoc_edemand name (Load.einstances l))
+           ((some d0)
+            (if (edemand_same ed d0) (build_src_demands l f taker r fuel)
+            (Prod.mk (ld_rec l (instance_clash taker name)) none)))
+           (none
+             (match (over_ebudget l taker c)
+               ((some l1) (Prod.mk l1 none))
+               (none
+                 (match (assoc_stm c (Load.stemplates l))
+                   (none
+                     (Prod.mk (ld_rec l (RClassify taker (sym "unknown_template") (show_name c)))
+                       none))
+                   ((some (MkSTm _ sc bs ret rest))
+                    (match
+                      (classify_instance (Load.etab l) sc (fx_scope l f) (Load.env l) c name
+                        (edemand_types ed)
+                        (edemand_shapes ed)
+                        bs
+                        ret
+                        rest)
+                      ((CErr e m) (Prod.mk (ld_rec l (RClassify name e m)) none))
+                      ((COk d) (build_src_demands (src_instance l f ed d nil) f taker r (- fuel 1)))
+                      ((COkT d lifted eds2)
+                       (match
+                         (build_src_demands (src_instance l f ed d lifted) f name eds2 (- fuel 1))
+                         ((Prod.mk l3 none) (Prod.mk l3 none))
+                         ((Prod.mk l3 (some f3)) (build_src_demands l3 f3 taker r (- fuel 1)))))))))))))))))
+;; an instance read from source, entered: the lambdas its body lifted, its program, INSTANCE
+(fn src_instance ((l Load) (f Fx) (ed EDemand) (d EDecl) (lifted (List EDecl))) Load
+  (let ((l1 (add_e_lifted l f lifted (sym "unchecked") (sym "e_first"))))
+    (ld_rec
+      (with Load
+        (ld_with_e l1 (es_add_decl (es_register_all (Load.etab l1) (Fx.module f) (decl_infos d)) d))
+        (einstances (cons ed (Load.einstances l1))))
+      (RInstance (edemand_name ed) (edemand_template ed) (eshape_records (edemand_shapes ed)) nil))))
+(fn assoc_edemand ((n Name) (ds (List EDemand))) (Option EDemand)
+  (measure (struct ds))
+  (match ds
+    (nil none)
+    ((cons d r) (if (name_eq (edemand_name d) n) (some d) (assoc_edemand n r)))))
+(fn einstances_of ((c Name) (ds (List EDemand))) Int
+  (measure (struct ds))
+  (match ds
+    (nil 0)
+    ((cons d r) (+ (if (name_eq (edemand_template d) c) 1 0) (einstances_of c r)))))
+(fn over_ebudget ((l Load) (taker Name) (c Name)) (Option Load)
+  (if (<= (Load.budget l) (einstances_of c (Load.einstances l)))
+    (some
+      (ld_rec l
+        (RClassify taker (sym "specialization_budget")
+          (append (show_name c)
+            (append (utf8 ": ")
+              (append (show_nat (Load.budget l))
+                (utf8
+                  " instances in this load already — the budget is a refusal, never a proof of anything; take fewer shapes, or raise it with --instance-budget")))))))
+    none))
+;; under --both: an instance the typed route built, read again from its template's source
+;; (classify.shard classify_instance) in the taker's scope, and the two programs compared by
+;; the dump's text, then the lambdas the two readings lifted out of the template's body. The
+;; shapes are the typed route's, their captured types the program's leading parameter types
+(fn both_instance ((l Load) (f Fx) (d Demand) (prog EDecl) (lifted (List Lifted))) Load
+  (if (bool_not (Load.both l)) l
+  (match (assoc_stm (demand_template d) (Load.stemplates l))
+    (none l)
+    ((some (MkSTm _ sc bs ret rest))
+     (match d
+       ((Demand name c _ tye shapes)
+        (ld_rec_all l
+          (both_of (Load.etab l) name prog lifted
+            (classify_instance (Load.etab l) sc (fx_scope l f) (Load.env l) c name tye
+              (typed_eshapes shapes (efn_ptypes prog))
+              bs
+              ret
+              rest)))))))))
+(fn efn_ptypes ((d EDecl)) (List EType)
+  (match d
+    ((EFn _ _ ps _ _ _) ps)
+    (_ nil)))
+(fn typed_eshapes ((ss (List Shape)) (ptypes (List EType))) (List EShape)
+  (measure (struct ss))
+  (match ss
+    (nil nil)
+    ((cons sh r)
+     (let ((k (len (shape_captured sh))))
+       (cons (mk_eshape (shape_id sh) (shape_arity sh) (take k ptypes))
+         (typed_eshapes r (drop k ptypes)))))))
 (fn assoc_demand ((n Name) (ds (List Demand))) (Option Demand)
   (measure (struct ds))
   (match ds
@@ -3732,6 +3936,21 @@
     (intro p hf d r hds h1 h2 tm h3 es1 prog dd eqs lifted demands h4 l1 f1 h5 l2 recs h6 l3 recs2
       h7 l5 f5)
     (apply Prod.Lex.left (apply natAbs_pred (arith)))))
+;; build_src_demands': as build_demands'
+(fulfills build_src_demands.dec_1
+  (by (intro p hf ed r hds d0 h1 h2) (rw hds) (rw List.length_cons) (apply Prod.Lex.right (arith))))
+(fulfills build_src_demands.dec_2
+  (by
+    (intro p hf ed r hds h1 h2 w sc bs ret rest h3 d h4)
+    (apply Prod.Lex.left (apply natAbs_pred (arith)))))
+(fulfills build_src_demands.dec_3
+  (by
+    (intro p hf ed r hds h1 h2 w sc bs ret rest h3 d lifted eds2 h4)
+    (apply Prod.Lex.left (apply natAbs_pred (arith)))))
+(fulfills build_src_demands.dec_4
+  (by
+    (intro p hf ed r hds h1 h2 w sc bs ret rest h3 d lifted eds2 h4 l3 f3)
+    (apply Prod.Lex.left (apply natAbs_pred (arith)))))
 ;; every candidate of every token (its `@` sigil of an explicit application dropped), except
 ;; those under a prefix the export declares nothing under (the file's own identity, an
 ;; opened native module): resolution's candidates, pruned
@@ -4632,7 +4851,10 @@
 (fn pre_register_late ((l Load) (f Fx) (forms (List SExpr))) (Prod (Option Fx) Load)
   (match (pre_register_realize (Load.etab l) (fx_scope l f) (Load.env l) forms)
     ((PreErr e m) (Prod.mk none (ld_rec l (RLoadErr (fx_file f) e m))))
-    ((PreOk es) (Prod.mk (some f) (ld_with_e l es)))))
+    ((PreOk es)
+     (Prod.mk (some f)
+       (if (bool_or (Load.unchecked l) (Load.both l)) (src_templates (ld_with_e l es) f forms)
+       (ld_with_e l es))))))
 ;; the file's E heads registered before any body; a duplicate ends the file
 (fn pre_register_file ((l Load) (f Fx) (forms (List SExpr))) (Prod (Option Fx) Load)
   (match (pre_register (Load.etab l) (fx_scope l f) forms)

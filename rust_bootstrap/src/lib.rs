@@ -720,20 +720,52 @@ type Stack 0 (Stack.Mk Int)
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// What has no reading is named and left out: a template's call.
+    /// A function that takes a function: the call names an instance, and the instance is the
+    /// template's source read with its function binder standing for what was passed — a
+    /// name, and a lambda lifted with the local it uses as its leading parameter.
     #[test]
-    fn plain_reader_names_what_it_leaves() {
+    fn plain_reader_reads_an_instance() {
         let app = r#"
 (type (L T) (N) (C T (L T)))
 (fn each ((f (-> Int Int)) (xs (L Int))) (L Int) (match xs (N N) ((C x t) (C (f x) (each f t)))))
 (fn inc ((x Int)) Int (+ x 1))
 (fn all ((xs (L Int))) (L Int) (each inc xs))
+(fn shift ((k Int) (xs (L Int))) (L Int) (each (fun ((y Int)) (+ y k)) xs))
+(fn head ((xs (L Int))) Int (match xs (N 0) ((C x t) x)))
+(fn go () Int (+ (head (all (C 1 N))) (head (shift 10 (C 5 N)))))
+"#;
+        let (root, l) = closure(&[("app.shard", app)], "");
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        assert_eq!(plain::out::dump(&l.t), "fn all 0 ((L Int)) (L Int) (app_each.of.app_inc_0 #0)
+fn app_each.of.app_inc_0 0 ((L Int)) (L Int) (match #0 (L.N (L.N)) ((L.C _ _) (L.C (inc #1) (app_each.of.app_inc_0 #0))))
+fn app_each.of.app_shift_lam_1_1 0 (Int (L Int)) (L Int) (match #0 (L.N (L.N)) ((L.C _ _) (L.C (shift.lam_1 #3 #1) (app_each.of.app_shift_lam_1_1 #3 #0))))
+fn go 0 () Int (+ (head (all (L.C 1 (L.N)))) (head (shift 10 (L.C 5 (L.N)))))
+fn head 0 ((L Int)) Int (match #0 (L.N 0) ((L.C _ _) #1))
+fn inc 0 (Int) Int (+ #0 1)
+fn shift 0 (Int (L Int)) (L Int) (app_each.of.app_shift_lam_1_1 #1 #0)
+fn shift.lam_1 0 (Int Int) Int (+ #0 #1)
+type L 1 (L.N) (L.C ?0 (L ?0))
+");
+        let m = plain::out::module(&l.t);
+        let call = ast::Expr::Call("app.go".into(), vec![]);
+        // 1 + 1, and 5 + 10
+        assert_eq!(eval::eval(&m, &call).unwrap(), ast::Expr::IntLit(17.into()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What has no reading is named and left out: a derivation that writes functions.
+    #[test]
+    fn plain_reader_names_what_it_leaves() {
+        let app = r#"
+(type Coin (H) (T))
+(derive Coin eq)
+(fn inc ((x Int)) Int (+ x 1))
 "#;
         let (root, l) = closure(&[("app.shard", app)], "");
         assert_eq!(l.t.unread.len(), 1);
-        assert_eq!((l.t.unread[0].0.as_str(), l.t.unread[0].1.0), ("app.all", "template"));
+        assert_eq!((l.t.unread[0].0.as_str(), l.t.unread[0].1.0), ("app", "derive"));
         assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)
-type L 1 (L.N) (L.C ?0 (L ?0))
+type Coin 0 (Coin.H) (Coin.T)
 ");
         let _ = std::fs::remove_dir_all(root);
     }

@@ -131,11 +131,13 @@ The detail, file by file, is in `KERNEL.md`.
 
 - Lean 4's type theory, and the consistency of the axioms the result lists.
 - K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
-  of the library's functions it calls, `v3/std/list.shard`: ruling 43). It is reviewed
+  of the library's functions it calls, `v3/std/list.shard` — `List.append`, `List.reverse`,
+  and `List.map` at two accessors: ruling 43). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
-- The engine that runs K: the Rust bootstrap (about 5,200 lines and the Rust compiler; 3,600
-  of them are the reader, which reads K's sources as it reads any program's), and the table of
+- The engine that runs K: the Rust bootstrap (about 6,100 lines and the Rust compiler; 4,500
+  of them are the reader, which reads K's sources as it reads any program's — a function that
+  takes a function among them, each instance read from the function's source), and the table of
   facts about Init's constants it reads them by (`v3/kernel/init.facts`, 72 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
@@ -797,13 +799,17 @@ admitted that the logic does not derive.
     without the flag checks. Built of it in the tree: K's `append` and `reverse` are Init's
     `List.append` and `List.reverse`, their programs the library's — a pilot the owner
     released by name, "Yes, you have permission to start the pilot" —, K importing the
-    library's list file whole; and a build's load reads a function that writes a proof as
-    its program, a supplied `realize` as its body's, and passes a function that takes a
-    function over (`DECISIONS.md`, Programs and the back end). Not built: the Rust reader's
-    and a build's reading of a call of a function that takes a function, K's sizes as
-    `Nat`, the rest of the helper file's functions in the library, anything of `String`
-    (`OPEN.md` §3). Said to the owner with the last answer and left as the trust it is: the
-    check a build omits is run by the checker built from the same source (§4).
+    library's list file whole; a build's load reads a function that writes a proof as
+    its program and a supplied `realize` as its body's; and the Rust reader and a build's
+    load read a function that takes a function, each instance from the function's source —
+    released as "step 1" of the three then left: "Yes, go ahead with step 1" (a go-ahead
+    with no reason given: what was chosen inside it is the agent's, `DECISIONS.md`,
+    Programs and the back end) —, with two of K's helpers the library's `List.map` at an
+    accessor, so that K itself runs through that reading. Not built: a package, a structure
+    of functions passed to a function; K's sizes as `Nat`; the rest of the helper file's
+    functions in the library; anything of `String` (`OPEN.md` §3). Said to the owner with
+    the last answer and left as the trust it is: the check a build omits is run by the
+    checker built from the same source (§4).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

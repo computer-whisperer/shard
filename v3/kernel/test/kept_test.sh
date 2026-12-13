@@ -5,8 +5,8 @@
 # v3/pins/kept: a consumer, a sealed directory `lib` — a private file in which a function calls
 # one written below it, an import from outside the directory, a proof left to its sidecar —,
 # a second, `proofy`, whose implementation writes a proof inside a body, and a third, `shapes`,
-# whose implementation the reading of programs alone has no reading of: it calls a function
-# that takes a function.
+# whose implementation the reading of programs alone has no reading of: it passes a package, a
+# structure of functions, to a function that takes one.
 #
 # What must hold:
 #   the first load checks and writes (`KEPT lib checked: no record`), the second uses the

@@ -232,8 +232,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 91 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 9,873
-  functions — 4,792 of them the rows of a generated table —, it holds 9,782 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,072
+  functions — 4,792 of them the rows of a generated table —, it holds 9,981 as definitions. The
   other 91, all of the search's library, are programs with the reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
   each other with none (`group_measure`: 25), one with no identity in the logic
@@ -506,8 +506,8 @@ function calls one written below it — the check declares the callee first — 
 the check's order, and a load that uses it takes the programs in that order: the C text of a
 build is then the same bytes with a record as without. Where the reading of programs alone does
 not give the check's program, the check stands for the load that made it and nothing is written;
-the next load checks again. A function that calls a template is such a case: that reading has
-no instance to give it.
+the next load checks again. A function that passes a package to a template is such a case: that
+reading reads a function passed by its name or as a lambda, and not a package.
 
 **What ties a consumer to a kept check.** Without `--kept`, K compares each implementation with
 the view's parameter as the consumer's own load holds it. With it, that comparison was made in
@@ -1170,6 +1170,24 @@ and a package constant are shapes by their names. Numeral rows are the tests the
 order, and a `let` of several bindings is a `let` in a `let`. So a function that is only a
 program passes a function too: its lambdas are `RUNNABLE fn CALLER.lam_N`, and its instance has
 no equations.
+
+**An instance read from its template's source.** Where the typed route reads the template —
+every load that checks — an instance's program is the erasure of the template's elaborated
+body. Where nothing elaborates — `--unchecked`, and the Rust bootstrap's reader always — the
+instance is read from the template's form: its binders, result, measure and body as the `fn`
+they are, each `(T Type)` binder at the instance's type argument and each function-typed binder
+standing for its shape. A call `(f a…)` of such a binder reads as the call `(G c… a…)` of the
+shape's function G at the instance's captured parameters and then the arguments; `f` passed on
+to a template reads as G applied to those parameters, a shape of the inner call. The captured
+values are the instance's leading parameters, shape by shape, and the template's data binders
+follow; the body's names are read in the scope the template was declared in, and the instances
+it takes in turn are named in the taker's module. The two programs are one text: `--both` has
+the load that checks read each instance from the source too (`BOTH INSTANCE-NAME same`).
+
+| not read from source | what to do |
+|---|---|
+| a package — a structure of functions passed to a template (`fold_m IntAdd xs`): its fields are read off the constant's value by K's reduction, which the source does not write. Under `--unchecked` the template's body is refused at the field (`no_realization: … Monoid.mk`) and its callers after it | load without the flag; a toolchain source passes functions |
+| a function declared BELOW its use in the same file, passed to a template, under `--unchecked`: `function_value: G: a static argument with no program of the E table` (the reading knows a later function's name and arity, not yet its types: `OPEN.md` §1). The Rust reader reads it | declare the function above the call |
 
 | not read | the typed route | what to do |
 |---|---|---|
@@ -2139,7 +2157,7 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |
 | `--link` | after the roots, the link (above, "The link"): every declaration that rests on a view's parameter whose implementation was among the roots is checked by K once more, in an environment where the parameter's name is its implementation (`LINK` records) |
-| `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. What is proof is passed over, as the Rust bootstrap's reader passes it: a `theorem` and a `fulfills`; a proof written inside a `fn`, whose program is then the one the checked load gives; the equations of a supplied `realize` and the theorems its `(equations …)` clause names — the realized constant is its body's program (`RUNNABLE realize N why=unchecked route=e_first`). A `fn` or a `realize` with a function-typed binder, a template, is passed over whole: its instances are the typed route's, and a call of one has no reading here. The reading of a build of the toolchain (`v3/build.sh`), and sound only beside its check: the load of the same sources without the flag (`toolchain_check.sh`) |
+| `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. What is proof is passed over, as the Rust bootstrap's reader passes it: a `theorem` and a `fulfills`; a proof written inside a `fn`, whose program is then the one the checked load gives; the equations of a supplied `realize` and the theorems its `(equations …)` clause names — the realized constant is its body's program (`RUNNABLE realize N why=unchecked route=e_first`). A `fn` or a `realize` with a function-typed binder, a template, is read from its source: `TEMPLATE N static=P equations=`, no equation, and each instance a call takes is the template's body read with the binder standing for the function passed (`INSTANCE N of=T shapes=S equations=`; "A function as an argument, read as a program alone") — the program the checked load gives. A package passed to a template has no reading here. The reading of a build of the toolchain (`v3/build.sh`), and sound only beside its check: the load of the same sources without the flag (`toolchain_check.sh`) |
 | `--facts OUT` | after a clean load, also write to OUT what the reading of programs alone takes from K about the constants of Init the loaded files cite — each one's kind, its binders written or not and run or not, an inductive's constructors (`v3/meta/facts.shard` states the format) — and the same for the files of each implementation the load linked. The Rust evaluator reads what a closure cites of Init by that table (`eval dump --root DIR --facts OUT FILE`) |
 | `--dump` | after a clean load, print the loaded program as canonical text, and nothing else |
 | `--emit DIR` | after a clean load, write the program's C text under DIR: `EMIT: DIR entry=FILE modules=N declarations=M` |
@@ -2180,8 +2198,8 @@ trusted because two fingerprints agree.
 | `DEFINE` | `N equations=E,… [pending=F,…]` | a function defined in the checker with its equations; `pending=` names the functions whose open obligations it rests on | defined |
 | `RUNNABLE` | `KIND N [why=W] [route=R]` | a `fn`, `extern` or `type` that is a program with no definition; `why=` the obstacle, `route=` `typed` or `e_first` | runnable |
 | `REALIZE` | `N KIND equations=E,… [pending=F,…]` | a body attached to an existing constant N; KIND is `supplied` or `view` | realized |
-| `TEMPLATE` | `N static=P,… equations=E,…` | a function with function-typed parameters, defined; it has no program until instantiated | defined |
-| `INSTANCE` | `N of=T shapes=S,… equations=E,…` | the template T built at particular function arguments | defined |
+| `TEMPLATE` | `N static=P,… equations=E,…` | a function with function-typed parameters, defined; it has no program until instantiated. Under `--unchecked` it is read from its source and has no equation | defined |
+| `INSTANCE` | `N of=T shapes=S,… equations=E,…` | the template T built at particular function arguments. Without equations where the taker is only a program, and under `--unchecked` | defined |
 | `DERIVE` | `N type=T cap=C policy=P fields=F,…` | the derived procedure N registered for type T and capability C | — |
 | `PENDING` | `N REASON …` | read, nothing admitted: `sorry` (with its open goals), `measure` (descent obligations open), `auto_missing`, `auto_stale`, `auto_unsolved`, `fill_stale` (a function's stored code made for another text of it) | pending |
 | `HOLE` | `N [(x : T)… ⊢ TYPE]` | a hole of a function's body: its constant N, the names it is handed with their types, its own type — a value still to be found (see "Terms") | pending |

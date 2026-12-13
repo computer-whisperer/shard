@@ -39,6 +39,7 @@ pub mod out;
 pub mod read;
 pub mod record;
 pub mod settle;
+pub mod take;
 
 use facts::{Fact, Flag, Role};
 
@@ -91,6 +92,48 @@ pub enum Tm {
     Let(Vec<Tm>, Box<Tm>),
     If(Box<Tm>, Box<Tm>, Box<Tm>),
     Absurd,
+    /// A lambda as read, a template's static argument: its binders' types, the result type
+    /// kept for the lift, its body. It is lifted to a fn where the instance is taken
+    /// (take.rs); no program holds one.
+    Lam(Vec<ETy>, Option<ETy>, Box<Tm>),
+}
+
+/// A template's written binder as a call is read by it: a static parameter at its domains
+/// and result, or data at its type (etable.shard EBind).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EBind {
+    Static(Vec<ETy>, ETy),
+    Data(ETy),
+}
+
+/// A template: a fn or a supplied realize with a function-typed binder. No program of its
+/// own; its source is kept, with the scope its form stands in, for the instances read from it.
+#[derive(Clone, Debug)]
+pub struct Template {
+    pub sc: std::rc::Rc<Scope>,
+    pub bs: Vec<Value>,
+    pub ret: Value,
+    pub rest: Vec<Value>,
+    pub ebs: Vec<EBind>,
+    pub rt: ETy,
+    pub nt: usize,
+}
+
+/// A static argument's shape: its function, the static parameter's arity, the captured
+/// values' types. And the instance a body demands: its name, the template, the type
+/// arguments, the shapes in order (classify.shard EShape, EDemand).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EShape {
+    pub g: Name,
+    pub k: usize,
+    pub ctys: Vec<ETy>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EDemand {
+    pub name: Name,
+    pub c: Name,
+    pub tye: Vec<ETy>,
+    pub shapes: Vec<EShape>,
 }
 
 #[derive(Clone, Debug)]
@@ -246,7 +289,8 @@ pub enum EInfo {
     Sig(usize),
     Ext(usize),
     SigType(usize),
-    /// a fn with a function-typed binder: no program of its own
+    /// a fn with a function-typed binder: no program of its own (its signature and source:
+    /// `Tables::templates`)
     Template,
 }
 
@@ -299,6 +343,10 @@ pub struct Tables {
     /// a view's parameter an implementation took the identity of: the view's module, which
     /// a consumer sees where it does not see the implementation's
     param_of: HashMap<Name, Name>,
+    /// the templates, each with its signature and its source
+    pub templates: HashMap<Name, Template>,
+    /// the instances built, by name
+    pub instances: HashMap<Name, EDemand>,
     /// what was left unread: the identity (or the file), the reason
     pub unread: Vec<(Name, Unread)>,
 }

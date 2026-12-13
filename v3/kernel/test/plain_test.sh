@@ -16,11 +16,15 @@
 #             — v3/tools/shardfmt/fmt.shard with its two directory modules (print, reads),
 #               their private files and what those cite of Init; its `(derive CNode size)`
 #               writes definitions with no program, and the reader passes it
-#   partial   a closure with forms the reader has no reading for (a template's call, a
-#             derivation that writes functions, a derived view; it exits 3 and names each on
-#             standard error): every line it prints is a line of the loader's dump, and their
-#             number is the one stated here
-#             — v3/pins/readings/main.shard, the two readings' fixture
+#             — v3/pins/readings/build_proof.shard and two files of v3/examples/template:
+#               functions that take a function, each instance read from its template's
+#               source at a name, a partial application, a lambda, an operation of Init
+#   partial   a closure with forms the reader has no reading for (a package passed to a
+#             template, a derivation that writes functions, a derived view; it exits 3 and
+#             names each on standard error): every line it prints is a line of the loader's dump, and
+#             their number is the one stated here — but for the lines of a function the two
+#             readings give differently, whose number is stated too
+#             — v3/pins/readings/main.shard, the two readings' fixture: three such lines
 #   run       calc's `main` run by the Rust evaluator directly on the closure it read prints
 #             what the loader's run of the same program prints, over the differential's inputs
 #
@@ -55,15 +59,15 @@ complete() {   # ROOT FILE DIR…
   if cmp -s "$d/L" "$d/R"; then echo "plain_test: $2: complete, $(wc -l < "$d/L") declarations byte-identical"
   else echo "plain_test: $2 differs"; diff "$d/L" "$d/R" | head -6 | cut -c1-200; failed=$((failed+1)); fi
 }
-partial() {   # SAME TOTAL UNREAD ROOT FILE DIR…
-  local same=$1 total=$2 unread=$3; shift 3
+partial() {   # SAME TOTAL UNREAD OWN ROOT FILE DIR…
+  local same=$1 total=$2 unread=$3 own=$4; shift 4
   checks=$((checks+1))
   both "$@" || { failed=$((failed+1)); return; }
   if [ "$rc" -ne 3 ]; then echo "plain_test: $2: the reader exits $rc, not 3"; head -3 "$d/E"; failed=$((failed+1)); return; fi
   extra=$(comm -13 <(sort "$d/L") <(sort "$d/R") | wc -l)
-  got="$(wc -l < "$d/R") of $(wc -l < "$d/L"), $(grep -c '^UNREAD ' "$d/E") unread"
-  if [ "$extra" -ne 0 ]; then echo "plain_test: $2: $extra lines that are not the loader's"; comm -13 <(sort "$d/L") <(sort "$d/R") | head -3 | cut -c1-200; failed=$((failed+1)); return; fi
-  if [ "$got" = "$same of $total, $unread unread" ]; then echo "plain_test: $2: partial, $got; every line the loader's"
+  got="$(( $(wc -l < "$d/R") - extra )) of $(wc -l < "$d/L"), $(grep -c '^UNREAD ' "$d/E") unread"
+  if [ "$extra" -ne "$own" ]; then echo "plain_test: $2: $extra lines that are not the loader's, expected $own"; comm -13 <(sort "$d/L") <(sort "$d/R") | head -4 | cut -c1-200; failed=$((failed+1)); return; fi
+  if [ "$got" = "$same of $total, $unread unread" ]; then echo "plain_test: $2: partial, $got; $([ "$own" = 0 ] && echo "every line the loader's" || echo "$own lines the reading without elaboration's own")"
   else echo "plain_test: $2: $got, expected $same of $total, $unread unread"; failed=$((failed+1)); fi
 }
 
@@ -73,7 +77,15 @@ complete v3 v3/std/mem.shard
 complete v3/pins/loader/record_basic v3/pins/loader/record_basic/main.shard
 complete v3/pins/loader/view_basic v3/pins/loader/view_basic/main.shard v3/pins/loader/view_basic/lib
 complete v3 v3/tools/shardfmt/fmt.shard v3/tools/shardfmt/print v3/tools/shardfmt/reads
-partial 61 105 20 v3 v3/pins/readings/main.shard
+# a function that takes a function: its instances read from its source — a name, a partial
+# application, a lambda, an operation of Init, a template that passes its function on
+complete v3 v3/pins/readings/build_proof.shard
+complete v3 v3/examples/template/add_offset.shard
+complete v3 v3/examples/template/named.shard
+# the fixture's control `proof_captures` — a lambda whose proof names a local its program does
+# not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
+# the loader's dump is the typed route's, the reader's the reading without elaboration
+partial 92 105 8 3 v3 v3/pins/readings/main.shard
 
 # the run: one line of the differential's inputs per argument
 checks=$((checks+1))

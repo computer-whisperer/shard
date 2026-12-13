@@ -760,7 +760,8 @@ entries are explained under "Measured" at the end.
   spending the fuel: K's checker would give up on a long telescope or argument list that
   the C++ kernel it follows accepts. Not the checker's entry points handed to the walks as
   function values, the form of the Lean kernel written in Lean (`Lean4Lean`, where each
-  entry is a field of a record indexed by the fuel): these sources pass no functions. Not
+  entry is a field of a record indexed by the fuel): no program holds a function as a
+  value, and a record of functions is no shape a call can be specialised at. Not
   an order of the author's choosing: `Nat` parts in sequence are what the sources' descents
   are. The cost: K does not evaluate through a recursive call of such a function, and a
   proof cites its equations (`OPEN.md` §3). Assent, of the three ways put to them for K's
@@ -1096,10 +1097,11 @@ entries are explained under "Measured" at the end.
   checks are validated elsewhere for that source. My intent was that we could cut the slow
   validation passes when we are suffering from bootstrap inefficiencies, and so long as that
   source was only the content we were already checking in our CI the omission was harmless."
-  (Given with its reason: `LAW.md` §6, 43.) A `fn` or a `realize` that takes a function is
-  passed over whole under the flag: its instances are the typed route's, the Rust reader has
-  no reading of one either, and a call of one in a toolchain source is refused; not the form
-  refused where it stands, which kept a file that only holds one out of every closure. Such
+  (Given with its reason: `LAW.md` §6, 43.) A `fn` or a `realize` that takes a function, a
+  template, is read from its source under the flag — its signature, and each instance a call
+  demands (the entry "An instance is read from its template's source", below); not the form
+  passed over and its call refused, which is how the flag was built first and which kept
+  every function of the library that takes one out of the toolchain's sources. Such
   a load asks the export for no constant that only a `theorem` or a `fulfills` cites: the
   table the bootstrap reads Init by (`kernel/init.facts`, made under the flag) would else
   take a line for each lemma a proof names, and every new proof would send it to be made
@@ -1117,7 +1119,11 @@ entries are explained under "Measured" at the end.
   variables, the type expected of the call, its other arguments left to right, its numerals.
   A lambda's result type is what that order fixes for its parameter's result, else its body's
   own static type; not a result written in the source, which the typed route does not ask
-  for. Left open by the owner: looked at again when the Rust reader reads templates.
+  for. The order is written three times — the elaborator, the classifier (`settle_tm`,
+  `tm_solve`), the Rust reader (`plain/settle.rs`) — and what holds the three together is
+  the comparison of their programs (`--both`, `parity_test.sh`, `toolchain_check.sh`). Left
+  open by the owner, to be looked at when the Rust reader reads templates: it does, and
+  the question is before them.
 - Numeral rows and a `let` of several bindings are written by the classifier as the
   elaborator reads them — tests in row order, a let in a let; not the erasure folding its
   tests back into a match.
@@ -1125,9 +1131,29 @@ entries are explained under "Measured" at the end.
   the classifier lifts and names as the typed route does, and the instance's program stays
   the erasure of the template's elaborated body; not such a function refused for want of a
   reading in the logic, as it was.
-- An instance is named by the classifier and read by the erasure alone; not the classifier
-  reading a template's source at an instance's shapes, which nothing needs until something
-  must run a template's instance without the elaborator (`OPEN.md` §4).
+- An instance is read from its template's source where no typed route reads the template — a
+  build's load, and the Rust reader always (`classify.shard` `classify_instance`, the Rust
+  `plain/read.rs` its twin; `LAW.md` §6, 43: "Anything ev.shard runs is something the rust
+  boostrap should learn to do eventually"). The rule is one sentence: the template's binders,
+  result, measure and body are read as the `fn` they are with each `(T Type)` binder at the
+  instance's type argument and each function-typed binder standing for its shape — a call
+  of it is the call of the shape's function at the instance's captured parameters and then
+  the arguments, and passed on to a template it is that function applied to those
+  parameters. The captured values are the instance's leading parameters, shape by shape; the
+  body's names are read in the scope the template was declared in, and the instances it
+  takes are named in the taker's. A load that checks still builds an instance as the erasure
+  of the template's elaborated body (`template.shard` `build_program`), and under `--both`
+  reads it from the source too and compares the two programs. Not the template's body read
+  once into a term with a node for a static parameter and instantiated by substitution: an
+  operator in the body is settled by its operands' types, which the instance's type
+  arguments fix, so the reading wants the closed types anyway. Not the source rewritten to a
+  first-order form and handed to the reader of a `fn`: a shape's function would be written
+  where a binder of the template can hide its name. Not built: a package, a structure of
+  functions passed to a template — its fields are read off the constant's value by K's
+  reduction, which the source does not write (`OPEN.md` §3); a template with a package
+  binder is the typed route's alone, and under the flag its call is refused. Under the
+  flag a static parameter may stand under a lambda, which the check of the same source
+  refuses (`template_escape`): a type error is not refused there either.
 - The Rust evaluator reads a closure by the classifier's reading written again in Rust,
   function by function, and takes what that reading asks K about a constant of Init from a
   table the loader prints from K (`facts.shard`, `load --facts`); not K or the export read in
@@ -1177,6 +1203,17 @@ entries are explained under "Measured" at the end.
   for sizes; not built). The call is written `List.append`, not opened as `append`: the
   helper file's own `append` stands in every other toolchain file, and a citation two
   visible names answer is refused.
+- Two of K's helpers are the library's `List.map` at an accessor (`k/inductive.shard`
+  `all_names`, `ctor_names`; 2026-12-13): the toolchain's first calls of a function that
+  takes a function, each an instance — `kernel.k.List_map_….of.kernel_k_it_name_0` and
+  `….of.kernel_k_ctor_name_0` — that a build and the Rust bootstrap read from `List.map`'s
+  source. Chosen so that the reading of an instance from source has a consumer in the
+  toolchain, and the one every gate runs: the two are on the path of every inductive type
+  K admits, the replay of Lean's library among them. Not a function of the facilities
+  (`v3/meta`), which would have kept the new reading off the checker's own path: the
+  ruling asks that K be written on the library (`LAW.md` §6, 43), and what is trusted of
+  the Rust reader is the same reader either way. The agent's choice of consumer, said to
+  the owner with the landing; cheap to take back — two functions of three lines.
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -4386,8 +4423,12 @@ measurements; measure again before building on one.
   heap's extent three to six times that (`echo`: 1.6 GB live, 4.3 GB marked at the last
   collection, 9.8 GB of heap). The census
   of the loader's closure by its checked load (`v3/tools/load.shard` with K's directory and
-  the facilities'): 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
-  proved, of 798 functions; 188 s at 3 GB.
+  the facilities'), as that load's records count it — `DEFINE` and `INSTANCE`, `RUNNABLE fn`,
+  `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
+  proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-13, with the
+  back end's constants, the library's list file under K and the instances read from source
+  in the tree: 10,072 functions, 9,981 definitions — two of them instances —, 91 programs;
+  2,029 obligations proved, of 808 functions.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output
   the same bytes: a hash kept in each name — emulated in the emitted C: a third field in a
@@ -4521,3 +4562,21 @@ measurements; measure again before building on one.
   itself 10.0 s; `v3/build.sh --all` 330 s and `--keep` 165 s, the kept record of K's
   directory written with the library's file in its closure. The table of Init's facts the
   bootstrap reads K by went from 42 to 72 lines.
+- An instance read from its template's source against the erasure of the template's
+  elaborated body (2026-12-13, the development machine). Under `--both` over every file of
+  the tree that passes a function — `v3/examples/template`, the loader's pins `template_*`,
+  `v3/pins/readings`, and K's directory with its two calls of `List.map` —, 104 instances
+  read both ways, each one text; not compared, six instances of templates that take a
+  package. The three dumps — the checked load's, the build's read, the Rust reader's — are
+  the same bytes on each of those roots that passes no package. Over K's directory under
+  `--both`: 5,580 programs read both ways, none differing. A wrong rule is seen: with the
+  captured values put after a static parameter's arguments, in the classifier `--both`
+  reports the three instances of the fixture that capture as `differs` and the build's dump
+  differs from the checked one in those three lines; the same change in the Rust reader
+  alone makes its dump differ from the loader's in the same three. The Rust reader grew
+  from 3,600 to 4,530 lines for it, the classifier by 330 and the loader by 220. The
+  loader's emit of itself on the bootstrap is 150 s (147 before), `v3/build.sh --all` 355 s,
+  the replay of Lean's library by the binaries 564 s with the tie on its first 100,000
+  lines, `parity_test.sh` 32 closures and 187,454 declarations with none differing,
+  `toolchain_check.sh` 32 roots in 751 s, the native tie 86 checks in 188 s, the emit tie 32
+  roots in 421 s.

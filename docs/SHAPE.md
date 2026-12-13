@@ -51,7 +51,8 @@ built to break it. It is not proven.
 library as text. Every source file sees all of it, and a load gives K
 only the part of Init the file cites, each declaration checked again. `v3/std/` holds only
 what Init lacks, and the programs Init's own functions run as; K's own sources call it
-(`List.append`, `List.reverse`), so its list file is in every toolchain program's closure.
+(`List.append`, `List.reverse`, `List.map`), so its list file is in every toolchain program's
+closure.
 
 **The loader** (`v3/meta/loader.shard`, driven by `load.shard`). It reads a root file and what it
 imports, one module per file, and prints one record per declaration: `ACCEPT` for a checked
@@ -86,14 +87,14 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 9,873 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,072 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-9,782 are definitions in the logic — 4,792 of them the rows of one generated table, 4,990
+9,981 are definitions in the logic — 4,792 of them the rows of one generated table, 5,189
 written, all of K's among them —, and the other 91
 are type-checked and run as programs, all of the search's library: six
 functions call themselves with no measure, 25 call each other with none, and the rest call
-those. What is proven about a toolchain function is that its recursion ends, for 798 of
-them (1,991 proofs
+those. What is proven about a toolchain function is that its recursion ends, for 808 of
+them (2,029 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the
 toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a build and every
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
@@ -119,7 +120,7 @@ tie of the two engines' outputs is 42. It is not run whole on the development ma
 | `v3/examples/` | 2,200 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
 | `v3/tools/shardfmt/` | 1,300 lines | the source formatter, with a proven contract and a gate over every source file |
 | `v3/search/` | a README and a test | search over programs with unknowns, begun (its 2,800 lines are in `v3/meta/`): `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
-| `rust_bootstrap/` | 5,900 lines of Rust | the bootstrap evaluator: its reader of shard sources, the toolchain's and any program's (3,600), the engine (1,600), its tests (700) |
+| `rust_bootstrap/` | 6,800 lines of Rust | the bootstrap evaluator: its reader of shard sources, the toolchain's and any program's (4,500), the engine (1,600), its tests (700) |
 | `tools/zed-shard/` | | an editor grammar |
 
 Two programs are carried all the way: `calc` and `shardfmt` each have a native binary and a
