@@ -1,0 +1,200 @@
+;;; v3/compile/examples/lex/lex_ir.shard — THE CODE, by hand: the lexer's functions, after the
+;;; allotting library's `alloc` (0, lib/heap.shard) and the layout library's blocks of two and
+;;; of three fields (1 and 2, lib/shape.shard): 3 `em`, 4 `rev_toks`, 5 `step_none`, and
+;;; `step` in pieces, one where the code tests — 6 an atom before a `{`, 7 an atom ended, 8 an
+;;; atom before a delimiter, 9 a byte in an atom, 10 in a string, 11 in a comment, 12 `step`;
+;;; and `lex_bytes`, a loop in two halves — 16 a byte's move, 15 what follows it — with its
+;;; end, 14, and 13 the open token closed there.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; 3 em(g, b, acc): b's bytes onto acc, back to front
+(fn lx_em () IFn
+  (MkIFn 3 3
+    (SIf (EVar 1) CLtu (ENum (w64 256)) (SRet (EVar 2))
+      (SLet 3 (ELoad (EVar 1))
+        (SCall 5 (CFn 1) (list (EVar 0) (EVar 3) (EVar 2))
+          (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+            (STail (CFn 3) (list (EVar 0) (EVar 4) (EVar 5)))))))))
+;; 4 rev_toks(g, ts, acc): the tokens onto acc, back to front
+(fn lx_rev_toks () IFn
+  (MkIFn 3 3
+    (SIf (EVar 1) CLtu (ENum (w64 256)) (SRet (EVar 2))
+      (SLet 3 (ELoad (EVar 1))
+        (SCall 5 (CFn 1) (list (EVar 0) (EVar 3) (EVar 2))
+          (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+            (STail (CFn 4) (list (EVar 0) (EVar 4) (EVar 5)))))))))
+;; 5 step_none(g, c, acc): the move of a byte between tokens. The tests in the meaning's order
+;; — the meaning's `is_ws` is its four compares, of which the line's end is settled already —;
+;; a token is a cell before the tokens so far, a state a block, a move a block of the two
+(fn lx_step_none () IFn
+  (MkIFn 3 2
+    (SIf (EVar 1) CEq (ENum (w64 40))
+      (SCall 3 (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 2))
+        (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 3))))
+      (SIf (EVar 1) CEq (ENum (w64 41))
+        (SCall 3 (CFn 1) (list (EVar 0) (ENum (w64 1)) (EVar 2))
+          (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 3))))
+        (SIf (EVar 1) CEq (ENum (w64 125))
+          (SCall 3 (CFn 1) (list (EVar 0) (ENum (w64 2)) (EVar 2))
+            (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 3))))
+          (SIf (EVar 1) CEq (ENum (w64 39))
+            (SCall 3 (CFn 1) (list (EVar 0) (ENum (w64 3)) (EVar 2))
+              (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 3))))
+            (SIf (EVar 1) CEq (ENum (w64 10))
+              (SCall 3 (CFn 1) (list (EVar 0) (ENum (w64 4)) (EVar 2))
+                (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 3))))
+              (SIf (EVar 1) CEq (ENum (w64 32))
+                (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 2)))
+                (SIf (EVar 1) CEq (ENum (w64 13))
+                  (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 2)))
+                  (SIf (EVar 1) CEq (ENum (w64 9))
+                    (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 2)))
+                    (SIf (EVar 1) CEq (ENum (w64 34))
+                      (SCall 3 (CFn 2) (list (EVar 0) (ENum (w64 2)) (ENum (w64 0)) (ENum (w64 0)))
+                        (STail (CFn 1) (list (EVar 0) (EVar 3) (EVar 2))))
+                      (SIf (EVar 1) CEq (ENum (w64 59))
+                        (SCall 3 (CFn 1) (list (EVar 0) (ENum (w64 59)) (ENum (w64 0)))
+                          (SCall 4 (CFn 1) (list (EVar 0) (ENum (w64 3)) (EVar 3))
+                            (STail (CFn 1) (list (EVar 0) (EVar 4) (EVar 2)))))
+                        (SIf (EVar 1) CEq (ENum (w64 123)) (SRet (ENum (w64 0)))
+                          (SCall 3 (CFn 1) (list (EVar 0) (EVar 1) (ENum (w64 0)))
+                            (SCall 4 (CFn 1) (list (EVar 0) (ENum (w64 1)) (EVar 3))
+                              (STail (CFn 1) (list (EVar 0) (EVar 4) (EVar 2))))))))))))))))))
+;; 6 atom_brace(g, a, acc): a `{` after the atom a, whose last byte stands first: NAME.{ where
+;; that byte is a dot, else no reading
+(fn lx_atom_brace () IFn
+  (MkIFn 3 4
+    (SIf (EVar 1) CLtu (ENum (w64 256)) (SRet (ENum (w64 0)))
+      (SLet 3 (ELoad (EVar 1))
+        (SIf (EVar 3) CEq (ENum (w64 46))
+          (SCall 4 (CFn 3) (list (EVar 0) (EVar 1) (ENum (w64 0)))
+            (SCall 5 (CFn 1) (list (EVar 0) (ENum (w64 6)) (EVar 4))
+              (SCall 6 (CFn 1) (list (EVar 0) (EVar 5) (EVar 2))
+                (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 6))))))
+          (SRet (ENum (w64 0))))))))
+;; 7 atom_flush(g, a, c, acc): the atom a ended by the byte c: its token before the tokens so
+;; far, then c's move between tokens
+(fn lx_atom_flush () IFn
+  (MkIFn 4 3
+    (SCall 4 (CFn 3) (list (EVar 0) (EVar 1) (ENum (w64 0)))
+      (SCall 5 (CFn 1) (list (EVar 0) (ENum (w64 5)) (EVar 4))
+        (SCall 6 (CFn 1) (list (EVar 0) (EVar 5) (EVar 3))
+          (STail (CFn 5) (list (EVar 0) (EVar 2) (EVar 6))))))))
+;; 8 atom_delim(g, a, c, acc): a delimiter c after the atom a
+(fn lx_atom_delim () IFn
+  (MkIFn 4 0
+    (SIf (EVar 2) CEq (ENum (w64 123)) (STail (CFn 6) (list (EVar 0) (EVar 1) (EVar 3)))
+      (STail (CFn 7) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3))))))
+;; 9 st_atom(g, a, c, acc): the byte c in the atom a. The meaning's `is_delim` is its ten
+;; compares, in its order; a delimiter ends the atom — before the `{` is tested it is 8's to
+;; test, at the `{` 6's, after it 7's —, any other byte joins it
+(fn lx_st_atom () IFn
+  (MkIFn 4 2
+    (SIf (EVar 2) CEq (ENum (w64 32)) (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+      (SIf (EVar 2) CEq (ENum (w64 10)) (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+        (SIf (EVar 2) CEq (ENum (w64 13)) (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+          (SIf (EVar 2) CEq (ENum (w64 9))
+            (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+            (SIf (EVar 2) CEq (ENum (w64 40))
+              (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+              (SIf (EVar 2) CEq (ENum (w64 41))
+                (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+                (SIf (EVar 2) CEq (ENum (w64 34))
+                  (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+                  (SIf (EVar 2) CEq (ENum (w64 59))
+                    (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+                    (SIf (EVar 2) CEq (ENum (w64 123))
+                      (STail (CFn 6) (list (EVar 0) (EVar 1) (EVar 3)))
+                      (SIf (EVar 2) CEq (ENum (w64 125))
+                        (STail (CFn 7) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3)))
+                        (SCall 4 (CFn 1) (list (EVar 0) (EVar 2) (EVar 1))
+                          (SCall 5 (CFn 1) (list (EVar 0) (ENum (w64 1)) (EVar 4))
+                            (STail (CFn 1) (list (EVar 0) (EVar 5) (EVar 3)))))))))))))))))
+;; 10 st_str(g, s, esc, c, acc): the byte c in the string s; esc, the byte before it escapes it
+(fn lx_st_str () IFn
+  (MkIFn 5 3
+    (SIf (EVar 2) CEq (ENum (w64 0))
+      (SIf (EVar 3) CEq (ENum (w64 34))
+        (SCall 5 (CFn 3) (list (EVar 0) (EVar 1) (ENum (w64 0)))
+          (SCall 6 (CFn 1) (list (EVar 0) (ENum (w64 7)) (EVar 5))
+            (SCall 7 (CFn 1) (list (EVar 0) (EVar 6) (EVar 4))
+              (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 7))))))
+        (SIf (EVar 3) CEq (ENum (w64 92))
+          (SCall 5 (CFn 1) (list (EVar 0) (EVar 3) (EVar 1))
+            (SCall 6 (CFn 2) (list (EVar 0) (ENum (w64 2)) (EVar 5) (ENum (w64 1)))
+              (STail (CFn 1) (list (EVar 0) (EVar 6) (EVar 4)))))
+          (SCall 5 (CFn 1) (list (EVar 0) (EVar 3) (EVar 1))
+            (SCall 6 (CFn 2) (list (EVar 0) (ENum (w64 2)) (EVar 5) (ENum (w64 0)))
+              (STail (CFn 1) (list (EVar 0) (EVar 6) (EVar 4)))))))
+      (SCall 5 (CFn 1) (list (EVar 0) (EVar 3) (EVar 1))
+        (SCall 6 (CFn 2) (list (EVar 0) (ENum (w64 2)) (EVar 5) (ENum (w64 0)))
+          (STail (CFn 1) (list (EVar 0) (EVar 6) (EVar 4))))))))
+;; 11 st_comment(g, t, c, acc): the byte c in the comment t: the line's end closes it
+(fn lx_st_comment () IFn
+  (MkIFn 4 4
+    (SIf (EVar 2) CEq (ENum (w64 10))
+      (SCall 4 (CFn 3) (list (EVar 0) (EVar 1) (ENum (w64 0)))
+        (SCall 5 (CFn 1) (list (EVar 0) (ENum (w64 8)) (EVar 4))
+          (SCall 6 (CFn 1) (list (EVar 0) (EVar 5) (EVar 3))
+            (SCall 7 (CFn 1) (list (EVar 0) (ENum (w64 4)) (EVar 6))
+              (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 7)))))))
+      (SCall 4 (CFn 1) (list (EVar 0) (EVar 2) (EVar 1))
+        (SCall 5 (CFn 1) (list (EVar 0) (ENum (w64 3)) (EVar 4))
+          (STail (CFn 1) (list (EVar 0) (EVar 5) (EVar 3))))))))
+;; 12 step(g, st, c, acc): one byte's move. A state below 256 is `LNone`; a block's first word
+;; says which of the three it is
+(fn lx_step () IFn
+  (MkIFn 4 3
+    (SIf (EVar 1) CLtu (ENum (w64 256)) (STail (CFn 5) (list (EVar 0) (EVar 2) (EVar 3)))
+      (SLet 4 (ELoad (EVar 1))
+        (SLet 5 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+          (SIf (EVar 4) CEq (ENum (w64 1))
+            (STail (CFn 9) (list (EVar 0) (EVar 5) (EVar 2) (EVar 3)))
+            (SIf (EVar 4) CEq (ENum (w64 2))
+              (SLet 6 (ELoad (EOp OAdd (EVar 1) (ENum (w64 16))))
+                (STail (CFn 10) (list (EVar 0) (EVar 5) (EVar 6) (EVar 2) (EVar 3))))
+              (STail (CFn 11) (list (EVar 0) (EVar 5) (EVar 2) (EVar 3))))))))))
+;; 13 end_tok(g, b, k, acc): the input ended in a token of the kind k whose bytes b stand
+;; reversed: the token alone in a list, and the tokens so far turned onto it
+(fn lx_end_tok () IFn
+  (MkIFn 4 3
+    (SCall 4 (CFn 3) (list (EVar 0) (EVar 1) (ENum (w64 0)))
+      (SCall 5 (CFn 1) (list (EVar 0) (EVar 2) (EVar 4))
+        (SCall 6 (CFn 1) (list (EVar 0) (EVar 5) (ENum (w64 0)))
+          (STail (CFn 4) (list (EVar 0) (EVar 3) (EVar 6))))))))
+;; 14 end(g, st, acc): the input's end: the tokens in order, or 1 — no reading — in a string
+(fn lx_end () IFn
+  (MkIFn 3 2
+    (SIf (EVar 1) CLtu (ENum (w64 256)) (STail (CFn 4) (list (EVar 0) (EVar 2) (ENum (w64 0))))
+      (SLet 3 (ELoad (EVar 1))
+        (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+          (SIf (EVar 3) CEq (ENum (w64 1))
+            (STail (CFn 13) (list (EVar 0) (EVar 4) (ENum (w64 5)) (EVar 2)))
+            (SIf (EVar 3) CEq (ENum (w64 2)) (SRet (ENum (w64 1)))
+              (STail (CFn 13) (list (EVar 0) (EVar 4) (ENum (w64 8)) (EVar 2))))))))))
+;; 15 go(g, tl, sv): after a move: no reading is 1; else the loop from the move's state and
+;; tokens
+(fn lx_go () IFn
+  (MkIFn 3 2
+    (SIf (EVar 2) CLtu (ENum (w64 256)) (SRet (ENum (w64 1)))
+      (SLet 3 (ELoad (EVar 2))
+        (SLet 4 (ELoad (EOp OAdd (EVar 2) (ENum (w64 8))))
+          (STail (CFn 16) (list (EVar 0) (EVar 1) (EVar 3) (EVar 4))))))))
+;; 16 loop(g, cs, st, acc): `lex_bytes`: at the end 14; else the first byte's move, and 15 on
+;; the bytes after it — their word loaded after the call, from the memory it left
+(fn lx_loop () IFn
+  (MkIFn 4 3
+    (SIf (EVar 1) CLtu (ENum (w64 256)) (STail (CFn 14) (list (EVar 0) (EVar 2) (EVar 3)))
+      (SLet 4 (ELoad (EVar 1))
+        (SCall 5 (CFn 12) (list (EVar 0) (EVar 2) (EVar 4) (EVar 3))
+          (SLet 6 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+            (STail (CFn 15) (list (EVar 0) (EVar 6) (EVar 5)))))))))

@@ -1,0 +1,105 @@
+;;; v3/compile/examples/lex/lex_src.shard — THE MEANING: shardfmt's lexer, its text unchanged
+;;; (v3/tools/shardfmt/print/cst.shard, from ";; ---- bytes" to before ";; ---- the parser").
+;;; A COPY, for a test of the layout library (lib/shape.shard): the functions are private files
+;;; of the printer's view, and where a compiled program takes them from is not decided.
+(use Init.Bool)
+(use Init.List)
+(use Init.Option)
+
+;; ---- bytes ------------------------------------------------------------------------------------
+;; b's bytes onto a reversed accumulator
+(fn em ((b (List Nat)) (acc (List Nat))) (List Nat)
+  (measure (struct b))
+  (match b
+    (nil acc)
+    ((cons h t) (em t (cons h acc)))))
+(fn is_ws ((c Nat)) Bool
+  (if (= c 32) true
+  (if (= c 10) true
+  (if (= c 13) true
+  (if (= c 9) true
+  false)))))
+(fn is_delim ((c Nat)) Bool
+  (if (is_ws c) true
+  (if (= c 40) true
+  (if (= c 41) true
+  (if (= c 34) true
+  (if (= c 59) true
+  (if (= c 123) true
+  (if (= c 125) true
+  false))))))))
+
+;; ---- the lexer ----------------------------------------------------------------------------------
+;; newlines survive as tokens, so the parser can tell a blank line and a trailing comment
+(type Tok
+  (TLP)
+  (TRP)
+  (TRB)
+  (TQuote)
+  (TNL)
+  (TAtom (List Nat))
+  (TLevels (List Nat))  ; NAME.{ — the atom with its dot, the brace consumed
+  (TStr (List Nat))
+  (TComment (List Nat)))  ; with its leading `;`
+
+;; where the lexer stands; the bytes of an open token are held reversed
+(type LexSt
+  (LNone)  ; between tokens
+  (LAtom (List Nat))
+  (LStr (List Nat) Bool)  ; the flag: the last byte was a backslash that escapes this one
+  (LComment (List Nat)))
+
+;; one byte's move: the next state and the tokens with this byte's added, or no reading
+(type Step (Bad) (Go LexSt (List Tok)))
+
+(fn step_none ((c Nat) (acc (List Tok))) Step
+  (if (= c 40) (Go LNone (cons TLP acc))
+  (if (= c 41) (Go LNone (cons TRP acc))
+  (if (= c 125) (Go LNone (cons TRB acc))
+  (if (= c 39) (Go LNone (cons TQuote acc))
+  (if (= c 10) (Go LNone (cons TNL acc))
+  (if (is_ws c) (Go LNone acc)
+  (if (= c 34) (Go (LStr nil false) acc)
+  (if (= c 59) (Go (LComment (cons 59 nil)) acc)
+  (if (= c 123) Bad  ; a brace that no `NAME.` opens
+  (Go (LAtom (cons c nil)) acc)))))))))))
+(fn ends_dot ((a (List Nat))) Bool  ; a is reversed: its last byte first
+  (match a
+    (nil false)
+    ((cons c _) (if (= c 46) true false))))
+(fn step ((st LexSt) (c Nat) (acc (List Tok))) Step
+  (match st
+    (LNone (step_none c acc))
+    ((LAtom a)
+     (if (is_delim c)
+       (if (= c 123) (if (ends_dot a) (Go LNone (cons (TLevels (em a nil)) acc)) Bad)
+       (step_none c (cons (TAtom (em a nil)) acc)))
+       (Go (LAtom (cons c a)) acc)))
+    ((LStr s esc)
+     (if esc (Go (LStr (cons c s) false) acc)
+     (if (= c 34) (Go LNone (cons (TStr (em s nil)) acc))
+     (if (= c 92) (Go (LStr (cons c s) true) acc)
+     (Go (LStr (cons c s) false) acc)))))
+    ((LComment t)
+     (if (= c 10) (Go LNone (cons TNL (cons (TComment (em t nil)) acc)))
+     (Go (LComment (cons c t)) acc)))))
+
+(fn rev_toks ((ts (List Tok)) (acc (List Tok))) (List Tok)
+  (measure (struct ts))
+  (match ts
+    (nil acc)
+    ((cons h t) (rev_toks t (cons h acc)))))
+;; the tokens of a source; none on an unterminated string or a stray brace
+(fn lex_bytes ((cs (List Nat)) (st LexSt) (acc (List Tok))) (Option (List Tok))
+  (measure (struct cs))
+  (match cs
+    (nil
+      (match st
+        (LNone (some (rev_toks acc nil)))
+        ((LAtom a) (some (rev_toks (cons (TAtom (em a nil)) acc) nil)))
+        ((LStr _ _) none)
+        ((LComment t) (some (rev_toks (cons (TComment (em t nil)) acc) nil)))))
+    ((cons c r)
+     (match (step st c acc)
+       (Bad none)
+       ((Go st1 acc1) (lex_bytes r st1 acc1))))))

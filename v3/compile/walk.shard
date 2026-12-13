@@ -52,7 +52,9 @@
 ;;;
 ;;; WHAT A PROJECT HANDS IT (`tie_cx`, which makes the `TwCx`): the rules of each form
 ;;; (`tie_rules`: the intermediate language's own; an outside function's rule is the
-;;; project's), the kit — lemma names, in the order they are tried —, the keeps, and the names
+;;; project's; `tie_rules_rel`: the same with the rules of a tie whose answer is a relation,
+;;; tie_r.shard, beside each form's, and a library's own rules of a call and of a tail call),
+;;; the kit — lemma names, in the order they are tried —, the keeps, and the names
 ;;; of its source functions, whose equations the session holds. A kit's lemma is STATED AT THE
 ;;; HEAD ITS GOAL HAS: a key does not see through a definition, so a lemma about `same_outside`
 ;;; is not tried on a goal written with `changed_in` though the one unfolds to the other
@@ -172,7 +174,43 @@
         (sym "compile.tie_at.at_rec")))
     (Prod.mk (sym "SCall.CExt") exts)))
 (fn tie_rules ((ext Symbol)) (List (Prod Symbol (List Symbol))) (tie_rules_exts (list ext)))
-(fn tie_conts () (List Symbol) (list (sym "ties_at")))
+;; the same with the rules of the relational tie (tie_r.shard) beside each form's: a rule of
+;; the other tie is refused at its application, by its conclusion's head. `calls` and `tails`
+;; are a library's rules for a call and for a tail call of the program's own function — an
+;; allotting library's, which hand what a builder left as facts of their own and read a tail
+;; call's value from the caller's own relation —, tried before the general ones
+(fn tie_rules_rel ((exts (List Symbol)) (calls (List Symbol)) (tails (List Symbol)))
+  (List (Prod Symbol (List Symbol)))
+  (list (Prod.mk (sym "fn_ties_at") (list (sym "compile.tie_at.at_fn")))
+    (Prod.mk (sym "fn_ties_in") (list (sym "compile.tie_at.in_fn")))
+    (Prod.mk (sym "fn_ties_rin") (list (sym "compile.tie_r.rin_fn")))
+    (Prod.mk (sym "SRet") (list (sym "compile.tie_at.at_ret") (sym "compile.tie_r.rat_ret")))
+    (Prod.mk (sym "SLet") (list (sym "compile.tie_at.at_let") (sym "compile.tie_r.rat_let")))
+    (Prod.mk (sym "SStore") (list (sym "compile.tie_at.at_store") (sym "compile.tie_r.rat_store")))
+    (Prod.mk (sym "SIf")
+      (list (sym "compile.tie_at.at_if_true") (sym "compile.tie_at.at_if_false")
+        (sym "compile.tie_r.rat_if_true")
+        (sym "compile.tie_r.rat_if_false")))
+    (Prod.mk (sym "SIf.both") (list (sym "compile.tie_at.at_if") (sym "compile.tie_r.rat_if")))
+    (Prod.mk (sym "STail.CFn")
+      (append (list (sym "compile.tie_at.at_tail") (sym "compile.tie_at.at_tail_in"))
+        (append tails (list (sym "compile.tie_r.rat_tail_in")))))
+    (Prod.mk (sym "SCall.CFn")
+      (append
+        (list (sym "compile.tie_at.at_call_pure") (sym "compile.tie_at.at_call_kept")
+          (sym "compile.tie_at.at_call")
+          (sym "compile.tie_at.at_call_in_pure")
+          (sym "compile.tie_at.at_call_in_kept")
+          (sym "compile.tie_at.at_call_in"))
+        (append calls
+          (list (sym "compile.tie_r.rat_call_same") (sym "compile.tie_r.at_call_r_same")
+            (sym "compile.tie_r.rat_call_in")
+            (sym "compile.tie_r.at_call_rin")))))
+    (Prod.mk (sym "SCall.CRec")
+      (list (sym "compile.tie_at.at_rec_pure") (sym "compile.tie_at.at_rec_kept")
+        (sym "compile.tie_at.at_rec")))
+    (Prod.mk (sym "SCall.CExt") exts)))
+(fn tie_conts () (List Symbol) (list (sym "ties_at") (sym "ties_rat")))
 ;; a store's next statement runs on the memory with the word; what follows a call, on the
 ;; memory the callee left
 (fn tie_moves () (List Symbol) (list (sym "SStore") (sym "SCall.CFn") (sym "SCall.CRec")))
@@ -371,8 +409,9 @@
 ;; `fn_ties_in` (the depth is the last of each that has one)
 (fn tw_mem_of ((t Expr)) (Option Expr)
   (if
-    (bool_or (tw_is t (sym "ties_at"))
-      (bool_or (tw_is t (sym "fn_ties_at")) (tw_is t (sym "fn_ties_in"))))
+    (bool_or (bool_or (tw_is t (sym "ties_at")) (tw_is t (sym "ties_rat")))
+      (bool_or (tw_is t (sym "fn_ties_rin"))
+        (bool_or (tw_is t (sym "fn_ties_at")) (tw_is t (sym "fn_ties_in")))))
     (tw_nth (get_app_args t) 5)
     none))
 
@@ -953,7 +992,7 @@
 ;; the key of a target: for `ties_at` its statement's constructor, with the callee's for a call;
 ;; else its head
 (fn tw_key ((st Proof) (t Expr)) (Prod Proof (Option Symbol))
-  (if (tw_is t (sym "ties_at"))
+  (if (bool_or (tw_is t (sym "ties_at")) (tw_is t (sym "ties_rat")))
     (match (tw_nth (get_app_args t) 3)
       (none (Prod.mk st none))
       ((some s)

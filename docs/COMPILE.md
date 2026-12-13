@@ -179,17 +179,20 @@ view (below, "A function as a module"). So are a function that writes into a buf
 given and two callers above it, compiled and in one file, proven to that file's exit status;
 the form of that function's view is the tree's and not agreed by the owner (below, "A function
 that writes"). Of these each function's low form, its intermediate code and the certificate
-are written by hand. Beside them stand the programs whose proofs a build makes (twenty-five
+are written by hand. Beside them stand the programs whose proofs a build makes (twenty-six
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them
-calls the platform's functions across a seam: `write_all` and `read_all` are a compiled module
-behind a view (`v3/compile/plat/io`), a function of it writes memory and the World, and a
-program's file is a list of modules, each naming what it imports (`v3/compile/README.md`, "A
-file of several modules"). It does not hold: in that form, hand-written code as a library's
-function — but the system call's six instructions —, and a library's function whose run
-opens a call that may nest; and, in either, hand-written code at a seam that writes memory
-or keeps a frame.
+but the last calls the platform's functions across a seam: `write_all` and `read_all` are a
+compiled module behind a view (`v3/compile/plat/io`), a function of it writes memory and the
+World, and a program's file is a list of modules, each naming what it imports
+(`v3/compile/README.md`, "A file of several modules"). The last is the formatter's lexer, its
+source unchanged: functions with no file that build values of the meaning's own types, tied
+by a tie whose answer is a relation — some word, and a memory in which the value stands at
+it — where every other's answers a word (`v3/compile/tie_r.shard`). The tree does not hold:
+in that form, hand-written code as a library's function — but the system call's six
+instructions —, and a library's function whose run opens a call that may nest; and, in
+either, hand-written code at a seam that writes memory or keeps a frame.
 
 A module is the unit that is compiled, and a function is what crosses from one module to another.
 
@@ -330,10 +333,11 @@ at these addresses — is closed computation, which K runs. Hand-written code an
 meet through the seam's statement and through nothing else.
 
 **What a tool writes.** A compile step writes shard: intermediate code, the proofs of ties,
-the lemmas those proofs need. One rule holds for it (`LAW.md` §6, 21): a source file states
-everything that is claimed, and nothing an author writes names anything in a file a tool wrote
-beside it. To delete such a file loses proofs and no statement's meaning; what stands in it needs
-no trust, K checking each piece, and no lasting name. (Since `LAW.md` §6, 30 a sidecar may also
+the lemmas those proofs need. One rule holds for it (`LAW.md` §6, 21 and 44): a source file
+states everything that is claimed, and nothing an author writes names what a tool made — in a
+file a tool wrote beside it, or anywhere else. To delete such a file loses proofs and no
+statement's meaning; what stands in it needs no trust, K checking each piece, and no lasting
+name. A tool makes shard as source trees and checked terms, never as text read back (31, 44). (Since `LAW.md` §6, 30 a sidecar may also
 hold the code of a function's holes; to delete it then makes those holes holes again, and a
 theorem about the function pending. No compile step writes such code today.) A statement that an author's text does cite
 — a function's equations, the seam's statement of a function — comes from a form in the source
@@ -464,8 +468,13 @@ Open in §5's form, each found by the trial or by the review before it:
   it back, each proven to its file — the second a producer's, from the brief
   (`v3/compile/README.md`, "A tree: a split on any type of the meaning", "A tree
   built, and read from a text") — not a nested type, not a word of more than a byte, not a
-  reader whose meaning matches on its text, and the lemmas of how a type stands in memory
-  and is built are written by hand for each type;
+  reader whose meaning matches on its text, and the lemmas of how that type stands in
+  memory and is built are written by hand for it. For a type laid out by a DESCRIPTION — a
+  number, or a block of fields — the lemmas are proven once for every type, and a type
+  brings one function from its values to descriptions: the formatter's lexer is tied so,
+  seven types and no lemma of any (`v3/compile/README.md`, "Types of a meaning's own").
+  Not built there: a program on such values to its file, a value that is not words and
+  blocks, a type that holds a list of itself;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A view's statement names the value and its representation (`LAW.md` §6, 41), so the layout
   of a value that crosses is part of the interface, and a library that changes it changes its
