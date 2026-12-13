@@ -1,0 +1,341 @@
+;;; v3/compile/examples/lex/lex_kit.shard — the lemmas of `lex`'s kit that are its own: the room
+;;; — 786432 words, of which the first 16384 bytes take the file, the last word is the
+;;; allotting library's handle and the mark starts after the file's bytes — as a call that
+;;; reads asks for it, what a read leaves there as a span (lib/span.shard), the room a lexing
+;;; of fewer than 16384 bytes has (lex_cut.shard `loop_room_le`), a path's length as the code
+;;; counted it, a reading's word against no reading's, and a move's state against no
+;;; reading's. Each is stated for the search (lib/guard.shard; docs/OPEN.md §1).
+(import "../../plat/rl.shard")
+(import "../../lib/rep.shard")
+(import "../../lib/len.shard")
+(import "../../lib/path.shard")
+(import "../../lib/span.shard")
+(import "../../lib/guard.shard")
+(import "lex_src.shard")
+(import "lex_sh.shard")
+(import "lex_cut.shard")
+(use std.mem)
+(use os.how)
+(use os.world)
+(use os.read)
+(use compile.ir)
+(use compile.ir.ICmp)
+(use compile.ir_laws)
+(use compile.num)
+(use compile.sys)
+(use compile.tie)
+(use compile.plat.rl)
+(use compile.lib.rep)
+(use compile.lib.len)
+(use compile.lib.guard)
+(use compile.lib.heap)
+(use compile.lib.shape)
+(use compile.lib.shape.Sh)
+(use compile.lib.span)
+(use compile.examples.lex.lex_src Tok LexSt lex_bytes)
+(use compile.examples.lex.lex_src.Step)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.lex.lex_sh)
+(use compile.examples.lex.lex_cut)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.read)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the room, for the read -----------------------------------------------------------------------------
+(theorem lex_room_w
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (hw (writable rs lo hi))
+   (hb (buf_rep lo hi d 786432)))
+  (= (mapped rs (w64_val d) 16384 2) true)
+  (by
+    (have h2 (<= (+ (w64_val d) 6291456) hi) (exact (And.right hb)))
+    (have h3 (<= (+ (w64_val d) 16384) hi) (arith))
+    (exact (hw (w64_val d) 16384 (And.left hb) h3))))
+(theorem lex_room_top
+  ((lo Nat) (hi Nat) (d (BitVec 64)) (hhi (<= hi 140737488355328)) (hb (buf_rep lo hi d 786432)))
+  (<= (+ (w64_val d) 16384) 140737488355328)
+  (by (have h2 (<= (+ (w64_val d) 6291456) hi) (exact (And.right hb))) (arith h2 hhi)))
+;; the count of what was read, as the code has it
+(theorem lex_count_val
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (fd Nat)
+   (w World)
+   (hhi (<= hi 140737488355328))
+   (hb (buf_rep lo hi d 786432)))
+  (= (w64_val (w64_sub (end_word d (Prod.fst (read_all fd 16384 w))) d))
+    (List.length (Prod.fst (read_all fd 16384 w))))
+  (by
+    (have hl (<= (List.length (Prod.fst (read_all fd 16384 w))) 16384)
+      (exact (read_all_most fd 16384 w)))
+    (have h2 (<= (+ (w64_val d) 6291456) hi) (exact (And.right hb)))
+    (have hfit
+      (< (+ (w64_val d) (List.length (Prod.fst (read_all fd 16384 w)))) 18446744073709551616)
+      (arith hl h2 hhi))
+    (exact (end_count d (Prod.fst (read_all fd 16384 w)) hfit))))
+;; THE SAME FOR A SEARCH: the conclusion is of any word and any number — a lemma that concludes
+;; what a word's number is is tried wherever a walk asks one —, and the LAST premise, the first
+;; met, is the room: a tie with no room in it refuses this at once (docs/OPEN.md §1)
+(theorem lex_count_is
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (fd Nat)
+   (w World)
+   (x (BitVec 64))
+   (n Nat)
+   (hn (num_is n (List.length (Prod.fst (read_all fd 16384 w)))))
+   (hx (word_is x (w64_sub (end_word d (Prod.fst (read_all fd 16384 w))) d)))
+   (hhi (<= hi 140737488355328))
+   (hb (buf_rep lo hi d 786432)))
+  (= (w64_val x) n)
+  (by
+    (have en (= n (List.length (Prod.fst (read_all fd 16384 w)))) (exact hn))
+    (have ex (= x (w64_sub (end_word d (Prod.fst (read_all fd 16384 w))) d)) (exact hx))
+    (rw en)
+    (rw ex)
+    (exact (lex_count_val lo hi d fd w hhi hb))))
+;; and a path's length as the code counted it (lib/len.shard `count_on_len`), its word's
+;; premise the last
+(theorem path_len_is
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (s (List Nat))
+   (x (BitVec 64))
+   (n Nat)
+   (hn (num_is n (List.length s)))
+   (hhi (<= hi 140737488355328))
+   (h (str_rep lo hi m q s))
+   (hx (word_is x (count_on s (w64 0)))))
+  (= (w64_val x) n)
+  (by
+    (have en (= n (List.length s)) (exact hn))
+    (have ex (= x (count_on s (w64 0))) (exact hx))
+    (rw en)
+    (rw ex)
+    (exact (count_on_len lo hi m q s hhi h))))
+;; what the read left: the bytes read a span at the room's address, their count the code's
+(theorem lex_read_span
+  ((lo Nat)
+   (hi Nat)
+   (d (BitVec 64))
+   (fd Nat)
+   (w World)
+   (m Mem)
+   (m1 Mem)
+   (hhi (<= hi 140737488355328))
+   (hb (buf_rep lo hi d 786432))
+   (h (unchanged (put_all m (w64_val d) (Prod.fst (read_all fd 16384 w))) m1)))
+  (span_in lo hi m1 d (w64_sub (end_word d (Prod.fst (read_all fd 16384 w))) d)
+    (Prod.fst (read_all fd 16384 w)))
+  (by
+    (have e (= m1 (put_all m (w64_val d) (Prod.fst (read_all fd 16384 w)))) (exact h))
+    (have hl (<= (List.length (Prod.fst (read_all fd 16384 w))) 16384)
+      (exact (read_all_most fd 16384 w)))
+    (have h2 (<= (+ (w64_val d) 6291456) hi) (exact (And.right hb)))
+    (have g2 (<= (+ (w64_val d) (List.length (Prod.fst (read_all fd 16384 w)))) hi) (arith))
+    (have mb
+      (= (mem_bytes m1 (w64_val d) (List.length (Prod.fst (read_all fd 16384 w))))
+        (Prod.fst (read_all fd 16384 w)))
+      (rw e)
+      (rw (mem_bytes_put_all (Prod.fst (read_all fd 16384 w)) m (w64_val d)))
+      (exact (read_all_bytes fd 16384 w)))
+    (exact
+      (And.intro (lex_count_val lo hi d fd w hhi hb)
+        (And.intro (And.left hb)
+          (And.intro g2 (bytes_on_of m1 (w64_val d) (Prod.fst (read_all fd 16384 w)) mb)))))))
+
+;; ---- the library's start, at this room's offsets ---------------------------------------------------
+;; the handle is the room's last word, 6291448 bytes in; the mark starts 16384 bytes in. The
+;; first move's block has its sixteen bytes — a comparison of any two numbers, so its terms
+;; are premises and the room is the last, the first met —
+(theorem lex_first_room
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (b (BitVec 64))
+   (u Nat)
+   (c Nat)
+   (x Nat)
+   (hx (num_is x (+ u 16)))
+   (hu0
+     (num_is u
+       (used lo hi (w64_add b (w64 6291448))
+         (mem_put64 m (w64_val (w64_add b (w64 6291448))) (w64_val (w64_add b (w64 16384)))))))
+   (hc0 (num_is c (cap lo hi (w64_add b (w64 6291448)))))
+   (hhi (<= hi 140737488355328))
+   (hb (buf_rep lo hi b 786432)))
+  (<= x c)
+  (by
+    (have ex (= x (+ u 16)) (exact hx))
+    (have hu
+      (= u
+        (used lo hi (w64_add b (w64 6291448))
+          (mem_put64 m (w64_val (w64_add b (w64 6291448))) (w64_val (w64_add b (w64 16384))))))
+      (exact hu0))
+    (have hc (= c (cap lo hi (w64_add b (w64 6291448)))) (exact hc0))
+    (rw ex)
+    (have k1 (<= 16384 6291448) (decide))
+    (have k2 (<= (+ 6291448 8) (* 8 786432)) (decide))
+    (have eu
+      (=
+        (used lo hi (w64_add b (w64 6291448))
+          (mem_put64 m (w64_val (w64_add b (w64 6291448))) (w64_val (w64_add b (w64 16384)))))
+        (+ (w64_val b) 16384))
+      (exact (used_made lo hi m b 786432 6291448 16384 hhi k1 k2 hb)))
+    (have ek (= (cap lo hi (w64_add b (w64 6291448))) (+ (w64_val b) 6291448))
+      (exact (cap_made lo hi b 786432 6291448 hhi k2 hb)))
+    (rw hu)
+    (rw hc)
+    (rw eu)
+    (rw ek)
+    (arith)))
+;; and after it a lexing of fewer than 16384 bytes has its room: 224 a byte and 80
+;; (lex_cut.shard `loop_room_le`)
+(theorem lex_room_made
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (b (BitVec 64))
+   (bs (List Nat))
+   (u Nat)
+   (hhi (<= hi 140737488355328))
+   (hb (buf_rep lo hi b 786432))
+   (hlen (< (List.length bs) 16384))
+   (hu
+     (<= u
+       (+
+         (used lo hi (w64_add b (w64 6291448))
+           (mem_put64 m (w64_val (w64_add b (w64 6291448))) (w64_val (w64_add b (w64 16384)))))
+         16))))
+  (go_for u (cap lo hi (w64_add b (w64 6291448))) bs (Go LNone nil))
+  (by
+    (have k1 (<= 16384 6291448) (decide))
+    (have k2 (<= (+ 6291448 8) (* 8 786432)) (decide))
+    (have eu
+      (=
+        (used lo hi (w64_add b (w64 6291448))
+          (mem_put64 m (w64_val (w64_add b (w64 6291448))) (w64_val (w64_add b (w64 16384)))))
+        (+ (w64_val b) 16384))
+      (exact (used_made lo hi m b 786432 6291448 16384 hhi k1 k2 hb)))
+    (have ek (= (cap lo hi (w64_add b (w64 6291448))) (+ (w64_val b) 6291448))
+      (exact (cap_made lo hi b 786432 6291448 hhi k2 hb)))
+    (have hu2 (<= u (+ (+ (w64_val b) 16384) 16)) (rw (<- eu)) (exact hu))
+    (have lr (<= (loop_room bs LNone nil) (+ (* 224 (List.length bs)) 80))
+      (exact (loop_room_le bs)))
+    (show (<= (+ u (loop_room bs LNone nil)) (cap lo hi (w64_add b (w64 6291448)))))
+    (rw ek)
+    (arith)))
+
+;; ---- what the lexer gave, at a head of its own ---------------------------------------------------
+;; lex_sh.shard `opt_sh` leaves the default: no reading stands as 1, a reading as its tokens'
+;; own word — 0, or a block's address. `opt_at` says a word stands so: a head of its own, so
+;; its lemmas are tried where a tie holds one and nowhere else; and the literal a test
+;; compares with is a variable whose number is the last premise, the first met
+(def opt_at ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (a (BitVec 64)) (o (Option (List Tok)))) Prop
+  (sh_at lo hi g m a (opt_sh o)))
+(theorem opt_none_test
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (k Nat)
+   (h (opt_at lo hi g m a none))
+   (hk (num_is k 1)))
+  (= (icmp CEq a (w64 k)) true)
+  (by
+    (have ek (= k 1) (exact hk))
+    (rw ek)
+    (have k1 (< 1 18446744073709551616) (decide))
+    (have one (= (w64_val (w64 1)) 1) (exact (w64_val_small 1 k1)))
+    (have h0 (= (w64_val a) 1) (exact h))
+    (have e (= (w64_val a) (w64_val (w64 1))) (rw one) (exact h0))
+    (exact (icmp_eq_true a (w64 1) e))))
+(theorem opt_some_word ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (a (BitVec 64)) (ts (List Tok)))
+  (-> (opt_at lo hi g m a (some ts)) (Not (= (w64_val a) 1)))
+  (by
+    (cases ts
+      ((nil () (intro h) (have h0 (= (w64_val a) 0) (exact h)) (arith))
+       (cons (x r) (intro h) (have h0 (<= 256 (w64_val a)) (exact (And.left h))) (arith))))))
+(theorem opt_some_test
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (ts (List Tok))
+   (k Nat)
+   (h (opt_at lo hi g m a (some ts)))
+   (hk (num_is k 1)))
+  (= (icmp CEq a (w64 k)) false)
+  (by
+    (have ek (= k 1) (exact hk))
+    (rw ek)
+    (have k1 (< 1 18446744073709551616) (decide))
+    (have one (= (w64_val (w64 1)) 1) (exact (w64_val_small 1 k1)))
+    (have ne (Not (= (w64_val a) 1)) (exact (opt_some_word lo hi g m a ts h)))
+    (have e (Not (= (w64_val a) (w64_val (w64 1)))) (rw one) (exact ne))
+    (exact (icmp_eq_false a (w64 1) e))))
+;; what the loop left is what the lexer gives: the loop's meaning is the lexer's own
+;; (lex_cut.shard `lex_run_go`)
+(theorem opt_at_run
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (cs (List Nat))
+   (st LexSt)
+   (acc (List Tok))
+   (h (sh_at lo hi g m a (opt_sh (lex_run cs (Go st acc))))))
+  (opt_at lo hi g m a (lex_bytes cs st acc))
+  (by
+    (have e (= (lex_run cs (Go st acc)) (lex_bytes cs st acc)) (exact (lex_run_go cs st acc)))
+    (show (sh_at lo hi g m a (opt_sh (lex_bytes cs st acc))))
+    (rw (<- e))
+    (exact h)))
+
+;; ---- a move's state is not no reading's ---------------------------------------------------------
+;; lex_sh.shard `step_sh`: no reading's block holds 1 where a move's holds its state's word —
+;; 0, or a block's address
+(theorem state_word ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (a (BitVec 64)) (st LexSt))
+  (-> (sh_at lo hi g m a (lexst_sh st)) (Not (= (w64_val a) 1)))
+  (by
+    (cases st
+      ((LNone () (intro h) (have h0 (= (w64_val a) 0) (exact h)) (arith))
+       (LAtom (b) (intro h) (have h0 (<= 256 (w64_val a)) (exact (And.left h))) (arith))
+       (LStr (b e) (intro h) (have h0 (<= 256 (w64_val a)) (exact (And.left h))) (arith))
+       (LComment (b) (intro h) (have h0 (<= 256 (w64_val a)) (exact (And.left h))) (arith))))))
+(theorem state_not_one
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (st LexSt)
+   (k Nat)
+   (h (sh_at lo hi g m a (lexst_sh st)))
+   (hk (num_is k 1)))
+  (= (icmp CEq a (w64 k)) false)
+  (by
+    (have ek (= k 1) (exact hk))
+    (rw ek)
+    (have k1 (< 1 18446744073709551616) (decide))
+    (have one (= (w64_val (w64 1)) 1) (exact (w64_val_small 1 k1)))
+    (have ne (Not (= (w64_val a) 1)) (exact (state_word lo hi g m a st h)))
+    (have e (Not (= (w64_val a) (w64_val (w64 1)))) (rw one) (exact ne))
+    (exact (icmp_eq_false a (w64 1) e))))

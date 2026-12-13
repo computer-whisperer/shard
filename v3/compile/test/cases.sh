@@ -856,4 +856,45 @@ case $P in
       { printf 'one\n'; sleep 0.2; printf 'two\n'; sleep 0.2; printf 'three\n'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
       checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/three" "$OUT/chip.out" || bad "a file given in three pieces is not written whole (status $rc)"
     };;
+  lex)
+    # the file named by the argument after the name, read into the first 16384 bytes of a room
+    # of 786432 words and lexed by the formatter's lexer; the status says how it went. NO CASE
+    # ON THE MODEL: the runner gives a kernel no file; the processor's runs are these
+    SIZE=6389; STEPS=0
+    lexed() { # WHAT STATUS ARG…: the file run with ARG…, which writes nothing
+      local what=$1 want=$2 got; shift 2
+      "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
+      checks=$((checks+1)); [ "$got" = "$want" ] || bad "$what: the status is $got, not $want"
+      checks=$((checks+1)); [ ! -s "$OUT/chip.out" ] || bad "$what: something was written"
+    }
+    chip_runs() {
+      local rc
+      printf '(fn f ((x Nat)) Nat  ; one\n  (g x "a \\" b" name.{u} %sq))\n' "'" > "$OUT/small"; : > "$OUT/empty"
+      printf '(a "not ended' > "$OUT/open"; printf 'a {b}' > "$OUT/brace"
+      head -c 16383 /dev/zero | tr '\0' 'a' > "$OUT/atom"       # one atom, the room less one
+      yes 'a' | tr '\n' ' ' | head -c 16383 > "$OUT/atoms"      # an atom every second byte
+      yes '; c' | head -c 16383 > "$OUT/coms"                    # comments, two tokens a line's end
+      yes '(' | tr -d '\n' | head -c 16383 > "$OUT/parens"      # a token a byte
+      head -c 16384 /dev/zero | tr '\0' 'a' > "$OUT/full"
+      lexed "a small source" 0 "$OUT/small"
+      lexed "no argument" 2
+      lexed "a path that is not there" 1 "$OUT/absent"
+      lexed "an empty file" 0 "$OUT/empty"
+      lexed "a string that is not ended" 4 "$OUT/open"
+      lexed "a brace no name opens" 4 "$OUT/brace"
+      lexed "the lexer's own source" 0 v3/compile/examples/lex/lex_src.shard
+      lexed "one atom of 16383 bytes, the room less one" 0 "$OUT/atom"
+      lexed "16383 bytes, an atom every second" 0 "$OUT/atoms"
+      lexed "16383 bytes of comments" 0 "$OUT/coms"
+      lexed "16383 brackets" 0 "$OUT/parens"
+      lexed "16384 bytes, which leave no byte of the room free" 75 "$OUT/full"
+      lexed "a path of 5000 bytes" 2 "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
+      lexed "a directory, whose read fails" 74 "$OUT"
+      # a pipe that gives the file in three pieces: every piece is read
+      { printf '(one\n'; sleep 0.2; printf ' "two'; sleep 0.2; printf '" three)\n'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 0 ] || bad "a file given in three pieces is not lexed whole (status $rc)"
+      # and one whose string is ended only by the last piece's missing byte
+      { printf '(one\n'; sleep 0.2; printf ' "two'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 4 ] || bad "a file whose string is not ended is given the status $rc, not 4"
+    };;
 esac

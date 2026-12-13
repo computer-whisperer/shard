@@ -3,8 +3,11 @@
 ;;; of three fields (1 and 2, lib/shape.shard): 3 `em`, 4 `rev_toks`, 5 `step_none`, and
 ;;; `step` in pieces, one where the code tests — 6 an atom before a `{`, 7 an atom ended, 8 an
 ;;; atom before a delimiter, 9 a byte in an atom, 10 in a string, 11 in a comment, 12 `step`;
-;;; and `lex_bytes`, a loop in two halves — 16 a byte's move, 15 what follows it — with its
-;;; end, 14, and 13 the open token closed there.
+;;; and `lex_bytes`: 17 the loop, ONE function that calls itself last and hands a move on —
+;;; 15 a byte's move from a move, 16 the end after one —, with 14 the end from a state and
+;;; 13 the open token closed there; then 18 to 22, the program's entry (lex_main.shard). THE
+;;; ORDER IS THE PASS'S (x86/pass.shard): a function calls, and tail-calls, only functions
+;;; before it, or itself.
 (import "../../ir.shard")
 (use compile.ir)
 (use compile.ir.ICallee)
@@ -65,7 +68,8 @@
                         (SCall 3 (CFn 1) (list (EVar 0) (ENum (w64 59)) (ENum (w64 0)))
                           (SCall 4 (CFn 1) (list (EVar 0) (ENum (w64 3)) (EVar 3))
                             (STail (CFn 1) (list (EVar 0) (EVar 4) (EVar 2)))))
-                        (SIf (EVar 1) CEq (ENum (w64 123)) (SRet (ENum (w64 0)))
+                        (SIf (EVar 1) CEq (ENum (w64 123))
+                          (STail (CFn 1) (list (EVar 0) (ENum (w64 1)) (ENum (w64 0))))
                           (SCall 3 (CFn 1) (list (EVar 0) (EVar 1) (ENum (w64 0)))
                             (SCall 4 (CFn 1) (list (EVar 0) (ENum (w64 1)) (EVar 3))
                               (STail (CFn 1) (list (EVar 0) (EVar 4) (EVar 2))))))))))))))))))
@@ -73,14 +77,15 @@
 ;; that byte is a dot, else no reading
 (fn lx_atom_brace () IFn
   (MkIFn 3 4
-    (SIf (EVar 1) CLtu (ENum (w64 256)) (SRet (ENum (w64 0)))
+    (SIf (EVar 1) CLtu (ENum (w64 256))
+      (STail (CFn 1) (list (EVar 0) (ENum (w64 1)) (ENum (w64 0))))
       (SLet 3 (ELoad (EVar 1))
         (SIf (EVar 3) CEq (ENum (w64 46))
           (SCall 4 (CFn 3) (list (EVar 0) (EVar 1) (ENum (w64 0)))
             (SCall 5 (CFn 1) (list (EVar 0) (ENum (w64 6)) (EVar 4))
               (SCall 6 (CFn 1) (list (EVar 0) (EVar 5) (EVar 2))
                 (STail (CFn 1) (list (EVar 0) (ENum (w64 0)) (EVar 6))))))
-          (SRet (ENum (w64 0))))))))
+          (STail (CFn 1) (list (EVar 0) (ENum (w64 1)) (ENum (w64 0)))))))))
 ;; 7 atom_flush(g, a, c, acc): the atom a ended by the byte c: its token before the tokens so
 ;; far, then c's move between tokens
 (fn lx_atom_flush () IFn
@@ -181,20 +186,85 @@
             (STail (CFn 13) (list (EVar 0) (EVar 4) (ENum (w64 5)) (EVar 2)))
             (SIf (EVar 3) CEq (ENum (w64 2)) (SRet (ENum (w64 1)))
               (STail (CFn 13) (list (EVar 0) (EVar 4) (ENum (w64 8)) (EVar 2))))))))))
-;; 15 go(g, tl, sv): after a move: no reading is 1; else the loop from the move's state and
-;; tokens
-(fn lx_go () IFn
+;; 15 move(g, sv, c): a byte's move from a move: no reading — its block's first word is 1 —
+;; stays, the same block; else `step` from the move's state and tokens
+(fn lx_move () IFn
   (MkIFn 3 2
-    (SIf (EVar 2) CLtu (ENum (w64 256)) (SRet (ENum (w64 1)))
-      (SLet 3 (ELoad (EVar 2))
-        (SLet 4 (ELoad (EOp OAdd (EVar 2) (ENum (w64 8))))
-          (STail (CFn 16) (list (EVar 0) (EVar 1) (EVar 3) (EVar 4))))))))
-;; 16 loop(g, cs, st, acc): `lex_bytes`: at the end 14; else the first byte's move, and 15 on
-;; the bytes after it — their word loaded after the call, from the memory it left
+    (SLet 3 (ELoad (EVar 1))
+      (SIf (EVar 3) CEq (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+          (STail (CFn 12) (list (EVar 0) (EVar 3) (EVar 2) (EVar 4))))))))
+;; 16 stop(g, sv): the input's end after a move: no reading is 1; else 14
+(fn lx_stop () IFn
+  (MkIFn 2 2
+    (SLet 2 (ELoad (EVar 1))
+      (SIf (EVar 2) CEq (ENum (w64 1)) (SRet (ENum (w64 1)))
+        (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+          (STail (CFn 14) (list (EVar 0) (EVar 2) (EVar 3))))))))
+;; 17 loop(g, q, k, sv): `lex_bytes` on the k bytes from q (lib/span.shard), from the move sv:
+;; with none left 16; else the first byte's move by 15, and itself on the bytes after it —
+;; ONE function that calls itself last, handing the move on with no test of it
 (fn lx_loop () IFn
-  (MkIFn 4 3
-    (SIf (EVar 1) CLtu (ENum (w64 256)) (STail (CFn 14) (list (EVar 0) (EVar 2) (EVar 3)))
-      (SLet 4 (ELoad (EVar 1))
-        (SCall 5 (CFn 12) (list (EVar 0) (EVar 2) (EVar 4) (EVar 3))
-          (SLet 6 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
-            (STail (CFn 15) (list (EVar 0) (EVar 6) (EVar 5)))))))))
+  (MkIFn 4 2
+    (SIf (EVar 2) CLtu (ENum (w64 1)) (STail (CFn 16) (list (EVar 0) (EVar 3)))
+      (SLet 4 (ELoad8 (EVar 1))
+        (SCall 5 (CFn 15) (list (EVar 0) (EVar 3) (EVar 4))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1)))
+            (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
+              (STail (CFn 17) (list (EVar 0) (EVar 1) (EVar 2) (EVar 5))))))))))
+
+;; ---- the program's entry (lex_main.shard) ---------------------------------------------------------
+;; in the order the pass compiles them (x86/pass.shard): a function calls, and tail-calls,
+;; only functions before it
+;; 18 the length of a string: the address of the next byte, the count so far
+(fn lex_code18 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 18) (list (EVar 0) (EVar 1)))))))))
+;; an exit with a status: the system call is the module's outside function 0
+(fn lex_exit ((s Nat)) IStm
+  (SCall 7 (CExt 0) (list (ENum (w64 60)) (ENum (w64 s)) (ENum (w64 0)) (ENum (w64 0)))
+    (SRet (ENum (w64 0)))))
+;; 19 done(g, o): by what the lexer gave: no reading is 1 — the status 4
+(fn lex_code19 () IFn
+  (MkIFn 2 6 (SIf (EVar 1) CEq (ENum (w64 1)) (lex_exit 4) (SRet (ENum (w64 0))))))
+;; 20 run(d, k): the k bytes read at the room's address d, lexed. The allotting library
+;; starts in the room: its handle the room's last word, its mark after the room for the
+;; file — the file's bytes are memory handed out. Then the first move — between tokens,
+;; none yet —, the loop from it, and 19
+(fn lex_code20 () IFn
+  (MkIFn 2 3
+    (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 6291448)))
+      (SStore (EVar 2) (EOp OAdd (EVar 0) (ENum (w64 16384)))
+        (SCall 3 (CFn 1) (list (EVar 2) (ENum (w64 0)) (ENum (w64 0)))
+          (SCall 4 (CFn 17) (list (EVar 2) (EVar 0) (EVar 1) (EVar 3))
+            (STail (CFn 19) (list (EVar 2) (EVar 4)))))))))
+;; 21 the path's part. Locals: 0 the address of the path's address, 1 how many arguments are
+;; left, 2 the room's address; 3 the path's address, 4 its length, 5 what the open returned,
+;; 6 the end of what was read and then its count, 7 what an exit returns. The file is read
+;; by the platform's `read_all` (outside function 2) into the room's first 16384 bytes; one
+;; that fills them is not lexed: the status is 75
+(fn lex_got () IStm
+  (SLet 6 (EOp OSub (EVar 6) (EVar 2))
+    (SIf (EVar 6) CLtu (ENum (w64 16384)) (STail (CFn 20) (list (EVar 2) (EVar 6))) (lex_exit 75))))
+(fn lex_read () IStm (SCall 6 (CExt 2) (list (EVar 5) (EVar 2) (ENum (w64 16384))) lex_got))
+(fn lex_open () IStm
+  (SCall 5 (CExt 0) (list (ENum (w64 2)) (EVar 3) (ENum (w64 0)) (ENum (w64 0)))
+    (SIf (ENum (w64 4294967295)) CLtu (EVar 5) (lex_exit 1) lex_read)))
+(fn lex_code21 () IFn
+  (MkIFn 3 5
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (lex_exit 2)
+      (SLet 3 (ELoad (EVar 0))
+        (SCall 4 (CFn 18) (list (EVar 3) (ENum (w64 0)))
+          (SIf (EVar 4) CLtu (ENum (w64 4096)) lex_open (lex_exit 2)))))))
+;; 22 the entry: the address the kernel left the stack pointer at, the room's address; a
+;; third local for the count. With no argument it exits with 2
+(fn lex_code22 () IFn
+  (MkIFn 2 6
+    (SLet 2 (ELoad (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (lex_exit 2)
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
+            (STail (CFn 21) (list (EVar 0) (EVar 2) (EVar 1)))))))))

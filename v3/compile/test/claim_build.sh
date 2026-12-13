@@ -18,11 +18,14 @@
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/lib/fill.shard); of it the claim, the build, the facts and the ties are held, and
-# nothing of a file — and `lex`, by hand, FUNCTIONS WITH NO FILE too: the lexer of the
-# formatter (v3/tools/shardfmt), its source unchanged, the first whose values are of TYPES OF
-# THE MEANING'S OWN laid out by a description and built in memory an allotting library gives
+# nothing of a file — and `lex`, by hand, the lexer of the formatter (v3/tools/shardfmt), its
+# source unchanged, as a PROGRAM: the file named by its argument read into a room and lexed,
+# the status saying how it went. The first whose values are of TYPES OF THE MEANING'S OWN,
+# laid out by a description and built in memory an allotting library gives
 # (v3/compile/lib/shape.shard, heap.shard; ties whose answer is a relation,
-# v3/compile/tie_r.shard): eighteen ties, the loop's by induction on the input — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
+# v3/compile/tie_r.shard), read from a span of bytes (lib/span.shard): twenty-five ties, the
+# loop's by induction on the input; of its file the processor's runs are held and no case on
+# the model, as of `show`'s — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
 # the kernel's `open` itself and the platform's `read_all` across the module's view, and of
 # its file the processor's runs are held and no case on the model (the runner gives a kernel
 # no file) — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
@@ -176,7 +179,7 @@ case $P in
   tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  lex)   TIES="heap_alloc_tie blk_mk2_tie blk_mk3_tie lx_em_tie lx_rev_toks_tie lx_step_none_tie lx_atom_brace_tie lx_atom_flush_tie lx_atom_delim_tie lx_st_atom_tie lx_st_str_tie lx_st_comment_tie lx_step_tie lx_end_atom_tie lx_end_com_tie lx_end_tie lx_go_tie lx_loop_tie"; FACTS=""; FILE=;;
+  lex)   TIES="heap_alloc_tie blk_mk2_tie blk_mk3_tie lx_em_tie lx_rev_toks_tie lx_step_none_tie lx_atom_brace_tie lx_atom_flush_tie lx_atom_delim_tie lx_st_atom_tie lx_st_str_tie lx_st_comment_tie lx_step_tie lx_end_atom_tie lx_end_com_tie lx_end_tie go_mk_tie lx_move_tie lx_stop_tie lx_loop_tie lex_at_tie18 lex_done_tie lex_run_tie lex_at_tie21 lex_at_tie22"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
   *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build

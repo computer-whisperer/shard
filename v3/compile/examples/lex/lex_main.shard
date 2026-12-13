@@ -1,0 +1,56 @@
+;;; v3/compile/examples/lex/lex_main.shard — THE PROGRAM `lex FILE`, its meaning: the file named
+;;; by the first argument is opened and read into a room of 16384 bytes (os/read.shard
+;;; `read_all`), and the formatter's lexer (lex_src.shard, its text unchanged) reads the
+;;; bytes. A function on a World (os/world). It exits with 2 where no path is given or the
+;;; path is 4096 bytes or longer, with 1 where the kernel fails the open, with 75 where the
+;;; file does not leave a byte of the room free — the one comparison of the entry: the room
+;;; is what the memory the program has affords a lexing of (lex_cut.shard `loop_room_le`) —,
+;;; with 4 where the bytes have no reading (a string not ended, a brace no name opens), and
+;;; with 0 after a reading. Each step after a call is a function of what the call returned
+;;; and the World it left: a walk splits on an argument, never on a call's answer.
+(import "../../../os/world")
+(import "../../../os/write.shard")
+(import "../../../os/read.shard")
+(import "../../../models/x86/word.shard")
+(import "lex_src.shard")
+(use os.world)
+(use os.how)
+(use os.how.Opened)
+(use os.write)
+(use os.read)
+(use models.x86.word)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.lex_src.Tok)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; by what the lexer gave: no reading, or the tokens
+(fn lex_done ((o (Option (List Tok))) (w World)) World
+  (match o
+    (none (sys_exit 4 w))
+    ((some ts) w)))
+;; the bytes read, lexed: where they left a byte of the room free
+(fn lex_out ((bs (List Nat)) (w World)) World
+  (if (< (List.length bs) 16384) (lex_done (lex_bytes bs LNone nil) w) (sys_exit 75 w)))
+;; the open file read
+(fn lex_file ((fd Nat) (w World)) World
+  (lex_out (Prod.fst (read_all fd 16384 w)) (Prod.snd (read_all fd 16384 w))))
+;; by what the open returned
+(fn lex_opened ((r Opened) (w World)) World
+  (match r
+    ((OErr _) (sys_exit 1 w))
+    ((OFd fd) (lex_file fd w))))
+(fn lex_path ((path (List Nat)) (w World)) World
+  (if (< (List.length path) 4096)
+    (lex_opened (Prod.fst (sys_open path w)) (Prod.snd (sys_open path w)))
+    (sys_exit 2 w)))
+;; of the arguments after the name: the first is the path
+(fn lex_rest ((r (List (List Nat))) (w World)) World
+  (match r
+    (nil (sys_exit 2 w))
+    ((cons path _) (lex_path path w))))
+(fn lex ((args (List (List Nat))) (w World)) (Prod (BitVec 64) World)
+  (match args
+    (nil (Prod.mk (w64 0) (sys_exit 2 w)))
+    ((cons name r) (Prod.mk (w64 0) (lex_rest r w)))))

@@ -2880,6 +2880,52 @@ entries are explained under "Measured" at the end.
   its code uses (20 minutes: a search that fails runs every depth). Where the time goes:
   `OPEN.md` §1.
 
+- The lexer as a program: one loop that hands a move on, a span of bytes, the room's bound,
+  and a listing's place decided in one walk of the table (2026-12-13). Asked what followed
+  the lexer's ties — the search's fix, which the agent leaned to; the lexer as a program;
+  the parser —, the owner: "Let's work on the lexer as a program next." (A choice among
+  three, against the lean, no reason given: a checkpoint. The search's fix stays owed.)
+  All below is THE AGENT'S, built and reported, none put to the owner one by one.
+  THE CUT OF THE LANDED TIES COULD NOT BE A FILE. The lexer had been landed as functions
+  with no file, its loop two pieces of code that tail-call each other (a walk splits a tie
+  on a local, never on what a call answered, so the loop was cut at its call of `step`).
+  The pass compiles a tail call only of a function before the caller or of the caller
+  itself, and a call's arguments are locals and numerals (`x86/pass.shard`): no order
+  compiles a cycle. The pass had never run on that code. Chosen: ONE function that calls
+  itself last and hands the step's answer on with no test of it — no reading becomes a
+  move too, a block whose state's word is 1, which stays no reading over the bytes left
+  (`lex_cut.shard` `step_on`, `run_end`, `lex_run`, proven the lexer's own loop by hand,
+  `lex_run_go`). Turned down: a change of the pass (its theorem is proven once, 13,800
+  lines); a call that may nest for the loop's own recursion (a stack that grows with the
+  input); a change of the walk to split on a call's answer (the owner's, not asked).
+  THE INPUT IS A SPAN (`lib/span.shard`): bytes from an address, their count a word, IN
+  memory the allotting library has handed out — the file is read into the room's first
+  bytes and the mark starts above them —, so a span is kept over a later memory by the
+  library's own `grown`, and no fact that two ranges lie apart is asked. Turned down: the
+  file's bytes copied into a list of cells first (sixteen bytes more a byte, a pass more).
+  THE ROOM IS A NUMBER OF THE PROGRAM, the comparison at the entry of the bytes read with
+  it (`LAW.md` §6 ruling 24): 16384 bytes of input in a room of six mebibytes, because the
+  lexer's code allots as its source says, some 150 bytes a byte read, at most 224 and 80
+  by proof (`loop_room_le`), and gives nothing back. A room the input sizes and memory
+  given back are the owner's deferred decisions (`LAW.md` §6 rulings 24 and 37), not taken.
+  THE PROGRAM WRITES NOTHING YET: its status says what the lexer gave (0, 4; 2, 1, 75, 74).
+  A LISTING'S PLACE IN ONE WALK (`x86/code.shard` `placedw`, `placedw_ok`). A file's theorem
+  had a premise K evaluates, `placedb`, that sought each instruction of a listing from the
+  table's start: the square of a listing's length, each seek evaluating the table again.
+  It is where a build's memory went (`OPEN.md` §1) — 56 GB for a file of 1.9 kilobytes,
+  and past the runtime's 64 GB region for the lexer's 6.4. `placedw` reads the table on
+  from where it stands; it is proven to give the same `placed`, and the four theorems of
+  `x86/file.shard` ask it. No statement of a file's theorem, of a tie, of the pass or of
+  the intermediate language changed. Turned down: an engine's run standing for K's
+  computation (`COMPILE.md` §9, agreed and not built) — not needed for this.
+  Measured (2026-12-13, the dev box, the lexer's build program on its claim, the kernel's
+  and the platform's views checked and linked, the file written): 33 questions filled, 238
+  theorems linked on no parameter, the file 6,389 bytes, 1,087 s and 18 GB. Before
+  `placedw` the same run ended at the region's end after every question was filled. Each
+  premise of the file's theorem alone, by K: the pass 40 s and 1.3 GB with the load;
+  `placedb` 45 GB at four minutes, not ended; `placedw` 68 s and 2.2 GB. The file run by
+  the processor: sixteen cases as the meaning says.
+
 ## Proofs and automation
 
 - ★ A proof block is a certificate: a step is a function of its node and the goal, replay searches
