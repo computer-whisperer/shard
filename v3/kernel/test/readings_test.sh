@@ -54,10 +54,16 @@
 #     the instance is at Int in the load that checks, under `--unchecked` and under `--both`,
 #     where each reading is the same, and the programs of the two loads are one text; a
 #     lambda whose body is a numeral is at the result it states; a statement writes a lambda
-#     without its result. stated_short.shard: a lambda passed as a function without its
+#     without its result; a `let`'s binding that states its type is read at it — `(d Int (- 1
+#     2))` is Int's subtraction and `d` an Int where it is passed, `(b Bool (< x y))` the
+#     decision's value, a type that names a type parameter of its function read in the
+#     function and in an instance of it —; and a type argument that only the type expected of
+#     the call fixes names the instance, at Int, where the data arguments state none and where
+#     no argument is at it. stated_short.shard: a lambda passed as a function without its
 #     result is refused `lambda_result` by both loads with what to write; a `dite`'s
 #     branch, which binds a proof, states none and is read by both; and a `def` that recurses,
-#     read by the code that reads a fn, is no program: its lambda states none.
+#     read by the code that reads a fn, is no program: its lambda states none; nor does a
+#     lambda inside a proof that a fn's body writes — a proof is erased, and no program.
 # Runs on either engine (EVAL); under v3/test.sh the two runs are compared byte for byte.
 # Exit code = the number of failed checks.
 set -u
@@ -170,25 +176,34 @@ checks=$((checks+1)); if grep -Eq '^(ACCEPT|DEFINE|DISCHARGE|PARAM|PENDING) ' "$
 S='pins\.readings\.stated'
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --both v3/pins/readings/stated.shard > "$OUT/s_both.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the load of stated.shard failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/s_both.txt" | head -5 | cut -c1-300; }
-# the three instances, each at Int: by the lambda's stated result, by the named function's, by a numeral's lambda's
-for i in "pick_Int\.of\.pins_readings_stated_before_lam_1_0 of=$S\.pick" "pick_Int\.of\.pins_readings_stated_inc_0 of=$S\.pick" "conv_Int\.of\.pins_readings_stated_zeros_lam_1_0 of=$S\.conv"; do
+# the six instances, each at Int: by the lambda's stated result, by the named function's (and
+# by the bound variable's stated type before it), by a numeral's lambda's, by the type expected
+# of the call — two — and by the variable passed
+for i in "pick_Int\.of\.pins_readings_stated_before_lam_1_0 of=$S\.pick" "pick_Int\.of\.pins_readings_stated_inc_0 of=$S\.pick" "conv_Int\.of\.pins_readings_stated_zeros_lam_1_0 of=$S\.conv" "pick2_Int\.of\.pins_readings_stated_pos_0 of=$S\.pick2" "made_of_Int\.of\.pins_readings_stated_inc_0 of=$S\.made_of" "pair_of_Int\.of\.pins_readings_stated_inc_0 of=$S\.pair_of"; do
   checks=$((checks+1)); grep -Eq "^INSTANCE $S\.pins_readings_stated_$i " "$OUT/s_both.txt" || { bad "no instance …$i"; grep -E '^INSTANCE ' "$OUT/s_both.txt" | cut -c1-200; }
 done
-checks=$((checks+1)); [ "$(grep -c '^INSTANCE ' "$OUT/s_both.txt")" = 3 ] || bad "stated.shard builds $(grep -c '^INSTANCE ' "$OUT/s_both.txt") instances, not 3"
-checks=$((checks+1)); { [ "$(grep -c '^BOTH ' "$OUT/s_both.txt")" = 10 ] && ! grep '^BOTH ' "$OUT/s_both.txt" | grep -qv ' same$'; } || { bad "the two readings of stated.shard are not ten and the same"; grep '^BOTH ' "$OUT/s_both.txt" | grep -v ' same$' | head -3 | cut -c1-300; }
+checks=$((checks+1)); [ "$(grep -c '^INSTANCE ' "$OUT/s_both.txt")" = 6 ] || bad "stated.shard builds $(grep -c '^INSTANCE ' "$OUT/s_both.txt") instances, not 6"
+checks=$((checks+1)); { [ "$(grep -c '^BOTH ' "$OUT/s_both.txt")" = 20 ] && ! grep '^BOTH ' "$OUT/s_both.txt" | grep -qv ' same$'; } || { bad "the two readings of stated.shard are not twenty and the same"; grep '^BOTH ' "$OUT/s_both.txt" | grep -v ' same$' | head -3 | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^ACCEPT $S\.before_is " "$OUT/s_both.txt" || bad "a statement with a lambda that states no result is not accepted"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --dump v3/pins/readings/stated.shard > "$OUT/s_checked.dump" 2>&1; rc=$?
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --dump v3/pins/readings/stated.shard > "$OUT/s_unchecked.dump" 2>&1; ru=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && [ "$ru" = 0 ] && grep -q '^fn before 0 (Int) Int (pins_readings_stated_pick_Int\.of\.pins_readings_stated_before_lam_1_0 (- 1 2) #0)$' "$OUT/s_checked.dump" && grep -q '^fn zeros\.lam_1 0 (Int) Int 0$' "$OUT/s_checked.dump" && cmp -s "$OUT/s_checked.dump" "$OUT/s_unchecked.dump"; } || { bad "the programs of stated.shard under --unchecked are not the checked load's, at Int (exit $rc, $ru)"; diff "$OUT/s_checked.dump" "$OUT/s_unchecked.dump" | head -4 | cut -c1-300; }
+# a binding at the type it states — one that names a type parameter too, in a function and in
+# an instance —, and the instance the type expected of a call names
+for l in 'fn bound 0 (Int) Int (let ((- 1 2)) (pins_readings_stated_pick_Int\.of\.pins_readings_stated_inc_0 #0 #1))' 'fn bound_test 0 (Int Int) Bool (let ((if (< #1 #0) (Bool\.true) (Bool\.false))) #0)' 'fn expected 0 (Int) Int (pins_readings_stated_pick2_Int\.of\.pins_readings_stated_pos_0 (- 1 2) 7 #0)' 'fn made 0 (Int) (List Int) (pins_readings_stated_made_of_Int\.of\.pins_readings_stated_inc_0 #0)' 'fn paired 1 (?0) (Prod ?0 Int) (let ((Prod\.mk #0 (- 1 2))) #0)' 'fn pins_readings_stated_pair_of_Int\.of\.pins_readings_stated_inc_0 0 (Int) (Prod Int Int) (let ((Prod\.mk #0 (- 1 2))) #0)'; do
+  checks=$((checks+1)); { grep -q "^$l\$" "$OUT/s_checked.dump" && grep -q "^$l\$" "$OUT/s_unchecked.dump"; } || { bad "not in both loads' programs: $l"; grep -E '^fn (bound|bound_test|expected|made|paired|pins_readings_stated_pair_of) ' "$OUT/s_checked.dump" "$OUT/s_unchecked.dump" | cut -c1-300; }
+done
 SS='pins\.readings\.stated_short'
 WANT="lambda_result: a lambda passed as a function states its result type, as a fn does: \(fun \(\(x TYPE\)…\) RESULT E\)"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/stated_short.shard > "$OUT/ss_checked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_checked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_checked.txt")" = 1 ]; } || { bad "the load that checks does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_checked.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^DEFINE $SS\.clamp " "$OUT/ss_checked.txt" || bad "a dite's branch without a result is not read by the load that checks"
 checks=$((checks+1)); grep -Eq "^DEFINE $SS\.each_twice " "$OUT/ss_checked.txt" || bad "a recursive def's lambda without a result is not accepted: a def is no program"
+checks=$((checks+1)); grep -Eq "^DEFINE $SS\.next_same " "$OUT/ss_checked.txt" || bad "a lambda inside a proof, in a fn's body, is not read by the load that checks: a proof is no program"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/stated_short.shard > "$OUT/ss_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_unchecked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_unchecked.txt")" = 1 ]; } || { bad "the load under --unchecked does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_unchecked.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^RUNNABLE fn $SS\.clamp why=unchecked route=e_first\$" "$OUT/ss_unchecked.txt" || bad "a dite's branch without a result is not read under --unchecked"
+checks=$((checks+1)); grep -Eq "^RUNNABLE fn $SS\.next_same why=unchecked route=e_first\$" "$OUT/ss_unchecked.txt" || bad "a lambda inside a proof is not passed over under --unchecked"
 
 echo "readings_test: $checks checks, $fail failed"
 exit $fail

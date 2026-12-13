@@ -1135,7 +1135,13 @@ entries are explained under "Measured" at the end.
   read by the same code and is no program — the elaborator refuses the short form of a lambda
   that is a function at run time — a binder that is data, a body that is data — (`lambda_result`),
   so that a load that checks accepts no lambda a build does not read; and it reads a lambda
-  that states its result in its first pass, the type being written. Its order for everything
+  that states its result in its first pass, the type being written. A proof or a type the
+  body writes is read with that refusal off — an argument at a proposition or at a sort, a
+  `let`'s binding at one (`elab.shard` `el_at_type`) —: its lambdas are erased with it and the
+  reading of programs alone never meets them; the argument's type is looked at only where its
+  source writes a lambda. A derived equality's function writes such proofs — `(congrArg (fun
+  ((t T)) (proj …)) h)` —, and the loader's pins `derive_containers` and `derive_params`
+  hold it. Its order for everything
   else is its own, and it may refuse a call this rule reads (`OPEN.md` §1); on what it accepts
   the readings agree whatever that order is — the stated types are the true ones — and the
   comparison of their programs holds them to it (`--both`, `parity_test.sh`,
@@ -1143,6 +1149,28 @@ entries are explained under "Measured" at the end.
   or the language changed so that it cannot matter: "I lean towards the second if you think
   that would lead to a cleaner language overall."; and of the change as then recommended:
   "Agreed, let's do it." (`LAW.md` §6, 45.)
+- A type the reading holds for a term between its passes stands in the body as read, as the
+  typed node with no binder: `(ELam nil T v)` is v held at T. Two things are held so: a
+  `let`'s binding at the type it states, and a template's call at the closed type expected of
+  it where the template's result is over a type parameter. The pass that settles the
+  operators reads the term at T; the term's own type is T (`c_type`, `own_type`); the pass
+  that takes instances walks it, and takes a held call's instance at the type arguments the
+  arguments state and then T fixes — the substitution the arguments were read by
+  (`take_held`, `tm_solve_at`) —; and it is written out as the term (`expand_rows`), so no
+  program holds one. Before it, a binding's stated type was dropped where it was read — `(d
+  Int (- 1 2))` subtracted as `Nat` does —, and a type argument that only the expected type
+  fixed was read off the arguments again with nothing expected: the instance named at `Nat`,
+  or refused as open. Not a node of its own in `prog.shard`: ten passes outside the
+  classifier would each carry an arm for a form that never reaches them. Not the binding
+  settled where it is read: the settling is not idempotent — `(- 1 2)` at `Int` is the bare
+  `-`, and read again with nothing expected it is `Nat.sub` — and the variable's type would
+  still be lost to the passes after. Not the expected type handed down through the pass that
+  takes instances: a second copy of the settling pass's propagation. Not each data argument
+  marked with the type it was read at, which was built first: it named the instance where a
+  data argument stood at the type parameter and left the call refused where none did. A
+  function's type parameters are among the bound names while its body is read (`BdType`:
+  itself in a fn, the instance's type argument in an instance), so a binding's type that
+  names one is read; a type no E type is read from states nothing, as before.
 - Numeral rows and a `let` of several bindings are written by the classifier as the
   elaborator reads them — tests in row order, a let in a let; not the erasure folding its
   tests back into a match.
@@ -3366,7 +3394,14 @@ entries are explained under "Measured" at the end.
   load; with a `def`, a `derive` or a new citation of Init, the table of Init's facts
   (`parity_test.sh`); for a changed body, the build and the tests of its area, and for K the
   Init replay (`LAW.md` ruling 17; which checks count for which change is this file's reading
-  of it).
+  of it). For a change to how a source is read or type-checked — the classifier, the
+  elaborator, the Rust reader — the tests of its area are the loader's pins and the other test
+  programs of `v3/meta/test` on the binaries (`v3/bin/eval direct
+  v3/meta/test/loader_pins_test.shard`, three minutes; `loader_pins_list_test.sh` holds the
+  list of pins and runs none), then the suite on the binaries (`V3_ENGINE=native
+  v3/test.sh`); and the build itself, which reads the toolchain's sources as programs alone
+  and refuses what the checked load of the same sources accepts — a pattern variable that
+  shadows a function an import brought in (`pattern_name`).
 - The toolchain's sources (`v3/kernel`, `v3/ast`, `v3/meta`) are changed in the main worktree, and the `compiler`
   branch asks there for what it needs of them; not edited on both branches. The owner, to
   that branch's session as it relayed them: "pass a message to the agent working in the
@@ -4634,8 +4669,8 @@ measurements; measure again before building on one.
   `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
   proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-13, with the
   back end's constants, the library's list file under K and the instances read from source
-  in the tree: 10,085 functions, 9,994 definitions — two of them instances —, 91 programs;
-  2,051 obligations proved, of 813 functions.
+  in the tree: 10,100 functions, 10,009 definitions — two of them instances —, 91 programs;
+  2,055 obligations proved, of 814 functions.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output
   the same bytes: a hash kept in each name — emulated in the emitted C: a third field in a
@@ -4800,3 +4835,17 @@ measurements; measure again before building on one.
   65, the Rust reader by 100. `parity_test.sh` 32 closures and 187,620 declarations with
   none differing, `toolchain_check.sh` 32 roots with nothing refused in 854 s, the native
   tie 86 checks in 187 s, the emit tie 32 roots in 449 s, `v3/build.sh --all` 335 s.
+- A binding read at the type it states, and a call held at the type expected of it
+  (2026-12-13, the development machine with other sessions' builds beside it: the times are
+  not to be compared with the entries above). Under `--both` over the same files, 110
+  instances read both ways, none differing — the fixture's six, three of them new —, and the
+  comparison's table is otherwise the one before, line for line; the three dumps the same
+  bytes on each root that passes no package. With the holding switched off in the Rust
+  reader its unit test fails, the binding subtracting as `Nat` does and the instance named
+  at `Nat`; in the loader before the change the two loads' dumps of the reproductions
+  differed in the lines of each function concerned. The toolchain's own typed bindings — 62
+  in `v3/kernel`, `v3/meta` and `v3/tools`, 17 in `v3/compile` — read as they did:
+  `parity_test.sh` byte-identical on 32 closures, `toolchain_check.sh` nothing refused, one
+  build program of the compile step built and run (112 checks). The classifier grew by 100
+  lines, the elaborator by 30, the Rust reader by 90. The loader's pins on the binaries
+  153 s; the suite on the binaries, 81 entrypoints, 8 at a time, under ten minutes.

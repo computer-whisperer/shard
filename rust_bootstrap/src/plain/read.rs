@@ -7,7 +7,7 @@ use std::rc::Rc;
 use lexpr::Value;
 
 use super::facts::{Fact, Flag, Role};
-use super::settle::{self, c_type, pat_types, subst_ty};
+use super::settle::{self, c_type, held_at, pat_types, subst_ty};
 use super::take;
 use super::{
     Decl, EBind, EDemand, EInfo, ETy, Template, Lit, Name, Native, NativeKind, Pat, R, Res, Scope, Tables, Tm, Unread, append, as_list,
@@ -30,6 +30,9 @@ enum Bd {
     /// at its shape: the shape's function, that function's entry where it is a constant of
     /// the registry, the parameter's arity, the instance's captured parameters of this shape
     Shape(String, Name, Option<&'static str>, usize, Vec<String>),
+    /// a type parameter of the function being read and the type it stands for: itself in a
+    /// fn, the instance's type argument in an instance
+    Type(String, ETy),
 }
 
 /// The reading context: the bound names outermost first, the fn being read
@@ -68,6 +71,11 @@ impl Rd {
                         return Hit::Shape(g.clone(), *p, *k, caps.clone());
                     }
                 }
+                Bd::Type(m, _) => {
+                    if m == n {
+                        return Hit::Ghost(false);
+                    }
+                }
             }
         }
         Hit::None
@@ -88,9 +96,20 @@ impl Rd {
             .iter()
             .filter_map(|b| match b {
                 Bd::Var(_, t) => Some(t.clone()),
-                Bd::Ghost(_, _) | Bd::Shape(..) => None,
+                Bd::Ghost(_, _) | Bd::Shape(..) | Bd::Type(..) => None,
             })
             .collect()
+    }
+    /// the type parameters among the bound, outermost first: their names, and the types they
+    /// stand for — what a type written in the body is read by (`stated_type`)
+    fn targs(&self) -> (Vec<String>, Vec<ETy>) {
+        self.bound
+            .iter()
+            .filter_map(|b| match b {
+                Bd::Type(n, t) => Some((n.clone(), t.clone())),
+                _ => None,
+            })
+            .unzip()
     }
 }
 
@@ -1197,7 +1216,8 @@ fn read_eif(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
 }
 
 /// (let ((x E)…) E): sequential. A binding may state its type, (x TYPE E):
-/// at a proposition it is a proof and vanishes; and a let of several
+/// at a proposition it is a proof and vanishes; at any other type the value
+/// is read at it and the variable is at it (`held_at`); and a let of several
 /// bindings is a let in a let, one binding each.
 fn read_elet(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
     let [binds, body] = args else { return unread("bad_shape", "(let ((x E)…) E)") };
@@ -1205,18 +1225,18 @@ fn read_elet(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
     let mut rhss = Vec::new();
     for b in list_of(binds) {
         let b = list_of(b);
-        let (x, e) = match b.as_slice() {
-            [x, e] if x.as_symbol().is_some() => (x.as_symbol().unwrap(), *e),
+        let (x, st, e) = match b.as_slice() {
+            [x, e] if x.as_symbol().is_some() => (x.as_symbol().unwrap(), None, *e),
             [x, ty, e] if x.as_symbol().is_some() => {
                 if prop_type(cx, &r1, ty) {
                     r1 = r1.ghost(x.as_symbol().unwrap());
                     continue;
                 }
-                (x.as_symbol().unwrap(), *e)
+                (x.as_symbol().unwrap(), stated_type(cx, &r1, ty), *e)
             }
             _ => return unread("bad_shape", "a binding is (NAME E)"),
         };
-        let t = read_et(cx, &r1, e)?;
+        let t = held_at(st, read_et(cx, &r1, e)?);
         r1 = r1.bind(x, rd_type(cx, &r1, &t));
         rhss.push(t);
     }
@@ -1229,6 +1249,14 @@ fn read_elet(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
         acc = Tm::Let(vec![v], Box::new(acc));
     }
     Ok(acc)
+}
+
+/// The type a binding states, where it reads as an E type: a type parameter of the function
+/// being read stands for itself, of an instance for the instance's type argument. A type that
+/// no E type is read from states nothing to this reading.
+fn stated_type(cx: &Cx, r: &Rd, ty: &Value) -> Option<ETy> {
+    let (names, targs) = r.targs();
+    read_ety(cx, &names, ty).ok().map(|t| subst_ty(&targs, &t))
 }
 
 fn has_numeral_row(arms: &[&Value]) -> bool {
@@ -1473,8 +1501,8 @@ fn read_sig(cx: &Cx, bs: &[&Value], ret: &Value) -> R<Sig> {
             _ => return unread("bad_binder", "a binder is (x TYPE)"),
         };
         if is_type_sym(ty) {
+            sig.bound.push(Bd::Type(x.to_string(), ETy::Var(tps.len())));
             tps.push(x.to_string());
-            sig.bound.push(Bd::Ghost(x.to_string(), false));
             sig.flags.push(Flag { explicit: false, role: Role::Drop });
             continue;
         }
@@ -1726,8 +1754,8 @@ pub fn classify_instance(t: &Tables, tm: &Template, taker: &Scope, d: &EDemand) 
             _ => return unread("bad_binder", "a binder is (x TYPE)"),
         };
         if is_type_sym(ty) {
+            bound.push(Bd::Type(x.to_string(), subst_ty(&d.tye, &ETy::Var(tps.len()))));
             tps.push(x.to_string());
-            bound.push(Bd::Ghost(x.to_string(), false));
             continue;
         }
         let pred = is_pred_sort(ty);

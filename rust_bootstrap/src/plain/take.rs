@@ -12,7 +12,7 @@
 
 use std::rc::Rc;
 
-use super::settle::{c_type, expand_rows, lit_only, params_from, pat_types, shape_signature, tm_solve, tvar_count};
+use super::settle::{c_type, expand_rows, lit_only, params_from, pat_types, shape_signature, tm_solve, tm_solve_at, tvar_count};
 use super::{Decl, EBind, EDemand, EInfo, EShape, ETy, Name, Pat, R, Scope, Tables, Tm, Unread, unread};
 
 /// What taking accumulates: the fn being read, the count of lambdas met — the next is
@@ -86,8 +86,30 @@ pub fn take_instances(t: &Tables, sc: &Scope, tys: &[Option<ETy>], tm: Tm, acc: 
             let b1 = take_instances(t, sc, tys, *b, acc)?;
             Tm::If(Box::new(c1), Box::new(a1), Box::new(b1))
         }
+        Tm::Lam(ts, rt, b) if ts.is_empty() => take_held(t, sc, tys, rt, *b, acc)?,
         Tm::Lam(ts, rt, b) => take_lambda(t, sc, tys, ts, rt, *b, acc)?,
     })
+}
+
+/// A term held at a type (classify.shard take_held): its term is walked and it stays held — no
+/// lambda is lifted and no number taken. Where the term is a template's call the type is the
+/// type expected of the call, and the instance is taken at the type arguments the arguments
+/// and that type fix, as the call's arguments were read.
+fn take_held(t: &Tables, sc: &Scope, tys: &[Option<ETy>], rt: ETy, b: Tm, acc: &mut Tk) -> R<Tm> {
+    let b1 = match b {
+        Tm::Call(f, args) if t.find_decl(&f).is_none() && t.templates.contains_key(&f) => {
+            let tp = &t.templates[&f];
+            let orig = args.clone();
+            let args1 = take_all(t, sc, tys, args, acc)?;
+            if let Some(m) = captured_bad(t, tys, &tp.ebs, &orig) {
+                return unread("type_mismatch", m);
+            }
+            let sub = tm_solve_at(t, &[], tys, &tp.ebs, &tp.rt, &rt, &orig);
+            take_instance(t, sc, &f, &tp.ebs, tp.nt, &sub, args1, acc)?
+        }
+        b => take_instances(t, sc, tys, b, acc)?,
+    };
+    Ok(Tm::Lam(Vec::new(), rt, Box::new(b1)))
 }
 
 fn take_all(t: &Tables, sc: &Scope, tys: &[Option<ETy>], ts: Vec<Tm>, acc: &mut Tk) -> R<Vec<Tm>> {
