@@ -2,7 +2,8 @@
 ;;; — 786432 words, of which the first 16384 bytes take the file, the last word is the
 ;;; allotting library's handle and the mark starts after the file's bytes — as a call that
 ;;; reads asks for it, what a read leaves there as a span (lib/span.shard), the room a lexing
-;;; of fewer than 16384 bytes has (lex_cut.shard `loop_room_le`), a path's length as the code
+;;; of fewer than 16384 bytes has (lex_cut.shard `loop_room_le`) and the writing of what it
+;;; read after it (lex_show_room.shard `done_need_le`), a path's length as the code
 ;;; counted it, a reading's word against no reading's, and a move's state against no
 ;;; reading's. Each is stated for the search (lib/guard.shard; docs/OPEN.md §1).
 (import "../../plat/rl.shard")
@@ -14,6 +15,7 @@
 (import "lex_src.shard")
 (import "lex_sh.shard")
 (import "lex_cut.shard")
+(import "lex_show_room.shard")
 (use std.mem)
 (use os.how)
 (use os.world)
@@ -38,6 +40,7 @@
 (use compile.examples.lex.lex_src.Tok)
 (use compile.examples.lex.lex_sh)
 (use compile.examples.lex.lex_cut)
+(use compile.examples.lex.lex_show_room)
 (use models.x86.laws)
 (use models.x86.linux)
 (use models.x86.read)
@@ -239,6 +242,49 @@
     (show (<= (+ u (loop_room bs LNone nil)) (cap lo hi (w64_add b (w64 6291448)))))
     (rw ek)
     (arith)))
+;; and what follows the reading has its own: after the first move's sixteen bytes and the
+;; loop's, 132 a byte and 8 (lex_show_room.shard `done_need_le`) — 356 a byte and 104 in all,
+;; which the room affords a file of fewer than 16384 bytes. The two bounds of what was used
+;; are its last premises, the first met
+(theorem lex_done_room
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (b (BitVec 64))
+   (bs (List Nat))
+   (u1 Nat)
+   (u2 Nat)
+   (hhi (<= hi 140737488355328))
+   (hb (buf_rep lo hi b 786432))
+   (hlen (< (List.length bs) 16384))
+   (h1
+     (<= u1
+       (+
+         (used lo hi (w64_add b (w64 6291448))
+           (mem_put64 m (w64_val (w64_add b (w64 6291448))) (w64_val (w64_add b (w64 16384)))))
+         16)))
+   (h2 (<= u2 (+ u1 (go_room bs (Go LNone nil))))))
+  (done_for u2 (cap lo hi (w64_add b (w64 6291448))) (lex_bytes bs LNone nil))
+  (by
+    (have k1 (<= 16384 6291448) (decide))
+    (have k2 (<= (+ 6291448 8) (* 8 786432)) (decide))
+    (have eu
+      (=
+        (used lo hi (w64_add b (w64 6291448))
+          (mem_put64 m (w64_val (w64_add b (w64 6291448))) (w64_val (w64_add b (w64 16384)))))
+        (+ (w64_val b) 16384))
+      (exact (used_made lo hi m b 786432 6291448 16384 hhi k1 k2 hb)))
+    (have ek (= (cap lo hi (w64_add b (w64 6291448))) (+ (w64_val b) 6291448))
+      (exact (cap_made lo hi b 786432 6291448 hhi k2 hb)))
+    (have h1b (<= u1 (+ (+ (w64_val b) 16384) 16)) (rw (<- eu)) (exact h1))
+    (have h2b (<= u2 (+ u1 (loop_room bs LNone nil))) (exact h2))
+    (have lr (<= (loop_room bs LNone nil) (+ (* 224 (List.length bs)) 80))
+      (exact (loop_room_le bs)))
+    (have dn (<= (done_need (lex_bytes bs LNone nil)) (+ (* 132 (List.length bs)) 8))
+      (exact (done_need_le bs)))
+    (show (<= (+ u2 (done_need (lex_bytes bs LNone nil))) (cap lo hi (w64_add b (w64 6291448)))))
+    (rw ek)
+    (arith)))
 
 ;; ---- what the lexer gave, at a head of its own ---------------------------------------------------
 ;; lex_sh.shard `opt_sh` leaves the default: no reading stands as 1, a reading as its tokens'
@@ -290,6 +336,17 @@
     (have ne (Not (= (w64_val a) 1)) (exact (opt_some_word lo hi g m a ts h)))
     (have e (Not (= (w64_val a) (w64_val (w64 1)))) (rw one) (exact ne))
     (exact (icmp_eq_false a (w64 1) e))))
+;; a reading's word is its tokens' own: what the function that writes them is handed
+(theorem opt_at_toks
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (ts (List Tok))
+   (h (opt_at lo hi g m a (some ts))))
+  (sh_at lo hi g m a (toks_sh ts))
+  (by (exact h)))
 ;; what the loop left is what the lexer gives: the loop's meaning is the lexer's own
 ;; (lex_cut.shard `lex_run_go`)
 (theorem opt_at_run

@@ -2981,6 +2981,58 @@ entries are explained under "Measured" at the end.
   premise of the file's theorem alone, by K: the pass 40 s and 1.3 GB with the load;
   `placedb` 45 GB at four minutes, not ended; `placedw` 68 s and 2.2 GB. The file run by
   the processor: sixteen cases as the meaning says.
+- **The lexer's tokens written: a list of bytes copied into one block, the meaning saying
+  "as bytes", and the output held to the meaning run by an engine** (2026-12-13). The second
+  half of "Let's work on the lexer as a program next.": the program's status alone had said
+  what the lexer gave. All below is THE AGENT'S, built and reported, none put to the owner
+  one by one. No change of the walk, of a tie's form, of the intermediate language or of
+  the pass was made for it.
+  WHAT IS WRITTEN is a line a token (`examples/lex/lex_show.shard`): a stand-in for a
+  formatter's printer, chosen to make the lexer's answer visible and comparable, not for
+  its form. It is built as the lexer builds a token's bytes — back to front on an
+  accumulator, turned once by the lexer's own `em` — so its code is tied by the lemmas the
+  lexer's code is.
+  A LIST OF BYTES IS WRITTEN IN ONE CALL (`lib/flat.shard`): counted, copied into a block
+  the allotting library hands out, eight bytes longer than the list (a store is of a
+  word), and handed to the platform's `write_all`. It is what a formatter's output asks
+  too. Turned down: a write a byte (`up`'s way: a system call a byte); a write a token
+  from the cells (no call writes a list of cells; a buffer a token is the same copy,
+  more often). The block is allotted by the library's own function called from a tie at
+  a World, by a rule of the relational tie that no tie had applied
+  (`tie_r.shard` `at_call_r_same`): its address is some word. The cells are read while the
+  block above them is written, so they are stated below a bound that does not move
+  (`old_at`) and kept over each store by a keep of the kit — `sh_at` stands below the
+  library's mark, which a block just allotted is too.
+  THE MEANING SAYS `as_bytes`: `(write_all (as_bytes (em (toks_out ts nil) nil)) w)`. A
+  cell holds a number and memory holds bytes; the kernel's view appends what a write is
+  handed, as given (`os/world` `sys_write_live`); so the code writes each number's lowest
+  byte and the theorem is of that. That a token holds nothing but bytes of the file read
+  — under which `as_bytes` is the identity here — is a fact of the lexer, by an induction
+  over its moves, not proven. Turned down for now: that proof (it changes no code and no
+  tie; it would let the meaning drop the word).
+  A TOKEN'S LINE IS THREE PIECES OF CODE. As one function its tie was left open after
+  eight minutes: `(open …)` opens a function in a tie's goal and in no hypothesis, so the
+  room it states, `(tok_cost t)`, is an atom to the walk's arithmetic in each case
+  (`OPEN.md` §1). Cut as code is cut where it tests: the piece that tests calls last, and
+  the two that build state their costs as numbers. And a cell handed to `em` is the
+  layout library's builder tied at a list's own description (`bcons_mk_tie`), as the
+  first move's was (`go_mk_tie`).
+  THE ROOM stays one comparison at the entry, of the bytes read with 16384: by hand, what
+  is written is at most four bytes a byte read (a move adds at most four to the lines of
+  the tokens so far and of the open token), so what follows a reading allots no more than
+  132 a byte read and 8, and a run in all 356 a byte and 104, of a room of six mebibytes.
+  THE TEST: what the proven file writes on the processor is held, byte for byte, to the
+  meaning's two functions run as an ordinary program on the host
+  (`test/lex_ref.shard`) — the unproven chain against the code proven of the same
+  functions —, and that reference to lines written out in the test for one small source.
+  Turned down: a case on the model (its runner gives a kernel no file; a file system in
+  the runner is the model's work, not this step's).
+  Measured (2026-12-13, the dev box, the lexer's build program on its claim, the two
+  views checked and linked, the file written): 41 questions filled — seven facts,
+  thirty-three ties, the file's theorem —, 246 theorems linked on no parameter, the file
+  7,774 bytes, 1,194 s; the twelve new ties with what they rest on in two minutes, the
+  lexer's two longest unchanged by the twenty-seven lemma names more. The hand lemmas of
+  the weight accepted at their first load.
 
 ## Proofs and automation
 

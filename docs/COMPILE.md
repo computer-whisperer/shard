@@ -187,7 +187,7 @@ calls the platform's functions across a seam: `write_all` and `read_all` are a c
 module behind a view (`v3/compile/plat/io`), a function of it writes memory and the World,
 and a program's file is a list of modules, each naming what it imports
 (`v3/compile/README.md`, "A file of several modules"). One is the formatter's lexer, its
-source unchanged, as a program that reads a file: its functions build values of the
+source unchanged, as a program that reads a file and writes its tokens: its functions build values of the
 meaning's own types, tied by a tie whose answer is a relation — some word, and a memory in
 which the value stands at it — where every other's answers a word
 (`v3/compile/tie_r.shard`). The tree does not hold:
@@ -480,10 +480,11 @@ Open in §5's form, each found by the trial or by the review before it:
   memory and is built are written by hand for it. For a type laid out by a DESCRIPTION — a
   number, or a block of fields — the lemmas are proven once for every type, and a type
   brings one function from its values to descriptions: the formatter's lexer is tied so,
-  seven types and no lemma of any, and stands as a program that reads a file and lexes it
-  (`v3/compile/README.md`, "Types of a meaning's own"). Not built there: such values
-  WRITTEN out, a value that is not words and blocks, a type that holds a list of itself,
-  memory given back — the lexer's code allots some 150 bytes a byte read;
+  seven types and no lemma of any, and stands as a program that reads a file, lexes it
+  and writes the tokens a line each — a list of bytes it built, copied into one block
+  (`v3/compile/README.md`, "Types of a meaning's own"). Not built there: a value that is
+  not words and blocks, a type that holds a list of itself, memory given back — the
+  lexer's code allots some 150 bytes a byte read, and 33 a byte it writes;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A view's statement names the value and its representation (`LAW.md` §6, 41), so the layout
   of a value that crosses is part of the interface, and a library that changes it changes its

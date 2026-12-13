@@ -5,9 +5,12 @@
 ;;; atom before a delimiter, 9 a byte in an atom, 10 in a string, 11 in a comment, 12 `step`;
 ;;; and `lex_bytes`: 17 the loop, ONE function that calls itself last and hands a move on —
 ;;; 15 a byte's move from a move, 16 the end after one —, with 14 the end from a state and
-;;; 13 the open token closed there; then 18 to 22, the program's entry (lex_main.shard). THE
-;;; ORDER IS THE PASS'S (x86/pass.shard): a function calls, and tail-calls, only functions
-;;; before it, or itself.
+;;; 13 the open token closed there. Then the program (lex_main.shard): 18 a string's length;
+;;; a list of bytes written in one call (lib/flat.shard) — 19 its length, 20 its bytes stored
+;;; from an address on, 21 a block allotted, filled and handed to `write_all` —; what is
+;;; written of a reading (lex_show.shard) — 24 a token's line, built by 22 or by 23, a token
+;;; without bytes or with; 25 the tokens' —; and 26 to 29, the entry. THE ORDER IS THE PASS'S (x86/pass.shard): a function calls, and
+;;; tail-calls, only functions before it, or itself.
 (import "../../ir.shard")
 (use compile.ir)
 (use compile.ir.ICallee)
@@ -213,11 +216,11 @@
             (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
               (STail (CFn 17) (list (EVar 0) (EVar 1) (EVar 2) (EVar 5))))))))))
 
-;; ---- the program's entry (lex_main.shard) ---------------------------------------------------------
+;; ---- the program (lex_main.shard) -----------------------------------------------------------------
 ;; in the order the pass compiles them (x86/pass.shard): a function calls, and tail-calls,
 ;; only functions before it
 ;; 18 the length of a string: the address of the next byte, the count so far
-(fn lex_code18 () IFn
+(fn lx_strlen () IFn
   (MkIFn 2 1
     (SLet 2 (ELoad8 (EVar 0))
       (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
@@ -227,44 +230,125 @@
 (fn lex_exit ((s Nat)) IStm
   (SCall 7 (CExt 0) (list (ENum (w64 60)) (ENum (w64 s)) (ENum (w64 0)) (ENum (w64 0)))
     (SRet (ENum (w64 0)))))
-;; 19 done(g, o): by what the lexer gave: no reading is 1 — the status 4
-(fn lex_code19 () IFn
-  (MkIFn 2 6 (SIf (EVar 1) CEq (ENum (w64 1)) (lex_exit 4) (SRet (ENum (w64 0))))))
-;; 20 run(d, k): the k bytes read at the room's address d, lexed. The allotting library
+;; ---- a list of bytes written in one call (lib/flat.shard) -----------------------------------------
+;; 19 blen(a, n): the count after the cells of the list at a, from n
+(fn lx_blen () IFn
+  (MkIFn 2 0
+    (SIf (EVar 0) CLtu (ENum (w64 256)) (SRet (EVar 1))
+      (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 8))))
+        (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 19) (list (EVar 0) (EVar 1))))))))
+;; 20 bfill(a, d): each byte's word stored at d and the addresses after it — a store is of a
+;; word, whose lowest byte is the list's (lib/fill.shard) —, and the address after the last.
+;; The rest of the list is loaded after the store
+(fn lx_bfill () IFn
+  (MkIFn 2 1
+    (SIf (EVar 0) CLtu (ENum (w64 256)) (SRet (EVar 1))
+      (SLet 2 (ELoad (EVar 0))
+        (SStore (EVar 1) (EVar 2)
+          (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 8))))
+            (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 20) (list (EVar 0) (EVar 1))))))))))
+;; 21 put(g, a): the list at a written in one call: its length, a block eight bytes longer,
+;; the bytes stored there, and the platform's `write_all` — the module's outside function 1
+;; — of the block's address and the count the filling ended at
+(fn lx_put () IFn
+  (MkIFn 2 4
+    (SCall 2 (CFn 19) (list (EVar 1) (ENum (w64 0)))
+      (SLet 3 (EOp OAdd (EVar 2) (ENum (w64 8)))
+        (SCall 4 (CFn 0) (list (EVar 0) (EVar 3))
+          (SCall 5 (CFn 20) (list (EVar 1) (EVar 4))
+            (SLet 5 (EOp OSub (EVar 5) (EVar 4))
+              (SCall 5 (CExt 1) (list (EVar 4) (EVar 5)) (SRet (ENum (w64 0)))))))))))
+
+;; ---- what is written of a reading (lex_show.shard) -------------------------------------------------
+;; 22 line1(g, c, acc): the line of a token without bytes: its character before acc, the
+;; line's end before that
+(fn lx_line1 () IFn
+  (MkIFn 3 1
+    (SCall 3 (CFn 1) (list (EVar 0) (EVar 1) (EVar 2))
+      (STail (CFn 1) (list (EVar 0) (ENum (w64 10)) (EVar 3))))))
+;; 23 line2(g, c, b, acc): the line of a token with bytes: its kind's letter and a space
+;; before acc, the bytes b turned onto them, the line's end
+(fn lx_line2 () IFn
+  (MkIFn 4 2
+    (SCall 4 (CFn 1) (list (EVar 0) (EVar 1) (EVar 3))
+      (SCall 5 (CFn 1) (list (EVar 0) (ENum (w64 32)) (EVar 4))
+        (SCall 4 (CFn 3) (list (EVar 0) (EVar 2) (EVar 5))
+          (STail (CFn 1) (list (EVar 0) (ENum (w64 10)) (EVar 4))))))))
+;; 24 tok_out(g, t, acc): a token's line onto acc, back to front: ONE PIECE OF CODE WHERE THE
+;; CODE TESTS — which line is 22's or 23's to build. A token below 256 is its number; a
+;; block's first word says which of the four with bytes it is
+(fn lx_tok_out () IFn
+  (MkIFn 3 2
+    (SIf (EVar 1) CLtu (ENum (w64 256))
+      (SIf (EVar 1) CEq (ENum (w64 0)) (STail (CFn 22) (list (EVar 0) (ENum (w64 40)) (EVar 2)))
+        (SIf (EVar 1) CEq (ENum (w64 1)) (STail (CFn 22) (list (EVar 0) (ENum (w64 41)) (EVar 2)))
+          (SIf (EVar 1) CEq (ENum (w64 2))
+            (STail (CFn 22) (list (EVar 0) (ENum (w64 125)) (EVar 2)))
+            (SIf (EVar 1) CEq (ENum (w64 3))
+              (STail (CFn 22) (list (EVar 0) (ENum (w64 39)) (EVar 2)))
+              (STail (CFn 22) (list (EVar 0) (ENum (w64 110)) (EVar 2)))))))
+      (SLet 3 (ELoad (EVar 1))
+        (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+          (SIf (EVar 3) CEq (ENum (w64 5))
+            (STail (CFn 23) (list (EVar 0) (ENum (w64 97)) (EVar 4) (EVar 2)))
+            (SIf (EVar 3) CEq (ENum (w64 6))
+              (STail (CFn 23) (list (EVar 0) (ENum (w64 108)) (EVar 4) (EVar 2)))
+              (SIf (EVar 3) CEq (ENum (w64 7))
+                (STail (CFn 23) (list (EVar 0) (ENum (w64 115)) (EVar 4) (EVar 2)))
+                (STail (CFn 23) (list (EVar 0) (ENum (w64 99)) (EVar 4) (EVar 2)))))))))))
+;; 25 toks_out(g, ts, acc): the tokens' lines onto acc
+(fn lx_toks_out () IFn
+  (MkIFn 3 2
+    (SIf (EVar 1) CLtu (ENum (w64 256)) (SRet (EVar 2))
+      (SLet 3 (ELoad (EVar 1))
+        (SCall 4 (CFn 24) (list (EVar 0) (EVar 3) (EVar 2))
+          (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+            (STail (CFn 25) (list (EVar 0) (EVar 3) (EVar 4)))))))))
+
+;; ---- the entry -------------------------------------------------------------------------------------------
+;; 26 done(g, o): by what the lexer gave: no reading is 1 — the status 4 —; a reading's lines
+;; are built back to front, turned by `em`, and written
+(fn lx_done () IFn
+  (MkIFn 2 6
+    (SIf (EVar 1) CEq (ENum (w64 1)) (lex_exit 4)
+      (SCall 2 (CFn 25) (list (EVar 0) (EVar 1) (ENum (w64 0)))
+        (SCall 3 (CFn 3) (list (EVar 0) (EVar 2) (ENum (w64 0)))
+          (STail (CFn 21) (list (EVar 0) (EVar 3))))))))
+;; 27 run(d, k): the k bytes read at the room's address d, lexed. The allotting library
 ;; starts in the room: its handle the room's last word, its mark after the room for the
 ;; file — the file's bytes are memory handed out. Then the first move — between tokens,
-;; none yet —, the loop from it, and 19
-(fn lex_code20 () IFn
+;; none yet —, the loop from it, and 26
+(fn lx_run () IFn
   (MkIFn 2 3
     (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 6291448)))
       (SStore (EVar 2) (EOp OAdd (EVar 0) (ENum (w64 16384)))
         (SCall 3 (CFn 1) (list (EVar 2) (ENum (w64 0)) (ENum (w64 0)))
           (SCall 4 (CFn 17) (list (EVar 2) (EVar 0) (EVar 1) (EVar 3))
-            (STail (CFn 19) (list (EVar 2) (EVar 4)))))))))
-;; 21 the path's part. Locals: 0 the address of the path's address, 1 how many arguments are
+            (STail (CFn 26) (list (EVar 2) (EVar 4)))))))))
+;; 28 the path's part. Locals: 0 the address of the path's address, 1 how many arguments are
 ;; left, 2 the room's address; 3 the path's address, 4 its length, 5 what the open returned,
 ;; 6 the end of what was read and then its count, 7 what an exit returns. The file is read
 ;; by the platform's `read_all` (outside function 2) into the room's first 16384 bytes; one
 ;; that fills them is not lexed: the status is 75
 (fn lex_got () IStm
   (SLet 6 (EOp OSub (EVar 6) (EVar 2))
-    (SIf (EVar 6) CLtu (ENum (w64 16384)) (STail (CFn 20) (list (EVar 2) (EVar 6))) (lex_exit 75))))
+    (SIf (EVar 6) CLtu (ENum (w64 16384)) (STail (CFn 27) (list (EVar 2) (EVar 6))) (lex_exit 75))))
 (fn lex_read () IStm (SCall 6 (CExt 2) (list (EVar 5) (EVar 2) (ENum (w64 16384))) lex_got))
 (fn lex_open () IStm
   (SCall 5 (CExt 0) (list (ENum (w64 2)) (EVar 3) (ENum (w64 0)) (ENum (w64 0)))
     (SIf (ENum (w64 4294967295)) CLtu (EVar 5) (lex_exit 1) lex_read)))
-(fn lex_code21 () IFn
+(fn lx_path () IFn
   (MkIFn 3 5
     (SIf (EVar 1) CLtu (ENum (w64 1)) (lex_exit 2)
       (SLet 3 (ELoad (EVar 0))
         (SCall 4 (CFn 18) (list (EVar 3) (ENum (w64 0)))
           (SIf (EVar 4) CLtu (ENum (w64 4096)) lex_open (lex_exit 2)))))))
-;; 22 the entry: the address the kernel left the stack pointer at, the room's address; a
+;; 29 the entry: the address the kernel left the stack pointer at, the room's address; a
 ;; third local for the count. With no argument it exits with 2
-(fn lex_code22 () IFn
+(fn lx_entry () IFn
   (MkIFn 2 6
     (SLet 2 (ELoad (EVar 0))
       (SIf (EVar 2) CLtu (ENum (w64 1)) (lex_exit 2)
         (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
           (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
-            (STail (CFn 21) (list (EVar 0) (EVar 2) (EVar 1)))))))))
+            (STail (CFn 28) (list (EVar 0) (EVar 2) (EVar 1)))))))))
