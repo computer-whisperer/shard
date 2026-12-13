@@ -1410,22 +1410,32 @@
         (append (show_name tm)
           (utf8
             ": a package argument names a package constant — a def whose value is the structure's constructor applied"))))))
-;; a lambda as a static argument: (fun ((x TYPE)…) E) — each binder states its type, a closed
-;; E type, and the body is read under them. It stays a lambda in the body as read (ELam) and
-;; is lifted to a fn where the instance is taken (take_lambda)
+;; a lambda as a static argument: (fun ((x TYPE)…) RESULT E) — each binder states its type and
+;; the lambda its result, closed E types, as a fn states them, and the body is read under the
+;; binders. Nothing of it is left to be worked out from where it stands: the form without a
+;; result, which a proof may write, is refused here with what to write. It stays a lambda in
+;; the body as read (ELam) and is lifted to a fn where the instance is taken (take_lambda)
 (fn read_elam ((r Rd) (args (List SExpr))) TRes
   (measure (* 8 (List_SExpr.size args)))
   (match args
-    ((cons (SList bs) (cons body nil))
+    ((cons (SList bs) (cons ret (cons body nil)))
      (match (read_lam_binders r bs nil nil)
        ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
        ((Prod.mk none (Prod.mk nil _))
-        (TErr (sym "bad_shape") (utf8 "a lambda binds a variable: (fun ((x TYPE)…) E)")))
+        (TErr (sym "bad_shape") (utf8 "a lambda binds a variable: (fun ((x TYPE)…) RESULT E)")))
        ((Prod.mk none (Prod.mk names types))
-        (match (read_et (rd_bind_all r names (some_all types)) body)
-          ((TErr e m) (TErr e m))
-          ((TOk b) (TOk (ELam types none b)))))))
-    (_ (TErr (sym "bad_shape") (utf8 "(fun ((x TYPE)…) E)")))))
+        (match (read_ety (rd_es r) (rd_sc r) (rd_env r) nil ret)
+          ((TyErr e m)
+           (TErr e
+             (append m
+               (utf8
+                 " — a lambda states a closed result type; a lambda over a type parameter is not supported"))))
+          ((TyOk rt _)
+           (match (read_et (rd_bind_all r names (some_all types)) body)
+             ((TErr e m) (TErr e m))
+             ((TOk b) (TOk (ELam types rt b)))))))))
+    ((cons (SList _) (cons _ nil)) (TErr (sym "lambda_result") (lambda_result_msg)))
+    (_ (TErr (sym "bad_shape") (utf8 "(fun ((x TYPE)…) RESULT E)")))))
 (fn read_lam_binders ((r Rd) (bs (List SExpr)) (names (List Name)) (types (List EType)))
   (Prod (Option (Prod Symbol (List Int))) (Prod (List Name) (List EType)))
   (measure (struct bs))
@@ -2442,14 +2452,16 @@
     ((ELet rs b) (settle_let es dv tys exp rs b nil))
     ((EIf c a b)
      (EIf (settle_ops es dv tys none c) (settle_ops es dv tys exp a) (settle_ops es dv tys exp b)))
-    ((ELam ts rt b) (ELam ts rt (settle_ops es dv (rev_onto (some_all ts) tys) rt b)))
+    ((ELam ts rt b) (ELam ts rt (settle_ops es dv (rev_onto (some_all ts) tys) (some rt) b)))
     (EAbsurd t)))
-;; a template's call, its arguments read in the elaborator's order (elab.shard elab_args): the
-;; bare variables first, each fixing type parameters by its type; then the type expected of
-;; the call against the template's result; then the other arguments left to right, each at
-;; its binder's type as fixed so far; the numerals last. A lambda's binders fix its static
-;; parameter's domains; its body is read at the parameter's result type where that is fixed,
-;; and its result type — the parameter's, else its body's own — is kept with it for the lift
+;; a template's call. What states its type fixes the template's type parameters, whatever its
+;; place among the arguments (tm_stated): a function argument by its signature — a named
+;; function's declared, a lambda's written —, a data argument by the type own_type reads off
+;; it; then the type expected of the call against the template's result. Every other argument
+;; is read at its binder's type so fixed; where a type parameter is still open it is fixed by
+;; the first of them, left to right, as it reads with nothing expected (a numeral is a Nat).
+;; A bare numeral is left as written. No order of the elaborator's is followed: on a program
+;; the check accepts the stated types are the true ones, and a reading at them is its reading
 (fn settle_tm
   ((es ESt)
    (dv (List (Prod EType Name)))
@@ -2461,7 +2473,7 @@
    (as (List ETerm)))
   (List ETerm)
   (measure (+ (* 4 (List_ETerm.size as)) 1))
-  (let ((sub0 (tm_pass es nil tys ebs as 0 nil)))
+  (let ((sub0 (tm_stated es nil tys ebs as nil)))
     (settle_tm_args es dv tys ebs nt as
       (match exp
         ((some e) (unify_ty rt e sub0))
@@ -2499,15 +2511,8 @@
     ((EBData ty) (settle_ops es dv tys (fixed_type ty sub nt) a))
     ((EBStatic doms res)
      (match a
-       ((ELam ts _ body)
-        (let
-          ((expb (fixed_type res (unify_tys doms ts sub) nt)) (tys1 (rev_onto (some_all ts) tys)))
-          (let ((body1 (settle_ops es dv tys1 expb body)))
-            (ELam ts
-              (match expb
-                ((some t) (some t))
-                (none (c_type es tys1 body1)))
-              body1))))
+       ((ELam ts rt body)
+        (ELam ts rt (settle_ops es dv (rev_onto (some_all ts) tys) (some rt) body)))
        ((ECall g cs)
         (match (shape_signature es nil g)
           ((some (Prod.mk ps _)) (ECall g (settle_args es dv tys (take (len cs) ps) cs)))
@@ -2516,7 +2521,9 @@
     (EBPackage a)))
 ;; a binder's type under the type arguments fixed so far, where they fix all of it
 (fn fixed_type ((ty EType) (sub (List (Prod Int EType))) (nt Int)) (Option EType)
-  (let ((t (subst_ty (params_from sub nt 0) ty))) (if (< 0 (tvar_count t)) none (some t))))
+  (closed_type (subst_ty (params_from sub nt 0) ty)))
+;; a type that names no type parameter
+(fn closed_type ((t EType)) (Option EType) (if (< 0 (tvar_count t)) none (some t)))
 ;; the arguments, each under its parameter's declared type where the head states one
 (fn settle_args
   ((es ESt)
@@ -3026,17 +3033,11 @@
 ;; a lambda, lifted: OWNER.lam_N, numbered as the lambdas are met — an outer one before those
 ;; in its body, as the erasure numbers them (erasure.shard lift_lambda). The body's variables
 ;; that are not the lambda's own are captured, first occurrence first, as the fn's leading
-;; parameters at their declared types; its binders follow; its result is the type kept with
-;; it (settle_tm), else its body's static type. What it leaves in the body is the fn applied
-;; to the captured variables — a named partial application, which take_args reads as one written
+;; parameters at their declared types; its binders follow; its result is the type it states.
+;; What it leaves in the body is the fn applied to the captured variables — a named partial
+;; application, which take_args reads as one written
 (fn take_lambda
-  ((es ESt)
-   (sc Scope)
-   (tys (List (Option EType)))
-   (ts (List EType))
-   (rt (Option EType))
-   (b ETerm)
-   (acc Tk))
+  ((es ESt) (sc Scope) (tys (List (Option EType))) (ts (List EType)) (rt EType) (b ETerm) (acc Tk))
   TkRes
   (measure (+ (* 2 (ETerm.size b)) 1))
   (match acc
@@ -3052,22 +3053,16 @@
                   (utf8
                     "a lambda over a local with no closed E type — one whose type the declarations do not fix, or one over a type parameter")))
               ((some ctys)
-               (match (lam_result es tys ts rt b)
-                 (none
-                   (TkErr (sym "function_value")
-                     (utf8
-                       "a lambda whose result type the declarations do not fix: name it as a fn, whose result is written")))
-                 ((some rty)
-                  (if (< 0 (tvar_count rty))
-                    (TkErr (sym "function_value")
-                      (utf8 "a lambda whose result is over a type parameter is not supported"))
-                    (let
-                      ((name
-                         (name_append owner (n1 (sym_of_chars (append (utf8 "lam_") (show_nat n)))))))
-                      (TkOk (ECall name (bvars_of free))
-                        (tk_lift acc1
-                          (EFn name 0 (append ctys ts) rty RecNone
-                            (expand_rows (lam_body b1 (len ts) free))))))))))))))))))
+               (if (< 0 (tvar_count rt))
+                 (TkErr (sym "function_value")
+                   (utf8 "a lambda whose result is over a type parameter is not supported"))
+                 (let
+                   ((name
+                      (name_append owner (n1 (sym_of_chars (append (utf8 "lam_") (show_nat n)))))))
+                   (TkOk (ECall name (bvars_of free))
+                     (tk_lift acc1
+                       (EFn name 0 (append ctys ts) rt RecNone
+                         (expand_rows (lam_body b1 (len ts) free))))))))))))))))
 ;; the variables of a term past its d innermost binders, as indices of the body around it,
 ;; newest first: each once, in order of first occurrence (an operator's operands and a call's
 ;; arguments left to right, a match's scrutinee before its rows, a let's values before its body)
@@ -3231,15 +3226,66 @@
                ": an instance at an open type — a type argument the arguments do not determine, or a type parameter of this body; an instance is at closed types")))
          (let ((name (instance_name_of sc c tye (eshape_keys shapes))))
            (TkOk (ECall name (append caps data)) (tk_demand acc (EDemand name c tye shapes)))))))))
-;; the type arguments a template's call fixes, in the elaborator's order: its bare variables,
-;; then its other arguments left to right, then its numerals — a type parameter is bound once,
-;; by the first that reaches it. What the type expected of the call fixes is in the lambdas'
-;; kept result types (settle_tm)
+;; the type arguments a template's call fixes: by what states its type first (tm_stated), then,
+;; where one is still open, by the arguments that state none as they read (c_type: a numeral a
+;; Nat), left to right, the bare numerals last — a type parameter is bound once, by the first
+;; that reaches it
 (fn tm_solve
   ((es ESt) (ls (List EDecl)) (tys (List (Option EType))) (ebs (List EBind)) (args (List ETerm)))
   (List (Prod Int EType))
   (measure (+ (* 4 (List_ETerm.size args)) 2))
-  (tm_pass es ls tys ebs args 2 (tm_pass es ls tys ebs args 1 (tm_pass es ls tys ebs args 0 nil))))
+  (tm_pass es ls tys ebs args 2 (tm_pass es ls tys ebs args 1 (tm_stated es ls tys ebs args nil))))
+;; the type parameters the arguments that state their type fix (tm_stated_arg)
+(fn tm_stated
+  ((es ESt)
+   (ls (List EDecl))
+   (tys (List (Option EType)))
+   (ebs (List EBind))
+   (args (List ETerm))
+   (sub (List (Prod Int EType))))
+  (List (Prod Int EType))
+  (measure (+ (* 4 (List_ETerm.size args)) 1))
+  (match ebs
+    (nil sub)
+    ((cons b br)
+     (match args
+       (nil sub)
+       ((cons a ar) (tm_stated es ls tys br ar (tm_stated_arg es ls tys b a sub)))))))
+;; one argument against its binder, where it states its type: a function argument its
+;; signature (sig_bind), a data argument the type own_type reads off it
+(fn tm_stated_arg
+  ((es ESt)
+   (ls (List EDecl))
+   (tys (List (Option EType)))
+   (b EBind)
+   (a ETerm)
+   (sub (List (Prod Int EType))))
+  (List (Prod Int EType))
+  (measure (+ (* 4 (ETerm.size a)) 1))
+  (match b
+    ((EBData ty)
+     (match (own_type es tys a)
+       ((some at) (unify_ty ty at sub))
+       (none sub)))
+    ((EBStatic doms res) (sig_bind es ls doms res a sub))
+    (EBPackage sub)))
+;; a function argument against its static parameter: its parameter types past its captured
+;; values and its result — a lambda's written binders and result, a named function's declared
+(fn sig_bind
+  ((es ESt)
+   (ls (List EDecl))
+   (doms (List EType))
+   (res EType)
+   (a ETerm)
+   (sub (List (Prod Int EType))))
+  (List (Prod Int EType))
+  (match a
+    ((ELam ts rt _) (unify_ty res rt (unify_tys doms ts sub)))
+    ((ECall g cs)
+     (match (shape_signature es ls g)
+       ((some (Prod.mk ps grt)) (unify_ty res grt (unify_tys doms (drop (len cs) ps) sub)))
+       (none sub)))
+    (_ sub)))
 (fn tm_pass
   ((es ESt)
    (ls (List EDecl))
@@ -3257,15 +3303,16 @@
        (nil sub)
        ((cons a ar)
         (tm_pass es ls tys br ar pass (if (= (tm_arg_pass a) pass) (tm_bind es ls tys b a sub) sub)))))))
+;; an argument's place where the type parameters still open are fixed by how it reads: 0 a
+;; variable (it states its type, and is read as it stands), 1 any other, 2 a numeral
 (fn tm_arg_pass ((a ETerm)) Int
   (match a
     ((EBVar _) 0)
     ((ELit (LNat _)) 2)
     ((ELit (LInt _)) 2)
     (_ 1)))
-;; one argument against its binder: a data argument's static type; a static argument's
-;; parameter types past its captured values and its result — a lambda's binders and its kept
-;; result type, else its body's own
+;; one argument against its binder, as it reads: a data argument's static type (c_type: a
+;; numeral a Nat); a function argument's signature (sig_bind)
 (fn tm_bind
   ((es ESt)
    (ls (List EDecl))
@@ -3280,25 +3327,8 @@
      (match (c_type es tys a)
        ((some at) (unify_ty ty at sub))
        (none sub)))
-    ((EBStatic doms res)
-     (match a
-       ((ELam ts rt body)
-        (match (lam_result es tys ts rt body)
-          ((some t) (unify_ty res t (unify_tys doms ts sub)))
-          (none (unify_tys doms ts sub))))
-       ((ECall g cs)
-        (match (shape_signature es ls g)
-          ((some (Prod.mk ps grt)) (unify_ty res grt (unify_tys doms (drop (len cs) ps) sub)))
-          (none sub)))
-       (_ sub)))
+    ((EBStatic doms res) (sig_bind es ls doms res a sub))
     (EBPackage sub)))
-(fn lam_result
-  ((es ESt) (tys (List (Option EType))) (ts (List EType)) (rt (Option EType)) (body ETerm))
-  (Option EType)
-  (measure (+ (* 4 (ETerm.size body)) 1))
-  (match rt
-    ((some t) (some t))
-    (none (c_type es (rev_onto (some_all ts) tys) body))))
 ;; a template's call's static type: its result under the type arguments its arguments fix
 (fn tm_call_type
   ((es ESt) (tys (List (Option EType))) (ebs (List EBind)) (rt EType) (nt Int) (args (List ETerm)))
@@ -3960,6 +3990,107 @@
   (match rs
     (nil (c_type es tys b))
     ((cons t r) (c_type_let es (cons (c_type es tys t) tys) r b))))
+;; the type a term STATES: what the declarations and the types its variables state fix of it,
+;; with nothing taken from where it stands and nothing by default. A numeral states none — it
+;; is a Nat or an Int by where it stands —, nor does a comparison, a Bool where one is
+;; expected, nor a call or a constructor one of whose type arguments nothing in it states. A
+;; written operator states its first operand's that states one (a shift its first operand's),
+;; an entry written by name its own, an `if` and a match their first branch's, a let its
+;; body's, each variable of it at what its value states. What states its type fixes a
+;; template's type parameters before anything is read at them (settle_tm, tm_solve), so the
+;; order of a call's arguments decides nothing. Read off a body as read and as settled alike
+(fn own_type ((es ESt) (tys (List (Option EType))) (t ETerm)) (Option EType)
+  (measure (* 4 (ETerm.size t)))
+  (match t
+    ((EBVar i)
+     (match (nth tys i)
+       ((some o) o)
+       (none none)))
+    ((ELit (LNat _)) none)
+    ((ELit (LInt _)) none)
+    ((ELit (LStr _)) (some (ETCon (nm_string) nil)))
+    ((ECtor c args)
+     (match (es_info es c)
+       ((some (EICtor ind _ _))
+        (match (es_find_decl es ind)
+          ((some (EInd _ np cs))
+           (match (fields_of cs c)
+             ((some fts)
+              (closed_type (ETCon ind (params_from (own_unify es tys fts args nil) np 0))))
+             (none (some (ETCon ind nil)))))
+          (_ (some (ETCon ind nil)))))
+       (_ none)))
+    ((ECall f args)
+     (match (es_find_decl es f)
+       ((some (EFn _ _ ps rt _ _))
+        (closed_type (subst_ty (params_from (own_unify es tys ps args nil) (tvar_count rt) 0) rt)))
+       ((some (ESig _ _ ps rt))
+        (closed_type (subst_ty (params_from (own_unify es tys ps args nil) (tvar_count rt) 0) rt)))
+       (_
+         (match (es_info es f)
+           ((some (EITemplate _ ebs rt nt)) (fixed_type rt (tm_stated es nil tys ebs args nil) nt))
+           (_ none)))))
+    ((EExt f args)
+     (match (es_find_decl es f)
+       ((some (EExtern _ _ ps rt))
+        (closed_type (subst_ty (params_from (own_unify es tys ps args nil) (tvar_count rt) 0) rt)))
+       (_ none)))
+    ((EPrim n args) (own_prim es tys n args))
+    ((EMatch s arms)
+     (match (live_arm arms)
+       ((some (EArm p b)) (own_type es (rev_onto (pat_types es (own_type es tys s) p) tys) b))
+       (none none)))
+    ((ELet rs b) (own_let es tys rs b))
+    ((EIf _ b _) (own_type es tys b))
+    ((ELam _ _ _) none)
+    (EAbsurd none)))
+;; an operation's stated type: a comparison none; a written operator its first operand's that
+;; states one; an entry written by name the table's; a row kept by name its own
+(fn own_prim ((es ESt) (tys (List (Option EType))) (n Name) (args (List ETerm))) (Option EType)
+  (measure (+ (* 4 (List_ETerm.size args)) 1))
+  (if (cmp_prim n) none
+  (if (bool_or (arith_op n) (bit_op n))
+    (match args
+      ((cons a (cons b nil))
+       (match (own_type es tys a)
+         ((some ty) (some ty))
+         (none (if (shift_op n) none (own_type es tys b)))))
+      (_ none))
+    (match (prim_find n)
+      ((some (Prim code _)) (some (prim_result code)))
+      (none
+        (if (name_eq n (n2 (sym "Subtype") (sym "val")))
+          (match args
+            ((cons x nil)
+             (match (own_type es tys x)
+               ((some (ETCon _ (cons a nil))) (some a))
+               (_ none)))
+            (_ none))
+          (realization_type n)))))))
+;; the type parameters a head's declared types take from the types its arguments state
+(fn own_unify
+  ((es ESt)
+   (tys (List (Option EType)))
+   (decl (List EType))
+   (args (List ETerm))
+   (acc (List (Prod Int EType))))
+  (List (Prod Int EType))
+  (measure (+ (* 4 (List_ETerm.size args)) 1))
+  (match decl
+    (nil acc)
+    ((cons d dr)
+     (match args
+       (nil acc)
+       ((cons a ar)
+        (own_unify es tys dr ar
+          (match (own_type es tys a)
+            ((some at) (unify_ty d at acc))
+            (none acc))))))))
+(fn own_let ((es ESt) (tys (List (Option EType))) (rs (List ETerm)) (b ETerm)) (Option EType)
+  (measure (+ (* 4 (+ (List_ETerm.size rs) (ETerm.size b))) 1))
+  (match rs
+    (nil (own_type es tys b))
+    ((cons t r) (own_let es (cons (own_type es tys t) tys) r b))))
 (fulfills read_et.dec_1
   (by (intro r s h args hs t1 t2 t3 t4 t5 t6 t7 t8 t9) (rw hs) (reduce) (arith)))
 (fulfills read_et.dec_2 (by (intro r s h args hs t1 t2 t3 t4 t5 t6 t7 t8) (rw hs) (reduce) (arith)))
@@ -4051,7 +4182,8 @@
 (fulfills read_static_head.dec_3 (by (intro r tm h gargs n hn hf ho k hr) (arith)))
 (fulfills read_static_fn.dec_1 (by (intro r id k gargs h1 h2) (arith)))
 (fulfills read_static_registry.dec_1 (by (intro r k gargs h) (arith)))
-(fulfills read_elam.dec_1 (by (intro r args bs body h names types hb) (rw h) (reduce) (arith)))
+(fulfills read_elam.dec_1
+  (by (intro r args bs ret body h names types hb rt w hr) (rw h) (reduce) (arith)))
 (fulfills read_ematch.dec_1 (by (intro r args s arms h) (rw h) (reduce) (arith)))
 (fulfills read_ematch.dec_2 (by (intro r args s arms h t hn) (rw h) (reduce) (arith)))
 (fulfills read_ematch.dec_3 (by (intro r args s arms h t hn) (rw h) (reduce) (arith)))
@@ -4087,9 +4219,11 @@
 (fulfills tm_pass.dec_2
   (by (intro es ls tys ebs args pass sub b br h a ar ha) (rw ha) (rw List_ETerm.size.eq_2) (arith)))
 (fulfills tm_bind.dec_1 (by (intro es ls tys b a sub ty h) (arith)))
-(fulfills tm_bind.dec_2
-  (by (intro es ls tys b a sub doms res h ts rt body ha) (rw ha) (rw ETerm.size.eq_10) (arith)))
-(fulfills lam_result.dec_1 (by (intro es tys ts rt body h) (arith)))
+(fulfills tm_stated.dec_1
+  (by (intro es ls tys ebs args sub b br h a ar ha) (rw ha) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills tm_stated.dec_2
+  (by (intro es ls tys ebs args sub b br h a ar ha) (rw ha) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills tm_stated_arg.dec_1 (by (intro es ls tys b a sub ty h) (arith)))
 (fulfills tm_call_type.dec_1 (by (intro es tys ebs rt nt args) (arith)))
 (fulfills c_type.dec_1
   (by (intro es tys t c args h ind w1 w2 hi w3 np cs hd fts hf) (rw h) (rw ETerm.size.eq_3) (arith)))
@@ -4176,6 +4310,51 @@
 (fulfills c_type_let.dec_1 (by (intro es tys rs b h) (rw h) (rw List_ETerm.size.eq_1) (arith)))
 (fulfills c_type_let.dec_2 (by (intro es tys rs b t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
 (fulfills c_type_let.dec_3 (by (intro es tys rs b t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills own_type.dec_1
+  (by (intro es tys t c args h ind w1 w2 hi w3 np cs hd fts hf) (rw h) (rw ETerm.size.eq_3) (arith)))
+(fulfills own_type.dec_2
+  (by (intro es tys t f args h w1 w2 ps rt w3 w4 hd) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills own_type.dec_3
+  (by (intro es tys t f args h w1 w2 ps rt hd) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills own_type.dec_4
+  (by (intro es tys t f args h w hw w1 ebs rt nt hi) (rw h) (rw ETerm.size.eq_4) (arith)))
+(fulfills own_type.dec_5
+  (by (intro es tys t f args h w1 w2 ps rt hd) (rw h) (rw ETerm.size.eq_6) (arith)))
+(fulfills own_type.dec_6 (by (intro es tys t n args h) (rw h) (rw ETerm.size.eq_5) (arith)))
+(fulfills own_type.dec_7 (by (intro es tys t s arms h p b hl) (rw h) (rw ETerm.size.eq_7) (arith)))
+(fulfills own_type.dec_8
+  (by
+    (intro es tys t s arms h p b hl)
+    (rw h)
+    (rw ETerm.size.eq_7)
+    (have h1 (< (EArm.size (EArm p b)) (List_EArm.size arms))
+      (exact (live_arm_lt arms (EArm p b) hl)))
+    (arith (EArm.size.eq_1 p b))))
+(fulfills own_type.dec_9 (by (intro es tys t rs b h) (rw h) (rw ETerm.size.eq_8) (arith)))
+(fulfills own_type.dec_10 (by (intro es tys t w1 b w2 h) (rw h) (rw ETerm.size.eq_9) (arith)))
+(fulfills own_prim.dec_1
+  (by (intro es tys n args hc ho hp hn x ha) (rw ha) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills own_prim.dec_2
+  (by
+    (intro es tys n args hc ho a b ha)
+    (rw ha)
+    (rw List_ETerm.size.eq_2)
+    (rw List_ETerm.size.eq_2)
+    (arith)))
+(fulfills own_prim.dec_3
+  (by
+    (intro es tys n args hc ho a b ha hs)
+    (rw ha)
+    (rw List_ETerm.size.eq_2)
+    (rw List_ETerm.size.eq_2)
+    (arith)))
+(fulfills own_unify.dec_1
+  (by (intro es tys decl args acc d dr hd a ar ha) (rw ha) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills own_unify.dec_2
+  (by (intro es tys decl args acc d dr hd a ar ha) (rw ha) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills own_let.dec_1 (by (intro es tys rs b h) (rw h) (rw List_ETerm.size.eq_1) (arith)))
+(fulfills own_let.dec_2 (by (intro es tys rs b t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
+(fulfills own_let.dec_3 (by (intro es tys rs b t r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
 (fulfills settle_ops.dec_1 (by (intro es dv tys exp t c as h) (rw h) (rw ETerm.size.eq_3) (arith)))
 (fulfills settle_ops.dec_2
   (by (intro es dv tys exp t f as h w ebs rt nt hi) (rw h) (rw ETerm.size.eq_4) (arith)))
@@ -4213,7 +4392,7 @@
 (fulfills settle_tm_arg.dec_1 (by (intro es dv tys b nt a sub ty h) (arith)))
 (fulfills settle_tm_arg.dec_2
   (by
-    (intro es dv tys b nt a sub doms res h ts w body ha)
+    (intro es dv tys b nt a sub doms res h ts rt body ha)
     (show (< (* 4 (ETerm.size body)) (+ (* 4 (ETerm.size a)) 1)))
     (rw ha)
     (rw ETerm.size.eq_10)

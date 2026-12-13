@@ -730,7 +730,7 @@ type Stack 0 (Stack.Mk Int)
 (fn each ((f (-> Int Int)) (xs (L Int))) (L Int) (match xs (N N) ((C x t) (C (f x) (each f t)))))
 (fn inc ((x Int)) Int (+ x 1))
 (fn all ((xs (L Int))) (L Int) (each inc xs))
-(fn shift ((k Int) (xs (L Int))) (L Int) (each (fun ((y Int)) (+ y k)) xs))
+(fn shift ((k Int) (xs (L Int))) (L Int) (each (fun ((y Int)) Int (+ y k)) xs))
 (fn head ((xs (L Int))) Int (match xs (N 0) ((C x t) x)))
 (fn go () Int (+ (head (all (C 1 N))) (head (shift 10 (C 5 N)))))
 "#;
@@ -750,6 +750,41 @@ type L 1 (L.N) (L.C ?0 (L ?0))
         let call = ast::Expr::Call("app.go".into(), vec![]);
         // 1 + 1, and 5 + 10
         assert_eq!(eval::eval(&m, &call).unwrap(), ast::Expr::IntLit(17.into()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A lambda passed as a function states its result, and what states its type fixes a
+    /// call's type arguments whatever its place: `(- 1 2)` stands before the lambda and is
+    /// read at the Int the lambda's result states — Int's subtraction, where read first it
+    /// would be Nat's and the instance at Nat.
+    #[test]
+    fn plain_reader_reads_at_what_is_stated() {
+        let app = r#"
+(fn pick ((a Type) (d a) (f (-> Int a)) (x Int)) a (if (< x 0) d (f x)))
+(fn go ((x Int)) Int (pick (- 1 2) (fun ((y Int)) Int (+ y 1)) x))
+"#;
+        let (root, l) = closure(&[("app.shard", app)], "");
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        assert_eq!(plain::out::dump(&l.t), "fn app_pick_Int.of.app_go_lam_1_0 0 (Int Int) Int (if (< #0 0) #1 (go.lam_1 #0))
+fn go 0 (Int) Int (app_pick_Int.of.app_go_lam_1_0 (- 1 2) #0)
+fn go.lam_1 0 (Int) Int (+ #0 1)
+");
+        let m = plain::out::module(&l.t);
+        let neg = ast::Expr::Call("app.go".into(), vec![ast::Expr::IntLit((-5).into())]);
+        assert_eq!(eval::eval(&m, &neg).unwrap(), ast::Expr::IntLit((-1).into()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The form without a result is a proof's: as a program's function it is named and left.
+    #[test]
+    fn plain_reader_wants_a_lambdas_result() {
+        let app = r#"
+(fn twice ((f (-> Int Int)) (x Int)) Int (f (f x)))
+(fn go ((x Int)) Int (twice (fun ((y Int)) (+ y 1)) x))
+"#;
+        let (root, l) = closure(&[("app.shard", app)], "");
+        assert_eq!(l.t.unread.len(), 1, "{:?}", l.t.unread);
+        assert_eq!(l.t.unread[0].1.0, "lambda_result");
         let _ = std::fs::remove_dir_all(root);
     }
 

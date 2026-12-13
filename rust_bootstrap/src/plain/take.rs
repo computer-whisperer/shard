@@ -12,7 +12,7 @@
 
 use std::rc::Rc;
 
-use super::settle::{c_type, expand_rows, lam_result, lit_only, params_from, pat_types, shape_signature, tm_solve, tvar_count};
+use super::settle::{c_type, expand_rows, lit_only, params_from, pat_types, shape_signature, tm_solve, tvar_count};
 use super::{Decl, EBind, EDemand, EInfo, EShape, ETy, Name, Pat, R, Scope, Tables, Tm, Unread, unread};
 
 /// What taking accumulates: the fn being read, the count of lambdas met — the next is
@@ -101,9 +101,9 @@ fn take_all(t: &Tables, sc: &Scope, tys: &[Option<ETy>], ts: Vec<Tm>, acc: &mut 
 /// A lambda, lifted: OWNER.lam_N, numbered as the lambdas are met — an outer one before
 /// those in its body. The body's variables that are not the lambda's own are captured, first
 /// occurrence first, as the fn's leading parameters at their declared types; its binders
-/// follow; its result is the type kept with it, else its body's static type. What it leaves
+/// follow; its result is the type it states. What it leaves
 /// in the body is the fn applied to the captured variables.
-fn take_lambda(t: &Tables, sc: &Scope, tys: &[Option<ETy>], ts: Vec<ETy>, rt: Option<ETy>, b: Tm, acc: &mut Tk) -> R<Tm> {
+fn take_lambda(t: &Tables, sc: &Scope, tys: &[Option<ETy>], ts: Vec<ETy>, rt: ETy, b: Tm, acc: &mut Tk) -> R<Tm> {
     let n = acc.n + 1;
     acc.n = n;
     let mut tys1 = tys.to_vec();
@@ -123,9 +123,7 @@ fn take_lambda(t: &Tables, sc: &Scope, tys: &[Option<ETy>], ts: Vec<ETy>, rt: Op
             }
         }
     }
-    let Some(rty) = lam_result(t, tys, &ts, &rt, &b) else {
-        return unread("function_value", "a lambda whose result type the declarations do not fix: name it as a fn, whose result is written");
-    };
+    let rty = rt;
     if tvar_count(&rty) > 0 {
         return unread("function_value", "a lambda whose result is over a type parameter is not supported");
     }

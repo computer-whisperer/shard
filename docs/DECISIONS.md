@@ -1115,15 +1115,33 @@ entries are explained under "Measured" at the end.
   the body as read holds it as a node of the term type (`ELam` in `prog.shard`), which no
   program holds; not a second term type for the classifier's passes, and not a result
   channel through every reading function.
-- A template's call is typed in the elaborator's order (`elab.shard` `elab_args`): its bare
-  variables, the type expected of the call, its other arguments left to right, its numerals.
-  A lambda's result type is what that order fixes for its parameter's result, else its body's
-  own static type; not a result written in the source, which the typed route does not ask
-  for. The order is written three times — the elaborator, the classifier (`settle_tm`,
-  `tm_solve`), the Rust reader (`plain/settle.rs`) — and what holds the three together is
-  the comparison of their programs (`--both`, `parity_test.sh`, `toolchain_check.sh`). Left
-  open by the owner, to be looked at when the Rust reader reads templates: it does, and
-  the question is before them.
+- A lambda passed as a function states its result, `(fun ((x T)…) RESULT E)`, and a template's
+  call is typed by what its arguments STATE, in no order. An argument that states its type — a
+  variable, a call or a constructor at what its own arguments state, a function argument by its
+  signature, a lambda's being written as a `fn`'s is — fixes the template's type arguments
+  wherever it stands; what states none, a numeral or a comparison, is read at them
+  (`classify.shard` `own_type`, `tm_stated`, `settle_tm`; the Rust `plain/settle.rs` their
+  twins). Not the elaborator's order followed by every reading, which is how it was built
+  first: the classifier and the Rust reader each carried a copy of `elab_args`' passes, a
+  lambda's result was whatever that order had fixed by the time the lambda was met, else its
+  body's own type, and a change of the elaborator's order — two were made for the sake of
+  proofs — would have had to be made three times, the Rust reader, which K runs on, held to
+  the habit of a component nothing trusts. Not the same rule without the written result: a
+  lambda's body would be searched for whether it states a type, where now its signature is
+  read as a named function's is. Not the result written on every lambda: in a proof, a
+  statement, a `def`'s value and a `dite`'s branch nothing reads a lambda without
+  elaboration, and a goal prints the short form. Not the type arguments written at the call.
+  In the body of a `fn` or a `realize` the elaborator refuses the short form of a lambda that
+  is a function at run time — a binder that is data, a body that is data — (`lambda_result`),
+  so that a load that checks accepts no lambda a build does not read; and it reads a lambda
+  that states its result in its first pass, the type being written. Its order for everything
+  else is its own, and it may refuse a call this rule reads (`OPEN.md` §1); on what it accepts
+  the readings agree whatever that order is — the stated types are the true ones — and the
+  comparison of their programs holds them to it (`--both`, `parity_test.sh`,
+  `toolchain_check.sh`). The owner (2026-12-13), of the two options put to them, the order kept
+  or the language changed so that it cannot matter: "I lean towards the second if you think
+  that would lead to a cleaner language overall."; and of the change as then recommended:
+  "Agreed, let's do it." (`LAW.md` §6, 45.)
 - Numeral rows and a `let` of several bindings are written by the classifier as the
   elaborator reads them — tests in row order, a let in a let; not the erasure folding its
   tests back into a match.
@@ -4427,8 +4445,8 @@ measurements; measure again before building on one.
   `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
   proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-13, with the
   back end's constants, the library's list file under K and the instances read from source
-  in the tree: 10,072 functions, 9,981 definitions — two of them instances —, 91 programs;
-  2,029 obligations proved, of 808 functions.
+  in the tree: 10,084 functions, 9,993 definitions — two of them instances —, 91 programs;
+  2,051 obligations proved, of 813 functions.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output
   the same bytes: a hash kept in each name — emulated in the emitted C: a third field in a
@@ -4580,3 +4598,16 @@ measurements; measure again before building on one.
   lines, `parity_test.sh` 32 closures and 187,454 declarations with none differing,
   `toolchain_check.sh` 32 roots in 751 s, the native tie 86 checks in 188 s, the emit tie 32
   roots in 421 s.
+- A call typed by what its arguments state, and a lambda with its result written
+  (2026-12-13, the development machine, two pipelines running beside it). Under `--both`
+  over the same files and `v3/pins/readings/stated.shard`, 107 instances read both ways,
+  each one text, and the three dumps the same bytes on each root that passes no package;
+  K's directory, 5,580 programs read both ways, none differing. A wrong rule is seen: with
+  the function arguments left out of what fixes a call's type arguments, the classifier's
+  dump of `stated.shard` under `--unchecked` differs from the checked one in four lines —
+  the two instances at `Nat` —, and the same change in the Rust reader fails its unit test
+  on the instance's name. About 100 lambdas of the examples and the pins took a result
+  type; no toolchain source passes one. The classifier grew by 180 lines, the elaborator by
+  65, the Rust reader by 100. `parity_test.sh` 32 closures and 187,620 declarations with
+  none differing, `toolchain_check.sh` 32 roots with nothing refused in 854 s, the native
+  tie 86 checks in 187 s, the emit tie 32 roots in 449 s, `v3/build.sh --all` 335 s.

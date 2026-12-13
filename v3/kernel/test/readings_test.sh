@@ -11,7 +11,7 @@
 #     type — a row's constructor, projection and pattern, a projection at its field's type, a
 #     decision as a value, a condition and two cells, `=` at Bool and at a derived equality,
 #     `@` with every binder written; then a function as an argument — a lambda closed, over
-#     two locals, in a lambda, with its result's type from the type expected of the call, in
+#     two locals, in a lambda, with a numeral for its body at the result it states, in
 #     a call that is itself a template's; a name, a name applied, a constant of the registry
 #     bare and applied, a package — each lifted lambda `same` under its own name, and each
 #     of the thirteen instances those calls take `same` too: the template's source read with
@@ -49,6 +49,14 @@
 #     both ways and reports each the same.
 #     A `theorem` and a `fulfills` likewise: build_theorem.shard's descent is proven and
 #     its theorem accepted without the flag, and under it the load accepts and proves nothing.
+# (6) what a call's arguments state (stated.shard): an argument that states no type — `(- 1
+#     2)` — stands before the lambda, and before the named function, whose result fixes it:
+#     the instance is at Int in the load that checks, under `--unchecked` and under `--both`,
+#     where each reading is the same, and the programs of the two loads are one text; a
+#     lambda whose body is a numeral is at the result it states; a statement writes a lambda
+#     without its result. stated_short.shard: a lambda passed as a function without its
+#     result is refused `lambda_result` by both loads with what to write, and a `dite`'s
+#     branch, which binds a proof, states none and is read by both.
 # Runs on either engine (EVAL); under v3/test.sh the two runs are compared byte for byte.
 # Exit code = the number of failed checks.
 set -u
@@ -156,6 +164,29 @@ checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DISCHARGE $T\.count\.dec_1 p
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/build_theorem.shard > "$OUT/t_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^RUNNABLE fn $T\.count why=unchecked route=e_first\$" "$OUT/t_unchecked.txt"; } || { bad "the load of a theorem and a fulfills under --unchecked failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/t_unchecked.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); if grep -Eq '^(ACCEPT|DEFINE|DISCHARGE|PARAM|PENDING) ' "$OUT/t_unchecked.txt"; then bad "a load under --unchecked reads a theorem or a fulfills"; grep -E '^(ACCEPT|DEFINE|DISCHARGE|PARAM|PENDING) ' "$OUT/t_unchecked.txt" | head -3 | cut -c1-300; fi
+
+# ---- (6) what a call's arguments state
+S='pins\.readings\.stated'
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --both v3/pins/readings/stated.shard > "$OUT/s_both.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the load of stated.shard failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/s_both.txt" | head -5 | cut -c1-300; }
+# the three instances, each at Int: by the lambda's stated result, by the named function's, by a numeral's lambda's
+for i in "pick_Int\.of\.pins_readings_stated_before_lam_1_0 of=$S\.pick" "pick_Int\.of\.pins_readings_stated_inc_0 of=$S\.pick" "conv_Int\.of\.pins_readings_stated_zeros_lam_1_0 of=$S\.conv"; do
+  checks=$((checks+1)); grep -Eq "^INSTANCE $S\.pins_readings_stated_$i " "$OUT/s_both.txt" || { bad "no instance …$i"; grep -E '^INSTANCE ' "$OUT/s_both.txt" | cut -c1-200; }
+done
+checks=$((checks+1)); [ "$(grep -c '^INSTANCE ' "$OUT/s_both.txt")" = 3 ] || bad "stated.shard builds $(grep -c '^INSTANCE ' "$OUT/s_both.txt") instances, not 3"
+checks=$((checks+1)); { [ "$(grep -c '^BOTH ' "$OUT/s_both.txt")" = 10 ] && ! grep '^BOTH ' "$OUT/s_both.txt" | grep -qv ' same$'; } || { bad "the two readings of stated.shard are not ten and the same"; grep '^BOTH ' "$OUT/s_both.txt" | grep -v ' same$' | head -3 | cut -c1-300; }
+checks=$((checks+1)); grep -Eq "^ACCEPT $S\.before_is " "$OUT/s_both.txt" || bad "a statement with a lambda that states no result is not accepted"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --dump v3/pins/readings/stated.shard > "$OUT/s_checked.dump" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --dump v3/pins/readings/stated.shard > "$OUT/s_unchecked.dump" 2>&1; ru=$?
+checks=$((checks+1)); { [ "$rc" = 0 ] && [ "$ru" = 0 ] && grep -q '^fn before 0 (Int) Int (pins_readings_stated_pick_Int\.of\.pins_readings_stated_before_lam_1_0 (- 1 2) #0)$' "$OUT/s_checked.dump" && grep -q '^fn zeros\.lam_1 0 (Int) Int 0$' "$OUT/s_checked.dump" && cmp -s "$OUT/s_checked.dump" "$OUT/s_unchecked.dump"; } || { bad "the programs of stated.shard under --unchecked are not the checked load's, at Int (exit $rc, $ru)"; diff "$OUT/s_checked.dump" "$OUT/s_unchecked.dump" | head -4 | cut -c1-300; }
+SS='pins\.readings\.stated_short'
+WANT="lambda_result: a lambda passed as a function states its result type, as a fn does: \(fun \(\(x TYPE\)…\) RESULT E\)"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/stated_short.shard > "$OUT/ss_checked.txt" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_checked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_checked.txt")" = 1 ]; } || { bad "the load that checks does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_checked.txt" | head -3 | cut -c1-300; }
+checks=$((checks+1)); grep -Eq "^DEFINE $SS\.clamp " "$OUT/ss_checked.txt" || bad "a dite's branch without a result is not read by the load that checks"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/stated_short.shard > "$OUT/ss_unchecked.txt" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_unchecked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_unchecked.txt")" = 1 ]; } || { bad "the load under --unchecked does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_unchecked.txt" | head -3 | cut -c1-300; }
+checks=$((checks+1)); grep -Eq "^RUNNABLE fn $SS\.clamp why=unchecked route=e_first\$" "$OUT/ss_unchecked.txt" || bad "a dite's branch without a result is not read under --unchecked"
 
 echo "readings_test: $checks checks, $fail failed"
 exit $fail

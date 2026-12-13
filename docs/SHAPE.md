@@ -87,14 +87,14 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,072 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,084 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-9,981 are definitions in the logic — 4,792 of them the rows of one generated table, 5,189
+9,993 are definitions in the logic — 4,792 of them the rows of one generated table, 5,201
 written, all of K's among them —, and the other 91
 are type-checked and run as programs, all of the search's library: six
 functions call themselves with no measure, 25 call each other with none, and the rest call
-those. What is proven about a toolchain function is that its recursion ends, for 808 of
-them (2,029 proofs
+those. What is proven about a toolchain function is that its recursion ends, for 813 of
+them (2,051 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the
 toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a build and every
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
@@ -113,14 +113,14 @@ tie of the two engines' outputs is 42. It is not run whole on the development ma
 | `v3/ast/` | 1,000 lines | the public data: the source tree and its reader, the program trees and the registry of operators, the base definitions |
 | `v3/meta/` | 44,900 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; the four programs in `prog/` |
 | `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 80 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
-| `v3/pins/` | 488 files | small sources, each stating the outcome it expects; 328 cases for the loader |
+| `v3/pins/` | 602 files | small sources, each stating the outcome it expects; 390 cases for the loader |
 | `v3/std/` | 1,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,500 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
 | `v3/compile/` | 46,200 lines | the compile system (its top level, 7,300 lines, and its pass to x86-64 with the proof, `x86/`, 13,800), libraries of how values stand in memory (`lib/`, 9,300), one directory a program (`examples/`, 29 programs, 13,500) and its tests (`test/`). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, two programs proven from their definitions to the exit status of their files, a compiled caller linked against a hand-written function and against the compiled one, and a caller of that caller — the three functions each a module behind a view —, and twelve compiled programs that write — in a loop over their arguments, one whose code stores what it computed, three that test a byte of each argument, two that count —, each proven to end as its value on a World says, its proofs and its file made by a build program of its own from a claim |
 | `v3/examples/` | 2,200 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
 | `v3/tools/shardfmt/` | 1,300 lines | the source formatter, with a proven contract and a gate over every source file |
 | `v3/search/` | a README and a test | search over programs with unknowns, begun (its 2,800 lines are in `v3/meta/`): `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
-| `rust_bootstrap/` | 6,800 lines of Rust | the bootstrap evaluator: its reader of shard sources, the toolchain's and any program's (4,500), the engine (1,600), its tests (700) |
+| `rust_bootstrap/` | 7,100 lines of Rust | the bootstrap evaluator: its reader of shard sources, the toolchain's and any program's (4,600), the engine (1,600), its tests (800) |
 | `tools/zed-shard/` | | an editor grammar |
 
 Two programs are carried all the way: `calc` and `shardfmt` each have a native binary and a

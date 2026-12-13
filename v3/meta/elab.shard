@@ -73,8 +73,10 @@
 ;; matcher's number, the declarations made so far in admission order (already checked into
 ;; the walk's environment; the reader hands them to the loader before the owner), and where a
 ;; hole may stand — Some in the body of a fn (predef.shard): the locals there that are no
-;; values, the function's own name and its callee-locals, which a hole is not handed
-(type Gen (Gen Name Int (List Declaration) (Option (List Int))))
+;; values, the function's own name and its callee-locals, which a hole is not handed —, and
+;; whether what is read is a program's body, a fn's or a realize's (el_program): there a lambda
+;; that is a function at run time states its result (elab_binding)
+(type Gen (Gen Name Int (List Declaration) (Option (List Int)) Bool))
 ;; the elaboration state: K's world (environment, locals, checker state), the
 ;; metavariable context, the scope context, the generated declarations
 (type El (El W MCtx Cx Gen))
@@ -101,29 +103,36 @@
     ((El w m _ g) (El w m c g))))
 (fn el_aux ((e El)) (List Declaration)
   (match (el_gen e)
-    ((Gen _ _ ds _) ds)))
+    ((Gen _ _ ds _ _) ds)))
 (fn el_owner ((e El)) Name
   (match (el_gen e)
-    ((Gen o _ _ _) o)))
+    ((Gen o _ _ _ _) o)))
 (fn el_next_matcher ((e El)) Int
   (match (el_gen e)
-    ((Gen _ k _ _) k)))
+    ((Gen _ k _ _ _) k)))
 (fn el_holes ((e El)) (Option (List Int))
   (match (el_gen e)
-    ((Gen _ _ _ h) h)))
+    ((Gen _ _ _ h _) h)))
+(fn el_in_program ((e El)) Bool
+  (match (el_gen e)
+    ((Gen _ _ _ _ p) p)))
 (fn el_add_aux ((e El) (d Declaration)) El
   (match e
-    ((El w m c (Gen o k ds h)) (El w m c (Gen o (+ k 1) (append ds (list d)) h)))))
+    ((El w m c (Gen o k ds h p)) (El w m c (Gen o (+ k 1) (append ds (list d)) h p)))))
 ;; a hole's constant among the generated declarations (the matchers' numbering is theirs)
 (fn el_add_hole ((e El) (d Declaration)) El
   (match e
-    ((El w m c (Gen o k ds h)) (El w m c (Gen o k (append ds (list d)) h)))))
+    ((El w m c (Gen o k ds h p)) (El w m c (Gen o k (append ds (list d)) h p)))))
 ;; from here a hole may stand — a fn's body —, with the locals no hole is handed
 (fn el_open_holes ((e El) (hidden (List Int))) El
   (match e
-    ((El w m c (Gen o k ds _)) (El w m c (Gen o k ds (some hidden))))))
+    ((El w m c (Gen o k ds _ p)) (El w m c (Gen o k ds (some hidden) p)))))
+;; from here a program's body is read: a fn's, a realize's
+(fn el_program ((e El)) El
+  (match e
+    ((El w m c (Gen o k ds h _)) (El w m c (Gen o k ds h true)))))
 (fn el0 ((sc Scope) (env CheckedEnv) (lps (List Name)) (defining (List Defd)) (owner Name)) El
-  (El (w0 env) (mc0) (cx0 sc env lps defining) (Gen owner 1 nil none)))
+  (El (w0 env) (mc0) (cx0 sc env lps defining) (Gen owner 1 nil none false)))
 (fn el_env ((e El)) CheckedEnv (w_env (el_w e)))
 (fn el_with_etype ((e El) (t Bool)) El (el_set_cx e (cx_with_etype (el_cx e) t)))
 (fn el_with_defining ((e El) (d (List Defd))) El (el_set_cx e (cx_with_defining (el_cx e) d)))
@@ -1118,10 +1127,14 @@
      (match (elab_slot e a m st depth)
        ((EErr r2 m2) (EErr r2 m2))
        ((EOk e1 _ _) (elab_slots e1 r pass depth)))))))
-;; an argument's own pass: 0 a bound variable or an elaborated value, 1 the rest, 2 a numeral
+;; an argument's own pass: 0 a bound variable, an elaborated value or a lambda that states its
+;; result — its type is written, and settles the binders it meets before anything is read at
+;; them —, 1 the rest, 2 a numeral
 (fn arg_pass ((e El) (a EArg)) Int
   (match a
     ((ASrc (SNum _)) 2)
+    ((ASrc (SList (cons (SSym f) (cons (SList _) (cons _ (cons _ nil))))))
+     (if (sym_eq f (sym "fun")) 0 1))
     ((ASrc (SSym x))
      (match (name_of_sym x)
        ((some n)
@@ -1288,7 +1301,11 @@
     (nil v)
     ((cons u r) (LIMax u (imax_fold r v)))))
 
-;; (fun (BINDER…) BODY) / (forall (BINDER…) BODY)
+;; (fun (BINDER…) BODY) / (forall (BINDER…) BODY); and (fun (BINDER…) RESULT BODY), a lambda
+;; that states its result as a fn does: the result is read under the binders and the body is
+;; checked at it, so nothing of the lambda's type is found from where it stands. In a program's
+;; body (el_in_program) a lambda that is a function at run time must state it (lam_runs): the
+;; readings of a program that do not elaborate read the same form (classify.shard read_elam)
 (fn elab_binding ((e El) (args (List SExpr)) (is_lam Bool) (expected (Option Expr)) (depth Int))
   ERes
   (measure (Int.natAbs depth) 4 0)
@@ -1301,19 +1318,60 @@
           (match (elab e1 body (lam_body_expected e1 fvars expected) depth)
             ((EErr r m) (EErr r m))
             ((EOk e2 v vty)
-             (match (el_lams e2 fvars v)
-               ((Prod.mk e3 lam)
-                (match (el_pis e3 fvars vty)
-                  ((Prod.mk e4 pi) (check_expected (el_restore e4 e) lam pi expected)))))))
+             (if (bool_and (el_in_program e) (lam_runs e2 lvs vty))
+               (EErr (sym "lambda_result") (lambda_result_msg))
+               (match (el_lams e2 fvars v)
+                 ((Prod.mk e3 lam)
+                  (match (el_pis e3 fvars vty)
+                    ((Prod.mk e4 pi) (check_expected (el_restore e4 e) lam pi expected))))))))
           (match (elab_type e1 body depth)
             ((EErr r m) (EErr r m))
             ((EOk e2 b s)
              (match (el_pis e2 fvars b)
                ((Prod.mk e3 pi)
                 (check_expected (el_restore e3 e) pi (pi_sort lvs (level_of_sort s)) expected)))))))))
+    ((cons (SList bs) (cons ret (cons body nil)))
+     (if (bool_not is_lam) (EErr (sym "bad_shape") (utf8 "(forall ((x TYPE)…) TERM)"))
+     (match (read_binders_lv e bs nil nil depth)
+       ((Prod.mk none m) (EErr (sym "bad_binder") m))
+       ((Prod.mk (some (Prod.mk e1 (Prod.mk fvars _))) _)
+        (match (elab_type e1 ret depth)
+          ((EErr r m) (EErr r m))
+          ((EOk e2 rt _)
+           (match (elab e2 body (some rt) depth)
+             ((EErr r m) (EErr r m))
+             ((EOk e3 v vty)
+              (match (check_expected e3 v vty (some rt))
+                ((EOk e4 v1 _)
+                 (match (el_lams e4 fvars v1)
+                   ((Prod.mk e5 lam)
+                    (match (el_pis e5 fvars rt)
+                      ((Prod.mk e6 pi) (check_expected (el_restore e6 e) lam pi expected))))))
+                (other other))))))))))
     (_
       (EErr (sym "bad_shape")
-        (if is_lam (utf8 "(fun ((x TYPE)…) TERM)") (utf8 "(forall ((x TYPE)…) TERM)"))))))
+        (if is_lam (utf8 "(fun ((x TYPE)…) TERM) or (fun ((x TYPE)…) RESULT TERM)")
+        (utf8 "(forall ((x TYPE)…) TERM)"))))))
+;; a lambda that is a function at run time: a binder of it is data, and so is its body — no
+;; proposition or type (a predicate, a motive) and no proof (a `dite`'s branch binds a proof)
+(fn lam_runs ((e El) (lvs (List Level)) (vty Expr)) Bool
+  (if (bool_not (any_data_level e lvs)) false
+  (match (el_whnf e vty)
+    ((Prod.mk _ (Sort _ _)) false)
+    ((Prod.mk e1 tw)
+     (match (el_infer e1 tw)
+       ((Prod.mk e2 (some s))
+        (match (el_whnf e2 s)
+          ((Prod.mk _ sw) (bool_not (is_prop_sort sw)))))
+       ((Prod.mk _ none) false))))))
+(fn any_data_level ((e El) (lvs (List Level))) Bool
+  (measure (struct lvs))
+  (match lvs
+    (nil false)
+    ((cons u r)
+     (match (inst_level (el_mc e) u)
+       (LZero (any_data_level e r))
+       (_ true)))))
 ;; the body's expected type under a lambda: the expected Pi's codomain at the locals
 (fn lam_body_expected ((e El) (fvars (List Expr)) (expected (Option Expr))) (Option Expr)
   (match expected
@@ -2686,6 +2744,16 @@
 (fulfills elab_binding.dec_3
   (by
     (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13)
+    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+(fulfills elab_binding.dec_4
+  (by (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+(fulfills elab_binding.dec_5
+  (by
+    (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14)
+    (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+(fulfills elab_binding.dec_6
+  (by
+    (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17)
     (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills elab_arrow.dec_1
   (by (intro a1 a2 a3 a4 a5 a6) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))

@@ -95,7 +95,7 @@ pub enum Tm {
     /// A lambda as read, a template's static argument: its binders' types, the result type
     /// kept for the lift, its body. It is lifted to a fn where the instance is taken
     /// (take.rs); no program holds one.
-    Lam(Vec<ETy>, Option<ETy>, Box<Tm>),
+    Lam(Vec<ETy>, ETy, Box<Tm>),
 }
 
 /// A template's written binder as a call is read by it: a static parameter at its domains

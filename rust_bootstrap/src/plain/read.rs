@@ -871,16 +871,26 @@ fn read_static_head(cx: &Cx, r: &Rd, tm: &str, h: &str, gargs: &[&Value]) -> R<T
     }
 }
 
-/// A lambda as a static argument: (fun ((x TYPE)…) E) — each binder states its type, a
-/// closed E type, and the body is read under them.
+/// A lambda as a static argument: (fun ((x TYPE)…) RESULT E) — each binder states its type
+/// and the lambda its result, closed E types, and the body is read under the binders.
 fn read_elam(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
-    let [bs, body] = args else { return unread("bad_shape", "(fun ((x TYPE)…) E)") };
+    let (bs, ret, body) = match args {
+        [bs, ret, body] => (bs, ret, body),
+        // the form a proof may write: a lambda that is a program's function states its result
+        [bs, _] if bs.as_symbol().is_none() && bs.as_str().is_none() => {
+            return unread(
+                "lambda_result",
+                "a lambda passed as a function states its result type, as a fn does: (fun ((x TYPE)…) RESULT E)",
+            )
+        }
+        _ => return unread("bad_shape", "(fun ((x TYPE)…) RESULT E)"),
+    };
     if bs.as_symbol().is_some() || bs.as_str().is_some() {
-        return unread("bad_shape", "(fun ((x TYPE)…) E)");
+        return unread("bad_shape", "(fun ((x TYPE)…) RESULT E)");
     }
     let bs = list_of(bs);
     if bs.is_empty() {
-        return unread("bad_shape", "a lambda binds a variable: (fun ((x TYPE)…) E)");
+        return unread("bad_shape", "a lambda binds a variable: (fun ((x TYPE)…) RESULT E)");
     }
     let mut r1 = r.clone();
     let mut types = Vec::new();
@@ -894,8 +904,9 @@ fn read_elam(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
         r1 = r1.bind(x, Some(t.clone()));
         types.push(t);
     }
+    let rt = read_ety(cx, &[], ret)?;
     let b = read_et(cx, &r1, body)?;
-    Ok(Tm::Lam(types, None, Box::new(b)))
+    Ok(Tm::Lam(types, rt, Box::new(b)))
 }
 
 /// A head the E table knows: its runtime arguments among those written.

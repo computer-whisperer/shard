@@ -175,6 +175,94 @@ pub fn c_type(t: &Tables, tys: &[Option<ETy>], tm: &Tm) -> Option<ETy> {
     }
 }
 
+/// A type that names no type parameter.
+fn closed_type(ty: ETy) -> Option<ETy> {
+    if tvar_count(&ty) > 0 { None } else { Some(ty) }
+}
+
+/// The type parameters a head's declared types take from the types its arguments state.
+fn own_unify(t: &Tables, tys: &[Option<ETy>], decl: &[ETy], args: &[Tm]) -> Sub {
+    let mut acc = Vec::new();
+    for (d, a) in decl.iter().zip(args) {
+        if let Some(at) = own_type(t, tys, a) {
+            unify_ty(d, &at, &mut acc);
+        }
+    }
+    acc
+}
+
+/// The type a term STATES (classify.shard own_type): what the declarations and the types its
+/// variables state fix of it, with nothing taken from where it stands and nothing by default.
+/// A numeral states none, nor a comparison, nor a call or a constructor one of whose type
+/// arguments nothing in it states; a written operator its first operand's that states one, an
+/// entry written by name its own, an `if` and a match their first branch's, a let its body's.
+pub fn own_type(t: &Tables, tys: &[Option<ETy>], tm: &Tm) -> Option<ETy> {
+    match tm {
+        Tm::BVar(i) => tys.len().checked_sub(1 + *i).and_then(|k| tys[k].clone()),
+        Tm::Lit(Lit::Nat(_)) | Tm::Lit(Lit::Int(_)) => None,
+        Tm::Lit(Lit::Str(_)) => Some(con("String")),
+        Tm::Ctor(c, args) => {
+            let Some(EInfo::Ctor { ind, .. }) = t.einfo(c) else { return None };
+            match t.ctor_fields(c) {
+                Some((_, np, fts)) => closed_type(ETy::Con(ind.clone(), params_from(&own_unify(t, tys, fts, args), np))),
+                None => Some(ETy::Con(ind.clone(), vec![])),
+            }
+        }
+        Tm::Call(f, args) | Tm::Ext(f, args) => match (tm, t.find_decl(f)) {
+            (Tm::Call(..), Some(Decl::Fn { params, ret, .. }))
+            | (Tm::Call(..), Some(Decl::Sig { params, ret, .. }))
+            | (Tm::Ext(..), Some(Decl::Extern { params, ret, .. })) => {
+                closed_type(subst_ty(&params_from(&own_unify(t, tys, params, args), tvar_count(ret)), ret))
+            }
+            (Tm::Call(..), None) => match t.templates.get(f) {
+                Some(tm) => fixed_type(&tm.rt, &tm_stated(t, &[], tys, &tm.ebs, args), tm.nt),
+                None => None,
+            },
+            _ => None,
+        },
+        Tm::Prim(n, args) => {
+            if cmp_prim(n) {
+                None
+            } else if arith_op(n) || bit_op(n) {
+                match args.as_slice() {
+                    [a, b] => own_type(t, tys, a).or_else(|| if shift_op(n) { None } else { own_type(t, tys, b) }),
+                    _ => None,
+                }
+            } else {
+                match prim_find(n) {
+                    Some((code, _)) => Some(prim_result(code)),
+                    None => {
+                        if n == "Subtype.val" {
+                            match args.first().map(|x| own_type(t, tys, x)) {
+                                Some(Some(ETy::Con(_, targs))) if targs.len() == 1 => Some(targs[0].clone()),
+                                _ => None,
+                            }
+                        } else {
+                            realization_type(n)
+                        }
+                    }
+                }
+            }
+        }
+        Tm::Match(s, arms) => {
+            let (p, b) = arms.iter().find(|(_, b)| !matches!(b, Tm::Absurd))?;
+            let mut tys1 = tys.to_vec();
+            tys1.extend(pat_types(t, &own_type(t, tys, s), p));
+            own_type(t, &tys1, b)
+        }
+        Tm::Let(rs, b) => {
+            let mut tys1 = tys.to_vec();
+            for r in rs {
+                let ty = own_type(t, &tys1, r);
+                tys1.push(ty);
+            }
+            own_type(t, &tys1, b)
+        }
+        Tm::If(_, b, _) => own_type(t, tys, b),
+        Tm::Absurd | Tm::Lam(..) => None,
+    }
+}
+
 // -----------------------------------------------------------------------------
 // A template's call (classify.shard settle_tm, tm_solve)
 // -----------------------------------------------------------------------------
@@ -218,7 +306,8 @@ pub fn shape_signature(t: &Tables, ls: &[Decl], g: &str) -> Option<(Vec<ETy>, ET
     registry_signature(g)
 }
 
-/// The elaborator's order: a bare variable first, a numeral last, any other between.
+/// An argument's place where the type parameters still open are fixed by how it reads: 0 a
+/// variable (it states its type, and is read as it stands), 1 any other, 2 a numeral.
 fn tm_arg_pass(a: &Tm) -> u8 {
     match a {
         Tm::BVar(_) => 0,
@@ -227,19 +316,26 @@ fn tm_arg_pass(a: &Tm) -> u8 {
     }
 }
 
-pub fn lam_result(t: &Tables, tys: &[Option<ETy>], ts: &[ETy], rt: &Option<ETy>, body: &Tm) -> Option<ETy> {
-    match rt {
-        Some(x) => Some(x.clone()),
-        None => {
-            let mut tys1 = tys.to_vec();
-            tys1.extend(ts.iter().cloned().map(Some));
-            c_type(t, &tys1, body)
+/// A function argument against its static parameter: its parameter types past its captured
+/// values and its result — a lambda's written binders and result, a named function's declared.
+fn sig_bind(t: &Tables, ls: &[Decl], doms: &[ETy], res: &ETy, a: &Tm, sub: &mut Sub) {
+    match a {
+        Tm::Lam(ts, rt, _) => {
+            unify_tys(doms, ts, sub);
+            unify_ty(res, rt, sub);
         }
+        Tm::Call(g, cs) => {
+            if let Some((ps, grt)) = shape_signature(t, ls, g) {
+                unify_tys(doms, ps.get(cs.len()..).unwrap_or(&[]), sub);
+                unify_ty(res, &grt, sub);
+            }
+        }
+        _ => {}
     }
 }
 
-/// One argument against its binder: a data argument's static type; a static argument's
-/// parameter types past its captured values and its result.
+/// One argument against its binder, as it reads: a data argument's static type (a numeral a
+/// Nat); a function argument's signature.
 fn tm_bind(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], b: &EBind, a: &Tm, sub: &mut Sub) {
     match b {
         EBind::Data(ty) => {
@@ -247,22 +343,25 @@ fn tm_bind(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], b: &EBind, a: &Tm, sub:
                 unify_ty(ty, &at, sub);
             }
         }
-        EBind::Static(doms, res) => match a {
-            Tm::Lam(ts, rt, body) => {
-                unify_tys(doms, ts, sub);
-                if let Some(x) = lam_result(t, tys, ts, rt, body) {
-                    unify_ty(res, &x, sub);
-                }
-            }
-            Tm::Call(g, cs) => {
-                if let Some((ps, grt)) = shape_signature(t, ls, g) {
-                    unify_tys(doms, ps.get(cs.len()..).unwrap_or(&[]), sub);
-                    unify_ty(res, &grt, sub);
-                }
-            }
-            _ => {}
-        },
+        EBind::Static(doms, res) => sig_bind(t, ls, doms, res, a, sub),
     }
+}
+
+/// The type parameters the arguments that state their type fix: a function argument by its
+/// signature, a data argument by the type own_type reads off it.
+pub fn tm_stated(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], ebs: &[EBind], args: &[Tm]) -> Sub {
+    let mut sub = Vec::new();
+    for (b, a) in ebs.iter().zip(args) {
+        match b {
+            EBind::Data(ty) => {
+                if let Some(at) = own_type(t, tys, a) {
+                    unify_ty(ty, &at, &mut sub);
+                }
+            }
+            EBind::Static(doms, res) => sig_bind(t, ls, doms, res, a, &mut sub),
+        }
+    }
+    sub
 }
 
 fn tm_pass(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], ebs: &[EBind], args: &[Tm], pass: u8, sub: &mut Sub) {
@@ -273,22 +372,25 @@ fn tm_pass(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], ebs: &[EBind], args: &[
     }
 }
 
-/// The type arguments a template's call fixes, in the elaborator's order: its bare
-/// variables, then its other arguments left to right, then its numerals.
+/// The type arguments a template's call fixes: by what states its type first, then, where one
+/// is still open, by the arguments that state none as they read, left to right, the bare
+/// numerals last.
 pub fn tm_solve(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], ebs: &[EBind], args: &[Tm]) -> Sub {
-    let mut sub = Vec::new();
-    for pass in 0..3 {
+    let mut sub = tm_stated(t, ls, tys, ebs, args);
+    for pass in 1..3 {
         tm_pass(t, ls, tys, ebs, args, pass, &mut sub);
     }
     sub
 }
 
-/// A template's call, its arguments read in the elaborator's order: the bare variables
-/// first, then the type expected of the call against the template's result, then the other
-/// arguments left to right, each at its binder's type as fixed so far; the numerals last.
+/// A template's call (classify.shard settle_tm). What states its type fixes the template's
+/// type parameters, whatever its place among the arguments; then the type expected of the
+/// call against the template's result. Every other argument is read at its binder's type so
+/// fixed; where a type parameter is still open it is fixed by the first of them, left to
+/// right, as it reads with nothing expected. A bare numeral is left as written. No order of
+/// the elaborator's is followed.
 fn settle_tm(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, ebs: &[EBind], rt: &ETy, nt: usize, args: Vec<Tm>) -> R<Vec<Tm>> {
-    let mut sub = Vec::new();
-    tm_pass(t, &[], tys, ebs, &args, 0, &mut sub);
+    let mut sub = tm_stated(t, &[], tys, ebs, &args);
     if let Some(e) = exp {
         unify_ty(rt, e, &mut sub);
     }
@@ -313,18 +415,11 @@ fn settle_tm(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, ebs: &[EBind], 
 fn settle_tm_arg(t: &Tables, tys: &[Option<ETy>], b: &EBind, nt: usize, a: Tm, sub: &Sub) -> R<Tm> {
     match b {
         EBind::Data(ty) => settle_ops(t, tys, &fixed_type(ty, sub, nt), a),
-        EBind::Static(doms, res) => match a {
-            Tm::Lam(ts, _, body) => {
-                let mut sub1 = sub.clone();
-                unify_tys(doms, &ts, &mut sub1);
-                let expb = fixed_type(res, &sub1, nt);
+        EBind::Static(..) => match a {
+            Tm::Lam(ts, rt, body) => {
                 let mut tys1 = tys.to_vec();
                 tys1.extend(ts.iter().cloned().map(Some));
-                let body1 = settle_ops(t, &tys1, &expb, *body)?;
-                let rt = match expb {
-                    Some(x) => Some(x),
-                    None => c_type(t, &tys1, &body1),
-                };
+                let body1 = settle_ops(t, &tys1, &Some(rt.clone()), *body)?;
                 Ok(Tm::Lam(ts, rt, Box::new(body1)))
             }
             Tm::Call(g, cs) => match shape_signature(t, &[], &g) {
@@ -469,7 +564,7 @@ pub fn settle_ops(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, tm: Tm) ->
         Tm::Lam(ts, rt, b) => {
             let mut tys1 = tys.to_vec();
             tys1.extend(ts.iter().cloned().map(Some));
-            let b1 = settle_ops(t, &tys1, &rt, *b)?;
+            let b1 = settle_ops(t, &tys1, &Some(rt.clone()), *b)?;
             Tm::Lam(ts, rt, Box::new(b1))
         }
         Tm::Ext(f, args) => {

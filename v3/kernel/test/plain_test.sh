@@ -19,6 +19,9 @@
 #             — v3/pins/readings/build_proof.shard and two files of v3/examples/template:
 #               functions that take a function, each instance read from its template's
 #               source at a name, a partial application, a lambda, an operation of Init
+#             — v3/pins/readings/stated.shard: a call at the type arguments its arguments
+#               state, an argument that states none standing before the lambda or the
+#               named function that fixes its type
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
@@ -82,6 +85,7 @@ complete v3 v3/tools/shardfmt/fmt.shard v3/tools/shardfmt/print v3/tools/shardfm
 complete v3 v3/pins/readings/build_proof.shard
 complete v3 v3/examples/template/add_offset.shard
 complete v3 v3/examples/template/named.shard
+complete v3 v3/pins/readings/stated.shard
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration

@@ -232,8 +232,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 91 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,072
-  functions — 4,792 of them the rows of a generated table —, it holds 9,981 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,084
+  functions — 4,792 of them the rows of a generated table —, it holds 9,993 as definitions. The
   other 91, all of the search's library, are programs with the reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
   each other with none (`group_measure`: 25), one with no identity in the logic
@@ -714,6 +714,7 @@ no function used as a value.
 TERM ::= NAME | NAME.{LEVEL…} | @NAME            a variable, else a constant; @ = no binder implicit
        | (TERM TERM…)                            application
        | (fun (BINDER…) TERM) | (forall (BINDER…) TERM) | (exists (BINDER…) TERM) | (-> TERM… TERM)
+       | (fun (BINDER…) TYPE TERM)               a lambda that states its result, as a fn does
        | (let ((x TYPE TERM)…) TERM)             sequential; (x TERM) takes the term's type
        | (match TERM (PAT TERM)…)
        | (if TERM TERM TERM) | (dif h TERM TERM TERM)
@@ -733,7 +734,8 @@ other. No candidate is `unknown_constant`.
 **Application, implicit arguments, levels.** A constant's binders marked `implicit` or `inst` are
 filled by the elaborator; written arguments go to the explicit binders, left to right. The
 unknowns — and the universe levels of a constant cited without `.{…}` — are solved by first-order
-unification: the arguments that are a local's bare name first, then the result type against the
+unification: the arguments that are a local's bare name first, and with them a lambda that states
+its result — its type is written —, then the result type against the
 expected type, then the other arguments, numerals last,
 so `(List.cons 0 nil)` at `(List Int)` reads `0` as an `Int`. An argument whose parameter's type is
 stated over a parameter that was written out is read after that one: in `(lemma (f c) h)`, where
@@ -1160,16 +1162,38 @@ name a `def` gives a type stands for that type. Two refusals keep this honest:
 | `unwritten_argument` | a binder is implicit *and* runtime data (`BitVec.toNat`'s width): the argument runs and is not written. The elaborator fills it in, so the typed route accepts the call and `--both` reports the function `unread` | write the call with `@` and every argument: `(@BitVec.toNat 8 x)` |
 | `unchecked_proof` | in a load that checks, a function that is only a program writes a proof — an argument at a proposition binder, a `let` that binds one. The typed route did not read the body, and this reading passes a proof over: nothing would check it. `absurd` there is `absurd_e_first` for the same reason. (Under `--unchecked` the proof is passed over: the load without the flag checks it) | give the function a reading in the logic; a `dif` reads there as the `if` it is, and its hypothesis can be passed to nothing |
 
-**A function as an argument, read as a program alone.** A template's call is read in the
-elaborator's order — its bare variables, the type expected of the call, its other arguments
-left to right, its numerals — and takes the instance the typed route names. A lambda is lifted
+**A function as an argument, read as a program alone.** Nothing of a template's call is found
+from the order its arguments are read in. An argument *states* its type when the types its
+parts state fix it: a variable its binder's; a call or a constructor its declared result, at
+the type arguments its own arguments state; a written operator its first operand's that states
+one; an operation written by name (`Int.add`) its own; an `if` or a `match` its first
+branch's; a `let` its body's. A function argument always states one: a named function its
+declared signature, a lambda the binders and the result it writes — `(fun ((x Int)) Int (+ x
+n))`, as a `fn` states them. A numeral states none (it is a `Nat` or an `Int` by where it
+stands), nor does a comparison (a `Bool` where one is expected), nor an expression of those
+alone. What states its type fixes the template's type arguments, with the type expected of the
+call; every other argument is read at its binder's type so fixed, and where a type argument is
+still open it is the type the first such argument, left to right, reads at with nothing
+expected (a numeral is a `Nat`). So `(pick (- 1 2) (fun ((y Int)) Int (+ y 1)) x)`, where
+`pick` takes `(d a)` and `(f (-> Int a))`, is at `Int` and subtracts as `Int` does, though the
+subtraction is written first (`v3/pins/readings/stated.shard`). The call takes the instance
+the typed route names. A lambda is lifted
 to `CALLER.lam_N`, numbered as the lambdas are met: its leading parameters are the locals its
-body names, in order of first occurrence, and its result is the type its position fixes, else
-its body's own. A constant of the registry (`Int.add`, bare or applied to its first operand)
+body names, in order of first occurrence, and its result is the type it states. A constant of
+the registry (`Int.add`, bare or applied to its first operand)
 and a package constant are shapes by their names. Numeral rows are the tests they are in row
 order, and a `let` of several bindings is a `let` in a `let`. So a function that is only a
 program passes a function too: its lambdas are `RUNNABLE fn CALLER.lam_N`, and its instance has
 no equations.
+
+**A lambda's result.** In the body of a `fn` or a `realize`, a lambda that is a function at run
+time — a binder of it is data, and so is its body — states its result: without it the function
+is refused, `lambda_result: a lambda passed as a function states its result type, as a fn
+does: (fun ((x TYPE)…) RESULT E)`, by the load that checks and by the reading of programs
+alone (`v3/pins/readings/stated_short.shard`). The elaborator checks the body at the result
+written. Elsewhere the result may be left out, and what is written is checked the same: in a
+statement, a proof, a `def`'s value; and a lambda that binds a proof — a `dite`'s branch — or
+whose body is a proposition or a type states none anywhere.
 
 **An instance read from its template's source.** Where the typed route reads the template —
 every load that checks — an instance's program is the erasure of the template's elaborated
@@ -1192,8 +1216,15 @@ the load that checks read each instance from the source too (`BOTH INSTANCE-NAME
 | not read | the typed route | what to do |
 |---|---|---|
 | a package's field applied at its constant outside a template, `(Monoid.op IntAdd x y)`: `function_value` | unfolds the constant and calls the field | call the function the field holds by its name, or pass the package to a template |
-| a lambda of fewer binders than its parameter's arity, `(fun ((a Int)) (Int.add a))` for a function of two: `unsaturated` | supplies the missing binders | write every binder |
+| a lambda of fewer binders than its parameter's arity, `(fun ((a Int)) (-> Int Int) (Int.add a))` for a function of two: `function_value` — a function is no result | supplies the missing binders | write every binder |
 | a type argument that only the type expected of the call fixes: `function_value: … an instance at an open type` | takes it from the expected type | give the template an argument at that type |
+
+The load that checks reads a call's arguments in an order of its own ("Application, implicit
+arguments, levels") and can refuse a call this reading gives a program: an argument that states
+no type, standing before the *data* argument that fixes its type — `(both (- 1 2) (g x) f)` is
+`type_mismatch: expected Nat, found Int` there (`OPEN.md` §1). Write the argument so that it
+states its type — the operation by its name, `(Int.sub 1 2)`. Before a lambda that states its
+result, or a named function, the load that checks reads it too.
 
 A lambda whose proof or type argument names a local that its program does not is read by both
 and differently: the typed route captures the local, this reading does not see it (`OPEN.md`
@@ -1289,12 +1320,12 @@ function specialised to the *shape* of each function argument:
 |---|---|---|
 | a function's name | that function | `main.inc/0` |
 | a named function applied to some of its arguments | that function and the count of arguments given | `main.addk/1` |
-| `(fun (…) …)` | the lambda, lifted to a function `CALLER.lam_N` whose leading parameters are the variables it uses | `main.add_off.lam_1/1` |
+| `(fun (…) RESULT …)` | the lambda, lifted to a function `CALLER.lam_N` whose leading parameters are the variables it uses and whose result is the type it states | `main.add_off.lam_1/1` |
 | a parameter of the enclosing template, passed on | the shape the enclosing instance was given | |
 
 ```
 (fn twice ((f (-> Int Int)) (x Int)) Int (f (f x)))
-(fn add_off ((off Int) (x Int)) Int (twice (fun ((y Int)) (+ y off)) x))
+(fn add_off ((off Int) (x Int)) Int (twice (fun ((y Int)) Int (+ y off)) x))
 ;; TEMPLATE main.twice static=f …    DEFINE main.add_off.lam_1 equations=
 ;; INSTANCE main.main_twice.of.main_add_off_lam_1_1 of=main.twice shapes=main.add_off.lam_1/1 …
                                                     ; v3/pins/loader/template_lift/main.shard
@@ -1305,6 +1336,9 @@ The values a shape captures are passed at run time and are not part of the insta
 theorem about the template applies to it, and it carries the template's equations. A `structure`
 with a function-typed field is a *package*: a constant of it (a `def`) is passed like a function's
 name and its fields are resolved in the instance (pin `template_package`).
+
+A lambda passed so states its result after its binders, as a `fn` does (`lambda_result` without
+it: "A lambda's result", above).
 
 Refused, each `function_value` unless noted: a `fun` anywhere but as such an argument (a `let`, a
 field, a result); a function-typed parameter used other than by calling it at its full arity or

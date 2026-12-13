@@ -25,7 +25,7 @@ never a default. The one default: a bare numeral is a `Nat`.
 |---|---|
 | `f x y` | `(f x y)` |
 | `n + 1` | `(+ n 1)` |
-| `fun (x : Int) => x + n` | `(fun ((x Int)) (+ x n))` |
+| `fun (x : Int) => x + n` | `(fun ((x Int)) (+ x n))`; passed to a function in a `fn`, with its result: `(fun ((x Int)) Int (+ x n))` |
 | `∀ (z : Nat), z ∈ t → y ≤ z` | `(forall ((z Nat)) (-> (List.Mem z t) (<= y z)))` |
 | `let m := n + n; m + 1` | `(let ((m (+ n n))) (+ m 1))` |
 | `match xs with \| [] => 0 \| _ :: r => len r + 1` | `(match xs (List.nil 0) ((List.cons _ r) (+ (len r) 1)))` |
@@ -68,7 +68,7 @@ message says what to write. The second column of list 2 is that reason.
 | `2 ^ k`, `a &&& b`, `a \|\|\| b`, `a ^^^ b`, `a <<< k`, `a >>> k` | `(Nat.pow 2 k)`, `(Nat.land a b)`, `(Nat.lor a b)`, `(Nat.xor a b)`, `(Nat.shiftLeft a k)`, `(Nat.shiftRight a k)` | by name. Init's lemmas stated in the notation apply all the same — a class method under Init's instance is read as its function: `(apply Nat.zero_and)` proves `(= (Nat.land 0 b) 0)` (pin `one_spelling`) |
 | `min a b`, `max a b` | `(min a b)`, `(max a b)` | `Min.min`, `Max.max` at `Nat` and `Int` (pin `instance_table`) |
 | `l[i]?`, `l.getD i d`, `l.get i`, `l.take n`, `l.length`, `l.reverse` | `(List.get?Internal l i)`, `(List.getD l i d)`, `(List.get l i)`, `(List.take n l)`, `(List.length l)`, `(List.reverse l)` | call form, the arguments in the order of Init's signature; `std/list.shard` gives these their programs, so a `fn` can call them |
-| `List.map f xs`, `List.filter`, `List.foldl`, `List.foldr`, `List.any`, `List.all` | the same: `(List.map (fun ((x Int)) (+ x n)) xs)` | in a `fn` too (`examples/template/add_offset.shard`); the function argument is compiled away (list 3, template) |
+| `List.map f xs`, `List.filter`, `List.foldl`, `List.foldr`, `List.any`, `List.all` | the same: `(List.map (fun ((x Int)) Int (+ x n)) xs)` | in a `fn` too (`examples/template/add_offset.shard`), where the lambda states its result as a `fn` does — without it, `lambda_result`; the function argument is compiled away (list 3, template) |
 | instances: `instAddNat`, `Int.instAdd`, `instDecidableEqNat`, `List.instAppend` | filled from a fixed table | an instance binder at `Nat`, `Int`, `Bool` or `List` takes Init's instance, or a composition of them (`BEq` from a decidable equality): `(List.sum xs)` at `Int` (pin `instance_table`). Any other is `instance_needed` (list 2) |
 | `Decidable`, `Nat.decEq`, `Nat.decLt`, `by decide` | the same; the step `decide` | `(theorem d2 () (< 1 2) (by decide))` (pin `by_core`); a decision is cited by name, `(Nat.decEq n 0)` |
 | `structure Span where lo : Nat; hi : Nat; ok : lo ≤ hi` | `(structure Span () (lo Nat) (hi Nat) (ok (Nat.le lo hi)))` | constructor `Span.mk`, projections `Span.lo`; the list after the name holds the parameters. `{ lo := 1, … }` is `(Span.mk 1 1 h)` or `(make Span (lo 1) (hi 1) (ok h))`; `{ s with hi := h }` is `(with Span s (hi h) (ok p))` — `make` and `with` only for a structure without parameters (pins `struct_make`, `struct_params`) |
@@ -131,7 +131,7 @@ message says what to write. The second column of list 2 is that reason.
 | `cases h` with `h : List.Mem a l` or `h : a = b` — an indexed family | `cases_indexed` | Init's characterizing lemma: `(cases (Iff.mp List.mem_cons h) ((inl (e) …) (inr (m) …)))` (`std/list.shard`); an equation is used by `rw` |
 | a lemma about `2 ^ n` applied to a hypothesis about a literal | `type_mismatch` | state the hypothesis at the power, since the exponent is not read off a literal: `(have ha2 (< a (Nat.pow 2 32)) (exact ha1))` (`std/bits.shard`) |
 | a lambda, a partial application or a function parameter as a **value** in a `fn` — a `let`, a constructor's field, a result | `function_value` | pass it as an argument of a `fn` with a function-typed binder (list 3, template), or write the loop out. In a `def` or a `theorem` a `fun` is fine (pin `template_escape`) |
-| in such a `fn`, an argument built from its own function parameter: `(twice (fun ((y Int)) (f (f y))) x)` | `function_value: … a static parameter is passed on, never transformed` | pass the parameter on unchanged (pins `template_transform`, `template_passed`) |
+| in such a `fn`, an argument built from its own function parameter: `(twice (fun ((y Int)) Int (f (f y))) x)` | `function_value: … a static parameter is passed on, never transformed` | pass the parameter on unchanged (pins `template_transform`, `template_passed`) |
 | polymorphic recursion: `f` at `a` calling itself at `List a` | `realize_descent` | recurse over a value (pin `template_growth`) |
 | a `def` or an Init function called from a `fn` when it has no program | `no_realization: NAME: no realization attached — realize it first, or import the file that does` | write the callee as a `fn`, or `(realize NAME …)` it (list 3) |
 | `{ xs : List Nat // P xs }` written in a `fn`'s signature | `(Subtype (List.Pairwise Nat.le))` there is `REFUSE F unwritten_argument: Subtype: a type argument that is implicit …`; `(@Subtype (List Nat) (List.Pairwise Nat.le))` is not refused, and the function is a program only (`RUNNABLE fn F why=e_only_type`) | name the carrier by a `def` (list 1, `Subtype`) |

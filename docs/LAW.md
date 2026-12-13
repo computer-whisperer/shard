@@ -135,7 +135,7 @@ The detail, file by file, is in `KERNEL.md`.
   and `List.map` at two accessors: ruling 43). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
-- The engine that runs K: the Rust bootstrap (about 6,100 lines and the Rust compiler; 4,500
+- The engine that runs K: the Rust bootstrap (about 6,200 lines and the Rust compiler; 4,600
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
   facts about Init's constants it reads them by (`v3/kernel/init.facts`, 72 lines, printed by
@@ -810,6 +810,35 @@ admitted that the logic does not derive.
     functions in the library; anything of `String` (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
+
+45. *A lambda passed as a function states its result; a call is typed by what its arguments
+    state.* The agent had built the reading of a function that takes a function (43) with the
+    type arguments of such a call, and the result of a lambda passed to it, worked out in the
+    order the type-checker reads a call's arguments in — an order then written three times, in
+    the type-checker, the loader's reader and the Rust reader —, and put two options to the
+    owner: that order kept, which it then recommended, or the language changed so that the
+    order cannot matter. The owner: "On the open question, I lean towards the second if you
+    think that would lead to a cleaner language overall. As the agent who will be using this
+    language, do you think it matters which way we end up?" The agent answered that for
+    writing it hardly matters and for the language it does — what a program means would be
+    stated with no mention of the type-checker; the Rust reader, which is trusted, would no
+    longer be held to the habit of a component that is not; that habit had been changed twice
+    the month before; and "explicit over automatic" is §5's —, and changed its recommendation
+    to the second: a lambda passed to a function in a program states its result type, as a
+    `fn` does, and both readers drop the type-checker's order; the short form stays for
+    proofs, where nothing reads it without type-checking. The owner: "Agreed, let's do it."
+    (A lean given with its condition, then an assent to the recommendation made on it: the
+    direction is the owner's; the design inside it is the agent's, `DECISIONS.md`, Programs
+    and the back end.) What it settles: in the body of a `fn` or a `realize` a lambda that is
+    a function at run time is written `(fun (BINDER…) RESULT BODY)` and refused without its
+    result; a template's call is at the type arguments its arguments STATE, in no order, and
+    what states none — a numeral, a comparison — is read at them (rule 24: a lambda's result
+    is among the types a source states). Said to the owner with the recommendation and left
+    as it is: a numeral still takes its type from where it stands; that this rule reads every
+    accepted program as the type-checker does is argued, and held by the comparison of the
+    programs, not proven. Not put to the owner one by one: that a `def`'s value and a lambda
+    that binds a proof keep the short form; that the type-checker keeps an order of its own
+    for everything else, and can refuse a call the rule reads (`OPEN.md` §1).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

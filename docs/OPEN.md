@@ -19,6 +19,9 @@ each, with who needs it. An item leaves this file when it is done; the commit sa
 | The loader's program reader does not know the parameter and result types of a function declared later in the same file (it records name, kind and arity before the bodies; the Rust reader has every signature). What depends on them is read as if untyped: `(- (late n) 5)` with `late` returning a `Nat` is integer subtraction, −2 at 3; a subtraction of two numerals passed to such a function is `Nat.sub` (`(- 0 1)` is 0 where the Rust reader gives −1); a comparison passed to one is not made a `Bool`; `(/ (late x) 2)` bound by a `let` is the table's bare `/`, which truncates and is stuck at a zero divisor, where the Rust reader gives `Int.ediv` — the bare `/` and `mod` entries are reached by no other source. And such a function passed to a template has no reading under `--unchecked` — its shape is read off its signature —: `function_value: G: a static argument with no program of the E table`, where the Rust reader reads the call. With the callee declared first each is read right. Nothing false is proved — such a function has no meaning in the logic — and `parity_test.sh` fails on any toolchain function the two readers read apart; the toolchain writes negative numerals as literals for this reason. | reproduced: `(fn early ((n Nat)) Nat (let ((k (band 1 1)) (d (- (late n) 5))) d))` before `(fn late ((n Nat)) Nat n)`; five functions of the loader's closure before their sites were rewritten |
 | A lambda whose body takes a value apart by constructor rows is refused: the function it is lifted to names the body's matcher, which is admitted after it — `REFUSE F.lam_1 unknown_constant: F.match_1`. A lambda with numeral rows or an `if` reads. | reproduced: `(fn f ((d Int) (xs (List (Option Int)))) (List Int) (List.map (fun ((o (Option Int))) (match o (none d) ((some v) (+ v d)))) xs))` over `std/list.shard` |
 | The two readings of a lambda differ where a proof or a type argument in its body names a local that its program does not: the typed route captures the local as a parameter the program never reads, the classifier passes proofs over unread and does not, and the instance's name differs with the captured count. A build's load and the Rust reader give the classifier's program, so a toolchain source with such a lambda would fail `toolchain_check.sh`, the checked program not being the reader's text. | reproduced: `proof_captures` in `v3/pins/readings/main.shard` (`load --both`; `plain_test.sh` states the three lines the Rust reader gives otherwise than the checked load) |
+| The load that checks reads a call's arguments in an order of its own (`LANGUAGE.md`, "Application, implicit arguments, levels") and refuses a call that the reading of programs alone reads by what the arguments state: an argument that states no type — an operation over numerals, a `let` of one — standing before the DATA argument that fixes its type. With `both ((a Type) (d a) (e a) (f (-> a Int)))`, `(both (- 1 2) (g x) idf)` is `type_mismatch: expected Nat, found Int` in the load that checks, and under `--unchecked` and in the Rust reader it is the instance at `Int`. Before a lambda that states its result, or a named function, the load that checks reads it too. The check is the stricter of the two, so nothing unchecked runs; what the author is told does not say what to write. | reproduced: the call above; written `(Int.sub 1 2)` it reads the same three ways. Who needs it: nobody in the tree |
+| A `let` that states its binding's type is read by the readings of programs alone as if it stated none: `(let ((d Int (- 1 2))) …)` is `Nat.sub` there and `d` a `Nat`, where the typed route subtracts as `Int` does — `--both` reports the function `differs`, and a template called at `d`'s type takes its instance at `Nat` (`classify.shard` `read_ebinds` and the Rust reader's twin drop the type). No toolchain source meets it: `toolchain_check.sh` holds the two programs together. | reproduced: `(fn c1 ((x Int)) Int (let ((d Int (- 1 2))) (both d (g x) idf)))`; found while the remedy of the row above was tried |
+| A template's type argument that only the type expected of the call fixes is named, by the readings of programs alone, at the type its data arguments read at by default where they state none: `(pick2 (- 1 2) 7 pos x)` in a function that returns `Int`, `pick2` taking `(d a) (e a)`, has its arguments read at `Int` and takes the instance `pick2_Nat`, where the load that checks takes `pick2_Int` (the arguments are read with the expected type, the instance is named from the arguments as read, and a numeral read at `Int` keeps no mark of it: `classify.shard` `tm_solve`, `c_type`). The two loads' program texts differ, which `toolchain_check.sh` and `readings_test.sh` compare; `--both` does not see it — its text names an instance by its shape alone. Where no data argument is at the type, the call is refused instead (`an instance at an open type`). | reproduced: `(fn h ((x Int)) Int (pick2 (- 1 2) 7 pos x))` with `(fn pick2 ((a Type) (d a) (e a) (p (-> Int Bool)) (x Int)) a …)`: `--dump` and `--unchecked --dump` differ in the instance's name and types |
 | A wrong name of an Init lemma gets no suggestion: `unknown_constant: step 1: Nat.div_lt_slf`. | reproduced |
 | The unifier does not solve a `max` of two unknown levels against a numeral: `(Prod.mk.inj h)` at a pair of two `Type`s, and `(congrArg Prod.snd (Option.some.inj h))`, are refused `type_mismatch` (`Eq.{max (succ ?u) (succ ?v)}` expected, `Eq.{1}` found). The equation of pairs stated by a `have` first is taken (`k/tc.shard` `binding_parts_lt`). Nor does an `exact` unfold a function to find a constructor: `(Option.some.inj h)` at `h : f x = some a` needs `h` restated with the computed side (`level.shard` `to_offset_go_le`) | reproduced |
 | The limits a client gives `check_with` do not reach an inductive block: `k/inductive.shard` and `k/nested.shard` run every check of theirs, and the walks' heartbeats, at the default budgets (`budget_depth`, `budget_ticks`), and `add.shard` `check_decl_core` hands `add_inductive` no limits | read in the source; no case built |
@@ -111,11 +114,11 @@ These are what the compile system has to replace or supply (`SHAPE.md` §6).
 Each is a rule of `LAW.md`, or follows from one, with no test behind it.
 
 - The toolchain's own functions are meant to be total. Nothing checks the measure of one that
-  is a program; of the loader's 10,072 functions 91 are programs, all of the search's library, and none of
+  is a program; of the loader's 10,084 functions 91 are programs, all of the search's library, and none of
   them states one — six call themselves with none, 25 call
   each other with none, the others do not recurse. A definition's recursion
   is K's, and where
-  it is by a measure the descent is proven beside the function: 2,029 obligations of 808
+  it is by a measure the descent is proven beside the function: 2,051 obligations of 813
   functions, none pending; no function of K's own directory is a program. A
   measure that no load checks can be wrong: of those read function by function when their
   functions were restated, two did not descend at their guard, two stated a bound their code
@@ -166,12 +169,12 @@ Each is a rule of `LAW.md`, or follows from one, with no test behind it.
   takes a package is not compared — its source has no reading. What the typed route reads and the classifier refuses, each reproduced: a
   package's field applied at its constant outside a template (`(Monoid.op IntAdd x y)` — the
   typed route unfolds the constant; one function of the pins); a lambda of fewer binders than
-  its parameter's arity (`(fun ((a Int)) (Int.add a))` for a function of two); a type
+  its parameter's arity (`(fun ((a Int)) (-> Int Int) (Int.add a))` for a function of two); a type
   argument that only the type expected of the call fixes (`(pick inc List.nil)` at
   `(List Int)`).
 - The Rust evaluator reads every closure as the classifier does (`KERNEL.md`, The two
   engines): `parity_test.sh` holds it to the loader's text on every toolchain root, and
-  `plain_test.sh` on nine ordinary closures. Over the roots of the examples, the library, the
+  `plain_test.sh` on ten ordinary closures. Over the roots of the examples, the library, the
   formatter and the model nothing holds it; measured once, over the 59 such roots the tree then
   had (`DECISIONS.md`, Measured), 51 read whole and no line differed. What it does not read, each named on standard error and left out
   of the program: a package passed to a template; a `derive` that
@@ -180,7 +183,7 @@ Each is a rule of `LAW.md`, or follows from one, with no test behind it.
   file stands in its directory without comparing the two.
 - A function the typed route does not read is not type-checked: the program reader takes the
   declared types to choose an operator's entry, and compares no argument with its parameter.
-  In the toolchain that is one function of the loader's 10,072 (`finder.shard` `push_int`,
+  In the toolchain that is one function of the loader's 10,084 (`finder.shard` `push_int`,
   `no_l_identity`: a numeral under a constructor pattern); the other 90 programs are read by
   the typed route and type-checked. A string literal in such a function is converted like
   every other (`(utf8 "…")`), and nothing holds it to that: an unconverted one would run, a
