@@ -18,7 +18,11 @@
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/lib/fill.shard); of it the claim, the build, the facts and the ties are held, and
-# nothing of a file — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
+# nothing of a file — and `lex`, by hand, FUNCTIONS WITH NO FILE too: the lexer of the
+# formatter (v3/tools/shardfmt), its source unchanged, the first whose values are of TYPES OF
+# THE MEANING'S OWN laid out by a description and built in memory an allotting library gives
+# (v3/compile/lib/shape.shard, heap.shard; ties whose answer is a relation,
+# v3/compile/tie_r.shard): eighteen ties, the loop's by induction on the input — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
 # the kernel's `open` itself and the platform's `read_all` across the module's view, and of
 # its file the processor's runs are held and no case on the model (the runner gives a kernel
 # no file) — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
@@ -87,13 +91,13 @@ peak() {
     sift) echo 46;;
     under|rev|back) echo 34;;
     echo|digits|nums) echo 27;;
-    greet|fills) echo 5;;
+    greet|fills|lex) echo 5;;
     *) echo 18;;
   esac
 }
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend fills tell
+  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend fills lex tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -172,7 +176,8 @@ case $P in
   tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills, tell)"; exit 1;;
+  lex)   TIES="heap_alloc_tie blk_mk2_tie blk_mk3_tie lx_em_tie lx_rev_toks_tie lx_step_none_tie lx_atom_brace_tie lx_atom_flush_tie lx_atom_delim_tie lx_st_atom_tie lx_st_str_tie lx_st_comment_tie lx_step_tie lx_end_atom_tie lx_end_com_tie lx_end_tie lx_go_tie lx_loop_tie"; FACTS=""; FILE=;;
+  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -204,6 +209,12 @@ checks=$((checks+1)); grep -q "^LOAD: .* refused 0  pending $n .* errors 0\$" "$
 for t in $THEOREMS; do
   checks=$((checks+1)); grep -q "^PENDING $M.${P}_claim.$t auto_missing" "$OUT/claim.txt" || bad "$t is not pending in the claim alone"
 done
+# `lex`'s meaning is the formatter's lexer, ITS TEXT UNCHANGED: the copy the claim is stated of
+# is the span of the printer's file, line for line (blank lines at the span's end apart)
+if [ "$P" = lex ]; then
+  trim() { awk '{ l[NR] = $0 } END { n = NR; while (n > 0 && l[n] == "") n--; for (i = 1; i <= n; i++) print l[i] }'; }
+  checks=$((checks+1)); diff <(sed -n '/^;; ---- bytes/,$p' $E/lex_src.shard | trim) <(sed -n '/^;; ---- bytes/,/^;; ---- the parser/p' v3/tools/shardfmt/print/cst.shard | sed '$d' | trim) > "$OUT/copy.txt" 2>&1 && [ -s $E/lex_src.shard ] || { bad "lex_src.shard is not the lexer of v3/tools/shardfmt/print/cst.shard, line for line"; head -6 "$OUT/copy.txt" | cut -c1-200; }
+fi
 # and the meaning's file proves nothing of what the build makes: the family has no instance
 # written by hand
 checks=$((checks+1)); [ "$(grep -c -E '^\(theorem [a-z0-9_]+_(status|stopped|dead|stops)[ )]' $E/${P}_src.shard)" = 0 ] || bad "$E/${P}_src.shard states a fact the build makes"

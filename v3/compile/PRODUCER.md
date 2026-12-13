@@ -527,7 +527,11 @@ How a theorem is split — the hints after `auto walk`:
   the meaning's own (`sx.shard`) —: the cases are the type's constructors, and an induction
   has a hypothesis for each part of the type itself (a tree's sub-list AND the items after
   it: `test/shapes_claim.shard` `shapes_tree`);
-- `(uses T…)`: the theorems of this claim for the functions this one calls (not itself).
+- `(uses T…)`: the theorems of this claim for the functions this one calls (not itself);
+- `(open F…)`: functions of the meaning that THIS tie's walk opens, beside the kit's source
+  functions. Wanted where one function of the meaning has code of its own AND is called by
+  other code: it is opened in its own tie, and left out of the kit's list so that it stays
+  as written in the tie of the code that calls it (`examples/lex/lex_claim.shard`).
 A function that writes nothing and returns a word (the length) is tied to that word and to the
 World `w0` unchanged: see `say_at_tie0` — a loop over the string's bytes, so `(induct s)`, the
 address and the count so far quantified after the string.
@@ -631,6 +635,7 @@ theorem the last — it prints `question I: filled by the walk` — proven — o
 
     OPEN premise K of RULE  after: RULES…     the rules applied down to here, one a statement
       |- GOAL                                 what it could not prove
+        : FACT                                each fact the goal holds, the latest first
         . LEMMA refused: …                    why each fitting lemma did not apply
 
 A call and a tail call have more than one rule. Left open, such a statement is named by its

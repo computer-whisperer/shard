@@ -1,0 +1,940 @@
+;;; compile/lib/shape.shard — A LAYOUT AS DATA, ITS LEMMAS PROVEN ONCE. How a value of a
+;;; declared type stands in memory is said by a DESCRIPTION, a value of `Sh`:
+;;;   (SNum n)      the word is the number n: a constructor with no field (its number in the
+;;;                 declaration), a block's tag, a number kept as a word
+;;;   (SBlk FS)     the address of a block, 256 or above, whose words are the fields FS
+;;;   (SCons F FS)  a field's word standing as F says, then the fields after it; (SNil) none
+;;; A type's layout is ONE function from its values to descriptions, written in source by
+;;; whoever writes the type's code (examples/lex/lex_sh.shard). `(sh_at lo hi g m a S)` says
+;;; the word a stands as S says in the memory m, its blocks among those an allotting library
+;;; has handed out (heap.shard's shared names; `sh_in` names no library: blocks in [lo, t)).
+;;; The lemmas a walk wants of a layout — a test of a word against 256, a field's load, what
+;;; stands at a field, a block built, a value kept over a later memory — are stated here of
+;;; descriptions and proven once; a type brings none. A layout this file's descriptions do
+;;; not say is a library of its own, with lemmas of its own.
+(import "heap.shard")
+(use std.mem)
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.ir_laws)
+(use compile.lib.heap)
+(use compile.lib.heap.Was)
+(use compile.lib.rep)
+(use compile.num)
+(use models.x86.bytes)
+(use models.x86.laws)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+(type Sh (SNum Nat) (SBlk Sh) (SNil) (SCons Sh Sh))
+(use compile.lib.shape.Sh)
+
+;; the word a stands as s says: of a value's description a is its word, of a block's fields
+;; the address of the first
+(def sh_in ((lo Nat) (t Nat) (m Mem) (a Nat) (s Sh)) Prop
+  (measure (struct s))
+  (match s
+    ((SNum n) (= a n))
+    ((SBlk f) (and (<= 256 a) (and (<= lo a) (sh_in lo t m a f))))
+    (SNil True)
+    ((SCons h r)
+     (and (<= (+ a 8) t) (and (sh_in lo t m (mem_le64 m a) h) (sh_in lo t m (+ a 8) r))))))
+(def sh_at ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (a (BitVec 64)) (s Sh)) Prop
+  (sh_in lo (used lo hi g m) m (w64_val a) s))
+
+;; in a memory that differs from t up only, and with more handed out
+(theorem sh_in_move
+  ((lo Nat)
+   (t Nat)
+   (t2 Nat)
+   (hi Nat)
+   (m Mem)
+   (m2 Mem)
+   (hs (same_outside m m2 t hi))
+   (ht (<= t t2))
+   (s Sh))
+  (forall ((a Nat)) (-> (sh_in lo t m a s) (sh_in lo t2 m2 a s)))
+  (by
+    (induction s
+      ((SNum (n) (intro a hv) (exact hv))
+       (SBlk (f ih) (intro a hv) (have p0 (<= 256 a) (exact (And.left hv)))
+         (have p1 (<= lo a) (exact (And.left (And.right hv))))
+         (have p2 (sh_in lo t m a f) (exact (And.right (And.right hv))))
+         (exact (And.intro p0 (And.intro p1 (ih a p2)))))
+       (SNil () (intro a hv) (exact hv))
+       (SCons (h r ihh ihr) (intro a hv) (have p0 (<= (+ a 8) t) (exact (And.left hv)))
+         (have p1 (sh_in lo t m (mem_le64 m a) h) (exact (And.left (And.right hv))))
+         (have p2 (sh_in lo t m (+ a 8) r) (exact (And.right (And.right hv))))
+         (have o0 (or (<= (+ a 8) t) (<= hi a)) (apply Or.inl ((exact p0))))
+         (have e0 (= (mem_le64 m2 a) (mem_le64 m a)) (exact (le64_same m m2 t hi a hs o0)))
+         (have n1 (sh_in lo t2 m2 (mem_le64 m2 a) h) (rw e0) (exact (ihh (mem_le64 m a) p1)))
+         (have s2 (<= (+ a 8) t2) (arith))
+         (exact (And.intro s2 (And.intro n1 (ihr (+ a 8) p2)))))))))
+;; over a later memory (a walk carries a value by this)
+(theorem sh_keep
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (m2 Mem)
+   (a (BitVec 64))
+   (s Sh)
+   (h (sh_at lo hi g m a s))
+   (hg (grown lo hi g (Was m) m2)))
+  (sh_at lo hi g m2 a s)
+  (by
+    (exact
+      (sh_in_move lo (used lo hi g m) (used lo hi g m2) hi m m2 (grown_frame lo hi g m m2 hg)
+        (grown_le lo hi g m m2 hg)
+        s
+        (w64_val a)
+        h))))
+
+;; ---- a number: a literal's word, and what a word that stands as one is -----------------------------
+(theorem sh_num_lit
+  ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (n Nat) (hn (< n 18446744073709551616)))
+  (sh_at lo hi g m (w64 n) (SNum n))
+  (by (show (= (w64_val (w64 n)) n)) (exact (w64_val_small n hn))))
+;; a literal's word under a description named another way: the empty list of a type, by its
+;; layout function's equation at `nil` — a kit names it. Stated of a literal's word, so it is
+;; tried on no other
+(theorem sh_num_as
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (n Nat)
+   (s Sh)
+   (hn (< n 18446744073709551616))
+   (e (= s (SNum n))))
+  (sh_at lo hi g m (w64 n) s)
+  (by (rw e) (show (= (w64_val (w64 n)) n)) (exact (w64_val_small n hn))))
+(theorem sh_num_val
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (w (BitVec 64))
+   (n Nat)
+   (h (sh_at lo hi g m w (SNum n))))
+  (= (w64_val w) n)
+  (by (exact h)))
+
+;; ---- a number tested against a literal: a block's tag, a flag ------------------------------------
+;; THE NUMBER IS TAKEN FROM THE FACT, then compared: the fact about the word is found first
+;; (the last premise), and that its number is the literal's, or is not, is a closed check
+;; after it. Stated of the literal's own number, the fact asked would be "this word stands as
+;; 34": of a byte no fact says so, and every lemma that concludes of any word then searches
+;; for one (measured: five times the applications of a walk that tests ten bytes)
+(theorem sh_num_eq
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (n Nat)
+   (k Nat)
+   (hk (< k 18446744073709551616))
+   (he (= n k))
+   (h (sh_at lo hi g m a (SNum n))))
+  (= (icmp CEq a (w64 k)) true)
+  (by
+    (have h0 (= (w64_val a) n) (exact h))
+    (have h1 (= (w64_val (w64 k)) k) (exact (w64_val_small k hk)))
+    (have e (= (w64_val a) (w64_val (w64 k))) (rw h1) (rw h0) (exact he))
+    (exact (icmp_eq_true a (w64 k) e))))
+(theorem sh_num_ne
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (n Nat)
+   (k Nat)
+   (hk (< k 18446744073709551616))
+   (hd (Not (= n k)))
+   (h (sh_at lo hi g m a (SNum n))))
+  (= (icmp CEq a (w64 k)) false)
+  (by
+    (have h0 (= (w64_val a) n) (exact h))
+    (have h1 (= (w64_val (w64 k)) k) (exact (w64_val_small k hk)))
+    (have e (Not (= (w64_val a) (w64_val (w64 k)))) (rw h1) (rw h0) (exact hd))
+    (exact (icmp_eq_false a (w64 k) e))))
+
+;; ---- a word tested against 256: a constructor's number, or a block ------------------------------
+;; the number is a literal of the description: that it is below 256 is a closed check, made
+;; after the fact has said which number
+(theorem sh_num_small
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (n Nat)
+   (hn (< n 256))
+   (h (sh_at lo hi g m a (SNum n))))
+  (= (icmp CLtu a (w64 256)) true)
+  (by
+    (have h0 (= (w64_val a) n) (exact h))
+    (have hl (< (w64_val a) 256) (arith))
+    (exact (icmp_ltu_true a (w64 256) hl))))
+(theorem sh_blk_big
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (f Sh)
+   (h (sh_at lo hi g m a (SBlk f))))
+  (= (icmp CLtu a (w64 256)) false)
+  (by
+    (have p0 (<= 256 (w64_val a)) (exact (And.left h)))
+    (have hn (Not (< (w64_val a) 256)) (arith))
+    (exact (icmp_ltu_false a (w64 256) hn))))
+
+;; ---- a block's first field: its load, and what stands at the word loaded ------------------------
+;; THE WORD OF A FIELD'S FACT IS A VARIABLE, tied by a premise: the lemmas of every field
+;; conclude one predicate, so each is tried on a goal about any word, and a conclusion that
+;; NAMED the load — an address and eight — was refused on a goal about another load only
+;; after the two loads were computed a byte at a time (measured: 33,000 of the unifier's
+;; fallbacks an application, nineteen parts in twenty of a walk's time). As stated, the fact
+;; about the block is found first, and the premise about the word is then a closed check.
+;; AND THE LAST PREMISE SAYS THE WORD IS SOME NUMBER'S WORD, which a loaded word is by its
+;; form: it is met first, and of a word that is a function's argument or a call's answer the
+;; lemma is refused there, before any fact is sought (measured: a walk that tests ten bytes,
+;; each test asking what its byte's word stands as, made 9,144 applications of each of these
+;; lemmas, and every one searched the facts).
+(theorem sh_load0
+  ((rs (List Seg) implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (g (BitVec 64) implicit)
+   (m Mem implicit)
+   (a (BitVec 64) implicit)
+   (h0 Sh implicit)
+   (r0 Sh implicit)
+   (ls (List (BitVec 64)) implicit)
+   (e IExp implicit)
+   (hr (readable rs lo hi))
+   (he (= (ieval rs ls m e) (some a)))
+   (hh (heap lo hi g m))
+   (h (sh_at lo hi g m a (SBlk (SCons h0 r0)))))
+  (= (ieval rs ls m (ELoad e)) (some (w64 (mem_le64 m (w64_val a)))))
+  (by
+    (have b1 (<= lo (w64_val a)) (exact (And.left (And.right h))))
+    (have f (sh_in lo (used lo hi g m) m (w64_val a) (SCons h0 r0))
+      (exact (And.right (And.right h))))
+    (have b2 (<= (+ (w64_val a) 8) (used lo hi g m)) (exact (And.left f)))
+    (have tt (<= (used lo hi g m) hi) (exact (heap_top lo hi g m hh)))
+    (have c2 (<= (+ (w64_val a) 8) hi) (arith))
+    (exact (ieval_load rs ls m e a he (hr (w64_val a) 8 b1 c2)))))
+(theorem sh_part0
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (h0 Sh)
+   (r0 Sh)
+   (w (BitVec 64))
+   (x Nat)
+   (hw (= w (w64 (mem_le64 m (w64_val a)))))
+   (h (sh_at lo hi g m a (SBlk (SCons h0 r0))))
+   (hl (= w (w64 x))))
+  (sh_at lo hi g m w h0)
+  (by
+    (rw hw)
+    (have f (sh_in lo (used lo hi g m) m (w64_val a) (SCons h0 r0))
+      (exact (And.right (And.right h))))
+    (have q (sh_in lo (used lo hi g m) m (mem_le64 m (w64_val a)) h0)
+      (exact (And.left (And.right f))))
+    (have hp (< (mem_le64 m (w64_val a)) 18446744073709551616) (exact (le64_lt m (w64_val a))))
+    (show (sh_in lo (used lo hi g m) m (w64_val (w64 (mem_le64 m (w64_val a)))) h0))
+    (rw (w64_val_small (mem_le64 m (w64_val a)) hp))
+    (exact q)))
+
+;; ---- its second field ------------------------------------------------------------------------------
+(theorem sh_load1
+  ((rs (List Seg) implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (g (BitVec 64) implicit)
+   (m Mem implicit)
+   (a (BitVec 64) implicit)
+   (h0 Sh implicit)
+   (h1 Sh implicit)
+   (r1 Sh implicit)
+   (ls (List (BitVec 64)) implicit)
+   (e IExp implicit)
+   (hr (readable rs lo hi))
+   (he (= (ieval rs ls m e) (some (w64_add a (w64 8)))))
+   (hh (heap lo hi g m))
+   (h (sh_at lo hi g m a (SBlk (SCons h0 (SCons h1 r1))))))
+  (= (ieval rs ls m (ELoad e)) (some (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))))
+  (by
+    (have b1 (<= lo (w64_val a)) (exact (And.left (And.right h))))
+    (have f (sh_in lo (used lo hi g m) m (w64_val a) (SCons h0 (SCons h1 r1)))
+      (exact (And.right (And.right h))))
+    (have f1 (sh_in lo (used lo hi g m) m (+ (w64_val a) 8) (SCons h1 r1))
+      (exact (And.right (And.right f))))
+    (have b2 (<= (+ (+ (w64_val a) 8) 8) (used lo hi g m)) (exact (And.left f1)))
+    (have tt (<= (used lo hi g m) hi) (exact (heap_top lo hi g m hh)))
+    (have tf (< (used lo hi g m) 18446744073709551616) (exact (heap_fits lo hi g m hh)))
+    (have hb (< (+ (w64_val a) 8) 18446744073709551616) (arith))
+    (have eo (= (w64_val (w64_add a (w64 8))) (+ (w64_val a) 8))
+      (exact (w64_val_add a (w64_val a) 8 (Eq.refl (w64_val a)) hb)))
+    (have c1 (<= lo (+ (w64_val a) 8)) (arith))
+    (have c2 (<= (+ (+ (w64_val a) 8) 8) hi) (arith))
+    (have mp (= (mapped rs (w64_val (w64_add a (w64 8))) 8 4) true)
+      (rw eo)
+      (exact (hr (+ (w64_val a) 8) 8 c1 c2)))
+    (exact (ieval_load rs ls m e (w64_add a (w64 8)) he mp))))
+(theorem sh_part1
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (h0 Sh)
+   (h1 Sh)
+   (r1 Sh)
+   (w (BitVec 64))
+   (x Nat)
+   (hw (= w (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))))
+   (hh (heap lo hi g m))
+   (h (sh_at lo hi g m a (SBlk (SCons h0 (SCons h1 r1)))))
+   (hl (= w (w64 x))))
+  (sh_at lo hi g m w h1)
+  (by
+    (rw hw)
+    (have f (sh_in lo (used lo hi g m) m (w64_val a) (SCons h0 (SCons h1 r1)))
+      (exact (And.right (And.right h))))
+    (have f1 (sh_in lo (used lo hi g m) m (+ (w64_val a) 8) (SCons h1 r1))
+      (exact (And.right (And.right f))))
+    (have b2 (<= (+ (+ (w64_val a) 8) 8) (used lo hi g m)) (exact (And.left f1)))
+    (have tf (< (used lo hi g m) 18446744073709551616) (exact (heap_fits lo hi g m hh)))
+    (have hb (< (+ (w64_val a) 8) 18446744073709551616) (arith))
+    (have eo (= (w64_val (w64_add a (w64 8))) (+ (w64_val a) 8))
+      (exact (w64_val_add a (w64_val a) 8 (Eq.refl (w64_val a)) hb)))
+    (have q (sh_in lo (used lo hi g m) m (mem_le64 m (+ (w64_val a) 8)) h1)
+      (exact (And.left (And.right f1))))
+    (have hp (< (mem_le64 m (+ (w64_val a) 8)) 18446744073709551616)
+      (exact (le64_lt m (+ (w64_val a) 8))))
+    (show
+      (sh_in lo (used lo hi g m) m (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))) h1))
+    (rw eo)
+    (rw (w64_val_small (mem_le64 m (+ (w64_val a) 8)) hp))
+    (exact q)))
+
+;; ---- its third field -------------------------------------------------------------------------------
+(theorem sh_load2
+  ((rs (List Seg) implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (g (BitVec 64) implicit)
+   (m Mem implicit)
+   (a (BitVec 64) implicit)
+   (h0 Sh implicit)
+   (h1 Sh implicit)
+   (h2 Sh implicit)
+   (r2 Sh implicit)
+   (ls (List (BitVec 64)) implicit)
+   (e IExp implicit)
+   (hr (readable rs lo hi))
+   (he (= (ieval rs ls m e) (some (w64_add a (w64 16)))))
+   (hh (heap lo hi g m))
+   (h (sh_at lo hi g m a (SBlk (SCons h0 (SCons h1 (SCons h2 r2)))))))
+  (= (ieval rs ls m (ELoad e)) (some (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))))
+  (by
+    (have b1 (<= lo (w64_val a)) (exact (And.left (And.right h))))
+    (have f (sh_in lo (used lo hi g m) m (w64_val a) (SCons h0 (SCons h1 (SCons h2 r2))))
+      (exact (And.right (And.right h))))
+    (have f1 (sh_in lo (used lo hi g m) m (+ (w64_val a) 8) (SCons h1 (SCons h2 r2)))
+      (exact (And.right (And.right f))))
+    (have f2 (sh_in lo (used lo hi g m) m (+ (+ (w64_val a) 8) 8) (SCons h2 r2))
+      (exact (And.right (And.right f1))))
+    (have b3 (<= (+ (+ (+ (w64_val a) 8) 8) 8) (used lo hi g m)) (exact (And.left f2)))
+    (have tt (<= (used lo hi g m) hi) (exact (heap_top lo hi g m hh)))
+    (have tf (< (used lo hi g m) 18446744073709551616) (exact (heap_fits lo hi g m hh)))
+    (have hb (< (+ (w64_val a) 16) 18446744073709551616) (arith))
+    (have eo (= (w64_val (w64_add a (w64 16))) (+ (w64_val a) 16))
+      (exact (w64_val_add a (w64_val a) 16 (Eq.refl (w64_val a)) hb)))
+    (have c1 (<= lo (+ (w64_val a) 16)) (arith))
+    (have c2 (<= (+ (+ (w64_val a) 16) 8) hi) (arith))
+    (have mp (= (mapped rs (w64_val (w64_add a (w64 16))) 8 4) true)
+      (rw eo)
+      (exact (hr (+ (w64_val a) 16) 8 c1 c2)))
+    (exact (ieval_load rs ls m e (w64_add a (w64 16)) he mp))))
+(theorem sh_part2
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (h0 Sh)
+   (h1 Sh)
+   (h2 Sh)
+   (r2 Sh)
+   (w (BitVec 64))
+   (x Nat)
+   (hw (= w (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))))
+   (hh (heap lo hi g m))
+   (h (sh_at lo hi g m a (SBlk (SCons h0 (SCons h1 (SCons h2 r2))))))
+   (hl (= w (w64 x))))
+  (sh_at lo hi g m w h2)
+  (by
+    (rw hw)
+    (have f (sh_in lo (used lo hi g m) m (w64_val a) (SCons h0 (SCons h1 (SCons h2 r2))))
+      (exact (And.right (And.right h))))
+    (have f1 (sh_in lo (used lo hi g m) m (+ (w64_val a) 8) (SCons h1 (SCons h2 r2)))
+      (exact (And.right (And.right f))))
+    (have f2 (sh_in lo (used lo hi g m) m (+ (+ (w64_val a) 8) 8) (SCons h2 r2))
+      (exact (And.right (And.right f1))))
+    (have b3 (<= (+ (+ (+ (w64_val a) 8) 8) 8) (used lo hi g m)) (exact (And.left f2)))
+    (have tf (< (used lo hi g m) 18446744073709551616) (exact (heap_fits lo hi g m hh)))
+    (have hb (< (+ (w64_val a) 16) 18446744073709551616) (arith))
+    (have eo (= (w64_val (w64_add a (w64 16))) (+ (w64_val a) 16))
+      (exact (w64_val_add a (w64_val a) 16 (Eq.refl (w64_val a)) hb)))
+    (have e16 (= (+ (+ (w64_val a) 8) 8) (+ (w64_val a) 16)) (arith))
+    (have q0 (sh_in lo (used lo hi g m) m (mem_le64 m (+ (+ (w64_val a) 8) 8)) h2)
+      (exact (And.left (And.right f2))))
+    (have q (sh_in lo (used lo hi g m) m (mem_le64 m (+ (w64_val a) 16)) h2)
+      (rw (<- e16))
+      (exact q0))
+    (have hp (< (mem_le64 m (+ (w64_val a) 16)) 18446744073709551616)
+      (exact (le64_lt m (+ (w64_val a) 16))))
+    (show
+      (sh_in lo (used lo hi g m) m (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))) h2))
+    (rw eo)
+    (rw (w64_val_small (mem_le64 m (+ (w64_val a) 16)) hp))
+    (exact q)))
+
+;; ---- a block of two fields: its code, and what its two stores leave ------------------------------
+;; blk2(g, f0, f1): a block from the program's function 0, the library's `alloc`
+(fn blk_mk2 () IFn
+  (MkIFn 3 1
+    (SCall 3 (CFn 0) (list (EVar 0) (ENum (w64 16)))
+      (SStore (EVar 3) (EVar 1) (SStore (EOp OAdd (EVar 3) (ENum (w64 8))) (EVar 2) (SRet (EVar 3)))))))
+(theorem sh_built2
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (m1 Mem)
+   (r0 (BitVec 64))
+   (s0 Sh)
+   (r1 (BitVec 64))
+   (s1 Sh)
+   (hf (fresh lo hi g (Was m) 16 a m1))
+   (hx0 (sh_at lo hi g m r0 s0))
+   (hx1 (sh_at lo hi g m r1 s1)))
+  (built Sh lo hi g (Was m) 16 sh_at (SBlk (SCons s0 (SCons s1 SNil))) a
+    (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (w64_val (w64_add a (w64 8))) (w64_val r1)))
+  (by
+    (have k0 (<= 8 16) (arith))
+    (have k1 (<= (+ 8 8) 16) (arith))
+    (have e1 (= (w64_val (w64_add a (w64 8))) (+ (w64_val a) 8))
+      (exact (fresh_off lo hi g (Was m) 16 a m1 8 hf k1)))
+    (rw e1)
+    (have i0 (filling lo hi g (Was m) 16 a m1) (exact (fill_start lo hi g (Was m) 16 a m1 hf)))
+    (have i1 (filling lo hi g (Was m) 16 a (mem_put64 m1 (w64_val a) (w64_val r0)))
+      (exact (fill_put0 lo hi g (Was m) 16 a m1 (w64_val r0) i0 k0)))
+    (have i2
+      (filling lo hi g (Was m) 16 a
+        (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1)))
+      (exact
+        (fill_put lo hi g (Was m) 16 a (mem_put64 m1 (w64_val a) (w64_val r0)) 8 (w64_val r1) i1 k1)))
+    (have hgr
+      (grown lo hi g (Was m)
+        (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1)))
+      (exact
+        (fill_grown lo hi g m 16 a
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          i2)))
+    (have w0 (< (w64_val r0) 18446744073709551616) (exact (w64_val_lt r0)))
+    (have o0 (or (<= (+ (w64_val a) 8) (+ (w64_val a) 8)) (<= (+ (+ (w64_val a) 8) 8) (w64_val a)))
+      (apply Or.inl ((arith))))
+    (have v0
+      (=
+        (mem_le64 (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (w64_val a))
+        (w64_val r0))
+      (rw
+        (put_skip (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1) (w64_val a)
+          o0))
+      (exact (put_read m1 (w64_val a) (w64_val r0) w0)))
+    (have w1 (< (w64_val r1) 18446744073709551616) (exact (w64_val_lt r1)))
+    (have v1
+      (=
+        (mem_le64 (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 8))
+        (w64_val r1))
+      (exact (put_read (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1) w1)))
+    (have fi
+      (and (<= 256 (w64_val a))
+        (and (<= lo (w64_val a))
+          (<= (+ (w64_val a) 16)
+            (used lo hi g
+              (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))))))
+      (exact
+        (fill_in lo hi g m 16 a
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          i2)))
+    (have fi3
+      (<= (+ (w64_val a) 16)
+        (used lo hi g
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))))
+      (exact (And.right (And.right fi))))
+    (have gf
+      (same_outside m
+        (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+        (used lo hi g m)
+        hi)
+      (exact
+        (grown_frame lo hi g m
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          hgr)))
+    (have gl
+      (<= (used lo hi g m)
+        (used lo hi g
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))))
+      (exact
+        (grown_le lo hi g m
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          hgr)))
+    (have n0
+      (sh_in lo
+        (used lo hi g
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1)))
+        (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+        (mem_le64 (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (w64_val a))
+        s0)
+      (rw v0)
+      (exact
+        (sh_in_move lo (used lo hi g m)
+          (used lo hi g
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1)))
+          hi
+          m
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          gf
+          gl
+          s0
+          (w64_val r0)
+          hx0)))
+    (have n1
+      (sh_in lo
+        (used lo hi g
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1)))
+        (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+        (mem_le64 (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 8))
+        s1)
+      (rw v1)
+      (exact
+        (sh_in_move lo (used lo hi g m)
+          (used lo hi g
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1)))
+          hi
+          m
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          gf
+          gl
+          s1
+          (w64_val r1)
+          hx1)))
+    (have b8
+      (<= (+ (w64_val a) 8)
+        (used lo hi g
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))))
+      (arith))
+    (have b16
+      (<= (+ (+ (w64_val a) 8) 8)
+        (used lo hi g
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))))
+      (arith))
+    (have hv
+      (sh_at lo hi g
+        (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+        a
+        (SBlk (SCons s0 (SCons s1 SNil))))
+      (exact
+        (And.intro (And.left fi)
+          (And.intro (And.left (And.right fi))
+            (And.intro b8 (And.intro n0 (And.intro b16 (And.intro n1 True.intro))))))))
+    (have hu
+      (<=
+        (used lo hi g
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1)))
+        (+ (used lo hi g m) 16))
+      (exact
+        (fill_used lo hi g m 16 a
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          i2)))
+    (exact (And.intro hgr (And.intro hv hu)))))
+
+;; ---- a block of three fields ---------------------------------------------------------------------
+;; blk3(g, f0, f1, f2)
+(fn blk_mk3 () IFn
+  (MkIFn 4 1
+    (SCall 4 (CFn 0) (list (EVar 0) (ENum (w64 24)))
+      (SStore (EVar 4) (EVar 1)
+        (SStore (EOp OAdd (EVar 4) (ENum (w64 8))) (EVar 2)
+          (SStore (EOp OAdd (EVar 4) (ENum (w64 16))) (EVar 3) (SRet (EVar 4))))))))
+(theorem sh_built3
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (a (BitVec 64))
+   (m1 Mem)
+   (r0 (BitVec 64))
+   (s0 Sh)
+   (r1 (BitVec 64))
+   (s1 Sh)
+   (r2 (BitVec 64))
+   (s2 Sh)
+   (hf (fresh lo hi g (Was m) 24 a m1))
+   (hx0 (sh_at lo hi g m r0 s0))
+   (hx1 (sh_at lo hi g m r1 s1))
+   (hx2 (sh_at lo hi g m r2 s2)))
+  (built Sh lo hi g (Was m) 24 sh_at (SBlk (SCons s0 (SCons s1 (SCons s2 SNil)))) a
+    (mem_put64
+      (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (w64_val (w64_add a (w64 8))) (w64_val r1))
+      (w64_val (w64_add a (w64 16)))
+      (w64_val r2)))
+  (by
+    (have k0 (<= 8 24) (arith))
+    (have k1 (<= (+ 8 8) 24) (arith))
+    (have k2 (<= (+ 16 8) 24) (arith))
+    (have e1 (= (w64_val (w64_add a (w64 8))) (+ (w64_val a) 8))
+      (exact (fresh_off lo hi g (Was m) 24 a m1 8 hf k1)))
+    (have e2 (= (w64_val (w64_add a (w64 16))) (+ (w64_val a) 16))
+      (exact (fresh_off lo hi g (Was m) 24 a m1 16 hf k2)))
+    (rw e1)
+    (rw e2)
+    (have i0 (filling lo hi g (Was m) 24 a m1) (exact (fill_start lo hi g (Was m) 24 a m1 hf)))
+    (have i1 (filling lo hi g (Was m) 24 a (mem_put64 m1 (w64_val a) (w64_val r0)))
+      (exact (fill_put0 lo hi g (Was m) 24 a m1 (w64_val r0) i0 k0)))
+    (have i2
+      (filling lo hi g (Was m) 24 a
+        (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1)))
+      (exact
+        (fill_put lo hi g (Was m) 24 a (mem_put64 m1 (w64_val a) (w64_val r0)) 8 (w64_val r1) i1 k1)))
+    (have i3
+      (filling lo hi g (Was m) 24 a
+        (mem_put64
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2)))
+      (exact
+        (fill_put lo hi g (Was m) 24 a
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          16
+          (w64_val r2)
+          i2
+          k2)))
+    (have hgr
+      (grown lo hi g (Was m)
+        (mem_put64
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2)))
+      (exact
+        (fill_grown lo hi g m 24 a
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          i3)))
+    (have w0 (< (w64_val r0) 18446744073709551616) (exact (w64_val_lt r0)))
+    (have w1 (< (w64_val r1) 18446744073709551616) (exact (w64_val_lt r1)))
+    (have w2 (< (w64_val r2) 18446744073709551616) (exact (w64_val_lt r2)))
+    (have oa
+      (or (<= (+ (w64_val a) 8) (+ (w64_val a) 16)) (<= (+ (+ (w64_val a) 16) 8) (w64_val a)))
+      (apply Or.inl ((arith))))
+    (have ob (or (<= (+ (w64_val a) 8) (+ (w64_val a) 8)) (<= (+ (+ (w64_val a) 8) 8) (w64_val a)))
+      (apply Or.inl ((arith))))
+    (have oc
+      (or (<= (+ (+ (w64_val a) 8) 8) (+ (w64_val a) 16))
+        (<= (+ (+ (w64_val a) 16) 8) (+ (w64_val a) 8)))
+      (apply Or.inl ((arith))))
+    (have v0
+      (=
+        (mem_le64
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          (w64_val a))
+        (w64_val r0))
+      (rw
+        (put_skip (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2)
+          (w64_val a)
+          oa))
+      (rw
+        (put_skip (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1) (w64_val a)
+          ob))
+      (exact (put_read m1 (w64_val a) (w64_val r0) w0)))
+    (have v1
+      (=
+        (mem_le64
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          (+ (w64_val a) 8))
+        (w64_val r1))
+      (rw
+        (put_skip (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2)
+          (+ (w64_val a) 8)
+          oc))
+      (exact (put_read (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1) w1)))
+    (have v2
+      (=
+        (mem_le64
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          (+ (w64_val a) 16))
+        (w64_val r2))
+      (exact
+        (put_read (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2)
+          w2)))
+    (have fi
+      (and (<= 256 (w64_val a))
+        (and (<= lo (w64_val a))
+          (<= (+ (w64_val a) 24)
+            (used lo hi g
+              (mem_put64
+                (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+                (+ (w64_val a) 16)
+                (w64_val r2))))))
+      (exact
+        (fill_in lo hi g m 24 a
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          i3)))
+    (have fi3
+      (<= (+ (w64_val a) 24)
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))))
+      (exact (And.right (And.right fi))))
+    (have gf
+      (same_outside m
+        (mem_put64
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2))
+        (used lo hi g m)
+        hi)
+      (exact
+        (grown_frame lo hi g m
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          hgr)))
+    (have gl
+      (<= (used lo hi g m)
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))))
+      (exact
+        (grown_le lo hi g m
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          hgr)))
+    (have n0
+      (sh_in lo
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2)))
+        (mem_put64
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2))
+        (mem_le64
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          (w64_val a))
+        s0)
+      (rw v0)
+      (exact
+        (sh_in_move lo (used lo hi g m)
+          (used lo hi g
+            (mem_put64
+              (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+              (+ (w64_val a) 16)
+              (w64_val r2)))
+          hi
+          m
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          gf
+          gl
+          s0
+          (w64_val r0)
+          hx0)))
+    (have n1
+      (sh_in lo
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2)))
+        (mem_put64
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2))
+        (mem_le64
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          (+ (w64_val a) 8))
+        s1)
+      (rw v1)
+      (exact
+        (sh_in_move lo (used lo hi g m)
+          (used lo hi g
+            (mem_put64
+              (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+              (+ (w64_val a) 16)
+              (w64_val r2)))
+          hi
+          m
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          gf
+          gl
+          s1
+          (w64_val r1)
+          hx1)))
+    (have e16 (= (+ (+ (w64_val a) 8) 8) (+ (w64_val a) 16)) (arith))
+    (have n2
+      (sh_in lo
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2)))
+        (mem_put64
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2))
+        (mem_le64
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          (+ (+ (w64_val a) 8) 8))
+        s2)
+      (rw e16)
+      (rw v2)
+      (exact
+        (sh_in_move lo (used lo hi g m)
+          (used lo hi g
+            (mem_put64
+              (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+              (+ (w64_val a) 16)
+              (w64_val r2)))
+          hi
+          m
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          gf
+          gl
+          s2
+          (w64_val r2)
+          hx2)))
+    (have b8
+      (<= (+ (w64_val a) 8)
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))))
+      (arith))
+    (have b16
+      (<= (+ (+ (w64_val a) 8) 8)
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))))
+      (arith))
+    (have b24
+      (<= (+ (+ (+ (w64_val a) 8) 8) 8)
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))))
+      (arith))
+    (have hv
+      (sh_at lo hi g
+        (mem_put64
+          (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+          (+ (w64_val a) 16)
+          (w64_val r2))
+        a
+        (SBlk (SCons s0 (SCons s1 (SCons s2 SNil)))))
+      (exact
+        (And.intro (And.left fi)
+          (And.intro (And.left (And.right fi))
+            (And.intro b8
+              (And.intro n0 (And.intro b16 (And.intro n1 (And.intro b24 (And.intro n2 True.intro))))))))))
+    (have hu
+      (<=
+        (used lo hi g
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2)))
+        (+ (used lo hi g m) 24))
+      (exact
+        (fill_used lo hi g m 24 a
+          (mem_put64
+            (mem_put64 (mem_put64 m1 (w64_val a) (w64_val r0)) (+ (w64_val a) 8) (w64_val r1))
+            (+ (w64_val a) 16)
+            (w64_val r2))
+          i3)))
+    (exact (And.intro hgr (And.intro hv hu)))))

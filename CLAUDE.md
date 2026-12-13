@@ -24,12 +24,12 @@ ruling.
 
 1. **"Generate the definitions, then write code against them."** Dependency goes one way: a
    source file states everything that is claimed, and nothing an author writes names what a
-   tool made (ruling 21; `COMPILE.md` §5, "What a tool writes"). Tool-made shard has three
-   places and no fourth: an answer to a blank the source states (`auto`, `hole`), kept in
-   the sidecar or made again by each build (rules 14 and 16, rulings 30 and 34); a span a
-   build makes whole in its own session, which no author's text names; a name from a source
-   form of fixed shape, as a `fn`'s equations and a `derive`'s functions are. Before a
-   build makes a definition, ask who names it.
+   tool made (rulings 21 and 44; `COMPILE.md` §5, "What a tool writes"). Tool-made shard
+   has three places and no fourth: an answer to a blank the source states (`auto`, `hole`),
+   kept in the sidecar or made again by each build (rules 14 and 16, rulings 30 and 34); a
+   span a build makes whole in its own session, which no author's text names; a name from a
+   source form of fixed shape, as a `fn`'s equations and a `derive`'s functions are. Before
+   a build makes a definition, ask who names it.
 2. **"Emit source text and parse it back."** A program that acts on shard imports the
    toolchain's view and passes its values: source trees to state, checked terms to reason
    on. Text is for files and for people. No file or text hop between two parts of one run

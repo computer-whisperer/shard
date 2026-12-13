@@ -1,0 +1,257 @@
+;;; v3/compile/examples/lex/lex_cut.shard — THE LEXER'S LOOP CUT WHERE ITS CODE IS, AND ITS ROOM, by
+;;; hand. Two things a claim of the loop's code states and the lexer's source does not have:
+;;;   `lex_go`     what follows a byte's move: the loop is a call of `step` and then this, a
+;;;                function of the move — the code that tests a move holds it as an argument
+;;;                (K: `lex_bytes (cons c r) st acc` is `lex_go r (step st c acc)` by computation)
+;;;   the room     what each piece allots, exactly, as a function of the meaning's arguments
+;;;                with the meaning's own tests (`atom_cost`, `str_cost`, `com_cost`,
+;;;                `step_cost`); what a run from a state allots in all (`lex_room`, by the
+;;;                loop's own recursion); and the lemmas a walk is handed of them. A piece's
+;;;                coarse bound — the open token turned at every byte — summed over a run
+;;;                grows with the square of a token's length; these do not.
+;;; ONE PROOF HERE IS THE LEXER'S OWN: a move's state holds at most one byte more
+;;; (`step_len`). The rest unfold a definition and add.
+(import "../../../std/list.shard")
+(import "lex_src.shard")
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.lex_src.Step)
+(use compile.examples.lex.lex_src.Tok)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the loop after a move ----------------------------------------------------------------------
+(fn lex_go ((tl (List Nat)) (s Step)) (Option (List Tok))
+  (match s
+    (Bad none)
+    ((Go st1 acc1) (lex_bytes tl st1 acc1))))
+
+;; ---- what a piece allots ------------------------------------------------------------------------
+;; the bytes a state holds: its token's turning allots a cell for each
+(fn st_len ((s LexSt)) Nat
+  (match s
+    (LNone 0)
+    ((LAtom a) (List.length a))
+    ((LStr a _) (List.length a))
+    ((LComment a) (List.length a))))
+;; a byte in an atom: `is_delim`'s ten tests, each a test of a number — a delimiter turns the
+;; atom and makes a token, a cell and the move between tokens; another byte a cell, a state
+;; and a move
+(fn atom_cost ((a (List Nat)) (c Nat)) Nat
+  (if (= c 32) (+ (* 16 (List.length a)) 80)
+  (if (= c 10) (+ (* 16 (List.length a)) 80)
+  (if (= c 13) (+ (* 16 (List.length a)) 80)
+  (if (= c 9) (+ (* 16 (List.length a)) 80)
+  (if (= c 40) (+ (* 16 (List.length a)) 80)
+  (if (= c 41) (+ (* 16 (List.length a)) 80)
+  (if (= c 34) (+ (* 16 (List.length a)) 80)
+  (if (= c 59) (+ (* 16 (List.length a)) 80)
+  (if (= c 123) (+ (* 16 (List.length a)) 80)
+  (if (= c 125) (+ (* 16 (List.length a)) 80)
+  48)))))))))))
+(fn str_cost ((s (List Nat)) (esc Bool) (c Nat)) Nat
+  (match esc
+    (true 56)
+    (false (if (= c 34) (+ (* 16 (List.length s)) 48) 56))))
+(fn com_cost ((t (List Nat)) (c Nat)) Nat (if (= c 10) (+ (* 16 (List.length t)) 64) 48))
+(fn step_cost ((st LexSt) (c Nat)) Nat
+  (match st
+    (LNone 48)
+    ((LAtom a) (atom_cost a c))
+    ((LStr s esc) (str_cost s esc c))
+    ((LComment t) (com_cost t c))))
+
+;; ---- what a run allots --------------------------------------------------------------------------
+;; a move's state and tokens; of no reading, the start's
+(fn go_st ((s Step)) LexSt
+  (match s
+    (Bad LNone)
+    ((Go st1 _) st1)))
+(fn go_acc ((s Step)) (List Tok)
+  (match s
+    (Bad nil)
+    ((Go _ acc1) acc1)))
+;; from a state, over the bytes left: each byte its move's cost and ninety-six — sixteen for
+;; the byte the state may hold more, eighty a move's fixed part —, then the end's turning of
+;; the tokens. After no reading the count goes on as from the start: more than is used
+(fn lex_room ((cs (List Nat)) (st LexSt) (acc (List Tok))) Nat
+  (measure (struct cs))
+  (match cs
+    (nil (+ (* 16 (List.length acc)) 80))
+    ((cons c tl)
+     (+ (+ (step_cost st c) 96) (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc)))))))
+;; what the loop asks: that, and the open token's bytes turned — so a move's coarse room
+;; stands free at every byte
+(fn loop_room ((cs (List Nat)) (st LexSt) (acc (List Tok))) Nat
+  (+ (* 16 (st_len st)) (lex_room cs st acc)))
+(fn go_room ((tl (List Nat)) (s Step)) Nat
+  (match s
+    (Bad 0)
+    ((Go st1 acc1) (loop_room tl st1 acc1))))
+
+;; ---- a move's state holds at most one byte more ---------------------------------------------------
+(fn go_len ((s Step)) Nat (st_len (go_st s)))
+(theorem go_len_ite
+  ((P Prop)
+   (d (Decidable P))
+   (a Step)
+   (b Step)
+   (k Nat)
+   (ha (<= (go_len a) k))
+   (hb (<= (go_len b) k)))
+  (<= (go_len (@ite Step P d a b)) k)
+  (by (cases d ((isFalse (h) (exact hb)) (isTrue (h) (exact ha))))))
+(theorem step_none_len ((c Nat) (acc (List Tok))) (<= (go_len (step_none c acc)) 1)
+  (by
+    (unfold step_none)
+    (apply go_len_ite ((decide))
+      ((apply go_len_ite ((decide))
+         ((apply go_len_ite ((decide))
+            ((apply go_len_ite ((decide))
+               ((apply go_len_ite ((decide))
+                  ((apply go_len_ite ((decide))
+                     ((apply go_len_ite ((decide))
+                        ((apply go_len_ite ((decide)) ((apply go_len_ite ((decide)) ((decide)))))))))))))))))))))
+(theorem step_len ((st LexSt) (c Nat) (acc (List Tok)))
+  (<= (go_len (step st c acc)) (+ (st_len st) 1))
+  (by
+    (cases st
+      ((LNone () (exact (step_none_len c acc)))
+       (LAtom (a) (rw step.eq_2)
+         (apply go_len_ite
+           ((apply go_len_ite
+              ((apply go_len_ite ((show (<= 0 (+ (List.length a) 1))) (arith))
+                 ((show (<= 0 (+ (List.length a) 1))) (arith))))
+              ((have h1 (<= (go_len (step_none c (cons (TAtom (em a nil)) acc))) 1)
+                 (exact (step_none_len c (cons (TAtom (em a nil)) acc))))
+               (show (<= (go_len (step_none c (cons (TAtom (em a nil)) acc))) (+ (List.length a) 1)))
+               (arith))))
+           ((show (<= (+ (List.length a) 1) (+ (List.length a) 1))) (arith))))
+       (LStr (s esc) (rw step.eq_3)
+         (apply go_len_ite ((show (<= (+ (List.length s) 1) (+ (List.length s) 1))) (arith))
+           ((apply go_len_ite ((show (<= 0 (+ (List.length s) 1))) (arith))
+              ((apply go_len_ite ((show (<= (+ (List.length s) 1) (+ (List.length s) 1))) (arith))
+                 ((show (<= (+ (List.length s) 1) (+ (List.length s) 1))) (arith))))))))
+       (LComment (t) (rw step.eq_4)
+         (apply go_len_ite ((show (<= 0 (+ (List.length t) 1))) (arith))
+           ((show (<= (+ (List.length t) 1) (+ (List.length t) 1))) (arith))))))))
+
+;; ---- what a walk of the loop is handed ----------------------------------------------------------
+;; THE LOOP'S ROOM IS SAID AT HEADS OF ITS OWN, and a lemma's sum stands in a premise: a lemma
+;; that concludes a comparison is tried on every comparison a walk meets, and one whose
+;; conclusion names a computed sum is refused each time only after both sums are computed
+;; (measured: 2,100 of the unifier's fallbacks an application). So what the loop asks is
+;; `room_for`, what follows a move `go_for`, and a lemma here concludes one of those, or a
+;; comparison of variables whose terms its premises state
+(def room_for ((u Nat) (cap Nat) (cs (List Nat)) (st LexSt) (acc (List Tok))) Prop
+  (<= (+ u (loop_room cs st acc)) cap))
+(def go_for ((u Nat) (cap Nat) (tl (List Nat)) (s Step)) Prop (<= (+ u (go_room tl s)) cap))
+(theorem go_room_le ((tl (List Nat)) (s Step))
+  (<= (go_room tl s) (+ (* 16 (go_len s)) (lex_room tl (go_st s) (go_acc s))))
+  (by
+    (cases s
+      ((Bad () (show (<= 0 (+ (* 16 (go_len Bad)) (lex_room tl (go_st Bad) (go_acc Bad))))) (arith))
+       (Go (st1 acc1)
+         (show
+           (<= (+ (* 16 (st_len st1)) (lex_room tl st1 acc1))
+             (+ (* 16 (st_len st1)) (lex_room tl st1 acc1))))
+         (arith))))))
+;; a move's coarse room stands free where the loop's does
+(theorem room_step
+  ((u Nat)
+   (cap Nat)
+   (k Nat)
+   (c Nat)
+   (tl (List Nat))
+   (st LexSt)
+   (acc (List Tok))
+   (hk (= k (+ (* 16 (st_len st)) 80)))
+   (h (room_for u cap (cons c tl) st acc)))
+  (<= (+ u k) cap)
+  (by
+    (rw hk)
+    (have h2
+      (<=
+        (+ u
+          (+ (* 16 (st_len st))
+            (+ (+ (step_cost st c) 96)
+              (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc))))))
+        cap)
+      (exact h))
+    (arith)))
+;; and the end's, where no byte is left
+(theorem room_end
+  ((u Nat)
+   (cap Nat)
+   (k Nat)
+   (st LexSt)
+   (acc (List Tok))
+   (hk (= k (+ (* 16 (st_len st)) (+ (* 16 (List.length acc)) 80))))
+   (h (room_for u cap nil st acc)))
+  (<= (+ u k) cap)
+  (by (rw hk) (exact h)))
+;; after a move that used its cost, what follows has its room
+(theorem go_fits
+  ((u1 Nat)
+   (u0 Nat)
+   (cap Nat)
+   (c Nat)
+   (tl (List Nat))
+   (st LexSt)
+   (acc (List Tok))
+   (h1 (<= u1 (+ u0 (step_cost st c))))
+   (h (room_for u0 cap (cons c tl) st acc)))
+  (go_for u1 cap tl (step st c acc))
+  (by
+    (have h2
+      (<=
+        (+ u0
+          (+ (* 16 (st_len st))
+            (+ (+ (step_cost st c) 96)
+              (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc))))))
+        cap)
+      (exact h))
+    (have g
+      (<= (go_room tl (step st c acc))
+        (+ (* 16 (go_len (step st c acc)))
+          (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc)))))
+      (exact (go_room_le tl (step st c acc))))
+    (have l (<= (go_len (step st c acc)) (+ (st_len st) 1)) (exact (step_len st c acc)))
+    (show (<= (+ u1 (go_room tl (step st c acc))) cap))
+    (arith)))
+;; what follows a move that reads on is the loop
+(theorem go_room_of
+  ((u Nat) (cap Nat) (tl (List Nat)) (st LexSt) (acc (List Tok)) (h (go_for u cap tl (Go st acc))))
+  (room_for u cap tl st acc)
+  (by (exact h)))
+;; and a move with what follows it used no more than the loop's room in all
+(theorem go_use
+  ((u1 Nat)
+   (u0 Nat)
+   (n1 Nat)
+   (n Nat)
+   (c Nat)
+   (tl (List Nat))
+   (st LexSt)
+   (acc (List Tok))
+   (hn1 (= n1 (go_room tl (step st c acc))))
+   (hn (= n (loop_room (cons c tl) st acc)))
+   (h1 (<= u1 (+ u0 (step_cost st c)))))
+  (<= (+ u1 n1) (+ u0 n))
+  (by
+    (rw hn1)
+    (rw hn)
+    (have e
+      (= (loop_room (cons c tl) st acc)
+        (+ (* 16 (st_len st))
+          (+ (+ (step_cost st c) 96) (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc))))))
+      rfl)
+    (rw e)
+    (have g
+      (<= (go_room tl (step st c acc))
+        (+ (* 16 (go_len (step st c acc)))
+          (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc)))))
+      (exact (go_room_le tl (step st c acc))))
+    (have l (<= (go_len (step st c acc)) (+ (st_len st) 1)) (exact (step_len st c acc)))
+    (arith)))

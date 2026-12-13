@@ -1,0 +1,731 @@
+;;; compile/lib/heap.shard — AN ALLOTTING LIBRARY BEHIND SHARED NAMES. What a
+;;; claim says of memory that is handed out is said in these names and no others:
+;;;   (heap lo hi g m)            the library is in order in the memory m; g is its handle,
+;;;                               a word a function is passed; [lo, hi) all it may ever touch
+;;;   (used lo hi g m), (cap lo hi g)   how much is handed out, and how much may be
+;;;   (grown lo hi g (Was m) m2)  m2 is a later memory: in order, what stood in m untouched
+;;;   (fresh lo hi g (Was m) n a m1)   `alloc`'s relation: a block of n bytes at the word a
+;;;   (built X lo hi g (Was m) n P x v m2)   grown, the value x stands at the word v by its
+;;;                               type's statement P, and no more than n bytes were handed out
+;;; BEHIND THEM HERE: a region with a mark. The handle is the address of the mark's word, the
+;;; blocks stand below it from lo up, `used` is the mark and `cap` the handle's address. A
+;;; second library with these names serves a claim whose text differs in its import alone.
+(import "rep.shard")
+(import "../tie_r.shard")
+(use std.mem)
+(use os.world)
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.ir_laws)
+(use compile.lib.rep)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.tie_r)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; a memory that was: named so, a fact that relates an earlier memory to the one a run is on
+;; is a fact about ONE memory, and is carried along as the run goes on (walk.shard)
+(type Was (Was Mem))
+(use compile.lib.heap.Was)
+(fn was_mem ((s Was)) Mem
+  (match s
+    ((Was m) m)))
+
+(def used ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem)) Nat (mem_le64 m (w64_val g)))
+(def cap ((lo Nat) (hi Nat) (g (BitVec 64))) Nat (w64_val g))
+(def heap ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem)) Prop
+  (and (<= 256 (used lo hi g m))
+    (and (<= lo (used lo hi g m))
+      (and (<= (used lo hi g m) (cap lo hi g)) (<= (+ (cap lo hi g) 8) hi)))))
+(def grown ((lo Nat) (hi Nat) (g (BitVec 64)) (s Was) (m2 Mem)) Prop
+  (and (heap lo hi g m2)
+    (and (<= lo (used lo hi g (was_mem s)))
+      (and (<= (used lo hi g (was_mem s)) (used lo hi g m2))
+        (same_outside (was_mem s) m2 (used lo hi g (was_mem s)) hi)))))
+(def fresh ((lo Nat) (hi Nat) (g (BitVec 64)) (s Was) (n Nat) (a (BitVec 64)) (m1 Mem)) Prop
+  (and (heap lo hi g m1)
+    (and (<= 256 (w64_val a))
+      (and (<= lo (w64_val a))
+        (and (= (used lo hi g (was_mem s)) (w64_val a))
+          (and (= (used lo hi g m1) (+ (w64_val a) n))
+            (same_outside (was_mem s) m1 (w64_val g) (+ (w64_val g) 8))))))))
+(def built
+  ((X Type)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (s Was)
+   (n Nat)
+   (P (-> Nat Nat (BitVec 64) Mem (BitVec 64) X Prop))
+   (x X)
+   (v (BitVec 64))
+   (m2 Mem))
+  Prop
+  (and (grown lo hi g s m2)
+    (and (P lo hi g m2 v x) (<= (used lo hi g m2) (+ (used lo hi g (was_mem s)) n)))))
+
+;; ---- the handle: its load, its store ---------------------------------------------------------------
+(theorem heap_load
+  ((rs (List Seg) implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (m Mem implicit)
+   (g (BitVec 64) implicit)
+   (ls (List (BitVec 64)) implicit)
+   (e IExp implicit)
+   (hr (readable rs lo hi))
+   (he (= (ieval rs ls m e) (some g)))
+   (h (heap lo hi g m)))
+  (= (ieval rs ls m (ELoad e)) (some (w64 (used lo hi g m))))
+  (by
+    (have t2 (<= lo (mem_le64 m (w64_val g))) (exact (And.left (And.right h))))
+    (have t3 (<= (mem_le64 m (w64_val g)) (w64_val g)) (exact (And.left (And.right (And.right h)))))
+    (have t4 (<= (+ (w64_val g) 8) hi) (exact (And.right (And.right (And.right h)))))
+    (have k1 (<= lo (w64_val g)) (arith))
+    (exact (ieval_load rs ls m e g he (hr (w64_val g) 8 k1 t4)))))
+(theorem heap_store
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (hw (writable rs lo hi))
+   (h (heap lo hi g m)))
+  (= (mapped rs (w64_val g) 8 2) true)
+  (by
+    (have t2 (<= lo (mem_le64 m (w64_val g))) (exact (And.left (And.right h))))
+    (have t3 (<= (mem_le64 m (w64_val g)) (w64_val g)) (exact (And.left (And.right (And.right h)))))
+    (have t4 (<= (+ (w64_val g) 8) hi) (exact (And.right (And.right (And.right h)))))
+    (have k1 (<= lo (w64_val g)) (arith))
+    (exact (hw (w64_val g) 8 k1 t4))))
+;; `alloc`: the mark handed out, the mark moved on by n
+(theorem alloc_fresh
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (nw (BitVec 64))
+   (n Nat)
+   (h (heap lo hi g m))
+   (hn (= (w64_val nw) n))
+   (hroom (<= (+ (used lo hi g m) n) (cap lo hi g))))
+  (fresh lo hi g (Was m) n (w64 (used lo hi g m))
+    (mem_put64 m (w64_val g) (w64_val (w64_add (w64 (used lo hi g m)) nw))))
+  (by
+    (have t1 (<= 256 (mem_le64 m (w64_val g))) (exact (And.left h)))
+    (have t2 (<= lo (mem_le64 m (w64_val g))) (exact (And.left (And.right h))))
+    (have t4 (<= (+ (w64_val g) 8) hi) (exact (And.right (And.right (And.right h)))))
+    (have hr (<= (+ (mem_le64 m (w64_val g)) n) (w64_val g)) (exact hroom))
+    (have hg (< (w64_val g) 18446744073709551616) (exact (w64_val_lt g)))
+    (have hu (< (mem_le64 m (w64_val g)) 18446744073709551616) (arith))
+    (have eu (= (w64_val (w64 (mem_le64 m (w64_val g)))) (mem_le64 m (w64_val g)))
+      (exact (w64_val_small (mem_le64 m (w64_val g)) hu)))
+    (have enw (= nw (w64 n)) (exact (w64_eq_of_val nw n hn)))
+    (have hk (< (+ (mem_le64 m (w64_val g)) n) 18446744073709551616) (arith))
+    (have ev
+      (= (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw)) (+ (mem_le64 m (w64_val g)) n))
+      (rw enw)
+      (exact (w64_val_add (w64 (mem_le64 m (w64_val g))) (mem_le64 m (w64_val g)) n eu hk)))
+    (have e2
+      (=
+        (mem_le64 (mem_put64 m (w64_val g) (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw)))
+          (w64_val g))
+        (+ (mem_le64 m (w64_val g)) n))
+      (rw (le64_put64_same m (w64_val g) (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw))))
+      (rw ev)
+      (exact (Nat.mod_eq_of_lt hk)))
+    (have h1
+      (heap lo hi g (mem_put64 m (w64_val g) (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw))))
+      (show
+        (and
+          (<= 256
+            (mem_le64
+              (mem_put64 m (w64_val g) (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw)))
+              (w64_val g)))
+          (and
+            (<= lo
+              (mem_le64
+                (mem_put64 m (w64_val g) (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw)))
+                (w64_val g)))
+            (and
+              (<=
+                (mem_le64
+                  (mem_put64 m (w64_val g) (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw)))
+                  (w64_val g))
+                (w64_val g))
+              (<= (+ (w64_val g) 8) hi)))))
+      (rw e2)
+      (have a1 (<= 256 (+ (mem_le64 m (w64_val g)) n)) (arith))
+      (have a2 (<= lo (+ (mem_le64 m (w64_val g)) n)) (arith))
+      (exact (And.intro a1 (And.intro a2 (And.intro hr t4)))))
+    (have b1 (<= 256 (w64_val (w64 (mem_le64 m (w64_val g))))) (rw eu) (exact t1))
+    (have b2 (<= lo (w64_val (w64 (mem_le64 m (w64_val g))))) (rw eu) (exact t2))
+    (have b3
+      (=
+        (mem_le64 (mem_put64 m (w64_val g) (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw)))
+          (w64_val g))
+        (+ (w64_val (w64 (mem_le64 m (w64_val g)))) n))
+      (rw eu)
+      (exact e2))
+    (exact
+      (And.intro h1
+        (And.intro b1
+          (And.intro b2
+            (And.intro (Eq.symm eu)
+              (And.intro b3 (cell_frame m g (w64_val (w64_add (w64 (mem_le64 m (w64_val g))) nw)))))))))))
+;; a fresh block's words may be written: the first, and the one k bytes in
+(theorem fresh_store0
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (s Was)
+   (n Nat)
+   (a (BitVec 64))
+   (m1 Mem)
+   (hn (<= 8 n))
+   (hw (writable rs lo hi))
+   (h (fresh lo hi g s n a m1)))
+  (= (mapped rs (w64_val a) 8 2) true)
+  (by
+    (have hh (heap lo hi g m1) (exact (And.left h)))
+    (have p2 (<= lo (w64_val a)) (exact (And.left (And.right (And.right h)))))
+    (have p4 (= (mem_le64 m1 (w64_val g)) (+ (w64_val a) n))
+      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (have t3 (<= (mem_le64 m1 (w64_val g)) (w64_val g))
+      (exact (And.left (And.right (And.right hh)))))
+    (have t4 (<= (+ (w64_val g) 8) hi) (exact (And.right (And.right (And.right hh)))))
+    (have k (<= (+ (w64_val a) 8) hi) (arith))
+    (exact (hw (w64_val a) 8 p2 k))))
+(theorem fresh_store
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (s Was)
+   (n Nat)
+   (a (BitVec 64))
+   (m1 Mem)
+   (k Nat)
+   (hk (<= (+ k 8) n))
+   (hw (writable rs lo hi))
+   (h (fresh lo hi g s n a m1)))
+  (= (mapped rs (w64_val (w64_add a (w64 k))) 8 2) true)
+  (by
+    (have hh (heap lo hi g m1) (exact (And.left h)))
+    (have p2 (<= lo (w64_val a)) (exact (And.left (And.right (And.right h)))))
+    (have p4 (= (mem_le64 m1 (w64_val g)) (+ (w64_val a) n))
+      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (have t3 (<= (mem_le64 m1 (w64_val g)) (w64_val g))
+      (exact (And.left (And.right (And.right hh)))))
+    (have t4 (<= (+ (w64_val g) 8) hi) (exact (And.right (And.right (And.right hh)))))
+    (have hg (< (w64_val g) 18446744073709551616) (exact (w64_val_lt g)))
+    (have hb (< (+ (w64_val a) k) 18446744073709551616) (arith))
+    (have e (= (w64_val (w64_add a (w64 k))) (+ (w64_val a) k))
+      (exact (w64_val_add a (w64_val a) k (Eq.refl (w64_val a)) hb)))
+    (rw e)
+    (have k1 (<= lo (+ (w64_val a) k)) (arith))
+    (have k2 (<= (+ (+ (w64_val a) k) 8) hi) (arith))
+    (exact (hw (+ (w64_val a) k) 8 k1 k2))))
+;; a later memory, and a later one still
+(theorem grown_keep
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (s Was)
+   (m1 Mem)
+   (m2 Mem)
+   (h1 (grown lo hi g s m1))
+   (h2 (grown lo hi g (Was m1) m2)))
+  (grown lo hi g s m2)
+  (by
+    (have a1 (<= lo (mem_le64 (was_mem s) (w64_val g))) (exact (And.left (And.right h1))))
+    (have a2 (<= (mem_le64 (was_mem s) (w64_val g)) (mem_le64 m1 (w64_val g)))
+      (exact (And.left (And.right (And.right h1)))))
+    (have a3 (same_outside (was_mem s) m1 (mem_le64 (was_mem s) (w64_val g)) hi)
+      (exact (And.right (And.right (And.right h1)))))
+    (have b0 (heap lo hi g m2) (exact (And.left h2)))
+    (have b2 (<= (mem_le64 m1 (w64_val g)) (mem_le64 m2 (w64_val g)))
+      (exact (And.left (And.right (And.right h2)))))
+    (have b3 (same_outside m1 m2 (mem_le64 m1 (w64_val g)) hi)
+      (exact (And.right (And.right (And.right h2)))))
+    (have b4 (same_outside m1 m2 (mem_le64 (was_mem s) (w64_val g)) hi)
+      (exact
+        (same_outside_widen m1 m2 (mem_le64 m1 (w64_val g)) hi (mem_le64 (was_mem s) (w64_val g)) hi
+          b3
+          a2
+          (Nat.le_refl hi))))
+    (have c2 (<= (mem_le64 (was_mem s) (w64_val g)) (mem_le64 m2 (w64_val g))) (arith))
+    (exact
+      (And.intro b0
+        (And.intro a1
+          (And.intro c2
+            (same_outside_trans (was_mem s) m1 m2 (mem_le64 (was_mem s) (w64_val g)) hi a3 b4)))))))
+;; all a later memory changed is in [lo, hi)
+(theorem grown_changed
+  ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (m2 Mem) (h (grown lo hi g (Was m) m2)))
+  (changed_in m lo hi m2)
+  (by
+    (have a1 (<= lo (mem_le64 m (w64_val g))) (exact (And.left (And.right h))))
+    (have a3 (same_outside m m2 (mem_le64 m (w64_val g)) hi)
+      (exact (And.right (And.right (And.right h)))))
+    (exact (same_outside_widen m m2 (mem_le64 m (w64_val g)) hi lo hi a3 a1 (Nat.le_refl hi)))))
+(theorem built_intro
+  ((X Type)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (n Nat)
+   (P (-> Nat Nat (BitVec 64) Mem (BitVec 64) X Prop))
+   (x X)
+   (v (BitVec 64))
+   (m2 Mem)
+   (hg (grown lo hi g (Was m) m2))
+   (hp (P lo hi g m2 v x))
+   (hu (<= (used lo hi g m2) (+ (used lo hi g m) n))))
+  (built X lo hi g (Was m) n P x v m2)
+  (by (exact (And.intro hg (And.intro hp hu)))))
+
+;; ---- a call of a function whose relation is `built`: what it gives, each a fact of its own ---------
+(theorem rat_call_built
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (R (-> (BitVec 64) Mem Prop) implicit)
+   (w World implicit)
+   (gf IFn)
+   (vs (List (BitVec 64)))
+   (X Type)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (n Nat)
+   (P (-> Nat Nat (BitVec 64) Mem (BitVec 64) X Prop))
+   (y X)
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some gf)))
+   (hc (fn_ties_rin p wx rs gf vs m wc (built X lo hi g (Was m) n P y) wc dc))
+   (hd (<= dc dp))
+   (hlive
+     (forall ((v1 (BitVec 64)) (m1 Mem))
+       (-> (heap lo hi g m1) (P lo hi g m1 v1 y) (grown lo hi g (Was m) m1) (changed_in m lo hi m1)
+         (<= (used lo hi g m1) (+ (used lo hi g m) n))
+         (ties_rat p wx rs k (upd ls x v1) m1 wc R w dp)))))
+  (ties_rat p wx rs (SCall x (CFn i) es k) ls m wc R w dp)
+  (by
+    (apply (rat_call_same gf vs (built X lo hi g (Was m) n P y) dc) ((exact hes)) ((exact hg))
+      ((exact hc))
+      ((exact hd))
+      ((intro v1 m1 hb)
+       (exact
+         (hlive v1 m1 (And.left (And.left hb)) (And.left (And.right hb)) (And.left hb)
+           (grown_changed lo hi g m m1 (And.left hb))
+           (And.right (And.right hb))))))))
+(theorem at_call_built
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (gf IFn)
+   (vs (List (BitVec 64)))
+   (X Type)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (n Nat)
+   (P (-> Nat Nat (BitVec 64) Mem (BitVec 64) X Prop))
+   (y X)
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some gf)))
+   (hc (fn_ties_rin p wx rs gf vs m wc (built X lo hi g (Was m) n P y) wc dc))
+   (hd (<= dc dp))
+   (hlive
+     (forall ((v1 (BitVec 64)) (m1 Mem))
+       (-> (heap lo hi g m1) (P lo hi g m1 v1 y) (grown lo hi g (Was m) m1) (changed_in m lo hi m1)
+         (<= (used lo hi g m1) (+ (used lo hi g m) n))
+         (ties_at p wx rs k (upd ls x v1) m1 wc v K w dp)))))
+  (ties_at p wx rs (SCall x (CFn i) es k) ls m wc v K w dp)
+  (by
+    (apply (at_call_r_same gf vs (built X lo hi g (Was m) n P y) dc) ((exact hes)) ((exact hg))
+      ((exact hc))
+      ((exact hd))
+      ((intro v1 m1 hb)
+       (exact
+         (hlive v1 m1 (And.left (And.left hb)) (And.left (And.right hb)) (And.left hb)
+           (grown_changed lo hi g m m1 (And.left hb))
+           (And.right (And.right hb))))))))
+
+;; ---- a word stored, read back; and a word elsewhere, left ---------------------------------------------
+(theorem put_read ((m Mem) (x Nat) (w Nat) (hw (< w 18446744073709551616)))
+  (= (mem_le64 (mem_put64 m x w) x) w)
+  (by (rw (le64_put64_same m x w)) (exact (Nat.mod_eq_of_lt hw))))
+(theorem put_skip ((m Mem) (x Nat) (w Nat) (y Nat) (h (or (<= (+ y 8) x) (<= (+ x 8) y))))
+  (= (mem_le64 (mem_put64 m x w) y) (mem_le64 m y))
+  (by
+    (exact
+      (le64_same m (mem_put64 m x w) x (+ x 8) y
+        (same_outside_put64 m m x (+ x 8) x w (same_outside_refl m x (+ x 8)) (Nat.le_refl x)
+          (Nat.le_refl (+ x 8)))
+        h))))
+
+;; ---- a fresh block while it is filled: what stays so over each store into it -------------------------
+(def filling ((lo Nat) (hi Nat) (g (BitVec 64)) (s Was) (n Nat) (a (BitVec 64)) (mk Mem)) Prop
+  (and (heap lo hi g mk)
+    (and (<= 256 (w64_val a))
+      (and (<= lo (w64_val a))
+        (and (= (used lo hi g (was_mem s)) (w64_val a))
+          (and (= (used lo hi g mk) (+ (w64_val a) n)) (same_outside (was_mem s) mk (w64_val a) hi)))))))
+(theorem fill_start
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (s Was)
+   (n Nat)
+   (a (BitVec 64))
+   (m1 Mem)
+   (h (fresh lo hi g s n a m1)))
+  (filling lo hi g s n a m1)
+  (by
+    (have f0 (heap lo hi g m1) (exact (And.left h)))
+    (have f1 (<= 256 (w64_val a)) (exact (And.left (And.right h))))
+    (have f2 (<= lo (w64_val a)) (exact (And.left (And.right (And.right h)))))
+    (have f3 (= (mem_le64 (was_mem s) (w64_val g)) (w64_val a))
+      (exact (And.left (And.right (And.right (And.right h))))))
+    (have f4 (= (mem_le64 m1 (w64_val g)) (+ (w64_val a) n))
+      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (have f5 (same_outside (was_mem s) m1 (w64_val g) (+ (w64_val g) 8))
+      (exact (And.right (And.right (And.right (And.right (And.right h)))))))
+    (have t3 (<= (mem_le64 m1 (w64_val g)) (w64_val g))
+      (exact (And.left (And.right (And.right f0)))))
+    (have t4 (<= (+ (w64_val g) 8) hi) (exact (And.right (And.right (And.right f0)))))
+    (have c1 (<= (w64_val a) (w64_val g)) (arith))
+    (exact
+      (And.intro f0
+        (And.intro f1
+          (And.intro f2
+            (And.intro f3
+              (And.intro f4
+                (same_outside_widen (was_mem s) m1 (w64_val g) (+ (w64_val g) 8) (w64_val a) hi f5
+                  c1
+                  t4)))))))))
+;; no wrap at an offset inside the block
+(theorem fresh_off
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (s Was)
+   (n Nat)
+   (a (BitVec 64))
+   (m1 Mem)
+   (k Nat)
+   (h (fresh lo hi g s n a m1))
+   (hk (<= (+ k 8) n)))
+  (= (w64_val (w64_add a (w64 k))) (+ (w64_val a) k))
+  (by
+    (have hh (heap lo hi g m1) (exact (And.left h)))
+    (have p4 (= (mem_le64 m1 (w64_val g)) (+ (w64_val a) n))
+      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (have t3 (<= (mem_le64 m1 (w64_val g)) (w64_val g))
+      (exact (And.left (And.right (And.right hh)))))
+    (have hg (< (w64_val g) 18446744073709551616) (exact (w64_val_lt g)))
+    (have hb (< (+ (w64_val a) k) 18446744073709551616) (arith))
+    (exact (w64_val_add a (w64_val a) k (Eq.refl (w64_val a)) hb))))
+;; a word stored j bytes into the block
+(theorem fill_put
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (s Was)
+   (n Nat)
+   (a (BitVec 64))
+   (mk Mem)
+   (j Nat)
+   (w Nat)
+   (h (filling lo hi g s n a mk))
+   (hj (<= (+ j 8) n)))
+  (filling lo hi g s n a (mem_put64 mk (+ (w64_val a) j) w))
+  (by
+    (have f0 (heap lo hi g mk) (exact (And.left h)))
+    (have f1 (<= 256 (w64_val a)) (exact (And.left (And.right h))))
+    (have f2 (<= lo (w64_val a)) (exact (And.left (And.right (And.right h)))))
+    (have f3 (= (mem_le64 (was_mem s) (w64_val g)) (w64_val a))
+      (exact (And.left (And.right (And.right (And.right h))))))
+    (have f4 (= (mem_le64 mk (w64_val g)) (+ (w64_val a) n))
+      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (have f5 (same_outside (was_mem s) mk (w64_val a) hi)
+      (exact (And.right (And.right (And.right (And.right (And.right h)))))))
+    (have t3 (<= (mem_le64 mk (w64_val g)) (w64_val g))
+      (exact (And.left (And.right (And.right f0)))))
+    (have t4 (<= (+ (w64_val g) 8) hi) (exact (And.right (And.right (And.right f0)))))
+    (have og (or (<= (+ (w64_val g) 8) (+ (w64_val a) j)) (<= (+ (+ (w64_val a) j) 8) (w64_val g)))
+      (apply Or.inr ((arith))))
+    (have u (= (mem_le64 (mem_put64 mk (+ (w64_val a) j) w) (w64_val g)) (mem_le64 mk (w64_val g)))
+      (exact (put_skip mk (+ (w64_val a) j) w (w64_val g) og)))
+    (have h1 (heap lo hi g (mem_put64 mk (+ (w64_val a) j) w))
+      (show
+        (and (<= 256 (mem_le64 (mem_put64 mk (+ (w64_val a) j) w) (w64_val g)))
+          (and (<= lo (mem_le64 (mem_put64 mk (+ (w64_val a) j) w) (w64_val g)))
+            (and (<= (mem_le64 (mem_put64 mk (+ (w64_val a) j) w) (w64_val g)) (w64_val g))
+              (<= (+ (w64_val g) 8) hi)))))
+      (rw u)
+      (exact f0))
+    (have u2 (= (mem_le64 (mem_put64 mk (+ (w64_val a) j) w) (w64_val g)) (+ (w64_val a) n))
+      (rw u)
+      (exact f4))
+    (have c1 (<= (w64_val a) (+ (w64_val a) j)) (arith))
+    (have c2 (<= (+ (+ (w64_val a) j) 8) hi) (arith))
+    (exact
+      (And.intro h1
+        (And.intro f1
+          (And.intro f2
+            (And.intro f3
+              (And.intro u2
+                (same_outside_put64 (was_mem s) mk (w64_val a) hi (+ (w64_val a) j) w f5 c1 c2)))))))))
+(theorem fill_put0
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (s Was)
+   (n Nat)
+   (a (BitVec 64))
+   (mk Mem)
+   (w Nat)
+   (h (filling lo hi g s n a mk))
+   (hj (<= 8 n)))
+  (filling lo hi g s n a (mem_put64 mk (w64_val a) w))
+  (by
+    (have hj2 (<= (+ 0 8) n) (arith))
+    (have r (filling lo hi g s n a (mem_put64 mk (+ (w64_val a) 0) w))
+      (exact (fill_put lo hi g s n a mk 0 w h hj2)))
+    (exact r)))
+;; a filled block's memory is a later one
+(theorem fill_grown
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (n Nat)
+   (a (BitVec 64))
+   (mk Mem)
+   (h (filling lo hi g (Was m) n a mk)))
+  (grown lo hi g (Was m) mk)
+  (by
+    (have f0 (heap lo hi g mk) (exact (And.left h)))
+    (have f2 (<= lo (w64_val a)) (exact (And.left (And.right (And.right h)))))
+    (have f3 (= (mem_le64 m (w64_val g)) (w64_val a))
+      (exact (And.left (And.right (And.right (And.right h))))))
+    (have f4 (= (mem_le64 mk (w64_val g)) (+ (w64_val a) n))
+      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (have f5 (same_outside m mk (w64_val a) hi)
+      (exact (And.right (And.right (And.right (And.right (And.right h)))))))
+    (have g1 (<= lo (mem_le64 m (w64_val g))) (rw f3) (exact f2))
+    (have g2 (<= (mem_le64 m (w64_val g)) (mem_le64 mk (w64_val g))) (rw f3) (rw f4) (arith))
+    (have g3 (same_outside m mk (mem_le64 m (w64_val g)) hi) (rw f3) (exact f5))
+    (exact (And.intro f0 (And.intro g1 (And.intro g2 g3))))))
+
+;; ---- the laws a layout library cites (lib/shape.shard): they open nothing of this library ----------
+(theorem heap_top ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (h (heap lo hi g m)))
+  (<= (used lo hi g m) hi)
+  (by
+    (have t3 (<= (mem_le64 m (w64_val g)) (w64_val g)) (exact (And.left (And.right (And.right h)))))
+    (have t4 (<= (+ (w64_val g) 8) hi) (exact (And.right (And.right (And.right h)))))
+    (show (<= (mem_le64 m (w64_val g)) hi))
+    (arith)))
+(theorem heap_fits ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (h (heap lo hi g m)))
+  (< (used lo hi g m) 18446744073709551616)
+  (by
+    (have t3 (<= (mem_le64 m (w64_val g)) (w64_val g)) (exact (And.left (And.right (And.right h)))))
+    (have hg (< (w64_val g) 18446744073709551616) (exact (w64_val_lt g)))
+    (show (< (mem_le64 m (w64_val g)) 18446744073709551616))
+    (arith)))
+(theorem grown_frame
+  ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (m2 Mem) (h (grown lo hi g (Was m) m2)))
+  (same_outside m m2 (used lo hi g m) hi)
+  (by (exact (And.right (And.right (And.right h))))))
+(theorem grown_le
+  ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (m2 Mem) (h (grown lo hi g (Was m) m2)))
+  (<= (used lo hi g m) (used lo hi g m2))
+  (by (exact (And.left (And.right (And.right h))))))
+(theorem fill_in
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (n Nat)
+   (a (BitVec 64))
+   (mk Mem)
+   (h (filling lo hi g (Was m) n a mk)))
+  (and (<= 256 (w64_val a)) (and (<= lo (w64_val a)) (<= (+ (w64_val a) n) (used lo hi g mk))))
+  (by
+    (have f1 (<= 256 (w64_val a)) (exact (And.left (And.right h))))
+    (have f2 (<= lo (w64_val a)) (exact (And.left (And.right (And.right h)))))
+    (have f4 (= (mem_le64 mk (w64_val g)) (+ (w64_val a) n))
+      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (have f6 (<= (+ (w64_val a) n) (mem_le64 mk (w64_val g)))
+      (rw f4)
+      (exact (Nat.le_refl (+ (w64_val a) n))))
+    (exact (And.intro f1 (And.intro f2 f6)))))
+(theorem fill_used
+  ((lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (n Nat)
+   (a (BitVec 64))
+   (mk Mem)
+   (h (filling lo hi g (Was m) n a mk)))
+  (<= (used lo hi g mk) (+ (used lo hi g m) n))
+  (by
+    (have f3 (= (mem_le64 m (w64_val g)) (w64_val a))
+      (exact (And.left (And.right (And.right (And.right h))))))
+    (have f4 (= (mem_le64 mk (w64_val g)) (+ (w64_val a) n))
+      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (show (<= (mem_le64 mk (w64_val g)) (+ (mem_le64 m (w64_val g)) n)))
+    (rw f4)
+    (rw f3)
+    (exact (Nat.le_refl (+ (w64_val a) n)))))
+
+;; ---- `alloc(g, n)`: the mark handed out, moved on by n -------------------------------------------------
+(fn heap_alloc () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad (EVar 0)) (SStore (EVar 0) (EOp OAdd (EVar 2) (EVar 1)) (SRet (EVar 2))))))
+
+;; a memory is a later memory of itself
+(theorem grown_refl ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (h (heap lo hi g m)))
+  (grown lo hi g (Was m) m)
+  (by
+    (have t2 (<= lo (mem_le64 m (w64_val g))) (exact (And.left (And.right h))))
+    (exact
+      (And.intro h
+        (And.intro t2
+          (And.intro (Nat.le_refl (mem_le64 m (w64_val g)))
+            (same_outside_refl m (mem_le64 m (w64_val g)) hi)))))))
+;; what was built from a later memory is built from an earlier one, with what was used between
+(theorem built_gives
+  ((X Type)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m0 Mem)
+   (mk Mem)
+   (n1 Nat)
+   (n Nat)
+   (P (-> Nat Nat (BitVec 64) Mem (BitVec 64) X Prop))
+   (x X)
+   (hu (<= (+ (used lo hi g mk) n1) (+ (used lo hi g m0) n)))
+   (hg (grown lo hi g (Was m0) mk)))
+  (rel_gives (built X lo hi g (Was mk) n1 P x) (built X lo hi g (Was m0) n P x))
+  (by
+    (intro v m2 hb)
+    (have b1 (grown lo hi g (Was mk) m2) (exact (And.left hb)))
+    (have b2 (P lo hi g m2 v x) (exact (And.left (And.right hb))))
+    (have b3 (<= (used lo hi g m2) (+ (used lo hi g mk) n1)) (exact (And.right (And.right hb))))
+    (have c (<= (used lo hi g m2) (+ (used lo hi g m0) n)) (arith))
+    (exact (And.intro (grown_keep lo hi g (Was m0) mk m2 hg b1) (And.intro b2 c)))))
+;; a TAIL call of a function whose relation is `built`, where the caller's is too: the value
+;; is the caller's own — read from the goal before any premise, so what the callee asks of
+;; its arguments is asked of a value that is known —, and what was used adds up
+(theorem rat_tail_built
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (w World implicit)
+   (X Type implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (g (BitVec 64) implicit)
+   (m0 Mem implicit)
+   (n Nat implicit)
+   (P (-> Nat Nat (BitVec 64) Mem (BitVec 64) X Prop) implicit)
+   (x X implicit)
+   (gf IFn)
+   (vs (List (BitVec 64)))
+   (n1 Nat)
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some gf)))
+   (hr (fn_ties_rin p wx rs gf vs m wc (built X lo hi g (Was m) n1 P x) w dc))
+   (hd (<= dc dp))
+   (hu (<= (+ (used lo hi g m) n1) (+ (used lo hi g m0) n)))
+   (hgr (grown lo hi g (Was m0) m)))
+  (ties_rat p wx rs (STail (CFn i) es) ls m wc (built X lo hi g (Was m0) n P x) w dp)
+  (by
+    (exact
+      (rat_tail_in gf vs (built X lo hi g (Was m) n1 P x) w dc hes hg (Eq.refl w) hr hd
+        (built_gives X lo hi g m0 m n1 n P x hu hgr)))))
+;; ---- a count of a list's items, one step: for room and for use ------------------------------------------
+(theorem len_step ((A Type) (k Nat) (x A) (r (List A)))
+  (= (* k (List.length (cons x r))) (+ (* k (List.length r)) k))
+  (by (rw List.length_cons) (rw Nat.mul_add) (rw Nat.mul_one) rfl))
+(theorem len_room_head
+  ((A Type)
+   (u Nat)
+   (k Nat)
+   (c Nat)
+   (x A)
+   (r (List A))
+   (h (<= (+ u (* k (List.length (cons x r)))) c)))
+  (<= (+ u k) c)
+  (by
+    (have e (= (* k (List.length (cons x r))) (+ (* k (List.length r)) k))
+      (exact (len_step A k x r)))
+    (have h2 (<= (+ u (+ (* k (List.length r)) k)) c) (rw (<- e)) (exact h))
+    (arith)))
+(theorem len_room_tail
+  ((A Type)
+   (u Nat)
+   (u1 Nat)
+   (k Nat)
+   (c Nat)
+   (x A)
+   (r (List A))
+   (h1 (<= u1 (+ u k)))
+   (h (<= (+ u (* k (List.length (cons x r)))) c)))
+  (<= (+ u1 (* k (List.length r))) c)
+  (by
+    (have e (= (* k (List.length (cons x r))) (+ (* k (List.length r)) k))
+      (exact (len_step A k x r)))
+    (have h2 (<= (+ u (+ (* k (List.length r)) k)) c) (rw (<- e)) (exact h))
+    (arith)))
+(theorem len_use_cons ((A Type) (u Nat) (u1 Nat) (k Nat) (x A) (r (List A)) (h1 (<= u1 (+ u k))))
+  (<= (+ u1 (* k (List.length r))) (+ u (* k (List.length (cons x r)))))
+  (by (rw (len_step A k x r)) (arith)))

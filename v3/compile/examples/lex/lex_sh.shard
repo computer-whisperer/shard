@@ -1,0 +1,65 @@
+;;; v3/compile/examples/lex/lex_sh.shard — HOW THE LEXER'S VALUES STAND IN MEMORY, by hand: for
+;;; each type one function from its values to descriptions (lib/shape.shard). By the default
+;;; rule: a constructor with no field is its number in the declaration; one with fields is a
+;;; block — its number first where the type has more than one such constructor —, a word a
+;;; field. One function is all a type brings: the lemmas are the library's. The rule is a
+;;; default and a function may leave it: a reading (`opt_sh`) makes no block.
+(import "../../lib/shape.shard")
+(import "lex_src.shard")
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.lex_src.Step)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.lib.shape)
+(use compile.lib.shape.Sh)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; a list of bytes: nil 0; a cell of the byte and the rest
+(fn bytes_sh ((b (List Nat))) Sh
+  (measure (struct b))
+  (match b
+    (nil (SNum 0))
+    ((cons x r) (SBlk (SCons (SNum x) (SCons (bytes_sh r) SNil))))))
+;; a token: five numbers, and four blocks of a number and the bytes
+(fn tok_sh ((t Tok)) Sh
+  (match t
+    (TLP (SNum 0))
+    (TRP (SNum 1))
+    (TRB (SNum 2))
+    (TQuote (SNum 3))
+    (TNL (SNum 4))
+    ((TAtom b) (SBlk (SCons (SNum 5) (SCons (bytes_sh b) SNil))))
+    ((TLevels b) (SBlk (SCons (SNum 6) (SCons (bytes_sh b) SNil))))
+    ((TStr b) (SBlk (SCons (SNum 7) (SCons (bytes_sh b) SNil))))
+    ((TComment b) (SBlk (SCons (SNum 8) (SCons (bytes_sh b) SNil))))))
+;; a list of tokens: nil 0; a cell of the token's word and the rest
+(fn toks_sh ((ts (List Tok))) Sh
+  (measure (struct ts))
+  (match ts
+    (nil (SNum 0))
+    ((cons x r) (SBlk (SCons (tok_sh x) (SCons (toks_sh r) SNil))))))
+(fn bool_sh ((b Bool)) Sh
+  (match b
+    (false (SNum 0))
+    (true (SNum 1))))
+;; where the lexer stands: a number, and three blocks of a number and what the state holds
+(fn lexst_sh ((s LexSt)) Sh
+  (match s
+    (LNone (SNum 0))
+    ((LAtom a) (SBlk (SCons (SNum 1) (SCons (bytes_sh a) SNil))))
+    ((LStr a e) (SBlk (SCons (SNum 2) (SCons (bytes_sh a) (SCons (bool_sh e) SNil)))))
+    ((LComment a) (SBlk (SCons (SNum 3) (SCons (bytes_sh a) SNil))))))
+;; a byte's move: no reading is 0; else a block of the state and the tokens (one constructor
+;; with fields: no number)
+(fn step_sh ((s Step)) Sh
+  (match s
+    (Bad (SNum 0))
+    ((Go st acc) (SBlk (SCons (lexst_sh st) (SCons (toks_sh acc) SNil))))))
+;; a reading or none: a list's word is 0 or a block's address and never 1, so a reading stands
+;; as its tokens' own word and no reading as 1 — no block is made for `some`
+(fn opt_sh ((o (Option (List Tok)))) Sh
+  (match o
+    (none (SNum 1))
+    ((some ts) (toks_sh ts))))
