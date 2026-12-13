@@ -232,8 +232,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 91 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,084
-  functions — 4,792 of them the rows of a generated table —, it holds 9,993 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,085
+  functions — 4,792 of them the rows of a generated table —, it holds 9,994 as definitions. The
   other 91, all of the search's library, are programs with the reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
   each other with none (`group_measure`: 25), one with no identity in the logic
@@ -1192,8 +1192,8 @@ is refused, `lambda_result: a lambda passed as a function states its result type
 does: (fun ((x TYPE)…) RESULT E)`, by the load that checks and by the reading of programs
 alone (`v3/pins/readings/stated_short.shard`). The elaborator checks the body at the result
 written. Elsewhere the result may be left out, and what is written is checked the same: in a
-statement, a proof, a `def`'s value; and a lambda that binds a proof — a `dite`'s branch — or
-whose body is a proposition or a type states none anywhere.
+statement, a proof, a `def` — a recursive one too: it is no program —; and a lambda that binds
+a proof — a `dite`'s branch — or whose body is a proposition or a type states none anywhere.
 
 **An instance read from its template's source.** Where the typed route reads the template —
 every load that checks — an instance's program is the erasure of the template's elaborated

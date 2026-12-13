@@ -55,8 +55,9 @@
 #     where each reading is the same, and the programs of the two loads are one text; a
 #     lambda whose body is a numeral is at the result it states; a statement writes a lambda
 #     without its result. stated_short.shard: a lambda passed as a function without its
-#     result is refused `lambda_result` by both loads with what to write, and a `dite`'s
-#     branch, which binds a proof, states none and is read by both.
+#     result is refused `lambda_result` by both loads with what to write; a `dite`'s
+#     branch, which binds a proof, states none and is read by both; and a `def` that recurses,
+#     read by the code that reads a fn, is no program: its lambda states none.
 # Runs on either engine (EVAL); under v3/test.sh the two runs are compared byte for byte.
 # Exit code = the number of failed checks.
 set -u
@@ -184,6 +185,7 @@ WANT="lambda_result: a lambda passed as a function states its result type, as a 
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/stated_short.shard > "$OUT/ss_checked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_checked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_checked.txt")" = 1 ]; } || { bad "the load that checks does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_checked.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^DEFINE $SS\.clamp " "$OUT/ss_checked.txt" || bad "a dite's branch without a result is not read by the load that checks"
+checks=$((checks+1)); grep -Eq "^DEFINE $SS\.each_twice " "$OUT/ss_checked.txt" || bad "a recursive def's lambda without a result is not accepted: a def is no program"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/stated_short.shard > "$OUT/ss_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_unchecked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_unchecked.txt")" = 1 ]; } || { bad "the load under --unchecked does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_unchecked.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^RUNNABLE fn $SS\.clamp why=unchecked route=e_first\$" "$OUT/ss_unchecked.txt" || bad "a dite's branch without a result is not read under --unchecked"

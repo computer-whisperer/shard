@@ -1131,8 +1131,9 @@ entries are explained under "Measured" at the end.
   read as a named function's is. Not the result written on every lambda: in a proof, a
   statement, a `def`'s value and a `dite`'s branch nothing reads a lambda without
   elaboration, and a goal prints the short form. Not the type arguments written at the call.
-  In the body of a `fn` or a `realize` the elaborator refuses the short form of a lambda that
-  is a function at run time — a binder that is data, a body that is data — (`lambda_result`),
+  In the body of a `fn` or a `realize` — not of a `def`, a recursive one neither, which is
+  read by the same code and is no program — the elaborator refuses the short form of a lambda
+  that is a function at run time — a binder that is data, a body that is data — (`lambda_result`),
   so that a load that checks accepts no lambda a build does not read; and it reads a lambda
   that states its result in its first pass, the type being written. Its order for everything
   else is its own, and it may refuse a call this rule reads (`OPEN.md` §1); on what it accepts
@@ -4535,7 +4536,7 @@ measurements; measure again before building on one.
   `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
   proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-13, with the
   back end's constants, the library's list file under K and the instances read from source
-  in the tree: 10,084 functions, 9,993 definitions — two of them instances —, 91 programs;
+  in the tree: 10,085 functions, 9,994 definitions — two of them instances —, 91 programs;
   2,051 obligations proved, of 813 functions.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output

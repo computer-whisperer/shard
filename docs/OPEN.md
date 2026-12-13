@@ -115,7 +115,7 @@ These are what the compile system has to replace or supply (`SHAPE.md` §6).
 Each is a rule of `LAW.md`, or follows from one, with no test behind it.
 
 - The toolchain's own functions are meant to be total. Nothing checks the measure of one that
-  is a program; of the loader's 10,084 functions 91 are programs, all of the search's library, and none of
+  is a program; of the loader's 10,085 functions 91 are programs, all of the search's library, and none of
   them states one — six call themselves with none, 25 call
   each other with none, the others do not recurse. A definition's recursion
   is K's, and where
@@ -184,7 +184,7 @@ Each is a rule of `LAW.md`, or follows from one, with no test behind it.
   file stands in its directory without comparing the two.
 - A function the typed route does not read is not type-checked: the program reader takes the
   declared types to choose an operator's entry, and compares no argument with its parameter.
-  In the toolchain that is one function of the loader's 10,084 (`finder.shard` `push_int`,
+  In the toolchain that is one function of the loader's 10,085 (`finder.shard` `push_int`,
   `no_l_identity`: a numeral under a constructor pattern); the other 90 programs are read by
   the typed route and type-checked. A string literal in such a function is converted like
   every other (`(utf8 "…")`), and nothing holds it to that: an unconverted one would run, a
