@@ -232,8 +232,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 91 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,085
-  functions — 4,792 of them the rows of a generated table —, it holds 9,994 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,100
+  functions — 4,792 of them the rows of a generated table —, it holds 10,009 as definitions. The
   other 91, all of the search's library, are programs with the reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
   each other with none (`group_measure`: 25), one with no identity in the logic
@@ -1167,7 +1167,8 @@ from the order its arguments are read in. An argument *states* its type when the
 parts state fix it: a variable its binder's; a call or a constructor its declared result, at
 the type arguments its own arguments state; a written operator its first operand's that states
 one; an operation written by name (`Int.add`) its own; an `if` or a `match` its first
-branch's; a `let` its body's. A function argument always states one: a named function its
+branch's; a `let` its body's, each variable it binds at the type its binding states, else at
+what its value states. A function argument always states one: a named function its
 declared signature, a lambda the binders and the result it writes — `(fun ((x Int)) Int (+ x
 n))`, as a `fn` states them. A numeral states none (it is a `Nat` or an `Int` by where it
 stands), nor does a comparison (a `Bool` where one is expected), nor an expression of those
@@ -1182,7 +1183,14 @@ to `CALLER.lam_N`, numbered as the lambdas are met: its leading parameters are t
 body names, in order of first occurrence, and its result is the type it states. A constant of
 the registry (`Int.add`, bare or applied to its first operand)
 and a package constant are shapes by their names. Numeral rows are the tests they are in row
-order, and a `let` of several bindings is a `let` in a `let`. So a function that is only a
+order, and a `let` of several bindings is a `let` in a `let`. A binding that states its type,
+`(x TYPE e)`, has its value read at the type and its variable at it, as the elaborator reads
+it: `(d Int (- 1 2))` subtracts as `Int` does and `(b Bool (< x y))` is the decision's value;
+a type parameter of the function stands for itself there, and in an instance for the
+instance's type argument. The type expected of a template's call is kept with the call until
+its instance is taken, so a type argument that nothing but that type fixes — `(mk f x)` where
+a `(List Int)` is expected and no argument is at the type parameter — names the instance the
+typed route names. So a function that is only a
 program passes a function too: its lambdas are `RUNNABLE fn CALLER.lam_N`, and its instance has
 no equations.
 
@@ -1194,6 +1202,10 @@ alone (`v3/pins/readings/stated_short.shard`). The elaborator checks the body at
 written. Elsewhere the result may be left out, and what is written is checked the same: in a
 statement, a proof, a `def` — a recursive one too: it is no program —; and a lambda that binds
 a proof — a `dite`'s branch — or whose body is a proposition or a type states none anywhere.
+A proof or a type that a function's body writes is no program either: a lambda inside an
+argument at a proposition or at a sort — `(Decidable.isTrue (congrArg (fun ((t Nat)) (+ t 1))
+h))` —, or inside a `let`'s binding at one, states none, and the reading of programs alone
+passes such an argument over unread. A `derive`'s functions write such proofs.
 
 **An instance read from its template's source.** Where the typed route reads the template —
 every load that checks — an instance's program is the erasure of the template's elaborated
@@ -1217,13 +1229,13 @@ the load that checks read each instance from the source too (`BOTH INSTANCE-NAME
 |---|---|---|
 | a package's field applied at its constant outside a template, `(Monoid.op IntAdd x y)`: `function_value` | unfolds the constant and calls the field | call the function the field holds by its name, or pass the package to a template |
 | a lambda of fewer binders than its parameter's arity, `(fun ((a Int)) (-> Int Int) (Int.add a))` for a function of two: `function_value` — a function is no result | supplies the missing binders | write every binder |
-| a type argument that only the type expected of the call fixes: `function_value: … an instance at an open type` | takes it from the expected type | give the template an argument at that type |
 
 The load that checks reads a call's arguments in an order of its own ("Application, implicit
 arguments, levels") and can refuse a call this reading gives a program: an argument that states
 no type, standing before the *data* argument that fixes its type — `(both (- 1 2) (g x) f)` is
 `type_mismatch: expected Nat, found Int` there (`OPEN.md` §1). Write the argument so that it
-states its type — the operation by its name, `(Int.sub 1 2)`. Before a lambda that states its
+states its type — the operation by its name, `(Int.sub 1 2)`, or a `let` that binds it at its
+type first, `(let ((d Int (- 1 2))) (both d (g x) f))`. Before a lambda that states its
 result, or a named function, the load that checks reads it too.
 
 A lambda whose proof or type argument names a local that its program does not is read by both

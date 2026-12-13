@@ -775,6 +775,44 @@ fn go.lam_1 0 (Int) Int (+ #0 1)
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// A `let`'s binding is read at the type it states and its variable is at it; and a type
+    /// argument that only the type expected of the call fixes names the instance — where the
+    /// data arguments state none (`expected`), and where no argument is at it (`made`). A
+    /// binding's type may name a type parameter of its function (`paired`). `(- 1 2)` is
+    /// Int's subtraction, -1, and each instance is at Int.
+    #[test]
+    fn plain_reader_reads_at_a_stated_binding_and_an_expected_type() {
+        let app = r#"
+(type (L T) (N) (C T (L T)))
+(fn idf ((y Int)) Int y)
+(fn pick2 ((a Type) (d a) (e a) (p (-> Int Int)) (x Int)) a (if (< (p x) 0) d e))
+(fn bound ((x Int)) Int (let ((d Int (- 1 2))) (pick2 d d idf x)))
+(fn expected ((x Int)) Int (pick2 (- 1 2) 7 idf x))
+(fn mk ((a Type) (f (-> Int Int)) (x Int)) (L a) L.N)
+(fn made ((x Int)) (L Int) (mk idf x))
+(type (P A B) (MkP A B))
+(fn paired ((a Type) (x a)) (P a Int) (let ((p (P a Int) (P.MkP x (- 1 2)))) p))
+"#;
+        let (root, l) = closure(&[("app.shard", app)], "");
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        assert_eq!(plain::out::dump(&l.t), "fn app_mk_Int.of.app_idf_0 0 (Int) (L Int) (L.N)
+fn app_pick2_Int.of.app_idf_0 0 (Int Int Int) Int (if (< (idf #0) 0) #2 #1)
+fn bound 0 (Int) Int (let ((- 1 2)) (app_pick2_Int.of.app_idf_0 #0 #0 #1))
+fn expected 0 (Int) Int (app_pick2_Int.of.app_idf_0 (- 1 2) 7 #0)
+fn idf 0 (Int) Int #0
+fn made 0 (Int) (L Int) (app_mk_Int.of.app_idf_0 #0)
+fn paired 1 (?0) (P ?0 Int) (let ((P.MkP #0 (- 1 2))) #0)
+type L 1 (L.N) (L.C ?0 (L ?0))
+type P 2 (P.MkP ?0 ?1)
+");
+        let m = plain::out::module(&l.t);
+        let at = |f: &str, x: i64| eval::eval(&m, &ast::Expr::Call(f.into(), vec![ast::Expr::IntLit(x.into())])).unwrap();
+        assert_eq!(at("app.bound", -5), ast::Expr::IntLit((-1).into()));
+        assert_eq!(at("app.expected", -5), ast::Expr::IntLit((-1).into()));
+        assert_eq!(at("app.expected", 5), ast::Expr::IntLit(7.into()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     /// The form without a result is a proof's: as a program's function it is named and left.
     #[test]
     fn plain_reader_wants_a_lambdas_result() {

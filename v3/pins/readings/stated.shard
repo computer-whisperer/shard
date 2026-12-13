@@ -1,7 +1,9 @@
 ;;; v3/pins/readings/stated.shard — what the arguments of a call state (docs/LANGUAGE.md, "A
 ;;; function as an argument, read as a program alone"). A function that takes a function is
 ;;; called at the type arguments its arguments STATE, wherever they stand, and nothing is
-;;; found from the order they are read in. A lambda states its result as a fn does.
+;;; found from the order they are read in. A lambda states its result as a fn does, a `let`'s
+;;; binding may state its type, and the type expected of a call is among what fixes its type
+;;; arguments.
 (fn pick ((a Type) (d a) (f (-> Int a)) (x Int)) a (if (< x 0) d (f x)))
 (fn conv ((b Type) (f (-> Int b)) (xs (List Int))) (List b)
   (measure (struct xs))
@@ -22,6 +24,27 @@
 ;; a lambda whose body is a numeral is at the result it states, with nothing around it to say
 ;; so: the list is a list of Int
 (fn zeros ((xs (List Int))) Nat (count (conv (fun ((x Int)) Int 0) xs)))
+;; a binding that states its type is read at it and its variable is at it: `(- 1 2)` is Int's
+;; subtraction, and `d`, standing before the function whose result says so too, states Int.
+;; Read with nothing expected it would be Nat's, and the instance at Nat
+(fn bound ((x Int)) Int (let ((d Int (- 1 2))) (pick d inc x)))
+;; a comparison bound at Bool is the decision's value
+(fn bound_test ((x Int) (y Int)) Bool (let ((b Bool (< x y))) b))
+;; a type argument that only the type expected of the call fixes: neither data argument states
+;; one and the function passed says nothing of it. The instance is at Int, the result's type
+(fn pos ((y Int)) Bool (< 0 y))
+(fn pick2 ((a Type) (d a) (e a) (p (-> Int Bool)) (x Int)) a (if (p x) d e))
+(fn expected ((x Int)) Int (pick2 (- 1 2) 7 pos x))
+;; and where no argument is at the type parameter at all, that type alone names the instance
+(fn made_of ((a Type) (f (-> Int Int)) (x Int)) (List a) List.nil)
+(fn made ((x Int)) (List Int) (made_of inc x))
+;; a binding's type that names a type parameter of its function is read: the pair's second is
+;; an Int, in a function over any type and in an instance, where the parameter is the
+;; instance's type argument
+(fn paired ((a Type) (x a)) (Prod a Int) (let ((p (Prod a Int) (Prod.mk x (- 1 2)))) p))
+(fn pair_of ((a Type) (f (-> Int Int)) (x a)) (Prod a Int)
+  (let ((p (Prod a Int) (Prod.mk x (- 1 2)))) p))
+(fn pair_at ((x Int)) (Prod Int Int) (pair_of inc x))
 ;; a statement writes the lambda as it likes: nothing reads it without elaboration
 (theorem before_is ((x Int)) (= (before x) (pick (- 1 2) (fun ((y Int)) (+ y 1)) x))
   (exact (Eq.refl (before x))))

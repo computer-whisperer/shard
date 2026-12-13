@@ -92,9 +92,11 @@ pub enum Tm {
     Let(Vec<Tm>, Box<Tm>),
     If(Box<Tm>, Box<Tm>, Box<Tm>),
     Absurd,
-    /// A lambda as read, a template's static argument: its binders' types, the result type
-    /// kept for the lift, its body. It is lifted to a fn where the instance is taken
-    /// (take.rs); no program holds one.
+    /// The typed node of a body as read: binders' types, the result type it states, its body.
+    /// With binders it is a lambda, a template's static argument, lifted to a fn where the
+    /// instance is taken (take.rs). With none it is a term held at a type (settle.rs
+    /// `held_at`) — a let's binding that states its type, an argument read at a type its
+    /// call fixed —, written out as the term (`expand_rows`). No program holds one.
     Lam(Vec<ETy>, ETy, Box<Tm>),
 }
 
