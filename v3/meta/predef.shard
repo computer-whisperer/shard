@@ -74,6 +74,12 @@
     ((PreDef _ _ _ _ _ _ _ c) c)))
 (fn pd_aux ((p PreDef)) (List Declaration) (el_aux (pd_state p)))
 
+;; a program's body is a fn's. A `def` that recurses is read here too, for its definition
+;; alone: it is no program, and a lambda in it is a value of the logic like any other
+(fn pd_program ((hd SExpr) (e El)) El
+  (match hd
+    ((SSym h) (if (sym_eq h (sym "fn")) (el_program e) e))
+    (_ e)))
 ;; (fn NAME BINDERS RET (measure M)? BODY)
 (fn read_predef ((sc Scope) (env CheckedEnv) (s SExpr) (callees (List Callee))) PdRes
   (read_predef_from none sc env s callees))
@@ -85,12 +91,12 @@
 (fn el_from ((base (Option El)) (sc Scope) (env CheckedEnv) (n Name)) El
   (match base
     (none (el0 sc env nil nil n))
-    ((some e) (El (el_w e) (el_mc e) (cx0 sc (el_env e) nil nil) (Gen n 1 (el_aux e) none)))))
+    ((some e) (El (el_w e) (el_mc e) (cx0 sc (el_env e) nil nil) (Gen n 1 (el_aux e) none false)))))
 (fn read_predef_from
   ((base (Option El)) (sc Scope) (env CheckedEnv) (s SExpr) (callees (List Callee)))
   PdRes
   (match s
-    ((SList (cons _ (cons (SSym x) (cons (SList bs) (cons ret rest)))))
+    ((SList (cons hd (cons (SSym x) (cons (SList bs) (cons ret rest)))))
      (match (name_of_sym x)
        (none (PdErr (sym "bad_name") (chars_of_sym x)))
        ((some short)
@@ -119,8 +125,9 @@
                               ((Prod.mk e4 self)
                                (match
                                  (elab
-                                   (el_open_holes (el_self_named e4 n self)
-                                     (cons (fvar_id_of self) (callee_fvar_ids cls)))
+                                   (pd_program hd
+                                     (el_open_holes (el_self_named e4 n self)
+                                       (cons (fvar_id_of self) (callee_fvar_ids cls))))
                                    body
                                    (some rt)
                                    (budget_depth))

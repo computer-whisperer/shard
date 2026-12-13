@@ -118,8 +118,9 @@ A function is a definition when every type and callee it names has a meaning
 in the logic, and it either does not call itself or says how it recurses. A call to an `extern` is
 no obstacle. The equations are what proofs use: one per case of the leading `match` on a parameter
 (`perform.eq_1` to `perform.eq_3` in `v3/examples/calc/calc_bin.shard`), otherwise one for the body
-(`main.eq_1`). A lambda may appear only as the function argument of a template:
-`(List.map (fun ((x Int)) (+ x n)) xs)` (`v3/examples/template/add_offset.shard`).
+(`main.eq_1`). A lambda may appear only as the function argument of a template, and states its
+result there as a `fn` does:
+`(List.map (fun ((x Int)) Int (+ x n)) xs)` (`v3/examples/template/add_offset.shard`).
 
 ## 6. Recursion and measures
 
@@ -308,6 +309,7 @@ speaks of rests on building it from the file the contract imports. The contract
 | `READ-ERROR FILE arith_failed: … — rows: [0 <= …] …` | the goal is not linear in the atoms the rows show: a truncated subtraction `(Nat.sub n 2)`, a quotient, a call | give the missing fact, or use the `apply` rows of section 10 |
 | `READ-ERROR FILE cases_fields: … C's arm names N binder(s) and its case has M: name the constructor's K field(s) — (a : T) (_ : T)`; `induction_fields` likewise, with `, then J induction hypothesis name(s), one for each recursive field` | an arm's name list has the wrong length: M is what the case has, and the binders listed show `_` where the arm gave no name | name every field of the constructor; under `induction`, then one hypothesis per recursive field: `(Add (a b iha ihb) STEP…)` |
 | `REFUSE F function_value: …` | a lambda outside a template's function argument, or a function passed as a value | name it as a `fn`, or pass it to a template |
+| `REFUSE F lambda_result: …` | in a `fn`, a lambda passed as a function without its result type: `(fun ((x Int)) (+ x n))` | write the result after the binders: `(fun ((x Int)) Int (+ x n))`. In a proof or a statement the short form is fine |
 | `REFUSE F lean_symbol`, `REFUSE F infix_form` | `==`, `&&`, `\|\|`, or `(n + 1)` | `(= a b)`, `(and a b)`, `(+ n 1)` |
 | `POLICY T outside the policy: A` | `T` rests on an axiom this file does not trust | `(trusts A)` in every file whose theorems rest on `A` |
 | `UNTHREADED F world_twice: parameter 2 used twice: std.host.write_line, std.host.write_line` | one `World` passed to two calls | pass each call's result on |

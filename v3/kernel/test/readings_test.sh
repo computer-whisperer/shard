@@ -11,10 +11,14 @@
 #     type — a row's constructor, projection and pattern, a projection at its field's type, a
 #     decision as a value, a condition and two cells, `=` at Bool and at a derived equality,
 #     `@` with every binder written; then a function as an argument — a lambda closed, over
-#     two locals, in a lambda, with its result's type from the type expected of the call, in
+#     two locals, in a lambda, with a numeral for its body at the result it states, in
 #     a call that is itself a template's; a name, a name applied, a constant of the registry
-#     bare and applied, a package — each lifted lambda `same` under its own name; numeral
-#     rows and a let of several bindings; and a supplied realize, under its constant's name;
+#     bare and applied, a package — each lifted lambda `same` under its own name, and each
+#     of the thirteen instances those calls take `same` too: the template's source read with
+#     its function binder standing for what was passed, beside the erasure of the template's
+#     elaborated body (the package's instance is not compared: its source has no reading);
+#     numeral rows and a let of several bindings; and a supplied realize, under its
+#     constant's name;
 # (2) the controls: a call that leaves a runtime argument for the elaborator to fill in is
 #     `unread`, and so is a package's field read off its constant; a lambda whose proof names
 #     a local its program does not is `differs`, in the fn and in the lambda — the typed
@@ -37,9 +41,23 @@
 #     written inside a fn — `first`, a definition without the flag, is its program under it,
 #     the same text —; the equations of a realize and the theorems its clause names —
 #     `List.take` is realized without the flag and is its body's program under it —; a
-#     function that takes a function, a template without the flag and no program under it.
+#     function that takes a function, a template in either load, whose instances — one for
+#     a function passed by name, by a partial application, by a lambda, by an operation of
+#     Init and by a template that passes it on — are under the flag read from the
+#     template's source, the same programs; and an arrow that is a proof's, an implication,
+#     makes no template in either. Under `--both` the load that checks reads each instance
+#     both ways and reports each the same.
 #     A `theorem` and a `fulfills` likewise: build_theorem.shard's descent is proven and
 #     its theorem accepted without the flag, and under it the load accepts and proves nothing.
+# (6) what a call's arguments state (stated.shard): an argument that states no type — `(- 1
+#     2)` — stands before the lambda, and before the named function, whose result fixes it:
+#     the instance is at Int in the load that checks, under `--unchecked` and under `--both`,
+#     where each reading is the same, and the programs of the two loads are one text; a
+#     lambda whose body is a numeral is at the result it states; a statement writes a lambda
+#     without its result. stated_short.shard: a lambda passed as a function without its
+#     result is refused `lambda_result` by both loads with what to write; a `dite`'s
+#     branch, which binds a proof, states none and is read by both; and a `def` that recurses,
+#     read by the code that reads a fn, is no program: its lambda states none.
 # Runs on either engine (EVAL); under v3/test.sh the two runs are compared byte for byte.
 # Exit code = the number of failed checks.
 set -u
@@ -74,7 +92,9 @@ checks=$((checks+1)); grep -Eq "^BOTH $M\.field_at_constant unread: function_val
 checks=$((checks+1)); grep -Eq "^BOTH $M\.proof_captures differs: typed: fn proof_captures 0 \(Nat Nat\) Nat \([a-z_]*proof_captures_lam_1_1 #1 #0\) \| plain: fn proof_captures 0 \(Nat Nat\) Nat \([a-z_]*proof_captures_lam_1_0 #0\)\$" "$OUT/both.txt" || { bad "the local a proof alone names is not reported with the two programs"; grep -E "^BOTH $M\.proof_captures " "$OUT/both.txt" | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^BOTH $M\.proof_captures\.lam_1 differs: typed: fn lam_1 0 \(Nat Nat\) Nat 0 \| plain: fn lam_1 0 \(Nat\) Nat 0\$" "$OUT/both.txt" || { bad "the lifted lambda is not reported with its two programs"; grep -E "^BOTH $M\.proof_captures\.lam_1 " "$OUT/both.txt" | cut -c1-300; }
 n=$(grep -c '^BOTH ' "$OUT/both.txt")
-checks=$((checks+1)); [ "$n" = 66 ] || { bad "$n BOTH records, not the sixty-six of the fixture"; grep '^BOTH ' "$OUT/both.txt" | cut -c1-120; }
+checks=$((checks+1)); [ "$n" = 79 ] || { bad "$n BOTH records, not the seventy-nine of the fixture: its sixty-six programs and the thirteen instances they take"; grep '^BOTH ' "$OUT/both.txt" | cut -c1-120; }
+# each instance read from its template's source is the program the erasure of the elaborated body gives
+checks=$((checks+1)); [ "$(grep '^BOTH ' "$OUT/both.txt" | grep -c '\.of\..* same$')" = 13 ] || { bad "the fixture's thirteen instances are not each read the same both ways"; grep '^BOTH ' "$OUT/both.txt" | grep '\.of\.' | grep -v ' same$' | cut -c1-300; }
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT $F > "$OUT/plain.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || bad "the load without the flag failed (exit $rc)"
 checks=$((checks+1)); if grep -q '^BOTH ' "$OUT/plain.txt"; then bad "a load without --both has BOTH records"; fi
@@ -111,21 +131,64 @@ checks=$((checks+1)); [ "$rc" = 0 ] || bad "the run under --unchecked failed (ex
 checks=$((checks+1)); cmp -s "$OUT/b_run.txt" "$OUT/b_want.txt" || { bad "the run under --unchecked does not print the two lines expected"; cut -c1-200 "$OUT/b_run.txt" | head -5; }
 P='pins\.readings\.build_proof'
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/build_proof.shard > "$OUT/p_checked.txt" 2>&1; rc=$?
-checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DEFINE $P\.first " "$OUT/p_checked.txt" && grep -Eq "^REALIZE List\.take " "$OUT/p_checked.txt" && grep -Eq "^TEMPLATE $P\.twice " "$OUT/p_checked.txt"; } || { bad "without the flag the fixture is not a definition, a realization and a template (exit $rc)"; grep -E "$P\.first|List\.take|$P\.twice|^LOAD" "$OUT/p_checked.txt" | head -5 | cut -c1-300; }
+checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DEFINE $P\.first " "$OUT/p_checked.txt" && grep -Eq "^REALIZE List\.take " "$OUT/p_checked.txt" && grep -Eq "^TEMPLATE $P\.twice static=f equations=$P\.twice\.eq_1\$" "$OUT/p_checked.txt" && grep -Eq "^TEMPLATE $P\.four " "$OUT/p_checked.txt" && grep -Eq "^DEFINE $P\.guarded " "$OUT/p_checked.txt"; } || { bad "without the flag the fixture is not a definition, a realization, two templates and a fn with a proof binder (exit $rc)"; grep -E "$P\.first|List\.take|^TEMPLATE|$P\.guarded|^LOAD" "$OUT/p_checked.txt" | head -5 | cut -c1-300; }
+# the five instances: a name, a partial application, a lambda, an operation of Init, a template passing its function on
+INSTS=("twice\.of\.pins_readings_build_proof_inc_0 of=$P\.twice shapes=$P\.inc/0" "twice\.of\.pins_readings_build_proof_add_1 of=$P\.twice shapes=$P\.add/1" "twice\.of\.pins_readings_build_proof_by_lam_lam_1_1 of=$P\.twice shapes=$P\.by_lam\.lam_1/1" "twice\.of\.Nat_add_1 of=$P\.twice shapes=Nat\.add/1" "four\.of\.pins_readings_build_proof_inc_0 of=$P\.four shapes=$P\.inc/0")
+for i in "${INSTS[@]}"; do
+  checks=$((checks+1)); grep -Eq "^INSTANCE $P\.pins_readings_build_proof_$i equations=$P\." "$OUT/p_checked.txt" || bad "the checked load has no instance …$i with its equations"
+done
+checks=$((checks+1)); [ "$(grep -c '^INSTANCE ' "$OUT/p_checked.txt")" = 5 ] || bad "the checked load builds $(grep -c '^INSTANCE ' "$OUT/p_checked.txt") instances, not 5"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/build_proof.shard > "$OUT/p_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^RUNNABLE fn $P\.first why=unchecked route=e_first\$" "$OUT/p_unchecked.txt"; } || { bad "a fn that writes a proof is not its program under --unchecked (exit $rc)"; grep -E "$P\.first|^LOAD" "$OUT/p_unchecked.txt" | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^RUNNABLE realize List\.take why=unchecked route=e_first\$" "$OUT/p_unchecked.txt" || { bad "a realize whose equations are theorems is not its body's program under --unchecked"; grep -E "List\.take" "$OUT/p_unchecked.txt" | head -3 | cut -c1-300; }
-checks=$((checks+1)); if grep -Eq "^(ACCEPT|DEFINE|REALIZE|TEMPLATE|REFUSE) |$P\.twice" "$OUT/p_unchecked.txt"; then bad "a load under --unchecked checks, refuses or reads a template"; grep -E "^(ACCEPT|DEFINE|REALIZE|TEMPLATE|REFUSE) |$P\.twice" "$OUT/p_unchecked.txt" | head -3 | cut -c1-300; fi
-# the programs are the same text in both loads: `first` and `List.take`, and nothing of `twice`
+checks=$((checks+1)); if grep -Eq "^(ACCEPT|DEFINE|REALIZE|REFUSE) " "$OUT/p_unchecked.txt"; then bad "a load under --unchecked checks or refuses"; grep -E "^(ACCEPT|DEFINE|REALIZE|REFUSE) " "$OUT/p_unchecked.txt" | head -3 | cut -c1-300; fi
+# a template is one under the flag too, read from its source: no equations, and each instance a program alone
+checks=$((checks+1)); { grep -Eq "^TEMPLATE $P\.twice static=f equations=\$" "$OUT/p_unchecked.txt" && grep -Eq "^TEMPLATE $P\.four static=f equations=\$" "$OUT/p_unchecked.txt"; } || { bad "the two templates are not read from their source under --unchecked"; grep -E "^TEMPLATE|$P\.(twice|four) " "$OUT/p_unchecked.txt" | head -3 | cut -c1-300; }
+for i in "${INSTS[@]}"; do
+  checks=$((checks+1)); grep -Eq "^INSTANCE $P\.pins_readings_build_proof_$i equations=\$" "$OUT/p_unchecked.txt" || bad "under --unchecked there is no instance …$i"
+done
+checks=$((checks+1)); [ "$(grep -c '^INSTANCE ' "$OUT/p_unchecked.txt")" = 5 ] || bad "under --unchecked the load builds $(grep -c '^INSTANCE ' "$OUT/p_unchecked.txt") instances, not 5"
+# an arrow that is a proof's makes no template: the fn is its program
+checks=$((checks+1)); grep -Eq "^RUNNABLE fn $P\.guarded why=unchecked route=e_first\$" "$OUT/p_unchecked.txt" || { bad "a fn whose binder is an implication is not its program under --unchecked"; grep -E "$P\.guarded" "$OUT/p_unchecked.txt" | cut -c1-300; }
+# the programs are the same text in both loads: `first`, `List.take`, the five instances and the lifted lambda; no line for a template
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --dump v3/pins/readings/build_proof.shard > "$OUT/p_checked.dump" 2>&1; rc=$?
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --dump v3/pins/readings/build_proof.shard > "$OUT/p_unchecked.dump" 2>&1; ru=$?
-checks=$((checks+1)); { [ "$rc" = 0 ] && [ "$ru" = 0 ] && grep -q '^fn first ' "$OUT/p_checked.dump" && grep -q '^fn List\.take ' "$OUT/p_checked.dump" && ! grep -q 'twice' "$OUT/p_checked.dump" && cmp -s "$OUT/p_checked.dump" "$OUT/p_unchecked.dump"; } || { bad "the fixture's programs under --unchecked are not the checked load's (exit $rc, $ru)"; diff "$OUT/p_checked.dump" "$OUT/p_unchecked.dump" | head -4 | cut -c1-300; }
+checks=$((checks+1)); { [ "$rc" = 0 ] && [ "$ru" = 0 ] && grep -q '^fn first ' "$OUT/p_checked.dump" && grep -q '^fn List\.take ' "$OUT/p_checked.dump" && grep -q '^fn by_lam\.lam_1 ' "$OUT/p_checked.dump" && [ "$(grep -c '^fn pins_readings_build_proof_[a-z]*\.of\.' "$OUT/p_checked.dump")" = 5 ] && ! grep -Eq '^fn (twice|four) ' "$OUT/p_checked.dump" && cmp -s "$OUT/p_checked.dump" "$OUT/p_unchecked.dump"; } || { bad "the fixture's programs under --unchecked are not the checked load's (exit $rc, $ru)"; diff "$OUT/p_checked.dump" "$OUT/p_unchecked.dump" | head -4 | cut -c1-300; }
+# no function value in either: no lambda and no function type in any program line
+checks=$((checks+1)); if grep -Eq '\(fun |->' "$OUT/p_unchecked.dump"; then bad "a program under --unchecked holds a lambda or a function type"; fi
+# the load that checks, reading each instance from its template's source too: the same program
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --both v3/pins/readings/build_proof.shard > "$OUT/p_both.txt" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 0 ] && [ "$(grep '^BOTH ' "$OUT/p_both.txt" | grep -c '\.of\..* same$')" = 5 ] && ! grep '^BOTH ' "$OUT/p_both.txt" | grep -qv ' same$'; } || { bad "under --both an instance's two readings are not five and the same (exit $rc)"; grep '^BOTH ' "$OUT/p_both.txt" | grep -v ' same$' | head -3 | cut -c1-300; }
 T='pins\.readings\.build_theorem'
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/build_theorem.shard > "$OUT/t_checked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^DISCHARGE $T\.count\.dec_1 proved\$" "$OUT/t_checked.txt" && grep -Eq "^ACCEPT $T\.count_two " "$OUT/t_checked.txt"; } || { bad "the descent is not proven or the theorem not accepted without the flag (exit $rc)"; grep -E "^(DISCHARGE|READ-ERROR|LOAD-ERROR|REFUSE) " "$OUT/t_checked.txt" | head -3 | cut -c1-300; }
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/build_theorem.shard > "$OUT/t_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^RUNNABLE fn $T\.count why=unchecked route=e_first\$" "$OUT/t_unchecked.txt"; } || { bad "the load of a theorem and a fulfills under --unchecked failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/t_unchecked.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); if grep -Eq '^(ACCEPT|DEFINE|DISCHARGE|PARAM|PENDING) ' "$OUT/t_unchecked.txt"; then bad "a load under --unchecked reads a theorem or a fulfills"; grep -E '^(ACCEPT|DEFINE|DISCHARGE|PARAM|PENDING) ' "$OUT/t_unchecked.txt" | head -3 | cut -c1-300; fi
+
+# ---- (6) what a call's arguments state
+S='pins\.readings\.stated'
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --both v3/pins/readings/stated.shard > "$OUT/s_both.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the load of stated.shard failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/s_both.txt" | head -5 | cut -c1-300; }
+# the three instances, each at Int: by the lambda's stated result, by the named function's, by a numeral's lambda's
+for i in "pick_Int\.of\.pins_readings_stated_before_lam_1_0 of=$S\.pick" "pick_Int\.of\.pins_readings_stated_inc_0 of=$S\.pick" "conv_Int\.of\.pins_readings_stated_zeros_lam_1_0 of=$S\.conv"; do
+  checks=$((checks+1)); grep -Eq "^INSTANCE $S\.pins_readings_stated_$i " "$OUT/s_both.txt" || { bad "no instance …$i"; grep -E '^INSTANCE ' "$OUT/s_both.txt" | cut -c1-200; }
+done
+checks=$((checks+1)); [ "$(grep -c '^INSTANCE ' "$OUT/s_both.txt")" = 3 ] || bad "stated.shard builds $(grep -c '^INSTANCE ' "$OUT/s_both.txt") instances, not 3"
+checks=$((checks+1)); { [ "$(grep -c '^BOTH ' "$OUT/s_both.txt")" = 10 ] && ! grep '^BOTH ' "$OUT/s_both.txt" | grep -qv ' same$'; } || { bad "the two readings of stated.shard are not ten and the same"; grep '^BOTH ' "$OUT/s_both.txt" | grep -v ' same$' | head -3 | cut -c1-300; }
+checks=$((checks+1)); grep -Eq "^ACCEPT $S\.before_is " "$OUT/s_both.txt" || bad "a statement with a lambda that states no result is not accepted"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --dump v3/pins/readings/stated.shard > "$OUT/s_checked.dump" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --dump v3/pins/readings/stated.shard > "$OUT/s_unchecked.dump" 2>&1; ru=$?
+checks=$((checks+1)); { [ "$rc" = 0 ] && [ "$ru" = 0 ] && grep -q '^fn before 0 (Int) Int (pins_readings_stated_pick_Int\.of\.pins_readings_stated_before_lam_1_0 (- 1 2) #0)$' "$OUT/s_checked.dump" && grep -q '^fn zeros\.lam_1 0 (Int) Int 0$' "$OUT/s_checked.dump" && cmp -s "$OUT/s_checked.dump" "$OUT/s_unchecked.dump"; } || { bad "the programs of stated.shard under --unchecked are not the checked load's, at Int (exit $rc, $ru)"; diff "$OUT/s_checked.dump" "$OUT/s_unchecked.dump" | head -4 | cut -c1-300; }
+SS='pins\.readings\.stated_short'
+WANT="lambda_result: a lambda passed as a function states its result type, as a fn does: \(fun \(\(x TYPE\)…\) RESULT E\)"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/stated_short.shard > "$OUT/ss_checked.txt" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_checked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_checked.txt")" = 1 ]; } || { bad "the load that checks does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_checked.txt" | head -3 | cut -c1-300; }
+checks=$((checks+1)); grep -Eq "^DEFINE $SS\.clamp " "$OUT/ss_checked.txt" || bad "a dite's branch without a result is not read by the load that checks"
+checks=$((checks+1)); grep -Eq "^DEFINE $SS\.each_twice " "$OUT/ss_checked.txt" || bad "a recursive def's lambda without a result is not accepted: a def is no program"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/stated_short.shard > "$OUT/ss_unchecked.txt" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_unchecked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_unchecked.txt")" = 1 ]; } || { bad "the load under --unchecked does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_unchecked.txt" | head -3 | cut -c1-300; }
+checks=$((checks+1)); grep -Eq "^RUNNABLE fn $SS\.clamp why=unchecked route=e_first\$" "$OUT/ss_unchecked.txt" || bad "a dite's branch without a result is not read under --unchecked"
 
 echo "readings_test: $checks checks, $fail failed"
 exit $fail

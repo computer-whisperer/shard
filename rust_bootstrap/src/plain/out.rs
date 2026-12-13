@@ -122,6 +122,8 @@ fn term(t: &Tables, tm: &Tm) -> String {
         }
         Tm::If(c, a, b) => format!("(if {} {} {})", term(t, c), term(t, a), term(t, b)),
         Tm::Absurd => "(absurd)".to_string(),
+        // lifted before any program is kept
+        Tm::Lam(_, _, b) => format!("(fun {})", term(t, b)),
     }
 }
 
@@ -226,6 +228,8 @@ fn ast_term(tm: &Tm) -> ast::Expr {
         Tm::If(c, a, b) => ast::Expr::If(Box::new(ast_term(c)), Box::new(ast_term(a)), Box::new(ast_term(b))),
         // a refuted row: stuck if reached
         Tm::Absurd => ast::Expr::Call("absurd".into(), Vec::new()),
+        // lifted before any program is kept: stuck if one were reached
+        Tm::Lam(..) => ast::Expr::Call("lambda".into(), Vec::new()),
     }
 }
 
