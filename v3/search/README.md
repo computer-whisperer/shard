@@ -166,7 +166,7 @@ caller exists yet.
 Work is counted in function entries, the machine's fuel, so a count means the same on every
 engine.
 
-## What is measured (2026-11-26, the test's problems; work in function entries)
+## What is measured (the test's problems; work in function entries)
 
 | problem | lazy | generate and test |
 |---|---|---|
@@ -201,7 +201,7 @@ function calls the sketch's own function with nothing saying on what, a half-dec
 can loop without asking for anything more, and each such branch is run to the round's fuel —
 the last two rows, the same two sketches as the first two of the four above them.
 
-## On a machine model (2026-11-26, by hand: `test/tasks/span.shard`)
+## On a machine model (by hand: `test/tasks/span.shard`)
 
 The unknown is a `(List Instr)` of the x86-64 model (`v3/models/x86`), folded through the
 model's `exec` from three starting states; the goal reads `rax` at the end. Registers are
@@ -219,6 +219,54 @@ neighbours. So `find` runs a real machine model as it is, and is of use there fo
 one or two instructions; past that it needs what it does not have — two instruction lists
 that leave every test state the same are one candidate, not two. The file is not among the
 suite's problems: a load of the model is too long for the bootstrap.
+
+## A proof as the unknown (by hand: `test/tasks/kjudge*.shard`)
+
+The unknown is a proof and the goal is a judge of it. The environment is small and K checks it
+from the empty one: `Nat`, three predicates and a handful of axioms (`p0 : P 0`,
+`pq : ∀ n, P n → Q n`, `qr : ∀ n, Q n → R (n+1)`, `ps : ∀ n, P n → P (n+1)`). Three judges
+over the same machine, on theorems that take one, two and three lemmas:
+
+| the judge | one lemma | two | three |
+|---|---|---|---|
+| K's `check` on the whole proof, a term of constants and applications (`kjudge.shard`; six constants) | found, 865,564 entries | found, 164.5 million, 2 min | not within a billion |
+| K asked part by part — `infer`, `whnf`, `is_def_eq`, a function before its argument (`kjudge2.shard` `by_parts`; eight constants) | found, 576,254 | found, 28.7 million | not within a billion |
+| a checker written for the search, the unknown a tree of lemmas each with the term it is applied at; K checks the answer once (`kjudge2.shard` `judged`; five lemmas) | found, 30,456 | found, 31,648 | found, 32,275 |
+
+K is no judge for a search: its terms carry a hash made when they are built, so K is handed
+whole terms only, and a candidate is refused after it is decided to the last node. In the
+last row about 30,000 entries of each figure are K's one check of the answer; the search
+refused 9, 15 and 27 candidates. A lemma applied at a term of 2, 6, 12 and 24 nodes is found
+by that checker with 19, 36, 60 and 108 refusals: the comparison of the lemma's conclusion
+with the goal settles the term a node at a time, as matching does. K asked part by part
+takes 3.8 million entries at 2 nodes and does not finish at 6.
+
+Where a lemma has a term its conclusion does not name — the middle of
+`tr : a < b → b < c → a < c` — the checker that compares terms has the machine enumerate it
+(`kjudge3.shard`). A checker that keeps what each variable stands for, with the unknown the
+proof's outline alone — which lemma over which proofs — does not (`kjudge4.shard`, a
+first-order unifier in the goal). Entries to prove `0 < k` from `ls : n < n+1` and `tr`:
+
+| k | 2 | 3 | 4 | 5 | 8 | 12 |
+|---|---|---|---|---|---|---|
+| terms compared | 228 | 3,192 | 128,356 | 10.9 million | | |
+| variables kept by the checker | 67 | 234 | 832 | 3,288 | 271,892 | 105 million, 100 s |
+
+The second row grows about four times a step: every bracketing of a chain of `tr` is a
+proof, and the walk meets all the smaller ones first. The machine ran 0.2 to 1.4 million
+entries a second on these.
+
+A goal with a cheap test before a costly one needs `--fuel-min`: a round's fuel follows the
+costliest answer so far, a refusal is cheap, and the candidate that passes the cheap test
+runs out in K's check — `bounded … out=1`, the round not walked again because other branches
+answered no. The files are run with K's implementation linked (`v3/kernel/k` as a second
+root; `kjudge3` and `kjudge4` need none), and are not among the suite's problems:
+
+```
+$F --fuel 200000 --size 17 --budget 1000000000 --goal $T.kjudge.t2 v3/search/test/tasks/kjudge.shard v3/kernel/k
+$F --fuel-min 1000000 --fuel 4000000 --size 40 --goal $T.kjudge2.vs4 v3/search/test/tasks/kjudge2.shard v3/kernel/k
+$F --size 40 --budget 300000000 --goal $T.kjudge4.lt12 v3/search/test/tasks/kjudge4.shard
+```
 
 ## What is not here yet
 

@@ -1,0 +1,253 @@
+;;; v3/search/test/tasks/kjudge2.shard — `find` for a proof, two more ways of judging one
+;;; (kjudge.shard hands K the whole proof). The environment is kjudge.shard's and two constants
+;;; more, `add : Nat → Nat → Nat` and `qa : ∀ n, P 0 → Q n`, so that a lemma can be applied at a
+;;; term of any size.
+;;;   PART BY PART (`b…`): K's `infer`, `whnf` and `is_def_eq` are asked of each part of the proof
+;;;   as it is read — an application's function before its argument, a conclusion that does not
+;;;   turn on the argument before the argument —, so a part K refuses ends its branch before the
+;;;   rest is decided. Every yes and no is K's.
+;;;   A JUDGE WRITTEN FOR THE SEARCH (`v…`): terms, claims and proofs as plain types, a lemma's
+;;;   conclusion compared with the goal constructor by constructor (`holds`), so the term a lemma
+;;;   is applied at is settled a node at a time by the comparison that reads it. K checks what
+;;;   that judge accepted, once, as a theorem.
+;;; The theorems: kjudge.shard's three, and `Q t` at four terms t of 2, 6, 12 and 24 nodes, each
+;;; one lemma (`qa t p0`). A measurement, run by hand with `v3/kernel/k` as a second root.
+
+(import "../../../kernel/k")
+(import "../../../kernel/test/decls_kit.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.k)
+(use kernel.decl)
+(use kernel.expr)
+(use kernel.name)
+(use kernel.sym)
+(use kernel.util)
+(use kernel.verdict)
+(use kernel.decl.ConstantVal)
+(use kernel.decl.Declaration)
+(use kernel.decl.DefinitionSafety)
+(use kernel.expr.BinderInfo)
+(use kernel.expr.Expr)
+(use kernel.level.Level)
+(use kernel.verdict.KRes)
+(use kernel.test.decls_kit)
+
+;; ---- the environment ------------------------------------------------------------------------
+(fn kc ((s Symbol)) Expr (mk_const (n1 s) nil))
+(fn k_succ () Expr (mk_const (succ_n) nil))
+(fn app1 ((s Symbol) (a Expr)) Expr (mk_app (kc s) a))
+(fn nvar () Name (n1 (sym "n")))
+(fn hvar () Name (n1 (sym "h")))
+(fn step_same ((a Symbol) (b Symbol)) Expr
+  (mk_pi (nvar) BDefault (nat) (mk_pi (hvar) BDefault (app1 a (mk_bvar 0)) (app1 b (mk_bvar 1)))))
+(fn step_succ ((a Symbol) (b Symbol)) Expr
+  (mk_pi (nvar) BDefault (nat)
+    (mk_pi (hvar) BDefault (app1 a (mk_bvar 0)) (app1 b (mk_app (k_succ) (mk_bvar 1))))))
+;; ∀ n, P 0 → Q n
+(fn qa_type () Expr
+  (mk_pi (nvar) BDefault (nat)
+    (mk_pi (hvar) BDefault (app1 (sym "P") (zero)) (app1 (sym "Q") (mk_bvar 1)))))
+(fn pred () Expr (mk_pi (nvar) BDefault (nat) (mk_sort LZero)))
+(fn add_type () Expr (mk_pi (nvar) BDefault (nat) (mk_pi (hvar) BDefault (nat) (nat))))
+(fn ax ((s Symbol) (t Expr)) Declaration (AxiomDecl (cv (n1 s) nil t) false))
+(fn with_decl ((e CheckedEnv) (d Declaration)) CheckedEnv (env_after (check e (st_init) d) e))
+(fn env_preds () CheckedEnv
+  (with_decl
+    (with_decl
+      (with_decl (with_decl (with_decl (env_empty) (nat_decl)) (ax (sym "add") (add_type)))
+        (ax (sym "P") (pred)))
+      (ax (sym "Q") (pred)))
+    (ax (sym "R") (pred))))
+(fn env_all () CheckedEnv
+  (with_decl
+    (with_decl
+      (with_decl
+        (with_decl (with_decl (env_preds) (ax (sym "p0") (app1 (sym "P") (zero))))
+          (ax (sym "pq") (step_same (sym "P") (sym "Q"))))
+        (ax (sym "qr") (step_succ (sym "Q") (sym "R"))))
+      (ax (sym "ps") (step_succ (sym "P") (sym "P"))))
+    (ax (sym "qa") (qa_type))))
+(fn k_accepts ((e CheckedEnv) (x Expr) (stmt Expr)) Bool
+  (accepted (check e (st_init) (ThmDecl (cv (n1 (sym "t")) nil stmt) x (list (n1 (sym "t")))))))
+
+;; ---- terms and claims, plain; the theorems ----------------------------------------------------
+(type Tm (Mz) (Ms Tm) (Madd Tm Tm))
+(type Cl (ClP Tm) (ClQ Tm) (ClR Tm))
+(fn tm_expr ((t Tm)) Expr
+  (measure (struct t))
+  (match t
+    (Mz (zero))
+    ((Ms x) (mk_app (k_succ) (tm_expr x)))
+    ((Madd x y) (mk_app (mk_app (kc (sym "add")) (tm_expr x)) (tm_expr y)))))
+(fn cl_expr ((c Cl)) Expr
+  (match c
+    ((ClP t) (app1 (sym "P") (tm_expr t)))
+    ((ClQ t) (app1 (sym "Q") (tm_expr t)))
+    ((ClR t) (app1 (sym "R") (tm_expr t)))))
+(fn g1 () Cl (ClQ Mz))
+(fn g2 () Cl (ClR (Ms Mz)))
+(fn g3 () Cl (ClR (Ms (Ms Mz))))
+;; terms of 2, 6, 12 and 24 nodes
+(fn s1 () Tm (Ms Mz))
+(fn s2 () Tm (Madd (Ms Mz) (Ms (Ms Mz))))
+(fn s3 () Tm (Madd (s2) (Ms (Madd Mz (Ms Mz)))))
+(fn s4 () Tm (Madd (s3) (Madd (Ms (s2)) (Ms (Ms Mz)))))
+
+;; ---- part by part: K asked of each part as it is read ---------------------------------------
+(type Pf (Tz) (Ts) (Tadd) (Tp0) (Tpq) (Tqr) (Tps) (Tqa) (Tap Pf Pf))
+(fn kctx ((e CheckedEnv)) Ctx (ctx_new e nil (some nil) Safe false (budget_ticks)))
+(fn kdepth () Int 300)
+;; the type K infers for a term, checking it
+(fn kty ((e CheckedEnv) (x Expr)) (Option Expr)
+  (match (infer (kctx e) (st_for e) (kdepth) x false)
+    ((KOk _ t) (some t))
+    (_ none)))
+(fn keq ((e CheckedEnv) (a Expr) (b Expr)) Bool
+  (match (is_def_eq (kctx e) (st_for e) (kdepth) a b)
+    ((KOk _ r) r)
+    (_ false)))
+;; a type K brings to a function type: its domain and its body
+(fn kpi ((e CheckedEnv) (t Expr)) (Option (Prod Expr Expr))
+  (match (whnf (kctx e) (st_for e) (kdepth) t)
+    ((KOk _ (Pi _ _ _ dom body)) (some (Prod.mk dom body)))
+    (_ none)))
+(fn typed ((e CheckedEnv) (x Expr)) (Option (Prod Expr Expr))
+  (match (kty e x)
+    ((some t) (some (Prod.mk x t)))
+    (none none)))
+(fn typed_as ((e CheckedEnv) (x Expr) (want Expr)) (Option Expr)
+  (match (kty e x)
+    ((some t) (if (keq e t want) (some x) none))
+    (none none)))
+(fn leaf_expr ((p Pf)) Expr
+  (match p
+    (Tz (zero))
+    (Ts (k_succ))
+    (Tadd (kc (sym "add")))
+    (Tp0 (kc (sym "p0")))
+    (Tpq (kc (sym "pq")))
+    (Tqr (kc (sym "qr")))
+    (Tps (kc (sym "ps")))
+    (Tqa (kc (sym "qa")))
+    ((Tap _ _) (zero))))
+;; a proof's term and its type, read function first; then against a type that is wanted
+(fn syn ((e CheckedEnv) (p Pf)) (Option (Prod Expr Expr))
+  (match p
+    ((Tap f a)
+     (match (syn e f)
+       (none none)
+       ((some (Prod.mk fe ft))
+        (match (kpi e ft)
+          (none none)
+          ((some (Prod.mk dom _))
+           (match (chk e a dom)
+             (none none)
+             ((some ae) (typed e (mk_app fe ae)))))))))
+    (_ (typed e (leaf_expr p)))))
+(fn chk ((e CheckedEnv) (p Pf) (want Expr)) (Option Expr)
+  (match p
+    ((Tap f a)
+     (match (syn e f)
+       (none none)
+       ((some (Prod.mk fe ft))
+        (match (kpi e ft)
+          (none none)
+          ((some (Prod.mk dom body))
+           (if (has_loose_bvars body) (chk_arg e fe a dom want)
+           (if (keq e body want) (chk_arg e fe a dom want)
+           none)))))))
+    (_ (typed_as e (leaf_expr p) want))))
+(fn chk_arg ((e CheckedEnv) (fe Expr) (a Pf) (dom Expr) (want Expr)) (Option Expr)
+  (match (chk e a dom)
+    (none none)
+    ((some ae) (typed_as e (mk_app fe ae) want))))
+(fn by_parts ((p Pf) (g Cl)) Bool
+  (let ((e CheckedEnv (env_all)))
+    (match (chk e p (cl_expr g))
+      (none false)
+      ((some x) (k_accepts e x (cl_expr g))))))
+(fn b1 ((p Pf)) Bool (by_parts p (g1)))
+(fn b2 ((p Pf)) Bool (by_parts p (g2)))
+(fn b3 ((p Pf)) Bool (by_parts p (g3)))
+(fn bs1 ((p Pf)) Bool (by_parts p (ClQ (s1))))
+(fn bs2 ((p Pf)) Bool (by_parts p (ClQ (s2))))
+(fn bs3 ((p Pf)) Bool (by_parts p (ClQ (s3))))
+(fn bs4 ((p Pf)) Bool (by_parts p (ClQ (s4))))
+
+;; ---- a judge written for the search ----------------------------------------------------------
+;; a proof: a lemma, the term it is applied at, the proof of its premise
+(type Pr (Lp0) (Lpq Tm Pr) (Lqr Tm Pr) (Lps Tm Pr) (Lqa Tm Pr))
+(fn tm_eq ((a Tm) (b Tm)) Bool
+  (measure (struct a))
+  (match a
+    (Mz
+      (match b
+        (Mz true)
+        (_ false)))
+    ((Ms x)
+     (match b
+       ((Ms y) (tm_eq x y))
+       (_ false)))
+    ((Madd x1 x2)
+     (match b
+       ((Madd y1 y2) (if (tm_eq x1 y1) (tm_eq x2 y2) false))
+       (_ false)))))
+(fn cl_eq ((a Cl) (b Cl)) Bool
+  (match a
+    ((ClP x)
+     (match b
+       ((ClP y) (tm_eq x y))
+       (_ false)))
+    ((ClQ x)
+     (match b
+       ((ClQ y) (tm_eq x y))
+       (_ false)))
+    ((ClR x)
+     (match b
+       ((ClR y) (tm_eq x y))
+       (_ false)))))
+;; whether p proves g: the lemma's conclusion at its term is g, then its premise is proven
+(fn holds ((p Pr) (g Cl)) Bool
+  (measure (struct p))
+  (match p
+    (Lp0 (cl_eq (ClP Mz) g))
+    ((Lpq n h) (if (cl_eq (ClQ n) g) (holds h (ClP n)) false))
+    ((Lqr n h) (if (cl_eq (ClR (Ms n)) g) (holds h (ClQ n)) false))
+    ((Lps n h) (if (cl_eq (ClP (Ms n)) g) (holds h (ClP n)) false))
+    ((Lqa n h) (if (cl_eq (ClQ n) g) (holds h (ClP Mz)) false))))
+(fn pr_expr ((p Pr)) Expr
+  (measure (struct p))
+  (match p
+    (Lp0 (kc (sym "p0")))
+    ((Lpq n h) (mk_app (mk_app (kc (sym "pq")) (tm_expr n)) (pr_expr h)))
+    ((Lqr n h) (mk_app (mk_app (kc (sym "qr")) (tm_expr n)) (pr_expr h)))
+    ((Lps n h) (mk_app (mk_app (kc (sym "ps")) (tm_expr n)) (pr_expr h)))
+    ((Lqa n h) (mk_app (mk_app (kc (sym "qa")) (tm_expr n)) (pr_expr h)))))
+(fn judged ((p Pr) (g Cl)) Bool
+  (if (holds p g) (k_accepts (env_all) (pr_expr p) (cl_expr g)) false))
+(fn v1 ((p Pr)) Bool (judged p (g1)))
+(fn v2 ((p Pr)) Bool (judged p (g2)))
+(fn v3 ((p Pr)) Bool (judged p (g3)))
+(fn vs1 ((p Pr)) Bool (judged p (ClQ (s1))))
+(fn vs2 ((p Pr)) Bool (judged p (ClQ (s2))))
+(fn vs3 ((p Pr)) Bool (judged p (ClQ (s3))))
+(fn vs4 ((p Pr)) Bool (judged p (ClQ (s4))))
+
+;; ---- the proofs written out, for the check that each arrangement accepts them ----------------
+(fn tm_pf ((t Tm)) Pf
+  (measure (struct t))
+  (match t
+    (Mz Tz)
+    ((Ms x) (Tap Ts (tm_pf x)))
+    ((Madd x y) (Tap (Tap Tadd (tm_pf x)) (tm_pf y)))))
+(fn pf3 () Pf
+  (Tap (Tap Tqr (tm_pf (Ms Mz))) (Tap (Tap Tpq (tm_pf (Ms Mz))) (Tap (Tap Tps Tz) Tp0))))
+(fn pr3 () Pr (Lqr (Ms Mz) (Lpq (Ms Mz) (Lps Mz Lp0))))
+(fn cb3 () Bool (b3 (pf3)))
+(fn cbs4 () Bool (bs4 (Tap (Tap Tqa (tm_pf (s4))) Tp0)))
+(fn cb_no () Bool (b2 (pf3)))
+(fn cv3 () Bool (v3 (pr3)))
+(fn cvs4 () Bool (vs4 (Lqa (s4) Lp0)))
+(fn cv_no () Bool (v2 (pr3)))
