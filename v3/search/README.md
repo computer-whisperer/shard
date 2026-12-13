@@ -256,6 +256,19 @@ The second row grows about four times a step: every bracketing of a chain of `tr
 proof, and the walk meets all the smaller ones first. The machine ran 0.2 to 1.4 million
 entries a second on these.
 
+What interpretation costs a judge (`kbench.shard`: one program, as a binary and under the
+machine, each judge asked some ten thousand times in a loop):
+
+| the judge | entries | as a binary | on the machine |
+|---|---|---|---|
+| K's `check` of the theorem of three lemmas | 5,816 | 19 µs | 3.5 to 4.7 ms |
+| the checker with its unifier, a chain of sixteen lemmas | 1,369 | 4 µs | 0.9 to 1.3 ms |
+
+The machine runs a judge 200 to 300 times slower than the judge compiled: 1.1 to 1.6
+million entries a second against some 300 million. `ev` runs it about as the machine does.
+Two thirds of the machine's time is allocation for the run it keeps as a value (`nv_ret`,
+`nv_term`).
+
 A goal with a cheap test before a costly one needs `--fuel-min`: a round's fuel follows the
 costliest answer so far, a refusal is cheap, and the candidate that passes the cheap test
 runs out in K's check — `bounded … out=1`, the round not walked again because other branches
@@ -281,6 +294,10 @@ $F --size 40 --budget 300000000 --goal $T.kjudge4.lt12 v3/search/test/tasks/kjud
 - Code is stored for a named hole of a function in a file of the load's root; not for a bare
   `(hole)`, and not for a function inside a sealed directory. A function with stored code is
   searched again only once its text changes or its sidecar's entry is removed.
+- A goal runs interpreted, and whole: it calls no compiled function, and no host call — an
+  `extern` that is no hole function is where the machine is stuck. So a judge that needs the
+  toolchain (a session, a step of the elaborator) is not asked from a goal, and one written
+  in the goal runs at the machine's speed (above).
 - The goal is a program the author writes. Nothing yet turns a `requirement` or a `theorem`
   into one, and `find` does not prove the property of what it found: with the code in the
   sidecar that is `prove`'s part, over a `theorem … auto` the author states. A property's tests

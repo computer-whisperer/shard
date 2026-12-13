@@ -1,0 +1,96 @@
+;;; v3/search/test/tasks/kbench.shard — what interpretation costs a judge: one program, run as a
+;;; binary, by `ev` and by the narrowing machine. Two judges, each asked N times in a loop, a
+;;; proof that holds and one that does not in turn:
+;;;   K's `check` of a theorem of three lemmas (kjudge.shard's environment and proof);
+;;;   kjudge4.shard's checker with its unifier, on a chain of sixteen lemmas.
+;;; Each proof is built from the loop's own values, so that a binary — which computes a closed
+;;; application once — pays for it at every turn as the other two do.
+;;;   kbench k N   kbench u N      the binary: the count of proofs accepted, N/2 rounded up
+;;;   find --goal …kbench.gk1000 … the same loop under the machine, `work=` its function entries
+;;; A measurement, run by hand with `v3/kernel/k` as a second root; not among the suite's
+;;; problems.
+
+(import "../../../kernel/k")
+(import "../../../kernel/test/decls_kit.shard")
+(import "../../../kernel/host.shard")
+(import "../../../ast/sexpr.shard")
+(import "kjudge.shard")
+(import "kjudge4.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.k)
+(use kernel.decl)
+(use kernel.expr)
+(use kernel.host)
+(use kernel.host.World)
+(use kernel.name)
+(use kernel.sym)
+(use kernel.util)
+(use kernel.decl.Declaration)
+(use kernel.test.decls_kit)
+(use ast.sexpr)
+(use search.test.tasks.kjudge)
+(use search.test.tasks.kjudge.Pf)
+(use search.test.tasks.kjudge4)
+(use search.test.tasks.kjudge4.Tm)
+(use search.test.tasks.kjudge4.Cl)
+(use search.test.tasks.kjudge4.Sk)
+(use search.test.tasks.kjudge4.Binds)
+
+;; ---- K's check ------------------------------------------------------------------------------
+;; qr 1 (pq 1 (ps 0 p0)), its zero handed in
+(fn pf_at ((z Pf)) Pf (Tap (Tap Tqr (Tap Ts z)) (Tap (Tap Tpq (Tap Ts z)) (Tap (Tap Tps z) Tp0))))
+;; R 2 where `yes`, R 1 where not
+(fn stmt_at ((yes Bool)) Expr (app1 (sym "R") (if yes (mk_app (k_succ) (one)) (one))))
+(fn k_once ((e CheckedEnv) (yes Bool) (z Pf)) Int
+  (if
+    (accepted
+      (check e (st_init)
+        (ThmDecl (cv (n1 (sym "t")) nil (stmt_at yes)) (to_expr (pf_at z)) (list (n1 (sym "t"))))))
+    1
+    0))
+(fn k_loop ((e CheckedEnv) (n Int) (yes Bool) (z Pf) (acc Int)) Int
+  (if (<= n 0) acc (k_loop e (- n 1) (bool_not yes) z (+ acc (k_once e yes z)))))
+(fn k_run ((n Int)) Int (k_loop (env_all) n true Tz 0))
+
+;; ---- the checker with a unifier --------------------------------------------------------------
+(fn chain ((n Int)) Sk (if (<= n 1) Kls (Ktr Kls (chain (- n 1)))))
+(fn num ((n Int)) Tm (if (<= n 0) Mz (Ms (num (- n 1)))))
+(fn u_once ((yes Bool) (len Int)) Int
+  (match (prove (chain len) (ClLt Mz (num (if yes len (+ len 1)))) (Binds nil 0))
+    ((some _) 1)
+    (none 0)))
+(fn u_loop ((n Int) (yes Bool) (len Int) (acc Int)) Int
+  (if (<= n 0) acc (u_loop (- n 1) (bool_not yes) len (+ acc (u_once yes len)))))
+(fn u_run ((n Int)) Int (u_loop n true 16 0))
+
+;; ---- under the machine: the loop behind one unknown ---------------------------------------------
+(fn gk100 ((b Bool)) Bool (if b (= (k_run 100) 50) false))
+(fn gk1000 ((b Bool)) Bool (if b (= (k_run 1000) 500) false))
+(fn gk2000 ((b Bool)) Bool (if b (= (k_run 2000) 1000) false))
+(fn gu100 ((b Bool)) Bool (if b (= (u_run 100) 50) false))
+(fn gu1000 ((b Bool)) Bool (if b (= (u_run 1000) 500) false))
+(fn gu2000 ((b Bool)) Bool (if b (= (u_run 2000) 1000) false))
+;; the same loops ending in no: the machine's run alone, no answer to replay under `ev`
+(fn nk10000 ((b Bool)) Bool (if b (= (k_run 10000) 1) false))
+(fn nk20000 ((b Bool)) Bool (if b (= (k_run 20000) 1) false))
+(fn nu40000 ((b Bool)) Bool (if b (= (u_run 40000) 1) false))
+(fn nu80000 ((b Bool)) Bool (if b (= (u_run 80000) 1) false))
+;; and ending in yes: the machine's run, then `ev`'s
+(fn gk10000 ((b Bool)) Bool (if b (= (k_run 10000) 5000) false))
+(fn gu40000 ((b Bool)) Bool (if b (= (u_run 40000) 20000) false))
+;; nothing run: the load and the search's own start
+(fn g0 ((b Bool)) Bool b)
+
+;; ---- the binary, and `load --run` -------------------------------------------------------------
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk args w1)
+     (match args
+       ((cons which (cons n nil))
+        (write_line
+          (show_int
+            (if (int_list_eq which (utf8 "k")) (k_run (digits_val n 0)) (u_run (digits_val n 0))))
+          w1))
+       (_ (exit 2 (write_line (utf8 "kbench (k|u) N") w1)))))))
