@@ -131,6 +131,10 @@
 (fn el_program ((e El)) El
   (match e
     ((El w m c (Gen o k ds h _)) (El w m c (Gen o k ds h true)))))
+;; the state after a term read under another state's program mode, in the mode of `was`
+(fn el_program_as ((was El) (e El)) El
+  (match e
+    ((El w m c (Gen o k ds h _)) (El w m c (Gen o k ds h (el_in_program was))))))
 (fn el0 ((sc Scope) (env CheckedEnv) (lps (List Name)) (defining (List Defd)) (owner Name)) El
   (El (w0 env) (mc0) (cx0 sc env lps defining) (Gen owner 1 nil none false)))
 (fn el_env ((e El)) CheckedEnv (w_env (el_w e)))
@@ -1195,7 +1199,7 @@
     (let
       ((r ERes
          (match a
-           ((ASrc s) (elab e s (some dom) depth))
+           ((ASrc s) (el_res_as e (elab (el_at_type e dom s) s (some dom) depth)))
            ((AVal v vty) (check_expected e v vty (some dom))))))
       (match r
         ((EErr r1 msg) (EErr r1 msg))
@@ -1354,6 +1358,32 @@
         (utf8 "(forall ((x TYPE)…) TERM)"))))))
 ;; a lambda that is a function at run time: a binder of it is data, and so is its body — no
 ;; proposition or type (a predicate, a motive) and no proof (a `dite`'s branch binds a proof)
+;; a program's body read at a type whose terms do not run — a proposition, whose term is a
+;; proof, or a sort, whose term is a type — is no program there: a lambda in a proof is
+;; erased with it, and the reading of programs alone passes the proof over unread
+;; (classify.shard written_data). The type is looked at only where the source writes a lambda
+(fn el_at_type ((e El) (ty Expr) (s SExpr)) El
+  (if (bool_not (el_in_program e)) e
+  (if (bool_not (writes_lambda s)) e
+  (if (no_run_type e ty) (el_no_program e)
+  e))))
+(fn el_no_program ((e El)) El
+  (match e
+    ((El w m c (Gen o k ds h _)) (El w m c (Gen o k ds h false)))))
+(fn el_res_as ((was El) (r ERes)) ERes
+  (match r
+    ((EOk e1 v vty) (EOk (el_program_as was e1) v vty))
+    ((EErr x m) (EErr x m))))
+(fn no_run_type ((e El) (ty Expr)) Bool
+  (match (el_whnf e ty)
+    ((Prod.mk _ (Sort _ _)) true)
+    ((Prod.mk e1 tw)
+     (match (el_infer e1 tw)
+       ((Prod.mk e2 (some s))
+        (match (el_whnf e2 s)
+          ((Prod.mk _ sw) (is_prop_sort sw))))
+       ((Prod.mk _ none) false)))))
+(fn writes_lambda ((s SExpr)) Bool (sexpr_mentions s (sym "fun")))
 (fn lam_runs ((e El) (lvs (List Level)) (vty Expr)) Bool
   (if (bool_not (any_data_level e lvs)) false
   (match (el_whnf e vty)
@@ -1447,13 +1477,13 @@
         (match (elab_type e ty depth)
           ((EErr r2 m) (EErr r2 m))
           ((EOk e1 t _)
-           (match (elab e1 v (some t) depth)
+           (match (elab (el_at_type e1 t v) v (some t) depth)
              ((EErr r2 m) (EErr r2 m))
              ((EOk e2 val _)
-              (match (el_finish e2 val)
+              (match (el_finish (el_program_as e1 e2) val)
                 ((FinErr r2 m) (EErr r2 m))
                 ((FinOk val1)
-                 (match (el_local_val e2 n t val1)
+                 (match (el_local_val (el_program_as e1 e2) n t val1)
                    ((Prod.mk e3 fv) (let_close e fv val1 (elab_lets e3 r body expected depth)))))))))))))
     ((cons (SList (cons (SSym x) (cons v nil))) r)  ; (x TERM): the type is the term's (a body's let)
      (match (name_of_sym x)

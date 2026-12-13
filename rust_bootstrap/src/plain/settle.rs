@@ -171,8 +171,24 @@ pub fn c_type(t: &Tables, tys: &[Option<ETy>], tm: &Tm) -> Option<ETy> {
             c_type(t, &tys1, b)
         }
         Tm::If(_, b, _) => c_type(t, tys, b),
-        Tm::Absurd | Tm::Lam(..) => None,
+        Tm::Lam(ts, rt, _) => lam_type(ts, rt),
+        Tm::Absurd => None,
     }
+}
+
+/// A term at a type the reading holds for it: the typed node with no binder (classify.shard
+/// held_at). Its body is read at the type, its own type is the type, and `expand_rows` writes
+/// it out as the term: no program holds one.
+pub fn held_at(st: Option<ETy>, tm: Tm) -> Tm {
+    match st {
+        Some(ty) => Tm::Lam(Vec::new(), ty, Box::new(tm)),
+        None => tm,
+    }
+}
+
+/// The type of a typed node: with no binder, the type its term is held at; a lambda's, none.
+fn lam_type(ts: &[ETy], rt: &ETy) -> Option<ETy> {
+    if ts.is_empty() { Some(rt.clone()) } else { None }
 }
 
 /// A type that names no type parameter.
@@ -259,7 +275,8 @@ pub fn own_type(t: &Tables, tys: &[Option<ETy>], tm: &Tm) -> Option<ETy> {
             own_type(t, &tys1, b)
         }
         Tm::If(_, b, _) => own_type(t, tys, b),
-        Tm::Absurd | Tm::Lam(..) => None,
+        Tm::Lam(ts, rt, _) => lam_type(ts, rt),
+        Tm::Absurd => None,
     }
 }
 
@@ -383,6 +400,18 @@ pub fn tm_solve(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], ebs: &[EBind], arg
     sub
 }
 
+/// The same with the type expected of the call, for a call held at one (classify.shard
+/// tm_solve_at): what the arguments state, then that type against the template's result, then
+/// the rest as they read — the type arguments `settle_tm` read the arguments at.
+pub fn tm_solve_at(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], ebs: &[EBind], rt: &ETy, e: &ETy, args: &[Tm]) -> Sub {
+    let mut sub = tm_stated(t, ls, tys, ebs, args);
+    unify_ty(rt, e, &mut sub);
+    for pass in 1..3 {
+        tm_pass(t, ls, tys, ebs, args, pass, &mut sub);
+    }
+    sub
+}
+
 /// A template's call (classify.shard settle_tm). What states its type fixes the template's
 /// type parameters, whatever its place among the arguments; then the type expected of the
 /// call against the template's result. Every other argument is read at its binder's type so
@@ -410,6 +439,14 @@ fn settle_tm(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, ebs: &[EBind], 
         }
     }
     Ok(out)
+}
+
+/// The type expected of a template's call, where it can fix a type argument (classify.shard
+/// call_expected): a closed type, the template's result over a type parameter. The call is
+/// held at it, so that the instance is taken at the type arguments it was read at (take.rs
+/// `take_held`).
+fn call_expected(rt: &ETy, exp: &Option<ETy>) -> Option<ETy> {
+    if tvar_count(rt) > 0 { exp.clone().and_then(closed_type) } else { None }
 }
 
 fn settle_tm_arg(t: &Tables, tys: &[Option<ETy>], b: &EBind, nt: usize, a: Tm, sub: &Sub) -> R<Tm> {
@@ -554,7 +591,7 @@ pub fn settle_ops(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, tm: Tm) ->
         Tm::Call(f, args) => match t.templates.get(&f) {
             Some(tm) if t.find_decl(&f).is_none() => {
                 let args1 = settle_tm(t, tys, exp, &tm.ebs, &tm.rt, tm.nt, args)?;
-                Tm::Call(f, args1)
+                held_at(call_expected(&tm.rt, exp), Tm::Call(f, args1))
             }
             _ => {
                 let pts = head_ptypes(t, &f, exp);
@@ -682,6 +719,8 @@ pub fn expand_rows(tm: Tm) -> Tm {
         Tm::Match(s, arms) => Tm::Match(Box::new(expand_rows(*s)), arms.into_iter().map(|(p, b)| (p, expand_rows(b))).collect()),
         Tm::Let(rs, b) => Tm::Let(all(rs), Box::new(expand_rows(*b))),
         Tm::If(c, a, b) => Tm::If(Box::new(expand_rows(*c)), Box::new(expand_rows(*a)), Box::new(expand_rows(*b))),
+        // a typed node with no binder is written out as its term
+        Tm::Lam(ts, _, b) if ts.is_empty() => expand_rows(*b),
         Tm::Lam(ts, rt, b) => Tm::Lam(ts, rt, Box::new(expand_rows(*b))),
     }
 }

@@ -21,7 +21,9 @@
 #               source at a name, a partial application, a lambda, an operation of Init
 #             — v3/pins/readings/stated.shard: a call at the type arguments its arguments
 #               state, an argument that states none standing before the lambda or the
-#               named function that fixes its type
+#               named function that fixes its type; a `let`'s binding read at the type it
+#               states, one that names a type parameter too; a type argument that only the
+#               type expected of the call fixes
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
