@@ -87,14 +87,14 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,101 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,106 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,010 are definitions in the logic — 4,792 of them the rows of one generated table, 5,218
+10,015 are definitions in the logic — 4,792 of them the rows of one generated table, 5,223
 written, all of K's among them —, and the other 91
 are type-checked and run as programs, all of the search's library: six
 functions call themselves with no measure, 25 call each other with none, and the rest call
 those. What is proven about a toolchain function is that its recursion ends, for 814 of
-them (2,055 proofs
+them (2,056 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the
 toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a build and every
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
@@ -113,7 +113,7 @@ tie of the two engines' outputs is 42. It is not run whole on the development ma
 | `v3/ast/` | 1,000 lines | the public data: the source tree and its reader, the program trees and the registry of operators, the base definitions |
 | `v3/meta/` | 44,900 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; the four programs in `prog/` |
 | `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 80 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
-| `v3/pins/` | 602 files | small sources, each stating the outcome it expects; 390 cases for the loader |
+| `v3/pins/` | 604 files | small sources, each stating the outcome it expects; 392 cases for the loader |
 | `v3/std/` | 1,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,500 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
 | `v3/compile/` | 60,100 lines | the compile system (its top level, 10,400 lines, and its pass to x86-64 with the proof, `x86/`, 15,900), libraries of how values stand in memory (`lib/`, 11,800), the platform's module (`plat/`), one directory a program (`examples/`, 32 programs, 18,300) and its tests (`test/`). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, two programs proven from their definitions to the exit status of their files, a compiled caller linked against a hand-written function and against the compiled one, and a caller of that caller — the three functions each a module behind a view —, and twenty-six programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; and the formatter's lexer, its source unchanged, as a program that reads a file and writes its tokens —, each proven to end as its value on a World says, and each but one set of functions with its file made by that build |

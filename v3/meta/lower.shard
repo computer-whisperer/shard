@@ -30,12 +30,13 @@
 ;;; parameters and result carry the opaque type `JV` — RS is a run artifact.
 ;;;
 ;;; THE PRIMITIVES' ROWS. The eighteen bare-named primitives stay as they are.
-;;; Of those under Init's names, seven stay too — `Nat.land lor xor shiftLeft
-;;; shiftRight beq ble` —, the runtime's operation agreeing with them on the values E reaches
-;;; (cgen.shard names it); they are not renamed to the bare ones, because under `ev` the two
+;;; Of those under Init's names, eight stay too — `Nat.sub land lor xor shiftLeft
+;;; shiftRight beq ble` —, the runtime having an operation that agrees with each on the values
+;;; E reaches (cgen.shard names it; `Nat.sub`'s is its own, zero where the second operand is
+;;; the greater); they are not renamed to the bare ones, because under `ev` the two
 ;;; differ in what an erased program writes around them (`=` is a test an `if` reads) and RS
-;;; must run as the program did. Seven become an expression over both operands bound once,
-;;; where the runtime's operation differs: `Nat.sub` truncating at zero; `Nat.div`,
+;;; must run as the program did. Six become an expression over both operands bound once,
+;;; where the runtime's operation differs: `Nat.div`,
 ;;; `Int.tdiv`, `Int.ediv` zero at a zero divisor; `Nat.mod`, `Int.emod`, `Int.tmod` the
 ;;; dividend there — the same value under `ev`, whose own
 ;;; operations these are. A primitive with no row is refused, never approximated.
@@ -255,15 +256,14 @@
 
 ;; ---- the primitives' rows ----------------------------------------------------------------
 (fn lw_pn ((s Symbol)) Name (n1 s))
-;; a primitive under Init's name the runtime's operation agrees with — Nat.land (23), lor (24), xor
-;; (25), shiftLeft (26), shiftRight (27), beq (34), ble (35): kept under its own identity
+;; a primitive under Init's name the runtime has an operation for — Nat.sub (22), land (23), lor
+;; (24), xor (25), shiftLeft (26), shiftRight (27), beq (34), ble (35): kept under its own identity
 (fn lw_prim_kept ((code Int)) Bool
-  (bool_or (bool_and (<= 23 code) (<= code 27)) (bool_or (= code 34) (= code 35))))
-;; the ones that differ: Nat.sub (22), Nat.div (30), Nat.mod (31), Int.tdiv (18), Int.tmod (19),
-;; Int.ediv (20), Int.emod (21)
+  (bool_or (bool_and (<= 22 code) (<= code 27)) (bool_or (= code 34) (= code 35))))
+;; the ones that differ: Nat.div (30), Nat.mod (31), Int.tdiv (18), Int.tmod (19), Int.ediv (20),
+;; Int.emod (21)
 (fn lw_prim_expr ((code Int)) Bool
-  (bool_or (= code 22)
-    (bool_or (= code 30) (bool_or (= code 31) (bool_and (<= 18 code) (<= code 21))))))
+  (bool_or (= code 30) (bool_or (= code 31) (bool_and (<= 18 code) (<= code 21)))))
 (fn lw_prim ((p Name) (rs (List LwE)) (k Int)) LwR
   (match (prim_find p)
     (none
@@ -285,12 +285,10 @@
                " has no operation in a native binary (those that have one: the eighteen bare-named primitives; Nat.sub div mod land lor xor shiftLeft shiftRight beq ble; Int.tdiv tmod ediv emod)")))))))))
 ;; both operands bound once, then Init's result where the runtime's operation differs
 (fn lw_row ((code Int) (a LwE) (b LwE)) LwE
-  (if (= code 22)
-    (LwIf (LwPrim (lw_pn (sym "<")) (list a b)) (LwInt 0) (LwPrim (lw_pn (sym "-")) (list a b)))
   (if (bool_or (= code 30) (= code 18)) (lw_at_zero (sym "/") a b (LwInt 0))
   (if (= code 20) (lw_at_zero (sym "ediv") a b (LwInt 0))
   (if (bool_or (= code 31) (= code 21)) (lw_at_zero (sym "mod") a b a)
-  (lw_at_zero (sym "tmod") a b a))))))
+  (lw_at_zero (sym "tmod") a b a)))))
 ;; (if (= B 0) AT_ZERO (OP A B))
 (fn lw_at_zero ((op Symbol) (a LwE) (b LwE) (z LwE)) LwE
   (LwIf (LwPrim (lw_pn (sym "=")) (list b (LwInt 0))) z (LwPrim (lw_pn op) (list a b))))

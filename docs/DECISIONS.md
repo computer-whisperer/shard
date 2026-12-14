@@ -278,6 +278,21 @@ entries are explained under "Measured" at the end.
   is a second refutation with rows of its own; holding it would make the certificate a tree.
   The cost is two small eliminations for each absolute value, in a proof that reaches the last
   stage.
+- `arith` knows a truncated `Nat` difference as it knows an absolute value: under the cast
+  `(- a b)` brings its two bounds, and its equation where the rows settle which side is the
+  greater — the difference where they refute `a < b`, zero where they refute `b < a`, each by
+  an elimination of the supposition. Not a case split on the order, as Lean's `omega` makes
+  (`Int.ofNat_sub_dichotomy`): `arith` splits no case, and a counter's step stands under its
+  test, which settles the order. Not left an atom with a lemma named at each use, the form
+  the first of K's modules on `Nat` sizes has (a `have` of `Nat.sub_one_lt` before each
+  `arith`): K's counters are some 250 descents, nearly all one `arith`, and stay so. The
+  rows come after every row there was, the absolute values' among them, one kind after the
+  other (`ar_refute_more`), so a certificate weights the rows it weighted; the atoms of a
+  difference's two sides join the table after the atoms the rows gave. A test `(= k 0)`
+  settles nothing: its hypothesis is a `≠`, and `arith` has no row for one — not built; the
+  one lemma `Nat.sub_one_lt` answers it where a source tests so. The kit every load fetches
+  is eight names longer (`ar_sub_kit`): the load of one small theorem 17.11 → 17.20 · 10⁹
+  instructions.
 - A sign the rows do not settle is no case split: `arith` refuses, as it refuses every case
   split. Lean's `omega` splits there (`Int.natAbs_dichotomy`); the pinned library has no such
   lemma, and a split is a search `arith` does not otherwise make.
@@ -1280,6 +1295,16 @@ entries are explained under "Measured" at the end.
   counters and fuels, the sizes K's data carries across modules (a bound variable's index,
   a projection's, a declaration's counts), and the helper file's `len`, `nth`, `take` and
   `drop` (`OPEN.md` §3).
+- `Nat.sub` is an operation of the runtime (`rt_nat_sub`), kept under its own name by the
+  lowering as `Nat.land` and its like are; not the expression `(if (< a b) 0 (- a b))` it
+  was lowered to. An `if` that stands as an operand is lifted to a function of its own
+  (the lowering's pass JP), so each `(f (- k 1))` at `Nat` was a call of a lifted function
+  — a comparison, a branch, the subtraction, the call's count — where the same step at
+  `Int` is one inlined operation; with K's counters on `Nat` that is the step of every
+  recursion that counts down. The operation is the expression's: zero where the first
+  operand is the less, the integers' difference otherwise, and no test that the operands
+  are naturals, as `Nat.land` has none (no typed program reaches another). The six
+  division rows stay expressions: nothing has shown one on a hot path.
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -4687,10 +4712,10 @@ measurements; measure again before building on one.
   of the loader's closure by its checked load (`v3/tools/load.shard` with K's directory and
   the facilities'), as that load's records count it — `DEFINE` and `INSTANCE`, `RUNNABLE fn`,
   `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
-  proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-13, with the
-  back end's constants, the library's list file under K and the instances read from source
-  in the tree: 10,101 functions, 10,010 definitions — two of them instances —, 91 programs;
-  2,055 obligations proved, of 814 functions.
+  proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-14, with the
+  back end's constants, the library's list file under K, the instances read from source and
+  `arith`'s rows for a `Nat` difference in the tree: 10,106 functions, 10,015 definitions —
+  two of them instances —, 91 programs; 2,056 obligations proved, of 814 functions.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output
   the same bytes: a hash kept in each name — emulated in the emitted C: a third field in a
@@ -4875,8 +4900,8 @@ measurements; measure again before building on one.
   `Int.natAbs` and six citations of `natAbs_pred` gone, six descents rewritten (one
   `(exact (Nat.sub_one_lt h))`; five a `have` of it and `(arith)`, as before with the
   integer's fact), no row more in the table of Init's facts. `arith` does not prove
-  `(- k 1) < k` from `¬ k = 0` by itself — `Nat.sub` is an atom to it and a `≠` no row —,
-  which is why the `have` stays. The binaries are the size they were to 200 bytes. By
+  `(- k 1) < k` from `¬ k = 0` by itself — a `≠` is no row to it —, which is why the
+  `have` stays. The binaries are the size they were to 200 bytes. By
   instructions counted in user space, which the machine's other work does not move as it
   moves seconds: the checked load of the loader's closure 1,668.4 → 1,668.8 · 10⁹ (+0.02%);
   the replay of the export's first 800,000 lines, 7,053 declarations, 208.1 → 211.5 · 10⁹
@@ -4889,6 +4914,12 @@ measurements; measure again before building on one.
   moved the compiler's choices, the added function did not. So an edit of K's source can
   move the replay by a per cent or two either way with nothing in it slower; the
   runtime's small operations are `static inline` at `-O2`, a request the compiler may
-  turn down. Seen in the emitted C and not on a hot path here: `Nat.sub` is a function of
-  its own at each place it stands as an argument — a comparison, a branch, the
-  subtraction — where `-` on `Int` is one inlined operation.
+  turn down. Seen in the emitted C then, and not on a hot path in this module: `Nat.sub`
+  was a function of its own at each place it stood as an argument, where `-` on `Int` is
+  one inlined operation (since a runtime operation: Programs and the back end).
+- `Nat.sub` as an operation of the runtime (2026-12-13; `v3/bin/t0` built from the commit
+  before the first module's conversion, from that conversion, and from this change, the
+  replay of the export's first 800,000 lines under each, the outputs the same bytes):
+  208.1, 211.5 and 208.4 · 10⁹ instructions. The binary is 400 bytes smaller than the
+  conversion's. What part of the 3.1 · 10⁹ is the operation's own and what part the C
+  compiler's choices moving again was not taken apart.
