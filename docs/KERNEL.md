@@ -213,10 +213,12 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   lift/lower, level instantiation, beta; `show_expr`. The header comments carry the typing,
   reduction and definitional-equality rules. Rests on level, intmap, name. Used by everything
   that builds or reads terms.
-- `level.shard` (653) — `Level` (zero succ max imax param, and the elaborator's `LMVar`),
+- `level.shard` (650) — `Level` (zero succ max imax param, and the elaborator's `LMVar`),
   `normalize`, `is_equivalent`, `is_geq`, `undef_param`; every function a definition, `normalize`
   and the order it sorts by through two facts about their helpers (`to_offset_le`,
-  `push_max_args_weight`). Rests on util. Used by expr, tc, elab.
+  `push_max_args_weight`). Its sizes — a level's offset, its depth, the comparison's fuel —
+  are `Nat`, and a counter is its own measure (`mk_succ_n`, `is_geq_core`); a metavariable's
+  number is an `Int`, an id and no size. Rests on util. Used by expr, tc, elab.
 - `decl.shard` (186) — `Declaration` (raw) and `ConstantInfo` (checked entries), hints, safety,
   recursor rules; the admission rules as comments. `verdict.shard` (66) — `Outcome`, `Reason`,
   `Resource`, `Verdict`, `Failure`, `KRes`. `name.shard` (178) — `Name`, `hash_name`, `name_key`,

@@ -10,7 +10,6 @@
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
-(use kernel.descent)
 (use kernel.name)
 (use kernel.sym)
 (use kernel.util)
@@ -148,15 +147,15 @@
     (_ false)))
 
 ;; to_offset (l. 71): succ^k l ↦ (l, k)
-(fn to_offset_go ((l Level) (k Int)) (Prod Level Int)
+(fn to_offset_go ((l Level) (k Nat)) (Prod Level Nat)
   (measure (struct l))
   (match l
     ((LSucc x) (to_offset_go x (+ k 1)))
     (_ (Prod.mk l k))))
-(fn to_offset ((l Level)) (Prod Level Int) (to_offset_go l 0))
+(fn to_offset ((l Level)) (Prod Level Nat) (to_offset_go l 0))
 ;; the base `to_offset` returns is the level less its successors: never the larger
 (theorem to_offset_go_le ((l Level))
-  (forall ((k Int) (b Level) (j Int))
+  (forall ((k Nat) (b Level) (j Nat))
     (-> (= (to_offset_go l k) (Prod.mk b j)) (<= (Level.size b) (Level.size l))))
   (by
     (induction l
@@ -186,32 +185,30 @@
          (have eb (= (LMVar i) b) (exact (congrArg Prod.fst e)))
          (rw (<- eb))
          (arith))))))
-(theorem to_offset_le ((l Level) (b Level) (j Int) (h (= (to_offset l) (Prod.mk b j))))
+(theorem to_offset_le ((l Level) (b Level) (j Nat) (h (= (to_offset l) (Prod.mk b j))))
   (<= (Level.size b) (Level.size l))
   (by (exact (to_offset_go_le l 0 b j h))))
 (fn offset_base ((l Level)) Level
   (match (to_offset l)
     ((Prod.mk b _) b)))
-(fn offset_k ((l Level)) Int
+(fn offset_k ((l Level)) Nat
   (match (to_offset l)
     ((Prod.mk _ k) k)))
 
 ;; depth (lean_level_depth): the height used by mk_max on explicit levels
-(fn level_depth ((l Level)) Int
+(fn level_depth ((l Level)) Nat
   (measure (struct l))
   (match l
     (LZero 0)
     ((LSucc x) (+ 1 (level_depth x)))
-    ((LMax x y) (+ 1 (max_int (level_depth x) (level_depth y))))
-    ((LIMax x y) (+ 1 (max_int (level_depth x) (level_depth y))))
+    ((LMax x y) (+ 1 (max_nat (level_depth x) (level_depth y))))
+    ((LIMax x y) (+ 1 (max_nat (level_depth x) (level_depth y))))
     ((LParam _) 0)
     ((LMVar _) 0)))
 
 ;; mk_succ(l, k) (l. 447)
-(fn mk_succ_n ((l Level) (k Int)) Level
-  (measure (Int.natAbs k))
-  (if (<= k 0) l (mk_succ_n (LSucc l) (- k 1))))
-(fulfills mk_succ_n.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
+(fn mk_succ_n ((l Level) (k Nat)) Level (measure k) (if (= k 0) l (mk_succ_n (LSucc l) (- k 1))))
+(fulfills mk_succ_n.dec_1 (by (intro p h) (exact (Nat.sub_one_lt h))))
 
 ;; is_not_zero (l. 160)
 (fn is_not_zero ((l Level)) Bool
@@ -444,7 +441,7 @@
     (nil nil)
     ((cons a r) (if (is_explicit a) (skip_explicits r) args))))
 
-(fn exists_offset_geq ((k Int) (args (List Level))) Bool
+(fn exists_offset_geq ((k Nat) (args (List Level))) Bool
   (measure (struct args))
   (match args
     (nil false)
@@ -463,7 +460,7 @@
         (if (level_eq (offset_base a) (offset_base b)) (merge_norm_args r)  ; b has the greater-or-equal offset (sorted)
         (cons a (merge_norm_args r))))))))
 
-(fn add_offsets ((args (List Level)) (k Int)) (List Level)
+(fn add_offsets ((args (List Level)) (k Nat)) (List Level)
   (measure (struct args))
   (match args
     (nil nil)
@@ -528,9 +525,9 @@
        ((cons y br) (if (is_equivalent x y) (levels_equivalent ar br) false))))))
 
 ;; is_geq_core (l. 523) on normalized inputs; is_geq (l. 542)
-(fn is_geq_core ((l1 Level) (l2 Level) (fuel Int)) Bool
-  (measure (* 2 (Int.natAbs fuel)))
-  (if (<= fuel 0) false
+(fn is_geq_core ((l1 Level) (l2 Level) (fuel Nat)) Bool
+  (measure (* 2 fuel))
+  (if (= fuel 0) false
   (if (bool_or (level_eq l1 l2) (is_zero l2)) true
   (match l2
     ((LMax a b) (bool_and (is_geq_core l1 a (- fuel 1)) (is_geq_core l1 b (- fuel 1))))
@@ -548,8 +545,8 @@
               ((LIMax _ b) (is_geq_core b l2 (- fuel 1)))
               (_ (is_geq_offsets l1 l2 (- fuel 1)))))))))))))
 
-(fn is_geq_offsets ((l1 Level) (l2 Level) (fuel Int)) Bool
-  (measure (+ (* 2 (Int.natAbs fuel)) 1))
+(fn is_geq_offsets ((l1 Level) (l2 Level) (fuel Nat)) Bool
+  (measure (+ (* 2 fuel) 1))
   (match (to_offset l1)
     ((Prod.mk b1 k1)
      (match (to_offset l2)
@@ -560,27 +557,27 @@
 (fulfills is_geq_core.dec_1
   (by
     (intro l1 l2 fuel h hb a b hm)
-    (have e (< (Int.natAbs (- fuel 1)) (Int.natAbs fuel)) (apply natAbs_pred (arith)))
+    (have e (< (- fuel 1) fuel) (exact (Nat.sub_one_lt h)))
     (arith)))
 (fulfills is_geq_core.dec_2
   (by
     (intro l1 l2 fuel h hb w hw a b hm)
-    (have e (< (Int.natAbs (- fuel 1)) (Int.natAbs fuel)) (apply natAbs_pred (arith)))
+    (have e (< (- fuel 1) fuel) (exact (Nat.sub_one_lt h)))
     (arith)))
 (fulfills is_geq_core.dec_3
   (by
     (intro l1 l2 fuel h hb w hw a b hm)
-    (have e (< (Int.natAbs (- fuel 1)) (Int.natAbs fuel)) (apply natAbs_pred (arith)))
+    (have e (< (- fuel 1) fuel) (exact (Nat.sub_one_lt h)))
     (arith)))
 (fulfills is_geq_core.dec_4
   (by
     (intro l1 l2 fuel h hb w hw w2 hw2 x b hm)
-    (have e (< (Int.natAbs (- fuel 1)) (Int.natAbs fuel)) (apply natAbs_pred (arith)))
+    (have e (< (- fuel 1) fuel) (exact (Nat.sub_one_lt h)))
     (arith)))
 (fulfills is_geq_core.dec_5
   (by
     (intro l1 l2 fuel h hb w hw w2 hw2 w3 hw3)
-    (have e (< (Int.natAbs (- fuel 1)) (Int.natAbs fuel)) (apply natAbs_pred (arith)))
+    (have e (< (- fuel 1) fuel) (exact (Nat.sub_one_lt h)))
     (arith)))
 (fulfills is_geq_offsets.dec_1 (by (intro l1 l2 fuel b1 k1 h1 b2 k2 h2 hb hk) (arith)))
 
