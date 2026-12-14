@@ -1,0 +1,102 @@
+;;; v3/search/test/proofs/tw_base.shard — the compile step's solver (v3/compile/walk.shard `tw_dfs`)
+;;; on the theorems findproof is given: the measure findproof's search is held against.
+;;;   tw_base --root DIR [--init EXPORT --init-index INDEX] FILE…
+;;; A program on the toolchain's view. Each FILE is opened as `prove` opens one; at a theorem
+;;; whose proof is `auto` the solver is asked for the goal as stated, at its own depth and
+;;; budget, with the lemmas of the hint `(lemmas NAME…)` as its kit and nothing else of a
+;;; project's context. `TW found steps=N` or `TW none steps=N` for each, in the file's order —
+;;; the steps that went through, of the budget's 400 —, then the load's records.
+
+(import "../../../meta")
+(import "../../../compile/walk.shard")
+(import "../../../kernel/host.shard")
+(import "../../../kernel/name.shard")
+(import "../../../kernel/sym.shard")
+(import "../../../kernel/util.shard")
+(import "../../../ast/sexpr.shard")
+(import "../../../ast/script.shard")
+(import "../../../ast/records.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use compile.walk)
+(use compile.walk.TwCx)
+(use compile.walk.TwG)
+(use compile.walk.TwR)
+(use kernel.host)
+(use kernel.host.World)
+(use kernel.name)
+(use kernel.sym)
+(use kernel.util)
+(use ast.sexpr)
+(use ast.sexpr.SExpr)
+(use ast.script)
+(use ast.records)
+(use ast.records.Added)
+(use ast.records.Rec)
+
+(fn hint_lemmas ((hints (List SExpr))) (List Symbol)
+  (match hints
+    (nil nil)
+    ((cons (SList (cons (SSym k) names)) r)
+     (if (sym_eq k (sym "lemmas")) (append (syms_of names) (hint_lemmas r)) (hint_lemmas r)))
+    ((cons _ r) (hint_lemmas r))))
+(fn syms_of ((xs (List SExpr))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons (SSym x) r) (cons x (syms_of r)))
+    ((cons _ r) (syms_of r))))
+(fn tw_line ((found Bool) (left Int)) (List Int)
+  (append (if found (utf8 "TW found steps=") (utf8 "TW none steps="))
+    (show_nat (- (tw_budget) left))))
+(fn answer ((s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (let ((st (proving_state p)) (kit (tw_keyed st (hint_lemmas (proving_hints p)))))
+    (match
+      (tw_dfs st (list (TwG (proving_goal p) (tw_depth))) (TwCx nil nil nil kit nil nil nil nil) kit
+        (tw_budget))
+      ((TwR left (some st1)) (theorem_close s m p st1 (write_line (tw_line true left) w)))
+      ((TwR left none) (theorem_leave s m p (write_line (tw_line false left) w))))))
+(fn drive ((r (Added Session Module Proving)) (w World)) (Prod Session World)
+  (match r
+    ((Added s _ _) (Prod.mk s w))
+    ((Wants s m p)
+     (match (answer s m p w)
+       ((Prod.mk r1 w1) (drive r1 w1))))
+    ((Needs s m _ _)
+     (match (need_load s m w)
+       ((Prod.mk r1 w1) (drive r1 w1))))))
+(fn prove_files ((s Session) (files (List (List Int))) (w World)) (Prod Session World)
+  (match files
+    (nil (Prod.mk s w))
+    ((cons f r)
+     (match (file_open s f w)
+       ((Prod.mk r1 w1)
+        (match (drive r1 w1)
+          ((Prod.mk s1 w2) (prove_files s1 r w2))))))))
+(type BArgs (BArgs (List Int) (List Int) (List Int) (List (List Int))))
+(fn parse_args ((args (List (List Int))) (a BArgs)) BArgs
+  (match a
+    ((BArgs root export index files)
+     (match args
+       (nil (BArgs root export index (rev files)))
+       ((cons x (cons v r))
+        (if (int_list_eq x (utf8 "--root")) (parse_args r (BArgs v export index files))
+        (if (int_list_eq x (utf8 "--init")) (parse_args r (BArgs root v index files))
+        (if (int_list_eq x (utf8 "--init-index")) (parse_args r (BArgs root export v files))
+        (parse_args (cons v r) (BArgs root export index (cons x files)))))))
+       ((cons x nil) (BArgs root export index (rev (cons x files))))))))
+(fn print_recs ((rs (List Rec)) (w World)) World
+  (match rs
+    (nil w)
+    ((cons x r) (print_recs r (write_line (record_line x) w)))))
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk args w1)
+     (match (parse_args args (BArgs nil nil nil nil))
+       ((BArgs root export index files)
+        (match (prove_files (session_start root export index) files w1)
+          ((Prod.mk s w2)
+           (exit (failures s)
+             (write_line (append (utf8 "TW: ") (counts_line s)) (print_recs (records s) w2))))))))))

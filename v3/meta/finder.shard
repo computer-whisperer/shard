@@ -3,7 +3,9 @@
 ;;; this file and does the same three things:
 ;;;   (ground_of l)        the load's program linked once, with the holes its functions hold
 ;;;   (find_in g ask)      one problem searched: `FindOk` with the verdict, the tally and the
-;;;                        answers, or `FindNo` with why the problem does not read
+;;;                        answers, or `FindNo` with why the problem does not read — or
+;;;                        `FindAsks`, the search held at a call of a function the problem says
+;;;                        its asker answers (`tells`), and `(find_told p answer)` goes on
 ;;;   (write_fills l an w) an answer's code written to the sidecars of the files its functions
 ;;;                        stand in, where a load reads it in the holes' places
 ;;; A problem (`Ask`, defaults from `ask_for`):
@@ -35,6 +37,14 @@
 ;;;   all       every answer of the first size that has one, not the first alone
 ;;;   eager     the comparison: every candidate decided whole before it is run (drive.shard
 ;;;             `enum_walk`) — the same answers at many times the work
+;;;   tells     functions the program names and does not define that the ASKER answers
+;;;             (`ask_telling`): steps of a judge it holds compiled, the goal the outline of
+;;;             what is judged. A run of the goal that calls one stops there; the search
+;;;             answers `FindAsks` with the function and its arguments' values, and goes on
+;;;             when told the call's value (`find_told`; told nothing, the run is stuck there
+;;;             as at any extern). The asker answers for the value's type, and one call the
+;;;             same way each time it is asked: a round walks again what the rounds before
+;;;             it walked. For a goal's own walk only (not a property's, not `eager`)
 ;;; What is found (`Result`): the verdict (drive.shard: found, none, bounded, gave_up), the
 ;;; tally, and each answer (`Answer`) — a goal parameter's value; for a hole of a function's
 ;;; body the expression to stand in its place, over the names in scope there, as a source
@@ -88,7 +98,8 @@
   (all Bool)
   (eager Bool)
   (tests Int)
-  (test_size Int))
+  (test_size Int)
+  (tells (List (List Int))))
 ;; a goal, or a property, with every other part at its default
 (fn ask_for ((goal (List Int)) (spec Bool)) Ask
   (make Ask (goal goal) (spec spec) (holes nil) (uses nil) (ints (list 0 1)) (size 0) (fuel 20000)
@@ -97,7 +108,11 @@
     (all false)
     (eager false)
     (tests 400)
-    (test_size 0)))
+    (test_size 0)
+    (tells nil)))
+;; the problem with these functions the asker's to answer; with these integers to try
+(fn ask_telling ((k Ask) (fs (List (List Int)))) Ask (with Ask k (tells fs)))
+(fn ask_ints ((k Ask) (ks (List Int))) Ask (with Ask k (ints ks)))
 ;; the last bound tried: `size`, or by default 12 units for a goal and 28 rounds for a property
 (fn size_of ((a Ask)) Int (if (= (Ask.size a) 0) (if (Ask.spec a) 28 12) (Ask.size a)))
 
@@ -192,6 +207,16 @@
         (holes_of lk p r
           (im_insert hs id (Hole.Hole ps rt none (HCtx.HCtx id (len ps) nil nil 0 0)))
           (cons (Prod.mk id (fn_name lk id)) acc)))))))
+;; the told functions' indices: each a function the program does not define
+(type Tells (TellsOk (List Int)) (TellsNo (List Int)))
+(fn tells_of ((lk Linked) (p Prog) (texts (List (List Int))) (acc (List Int))) Tells
+  (measure (struct texts))
+  (match texts
+    (nil (TellsOk (rev acc)))
+    ((cons x r)
+     (match (sig_of lk p x true)
+       ((SigNo m) (TellsNo m))
+       ((SigOk id _ _) (tells_of lk p r (cons id acc)))))))
 ;; ---- the holes of the load ---------------------------------------------------------------------
 ;; a hole written in a function's body (`(hole NAME)`, elab.shard) is an extern of the program
 ;; that the load's table names with the names it is handed. Those a run of the goal can reach
@@ -430,7 +455,9 @@
 ;; reached as the records word it, the tally's counts (drive.shard tally_counts), the answers
 (record Result (asked (List Int)) (verdict Symbol) (bound (List Int)) (tally (List Int))
   (answers (List Answer)))
-(type FindRes (FindNo (List Int)) (FindOk Result))
+;; a search held at a told function's call: what the result is made of, and the search
+(type Paused (Paused Load Ask Problem (List Place1) Held Round))
+(type FindRes (FindNo (List Int)) (FindOk Result) (FindAsks Name (List Val) Paused))
 (fn find_in ((g Ground) (a Ask)) FindRes
   (match g
     ((Ground p lk th l)
@@ -450,46 +477,65 @@
                 (match (vocs_of lk p (Ask.uses a) nil)
                   ((VocsNo m) (FindNo (append (utf8 "--use ") m)))
                   ((VocsOk voc)
-                   (match p
-                     ((Prog.Prog ds)
-                      (let
-                        ((pb0
-                           (problem_of (Given.Given lk ds voc (Ask.ints a) (Ask.fuel a))
-                             (fn_name lk gid)
-                             gid
-                             (if (Ask.spec a) nil gps)
-                             named))
-                         (tests
-                           (if (Ask.spec a)
-                             (tests_of pb0 gps 0
-                               (Prod.mk
-                                 (if (= (Ask.test_size a) 0) (+ 10 (* 2 (- (len gps) 1)))
-                                 (Ask.test_size a))
-                                 (Ask.tests a))
-                               nil)
-                             nil)))
-                        (if (bool_and (Ask.spec a) (= (len tests) 0))
-                          (FindNo
-                            (utf8
-                              "--spec: no test: no tuple of values of the parameter types under --test-size"))
-                          (let ((pb (problem_tests pb0 tests)))
-                            (FindOk
-                              (found_of l a pb places
-                                (deepen pb
-                                  (Lim.Lim (size_of a) (min_int (Ask.fuel_min a) (Ask.fuel a))
-                                    (Ask.fuel a)
-                                    (Ask.budget a)
-                                    (Ask.all a)
-                                    (Ask.eager a))
-                                  (Start.Start (Mach.Mach lk hs (Problem.base pb)))
-                                  1
-                                  (tally_zero)))))))))))))))))))))
-(fn found_of ((l Load) (a Ask) (pb Problem) (places (List Place1)) (o Ending)) Result
+                   (match (tells_of lk p (Ask.tells a) nil)
+                     ((TellsNo m) (FindNo (append (utf8 "a told function: ") m)))
+                     ((TellsOk told)
+                      (match p
+                        ((Prog.Prog ds)
+                         (let
+                           ((pb0
+                              (problem_of (Given.Given lk ds voc (Ask.ints a) (Ask.fuel a))
+                                (fn_name lk gid)
+                                gid
+                                (if (Ask.spec a) nil gps)
+                                named))
+                            (tests
+                              (if (Ask.spec a)
+                                (tests_of pb0 gps 0
+                                  (Prod.mk
+                                    (if (= (Ask.test_size a) 0) (+ 10 (* 2 (- (len gps) 1)))
+                                    (Ask.test_size a))
+                                    (Ask.tests a))
+                                  nil)
+                                nil)))
+                           (if (bool_and (Ask.spec a) (= (len tests) 0))
+                             (FindNo
+                               (utf8
+                                 "--spec: no test: no tuple of values of the parameter types under --test-size"))
+                             (let ((pb (problem_tests pb0 tests)))
+                               (found_of l a pb places
+                                 (deepen pb
+                                   (Lim.Lim (size_of a) (min_int (Ask.fuel_min a) (Ask.fuel a))
+                                     (Ask.fuel a)
+                                     (Ask.budget a)
+                                     (Ask.all a)
+                                     (Ask.eager a))
+                                   (Start.Start (Mach.Mach lk hs (Problem.base pb) told))
+                                   1
+                                   (tally_zero))))))))))))))))))))))
+;; a search's end as its result, or the call it is held at handed to the asker
+(fn found_of ((l Load) (a Ask) (pb Problem) (places (List Place1)) (o Ending)) FindRes
   (match o
     ((Ending.Ending verdict size sols y)
-     (make Result (asked (asked_line a pb)) (verdict verdict) (bound (bound_text a pb size))
-       (tally (tally_counts y))
-       (answers (answers_of l pb places sols))))))
+     (FindOk
+       (make Result (asked (asked_line a pb)) (verdict verdict) (bound (bound_text a pb size))
+         (tally (tally_counts y))
+         (answers (answers_of l pb places sols)))))
+    ((Ending.EAsk hd rd)
+     (match hd
+       ((Held.Held (Called.Called _ f args _ _ _ _ _) _ _ _ _)
+        (FindAsks (fn_name (Problem.lk pb) f) (vals_out (Problem.lk pb) args)
+          (Paused.Paused l a pb places hd rd)))))))
+;; a held search on, told the call's value — or nothing: nobody answers, and the run is stuck
+;; at the call. A value that names no constructor of the program is nothing
+(fn find_told ((p Paused) (v (Option Val))) FindRes
+  (match p
+    ((Paused.Paused l a pb places hd rd)
+     (found_of l a pb places
+       (deepen_told hd rd
+         (match v
+           (none none)
+           ((some x) (val_in (Problem.lk pb) x))))))))
 (fn answers_of ((l Load) (pb Problem) (places (List Place1)) (sols (List Sol))) (List Answer)
   (measure (struct sols))
   (match sols

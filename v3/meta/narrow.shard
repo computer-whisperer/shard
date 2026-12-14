@@ -18,6 +18,13 @@
 ;;; is never run where it stands: it becomes a suspended cell, so what is unknown is decided as
 ;;; late as the program's own reading of it allows, and never when nothing reads it.
 ;;;
+;;; A TOLD FUNCTION is one of the same kind that whoever drives the search ANSWERS and the search
+;;; does not look for: a step of a judge its program holds compiled, where the goal is the
+;;; outline of what is judged. A call of one stops the machine with the call and the rest of the
+;;; run (`SAsk`) once its arguments are settled to the last cell — a cell among them that is
+;;; not is needed first, as a primitive's is. The run goes on with the answer (`nv_told`), and
+;;; the heap keeps what it was told, call by call: the replay under `ev` is answered from it.
+;;;
 ;;; On a program with no hole function and no unknown argument the machine is `ev`: nothing is
 ;;; suspended, no cell is unknown, and each step is `ev`'s (v3/search/test: the two are run on
 ;;; the same closed entries and compared). It is a search instrument and no definition of
@@ -50,30 +57,65 @@
   (CUnk EType)  ; an unknown value of this type (closed: no type variable)
   (CSusp Int (List NVal))  ; a call of the hole function, its arguments last first (its body's frame), not run yet
   (CVal NVal))  ; settled: this value, which may be or hold further references
-;; the cells by reference, the next reference, and the hole functions whose bodies the run
+;; a call of a told function and its answer: the function, its arguments in order, the answer
+(type Told (Told Int (List IVal) IVal))
+(fn ival_eq ((a IVal) (b IVal)) Bool
+  (match a
+    ((IVInt x)
+     (match b
+       ((IVInt y) (= x y))
+       (_ false)))
+    ((IVCtor t xs)
+     (match b
+       ((IVCtor u ys) (if (= t u) (ivals_eq xs ys) false))
+       (_ false)))))
+(fn ivals_eq ((as (List IVal)) (bs (List IVal))) Bool
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons a r)
+     (match bs
+       (nil false)
+       ((cons b q) (if (ival_eq a b) (ivals_eq r q) false))))))
+;; what a run was told at this call, if it made it
+(fn told_find ((ts (List Told)) (f Int) (args (List IVal))) (Option IVal)
+  (measure (struct ts))
+  (match ts
+    (nil none)
+    ((cons (Told.Told g as v) r)
+     (if (bool_and (= f g) (ivals_eq as args)) (some v) (told_find r f args)))))
+;; the cells by reference, the next reference, the hole functions whose bodies the run
 ;; entered so far, latest first (`heap_reads`): what a run's end depends on, and nothing else
-;; of what was decided
-(type Heap (Heap (IntMap Cell) Int (List Int)))
-(fn heap_empty () Heap (Heap.Heap IMEmpty 0 nil))
+;; of what was decided — and what the run was told, latest first
+(type Heap (Heap (IntMap Cell) Int (List Int) (List Told)))
+(fn heap_empty () Heap (Heap.Heap IMEmpty 0 nil nil))
 (fn heap_find ((h Heap) (r Int)) (Option Cell)
   (match h
-    ((Heap.Heap cs _ _) (im_find cs r))))
+    ((Heap.Heap cs _ _ _) (im_find cs r))))
 (fn heap_set ((h Heap) (r Int) (c Cell)) Heap
   (match h
-    ((Heap.Heap cs n rs) (Heap.Heap (im_insert cs r c) n rs))))
+    ((Heap.Heap cs n rs ts) (Heap.Heap (im_insert cs r c) n rs ts))))
 (fn heap_next ((h Heap)) Int
   (match h
-    ((Heap.Heap _ n _) n)))
+    ((Heap.Heap _ n _ _) n)))
 ;; a new cell: the heap with it, under the reference `heap_next` gave
 (fn heap_push ((h Heap) (c Cell)) Heap
   (match h
-    ((Heap.Heap cs n rs) (Heap.Heap (im_insert cs n c) (+ n 1) rs))))
+    ((Heap.Heap cs n rs ts) (Heap.Heap (im_insert cs n c) (+ n 1) rs ts))))
 (fn heap_reads ((h Heap)) (List Int)
   (match h
-    ((Heap.Heap _ _ rs) rs)))
+    ((Heap.Heap _ _ rs _) rs)))
 (fn heap_read ((h Heap) (id Int)) Heap
   (match h
-    ((Heap.Heap cs n rs) (Heap.Heap cs n (cons id rs)))))
+    ((Heap.Heap cs n rs ts) (Heap.Heap cs n (cons id rs) ts))))
+(fn heap_told ((h Heap)) (List Told)
+  (match h
+    ((Heap.Heap _ _ _ ts) ts)))
+(fn heap_tell ((h Heap) (t Told)) Heap
+  (match h
+    ((Heap.Heap cs n rs ts) (Heap.Heap cs n rs (cons t ts)))))
 ;; a hole function: the types of its parameters, its result type, its body once it has one — a
 ;; term over the parameters as a function's body is (the last parameter is index 0)
 ;; and what a driver keeps of it (`HCtx`, drive.shard), of which the machine reads nothing
@@ -85,17 +127,21 @@
 ;; function's body it stands — under how many matches, and how deep in the expression of its
 ;; row (0: it is a row's whole body, or the function's)
 (type HCtx (HCtx Int Int (List Int) (List (Prod Int Int)) Int Int))
-;; the linked program, the hole functions by function index, the next index free for one
-(type Mach (Mach Linked (IntMap Hole) Int))
+;; the linked program, the hole functions by function index, the next index free for one, the
+;; told functions' indices
+(type Mach (Mach Linked (IntMap Hole) Int (List Int)))
 (fn mach_lk ((m Mach)) Linked
   (match m
-    ((Mach.Mach lk _ _) lk)))
+    ((Mach.Mach lk _ _ _) lk)))
 (fn mach_holes ((m Mach)) (IntMap Hole)
   (match m
-    ((Mach.Mach _ hs _) hs)))
+    ((Mach.Mach _ hs _ _) hs)))
 (fn mach_next ((m Mach)) Int
   (match m
-    ((Mach.Mach _ _ n) n)))
+    ((Mach.Mach _ _ n _) n)))
+(fn mach_told ((m Mach)) (List Int)
+  (match m
+    ((Mach.Mach _ _ _ ts) ts)))
 (fn hole_body ((m Mach) (id Int)) (Option LTerm)
   (match (im_find (mach_holes m) id)
     ((some (Hole.Hole _ _ b _)) b)
@@ -110,10 +156,12 @@
   (NLet (List LTerm) LTerm (List NVal) NKont)
   (NIf LTerm LTerm (List NVal) NKont)
   (NPrim Int (List NVal) NKont)  ; a primitive and its arguments (last first), applied again when a cell it needed has settled
+  (NExt Int (List NVal) NKont)  ; a told function and its arguments (last first), called again when a cell they needed has settled
   (NUpd Int NKont))  ; the value of a suspended call that was run: read through, kept in its cell, then passed on
 (type Stop
   (SVal NVal Heap Int)  ; the answer, read through to a cell or an integer; the heap; the fuel left
   (SNeed Int NKont Heap Int)  ; the run needs this cell settled: the cell, the rest of the run, the heap, the fuel left
+  (SAsk Int (List IVal) NKont Heap Int)  ; the run calls a told function: the function, its arguments in order, the rest of the run, the heap, the fuel left
   (SOut)  ; out of fuel
   (SStuck Symbol Int)  ; ev's stuck: the reason, the fuel left
   (SExh Symbol Int))  ; ev's exhausted: a primitive's resource, the fuel left
@@ -205,6 +253,7 @@
        ((NCtor tag _) (nv_term m h env (if (= (band tag 1) 1) a b) next fuel))
        (_ (SStuck (sym "if_tag") fuel))))
     ((NPrim op done next) (nv_prim m h op done next fuel))
+    ((NExt head done next) (nv_ext m h head done next fuel))
     ;; a cell is settled by a value that can be read: where the call's value is itself a cell
     ;; not settled, that one is needed first and its value comes back here — so a settled cell
     ;; never leads to an unsettled one, and reading through is one step however long the chain
@@ -238,11 +287,41 @@
         ((some (LBody _ _ body)) (if (< fuel 1) SOut (nv_term m h done body k (- fuel 1))))
         ((some (LUnlinked _)) (SStuck (sym "unlinked") fuel))
         (_ (SStuck (sym "unknown_head") fuel))))))
-;; an extern: a hole function's call is suspended as a call's is; any other is where `ev` stops
+;; an extern: a hole function's call is suspended as a call's is; a told function's stops the
+;; machine with the call, its arguments settled to the last cell — one that is not is needed
+;; first, and the call is made again after it; any other is where `ev` stops
 (fn nv_ext ((m Mach) (h Heap) (head Int) (done (List NVal)) (k NKont) (fuel Int)) Stop
   (match (im_find (mach_holes m) head)
     ((some _) (nv_ret m (heap_push h (CSusp head done)) (NRef (heap_next h)) k fuel))
-    (none (SStuck (sym "extern") fuel))))
+    (none
+      (if (mem_int head (mach_told m))
+        (match (nv_open_all h done)
+          ((some r) (nv_force m h r (NExt head done k) fuel))
+          (none (SAsk head (nv_ivals h (rev done)) k h fuel)))
+        (SStuck (sym "extern") fuel)))))
+;; the first cell under a value that is not settled
+(fn nv_open ((h Heap) (v NVal)) (Option Int)
+  (match (nv_deref h v)
+    ((NRef r) (some r))
+    ((NCtor _ fs) (nv_open_all h fs))
+    ((NInt _) none)))
+(fn nv_open_all ((h Heap) (vs (List NVal))) (Option Int)
+  (match vs
+    (nil none)
+    ((cons v r)
+     (match (nv_open h v)
+       ((some x) (some x))
+       (none (nv_open_all h r))))))
+;; a value with every cell under it settled, as `ev`'s (a cell that is not: zero)
+(fn nv_ival ((h Heap) (v NVal)) IVal
+  (match (nv_deref h v)
+    ((NInt k) (IVInt k))
+    ((NCtor tag fs) (IVCtor tag (nv_ivals h fs)))
+    ((NRef _) (IVInt 0))))
+(fn nv_ivals ((h Heap) (vs (List NVal))) (List IVal)
+  (match vs
+    (nil nil)
+    ((cons v r) (cons (nv_ival h v) (nv_ivals h r)))))
 ;; a primitive over its arguments' values (last first): two integers, as ev's — an unsettled
 ;; cell among them is needed first
 (fn nv_prim ((m Mach) (h Heap) (op Int) (done (List NVal)) (k NKont) (fuel Int)) Stop
@@ -312,3 +391,7 @@
   (nv_call m h entry (rev args) NHalt fuel))
 ;; a stopped run, after the cell it needs was settled or its hole function given a body
 (fn nv_resume ((m Mach) (h Heap) (r Int) (k NKont) (fuel Int)) Stop (nv_force m h r k fuel))
+;; a run stopped at a told function's call, on with the answer: the heap keeps the call
+(fn nv_told ((m Mach) (h Heap) (t Told) (k NKont) (fuel Int)) Stop
+  (match t
+    ((Told.Told _ _ v) (nv_ret m (heap_tell h t) (nv_of_ival v) k fuel))))

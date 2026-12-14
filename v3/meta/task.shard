@@ -15,6 +15,9 @@
 ;;; an `extern`'s calls become calls — and runs the goal on the closed arguments under `ev`.
 ;;; Only an answer `ev` gives the same yes to is reported (drive.shard counts the others as
 ;;; `unverified`): a body that satisfies the goal lazily and loops when run in order is not one.
+;;; Where the goal calls a TOLD function (narrow.shard), `ev` stops at the call as at any extern,
+;;; and the replay goes on with what the search's own run was told at that call: the answer is
+;;; `ev`'s given the same answers, and what answered them is not the search's to check.
 
 (import "narrow.shard")
 (use Init.Bool false true)
@@ -36,12 +39,12 @@
 (use ast.prog.ERec)
 (use ast.prog.ETerm)
 (use ast.prog.EType)
-(use ast.prog.EvRes)
 (use ast.prog.Prog)
 (use ast.prog.Val)
+(use meta.ArgsRes)
 (use meta.Door)
+(use meta.Halt)
 (use meta.IVal)
-(use meta.InvRes)
 (use meta.LArm)
 (use meta.LPat)
 (use meta.Prep)
@@ -327,11 +330,26 @@
        (nil
          (match (goal_args pb h)
            (none false)
-           ((some args) (replay_one hd args yes))))
+           ((some args) (replay_one hd args yes (heap_told h)))))
        (tests (replay_tests pb hd tests yes))))))
-(fn replay_one ((hd Handle) (args (List Val)) (yes Name)) Bool
-  (match (invoke hd args)
-    ((InvRan (EvOk (VCtor c _))) (name_eq c yes))
+;; `ev`'s machine on the arguments to its end; at a told function's call, on with what `told`
+;; has for that call, and ended where it has nothing (the filled program is the problem's with
+;; bodies in the holes' places, declaration for declaration: a function's index and a
+;; constructor's are the same in both)
+(fn replay_one ((hd Handle) (args (List Val)) (yes Name) (told (List Told))) Bool
+  (match (args_at hd args)
+    ((ArgsOk ivs) (replay_end hd (enter hd ivs) yes told))
+    (_ false)))
+(fn replay_end ((hd Handle) (hlt Halt) (yes Name) (told (List Told))) Bool
+  (match hlt
+    ((HVal v)
+     (match (val_out (Handle.lk hd) v)
+       ((VCtor c _) (name_eq c yes))
+       (_ false)))
+    ((HExt f args k cur fuel)
+     (match (told_find told f args)
+       ((some v) (replay_end hd (ev_ret (Handle.lk hd) v k cur fuel) yes told))
+       (none false)))
     (_ false)))
 (fn replay_tests ((pb Problem) (hd Handle) (tests (List (List NVal))) (yes Name)) Bool
   (measure (struct tests))
@@ -340,7 +358,7 @@
     ((cons args r)
      (match (closed_vals pb (heap_empty) args nil)
        (none false)
-       ((some vs) (if (replay_one hd vs yes) (replay_tests pb hd r yes) false))))))
+       ((some vs) (if (replay_one hd vs yes nil) (replay_tests pb hd r yes) false))))))
 
 ;; ---- what was found, as the program's terms --------------------------------------------------
 ;; the body found for a hole function, or the filling found for a hole of a function's body:
