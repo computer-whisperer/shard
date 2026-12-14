@@ -133,14 +133,14 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 - `env.shard` (39) — `CheckedEnv` (constants by 24-bit name key with buckets, quotInitialized,
   pinned names, node-id watermark) and `env_empty`; states the one-environment invariant.
   Rests on decl, intmap, verdict. Used by every other K file.
-- `tc.shard` (2,768) — the type checker: `infer` (checking and inference-only modes), `whnf_core`,
+- `tc.shard` (2,760) — the type checker: `infer` (checking and inference-only modes), `whnf_core`,
   `whnf`, `is_def_eq` in Lean's order (quick check, proof irrelevance, lazy delta, eta, structure
   eta, string literal expansion, unit-like); a structure's recursor at a major premise that
   reduces to no constructor takes the fields as the projections of the major as written, where
   Lean takes those of what it reduced to (`to_cnstr_when_structure`); memo tables; `guard` (depth and heartbeat budgets);
   literal typing gated on pins; `reduce_nat` / `nat_apply` (the 14 accelerators); `reduce_native`
   (Unsupported). Its 60 functions that call each other, `infer` to `defeq_step7`, are one
-  definition of the logic, each measured by the depth, then its rank among the calls that stay
+  definition of the logic, each measured by the depth — a `Nat`, as the heartbeats are —, then its rank among the calls that stay
   at one depth, then what a walk or a loop of its own descends by; the 189 descents are proven
   at the end of the file. The depth steps at the three guard sites (`infer`, `whnf_core_c`,
   `is_def_eq_core`) and where `reduce_nat` normalizes an argument; a loop (`whnf_loop`, the two
@@ -148,10 +148,10 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   is out of heartbeats otherwise; the walk to a projection's field ends at its index. Also `Ctx`, `LDecl`, `Loc`, `env_find`, `env_add`, `st_for`, `st_seed`.
   Rests on env, expr, level, name, intmap, util, verdict. Called by inductive, nested, add,
   axioms; through the view by kw (hence elaborator, unifier, tactics, definer, erasure).
-- `inductive.shard` (1,364) — `add_inductive_core`: check the types, declare them, check and
+- `inductive.shard` (1,363) — `add_inductive_core`: check the types, declare them, check and
   declare constructors (positivity, universes), elimination level, K-target, recursor types and
   rules, then `check_recursors` (each rule type-preserving). Budgets `budget_depth` 8192,
-  `budget_ticks` 100,000,000. Its nine walks down a telescope (`cit_binders`, `is_rec_argument`,
+  `budget_ticks` 100,000,000, both `Nat`. Its nine walks down a telescope (`cit_binders`, `is_rec_argument`,
   `check_positivity`, `cc_binders`, `eoz_single`, `mri_open_type`, `open_ctor`, `open_pis`,
   `open_ctor_plain`) go on with a body they substituted into, or with what `whnf` made of it,
   so no term measures them: each spends a heartbeat at every binder (`a_step`, the checker's
@@ -164,13 +164,13 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   `add_inductive` is the entry. The worklist of auxiliary types and the search for an unused
   auxiliary name stop at 100,000 (`nested_max`), out of heartbeats: the pin's two loops have no
   bound. Rests on inductive. Called by add.
-- `add.shard` (519) — admission: `check_decl_core` per kind, `add_quot` (checks `Eq`'s shape,
+- `add.shard` (518) — admission: `check_decl_core` per kind, `add_quot` (checks `Eq`'s shape,
   builds the four constants), `identity_hash` (a report fingerprint), the pin match
   (`pin_if_matches`, `ref_closure_ok`, `ref_matches`), the raw entry `check` / `check_with`
-  (ingest, then check, then pin), `Limits`. Rests on nested, accel_pins. Called by import
+  (ingest, then check, then pin), `Limits` (a depth and a heartbeat count, `Nat`). Rests on nested, accel_pins. Called by import
   (`check_decl_pinning`, no ingestion) and, through the view's `check`, by loader, kw (`w_admit`),
   tests.
-- `axioms.shard` (288) — `axioms_of`: a constant's axiom closure as a least fixpoint over
+- `axioms.shard` (284) — `axioms_of`: a constant's axiom closure as a least fixpoint over
   "cites in type or value", inductive blocks resolved as a unit, memo (`AxMemo`) kept outside the
   environment; `ci_used`, `induct_ctors`, `names_union`. Rests on tc. Called by import (`-a`),
   loader (`policy_pass`, `check_bin`), reader (`ci_used` for requirement keys).
@@ -202,7 +202,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 #### The vocabulary K is written over (`v3/kernel/`, public)
 
 - `expr.shard` (1,256) — `Expr` (11 node kinds, each with node data `D`: id, hash, loose-bvar
-  range, three flags), `Literal`, `BinderInfo`, `Memo`, `St` (fvar counter, heartbeats, node
+  range, three flags), `Literal`, `BinderInfo`, `Memo`, `St` (fvar counter, heartbeats — a `Nat` —, node
   counter, memo); `mk_*` (anonymous) and `new_*` (identified) constructors; `ingest_expr` (the
   raw entry's rebuild); `Expr.size`, a term's derived size, by which `expr_eq` and
   `expr_eq_core`, which call each other, are measured, their descent proven beside them;
@@ -331,14 +331,14 @@ is public and outside its directory: `name`, `level`, `expr` (terms, node data, 
 | file (`v3/kernel/k/`) | lines | holds |
 |---|---|---|
 | `env.shard` | 39 | `CheckedEnv`: constants by name hash, whether `Quot` is declared, the pinned names, the node-id watermark |
-| `tc.shard` | 2,769 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. Imports the library's list file (`v3/std/list.shard`): K's `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs realized there |
-| `inductive.shard` | 1,370 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
+| `tc.shard` | 2,760 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. Imports the library's list file (`v3/std/list.shard`): K's `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs realized there |
+| `inductive.shard` | 1,363 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
 | `nested.shard` | 1,050 | nested inductives through auxiliary mutual types |
-| `add.shard` | 519 | `check`: admission per kind, the `Quot` constants, the pin match, the raw entry |
-| `axioms.shard` | 288 | axiom closures |
+| `add.shard` | 518 | `check`: admission per kind, the `Quot` constants, the pin match, the raw entry |
+| `axioms.shard` | 284 | axiom closures |
 | `import.shard` | 861 | export records → tables → declarations → checks; generated constants against exported ones |
-| `accel_pins.shard`, `refgen.shard` | 5,135, 674 | the generated reference rows for the pins; their generator, on no checking path |
-| `mod.req.shard`, `k.shard` | 109, 13 | the view; the implementation's import list |
+| `accel_pins.shard`, `refgen.shard` | 5,135, 672 | the generated reference rows for the pins; their generator, on no checking path |
+| `mod.req.shard`, `k.shard` | 108, 13 | the view; the implementation's import list |
 
 ### What `check` does
 
@@ -501,9 +501,9 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    (5,845 lines) and the generated table `accel_pins.shard`; the data they are written over,
    `v3/kernel/`: `name level expr decl verdict intmap util`, and `json` for the record
    import. K is reviewed source, written function for function after Lean's kernel. It is not
-   proved. `toolchain_check.sh` checks the declared types of its functions, and of the
-   directory's own 630 the logic holds 460 as definitions; nothing is stated about them but
-   that their recursion ends, and the termination clauses of the other 170 nothing checks.
+   proved. `toolchain_check.sh` checks the declared types of its functions, and the logic
+   holds every function of the directory as a definition — 615 written, and the 4,812 of the
+   generated table's file —; nothing is stated about them but that their recursion ends.
    Evidence: the replay gate; the hostile battery (`v3/kernel/test/hostile_test.shard`,
    77 cases, declarations that must be refused and what K answers of those it accepts); the tests in `k/test/`.
    Two beliefs inside this item are easy to miss:

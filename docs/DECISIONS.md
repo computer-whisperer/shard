@@ -1291,10 +1291,10 @@ entries are explained under "Measured" at the end.
   the integer it is, in every reading (the depth a level is printed with). The maximum of
   two depths is `max_nat` beside `max_int` in `kernel/util.shard`; not Init's `Nat.max`,
   which has no program — the library's to give when the helper file is folded into it.
-  What the change cost is in Measured. Not converted: every other module of K — its
-  counters and fuels, the sizes K's data carries across modules (a bound variable's index,
-  a projection's, a declaration's counts), and the helper file's `len`, `nth`, `take` and
-  `drop` (`OPEN.md` §3).
+  What the change cost is in Measured. K's own counters followed (the entry after the
+  next); not converted: the sizes K's data carries across modules (a bound variable's
+  index, a projection's, a declaration's counts), and the helper file's `len`, `nth`,
+  `take` and `drop` (`OPEN.md` §3).
 - `Nat.sub` is an operation of the runtime (`rt_nat_sub`), kept under its own name by the
   lowering as `Nat.land` and its like are; not the expression `(if (< a b) 0 (- a b))` it
   was lowered to. An `if` that stands as an operand is lifted to a function of its own
@@ -1305,6 +1305,35 @@ entries are explained under "Measured" at the end.
   operand is the less, the integers' difference otherwise, and no test that the operands
   are naturals, as `Nat.land` has none (no typed program reaches another). The six
   division rows stay expressions: nothing has shown one on a hot path.
+- K's own counters are `Nat` (2026-12-14): the checker's depth — the budget `infer`, `whnf`
+  and `is_def_eq` are given and step down past a guard —, its heartbeats, the depth of an
+  axiom closure and the fuels of the reference closure's two walks; what stays inside K's
+  directory but for a field of the checker's state (`kernel/expr.shard` `St`). The depth
+  is the first part of the measure of the checker's 60 functions as it stands, `(measure d
+  RANK …)`, and of their 189 descents the 169 that compare two ranks are untouched; the
+  eleven where the depth falls cite the guard's fact, which now says what the step needs —
+  `rec_guard_ok`: the depth less one is less —, or are one `arith` past the test. A loop's
+  third part is the heartbeats left, `(- LIMIT COUNT)`, a `Nat` difference `arith` reads.
+  Nine lines of K's view change type with it — the five calls that take a depth,
+  `ctx_new`'s heartbeat limit, the two budgets, `limits` — and no caller changes: the
+  facilities hand `(budget_depth)` to fuels of their own that are `Int`, and a `Nat` where
+  an `Int` is expected is the integer. Three walks counted down past `(< fuel 0)`, which
+  on an integer is a round at zero too: they test `(<= fuel 0)` and their constants are
+  one more (`ax_depth` 1,000,001, `ref_fuel` 100,001), the rounds what they were; not the
+  constants kept and a round fewer, which no test would show and is not taken for that
+  reason. Every `-` on a converted value stands under a test: the checker's eleven steps
+  of the depth each under the guard its descent's proof cites, the walks' under their
+  own; `block_closure` steps the depth it was handed past `closure_of`'s test alone, and
+  at zero answers what the integer did. Left on `Int`, each fed by a size K's data
+  carries or by the helper file's `len` and `nth`, which are `Int` still: the walks to a
+  field, a parameter or a major premise by its index, the fold over a list's length, the
+  auxiliary types' worklist and the name tries beside it (their bound is compared with an
+  index), the fresh universe name's tries, a block's walk (its fuel a sum of lengths);
+  the literal arithmetic (`nat_gcd`, `nat_pow`), whose numbers are a literal's value and
+  no size; and two loops over sixteen buckets in the generator of the reference rows,
+  where a `let` stands before the comparison of the obligation and `arith` reads no
+  comparison through one. Nineteen measures through `Int.natAbs` are left in K's
+  directory, of 94.
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -4937,3 +4966,10 @@ measurements; measure again before building on one.
   208.1, 211.5 and 208.4 · 10⁹ instructions. The binary is 400 bytes smaller than the
   conversion's. What part of the 3.1 · 10⁹ is the operation's own and what part the C
   compiler's choices moving again was not taken apart.
+- K's own counters on `Nat` (2026-12-14; `v3/bin/t0` and `v3/bin/load` built from the commit
+  before and from the change, the same workload under each, the outputs the same bytes).
+  The source: 208 lines in, 225 out, over seven files; 75 of the 94 measures through
+  `Int.natAbs` in K's directory gone; no row more in the table of Init's facts. By
+  instructions in user space: the replay of the export's first 800,000 lines 208,443.40 →
+  208,443.42 · 10⁶; the checked load of the loader's closure 1,667.300 → 1,667.296 · 10⁹.
+  Nothing moved: the step of the depth is the same few instructions on either type.

@@ -306,7 +306,7 @@ file; two things about how they are written set them apart.
   test it and the walk of an argument list state `(Int.natAbs d)`; so the projection's ten
   that hand their fuel to `pj_term` less one, which tests it —; a step past a test made by another function
   cites a fact about that function (`k/tc.shard` `rec_guard_ok`: a guard that passed was
-  given a depth of at least 1; `loader.shard` `settle_missed_ok`: a reading that is to be
+  given a depth the depth less one is less than — the depth a `Nat` —; `loader.shard` `settle_missed_ok`: a reading that is to be
   made again was given a fuel of at least 1). No such statement serves a member that both hands its fuel
   to the one that tests it and hands on one less elsewhere: it knows nothing of its fuel,
   and one less is no nearer a bound. There the functions that test the fuel are the ones
