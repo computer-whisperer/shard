@@ -1,0 +1,384 @@
+;;; v3/search/findproof.shard — a proof looked for by the search, the elaborator its judge: a
+;;; program on the toolchain's view (v3/meta/mod.req.shard, "a search with a judge the program
+;;; holds"), and the first that asks a search with told functions.
+;;;   findproof --root DIR [--init EXPORT --init-index INDEX] --outline FILE
+;;;             [--by search|solver|none] [--ways N] [--size N] [--budget N] FILE…
+;;; Each FILE is opened as `prove` opens one (docs/META.md §5). At a theorem whose proof is
+;;; `auto` the search is asked for a PATH of the outline program (v3/search/outline.shard,
+;;; `--outline`): which way at each state of the proof. The outline's two functions are told
+;;; functions of that search, and this program answers them compiled:
+;;;   a STATE    a proof state of the elaborator and the goals still open in it, the next first
+;;;   a WAY      on a state's first open goal, made ready as the compile step's solver makes
+;;;              one (v3/compile/walk.shard `tw_ready`), and in that solver's order: the
+;;;              computations of its target (`tw_steps`); each hypothesis whose key fits, the
+;;;              latest first (`tw_fit_hyps`); each lemma of the theorem's hint `(lemmas
+;;;              NAME…)` whose key and stores fit (`tw_fit_kit`); arithmetic over the
+;;;              hypotheses (`tw_sums`) — the facts before the computations where the target
+;;;              asks what something is (`tw_asks`). The ways are numbered from 0, and
+;;;              `--ways` of them are tried at most (default 24)
+;;;   a step     the way applied: the state after it, its premises open in the goal's place,
+;;;              the last first — or no state, where the way does not go through
+;;; A step is taken once: the state it led to is kept by state and way, and a round of the
+;;; search that walks a path again is answered from what is kept. Where the search finds a
+;;; path, the state it ends in has nothing open, and that state answers the theorem
+;;; (`theorem_close`): K checks the term. Where it finds none the theorem is left pending.
+;;; `--by solver`: the same ways under the solver's own control — `tw_dfs` on the question, at
+;;; its depth and budget, the hint's lemmas its kit and nothing else of a project's context —,
+;;; what the search is held against. `--by none`: every question left: the load alone.
+;;; The records: for each question the search's own (`FIND …`, `FOUND …`, `ARG 0 … = PATH`)
+;;; and `JUDGE asked=A steps=S passed=P states=N` — the calls answered, the ways applied and
+;;; how many went through —, or `SOLVER found steps=N` / `SOLVER none steps=N`, the steps that
+;;; went through of the solver's budget; then the load's records and counts. Exit: the
+;;; theorems left.
+
+(import "../meta")
+(import "../compile/walk.shard")
+(import "../kernel/host.shard")
+(import "../kernel/intmap.shard")
+(import "../kernel/name.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/expr.shard")
+(import "../kernel/util.shard")
+(import "../ast/prog.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/script.shard")
+(import "../ast/records.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use compile.walk)
+(use compile.walk.TwCx)
+(use compile.walk.TwG)
+(use compile.walk.TwIn)
+(use compile.walk.TwL)
+(use compile.walk.TwR)
+(use kernel.host)
+(use kernel.host.World)
+(use kernel.intmap)
+(use kernel.intmap.IntMap)
+(use kernel.expr)
+(use kernel.name)
+(use kernel.name.Name)
+(use kernel.sym)
+(use kernel.util)
+(use ast.prog)
+(use ast.prog.Val)
+(use ast.records)
+(use ast.records.Added)
+(use ast.records.Rec)
+(use ast.script)
+(use ast.script.Node)
+(use ast.script.Tried)
+(use ast.sexpr)
+(use ast.sexpr.SExpr)
+
+;; ---- the judge -----------------------------------------------------------------------------------
+;; a state: a proof state and the goals open in it, the next first
+(type JNode (JNode Proof (List Goal)))
+;; a way: a step of a script that must leave nothing, a hypothesis applied, a lemma applied
+(type JWay (JStep Node) (JHyp Expr) (JLem Symbol))
+;; a state's first goal made ready: the proof state after it, the goal, its hypotheses, the
+;; ways in order
+(type JReady (JReady Proof Goal (List Expr) (List JWay)))
+;; the lemmas with their keys; the states by number and the next number; the first goals made
+;; ready; the steps taken, by state and way — the state each led to, -1 for none; the calls
+;; answered, the ways applied, those that went through
+(record Judge (kit (List TwL)) (nodes (IntMap JNode)) (next Int) (ready (IntMap JReady))
+  (went (IntMap Int))
+  (asked Int)
+  (steps Int)
+  (passed Int))
+(fn ways_max () Int 4096)
+(fn judge_of ((st Proof) (g Goal) (kit (List TwL))) Judge
+  (make Judge (kit kit) (nodes (im_insert IMEmpty 0 (JNode st (list g)))) (next 1) (ready IMEmpty)
+    (went IMEmpty)
+    (asked 0)
+    (steps 0)
+    (passed 0)))
+;; the names of the hint `(lemmas NAME…)`
+(fn hint_lemmas ((hints (List SExpr))) (List Symbol)
+  (match hints
+    (nil nil)
+    ((cons (SList (cons (SSym k) names)) r)
+     (if (sym_eq k (sym "lemmas")) (append (syms_of names) (hint_lemmas r)) (hint_lemmas r)))
+    ((cons _ r) (hint_lemmas r))))
+(fn syms_of ((xs (List SExpr))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons (SSym x) r) (cons x (syms_of r)))
+    ((cons _ r) (syms_of r))))
+(fn step_ways ((nds (List Node))) (List JWay)
+  (match nds
+    (nil nil)
+    ((cons nd r) (cons (JStep nd) (step_ways r)))))
+(fn hyp_ways ((hs (List Expr))) (List JWay)
+  (match hs
+    (nil nil)
+    ((cons h r) (cons (JHyp h) (hyp_ways r)))))
+(fn lem_ways ((ls (List Symbol))) (List JWay)
+  (match ls
+    (nil nil)
+    ((cons l r) (cons (JLem l) (lem_ways r)))))
+;; the ways of a goal made ready, in the solver's order (walk.shard `tw_dfs_go`)
+(fn ready_of ((kit (List TwL)) (st Proof) (g0 Goal)) JReady
+  (match (tw_ready st g0)
+    ((TwIn st3 g hyps t0)
+     (let
+       ((t (resolved st3 t0))
+        (facts
+          (append (hyp_ways (tw_fit_hyps st3 (rev hyps) (tw_key_of t)))
+            (lem_ways (tw_fit_kit kit (tw_key_of t) t)))))
+       (JReady st3 g hyps
+         (if (tw_asks t) (append facts (step_ways (tw_steps t)))
+         (append (step_ways (tw_steps t)) (append facts (step_ways (tw_sums st3 hyps t))))))))))
+(fn judge_ready ((j Judge) (n Int)) (Prod Judge (Option JReady))
+  (match (im_find (Judge.ready j) n)
+    ((some r) (Prod.mk j (some r)))
+    (none
+      (match (im_find (Judge.nodes j) n)
+        ((some (JNode st (cons g0 _)))
+         (let ((r (ready_of (Judge.kit j) st g0)))
+           (Prod.mk (with Judge j (ready (im_insert (Judge.ready j) n r))) (some r))))
+        (_ (Prod.mk j none))))))
+;; a step of a script goes through where it leaves nothing
+(fn closing ((r (Tried (Prod Proof (List Goal))))) (Tried (Prod Proof (List Goal)))
+  (match r
+    ((Done (Prod.mk _ nil)) r)
+    ((Done _) (Refused (sym "goals_left") nil))
+    (_ r)))
+(fn way_step ((st Proof) (g Goal) (hyps (List Expr)) (wy JWay)) (Tried (Prod Proof (List Goal)))
+  (match wy
+    ((JStep nd) (closing (goal_step st g nd)))
+    ((JHyp h) (apply_term st g hyps h))
+    ((JLem l) (goal_step st g (NApply (SSym l) nil)))))
+(fn went_to ((j Judge) (key Int) (to Int)) Judge
+  (with Judge j (went (im_insert (Judge.went j) key to))))
+;; how many goals a state has open; -1 for a number that is no state's
+(fn judge_left ((j Judge) (n Int)) Int
+  (match (im_find (Judge.nodes j) n)
+    ((some (JNode _ gs)) (len gs))
+    (none -1)))
+;; the state after a way on a state's first goal, -1 for none: kept, or taken now
+(fn judge_step ((j Judge) (n Int) (i Int)) (Prod Judge Int)
+  (if (bool_or (< i 0) (<= (ways_max) i)) (Prod.mk j -1)
+  (let ((key (+ (* n (ways_max)) i)))
+    (match (im_find (Judge.went j) key)
+      ((some to) (Prod.mk j to))
+      (none
+        (match (judge_ready j n)
+          ((Prod.mk j1 none) (Prod.mk (went_to j1 key -1) -1))
+          ((Prod.mk j1 (some (JReady st g hyps ways)))
+           (match (nth ways i)
+             (none (Prod.mk (went_to j1 key -1) -1))
+             ((some wy) (judge_took j1 n key (way_step st g hyps wy)))))))))))
+(fn judge_took ((j Judge) (n Int) (key Int) (r (Tried (Prod Proof (List Goal))))) (Prod Judge Int)
+  (let ((j1 (with Judge j (steps (+ (Judge.steps j) 1)))))
+    (match r
+      ((Refused _ _) (Prod.mk (went_to j1 key -1) -1))
+      ((Done (Prod.mk st1 prems))
+       (match (im_find (Judge.nodes j1) n)
+         ((some (JNode _ (cons _ rest)))
+          (let ((to (Judge.next j1)))
+            (Prod.mk
+              (with Judge (went_to j1 key to)
+                (nodes (im_insert (Judge.nodes j1) to (JNode st1 (rev_onto prems rest))))
+                (next (+ to 1))
+                (passed (+ (Judge.passed j1) 1)))
+              to)))
+         (_ (Prod.mk (went_to j1 key -1) -1)))))))
+
+;; ---- the search asked, and answered ------------------------------------------------------------
+;; a told function's call answered: `j_left` and `j_step`, by the last part of the name
+(fn told ((j Judge) (f Name) (args (List Val))) (Prod Judge (Option Val))
+  (match f
+    ((Str _ x)
+     (if (sym_eq x (sym "j_left"))
+       (match args
+         ((cons (VInt n) nil) (Prod.mk j (some (VInt (judge_left j n)))))
+         (_ (Prod.mk j none)))
+     (if (sym_eq x (sym "j_step"))
+       (match args
+         ((cons (VInt n) (cons (VInt i) nil))
+          (match (judge_step j n i)
+            ((Prod.mk j1 to) (Prod.mk j1 (some (VInt to))))))
+         (_ (Prod.mk j none)))
+       (Prod.mk j none))))
+    (_ (Prod.mk j none))))
+;; the search to its end, every call it hands out answered
+(fn hunted ((j Judge) (x Search)) (Prod Judge Search)
+  (match (search_asks x)
+    (none (Prod.mk j x))
+    ((some (Prod.mk f args))
+     (match (told j f args)
+       ((Prod.mk j1 v) (hunted (with Judge j1 (asked (+ (Judge.asked j1) 1))) (search_told x v)))))))
+;; the state a path leads to from state `n`, by the steps kept
+(fn path_end ((j Judge) (n Int) (p Val)) (Option Int)
+  (match p
+    ((VCtor _ nil) (some n))
+    ((VCtor _ (cons (VInt i) (cons q nil)))
+     (match (im_find (Judge.went j) (+ (* n (ways_max)) i))
+       ((some to) (if (< to 0) none (path_end j to q)))
+       (none none)))
+    (_ none)))
+;; the proof state the found path ends in, where nothing is open there
+(fn found_state ((j Judge) (x Search)) (Option Proof)
+  (match (search_found x)
+    ((some (cons p nil))
+     (match (path_end j 0 p)
+       ((some n)
+        (match (im_find (Judge.nodes j) n)
+          ((some (JNode st nil)) (some st))
+          (_ none)))
+       (none none)))
+    (_ none)))
+(fn judge_line ((j Judge)) (List Int)
+  (append (utf8 "JUDGE asked=")
+    (append (show_nat (Judge.asked j))
+      (append (utf8 " steps=")
+        (append (show_nat (Judge.steps j))
+          (append (utf8 " passed=")
+            (append (show_nat (Judge.passed j)) (append (utf8 " states=") (show_nat (Judge.next j))))))))))
+(fn print_lines ((ls (List (List Int))) (w World)) World
+  (match ls
+    (nil w)
+    ((cons x r) (print_lines r (write_line x w)))))
+
+;; ---- the loop ------------------------------------------------------------------------------------
+;; what a run is given: who answers a question (`search`, `solver`, `none`), the session that
+;; holds the outline's program, the outline's goal and its told functions, the integers a way
+;; is tried at, the last size bound and the work budget
+(record Run (how Symbol) (outline Session) (goal Name) (tells (List Name)) (ints (List Int))
+  (size Int)
+  (budget Int))
+;; a question by the search: the theorem closed by the state the found path ends in, or left
+(fn by_search ((h Run) (s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (let
+    ((st (proving_state p))
+     (j0 (judge_of st (proving_goal p) (tw_keyed st (hint_lemmas (proving_hints p))))))
+    (match
+      (search_start (Run.outline h) (Run.goal h) (Run.tells h) (Run.ints h) (Run.size h)
+        (Run.budget h))
+      ((Refused _ msg) (theorem_leave s m p (write_line (append (utf8 "FINDPROOF-ERROR ") msg) w)))
+      ((Done x0)
+       (match (hunted j0 x0)
+         ((Prod.mk j x)
+          (let ((w1 (write_line (judge_line j) (print_lines (search_lines x) w))))
+            (match (found_state j x)
+              ((some st1) (theorem_close s m p st1 w1))
+              (none (theorem_leave s m p w1))))))))))
+;; a question by the compile step's solver, at its depth and budget
+(fn solver_line ((found Bool) (left Int)) (List Int)
+  (append (if found (utf8 "SOLVER found steps=") (utf8 "SOLVER none steps="))
+    (show_nat (- (tw_budget) left))))
+(fn by_solver ((s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (let ((st (proving_state p)) (kit (tw_keyed st (hint_lemmas (proving_hints p)))))
+    (match
+      (tw_dfs st (list (TwG (proving_goal p) (tw_depth))) (TwCx nil nil nil kit nil nil nil nil) kit
+        (tw_budget))
+      ((TwR left (some st1)) (theorem_close s m p st1 (write_line (solver_line true left) w)))
+      ((TwR left none) (theorem_leave s m p (write_line (solver_line false left) w))))))
+(fn answer_auto ((h Run) (s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (if (sym_eq (Run.how h) (sym "search")) (by_search h s m p w)
+  (if (sym_eq (Run.how h) (sym "solver")) (by_solver s m p w)
+  (theorem_leave s m p w))))
+;; a reading to its end: a question answered, a need as a build passes one
+(fn drive ((h Run) (r (Added Session Module Proving)) (w World)) (Prod Session World)
+  (match r
+    ((Added s _ _) (Prod.mk s w))
+    ((Wants s m p)
+     (match (answer_auto h s m p w)
+       ((Prod.mk r1 w1) (drive h r1 w1))))
+    ((Needs s m _ _)
+     (match (need_load s m w)
+       ((Prod.mk r1 w1) (drive h r1 w1))))))
+(fn prove_files ((h Run) (s Session) (files (List (List Int))) (w World)) (Prod Session World)
+  (match files
+    (nil (Prod.mk s w))
+    ((cons f r)
+     (match (file_open s f w)
+       ((Prod.mk r1 w1)
+        (match (drive h r1 w1)
+          ((Prod.mk s1 w2) (prove_files h s1 r w2))))))))
+
+;; ---- the command ---------------------------------------------------------------------------------
+(record PArgs (root (List Int)) (export (List Int)) (index (List Int)) (outline (List Int))
+  (how (List Int))
+  (ways Int)
+  (size Int)
+  (budget Int)
+  (files (List (List Int))))
+(fn num_or ((v (List Int)) (d Int)) Int
+  (if (bool_and (< 0 (len v)) (all_digits v)) (digits_val v 0) d))
+(fn parse_args ((args (List (List Int))) (a PArgs)) PArgs
+  (match args
+    (nil (with PArgs a (files (rev (PArgs.files a)))))
+    ((cons x (cons v r))
+     (if (int_list_eq x (utf8 "--root")) (parse_args r (with PArgs a (root v)))
+     (if (int_list_eq x (utf8 "--init")) (parse_args r (with PArgs a (export v)))
+     (if (int_list_eq x (utf8 "--init-index")) (parse_args r (with PArgs a (index v)))
+     (if (int_list_eq x (utf8 "--outline")) (parse_args r (with PArgs a (outline v)))
+     (if (int_list_eq x (utf8 "--by")) (parse_args r (with PArgs a (how v)))
+     (if (int_list_eq x (utf8 "--ways"))
+       (parse_args r (with PArgs a (ways (num_or v (PArgs.ways a)))))
+     (if (int_list_eq x (utf8 "--size"))
+       (parse_args r (with PArgs a (size (num_or v (PArgs.size a)))))
+     (if (int_list_eq x (utf8 "--budget"))
+       (parse_args r (with PArgs a (budget (num_or v (PArgs.budget a)))))
+       (parse_args (cons v r) (with PArgs a (files (cons x (PArgs.files a))))))))))))))
+    ((cons x nil) (with PArgs a (files (rev (cons x (PArgs.files a))))))))
+(fn upto ((i Int) (n Int)) (List Int) (if (<= n i) nil (cons i (upto (+ i 1) n))))
+(fn names_of ((texts (List (List Int)))) (List Name)
+  (match texts
+    (nil nil)
+    ((cons t r)
+     (match (name_read t)
+       ((some n) (cons n (names_of r)))
+       (none (names_of r))))))
+(fn unsolved ((rs (List Rec))) Int
+  (match rs
+    (nil 0)
+    ((cons (RPending _ _) r) (+ 1 (unsolved r)))
+    ((cons _ r) (unsolved r))))
+(fn print_recs ((rs (List Rec)) (w World)) World
+  (match rs
+    (nil w)
+    ((cons x r) (print_recs r (write_line (record_line x) w)))))
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk args w1)
+     (let
+       ((a
+          (parse_args args
+            (make PArgs (root nil) (export nil) (index nil) (outline nil) (how (utf8 "search"))
+              (ways 24)
+              (size 0)
+              (budget 0)
+              (files nil))))
+        (s0 (session_start (PArgs.root a) (PArgs.export a) (PArgs.index a))))
+       (if (bool_or (= (len (session_root s0)) 0) (= (len (PArgs.outline a)) 0))
+         (exit 2 (write_line (utf8 "FINDPROOF-ERROR usage: --root DIR --outline FILE FILE…") w1))
+         (match (load_file s0 (PArgs.outline a) w1)
+           ((Prod.mk so w2)
+            (match (names_of (list (utf8 "search.outline.proved")))
+              ((cons goal nil)
+               (match
+                 (prove_files
+                   (make Run (how (sym_of_chars (PArgs.how a))) (outline so) (goal goal)
+                     (tells
+                       (names_of
+                         (list (utf8 "search.outline.j_left") (utf8 "search.outline.j_step"))))
+                     (ints (upto 0 (PArgs.ways a)))
+                     (size (PArgs.size a))
+                     (budget (PArgs.budget a)))
+                   s0
+                   (PArgs.files a)
+                   w2)
+                 ((Prod.mk s w3)
+                  (let ((rs (records s)))
+                    (exit (+ (failures s) (unsolved rs))
+                      (write_line (append (utf8 "FINDPROOF: ") (counts_line s)) (print_recs rs w3)))))))
+              (_ (exit 2 (write_line (utf8 "FINDPROOF-ERROR the outline's goal has no name") w2)))))))))))

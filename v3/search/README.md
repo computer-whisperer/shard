@@ -156,8 +156,10 @@ asker's. A call is asked each time a run makes it — a round walks again what t
 before it walked —, so an asker keeps what it answered, and answers a call the same way each
 time. The run keeps what it was told, and the replay of an answer under `ev` is answered from
 that: the answer is `ev`'s given the same answers, and what gave them is the asker's to
-vouch for. `findproof` (`v3/meta/prog/findproof.shard`) is the first asker: the unknown is a
-proof's path, the judge is the elaborator, and K checks what is found.
+vouch for. A program outside the toolchain asks through its view (`v3/meta/mod.req.shard`:
+`search_start`, `search_asks`, `search_told`, `search_found`, `search_lines` — a search as a
+value, by names). `findproof` (`v3/search/findproof.shard`) is the first asker: the unknown
+is a proof's path, the judge is the elaborator, and K checks what is found.
 
 ## How it works
 
@@ -297,28 +299,31 @@ $F --fuel-min 1000000 --fuel 4000000 --size 40 --goal $T.kjudge2.vs4 v3/search/t
 $F --size 40 --budget 300000000 --goal $T.kjudge4.lt12 v3/search/test/tasks/kjudge4.shard
 ```
 
-## A proof's path, the judge compiled (by hand: `v3/meta/prog/findproof.shard`)
+## A proof's path, the judge compiled (by hand: `findproof.shard`)
 
-`findproof` asks the search for a path of `v3/search/outline.shard` — which way at each state
-of a proof — and answers the outline's two told functions with the elaborator, compiled: a
-state is a proof state with its open goals; a way is `rfl`, `decide` or `arith`, a hypothesis,
-or a lemma of the theorem's hint `(lemmas NAME…)`, tried where its key fits the goal's as the
-compile step's solver tries one; a step applies the way. A step is taken once and kept by
-state and way. The state the found path ends in answers the theorem, and K checks the term.
+`findproof`, a program on the toolchain's view, asks the search for a path of
+`v3/search/outline.shard` — which way at each state of a proof — and answers the outline's two
+told functions with the elaborator, compiled: a state is a proof state with its open goals; a
+way is what the compile step's solver tries on a goal, by that solver's own functions and in
+its order (`v3/compile/walk.shard`: a computation, a hypothesis whose key fits, a lemma of the
+theorem's hint `(lemmas NAME…)` whose key fits, arithmetic); a step applies the way. A step is
+taken once and kept by state and way. The state the found path ends in answers the theorem,
+and K checks the term. `--by solver` gives each theorem to the solver itself (`tw_dfs`, at
+its depth and budget), `--by none` to nobody: the same program, the same ways, another
+control.
 
 ```
-v3/build.sh v3/meta/prog/findproof.shard v3/bin/findproof --native
+v3/build.sh v3/search/findproof.shard v3/bin/findproof --native
 v3/bin/findproof --root v3 --init $EXPORT --init-index $INDEX --outline v3/search/outline.shard \
    --size 31 v3/search/test/proofs/chain.shard
 #  FOUND size=15
 #    ARG 0 search.outline.Path = (Step 9 (Step 0 (Step 9 (Step 1 (Step 9 (Step 2 (Step 3 Done)))))))
-#  JUDGE search.test.proofs.chain.rel4 asked=3880 steps=473 passed=82 states=83
+#  JUDGE asked=3880 steps=473 passed=82 states=83
 #  …
 #  FINDPROOF: modules 1  accepted 4  …  pending 1  …
 ```
 
-Held against the compile step's solver (`v3/compile/walk.shard` `tw_dfs`, run on the same
-theorems by `test/proofs/tw_base.shard`, a program on the view): chains over a relation with
+Held against the compile step's solver (`--by solver`): chains over a relation with
 a hypothesis that it is transitive (`test/proofs/chain.shard`: the middle term of each use is
 the elaborator's unknown until a fact settles it), and eleven lemmas of the compile system
 whose written proof is one term of lemmas applied to lemmas, stated again with the proof left
@@ -331,17 +336,17 @@ out (`test/proofs/lib/`).
 | a chain of 6 | 11 | 7,890 | 1,029 | found, 24 |
 | three `<=` in a row | 1 (`arith`) | 6 | 2 | found, 5 |
 | a relation's converse, which does not hold | none | 4 | 0 | none |
-| `num.shard` `test_ltu_false_le` | 5 | 24 | 9 | found, 5 |
-| `num.shard` `pred_falls` | 4 | 23 | 8 | found, 4 |
+| `num.shard` `test_ltu_false_le` | 5 | 17 | 5 | found, 5 |
+| `num.shard` `pred_falls` | 4 | 31 | 10 | found, 4 |
 | `num.shard` `pred_falls_lt` | 3 | 16 | 5 | found, 3 |
 | `lib/region.shard` `put_frame` | 4 | 25 | 11 | found, 4 |
-| `lib/pool.shard` `le64_put_other` | 3 | 9 | 3 | found, 3 |
-| `lib/heap.shard` `put_skip` | 6 | 42 | 13 | found, 6 |
-| `lib/scan.shard` `txt_sub_free` | 7 | 21 | 7 | found, 7 |
+| `lib/pool.shard` `le64_put_other` | 3 | 8 | 3 | found, 3 |
+| `lib/heap.shard` `put_skip` | 6 | 41 | 13 | found, 6 |
+| `lib/scan.shard` `txt_sub_free` | 7 | 22 | 7 | found, 7 |
 | `lib/shape.shard` `sh_keep` | none within 15 steps | 46 | 15 | none |
 | `x86/seam.shard` `arrives_from` | 4 | 19 | 10 | found, 4 |
-| `x86/seam_laws.shard` `agree_le64` | 6 | 24 | 6 | found, 6 |
-| `start_rep.shard` `start_args_readable` | 4 | 18 | 7 | found, 10 |
+| `x86/seam_laws.shard` `agree_le64` | 6 | 20 | 6 | found, 6 |
+| `start_rep.shard` `start_args_readable` | 4 | 16 | 7 | found, 10 |
 
 The two prove the same theorems, and K accepts each proof found. The one neither proves is
 stated at a definition its lemma's conclusion stands under, which a key does not see through.
@@ -368,9 +373,8 @@ answered by 7,890 steps taken, the rest from what the judge kept.
   searched again only once its text changes or its sidecar's entry is removed.
 - A told function is answered in a goal's own walk: a property's walk and `--enum` answer
   none, and a call of one there is where the run is stuck. It answers one value: the asker
-  cannot hand back several for the search to try each. The search is not in the toolchain's
-  view, so its asker stands inside `v3/meta` (`prog/`), and a program on the view — the
-  compile step's — cannot ask it yet. A host call other than a told function (a file read)
+  cannot hand back several for the search to try each. The compile step's walk does not ask
+  the search: its solver is its own. A host call other than a told function (a file read)
   is where the machine is stuck.
 - The goal is a program the author writes. Nothing yet turns a `requirement` or a `theorem`
   into one, and `find` does not prove the property of what it found: with the code in the

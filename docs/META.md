@@ -39,7 +39,7 @@ only through the format its command reads or prints, and the toolchain always he
 | proofs for a load | a sidecar entry, or a tactic library run under the interpreter: a program's own prover could not be called | a program is asked for the proof of each `auto` in a reading it holds — a module it builds, a file it opens — and answers with a proof state or a script (§4.3). `prove` is such a program, and `load` one that leaves every answer to the sidecar (`load_file`) |
 | a tactic library | bytes in, bytes out, through the command-line argument codec: it reads goals as printed and cannot ask the environment anything | the same (§11 step 8) |
 | proof steps | a script whose terms are source: a caller that holds a checked term printed it to use it | four steps take a checked term (§4.4) |
-| the search | printed answers, which its own caller parses again | its answers are values: a source tree for code, read back as the program that was replayed (§4.6, §4.7). A program outside the toolchain cannot call it yet: it is not in the view |
+| the search | printed answers, which its own caller parses again | its answers are values: a source tree for code, read back as the program that was replayed (§4.6, §4.7). A program outside the toolchain drives one whose goal calls functions that program answers (§4.6, "A search with a judge the program holds") |
 
 The interface is seven groups of calls on values (§4): a session, declarations in, a theorem
 and its proof, working a goal, terms, running and searching, writing back. An eighth, keeping
@@ -503,8 +503,35 @@ parameter a function recurs on where its code makes it call itself. The tree was
 the scope of the module it is to stand in, as the program the search replayed (§4.7). An
 answer whose code has no source is an answer still — the search found it and `ev` confirmed it
 — and holds the refusal where the tree would be. The command prints a tree by the one writer of
-text. Not built: the three calls in the view. `Ask` names its goal and functions as text, as a
-command line gives them; a call of the view takes names.
+text. Not in the view: `program`, `run`, and `search` as sketched above — an answer with
+code. `Ask` names its goal and functions as text, as a command line gives them; a call of the
+view takes names.
+
+**A search with a judge the program holds.** In the view, for the one program that asks for
+it (`v3/search/findproof.shard`; the compile step's walk is to be the next):
+
+```
+(sig type Search)                                  ; a search of a goal: held at a call, or ended
+(sig fn search_start ((s Session) (goal Name) (tells (List Name)) (ints (List Int))
+                      (size Int) (budget Int)) (Tried Search))
+(sig fn search_asks  ((x Search)) (Option (Prod Name (List Val))))
+(sig fn search_told  ((x Search) (answer (Option Val))) Search)
+(sig fn search_found ((x Search)) (Option (List Val)))
+(sig fn search_lines ((x Search)) (List (List Int)))
+```
+
+The goal is a function of the session's program whose parameters are the unknown values;
+`tells` are functions that program declares and does not define, which the asking program
+answers: the steps of a judge it holds compiled — a proof state stepped by §4.4's calls —,
+the goal then the outline of what is judged (`v3/search/README.md`). The caller drives (§3,
+rule 3): a search is a value, held at a call of a told function or ended; while `search_asks`
+answers a call the program gives its value by `search_told`, and at the end reads the goal's
+arguments in the first answer and the records `find` prints. Values cross (`Val`), and no text
+but those records. Two things stand as they are. The five are programs with no definition in
+the logic — what they call is the search's library, which has none —: a client is linked
+against them and nothing is proved through them (`DISCHARGE NAME fn`; `LANGUAGE.md`,
+"Views"), so no theorem of a client rests on one; they are the first calls of the view of
+which that is so. And `size` and `budget` are `Int`, as every size in the view is today.
 
 ### 4.7 Writing back
 
@@ -790,7 +817,7 @@ because it is a source tree.
 | `engine_prove`, `script_source`, `script_read`, §4.5 | exist (`engine_goal`, `nodes_sx`, `read_block`) | none |
 | `program_text`, `facts_text`, `program_c`, `program_run` | `dump_prog`, `facts_lines`, `emit_prog`, `run_load` | none: in the view, for `load` |
 | `program`, `run` | `prog_find`, `ev` | none; not in the view |
-| `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. The call in the view is not built |
+| `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. In the view: a search of a goal's values whose told functions the program answers (`search_start` and four more, §4.6); the answer with code is not |
 | writing back (§4.7) | seven printers, each to bytes, in seven files | one writer of text; one function from each tree to a source tree, exact or shown; four of the seven deleted as their callers move. Done: a source tree to text, a checked term, a program's term as a search finds it; the search's printer is deleted |
 | keeping | `sidecar.shard`; the writers are `v3/tools/prove.shard`, through the view, and `finder.shard` | none needed |
 

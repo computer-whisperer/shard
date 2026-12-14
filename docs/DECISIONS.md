@@ -3044,9 +3044,14 @@ entries are explained under "Measured" at the end.
   rounds before it asked, and the asker keeps what it answered —; a run keeps what it was told,
   and the replay under `ev` is answered from that, so `found` there claims `ev`'s yes given the
   asker's answers, and what the answers stand for is the asker's to have checked: `findproof`
-  hands its proof to K. (Built 2026-12-13 on "start on the outline search with the compiled
-  judge"; every choice in this entry is the builder's and none was put to the owner one by one:
-  checkpoints.)
+  hands its proof to K. In the view it is five calls over one opaque value (`search_start`,
+  `search_asks`, `search_told`, `search_found`, `search_lines`; `META.md` §4.6): a search of a
+  goal's values, by names, for the one consumer that asks; not `META.md`'s sketch of `search`
+  over `Ask` and `FindRes` — the answer with code, which nothing outside the toolchain asks
+  for. The five are programs alone, so nothing of a client is proved through them. (Built
+  2026-12-13 on "start on the outline search with the compiled judge", the view's calls on the
+  main session's word that neither file was in hand; every choice in this entry is the
+  builder's and none was put to the owner one by one: checkpoints.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
