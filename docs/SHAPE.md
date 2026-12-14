@@ -116,7 +116,7 @@ tie of the two engines' outputs is 42. It is not run whole on the development ma
 | `v3/pins/` | 602 files | small sources, each stating the outcome it expects; 390 cases for the loader |
 | `v3/std/` | 1,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,500 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
-| `v3/compile/` | 46,200 lines | the compile system (its top level, 7,300 lines, and its pass to x86-64 with the proof, `x86/`, 13,800), libraries of how values stand in memory (`lib/`, 9,300), one directory a program (`examples/`, 29 programs, 13,500) and its tests (`test/`). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, two programs proven from their definitions to the exit status of their files, a compiled caller linked against a hand-written function and against the compiled one, and a caller of that caller — the three functions each a module behind a view —, and twelve compiled programs that write — in a loop over their arguments, one whose code stores what it computed, three that test a byte of each argument, two that count —, each proven to end as its value on a World says, its proofs and its file made by a build program of its own from a claim |
+| `v3/compile/` | 60,100 lines | the compile system (its top level, 10,400 lines, and its pass to x86-64 with the proof, `x86/`, 15,900), libraries of how values stand in memory (`lib/`, 11,800), the platform's module (`plat/`), one directory a program (`examples/`, 32 programs, 18,300) and its tests (`test/`). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, two programs proven from their definitions to the exit status of their files, a compiled caller linked against a hand-written function and against the compiled one, and a caller of that caller — the three functions each a module behind a view —, and twenty-six programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; and the formatter's lexer, its source unchanged, as a program that reads a file and writes its tokens —, each proven to end as its value on a World says, and each but one set of functions with its file made by that build |
 | `v3/examples/` | 2,200 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
 | `v3/tools/shardfmt/` | 1,300 lines | the source formatter, with a proven contract and a gate over every source file |
 | `v3/search/` | a README and a test | search over programs with unknowns, begun (its 2,800 lines are in `v3/meta/`): `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
@@ -350,14 +350,17 @@ be built to is `COMPILE.md`.
   constant. The four files' theorems rest there on no parameter and on Lean's three axioms.
 
 **Does not exist:**
-- the step from a definition to intermediate code: no tool reads a definition, and the proofs
-  above the pass are written by hand, a function at a time;
-- a build: nothing reads a `bin` form and assembles a file's facts; a compiled file's data is
-  what its start-up pushes or leaves as a room, and the tree's files that have data share one sample;
+- the step from a definition to intermediate code: no tool reads a definition; intermediate
+  code is written by hand or by a producer, and the proofs above the pass are made by a
+  program's own build for twenty-six programs (`v3/compile/README.md`) and written by hand,
+  a function at a time, for the older ones;
+- a build that reads a `bin` form: a program's file and its theorem are made by a build
+  program the project writes, from a claim; a compiled file's data is what its start-up
+  pushes or leaves as a room;
 - of a process's start, beyond its arguments: the environment and the auxiliary vector; memory
   whose size the arguments decide, and the size check at the entry that goes with it;
-- of what is outside a process: anything read (`read`, `open`, standard input), a descriptor
-  other than 1, any system call but `exit` and `write`; a World split between two threads of
+- of what is outside a process: standard input, a file written, a descriptor closed, any
+  system call but `exit`, `write`, `open` and `read`; a World split between two threads of
   control; a program that fills a buffer and writes it in one call — the one program that
   writes what it computed writes a character a call, and a World has how each write went;
   two programs, `under` and `nums`, make a list in a buffer of their file's data and write it whole,

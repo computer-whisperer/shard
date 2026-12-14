@@ -721,3 +721,207 @@
               (have hs (= (site tbl a) (some (Prod.mk i (List.length (encode i)))))
                 (exact (same_decode_true (site tbl a) i (List.length (encode i)) hd)))
               (exact (And.intro hs (ih (+ a (List.length (encode i))) (Eq.trans (Eq.symm hx) h))))))))))))
+
+;; ---- a listing in place, decided in ONE walk of the table ---------------------------------------
+;; `placedb` seeks each instruction from the table's start: K's evaluation of it grows with the
+;; square of a listing's length, and of a file of six kilobytes it does not end in the
+;; memory there is. A file's theorem asks this one (file.shard); `placedb` stays for the
+;; parts of a link, which are short
+;; an entry of the table is the instruction i: the same instruction, at its encoding's
+;; length, and that length is not nothing
+(fn hit ((j Instr) (m Nat) (i Instr)) Bool
+  (if (= j i) (if (= m (List.length (encode i))) (if (< 0 m) true false) false) false))
+(theorem hit_true ((j Instr) (m Nat) (i Instr) (h (= (hit j m i) true)))
+  (and (= j i) (and (= m (List.length (encode i))) (< 0 m)))
+  (by
+    (cases (Instr.decEq j i)
+      ((isFalse (hj) (have hx (= (hit j m i) false) (rw hit.eq_1) (rw (if_neg hj)) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
+       (isTrue (hj)
+         (cases (Nat.decEq m (List.length (encode i)))
+           ((isFalse (hm)
+              (have hx (= (hit j m i) false) (rw hit.eq_1) (rw (if_pos hj)) (rw (if_neg hm)) rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
+            (isTrue (hm)
+              (cases (Nat.decLt 0 m)
+                ((isFalse (hz)
+                   (have hx (= (hit j m i) false)
+                     (rw hit.eq_1)
+                     (rw (if_pos hj))
+                     (rw (if_pos hm))
+                     (rw (if_neg hz))
+                     rfl)
+                   (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
+                 (isTrue (hz) (exact (And.intro hj (And.intro hm hz))))))))))))))
+;; whether the instructions stand in the table from the address a, THE TABLE READ ON FROM
+;; WHERE IT STANDS: an entry below the address sought is passed, one at it is the next
+;; instruction, one above it is a refusal. One walk of the table for a listing, where
+;; `placedb` seeks each instruction from the table's start
+(fn placedw ((tbl (List (Prod Nat (Prod Instr Nat)))) (a Nat) (is (List Instr))) Bool
+  (measure (struct tbl))
+  (match tbl
+    (nil
+      (match is
+        (nil true)
+        ((cons i r) false)))
+    ((cons (Prod.mk a1 (Prod.mk j m)) t)
+     (match is
+       (nil true)
+       ((cons i r)
+        (if (= a1 a) (if (hit j m i) (placedw t (+ a m) r) false)
+        (if (< a1 a) (placedw t a (cons i r))
+        false)))))))
+;; it is `placed` of the whole table: the entries passed stand below every address sought
+;; after them
+(theorem placedw_ok
+  ((tbl0 (List (Prod Nat (Prod Instr Nat)))) (t (List (Prod Nat (Prod Instr Nat)))))
+  (forall ((a Nat) (is (List Instr)))
+    (-> (forall ((x Nat)) (-> (<= a x) (= (site tbl0 x) (site t x)))) (= (placedw t a is) true)
+      (placed tbl0 a is)))
+  (by
+    (induction t
+      ((nil () (intro a is)
+         (cases is
+           ((nil () (intro hs h) (exact True.intro))
+            (cons (i r) (intro hs h) (exact (absurd h Bool.false_ne_true))))))
+       (cons (e t1 ih) (intro a is)
+         (cases is
+           ((nil () (intro hs h) (exact True.intro))
+            (cons (i r)
+              (cases e
+                ((mk (a1 il)
+                   (cases il
+                     ((mk (j m) (intro hs h)
+                        (have hx
+                          (= (placedw (cons (Prod.mk a1 (Prod.mk j m)) t1) a (cons i r))
+                            (if (= a1 a) (if (hit j m i) (placedw t1 (+ a m) r) false)
+                            (if (< a1 a) (placedw t1 a (cons i r))
+                            false)))
+                          rfl)
+                        (have h2
+                          (=
+                            (if (= a1 a) (if (hit j m i) (placedw t1 (+ a m) r) false)
+                            (if (< a1 a) (placedw t1 a (cons i r))
+                            false))
+                            true)
+                          (exact (Eq.trans (Eq.symm hx) h)))
+                        (cases (Nat.decEq a1 a)
+                          ((isFalse (hne)
+                             (have v1
+                               (=
+                                 (if (= a1 a) (if (hit j m i) (placedw t1 (+ a m) r) false)
+                                 (if (< a1 a) (placedw t1 a (cons i r))
+                                 false))
+                                 (if (< a1 a) (placedw t1 a (cons i r)) false))
+                               (exact (if_neg hne)))
+                             (have h3 (= (if (< a1 a) (placedw t1 a (cons i r)) false) true)
+                               (exact (Eq.trans (Eq.symm v1) h2)))
+                             (cases (Nat.decLt a1 a)
+                               ((isFalse (hnl)
+                                  (have v2 (= (if (< a1 a) (placedw t1 a (cons i r)) false) false)
+                                    (exact (if_neg hnl)))
+                                  (exact (absurd (Eq.trans (Eq.symm v2) h3) Bool.false_ne_true)))
+                                (isTrue (hl)
+                                  (have v2
+                                    (= (if (< a1 a) (placedw t1 a (cons i r)) false)
+                                      (placedw t1 a (cons i r)))
+                                    (exact (if_pos hl)))
+                                  (have h4 (= (placedw t1 a (cons i r)) true)
+                                    (exact (Eq.trans (Eq.symm v2) h3)))
+                                  (have hs1
+                                    (forall ((x Nat)) (-> (<= a x) (= (site tbl0 x) (site t1 x))))
+                                    (intro x hx2)
+                                    (have s0
+                                      (= (site tbl0 x) (site (cons (Prod.mk a1 (Prod.mk j m)) t1) x))
+                                      (exact (hs x hx2)))
+                                    (have nx (Not (= a1 x)) (arith))
+                                    (have s1
+                                      (= (site (cons (Prod.mk a1 (Prod.mk j m)) t1) x)
+                                        (if (= a1 x) (some (Prod.mk j m)) (site t1 x)))
+                                      rfl)
+                                    (have s2
+                                      (= (if (= a1 x) (some (Prod.mk j m)) (site t1 x)) (site t1 x))
+                                      (exact (if_neg nx)))
+                                    (exact (Eq.trans s0 (Eq.trans s1 s2))))
+                                  (exact (ih a (cons i r) hs1 h4))))))
+                           (isTrue (he)
+                             (have v1
+                               (=
+                                 (if (= a1 a) (if (hit j m i) (placedw t1 (+ a m) r) false)
+                                 (if (< a1 a) (placedw t1 a (cons i r))
+                                 false))
+                                 (if (hit j m i) (placedw t1 (+ a m) r) false))
+                               (exact (if_pos he)))
+                             (have h3 (= (if (hit j m i) (placedw t1 (+ a m) r) false) true)
+                               (exact (Eq.trans (Eq.symm v1) h2)))
+                             (cases (hit j m i) hd
+                               ((false ()
+                                  (have v2 (= (if (hit j m i) (placedw t1 (+ a m) r) false) false)
+                                    (rw hd)
+                                    rfl)
+                                  (exact (absurd (Eq.trans (Eq.symm v2) h3) Bool.false_ne_true)))
+                                (true ()
+                                  (have v2
+                                    (= (if (hit j m i) (placedw t1 (+ a m) r) false)
+                                      (placedw t1 (+ a m) r))
+                                    (rw hd)
+                                    rfl)
+                                  (have h4 (= (placedw t1 (+ a m) r) true)
+                                    (exact (Eq.trans (Eq.symm v2) h3)))
+                                  (have ht
+                                    (and (= j i) (and (= m (List.length (encode i))) (< 0 m)))
+                                    (exact (hit_true j m i hd)))
+                                  (have hj (= j i) (exact (And.left ht)))
+                                  (have hm (= m (List.length (encode i)))
+                                    (exact (And.left (And.right ht))))
+                                  (have hz (< 0 m) (exact (And.right (And.right ht))))
+                                  (have s0
+                                    (= (site tbl0 a) (site (cons (Prod.mk a1 (Prod.mk j m)) t1) a))
+                                    (exact (hs a (Nat.le_refl a))))
+                                  (have s1
+                                    (= (site (cons (Prod.mk a1 (Prod.mk j m)) t1) a)
+                                      (if (= a1 a) (some (Prod.mk j m)) (site t1 a)))
+                                    rfl)
+                                  (have s2
+                                    (= (if (= a1 a) (some (Prod.mk j m)) (site t1 a))
+                                      (some (Prod.mk j m)))
+                                    (exact (if_pos he)))
+                                  (have s3 (= (site tbl0 a) (some (Prod.mk j m)))
+                                    (exact (Eq.trans s0 (Eq.trans s1 s2))))
+                                  (have s4
+                                    (= (site tbl0 a) (some (Prod.mk i (List.length (encode i)))))
+                                    (rw (<- hm))
+                                    (rw (<- hj))
+                                    (exact s3))
+                                  (have hs1
+                                    (forall ((x Nat))
+                                      (-> (<= (+ a m) x) (= (site tbl0 x) (site t1 x))))
+                                    (intro x hx2)
+                                    (have ax (<= a x) (arith))
+                                    (have s5
+                                      (= (site tbl0 x) (site (cons (Prod.mk a1 (Prod.mk j m)) t1) x))
+                                      (exact (hs x ax)))
+                                    (have nx (Not (= a1 x)) (arith))
+                                    (have s6
+                                      (= (site (cons (Prod.mk a1 (Prod.mk j m)) t1) x)
+                                        (if (= a1 x) (some (Prod.mk j m)) (site t1 x)))
+                                      rfl)
+                                    (have s7
+                                      (= (if (= a1 x) (some (Prod.mk j m)) (site t1 x)) (site t1 x))
+                                      (exact (if_neg nx)))
+                                    (exact (Eq.trans s5 (Eq.trans s6 s7))))
+                                  (have p1 (placed tbl0 (+ a m) r) (exact (ih (+ a m) r hs1 h4)))
+                                  (have p2 (placed tbl0 (+ a (List.length (encode i))) r)
+                                    (rw (<- hm))
+                                    (exact p1))
+                                  (exact (And.intro s4 p2))))))))))))))))))))))
+;; from the table's own start
+(theorem placedw_placed
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (a Nat)
+   (is (List Instr))
+   (h (= (placedw tbl a is) true)))
+  (placed tbl a is)
+  (by
+    (have hs (forall ((x Nat)) (-> (<= a x) (= (site tbl x) (site tbl x)))) (intro x hx) rfl)
+    (exact (placedw_ok tbl tbl a is hs h))))

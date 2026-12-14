@@ -856,4 +856,79 @@ case $P in
       { printf 'one\n'; sleep 0.2; printf 'two\n'; sleep 0.2; printf 'three\n'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
       checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/three" "$OUT/chip.out" || bad "a file given in three pieces is not written whole (status $rc)"
     };;
+  lex)
+    # the file named by the argument after the name, read into the first 16384 bytes of a room
+    # of 786432 words and lexed by the formatter's lexer; a reading is WRITTEN, a line a
+    # token, and the status says how it went. NO CASE ON THE MODEL: the runner gives a kernel
+    # no file. The processor's runs are these, and what each writes of a reading is held to
+    # THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard, built here): the
+    # lexer and the lines of its tokens as an ordinary program
+    SIZE=7774; STEPS=0
+    lexed() { # WHAT STATUS ARG…: the file run with ARG…; of a reading, what it wrote is the reference's
+      local what=$1 want=$2 got; shift 2
+      "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
+      checks=$((checks+1)); [ "$got" = "$want" ] || bad "$what: the status is $got, not $want"
+      if [ "$want" = 0 ]; then
+        "$REF" "$@" > "$OUT/ref.out" 2>/dev/null
+        checks=$((checks+1)); cmp -s "$OUT/chip.out" "$OUT/ref.out" || bad "$what: what was written is not what the meaning gives ($(wc -c < "$OUT/chip.out") bytes written, $(wc -c < "$OUT/ref.out") by the reference)"
+      else
+        checks=$((checks+1)); [ ! -s "$OUT/chip.out" ] || bad "$what: something was written"
+      fi
+    }
+    chip_runs() {
+      local rc
+      REF="$OUT/lex_ref"
+      v3/build.sh $C/test/lex_ref.shard "$REF" --native --root v3 > "$OUT/ref.txt" 2>&1; rc=$?
+      checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$REF" ]; } || { bad "the reference did not build (exit $rc)"; tail -5 "$OUT/ref.txt" | cut -c1-300; }
+      printf '(fn f ((x Nat)) Nat  ; one\n  (g x "a \\" b" name.{u} %sq))\n' "'" > "$OUT/small"; : > "$OUT/empty"
+      printf '(a "not ended' > "$OUT/open"; printf 'a {b}' > "$OUT/brace"
+      head -c 16383 /dev/zero | tr '\0' 'a' > "$OUT/atom"       # one atom, the room less one
+      yes 'a' | tr '\n' ' ' | head -c 16383 > "$OUT/atoms"      # an atom every second byte
+      yes '; c' | head -c 16383 > "$OUT/coms"                    # comments, two tokens a line's end
+      yes '(' | tr -d '\n' | head -c 16383 > "$OUT/parens"      # a token a byte
+      head -c 16384 /dev/zero | tr '\0' 'a' > "$OUT/full"
+      lexed "a small source" 0 "$OUT/small"
+      # the reference itself, held to the lines written out here: a line a token
+      printf '%s\n' '(' 'a fn' 'a f' '(' '(' 'a x' 'a Nat' ')' ')' 'a Nat' 'c ; one' 'n' '(' 'a g' 'a x' 's a \" b' 'l name.' 'a u' '}' "'" 'a q' ')' ')' 'n' > "$OUT/small.want"
+      checks=$((checks+1)); cmp -s "$OUT/chip.out" "$OUT/small.want" || bad "a small source: its lines are not the ones expected"
+      lexed "no argument" 2
+      lexed "a path that is not there" 1 "$OUT/absent"
+      lexed "an empty file" 0 "$OUT/empty"
+      lexed "a string that is not ended" 4 "$OUT/open"
+      lexed "a brace no name opens" 4 "$OUT/brace"
+      lexed "the lexer's own source" 0 v3/compile/examples/lex/lex_src.shard
+      lexed "one atom of 16383 bytes, the room less one" 0 "$OUT/atom"
+      lexed "16383 bytes, an atom every second" 0 "$OUT/atoms"
+      lexed "16383 bytes of comments" 0 "$OUT/coms"
+      lexed "16383 brackets" 0 "$OUT/parens"
+      lexed "16384 bytes, which leave no byte of the room free" 75 "$OUT/full"
+      lexed "a path of 5000 bytes" 2 "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
+      lexed "a directory, whose read fails" 74 "$OUT"
+      # a pipe that gives the file in three pieces: every piece is read, and the lines are
+      # those of the pieces as one file
+      printf '(one\n "two" three)\n' > "$OUT/pieces"; "$REF" "$OUT/pieces" > "$OUT/ref.out" 2>/dev/null
+      { printf '(one\n'; sleep 0.2; printf ' "two'; sleep 0.2; printf '" three)\n'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 0 ] || bad "a file given in three pieces is not lexed whole (status $rc)"
+      checks=$((checks+1)); cmp -s "$OUT/chip.out" "$OUT/ref.out" || bad "a file given in three pieces: what was written is not its lines"
+      # and one whose string is ended only by the last piece's missing byte
+      { printf '(one\n'; sleep 0.2; printf ' "two'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 4 ] || bad "a file whose string is not ended is given the status $rc, not 4"
+      # EVERY SOURCE FILE OF THE TREE that leaves a byte of the room free: what the file writes
+      # of it is what the meaning gives; and one that does not is refused with 75
+      local n=0 d=0 big=0 f a b
+      while IFS= read -r f; do
+        if [ "$(stat -c %s "$f")" -ge 16384 ]; then
+          "$F" "$f" > "$OUT/chip.out" 2>/dev/null; [ $? = 75 ] && [ ! -s "$OUT/chip.out" ] || d=$((d+1)); big=$((big+1)); continue
+        fi
+        n=$((n+1)); "$F" "$f" > "$OUT/chip.out" 2>/dev/null; a=$?; "$REF" "$f" > "$OUT/ref.out" 2>/dev/null; b=$?
+        { [ "$a" = "$b" ] && cmp -s "$OUT/chip.out" "$OUT/ref.out"; } || { d=$((d+1)); [ $d -gt 3 ] || echo "   ($NAME: $f: status $a, the reference's $b)"; }
+      done < <(find v3 -name '*.shard' -not -path 'v3/.cache/*' | sort)
+      checks=$((checks+1)); { [ "$d" = 0 ] && [ "$n" -gt 500 ] && [ "$big" -gt 50 ]; } || bad "of the tree's sources — $n below 16384 bytes, $big not — $d are not lexed as the meaning says"
+      echo "   ($NAME: the tree's sources: $n written as the meaning gives, $big refused for their size)"
+      # a write that fails: to a full device, and with the output closed
+      "$F" "$OUT/small" > /dev/full 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 74 ] || bad "to a full device the status is $rc, not 74"
+      "$F" "$OUT/small" >&- 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 74 ] || bad "with the output closed the status is $rc, not 74"
+    };;
 esac
