@@ -14,7 +14,8 @@
 ;;;
 ;;; HOW. One rule a statement form, applied by name with nothing written: the rule's words are
 ;;; unknowns its premises settle. A premise that is a statement's tie is walked; every other
-;;; goes to ONE solver (`tw_dfs`): computation; a hypothesis applied; a lemma of the kit
+;;; goes to ONE solver (`tw_dfs` — or, where the context says so, the toolchain's search over
+;;; the same ways, `tw_solve`): computation; a hypothesis applied; a lemma of the kit
 ;;; applied by name — the premises of whatever was applied solved the same way, the last
 ;;; first, every choice tried from the state before it (a state is a value). A hypothesis or a
 ;;; lemma is tried on a goal only where the two conclude the same thing by their KEYS (`TwKey`:
@@ -72,6 +73,8 @@
 (import "../kernel/sym.shard")
 (import "../kernel/expr.shard")
 (import "../kernel/util.shard")
+(import "../kernel/intmap.shard")
+(import "../ast/prog.shard")
 (import "../ast/sexpr.shard")
 (import "../ast/script.shard")
 (use Init.Bool false true)
@@ -86,7 +89,11 @@
 (use kernel.util)
 (use kernel.expr.Expr)
 (use kernel.expr.Literal)
+(use kernel.intmap)
+(use kernel.intmap.IntMap)
 (use kernel.name.Name)
+(use ast.prog)
+(use ast.prog.Val)
 (use ast.script.EArg)
 (use ast.script.Node)
 (use ast.script.Tried)
@@ -105,39 +112,53 @@
 (type TwL (TwL Symbol TwKey (Option Expr)))
 
 ;; ---- what a project hands the walk -------------------------------------------------------------------
+;; where a walk's side goals are the toolchain's search's (`tw_solve`): the program the outline
+;; (outline.shard) is linked in; the outline's goal and its three told functions — how many
+;; goals a state has open, how many ways its first goal has, the state after a way —; the
+;; first and the last size bound of a search (the same: one walk, depth first)
+(type TwHunt (TwHunt Ground Name Name Name Name Int Int))
 ;; the rules of each form, by the form's key; the heads whose goals are walked; the forms
 ;; whose next statement runs on another memory; the kit; the keeps; the meaning's equations;
 ;; the lemmas a meaning's test is settled by; the meaning's functions that call themselves
-;; under a measure, each with its one equation
+;; under a measure, each with its one equation; and the search its side goals are given to —
+;; none: the walk's own solver (`tw_dfs`)
 (type TwCx
   (TwCx (List (Prod Symbol (List Symbol))) (List Symbol) (List Symbol) (List TwL) (List TwL)
     (List Symbol)
     (List TwL)
-    (List (Prod Symbol Symbol))))
+    (List (Prod Symbol Symbol))
+    (Option TwHunt)))
 (fn tw_cx_rules ((cx TwCx)) (List (Prod Symbol (List Symbol)))
   (match cx
-    ((TwCx r _ _ _ _ _ _ _) r)))
+    ((TwCx r _ _ _ _ _ _ _ _) r)))
 (fn tw_cx_conts ((cx TwCx)) (List Symbol)
   (match cx
-    ((TwCx _ c _ _ _ _ _ _) c)))
+    ((TwCx _ c _ _ _ _ _ _ _) c)))
 (fn tw_cx_moves ((cx TwCx)) (List Symbol)
   (match cx
-    ((TwCx _ _ m _ _ _ _ _) m)))
+    ((TwCx _ _ m _ _ _ _ _ _) m)))
 (fn tw_cx_kit ((cx TwCx)) (List TwL)
   (match cx
-    ((TwCx _ _ _ k _ _ _ _) k)))
+    ((TwCx _ _ _ k _ _ _ _ _) k)))
 (fn tw_cx_keeps ((cx TwCx)) (List TwL)
   (match cx
-    ((TwCx _ _ _ _ k _ _ _) k)))
+    ((TwCx _ _ _ _ k _ _ _ _) k)))
 (fn tw_cx_eqs ((cx TwCx)) (List Symbol)
   (match cx
-    ((TwCx _ _ _ _ _ e _ _) e)))
+    ((TwCx _ _ _ _ _ e _ _ _) e)))
 (fn tw_cx_tests ((cx TwCx)) (List TwL)
   (match cx
-    ((TwCx _ _ _ _ _ _ t _) t)))
+    ((TwCx _ _ _ _ _ _ t _ _) t)))
 (fn tw_cx_counted ((cx TwCx)) (List (Prod Symbol Symbol))
   (match cx
-    ((TwCx _ _ _ _ _ _ _ c) c)))
+    ((TwCx _ _ _ _ _ _ _ c _) c)))
+(fn tw_cx_hunt ((cx TwCx)) (Option TwHunt)
+  (match cx
+    ((TwCx _ _ _ _ _ _ _ _ h) h)))
+;; the context with its side goals the search's
+(fn tw_cx_hunting ((cx TwCx) (h TwHunt)) TwCx
+  (match cx
+    ((TwCx r c m k kp e t cn _) (TwCx r c m k kp e t cn (some h)))))
 ;; the rules of the intermediate language's forms (v3/compile/tie_at.shard); `ext` is the
 ;; project's rule for a call of an outside function. A call of the program's own function has
 ;; three: of a callee that leaves the memory and the outside as they were, of one that leaves
@@ -758,6 +779,247 @@
        ((TwR b1 (some x)) (TwR b1 (some x)))
        ((TwR b1 none) (tw_by_kit st g d r rest cx kit b1)))))))
 
+;; ---- the solver's ways under the search's control ------------------------------------------------------
+;; The same goals by the toolchain's search (the view's `search_start`; v3/search/README.md):
+;; the search is asked for a PATH of the outline (outline.shard) — which way at each state —
+;; and this file answers the outline's three told functions, compiled. A STATE is a proof state
+;; and the goals open in it, each with the depth it may still be solved to, the next first. A
+;; WAY is what `tw_dfs` tries on a goal made ready (`tw_ready`), in its order: the words read
+;; (`tw_words`, then `rfl`); then, unless the target is an unknown, the computations
+;; (`tw_steps`), the hypotheses and the lemmas whose key fits (`tw_fit_hyps`, `tw_fit_kit`) and
+;; arithmetic (`tw_sums`) — the facts before the computations where the target asks what
+;; something is. A STEP applies a way: a computation must leave nothing; a fact's premises go
+;; before the goals left, one level less to go, and are refused where no level is left. So a
+;; path is found only where `tw_dfs` could go. The outline picks a way by taking it or
+;; skipping to the next, and the search walks depth first to its bound in one round
+;; (`tw_hunt_size` its first bound and its last): the ways of a goal are applied in turn, the
+;; next only where the path through the one before it failed — `tw_dfs`'s own order, walked by
+;; the search. A search asked from a smaller first bound (`tw_hunt_with`) finds a short path
+;; first, and applies every way of every state it meets on the way to it. A step is taken once:
+;; the state it led to is kept by state and way.
+;; a state
+(type TwSt (TwSt Proof (List TwG)))
+(type TwWay (TwWords) (TwStep Node) (TwHyp Expr) (TwLem Symbol))
+;; a state's first goal made ready: the proof state after it, the goal, its hypotheses, its
+;; target as the state has it, the ways in order
+(type TwRdy (TwRdy Proof Goal (List Expr) Expr (List TwWay)))
+;; the kit; the states by number and the next number; the first goals made ready; the steps
+;; taken, by state and way — the state each led to, -1 for none —; the steps that may still go
+;; through; the calls answered, the ways applied, those that went through
+(record TwJ (kit (List TwL)) (nodes (IntMap TwSt)) (next Int) (ready (IntMap TwRdy))
+  (went (IntMap Int))
+  (left Int)
+  (asked Int)
+  (steps Int)
+  (passed Int))
+;; what a search left: the solver's answer, the judge, the search's records
+(type TwFound (TwFound TwR TwJ (List (List Int))))
+(fn tw_hunt_size () Int 1000000)
+(fn tw_way_cap () Int 4096)
+;; the outline's names (outline.shard), and the search over a session that holds its program
+(fn tw_hunt_goal () (Option Name) (name_read (utf8 "compile.outline.proved")))
+(fn tw_hunt_of ((s Session)) (Tried TwHunt)
+  (match (tw_hunt_goal)
+    ((some goal)
+     (match (name_read (utf8 "compile.outline.j_left"))
+       ((some left)
+        (match (name_read (utf8 "compile.outline.j_ways"))
+          ((some ways)
+           (match (name_read (utf8 "compile.outline.j_step"))
+             ((some step)
+              (match (search_ground s goal)
+                ((Done g) (Done (TwHunt g goal left ways step (tw_hunt_size) (tw_hunt_size))))
+                ((Refused x msg) (Refused x msg))))
+             (none (Refused (sym "outline_name") nil))))
+          (none (Refused (sym "outline_name") nil))))
+       (none (Refused (sym "outline_name") nil))))
+    (none (Refused (sym "outline_name") nil))))
+;; the same search between other size bounds
+(fn tw_hunt_with ((h TwHunt) (first Int) (size Int)) TwHunt
+  (match h
+    ((TwHunt g goal left ways step _ _) (TwHunt g goal left ways step first size))))
+(fn tw_step_ways ((nds (List Node))) (List TwWay)
+  (match nds
+    (nil nil)
+    ((cons nd r) (cons (TwStep nd) (tw_step_ways r)))))
+(fn tw_hyp_ways ((hs (List Expr))) (List TwWay)
+  (match hs
+    (nil nil)
+    ((cons h r) (cons (TwHyp h) (tw_hyp_ways r)))))
+(fn tw_lem_ways ((ls (List Symbol))) (List TwWay)
+  (match ls
+    (nil nil)
+    ((cons l r) (cons (TwLem l) (tw_lem_ways r)))))
+;; a goal's ways, in `tw_dfs`'s order
+(fn tw_ways ((kit (List TwL)) (st Proof) (hyps (List Expr)) (t Expr)) (List TwWay)
+  (cons TwWords
+    (if (tw_unknown t) nil
+    (if (tw_asks t)
+      (append (tw_hyp_ways (tw_fit_hyps st (rev hyps) (tw_key_of t)))
+        (append (tw_lem_ways (tw_fit_kit kit (tw_key_of t) t)) (tw_step_ways (tw_steps t))))
+      (append (tw_step_ways (tw_steps t))
+        (append (tw_hyp_ways (tw_fit_hyps st (rev hyps) (tw_key_of t)))
+          (append (tw_lem_ways (tw_fit_kit kit (tw_key_of t) t)) (tw_step_ways (tw_sums st hyps t)))))))))
+(fn tw_j_ready ((j TwJ) (n Int)) (Prod TwJ (Option TwRdy))
+  (match (im_find (TwJ.ready j) n)
+    ((some r) (Prod.mk j (some r)))
+    (none
+      (match (im_find (TwJ.nodes j) n)
+        ((some (TwSt st (cons (TwG g0 _) _)))
+         (match (tw_ready st g0)
+           ((TwIn st3 g hyps t0)
+            (let
+              ((t (resolved st3 t0))
+               (r (TwRdy.TwRdy st3 g hyps t (tw_ways (TwJ.kit j) st3 hyps t))))
+              (Prod.mk (with TwJ j (ready (im_insert (TwJ.ready j) n r))) (some r))))))
+        (_ (Prod.mk j none))))))
+;; a step that must leave nothing
+(fn tw_closing ((r (Tried (Prod Proof (List Goal))))) (Tried (Prod Proof (List Goal)))
+  (match r
+    ((Done (Prod.mk _ nil)) r)
+    ((Done _) (Refused (sym "goals_left") nil))
+    (_ r)))
+(fn tw_way_step ((st Proof) (g Goal) (hyps (List Expr)) (t Expr) (wy TwWay))
+  (Tried (Prod Proof (List Goal)))
+  (match wy
+    (TwWords
+      (match (tw_words st t)
+        ((some st4) (tw_closing (goal_step st4 g (NRfl))))
+        (none (Refused (sym "no_words") nil))))
+    ((TwStep nd) (tw_closing (goal_step st g nd)))
+    ((TwHyp h) (apply_term st g hyps h))
+    ((TwLem l) (goal_step st g (NApply (SSym l) nil)))))
+(fn tw_went ((j TwJ) (key Int) (to Int)) TwJ (with TwJ j (went (im_insert (TwJ.went j) key to))))
+;; how many goals a state has open; -1 for a number that is no state's
+(fn tw_j_left ((j TwJ) (n Int)) Int
+  (match (im_find (TwJ.nodes j) n)
+    ((some (TwSt _ gs)) (len gs))
+    (none -1)))
+;; how many ways a state's first goal has
+(fn tw_j_ways ((j TwJ) (n Int)) (Prod TwJ Int)
+  (match (tw_j_ready j n)
+    ((Prod.mk j1 (some (TwRdy _ _ _ _ ways))) (Prod.mk j1 (len ways)))
+    ((Prod.mk j1 none) (Prod.mk j1 0))))
+;; the state after a way on a state's first goal, -1 for none: kept, or taken now — while
+;; the steps that may go through last
+(fn tw_j_step ((j TwJ) (n Int) (i Int)) (Prod TwJ Int)
+  (if (bool_or (< i 0) (<= (tw_way_cap) i)) (Prod.mk j -1)
+  (let ((key (+ (* n (tw_way_cap)) i)))
+    (match (im_find (TwJ.went j) key)
+      ((some to) (Prod.mk j to))
+      (none
+        (if (< (TwJ.left j) 1) (Prod.mk j -1)
+        (match (tw_j_ready j n)
+          ((Prod.mk j1 none) (Prod.mk (tw_went j1 key -1) -1))
+          ((Prod.mk j1 (some (TwRdy st g hyps t ways)))
+           (match (nth ways i)
+             (none (Prod.mk (tw_went j1 key -1) -1))
+             ((some wy) (tw_j_took j1 n key (tw_way_step st g hyps t wy))))))))))))
+(fn tw_j_took ((j TwJ) (n Int) (key Int) (r (Tried (Prod Proof (List Goal))))) (Prod TwJ Int)
+  (let ((j1 (with TwJ j (steps (+ (TwJ.steps j) 1)))))
+    (match r
+      ((Refused _ _) (Prod.mk (tw_went j1 key -1) -1))
+      ((Done (Prod.mk st1 prems))
+       (match (im_find (TwJ.nodes j1) n)
+         ((some (TwSt _ (cons (TwG _ d) rest)))
+          (match prems
+            (nil (tw_j_new j1 key (TwSt st1 rest)))
+            (_
+              (if (< d 1) (Prod.mk (tw_went j1 key -1) -1)
+              (tw_j_new j1 key (TwSt st1 (tw_push prems (- d 1) rest)))))))
+         (_ (Prod.mk (tw_went j1 key -1) -1)))))))
+(fn tw_j_new ((j TwJ) (key Int) (x TwSt)) (Prod TwJ Int)
+  (let ((to (TwJ.next j)))
+    (Prod.mk
+      (with TwJ (tw_went j key to) (nodes (im_insert (TwJ.nodes j) to x)) (next (+ to 1))
+        (left (- (TwJ.left j) 1))
+        (passed (+ (TwJ.passed j) 1)))
+      to)))
+;; a told function's call answered: the outline's three, by their names
+(fn tw_j_told ((h TwHunt) (j TwJ) (f Name) (args (List Val))) (Prod TwJ (Option Val))
+  (match h
+    ((TwHunt _ _ left ways step _ _)
+     (if (name_eq f left)
+       (match args
+         ((cons (VInt n) nil) (Prod.mk j (some (VInt (tw_j_left j n)))))
+         (_ (Prod.mk j none)))
+     (if (name_eq f ways)
+       (match args
+         ((cons (VInt n) nil)
+          (match (tw_j_ways j n)
+            ((Prod.mk j1 k) (Prod.mk j1 (some (VInt k))))))
+         (_ (Prod.mk j none)))
+     (if (name_eq f step)
+       (match args
+         ((cons (VInt n) (cons (VInt i) nil))
+          (match (tw_j_step j n i)
+            ((Prod.mk j1 to) (Prod.mk j1 (some (VInt to))))))
+         (_ (Prod.mk j none)))
+       (Prod.mk j none)))))))
+;; the search to its end, every call it hands out answered
+(fn tw_j_run ((h TwHunt) (j TwJ) (x Search)) (Prod TwJ Search)
+  (match (search_asks x)
+    (none (Prod.mk j x))
+    ((some (Prod.mk f args))
+     (match (tw_j_told h j f args)
+       ((Prod.mk j1 v) (tw_j_run h (with TwJ j1 (asked (+ (TwJ.asked j1) 1))) (search_told x v)))))))
+;; the way a pick takes: how many it skips
+(fn tw_pick_at ((k Val) (i Int)) (Option Int)
+  (match k
+    ((VCtor _ nil) (some i))
+    ((VCtor _ (cons r nil)) (tw_pick_at r (+ i 1)))
+    (_ none)))
+;; the state a path leads to from state `n`, by the steps kept
+(fn tw_path_end ((j TwJ) (n Int) (p Val)) (Option Int)
+  (match p
+    ((VCtor _ nil) (some n))
+    ((VCtor _ (cons k (cons q nil)))
+     (match (tw_pick_at k 0)
+       ((some i)
+        (match (im_find (TwJ.went j) (+ (* n (tw_way_cap)) i))
+          ((some to) (if (< to 0) none (tw_path_end j to q)))
+          (none none)))
+       (none none)))
+    (_ none)))
+;; every goal of the list closed by a path the search finds, or none: `tw_dfs`'s question,
+;; with what the search did
+(fn tw_hunted ((h TwHunt) (st Proof) (gs (List TwG)) (kit (List TwL)) (b Int)) TwFound
+  (let
+    ((j0
+       (make TwJ (kit kit) (nodes (im_insert IMEmpty 0 (TwSt st gs))) (next 1) (ready IMEmpty)
+         (went IMEmpty)
+         (left b)
+         (asked 0)
+         (steps 0)
+         (passed 0))))
+    (match h
+      ((TwHunt g goal left ways step first size)
+       (match (search_start g goal (list left ways step) nil first size 0)
+         ((Refused _ msg) (TwFound (TwR b none) j0 (list msg)))
+         ((Done x0)
+          (match (tw_j_run h j0 x0)
+            ((Prod.mk j x)
+             (TwFound
+               (TwR (TwJ.left j)
+                 (match (search_found x)
+                   ((some (cons p nil))
+                    (match (tw_path_end j 0 p)
+                      ((some n)
+                       (match (im_find (TwJ.nodes j) n)
+                         ((some (TwSt st1 nil)) (some st1))
+                         (_ none)))
+                      (none none)))
+                   (_ none)))
+               j
+               (search_lines x))))))))))
+;; a walk's side goals: by its own solver, or — where the context says so — by the search
+(fn tw_solve ((st Proof) (gs (List TwG)) (cx TwCx) (kit (List TwL)) (b Int)) TwR
+  (match (tw_cx_hunt cx)
+    (none (tw_dfs st gs cx kit b))
+    ((some h)
+     (match (tw_hunted h st gs kit b)
+       ((TwFound r _ _) r)))))
+
 ;; ---- facts carried to a new memory ----------------------------------------------------------------------
 ;; Each opening of a goal gives it locals of its own, so nothing is held from one opening to
 ;; the next: the memory now is read from the goal's target and a fact about another memory
@@ -821,7 +1083,7 @@
              (match (have_term st g hyps (tw_fresh (len hyps)) ty1)
                ((Done (Prod.mk st3 (cons gp (cons gr nil))))
                 (match
-                  (tw_dfs st3 (list (TwG gp 2)) cx (append (tw_cx_keeps cx) (tw_cx_kit cx))
+                  (tw_solve st3 (list (TwG gp 2)) cx (append (tw_cx_keeps cx) (tw_cx_kit cx))
                     (tw_budget))
                   ((TwR _ (some st4)) (tw_carry st4 gr cx (+ i 1) n (+ ok 1) no))
                   ((TwR _ none) (tw_carry_in st g hyps m1 cx (+ i 1) n ok (+ no 1)))))
@@ -953,7 +1215,7 @@
         (match (tw_last gs nil)
           (none (tw_step_one st g cx r))
           ((some (Prod.mk prems g1))
-           (match (tw_dfs st1 (tw_push prems (tw_depth) nil) cx (tw_cx_kit cx) (tw_budget))
+           (match (tw_solve st1 (tw_push prems (tw_depth) nil) cx (tw_cx_kit cx) (tw_budget))
              ((TwR _ (some st2)) (some (Prod.mk st2 g1)))
              ((TwR _ none) (tw_step_one st g cx r))))))
        (_ (tw_step_one st g cx r))))))
@@ -1035,8 +1297,8 @@
         (if (tw_walked (resolved st1 t0) cx) (tw_prems st1 r cx d (+ i 1) (cons p conts))
         (match
           (if (tw_is_stop (resolved st1 t0))
-            (tw_dfs st1 (list (TwG p (tw_stop_depth))) cx (tw_cx_kit cx) (tw_stop_budget))
-            (tw_dfs st1 (list (TwG p d)) cx (tw_cx_kit cx) (tw_budget)))
+            (tw_solve st1 (list (TwG p (tw_stop_depth))) cx (tw_cx_kit cx) (tw_stop_budget))
+            (tw_solve st1 (list (TwG p d)) cx (tw_cx_kit cx) (tw_budget)))
           ((TwR _ (some st2)) (tw_prems st2 r cx d (+ i 1) conts))
           ((TwR _ none) (TwP st1 (rev conts) (some (Prod.mk i p)) r)))))))))
 (fn tw_note ((a (List Int)) (x Symbol) (b (List Int)) (n Int)) (List Int)
@@ -1204,7 +1466,8 @@
   (TwCx rules (tie_conts) (tie_moves) (tw_keyed st kit) (tw_keyed st keeps)
     (append (tw_eqs st fns) (tie_eqs))
     (tw_keyed st (tw_known st (tie_tests)))
-    (tw_counted st fns)))
+    (tw_counted st fns)
+    none))
 (fn tw_rules_sx ((es (List Symbol))) (List (Prod Bool SExpr))
   (match es
     (nil nil)

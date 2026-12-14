@@ -25,6 +25,10 @@
 ;;;             function a hole stands in among them: its fillings call it on a proper part of
 ;;;             what it was given, as a function being found calls itself)
 ;;;   ints      the integers an unknown `Int` or `Nat` is tried at, and a body may hold
+;;;   first     the first bound tried (0 or 1: from the smallest — the first answer found is
+;;;             then among the smallest). With `first` the same as `size` a goal is walked
+;;;             once, depth first to that bound: the first answer in the order the ways to
+;;;             settle a cell are tried, which is the order an outline's judge lists its own
 ;;;   size      the last bound tried (0: the default). For a goal: a size, one unit for each
 ;;;             constructor, integer, parameter or call decided (default 12). For a property:
 ;;;             the number of rounds (default 28), a round bounded by how deep a row's
@@ -99,7 +103,8 @@
   (eager Bool)
   (tests Int)
   (test_size Int)
-  (tells (List (List Int))))
+  (tells (List (List Int)))
+  (first Int))
 ;; a goal, or a property, with every other part at its default
 (fn ask_for ((goal (List Int)) (spec Bool)) Ask
   (make Ask (goal goal) (spec spec) (holes nil) (uses nil) (ints (list 0 1)) (size 0) (fuel 20000)
@@ -109,22 +114,29 @@
     (eager false)
     (tests 400)
     (test_size 0)
-    (tells nil)))
+    (tells nil)
+    (first 1)))
 ;; the problem with these functions the asker's to answer; with these integers to try
 (fn ask_telling ((k Ask) (fs (List (List Int)))) Ask (with Ask k (tells fs)))
 (fn ask_ints ((k Ask) (ks (List Int))) Ask (with Ask k (ints ks)))
 ;; a problem as a program on the view states one (api.shard `search_start`), by names: the
-;; goal, the told functions, the integers, the last size bound and the work budget — no
-;; integer, a size or a budget of 0: the default
-(fn ask_named ((goal Name) (tells (List Name)) (ints (List Int)) (size Int) (budget Int)) Ask
-  (let ((k (ask_for (show_name goal) false)))
+;; goal, the told functions, the integers, the first and the last size bound and the work
+;; budget — no integer, a bound or a budget of 0: the default. A branch may take the whole
+;; budget: a path its asker judges is as long as its judge lets it be
+(fn ask_named
+  ((goal Name) (tells (List Name)) (ints (List Int)) (first Int) (size Int) (budget Int))
+  Ask
+  (let ((k (ask_for (show_name goal) false)) (b (if (< budget 1) (Ask.budget k) budget)))
     (with Ask k (tells (names_text tells))
       (ints
         (match ints
           (nil (Ask.ints k))
           (_ ints)))
+      (first first)
       (size size)
-      (budget (if (< budget 1) (Ask.budget k) budget)))))
+      (fuel b)
+      (fuel_min b)
+      (budget b))))
 (fn names_text ((ns (List Name))) (List (List Int))
   (measure (struct ns))
   (match ns
@@ -146,11 +158,12 @@
   (if (int_list_eq x (utf8 "--use")) (some (with Ask k (uses (cons v (Ask.uses k)))))
   (if (int_list_eq x (utf8 "--ints")) (some (with Ask k (ints (ints_of_text v nil nil))))
   (if (int_list_eq x (utf8 "--size")) (some (with Ask k (size (read_num v (Ask.size k)))))
+  (if (int_list_eq x (utf8 "--first")) (some (with Ask k (first (read_num v (Ask.first k)))))
   (if (int_list_eq x (utf8 "--fuel")) (some (with Ask k (fuel (read_num v (Ask.fuel k)))))
   (if (int_list_eq x (utf8 "--fuel-min"))
     (some (with Ask k (fuel_min (read_num v (Ask.fuel_min k)))))
   (if (int_list_eq x (utf8 "--budget")) (some (with Ask k (budget (read_num v (Ask.budget k)))))
-  none))))))))))))
+  none)))))))))))))
 ;; an option that takes none
 (fn ask_flag ((x (List Int)) (k Ask)) (Option Ask)
   (if (int_list_eq x (utf8 "--all")) (some (with Ask k (all true)))
@@ -185,6 +198,57 @@
     (match (link p)
       ((LkErr e m) (GroundNo (append (utf8 "link: ") (append (chars_of_sym e) (cons 32 m)))))
       ((LkOk lk) (GroundOk (Ground p lk (es_holes (Load.etab l)) l))))))
+;; the same of what a goal can reach, and no more: the functions its body names, and theirs,
+;; with every type of the load. What a search of that goal runs — and all that is linked, so
+;; a load whose other programs `ev` does not link is searched all the same, and a large one
+;; costs its search nothing
+(fn ground_for ((l Load) (goal Name)) GroundRes
+  (match (es_prog (Load.etab l))
+    ((Prog.Prog ds)
+     (let ((p (Prog.Prog (reach_decls ds (goal_reach ds (list goal) nil)))))
+       (match (link p)
+         ((LkErr e m) (GroundNo (append (utf8 "link: ") (append (chars_of_sym e) (cons 32 m)))))
+         ((LkOk lk) (GroundOk (Ground p lk (es_holes (Load.etab l)) l))))))))
+;; the functions within reach of those to do: each one's body read for the names it calls
+(fn goal_reach ((ds (List EDecl)) (todo (List Name)) (seen (List Name))) (List Name)
+  (match todo
+    (nil seen)
+    ((cons n r)
+     (if (mem_name n seen) (goal_reach ds r seen)
+     (match (prog_find_in ds n)
+       ((some (EFn _ _ _ _ _ body)) (goal_reach ds (eterm_heads body r) (cons n seen)))
+       (_ (goal_reach ds r (cons n seen))))))))
+(fn eterm_heads ((t ETerm) (acc (List Name))) (List Name)
+  (match t
+    ((ECtor _ as) (eterms_heads as acc))
+    ((ECall f as) (eterms_heads as (cons f acc)))
+    ((EPrim _ as) (eterms_heads as acc))
+    ((EExt f as) (eterms_heads as (cons f acc)))
+    ((EMatch s arms) (earms_heads arms (eterm_heads s acc)))
+    ((ELet rs b) (eterm_heads b (eterms_heads rs acc)))
+    ((EIf a b c) (eterm_heads c (eterm_heads b (eterm_heads a acc))))
+    ((ELam _ _ b) (eterm_heads b acc))
+    (_ acc)))
+(fn eterms_heads ((ts (List ETerm)) (acc (List Name))) (List Name)
+  (match ts
+    (nil acc)
+    ((cons t r) (eterms_heads r (eterm_heads t acc)))))
+(fn earms_heads ((arms (List EArm)) (acc (List Name))) (List Name)
+  (match arms
+    (nil acc)
+    ((cons (EArm.EArm _ b) r) (earms_heads r (eterm_heads b acc)))))
+;; the declarations kept: a function, an extern or a signature within reach; every type
+(fn reach_kept ((d EDecl) (keep (List Name))) Bool
+  (match d
+    ((EFn n _ _ _ _ _) (mem_name n keep))
+    ((EExtern n _ _ _) (mem_name n keep))
+    ((ESig n _ _ _) (mem_name n keep))
+    (_ true)))
+(fn reach_decls ((ds (List EDecl)) (keep (List Name))) (List EDecl)
+  (measure (struct ds))
+  (match ds
+    (nil nil)
+    ((cons d r) (if (reach_kept d keep) (cons d (reach_decls r keep)) (reach_decls r keep)))))
 
 ;; ---- the problem as its names state it ---------------------------------------------------------
 (type Sig (SigOk Int (List EType) EType) (SigNo (List Int)))
@@ -528,7 +592,7 @@
                                      (Ask.all a)
                                      (Ask.eager a))
                                    (Start.Start (Mach.Mach lk hs (Problem.base pb) told))
-                                   1
+                                   (if (< (Ask.first a) 1) 1 (min_int (Ask.first a) (size_of a)))
                                    (tally_zero))))))))))))))))))))))
 ;; a search's end as its result, or the call it is held at handed to the asker
 (fn found_of ((l Load) (a Ask) (pb Problem) (places (List Place1)) (o Ending)) FindRes

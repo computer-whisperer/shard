@@ -157,9 +157,12 @@ before it walked —, so an asker keeps what it answered, and answers a call the
 time. The run keeps what it was told, and the replay of an answer under `ev` is answered from
 that: the answer is `ev`'s given the same answers, and what gave them is the asker's to
 vouch for. A program outside the toolchain asks through its view (`v3/meta/mod.req.shard`:
-`search_start`, `search_asks`, `search_told`, `search_found`, `search_lines` — a search as a
-value, by names). `findproof` (`v3/search/findproof.shard`) is the first asker: the unknown
-is a proof's path, the judge is the elaborator, and K checks what is found.
+`search_ground`, `search_start`, `search_asks`, `search_told`, `search_found`, `search_lines`
+— a program linked once, a search as a value, by names). The asker is the compile step's
+walk (`v3/compile/walk.shard`, "the solver's ways under the search's control"): the unknown
+is a proof's path, the judge is the elaborator, and K checks what is found. A build run with
+`--search` gives its walks' side goals to it, and `findproof` (`v3/search/findproof.shard`)
+gives it a file's theorems.
 
 ## How it works
 
@@ -167,7 +170,7 @@ is a proof's path, the judge is the elaborator, and K checks what is found.
 |---|---|
 | `narrow.shard` | the **narrowing machine**: `ev`'s machine (`v3/meta/ev.shard` — the same linked program, the same primitives) over values that may be references to cells of a heap: an unknown, a suspended call of a hole function, or a settled value. It passes references around unread and stops, with the cell and the rest of the run in hand, where the program reads one that is not settled — and where it calls a told function. Heap and continuation are values, so a stopped run is resumed in as many ways as there are ways to settle the cell, and all of them share what ran before |
 | `task.shard` | the problem, and what makes a stopped search's state an answer: what is still undecided is filled with the first thing of its type, the hole functions are written into the program, and the goal is **replayed under `ev`**. Only an answer `ev` gives the same yes to is reported |
-| `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time. For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
+| `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time, from the first bound asked for (`--first`; 1 unless given, and with the last bound for it one walk, depth first). For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
 | `finder.shard` | the search as a library: the problem as asked (`Ask`), the holes of the load (`placed_holes`: each hole a run of the goal reaches, with what its owner's body says of the names it is handed), the answer as a value (`find_in`; its code written as source trees by `filling_source` and `found_fn_source`, over `v3/meta/code.shard`), the records (`found_lines`), the code into the sidecars (`write_fills`) |
 | `find.shard` | the command over it: arguments, the load, `--batch`, `--closed`, `--write`, the exit code |
 | `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
@@ -301,62 +304,70 @@ $F --size 40 --budget 300000000 --goal $T.kjudge4.lt12 v3/search/test/tasks/kjud
 
 ## A proof's path, the judge compiled (by hand: `findproof.shard`)
 
-`findproof`, a program on the toolchain's view, asks the search for a path of
-`v3/search/outline.shard` — which way at each state of a proof — and answers the outline's two
-told functions with the elaborator, compiled: a state is a proof state with its open goals; a
-way is what the compile step's solver tries on a goal, by that solver's own functions and in
-its order (`v3/compile/walk.shard`: a computation, a hypothesis whose key fits, a lemma of the
-theorem's hint `(lemmas NAME…)` whose key fits, arithmetic); a step applies the way. A step is
-taken once and kept by state and way. The state the found path ends in answers the theorem,
-and K checks the term. `--by solver` gives each theorem to the solver itself (`tw_dfs`, at
-its depth and budget), `--by none` to nobody: the same program, the same ways, another
-control.
+The compile step's walk asks the search for a path of `v3/compile/outline.shard` — at each
+state of a proof a way taken, or skipped for the next — and answers the outline's three told
+functions with the elaborator, compiled (`v3/compile/walk.shard`, "the solver's ways under the
+search's control"): a state is a proof state with its open goals, each with the depth the
+walk's solver would still go to; a way is what that solver tries on a goal, by its own
+functions and in its order (the words read, a computation, a hypothesis whose key fits, a
+lemma whose key fits, arithmetic); a step applies the way, and is taken once. The walk asks
+for one round, depth first: a way is applied only where the path through the ways before it
+failed, which is the solver's own order, walked by the search. `findproof`, a program on the
+toolchain's view, gives a file's theorems to it — the lemmas of a theorem's hint
+`(lemmas NAME…)` the kit —, the state the found path ends in answers the theorem, and K
+checks the term. `--by solver` gives each theorem to the solver itself (`tw_dfs`, at its
+depth and budget), `--first 1` asks the search for the smallest path first.
 
 ```
 v3/build.sh v3/search/findproof.shard v3/bin/findproof --native
-v3/bin/findproof --root v3 --init $EXPORT --init-index $INDEX --outline v3/search/outline.shard \
-   --size 31 v3/search/test/proofs/chain.shard
-#  FOUND size=15
-#    ARG 0 search.outline.Path = (Step 9 (Step 0 (Step 9 (Step 1 (Step 9 (Step 2 (Step 3 Done)))))))
-#  JUDGE asked=3880 steps=473 passed=82 states=83
+v3/bin/findproof --root v3 --init $EXPORT --init-index $INDEX v3/search/test/proofs/chain.shard
+#  FOUND size=1000000
+#    ARG 0 compile.outline.Path = (Step (Skip (Skip … Take)) (Step (Skip Take) …))
+#  JUDGE asked=102 steps=47 passed=7 states=8
 #  …
 #  FINDPROOF: modules 1  accepted 4  …  pending 1  …
 ```
 
-Held against the compile step's solver (`--by solver`): chains over a relation with
-a hypothesis that it is transitive (`test/proofs/chain.shard`: the middle term of each use is
-the elaborator's unknown until a fact settles it), and eleven lemmas of the compile system
-whose written proof is one term of lemmas applied to lemmas, stated again with the proof left
-out (`test/proofs/lib/`).
+Held against the solver: chains over a relation with a hypothesis that it is transitive
+(`test/proofs/chain.shard`: the middle term of each use is the elaborator's unknown until a
+fact settles it), and eleven lemmas of the compile system whose written proof is one term of
+lemmas applied to lemmas, stated again with the proof left out (`test/proofs/lib/`).
 
-| the theorem | the path found | ways applied | went through | the solver: steps that went through |
+| the theorem | calls answered | ways applied | went through | the solver: steps that went through |
 |---|---|---|---|---|
-| a chain of 2 facts | 3 steps | 28 | 7 | found, 3 |
-| a chain of 4 | 7 | 473 | 82 | found, 7 |
-| a chain of 6 | 11 | 7,890 | 1,029 | found, 24 |
-| three `<=` in a row | 1 (`arith`) | 6 | 2 | found, 5 |
-| a relation's converse, which does not hold | none | 4 | 0 | none |
-| `num.shard` `test_ltu_false_le` | 5 | 17 | 5 | found, 5 |
-| `num.shard` `pred_falls` | 4 | 31 | 10 | found, 4 |
-| `num.shard` `pred_falls_lt` | 3 | 16 | 5 | found, 3 |
-| `lib/region.shard` `put_frame` | 4 | 25 | 11 | found, 4 |
-| `lib/pool.shard` `le64_put_other` | 3 | 8 | 3 | found, 3 |
-| `lib/heap.shard` `put_skip` | 6 | 41 | 13 | found, 6 |
-| `lib/scan.shard` `txt_sub_free` | 7 | 22 | 7 | found, 7 |
-| `lib/shape.shard` `sh_keep` | none within 15 steps | 46 | 15 | none |
-| `x86/seam.shard` `arrives_from` | 4 | 19 | 10 | found, 4 |
-| `x86/seam_laws.shard` `agree_le64` | 6 | 20 | 6 | found, 6 |
-| `start_rep.shard` `start_args_readable` | 4 | 16 | 7 | found, 10 |
+| a chain of 2 facts | 28 | 12 | 3 | found, 3 |
+| a chain of 4 | 102 | 47 | 7 | found, 7 |
+| a chain of 6 | 645 | 310 | 24 | found, 24 |
+| three `<=` in a row | 54 | 24 | 5 | found, 5 |
+| a relation's converse, which does not hold | 11 | 5 | 0 | none |
+| `num.shard` `test_ltu_false_le` | 36 | 15 | 5 | found, 5 |
+| `num.shard` `pred_falls` | 27 | 11 | 4 | found, 4 |
+| `num.shard` `pred_falls_lt` | 24 | 10 | 3 | found, 3 |
+| `lib/region.shard` `put_frame` | 35 | 15 | 4 | found, 4 |
+| `lib/pool.shard` `le64_put_other` | 20 | 8 | 3 | found, 3 |
+| `lib/heap.shard` `put_skip` | 55 | 24 | 6 | found, 6 |
+| `lib/scan.shard` `txt_sub_free` | 40 | 16 | 7 | found, 7 |
+| `lib/shape.shard` `sh_keep` | 38 | 17 | 3 | none, 3 |
+| `x86/seam.shard` `arrives_from` | 25 | 10 | 4 | found, 4 |
+| `x86/seam_laws.shard` `agree_le64` | 49 | 21 | 6 | found, 6 |
+| `start_rep.shard` `start_args_readable` | 95 | 42 | 10 | found, 10 |
 
-The two prove the same theorems, and K accepts each proof found. The one neither proves is
-stated at a definition its lemma's conclusion stands under, which a key does not see through.
-On the real lemmas each search is well under a second, in a run that is the libraries' load
-(13 to 21 s). On the chain of six the search takes about 1.6 s, the solver a few tenths at
-most (its run on that theorem is a tenth of a second longer than on the chain of four): the
-search tries every way at every state and deepens a size at a time, where the solver goes
-depth first from the latest hypothesis and is right early. A call asked costs some tens of
-microseconds, the machine's part and the search's; the 44,637 calls of that search were
-answered by 7,890 steps taken, the rest from what the judge kept.
+The search takes the solver's steps, one for one, and K accepts each proof found. The lemma
+neither proves is stated at a definition its lemma's conclusion stands under, which a key
+does not see through. Asked for the smallest path first, the chains of 2, 4 and 6 are found
+with 17, 219 and 734 ways applied: every way of every state on the way to the path.
+
+**In a build.** A build program run with `--search` (`v3/compile/claim_build.shard`,
+`lib_build.shard`) gives the side goals of each tie's walk to the search in the solver's
+place: every premise of a rule that is no statement's tie, all of one rule's together.
+
+| the build | the solver | the search |
+|---|---|---|
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 86.4 s | 11 filled, K accepts 13; 86.9 s |
+| `lex` (`examples/lex`: 18 questions, the formatter's lexer over a described layout) | 18 filled, K accepts 18; 6 min 45 s | 18 filled, K accepts 18; 6 min 34 s |
+
+Each pair ran side by side. What a build prints is the same either way, but for the
+outline's module in the counts and each question's line saying whose its side goals were.
 
 ## What is not here yet
 
@@ -373,9 +384,8 @@ answered by 7,890 steps taken, the rest from what the judge kept.
   searched again only once its text changes or its sidecar's entry is removed.
 - A told function is answered in a goal's own walk: a property's walk and `--enum` answer
   none, and a call of one there is where the run is stuck. It answers one value: the asker
-  cannot hand back several for the search to try each. The compile step's walk does not ask
-  the search: its solver is its own. A host call other than a told function (a file read)
-  is where the machine is stuck.
+  cannot hand back several for the search to try each. A host call other than a told
+  function (a file read) is where the machine is stuck.
 - The goal is a program the author writes. Nothing yet turns a `requirement` or a `theorem`
   into one, and `find` does not prove the property of what it found: with the code in the
   sidecar that is `prove`'s part, over a `theorem … auto` the author states. A property's tests
