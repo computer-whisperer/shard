@@ -1247,7 +1247,7 @@ entries are explained under "Measured" at the end.
   the rest of the file — thirty of the table's 72 lines are for functions K does not call.
   Not the helper file's other functions yet: `len`, `nth`, `take` and `drop` count in `Int`
   where the library's count in `Nat`, and K's sizes change type with them (ruling 43: `Nat`
-  for sizes; not built). The call is written `List.append`, not opened as `append`: the
+  for sizes; built for one module, the entry on `level.shard` below). The call is written `List.append`, not opened as `append`: the
   helper file's own `append` stands in every other toolchain file, and a citation two
   visible names answer is refused.
 - Two of K's helpers are the library's `List.map` at an accessor (`k/inductive.shard`
@@ -1261,6 +1261,25 @@ entries are explained under "Measured" at the end.
   ruling asks that K be written on the library (`LAW.md` §6, 43), and what is trusted of
   the Rust reader is the same reader either way. The agent's choice of consumer, said to
   the owner with the landing; cheap to take back — two functions of three lines.
+- The sizes of `kernel/level.shard` are `Nat` (2026-12-13): a level's offset under its
+  successors, a level's depth, the fuel of the comparison of two levels — the first of K's
+  modules on ruling 43's "Nat is the natural tool for sizes", and the one module converted
+  before the rest is sized: none of its sizes leaves the module but a depth one test reads.
+  A size is a length, a count, an index, a depth, a fuel, an offset; not an id (a
+  metavariable's number stays `Int`), a kind code, a byte or a sentinel. A `Nat` counter is
+  its own measure: the test is `(= k 0)`, the step `(- k 1)`, and the descent Init's
+  `Nat.sub_one_lt` at the test's hypothesis; not `(Int.natAbs k)` past `(<= k 0)` with
+  `natAbs_pred` over an `arith`, the form the module had (thirteen absolute values, gone).
+  `-` on a `Nat` is `Nat.sub`, which stops at zero where the integer went below: each of
+  the module's nine steps stands under its counter's test, read one by one; a step that
+  did not would be rewritten, not converted. A `Nat` handed where an `Int` is expected is
+  the integer it is, in every reading (the depth a level is printed with). The maximum of
+  two depths is `max_nat` beside `max_int` in `kernel/util.shard`; not Init's `Nat.max`,
+  which has no program — the library's to give when the helper file is folded into it.
+  What the change cost is in Measured. Not converted: every other module of K — its
+  counters and fuels, the sizes K's data carries across modules (a bound variable's index,
+  a projection's, a declaration's counts), and the helper file's `len`, `nth`, `take` and
+  `drop` (`OPEN.md` §3).
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -4571,7 +4590,7 @@ measurements; measure again before building on one.
   `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
   proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-13, with the
   back end's constants, the library's list file under K and the instances read from source
-  in the tree: 10,100 functions, 10,009 definitions — two of them instances —, 91 programs;
+  in the tree: 10,101 functions, 10,010 definitions — two of them instances —, 91 programs;
   2,055 obligations proved, of 814 functions.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output
@@ -4751,3 +4770,26 @@ measurements; measure again before building on one.
   build program of the compile step built and run (112 checks). The classifier grew by 100
   lines, the elaborator by 30, the Rust reader by 90. The loader's pins on the binaries
   153 s; the suite on the binaries, 81 entrypoints, 8 at a time, under ten minutes.
+- One module of K on `Nat` sizes (`kernel/level.shard`, 2026-12-13; `v3/bin/t0` and
+  `v3/bin/load` built from the commit before and from the change, the same workload under
+  each, the outputs the same bytes). The source: 23 lines in, 25 out; thirteen
+  `Int.natAbs` and six citations of `natAbs_pred` gone, six descents rewritten (one
+  `(exact (Nat.sub_one_lt h))`; five a `have` of it and `(arith)`, as before with the
+  integer's fact), no row more in the table of Init's facts. `arith` does not prove
+  `(- k 1) < k` from `¬ k = 0` by itself — `Nat.sub` is an atom to it and a `≠` no row —,
+  which is why the `have` stays. The binaries are the size they were to 200 bytes. By
+  instructions counted in user space, which the machine's other work does not move as it
+  moves seconds: the checked load of the loader's closure 1,668.4 → 1,668.8 · 10⁹ (+0.02%);
+  the replay of the export's first 800,000 lines, 7,053 declarations, 208.1 → 211.5 · 10⁹
+  (+1.6%; 29.6 s and 30.1 s). The module's own functions are under 1% of the replay in
+  both. The 1.6% is the C compiler's: the level functions share a file of the emitted C
+  with the term functions, and after the edit it calls `bool_and`, `rt_int_eq` and
+  `rt_truthy` where it had inlined them — in `expr_eq_tree`, the comparison of two terms,
+  among others (the profiles by symbol, and the call sites in the two binaries). A build
+  of the old module with only the new helper `max_nat` beside it counts 208.1: the edit
+  moved the compiler's choices, the added function did not. So an edit of K's source can
+  move the replay by a per cent or two either way with nothing in it slower; the
+  runtime's small operations are `static inline` at `-O2`, a request the compiler may
+  turn down. Seen in the emitted C and not on a hot path here: `Nat.sub` is a function of
+  its own at each place it stands as an argument — a comparison, a branch, the
+  subtraction — where `-` on `Int` is one inlined operation.

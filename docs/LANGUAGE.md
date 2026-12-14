@@ -232,8 +232,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 91 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,100
-  functions — 4,792 of them the rows of a generated table —, it holds 10,009 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,101
+  functions — 4,792 of them the rows of a generated table —, it holds 10,010 as definitions. The
   other 91, all of the search's library, are programs with the reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
   each other with none (`group_measure`: 25), one with no identity in the logic
@@ -249,12 +249,13 @@ file; two things about how they are written set them apart.
 
   | the recursion | the measure | the proof after the introductions |
   |---|---|---|
-  | a counter stepping down past a test that it is at least 1 (`(< k 1)`, `(<= k 0)`) | `(Int.natAbs k)` | `(apply natAbs_pred (arith))` |
+  | a `Nat` counter stepping down past `(= k 0)` (`kernel/level.shard` `mk_succ_n`) | `k` | `(exact (Nat.sub_one_lt h))`, Init's lemma at the test's hypothesis |
+  | an `Int` counter stepping down past a test that it is at least 1 (`(< k 1)`, `(<= k 0)`) | `(Int.natAbs k)` | `(apply natAbs_pred (arith))` |
   | the same past `(< k 0)`, which lets the counter reach 0 | `(Int.natAbs (+ k 1))` | `(apply natAbs_lt (arith) (arith))` |
   | a counter going up to a bound, `(< i n)`; a halving, `(/ e 2)` | `(Int.natAbs (- n i))`; `(Int.natAbs e)` | `(apply natAbs_lt (arith) (arith))` |
   | a remainder, `(mod a b)` past `(<= b 0)` | `(Int.natAbs b)` | `natAbs_lt` over Init's `Int.emod_nonneg` and `Int.emod_lt_of_pos` |
   | a walk down one or two lists by their rows | `(+ (List.length a) (List.length b))` — Init's length, a `Nat`; not the sources' own `len`, an `Int` | `(rw hA) (rw List.length_cons) (arith)`, `hA` the row's equation; each list a row names is rewritten |
-  | two functions that call each other, one passing the counter on unchanged | `(* 2 (Int.natAbs k))` and `(+ (* 2 (Int.natAbs k)) 1)` | a `have` of the counter's fact, then `(arith)` |
+  | two functions that call each other, one passing the counter on unchanged (`kernel/level.shard` `is_geq_core`, `is_geq_offsets`, on a `Nat` fuel) | `(* 2 k)` and `(+ (* 2 k) 1)`; over an `Int` counter, `(Int.natAbs k)` for `k` | a `have` of the counter's fact — `(have e (< (- k 1) k) (exact (Nat.sub_one_lt h)))` —, then `(arith)` |
   | a merge sort, on the two piles `halves` deals (`kernel/util.shard`); its last row is written out, `(cons _ (cons _ _))`, not `_`, so that the obligation holds the list's two elements | `(List.length xs)` | `(apply halves_fst_lt (exact hx) (exact h))` and `halves_snd_lt`: `hx` the row's equation, `h` the equation of the piles |
   | a group that goes on from the rest a call of its own returned (`json.shard`, a value, an array, an object): nothing it is given grows smaller at such a call, so the entry hands the input down a second time as a fuel — each member opens `(match fuel (nil …) ((cons _ fl) …))`, a call made after a byte was read passes `fl`, the others `fuel`. The input left is never longer than the fuel, so the `nil` row answers what the empty input does | `(* 2 (List.length fuel))`, and `(+ (* 2 (List.length fuel)) 1)` on a member that calls another at the fuel it has | `(rw hf) (rw List.length_cons) (arith)`, `hf` the equation of the fuel's row; `(arith)` where the fuel is passed as it is |
   | a reader that goes on from what a helper left of its input (`take_line`, `take_hex`, `parse_hex4`; `json_parse`, in K's reader of an export's lines) | `(List.length cs)` | the helper's fact, that it leaves no more than it was given (`json.shard` `take_line_lt`, `parse_hex4_le`, `json_parse_lt`; `sexpr.shard` `take_hex_le`), as a `have` or as a fact of `arith`; then the rows' equations rewritten, `(simp_only List.length_cons) (arith)` |
