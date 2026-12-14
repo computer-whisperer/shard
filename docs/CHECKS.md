@@ -179,5 +179,6 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | The two readers agreed on a text that hid two same-named functions. | `parity_test.sh` checks one declaration per short name |
 | An admit flag was trusted. | pin `k_client_admit` |
 | A rewrite's motive was typed and not checked; K refused the certificate. | pins `reduce_dependent`, `rw_dependent` |
+| The walk inside a block of mutual types ran on a guessed fuel, four calls a member, and in a dense block stopped short without a word: a type's axiom closure lacked an axiom its own constructor cites (no false theorem; an assumption not named on what rests on it). | `hostile_test.shard` case 22 |
 | Unique use of the World does not follow from a monotone clock. | pins `thread_sequential`, `thread_pair_twice`, `thread_helper_twice`, `bin_unthreaded` |
 | A native binary took the else-branch of every `if` whose condition was not a `Bool` (a program's own two-constructor type, `Option`, `List`): the generated C tested for the `true` tag alone, and every test branched on `Bool`. Wrong output, not a false theorem. | `v3/pins/emit/if_second` (run by `native_tie_test.sh`) |

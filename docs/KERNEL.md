@@ -170,7 +170,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   (ingest, then check, then pin), `Limits`. Rests on nested, accel_pins. Called by import
   (`check_decl_pinning`, no ingestion) and, through the view's `check`, by loader, kw (`w_admit`),
   tests.
-- `axioms.shard` (277) — `axioms_of`: a constant's axiom closure as a least fixpoint over
+- `axioms.shard` (288) — `axioms_of`: a constant's axiom closure as a least fixpoint over
   "cites in type or value", inductive blocks resolved as a unit, memo (`AxMemo`) kept outside the
   environment; `ci_used`, `induct_ctors`, `names_union`. Rests on tc. Called by import (`-a`),
   loader (`policy_pass`, `check_bin`), reader (`ci_used` for requirement keys).
@@ -335,7 +335,7 @@ is public and outside its directory: `name`, `level`, `expr` (terms, node data, 
 | `inductive.shard` | 1,370 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
 | `nested.shard` | 1,050 | nested inductives through auxiliary mutual types |
 | `add.shard` | 519 | `check`: admission per kind, the `Quot` constants, the pin match, the raw entry |
-| `axioms.shard` | 277 | axiom closures |
+| `axioms.shard` | 288 | axiom closures |
 | `import.shard` | 861 | export records → tables → declarations → checks; generated constants against exported ones |
 | `accel_pins.shard`, `refgen.shard` | 5,135, 674 | the generated reference rows for the pins; their generator, on no checking path |
 | `mod.req.shard`, `k.shard` | 109, 13 | the view; the implementation's import list |
@@ -505,7 +505,7 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    directory's own 630 the logic holds 460 as definitions; nothing is stated about them but
    that their recursion ends, and the termination clauses of the other 170 nothing checks.
    Evidence: the replay gate; the hostile battery (`v3/kernel/test/hostile_test.shard`,
-   76 cases of declarations that must be refused); the tests in `k/test/`.
+   77 cases, declarations that must be refused and what K answers of those it accepts); the tests in `k/test/`.
    Two beliefs inside this item are easy to miss:
    - *Node identity.* Two terms with the same positive node id and the same hash are taken as
      equal without being compared, and within one comparison a pair of nodes found equal once —

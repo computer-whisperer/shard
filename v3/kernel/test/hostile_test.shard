@@ -542,6 +542,53 @@
     (HRegular 1)
     Safe
     (list (n1 (sym "ar")))))
+;; 22. a dense block's axiom closure. Six types of two constructors each, every constructor
+;;     taking all six types, and one constructor — the `pos`-th of the twelve — a field more, of
+;;     an axiom's type. Every type of the block rests on the axiom wherever in the block it is
+;;     cited: the walk inside a block reaches every member (k/axioms.shard `block_fuel`; on four
+;;     calls a member it stopped short of a type's own first constructor)
+(fn hid_n () Name (n1 (sym "hid")))
+(fn blk_ty ((i Int)) Name (Num (n1 (sym "Blk")) i))
+(fn blk_arrows ((i Nat) (res Expr)) Expr
+  (measure i)
+  (if (<= i 0) res (blk_arrows (- i 1) (arrow (mk_const (blk_ty (- i 1)) nil) res))))
+(fulfills blk_arrows.dec_1 (by (intro p h) (arith)))
+(fn blk_ctor ((i Nat) (s Symbol) (k Nat) (pos Nat)) Constructor
+  (Constructor (Str (blk_ty i) s)
+    (blk_arrows 6
+      (if (= k pos) (arrow (mk_const (hid_n) nil) (mk_const (blk_ty i) nil))
+      (mk_const (blk_ty i) nil)))))
+(fn blk_types ((i Nat) (pos Nat)) (List InductiveType)
+  (measure (- 6 i))
+  (if (<= 6 i) nil
+  (cons
+    (InductiveType (blk_ty i) (type1)
+      (list (blk_ctor i (sym "a") (* 2 i) pos) (blk_ctor i (sym "b") (+ (* 2 i) 1) pos)))
+    (blk_types (+ i 1) pos))))
+(fulfills blk_types.dec_1 (by (intro p h) (arith)))
+(fn blk_env ((pos Nat)) (Option CheckedEnv)
+  (match (check (e0) (st0) (AxiomDecl (cv (hid_n) nil (type1)) false))
+    ((Accepted e1)
+     (match (check e1 (st0) (InductDecl nil 0 (blk_types 0 pos) false))
+       ((Accepted e2) (some e2))
+       (_ none)))
+    (_ none)))
+;; every type from the i-th on has the axiom in its closure
+(fn blk_rest_on ((env CheckedEnv) (i Nat)) Bool
+  (measure (- 6 i))
+  (if (<= 6 i) true
+  (match (axioms_of env (ax_memo_empty) (blk_ty i))
+    ((Prod.mk _ (some axs)) (if (mem_name (hid_n) axs) (blk_rest_on env (+ i 1)) false))
+    ((Prod.mk _ none) false))))
+(fulfills blk_rest_on.dec_1 (by (intro p h m axs hm hx) (arith)))
+;; at every place of the axiom from the pos-th on
+(fn blk_dense ((pos Nat)) Bool
+  (measure (- 12 pos))
+  (if (<= 12 pos) true
+  (match (blk_env pos)
+    (none false)
+    ((some env) (if (blk_rest_on env 0) (blk_dense (+ pos 1)) false)))))
+(fulfills blk_dense.dec_1 (by (intro p h env he hr) (arith)))
 (fn cases () (List Case)
   (list
     (Case (utf8 "the base environment is sound to start from")
@@ -718,5 +765,8 @@
       (bool_not (defeq_by_k (on_seven (sym "a")) (on_seven (sym "b")))))
     (Case (utf8 "21 the constants of a term holding both are both collected")
       (bool_and (mem_name (n1 (sym "a")) (expr_consts (both_on_seven)))
-        (mem_name (n1 (sym "b")) (expr_consts (both_on_seven)))))))
+        (mem_name (n1 (sym "b")) (expr_consts (both_on_seven)))))
+    (Case
+      (utf8 "22 a dense block: every type's axiom closure holds the axiom one constructor cites")
+      (blk_dense 0))))
 (fn main ((w World)) World (run_cases (utf8 "hostile_test") (cases) 0 w))

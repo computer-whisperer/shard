@@ -126,7 +126,11 @@
        (split_edges r members (if (mem_name u inside) inside (cons u inside)) outside)
        (split_edges r members inside (cons u outside))))))
 
-;; the members reachable from `front` inside the block, accumulated in `seen`
+;; the members reachable from `front` inside the block, accumulated in `seen`. A call with a
+;; name on the front takes one off, and names go onto the front only where a member is first
+;; seen: the names it cites inside the block, once a member. So such calls are at most one more
+;; than the names the members cite inside, and on `block_fuel` of the block the fuel is never
+;; what ends the walk
 (fn block_reach ((edges (List BlockEdges)) (front (List Name)) (seen (List Name)) (fuel Int))
   (List Name)
   (measure (Int.natAbs (+ fuel 1)))
@@ -226,12 +230,19 @@
              ((Prod.mk m1 (some out_axs))
               (block_edges env m1 d members r (cons (BlockEdges n inside out_axs) acc)))))))))))
 
+;; a call of block_reach for each member and for each name a member cites inside the block
+(fn block_fuel ((edges (List BlockEdges)) (acc Int)) Int
+  (measure (struct edges))
+  (match edges
+    (nil acc)
+    ((cons (BlockEdges _ ins _) r) (block_fuel r (+ acc (+ (len ins) 1))))))
+
 (fn block_store ((m AxMemo) (edges (List BlockEdges)) (todo (List Name))) AxMemo
   (measure (struct todo))
   (match todo
     (nil m)
     ((cons n r)
-     (let ((reach (block_reach edges (cons n nil) nil (* 4 (len edges)))))
+     (let ((reach (block_reach edges (cons n nil) nil (block_fuel edges 1))))
        (block_store (ax_put m n (block_outside_of edges reach nil)) edges r)))))
 ;; the descent of closure_of and its members, here where the last function they call is declared:
 ;; depth, rank, length; block_closure steps d untested, so its depth is stated at the d it hands on

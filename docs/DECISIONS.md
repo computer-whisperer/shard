@@ -3300,6 +3300,19 @@ entries are explained under "Measured" at the end.
   refused as unsupported; not admitted under an extra axiom.
 - Axiom closures are a least fixpoint with the memo outside the environment; not Lean's
   order-dependent `collectAxioms` memo — the oracle `v3/axioms.lean` computes the same relation.
+- The walk of a block's members for an axiom closure (`k/axioms.shard` `block_reach`) is given
+  the fuel it can use, a call for each member and for each name a member cites inside the
+  block (`block_fuel`); not four calls a member, a guess a dense block passed. Six types of
+  two constructors each, every constructor taking all six, need 90 calls where they had 73;
+  the walk answered what it had seen, and a type's closure lacked the axiom its own first
+  constructor cited. No false theorem came of it: an assumption was not named on what rests
+  on it (`LAW.md` rule 2). Found reading the file for the sizes' conversion; Init holds no
+  such block, the replay comparing every closure with Lean's. That the fuel is enough is an
+  argument in the function's comment, not a theorem: a call with a name on the front takes
+  one off, and names go on only where a member is first seen. Not chosen: a walk with no
+  fuel, by a measure over the members not yet seen — a proof of a kind K's source carries
+  nowhere —; an answer of "unknown" where the fuel ends, as the closure's depth has
+  (`ax_depth`), which nothing reaches on this fuel.
 - ★ K's raw entry rebuilds every submitted node and believes no cached id, hash, range or flag;
   not the caller's annotations — two literals wearing one id make `0 = 1` a theorem.
 - The rebuild makes each distinct structure once, by structural hash; not from the submitted ids
@@ -4714,7 +4727,8 @@ measurements; measure again before building on one.
   `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
   proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-14, with the
   back end's constants, the library's list file under K, the instances read from source and
-  `arith`'s rows for a `Nat` difference in the tree: 10,106 functions, 10,015 definitions —
+  `arith`'s rows for a `Nat` difference in the tree, and the fuel of a block's walk: 10,107
+  functions, 10,016 definitions —
   two of them instances —, 91 programs; 2,056 obligations proved, of 814 functions.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output

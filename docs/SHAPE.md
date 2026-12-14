@@ -44,7 +44,7 @@ with it and with each other.
 and answers accepted, rejected with a reason, or exhausted (a budget ran out; neither a yes nor a
 no). It sits behind one interface of 64 operations, so no other code can build an environment
 except by having K check each declaration. Evidence that it is right: it accepts all 57,977
-declarations of Lean's `Init` export with Lean's own axiom lists, and passes a battery of 76 cases
+declarations of Lean's `Init` export with Lean's own axiom lists, and passes a battery of 77 cases
 built to break it. It is not proven.
 
 **Init, Lean's library as the base.** `v3/export.sh` builds Lean v4.33.1 and exports its `Init`
@@ -87,9 +87,9 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,106 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,107 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,015 are definitions in the logic — 4,792 of them the rows of one generated table, 5,223
+10,016 are definitions in the logic — 4,792 of them the rows of one generated table, 5,224
 written, all of K's among them —, and the other 91
 are type-checked and run as programs, all of the search's library: six
 functions call themselves with no measure, 25 call each other with none, and the rest call
