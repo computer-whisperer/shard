@@ -363,11 +363,12 @@ place: every premise of a rule that is no statement's tie, all of one rule's tog
 
 | the build | the solver | the search |
 |---|---|---|
-| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 86.4 s | 11 filled, K accepts 13; 86.9 s |
-| `lex` (`examples/lex`: 18 questions, the formatter's lexer over a described layout) | 18 filled, K accepts 18; 6 min 45 s | 18 filled, K accepts 18; 6 min 34 s |
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 51.9 s | 11 filled, K accepts 13; 52.1 s |
+| `lex` (`examples/lex`: 43 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 43 filled, K accepts 47; 21 min 29 s | 43 filled, K accepts 47; 21 min 36 s |
 
-Each pair ran side by side. What a build prints is the same either way, but for the
-outline's module in the counts and each question's line saying whose its side goals were.
+`up`'s two ran one after the other and `lex`'s two side by side. What a build prints is the
+same either way, but for the outline's module in the counts and each question's line saying
+whose its side goals were.
 
 ## What is not here yet
 

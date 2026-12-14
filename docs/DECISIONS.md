@@ -3176,12 +3176,12 @@ entries are explained under "Measured" at the end.
   path first, which the search does by default: asked so, it applied every way of every state
   on the way to a path, and a tie with many premises, each closed by more than one fact, was
   left open by it where the solver, which takes the first way that goes through, filled it
-  (the lexer's: six questions of eighteen). So a search has a FIRST size bound beside its
-  last (`Ask.first`, `--first`, the view's `search_start`). Not the solver replaced: on
-  the two builds measured (`up`, `lex`) the search fills what the solver fills, in the same
-  time, and betters it nowhere; which of the two a build uses by default is the owner's to
-  say. (Built 2026-12-13 on "start on the outline search with the compiled judge" and, the
-  switch, on "commit and add the switch on this branch"; the view's calls on the main
+  (six of the eighteen questions the lexer's build then had). So a search has a FIRST size
+  bound beside its last (`Ask.first`, `--first`, the view's `search_start`). Not the solver
+  replaced: on the two builds measured (`up`, `lex`) the search fills what the solver fills,
+  in the same time, and betters it nowhere; which of the two a build uses by default is the
+  owner's to say. (Built 2026-12-13 on "start on the outline search with the compiled judge"
+  and, the switch, on "commit and add the switch on this branch"; the view's calls on the main
   session's word that neither file was in hand; every choice in this entry is the builder's
   and none was put to the owner one by one: checkpoints.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
