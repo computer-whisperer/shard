@@ -729,3 +729,100 @@
 (theorem len_use_cons ((A Type) (u Nat) (u1 Nat) (k Nat) (x A) (r (List A)) (h1 (<= u1 (+ u k))))
   (<= (+ u1 (* k (List.length r))) (+ u (* k (List.length (cons x r)))))
   (by (rw (len_step A k x r)) (arith)))
+
+;; ---- the library's start: the mark stored in a buffer ------------------------------------------------
+;; In a buffer of j words at b (rep.shard `buf_rep`): the handle is the word k bytes in, and
+;; the mark starts u bytes in — what stands below it is handed out already: a program's
+;; input, read there before. The memory is named as the store leaves it
+(theorem used_made
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (b (BitVec 64))
+   (j Nat)
+   (k Nat)
+   (u Nat)
+   (hhi (<= hi 140737488355328))
+   (huk (<= u k))
+   (hk (<= (+ k 8) (* 8 j)))
+   (h (buf_rep lo hi b j)))
+  (=
+    (used lo hi (w64_add b (w64 k))
+      (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u)))))
+    (+ (w64_val b) u))
+  (by
+    (have b2 (<= (+ (w64_val b) (* 8 j)) hi) (exact (And.right h)))
+    (have hwu (< (+ (w64_val b) u) 18446744073709551616) (arith))
+    (have eu (= (w64_val (w64_add b (w64 u))) (+ (w64_val b) u))
+      (exact (w64_val_add b (w64_val b) u (Eq.refl (w64_val b)) hwu)))
+    (show
+      (=
+        (mem_le64 (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u))))
+          (w64_val (w64_add b (w64 k))))
+        (+ (w64_val b) u)))
+    (rw
+      (put_read m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u)))
+        (w64_val_lt (w64_add b (w64 u)))))
+    (exact eu)))
+(theorem cap_made
+  ((lo Nat)
+   (hi Nat)
+   (b (BitVec 64))
+   (j Nat)
+   (k Nat)
+   (hhi (<= hi 140737488355328))
+   (hk (<= (+ k 8) (* 8 j)))
+   (h (buf_rep lo hi b j)))
+  (= (cap lo hi (w64_add b (w64 k))) (+ (w64_val b) k))
+  (by
+    (have b2 (<= (+ (w64_val b) (* 8 j)) hi) (exact (And.right h)))
+    (have hwk (< (+ (w64_val b) k) 18446744073709551616) (arith))
+    (exact (w64_val_add b (w64_val b) k (Eq.refl (w64_val b)) hwk))))
+(theorem heap_made
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (b (BitVec 64))
+   (j Nat)
+   (k Nat)
+   (u Nat)
+   (hhi (<= hi 140737488355328))
+   (hu (<= 256 u))
+   (huk (<= u k))
+   (hk (<= (+ k 8) (* 8 j)))
+   (h (buf_rep lo hi b j)))
+  (heap lo hi (w64_add b (w64 k))
+    (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u)))))
+  (by
+    (have b1 (<= lo (w64_val b)) (exact (And.left h)))
+    (have b2 (<= (+ (w64_val b) (* 8 j)) hi) (exact (And.right h)))
+    (have eu
+      (=
+        (used lo hi (w64_add b (w64 k))
+          (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u)))))
+        (+ (w64_val b) u))
+      (exact (used_made lo hi m b j k u hhi huk hk h)))
+    (have ek (= (cap lo hi (w64_add b (w64 k))) (+ (w64_val b) k))
+      (exact (cap_made lo hi b j k hhi hk h)))
+    (show
+      (and
+        (<= 256
+          (used lo hi (w64_add b (w64 k))
+            (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u))))))
+        (and
+          (<= lo
+            (used lo hi (w64_add b (w64 k))
+              (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u))))))
+          (and
+            (<=
+              (used lo hi (w64_add b (w64 k))
+                (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u)))))
+              (cap lo hi (w64_add b (w64 k))))
+            (<= (+ (cap lo hi (w64_add b (w64 k))) 8) hi)))))
+    (rw eu)
+    (rw ek)
+    (have c1 (<= 256 (+ (w64_val b) u)) (arith))
+    (have c2 (<= lo (+ (w64_val b) u)) (arith))
+    (have c3 (<= (+ (w64_val b) u) (+ (w64_val b) k)) (arith))
+    (have c4 (<= (+ (+ (w64_val b) k) 8) hi) (arith))
+    (exact (And.intro c1 (And.intro c2 (And.intro c3 c4))))))

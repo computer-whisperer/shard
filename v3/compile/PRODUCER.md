@@ -69,8 +69,10 @@ hypotheses are written in, and the lemmas a kit names.
                                       same word) or CNe (not the same); A and B are each
                                       `(EVar x)` or `(ENum (w64 n))`
     (SRet E)                          return E
-    (STail (CFn i) (list ARG…))       return what function i returns (a loop is a function's
-                                      tail call of itself)
+    (STail (CFn i) (list ARG…))       return what function i returns: i is THIS function (a
+                                      loop is a function's tail call of itself) or one
+                                      BEFORE it — two functions that tail-call each other
+                                      have their ties and no file
     expressions: (ENum (w64 7))  (EVar x)  (EOp OAdd|OSub|OMul|OAnd|OOr|OXor E E)
                  (ELoad E) the word at address E     (ELoad8 E) the byte at address E
 

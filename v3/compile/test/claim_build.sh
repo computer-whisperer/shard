@@ -18,11 +18,16 @@
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/lib/fill.shard); of it the claim, the build, the facts and the ties are held, and
-# nothing of a file — and `lex`, by hand, FUNCTIONS WITH NO FILE too: the lexer of the
-# formatter (v3/tools/shardfmt), its source unchanged, the first whose values are of TYPES OF
-# THE MEANING'S OWN laid out by a description and built in memory an allotting library gives
-# (v3/compile/lib/shape.shard, heap.shard; ties whose answer is a relation,
-# v3/compile/tie_r.shard): eighteen ties, the loop's by induction on the input — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
+# nothing of a file — and `lex`, by hand, the lexer of the formatter (v3/tools/shardfmt), its
+# source unchanged, as a PROGRAM: the file named by its argument read into a room and lexed,
+# the tokens written a line each and the status saying how it went. The first whose values
+# are of TYPES OF THE MEANING'S OWN, laid out by a description and built in memory an
+# allotting library gives (v3/compile/lib/shape.shard, heap.shard; ties whose answer is a
+# relation, v3/compile/tie_r.shard), read from a span of bytes (lib/span.shard) and written
+# as a list of bytes copied into one block (lib/flat.shard): thirty-three ties, the loop's by
+# induction on the input; of its file the processor's runs are held — what each writes to
+# THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard) — and no case on the
+# model, as of `show`'s — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
 # the kernel's `open` itself and the platform's `read_all` across the module's view, and of
 # its file the processor's runs are held and no case on the model (the runner gives a kernel
 # no file) — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
@@ -70,16 +75,16 @@
 # With no argument every program is checked, at most V3_CLAIM_JOBS of them at a time (default
 # 3) AND BY MEMORY: a program's build holds about 4 GB while it lasts, and the built
 # program's run after it — the claim's proofs, the two views' directories checked, and every
-# theorem checked once more linked — from 5 GB to the runtime's region of 64 and a little
-# over, by the program (measured: docs/OPEN.md §1; a bound for each: `peak`, below). A program
+# theorem checked once more linked — from 1 GB to 25, by the program (measured:
+# docs/OPEN.md §1; a bound for each: `peak`, below). A program
 # is started where the peaks of those running and its own stay within V3_CLAIM_GB (default:
 # seven tenths of the memory free at the start, at most 280). NATIVE ONLY — an entrypoint of
 # v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load that links the implementations
 # of the toolchain's two views: half a minute on their kept checks, which `v3/build.sh --keep`
 # makes — about three minutes, once for a loader — and the sweep runs before its builds start;
-# about three minutes for a build that finds none and checks the two itself. Its run is two
-# to five minutes, `thrice`'s, `tree`'s and `mend`'s eleven) — after `v3/build.sh --all`.
+# about three minutes for a build that finds none and checks the two itself. Its run is one
+# to five minutes, `lex`'s twenty) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -87,12 +92,12 @@ ME=v3/compile/test/claim_build.sh
 # the most a program's run holds, in GB (docs/OPEN.md §1), for the sweep's lanes
 peak() {
   case $1 in
-    tree|mend|thrice) echo 70;;
-    sift) echo 46;;
-    under|rev|back) echo 34;;
-    echo|digits|nums) echo 27;;
-    greet|fills|lex) echo 5;;
-    *) echo 18;;
+    lex) echo 28;;
+    tell) echo 18;;
+    tree|mend) echo 15;;
+    rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
+    fills) echo 5;;
+    *) echo 7;;
   esac
 }
 if [ $# != 1 ]; then
@@ -176,7 +181,7 @@ case $P in
   tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  lex)   TIES="heap_alloc_tie blk_mk2_tie blk_mk3_tie lx_em_tie lx_rev_toks_tie lx_step_none_tie lx_atom_brace_tie lx_atom_flush_tie lx_atom_delim_tie lx_st_atom_tie lx_st_str_tie lx_st_comment_tie lx_step_tie lx_end_atom_tie lx_end_com_tie lx_end_tie lx_go_tie lx_loop_tie"; FACTS=""; FILE=;;
+  lex)   TIES="heap_alloc_tie blk_mk2_tie blk_mk3_tie lx_em_tie lx_rev_toks_tie lx_step_none_tie lx_atom_brace_tie lx_atom_flush_tie lx_atom_delim_tie lx_st_atom_tie lx_st_str_tie lx_st_comment_tie lx_step_tie lx_end_atom_tie lx_end_com_tie lx_end_tie go_mk_tie lx_move_tie lx_stop_tie lx_loop_tie lx_strlen_tie lx_blen_tie lx_bfill_tie lx_put_tie bcons_mk_tie lx_line1_tie lx_line2_tie lx_tok_out_tie lx_toks_out_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
   *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build

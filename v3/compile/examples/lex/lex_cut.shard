@@ -1,8 +1,8 @@
 ;;; v3/compile/examples/lex/lex_cut.shard — THE LEXER'S LOOP CUT WHERE ITS CODE IS, AND ITS ROOM, by
 ;;; hand. Two things a claim of the loop's code states and the lexer's source does not have:
-;;;   `lex_go`     what follows a byte's move: the loop is a call of `step` and then this, a
-;;;                function of the move — the code that tests a move holds it as an argument
-;;;                (K: `lex_bytes (cons c r) st acc` is `lex_go r (step st c acc)` by computation)
+;;;   `lex_run`    the loop as one function that calls itself last, handing a MOVE on:
+;;;                `step_on` a byte's move from a move, `run_end` the input's end after one;
+;;;                proven to be the lexer's `lex_bytes` (`lex_run_go`)
 ;;;   the room     what each piece allots, exactly, as a function of the meaning's arguments
 ;;;                with the meaning's own tests (`atom_cost`, `str_cost`, `com_cost`,
 ;;;                `step_cost`); what a run from a state allots in all (`lex_room`, by the
@@ -12,7 +12,9 @@
 ;;; ONE PROOF HERE IS THE LEXER'S OWN: a move's state holds at most one byte more
 ;;; (`step_len`). The rest unfold a definition and add.
 (import "../../../std/list.shard")
+(import "../../lib/guard.shard")
 (import "lex_src.shard")
+(use compile.lib.guard)
 (use compile.examples.lex.lex_src)
 (use compile.examples.lex.lex_src.LexSt)
 (use compile.examples.lex.lex_src.Step)
@@ -21,11 +23,49 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 
-;; ---- the loop after a move ----------------------------------------------------------------------
+;; ---- the loop, a move at a time --------------------------------------------------------------------
+;; what follows a byte's move, as the source has it: K holds `lex_bytes (cons c r) st acc` to
+;; be `lex_go r (step st c acc)` by computation
 (fn lex_go ((tl (List Nat)) (s Step)) (Option (List Tok))
   (match s
     (Bad none)
     ((Go st1 acc1) (lex_bytes tl st1 acc1))))
+;; THE LOOP AS ITS CODE RUNS IT: one function that calls itself last (the pass compiles a tail
+;; call of a function before the caller or of the caller, x86/pass.shard), so what it hands
+;; on is a MOVE, with no test of it — a walk splits on an argument, never on a call's answer.
+;; No reading stays no reading over the bytes left
+(fn step_on ((s Step) (c Nat)) Step
+  (match s
+    (Bad Bad)
+    ((Go st acc) (step st c acc))))
+(fn run_end ((s Step)) (Option (List Tok))
+  (match s
+    (Bad none)
+    ((Go st acc) (lex_bytes nil st acc))))
+(fn lex_run ((cs (List Nat)) (s Step)) (Option (List Tok))
+  (measure (struct cs))
+  (match cs
+    (nil (run_end s))
+    ((cons c r) (lex_run r (step_on s c)))))
+;; it is the lexer's own loop
+(theorem lex_run_bad ((cs (List Nat))) (= (lex_run cs Bad) none)
+  (by
+    (induction cs
+      ((nil () rfl) (cons (c r ih) (show (= (lex_run r (step_on Bad c)) none)) (exact ih))))))
+(theorem lex_run_step
+  ((r (List Nat))
+   (ih (forall ((st LexSt) (acc (List Tok))) (= (lex_run r (Go st acc)) (lex_bytes r st acc))))
+   (s Step))
+  (= (lex_run r s) (lex_go r s))
+  (by (cases s ((Bad () (exact (lex_run_bad r))) (Go (st1 acc1) (exact (ih st1 acc1)))))))
+(theorem lex_run_go ((cs (List Nat)))
+  (forall ((st LexSt) (acc (List Tok))) (= (lex_run cs (Go st acc)) (lex_bytes cs st acc)))
+  (by
+    (induction cs
+      ((nil () (intro st acc) rfl)
+       (cons (c r ih) (intro st acc)
+         (show (= (lex_run r (step st c acc)) (lex_go r (step st c acc))))
+         (exact (lex_run_step r ih (step st c acc))))))))
 
 ;; ---- what a piece allots ------------------------------------------------------------------------
 ;; the bytes a state holds: its token's turning allots a cell for each
@@ -254,4 +294,381 @@
           (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc)))))
       (exact (go_room_le tl (step st c acc))))
     (have l (<= (go_len (step st c acc)) (+ (st_len st) 1)) (exact (step_len st c acc)))
+    (arith)))
+
+;; ---- the room of the loop that hands a move on ---------------------------------------------------
+;; what a move's code and the end's ask free, and what a move allots: of no reading, nothing
+(fn move_need ((s Step)) Nat
+  (match s
+    (Bad 0)
+    ((Go st acc) (+ (* 16 (st_len st)) 80))))
+(fn move_cost ((s Step) (c Nat)) Nat
+  (match s
+    (Bad 0)
+    ((Go st acc) (step_cost st c))))
+(fn end_need ((s Step)) Nat
+  (match s
+    (Bad 0)
+    ((Go st acc) (+ (* 16 (st_len st)) (+ (* 16 (List.length acc)) 80)))))
+(theorem run_stop_aux ((u Nat) (cap Nat) (s Step))
+  (-> (go_for u cap nil s) (<= (+ u (end_need s)) cap))
+  (by (cases s ((Bad () (intro h) (exact h)) (Go (st acc) (intro h) (exact h))))))
+;; A COMPARISON OF ANY NUMBERS is what these conclude, so each is tried on every comparison a
+;; walk meets: what says which numbers is the LAST premise, the first met, at a head of its
+;; own (lib/guard.shard), and a comparison of other numbers refuses it there, before a run's
+;; room is sought
+(theorem run_stop_fits
+  ((u Nat)
+   (cap Nat)
+   (k Nat)
+   (x Nat)
+   (s Step)
+   (h (go_for u cap nil s))
+   (hk (num_is k (end_need s)))
+   (hx (num_is x (+ u k))))
+  (<= x cap)
+  (by
+    (have ex (= x (+ u k)) (exact hx))
+    (have ek (= k (end_need s)) (exact hk))
+    (rw ex)
+    (rw ek)
+    (exact (run_stop_aux u cap s h))))
+(theorem run_move_aux ((u Nat) (cap Nat) (c Nat) (tl (List Nat)) (s Step))
+  (-> (go_for u cap (cons c tl) s) (<= (+ u (move_need s)) cap))
+  (by
+    (cases s
+      ((Bad () (intro h) (exact h))
+       (Go (st acc) (intro h)
+         (exact
+           (room_step u cap (+ (* 16 (st_len st)) 80) c tl st acc
+             (Eq.refl (+ (* 16 (st_len st)) 80))
+             h)))))))
+(theorem run_move_fits
+  ((u Nat)
+   (cap Nat)
+   (k Nat)
+   (c Nat)
+   (tl (List Nat))
+   (x Nat)
+   (s Step)
+   (h (go_for u cap (cons c tl) s))
+   (hk (num_is k (move_need s)))
+   (hx (num_is x (+ u k))))
+  (<= x cap)
+  (by
+    (have ex (= x (+ u k)) (exact hx))
+    (have ek (= k (move_need s)) (exact hk))
+    (rw ex)
+    (rw ek)
+    (exact (run_move_aux u cap c tl s h))))
+(theorem run_next_aux ((u1 Nat) (u0 Nat) (cap Nat) (c Nat) (tl (List Nat)) (s Step))
+  (-> (<= u1 (+ u0 (move_cost s c))) (go_for u0 cap (cons c tl) s) (go_for u1 cap tl (step_on s c)))
+  (by
+    (cases s
+      ((Bad () (intro h1 h) (have a (<= u1 (+ u0 0)) (exact h1))
+         (have b (<= (+ u0 0) cap) (exact h))
+         (show (<= (+ u1 0) cap))
+         (arith))
+       (Go (st acc) (intro h1 h) (exact (go_fits u1 u0 cap c tl st acc h1 h)))))))
+(theorem run_next_fits
+  ((u1 Nat)
+   (u0 Nat)
+   (cap Nat)
+   (c Nat)
+   (tl (List Nat))
+   (s Step)
+   (h1 (<= u1 (+ u0 (move_cost s c))))
+   (h (go_for u0 cap (cons c tl) s)))
+  (go_for u1 cap tl (step_on s c))
+  (by (exact (run_next_aux u1 u0 cap c tl s h1 h))))
+(theorem run_use_aux ((u1 Nat) (u0 Nat) (c Nat) (tl (List Nat)) (s Step))
+  (-> (<= u1 (+ u0 (move_cost s c)))
+    (<= (+ u1 (go_room tl (step_on s c))) (+ u0 (go_room (cons c tl) s))))
+  (by
+    (cases s
+      ((Bad () (intro h1) (have a (<= u1 (+ u0 0)) (exact h1)) (show (<= (+ u1 0) (+ u0 0))) (arith))
+       (Go (st acc) (intro h1)
+         (exact
+           (go_use u1 u0 (go_room tl (step st c acc)) (loop_room (cons c tl) st acc) c tl st acc
+             (Eq.refl (go_room tl (step st c acc)))
+             (Eq.refl (loop_room (cons c tl) st acc))
+             h1)))))))
+(theorem run_use
+  ((u1 Nat)
+   (u0 Nat)
+   (n1 Nat)
+   (n Nat)
+   (c Nat)
+   (tl (List Nat))
+   (s Step)
+   (h1 (<= u1 (+ u0 (move_cost s c))))
+   (hn1 (num_is n1 (go_room tl (step_on s c))))
+   (hn (num_is n (go_room (cons c tl) s))))
+  (<= (+ u1 n1) (+ u0 n))
+  (by
+    (have e1 (= n1 (go_room tl (step_on s c))) (exact hn1))
+    (have e2 (= n (go_room (cons c tl) s)) (exact hn))
+    (rw e1)
+    (rw e2)
+    (exact (run_use_aux u1 u0 c tl s h1))))
+
+;; ---- the room in the input's LENGTH: what an entry compares once ---------------------------------
+;; A move pays its cost and the bytes its state holds after, sixteen a byte, from the bytes
+;; held before and ninety-six: where the token goes on, a cell and the fixed part; where it
+;; ends, its turning — and the state after holds a byte at most. With the two tokens a move
+;; may add, a run from a state allots no more than 224 a byte left and what the state and
+;; the tokens so far hold.
+(def pays ((k Nat) (n Nat) (s Step)) Prop (<= (+ n (* 16 (st_len (go_st s)))) k))
+(theorem pays_cost
+  ((P Prop)
+   (d (Decidable P))
+   (n1 Nat)
+   (n2 Nat)
+   (s Step)
+   (k Nat)
+   (h1 (-> P (pays k n1 s)))
+   (h2 (-> (Not P) (pays k n2 s))))
+  (pays k (@ite Nat P d n1 n2) s)
+  (by (cases d ((isFalse (h) (exact (h2 h))) (isTrue (h) (exact (h1 h)))))))
+(theorem pays_move
+  ((P Prop)
+   (d (Decidable P))
+   (n Nat)
+   (s1 Step)
+   (s2 Step)
+   (k Nat)
+   (h1 (pays k n s1))
+   (h2 (pays k n s2)))
+  (pays k n (@ite Step P d s1 s2))
+  (by (cases d ((isFalse (h) (exact h2)) (isTrue (h) (exact h1))))))
+(theorem step_none_pays ((c Nat) (acc (List Tok)) (k Nat) (n Nat) (h (<= (+ n 16) k)))
+  (pays k n (step_none c acc))
+  (by
+    (have l (<= (st_len (go_st (step_none c acc))) 1) (exact (step_none_len c acc)))
+    (show (<= (+ n (* 16 (st_len (go_st (step_none c acc))))) k))
+    (arith)))
+(theorem not_ws
+  ((c Nat) (h1 (Not (= c 32))) (h2 (Not (= c 10))) (h3 (Not (= c 13))) (h4 (Not (= c 9))))
+  (= (is_ws c) false)
+  (by (unfold is_ws) (rw (if_neg h1)) (rw (if_neg h2)) (rw (if_neg h3)) (rw (if_neg h4)) rfl))
+(theorem not_delim
+  ((c Nat)
+   (h1 (Not (= c 32)))
+   (h2 (Not (= c 10)))
+   (h3 (Not (= c 13)))
+   (h4 (Not (= c 9)))
+   (h5 (Not (= c 40)))
+   (h6 (Not (= c 41)))
+   (h7 (Not (= c 34)))
+   (h8 (Not (= c 59)))
+   (h9 (Not (= c 123)))
+   (h10 (Not (= c 125))))
+  (= (is_delim c) false)
+  (by
+    (unfold is_delim)
+    (rw (not_ws c h1 h2 h3 h4))
+    (rw (if_neg h5))
+    (rw (if_neg h6))
+    (rw (if_neg h7))
+    (rw (if_neg h8))
+    (rw (if_neg h9))
+    (rw (if_neg h10))
+    rfl))
+;; an atom's byte that is a delimiter other than `{`: the atom turned, and the byte's own move
+(theorem atom_delim_pays
+  ((a (List Nat))
+   (c Nat)
+   (acc (List Tok))
+   (e (= (step (LAtom a) c acc) (step_none c (cons (TAtom (em a nil)) acc)))))
+  (pays (+ (* 16 (List.length a)) 96) (+ (* 16 (List.length a)) 80) (step (LAtom a) c acc))
+  (by (rw e) (apply step_none_pays ((arith)))))
+(theorem step_pays ((st LexSt) (c Nat) (acc (List Tok)))
+  (pays (+ (* 16 (st_len st)) 96) (step_cost st c) (step st c acc))
+  (by
+    (cases st
+      ((LNone ()
+         (have e (pays (+ (* 16 (st_len LNone)) 96) 48 (step_none c acc))
+           (apply step_none_pays ((decide))))
+         (exact e))
+       (LAtom (a) (show (pays (+ (* 16 (List.length a)) 96) (atom_cost a c) (step (LAtom a) c acc)))
+         (unfold atom_cost)
+         (apply pays_cost ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+           ((intro h1)
+            (apply pays_cost ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+              ((intro h2)
+               (apply pays_cost ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+                 ((intro h3)
+                  (apply pays_cost ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+                    ((intro h4)
+                     (apply pays_cost ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+                       ((intro h5)
+                        (apply pays_cost ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+                          ((intro h6)
+                           (apply pays_cost ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+                             ((intro h7)
+                              (apply pays_cost ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+                                ((intro h8)
+                                 (apply pays_cost
+                                   ((intro h)
+                                    (rw h)
+                                    (show
+                                      (pays (+ (* 16 (List.length a)) 96)
+                                        (+ (* 16 (List.length a)) 80)
+                                        (if (ends_dot a) (Go LNone (cons (TLevels (em a nil)) acc))
+                                        Bad)))
+                                    (apply pays_move
+                                      ((show
+                                         (<= (+ (+ (* 16 (List.length a)) 80) (* 16 0))
+                                           (+ (* 16 (List.length a)) 96)))
+                                       (arith))
+                                      ((show
+                                         (<= (+ (+ (* 16 (List.length a)) 80) (* 16 0))
+                                           (+ (* 16 (List.length a)) 96)))
+                                       (arith))))
+                                   ((intro h9)
+                                    (apply pays_cost
+                                      ((intro h) (rw h) (apply atom_delim_pays (rfl)))
+                                      ((intro h10)
+                                       (have nd (= (is_delim c) false)
+                                         (exact (not_delim c h1 h2 h3 h4 h5 h6 h7 h8 h9 h10)))
+                                       (rw step.eq_2)
+                                       (rw nd)
+                                       (show
+                                         (<= (+ 48 (* 16 (+ (List.length a) 1)))
+                                           (+ (* 16 (List.length a)) 96)))
+                                       (arith))))))))))))))))))))))
+       (LStr (s esc)
+         (cases esc
+           ((false ()
+              (show
+                (pays (+ (* 16 (List.length s)) 96) (if (= c 34) (+ (* 16 (List.length s)) 48) 56)
+                  (step (LStr s false) c acc)))
+              (apply pays_cost
+                ((intro h)
+                 (rw h)
+                 (show (<= (+ (+ (* 16 (List.length s)) 48) (* 16 0)) (+ (* 16 (List.length s)) 96)))
+                 (arith))
+                ((intro h)
+                 (show
+                   (pays (+ (* 16 (List.length s)) 96) 56
+                     (if (= c 34) (Go LNone (cons (TStr (em s nil)) acc))
+                     (if (= c 92) (Go (LStr (cons c s) true) acc)
+                     (Go (LStr (cons c s) false) acc)))))
+                 (rw (if_neg h))
+                 (apply pays_move
+                   ((show (<= (+ 56 (* 16 (+ (List.length s) 1))) (+ (* 16 (List.length s)) 96)))
+                    (arith))
+                   ((show (<= (+ 56 (* 16 (+ (List.length s) 1))) (+ (* 16 (List.length s)) 96)))
+                    (arith))))))
+            (true () (show (<= (+ 56 (* 16 (+ (List.length s) 1))) (+ (* 16 (List.length s)) 96)))
+              (arith)))))
+       (LComment (t)
+         (show
+           (pays (+ (* 16 (List.length t)) 96) (if (= c 10) (+ (* 16 (List.length t)) 64) 48)
+             (step (LComment t) c acc)))
+         (apply pays_cost
+           ((intro h)
+            (rw h)
+            (show (<= (+ (+ (* 16 (List.length t)) 64) (* 16 0)) (+ (* 16 (List.length t)) 96)))
+            (arith))
+           ((intro h)
+            (show
+              (pays (+ (* 16 (List.length t)) 96) 48
+                (if (= c 10) (Go LNone (cons TNL (cons (TComment (em t nil)) acc)))
+                (Go (LComment (cons c t)) acc))))
+            (rw (if_neg h))
+            (show (<= (+ 48 (* 16 (+ (List.length t) 1))) (+ (* 16 (List.length t)) 96)))
+            (arith))))))))
+
+;; a move adds two tokens at most
+(fn go_n ((s Step)) Nat (List.length (go_acc s)))
+(theorem go_n_ite
+  ((P Prop) (d (Decidable P)) (a Step) (b Step) (k Nat) (ha (<= (go_n a) k)) (hb (<= (go_n b) k)))
+  (<= (go_n (@ite Step P d a b)) k)
+  (by (cases d ((isFalse (h) (exact hb)) (isTrue (h) (exact ha))))))
+(theorem step_none_n ((c Nat) (acc (List Tok)))
+  (<= (go_n (step_none c acc)) (+ (List.length acc) 1))
+  (by
+    (unfold step_none)
+    (apply go_n_ite ((show (<= (+ (List.length acc) 1) (+ (List.length acc) 1))) (arith))
+      ((apply go_n_ite ((show (<= (+ (List.length acc) 1) (+ (List.length acc) 1))) (arith))
+         ((apply go_n_ite ((show (<= (+ (List.length acc) 1) (+ (List.length acc) 1))) (arith))
+            ((apply go_n_ite ((show (<= (+ (List.length acc) 1) (+ (List.length acc) 1))) (arith))
+               ((apply go_n_ite
+                  ((show (<= (+ (List.length acc) 1) (+ (List.length acc) 1))) (arith))
+                  ((apply go_n_ite ((show (<= (List.length acc) (+ (List.length acc) 1))) (arith))
+                     ((apply go_n_ite
+                        ((show (<= (List.length acc) (+ (List.length acc) 1))) (arith))
+                        ((apply go_n_ite
+                           ((show (<= (List.length acc) (+ (List.length acc) 1))) (arith))
+                           ((apply go_n_ite ((show (<= 0 (+ (List.length acc) 1))) (arith))
+                              ((show (<= (List.length acc) (+ (List.length acc) 1))) (arith)))))))))))))))))))))
+(theorem step_n ((st LexSt) (c Nat) (acc (List Tok)))
+  (<= (go_n (step st c acc)) (+ (List.length acc) 2))
+  (by
+    (cases st
+      ((LNone ()
+         (have h1 (<= (go_n (step_none c acc)) (+ (List.length acc) 1)) (exact (step_none_n c acc)))
+         (show (<= (go_n (step_none c acc)) (+ (List.length acc) 2)))
+         (arith))
+       (LAtom (a) (rw step.eq_2)
+         (apply go_n_ite
+           ((apply go_n_ite
+              ((apply go_n_ite ((show (<= (+ (List.length acc) 1) (+ (List.length acc) 2))) (arith))
+                 ((show (<= 0 (+ (List.length acc) 2))) (arith))))
+              ((have h1
+                 (<= (go_n (step_none c (cons (TAtom (em a nil)) acc)))
+                   (+ (+ (List.length acc) 1) 1))
+                 (exact (step_none_n c (cons (TAtom (em a nil)) acc))))
+               (show (<= (go_n (step_none c (cons (TAtom (em a nil)) acc))) (+ (List.length acc) 2)))
+               (arith))))
+           ((show (<= (List.length acc) (+ (List.length acc) 2))) (arith))))
+       (LStr (s esc) (rw step.eq_3)
+         (apply go_n_ite ((show (<= (List.length acc) (+ (List.length acc) 2))) (arith))
+           ((apply go_n_ite ((show (<= (+ (List.length acc) 1) (+ (List.length acc) 2))) (arith))
+              ((apply go_n_ite ((show (<= (List.length acc) (+ (List.length acc) 2))) (arith))
+                 ((show (<= (List.length acc) (+ (List.length acc) 2))) (arith))))))))
+       (LComment (t) (rw step.eq_4)
+         (apply go_n_ite ((show (<= (+ (+ (List.length acc) 1) 1) (+ (List.length acc) 2))) (arith))
+           ((show (<= (List.length acc) (+ (List.length acc) 2))) (arith))))))))
+
+;; a run from a state: 224 a byte left, and what the state and the tokens so far hold
+(theorem lex_room_le ((cs (List Nat)))
+  (forall ((st LexSt) (acc (List Tok)))
+    (<= (lex_room cs st acc)
+      (+ (* 224 (List.length cs)) (+ (* 16 (st_len st)) (+ (* 16 (List.length acc)) 80)))))
+  (by
+    (induction cs
+      ((nil () (intro st acc)
+         (show
+           (<= (+ (* 16 (List.length acc)) 80)
+             (+ (* 224 0) (+ (* 16 (st_len st)) (+ (* 16 (List.length acc)) 80)))))
+         (arith))
+       (cons (c tl ih) (intro st acc)
+         (have i
+           (<= (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc)))
+             (+ (* 224 (List.length tl))
+               (+ (* 16 (st_len (go_st (step st c acc))))
+                 (+ (* 16 (List.length (go_acc (step st c acc)))) 80))))
+           (exact (ih (go_st (step st c acc)) (go_acc (step st c acc)))))
+         (have p
+           (<= (+ (step_cost st c) (* 16 (st_len (go_st (step st c acc)))))
+             (+ (* 16 (st_len st)) 96))
+           (exact (step_pays st c acc)))
+         (have q (<= (List.length (go_acc (step st c acc))) (+ (List.length acc) 2))
+           (exact (step_n st c acc)))
+         (show
+           (<=
+             (+ (+ (step_cost st c) 96)
+               (lex_room tl (go_st (step st c acc)) (go_acc (step st c acc))))
+             (+ (* 224 (+ (List.length tl) 1))
+               (+ (* 16 (st_len st)) (+ (* 16 (List.length acc)) 80)))))
+         (arith))))))
+;; from the start: what an entry compares with the room it has
+(theorem loop_room_le ((cs (List Nat)))
+  (<= (loop_room cs LNone nil) (+ (* 224 (List.length cs)) 80))
+  (by
+    (have h (<= (lex_room cs LNone nil) (+ (* 224 (List.length cs)) (+ (* 16 0) (+ (* 16 0) 80))))
+      (exact (lex_room_le cs LNone nil)))
+    (show (<= (+ (* 16 0) (lex_room cs LNone nil)) (+ (* 224 (List.length cs)) 80)))
     (arith)))
