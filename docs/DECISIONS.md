@@ -3058,7 +3058,8 @@ entries are explained under "Measured" at the end.
   Measured (2026-12-13, the dev box, the lexer's build program on its claim, the two
   views checked and linked, the file written): 41 questions filled — seven facts,
   thirty-three ties, the file's theorem —, 246 theorems linked on no parameter, the file
-  7,774 bytes, 1,194 s; the twelve new ties with what they rest on in two minutes, the
+  7,774 bytes, 1,194 s and 25 GB (18 before it wrote); the twelve new ties with what they
+  rest on in two minutes, the
   lexer's two longest unchanged by the twenty-seven lemma names more. The hand lemmas of
   the weight accepted at their first load.
 
