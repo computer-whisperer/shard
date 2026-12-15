@@ -84,7 +84,7 @@
 # of the toolchain's two views: half a minute on their kept checks, which `v3/build.sh --keep`
 # makes — about three minutes, once for a loader — and the sweep runs before its builds start;
 # about three minutes for a build that finds none and checks the two itself. Its run is one
-# to five minutes, `lex`'s twenty) — after `v3/build.sh --all`.
+# to five minutes, `lex`'s nine) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
