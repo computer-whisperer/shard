@@ -97,7 +97,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 | File | What it does | Rests on | Called by |
 |---|---|---|---|
 | `tactic.shard` (3,436) | The step elaborator. Reads a `(by STEP…)` block into `Node` data (`read_block`, `read_node`), runs each step on a goal (`tac_step`, one `step_*` function per form), threads the block depth-first (`tac_block`) and returns the closed proof term, the sorried goals, or a refusal (`tac_prove`: the statement made a goal; `tac_proof`: the block on a goal the state holds, which a question's answer runs). Also renders goals (`goal_of`, `goal_sx`), lists the steps a goal admits (`applicable`), and declares `reconstruction_version` (2). | `elab.shard` (terms, metavariables), `arith.shard`, `unify.shard` (`assign`, levels), `matcher.shard` (`mt_is_matcher`, for case steps in `reduce`), `spelling.shard` (`sp_canon`), `kw.shard`, K through its view. | `reader.shard` (`read_proof`, `read_block_proof`, `run_tactic`), `engine.shard`, `loader.shard` (`reconstruction_version`, `tc_kit`), `api.shard` (`script_read`; the sidecar's text). |
-| `arith.shard` (1,312) | `arith`'s back end. Reads a statement as a comparison (`ar_rel`), linearizes terms over atoms (`ar_lin`), builds the rows, finds weights by Fourier–Motzkin elimination (`fm_find`) or checks the given ones, and builds the proof from `Lean.Omega`'s lemmas (`ar_prove`). What an absolute value brings — its two bounds, and its equation where the rows settle the sign under it, by an elimination of its own (`ar_abs_rows`, `ar_sign_rows`) — is brought in stages after the rows without it (`ar_refute`). | `elab.shard` (locals, visibility of the kit), `spelling.shard`, `kw.shard`. | `tactic.shard` (`step_arith`, `applicable`), `engine.shard` (`eng_arith`), `loader.shard` (`ar_all_kit`). |
+| `arith.shard` (1,428) | `arith`'s back end. Reads a statement as a comparison (`ar_rel`), linearizes terms over atoms (`ar_lin`), builds the rows, finds weights by Fourier–Motzkin elimination (`fm_find`) or checks the given ones, and builds the proof from `Lean.Omega`'s lemmas (`ar_prove`). What an absolute value brings — its two bounds, and its equation where the rows settle the sign under it, by an elimination of its own (`ar_abs_rows`, `ar_sign_rows`) — is brought in stages after the rows without it, and after that what a truncated `Nat` difference brings: its two bounds, and its equation where the rows settle which side is the greater (`ar_sub_rows`; `ar_refute`, `ar_refute_more`). | `elab.shard` (locals, visibility of the kit), `spelling.shard`, `kw.shard`. | `tactic.shard` (`step_arith`, `applicable`), `engine.shard` (`eng_arith`), `loader.shard` (`ar_all_kit`). |
 | `engine.shard` (716) | The default producer for `auto`: a fixed ladder of steps, each confirmed through `tac_step`, under a step budget and hints, run on a goal that stands in a proof state (`engine_goal`); renders `Node` data back to source text for the sidecar (`nodes_sx`). Declares `engine_version` (3) and the lemmas of Lean's library its blocks cite (`eng_kit`). | `tactic.shard`, `arith.shard`, `elab.shard`. | `api.shard` (`engine_prove`, `script_source`, `engine_version`, `engine_kit`: what `prove` calls), `sidecar.shard` (the version, in the file's comment). |
 | `producer.shard` (113) | A tactic library's run, the text interface (`META.md` §10 choice 2; deleted at §11 step 8). `tactic_hint` finds the delegation among an `auto`'s hints, `(tactic M.FN)`; `run_tactic` runs the named function of the loaded programs under `ev` on the goal and the hints as text and reads the block it answers. No function takes a load. | `reader.shard`, `ev.shard`, `etable.shard`. | `api.shard` (`tactic_named`, `tactic_run`). |
 | `api.shard` (878) | The calls the directory's view offers (`mod.req.shard`; `META.md` §4), each over the function that does the work: a session over a load (`session_start`, `load_file`, `failures`, `records`, `record_line`, `counts_line`, `session_root`, `session_citing`, `session_stating`, `roots_agree`), a load's flags and what follows a load — what the loader's command does besides reading (`session_budget`, `session_states`, `session_both`, `session_unchecked`; `session_linked`, `program_text`, `facts_text`, `program_c`, `program_run`; `name_read`), a proof state over the elaborator's (`proof_start`), a reading a program holds — a module made in memory (`module_open`, `add`, `module_close`), a file opened (`file_open`), the check of a directory's implementation (`check_open`) — and its stops: a need (`need_open`, `need_met`, `need_load`) and a question (`proving_state`, `proving_goal`, `proving_hints`, `proving_key`, `proving_entry`; `theorem_close`, `theorem_leave`, `theorem_pending`, `theorem_sided`, `theorem_by`, `theorem_counted`). `Module` is one of three — a `ModSt`, a check with the main line it ends in (`Ck`), or nothing to read —, and `stood` and `checked` turn where a reading stands into the answer: the records made, a question, or a need, the base's need met on the way (`based`). Then goals (`goal_new`, `goal_open`, `goal_term`), steps (`goal_step`, `run_script`, and `exact_term`, `apply_term`, `have_term`, `rw_term`, which take their term checked), terms (`read_term`, `apply_const`, `type_of`, `head_normal`, `unify_terms`, `resolved`, `statement_of`), a term written as source (`term_source`, over `source.shard`), a term and a goal shown (`term_show`, `goal_show`), the producers (`engine_prove`, `script_source`, `script_read`, `tactic_named`, `tactic_run`) and the sidecar's text (`sidecar_path`, `sidecar_read`, `sidecar_text`). `Session`, `Proof` and `Proving` are types of their own around `Load`, `El` and `Asking`. | `loader.shard`, `engine.shard`, `producer.shard`, `sidecar.shard`, `source.shard`, `dump.shard`, `facts.shard`, `emit.shard`, `lower.shard`, `run.shard`, `ast/script.shard`, `ast/records.shard`, `ast/prog.shard`. | Nothing in the directory: programs outside it, through the view (`v3/tools/load.shard`, `v3/tools/prove.shard`, `v3/examples/prover/`). |
@@ -133,14 +133,14 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 - `env.shard` (39) — `CheckedEnv` (constants by 24-bit name key with buckets, quotInitialized,
   pinned names, node-id watermark) and `env_empty`; states the one-environment invariant.
   Rests on decl, intmap, verdict. Used by every other K file.
-- `tc.shard` (2,768) — the type checker: `infer` (checking and inference-only modes), `whnf_core`,
+- `tc.shard` (2,760) — the type checker: `infer` (checking and inference-only modes), `whnf_core`,
   `whnf`, `is_def_eq` in Lean's order (quick check, proof irrelevance, lazy delta, eta, structure
   eta, string literal expansion, unit-like); a structure's recursor at a major premise that
   reduces to no constructor takes the fields as the projections of the major as written, where
   Lean takes those of what it reduced to (`to_cnstr_when_structure`); memo tables; `guard` (depth and heartbeat budgets);
   literal typing gated on pins; `reduce_nat` / `nat_apply` (the 14 accelerators); `reduce_native`
   (Unsupported). Its 60 functions that call each other, `infer` to `defeq_step7`, are one
-  definition of the logic, each measured by the depth, then its rank among the calls that stay
+  definition of the logic, each measured by the depth — a `Nat`, as the heartbeats are —, then its rank among the calls that stay
   at one depth, then what a walk or a loop of its own descends by; the 189 descents are proven
   at the end of the file. The depth steps at the three guard sites (`infer`, `whnf_core_c`,
   `is_def_eq_core`) and where `reduce_nat` normalizes an argument; a loop (`whnf_loop`, the two
@@ -148,10 +148,10 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   is out of heartbeats otherwise; the walk to a projection's field ends at its index. Also `Ctx`, `LDecl`, `Loc`, `env_find`, `env_add`, `st_for`, `st_seed`.
   Rests on env, expr, level, name, intmap, util, verdict. Called by inductive, nested, add,
   axioms; through the view by kw (hence elaborator, unifier, tactics, definer, erasure).
-- `inductive.shard` (1,364) — `add_inductive_core`: check the types, declare them, check and
+- `inductive.shard` (1,363) — `add_inductive_core`: check the types, declare them, check and
   declare constructors (positivity, universes), elimination level, K-target, recursor types and
   rules, then `check_recursors` (each rule type-preserving). Budgets `budget_depth` 8192,
-  `budget_ticks` 100,000,000. Its nine walks down a telescope (`cit_binders`, `is_rec_argument`,
+  `budget_ticks` 100,000,000, both `Nat`. Its nine walks down a telescope (`cit_binders`, `is_rec_argument`,
   `check_positivity`, `cc_binders`, `eoz_single`, `mri_open_type`, `open_ctor`, `open_pis`,
   `open_ctor_plain`) go on with a body they substituted into, or with what `whnf` made of it,
   so no term measures them: each spends a heartbeat at every binder (`a_step`, the checker's
@@ -164,13 +164,13 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   `add_inductive` is the entry. The worklist of auxiliary types and the search for an unused
   auxiliary name stop at 100,000 (`nested_max`), out of heartbeats: the pin's two loops have no
   bound. Rests on inductive. Called by add.
-- `add.shard` (519) — admission: `check_decl_core` per kind, `add_quot` (checks `Eq`'s shape,
+- `add.shard` (518) — admission: `check_decl_core` per kind, `add_quot` (checks `Eq`'s shape,
   builds the four constants), `identity_hash` (a report fingerprint), the pin match
   (`pin_if_matches`, `ref_closure_ok`, `ref_matches`), the raw entry `check` / `check_with`
-  (ingest, then check, then pin), `Limits`. Rests on nested, accel_pins. Called by import
+  (ingest, then check, then pin), `Limits` (a depth and a heartbeat count, `Nat`). Rests on nested, accel_pins. Called by import
   (`check_decl_pinning`, no ingestion) and, through the view's `check`, by loader, kw (`w_admit`),
   tests.
-- `axioms.shard` (277) — `axioms_of`: a constant's axiom closure as a least fixpoint over
+- `axioms.shard` (284) — `axioms_of`: a constant's axiom closure as a least fixpoint over
   "cites in type or value", inductive blocks resolved as a unit, memo (`AxMemo`) kept outside the
   environment; `ci_used`, `induct_ctors`, `names_union`. Rests on tc. Called by import (`-a`),
   loader (`policy_pass`, `check_bin`), reader (`ci_used` for requirement keys).
@@ -202,7 +202,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 #### The vocabulary K is written over (`v3/kernel/`, public)
 
 - `expr.shard` (1,256) — `Expr` (11 node kinds, each with node data `D`: id, hash, loose-bvar
-  range, three flags), `Literal`, `BinderInfo`, `Memo`, `St` (fvar counter, heartbeats, node
+  range, three flags), `Literal`, `BinderInfo`, `Memo`, `St` (fvar counter, heartbeats — a `Nat` —, node
   counter, memo); `mk_*` (anonymous) and `new_*` (identified) constructors; `ingest_expr` (the
   raw entry's rebuild); `Expr.size`, a term's derived size, by which `expr_eq` and
   `expr_eq_core`, which call each other, are measured, their descent proven beside them;
@@ -272,10 +272,10 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 | `prog.shard` | 546 | Programs as data: `EType`, `ELit`, `EPat`, `ETerm`, `ERec`, `EDecl`, `Prog`, `Val`, `EvRes`, `RunRes`, `Emitted`; the primitive table (36 entries, code and arity by identity); the identities of the runtime's cells. | `name`, `util`, `intmap` | the classifier and loader (build a `Prog`), `ev`, `lower`, `cgen`, `emit`, `dump`, `run` |
 | `ev.shard` | 1,887 | `ev`, the definition of "run": links a `Prog` into a private form (constructors as tags, functions as indices) and runs it as a machine with an explicit continuation, fuel spent per function entry. Also `prepare`/`invoke`/`invoke_run` (the handle and its two doors), the argument validation, the text codec for command-line arguments, `run_prog`, the loop over a run's host calls (`run_loop`: a definition by the calls the run may still make, 10^18 at its start, `host_calls_max`), the extern wire by declared type (six host calls), the effect trace. | `host`, `prog`, `intmap`, `util` | `run.shard` (the door on a load), `api.shard` (`program_run`, through `run.shard`; a tactic library's run, through `producer.shard`), tests `ev_test`, `prims_test`, `entry_test`, `handle_test`, `rows_test`, `project_test`, `loader_test`, `calc_harness` |
 | `run.shard` | 183 | A load's program run from an entry, the command line's `--run`: `run_load`/`run_load_as` prepare the entry at `ev`'s checked door with effects, refuse it `preconditioned` for what the load's environment shows of it that the program does not state (an evidence binder, a proposition field of a parameter's constructor), read the arguments by the text codec and invoke once. | `loader`, `ev`, K's view (`kernel.k`), `kw`, `etable`, `prog` | `api.shard` (`program_run`: the command's `--run`, `--lowered`), `test/entry_test.shard` |
-| `lower.shard` | 1091 | Back end stage 1, `lw_prog : Prog → Prog`: to a named form, the seven expression rows for Init's primitives whose runtime operation differs (`Nat.sub div mod`, `Int.tdiv tmod ediv emod`), lifting of `if`/`match` in operand position, nested patterns to flat chains, a body's constants — applications with no variable in them — lifted to functions of no parameters, every operand an atom, back to indices. `lw_role` gives the eight wire roles. Refuses unlinked `sig`s, primitives with no runtime operation, string patterns. | `prog`, `name`, `util` | `emit.shard`, `cgen.shard` (`lw_role`), `load.shard` (`--lowered`) |
-| `cgen.shard` | 1015 | Back end stage 2, `cg_prog`: the restricted form transcribed to C over `rt.h` — name mangling, tags (900–908 by role, others from 1000, odd for a type's second constructor), per-function text, a constructor's cell filled before the next allocation (an operand that allocates is bound first: the collector's rule), a function of no parameters that reaches no extern computed once (`cg_reach`: which functions reach one; `cg_once`: the slot's reader), the files (`prog.h` with what every unit reads, `main.c` with the tables and `main`, parts of 400 functions), each `.c` a translation unit of its own. Refuses anything outside the restricted form, a numeral pattern past the small integers, an extern with no shim, a missing `main` or one with parameters before the World, a constructor of more than 125 fields, a constructor named as a cell of the runtime at another place in its type. | `lower`, `prog`, `intmap`, `name`, `util` | `emit.shard` |
+| `lower.shard` | 1089 | Back end stage 1, `lw_prog : Prog → Prog`: to a named form, the six expression rows for Init's primitives whose runtime operation differs (`Nat.div mod`, `Int.tdiv tmod ediv emod`), lifting of `if`/`match` in operand position, nested patterns to flat chains, a body's constants — applications with no variable in them — lifted to functions of no parameters, every operand an atom, back to indices. `lw_role` gives the eight wire roles. Refuses unlinked `sig`s, primitives with no runtime operation, string patterns. | `prog`, `name`, `util` | `emit.shard`, `cgen.shard` (`lw_role`), `load.shard` (`--lowered`) |
+| `cgen.shard` | 1016 | Back end stage 2, `cg_prog`: the restricted form transcribed to C over `rt.h` — name mangling, tags (900–908 by role, others from 1000, odd for a type's second constructor), per-function text, a constructor's cell filled before the next allocation (an operand that allocates is bound first: the collector's rule), a function of no parameters that reaches no extern computed once (`cg_reach`: which functions reach one; `cg_once`: the slot's reader), the files (`prog.h` with what every unit reads, `main.c` with the tables and `main`, parts of 400 functions), each `.c` a translation unit of its own. Refuses anything outside the restricted form, a numeral pattern past the small integers, an extern with no shim, a missing `main` or one with parameters before the World, a constructor of more than 125 fields, a constructor named as a cell of the runtime at another place in its type. | `lower`, `prog`, `intmap`, `name`, `util` | `emit.shard` |
 | `emit.shard` | 105 | The back end's driver `emit_prog`: lowering, generation, the `map` lines (C name, kind, identity, source file), the module count. | `prog`, `etable`, `lower`, `cgen` | `load.shard` (`--emit`) |
-| `rt.h` | 1043 (C) | The runtime under the generated C, in two halves. Every unit's: tagged small integers, cells, the primitives' inline paths, declarations of the rest. `main.c`'s alone (`RT_MAIN`), once in a program: the allocator, the conservative mark–sweep collector that keeps its marks between collections, the slots of the functions computed once as its roots (`rt_once_bind`), bignum arithmetic, seven extern shims, traps, `SHARD_STATS` counters, `rt_init`. | libc, GNU C extensions, Linux `mmap`/`setrlimit` | generated C (`cc … -I v3/kernel`: `v3/build.sh`) |
+| `rt.h` | 1052 (C) | The runtime under the generated C, in two halves. Every unit's: tagged small integers, cells, the primitives' inline paths, declarations of the rest. `main.c`'s alone (`RT_MAIN`), once in a program: the allocator, the conservative mark–sweep collector that keeps its marks between collections, the slots of the functions computed once as its roots (`rt_once_bind`), bignum arithmetic, seven extern shims, traps, `SHARD_STATS` counters, `rt_init`. | libc, GNU C extensions, Linux `mmap`/`setrlimit` | generated C (`cc … -I v3/kernel`: `v3/build.sh`) |
 | `host.shard` | 21 | The toolchain's World type and seven extern declarations, text as `(List Int)` (`get_args read_file read_range write write_line write_file exit`). | — | every toolchain entrypoint; `ev.shard` (its driver performs six of them through these) |
 | `v3/tools/load.shard` | 305 | The loader's command line, on the view. In this area: `--run MODULE.FN … -- ARG…` with `--fuel`, `--trace`, `--lowered` (`main_run` over `program_run`, the exit codes 2–6), `--emit DIR` (`main_emit` over `program_c`: writes the C parts, `map`, `sources`; the `EMIT:` line), `--dump` (`main_dump` over `program_text`), `--facts OUT` (`write_facts` over `facts_text`). | the view; `api.shard` puts each call over `run.shard`, `emit.shard`, `dump.shard`, `facts.shard`, `lower.shard` | `eval direct v3/tools/load.shard …`, `v3/bin/load …`; `v3/build.sh` (the emit); most shell tests |
 | `dump.shard` | 290 | A `Prog` as the canonical text that the bootstrap's `eval dump` also prints: one line per declaration, sorted; a stated projection (last name components). | `prog`, `etable` | `load.shard --dump`; `test/parity_test.sh`, `test/plain_test.sh`, `test/template_test.sh` |
@@ -331,14 +331,14 @@ is public and outside its directory: `name`, `level`, `expr` (terms, node data, 
 | file (`v3/kernel/k/`) | lines | holds |
 |---|---|---|
 | `env.shard` | 39 | `CheckedEnv`: constants by name hash, whether `Quot` is declared, the pinned names, the node-id watermark |
-| `tc.shard` | 2,769 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. Imports the library's list file (`v3/std/list.shard`): K's `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs realized there |
-| `inductive.shard` | 1,370 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
+| `tc.shard` | 2,760 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. Imports the library's list file (`v3/std/list.shard`): K's `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs realized there |
+| `inductive.shard` | 1,363 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
 | `nested.shard` | 1,050 | nested inductives through auxiliary mutual types |
-| `add.shard` | 519 | `check`: admission per kind, the `Quot` constants, the pin match, the raw entry |
-| `axioms.shard` | 277 | axiom closures |
+| `add.shard` | 518 | `check`: admission per kind, the `Quot` constants, the pin match, the raw entry |
+| `axioms.shard` | 284 | axiom closures |
 | `import.shard` | 861 | export records → tables → declarations → checks; generated constants against exported ones |
-| `accel_pins.shard`, `refgen.shard` | 5,135, 674 | the generated reference rows for the pins; their generator, on no checking path |
-| `mod.req.shard`, `k.shard` | 109, 13 | the view; the implementation's import list |
+| `accel_pins.shard`, `refgen.shard` | 5,135, 672 | the generated reference rows for the pins; their generator, on no checking path |
+| `mod.req.shard`, `k.shard` | 108, 13 | the view; the implementation's import list |
 
 ### What `check` does
 
@@ -501,11 +501,11 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    (5,845 lines) and the generated table `accel_pins.shard`; the data they are written over,
    `v3/kernel/`: `name level expr decl verdict intmap util`, and `json` for the record
    import. K is reviewed source, written function for function after Lean's kernel. It is not
-   proved. `toolchain_check.sh` checks the declared types of its functions, and of the
-   directory's own 630 the logic holds 460 as definitions; nothing is stated about them but
-   that their recursion ends, and the termination clauses of the other 170 nothing checks.
+   proved. `toolchain_check.sh` checks the declared types of its functions, and the logic
+   holds every function of the directory as a definition — 615 written, and the 4,812 of the
+   generated table's file —; nothing is stated about them but that their recursion ends.
    Evidence: the replay gate; the hostile battery (`v3/kernel/test/hostile_test.shard`,
-   76 cases of declarations that must be refused); the tests in `k/test/`.
+   77 cases, declarations that must be refused and what K answers of those it accepts); the tests in `k/test/`.
    Two beliefs inside this item are easy to miss:
    - *Node identity.* Two terms with the same positive node id and the same hash are taken as
      equal without being compared, and within one comparison a pair of nodes found equal once —
@@ -645,13 +645,13 @@ once in a run. Such a value is held to the end of the run. One with an extern in
 every call, as any other function does.
 
 **Primitives.** The fifteen bare-named ones (`= + - < <= band bshr * mod / tmod ediv bor
-bxor bshl`) and `Nat.land lor xor shiftLeft shiftRight beq ble` map to
-runtime operations. The bit-level five are the engines' side of definitions — Init's
+bxor bshl`) and `Nat.sub land lor xor shiftLeft shiftRight beq ble` map to
+runtime operations (`Nat.sub` to one of its own, zero where the second operand is the greater). The bit-level five are the engines' side of definitions — Init's
 `Int.shiftLeft` and `Int.shiftRight`, the base's `land`, `lor`, `xor` on `Int`
 (`base.shard`) — by rows of the registry (`prog.shard` `realization_of`): two's complement
 on integers of any size, a shift by any count that is a natural number. `tmod` and `ediv`
-are the lowering's own: no source writes them (`renamed_primitive`). `Nat.sub`, `Nat.div`, `Nat.mod`, `Int.tdiv`, `Int.tmod`, `Int.ediv`,
-`Int.emod` become an expression that tests for the underflow or the zero divisor first. Any other
+are the lowering's own: no source writes them (`renamed_primitive`). `Nat.div`, `Nat.mod`, `Int.tdiv`, `Int.tmod`, `Int.ediv`,
+`Int.emod` become an expression that tests for the zero divisor first. Any other
 primitive of the table is refused: `Nat.gcd`, `Nat.pow`, and `Nat.add`, `Nat.mul` and the three
 `Nat` decisions under those names (a function with a definition carries them as `+ * = < <=`).
 

@@ -806,8 +806,9 @@ admitted that the logic does not derive.
     with no reason given: what was chosen inside it is the agent's, `DECISIONS.md`,
     Programs and the back end) —, with two of K's helpers the library's `List.map` at an
     accessor, so that K itself runs through that reading. Not built: a package, a structure
-    of functions passed to a function; K's sizes as `Nat` beyond one module
-    (`kernel/level.shard`); the rest of the helper file's functions in the library; anything
+    of functions passed to a function; K's sizes as `Nat` beyond its own counters
+    and one module of its data (`kernel/level.shard`) — the sizes its data carries are
+    `Int` still —; the rest of the helper file's functions in the library; anything
     of `String` (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).

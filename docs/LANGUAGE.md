@@ -232,8 +232,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 115 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,145
-  functions — 4,792 of them the rows of a generated table —, it holds 10,030 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,151
+  functions — 4,792 of them the rows of a generated table —, it holds 10,036 as definitions. The
   other 115, the search's library and three calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -250,7 +250,8 @@ file; two things about how they are written set them apart.
 
   | the recursion | the measure | the proof after the introductions |
   |---|---|---|
-  | a `Nat` counter stepping down past `(= k 0)` (`kernel/level.shard` `mk_succ_n`) | `k` | `(exact (Nat.sub_one_lt h))`, Init's lemma at the test's hypothesis |
+  | a `Nat` counter stepping down past a test that it is at least 1 (`(<= k 0)`, `(< k 1)`); one going up to a bound, `(< i n)` | `k`; `(- n i)` | `(arith)`: it knows what a `Nat` difference brings where the rows settle its order |
+  | a `Nat` counter stepping down past `(= k 0)` (`kernel/level.shard` `mk_succ_n`): the test's hypothesis is a `≠`, no row of `arith`'s | `k` | `(exact (Nat.sub_one_lt h))`, Init's lemma at the test's hypothesis |
   | an `Int` counter stepping down past a test that it is at least 1 (`(< k 1)`, `(<= k 0)`) | `(Int.natAbs k)` | `(apply natAbs_pred (arith))` |
   | the same past `(< k 0)`, which lets the counter reach 0 | `(Int.natAbs (+ k 1))` | `(apply natAbs_lt (arith) (arith))` |
   | a counter going up to a bound, `(< i n)`; a halving, `(/ e 2)` | `(Int.natAbs (- n i))`; `(Int.natAbs e)` | `(apply natAbs_lt (arith) (arith))` |
@@ -306,7 +307,7 @@ file; two things about how they are written set them apart.
   test it and the walk of an argument list state `(Int.natAbs d)`; so the projection's ten
   that hand their fuel to `pj_term` less one, which tests it —; a step past a test made by another function
   cites a fact about that function (`k/tc.shard` `rec_guard_ok`: a guard that passed was
-  given a depth of at least 1; `loader.shard` `settle_missed_ok`: a reading that is to be
+  given a depth the depth less one is less than — the depth a `Nat` —; `loader.shard` `settle_missed_ok`: a reading that is to be
   made again was given a fuel of at least 1). No such statement serves a member that both hands its fuel
   to the one that tests it and hands on one less elsewhere: it knows nothing of its fuel,
   and one less is no nearer a bound. There the functions that test the fuel are the ones
@@ -1739,7 +1740,8 @@ Under `only` the context gives no row.
 | Linear terms | `+`, `-`, unary `-`, `*` with a numeral on one side, numerals. At `Int`, `x / k` and `x % k` for a positive numeral k. |
 | `Nat` | A `Nat` comparison is cast into `Int`; every `Nat` atom brings `0 ≤ a`. Sums, successors and products with a numeral are opened under the cast. |
 | `Int.natAbs` | `(Int.natAbs X)` brings `X ≤ |X|` and `−X ≤ |X|`; and where the other rows settle the sign of X, the equation: `|X| = X` where they refute `X < 0`, `|X| = −X` where they refute `0 < X`. So a measure through an absolute value, alone or under a sum or a product, is one `arith`: `(< (* 2 (Int.natAbs (+ (- fuel 1) 1))) (* 2 (Int.natAbs (+ fuel 1))))` from `(not (< fuel 0))` (pin `arith_abs`). A sign the rows do not settle brings no equation: `arith` splits no case (pin `arith_abs_sign`). |
-| Atoms | Every other term is opaque: a product of two variables, a function call, truncated `Nat` subtraction, `Nat` division and remainder. |
+| `Nat` subtraction | `(- a b)` at `Nat`, which stops at zero, brings `a − b ≤ ↑(a − b)` and `↑(a − b) ≤ a`; and where the other rows settle which side is the greater, the equation: `↑(a − b) = a − b` where they refute `a < b`, `↑(a − b) = 0` where they refute `b < a`. So a `Nat` counter's step past a test that is a row — `(<= k 0)`, `(< k 1)`, a bound `(< i n)` — is one `arith`: `(< (- k 1) k)` from `(not (<= k 0))`, `(< (- n (+ i 1)) (- n i))` from `(< i n)` (pin `arith_sub`). An order the rows do not settle brings no equation (pin `arith_sub_order`), and a test `(= k 0)` settles none: its hypothesis is a `≠`, which is no row. These rows come after the absolute values'. |
+| Atoms | Every other term is opaque: a product of two variables, a function call, `Nat` division and remainder. |
 
 The search is Fourier–Motzkin elimination over the rationals, with `a < b` read as `a + 1 ≤ b`;
 it neither splits cases nor cuts. So `arith` does not use a hypothesis `a ≠ b`, does not prove
@@ -2019,7 +2021,8 @@ first, and confirms every step by running it:
    (a measure in several parts) `(apply Prod.Lex.right …)`, `.left`, `.right'` in turn; where
    it compares two `Int.natAbs`, `(apply Int.natAbs_lt_natAbs_of_nonneg_of_lt …)`; where it has
    a `Nat.sub`, `(apply Nat.sub_lt …)`. A measure through `Int.natAbs`, alone or under a sum
-   or a product, is step 3's: `arith` knows what an absolute value brings;
+   or a product, is step 3's, and so is a `Nat` counter's step past a test that is a row:
+   `arith` knows what an absolute value brings and what a `Nat` difference brings;
 6. `(induction X (…))` on the hinted local, then on each local of an inductive type that the
    target mentions, every arm by this same list; inductions nest two deep, and a descent's
    steps take two levels more.

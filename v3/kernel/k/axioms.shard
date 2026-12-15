@@ -126,7 +126,11 @@
        (split_edges r members (if (mem_name u inside) inside (cons u inside)) outside)
        (split_edges r members inside (cons u outside))))))
 
-;; the members reachable from `front` inside the block, accumulated in `seen`
+;; the members reachable from `front` inside the block, accumulated in `seen`. A call with a
+;; name on the front takes one off, and names go onto the front only where a member is first
+;; seen: the names it cites inside the block, once a member. So such calls are at most one more
+;; than the names the members cite inside, and on `block_fuel` of the block the fuel is never
+;; what ends the walk
 (fn block_reach ((edges (List BlockEdges)) (front (List Name)) (seen (List Name)) (fuel Int))
   (List Name)
   (measure (Int.natAbs (+ fuel 1)))
@@ -158,15 +162,15 @@
     ((cons (BlockEdges m _ out) r) (if (name_eq m n) out (block_outside r n)))))
 
 ;; ---- closures ----------------------------------------------------------------------------
-;; `d` bounds the dependency recursion (a chain longer than the environment is
-;; impossible in a checked environment; None = the bound was hit, reported by
-;; the caller, never a silent answer)
+;; `d` bounds the dependency recursion: the levels a closure may still go down, this one among
+;; them (a chain longer than the environment is impossible in a checked environment; None =
+;; the bound was hit, reported by the caller, never a silent answer)
 
-(fn ax_depth () Int 1000000)
+(fn ax_depth () Nat 1000001)
 
-(fn closure_of ((env CheckedEnv) (m AxMemo) (d Int) (n Name)) (Prod AxMemo (Option (List Name)))
-  (measure (Int.natAbs (+ d 1)) 0 0)
-  (if (< d 0) (Prod.mk m none)
+(fn closure_of ((env CheckedEnv) (m AxMemo) (d Nat) (n Name)) (Prod AxMemo (Option (List Name)))
+  (measure d 0 0)
+  (if (<= d 0) (Prod.mk m none)
   (match (ax_find m n)
     ((some axs) (Prod.mk m (some axs)))
     (none
@@ -182,9 +186,9 @@
                ((Prod.mk m1 none) (Prod.mk m1 none))
                ((Prod.mk m1 (some axs)) (Prod.mk (ax_put m1 n axs) (some axs))))))))))))
 
-(fn closures_of ((env CheckedEnv) (m AxMemo) (d Int) (ns (List Name)) (acc (List Name)))
+(fn closures_of ((env CheckedEnv) (m AxMemo) (d Nat) (ns (List Name)) (acc (List Name)))
   (Prod AxMemo (Option (List Name)))
-  (measure (Int.natAbs (+ d 1)) 1 (List.length ns))
+  (measure d 1 (List.length ns))
   (match ns
     (nil (Prod.mk m (some acc)))
     ((cons n r)
@@ -193,9 +197,9 @@
        ((Prod.mk m1 (some axs)) (closures_of env m1 d r (names_union acc axs)))))))
 
 ;; every member's closure at once, then the one asked for
-(fn block_closure ((env CheckedEnv) (m AxMemo) (d Int) (n Name) (members (List Name)))
+(fn block_closure ((env CheckedEnv) (m AxMemo) (d Nat) (n Name) (members (List Name)))
   (Prod AxMemo (Option (List Name)))
-  (measure (Int.natAbs (+ (- d 1) 1)) 3 0)
+  (measure (- d 1) 3 0)
   (match (block_edges env m (- d 1) members members nil)
     ((Prod.mk m1 none) (Prod.mk m1 none))
     ((Prod.mk m1 (some edges))
@@ -207,12 +211,12 @@
 (fn block_edges
   ((env CheckedEnv)
    (m AxMemo)
-   (d Int)
+   (d Nat)
    (members (List Name))
    (todo (List Name))
    (acc (List BlockEdges)))
   (Prod AxMemo (Option (List BlockEdges)))
-  (measure (Int.natAbs (+ d 1)) 2 (List.length todo))
+  (measure d 2 (List.length todo))
   (match todo
     (nil (Prod.mk m (some acc)))
     ((cons n r)
@@ -226,25 +230,28 @@
              ((Prod.mk m1 (some out_axs))
               (block_edges env m1 d members r (cons (BlockEdges n inside out_axs) acc)))))))))))
 
+;; a call of block_reach for each member and for each name a member cites inside the block
+(fn block_fuel ((edges (List BlockEdges)) (acc Int)) Int
+  (measure (struct edges))
+  (match edges
+    (nil acc)
+    ((cons (BlockEdges _ ins _) r) (block_fuel r (+ acc (+ (len ins) 1))))))
+
 (fn block_store ((m AxMemo) (edges (List BlockEdges)) (todo (List Name))) AxMemo
   (measure (struct todo))
   (match todo
     (nil m)
     ((cons n r)
-     (let ((reach (block_reach edges (cons n nil) nil (* 4 (len edges)))))
+     (let ((reach (block_reach edges (cons n nil) nil (block_fuel edges 1))))
        (block_store (ax_put m n (block_outside_of edges reach nil)) edges r)))))
 ;; the descent of closure_of and its members, here where the last function they call is declared:
-;; depth, rank, length; block_closure steps d untested, so its depth is stated at the d it hands on
+;; depth, rank, length; block_closure steps d untested — it is called past closure_of's test
+;; alone —, so its depth is stated at the d it hands on
 (fulfills closure_of.dec_1
-  (by
-    (intro env m d n hd ha i he a1 a2 a3 all a4 a5 a6 a7 a8 hi)
-    (apply Prod.Lex.left (apply natAbs_lt (arith) (arith)))))
+  (by (intro env m d n hd ha i he a1 a2 a3 all a4 a5 a6 a7 a8 hi) (apply Prod.Lex.left (arith))))
 (fulfills closure_of.dec_2
-  (by
-    (intro env m d n hd ha i he a1 ind a2 a3 a4 a5 hi)
-    (apply Prod.Lex.left (apply natAbs_lt (arith) (arith)))))
-(fulfills closure_of.dec_3
-  (by (intro env m d n hd ha i he a1 hi) (apply Prod.Lex.left (apply natAbs_lt (arith) (arith)))))
+  (by (intro env m d n hd ha i he a1 ind a2 a3 a4 a5 hi) (apply Prod.Lex.left (arith))))
+(fulfills closure_of.dec_3 (by (intro env m d n hd ha i he a1 hi) (apply Prod.Lex.left (arith))))
 (fulfills closures_of.dec_1
   (by (intro env m d ns acc n r h) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills closures_of.dec_2

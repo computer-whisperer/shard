@@ -278,6 +278,21 @@ entries are explained under "Measured" at the end.
   is a second refutation with rows of its own; holding it would make the certificate a tree.
   The cost is two small eliminations for each absolute value, in a proof that reaches the last
   stage.
+- `arith` knows a truncated `Nat` difference as it knows an absolute value: under the cast
+  `(- a b)` brings its two bounds, and its equation where the rows settle which side is the
+  greater — the difference where they refute `a < b`, zero where they refute `b < a`, each by
+  an elimination of the supposition. Not a case split on the order, as Lean's `omega` makes
+  (`Int.ofNat_sub_dichotomy`): `arith` splits no case, and a counter's step stands under its
+  test, which settles the order. Not left an atom with a lemma named at each use, the form
+  the first of K's modules on `Nat` sizes has (a `have` of `Nat.sub_one_lt` before each
+  `arith`): K's counters are some 250 descents, nearly all one `arith`, and stay so. The
+  rows come after every row there was, the absolute values' among them, one kind after the
+  other (`ar_refute_more`), so a certificate weights the rows it weighted; the atoms of a
+  difference's two sides join the table after the atoms the rows gave. A test `(= k 0)`
+  settles nothing: its hypothesis is a `≠`, and `arith` has no row for one — not built; the
+  one lemma `Nat.sub_one_lt` answers it where a source tests so. The kit every load fetches
+  is eight names longer (`ar_sub_kit`): the load of one small theorem 17.11 → 17.20 · 10⁹
+  instructions.
 - A sign the rows do not settle is no case split: `arith` refuses, as it refuses every case
   split. Lean's `omega` splits there (`Int.natAbs_dichotomy`); the pinned library has no such
   lemma, and a split is a search `arith` does not otherwise make.
@@ -1276,10 +1291,49 @@ entries are explained under "Measured" at the end.
   the integer it is, in every reading (the depth a level is printed with). The maximum of
   two depths is `max_nat` beside `max_int` in `kernel/util.shard`; not Init's `Nat.max`,
   which has no program — the library's to give when the helper file is folded into it.
-  What the change cost is in Measured. Not converted: every other module of K — its
-  counters and fuels, the sizes K's data carries across modules (a bound variable's index,
-  a projection's, a declaration's counts), and the helper file's `len`, `nth`, `take` and
-  `drop` (`OPEN.md` §3).
+  What the change cost is in Measured. K's own counters followed (the entry after the
+  next); not converted: the sizes K's data carries across modules (a bound variable's
+  index, a projection's, a declaration's counts), and the helper file's `len`, `nth`,
+  `take` and `drop` (`OPEN.md` §3).
+- `Nat.sub` is an operation of the runtime (`rt_nat_sub`), kept under its own name by the
+  lowering as `Nat.land` and its like are; not the expression `(if (< a b) 0 (- a b))` it
+  was lowered to. An `if` that stands as an operand is lifted to a function of its own
+  (the lowering's pass JP), so each `(f (- k 1))` at `Nat` was a call of a lifted function
+  — a comparison, a branch, the subtraction, the call's count — where the same step at
+  `Int` is one inlined operation; with K's counters on `Nat` that is the step of every
+  recursion that counts down. The operation is the expression's: zero where the first
+  operand is the less, the integers' difference otherwise, and no test that the operands
+  are naturals, as `Nat.land` has none (no typed program reaches another). The six
+  division rows stay expressions: nothing has shown one on a hot path.
+- K's own counters are `Nat` (2026-12-14): the checker's depth — the budget `infer`, `whnf`
+  and `is_def_eq` are given and step down past a guard —, its heartbeats, the depth of an
+  axiom closure and the fuels of the reference closure's two walks; what stays inside K's
+  directory but for a field of the checker's state (`kernel/expr.shard` `St`). The depth
+  is the first part of the measure of the checker's 60 functions as it stands, `(measure d
+  RANK …)`, and of their 189 descents the 169 that compare two ranks are untouched; the
+  eleven where the depth falls cite the guard's fact, which now says what the step needs —
+  `rec_guard_ok`: the depth less one is less —, or are one `arith` past the test. A loop's
+  third part is the heartbeats left, `(- LIMIT COUNT)`, a `Nat` difference `arith` reads.
+  Nine lines of K's view change type with it — the five calls that take a depth,
+  `ctx_new`'s heartbeat limit, the two budgets, `limits` — and no caller changes: the
+  facilities hand `(budget_depth)` to fuels of their own that are `Int`, and a `Nat` where
+  an `Int` is expected is the integer. Three walks counted down past `(< fuel 0)`, which
+  on an integer is a round at zero too: they test `(<= fuel 0)` and their constants are
+  one more (`ax_depth` 1,000,001, `ref_fuel` 100,001), the rounds what they were; not the
+  constants kept and a round fewer, which no test would show and is not taken for that
+  reason. Every `-` on a converted value stands under a test: the checker's eleven steps
+  of the depth each under the guard its descent's proof cites, the walks' under their
+  own; `block_closure` steps the depth it was handed past `closure_of`'s test alone, and
+  at zero answers what the integer did. Left on `Int`, each fed by a size K's data
+  carries or by the helper file's `len` and `nth`, which are `Int` still: the walks to a
+  field, a parameter or a major premise by its index, the fold over a list's length, the
+  auxiliary types' worklist and the name tries beside it (their bound is compared with an
+  index), the fresh universe name's tries, a block's walk (its fuel a sum of lengths);
+  the literal arithmetic (`nat_gcd`, `nat_pow`), whose numbers are a literal's value and
+  no size; and two loops over sixteen buckets in the generator of the reference rows,
+  where a `let` stands before the comparison of the obligation and `arith` reads no
+  comparison through one. Nineteen measures through `Int.natAbs` are left in K's
+  directory, of 94.
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -3307,6 +3361,19 @@ entries are explained under "Measured" at the end.
   refused as unsupported; not admitted under an extra axiom.
 - Axiom closures are a least fixpoint with the memo outside the environment; not Lean's
   order-dependent `collectAxioms` memo — the oracle `v3/axioms.lean` computes the same relation.
+- The walk of a block's members for an axiom closure (`k/axioms.shard` `block_reach`) is given
+  the fuel it can use, a call for each member and for each name a member cites inside the
+  block (`block_fuel`); not four calls a member, a guess a dense block passed. Six types of
+  two constructors each, every constructor taking all six, need 90 calls where they had 73;
+  the walk answered what it had seen, and a type's closure lacked the axiom its own first
+  constructor cited. No false theorem came of it: an assumption was not named on what rests
+  on it (`LAW.md` rule 2). Found reading the file for the sizes' conversion; Init holds no
+  such block, the replay comparing every closure with Lean's. That the fuel is enough is an
+  argument in the function's comment, not a theorem: a call with a name on the front takes
+  one off, and names go on only where a member is first seen. Not chosen: a walk with no
+  fuel, by a measure over the members not yet seen — a proof of a kind K's source carries
+  nowhere —; an answer of "unknown" where the fuel ends, as the closure's depth has
+  (`ax_depth`), which nothing reaches on this fuel.
 - ★ K's raw entry rebuilds every submitted node and believes no cached id, hash, range or flag;
   not the caller's annotations — two literals wearing one id make `0 = 1` a theorem.
 - The rebuild makes each distinct structure once, by structural hash; not from the submitted ids
@@ -4719,13 +4786,15 @@ measurements; measure again before building on one.
   of the loader's closure by its checked load (`v3/tools/load.shard` with K's directory and
   the facilities'), as that load's records count it — `DEFINE` and `INSTANCE`, `RUNNABLE fn`,
   `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
-  proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-13, with the
-  back end's constants, the library's list file under K and the instances read from source
-  in the tree: 10,101 functions, 10,010 definitions — two of them instances —, 91 programs;
-  2,055 obligations proved, of 814 functions. And with the search's told functions and its
-  calls in the view: 10,145 functions, 10,030 definitions, 115 programs — 24 more, the walk's
-  loop made of functions that hand a call out, the values of a call compared and read, the
-  functions a goal reaches, and three of the view's calls —; the obligations as they were.
+  proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-14, with the
+  back end's constants, the library's list file under K, the instances read from source and
+  `arith`'s rows for a `Nat` difference in the tree, and the fuel of a block's walk: 10,107
+  functions, 10,016 definitions —
+  two of them instances —, 91 programs; 2,056 obligations proved, of 814 functions. And with
+  the search's told functions and its calls in the view: 10,151 functions, 10,036
+  definitions, 115 programs — 24 more, the walk's loop made of functions that hand a call
+  out, the values of a call compared and read, the functions a goal reaches, and three of
+  the view's calls —; the obligations as they were.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output
   the same bytes: a hash kept in each name — emulated in the emitted C: a third field in a
@@ -4910,8 +4979,8 @@ measurements; measure again before building on one.
   `Int.natAbs` and six citations of `natAbs_pred` gone, six descents rewritten (one
   `(exact (Nat.sub_one_lt h))`; five a `have` of it and `(arith)`, as before with the
   integer's fact), no row more in the table of Init's facts. `arith` does not prove
-  `(- k 1) < k` from `¬ k = 0` by itself — `Nat.sub` is an atom to it and a `≠` no row —,
-  which is why the `have` stays. The binaries are the size they were to 200 bytes. By
+  `(- k 1) < k` from `¬ k = 0` by itself — a `≠` is no row to it —, which is why the
+  `have` stays. The binaries are the size they were to 200 bytes. By
   instructions counted in user space, which the machine's other work does not move as it
   moves seconds: the checked load of the loader's closure 1,668.4 → 1,668.8 · 10⁹ (+0.02%);
   the replay of the export's first 800,000 lines, 7,053 declarations, 208.1 → 211.5 · 10⁹
@@ -4924,6 +4993,19 @@ measurements; measure again before building on one.
   moved the compiler's choices, the added function did not. So an edit of K's source can
   move the replay by a per cent or two either way with nothing in it slower; the
   runtime's small operations are `static inline` at `-O2`, a request the compiler may
-  turn down. Seen in the emitted C and not on a hot path here: `Nat.sub` is a function of
-  its own at each place it stands as an argument — a comparison, a branch, the
-  subtraction — where `-` on `Int` is one inlined operation.
+  turn down. Seen in the emitted C then, and not on a hot path in this module: `Nat.sub`
+  was a function of its own at each place it stood as an argument, where `-` on `Int` is
+  one inlined operation (since a runtime operation: Programs and the back end).
+- `Nat.sub` as an operation of the runtime (2026-12-13; `v3/bin/t0` built from the commit
+  before the first module's conversion, from that conversion, and from this change, the
+  replay of the export's first 800,000 lines under each, the outputs the same bytes):
+  208.1, 211.5 and 208.4 · 10⁹ instructions. The binary is 400 bytes smaller than the
+  conversion's. What part of the 3.1 · 10⁹ is the operation's own and what part the C
+  compiler's choices moving again was not taken apart.
+- K's own counters on `Nat` (2026-12-14; `v3/bin/t0` and `v3/bin/load` built from the commit
+  before and from the change, the same workload under each, the outputs the same bytes).
+  The source: 208 lines in, 225 out, over seven files; 75 of the 94 measures through
+  `Int.natAbs` in K's directory gone; no row more in the table of Init's facts. By
+  instructions in user space: the replay of the export's first 800,000 lines 208,443.40 →
+  208,443.42 · 10⁶; the checked load of the loader's closure 1,667.300 → 1,667.296 · 10⁹.
+  Nothing moved: the step of the depth is the same few instructions on either type.

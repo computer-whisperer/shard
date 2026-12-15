@@ -964,18 +964,43 @@
          (_ none))
        none))
     (_ none)))
-;; the atoms of each X, appended; an X that holds an absolute value has its own taken in turn
-(fn ar_abs_close ((atoms (List (Prod Expr Symbol))) (i Int) (fuel Int)) (List (Prod Expr Symbol))
+;; a truncated difference under the cast, ↑(a − b) — `(Int.ofNat (Nat.sub a b))`: its sides
+(fn ar_sub_args ((t Expr)) (Option (Prod Expr Expr))
+  (match (get_app_fn t)
+    ((Const _ f _)
+     (if (name_eq f (nm_int_of_nat))
+       (match (get_app_args t)
+         ((cons n nil)
+          (match (get_app_fn n)
+            ((Const _ g _)
+             (if (name_eq g (n2 (sym "Nat") (sym "sub")))
+               (match (get_app_args n)
+                 ((cons a (cons b nil)) (some (Prod.mk a b)))
+                 (_ none))
+               none))
+            (_ none)))
+         (_ none))
+       none))
+    (_ none)))
+;; the atoms of what each atom's rows speak of, appended — an absolute value's X, a truncated
+;; difference's ↑a and ↑b —; one that holds another has its own taken in turn
+(fn ar_own_close ((atoms (List (Prod Expr Symbol))) (i Int) (fuel Int)) (List (Prod Expr Symbol))
   (measure (Int.natAbs fuel))
   (if (< fuel 1) atoms
   (match (nth atoms i)
     (none atoms)
     ((some (Prod.mk a _))
      (match (ar_abs_arg a)
-       ((some x) (ar_abs_close (ar_collect x atoms 4000) (+ i 1) (- fuel 1)))
-       (none (ar_abs_close atoms (+ i 1) (- fuel 1))))))))
-(fulfills ar_abs_close.dec_1 (by (intro p hf a k h x hx) (apply natAbs_pred (arith))))
-(fulfills ar_abs_close.dec_2 (by (intro p hf a k h hn) (apply natAbs_pred (arith))))
+       ((some x) (ar_own_close (ar_collect x atoms 4000) (+ i 1) (- fuel 1)))
+       (none
+         (match (ar_sub_args a)
+           ((some (Prod.mk x y))
+            (ar_own_close (ar_collect (sp_cast y) (ar_collect (sp_cast x) atoms 4000) 4000) (+ i 1)
+              (- fuel 1)))
+           (none (ar_own_close atoms (+ i 1) (- fuel 1))))))))))
+(fulfills ar_own_close.dec_1 (by (intro p hf a k h x hx) (apply natAbs_pred (arith))))
+(fulfills ar_own_close.dec_2 (by (intro p hf a k h hn x y hs) (apply natAbs_pred (arith))))
+(fulfills ar_own_close.dec_3 (by (intro p hf a k h hn hs) (apply natAbs_pred (arith))))
 ;; X ≤ ↑|X| (Int.le_natAbs) and −X ≤ ↑|X| (the same of −X, whose absolute value is X's:
 ;; Int.natAbs_neg)
 (fn ar_abs_of ((x Expr)) Expr (mk_app (ar_c (nm_int_of_nat)) (mk_app (ar_i2 (sym "natAbs")) x)))
@@ -1001,6 +1026,31 @@
                             (ar_c (nm_int_of_nat))
                             (mk_app (ar_i2 (sym "natAbs_neg")) x))))))))
               (cons (ar_le_raw x a (mk_app (ar_i2 (sym "le_natAbs")) x)) acc)))))))))
+;; ↑(a − b) ≤ ↑a (Nat.sub_le under the cast) and ↑a − ↑b ≤ ↑(a − b): an integer is at most
+;; its `toNat` (Int.self_le_toNat), and the difference's is a − b (Int.toNat_sub)
+(fn ar_sub_rows ((atoms (List (Prod Expr Symbol))) (acc (List ArRaw))) (List ArRaw)
+  (measure (struct atoms))
+  (match atoms
+    (nil (rev acc))
+    ((cons (Prod.mk t _) r)
+     (match (ar_sub_args t)
+       (none (ar_sub_rows r acc))
+       ((some (Prod.mk a b))
+        (let
+          ((n (mk_app_n (ar_n2 (sym "sub")) (list a b)))
+           (d (ar_bin (sym "sub") (sp_cast a) (sp_cast b))))
+          (let ((tn (mk_app (ar_i2 (sym "toNat")) d)))
+            (ar_sub_rows r
+              (cons
+                (ar_le_raw d t
+                  (mk_app_n (ar_i2 (sym "le_trans"))
+                    (list d (sp_cast tn) t (mk_app (ar_i2 (sym "self_le_toNat")) d)
+                      (mk_app_n (ar_i2 (sym "le_of_eq"))
+                        (list (sp_cast tn) t
+                          (mk_app_n (mk_const (n1 (sym "congrArg")) (list (ar_one) (ar_one)))
+                            (list (ar_nat) (ar_int) tn n (ar_c (nm_int_of_nat))
+                              (mk_app_n (ar_i2 (sym "toNat_sub")) (list a b)))))))))
+                (cons (ar_nat_le n a (mk_app_n (ar_n2 (sym "sub_le")) (list a b))) acc))))))))))
 ;; q ≤ p where the rows refute p < q: the refutation under the supposition, closed over it
 ;; (Int.not_lt)
 (fn ar_not_lt
@@ -1043,10 +1093,52 @@
             (ArRaw true a (mk_app (ar_i2 (sym "neg")) x)
               (mk_app_n (ar_i2 (sym "ofNat_natAbs_of_nonpos")) (list x h))))))
        ((Prod.mk e2 none) (Prod.mk e2 none))))))
-;; the equations in atom order, each found with those before it among the rows
+;; m ≤ n at Nat from ↑m ≤ ↑n (Int.ofNat_le)
+(fn ar_nat_le_of ((m Expr) (n Expr) (h Expr)) Expr
+  (ar_iff_mp (ar_bin (sym "le") (sp_cast m) (sp_cast n)) (ar_car2 (sym "Nat") (sym "le") m n)
+    (mk_app_n (ar_i2 (sym "ofNat_le")) (list m n))
+    h))
+;; the equation the rows settle for ↑(a − b), when they settle one: ↑a − ↑b where they refute
+;; ↑a < ↑b (Int.ofNat_sub), 0 where they refute ↑b < ↑a (Nat.sub_eq_zero_of_le)
+(fn ar_sub_sign_of
+  ((e El) (atoms (List (Prod Expr Symbol))) (v Expr) (rows (List ArRow)) (t Expr) (a Expr) (b Expr))
+  (Prod El (Option ArRaw))
+  (let ((ia (sp_cast a)) (ib (sp_cast b)))
+    (match (ar_not_lt e atoms v rows ia ib)
+      ((Prod.mk e1 (some h))
+       (Prod.mk e1
+         (some
+           (ArRaw true t (ar_bin (sym "sub") ia ib)
+             (mk_app_n (ar_i2 (sym "ofNat_sub")) (list b a (ar_nat_le_of b a h)))))))
+      ((Prod.mk e1 none)
+       (match (ar_not_lt e1 atoms v rows ib ia)
+         ((Prod.mk e2 (some h))
+          (Prod.mk e2
+            (some
+              (ArRaw true t (ar_xint 0)
+                (mk_app_n (mk_const (n1 (sym "congrArg")) (list (ar_one) (ar_one)))
+                  (list (ar_nat) (ar_int) (mk_app_n (ar_n2 (sym "sub")) (list a b))
+                    (mk_lit (LitNat 0))
+                    (ar_c (nm_int_of_nat))
+                    (mk_app_n (ar_n2 (sym "sub_eq_zero_of_le")) (list a b (ar_nat_le_of a b h)))))))))
+         ((Prod.mk e2 none) (Prod.mk e2 none)))))))
+;; the equation the rows settle for an atom of one kind: an absolute value (abs), a truncated
+;; difference (sub)
+(fn ar_settle
+  ((kind Symbol) (e El) (atoms (List (Prod Expr Symbol))) (v Expr) (rows (List ArRow)) (a Expr))
+  (Prod El (Option ArRaw))
+  (if (sym_eq kind (sym "abs"))
+    (match (ar_abs_arg a)
+      ((some x) (ar_sign_of e atoms v rows a x))
+      (none (Prod.mk e none)))
+    (match (ar_sub_args a)
+      ((some (Prod.mk x y)) (ar_sub_sign_of e atoms v rows a x y))
+      (none (Prod.mk e none)))))
+;; the equations of one kind in atom order, each found with those before it among the rows
 (type ArSigns (ArSigns El (List ArRow)))
 (fn ar_sign_rows
-  ((e El)
+  ((kind Symbol)
+   (e El)
    (atoms (List (Prod Expr Symbol)))
    (v Expr)
    (todo (List (Prod Expr Symbol)))
@@ -1057,16 +1149,13 @@
   (match todo
     (nil (ArSigns e (rev acc)))
     ((cons (Prod.mk a _) r)
-     (match (ar_abs_arg a)
-       (none (ar_sign_rows e atoms v r rows acc))
-       ((some x)
-        (match (ar_sign_of e atoms v rows a x)
-          ((Prod.mk e1 (some raw))
-           (match (ar_rows atoms v (list raw) nil)
-             ((ArRowsOk (cons row nil))
-              (ar_sign_rows e1 atoms v r (append rows (list row)) (cons row acc)))
-             (_ (ar_sign_rows e1 atoms v r rows acc))))
-          ((Prod.mk e1 none) (ar_sign_rows e1 atoms v r rows acc))))))))
+     (match (ar_settle kind e atoms v rows a)
+       ((Prod.mk e1 (some raw))
+        (match (ar_rows atoms v (list raw) nil)
+          ((ArRowsOk (cons row nil))
+           (ar_sign_rows kind e1 atoms v r (append rows (list row)) (cons row acc)))
+          (_ (ar_sign_rows kind e1 atoms v r rows acc))))
+       ((Prod.mk e1 none) (ar_sign_rows kind e1 atoms v r rows acc))))))
 (fn ar_abs_kit () (List Name)
   (list (n2 (sym "Int") (sym "natAbs")) (n2 (sym "Int") (sym "le_natAbs"))
     (n2 (sym "Int") (sym "natAbs_neg"))
@@ -1074,6 +1163,14 @@
     (n2 (sym "Int") (sym "ofNat_natAbs_of_nonpos"))
     (n2 (sym "Int") (sym "le_trans"))
     (n2 (sym "Int") (sym "le_of_eq"))))
+(fn ar_sub_kit () (List Name)
+  (list (n2 (sym "Nat") (sym "sub")) (n2 (sym "Nat") (sym "sub_le"))
+    (n2 (sym "Nat") (sym "sub_eq_zero_of_le"))
+    (n2 (sym "Int") (sym "toNat"))
+    (n2 (sym "Int") (sym "self_le_toNat"))
+    (n2 (sym "Int") (sym "toNat_sub"))
+    (n2 (sym "Int") (sym "ofNat_sub"))
+    (n2 (sym "Int") (sym "ofNat_le"))))
 
 ;; False from rows in normal form: under the certificate given, or the elimination's
 (fn ar_close
@@ -1127,17 +1224,16 @@
     (none false))))
 ;; False from the rows: `row0` the goal's negation when it has one, then the hypotheses' rows,
 ;; then what the atoms bring; under the certificate given, or the elimination's. Not refuted
-;; so, with the two bounds of each absolute value after them; not refuted so, with the
-;; equations of the absolute values whose sign the rows settle after those. A goal that needs
-;; nothing of an absolute value is refuted from the rows it always was, at the cost it always
-;; had
+;; so, with what the absolute values bring after them, then with what the truncated
+;; differences bring (`ar_refute_more`). A goal that needs nothing of either is refuted from
+;; the rows it always was, at the cost it always had
 (fn ar_refute ((e El) (row0 (Option ArRaw)) (raws (List ArRaw)) (cert (Option (List Int)))) ARes
   (let
     ((given (List ArRaw)
        (match row0
          ((some r0) (cons r0 raws))
          (none raws))))
-    (let ((atoms (ar_abs_close (ar_collect_raws given nil) 0 64)))
+    (let ((atoms (ar_own_close (ar_collect_raws given nil) 0 64)))
       (let ((v (ar_xlist (ar_atom_terms atoms nil))))
         (match (ar_rows atoms v (append given (ar_auto_rows atoms nil)) nil)
           ((ArRowsErr x m) (ar_err x m))
@@ -1145,31 +1241,51 @@
            (match (ar_close e atoms v rows cert)
              ((AROk e1 f cs) (AROk e1 f cs))
              ((ARErr x m as rs)
-              (if (ar_wants_more x rows cert) (ar_refute_abs e atoms v rows cert (ARErr x m as rs))
-              (ARErr x m as rs))))))))))
-;; the same with what the absolute values bring; `was` the refusal without it, the answer
-;; where they bring nothing
-(fn ar_refute_abs
+              (if (ar_wants_more x rows cert)
+                (ar_refute_more e atoms v rows cert (ARErr x m as rs) (list (sym "abs") (sym "sub")))
+                (ARErr x m as rs))))))))))
+;; what the atoms of one kind bring always: an absolute value's two bounds, a truncated
+;; difference's
+(fn ar_bounds ((kind Symbol) (atoms (List (Prod Expr Symbol)))) (List ArRaw)
+  (if (sym_eq kind (sym "abs")) (ar_abs_rows atoms nil) (ar_sub_rows atoms nil)))
+;; the same with what the atoms of each kind bring, a kind after the other: its bounds after
+;; the rows so far; not refuted so, its equations where the rows settle them after those; not
+;; refuted so, the next kind over all of these. `was` is the refusal so far, the answer where
+;; nothing more is brought. The rows only grow at the end, so a certificate weights the rows
+;; it weighted
+(fn ar_refute_more
   ((e El)
    (atoms (List (Prod Expr Symbol)))
    (v Expr)
    (rows0 (List ArRow))
    (cert (Option (List Int)))
-   (was ARes))
+   (was ARes)
+   (kinds (List Symbol)))
   ARes
-  (match (ar_rows atoms v (ar_abs_rows atoms nil) nil)
-    ((ArRowsErr _ _) was)
-    ((ArRowsOk nil) was)
-    ((ArRowsOk bounds)
-     (let ((rows (append rows0 bounds)))
-       (match (ar_close e atoms v rows cert)
-         ((AROk e1 f cs) (AROk e1 f cs))
-         ((ARErr x m as rs)
-          (if (ar_wants_more x rows cert)
-            (match (ar_sign_rows e atoms v atoms rows nil)
-              ((ArSigns _ nil) (ARErr x m as rs))
-              ((ArSigns e1 more) (ar_close e1 atoms v (append rows more) cert)))
-            (ARErr x m as rs))))))))
+  (measure (struct kinds))
+  (match kinds
+    (nil was)
+    ((cons kind rest)
+     (match (ar_rows atoms v (ar_bounds kind atoms) nil)
+       ((ArRowsErr _ _) (ar_refute_more e atoms v rows0 cert was rest))
+       ((ArRowsOk nil) (ar_refute_more e atoms v rows0 cert was rest))
+       ((ArRowsOk bounds)
+        (let ((rows (append rows0 bounds)))
+          (match (ar_close e atoms v rows cert)
+            ((AROk e1 f cs) (AROk e1 f cs))
+            ((ARErr x m as rs)
+             (if (ar_wants_more x rows cert)
+               (match (ar_sign_rows kind e atoms v atoms rows nil)
+                 ((ArSigns _ nil) (ar_refute_more e atoms v rows cert (ARErr x m as rs) rest))
+                 ((ArSigns e1 more)
+                  (let ((rows2 (append rows more)))
+                    (match (ar_close e1 atoms v rows2 cert)
+                      ((AROk e2 f cs) (AROk e2 f cs))
+                      ((ARErr x2 m2 as2 rs2)
+                       (if (ar_wants_more x2 rows2 cert)
+                         (ar_refute_more e1 atoms v rows2 cert (ARErr x2 m2 as2 rs2) rest)
+                         (ARErr x2 m2 as2 rs2)))))))
+               (ARErr x m as rs))))))))))
 ;; a comparison that is not an equation, by the refutation of its negation
 (fn ar_prove_cmp
   ((e El) (op Symbol) (car Symbol) (a Expr) (b Expr) (raws (List ArRaw)) (cert (Option (List Int))))
@@ -1270,7 +1386,7 @@
 ;; the linearization's lemmas and the terms it builds
 (fn ar_all_kit () (List Name)
   (append (ar_kit)
-    (append (append (ar_div_kit) (ar_abs_kit))
+    (append (append (ar_div_kit) (append (ar_abs_kit) (ar_sub_kit)))
       (list (ar_om2 (sym "LinearCombo") (sym "mul_eval_of_const_left"))
         (ar_om2 (sym "LinearCombo") (sym "mul_eval_of_const_right"))
         (ar_om2 (sym "Int") (sym "mul_congr"))

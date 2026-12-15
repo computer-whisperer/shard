@@ -281,6 +281,15 @@ static inline value_t rt_bshr(value_t a, value_t b) {
   if (a & 1) return rt_mk_small(s < 63 ? rt_untag(a) >> s : (rt_untag(a) < 0 ? -1 : 0));  /* arithmetic = floor */
   return rt_ishr2(a, (uint32_t)s);
 }
+/* Nat.sub: the difference of two naturals, zero where the second is the
+ * greater (ev.shard, code 22). A negative operand is no natural (stuck on the
+ * interpreted engines); none reaches a typed program's Nat.sub. */
+static inline value_t rt_nat_sub(value_t a, value_t b) {
+  if (a & b & 1) {
+    if (rt_untag(a) < rt_untag(b)) return rt_mk_small(0);
+  } else if (rt_icmp2(a, b) < 0) return rt_mk_small(0);
+  return rt_sub(a, b);
+}
 /* Nat.shiftLeft and Nat.shiftRight: total on the naturals, as the evaluator
  * computes them (ev.shard, codes 26 and 27) — n * 2^k and floor(n / 2^k) for
  * a count of any size, where the bare-named bshl and bshr above are guarded
