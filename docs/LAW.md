@@ -132,7 +132,8 @@ The detail, file by file, is in `KERNEL.md`.
 - Lean 4's type theory, and the consistency of the axioms the result lists.
 - K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
   of the library's functions it calls, `v3/std/list.shard` — `List.append`, `List.reverse`,
-  `List.length`, and `List.map` at two accessors: ruling 43). It is reviewed
+  `List.length`, `List.take`, `List.drop`, `List.get?Internal`, and `List.map` at two
+  accessors: ruling 43). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
 - The engine that runs K: the Rust bootstrap (about 6,300 lines and the Rust compiler; 4,700
@@ -806,13 +807,17 @@ admitted that the logic does not derive.
     with no reason given: what was chosen inside it is the agent's, `DECISIONS.md`,
     Programs and the back end) —, with two of K's helpers the library's `List.map` at an
     accessor, so that K itself runs through that reading; and a list's length is Init's
-    `List.length` in every toolchain source, the helper file's own gone, and the indices and
-    counts K's data carries are `Nat` — the first two steps of what the owner released as
-    "Good. Merge search and let's continue with the list helpers." (an assent to a stated
-    plan: a checkpoint). Not built: a package, a structure of functions passed to a
-    function; a literal's value as a `Nat` (no size; the agent's reading of "sizes", not
-    put to the owner as a ruling); the rest of the helper file's functions in the
-    library, `nth`, `take` and `drop` first among them; anything
+    `List.length` in every toolchain source, the helper file's own gone, the indices and
+    counts K's data carries are `Nat`, and K's own files take an element, a prefix and a
+    suffix of a list by Init's `List.get?Internal`, `List.take` and `List.drop` — what
+    the owner released as "Good. Merge search and let's continue with the list helpers."
+    (an assent to a stated plan: a checkpoint), the last for K's files alone. Not built:
+    a package, a structure of functions passed to a function; a literal's value as a
+    `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step of its
+    own, not ruled); the facilities' calls of the helper file's `nth`, `take` and `drop`,
+    which index by integers of the facilities' own data (the plan put to the owner had
+    them in the last step; what they take is put to the owner, not ruled), and the rest
+    of the helper file's functions in the library; anything
     of `String` (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).

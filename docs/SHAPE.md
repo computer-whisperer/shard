@@ -51,7 +51,8 @@ built to break it. It is not proven.
 library as text. Every source file sees all of it, and a load gives K
 only the part of Init the file cites, each declaration checked again. `v3/std/` holds only
 what Init lacks, and the programs Init's own functions run as; K's own sources call it
-(`List.append`, `List.reverse`, `List.map`, `List.length`): the helper file imports its list
+(`List.append`, `List.reverse`, `List.map`, `List.length`, `List.take`, `List.drop`,
+`List.get?Internal`): the helper file imports its list
 file, which is so in every toolchain program's closure.
 
 **The loader** (`v3/meta/loader.shard`, driven by `load.shard`). It reads a root file and what it

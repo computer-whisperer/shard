@@ -1179,7 +1179,8 @@
 ;;   subst[vidx − (s+offset)] lifted by offset   if vidx < s+offset+n
 ;;   BVar (vidx − n)                              otherwise
 ;; A subterm with range ≤ s+offset has no such index and is kept as it is
-;; (the pin's `s1 >= get_loose_bvar_range(m)` return).
+;; (the pin's `s1 >= get_loose_bvar_range(m)` return), and so is a variable
+;; below s+offset whatever its node says of its range (the pin's `vidx >= s1`).
 (fn instantiate_go ((st St) (e Expr) (s Nat) (subst (List Expr)) (n Nat) (offset Nat))
   (Prod St Expr)
   (measure (struct e))
@@ -1187,11 +1188,12 @@
     (if (<= (loose_bvar_range e) s1) (Prod.mk st e)
     (match e
       ((BVar _ i)
+       (if (< i s1) (Prod.mk st e)
        (if (< i (+ s1 n))
-         (match (nth subst (- i s1))
+         (match (List.get?Internal subst (- i s1))
            ((some v) (lift_loose_bvars st v 0 offset))
            (none (Prod.mk st e)))
-         (Prod.mk st (mk_bvar (- i n)))))
+         (Prod.mk st (mk_bvar (- i n))))))
       ((App _ f a)
        (match (instantiate_go st f s subst n offset)
          ((Prod.mk st1 f1)
@@ -1457,8 +1459,9 @@
 
 ;; cheap_beta_reduce (instantiate.cpp l. 211): strip as many lambdas as
 ;; there are arguments; if the remaining body has no loose bvars, drop the
-;; consumed arguments; if it is a bare BVar, select that argument; else
-;; leave the term alone.
+;; consumed arguments; if it is a bare BVar of one of the stripped binders,
+;; select that argument (the pin asserts the index is below the count; a
+;; variable from further out leaves the term alone); else leave the term alone.
 (fn cheap_beta_reduce ((st St) (e Expr)) (Prod St Expr)
   (match e
     ((App _ _ _)
@@ -1466,12 +1469,14 @@
        (if (is_lambda fn)
          (match (strip_lambdas fn (List.length args) 0)
            ((Prod.mk body i)
-            (if (bool_not (has_loose_bvars body)) (mk_app_list st body (drop i args))
+            (if (bool_not (has_loose_bvars body)) (mk_app_list st body (List.drop i args))
             (match body
               ((BVar _ k)
-               (match (nth args (- (- i k) 1))
-                 ((some a) (mk_app_list st a (drop i args)))
-                 (none (Prod.mk st e))))
+               (if (< k i)
+                 (match (List.get?Internal args (- (- i k) 1))
+                   ((some a) (mk_app_list st a (List.drop i args)))
+                   (none (Prod.mk st e)))
+                 (Prod.mk st e)))
               (_ (Prod.mk st e))))))
          (Prod.mk st e))))
     (_ (Prod.mk st e))))
@@ -1488,8 +1493,8 @@
 (fn beta_head ((st St) (f Expr) (args (List Expr))) (Prod St Expr)
   (match (strip_lambdas f (List.length args) 0)
     ((Prod.mk body m)
-     (match (instantiate_n st body 0 (rev (take m args)))
-       ((Prod.mk st1 r) (mk_app_list st1 r (drop m args)))))))
+     (match (instantiate_n st body 0 (rev (List.take m args)))
+       ((Prod.mk st1 r) (mk_app_list st1 r (List.drop m args)))))))
 
 ;; ---- rendering (diagnostics, tests) ----------------------------------------
 

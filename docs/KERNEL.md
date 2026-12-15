@@ -46,7 +46,7 @@ under `v3/meta/prog/`; `load.shard` and `prove.shard` under `v3/tools/`, program
 | `script.shard` | The public data a caller of the toolchain's interface builds and reads: `Node`, a proof script's step, one constructor per form, its terms source trees (with its derived size); `EArg`, an argument of an application built by name — a source tree, or a checked term with its type; `(Tried A)`, the answer of a call that can refuse — `Done`, or `Refused` with a reason and a message; `Shown` and `Gap`, a term or a goal shown to a person — a tree, a mark standing at each place the writer had no source for, and the marks with their kinds. | `sexpr.shard`, `name.shard`, `sym.shard`, `expr.shard` | `tactic.shard` (reads a block into nodes, runs them), `engine.shard` (writes them back), `elab.shard` (`op_apply`), `api.shard` and the view; a client of the view |
 | `records.shard` | The public data a load answers with: `Rec`, one record for each thing a reading did (a declaration accepted, one refused and why, a proof pending, a module read, and the rest — what the drivers print a line each), with what a record carries — `Req` (a requirement's key), `Fill` (the code of a function's holes), `SrcTally` (the goals of a proof written back); what a sidecar keeps — `Auto` (a proof for an `auto`: the name, the key, the script) and `Side` (a file's proofs and code); and `(Added S M P)`, the answer of a call that reads on in a reading a program holds: `Added` with the records made, `Wants` with a question, or `Needs` with the path and the module's name an import gives. | `sexpr.shard`, `name.shard`, `sym.shard`, `expr.shard` | `loader.shard` (makes the records), `reader.shard`, `sidecar.shard`, `source.shard`, the drivers, the view; a client of the view |
 | `descent.shard` | The descent facts of the toolchain's integer measures, theorems alone: `natAbs_lt`; `natAbs_pred`, a counter stepping down past a test that it is at least 1; `natAbs_div10`, a number losing a decimal digit; `natAbs_shr2_le` and `natAbs_shr2_lt`, an integer losing its two low bits. A function that recurses on an `Int` states `(measure (Int.natAbs n))` and each `fulfills` beside it cites one (133 functions in 33 files, K's directory among them; the forms: `LANGUAGE.md`, "Toolchain files and ordinary files"). No program is made of this file, and a build passes it over. | — | `util.shard`, `intmap.shard` (imports); every file with such a function (`(use kernel.descent)`) |
-| `util.shard` | List, byte and decimal utilities: `append rev nth take drop` (a list's length is Init's `List.length`, the library's program), `halves` (a list dealt into two piles, what the merge sorts of `dump`, `index` and `initload` halve by, with the fact that each pile of a list of two or more is shorter), `is_ws is_digit`, `starts_with_lit` (with the fact that what it leaves is shorter where the literal has a byte), `show_nat show_int`, `hex_val`, `utf8_ok`; `utf8`, a literal's bytes (text here is `(List Int)`, a literal a `String`), and `utf8_all` for a list of them. The lowest file a program is made of. | `descent.shard` | `sym.shard`; nearly every kernel file (`sexpr`, `json`, `record`, `index`, `initload`, …) |
+| `util.shard` | List, byte and decimal utilities: `append rev`; `nth take drop` by an `Int`, which the facilities call and no file of K's does (K's own files call Init's `List.get?Internal`, `List.take` and `List.drop`, and a list's length is Init's `List.length`: the library's programs), `halves` (a list dealt into two piles, what the merge sorts of `dump`, `index` and `initload` halve by, with the fact that each pile of a list of two or more is shorter), `is_ws is_digit`, `starts_with_lit` (with the fact that what it leaves is shorter where the literal has a byte), `show_nat show_int`, `hex_val`, `utf8_ok`; `utf8`, a literal's bytes (text here is `(List Int)`, a literal a `String`), and `utf8_all` for a list of them. The lowest file a program is made of. | `descent.shard` | `sym.shard`; nearly every kernel file (`sexpr`, `json`, `record`, `index`, `initload`, …) |
 | `base.shard` | The base: the definitions every file sees beside Init's, as text the loader reads as the module `shard.int` when a file's forms first use one of its operators — `land`, `lor`, `xor` on `Int`, by cases on an integer's two constructors over Init's `Nat.land`, `Nat.lor`, `Nat.xor`. `base_decl` (a declaration of the base: the one native declaration a row of the registry speaks for), `uses_base`, `base_reserved` (no file's module is `shard`). | `util.shard`, `sym.shard`, `name.shard`, `sexpr.shard` | `elab.shard` (the operators at `Int`), `prog.shard` (the rows), `erasure.shard`, `loader.shard` |
 | `sym.shard` | `Symbol`, an ordinary type: the bytes of a text (`MkSym`). `sym` (the symbol of a literal), `sym_eq`, `chars_of_sym`, `sym_of_chars`: ordinary functions; no reader knows the name and no engine stores a symbol in a form of its own. | `util.shard` | `name.shard`, `sexpr.shard`; every file that names a symbol |
 | `name.shard` | Hierarchical names (`Anon`/`Str`/`Num`, Lean's `Name`) and the structural hash (`mix`, `hash_name`, `name_key`) every table is keyed by; a name's hash under a prefix from the prefix's hash and the name's components (`comp_hashes`, `hash_under`, `key_under`); `name_eq name_lt names_eq mem_name show_name`, `n1`, `n2`. | `sym.shard`, `util.shard` | `level.shard`, `expr.shard`, `verdict.shard`, `index.shard`, `initload.shard`, … — the base of everything that names |
@@ -133,7 +133,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 - `env.shard` (39) — `CheckedEnv` (constants by 24-bit name key with buckets, quotInitialized,
   pinned names, node-id watermark) and `env_empty`; states the one-environment invariant.
   Rests on decl, intmap, verdict. Used by every other K file.
-- `tc.shard` (2,755) — the type checker: `infer` (checking and inference-only modes), `whnf_core`,
+- `tc.shard` (2,756) — the type checker: `infer` (checking and inference-only modes), `whnf_core`,
   `whnf`, `is_def_eq` in Lean's order (quick check, proof irrelevance, lazy delta, eta, structure
   eta, string literal expansion, unit-like); a structure's recursor at a major premise that
   reduces to no constructor takes the fields as the projections of the major as written, where
@@ -148,7 +148,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   is out of heartbeats otherwise; the walk to a projection's field ends at its index. Also `Ctx`, `LDecl`, `Loc`, `env_find`, `env_add`, `st_for`, `st_seed`.
   Rests on env, expr, level, name, intmap, util, verdict. Called by inductive, nested, add,
   axioms; through the view by kw (hence elaborator, unifier, tactics, definer, erasure).
-- `inductive.shard` (1,363) — `add_inductive_core`: check the types, declare them, check and
+- `inductive.shard` (1,364) — `add_inductive_core`: check the types, declare them, check and
   declare constructors (positivity, universes), elimination level, K-target, recursor types and
   rules, then `check_recursors` (each rule type-preserving). Budgets `budget_depth` 8192,
   `budget_ticks` 100,000,000, both `Nat`. Its nine walks down a telescope (`cit_binders`, `is_rec_argument`,
@@ -202,7 +202,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 
 #### The vocabulary K is written over (`v3/kernel/`, public)
 
-- `expr.shard` (1,540) — `Expr` (11 node kinds, each with node data `D`: id, hash, loose-bvar
+- `expr.shard` (1,545) — `Expr` (11 node kinds, each with node data `D`: id, hash, loose-bvar
   range, three flags — a bound variable's index, a projection's and the range are `Nat`, an id
   is an `Int` —), `Literal`, `BinderInfo`, `Memo`, `St` (fvar counter, heartbeats — a `Nat` —, node
   counter, memo); `mk_*` (anonymous) and `new_*` (identified) constructors; `ingest_expr` (the
@@ -225,7 +225,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   recursor rules; the admission rules as comments. A declaration's counts — parameters, indices,
   fields, motives, minors, a constructor's place — and a definition's height are `Nat`. `verdict.shard` (66) — `Outcome`, `Reason`,
   `Resource`, `Verdict`, `Failure`, `KRes`. `name.shard` (178) — `Name`, `hash_name`, `name_key`,
-  `mix`, `hash_under`. Also `intmap` (96), `util` (328), `json` (1,082), `host` (21); and `descent` (43), theorems that `util` and `intmap` cite.
+  `mix`, `hash_under`. Also `intmap` (96), `util` (330), `json` (1,082), `host` (21); and `descent` (43), theorems that `util` and `intmap` cite.
 - `kw.shard` (187) — the walk over K from outside the seal: `W` = environment + local context +
   state; `w_infer`, `w_whnf`, `w_is_def_eq` (and `_r` forms that keep K's failure), `w_local`,
   `w_pis`/`w_lams` (K's `mk_binding`), `w_admit` (K's `check` into the walk's environment),
@@ -334,8 +334,8 @@ is public and outside its directory: `name`, `level`, `expr` (terms, node data, 
 | file (`v3/kernel/k/`) | lines | holds |
 |---|---|---|
 | `env.shard` | 39 | `CheckedEnv`: constants by name hash, whether `Quot` is declared, the pinned names, the node-id watermark |
-| `tc.shard` | 2,755 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. K's `append`, `reverse` and a list's length are Init's `List.append`, `List.reverse` and `List.length`, run as the programs the library's list file realizes (`v3/std/list.shard`, which `util.shard` imports) |
-| `inductive.shard` | 1,363 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
+| `tc.shard` | 2,756 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. K's `append`, `reverse` and a list's length are Init's `List.append`, `List.reverse` and `List.length`, and an element, a prefix and a suffix of a list its `List.get?Internal`, `List.take` and `List.drop`, run as the programs the library's list file realizes (`v3/std/list.shard`, which `util.shard` imports) |
+| `inductive.shard` | 1,364 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
 | `nested.shard` | 1,047 | nested inductives through auxiliary mutual types |
 | `add.shard` | 518 | `check`: admission per kind, the `Quot` constants, the pin match, the raw entry |
 | `axioms.shard` | 284 | axiom closures |

@@ -18,6 +18,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | K implements the rules of the pinned Lean 4 kernel exactly; a departure is a decision that names what it gives up. | `v3/t0_full.sh` against `v3/t0_expected.txt`; `t0_fixture_test.sh` |
 | K's verdict and axiom closure for a declaration are Lean's. | `v3/t0_axioms_cmp.sh`; `t0_fixture_test.sh` |
 | K refuses hostile input, each case for a stated reason. | `hostile_test.shard` |
+| A variable outside what a substitution or a beta step covers is left as it is — one below the variables instantiated, whatever its node says of its range, and a body that is a variable from beyond the binders stripped —, as Lean's code tests and asserts. | `expr_test.shard` (the two cases; each fails where the element is taken at the `Nat` difference with no test) |
 | The standard profile has three axioms: `propext`, `Quot.sound`, `Classical.choice`. | pins `policy_axiom`, `policy_cross`, `policy_trusts`, `init_name_taken_l`; `std_test.sh` |
 | K answers Accepted, Rejected with one of four reasons, or Exhausted; Exhausted is neither; every negative names its subject. | `v3/kernel/verdict.shard`; `hostile_test.shard` case 12; `t0_gate_test.sh` |
 | A "not established" answer is never read as a disproof and never widened to a region of candidates. | no test found |
