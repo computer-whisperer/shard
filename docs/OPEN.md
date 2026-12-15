@@ -175,7 +175,7 @@ Each is a rule of `LAW.md`, or follows from one, with no test behind it.
   its parameter's arity (`(fun ((a Int)) (-> Int Int) (Int.add a))` for a function of two).
 - The Rust evaluator reads every closure as the classifier does (`KERNEL.md`, The two
   engines): `parity_test.sh` holds it to the loader's text on every toolchain root, and
-  `plain_test.sh` on ten ordinary closures. Over the roots of the examples, the library, the
+  `plain_test.sh` on eleven ordinary closures. Over the roots of the examples, the library, the
   formatter and the model nothing holds it; measured once, over the 59 such roots the tree then
   had (`DECISIONS.md`, Measured), 51 read whole and no line differed. What it does not read, each named on standard error and left out
   of the program: a package passed to a template; a `derive` that

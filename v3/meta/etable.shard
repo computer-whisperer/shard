@@ -47,23 +47,29 @@
 ;; same — that substitution is the link `run` needs.
 ;; A hole (elab.shard elab_hole) is an extern among the declarations and an entry here: its
 ;; identity with the names it is handed, its extern's parameters in order.
-;; Last, how many declarations were dropped from the table (es_forget_module): the count of
-;; the declarations it was given is the list's length and that number
+;; Then how many declarations were dropped from the table (es_forget_module): the count of
+;; the declarations it was given is the list's length and that number.
+;; Last, the signatures read ahead (es_sig_ahead): a file's fns and externs as declarations
+;; with no program, by identity, for the bodies of the file that stand before them — a
+;; reading of programs alone reads a call's arguments at the callee's parameter types, and
+;; a callee declared later in the file has no declaration yet. Found only by es_find_sig,
+;; and only where the table holds no declaration of the name
 (type ESt
   (ESt (List EDecl) (IntMap (List EEnt)) (IntMap (List (Prod Name EDecl)))
     (List (Prod Name (List Name)))
-    Int))
-(fn es0 () ESt (ESt nil IMEmpty IMEmpty nil 0))
+    Int
+    (IntMap (List (Prod Name EDecl)))))
+(fn es0 () ESt (ESt nil IMEmpty IMEmpty nil 0 IMEmpty))
 (fn es_decls ((e ESt)) (List EDecl)
   (match e
-    ((ESt ds _ _ _ _) (rev ds))))
+    ((ESt ds _ _ _ _ _) (rev ds))))
 ;; the holes, oldest first
 (fn es_holes ((e ESt)) (List (Prod Name (List Name)))
   (match e
-    ((ESt _ _ _ hs _) (rev hs))))
+    ((ESt _ _ _ hs _ _) (rev hs))))
 (fn es_hole ((e ESt) (n Name)) (Option (List Name))
   (match e
-    ((ESt _ _ _ hs _) (hole_named hs n))))
+    ((ESt _ _ _ hs _ _) (hole_named hs n))))
 (fn hole_named ((hs (List (Prod Name (List Name)))) (n Name)) (Option (List Name))
   (measure (struct hs))
   (match hs
@@ -75,23 +81,23 @@
     (none false)))
 (fn es_add_hole ((e ESt) (n Name) (ps (List Name))) ESt
   (match e
-    ((ESt ds t x hs g) (ESt ds t x (if (es_is_hole e n) hs (cons (Prod.mk n ps) hs)) g))))
+    ((ESt ds t x hs g a) (ESt ds t x (if (es_is_hole e n) hs (cons (Prod.mk n ps) hs)) g a))))
 ;; how many declarations the table was given, and the k newest, newest first — a file's own,
 ;; from the count at its start (for the threading verdicts at the file's end). A declaration
 ;; dropped since is counted still: what was dropped is older than every file being read, so a
 ;; count taken at a file's start keeps its meaning
 (fn es_count ((e ESt)) Int
   (match e
-    ((ESt ds _ _ _ g) (+ (len ds) g))))
+    ((ESt ds _ _ _ g _) (+ (len ds) g))))
 (fn es_newest ((e ESt) (k Int)) (List EDecl)
   (match e
-    ((ESt ds _ _ _ _) (take k ds))))
+    ((ESt ds _ _ _ _ _) (take k ds))))
 (fn es_tbl ((e ESt)) (IntMap (List EEnt))
   (match e
-    ((ESt _ t _ _ _) t)))
+    ((ESt _ t _ _ _ _) t)))
 (fn es_idx ((e ESt)) (IntMap (List (Prod Name EDecl)))
   (match e
-    ((ESt _ _ x _ _) x)))
+    ((ESt _ _ x _ _ _) x)))
 ;; the program: the declarations in order, a sig fn or sig type dropped where
 ;; the implementation was substituted under its identity
 (fn es_prog ((e ESt)) Prog (Prog (live_decls e (es_decls e))))
@@ -131,7 +137,7 @@
 ;; register an identity under every suffix
 (fn es_register ((e ESt) (id Name) (m Name) (info EInfo)) ESt
   (match e
-    ((ESt ds t x hs g) (ESt ds (tbl_put_all t (name_suffixes id) id m info) x hs g))))
+    ((ESt ds t x hs g a) (ESt ds (tbl_put_all t (name_suffixes id) id m info) x hs g a))))
 (fn tbl_put_all ((t (IntMap (List EEnt))) (sufs (List Name)) (id Name) (m Name) (info EInfo))
   (IntMap (List EEnt))
   (measure (struct sufs))
@@ -185,8 +191,19 @@
 ;; a declaration reached: recorded, findable by identity
 (fn es_add_decl ((e ESt) (d EDecl)) ESt
   (match e
-    ((ESt ds t x hs g) (ESt (cons d ds) t (decl_index_add x d) hs g))))
+    ((ESt ds t x hs g a) (ESt (cons d ds) t (decl_index_add x d) hs g a))))
 (fn es_find_decl ((e ESt) (n Name)) (Option EDecl) (decl_index_find (es_idx e) n))
+;; a signature read ahead of its declaration: kept beside the declarations, never among them
+(fn es_sig_ahead ((e ESt) (d EDecl)) ESt
+  (match e
+    ((ESt ds t x hs g a) (ESt ds t x hs g (decl_index_add a d)))))
+;; the declaration a call is typed by: the table's, else the signature read ahead of it
+(fn es_find_sig ((e ESt) (n Name)) (Option EDecl)
+  (match (es_find_decl e n)
+    ((some d) (some d))
+    (none
+      (match e
+        ((ESt _ _ _ _ _ a) (decl_index_find a n))))))
 ;; the info a declaration registers (the fork's declarations merged into the main line)
 (fn decl_infos ((d EDecl)) (List (Prod Name EInfo))
   (match d
@@ -261,14 +278,15 @@
 ;; that line. By identity: an older declaration of a dropped name goes with it.
 (fn es_forget_module ((e ESt) (m Name)) ESt
   (match e
-    ((ESt ds t x hs g)
+    ((ESt ds t x hs g a)
      (let ((gone (decls_under t ds m true)))
        (match gone
          (nil e)
          (_
            (ESt (decls_under t ds m false) (tbl_drop_decls t gone) (idx_drop_decls x gone)
              (holes_not_of hs gone)
-             (+ g (len gone)))))))))
+             (+ g (len gone))
+             a)))))))
 ;; the declarations registered under m (`under`), or the others, in the list's order
 (fn decls_under ((t (IntMap (List EEnt))) (ds (List EDecl)) (m Name) (under Bool)) (List EDecl)
   (measure (struct ds))

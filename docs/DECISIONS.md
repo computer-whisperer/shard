@@ -1201,6 +1201,23 @@ entries are explained under "Measured" at the end.
   the classifier lifts and names as the typed route does, and the instance's program stays
   the erasure of the template's elaborated body; not such a function refused for want of a
   reading in the logic, as it was.
+- The reading of programs alone reads the signatures of a file's functions and host calls
+  before any of its bodies (`classify.shard` `sigs_ahead`, kept beside the table's
+  declarations and found where the table has none: `etable.shard` `es_find_sig`); not a
+  function's types from its declaration on, which it had. A call's arguments are read at
+  the callee's parameter types and the call at its result type, and a callee declared later
+  in the file had neither yet — only its identity and arity were registered ahead —, so an
+  argument's operator was settled by its operands: `(f (- (List.length a) (List.length
+  b)))`, `f`'s parameter an `Int` and `f` declared below, read `Nat.sub`, which stops at
+  zero, where the typed route and the Rust reader read the integer's. A build of a
+  toolchain root reads by this reading; the parity test and the kept check compare it with
+  the other two and refuse a tree in which they differ. Read in every load, not only
+  a build's: a load that checks reads a function the typed route leaves a program
+  (`e_only_type`) where it stands, before its callees. A signature that does not read is
+  passed over, its own reading saying why; a template's is its own entry already
+  (`src_templates`). Not the functions read in the order of their calls: two that call
+  each other have no such order. Pin `v3/pins/readings/forward.shard`, held by
+  `plain_test.sh` to the Rust reader's text under both loads.
 - An instance is read from its template's source where no typed route reads the template — a
   build's load, and the Rust reader always (`classify.shard` `classify_instance`, the Rust
   `plain/read.rs` its twin; `LAW.md` §6, 43: "Anything ev.shard runs is something the rust

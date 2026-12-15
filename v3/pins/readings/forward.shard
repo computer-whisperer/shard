@@ -1,0 +1,38 @@
+;;; v3/pins/readings/forward.shard — a call of a function declared later in the file is read
+;;; as one of a function declared before it: its arguments at the callee's parameter types,
+;;; and the call at its result type, in the reading of programs alone as on the typed route
+;;; and in the Rust bootstrap's reader (kernel/test/plain_test.sh). The reading of programs
+;;; alone had a function's types from its declaration on, so a difference of two lengths
+;;; handed to a later function's `Int` parameter was `Nat.sub`, which stops at zero.
+
+(import "../../std/list.shard")
+;; an argument at the parameter type of a callee declared later
+(fn g_before ((xs (List Nat)) (ys (List Nat))) Int (h1 (- (List.length xs) (List.length ys))))
+(fn h1 ((k Int)) Int (+ k 1))
+;; under a call that stands before its callee too
+(fn g_nested ((xs (List Nat)) (ys (List Nat))) Int
+  (h1 (h2 (List.length xs) (- (List.length xs) (List.length ys)))))
+(fn h2 ((n Int) (k Int)) Int (+ n k))
+;; the callee's parameter a type declared later still: the typed route leaves `g_type` a
+;; program (`e_only_type`), read where it stands
+(fn g_type ((xs (List Nat)) (t Tag)) Int (h3 (- (List.length xs) 1) t))
+(type Tag (TagA) (TagB))
+(fn h3 ((k Int) (t Tag)) Int
+  (match t
+    (TagA k)
+    (TagB (+ k 1))))
+;; the call's result type: a later callee that answers a `Nat`, its result under a subtraction
+;; with nothing expected, is subtracted from as a `Nat`; one that answers an `Int`, as an `Int`
+(fn g_result ((xs (List Nat))) Int (let ((k (- (count_later xs) 1))) (+ k 0)))
+(fn count_later ((xs (List Nat))) Nat (List.length xs))
+(fn g_result_int ((xs (List Nat))) Int (let ((k (- (int_later xs) 1))) k))
+(fn int_later ((xs (List Nat))) Int (List.length xs))
+;; two that call each other, each handing the other a difference
+(fn ping ((xs (List Nat)) (k Int)) Int
+  (match xs
+    (List.nil k)
+    ((List.cons _ t) (pong t (- (List.length t) 2)))))
+(fn pong ((xs (List Nat)) (k Int)) Int
+  (match xs
+    (List.nil k)
+    ((List.cons _ t) (ping t (- (List.length t) 2)))))

@@ -812,7 +812,8 @@ what cites one lists `propext`. No file's module may be named `shard` (`reserved
 No operator is refused at `Nat`: `(- a b)` there is `Nat.sub`, which stops at zero, in the
 definition and in its program alike (pin `define_nat_operator`); to go below zero, work at `Int`.
 A function that is only a program (`route=e_first`) takes the same entries, from the types its
-binders state: its operators, `Int.natAbs`, `Int.ofNat`, `Nat.succ`, `Nat.zero`, Init's `Int`
+binders state — and a call's arguments from the callee's binders, wherever in the file the
+callee is declared (the signatures of a file's functions are read before its bodies): its operators, `Int.natAbs`, `Int.ofNat`, `Nat.succ`, `Nat.zero`, Init's `Int`
 and `Nat` operations written by name, and `and`, `or`, `not` at `Bool`. It reads `=` at `Bool`,
 and at a type with one visible derived equality as the call of that decision; a decision written
 by name (`(Nat.decEq a b)`) as its test where an `if` reads it and as `Decidable`'s cell

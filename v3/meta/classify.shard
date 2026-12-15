@@ -2389,6 +2389,48 @@
              ((TyErr e m) (SgErr e m))
              ((TyOk rt tps2) (SgOk (qualify sc short) (len tps2) ptypes rt))))))))
     (_ (SgErr (sym "bad_shape") (utf8 "NAME ((x TYPE)…) RET")))))
+;; ---- signatures read ahead ---------------------------------------------------------------------
+;; A reading of programs alone reads a call's arguments at the callee's parameter types and
+;; the call at its result type (settle_ops, c_type), and the table holds a function's types
+;; from its declaration on. So, before any body of a file is read, each `fn` and `extern` of
+;; the file is read as far as its signature — as its own reading reads it (read_esignature)
+;; — and kept as a declaration with no program (etable.shard es_sig_ahead): a body that
+;; stands before its callee reads the call as one that stands after it does, and as the
+;; typed route and the Rust bootstrap's reader read it. In a load that checks too: a fn the
+;; typed route does not read is read here where it stands (`e_only_type`). A form whose
+;; signature does not read is passed over; its own reading says why. A template is not among
+;; them: its signature is its own entry (loader.shard src_templates)
+(fn sigs_ahead ((es ESt) (sc Scope) (env CheckedEnv) (forms (List SExpr))) ESt
+  (measure (struct forms))
+  (match forms
+    (nil es)
+    ((cons s r)
+     (sigs_ahead
+       (match (sig_ahead es sc env s)
+         ((some d) (es_sig_ahead es d))
+         (none es))
+       sc
+       env
+       r))))
+(fn sig_ahead ((es ESt) (sc Scope) (env CheckedEnv) (s SExpr)) (Option EDecl)
+  (match s
+    ((SList (cons (SSym h) (cons hd (cons (SList bs) (cons ret _)))))
+     (if (sym_eq h (sym "fn"))
+       (match (sig_read es sc env (list hd (SList bs) ret))
+         ((SgOk id nt ps rt) (some (EFn id nt ps rt RecNone (ELit (LNat 0)))))
+         ((SgErr _ _) none))
+     (if (sym_eq h (sym "extern"))
+       (match (read_esignature es sc env false (list hd (SList bs) ret))
+         ((SgOk id nt ps rt) (some (EExtern id nt ps rt)))
+         ((SgErr _ _) none))
+       none)))
+    (_ none)))
+;; a fn's binders as a reading of the form alone reads them, else as the second reading of a
+;; form the typed route read does — a proof's binder no parameter of the program
+(fn sig_read ((es ESt) (sc Scope) (env CheckedEnv) (args (List SExpr))) SgRes
+  (match (read_esignature es sc env false args)
+    ((SgErr _ _) (read_esignature es sc env true args))
+    ((SgOk id nt ps rt) (SgOk id nt ps rt))))
 (fn read_esig_type ((es ESt) (sc Scope) (hd SExpr)) CRes
   (match (type_head sc hd)
     ((Prod.mk none m) (CErr (sym "bad_name") m))
@@ -2624,7 +2666,7 @@
      (let ((v1 (settle_ops es dv tys none v)))
        (settle_let es dv (cons (c_type es tys v1) tys) exp r b (cons v1 out))))))
 (fn head_ptypes ((es ESt) (f Name) (exp (Option EType))) (List EType)
-  (match (es_find_decl es f)
+  (match (es_find_sig es f)
     ((some (EFn _ _ ps rt _ _)) (ptypes_under ps rt exp))
     ((some (ESig _ _ ps rt)) (ptypes_under ps rt exp))
     ((some (EExtern _ _ ps rt)) (ptypes_under ps rt exp))
@@ -3500,7 +3542,7 @@
     ((cons _ r) (lifted_signature r g))))
 ;; a fn's parameter types and result (an EFn's or an ESig's)
 (fn fn_signature ((es ESt) (g Name)) (Option (Prod (List EType) EType))
-  (match (es_find_decl es g)
+  (match (es_find_sig es g)
     ((some (EFn _ _ ps rt _ _)) (some (Prod.mk ps rt)))
     ((some (ESig _ _ ps rt)) (some (Prod.mk ps rt)))
     (_ none)))
@@ -3948,7 +3990,7 @@
           (_ (some (ETCon ind nil)))))
        (_ none)))
     ((ECall f args)
-     (match (es_find_decl es f)
+     (match (es_find_sig es f)
        ((some (EFn _ _ ps rt _ _))
         (some (subst_ty (params_from (unify_all es tys ps args nil) (tvar_count rt) 0) rt)))
        ((some (ESig _ _ ps rt))
@@ -3958,7 +4000,7 @@
            ((some (EITemplate _ ebs rt nt)) (tm_call_type es tys ebs rt nt args))
            (_ none)))))
     ((EExt f args)
-     (match (es_find_decl es f)
+     (match (es_find_sig es f)
        ((some (EExtern _ _ ps rt))
         (some (subst_ty (params_from (unify_all es tys ps args nil) (tvar_count rt) 0) rt)))
        (_ none)))
@@ -4116,7 +4158,7 @@
           (_ (some (ETCon ind nil)))))
        (_ none)))
     ((ECall f args)
-     (match (es_find_decl es f)
+     (match (es_find_sig es f)
        ((some (EFn _ _ ps rt _ _))
         (closed_type (subst_ty (params_from (own_unify es tys ps args nil) (tvar_count rt) 0) rt)))
        ((some (ESig _ _ ps rt))
@@ -4126,7 +4168,7 @@
            ((some (EITemplate _ ebs rt nt)) (fixed_type rt (tm_stated es nil tys ebs args nil) nt))
            (_ none)))))
     ((EExt f args)
-     (match (es_find_decl es f)
+     (match (es_find_sig es f)
        ((some (EExtern _ _ ps rt))
         (closed_type (subst_ty (params_from (own_unify es tys ps args nil) (tvar_count rt) 0) rt)))
        (_ none)))
