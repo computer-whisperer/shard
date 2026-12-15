@@ -73,10 +73,10 @@
 ;; applied to the declaration's levels and, at binder depth `offset`, to
 ;; the parameter bvars #(offset−1) … #(offset−nparams)
 
-(fn check_uniform ((lps (List Name)) (nparams Int) (types (List InductiveType))) (Option Failure)
+(fn check_uniform ((lps (List Name)) (nparams Nat) (types (List InductiveType))) (Option Failure)
   (cu_types (params_to_levels lps) nparams (all_names types) types))
 
-(fn cu_types ((lvls (List Level)) (nparams Int) (names (List Name)) (ts (List InductiveType)))
+(fn cu_types ((lvls (List Level)) (nparams Nat) (names (List Name)) (ts (List InductiveType)))
   (Option Failure)
   (measure (struct ts))
   (match ts
@@ -86,7 +86,7 @@
        ((some f) (some f))
        (none (cu_types lvls nparams names r))))))
 
-(fn cu_ctors ((lvls (List Level)) (nparams Int) (names (List Name)) (cs (List Constructor)))
+(fn cu_ctors ((lvls (List Level)) (nparams Nat) (names (List Name)) (cs (List Constructor)))
   (Option Failure)
   (measure (struct cs))
   (match cs
@@ -96,27 +96,27 @@
      (some (FRej (RuleViolation (sym "non_uniform_occurrence"))))))))
 
 ;; True if every occurrence in e (at binder depth offset) is uniform
-(fn cu_expr ((lvls (List Level)) (nparams Int) (names (List Name)) (e Expr) (offset Int)) Bool
+(fn cu_expr ((lvls (List Level)) (nparams Nat) (names (List Name)) (e Expr) (offset Nat)) Bool
   (measure (+ (* 2 (Expr.size e)) 1))
   (match (get_app_fn e)
     ((Const _ n ls)
      (if (bool_not (mem_name n names)) (cu_children lvls nparams names e offset)
      (let ((args (get_app_args e)))
-       (if (< nparams (len args)) (cu_children lvls nparams names e offset)  ; over-applied: descend
-       (bool_and (= (len args) nparams)
+       (if (< nparams (List.length args)) (cu_children lvls nparams names e offset)  ; over-applied: descend
+       (bool_and (= (List.length args) nparams)
          (bool_and (<= nparams offset) (bool_and (levels_eq ls lvls) (cu_param_bvars args offset 0))))))))
     (_ (cu_children lvls nparams names e offset))))
 
-(fn cu_param_bvars ((args (List Expr)) (offset Int) (i Int)) Bool
+(fn cu_param_bvars ((args (List Expr)) (offset Nat) (i Nat)) Bool
   (measure (struct args))
   (match args
     (nil true)
     ((cons a r)
      (match a
-       ((BVar _ k) (if (= k (- (- offset 1) i)) (cu_param_bvars r offset (+ i 1)) false))
+       ((BVar _ k) (if (= (+ (+ k i) 1) offset) (cu_param_bvars r offset (+ i 1)) false))
        (_ false)))))
 
-(fn cu_children ((lvls (List Level)) (nparams Int) (names (List Name)) (e Expr) (offset Int)) Bool
+(fn cu_children ((lvls (List Level)) (nparams Nat) (names (List Name)) (e Expr) (offset Nat)) Bool
   (measure (* 2 (Expr.size e)))
   (match e
     ((App _ f a)
@@ -164,7 +164,7 @@
     (List Expr)  ; 4 params (fvars, from the first type)
     (List (Prod Expr Name))  ; 5 nested_aux: (I Ds over params, aux name)
     (List InductiveType)  ; 6 new_types (worklist; grows)
-    Int))  ; 7 next_idx
+    Nat))  ; 7 next_idx
 
 (fn n_env ((n N)) CheckedEnv
   (match n
@@ -187,7 +187,7 @@
 (fn n_types ((n N)) (List InductiveType)
   (match n
     ((N _ _ _ _ _ _ t _) t)))
-(fn n_next ((n N)) Int
+(fn n_next ((n N)) Nat
   (match n
     ((N _ _ _ _ _ _ _ i) i)))
 (fn n_set_st ((n N) (s St)) N
@@ -205,14 +205,14 @@
 (fn n_add_type ((n N) (x InductiveType)) N
   (match n
     ((N e s l v p a t i) (N e s l v p a (List.append t (cons x nil)) i))))
-(fn n_set_type ((n N) (idx Int) (x InductiveType)) N
+(fn n_set_type ((n N) (idx Nat) (x InductiveType)) N
   (match n
     ((N e s l v p a t i) (N e s l v p a (set_nth t idx x) i))))
-(fn n_set_next ((n N) (i Int)) N
+(fn n_set_next ((n N) (i Nat)) N
   (match n
     ((N e s l v p a t _) (N e s l v p a t i))))
 
-(fn set_nth ((T Type) (xs (List T)) (i Int) (x T)) (List T)
+(fn set_nth ((T Type) (xs (List T)) (i Nat) (x T)) (List T)
   (measure (struct xs))
   (match xs
     (nil nil)
@@ -237,8 +237,8 @@
   (n_lift n (mk_app_list (n_st n) f xs)))
 
 ;; get_params (l. 1138): open nparams binders of a type as locals; (n, (locals, rest))
-(fn get_params ((n N) (ty Expr) (k Int) (acc (List Expr))) (KRes (Prod N (Prod (List Expr) Expr)))
-  (measure (Int.natAbs k))
+(fn get_params ((n N) (ty Expr) (k Nat) (acc (List Expr))) (KRes (Prod N (Prod (List Expr) Expr)))
+  (measure k)
   (if (<= k 0) (KOk (n_st n) (Prod.mk n (Prod.mk (List.reverse acc) ty)))
   (match ty
     ((Pi _ nm bi dom body)
@@ -247,22 +247,21 @@
         (match (n_inst1 ns1 body x)
           ((Prod.mk ns2 b1) (get_params ns2 b1 (- k 1) (cons x acc)))))))
     (_ (KFail (FRej (RuleViolation (sym "param_count_mismatch"))))))))
-(fulfills get_params.dec_1
-  (by (intro p h a nm bi dom body hm ns1 x hx ns2 b1 hb) (apply natAbs_pred (arith))))
+(fulfills get_params.dec_1 (by (intro p h a nm bi dom body hm ns1 x hx ns2 b1 hb) (arith)))
 
 ;; the most auxiliary types one declaration may come to, and the most names tried for one of
 ;; them: the pin's two loops (l. 1005, l. 1153) have no bound
-(fn nested_max () Int 100000)
+(fn nested_max () Nat 100000)
 
 ;; mk_unique_name (l. 1005): n_idx, n_(idx+1), … not in the environment, within `tries` of them
-(fn mk_unique_name ((n N) (base Name) (tries Int)) (KRes (Prod N Name))
-  (measure (Int.natAbs tries))
+(fn mk_unique_name ((n N) (base Name) (tries Nat)) (KRes (Prod N Name))
+  (measure tries)
   (if (< tries 1) (KFail (FOut RHeartbeats (sym "mk_unique_name")))
   (let ((cand (name_append_after base (n_next n))) (ns1 (n_set_next n (+ (n_next n) 1))))
     (match (env_find (n_env n) cand)
       (none (KOk (n_st ns1) (Prod.mk ns1 cand)))
       ((some _) (mk_unique_name ns1 base (- tries 1)))))))
-(fulfills mk_unique_name.dec_1 (by (intro p ht w0 he) (apply natAbs_pred (arith))))
+(fulfills mk_unique_name.dec_1 (by (intro p ht w0 he) (arith)))
 
 ;; replace_params (l. 1013): the constructor's own param locals As ↦ the shared params
 (fn replace_params ((n N) (e Expr) (as (List Expr))) (Prod N Expr)
@@ -270,15 +269,15 @@
     ((Prod.mk st1 e1) (n_lift n (instantiate_rev st1 e1 (n_params n))))))
 
 ;; instantiate_pi_params (l. 1057): strip nparams Pis, instantiate them with Ds
-(fn instantiate_pi_params ((st St) (e Expr) (k Int) (ds (List Expr))) (Prod St (Option Expr))
-  (measure (Int.natAbs k))
+(fn instantiate_pi_params ((st St) (e Expr) (k Nat) (ds (List Expr))) (Prod St (Option Expr))
+  (measure k)
   (if (<= k 0)
     (match (instantiate_rev st e ds)
       ((Prod.mk st1 r) (Prod.mk st1 (some r))))
     (match e
       ((Pi _ _ _ _ body) (instantiate_pi_params st body (- k 1) ds))
       (_ (Prod.mk st none)))))
-(fulfills instantiate_pi_params.dec_1 (by (intro p h a b c d body hm) (apply natAbs_pred (arith))))
+(fulfills instantiate_pi_params.dec_1 (by (intro p h a b c d body hm) (arith)))
 
 (fn declared_name ((n N) (nm Name)) Bool (mem_name nm (all_names (n_types n))))
 
@@ -310,15 +309,15 @@
 ;; inductive, Ds mention a declared type and have no loose bvars →
 ;; (I's name, levels, nparams, all)
 (fn nested_app ((n N) (e Expr))
-  (KRes (Option (Prod Name (Prod (List Level) (Prod Int (List Name))))))
+  (KRes (Option (Prod Name (Prod (List Level) (Prod Nat (List Name))))))
   (if (bool_not (is_app e)) (KOk (n_st n) none)
   (match (get_app_fn e)
     ((Const _ iname ls)
      (match (env_find (n_env n) iname)
        ((some (InductInfo _ nparams _ all _ _ _ _ _))
         (let ((args (get_app_args e)))
-          (if (< (len args) nparams) (KOk (n_st n) none)
-          (let ((ds (take nparams args)))
+          (if (< (List.length args) nparams) (KOk (n_st n) none)
+          (let ((ds (List.take nparams args)))
             (if (bool_not (any_mentions_declared n ds)) (KOk (n_st n) none)
             (if (any_loose ds) (KFail (FRej (RuleViolation (sym "nested_params_with_locals"))))
             (KOk (n_st n) (some (Prod.mk iname (Prod.mk ls (Prod.mk nparams all)))))))))))
@@ -338,7 +337,7 @@
     ((KOk _ none) (KOk (n_st n) (Prod.mk n none)))
     ((KOk _ (some (Prod.mk iname (Prod.mk ls (Prod.mk inparams all)))))
      (let ((args (get_app_args e)))
-       (let ((ds (take inparams args)) (rest (drop inparams args)))
+       (let ((ds (List.take inparams args)) (rest (List.drop inparams args)))
          (match (n_app_list n (mk_const iname ls) ds)
            ((Prod.mk n0 ids)
             (match (replace_params n0 ids as)
@@ -366,7 +365,7 @@
    (as (List Expr))
    (iname Name)
    (ls (List Level))
-   (inparams Int)
+   (inparams Nat)
    (ds (List Expr))
    (all (List Name))
    (result (Option Name)))
@@ -412,7 +411,7 @@
    (jname Name)
    (auxj Name)
    (ls (List Level))
-   (inparams Int)
+   (inparams Nat)
    (ds (List Expr))
    (cnames (List Name))
    (acc (List Constructor)))
@@ -490,10 +489,10 @@
        (_ (KOk (n_st ns1) (Prod.mk ns1 e)))))))
 
 ;; the worklist (l. 1153–1175): process type qhead's constructors, then the next
-(fn elim_worklist ((n N) (qhead Int) (nparams Int)) (KRes N)
-  (measure (Int.natAbs (- (nested_max) qhead)))
+(fn elim_worklist ((n N) (qhead Nat) (nparams Nat)) (KRes N)
+  (measure (- (nested_max) qhead))
   (if (<= (nested_max) qhead) (KFail (FOut RHeartbeats (sym "elim_worklist")))
-  (match (nth (n_types n) qhead)
+  (match (List.get?Internal (n_types n) qhead)
     (none (KOk (n_st n) n))
     ((some t)
      (match (elim_ctors n (it_ctors t) nparams nil)
@@ -503,7 +502,7 @@
           (+ qhead 1)
           nparams)))))))
 
-(fn elim_ctors ((n N) (cs (List Constructor)) (nparams Int) (acc (List Constructor)))
+(fn elim_ctors ((n N) (cs (List Constructor)) (nparams Nat) (acc (List Constructor)))
   (KRes (Prod N (List Constructor)))
   (measure (struct cs))
   (match cs
@@ -518,8 +517,7 @@
           ((KOk _ (Prod.mk ns2 body1))
            (match (n_mk_pi ns2 as body1)
              ((Prod.mk n3 cty) (elim_ctors n3 r nparams (cons (Constructor (ctor_name c) cty) acc)))))))))))
-(fulfills elim_worklist.dec_1
-  (by (intro p hq t ht w0 ns1 ctors he) (apply natAbs_lt (arith) (arith))))
+(fulfills elim_worklist.dec_1 (by (intro p hq t ht w0 ns1 ctors he) (arith)))
 
 ;; ---- restore_nested (l. 927) ------------------------------------------------------------------
 
@@ -581,7 +579,7 @@
 
 ;; restore one term: open the params, rewrite, close (Pi if it was a Pi, else Lam)
 (fn restore_nested ((r R) (aux_env CheckedEnv) (e Expr)) (KRes (Prod R Expr))
-  (match (restore_open r e (len (r_params r)) nil)
+  (match (restore_open r e (List.length (r_params r)) nil)
     ((KFail f) (KFail f))
     ((KOk _ (Prod.mk r1 (Prod.mk as body)))
      (match (restore_rewrite r1 aux_env as body)
@@ -591,8 +589,8 @@
           (r_lift (r_set_st r1 st2) (mk_binding (r_ctx r1) st2 (bool_not (is_pi e)) as body1 false))
           ((Prod.mk r2 e1) (KOk (r_st r2) (Prod.mk r2 e1)))))))))
 
-(fn restore_open ((r R) (e Expr) (k Int) (acc (List Expr))) (KRes (Prod R (Prod (List Expr) Expr)))
-  (measure (Int.natAbs k))
+(fn restore_open ((r R) (e Expr) (k Nat) (acc (List Expr))) (KRes (Prod R (Prod (List Expr) Expr)))
+  (measure k)
   (if (<= k 0) (KOk (r_st r) (Prod.mk r (Prod.mk (List.reverse acc) e)))
   (match e
     ((Pi _ nm bi dom body)
@@ -606,10 +604,8 @@
         (match (r_lift r1 (instantiate1 (r_st r1) body x))
           ((Prod.mk r2 b1) (restore_open r2 b1 (- k 1) (cons x acc)))))))
     (_ (KFail (FRej (RuleViolation (sym "nested_restore_binders"))))))))
-(fulfills restore_open.dec_1
-  (by (intro p h a nm bi dom body hm r1 x hx r2 b1 hb) (apply natAbs_pred (arith))))
-(fulfills restore_open.dec_2
-  (by (intro p h a nm bi dom body hm r1 x hx r2 b1 hb) (apply natAbs_pred (arith))))
+(fulfills restore_open.dec_1 (by (intro p h a nm bi dom body hm r1 x hx r2 b1 hb) (arith)))
+(fulfills restore_open.dec_2 (by (intro p h a nm bi dom body hm r1 x hx r2 b1 hb) (arith)))
 
 ;; `replace` with the restoration callback (l. 936–971), top-down; the KOk's
 ;; state is the state after the rebuild
@@ -674,7 +670,7 @@
     ((Prod.mk st1 ns1) (instantiate_rev st1 ns1 as))))
 
 (fn restore_at ((r R) (aux_env CheckedEnv) (as (List Expr)) (e Expr)) (KRes (Option Expr))
-  (let ((np (len (r_params r))))
+  (let ((np (List.length (r_params r))))
     (match e
       ((Const _ c ls)
        (match (lookup_name (r_recmap r) c)
@@ -682,23 +678,24 @@
          (none (restore_app r aux_env as e np))))
       (_ (restore_app r aux_env as e np)))))
 
-(fn restore_app ((r R) (aux_env CheckedEnv) (as (List Expr)) (e Expr) (np Int)) (KRes (Option Expr))
+(fn restore_app ((r R) (aux_env CheckedEnv) (as (List Expr)) (e Expr) (np Nat)) (KRes (Option Expr))
   (match (get_app_fn e)
     ((Const _ fnn _)
      (match (aux_nested (r_aux r) fnn)
        ((some nested)
         (let ((args (get_app_args e)))
-          (if (< (len args) np) (KFail (FRej (RuleViolation (sym "nested_aux_underapplied"))))
-          (match (over_as (r_st r) r nested as)
-            ((Prod.mk st1 head)
-             (match (mk_app_list st1 head (drop np args))
-               ((Prod.mk st2 e1) (KOk st2 (some e1)))))))))
+          (if (< (List.length args) np)
+            (KFail (FRej (RuleViolation (sym "nested_aux_underapplied"))))
+            (match (over_as (r_st r) r nested as)
+              ((Prod.mk st1 head)
+               (match (mk_app_list st1 head (List.drop np args))
+                 ((Prod.mk st2 e1) (KOk st2 (some e1)))))))))
        (none
          (match (nested_if_aux_ctor r aux_env fnn)
            (none (KOk (r_st r) none))
            ((some (Prod.mk nested auxi))
             (let ((args (get_app_args e)))
-              (if (< (len args) np)
+              (if (< (List.length args) np)
                 (KFail (FRej (RuleViolation (sym "nested_aux_ctor_underapplied"))))
                 (match (over_as (r_st r) r nested as)
                   ((Prod.mk st1 new_nested)
@@ -708,7 +705,7 @@
                         (mk_app_list st1 (mk_const (name_replace_prefix fnn auxi iname) ils)
                           (get_app_args new_nested))
                         ((Prod.mk st2 head)
-                         (match (mk_app_list st2 head (drop np args))
+                         (match (mk_app_list st2 head (List.drop np args))
                            ((Prod.mk st3 e1) (KOk st3 (some e1)))))))
                      (_ (KFail (FRej (RuleViolation (sym "nested_not_inductive_app")))))))))))))))
     (_ (KOk (r_st r) none))))
@@ -724,7 +721,7 @@
 
 ;; mk_aux_rec_name_map (l. 1183): the aux recursors become main.rec_1, main.rec_2, …
 (fn aux_rec_map
-  ((all (List Name)) (ntypes Int) (main Name) (i Int) (next Int) (acc (List (Prod Name Name))))
+  ((all (List Name)) (ntypes Nat) (main Name) (i Nat) (next Nat) (acc (List (Prod Name Name))))
   (List (Prod Name Name))
   (measure (struct all))
   (match all
@@ -761,7 +758,7 @@
   ((env CheckedEnv)
    (st St)
    (lps (List Name))
-   (nparams Int)
+   (nparams Nat)
    (types (List InductiveType))
    (is_unsafe Bool))
   (KRes CheckedEnv)
@@ -781,7 +778,7 @@
                   (match (elim_worklist (n_set_params ns1 params) 0 nparams)
                     ((KFail f) (KFail f))
                     ((KOk _ ns2)
-                     (let ((nnested (len (n_aux ns2))))
+                     (let ((nnested (List.length (n_aux ns2))))
                        (match
                          (add_inductive_core env (n_st ns2) lps nparams (n_types ns2) is_unsafe
                            nnested)
@@ -810,7 +807,7 @@
      (match (env_find aux_env (it_name main))
        ((some (InductInfo _ _ _ all_aux _ _ _ _ _))
         (let
-          ((recmap (aux_rec_map all_aux (len types) (it_name main) 0 1 nil))
+          ((recmap (aux_rec_map all_aux (List.length types) (it_name main) 0 1 nil))
            (all (all_names types)))
           (let ((r0 (R.R env (st_clear_memo st) lctx params aux recmap)))  ; a new environment: fresh memo
             (match (restore_types r0 aux_env types all none)

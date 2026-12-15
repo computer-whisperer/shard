@@ -13,7 +13,7 @@
 ;;;   - FVar is K-internal: locally nameless checking opens a binder with
 ;;;     a fresh FVar in a local context; a raw input containing one is
 ;;;     Malformed (`check_no_metavar_no_fvar`).
-;;;   - de Bruijn indices and projection indices are Int ≥ 0.
+;;;   - de Bruijn indices and projection indices are Nat; ids (FVar, MVar, a node's) are Int.
 ;;;
 ;;; REPRESENTATION: annotated nodes with
 ;;; identity — the pin's own mechanism (expr.h `expr_data`: cached hash,
@@ -73,10 +73,10 @@
   (LitStr (List Int)))  ; a string literal as its UTF-8 bytes
 
 ;; the node data (expr.h `expr_data`): id, hash, loose-bvar range, has_fvar, has_lparam, has_mvar
-(type D (D Int Int Int Bool Bool Bool))
+(type D (D Int Int Nat Bool Bool Bool))
 
 (type Expr
-  (BVar D Int)  ; bound variable, de Bruijn index
+  (BVar D Nat)  ; bound variable, de Bruijn index
   (FVar D Int)  ; K-internal free variable (local context id)
   (Sort D Level)  ; Sort u
   (Const D Name (List Level))  ; a constant with universe arguments
@@ -85,7 +85,7 @@
   (Pi D Name BinderInfo Expr Expr)  ; (x : A) → B
   (Let D Name Expr Expr Expr)  ; let x : A := v; b
   (Lit D Literal)
-  (Proj D Name Int Expr)  ; e.i on structure S: (Proj S i e)
+  (Proj D Name Nat Expr)  ; e.i on structure S: (Proj S i e)
   (MVar D Int))  ; ?m — an elaboration metavariable (never in K's terms)
 ;; the size of a term — `Expr.size`, 1 and the sizes of the terms under it —, what the functions
 ;; that call each other over a term are measured by; a definition with no program
@@ -351,14 +351,14 @@
 (fn d_hash ((d D)) Int
   (match d
     ((D _ h _ _ _ _) h)))
-(fn d_range ((d D)) Int
+(fn d_range ((d D)) Nat
   (match d
     ((D _ _ r _ _ _) r)))
 
 (fn expr_id ((e Expr)) Int (d_id (expr_d e)))
 (fn hash_expr ((e Expr)) Int (d_hash (expr_d e)))
 ;; get_loose_bvar_range: 0 for a closed term, else 1 + the largest loose index
-(fn loose_bvar_range ((e Expr)) Int (d_range (expr_d e)))
+(fn loose_bvar_range ((e Expr)) Nat (d_range (expr_d e)))
 (fn has_loose_bvars ((e Expr)) Bool (< 0 (loose_bvar_range e)))
 (fn has_fvar ((e Expr)) Bool
   (match (expr_d e)
@@ -380,7 +380,7 @@
 
 ;; ---- constructors ---------------------------------------------------------------------
 ;; leaves: always anonymous
-(fn mk_bvar ((i Int)) Expr (BVar (D 0 (mix 29 i) (+ i 1) false false false) i))
+(fn mk_bvar ((i Nat)) Expr (BVar (D 0 (mix 29 i) (+ i 1) false false false) i))
 (fn mk_fvar ((i Int)) Expr (FVar (D 0 (mix 31 i) 0 true false false) i))
 (fn mk_sort ((u Level)) Expr
   (Expr.Sort (D 0 (mix 37 (hash_level u)) 0 false (level_has_param u) (level_has_mvar u)) u))
@@ -399,13 +399,13 @@
     ((D _ hf rf ff pf mf)
      (match (expr_d a)
        ((D _ ha ra fa pa ma)
-        (D id (mix3 43 hf ha) (max_int rf ra) (if ff true fa) (if pf true pa) (if mf true ma)))))))
+        (D id (mix3 43 hf ha) (max_nat rf ra) (if ff true fa) (if pf true pa) (if mf true ma)))))))
 (fn d_bind ((id Int) (tag Int) (dm Expr) (b Expr)) D
   (match (expr_d dm)
     ((D _ hd rd fd pd md)
      (match (expr_d b)
        ((D _ hb rb fb pb mb)
-        (D id (mix3 tag hd hb) (max_int rd (- rb 1)) (if fd true fb) (if pd true pb) (if md true mb)))))))
+        (D id (mix3 tag hd hb) (max_nat rd (- rb 1)) (if fd true fb) (if pd true pb) (if md true mb)))))))
 (fn d_let ((id Int) (t Expr) (v Expr) (b Expr)) D
   (match (expr_d t)
     ((D _ ht rt ft pt mt)
@@ -413,7 +413,7 @@
        ((D _ hv rv fv pv mv)
         (match (expr_d b)
           ((D _ hb rb fb pb mb)
-           (D id (mix3 59 (mix ht hv) hb) (max_int (max_int rt rv) (- rb 1))
+           (D id (mix3 59 (mix ht hv) hb) (max_nat (max_nat rt rv) (- rb 1))
              (if ft true
              (if fv true
              fb))
@@ -423,7 +423,7 @@
              (if mt true
              (if mv true
              mb))))))))))
-(fn d_proj ((id Int) (s Name) (i Int) (x Expr)) D
+(fn d_proj ((id Int) (s Name) (i Nat) (x Expr)) D
   (match (expr_d x)
     ((D _ hx rx fx px mx) (D id (mix3 71 (mix (hash_name s) i) hx) rx fx px mx))))
 
@@ -437,7 +437,7 @@
 (fn mk_lam ((n Name) (bi BinderInfo) (dm Expr) (b Expr)) Expr (Lam (d_bind 0 47 dm b) n bi dm b))
 (fn mk_pi ((n Name) (bi BinderInfo) (dm Expr) (b Expr)) Expr (Pi (d_bind 0 53 dm b) n bi dm b))
 (fn mk_let ((n Name) (t Expr) (v Expr) (b Expr)) Expr (Let (d_let 0 t v b) n t v b))
-(fn mk_proj ((s Name) (i Int) (x Expr)) Expr (Proj (d_proj 0 s i x) s i x))
+(fn mk_proj ((s Name) (i Nat) (x Expr)) Expr (Proj (d_proj 0 s i x) s i x))
 
 ;; identified compound nodes (an id minted from St)
 (fn new_app ((st St) (f Expr) (a Expr)) (Prod St Expr)
@@ -452,7 +452,7 @@
 (fn new_let ((st St) (n Name) (t Expr) (v Expr) (b Expr)) (Prod St Expr)
   (match (st_fresh_node st)
     ((Prod.mk st1 id) (Prod.mk st1 (Let (d_let id t v b) n t v b)))))
-(fn new_proj ((st St) (s Name) (i Int) (x Expr)) (Prod St Expr)
+(fn new_proj ((st St) (s Name) (i Nat) (x Expr)) (Prod St Expr)
   (match (st_fresh_node st)
     ((Prod.mk st1 id) (Prod.mk st1 (Proj (d_proj id s i x) s i x)))))
 
@@ -1090,7 +1090,7 @@
 ;; ---- loose bound variables ---------------------------------------------
 
 ;; has_loose_bvar(e, i): does the loose index i occur?
-(fn has_loose_bvar ((e Expr) (i Int)) Bool
+(fn has_loose_bvar ((e Expr) (i Nat)) Bool
   (measure (struct e))
   (if (<= (loose_bvar_range e) i) false
   (match e
@@ -1107,7 +1107,7 @@
 
 ;; lift_loose_bvars(e, s, d): every loose index ≥ s becomes index + d;
 ;; a subterm whose range is ≤ s has no such index and is kept as it is
-(fn lift_loose_bvars ((st St) (e Expr) (s Int) (d Int)) (Prod St Expr)
+(fn lift_loose_bvars ((st St) (e Expr) (s Nat) (d Nat)) (Prod St Expr)
   (measure (struct e))
   (if (= d 0) (Prod.mk st e)
   (if (<= (loose_bvar_range e) s) (Prod.mk st e)
@@ -1142,7 +1142,7 @@
 
 ;; lower_loose_bvars(e, s, d): every loose index ≥ s becomes index − d
 ;; (precondition: no loose index in [s−d, s))
-(fn lower_loose_bvars ((st St) (e Expr) (s Int) (d Int)) (Prod St Expr)
+(fn lower_loose_bvars ((st St) (e Expr) (s Nat) (d Nat)) (Prod St Expr)
   (measure (struct e))
   (if (<= (loose_bvar_range e) s) (Prod.mk st e)
   (match e
@@ -1179,19 +1179,21 @@
 ;;   subst[vidx − (s+offset)] lifted by offset   if vidx < s+offset+n
 ;;   BVar (vidx − n)                              otherwise
 ;; A subterm with range ≤ s+offset has no such index and is kept as it is
-;; (the pin's `s1 >= get_loose_bvar_range(m)` return).
-(fn instantiate_go ((st St) (e Expr) (s Int) (subst (List Expr)) (n Int) (offset Int))
+;; (the pin's `s1 >= get_loose_bvar_range(m)` return), and so is a variable
+;; below s+offset whatever its node says of its range (the pin's `vidx >= s1`).
+(fn instantiate_go ((st St) (e Expr) (s Nat) (subst (List Expr)) (n Nat) (offset Nat))
   (Prod St Expr)
   (measure (struct e))
   (let ((s1 (+ s offset)))
     (if (<= (loose_bvar_range e) s1) (Prod.mk st e)
     (match e
       ((BVar _ i)
+       (if (< i s1) (Prod.mk st e)
        (if (< i (+ s1 n))
-         (match (nth subst (- i s1))
+         (match (List.get?Internal subst (- i s1))
            ((some v) (lift_loose_bvars st v 0 offset))
            (none (Prod.mk st e)))
-         (Prod.mk st (mk_bvar (- i n)))))
+         (Prod.mk st (mk_bvar (- i n))))))
       ((App _ f a)
        (match (instantiate_go st f s subst n offset)
          ((Prod.mk st1 f1)
@@ -1219,8 +1221,8 @@
          ((Prod.mk st1 x1) (new_proj st1 sn i x1))))
       (_ (Prod.mk st e))))))
 
-(fn instantiate_n ((st St) (e Expr) (s Int) (subst (List Expr))) (Prod St Expr)
-  (let ((n (len subst)))
+(fn instantiate_n ((st St) (e Expr) (s Nat) (subst (List Expr))) (Prod St Expr)
+  (let ((n (List.length subst)))
     (if (= n 0) (Prod.mk st e)
     (if (<= (loose_bvar_range e) s) (Prod.mk st e)
     (instantiate_go st e s subst n 0)))))
@@ -1240,7 +1242,7 @@
 ;; i-th fvar becomes BVar (offset + n − i − 1). A subterm without fvars is
 ;; kept; a rebuilt node whose children did not change is kept too (the
 ;; pin's `update_*` identity preservation).
-(fn abstract_go ((st St) (e Expr) (ids (List Int)) (n Int) (offset Int)) (Prod St Expr)
+(fn abstract_go ((st St) (e Expr) (ids (List Int)) (n Nat) (offset Nat)) (Prod St Expr)
   (measure (struct e))
   (if (bool_not (has_fvar e)) (Prod.mk st e)
   (match e
@@ -1285,14 +1287,14 @@
        ((Prod.mk st1 x1) (if (same_node x x1) (Prod.mk st1 e) (new_proj st1 sn i x1)))))
     (_ (Prod.mk st e)))))
 
-(fn index_of_int ((x Int) (xs (List Int)) (i Int)) (Option Int)
+(fn index_of_int ((x Int) (xs (List Int)) (i Nat)) (Option Nat)
   (measure (struct xs))
   (match xs
     (nil none)
     ((cons y r) (if (= x y) (some i) (index_of_int x r (+ i 1))))))
 
 (fn abstract_fvars ((st St) (e Expr) (ids (List Int))) (Prod St Expr)
-  (if (has_fvar e) (abstract_go st e ids (len ids) 0) (Prod.mk st e)))
+  (if (has_fvar e) (abstract_go st e ids (List.length ids) 0) (Prod.mk st e)))
 
 ;; ---- application spines ---------------------------------------------------
 
@@ -1391,7 +1393,7 @@
       (exact (get_app_args_lt t)))
     (arith (exprs_weight.eq_2 a (cons b r)) (exprs_weight.eq_2 b r))))
 
-(fn get_app_num_args ((e Expr)) Int
+(fn get_app_num_args ((e Expr)) Nat
   (measure (struct e))
   (match e
     ((App _ f _) (+ 1 (get_app_num_args f)))
@@ -1457,27 +1459,30 @@
 
 ;; cheap_beta_reduce (instantiate.cpp l. 211): strip as many lambdas as
 ;; there are arguments; if the remaining body has no loose bvars, drop the
-;; consumed arguments; if it is a bare BVar, select that argument; else
-;; leave the term alone.
+;; consumed arguments; if it is a bare BVar of one of the stripped binders,
+;; select that argument (the pin asserts the index is below the count; a
+;; variable from further out leaves the term alone); else leave the term alone.
 (fn cheap_beta_reduce ((st St) (e Expr)) (Prod St Expr)
   (match e
     ((App _ _ _)
      (let ((fn (get_app_fn e)) (args (get_app_args e)))
        (if (is_lambda fn)
-         (match (strip_lambdas fn (len args) 0)
+         (match (strip_lambdas fn (List.length args) 0)
            ((Prod.mk body i)
-            (if (bool_not (has_loose_bvars body)) (mk_app_list st body (drop i args))
+            (if (bool_not (has_loose_bvars body)) (mk_app_list st body (List.drop i args))
             (match body
               ((BVar _ k)
-               (match (nth args (- (- i k) 1))
-                 ((some a) (mk_app_list st a (drop i args)))
-                 (none (Prod.mk st e))))
+               (if (< k i)
+                 (match (List.get?Internal args (- (- i k) 1))
+                   ((some a) (mk_app_list st a (List.drop i args)))
+                   (none (Prod.mk st e)))
+                 (Prod.mk st e)))
               (_ (Prod.mk st e))))))
          (Prod.mk st e))))
     (_ (Prod.mk st e))))
 
 ;; strip up to n lambdas; returns (body, number stripped)
-(fn strip_lambdas ((f Expr) (n Int) (i Int)) (Prod Expr Int)
+(fn strip_lambdas ((f Expr) (n Nat) (i Nat)) (Prod Expr Nat)
   (measure (struct f))
   (match f
     ((Lam _ _ _ _ b) (if (< i n) (strip_lambdas b n (+ i 1)) (Prod.mk f i)))
@@ -1486,10 +1491,10 @@
 ;; beta-reduce the head with all available arguments at once (the App case
 ;; of whnf_core, type_checker.cpp l. 517–524): consume min(#lambdas, #args)
 (fn beta_head ((st St) (f Expr) (args (List Expr))) (Prod St Expr)
-  (match (strip_lambdas f (len args) 0)
+  (match (strip_lambdas f (List.length args) 0)
     ((Prod.mk body m)
-     (match (instantiate_n st body 0 (rev (take m args)))
-       ((Prod.mk st1 r) (mk_app_list st1 r (drop m args)))))))
+     (match (instantiate_n st body 0 (rev (List.take m args)))
+       ((Prod.mk st1 r) (mk_app_list st1 r (List.drop m args)))))))
 
 ;; ---- rendering (diagnostics, tests) ----------------------------------------
 

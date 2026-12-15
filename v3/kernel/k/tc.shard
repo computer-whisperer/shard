@@ -17,7 +17,6 @@
 ;;; success/failure; below, "the memo tables") change cost, never verdicts.
 
 (import "env.shard")
-(import "../../std/list.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -385,20 +384,20 @@
   (Prod St Expr)
   (let ((ids (fvar_ids fvars)))
     (match (abstract_fvars st b ids)
-      ((Prod.mk st1 b1) (mk_binding_fold c st1 is_lam ids (len ids) b1 rdl)))))
+      ((Prod.mk st1 b1) (mk_binding_fold c st1 is_lam ids (List.length ids) b1 rdl)))))
 
-(fn mk_binding_fold ((c Ctx) (st St) (is_lam Bool) (ids (List Int)) (i Int) (r Expr) (rdl Bool))
+(fn mk_binding_fold ((c Ctx) (st St) (is_lam Bool) (ids (List Int)) (i Nat) (r Expr) (rdl Bool))
   (Prod St Expr)
-  (measure (Int.natAbs i))
+  (measure i)
   (if (<= i 0) (Prod.mk st r)
   (let ((j (- i 1)))
-    (match (nth ids j)
+    (match (List.get?Internal ids j)
       (none (Prod.mk st r))
       ((some id)
        (match (lctx_find (ctx_lctx c) id)
          (none (Prod.mk st r))
          ((some (LDecl _ nm ty val bi))
-          (let ((pre (take j ids)))
+          (let ((pre (List.take j ids)))
             (match val
               ((some v)
                (if (bool_or (bool_not rdl) (has_loose_bvar r 0))
@@ -415,14 +414,11 @@
                   ((Prod.mk st1 ty1)
                    (match (if is_lam (new_lam st1 nm bi ty1 r) (new_pi st1 nm bi ty1 r))
                      ((Prod.mk st2 r1) (mk_binding_fold c st2 is_lam ids j r1 rdl)))))))))))))))
-(fulfills mk_binding_fold.dec_1
-  (by (intro p h id hid w nm ty val bi hl v hv hc st1 r1 h1) (apply natAbs_pred (arith))))
+(fulfills mk_binding_fold.dec_1 (by (intro p h id hid w nm ty val bi hl v hv hc st1 r1 h1) (arith)))
 (fulfills mk_binding_fold.dec_2
-  (by
-    (intro p h id hid w nm ty val bi hl v hv hc st1 ty1 h1 st2 v1 h2 st3 r1 h3)
-    (apply natAbs_pred (arith))))
+  (by (intro p h id hid w nm ty val bi hl v hv hc st1 ty1 h1 st2 v1 h2 st3 r1 h3) (arith)))
 (fulfills mk_binding_fold.dec_3
-  (by (intro p h id hid w nm ty val bi hl hv st1 ty1 h1 st2 r1 h2) (apply natAbs_pred (arith))))
+  (by (intro p h id hid w nm ty val bi hl hv st1 ty1 h1 st2 r1 h2) (arith)))
 
 ;; ---- constant info accessors -----------------------------------------------
 
@@ -505,7 +501,7 @@
 (fn is_non_rec_structure ((e CheckedEnv) (n Name)) Bool
   (match (env_find e n)
     ((some (InductInfo _ _ nidx _ ctors _ isrec _ _))
-     (bool_and (= (len ctors) 1) (bool_and (= nidx 0) (bool_not isrec))))
+     (bool_and (= (List.length ctors) 1) (bool_and (= nidx 0) (bool_not isrec))))
     (_ false)))
 
 (fn first_ctor ((e CheckedEnv) (n Name)) (Option Name)
@@ -573,7 +569,7 @@
      (if (< b 240) (utf8_take 2 (band b 15) r)
      (utf8_take 3 (band b 7) r)))))))
 
-(fn utf8_take ((k Int) (acc Int) (bs (List Int))) (List Int)
+(fn utf8_take ((k Nat) (acc Int) (bs (List Int))) (List Int)
   (measure (+ (* 2 (List.length bs)) 1))
   (if (= k 0) (cons acc (utf8_decode bs))
   (match bs
@@ -700,7 +696,7 @@
   (match (env_find (ctx_env c) n)
     (none (KFail (FRej (RuleViolation (sym "unknown_constant")))))
     ((some info)
-     (if (bool_not (= (len (ci_lparams info)) (len ls)))
+     (if (bool_not (= (List.length (ci_lparams info)) (List.length ls)))
        (KFail (FRej (RuleViolation (sym "universe_arity"))))
      (if io
        (match (inst_type_lparams st info ls)
@@ -897,9 +893,8 @@
            (if ok (KOk st3 true) (KFail (FRej (RuleViolation (sym "let_type_mismatch"))))))))))))
 
 ;; infer_proj (l. 247)
-(fn infer_proj ((c Ctx) (st St) (d Nat) (sname Name) (idx Int) (x Expr) (io Bool)) (KRes Expr)
+(fn infer_proj ((c Ctx) (st St) (d Nat) (sname Name) (idx Nat) (x Expr) (io Bool)) (KRes Expr)
   (measure d 9 0)
-  (if (< idx 0) (KFail (FRej (RuleViolation (sym "invalid_projection"))))
   (match (infer c st d x io)
     ((KFail f) (KFail f))
     ((KOk st1 xty0)
@@ -913,7 +908,7 @@
              (match (env_find (ctx_env c) iname)
                ((some (InductInfo _ nparams nindices _ (cons ctor nil) _ _ _ _))
                 (let ((args (get_app_args xty)))
-                  (if (bool_not (= (len args) (+ nparams nindices)))
+                  (if (bool_not (= (+ nparams nindices) (List.length args)))
                     (KFail (FRej (RuleViolation (sym "invalid_projection"))))
                     (match (env_find (ctx_env c) ctor)
                       (none (KFail (FRej (RuleViolation (sym "invalid_projection")))))
@@ -923,11 +918,11 @@
                          ((KOk st3 isp)
                           (match (inst_type_lparams st3 cinfo ls)
                             ((Prod.mk st30 cty)
-                             (match (proj_skip_params c st30 d cty (take nparams args))
+                             (match (proj_skip_params c st30 d cty (List.take nparams args))
                                ((KFail f) (KFail f))
                                ((KOk st4 r) (proj_walk_fields c st4 d r iname idx 0 x isp))))))))))))
                (_ (KFail (FRej (RuleViolation (sym "invalid_projection"))))))))
-          (_ (KFail (FRej (RuleViolation (sym "invalid_projection"))))))))))))
+          (_ (KFail (FRej (RuleViolation (sym "invalid_projection")))))))))))
 
 (fn proj_skip_params ((c Ctx) (st St) (d Nat) (r Expr) (params (List Expr))) (KRes Expr)
   (measure d 5 (List.length params))
@@ -943,12 +938,12 @@
              ((Prod.mk st2 b1) (proj_skip_params c st2 d b1 rest))))
           (_ (KFail (FRej (RuleViolation (sym "invalid_projection")))))))))))
 
-;; the walk counts the fields up to the index, and a field past it — a negative index — is an
-;; invalid projection: the fields left are what it descends by
+;; the walk counts the fields up to the index, and the fields left are what it descends by:
+;; the test past the equality is the descent's — from 0 the count is never past the index
 (fn proj_walk_fields
-  ((c Ctx) (st St) (d Nat) (r Expr) (iname Name) (idx Int) (i Int) (x Expr) (isp Bool))
+  ((c Ctx) (st St) (d Nat) (r Expr) (iname Name) (idx Nat) (i Nat) (x Expr) (isp Bool))
   (KRes Expr)
-  (measure d 8 (Int.natAbs (- idx i)))
+  (measure d 8 (- idx i))
   (match (whnf c st d r)
     ((KFail f) (KFail f))
     ((KOk st1 r1)
@@ -1080,7 +1075,7 @@
        ((KOk st1 x1) (reduce_proj_core c st1 d x1 sname idx)))))
     (_ (KOk st none))))
 
-(fn reduce_proj_core ((c Ctx) (st St) (d Nat) (x0 Expr) (sname Name) (idx Int)) (KRes (Option Expr))
+(fn reduce_proj_core ((c Ctx) (st St) (d Nat) (x0 Expr) (sname Name) (idx Nat)) (KRes (Option Expr))
   (measure d 5 0)
   (let
     ((major (KRes Expr)
@@ -1098,7 +1093,7 @@
           (match (env_find (ctx_env c) mk)
             ((some (CtorInfo _ induct _ nparams _ _))
              (if (bool_not (name_eq induct sname)) (KOk st1 none)
-             (KOk st1 (nth (get_app_args x) (+ nparams idx)))))
+             (KOk st1 (List.get?Internal (get_app_args x) (+ nparams idx)))))
             (_ (KOk st1 none))))
          (_ (KOk st1 none)))))))
 
@@ -1116,14 +1111,14 @@
   (match (get_app_fn e)
     ((Const _ fnn _)
      (let
-       ((mk_pos Int
+       ((mk_pos Nat
           (if (name_eq fnn (nm_quot_lift)) 5
           (if (name_eq fnn (nm_quot_ind)) 4
-          -1)))
+          0)))
         (args (get_app_args e)))
-       (if (< mk_pos 0) (KOk st none)
-       (if (<= (len args) mk_pos) (KOk st none)
-       (match (nth args mk_pos)
+       (if (= mk_pos 0) (KOk st none)
+       (if (<= (List.length args) mk_pos) (KOk st none)
+       (match (List.get?Internal args mk_pos)
          (none (KOk st none))
          ((some mk0)
           (match (whnf c st d mk0)
@@ -1131,22 +1126,22 @@
             ((KOk st1 mk)
              (if
                (bool_and (is_const_named (get_app_fn mk) (nm_quot_mk)) (= (get_app_num_args mk) 3))
-               (match (nth args 3)
+               (match (List.get?Internal args 3)
                  (none (KOk st1 none))
                  ((some f)
                   (match mk
                     ((App _ _ a)
                      (match (new_app st1 f a)
                        ((Prod.mk st2 fa)
-                        (match (mk_app_list st2 fa (drop (+ mk_pos 1) args))
+                        (match (mk_app_list st2 fa (List.drop (+ mk_pos 1) args))
                           ((Prod.mk st3 r) (KOk st3 (some r)))))))
                     (_ (KOk st1 none)))))
                (KOk st1 none))))))))))
     (_ (KOk st none))))
 
 ;; the inductive of a recursor's major premise (recursor_val::get_major_induct)
-(fn rec_major_induct ((ty Expr) (major_idx Int)) (Option Name)
-  (measure (Int.natAbs major_idx))
+(fn rec_major_induct ((ty Expr) (major_idx Nat)) (Option Name)
+  (measure major_idx)
   (match ty
     ((Pi _ _ _ dom body)
      (if (<= major_idx 0)
@@ -1155,7 +1150,7 @@
          (_ none))
        (rec_major_induct body (- major_idx 1))))
     (_ none)))
-(fulfills rec_major_induct.dec_1 (by (intro p a b c dom body hm h) (apply natAbs_pred (arith))))
+(fulfills rec_major_induct.dec_1 (by (intro p a b c dom body hm h) (arith)))
 
 ;; get_rec_rule_for (inductive.cpp l. 118)
 (fn rec_rule_for ((rules (List RecursorRule)) (major Expr)) (Option RecursorRule)
@@ -1169,13 +1164,13 @@
     (_ none)))
 
 ;; mk_nullary_cnstr (inductive.cpp l. 88)
-(fn mk_nullary_cnstr ((c Ctx) (st St) (ty Expr) (nparams Int)) (Prod St (Option Expr))
+(fn mk_nullary_cnstr ((c Ctx) (st St) (ty Expr) (nparams Nat)) (Prod St (Option Expr))
   (match (get_app_fn ty)
     ((Const _ dn ls)
      (match (first_ctor (ctx_env c) dn)
        (none (Prod.mk st none))
        ((some cn)
-        (match (mk_app_list st (mk_const cn ls) (take nparams (get_app_args ty)))
+        (match (mk_app_list st (mk_const cn ls) (List.take nparams (get_app_args ty)))
           ((Prod.mk st1 k) (Prod.mk st1 (some k)))))))
     (_ (Prod.mk st none))))
 
@@ -1188,24 +1183,24 @@
        ((some cn)
         (match (env_find (ctx_env c) cn)
           ((some (CtorInfo _ _ _ nparams nfields _))
-           (match (mk_app_list st (mk_const cn ls) (take nparams (get_app_args ety)))
+           (match (mk_app_list st (mk_const cn ls) (List.take nparams (get_app_args ety)))
              ((Prod.mk st1 head)
               (match (proj_list st1 iname e 0 nfields)
                 ((Prod.mk st2 projs) (mk_app_list st2 head projs))))))
           (_ (Prod.mk st e))))))
     (_ (Prod.mk st e))))
 
-(fn proj_list ((st St) (iname Name) (e Expr) (i Int) (n Int)) (Prod St (List Expr))
-  (measure (Int.natAbs (- n i)))
+(fn proj_list ((st St) (iname Name) (e Expr) (i Nat) (n Nat)) (Prod St (List Expr))
+  (measure (- n i))
   (if (<= n i) (Prod.mk st nil)
   (match (new_proj st iname i e)
     ((Prod.mk st1 p)
      (match (proj_list st1 iname e (+ i 1) n)
        ((Prod.mk st2 r) (Prod.mk st2 (cons p r))))))))
-(fulfills proj_list.dec_1 (by (intro p h st1 q hm) (apply natAbs_lt (arith) (arith))))
+(fulfills proj_list.dec_1 (by (intro p h st1 q hm) (arith)))
 
 ;; to_cnstr_when_K (inductive.h l. 20)
-(fn to_cnstr_when_K ((c Ctx) (st St) (d Nat) (induct Name) (nparams Int) (e Expr)) (KRes Expr)
+(fn to_cnstr_when_K ((c Ctx) (st St) (d Nat) (induct Name) (nparams Nat) (e Expr)) (KRes Expr)
   (measure d 5 0)
   (match (infer c st d e true)
     ((KFail f) (KFail f))
@@ -1267,9 +1262,9 @@
            (rty Expr
              (match cv
                ((ConstantVal _ _ t) t))))
-          (if (<= (len rec_args) major_idx) (KOk st none)
-          (if (bool_not (= (len rls) (len rlparams))) (KOk st none)
-          (match (nth rec_args major_idx)
+          (if (<= (List.length rec_args) major_idx) (KOk st none)
+          (if (bool_not (= (List.length rls) (List.length rlparams))) (KOk st none)
+          (match (List.get?Internal rec_args major_idx)
             (none (KOk st none))
             ((some major0)
              (match (rec_major_induct rty major_idx)
@@ -1297,18 +1292,19 @@
                              (none (KOk st3 none))
                              ((some (RecursorRule _ nfields rhs0))
                               (let ((major_args (get_app_args major)))
-                                (if (< (len major_args) nfields) (KOk st3 none)
+                                (if (< (List.length major_args) nfields) (KOk st3 none)
                                 (match (expr_inst_lparams st3 rhs0 rlparams rls)
                                   ((Prod.mk st4 rhs)
                                    (match
                                      (mk_app_list st4 rhs
-                                       (take (+ nparams (+ nmotives nminors)) rec_args))
+                                       (List.take (+ nparams (+ nmotives nminors)) rec_args))
                                      ((Prod.mk st5 r1)
                                       (match
                                         (mk_app_list st5 r1
-                                          (drop (- (len major_args) nfields) major_args))
+                                          (List.drop (- (List.length major_args) nfields) major_args))
                                         ((Prod.mk st6 r2)
-                                         (match (mk_app_list st6 r2 (drop (+ major_idx 1) rec_args))
+                                         (match
+                                           (mk_app_list st6 r2 (List.drop (+ major_idx 1) rec_args))
                                            ((Prod.mk st7 r3) (KOk st7 (some r3)))))))))))))))))))))))))))))
        (_ (KOk st none))))
     (_ (KOk st none))))
@@ -1320,7 +1316,7 @@
      (match (env_find (ctx_env c) n)
        ((some info)
         (match (ci_value info)
-          ((some _) (if (= (len ls) (len (ci_lparams info))) (some info) none))
+          ((some _) (if (= (List.length ls) (List.length (ci_lparams info))) (some info) none))
           (none none)))
        (none none)))
     (_ none)))
@@ -1332,7 +1328,7 @@
     ((Const _ n ls)
      (match (is_delta c e)
        ((some info)
-        (match (if (= (len ls) 0) none (tab_find (memo_unfold (st_memo st)) (get_app_fn e)))
+        (match (if (= (List.length ls) 0) none (tab_find (memo_unfold (st_memo st)) (get_app_fn e)))
           ((some v)
            (match (mk_app_list st v (get_app_args e))
              ((Prod.mk st2 r) (Prod.mk st2 (some r)))))
@@ -1340,7 +1336,7 @@
             (match (inst_value_lparams st info ls)
               ((Prod.mk st1 (some v))
                (match
-                 (mk_app_list (if (= (len ls) 0) st1 (st_add_unfold st1 (get_app_fn e) v)) v
+                 (mk_app_list (if (= (List.length ls) 0) st1 (st_add_unfold st1 (get_app_fn e) v)) v
                    (get_app_args e))
                  ((Prod.mk st2 r) (Prod.mk st2 (some r)))))
               ((Prod.mk st1 none) (Prod.mk st1 none))))))
@@ -1713,11 +1709,11 @@
                 ((KFail f) (KFail f))
                 ((KOk st3 ok)
                  (if (bool_not ok) (KOk st3 false)
-                 (eta_struct_fields c st3 d induct t (drop nparams (get_app_args s)) 0)))))))))))
+                 (eta_struct_fields c st3 d induct t (List.drop nparams (get_app_args s)) 0)))))))))))
        (_ (KOk st false))))
     (_ (KOk st false))))
 
-(fn eta_struct_fields ((c Ctx) (st St) (d Nat) (induct Name) (t Expr) (fields (List Expr)) (i Int))
+(fn eta_struct_fields ((c Ctx) (st St) (d Nat) (induct Name) (t Expr) (fields (List Expr)) (i Nat))
   (KRes Bool)
   (measure d 2 (List.length fields))
   (match fields
@@ -1740,7 +1736,7 @@
   (measure d 3 0)
   (if (bool_and (is_app t) (is_app s))
     (let ((targs (get_app_args t)) (sargs (get_app_args s)))
-      (if (bool_not (= (len targs) (len sargs))) (KOk st false)
+      (if (bool_not (= (List.length targs) (List.length sargs))) (KOk st false)
       (match (is_def_eq c st d (get_app_fn t) (get_app_fn s))
         ((KFail f) (KFail f))
         ((KOk st1 ok) (if ok (is_def_eq_args c st1 d targs sargs) (KOk st1 false))))))
@@ -1951,7 +1947,7 @@
        ((KOk st2 none) (KOk st2 none))))))
 
 ;; lazy_delta_proj_reduction (l. 1123): the pin's `while (true)`, as above
-(fn lazy_delta_proj_reduction ((c Ctx) (st St) (d Nat) (t Expr) (s Expr) (sname Name) (idx Int))
+(fn lazy_delta_proj_reduction ((c Ctx) (st St) (d Nat) (t Expr) (s Expr) (sname Name) (idx Nat))
   (KRes Bool)
   (measure d 8 (- (ctx_max_ticks c) (st_ticks st)))
   (match (lazy_delta_step c st d t s)
@@ -2241,23 +2237,23 @@
 (fulfills check_let_value.dec_3
   (by (intro x1 x2 x3 x4 x5 x6 x7 x8 x9) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_1
-  (by (intro x1 x2 x3 x4 x5 x6 x7 x8) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+  (by (intro x1 x2 x3 x4 x5 x6 x7) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_2
-  (by (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+  (by (intro x1 x2 x3 x4 x5 x6 x7 x8 x9) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_3
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24
-      x25 x26 x27 x28 x29 x30)
+      x25 x26 x27 x28 x29)
     (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_4
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24
-      x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35)
+      x25 x26 x27 x28 x29 x30 x31 x32 x33 x34)
     (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_5
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24
-      x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35 x36 x37)
+      x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35 x36)
     (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills proj_skip_params.dec_1
   (by (intro x1 x2 x3 x4 x5 x6 x7 x8) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
@@ -2272,7 +2268,7 @@
 (fulfills proj_walk_fields.dec_2
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 hlt x20)
-    (apply Prod.Lex.right (apply Prod.Lex.right (apply natAbs_lt (arith) (arith))))))
+    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
 (fulfills proj_walk_fields.dec_3
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21)
@@ -2281,7 +2277,7 @@
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 hlt x20 x21 x22 x23 x24
       x25 x26 x27 x28 x29)
-    (apply Prod.Lex.right (apply Prod.Lex.right (apply natAbs_lt (arith) (arith))))))
+    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
 (fulfills proj_walk_fields.dec_5
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19)

@@ -24,6 +24,10 @@
 #               named function that fixes its type; a `let`'s binding read at the type it
 #               states, one that names a type parameter too; a type argument that only the
 #               type expected of the call fixes
+#             — v3/pins/readings/forward.shard: a call of a function declared later in the
+#               file, its arguments at the callee's parameter types and the call at its
+#               result type; read by a load that checks and, once more, by the reading of
+#               programs alone (`load.shard --unchecked`), each the reader's text
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
@@ -53,7 +57,7 @@ s=$(date +%s)
 # $d/R, what it left unread in $d/E, its exit code in $rc
 both() {
   local root=$1 file=$2; shift 2
-  "$EVAL" direct v3/tools/load.shard --root "$root" $INIT --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
+  "$EVAL" direct v3/tools/load.shard --root "$root" $INIT ${UNCHECKED:-} --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
     || { echo "plain_test: load --dump failed on $file"; head -3 "$d/L"; return 1; }
   "$RUST" dump --root "$root" --facts "$d/facts" "$file" > "$d/R" 2> "$d/E"; rc=$?
 }
@@ -88,6 +92,9 @@ complete v3 v3/pins/readings/build_proof.shard
 complete v3 v3/examples/template/add_offset.shard
 complete v3 v3/examples/template/named.shard
 complete v3 v3/pins/readings/stated.shard
+# a function declared later in the file: by the load that checks, then by the build's reading
+complete v3 v3/pins/readings/forward.shard
+UNCHECKED=--unchecked complete v3 v3/pins/readings/forward.shard
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration

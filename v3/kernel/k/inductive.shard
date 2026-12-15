@@ -57,12 +57,12 @@
     (List LDecl)  ; 2 local context (params, indices, majors, motives, minors, fields)
     (List Name)  ; 3 lparams
     (List Level)  ; 4 levels = params as levels
-    Int  ; 5 nparams
+    Nat  ; 5 nparams
     Bool  ; 6 is_unsafe
-    Int  ; 7 nnested
+    Nat  ; 7 nnested
     (List InductiveType)  ; 8 the types being declared
     (List Expr)  ; 9 params (fvars)
-    (List Int)  ; 10 nindices per type
+    (List Nat)  ; 10 nindices per type
     (List Expr)  ; 11 ind_cnsts: Const name levels per type
     Level  ; 12 result_level
     Bool  ; 13 is_not_zero
@@ -85,13 +85,13 @@
 (fn a_levels ((a A)) (List Level)
   (match a
     ((A _ _ _ _ v _ _ _ _ _ _ _ _ _ _ _ _) v)))
-(fn a_nparams ((a A)) Int
+(fn a_nparams ((a A)) Nat
   (match a
     ((A _ _ _ _ _ n _ _ _ _ _ _ _ _ _ _ _) n)))
 (fn a_unsafe ((a A)) Bool
   (match a
     ((A _ _ _ _ _ _ u _ _ _ _ _ _ _ _ _ _) u)))
-(fn a_nnested ((a A)) Int
+(fn a_nnested ((a A)) Nat
   (match a
     ((A _ _ _ _ _ _ _ n _ _ _ _ _ _ _ _ _) n)))
 (fn a_types ((a A)) (List InductiveType)
@@ -100,7 +100,7 @@
 (fn a_params ((a A)) (List Expr)
   (match a
     ((A _ _ _ _ _ _ _ _ _ p _ _ _ _ _ _ _) p)))
-(fn a_nindices ((a A)) (List Int)
+(fn a_nindices ((a A)) (List Nat)
   (match a
     ((A _ _ _ _ _ _ _ _ _ _ n _ _ _ _ _ _) n)))
 (fn a_ind_cnsts ((a A)) (List Expr)
@@ -138,7 +138,7 @@
 (fn a_set_params ((a A) (x (List Expr))) A
   (match a
     ((A e s l p v n u nn t _ ni ic r z el k ri) (A e s l p v n u nn t x ni ic r z el k ri))))
-(fn a_set_nindices ((a A) (x (List Int))) A
+(fn a_set_nindices ((a A) (x (List Nat))) A
   (match a
     ((A e s l p v n u nn t ps _ ic r z el k ri) (A e s l p v n u nn t ps x ic r z el k ri))))
 (fn a_set_ind_cnsts ((a A) (x (List Expr))) A
@@ -333,7 +333,7 @@
     (cit_types a (a_types a) true nil nil)))
 
 (fn cit_types
-  ((a A) (ts (List InductiveType)) (first Bool) (nidx_acc (List Int)) (cnst_acc (List Expr)))
+  ((a A) (ts (List InductiveType)) (first Bool) (nidx_acc (List Nat)) (cnst_acc (List Expr)))
   (KRes A)
   (measure (struct ts))
   (match ts
@@ -370,7 +370,7 @@
 ;; walk a type's binders: the first nparams are the params (created on the
 ;; first type, def-eq-checked on the others), the rest are indices; returns
 ;; (a, (nindices, result))
-(fn cit_binders ((a0 A) (ty Expr) (i Int) (first Bool) (nidx Int)) (KRes (Prod A (Prod Int Expr)))
+(fn cit_binders ((a0 A) (ty Expr) (i Nat) (first Bool) (nidx Nat)) (KRes (Prod A (Prod Nat Expr)))
   (measure (- (budget_ticks) (st_ticks (a_st a0))))
   (match (a_step a0 (sym "cit_binders"))
     ((KFail f) (KFail f))
@@ -390,7 +390,7 @@
                       ((Prod.mk a3 b1)
                        (if (a_advanced a0 a3) (cit_binders a3 b1 (+ i 1) first nidx)
                        (KFail (FOut RHeartbeats (sym "cit_binders"))))))))
-                 (match (nth (a_params a1) i)
+                 (match (List.get?Internal (a_params a1) i)
                    (none (KFail (FRej (RuleViolation (sym "param_mismatch")))))
                    ((some p)
                     (match (a_is_def_eq a1 dom (ldecl_type_of a1 p))
@@ -483,7 +483,7 @@
   (let ((rec (is_rec_a a)) (refl (is_reflexive_a a)) (all (all_names (a_types a))))
     (dit_go a (a_types a) 0 rec refl all)))
 
-(fn dit_go ((a A) (ts (List InductiveType)) (idx Int) (rec Bool) (refl Bool) (all (List Name)))
+(fn dit_go ((a A) (ts (List InductiveType)) (idx Nat) (rec Bool) (refl Bool) (all (List Name)))
   (KRes A)
   (measure (struct ts))
   (match ts
@@ -493,8 +493,8 @@
        ((some f) (KFail f))
        (none
          (let
-           ((nidx Int
-              (match (nth (a_nindices a) idx)
+           ((nidx Nat
+              (match (List.get?Internal (a_nindices a) idx)
                 ((some n) n)
                 (none 0))))
            (dit_go
@@ -517,20 +517,20 @@
 
 ;; `t` is `I As is` for the i-th type with exactly the params (syntactically)
 ;; and no declared type inside the indices (lean4#2125)
-(fn is_valid_ind_app_i ((a A) (t Expr) (i Int)) Bool
-  (match (nth (a_ind_cnsts a) i)
+(fn is_valid_ind_app_i ((a A) (t Expr) (i Nat)) Bool
+  (match (List.get?Internal (a_ind_cnsts a) i)
     (none false)
     ((some ic)
      (let
        ((args (get_app_args t))
-        (nidx Int
-          (match (nth (a_nindices a) i)
+        (nidx Nat
+          (match (List.get?Internal (a_nindices a) i)
             ((some n) n)
             (none 0))))
        (if (bool_not (expr_eq (get_app_fn t) ic)) false
-       (if (bool_not (= (len args) (+ (a_nparams a) nidx))) false
-       (if (bool_not (exprs_eq (take (a_nparams a) args) (a_params a))) false
-       (bool_not (any_ind_occ a (drop (a_nparams a) args))))))))))
+       (if (bool_not (= (+ (a_nparams a) nidx) (List.length args))) false
+       (if (bool_not (exprs_eq (List.take (a_nparams a) args) (a_params a))) false
+       (bool_not (any_ind_occ a (List.drop (a_nparams a) args))))))))))
 
 (fn any_ind_occ ((a A) (es (List Expr))) Bool
   (measure (struct es))
@@ -538,16 +538,16 @@
     (nil false)
     ((cons e r) (bool_or (has_ind_occ a e) (any_ind_occ a r)))))
 
-(fn is_valid_ind_app ((a A) (t Expr)) (Option Int) (ivia_go a t 0 (len (a_types a))))
-(fn ivia_go ((a A) (t Expr) (i Int) (n Int)) (Option Int)
-  (measure (Int.natAbs (- n i)))
+(fn is_valid_ind_app ((a A) (t Expr)) (Option Nat) (ivia_go a t 0 (List.length (a_types a))))
+(fn ivia_go ((a A) (t Expr) (i Nat) (n Nat)) (Option Nat)
+  (measure (- n i))
   (if (<= n i) none
   (if (is_valid_ind_app_i a t i) (some i)
   (ivia_go a t (+ i 1) n))))
-(fulfills ivia_go.dec_1 (by (intro p h hv) (apply natAbs_lt (arith) (arith))))
+(fulfills ivia_go.dec_1 (by (intro p h hv) (arith)))
 
 ;; is_rec_argument (l. 426): whnf, open every Pi, then a valid app?
-(fn is_rec_argument ((a0 A) (t Expr)) (KRes (Option Int))
+(fn is_rec_argument ((a0 A) (t Expr)) (KRes (Option Nat))
   (measure (- (budget_ticks) (st_ticks (a_st a0))))
   (match (a_step a0 (sym "is_rec_argument"))
     ((KFail f) (KFail f))
@@ -571,7 +571,7 @@
     (apply a_advanced_lt (exact h))))
 
 ;; check_positivity (l. 436)
-(fn check_positivity ((a0 A) (t0 Expr) (cn Name) (arg_idx Int)) (KRes A)
+(fn check_positivity ((a0 A) (t0 Expr) (cn Name) (arg_idx Nat)) (KRes A)
   (measure (- (budget_ticks) (st_ticks (a_st a0))))
   (match (a_step a0 (sym "check_positivity"))
     ((KFail f) (KFail f))
@@ -603,7 +603,7 @@
 
 (fn check_constructors ((a A)) (KRes A) (cc_types a (a_types a) 0))
 
-(fn cc_types ((a A) (ts (List InductiveType)) (idx Int)) (KRes A)
+(fn cc_types ((a A) (ts (List InductiveType)) (idx Nat)) (KRes A)
   (measure (struct ts))
   (match ts
     (nil (KOk (a_st a) a))
@@ -612,7 +612,7 @@
        ((KFail f) (KFail f))
        ((KOk st1 a1) (cc_types (a_set_st a1 st1) r (+ idx 1)))))))
 
-(fn cc_ctors ((a A) (cs (List Constructor)) (idx Int) (seen (List Name))) (KRes A)
+(fn cc_ctors ((a A) (cs (List Constructor)) (idx Nat) (seen (List Name))) (KRes A)
   (measure (struct cs))
   (match cs
     (nil (KOk (a_st a) a))
@@ -631,7 +631,7 @@
 
 ;; walk a constructor's binders: params def-eq the params; fields
 ;; universe-checked and positivity-checked; the result a valid app of type idx
-(fn cc_binders ((a0 A) (t Expr) (i Int) (cn Name) (idx Int)) (KRes A)
+(fn cc_binders ((a0 A) (t Expr) (i Nat) (cn Name) (idx Nat)) (KRes A)
   (measure (- (budget_ticks) (st_ticks (a_st a0))))
   (match (a_step a0 (sym "cc_binders"))
     ((KFail f) (KFail f))
@@ -639,7 +639,7 @@
      (match t
        ((Pi _ _ _ dom body)
         (if (< i (a_nparams a))
-          (match (nth (a_params a) i)
+          (match (List.get?Internal (a_params a) i)
             (none (KFail (FRej (RuleViolation (sym "param_mismatch")))))
             ((some p)
              (match (a_is_def_eq a dom (ldecl_type_of a p))
@@ -695,7 +695,7 @@
      (match (dc_ctors a (it_ctors t) (it_name t) 0)
        ((KFail f) (KFail f))
        ((KOk st1 a1) (dc_types (a_set_st a1 st1) r))))))
-(fn dc_ctors ((a A) (cs (List Constructor)) (iname Name) (cidx Int)) (KRes A)
+(fn dc_ctors ((a A) (cs (List Constructor)) (iname Name) (cidx Nat)) (KRes A)
   (measure (struct cs))
   (match cs
     (nil (KOk (a_st a) a))
@@ -715,7 +715,7 @@
              iname
              (+ cidx 1))))))))
 
-(fn pi_arity ((t Expr)) Int
+(fn pi_arity ((t Expr)) Nat
   (measure (struct t))
   (match t
     ((Pi _ _ _ _ b) (+ 1 (pi_arity b)))
@@ -725,7 +725,7 @@
 
 (fn elim_only_at_universe_zero ((a A)) (KRes Bool)
   (if (a_is_not_zero a) (KOk (a_st a) false)
-  (if (< 1 (len (a_types a))) (KOk (a_st a) true)
+  (if (< 1 (List.length (a_types a))) (KOk (a_st a) true)
   (match (a_types a)
     ((cons t _)
      (match (it_ctors t)
@@ -735,7 +735,7 @@
     (nil (KOk (a_st a) false))))))
 
 ;; one constructor: every non-Prop field must occur in the result's arguments
-(fn eoz_single ((a0 A) (t Expr) (i Int) (to_check (List Expr))) (KRes Bool)
+(fn eoz_single ((a0 A) (t Expr) (i Nat) (to_check (List Expr))) (KRes Bool)
   (measure (- (budget_ticks) (st_ticks (a_st a0))))
   (match (a_step a0 (sym "eoz_single"))
     ((KFail f) (KFail f))
@@ -788,23 +788,23 @@
     ((KFail f) (KFail f))
     ((KOk st1 z)
      (if z (KOk st1 (a_set_elim (a_set_st a st1) LZero))
-     (match (fresh_univ_name (a_lparams a) (n1 (sym "u")) 1 (+ (len (a_lparams a)) 1))
+     (match (fresh_univ_name (a_lparams a) (n1 (sym "u")) 1 (+ (List.length (a_lparams a)) 1))
        (none (KFail (FOut RHeartbeats (sym "fresh_univ_name"))))
        ((some u) (KOk st1 (a_set_elim (a_set_st a st1) (LParam u)))))))))
 
 ;; `base` when it is not taken, else the first of u_i, u_(i+1), … that is not, within `tries`
 ;; of them: one more than the names taken always holds a free one
-(fn fresh_univ_name ((taken (List Name)) (base Name) (i Int) (tries Int)) (Option Name)
-  (measure (Int.natAbs tries))
+(fn fresh_univ_name ((taken (List Name)) (base Name) (i Nat) (tries Nat)) (Option Name)
+  (measure tries)
   (if (bool_not (mem_name base taken)) (some base)
   (if (< tries 1) none
   (fresh_univ_name taken (name_append_after (n1 (sym "u")) i) (+ i 1) (- tries 1)))))
-(fulfills fresh_univ_name.dec_1 (by (intro p hb ht) (apply natAbs_pred (arith))))
+(fulfills fresh_univ_name.dec_1 (by (intro p hb ht) (arith)))
 
 ;; init_K_target (l. 607)
 (fn init_k_target ((a A)) A
   (a_set_k a
-    (bool_and (= (len (a_types a)) 1)
+    (bool_and (= (List.length (a_types a)) 1)
       (bool_and (normalizes_to_zero (a_result_level a))
         (match (a_types a)
           ((cons t _)
@@ -830,7 +830,7 @@
     ((KOk st1 a1) (mri_minors (a_set_st a1 st1) (a_types a1) 0))))
 
 ;; the motive, indices and major of each type
-(fn mri_types ((a A) (ts (List InductiveType)) (idx Int) (acc (List RecInfoF))) (KRes A)
+(fn mri_types ((a A) (ts (List InductiveType)) (idx Nat) (acc (List RecInfoF))) (KRes A)
   (measure (struct ts))
   (match ts
     (nil (KOk (a_st a) (a_set_rec_infos a (List.reverse acc))))
@@ -839,7 +839,7 @@
        ((KFail f) (KFail f))
        ((KOk st1 (Prod.mk a1 indices))
         (let ((a2 (a_set_st a1 st1)))
-          (match (nth (a_ind_cnsts a2) idx)
+          (match (List.get?Internal (a_ind_cnsts a2) idx)
             (none (KFail (FRej (Malformed (sym "ind_cnst")))))
             ((some ic)
              (match (a_app_list a2 ic (a_params a2))
@@ -854,7 +854,7 @@
                            ((Prod.mk a31 c_ty)
                             (let
                               ((c_name
-                                 (if (< 1 (len (a_types a31)))
+                                 (if (< 1 (List.length (a_types a31)))
                                    (name_append_after (n1 (sym "motive")) (+ idx 1))
                                    (n1 (sym "motive")))))
                               (match (a_local a31 c_name c_ty)
@@ -863,7 +863,7 @@
                                    (cons (RecInfoF cfv indices major nil) acc)))))))))))))))))))))))
 
 ;; open a type's binders: params instantiated, indices as fresh locals
-(fn mri_open_type ((a0 A) (ty Expr) (i Int) (indices (List Expr))) (KRes (Prod A (List Expr)))
+(fn mri_open_type ((a0 A) (ty Expr) (i Nat) (indices (List Expr))) (KRes (Prod A (List Expr)))
   (measure (- (budget_ticks) (st_ticks (a_st a0))))
   (match (a_step a0 (sym "mri_open_type"))
     ((KFail f) (KFail f))
@@ -875,7 +875,7 @@
           (match t
             ((Pi _ _ _ _ body)
              (if (< i (a_nparams a1))
-               (match (nth (a_params a1) i)
+               (match (List.get?Internal (a_params a1) i)
                  (none (KFail (FRej (Malformed (sym "param")))))
                  ((some p)
                   (match (a_inst1 a1 body p)
@@ -900,7 +900,7 @@
     (apply a_advanced_lt (exact h))))
 
 ;; the minor premises: one per constructor, appended to its type's rec info
-(fn mri_minors ((a A) (ts (List InductiveType)) (idx Int)) (KRes A)
+(fn mri_minors ((a A) (ts (List InductiveType)) (idx Nat)) (KRes A)
   (measure (struct ts))
   (match ts
     (nil (KOk (a_st a) a))
@@ -909,7 +909,7 @@
        ((KFail f) (KFail f))
        ((KOk st1 a1) (mri_minors (a_set_st a1 st1) r (+ idx 1)))))))
 
-(fn mri_ctor_minors ((a A) (cs (List Constructor)) (iname Name) (idx Int)) (KRes A)
+(fn mri_ctor_minors ((a A) (cs (List Constructor)) (iname Name) (idx Nat)) (KRes A)
   (measure (struct cs))
   (match cs
     (nil (KOk (a_st a) a))
@@ -922,11 +922,11 @@
           (match (is_valid_ind_app a2 t)
             (none (KFail (FRej (RuleViolation (sym "invalid_ctor_result")))))
             ((some it_idx)
-             (match (nth (a_rec_infos a2) it_idx)
+             (match (List.get?Internal (a_rec_infos a2) it_idx)
                (none (KFail (FRej (Malformed (sym "rec_info")))))
                ((some (RecInfoF cfv _ _ _))
                 ;; c_app = cfv indices (ctor params fields)
-                (match (a_app_list a2 cfv (drop (a_nparams a2) (get_app_args t)))
+                (match (a_app_list a2 cfv (List.drop (a_nparams a2) (get_app_args t)))
                   ((Prod.mk a20 c_idx)
                    (match (a_app_list a20 (mk_const (ctor_name c) (a_levels a20)) (a_params a20))
                      ((Prod.mk a21 ctor_p)
@@ -952,7 +952,7 @@
                                             iname
                                             idx))))))))))))))))))))))))))))
 
-(fn append_minor ((ris (List RecInfoF)) (idx Int) (m Expr)) (List RecInfoF)
+(fn append_minor ((ris (List RecInfoF)) (idx Nat) (m Expr)) (List RecInfoF)
   (measure (struct ris))
   (match ris
     (nil nil)
@@ -961,7 +961,7 @@
      (cons (RecInfoF cfv indices major minors) (append_minor r (- idx 1) m))))))
 
 ;; open a constructor type: returns (a, (b_u, (u, result)))
-(fn open_ctor ((a0 A) (t Expr) (i Int) (b_u (List Expr)) (u (List Expr)))
+(fn open_ctor ((a0 A) (t Expr) (i Nat) (b_u (List Expr)) (u (List Expr)))
   (KRes (Prod A (Prod (List Expr) (Prod (List Expr) Expr))))
   (measure (- (budget_ticks) (st_ticks (a_st a0))))
   (match (a_step a0 (sym "open_ctor"))
@@ -970,7 +970,7 @@
      (match t
        ((Pi _ _ _ dom body)
         (if (< i (a_nparams a))
-          (match (nth (a_params a) i)
+          (match (List.get?Internal (a_params a) i)
             (none (KFail (FRej (Malformed (sym "param")))))
             ((some p)
              (match (a_inst1 a body p)
@@ -1014,11 +1014,11 @@
              (match (is_valid_ind_app a3 uty)
                (none (KFail (FRej (RuleViolation (sym "invalid_rec_arg")))))
                ((some it_idx)
-                (match (nth (a_rec_infos a3) it_idx)
+                (match (List.get?Internal (a_rec_infos a3) it_idx)
                   (none (KFail (FRej (Malformed (sym "rec_info")))))
                   ((some (RecInfoF cfv _ _ _))
                    ;; c_app = cfv indices (u_i xs)
-                   (match (a_app_list a3 cfv (drop (a_nparams a3) (get_app_args uty)))
+                   (match (a_app_list a3 cfv (List.drop (a_nparams a3) (get_app_args uty)))
                      ((Prod.mk a30 c_idx)
                       (match (a_app_list a30 u_i xs)
                         ((Prod.mk a31 uxs)
@@ -1072,13 +1072,13 @@
   (dr_go a (a_types a) 0 (collect_cs (a_rec_infos a)) (collect_minors (a_rec_infos a)) 0))
 
 (fn dr_go
-  ((a A) (ts (List InductiveType)) (idx Int) (cs (List Expr)) (minors (List Expr)) (minor_idx Int))
+  ((a A) (ts (List InductiveType)) (idx Nat) (cs (List Expr)) (minors (List Expr)) (minor_idx Nat))
   (KRes A)
   (measure (struct ts))
   (match ts
     (nil (KOk (a_st a) a))
     ((cons t r)
-     (match (nth (a_rec_infos a) idx)
+     (match (List.get?Internal (a_rec_infos a) idx)
        (none (KFail (FRej (Malformed (sym "rec_info")))))
        ((some (RecInfoF cfv indices major _))
         (let ((rec_name (mk_rec_name (it_name t))))
@@ -1104,8 +1104,8 @@
                                     ((some f) (KFail f))
                                     (none
                                       (let
-                                        ((nidx Int
-                                           (match (nth (a_nindices a7) idx)
+                                        ((nidx Nat
+                                           (match (List.get?Internal (a_nindices a7) idx)
                                              ((some n) n)
                                              (none 0))))
                                         ;; the state the rules left, then the recursor declared:
@@ -1121,8 +1121,8 @@
                                                 (all_names (a_types a7))
                                                 (a_nparams a7)
                                                 nidx
-                                                (len cs)
-                                                (len minors)
+                                                (List.length cs)
+                                                (List.length minors)
                                                 rules
                                                 (a_k_target a7)
                                                 (a_unsafe a7))))
@@ -1130,7 +1130,7 @@
                                           (+ idx 1)
                                           cs
                                           minors
-                                          (+ minor_idx (len (it_ctors t)))))))))))))))))))))))))))))
+                                          (+ minor_idx (List.length (it_ctors t)))))))))))))))))))))))))))))
 
 ;; one rule per constructor: rhs = fun params Cs minors fields => minor fields ihs
 (fn mk_rec_rules
@@ -1138,7 +1138,7 @@
    (ctors (List Constructor))
    (cs (List Expr))
    (minors (List Expr))
-   (minor_idx Int)
+   (minor_idx Nat)
    (acc (List RecursorRule)))
   (KRes (Prod A (List RecursorRule)))
   (measure (struct ctors))
@@ -1151,7 +1151,7 @@
         (match (mk_rule_ihs (a_set_st a1 st1) u cs minors nil)
           ((KFail f) (KFail f))
           ((KOk st2 (Prod.mk a2 v))
-           (match (nth minors minor_idx)
+           (match (List.get?Internal minors minor_idx)
              (none (KFail (FRej (Malformed (sym "minor")))))
              ((some minor)
               (match (a_app_list (a_set_st a2 st2) minor b_u)
@@ -1167,7 +1167,7 @@
                              (match (a_mk_lambda a24 (a_params a24) l3)
                                ((Prod.mk a25 rhs)
                                 (mk_rec_rules a25 r cs minors (+ minor_idx 1)
-                                  (cons (RecursorRule (ctor_name c) (len b_u) rhs) acc)))))))))))))))))))))))
+                                  (cons (RecursorRule (ctor_name c) (List.length b_u) rhs) acc)))))))))))))))))))))))
 
 ;; the recursive calls standing for the ihs in a rule (l. 764–777)))
 (fn mk_rule_ihs ((a A) (u (List Expr)) (cs (List Expr)) (minors (List Expr)) (acc (List Expr)))
@@ -1186,7 +1186,7 @@
              (match (is_valid_ind_app a3 uty)
                (none (KFail (FRej (RuleViolation (sym "invalid_rec_arg")))))
                ((some it_idx)
-                (match (nth (a_types a3) it_idx)
+                (match (List.get?Internal (a_types a3) it_idx)
                   (none (KFail (FRej (Malformed (sym "rec_info")))))
                   ((some t)
                    ;; rec_app = I.rec params cs minors indices (u_i xs)
@@ -1198,7 +1198,8 @@
                         ((Prod.mk a31 r2)
                          (match (a_app_list a31 r2 minors)
                            ((Prod.mk a32 r3)
-                            (match (a_app_list a32 r3 (drop (a_nparams a32) (get_app_args uty)))
+                            (match
+                              (a_app_list a32 r3 (List.drop (a_nparams a32) (get_app_args uty)))
                               ((Prod.mk a33 r4)
                                (match (a_app_list a33 u_i xs)
                                  ((Prod.mk a34 uxs)
@@ -1255,7 +1256,7 @@
        ((KOk st1 (Prod.mk a1 (Prod.mk b_u t)))
         (let ((a2 (a_set_st a1 st1)))
           ;; lhs = rec_pre indices (ctor params fields)
-          (match (a_app_list a2 rec_pre (drop (a_nparams a2) (get_app_args t)))
+          (match (a_app_list a2 rec_pre (List.drop (a_nparams a2) (get_app_args t)))
             ((Prod.mk a20 lhs_idx)
              (match (a_app_list a20 (mk_const (ctor_name c) (a_levels a20)) (a_params a20))
                ((Prod.mk a21 ctor_p)
@@ -1279,7 +1280,7 @@
                                   (KFail (FRej (RuleViolation (sym "rule_not_type_preserving")))))))))))))))))))))))))))
 
 ;; open a constructor without classifying fields: (a, (fields, result)))
-(fn open_ctor_plain ((a0 A) (t Expr) (i Int) (b_u (List Expr)))
+(fn open_ctor_plain ((a0 A) (t Expr) (i Nat) (b_u (List Expr)))
   (KRes (Prod A (Prod (List Expr) Expr)))
   (measure (- (budget_ticks) (st_ticks (a_st a0))))
   (match (a_step a0 (sym "open_ctor_plain"))
@@ -1288,7 +1289,7 @@
      (match t
        ((Pi _ _ _ _ body)
         (if (< i (a_nparams a))
-          (match (nth (a_params a) i)
+          (match (List.get?Internal (a_params a) i)
             (none (KFail (FRej (Malformed (sym "param")))))
             ((some p)
              (match (a_inst1 a body p)
@@ -1314,10 +1315,10 @@
   ((env CheckedEnv)
    (st St)
    (lparams (List Name))
-   (nparams Int)
+   (nparams Nat)
    (types (List InductiveType))
    (is_unsafe Bool)
-   (nnested Int))
+   (nnested Nat))
   (KRes CheckedEnv)
   (let
     ((a0

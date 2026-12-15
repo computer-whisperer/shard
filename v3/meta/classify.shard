@@ -182,7 +182,7 @@
           ((some shapes)
            (PreOk
              (es_register_all
-               (es_register es n (sc_tag sc) (EIInd (len params) (shape_names shapes)))
+               (es_register es n (sc_tag sc) (EIInd (List.length params) (shape_names shapes)))
                (sc_tag sc)
                shapes))))))))
     (_ (PreOk es))))
@@ -196,7 +196,7 @@
        (none none)
        ((some short)
         (ctor_shapes ind r (+ i 1)
-          (cons (Prod.mk (name_append ind short) (EICtor ind i (len fields))) acc)))))
+          (cons (Prod.mk (name_append ind short) (EICtor ind i (List.length fields))) acc)))))
     (_ none)))
 (fn shape_names ((ss (List (Prod Name EInfo)))) (List Name)
   (measure (struct ss))
@@ -208,7 +208,7 @@
     ((Prod.mk none m) (PreErr (sym "bad_name") m))
     ((Prod.mk (some (Prod.mk n params)) _)
      (if (es_has es n) (PreErr (sym "duplicate_name") (show_name n))
-     (PreOk (es_register es n (sc_tag sc) (EISigType (len params))))))))
+     (PreOk (es_register es n (sc_tag sc) (EISigType (List.length params))))))))
 
 ;; ---- E-types ---------------------------------------------------------
 ;; the type parameters are threaded (`(T Type)` binders, read_params; an unknown name binds none)
@@ -660,12 +660,12 @@
 ;; of the table called, a constant of the registry its entry, a decision of the registry
 ;; Decidable's cell by its test (read_decision; erasure.shard erase_shape_call)
 (fn shape_call ((r Rd) (g Name) (p (Option Name)) (k Int) (caps (List Name)) (ts (List ETerm))) TRes
-  (if (bool_not (= k (len ts)))
+  (if (bool_not (= k (List.length ts)))
     (TErr (sym "function_value")
       (append (utf8 "a static parameter (at ")
         (append (show_name g)
           (append (utf8 ") applied to ")
-            (append (show_nat (len ts))
+            (append (show_nat (List.length ts))
               (append (utf8 " arguments, its arity ")
                 (append (show_nat k) (utf8 ": it is called at its arity"))))))))
     (let ((all (append (cap_vars r caps) ts)))
@@ -710,7 +710,8 @@
         (_
           (WrErr (sym "unsaturated")
             (append (utf8 " is given ")
-              (append (show_nat (len args)) (utf8 " more arguments than its signature has binders")))))))
+              (append (show_nat (List.length args))
+                (utf8 " more arguments than its signature has binders")))))))
     ((cons (Prod.mk explicit role) fr)
      (if (bool_or ex explicit)
        (match args
@@ -871,7 +872,7 @@
     ((some flags)
      (match (written_data flags ex (rd_checked r) args nil)
        ((WrErr e m) (TErr e (append (show_name id) m)))
-       ((WrOk ss) (read_head_args r id (len ss) ss kind))))
+       ((WrOk ss) (read_head_args r id (List.length ss) ss kind))))
     (none
       (if ex
         (TErr (sym "bad_head")
@@ -954,7 +955,7 @@
           (append (show_name k) (utf8 ": a row's constructor has exactly one runtime field"))))))))
 ;; a projection function — a constant whose value is λ params self. self.i: the structure, the
 ;; field and the number of its lambdas; which of them a call writes is its type's binder infos
-(fn proj_fn_of ((v Expr) (depth Int)) (Option (Prod (Prod Name Int) Int))
+(fn proj_fn_of ((v Expr) (depth Int)) (Option (Prod (Prod Name Nat) Int))
   (measure (struct v))
   (match v
     ((Lam _ _ _ _ b) (proj_fn_of b (+ depth 1)))
@@ -973,12 +974,12 @@
   ((r Rd) (ex Bool) (k Name) (sn Name) (i Int) (lams (List Bool)) (args (List SExpr)))
   TRes
   (measure (* 8 (List_SExpr.size args)))
-  (if (< (if ex (len lams) (count_true lams)) (len args))
+  (if (< (if ex (List.length lams) (count_true lams)) (List.length args))
     (TErr (sym "function_value")
       (append (show_name k)
         (utf8
           ": a projection applied past its structure — a field that is a function is a package's, read off the package constant's value, which this reading does not unfold: call the function the field holds by its name, or pass the package to a template")))
-  (if (bool_not (= (len args) (if ex (len lams) (count_true lams))))
+  (if (bool_not (= (if ex (List.length lams) (count_true lams)) (List.length args)))
     (TErr (sym "unsaturated")
       (append (show_name k) (utf8 ": a projection is applied to its structure")))
     (match (last_of args)
@@ -1223,11 +1224,11 @@
 (fn prim_head ((sc Scope) (n Name)) (Option (Prod Name Prim)) (prim_of (scope_candidates sc n)))
 (fn read_head_args ((r Rd) (id Name) (k Int) (args (List SExpr)) (kind Symbol)) TRes
   (measure (+ (* 8 (List_SExpr.size args)) 1))
-  (if (bool_not (= k (len args)))
+  (if (bool_not (= k (List.length args)))
     (TErr (sym "unsaturated")
       (append (show_name id)
         (append (utf8 " takes ")
-          (append (show_nat k) (append (utf8 " arguments, given ") (show_nat (len args)))))))
+          (append (show_nat k) (append (utf8 " arguments, given ") (show_nat (List.length args)))))))
     (match (read_ets_list r args nil)
       ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
       ((Prod.mk none ts)
@@ -1253,11 +1254,12 @@
 ;; is read and its types are known
 (fn read_template_app ((r Rd) (id Name) (ebs (List EBind)) (args (List SExpr))) TRes
   (measure (+ (* 8 (List_SExpr.size args)) 1))
-  (if (bool_not (= (len ebs) (len args)))
+  (if (bool_not (= (List.length ebs) (List.length args)))
     (TErr (sym "unsaturated")
       (append (show_name id)
         (append (utf8 " takes ")
-          (append (show_nat (len ebs)) (append (utf8 " arguments, given ") (show_nat (len args)))))))
+          (append (show_nat (List.length ebs))
+            (append (utf8 " arguments, given ") (show_nat (List.length args)))))))
     (match (read_tm_args r id ebs args nil)
       ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
       ((Prod.mk none ts) (TOk (ECall id ts))))))
@@ -1356,11 +1358,11 @@
       (append (show_name id)
         (utf8
           ": a polymorphic fn as a static argument in a body with no L reading — its type arguments are not written here; give the body an L reading")))
-  (if (<= k (len gargs))
+  (if (<= k (List.length gargs))
     (TErr (sym "function_value")
       (append (show_name id)
         (append (utf8 " applied to ")
-          (append (show_nat (len gargs))
+          (append (show_nat (List.length gargs))
             (append (utf8 " arguments leaves none of its ")
               (append (show_nat k)
                 (utf8 " for the static parameter — a static argument is a function")))))))
@@ -1384,11 +1386,11 @@
     (_ none)))
 (fn read_static_registry ((r Rd) (k Name) (gargs (List SExpr))) TRes
   (measure (+ (* 8 (List_SExpr.size gargs)) 1))
-  (if (<= 2 (len gargs))
+  (if (<= 2 (List.length gargs))
     (TErr (sym "function_value")
       (append (show_name k)
         (append (utf8 " applied to ")
-          (append (show_nat (len gargs))
+          (append (show_nat (List.length gargs))
             (utf8
               " arguments leaves none of its 2 for the static parameter — a static argument is a function")))))
     (match (read_ets_list r gargs nil)
@@ -1557,7 +1559,7 @@
     ((cons (EArm pat _) ar)
      (match arms
        ((cons (SList (cons p _)) sr)
-        (match (dead_rows pat p (len ar))
+        (match (dead_rows pat p (List.length ar))
           ((some m) (some m))
           (none (dead_row_in ar sr))))
        (_ none)))
@@ -1660,12 +1662,12 @@
   (match (ctor_data_flags (w0 (rd_env r)) (rd_es r) (rd_sc r) k)
     (none (PErr (sym "bad_pattern") (show_name k)))
     ((some flags)
-     (if (bool_not (= (len flags) (len subs)))
+     (if (bool_not (= (List.length flags) (List.length subs)))
        (PErr (sym "pattern_arity")
          (append (show_name k)
            (append (utf8 " has ")
-             (append (show_nat (len flags))
-               (append (utf8 " fields, the pattern ") (show_nat (len subs)))))))
+             (append (show_nat (List.length flags))
+               (append (utf8 " fields, the pattern ") (show_nat (List.length subs)))))))
        (match (read_epats r nil flags subs nil nil nil)
          ((Prod.mk (some (Prod.mk e m)) _) (PErr e m))
          ((Prod.mk none (Prod.mk (cons p nil) (Prod.mk names ghosts))) (POk p names ghosts))
@@ -1679,7 +1681,7 @@
      (match (es_info (rd_es r) ind)
        ((some (EIInd _ ctors))
         (let ((id (name_append ind n)))
-          (if (mem_name id ctors) (some (Prod.mk id (len (pat_fields r id)))) none)))
+          (if (mem_name id ctors) (some (Prod.mk id (List.length (pat_fields r id)))) none)))
        (_ none)))
     (_ none)))
 ;; a constructor's fields as a pattern writes them: True for a runtime field, False for an
@@ -1694,12 +1696,12 @@
 (fn read_ctor_pat ((r Rd) (st (Option EType)) (id Name) (subs (List SExpr))) PRes
   (measure (+ (* 2 (List_SExpr.size subs)) 1))
   (let ((flags (pat_fields r id)))
-    (if (bool_not (= (len flags) (len subs)))
+    (if (bool_not (= (List.length flags) (List.length subs)))
       (PErr (sym "pattern_arity")
         (append (show_name id)
           (append (utf8 " has ")
-            (append (show_nat (len flags))
-              (append (utf8 " fields, the pattern ") (show_nat (len subs)))))))
+            (append (show_nat (List.length flags))
+              (append (utf8 " fields, the pattern ") (show_nat (List.length subs)))))))
       (match
         (read_epats r
           (match (ctor_field_types (rd_es r) st id)
@@ -1936,7 +1938,9 @@
   (match s
     ((SList (cons _ (cons (SSym _) (cons (SList bs) (cons ret (cons b rest))))))
      (some
-       (read_fn_rest (if (es_has es id) es (es_register es id (sc_tag sc) (EIFn (len bs)))) sc env
+       (read_fn_rest (if (es_has es id) es (es_register es id (sc_tag sc) (EIFn (List.length bs))))
+         sc
+         env
          true
          id
          nil
@@ -1968,7 +1972,7 @@
     ((TbOk tps ebs statics)
      (match (read_ety es sc env tps ret)
        ((TyErr e m) (TsErr e m))
-       ((TyOk rt tps1) (TsOk ebs rt (len tps1) statics))))))
+       ((TyOk rt tps1) (TsOk ebs rt (List.length tps1) statics))))))
 (type TbRes (TbOk (List Name) (List EBind) (List Name)) (TbErr Symbol (List Int)))
 (fn tsig_binders
   ((es ESt)
@@ -2000,7 +2004,7 @@
                ((Prod.mk (TyErr e m) _) (TbErr e m))
                ((Prod.mk (TyOk _ _) ts)
                 (tsig_binders es sc env tps rest (cons (BdGhost n false) bds)
-                  (cons (EBStatic (take (- (len ts) 1) ts) (last_ety ts)) ebs)
+                  (cons (EBStatic (take (- (List.length ts) 1) ts) (last_ety ts)) ebs)
                   (cons n statics)))))
             (none
               (match (read_ety es sc env tps ty)
@@ -2048,11 +2052,11 @@
    (rest (List SExpr)))
   CRes
   (let ((ctys (captured_all shapes)))
-    (let ((cnames (cap_names (len ctys) 0)))
+    (let ((cnames (cap_names (List.length ctys) 0)))
       (match (inst_binders es sc env c tye shapes cnames nil bs (cap_bds cnames ctys nil) nil nil)
         ((IbErr e m) (CErr e m))
         ((IbOk tps pnames ptypes bds)
-         (if (bool_not (= (len tps) (len tye)))
+         (if (bool_not (= (List.length tps) (List.length tye)))
            (CErr (sym "function_value")
              (append (show_name c)
                (utf8 ": the instance's type arguments do not match the template's type parameters")))
@@ -2142,7 +2146,7 @@
        ((some n)
         (if (is_type_sym ty)
           (inst_binders es sc env c tye shapes cnames (append tps (list n)) rest
-            (cons (BdType n (subst_ty tye (ETVar (len tps)))) bds)
+            (cons (BdType n (subst_ty tye (ETVar (List.length tps)))) bds)
             pnames
             ptypes)
         (if (is_pred_sort ty)
@@ -2156,18 +2160,19 @@
              (match shapes
                (nil (IbErr (sym "function_value") (shapes_msg c)))
                ((cons (EShape g k ctys) sr)
-                (if (bool_not (= (+ k 1) (len parts))) (IbErr (sym "function_value") (shapes_msg c))
-                (inst_binders es sc env c tye sr (drop (len ctys) cnames) tps rest
-                  (cons
-                    (BdShape n g
-                      (match (fn_signature es g)
-                        ((some _) none)
-                        (none (realization_of g)))
-                      k
-                      (take (len ctys) cnames))
-                    bds)
-                  pnames
-                  ptypes)))))
+                (if (bool_not (= (+ k 1) (List.length parts)))
+                  (IbErr (sym "function_value") (shapes_msg c))
+                  (inst_binders es sc env c tye sr (drop (List.length ctys) cnames) tps rest
+                    (cons
+                      (BdShape n g
+                        (match (fn_signature es g)
+                          ((some _) none)
+                          (none (realization_of g)))
+                        k
+                        (take (List.length ctys) cnames))
+                      bds)
+                    pnames
+                    ptypes)))))
             (none
               (match (read_ety es sc env tps ty)
                 ((TyErr e m) (IbErr e m))
@@ -2230,7 +2235,7 @@
        ((some n)
         (if (is_type_sym ty)  ; `(T Type)` is a type parameter
           (read_params es sc env checked (append tps (list n)) rest names types
-            (cons (BdType n (ETVar (len tps))) bds)
+            (cons (BdType n (ETVar (List.length tps))) bds)
             (cons (Prod.mk false (sym "drop")) flags))
         (if (if checked (is_pred_sort ty) false)
           (read_params es sc env checked tps rest names types (cons (BdGhost n true) bds)
@@ -2324,7 +2329,9 @@
                 (match
                   (take_instances es sc (some_all (rev ptypes))
                     ;; typed with the fn's own signature in the table: a call of itself has a type
-                    (settle_body (es_add_decl es (EFn id (len tps2) ptypes rt RecNone t00)) sc env
+                    (settle_body (es_add_decl es (EFn id (List.length tps2) ptypes rt RecNone t00))
+                      sc
+                      env
                       (some_all (rev ptypes))
                       (some rt)
                       t00)
@@ -2340,7 +2347,9 @@
                           ((some (Prod.mk e m)) (CErr e m))
                           (none
                             (let
-                              ((d (EFn id (len tps2) ptypes rt (expand_rec rec) (expand_rows t))))
+                              ((d
+                                 (EFn id (List.length tps2) ptypes rt (expand_rec rec)
+                                   (expand_rows t))))
                               (match (tk_demands tk)
                                 (nil (COk d))
                                 (eds (COkT d (tk_lifted tk) eds)))))))))))))))))))))
@@ -2387,12 +2396,54 @@
           ((PmOk _ ptypes tps1 _ _)
            (match (read_ety es sc env tps1 ret)
              ((TyErr e m) (SgErr e m))
-             ((TyOk rt tps2) (SgOk (qualify sc short) (len tps2) ptypes rt))))))))
+             ((TyOk rt tps2) (SgOk (qualify sc short) (List.length tps2) ptypes rt))))))))
     (_ (SgErr (sym "bad_shape") (utf8 "NAME ((x TYPE)…) RET")))))
+;; ---- signatures read ahead ---------------------------------------------------------------------
+;; A reading of programs alone reads a call's arguments at the callee's parameter types and
+;; the call at its result type (settle_ops, c_type), and the table holds a function's types
+;; from its declaration on. So, before any body of a file is read, each `fn` and `extern` of
+;; the file is read as far as its signature — as its own reading reads it (read_esignature)
+;; — and kept as a declaration with no program (etable.shard es_sig_ahead): a body that
+;; stands before its callee reads the call as one that stands after it does, and as the
+;; typed route and the Rust bootstrap's reader read it. In a load that checks too: a fn the
+;; typed route does not read is read here where it stands (`e_only_type`). A form whose
+;; signature does not read is passed over; its own reading says why. A template is not among
+;; them: its signature is its own entry (loader.shard src_templates)
+(fn sigs_ahead ((es ESt) (sc Scope) (env CheckedEnv) (forms (List SExpr))) ESt
+  (measure (struct forms))
+  (match forms
+    (nil es)
+    ((cons s r)
+     (sigs_ahead
+       (match (sig_ahead es sc env s)
+         ((some d) (es_sig_ahead es d))
+         (none es))
+       sc
+       env
+       r))))
+(fn sig_ahead ((es ESt) (sc Scope) (env CheckedEnv) (s SExpr)) (Option EDecl)
+  (match s
+    ((SList (cons (SSym h) (cons hd (cons (SList bs) (cons ret _)))))
+     (if (sym_eq h (sym "fn"))
+       (match (sig_read es sc env (list hd (SList bs) ret))
+         ((SgOk id nt ps rt) (some (EFn id nt ps rt RecNone (ELit (LNat 0)))))
+         ((SgErr _ _) none))
+     (if (sym_eq h (sym "extern"))
+       (match (read_esignature es sc env false (list hd (SList bs) ret))
+         ((SgOk id nt ps rt) (some (EExtern id nt ps rt)))
+         ((SgErr _ _) none))
+       none)))
+    (_ none)))
+;; a fn's binders as a reading of the form alone reads them, else as the second reading of a
+;; form the typed route read does — a proof's binder no parameter of the program
+(fn sig_read ((es ESt) (sc Scope) (env CheckedEnv) (args (List SExpr))) SgRes
+  (match (read_esignature es sc env false args)
+    ((SgErr _ _) (read_esignature es sc env true args))
+    ((SgOk id nt ps rt) (SgOk id nt ps rt))))
 (fn read_esig_type ((es ESt) (sc Scope) (hd SExpr)) CRes
   (match (type_head sc hd)
     ((Prod.mk none m) (CErr (sym "bad_name") m))
-    ((Prod.mk (some (Prod.mk n params)) _) (COk (ESigType n (len params))))))
+    ((Prod.mk (some (Prod.mk n params)) _) (COk (ESigType n (List.length params))))))
 
 ;; (type HEAD (CTOR FIELD-TYPE…)…): the E inductive; field types over the declared parameters only
 (fn read_etype_decl ((es ESt) (sc Scope) (env CheckedEnv) (args (List SExpr))) CRes
@@ -2403,7 +2454,7 @@
        ((Prod.mk (some (Prod.mk n params)) _)
         (match (read_ectors es sc env params n ctors nil)
           ((Prod.mk (some (Prod.mk e m)) _) (CErr e m))
-          ((Prod.mk none cs) (COk (EInd n (len params) cs)))))))
+          ((Prod.mk none cs) (COk (EInd n (List.length params) cs)))))))
     (_ (CErr (sym "bad_shape") (utf8 "(type (NAME T…) (CTOR FIELD-TYPE…)…)")))))
 (fn read_ectors
   ((es ESt)
@@ -2424,7 +2475,7 @@
         (match (read_etys es sc env params fields nil)
           ((Prod.mk (TyErr e m) _) (Prod.mk (some (Prod.mk e m)) nil))
           ((Prod.mk (TyOk _ tps1) fts)
-           (if (bool_not (= (len tps1) (len params)))
+           (if (bool_not (= (List.length tps1) (List.length params)))
              (Prod.mk
                (some
                  (Prod.mk (sym "unknown_type")
@@ -2570,7 +2621,7 @@
         (ELam ts rt (settle_ops es dv (rev_onto (some_all ts) tys) (some rt) body)))
        ((ECall g cs)
         (match (shape_signature es nil g)
-          ((some (Prod.mk ps _)) (ECall g (settle_args es dv tys (take (len cs) ps) cs)))
+          ((some (Prod.mk ps _)) (ECall g (settle_args es dv tys (take (List.length cs) ps) cs)))
           (none (settle_ops es dv tys none a))))
        (_ (settle_ops es dv tys none a))))
     (EBPackage a)))
@@ -2624,7 +2675,7 @@
      (let ((v1 (settle_ops es dv tys none v)))
        (settle_let es dv (cons (c_type es tys v1) tys) exp r b (cons v1 out))))))
 (fn head_ptypes ((es ESt) (f Name) (exp (Option EType))) (List EType)
-  (match (es_find_decl es f)
+  (match (es_find_sig es f)
     ((some (EFn _ _ ps rt _ _)) (ptypes_under ps rt exp))
     ((some (ESig _ _ ps rt)) (ptypes_under ps rt exp))
     ((some (EExtern _ _ ps rt)) (ptypes_under ps rt exp))
@@ -2963,7 +3014,7 @@
   (match ss
     (nil nil)
     ((cons (EShape g _ ctys) r)
-     (cons (append (show_name g) (cons 47 (show_nat (len ctys)))) (eshape_records r)))))
+     (cons (append (show_name g) (cons 47 (show_nat (List.length ctys)))) (eshape_records r)))))
 ;; what taking accumulates: the fn being read, the lambdas lifted so far — their count numbers
 ;; the next, lam_N under the fn's name — with their programs, and the instances demanded
 (type Tk (Tk Name Int (List EDecl) (List EDemand)))
@@ -3104,7 +3155,7 @@
        (match (take_instances es sc tys1 b (tk_numbered acc n))
          ((TkErr e m) (TkErr e m))
          ((TkOk b1 acc1)
-          (let ((free (rev (free_vars b (len ts) nil))))
+          (let ((free (rev (free_vars b (List.length ts) nil))))
             (match (closed_types tys free nil)
               (none
                 (TkErr (sym "function_value")
@@ -3120,7 +3171,7 @@
                    (TkOk (ECall name (bvars_of free))
                      (tk_lift acc1
                        (EFn name 0 (append ctys ts) rt RecNone
-                         (expand_rows (lam_body b1 (len ts) free))))))))))))))))
+                         (expand_rows (lam_body b1 (List.length ts) free))))))))))))))))
 ;; a term held at a type (held_at): its term is walked and it stays held — no lambda is lifted
 ;; and no number taken. Where the term is a template's call the type is the type expected of
 ;; the call (settle_ops), and the instance is taken at the type arguments the arguments and
@@ -3163,7 +3214,7 @@
     ((EMatch s arms) (free_arms arms d (free_vars s d acc)))
     ((ELet rs b) (free_let rs b d acc))
     ((EIf a b c) (free_vars c d (free_vars b d (free_vars a d acc))))
-    ((ELam ts _ b) (free_vars b (+ d (len ts)) acc))
+    ((ELam ts _ b) (free_vars b (+ d (List.length ts)) acc))
     (EAbsurd acc)))
 (fn free_all ((ts (List ETerm)) (d Int) (acc (List Int))) (List Int)
   (measure (List_ETerm.size ts))
@@ -3237,7 +3288,7 @@
     ((EBVar i)
      (if (< i d) t
      (match (index_of_int (- i d) free 0)
-       ((some p) (EBVar (+ d (- (- (len free) 1) p))))
+       ((some p) (EBVar (+ d (- (- (List.length free) 1) p))))
        (none t))))
     ((ELit _) t)
     ((ECtor c as) (ECtor c (lam_all as d free)))
@@ -3247,7 +3298,7 @@
     ((EMatch s arms) (EMatch (lam_body s d free) (lam_arms arms d free)))
     ((ELet rs b) (lam_let rs b d free nil))
     ((EIf a b c) (EIf (lam_body a d free) (lam_body b d free) (lam_body c d free)))
-    ((ELam ts rt b) (ELam ts rt (lam_body b (+ d (len ts)) free)))
+    ((ELam ts rt b) (ELam ts rt (lam_body b (+ d (List.length ts)) free)))
     (EAbsurd t)))
 (fn lam_all ((ts (List ETerm)) (d Int) (free (List Int))) (List ETerm)
   (measure (List_ETerm.size ts))
@@ -3378,7 +3429,7 @@
     ((ELam ts rt _) (unify_ty res rt (unify_tys doms ts sub)))
     ((ECall g cs)
      (match (shape_signature es ls g)
-       ((some (Prod.mk ps grt)) (unify_ty res grt (unify_tys doms (drop (len cs) ps) sub)))
+       ((some (Prod.mk ps grt)) (unify_ty res grt (unify_tys doms (drop (List.length cs) ps) sub)))
        (none sub)))
     (_ sub)))
 (fn tm_pass
@@ -3461,15 +3512,16 @@
                     (append (show_name g)
                       (utf8 ": a static argument with no program of the E table"))))
                 ((some (Prod.mk ps _))
-                 (let ((n (len cs)))
-                   (if (bool_not (= (len (drop n ps)) (len doms)))
+                 (let ((n (List.length cs)))
+                   (if (bool_not (= (List.length (drop n ps)) (List.length doms)))
                      (TaE (sym "function_value")
                        (append (show_name g)
                          (append (utf8 " leaves ")
-                           (append (show_nat (len (drop n ps)))
+                           (append (show_nat (List.length (drop n ps)))
                              (append (utf8 " parameters where the static parameter's arity is ")
-                               (show_nat (len doms)))))))
-                     (take_args es ls c br ar (cons (EShape g (len doms) (take n ps)) shapes)
+                               (show_nat (List.length doms)))))))
+                     (take_args es ls c br ar
+                       (cons (EShape g (List.length doms) (take n ps)) shapes)
                        (rev_onto cs caps)
                        data))))))
              (_
@@ -3500,7 +3552,7 @@
     ((cons _ r) (lifted_signature r g))))
 ;; a fn's parameter types and result (an EFn's or an ESig's)
 (fn fn_signature ((es ESt) (g Name)) (Option (Prod (List EType) EType))
-  (match (es_find_decl es g)
+  (match (es_find_sig es g)
     ((some (EFn _ _ ps rt _ _)) (some (Prod.mk ps rt)))
     ((some (ESig _ _ ps rt)) (some (Prod.mk ps rt)))
     (_ none)))
@@ -3524,7 +3576,7 @@
                   ((ECall g cs)
                    (match (shape_signature es nil g)
                      ((some (Prod.mk ps _))
-                      (match (captured_ok es tys cs (take (len cs) ps))
+                      (match (captured_ok es tys cs (take (List.length cs) ps))
                         ((some m) (some (append (show_name g) m)))
                         (none none)))
                      (none none)))
@@ -3553,7 +3605,7 @@
   (measure (struct ss))
   (match ss
     (nil nil)
-    ((cons (EShape g _ ctys) r) (cons (Prod.mk g (len ctys)) (eshape_keys r)))))
+    ((cons (EShape g _ ctys) r) (cons (Prod.mk g (List.length ctys)) (eshape_keys r)))))
 (fn add_edemand ((acc (List EDemand)) (d EDemand)) (List EDemand)
   (if (has_edemand acc (edemand_name d)) acc (append acc (list d))))
 (fn has_edemand ((ds (List EDemand)) (n Name)) Bool
@@ -3747,7 +3799,8 @@
     ((some (ETCon n _))
      (match (es_info es n)
        ((some (EISigType _)) (some (IfPrivate n)))
-       ((some (EIInd _ ctors)) (if (= (len ctors) 2) none (some (IfType n (len ctors)))))
+       ((some (EIInd _ ctors))
+        (if (= (List.length ctors) 2) none (some (IfType n (List.length ctors)))))
        ;; a row of the registry's types has no tag an E-first body may read
        (_ (if (bool_or (builtin_type n) (rep_row n)) (some (IfType n 0)) none))))
     (_ none)))
@@ -3855,7 +3908,7 @@
     ((PCtor c subs)
      (match (ctor_field_types es st c)
        ((some fts) (pat_types_all es (some_all fts) subs))
-       (none (pat_types_all es (nones (len subs)) subs))))))
+       (none (pat_types_all es (nones (List.length subs)) subs))))))
 (fn pat_types_all ((es ESt) (fts (List (Option EType))) (subs (List EPat))) (List (Option EType))
   (measure (List_EPat.size subs))
   (match subs
@@ -3948,7 +4001,7 @@
           (_ (some (ETCon ind nil)))))
        (_ none)))
     ((ECall f args)
-     (match (es_find_decl es f)
+     (match (es_find_sig es f)
        ((some (EFn _ _ ps rt _ _))
         (some (subst_ty (params_from (unify_all es tys ps args nil) (tvar_count rt) 0) rt)))
        ((some (ESig _ _ ps rt))
@@ -3958,7 +4011,7 @@
            ((some (EITemplate _ ebs rt nt)) (tm_call_type es tys ebs rt nt args))
            (_ none)))))
     ((EExt f args)
-     (match (es_find_decl es f)
+     (match (es_find_sig es f)
        ((some (EExtern _ _ ps rt))
         (some (subst_ty (params_from (unify_all es tys ps args nil) (tvar_count rt) 0) rt)))
        (_ none)))
@@ -4116,7 +4169,7 @@
           (_ (some (ETCon ind nil)))))
        (_ none)))
     ((ECall f args)
-     (match (es_find_decl es f)
+     (match (es_find_sig es f)
        ((some (EFn _ _ ps rt _ _))
         (closed_type (subst_ty (params_from (own_unify es tys ps args nil) (tvar_count rt) 0) rt)))
        ((some (ESig _ _ ps rt))
@@ -4126,7 +4179,7 @@
            ((some (EITemplate _ ebs rt nt)) (fixed_type rt (tm_stated es nil tys ebs args nil) nt))
            (_ none)))))
     ((EExt f args)
-     (match (es_find_decl es f)
+     (match (es_find_sig es f)
        ((some (EExtern _ _ ps rt))
         (closed_type (subst_ty (params_from (own_unify es tys ps args nil) (tvar_count rt) 0) rt)))
        (_ none)))

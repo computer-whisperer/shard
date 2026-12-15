@@ -140,7 +140,7 @@
 (fn el_env ((e El)) CheckedEnv (w_env (el_w e)))
 (fn el_with_etype ((e El) (t Bool)) El (el_set_cx e (cx_with_etype (el_cx e) t)))
 (fn el_with_defining ((e El) (d (List Defd))) El (el_set_cx e (cx_with_defining (el_cx e) d)))
-(fn el_with_aliases ((e El) (a (List (Prod Name (Prod Int Expr))))) El
+(fn el_with_aliases ((e El) (a (List (Prod Name (Prod Nat Expr))))) El
   (el_set_cx e (cx_with_aliases (el_cx e) a)))
 
 ;; a term result: the state, the term, its type
@@ -614,8 +614,8 @@
              (bool_or (numbered (utf8 "lam_") cs) (numbered (utf8 "hole_") cs)))))))
     (_ false)))
 (fn numbered ((prefix (List Int)) (cs (List Int))) Bool
-  (bool_and (int_list_eq (take (len prefix) cs) prefix)
-    (bool_and (< (len prefix) (len cs)) (all_digits (drop (len prefix) cs)))))
+  (bool_and (int_list_eq (take (List.length prefix) cs) prefix)
+    (bool_and (< (List.length prefix) (List.length cs)) (all_digits (drop (List.length prefix) cs)))))
 (fn holes_under ((owner Name) (ds (List Declaration))) Int
   (measure (struct ds))
   (match ds
@@ -781,7 +781,7 @@
                  (match (elab_const e n ls has_univ expected)
                    ((EErr r m) (EErr r m))
                    ((EOk e1 c cty) (elab_args e1 c cty nil explicit expected depth)))))))))))))
-(fn assoc_alias ((n Name) (xs (List (Prod Name (Prod Int Expr))))) (Option (Prod Int Expr))
+(fn assoc_alias ((n Name) (xs (List (Prod Name (Prod Nat Expr))))) (Option (Prod Nat Expr))
   (measure (struct xs))
   (match xs
     (nil none)
@@ -795,7 +795,7 @@
     ((cons (Defd n _ _) _) n)
     (nil Anon)))
 ;; (proj S i x): its type is K's (the field's type past the earlier fields)
-(fn proj_term ((e El) (sn Name) (i Int) (x Expr) (expected (Option Expr))) ERes
+(fn proj_term ((e El) (sn Name) (i Nat) (x Expr) (expected (Option Expr))) ERes
   (let ((p (mk_proj sn i x)))
     (match (el_infer e p)
       ((Prod.mk e1 (some ty)) (check_expected e1 p ty expected))
@@ -885,7 +885,7 @@
     (match (elab_levels e ls)
       (none (EErr (sym "bad_level") (show_name n)))
       ((some lvls)
-       (if (= (len lvls) arity) (const_at e k lvls)
+       (if (= (List.length lvls) arity) (const_at e k lvls)
        (EErr (sym "universe_arity")
          (append (show_name k)
            (append (utf8 " takes ") (append (show_nat arity) (utf8 " universe arguments"))))))))
@@ -1013,10 +1013,10 @@
                       (append (utf8 "S is prefix notation: write (")
                         (append (chars_of_sym op)
                           (append (utf8 " A B) — applied to ")
-                            (append (show_nat (len args))
+                            (append (show_nat (List.length args))
                               (append (utf8 " more arguments than its type has: ") (show_expr tyw)))))))
-                    (TlErr (sym "function_expected") (over_applied e1 f (len args) tyw))))
-                 (_ (TlErr (sym "function_expected") (over_applied e1 f (len args) tyw))))))))))))))
+                    (TlErr (sym "function_expected") (over_applied e1 f (List.length args) tyw))))
+                 (_ (TlErr (sym "function_expected") (over_applied e1 f (List.length args) tyw))))))))))))))
 ;; a head applied past its type: the head as it was resolved — where a name of Init's stands
 ;; for a declaration of the load's that was meant, the full name is what to write
 (fn over_applied ((e El) (f Expr) (extra Int) (tyw Expr)) (List Int)
@@ -1514,7 +1514,10 @@
           ((RName k _)
            (match (elab e t none depth)
              ((EErr r m) (EErr r m))
-             ((EOk e1 x _) (proj_term e1 k i x expected))))
+             ((EOk e1 x _)
+              (if (< i 0)
+                (EErr (sym "bad_projection") (append (show_name k) (append (utf8 ".") (show_int i))))
+                (proj_term e1 k (Int.natAbs i) x expected)))))
           ((RAmbiguous a b)
            (EErr (sym "ambiguous_name") (append (show_name a) (append (utf8 " and ") (show_name b)))))
           ((RPend k)
@@ -1875,7 +1878,7 @@
             (append (utf8 "an if branches on a value of type ")
               (append (show_name st)
                 (append (utf8 ", which has ")
-                  (append (show_nat (len ctors))
+                  (append (show_nat (List.length ctors))
                     (utf8 " constructors: an if takes a type of two — write a match"))))))))
        (_ none)))
     (_ none)))
@@ -1887,8 +1890,8 @@
   ((e El)
    (cv Expr)
    (ctyw Expr)
-   (c1 (Prod Name Int))
-   (c2 (Prod Name Int))
+   (c1 (Prod Name Nat))
+   (c2 (Prod Name Nat))
    (t SExpr)
    (f SExpr)
    (expected (Option Expr))
@@ -1912,7 +1915,7 @@
                   (EErr (sym "match_eliminator")
                     (append (show_name ind) (utf8 ".casesOn is not in the environment"))))
                 ((some info)
-                 (if (bool_not (= (len (ci_lparams info)) (+ 1 (len ls))))
+                 (if (bool_not (= (List.length (ci_lparams info)) (+ 1 (List.length ls))))
                    (EErr (sym "match_eliminator")
                      (append (show_name ind) (utf8 ".casesOn eliminates into Prop only")))
                    (match
@@ -1978,7 +1981,7 @@
            (match (w_lams w2 (mt_firsts fields) (el_zonk e1 v))
              ((Prod.mk w3 m) (EOk (el_set_w e1 w3) m ret))))))))))
 ;; the two constructors of a type that is an inductive with exactly two, each with its fields' number
-(fn two_ctors ((e El) (tyw Expr)) (Option (Prod (Prod Name Int) (Prod Name Int)))
+(fn two_ctors ((e El) (tyw Expr)) (Option (Prod (Prod Name Nat) (Prod Name Nat)))
   (match (get_app_fn tyw)
     ((Const _ ind _)
      (match (env_find (el_env e) ind)
@@ -1988,7 +1991,7 @@
           (_ none)))
        (_ none)))
     (_ none)))
-(fn ctor_nfields ((e El) (c Name)) (Option Int)
+(fn ctor_nfields ((e El) (c Name)) (Option Nat)
   (match (env_find (el_env e) c)
     ((some (CtorInfo _ _ _ _ nf _)) (some nf))
     (_ none)))
@@ -2483,7 +2486,7 @@
   (measure (struct arms))
   (match arms
     ((cons (SList (cons pat _)) (cons a r))
-     (match (catch_all_before e pat ty (+ 1 (len r)))
+     (match (catch_all_before e pat ty (+ 1 (List.length r)))
        ((some m) (some m))
        (none (dead_row e ty (cons a r)))))
     (_ none)))
@@ -2562,7 +2565,7 @@
                 (append (show_name n)
                   (append (utf8 " is not a constructor of ") (show_expr (el_zonk e ty))))))
             ((some (Prod.mk c (Prod.mk (Prod.mk cty nfields) head)))
-             (if (bool_not (= (len subs) nfields))
+             (if (bool_not (= (List.length subs) nfields))
                (PtErr (sym "pattern_arity")
                  (append (show_name c)
                    (append (utf8 " has ") (append (show_nat nfields) (utf8 " fields")))))
@@ -2598,7 +2601,7 @@
        (_ (PtErr (sym "pattern_arity") (show_name c)))))))
 ;; the constructor a pattern head names at this type: its identity, its fields' telescope at
 ;; the type's levels and parameters with their number, and the constructor applied to the parameters
-(fn pat_ctor_type ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod (Prod Expr Int) Expr)))
+(fn pat_ctor_type ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod (Prod Expr Nat) Expr)))
   (match (mt_ind_of (el_w e) (el_zonk e ty))
     ((Prod.mk _ (MtNoInd _ _)) none)
     ((Prod.mk w1 (MtInd ind ls params _))
@@ -2608,7 +2611,7 @@
         (match (mt_ctor_type w1 c ls params)
           ((Prod.mk _ none) none)
           ((Prod.mk _ (some tn)) (some (Prod.mk c (Prod.mk tn (mk_app_n (mk_const c ls) params)))))))))))
-(fn pat_ctor ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod Int Expr)))
+(fn pat_ctor ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod Nat Expr)))
   (match (pat_ctor_type e n ty)
     ((some (Prod.mk c (Prod.mk (Prod.mk _ nfields) head)))
      (some (Prod.mk c (Prod.mk nfields head))))

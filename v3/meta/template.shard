@@ -142,7 +142,7 @@
              ((Prod.mk (Prod.mk w1 es1) none) (Prod.mk (Prod.mk w1 es1) none))
              ((Prod.mk (Prod.mk w1 es1) (some ts))
               (tm_ebinds_go w1 es1 sc r tps
-                (cons (EBStatic (take (- (len ts) 1) ts) (last_etype ts)) acc))))))))))))
+                (cons (EBStatic (take (- (List.length ts) 1) ts) (last_etype ts)) acc))))))))))))
 (fn last_etype ((ts (List EType))) EType
   (measure (struct ts))
   (match ts
@@ -267,21 +267,23 @@
   (InstErr Symbol (List Int)))
 ;; the instance's program — the half both routes share (an E-first taker has no L
 ;; half): the body at the type arguments, the entries, the recursion, the erasure, the captured
-;; values' types as the program's leading parameter types
+;; values' types as the program's leading parameter types. The walk is the template's own —
+;; its body's locals and nodes are that state's — moved onto the environment the instance is
+;; asked in: a type argument may be a type declared since the template was
 (type PgRes (PgOk Tr EDecl) (PgErr Symbol (List Int)))
-(fn build_program ((es ESt) (sc Scope) (tm Template) (d Demand)) PgRes
+(fn build_program ((es ESt) (sc Scope) (env CheckedEnv) (tm Template) (d Demand)) PgRes
   (let ((binds (tm_binds tm)))
     (match d
       ((Demand name c tyl tye shapes)
-       (if (bool_not (= (len tye) (count_types binds)))
+       (if (bool_not (= (count_types binds) (List.length tye)))
          (PgErr (sym "function_value")
            (append (show_name c)
              (utf8 ": the instance's type arguments do not match the template's type parameters")))
-       (if (bool_not (= (len shapes) (count_static binds)))
+       (if (bool_not (= (count_static binds) (List.length shapes)))
          (PgErr (sym "function_value")
            (append (show_name c)
              (utf8 ": the instance's shapes do not match the template's static parameters")))
-         (let ((t0 (tr_own (tr_new (el_w (tm_state tm)) es sc name nil) c name binds)))
+         (let ((t0 (tr_own (tr_new (w_onto (el_w (tm_state tm)) env) es sc name nil) c name binds)))
            (match (subst_types t0 (tm_body tm) binds tyl)
              ((Prod.mk t1 body1)
               (match (inst_env binds shapes -1 nil nil 0)
@@ -304,7 +306,7 @@
                                 rec
                                 ebody))))))))))))))))))))
 (fn build_instance ((es ESt) (sc Scope) (env CheckedEnv) (tm Template) (d Demand)) InstRes
-  (match (build_program es sc tm d)
+  (match (build_program es sc env tm d)
     ((PgErr e m) (InstErr e m))
     ((PgOk t4 prog)
      (match d
@@ -331,7 +333,7 @@
           (utf8
             ": a type argument of an E-first instance has no L reading — an E-only type; instantiate the template at a type the logic reads"))))
     ((some d)
-     (match (build_program es sc tm d)
+     (match (build_program es sc env tm d)
        ((PgErr e m) (IEErr e m))
        ((PgOk t prog) (IEOk (Tr.es t) prog d (Tr.lifted t) (Tr.demands t)))))))
 (fn edemand_to_demand ((es ESt) (env CheckedEnv) (ed EDemand)) (Option Demand)
@@ -362,7 +364,7 @@
                 ((some (EFn _ _ _ _ _ _)) none)
                 (_ (realization_of g)))
               k
-              (nones_of (len ctys))
+              (nones_of (List.length ctys))
               ltys)
             acc)))))))
 ;; an E type as the L type it names: every E type lives in Type, so a constant's level parameters
@@ -431,7 +433,7 @@
         (match shapes
           (nil (inst_env br nil next caps bents ncap))
           ((cons sh sr)
-           (let ((k (len (shape_captured sh))))
+           (let ((k (List.length (shape_captured sh))))
              (let ((ids (slot_ids next k)))
                (inst_env br sr (- next k) (append (rev (slot_ents ids)) caps)
                  (cons (ErEnt (fvar_id_of fv) (EKShape sh ids)) bents)
@@ -633,7 +635,7 @@
              (match (get_app_args ebody)
                ((cons ety (cons lhs (cons rhs nil)))
                 (let ((largs (get_app_args lhs)))
-                  (if (bool_not (= (len largs) (len binds)))
+                  (if (bool_not (= (List.length largs) (List.length binds)))
                     (Prod.mk t1
                       (Left3 (sym "equation_form")
                         (append (show_name eqn)

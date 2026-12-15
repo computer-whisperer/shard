@@ -232,8 +232,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 115 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,153
-  functions — 4,792 of them the rows of a generated table —, it holds 10,038 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,159
+  functions — 4,792 of them the rows of a generated table —, it holds 10,044 as definitions. The
   other 115, the search's library and three calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -256,7 +256,7 @@ file; two things about how they are written set them apart.
   | the same past `(< k 0)`, which lets the counter reach 0 | `(Int.natAbs (+ k 1))` | `(apply natAbs_lt (arith) (arith))` |
   | a counter going up to a bound, `(< i n)`; a halving, `(/ e 2)` | `(Int.natAbs (- n i))`; `(Int.natAbs e)` | `(apply natAbs_lt (arith) (arith))` |
   | a remainder, `(mod a b)` past `(<= b 0)` | `(Int.natAbs b)` | `natAbs_lt` over Init's `Int.emod_nonneg` and `Int.emod_lt_of_pos` |
-  | a walk down one or two lists by their rows | `(+ (List.length a) (List.length b))` — Init's length, a `Nat`; not the sources' own `len`, an `Int` | `(rw hA) (rw List.length_cons) (arith)`, `hA` the row's equation; each list a row names is rewritten |
+  | a walk down one or two lists by their rows | `(+ (List.length a) (List.length b))` — Init's length, a `Nat` | `(rw hA) (rw List.length_cons) (arith)`, `hA` the row's equation; each list a row names is rewritten |
   | two functions that call each other, one passing the counter on unchanged (`kernel/level.shard` `is_geq_core`, `is_geq_offsets`, on a `Nat` fuel) | `(* 2 k)` and `(+ (* 2 k) 1)`; over an `Int` counter, `(Int.natAbs k)` for `k` | a `have` of the counter's fact — `(have e (< (- k 1) k) (exact (Nat.sub_one_lt h)))` —, then `(arith)` |
   | a merge sort, on the two piles `halves` deals (`kernel/util.shard`); its last row is written out, `(cons _ (cons _ _))`, not `_`, so that the obligation holds the list's two elements | `(List.length xs)` | `(apply halves_fst_lt (exact hx) (exact h))` and `halves_snd_lt`: `hx` the row's equation, `h` the equation of the piles |
   | a group that goes on from the rest a call of its own returned (`json.shard`, a value, an array, an object): nothing it is given grows smaller at such a call, so the entry hands the input down a second time as a fuel — each member opens `(match fuel (nil …) ((cons _ fl) …))`, a call made after a byte was read passes `fl`, the others `fuel`. The input left is never longer than the fuel, so the `nil` row answers what the empty input does | `(* 2 (List.length fuel))`, and `(+ (* 2 (List.length fuel)) 1)` on a member that calls another at the fuel it has | `(rw hf) (rw List.length_cons) (arith)`, `hf` the equation of the fuel's row; `(arith)` where the fuel is passed as it is |
@@ -812,7 +812,8 @@ what cites one lists `propext`. No file's module may be named `shard` (`reserved
 No operator is refused at `Nat`: `(- a b)` there is `Nat.sub`, which stops at zero, in the
 definition and in its program alike (pin `define_nat_operator`); to go below zero, work at `Int`.
 A function that is only a program (`route=e_first`) takes the same entries, from the types its
-binders state: its operators, `Int.natAbs`, `Int.ofNat`, `Nat.succ`, `Nat.zero`, Init's `Int`
+binders state — and a call's arguments from the callee's binders, wherever in the file the
+callee is declared (the signatures of a file's functions are read before its bodies): its operators, `Int.natAbs`, `Int.ofNat`, `Nat.succ`, `Nat.zero`, Init's `Int`
 and `Nat` operations written by name, and `and`, `or`, `not` at `Bool`. It reads `=` at `Bool`,
 and at a type with one visible derived equality as the call of that decision; a decision written
 by name (`(Nat.decEq a b)`) as its test where an `if` reads it and as `Decidable`'s cell
