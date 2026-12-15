@@ -254,7 +254,7 @@
        ((some id)
         (match (lower lk body)
           ((Prod.mk (some (Prod.mk e m)) _) (Prod.mk (some (Prod.mk e m)) fns))
-          ((Prod.mk none t) (lower_decls lk r (im_insert fns id (LBody n (len ps) t))))))))
+          ((Prod.mk none t) (lower_decls lk r (im_insert fns id (LBody n (List.length ps) t))))))))
     ((cons (ESig n _ _ _) r)
      (match (nmap_find (lk_ids lk) n)
        (none (Prod.mk (some (Prod.mk (sym "unresolved") (show_name n))) fns))
@@ -262,7 +262,8 @@
     ((cons (EExtern n _ ps rt) r)
      (match (nmap_find (lk_ids lk) n)
        (none (Prod.mk (some (Prod.mk (sym "unresolved") (show_name n))) fns))
-       ((some id) (lower_decls lk r (im_insert fns id (LExtern n (last_sym n) (len ps) ps rt))))))
+       ((some id)
+        (lower_decls lk r (im_insert fns id (LExtern n (last_sym n) (List.length ps) ps rt))))))
     ((cons _ r) (lower_decls lk r fns))))
 ;; a term into the linked representation
 (fn lower ((lk Linked) (t ETerm)) (Prod (Option (Prod Symbol (List Int))) LTerm)
@@ -1049,7 +1050,7 @@
        ((some (EInd _ _ (cons (ECtorDef c fs) _)))
         (if (bool_not (all_integers fs)) none
         (match (nmap_find (lk_tags lk) c)
-          ((some tag) (some (Prod.mk params (some (IVCtor tag (zeros_iv (len fs)))))))
+          ((some tag) (some (Prod.mk params (some (IVCtor tag (zeros_iv (List.length fs)))))))
           (none none))))
        (_ none)))))
 (fn ind_last ((ds (List EDecl)) (n Name) (acc (Option EDecl))) (Option EDecl)
@@ -1090,7 +1091,7 @@
 (type Tc (TcOk (List Name)) (TcNo (List Int)))
 (fn checked_door ((h Handle) (ds (List EDecl))) Prep
   (let ((inds (index_inds ds IMEmpty)))
-    (match (params_checked inds (Handle.params h) 1 nil (len ds))
+    (match (params_checked inds (Handle.params h) 1 nil (List.length ds))
       ((TcNo m)
        (PrepNo (sym "preconditioned")
          (append (show_name (Handle.entry h)) (append (utf8 ": parameter ") m))))
@@ -1143,7 +1144,7 @@
      (if (bool_and (<= 0 i) (< i np)) (TcOk seen)
      (TcNo (append (show_etype t) (utf8 " is a type parameter with no type stated for it")))))
     ((ETCon n args)
-     (match (head_checked inds n (len args) seen depth)
+     (match (head_checked inds n (List.length args) seen depth)
        ((TcNo m) (TcNo m))
        ((TcOk seen1) (tys_checked inds np args seen1 depth))))))
 ;; a type's head applied to k types
@@ -1283,11 +1284,12 @@
         (nil (ArgsOk (rev acc)))
         (_
           (ArgsBad i (sym "argument_count")
-            (count_msg (Handle.entry h) (- i 1) (+ (- i 1) (len args)))))))
+            (count_msg (Handle.entry h) (- i 1) (+ (- i 1) (List.length args)))))))
     ((cons t r)
      (match args
        (nil
-         (ArgsBad i (sym "argument_count") (count_msg (Handle.entry h) (+ (- i 1) (len ps)) (- i 1))))
+         (ArgsBad i (sym "argument_count")
+           (count_msg (Handle.entry h) (+ (- i 1) (List.length ps)) (- i 1))))
        ((cons a ar)
         (match (val_at h t a)
           ((ChkNo e m) (ArgsBad i e m))
@@ -1326,13 +1328,14 @@
            (match (fields_of cs c)
              (none (ChkNo (sym "not_of_type") (at_type v t)))
              ((some fts)
-              (if (bool_not (= (len fts) (len vs))) (ChkNo (sym "field_count") (at_type v t))
-              (match (nmap_find (lk_tags (Handle.lk h)) c)
-                (none (ChkNo (sym "bad_value") (at_type v t)))
-                ((some tag)
-                 (match (vals_at h (subst_tys targs fts) vs nil)
-                   ((ChksNo e m) (ChkNo e m))
-                   ((ChksOk ivs) (ChkOk (IVCtor tag ivs))))))))))
+              (if (bool_not (= (List.length fts) (List.length vs)))
+                (ChkNo (sym "field_count") (at_type v t))
+                (match (nmap_find (lk_tags (Handle.lk h)) c)
+                  (none (ChkNo (sym "bad_value") (at_type v t)))
+                  ((some tag)
+                   (match (vals_at h (subst_tys targs fts) vs nil)
+                     ((ChksNo e m) (ChkNo e m))
+                     ((ChksOk ivs) (ChkOk (IVCtor tag ivs))))))))))
           (_ (ChkNo (sym "not_of_type") (at_type v t)))))))))))))
 (fn vals_at ((h Handle) (ts (List EType)) (vs (List Val)) (acc (List IVal))) Chks
   (measure (+ (* 4 (List_Val.size vs)) 3))
@@ -1429,7 +1432,7 @@
 (type TextArgs (TextOk (List Val)) (TextNo RunRes))
 (type TextArg (TArgOk Val) (TArgBad Symbol) (TArgType (List Int)))
 (fn text_args ((h Handle) (argv (List (List Int)))) TextArgs
-  (if (= (len (Handle.params h)) 0) (TextOk nil)
+  (if (= (List.length (Handle.params h)) 0) (TextOk nil)
   (text_args_go (Handle.entry h) (Handle.params h) argv 1 nil)))
 (fn text_args_go ((f Name) (params (List EType)) (argv (List (List Int))) (i Int) (acc (List Val)))
   TextArgs
@@ -1438,11 +1441,14 @@
     (nil
       (match argv
         (nil (TextOk (rev acc)))
-        (_ (TextNo (RunArg i (sym "argument_count") (count_msg f (- i 1) (+ (- i 1) (len argv))))))))
+        (_
+          (TextNo
+            (RunArg i (sym "argument_count") (count_msg f (- i 1) (+ (- i 1) (List.length argv))))))))
     ((cons t r)
      (match argv
        (nil
-         (TextNo (RunArg i (sym "argument_count") (count_msg f (+ (- i 1) (len params)) (- i 1)))))
+         (TextNo
+           (RunArg i (sym "argument_count") (count_msg f (+ (- i 1) (List.length params)) (- i 1)))))
        ((cons a ar)
         (match (text_arg t a)
           ((TArgOk v) (text_args_go f r ar (+ i 1) (cons v acc)))

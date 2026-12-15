@@ -51,8 +51,8 @@ built to break it. It is not proven.
 library as text. Every source file sees all of it, and a load gives K
 only the part of Init the file cites, each declaration checked again. `v3/std/` holds only
 what Init lacks, and the programs Init's own functions run as; K's own sources call it
-(`List.append`, `List.reverse`, `List.map`), so its list file is in every toolchain program's
-closure.
+(`List.append`, `List.reverse`, `List.map`, `List.length`): the helper file imports its list
+file, which is so in every toolchain program's closure.
 
 **The loader** (`v3/meta/loader.shard`, driven by `load.shard`). It reads a root file and what it
 imports, one module per file, and prints one record per declaration: `ACCEPT` for a checked
@@ -87,9 +87,9 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,154 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,158 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,039 are definitions in the logic — 4,792 of them the rows of one generated table, 5,247
+10,043 are definitions in the logic — 4,792 of them the rows of one generated table, 5,251
 written, all of K's among them —, and the other 115
 are type-checked and run as programs, all of the search's library and the three calls of the
 view that start a search and go on with one: six

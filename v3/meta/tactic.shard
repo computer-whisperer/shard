@@ -559,8 +559,9 @@
     ((Prod.mk e1 stmt0)
      (let ((stmt (sp_canon (el_zonk e1 stmt0))))
        (match (el_fresh e1 (n1 (sym "goal")) stmt (sym "goal"))
-         ((Prod.mk e2 (MVar _ i)) (Made e2 (Goal i stmt (len ctx)) (mk_app_n (mk_mvar i) ctx)))
-         ((Prod.mk e2 m) (Made e2 (Goal 0 stmt (len ctx)) m)))))))
+         ((Prod.mk e2 (MVar _ i))
+          (Made e2 (Goal i stmt (List.length ctx)) (mk_app_n (mk_mvar i) ctx)))
+         ((Prod.mk e2 m) (Made e2 (Goal 0 stmt (List.length ctx)) m)))))))
 ;; the context without the local `x`, when no other local's type mentions it (wf replaces it by
 ;; its hypothesis's local; a dependent would be left speaking of the old local, so then it
 ;; stays); the occurrence of a goal over the smaller context still closes, K's mk_binding
@@ -1004,7 +1005,7 @@
 ;; locals by their names (closed over the context, the binders walked for the names)
 (fn tc_show_closed ((e El) (ctx (List Expr)) (t Expr)) (List Int)
   (match (el_pis e ctx (el_zonk e t))
-    ((Prod.mk _ c) (show_body_go c (len ctx) nil))))
+    ((Prod.mk _ c) (show_body_go c (List.length ctx) nil))))
 (fn show_body_go ((t Expr) (k Int) (names (List (List Int)))) (List Int)
   (measure (Int.natAbs k))
   (if (< k 1) (tc_show t names)
@@ -1200,12 +1201,12 @@
        (none (witness_open_go e r))))))
 ;; the children against the node's blocks
 (fn blocks_match ((who Symbol) (gs (List Goal)) (nblocks Int)) (Option (Prod Symbol (List Int)))
-  (if (= (len gs) nblocks) none
+  (if (= (List.length gs) nblocks) none
   (some
     (Prod.mk (sym_of_chars (append (chars_of_sym who) (utf8 "_goals")))
       (append (chars_of_sym who)
         (append (utf8 " opens ")
-          (append (show_nat (len gs))
+          (append (show_nat (List.length gs))
             (append (utf8 " goal(s) and the step gives ")
               (append (show_nat nblocks) (append (utf8 " block(s): ") (goals_list gs)))))))))))
 ;; the sorried goals of a pending theorem, in its record: ` [GOAL] [GOAL]`
@@ -1245,7 +1246,7 @@
                  (match (premise_goals e5w ctx ms (sym "apply") nil)
                    ((PrErr x m) (StepErr x m))
                    ((PrOk e6 gs)
-                    (match (if leave none (blocks_match (sym "apply") gs (len bs)))
+                    (match (if leave none (blocks_match (sym "apply") gs (List.length bs)))
                       ((some (Prod.mk x m)) (StepErr x m))
                       (none
                         (match (tac_unsolved e6 v1)
@@ -1339,7 +1340,10 @@
                             " is not in the environment: cases and induction are built on a type's casesOn and rec"))))
                     ((some einfo)
                      (let
-                       ((levels (if (< (len ils) (len (ci_lparams einfo))) (cons LZero ils) ils)))
+                       ((levels
+                          (if (< (List.length ils) (List.length (ci_lparams einfo)))
+                            (cons LZero ils)
+                            ils)))
                        (match (el_local e2 (n1 (sym "d")) (el_zonk e2 xty) BDefault)
                          ((Prod.mk e3 d)
                           (let ((deps (ctx_dependents e3 ctx x)))
@@ -1450,7 +1454,7 @@
              ((Prod.mk _ (Opened e2a fields0 res0))
               (match (open_eq_hyp e2a hn fields0 res0)
                 ((Opened e2 fields res)
-                 (if (bool_not (= (minor_binders (el_zonk e1 mty) 64) (len names)))
+                 (if (bool_not (= (minor_binders (el_zonk e1 mty) 64) (List.length names)))
                    (MinErr (sym_of_chars (append (chars_of_sym who) (utf8 "_fields")))
                      (fields_refusal e1 ctx c (el_zonk e1 mty) names))
                    (match (tac_fields_open e2 res depn nil)
@@ -1535,7 +1539,7 @@
       ((Prod.mk _ (Opened e1 fields _))
        (append (show_name c)
          (append (utf8 "'s arm names ")
-           (append (show_nat (len names))
+           (append (show_nat (List.length names))
              (append (utf8 " binder(s) and its case has ")
                (append (show_nat total)
                  (append (utf8 ": name the constructor's ")
@@ -1563,7 +1567,7 @@
 ;; the locals as ` (NAME : TYPE)…`, their types read under the context
 (fn binders_list ((e El) (ctx (List Expr)) (fields (List Expr))) (List Int)
   (match (el_pis e (append ctx fields) (mk_sort LZero))
-    ((Prod.mk _ c) (show_binders_go c (len ctx) (len fields) nil))))
+    ((Prod.mk _ c) (show_binders_go c (List.length ctx) (List.length fields) nil))))
 (fn show_binders_go ((t Expr) (skip Int) (k Int) (names (List (List Int)))) (List Int)
   (measure (struct t))
   (match t
@@ -2023,7 +2027,7 @@
           (match (premise_goals e3 ctx ms (sym "rw") nil)
             ((PrErr x m) (StepErr x m))
             ((PrOk e4 gs)
-             (match (if leave none (blocks_match (sym "rw") gs (len bs)))
+             (match (if leave none (blocks_match (sym "rw") gs (List.length bs)))
                ((some (Prod.mk x m)) (StepErr x m))
                (none
                  (let
@@ -2121,7 +2125,7 @@
   (match (env_find (el_env e) eqn)
     (none (FoundNone e))
     ((some info)
-     (match (el_fresh_levels e (len (ci_lparams info)))
+     (match (el_fresh_levels e (List.length (ci_lparams info)))
        ((Prod.mk e1 ls)
         (match (w_inst_lparams (el_w e1) (ci_type info) (ci_lparams info) ls)
           ((Prod.mk w2 ty)
@@ -2337,7 +2341,7 @@
        ((Const _ f _)
         (match (head_of e hs f)
           ((Prod.mk hs1 (HeadFacts _ eqns _ k))
-           (if (bool_and (= (len eqns) 0) (= k 0)) (mask_fns e hs1 r t acc)
+           (if (bool_and (= (List.length eqns) 0) (= k 0)) (mask_fns e hs1 r t acc)
            (if (= (tc_count t s) 0) (mask_fns e hs1 r t acc)
            (match (el_infer e s)
              ((Prod.mk e1 none) (mask_fns e1 hs1 r t acc))
@@ -2548,7 +2552,7 @@
   (match (get_app_fn s)
     ((Const _ f _)
      (if (has_loose_bvars s) none
-     (match (alt_positions e f (len (get_app_args s)))
+     (match (alt_positions e f (List.length (get_app_args s)))
        (nil none)
        (_
          (if (alt_open_discriminant e f (get_app_args s) nil)
@@ -2607,21 +2611,21 @@
        (_
          (match (get_app_fn s)
            ((Const _ f _)
-            (if (bool_and (bool_not (= (len only) 0)) (bool_not (mem_name f only)))
+            (if (bool_and (bool_not (= (List.length only) 0)) (bool_not (mem_name f only)))
               (find_redex e rules hs r only)
-            (if (bool_and (= (len only) 0) (= (len (get_app_args s)) 0))
+            (if (bool_and (= (List.length only) 0) (= (List.length (get_app_args s)) 0))
               (find_redex e rules hs r only)  ; a bare constant is no redex: its unfolding is a lambda over the arguments it lacks
               (match (head_of e hs f)
                 ((Prod.mk hs1 (HeadFacts _ eqns red k))
                  (if (< 0 k) (find_redex e rules (if (= k 1) (head_met hs1 f) hs1) r only)  ; a kept call: no redex, whatever its arguments
                  (match eqns
                    (nil
-                     (if (if (= (len only) 0) (if red (is_proposition e s) true) false)  ; asked in this order: the type of a constructor's application is never inferred
+                     (if (if (= (List.length only) 0) (if red (is_proposition e s) true) false)  ; asked in this order: the type of a constructor's application is never inferred
                        (find_redex e rules hs1 r only)
                        (match (alt_step e (kept_names hs1) s)
                          ((Prod.mk e0 (some t)) (Prod.mk hs1 (FoundOk e0 (Redex s t EvConv false))))
                          ((Prod.mk e0 none)
-                          (if (bool_and (= (len only) 0) (open_to_run hs1 s))
+                          (if (bool_and (= (List.length only) 0) (open_to_run hs1 s))
                             (find_redex e0 rules hs1 r only)  ; the goal's context is bound in the closed target
                             (match (whnf_progress e0 hs1 s)
                               ((Prod.mk hs2 (Prod.mk e1 (some t)))
@@ -2634,12 +2638,12 @@
                    (_
                      (if (rules_hold rules f) (find_redex e rules hs1 r only)  ; a function a rule's left side applies: its equations wait while anything else steps (reduce_loop)
                      (match
-                       (try_equations e s eqns (bool_not (= (len only) 0))
+                       (try_equations e s eqns (bool_not (= (List.length only) 0))
                          (holds_any (kept_names hs1) s))
                        ((FoundOk e1 rd) (Prod.mk hs1 (FoundOk e1 rd)))
                        (_ (find_redex e rules hs1 r only))))))))))))
            (_
-             (if (= (len only) 0)
+             (if (= (List.length only) 0)
                (match (whnf_progress e hs s)
                  ((Prod.mk hs1 (Prod.mk e1 (some t)))
                   (Prod.mk hs1 (FoundOk e1 (Redex s t EvConv false))))
@@ -2656,7 +2660,7 @@
 (fn alt_step ((e El) (ks (List Name)) (s Expr)) (Prod El (Option Expr))
   (match (get_app_fn s)
     ((Const _ f _)
-     (match (alt_positions e f (len (get_app_args s)))
+     (match (alt_positions e f (List.length (get_app_args s)))
        (nil (Prod.mk e none))
        (ps
          (if (alt_open_discriminant e f (get_app_args s) ks) (Prod.mk e none)  ; no K whnf at an open, non-constructor discriminant: its equations first
@@ -2695,8 +2699,9 @@
     (if (< 4 nargs) (list 3 4) nil)
     (match (mt_is_matcher (el_env e) f)
       ((some (MtDesc np ns rows))
-       (if (bool_and (= ns 1) (< (+ np (+ 1 (len rows))) nargs)) (range_from (+ np 2) (len rows))
-       nil))
+       (if (bool_and (= ns 1) (< (+ np (+ 1 (List.length rows))) nargs))
+         (range_from (+ np 2) (List.length rows))
+         nil))
       (none nil))))
 (fn range_from ((a Int) (n Int)) (List Int)
   (measure (Int.natAbs n))
@@ -3116,7 +3121,7 @@
               (StepErr (sym "arith_internal")
                 (append (utf8 "the proof arith built has the type ")
                   (tc_show_closed (el_set_w e3 w4) ctx pty))))))))))))
-;; the rows in normal form, for a refusal: [0 <= 3 + 1*(len rest) + -1*x]
+;; the rows in normal form, for a refusal: [0 <= 3 + 1*(List.length rest) + -1*x]
 (fn arith_show ((e El) (ctx (List Expr)) (atoms (List Expr)) (rows (List (Prod Bool Lin))))
   (List Int)
   (match rows

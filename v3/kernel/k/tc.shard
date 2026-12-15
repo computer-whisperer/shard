@@ -17,7 +17,6 @@
 ;;; success/failure; below, "the memo tables") change cost, never verdicts.
 
 (import "env.shard")
-(import "../../std/list.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -385,7 +384,7 @@
   (Prod St Expr)
   (let ((ids (fvar_ids fvars)))
     (match (abstract_fvars st b ids)
-      ((Prod.mk st1 b1) (mk_binding_fold c st1 is_lam ids (len ids) b1 rdl)))))
+      ((Prod.mk st1 b1) (mk_binding_fold c st1 is_lam ids (List.length ids) b1 rdl)))))
 
 (fn mk_binding_fold ((c Ctx) (st St) (is_lam Bool) (ids (List Int)) (i Int) (r Expr) (rdl Bool))
   (Prod St Expr)
@@ -505,7 +504,7 @@
 (fn is_non_rec_structure ((e CheckedEnv) (n Name)) Bool
   (match (env_find e n)
     ((some (InductInfo _ _ nidx _ ctors _ isrec _ _))
-     (bool_and (= (len ctors) 1) (bool_and (= nidx 0) (bool_not isrec))))
+     (bool_and (= (List.length ctors) 1) (bool_and (= nidx 0) (bool_not isrec))))
     (_ false)))
 
 (fn first_ctor ((e CheckedEnv) (n Name)) (Option Name)
@@ -700,7 +699,7 @@
   (match (env_find (ctx_env c) n)
     (none (KFail (FRej (RuleViolation (sym "unknown_constant")))))
     ((some info)
-     (if (bool_not (= (len (ci_lparams info)) (len ls)))
+     (if (bool_not (= (List.length (ci_lparams info)) (List.length ls)))
        (KFail (FRej (RuleViolation (sym "universe_arity"))))
      (if io
        (match (inst_type_lparams st info ls)
@@ -913,7 +912,7 @@
              (match (env_find (ctx_env c) iname)
                ((some (InductInfo _ nparams nindices _ (cons ctor nil) _ _ _ _))
                 (let ((args (get_app_args xty)))
-                  (if (bool_not (= (len args) (+ nparams nindices)))
+                  (if (bool_not (= (+ nparams nindices) (List.length args)))
                     (KFail (FRej (RuleViolation (sym "invalid_projection"))))
                     (match (env_find (ctx_env c) ctor)
                       (none (KFail (FRej (RuleViolation (sym "invalid_projection")))))
@@ -1116,13 +1115,13 @@
   (match (get_app_fn e)
     ((Const _ fnn _)
      (let
-       ((mk_pos Int
+       ((mk_pos Nat
           (if (name_eq fnn (nm_quot_lift)) 5
           (if (name_eq fnn (nm_quot_ind)) 4
-          -1)))
+          0)))
         (args (get_app_args e)))
-       (if (< mk_pos 0) (KOk st none)
-       (if (<= (len args) mk_pos) (KOk st none)
+       (if (= mk_pos 0) (KOk st none)
+       (if (<= (List.length args) mk_pos) (KOk st none)
        (match (nth args mk_pos)
          (none (KOk st none))
          ((some mk0)
@@ -1267,8 +1266,8 @@
            (rty Expr
              (match cv
                ((ConstantVal _ _ t) t))))
-          (if (<= (len rec_args) major_idx) (KOk st none)
-          (if (bool_not (= (len rls) (len rlparams))) (KOk st none)
+          (if (<= (Int.ofNat (List.length rec_args)) major_idx) (KOk st none)
+          (if (bool_not (= (List.length rls) (List.length rlparams))) (KOk st none)
           (match (nth rec_args major_idx)
             (none (KOk st none))
             ((some major0)
@@ -1297,7 +1296,7 @@
                              (none (KOk st3 none))
                              ((some (RecursorRule _ nfields rhs0))
                               (let ((major_args (get_app_args major)))
-                                (if (< (len major_args) nfields) (KOk st3 none)
+                                (if (< (Int.ofNat (List.length major_args)) nfields) (KOk st3 none)
                                 (match (expr_inst_lparams st3 rhs0 rlparams rls)
                                   ((Prod.mk st4 rhs)
                                    (match
@@ -1306,7 +1305,7 @@
                                      ((Prod.mk st5 r1)
                                       (match
                                         (mk_app_list st5 r1
-                                          (drop (- (len major_args) nfields) major_args))
+                                          (drop (- (List.length major_args) nfields) major_args))
                                         ((Prod.mk st6 r2)
                                          (match (mk_app_list st6 r2 (drop (+ major_idx 1) rec_args))
                                            ((Prod.mk st7 r3) (KOk st7 (some r3)))))))))))))))))))))))))))))
@@ -1320,7 +1319,7 @@
      (match (env_find (ctx_env c) n)
        ((some info)
         (match (ci_value info)
-          ((some _) (if (= (len ls) (len (ci_lparams info))) (some info) none))
+          ((some _) (if (= (List.length ls) (List.length (ci_lparams info))) (some info) none))
           (none none)))
        (none none)))
     (_ none)))
@@ -1332,7 +1331,7 @@
     ((Const _ n ls)
      (match (is_delta c e)
        ((some info)
-        (match (if (= (len ls) 0) none (tab_find (memo_unfold (st_memo st)) (get_app_fn e)))
+        (match (if (= (List.length ls) 0) none (tab_find (memo_unfold (st_memo st)) (get_app_fn e)))
           ((some v)
            (match (mk_app_list st v (get_app_args e))
              ((Prod.mk st2 r) (Prod.mk st2 (some r)))))
@@ -1340,7 +1339,7 @@
             (match (inst_value_lparams st info ls)
               ((Prod.mk st1 (some v))
                (match
-                 (mk_app_list (if (= (len ls) 0) st1 (st_add_unfold st1 (get_app_fn e) v)) v
+                 (mk_app_list (if (= (List.length ls) 0) st1 (st_add_unfold st1 (get_app_fn e) v)) v
                    (get_app_args e))
                  ((Prod.mk st2 r) (Prod.mk st2 (some r)))))
               ((Prod.mk st1 none) (Prod.mk st1 none))))))
@@ -1740,7 +1739,7 @@
   (measure d 3 0)
   (if (bool_and (is_app t) (is_app s))
     (let ((targs (get_app_args t)) (sargs (get_app_args s)))
-      (if (bool_not (= (len targs) (len sargs))) (KOk st false)
+      (if (bool_not (= (List.length targs) (List.length sargs))) (KOk st false)
       (match (is_def_eq c st d (get_app_fn t) (get_app_fn s))
         ((KFail f) (KFail f))
         ((KOk st1 ok) (if ok (is_def_eq_args c st1 d targs sargs) (KOk st1 false))))))

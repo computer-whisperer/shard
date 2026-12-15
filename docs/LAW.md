@@ -132,7 +132,7 @@ The detail, file by file, is in `KERNEL.md`.
 - Lean 4's type theory, and the consistency of the axioms the result lists.
 - K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
   of the library's functions it calls, `v3/std/list.shard` — `List.append`, `List.reverse`,
-  and `List.map` at two accessors: ruling 43). It is reviewed
+  `List.length`, and `List.map` at two accessors: ruling 43). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
 - The engine that runs K: the Rust bootstrap (about 6,300 lines and the Rust compiler; 4,700
@@ -805,10 +805,14 @@ admitted that the logic does not derive.
     released as "step 1" of the three then left: "Yes, go ahead with step 1" (a go-ahead
     with no reason given: what was chosen inside it is the agent's, `DECISIONS.md`,
     Programs and the back end) —, with two of K's helpers the library's `List.map` at an
-    accessor, so that K itself runs through that reading. Not built: a package, a structure
+    accessor, so that K itself runs through that reading; and a list's length is Init's
+    `List.length` in every toolchain source, the helper file's own gone — the first step
+    of what the owner released as "Good. Merge search and let's continue with the list
+    helpers." (an assent to a stated plan: a checkpoint). Not built: a package, a structure
     of functions passed to a function; K's sizes as `Nat` beyond its own counters
     and one module of its data (`kernel/level.shard`) — the sizes its data carries are
-    `Int` still —; the rest of the helper file's functions in the library; anything
+    `Int` still —; the rest of the helper file's functions in the library, `nth`, `take`
+    and `drop` first among them; anything
     of `String` (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).

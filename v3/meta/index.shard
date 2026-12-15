@@ -92,9 +92,9 @@
 (fulfills ix_spaces.dec_1 (by (intro n h) (apply natAbs_pred (arith))))
 ;; a number zero-padded to w digits
 (fn ix_num ((v Int) (w Int)) (List Int)
-  (let ((d (show_nat v))) (append (ix_zeros (- w (len d))) d)))
+  (let ((d (show_nat v))) (append (ix_zeros (- w (List.length d))) d)))
 ;; text space-padded to w bytes
-(fn ix_pad ((s (List Int)) (w Int)) (List Int) (append s (ix_spaces (- w (len s)))))
+(fn ix_pad ((s (List Int)) (w Int)) (List Int) (append s (ix_spaces (- w (List.length s)))))
 ;; text space-padded to w - 1 bytes and a newline: a header row
 (fn ix_pad_nl ((s (List Int)) (w Int)) (List Int) (append (ix_pad s (- w 1)) (list 10)))
 
@@ -133,7 +133,7 @@
     ((cons c _) c)
     (nil 0)))
 (fn ix_parse_row ((bs (List Int))) (Option IxRow)
-  (if (bool_not (= (len bs) (ix_row_w))) none
+  (if (bool_not (= (ix_row_w) (List.length bs))) none
   (match (ix_field bs 0 8)
     (none none)
     ((some o)
@@ -187,7 +187,8 @@
   (if (bool_or (< k 0) (<= (ix_hdr_names h) k)) (Prod.mk none w)
   (match (read_range index (ix_nrow_at h k) (ix_nrow_w) w)
     ((Prod.mk none w1) (Prod.mk none w1))
-    ((Prod.mk (some bs) w1) (if (= (len bs) (ix_nrow_w)) (Prod.mk (some bs) w1) (Prod.mk none w1))))))
+    ((Prod.mk (some bs) w1)
+     (if (= (ix_nrow_w) (List.length bs)) (Prod.mk (some bs) w1) (Prod.mk none w1))))))
 ;; a name's ordinal: the binary search of the name table
 (fn ix_lookup ((index (List Int)) (h IxHdr) (nm Name) (w World)) (Prod (Option Int) World)
   (ix_search index h (ix_pad (show_name nm) (ix_name_w)) 0 (- (ix_hdr_names h) 1) 64 w))
@@ -464,12 +465,15 @@
          (match carry
            (nil (Prod.mk (ixs_set_size st off) w1))
            (_
-             (match (ix_line st (- off (len carry)) carry w1)  ; a last line without its newline
+             (match (ix_line st (- off (List.length carry)) carry w1)  ; a last line without its newline
                ((Prod.mk st1 w2) (Prod.mk (ixs_set_size st1 off) w2))))))
         ((Prod.mk (some bs) w1)
          (match
-           (ix_lines st (append carry bs) (- off (len carry)) (+ (len bs) (+ (len carry) 1)) w1)
-           ((Prod.mk (Prod.mk st1 rest) w2) (ix_scan path (+ off (len bs)) rest st1 (- fuel 1) w2)))))))))
+           (ix_lines st (append carry bs) (- off (List.length carry))
+             (+ (List.length bs) (+ (List.length carry) 1))
+             w1)
+           ((Prod.mk (Prod.mk st1 rest) w2)
+            (ix_scan path (+ off (List.length bs)) rest st1 (- fuel 1) w2)))))))))
 ;; every complete line of buf, the first at byte pos; the remainder returned
 (fn ix_lines ((st IxSt) (buf (List Int)) (pos Int) (fuel Int) (w World))
   (Prod (Prod IxSt (List Int)) World)
@@ -482,7 +486,7 @@
         (none (Prod.mk (Prod.mk st buf) w))
         ((some (Prod.mk line rest))
          (match (ix_line st pos line w)
-           ((Prod.mk st1 w1) (ix_lines st1 rest (+ pos (+ (len line) 1)) (- fuel 1) w1)))))))))
+           ((Prod.mk st1 w1) (ix_lines st1 rest (+ pos (+ (List.length line) 1)) (- fuel 1) w1)))))))))
 ;; the line before the first newline (without it) and the rest; None when no newline
 (fn ix_take_line ((bs (List Int)) (acc (List Int))) (Option (Prod (List Int) (List Int)))
   (measure (struct bs))
@@ -492,7 +496,7 @@
 ;; one line at byte pos, n bytes long: a name, level or expression line by its id key, the
 ;; meta line at the start, else a record
 (fn ix_line ((st IxSt) (pos Int) (line (List Int)) (w World)) (Prod IxSt World)
-  (let ((n (len line)))
+  (let ((n (List.length line)))
     (match (ix_id_in line (utf8 "in"))
       ((some i) (Prod.mk (ix_name st line i) w))
       (none
@@ -511,15 +515,15 @@
                   ((JRes j _) (ix_record st j pos n w))))))))))))
 ;; the id under KEY — `"in":N` at the line's start or after a comma — read without parsing
 (fn ix_id_in ((line (List Int)) (key (List Int))) (Option Int)
-  (ix_find_key line (append (cons 34 key) (utf8 "\":")) (len line)))
+  (ix_find_key line (append (cons 34 key) (utf8 "\":")) (List.length line)))
 (fn ix_find_key ((bs (List Int)) (pat (List Int)) (fuel Int)) (Option Int)
   (measure (Int.natAbs fuel))
   (if (<= fuel 0) none
   (match bs
     (nil none)
     ((cons c r)
-     (if (bool_and (= c 44) (ix_starts r pat)) (ix_digits (drop (len pat) r) 0 false)
-     (if (bool_and (= c 123) (ix_starts r pat)) (ix_digits (drop (len pat) r) 0 false)
+     (if (bool_and (= c 44) (ix_starts r pat)) (ix_digits (drop (List.length pat) r) 0 false)
+     (if (bool_and (= c 123) (ix_starts r pat)) (ix_digits (drop (List.length pat) r) 0 false)
      (ix_find_key r pat (- fuel 1))))))))
 (fn ix_starts ((bs (List Int)) (pat (List Int))) Bool
   (measure (struct pat))
@@ -625,7 +629,7 @@
     (nil (some acc))
     ((cons (Prod.mk _ nm) r)
      (let ((s (show_name nm)))
-       (if (< (ix_name_w) (len s)) none
+       (if (< (ix_name_w) (List.length s)) none
        (ix_name_rows r o (cons (Prod.mk (ix_pad s (ix_name_w)) o) acc)))))))
 (fn ix_decl_pairs ((ns (List (Prod Int Name))) (o Int) (acc (List (Prod Int Int))))
   (List (Prod Int Int))
@@ -875,12 +879,14 @@
                (let ((decls (+ (ixs_lin st) 1)))
                  (Prod.mk
                    (IxTables
-                     (append (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st) (len sorted) decls)
+                     (append
+                       (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st) (List.length sorted)
+                         decls)
                        (append (ix_cat (ixs_rows st) nil)
                          (append (ix_cat (ix_cat_names sorted nil) nil)
                            (ix_cat (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil) nil))))
                      (ixs_ord st)
-                     (len sorted)
+                     (List.length sorted)
                      decls)
                    w1))))))))))
 (fn ix_trim ((s (List Int))) (List Int) (rev (ix_trim_sp (rev s))))

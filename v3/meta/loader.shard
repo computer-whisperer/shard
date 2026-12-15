@@ -157,10 +157,9 @@
        ((cons q qr) (if (int_list_eq p q) (strip_parts pr qr) none))
        (nil none)))))
 (fn strip_suffix ((suf (List Int)) (bs (List Int))) (Option (List Int))
-  (let ((n (- (len bs) (len suf))))
-    (if (< n 0) none
-    (if (int_list_eq (drop n bs) suf) (some (take n bs))
-    none))))
+  (if (< (List.length bs) (List.length suf)) none
+  (let ((n (- (List.length bs) (List.length suf))))
+    (if (int_list_eq (drop n bs) suf) (some (take n bs)) none))))
 
 ;; the module path of a root-relative file: `.shard` dropped from the last
 ;; component, each component one name component. A path whose last
@@ -1812,7 +1811,8 @@
             (_
               (with Load
                 (ld_with_e l
-                  (es_register (Load.etab l) k (Fx.module f) (EITemplate (len statics) ebs rt nt)))
+                  (es_register (Load.etab l) k (Fx.module f)
+                    (EITemplate (List.length statics) ebs rt nt)))
                 (stemplates (cons stm (Load.stemplates l)))))))))))))
 ;; a template's form under the driver's --unchecked: TEMPLATE, its source registered before
 ;; the file's bodies (src_templates) or here; its signature's refusal where that does not
@@ -2021,11 +2021,12 @@
           (none (load_e_first l1 f s (sym "unchecked") (sym "e_first"))))
         (match (load_fn l1 f s 2)
           ((Prod.mk l2 f2)
-           (if (= (len (Load.parked l2)) (len (Load.parked l1)))
+           (if (= (List.length (Load.parked l2)) (List.length (Load.parked l1)))
              ;; loaded, not parked: the readings kept of the forms that name it hold no longer
-             (match (retry_parked (ld_forget l2 (form_name sc s)) f2 (+ 1 (len (Load.parked l2))))
-               ((Prod.mk l3 f3) (settle_groups l3 f3 (+ 1 (len (Load.parked l3))))))
-             (settle_groups l2 f2 (+ 1 (len (Load.parked l2))))))))
+             (match
+               (retry_parked (ld_forget l2 (form_name sc s)) f2 (+ 1 (List.length (Load.parked l2))))
+               ((Prod.mk l3 f3) (settle_groups l3 f3 (+ 1 (List.length (Load.parked l3))))))
+             (settle_groups l2 f2 (+ 1 (List.length (Load.parked l2))))))))
     (if (sym_eq (form_head s) (sym "type")) (load_unheld_type l1 f s)
     (load_extern l1 f s))))))
 ;; a type with a field over a type K does not hold. When each such type stands below in the
@@ -2048,7 +2049,7 @@
        ((COk d)
         (admit_gathered (ld_with_e l (es_add_decl (Load.etab l) d)) f (edecl_name d)
           (cons (Prod.mk (edecl_name d) s) (types_in_order (fx_scope l f) (Load.later l) have))
-          (+ 1 (len have))))
+          (+ 1 (List.length have))))
        ((COkT _ _ _)
         (Prod.mk
           (ld_rec l (RLoadErr (fx_file f) (sym "bad_shape") (utf8 "a type takes no instance")))
@@ -2140,7 +2141,7 @@
 (fn fewer ((best (List Name)) (g (List Name))) (List Name)
   (match best
     (nil g)
-    (_ (if (< (len g) (len best)) g best))))
+    (_ (if (< (List.length g) (List.length best)) g best))))
 ;; a type and the types it needs among them, through what each cites
 (fn wait_reach ((c (List TWait)) (todo (List Name)) (seen (List Name)) (fuel Int)) (List Name)
   (measure (Int.natAbs fuel))
@@ -2220,7 +2221,7 @@
   (match s
     ((SList (cons _ (cons hd _)))
      (match (type_head sc hd)
-       ((Prod.mk (some (Prod.mk _ ps)) _) (len ps))
+       ((Prod.mk (some (Prod.mk _ ps)) _) (List.length ps))
        (_ 0)))
     (_ 0)))
 
@@ -2895,7 +2896,7 @@
   (match ss
     (nil nil)
     ((cons sh r)
-     (let ((k (len (shape_captured sh))))
+     (let ((k (List.length (shape_captured sh))))
        (cons (mk_eshape (shape_id sh) (shape_arity sh) (take k ptypes))
          (typed_eshapes r (drop k ptypes)))))))
 (fn assoc_demand ((n Name) (ds (List Demand))) (Option Demand)
@@ -2992,7 +2993,8 @@
          progressed)
        (match (load_fn l f s 2)
          ((Prod.mk l1 f1)
-          (retry_each l1 f1 r (bool_or progressed (= (len (Load.parked l1)) (len (Load.parked l)))))))))))
+          (retry_each l1 f1 r
+            (bool_or progressed (= (List.length (Load.parked l1)) (List.length (Load.parked l)))))))))))
 ;; the name a fn was parked on names a function with no declaration yet
 (fn callee_awaited ((l Load) (sc Scope) (m (List Int))) Bool
   (match (callee_state l sc m)
@@ -3005,7 +3007,7 @@
 ;; which are read again without it, until none parks. The rest are loaded: RUNNABLE
 ;; route=typed with callee_runnable
 (fn flush_parked ((l Load) (f Fx)) Load
-  (let ((ps (Load.parked l))) (flush_settle (ld_with_parked l nil) f ps (+ 1 (len ps)))))
+  (let ((ps (Load.parked l))) (flush_settle (ld_with_parked l nil) f ps (+ 1 (List.length ps)))))
 (fn flush_settle ((l Load) (f Fx) (ps (List Parked)) (fuel Int)) Load
   (measure (Int.natAbs fuel))
   (let ((lt (typed_all l (fx_scope l f) ps)))
@@ -3210,7 +3212,7 @@
 (fulfills reach_names.dec_2 (by (intro p h k r hm hs) (apply natAbs_pred (arith))))
 (fn probe_reaches ((ps (List Probe)) (k Name)) (List Name)
   (match (probe_find ps k)
-    ((some (Probe _ _ cs)) (reach_names ps (callee_ids cs) nil (* 4 (+ 1 (len ps)))))
+    ((some (Probe _ _ cs)) (reach_names ps (callee_ids cs) nil (* 4 (+ 1 (List.length ps)))))
     (none nil)))
 ;; a lowest cycle among the probes: a fn that reaches itself and nothing that does not reach it back
 (fn lowest_cycle ((ps (List Probe)) (cands (List Probe))) (Option (List Name))
@@ -3253,12 +3255,12 @@
     (nil (Prod.mk (ld_forget_all l0) f))
     (ps
       (let ((l (reads_settled l0)) (sc (fx_scope l0 f)))
-        (match (find_group (typed_all l sc ps) sc l (rev ps) (+ 1 (len ps)))
+        (match (find_group (typed_all l sc ps) sc l (rev ps) (+ 1 (List.length ps)))
           ((Prod.mk l1 none) (Prod.mk l1 f))
           ((Prod.mk l1 (some g))
            (match (load_group l1 f g)
              ((Prod.mk l2 f2)
-              (match (retry_parked l2 f2 (+ 1 (len (Load.parked l2))))
+              (match (retry_parked l2 f2 (+ 1 (List.length (Load.parked l2))))
                 ((Prod.mk l3 f3) (settle_groups l3 f3 (- fuel 1)))))))))))))
 ;; `l`: the load, whose parked entries take the name a reading still waits on
 (fn find_group ((lt Load) (sc Scope) (l Load) (starts (List Parked)) (fuel Int))
@@ -3723,11 +3725,11 @@
     ((cons t _)
      (let
        ((last Int
-          (match (nth t (- (len t) 1))
+          (match (nth t (- (List.length t) 1))
             ((some c) c)
             (none 0))))
        (if (= last 33)
-         (let ((base (take (- (len t) 1) t)))
+         (let ((base (take (- (List.length t) 1) t)))
            (some
              (Prod.mk (sym "inhabited_default")
                (append t
@@ -3742,7 +3744,7 @@
               (match t
                 ((cons c _) c)
                 (nil 0))))
-           (if (bool_and (< 1 (len t)) (= first 33))
+           (if (bool_and (< 1 (List.length t)) (= first 33))
              (some
                (Prod.mk (sym "lean_symbol")
                  (append t
@@ -4150,7 +4152,8 @@
 ;; the load a driver starts from: the export and its index named (`--init EXPORT --init-index
 ;; INDEX`), opened at the first file (init_opened); neither named: no file loads
 (fn ld_start ((rootp (List (List Int))) (export (List Int)) (index (List Int))) Load
-  (if (= (len export) 0) (load0 rootp) (ld_with_init (load0 rootp) (InitPaths export index))))
+  (if (= (List.length export) 0) (load0 rootp)
+  (ld_with_init (load0 rootp) (InitPaths export index))))
 
 ;; ---- files and modules -----------------------------------------------------------------------
 (fn import_depth () Int 1000)
@@ -4188,9 +4191,9 @@
 (fn forks_agree ((l0 Load) (l1 Load)) Load
   (differ_recs l1
     (kc_agree (Load.mods l0) (Load.mods l1) (Load.rested l1)
-      (- (len (Load.rested l1)) (len (Load.rested l0)))
+      (- (List.length (Load.rested l1)) (List.length (Load.rested l0)))
       (agree_forks (Load.mods l0) (Load.mods l1) (Load.linked l1)
-        (- (len (Load.linked l1)) (len (Load.linked l0)))
+        (- (List.length (Load.linked l1)) (List.length (Load.linked l0)))
         nil))))
 (fn agree_forks
   ((old (List Loaded)) (now (List Loaded)) (fs (List Load)) (fresh Int) (acc (List Loaded)))
@@ -4971,7 +4974,7 @@
                        (fns
                          (match (bin_requires l sc reqs nil 0 nil)
                            ((Prod.mk (Prod.mk rnames met) req_errs)
-                            (rb_errs (ld_rec l (RBin n fid ids (len trusts) rnames met)) n
+                            (rb_errs (ld_rec l (RBin n fid ids (List.length trusts) rnames met)) n
                               (append ext_errs
                                 (append (bin_outside es fns ids)
                                   (append req_errs
@@ -6012,11 +6015,11 @@
 ;; both readings, programs alone, a prover's session — checks in its fork as ever
 ;; (kc_applies), and the link refuses a load that rests on a kept check (kc_unlinked).
 (fn kc_applies ((l Load)) Bool
-  (bool_and (< 0 (len (Load.keep l)))
+  (bool_and (< 0 (List.length (Load.keep l)))
     (bool_and (bool_not (Load.unchecked l))
       (bool_and (bool_not (Load.both l))
         (bool_and (sym_eq (Load.mode l) (sym "off"))
-          (bool_and (= (len (Load.kit l)) 0)
+          (bool_and (= (List.length (Load.kit l)) 0)
             (match (Load.states l)
               (none true)
               ((some _) false))))))))
@@ -6102,7 +6105,7 @@
        ((Prod.mk (Prod.mk l2 _) w2) (kc_ran l0 l2 dir w2))))))
 (fn kc_ran ((l0 Load) (l Load) (dir (List (List Int))) (w World)) (Prod (Prod Load Int) World)
   (match (check_impl l dir (stored_fork l dir) w)
-    ((Prod.mk l1 w1) (Prod.mk (Prod.mk (forks_agree l0 l1) (len (Load.recs l))) w1))))
+    ((Prod.mk l1 w1) (Prod.mk (Prod.mk (forks_agree l0 l1) (List.length (Load.recs l))) w1))))
 ;; the fork of a plain reading that can stand for a check's programs: nothing refused, no file
 ;; asked for beyond the record's, and the one fork of its one check
 (fn kc_plain ((lu Load)) (Option Load)
@@ -6203,7 +6206,7 @@
 ;; the records a load made after its first `nv`, oldest first: each the count it adds to and
 ;; the line it prints as
 (fn kc_lines_of ((lc Load) (nv Int)) (List (Prod Int (List Int)))
-  (kc_rec_lines (take (- (len (Load.recs lc)) nv) (Load.recs lc)) nil))
+  (kc_rec_lines (take (- (List.length (Load.recs lc)) nv) (Load.recs lc)) nil))
 (fn kc_rec_lines ((rs (List Rec)) (acc (List (Prod Int (List Int))))) (List (Prod Int (List Int)))
   (measure (struct rs))
   (match rs
@@ -6294,7 +6297,7 @@
 ;; which the check declares first. None where every declaration of each is one of the other,
 ;; once, and the holes are the same; else the first declaration that is not, as a sentence
 (fn kc_order ((a ESt) (b ESt)) (Prod (Option (List Int)) (List Int))
-  (if (bool_not (= (len (es_decls a)) (len (es_decls b))))
+  (if (bool_not (= (List.length (es_decls a)) (List.length (es_decls b))))
     (Prod.mk (some (utf8 "read as programs alone, the declarations are not as many as the check's"))
       nil)
   (if (bool_not (holes_same (es_holes a) (es_holes b)))
@@ -6351,7 +6354,8 @@
 ;; at that place in `ds`. None where the order is not of this list — another length, a place
 ;; the list does not have
 (fn kc_ordered ((ds (List EDecl)) (order (List Int))) (Option (List EDecl))
-  (if (bool_not (= (len ds) (len order))) none (kc_at (kc_numbered ds 0 IMEmpty) order nil)))
+  (if (bool_not (= (List.length ds) (List.length order))) none
+  (kc_at (kc_numbered ds 0 IMEmpty) order nil)))
 (fn kc_numbered ((ds (List EDecl)) (i Int) (m (IntMap EDecl))) (IntMap EDecl)
   (measure (struct ds))
   (match ds
@@ -6515,7 +6519,7 @@
      (let
        ((want Int
           (match hd
-            ((SList (cons _ ps)) (len ps))
+            ((SList (cons _ ps)) (List.length ps))
             (_ 0))))
        (match (impl_type_arity (Load.env l) (Load.etab l) n)
          ((some np)
@@ -6697,8 +6701,10 @@
 ;; is an error: once, at the end of a file that fails
 (fn ended_reading ((l0 Load) (l1 Load)) Bool
   (match (ld_recs_head l1)
-    ((some (RReadErr _ _ _)) (bool_not (= (len (Load.recs l0)) (len (Load.recs l1)))))
-    ((some (RLoadErr _ _ _)) (bool_not (= (len (Load.recs l0)) (len (Load.recs l1)))))
+    ((some (RReadErr _ _ _))
+     (bool_not (= (List.length (Load.recs l0)) (List.length (Load.recs l1)))))
+    ((some (RLoadErr _ _ _))
+     (bool_not (= (List.length (Load.recs l0)) (List.length (Load.recs l1)))))
     (_ false)))
 (fulfills load_ldef.dec_1
   (by (intro p pd h1 hh es2 auxs h2 h3 l2 f2 h4 h5) (apply natAbs_pred (arith))))
@@ -7222,7 +7228,7 @@
         (let
           ((axs
              (link_discharged (cons (Load.discharged l) (fork_dis (Load.linked l))) (marks_names ms)
-               (+ 2 (len (Load.linked l))))))
+               (+ 2 (List.length (Load.linked l))))))
           (Prod.mk lk1
             (Prod.mk ax2
               (RLink n axs (link_params (cons (Load.pset l) (fork_psets (Load.linked l))) axs))))))))))
@@ -7243,7 +7249,7 @@
               (ld_rec l
                 (RLinkErr n e
                   (append (utf8 "at ")
-                    (append (show_name at) (if (= (len m) 0) nil (append (utf8 " — ") m))))))
+                    (append (show_name at) (if (= (List.length m) 0) nil (append (utf8 " — ") m))))))
               lk1
               ax
               r))
@@ -7364,7 +7370,7 @@
                (append
                  (if (sym_eq route (sym "none")) (utf8 "")
                  (append (utf8 " route=") (chars_of_sym route)))
-                 (if (= (len m) 0) (utf8 "") (append (utf8 ": ") m)))))))))
+                 (if (= (List.length m) 0) (utf8 "") (append (utf8 ": ") m)))))))))
     ((RDefine n eqs roots)
      (append (utf8 "DEFINE ")
        (append (show_name n)
@@ -7468,11 +7474,11 @@
          (append (utf8 " entry ")
            (append (show_name f)
              (append (utf8 " externs ")
-               (append (show_nat (len exts))
+               (append (show_nat (List.length exts))
                  (append (utf8 " trusts ")
                    (append (show_nat nt)
                      (append (utf8 " requires ")
-                       (append (show_nat met) (append (utf8 "/") (show_nat (len reqs))))))))))))))
+                       (append (show_nat met) (append (utf8 "/") (show_nat (List.length reqs))))))))))))))
     ((RBinErr n k m)
      (if (sym_eq k (sym "unmet")) (append (utf8 "UNMET ") m)
      (if (sym_eq k (sym "unthreaded")) (append (utf8 "UNTHREADED ") m)

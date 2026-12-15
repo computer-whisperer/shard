@@ -90,6 +90,8 @@ checks=$((checks+1)); [ "$(grep -c '^TACTIC examples.tactic.use_split.[a-z_]* ex
 
 # ---- (7) a block citing a lemma no file names. The library builds the name from a string, so
 # no form of the load holds it as a token and the file's demand of Lean's library leaves it out
+# (a lemma on numbers: the library's list file, which every toolchain file's closure holds,
+# names the list lemmas)
 MC=$(basename "$C")
 cat > "$C/cite_lib.shard" <<'EOF'
 (import "../ast/sexpr.shard")
@@ -103,16 +105,16 @@ cat > "$C/cite_lib.shard" <<'EOF'
       (list
         (SList
           (list (SSym (sym "exact"))
-            (SList (list (SSym (sym "List.reverse_reverse")) (SSym (sym "xs"))))))))))
+            (SList (list (SSym (sym "Nat.mul_one")) (SSym (sym "n"))))))))))
 EOF
-printf '%s\n' '(import "cite_lib.shard")' "(theorem back ((xs (List Nat))) (= (List.reverse (List.reverse xs)) xs) (auto (tactic $MC.cite_lib.solve)))" > "$C/cite_use.shard"
+printf '%s\n' '(import "cite_lib.shard")' "(theorem back ((n Nat)) (= (* n 1) n) (auto (tactic $MC.cite_lib.solve)))" > "$C/cite_use.shard"
 load --facts "$OUT/facts_before.txt" "$C/cite_use.shard" > "$OUT/citeC0.txt" 2>&1
-checks=$((checks+1)); { grep -q '^(def List.reverse ' "$OUT/facts_before.txt" && ! grep -q 'List.reverse_reverse' "$OUT/facts_before.txt"; } || bad "the file's own demand holds the lemma its library cites: step (7) tests nothing"
+checks=$((checks+1)); { [ -s "$OUT/facts_before.txt" ] && ! grep -q 'Nat.mul_one' "$OUT/facts_before.txt"; } || bad "the file's own demand holds the lemma its library cites: step (7) tests nothing"
 prove "$C/cite_use.shard" > "$OUT/proveC.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 1  unsolved 0  sidecars written 1$' "$OUT/proveC.txt" || { bad "prove did not prove the theorem whose block cites a lemma fetched after the first reading"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/proveC.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); [ "$(grep -c "^PROVED $MC.cite_use.back " "$OUT/proveC.txt")" = 1 ] || bad "the theorem read twice is not recorded PROVED once"
 load --facts "$OUT/facts_after.txt" "$C/cite_use.shard" > "$OUT/citeC1.txt" 2>&1
-checks=$((checks+1)); { grep -q "^ACCEPT $MC.cite_use.back " "$OUT/citeC1.txt" && grep -q 'pending 0 .*errors 0$' "$OUT/citeC1.txt" && grep -q '^(thm List.reverse_reverse ' "$OUT/facts_after.txt"; } || bad "the build does not replay the block, the lemma fetched for the sidecar's token"
+checks=$((checks+1)); { grep -q "^ACCEPT $MC.cite_use.back " "$OUT/citeC1.txt" && grep -q 'pending 0 .*errors 0$' "$OUT/citeC1.txt" && grep -q '^(thm Nat.mul_one ' "$OUT/facts_after.txt"; } || bad "the build does not replay the block, the lemma fetched for the sidecar's token"
 echo "tactic_lib_test: a block citing a lemma no file names is replayed after the lemma is fetched, and proved once"
 echo "tactic_lib_test: $checks checks, $fail failed"
 exit $fail

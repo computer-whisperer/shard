@@ -102,8 +102,8 @@
     ((Const _ n ls)
      (if (bool_not (mem_name n names)) (cu_children lvls nparams names e offset)
      (let ((args (get_app_args e)))
-       (if (< nparams (len args)) (cu_children lvls nparams names e offset)  ; over-applied: descend
-       (bool_and (= (len args) nparams)
+       (if (< nparams (List.length args)) (cu_children lvls nparams names e offset)  ; over-applied: descend
+       (bool_and (= (List.length args) nparams)
          (bool_and (<= nparams offset) (bool_and (levels_eq ls lvls) (cu_param_bvars args offset 0))))))))
     (_ (cu_children lvls nparams names e offset))))
 
@@ -317,7 +317,7 @@
      (match (env_find (n_env n) iname)
        ((some (InductInfo _ nparams _ all _ _ _ _ _))
         (let ((args (get_app_args e)))
-          (if (< (len args) nparams) (KOk (n_st n) none)
+          (if (< (Int.ofNat (List.length args)) nparams) (KOk (n_st n) none)
           (let ((ds (take nparams args)))
             (if (bool_not (any_mentions_declared n ds)) (KOk (n_st n) none)
             (if (any_loose ds) (KFail (FRej (RuleViolation (sym "nested_params_with_locals"))))
@@ -581,7 +581,7 @@
 
 ;; restore one term: open the params, rewrite, close (Pi if it was a Pi, else Lam)
 (fn restore_nested ((r R) (aux_env CheckedEnv) (e Expr)) (KRes (Prod R Expr))
-  (match (restore_open r e (len (r_params r)) nil)
+  (match (restore_open r e (List.length (r_params r)) nil)
     ((KFail f) (KFail f))
     ((KOk _ (Prod.mk r1 (Prod.mk as body)))
      (match (restore_rewrite r1 aux_env as body)
@@ -674,7 +674,7 @@
     ((Prod.mk st1 ns1) (instantiate_rev st1 ns1 as))))
 
 (fn restore_at ((r R) (aux_env CheckedEnv) (as (List Expr)) (e Expr)) (KRes (Option Expr))
-  (let ((np (len (r_params r))))
+  (let ((np (List.length (r_params r))))
     (match e
       ((Const _ c ls)
        (match (lookup_name (r_recmap r) c)
@@ -682,23 +682,24 @@
          (none (restore_app r aux_env as e np))))
       (_ (restore_app r aux_env as e np)))))
 
-(fn restore_app ((r R) (aux_env CheckedEnv) (as (List Expr)) (e Expr) (np Int)) (KRes (Option Expr))
+(fn restore_app ((r R) (aux_env CheckedEnv) (as (List Expr)) (e Expr) (np Nat)) (KRes (Option Expr))
   (match (get_app_fn e)
     ((Const _ fnn _)
      (match (aux_nested (r_aux r) fnn)
        ((some nested)
         (let ((args (get_app_args e)))
-          (if (< (len args) np) (KFail (FRej (RuleViolation (sym "nested_aux_underapplied"))))
-          (match (over_as (r_st r) r nested as)
-            ((Prod.mk st1 head)
-             (match (mk_app_list st1 head (drop np args))
-               ((Prod.mk st2 e1) (KOk st2 (some e1)))))))))
+          (if (< (List.length args) np)
+            (KFail (FRej (RuleViolation (sym "nested_aux_underapplied"))))
+            (match (over_as (r_st r) r nested as)
+              ((Prod.mk st1 head)
+               (match (mk_app_list st1 head (drop np args))
+                 ((Prod.mk st2 e1) (KOk st2 (some e1)))))))))
        (none
          (match (nested_if_aux_ctor r aux_env fnn)
            (none (KOk (r_st r) none))
            ((some (Prod.mk nested auxi))
             (let ((args (get_app_args e)))
-              (if (< (len args) np)
+              (if (< (List.length args) np)
                 (KFail (FRej (RuleViolation (sym "nested_aux_ctor_underapplied"))))
                 (match (over_as (r_st r) r nested as)
                   ((Prod.mk st1 new_nested)
@@ -781,7 +782,7 @@
                   (match (elim_worklist (n_set_params ns1 params) 0 nparams)
                     ((KFail f) (KFail f))
                     ((KOk _ ns2)
-                     (let ((nnested (len (n_aux ns2))))
+                     (let ((nnested (List.length (n_aux ns2))))
                        (match
                          (add_inductive_core env (n_st ns2) lps nparams (n_types ns2) is_unsafe
                            nnested)
@@ -810,7 +811,7 @@
      (match (env_find aux_env (it_name main))
        ((some (InductInfo _ _ _ all_aux _ _ _ _ _))
         (let
-          ((recmap (aux_rec_map all_aux (len types) (it_name main) 0 1 nil))
+          ((recmap (aux_rec_map all_aux (List.length types) (it_name main) 0 1 nil))
            (all (all_names types)))
           (let ((r0 (R.R env (st_clear_memo st) lctx params aux recmap)))  ; a new environment: fresh memo
             (match (restore_types r0 aux_env types all none)

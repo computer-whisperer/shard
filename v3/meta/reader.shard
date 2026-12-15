@@ -487,7 +487,7 @@
      (RDErr (sym "bad_proof") (utf8 "a proof is (exact TERM), (by STEP…), auto or sorry"))))
     ((SList (cons (SSym x) (cons pt rest)))
      (if (sym_eq x (sym "auto")) (read_asked e n lps fvars t (cons pt rest) rc)
-     (if (bool_and (sym_eq x (sym "exact")) (= (len rest) 0))
+     (if (bool_and (sym_eq x (sym "exact")) (= (List.length rest) 0))
        (match (elab e pt (some t) (budget_depth))
          ((EErr r m) (RDErr r m))
          ((EOk e1 v _)
@@ -502,7 +502,7 @@
        (match (close_pis e fvars t)
          ((Prod.mk _ (FinErr r m)) (RDErr r m))
          ((Prod.mk e1 (FinOk T))
-          (rd_block (tac_prove e1 T (len fvars) (cons pt rest)) n lps T mode)))
+          (rd_block (tac_prove e1 T (List.length fvars) (cons pt rest)) n lps T mode)))
        (RDErr (sym "bad_proof") (utf8 "a proof is (exact TERM), (by STEP…), auto or sorry"))))))
     (_ (RDErr (sym "bad_proof") (utf8 "a proof is (exact TERM), (by STEP…), auto or sorry")))))
 ;; why an `auto` is pending where no entry's block is replayed: there is no entry, or the entry
@@ -525,7 +525,8 @@
      (match (el_fresh e1 (n1 (sym "goal")) T (sym "goal"))
        ((Prod.mk e2 (MVar _ i))
         (RDWants
-          (Asked e2 (Goal.Goal i T (len fvars)) n lps T (req_key_alone (el_env e1) rc T) hints)))
+          (Asked e2 (Goal.Goal i T (List.length fvars)) n lps T (req_key_alone (el_env e1) rc T)
+            hints)))
        ((Prod.mk _ _) (RDErr (sym "bad_shape") (utf8 "no metavariable")))))))
 ;; the question answered with the state in which its goal was filled: the theorem, as a
 ;; block's proof gives it — or the refusal, where the goal or an unknown under it is open
@@ -589,7 +590,7 @@
     ((ProvePending _ gs)
      (RDPending n
        (sym_of_chars
-         (append (utf8 "sorry goals=") (append (show_nat (len gs)) (goals_bracketed gs))))))
+         (append (utf8 "sorry goals=") (append (show_nat (List.length gs)) (goals_bracketed gs))))))
     ((ProveOk e2 value) (rd_proved e2 n lps T value mode))))
 ;; the theorem a block proved; under the mode `goals` with the count of the goals the proof
 ;; met, each written back as source and read again (source.shard `src_goals`)
@@ -604,7 +605,7 @@
     ((Prod.mk _ (FinErr _ _)) (RDOk ds))
     ((Prod.mk e1 (FinOk T))
      (match (el_fresh e1 (n1 (sym "goal")) T (sym "goal"))
-       ((Prod.mk e2 (MVar _ i)) (RDWants (Stated e2 (Goal.Goal i T (len fvars)) n ds)))
+       ((Prod.mk e2 (MVar _ i)) (RDWants (Stated e2 (Goal.Goal i T (List.length fvars)) n ds)))
        ((Prod.mk _ _) (RDOk ds))))))
 
 ;; ---- views ------------------------------------------------------------------------------
@@ -619,9 +620,9 @@
           (match (type_head sc hd)
             ((Prod.mk none m) (RDErr (sym "bad_name") m))
             ((Prod.mk (some (Prod.mk n params)) _)
-             (RDParam (AxiomDecl (ConstantVal n nil (type_former_type (len params))) false)
+             (RDParam (AxiomDecl (ConstantVal n nil (type_former_type (List.length params))) false)
                (sym "type")
-               (len params)))))
+               (List.length params)))))
          (_ (RDErr (sym "bad_shape") (utf8 "(sig type NAME) or (sig type (NAME T…))"))))
      (if (sym_eq k (sym "fn"))
        (match (read_signature sc env rest)
@@ -738,10 +739,14 @@
                 ((Prod.mk _ (FinErr r m)) (RDErr r m))
                 ((Prod.mk e3 (FinOk IT))
                  (match
-                   (read_ctors (el_with_defining e3 (list (Defd n (len lps) IT))) n fvars ctors nil)
+                   (read_ctors (el_with_defining e3 (list (Defd n (List.length lps) IT))) n fvars
+                     ctors
+                     nil)
                    ((Prod.mk none m) (RDErr (sym "bad_constructor") m))
                    ((Prod.mk (some cs) _)
-                    (RDOk (list (InductDecl lps (len fvars) (list (InductiveType n IT cs)) false))))))))))))))
+                    (RDOk
+                      (list
+                        (InductDecl lps (List.length fvars) (list (InductiveType n IT cs)) false))))))))))))))
     (_ (RDErr (sym "bad_shape") (utf8 "(inductive NAME ((x TYPE)…) TYPE (CTOR TYPE)…)")))))
 ;; (CTOR TYPE): the constructor's type after the parameters, in the binder context
 (fn read_ctors ((e El) (ind Name) (fvars (List Expr)) (cs (List SExpr)) (acc (List Constructor)))
@@ -780,12 +785,12 @@
      (match hs
        (nil (RDErr (sym "bad_shape") (utf8 "(type (NAME T…) (CTOR FIELD-TYPE…)…)")))
        ((cons (TypeHead _ ps0 _) _)
-        (if (bool_not (heads_take hs (len ps0)))
+        (if (bool_not (heads_take hs (List.length ps0)))
           (RDErr (sym "block_parameters")
             (utf8 "types that name each other take the same number of parameters"))
           (match (read_block_types sc env (heads_defd hs) hs nil)
             ((Prod.mk none m) (RDErr (sym "bad_constructor") m))
-            ((Prod.mk (some ts) _) (RDOk (list (InductDecl nil (len ps0) ts false)))))))))))
+            ((Prod.mk (some ts) _) (RDOk (list (InductDecl nil (List.length ps0) ts false)))))))))))
 (fn type_heads ((sc Scope) (forms (List (List SExpr))) (acc (List TypeHead)))
   (Prod (Option (List TypeHead)) (Prod Symbol (List Int)))
   (measure (struct forms))
@@ -802,12 +807,13 @@
   (measure (struct hs))
   (match hs
     (nil true)
-    ((cons (TypeHead _ ps _) r) (if (= (len ps) k) (heads_take r k) false))))
+    ((cons (TypeHead _ ps _) r) (if (= (List.length ps) k) (heads_take r k) false))))
 (fn heads_defd ((hs (List TypeHead))) (List Defd)
   (measure (struct hs))
   (match hs
     (nil nil)
-    ((cons (TypeHead n ps _) r) (cons (Defd n 0 (type_former_type (len ps))) (heads_defd r)))))
+    ((cons (TypeHead n ps _) r)
+     (cons (Defd n 0 (type_former_type (List.length ps))) (heads_defd r)))))
 ;; each type of the block: its constructors read with every type of the block being defined
 (fn read_block_types
   ((sc Scope) (env CheckedEnv) (ds (List Defd)) (hs (List TypeHead)) (acc (List InductiveType)))
@@ -824,7 +830,7 @@
              ((Prod.mk none m) (Prod.mk none m))
              ((Prod.mk (some cs) _)
               (read_block_types sc env ds r
-                (cons (InductiveType n (type_former_type (len params)) cs) acc)))))))))))
+                (cons (InductiveType n (type_former_type (List.length params)) cs) acc)))))))))))
 ;; the `(T Type)` parameters as locals — implicit in the constructors, as Lean's inductive
 ;; parameters are and as E cites them (`(Pair2.mk two green)` in L as in a body)
 (fn type_locals ((e El) (ps (List Name)) (acc (List Expr))) (Prod El (List Expr))
@@ -885,7 +891,7 @@
            (match (close_pis e1 params (mk_sort (LSucc LZero)))
              ((Prod.mk _ (FinErr r m)) (RDErr r m))
              ((Prod.mk e2 (FinOk IT))
-              (let ((e3 (el_with_defining e2 (list (Defd n (len lps) IT)))))
+              (let ((e3 (el_with_defining e2 (list (Defd n (List.length lps) IT)))))
                 (match (w_apps (el_w e3) (mk_const n (lparam_levels lps)) params)
                   ((Prod.mk w4 self_ty)
                    (match (read_binders (el_set_w e3 w4) fields nil)
@@ -897,7 +903,7 @@
                          (let
                            ((ctor
                               (Constructor.Constructor (name_append n (Str Anon (sym "mk")))
-                                (implicit_prefix CT (len params)))))
+                                (implicit_prefix CT (List.length params)))))
                            (match (el_local (el_restore e6 e3) (self_name) self_ty BDefault)
                              ((Prod.mk e7 self)
                               (match (projections e7 n lps params self fields 0 nil nil)
@@ -905,7 +911,7 @@
                                 ((Prod.mk (some projs) _)
                                  (RDOk
                                    (cons
-                                     (InductDecl lps (len params)
+                                     (InductDecl lps (List.length params)
                                        (list (InductiveType n IT (list ctor)))
                                        false)
                                      projs)))))))))))))))))))))
@@ -949,8 +955,9 @@
                  (projections (el_restore e4 e) n lps params self r (+ i 1)
                    (cons (Prod.mk f (Prod.mk i (el_zonk e4 t))) aliases)
                    (cons
-                     (DefnDecl (ConstantVal (name_append n f) lps (implicit_prefix PT (len params)))
-                       (implicit_prefix value (len params))
+                     (DefnDecl
+                       (ConstantVal (name_append n f) lps (implicit_prefix PT (List.length params)))
+                       (implicit_prefix value (List.length params))
                        HAbbrev
                        Safe
                        (list (name_append n f)))

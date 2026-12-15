@@ -139,8 +139,10 @@
     (nil (Prod.mk t next))
     ((cons (ECtorDef c fs) r)
      (let ((role (lw_role c)))
-       (if (< 0 role) (cg_tag_ctors r (cg_tag_add t c (cg_role_tag role) (len fs)) next (+ i 1))
-       (cg_tag_ctors r (cg_tag_add t c (+ next (if (= i 1) 1 0)) (len fs)) (+ next 2) (+ i 1)))))))
+       (if (< 0 role)
+         (cg_tag_ctors r (cg_tag_add t c (cg_role_tag role) (List.length fs)) next (+ i 1))
+         (cg_tag_ctors r (cg_tag_add t c (+ next (if (= i 1) 1 0)) (List.length fs)) (+ next 2)
+           (+ i 1)))))))
 ;; the runtime's tag of a role: odd for true, cons and some, the second constructors of their
 ;; types; even for false, nil, none, pair and the World
 (fn cg_role_tag ((role Int)) Int
@@ -168,7 +170,7 @@
   (match cs
     (nil errs)
     ((cons (ECtorDef c fs) r)
-     (cg_ctor_errs_in r (+ i 1) (cg_wide_err c (len fs) (cg_role_err c i errs))))))
+     (cg_ctor_errs_in r (+ i 1) (cg_wide_err c (List.length fs) (cg_role_err c i errs))))))
 (fn cg_role_err ((c Name) (i Int) (errs (List (List Int)))) (List (List Int))
   (if (bool_and (= (lw_role c) 8) (= i 1))
     (cons
@@ -206,7 +208,7 @@
   (measure (List.length cs))
   (match cs
     (nil none)
-    ((cons (ECtorDef c fs) r) (if (= (lw_role c) 8) (some (len fs)) (cg_world_in r)))))
+    ((cons (ECtorDef c fs) r) (if (= (lw_role c) 8) (some (List.length fs)) (cg_world_in r)))))
 (fulfills cg_world_in.dec_1 (by (intro cs c fs r h hr) (rw h) (rw List.length_cons) (arith)))
 (fulfills cg_world.dec_1 (by (intro ds w1 w2 cs r h h1) (rw h) (rw List.length_cons) (arith)))
 (fulfills cg_world.dec_2 (by (intro ds w r h) (rw h) (rw List.length_cons) (arith)))
@@ -228,7 +230,7 @@
     (nil t)
     ((cons d r)
      (match d
-       ((EFn n _ ps _ _ _) (cg_places r (cg_tag_add t n fi (len ps)) (+ fi 1)))
+       ((EFn n _ ps _ _ _) (cg_places r (cg_tag_add t n fi (List.length ps)) (+ fi 1)))
        (_ (cg_places r t fi))))))
 ;; the callers of each place; the places whose body holds an extern
 (type CgReach (CgReach (IntMap (List Int)) (List Int)))
@@ -449,7 +451,7 @@
             (CgOk
               (cg_cat4
                 (cg_cat3 (CgS (utf8 "({ ")) (cg_binds as ds 0) (CgS (utf8 "value_t c_ = rt_alloc(")))
-                (cg_cat4 (cg_num tag) (CgS (utf8 ", ")) (cg_num (len ds)) (CgS (utf8 "); ")))
+                (cg_cat4 (cg_num tag) (CgS (utf8 ", ")) (cg_num (List.length ds)) (CgS (utf8 "); ")))
                 (cg_stores as ds 0)
                 (CgS (utf8 " c_; })")))))))))))
 ;; the name the operand at place i of a constructor is bound to, where it is bound
@@ -518,7 +520,7 @@
 
 ;; ---- statements: every body ends in a return, a goto or a trap --------------------------------
 ;; a let's C name: the depth, unique in its scope
-(fn cg_lname ((env (List (List Int)))) (List Int) (append (utf8 "v_") (show_nat (len env))))
+(fn cg_lname ((env (List (List Int)))) (List Int) (append (utf8 "v_") (show_nat (List.length env))))
 (fn cg_return ((t ETerm) (env (List (List Int))) (cx CgCx) (ind Int)) CgR
   (match (cg_rhs t env cx)
     ((CgErr m) (CgErr m))
@@ -583,7 +585,7 @@
                   (CgCat (cg_ind ind) (CgS (utf8 "}\n"))))))))))))
     ((EMatch s arms) (cg_match s arms env cx ind))
     ((ECall f as)
-     (if (bool_and (name_eq f (cg_cx_self cx)) (= (len as) (cg_cx_arity cx)))
+     (if (bool_and (name_eq f (cg_cx_self cx)) (= (cg_cx_arity cx) (List.length as)))
        (cg_selftail as env cx ind)
        (cg_return t env cx ind)))
     (_ (cg_return t env cx ind))))
@@ -834,7 +836,7 @@
     ((cons (EFn n _ ps _ _ body) r)
      (match st
        ((CgSt parts cur k fi errs)
-        (match (cg_fn n (len ps) body tags fi (cg_is_once reach (len ps) fi))
+        (match (cg_fn n (List.length ps) body tags fi (cg_is_once reach (List.length ps) fi))
           ((CgErr m) (cg_fns r tags reach (CgSt parts cur k (+ fi 1) (cons m errs))))
           ((CgOk d)
            (let ((st1 (CgSt.CgSt parts (CgCat cur d) (+ k 1) (+ fi 1) errs)))
@@ -845,7 +847,8 @@
     ((CgSt parts cur k fi errs)
      (if (< k 1) st
      (CgSt
-       (cons (Prod.mk (cg_part_name (len parts)) (append (cg_unit_head) (cg_flat cur nil))) parts)
+       (cons (Prod.mk (cg_part_name (List.length parts)) (append (cg_unit_head) (cg_flat cur nil)))
+         parts)
        (CgS nil)
        0
        fi
@@ -868,7 +871,7 @@
   (measure (List.length ds))
   (match ds
     (nil (CgS (utf8 "")))
-    ((cons (EFn n _ ps _ _ _) r) (CgCat (cg_proto n (len ps)) (cg_protos r)))
+    ((cons (EFn n _ ps _ _ _) r) (CgCat (cg_proto n (List.length ps)) (cg_protos r)))
     ((cons _ r) (cg_protos r))))
 (fulfills cg_protos.dec_1 (by (intro ds n w1 ps w2 w3 w4 r h) (rw h) (rw List.length_cons) (arith)))
 (fulfills cg_protos.dec_2 (by (intro ds w r h) (rw h) (rw List.length_cons) (arith)))
@@ -900,12 +903,12 @@
     (nil (some (append (utf8 "no fn ") (append (show_name n) (utf8 " to start from")))))
     ((cons (EFn m _ ps _ _ _) r)
      (if (bool_not (name_eq m n)) (cg_entry_err r n)
-     (if (= (len ps) 1) none
+     (if (= (List.length ps) 1) none
      (some
        (append (show_name n)
-         (if (< (len ps) 1) (utf8 " takes no parameter: a binary's main takes the World")
+         (if (< (List.length ps) 1) (utf8 " takes no parameter: a binary's main takes the World")
          (append (utf8 " takes ")
-           (append (show_nat (len ps))
+           (append (show_nat (List.length ps))
              (utf8
                " parameters: a binary's main takes the World alone (a main with parameters before the World runs under the loader's --run only)")))))))))
     ((cons _ r) (cg_entry_err r n))))
