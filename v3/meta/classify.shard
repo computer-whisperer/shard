@@ -392,9 +392,9 @@
     ((cons n nr) (rd_ghost_all (rd_ghost r n) nr))))
 ;; a name among the bound: its index among the runtime variables, or erased (a proposition?),
 ;; or a static parameter at its shape
-(type RdHit (RdVar Int) (RdGhost Bool) (RdNone) (RdShape Name (Option Name) Int (List Name)))
+(type RdHit (RdVar Nat) (RdGhost Bool) (RdNone) (RdShape Name (Option Name) Int (List Name)))
 (fn rd_find ((r Rd) (n Name)) RdHit (bd_find (rd_bound r) n 0))
-(fn bd_find ((bs (List Bd)) (n Name) (i Int)) RdHit
+(fn bd_find ((bs (List Bd)) (n Name) (i Nat)) RdHit
   (measure (struct bs))
   (match bs
     (nil RdNone)
@@ -1965,7 +1965,7 @@
 ;; predicate none, `(f (-> D… R))` a static parameter at its domains and result, any other its
 ;; E type (template.shard tm_ebinds gives the same off K's telescope). With them the result's
 ;; type, the count of type parameters and the static binders' names
-(type TsRes (TsOk (List EBind) EType Int (List Name)) (TsErr Symbol (List Int)))
+(type TsRes (TsOk (List EBind) EType Nat (List Name)) (TsErr Symbol (List Int)))
 (fn template_sig ((es ESt) (sc Scope) (env CheckedEnv) (bs (List SExpr)) (ret SExpr)) TsRes
   (match (tsig_binders es sc env nil bs nil nil nil)
     ((TbErr e m) (TsErr e m))
@@ -2004,7 +2004,7 @@
                ((Prod.mk (TyErr e m) _) (TbErr e m))
                ((Prod.mk (TyOk _ _) ts)
                 (tsig_binders es sc env tps rest (cons (BdGhost n false) bds)
-                  (cons (EBStatic (take (- (List.length ts) 1) ts) (last_ety ts)) ebs)
+                  (cons (EBStatic (List.take (- (List.length ts) 1) ts) (last_ety ts)) ebs)
                   (cons n statics)))))
             (none
               (match (read_ety es sc env tps ty)
@@ -2162,14 +2162,14 @@
                ((cons (EShape g k ctys) sr)
                 (if (bool_not (= (+ k 1) (List.length parts)))
                   (IbErr (sym "function_value") (shapes_msg c))
-                  (inst_binders es sc env c tye sr (drop (List.length ctys) cnames) tps rest
+                  (inst_binders es sc env c tye sr (List.drop (List.length ctys) cnames) tps rest
                     (cons
                       (BdShape n g
                         (match (fn_signature es g)
                           ((some _) none)
                           (none (realization_of g)))
                         k
-                        (take (List.length ctys) cnames))
+                        (List.take (List.length ctys) cnames))
                       bds)
                     pnames
                     ptypes)))))
@@ -2384,7 +2384,7 @@
   (match (read_esignature es sc env checked args)
     ((SgErr e m) (CErr e m))
     ((SgOk id nt ps rt) (COk (ESig id nt ps rt)))))
-(type SgRes (SgOk Name Int (List EType) EType) (SgErr Symbol (List Int)))
+(type SgRes (SgOk Name Nat (List EType) EType) (SgErr Symbol (List Int)))
 (fn read_esignature ((es ESt) (sc Scope) (env CheckedEnv) (checked Bool) (args (List SExpr))) SgRes
   (match args
     ((cons hd (cons (SList bs) (cons ret nil)))
@@ -2566,7 +2566,7 @@
    (exp (Option EType))
    (ebs (List EBind))
    (rt EType)
-   (nt Int)
+   (nt Nat)
    (as (List ETerm)))
   (List ETerm)
   (measure (+ (* 4 (List_ETerm.size as)) 1))
@@ -2580,9 +2580,9 @@
    (dv (List (Prod EType Name)))
    (tys (List (Option EType)))
    (ebs (List EBind))
-   (nt Int)
+   (nt Nat)
    (as (List ETerm))
-   (sub (List (Prod Int EType))))
+   (sub (List (Prod Nat EType))))
   (List ETerm)
   (measure (* 4 (List_ETerm.size as)))
   (match as
@@ -2608,9 +2608,9 @@
    (dv (List (Prod EType Name)))
    (tys (List (Option EType)))
    (b EBind)
-   (nt Int)
+   (nt Nat)
    (a ETerm)
-   (sub (List (Prod Int EType))))
+   (sub (List (Prod Nat EType))))
   ETerm
   (measure (+ (* 4 (ETerm.size a)) 1))
   (match b
@@ -2621,12 +2621,13 @@
         (ELam ts rt (settle_ops es dv (rev_onto (some_all ts) tys) (some rt) body)))
        ((ECall g cs)
         (match (shape_signature es nil g)
-          ((some (Prod.mk ps _)) (ECall g (settle_args es dv tys (take (List.length cs) ps) cs)))
+          ((some (Prod.mk ps _))
+           (ECall g (settle_args es dv tys (List.take (List.length cs) ps) cs)))
           (none (settle_ops es dv tys none a))))
        (_ (settle_ops es dv tys none a))))
     (EBPackage a)))
 ;; a binder's type under the type arguments fixed so far, where they fix all of it
-(fn fixed_type ((ty EType) (sub (List (Prod Int EType))) (nt Int)) (Option EType)
+(fn fixed_type ((ty EType) (sub (List (Prod Nat EType))) (nt Nat)) (Option EType)
   (closed_type (subst_ty (params_from sub nt 0) ty)))
 ;; a type that names no type parameter
 (fn closed_type ((t EType)) (Option EType) (if (< 0 (tvar_count t)) none (some t)))
@@ -3199,12 +3200,12 @@
 ;; the variables of a term past its d innermost binders, as indices of the body around it,
 ;; newest first: each once, in order of first occurrence (an operator's operands and a call's
 ;; arguments left to right, a match's scrutinee before its rows, a let's values before its body)
-(fn free_vars ((t ETerm) (d Int) (acc (List Int))) (List Int)
+(fn free_vars ((t ETerm) (d Nat) (acc (List Nat))) (List Nat)
   (measure (ETerm.size t))
   (match t
     ((EBVar i)
      (if (< i d) acc
-     (if (mem_int (- i d) acc) acc
+     (if (mem_nat (- i d) acc) acc
      (cons (- i d) acc))))
     ((ELit _) acc)
     ((ECtor _ as) (free_all as d acc))
@@ -3216,29 +3217,29 @@
     ((EIf a b c) (free_vars c d (free_vars b d (free_vars a d acc))))
     ((ELam ts _ b) (free_vars b (+ d (List.length ts)) acc))
     (EAbsurd acc)))
-(fn free_all ((ts (List ETerm)) (d Int) (acc (List Int))) (List Int)
+(fn free_all ((ts (List ETerm)) (d Nat) (acc (List Nat))) (List Nat)
   (measure (List_ETerm.size ts))
   (match ts
     (nil acc)
     ((cons t r) (free_all r d (free_vars t d acc)))))
-(fn free_arms ((arms (List EArm)) (d Int) (acc (List Int))) (List Int)
+(fn free_arms ((arms (List EArm)) (d Nat) (acc (List Nat))) (List Nat)
   (measure (List_EArm.size arms))
   (match arms
     (nil acc)
     ((cons (EArm p b) r) (free_arms r d (free_vars b (+ d (pat_slots p)) acc)))))
-(fn free_let ((rs (List ETerm)) (b ETerm) (d Int) (acc (List Int))) (List Int)
+(fn free_let ((rs (List ETerm)) (b ETerm) (d Nat) (acc (List Nat))) (List Nat)
   (measure (+ (List_ETerm.size rs) (ETerm.size b)))
   (match rs
     (nil (free_vars b d acc))
     ((cons v r) (free_let r b (+ d 1) (free_vars v d acc)))))
 ;; the slots a pattern binds
-(fn pat_slots ((p EPat)) Int
+(fn pat_slots ((p EPat)) Nat
   (measure (EPat.size p))
   (match p
     (PVar 1)
     ((PLit _) 0)
     ((PCtor _ subs) (pat_slots_all subs))))
-(fn pat_slots_all ((ps (List EPat))) Int
+(fn pat_slots_all ((ps (List EPat))) Nat
   (measure (List_EPat.size ps))
   (match ps
     (nil 0)
@@ -3266,28 +3267,28 @@
 (fulfills free_let.dec_2 (by (intro rs b d acc v r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
 (fulfills free_let.dec_3 (by (intro rs b d acc v r h) (rw h) (rw List_ETerm.size.eq_2) (arith)))
 ;; the captured variables' types, each fixed and closed
-(fn closed_types ((tys (List (Option EType))) (free (List Int)) (acc (List EType)))
+(fn closed_types ((tys (List (Option EType))) (free (List Nat)) (acc (List EType)))
   (Option (List EType))
   (measure (struct free))
   (match free
     (nil (some (rev acc)))
     ((cons j r)
-     (match (nth tys j)
+     (match (List.get?Internal tys j)
        ((some (some t)) (if (< 0 (tvar_count t)) none (closed_types tys r (cons t acc))))
        (_ none)))))
-(fn bvars_of ((js (List Int))) (List ETerm)
+(fn bvars_of ((js (List Nat))) (List ETerm)
   (measure (struct js))
   (match js
     (nil nil)
     ((cons j r) (cons (EBVar j) (bvars_of r)))))
 ;; the lifted fn's body: a variable under the d binders in scope — the lambda's own and those
 ;; of its body — is as it was; a captured one is its parameter, the captured leading
-(fn lam_body ((t ETerm) (d Int) (free (List Int))) ETerm
+(fn lam_body ((t ETerm) (d Nat) (free (List Nat))) ETerm
   (measure (ETerm.size t))
   (match t
     ((EBVar i)
      (if (< i d) t
-     (match (index_of_int (- i d) free 0)
+     (match (index_of_nat (- i d) free 0)
        ((some p) (EBVar (+ d (- (- (List.length free) 1) p))))
        (none t))))
     ((ELit _) t)
@@ -3300,17 +3301,17 @@
     ((EIf a b c) (EIf (lam_body a d free) (lam_body b d free) (lam_body c d free)))
     ((ELam ts rt b) (ELam ts rt (lam_body b (+ d (List.length ts)) free)))
     (EAbsurd t)))
-(fn lam_all ((ts (List ETerm)) (d Int) (free (List Int))) (List ETerm)
+(fn lam_all ((ts (List ETerm)) (d Nat) (free (List Nat))) (List ETerm)
   (measure (List_ETerm.size ts))
   (match ts
     (nil nil)
     ((cons t r) (cons (lam_body t d free) (lam_all r d free)))))
-(fn lam_arms ((arms (List EArm)) (d Int) (free (List Int))) (List EArm)
+(fn lam_arms ((arms (List EArm)) (d Nat) (free (List Nat))) (List EArm)
   (measure (List_EArm.size arms))
   (match arms
     (nil nil)
     ((cons (EArm p b) r) (cons (EArm p (lam_body b (+ d (pat_slots p)) free)) (lam_arms r d free)))))
-(fn lam_let ((rs (List ETerm)) (b ETerm) (d Int) (free (List Int)) (out (List ETerm))) ETerm
+(fn lam_let ((rs (List ETerm)) (b ETerm) (d Nat) (free (List Nat)) (out (List ETerm))) ETerm
   (measure (+ (List_ETerm.size rs) (ETerm.size b)))
   (match rs
     (nil (ELet (rev out) (lam_body b d free)))
@@ -3343,8 +3344,8 @@
    (sc Scope)
    (c Name)
    (ebs (List EBind))
-   (nt Int)
-   (sub (List (Prod Int EType)))
+   (nt Nat)
+   (sub (List (Prod Nat EType)))
    (args (List ETerm))
    (acc Tk))
   TkRes
@@ -3365,7 +3366,7 @@
 ;; that reaches it
 (fn tm_solve
   ((es ESt) (ls (List EDecl)) (tys (List (Option EType))) (ebs (List EBind)) (args (List ETerm)))
-  (List (Prod Int EType))
+  (List (Prod Nat EType))
   (measure (+ (* 4 (List_ETerm.size args)) 2))
   (tm_pass es ls tys ebs args 2 (tm_pass es ls tys ebs args 1 (tm_stated es ls tys ebs args nil))))
 ;; the same with the type expected of the call, for a call held at one: what the arguments
@@ -3378,7 +3379,7 @@
    (rt EType)
    (e EType)
    (args (List ETerm)))
-  (List (Prod Int EType))
+  (List (Prod Nat EType))
   (tm_pass es ls tys ebs args 2
     (tm_pass es ls tys ebs args 1 (unify_ty rt e (tm_stated es ls tys ebs args nil)))))
 ;; the type parameters the arguments that state their type fix (tm_stated_arg)
@@ -3388,8 +3389,8 @@
    (tys (List (Option EType)))
    (ebs (List EBind))
    (args (List ETerm))
-   (sub (List (Prod Int EType))))
-  (List (Prod Int EType))
+   (sub (List (Prod Nat EType))))
+  (List (Prod Nat EType))
   (measure (+ (* 4 (List_ETerm.size args)) 1))
   (match ebs
     (nil sub)
@@ -3405,8 +3406,8 @@
    (tys (List (Option EType)))
    (b EBind)
    (a ETerm)
-   (sub (List (Prod Int EType))))
-  (List (Prod Int EType))
+   (sub (List (Prod Nat EType))))
+  (List (Prod Nat EType))
   (measure (+ (* 4 (ETerm.size a)) 1))
   (match b
     ((EBData ty)
@@ -3423,13 +3424,14 @@
    (doms (List EType))
    (res EType)
    (a ETerm)
-   (sub (List (Prod Int EType))))
-  (List (Prod Int EType))
+   (sub (List (Prod Nat EType))))
+  (List (Prod Nat EType))
   (match a
     ((ELam ts rt _) (unify_ty res rt (unify_tys doms ts sub)))
     ((ECall g cs)
      (match (shape_signature es ls g)
-       ((some (Prod.mk ps grt)) (unify_ty res grt (unify_tys doms (drop (List.length cs) ps) sub)))
+       ((some (Prod.mk ps grt))
+        (unify_ty res grt (unify_tys doms (List.drop (List.length cs) ps) sub)))
        (none sub)))
     (_ sub)))
 (fn tm_pass
@@ -3439,8 +3441,8 @@
    (ebs (List EBind))
    (args (List ETerm))
    (pass Int)
-   (sub (List (Prod Int EType))))
-  (List (Prod Int EType))
+   (sub (List (Prod Nat EType))))
+  (List (Prod Nat EType))
   (measure (+ (* 4 (List_ETerm.size args)) 1))
   (match ebs
     (nil sub)
@@ -3465,8 +3467,8 @@
    (tys (List (Option EType)))
    (b EBind)
    (a ETerm)
-   (sub (List (Prod Int EType))))
-  (List (Prod Int EType))
+   (sub (List (Prod Nat EType))))
+  (List (Prod Nat EType))
   (measure (+ (* 4 (ETerm.size a)) 2))
   (match b
     ((EBData ty)
@@ -3477,7 +3479,7 @@
     (EBPackage sub)))
 ;; a template's call's static type: its result under the type arguments its arguments fix
 (fn tm_call_type
-  ((es ESt) (tys (List (Option EType))) (ebs (List EBind)) (rt EType) (nt Int) (args (List ETerm)))
+  ((es ESt) (tys (List (Option EType))) (ebs (List EBind)) (rt EType) (nt Nat) (args (List ETerm)))
   (Option EType)
   (measure (+ (* 4 (List_ETerm.size args)) 3))
   (fixed_type rt (tm_solve es nil tys ebs args) nt))
@@ -3513,15 +3515,15 @@
                       (utf8 ": a static argument with no program of the E table"))))
                 ((some (Prod.mk ps _))
                  (let ((n (List.length cs)))
-                   (if (bool_not (= (List.length (drop n ps)) (List.length doms)))
+                   (if (bool_not (= (List.length (List.drop n ps)) (List.length doms)))
                      (TaE (sym "function_value")
                        (append (show_name g)
                          (append (utf8 " leaves ")
-                           (append (show_nat (List.length (drop n ps)))
+                           (append (show_nat (List.length (List.drop n ps)))
                              (append (utf8 " parameters where the static parameter's arity is ")
                                (show_nat (List.length doms)))))))
                      (take_args es ls c br ar
-                       (cons (EShape g (List.length doms) (take n ps)) shapes)
+                       (cons (EShape g (List.length doms) (List.take n ps)) shapes)
                        (rev_onto cs caps)
                        data))))))
              (_
@@ -3576,7 +3578,7 @@
                   ((ECall g cs)
                    (match (shape_signature es nil g)
                      ((some (Prod.mk ps _))
-                      (match (captured_ok es tys cs (take (List.length cs) ps))
+                      (match (captured_ok es tys cs (List.take (List.length cs) ps))
                         ((some m) (some (append (show_name g) m)))
                         (none none)))
                      (none none)))
@@ -3984,7 +3986,7 @@
   (measure (* 4 (ETerm.size t)))
   (match t
     ((EBVar i)
-     (match (nth tys i)
+     (match (List.get?Internal tys i)
        ((some o) o)
        (none none)))
     ((ELit (LNat _)) (some (ETCon (nm_nat) nil)))
@@ -4066,8 +4068,8 @@
    (tys (List (Option EType)))
    (decl (List EType))
    (args (List ETerm))
-   (acc (List (Prod Int EType))))
-  (List (Prod Int EType))
+   (acc (List (Prod Nat EType))))
+  (List (Prod Nat EType))
   (measure (+ (* 4 (List_ETerm.size args)) 1))
   (match decl
     (nil acc)
@@ -4079,7 +4081,7 @@
           (match (c_type es tys a)
             ((some at) (unify_ty d at acc))
             (none acc))))))))
-(fn unify_ty ((d EType) (a EType) (acc (List (Prod Int EType)))) (List (Prod Int EType))
+(fn unify_ty ((d EType) (a EType) (acc (List (Prod Nat EType)))) (List (Prod Nat EType))
   (measure (EType.size d))
   (match d
     ((ETVar i)
@@ -4090,8 +4092,8 @@
      (match a
        ((ETCon _ as) (unify_tys ds as acc))
        (_ acc)))))
-(fn unify_tys ((ds (List EType)) (as (List EType)) (acc (List (Prod Int EType))))
-  (List (Prod Int EType))
+(fn unify_tys ((ds (List EType)) (as (List EType)) (acc (List (Prod Nat EType))))
+  (List (Prod Nat EType))
   (measure (List_EType.size ds))
   (match ds
     (nil acc)
@@ -4099,7 +4101,7 @@
      (match as
        (nil acc)
        ((cons a ar) (unify_tys dr ar (unify_ty d a acc)))))))
-(fn assoc_tvar ((i Int) (acc (List (Prod Int EType)))) (Option EType)
+(fn assoc_tvar ((i Nat) (acc (List (Prod Nat EType)))) (Option EType)
   (measure (struct acc))
   (match acc
     (nil none)
@@ -4110,26 +4112,26 @@
 (fulfills unify_tys.dec_2
   (by (intro ds as acc d dr h a ar ha) (rw h) (rw List_EType.size.eq_2) (arith)))
 ;; the parameter list 0..n-1 from the bindings, an unbound one left as itself
-(fn params_from ((acc (List (Prod Int EType))) (n Int) (i Int)) (List EType)
-  (measure (Int.natAbs (- n i)))
+(fn params_from ((acc (List (Prod Nat EType))) (n Nat) (i Nat)) (List EType)
+  (measure (- n i))
   (if (<= n i) nil
   (cons
     (match (assoc_tvar i acc)
       ((some t) t)
       (none (ETVar i)))
     (params_from acc n (+ i 1)))))
-(fulfills params_from.dec_1 (by (intro p h) (apply natAbs_lt (arith) (arith))))
+(fulfills params_from.dec_1 (by (intro p h) (arith)))
 ;; one more than the greatest type parameter a type names (the count a substitution needs)
-(fn tvar_count ((t EType)) Int
+(fn tvar_count ((t EType)) Nat
   (measure (EType.size t))
   (match t
     ((ETVar i) (+ i 1))
     ((ETCon _ ts) (tvar_count_all ts))))
-(fn tvar_count_all ((ts (List EType))) Int
+(fn tvar_count_all ((ts (List EType))) Nat
   (measure (List_EType.size ts))
   (match ts
     (nil 0)
-    ((cons t r) (max_int (tvar_count t) (tvar_count_all r)))))
+    ((cons t r) (max_nat (tvar_count t) (tvar_count_all r)))))
 (fulfills tvar_count.dec_1 (by (intro t n ts h) (rw h) (rw EType.size.eq_1) (arith)))
 (fulfills tvar_count_all.dec_1 (by (intro ts t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
 (fulfills tvar_count_all.dec_2 (by (intro ts t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
@@ -4151,7 +4153,7 @@
   (measure (* 4 (ETerm.size t)))
   (match t
     ((EBVar i)
-     (match (nth tys i)
+     (match (List.get?Internal tys i)
        ((some o) o)
        (none none)))
     ((ELit (LNat _)) none)
@@ -4221,8 +4223,8 @@
    (tys (List (Option EType)))
    (decl (List EType))
    (args (List ETerm))
-   (acc (List (Prod Int EType))))
-  (List (Prod Int EType))
+   (acc (List (Prod Nat EType))))
+  (List (Prod Nat EType))
   (measure (+ (* 4 (List_ETerm.size args)) 1))
   (match decl
     (nil acc)

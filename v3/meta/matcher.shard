@@ -48,7 +48,7 @@
 (derive MtPat size)
 ;; a row in compilation: the patterns by column, the alternative's index, the variables
 ;; bound so far (slot → value)
-(type MtRow (MtRow (List MtPat) Int (List (Prod Int Expr))))
+(type MtRow (MtRow (List MtPat) Nat (List (Prod Int Expr))))
 (type MtRes (MtOk W Expr) (MtErr Symbol (List Int)))
 (type MtGen (MtGenOk W Declaration) (MtGenErr Symbol (List Int)))
 
@@ -87,7 +87,7 @@
                  (append (show_name ind)
                    (utf8
                      ": a match on an indexed family needs a dependent motive, which match does not build"))))
-             (Prod.mk w1 (MtInd ind ls (take nparams (get_app_args tyw)) ctors))))
+             (Prod.mk w1 (MtInd ind ls (List.take nparams (get_app_args tyw)) ctors))))
           (_
             (Prod.mk w1
               (MtNoInd (sym "match_scrutinee")
@@ -258,7 +258,7 @@
      (match tys
        ((cons t tr) (cons (Prod.mk x t) (mt_zip r tr)))
        (nil nil)))))
-(fn mt_rows0 ((rows (List (List MtPat))) (i Int)) (List MtRow)
+(fn mt_rows0 ((rows (List (List MtPat))) (i Nat)) (List MtRow)
   (measure (struct rows))
   (match rows
     (nil nil)
@@ -306,13 +306,13 @@
     ((cons (MtRow pats i binds) _)
      (match (mt_ctor_col pats 0)
        (none
-         (match (nth alts i)
+         (match (List.get?Internal alts i)
            (none (MtErr (sym "match_pattern") (utf8 "alternative")))
            ((some h)
             (match (mt_refine_all w (mt_slot_args (mt_bind_cols pats cols binds) 0 256) substs nil)
               ((Prod.mk w1 args) (MtOk w1 (mk_app_n h args)))))))
        ((some j)
-        (match (nth cols j)
+        (match (List.get?Internal cols j)
           (none (MtErr (sym "match_pattern") (utf8 "column")))
           ((some (Prod.mk x xty))
            (match (mt_ind_of w xty)
@@ -346,7 +346,7 @@
      (if (= (List.length (ci_lparams info)) (+ 1 (List.length ls))) (some (cons (LParam v) ls))
      none))
     (none none)))
-(fn mt_ctor_col ((pats (List MtPat)) (i Int)) (Option Int)
+(fn mt_ctor_col ((pats (List MtPat)) (i Nat)) (Option Nat)
   (measure (struct pats))
   (match pats
     (nil none)
@@ -411,7 +411,7 @@
    (rows (List MtRow))
    (alts (List Expr))
    (substs (List (Prod Int Expr)))
-   (j Int)
+   (j Nat)
    (x Expr)
    (ls (List Level))
    (params (List Expr))
@@ -432,7 +432,8 @@
              (match (mt_subst_all w2 targs (fvar_id_of x) ct nil)
                ((Prod.mk w3 targs_c)
                 (match
-                  (mt_compile w3 fuel v M (append (take j cols) (append fields (drop (+ j 1) cols)))
+                  (mt_compile w3 fuel v M
+                    (append (List.take j cols) (append fields (List.drop (+ j 1) cols)))
                     targs_c
                     (mt_specialize rows j c nfields ct)
                     alts
@@ -445,27 +446,27 @@
                         (cons minor acc))))))))))))))))
 ;; the rows under constructor c at column j: a row with c there gives its sub-patterns, one
 ;; with a variable there stays (the variable bound to the constructor term), another goes
-(fn mt_specialize ((rows (List MtRow)) (j Int) (c Name) (nfields Int) (ct Expr)) (List MtRow)
+(fn mt_specialize ((rows (List MtRow)) (j Nat) (c Name) (nfields Nat) (ct Expr)) (List MtRow)
   (measure (struct rows))
   (match rows
     (nil nil)
     ((cons (MtRow pats i binds) r)
-     (match (nth pats j)
+     (match (List.get?Internal pats j)
        ((some (MtCtor c2 subs))
         (if (name_eq c c2)
-          (cons (MtRow (append (take j pats) (append subs (drop (+ j 1) pats))) i binds)
+          (cons (MtRow (append (List.take j pats) (append subs (List.drop (+ j 1) pats))) i binds)
             (mt_specialize r j c nfields ct))
           (mt_specialize r j c nfields ct)))
        ((some (MtVar s))
         (cons
-          (MtRow (append (take j pats) (append (mt_wilds nfields) (drop (+ j 1) pats))) i
+          (MtRow (append (List.take j pats) (append (mt_wilds nfields) (List.drop (+ j 1) pats))) i
             (if (< s 0) binds (cons (Prod.mk s ct) binds)))
           (mt_specialize r j c nfields ct)))
        (none (mt_specialize r j c nfields ct))))))
-(fn mt_wilds ((k Int)) (List MtPat)
-  (measure (Int.natAbs k))
+(fn mt_wilds ((k Nat)) (List MtPat)
+  (measure k)
   (if (< k 1) nil (cons (MtVar -1) (mt_wilds (- k 1)))))
-(fulfills mt_wilds.dec_1 (by (intro k h) (apply natAbs_pred (arith))))
+(fulfills mt_wilds.dec_1 (by (intro k h) (arith)))
 ;; the descent of mt_compile and mt_minors, here where the last function they call is declared
 (fulfills mt_compile.dec_1
   (by
@@ -488,9 +489,9 @@
 ;; ---- the description read back -----------------------------------------------------------
 ;; the rows of a matcher's type: past `nparams` binders the motive, its arity the number of
 ;; scrutinees, then an alternative per row whose type ends in `motive pattern…`
-(type MtDesc (MtDesc Int Int (List (List MtPat))))  ; nparams, nscrutinees, rows
+(type MtDesc (MtDesc Nat Nat (List (List MtPat))))  ; nparams, nscrutinees, rows
 (fn mt_describe ((env CheckedEnv) (ty Expr)) (Option MtDesc) (mt_find_motive env ty 0 256))
-(fn mt_find_motive ((env CheckedEnv) (ty Expr) (k Int) (fuel Int)) (Option MtDesc)
+(fn mt_find_motive ((env CheckedEnv) (ty Expr) (k Nat) (fuel Int)) (Option MtDesc)
   (measure (Int.natAbs fuel))
   (if (< fuel 1) none
   (match ty
@@ -513,23 +514,23 @@
     ((Sort _ _) true)
     (_ false))))
 (fulfills mt_ends_in_sort.dec_1 (by (intro p h a n bi d b hm) (apply natAbs_pred (arith))))
-(fn mt_pi_arity ((t Expr) (k Int) (fuel Int)) Int
+(fn mt_pi_arity ((t Expr) (k Nat) (fuel Int)) Nat
   (measure (Int.natAbs fuel))
   (if (< fuel 1) k
   (match t
     ((Pi _ _ _ _ b) (mt_pi_arity b (+ k 1) (- fuel 1)))
     (_ k))))
 (fulfills mt_pi_arity.dec_1 (by (intro p h a n bi d b hm) (apply natAbs_pred (arith))))
-(fn mt_skip_pis ((t Expr) (k Int)) (Option Expr)
-  (measure (Int.natAbs k))
+(fn mt_skip_pis ((t Expr) (k Nat)) (Option Expr)
+  (measure k)
   (if (< k 1) (some t)
   (match t
     ((Pi _ _ _ _ b) (mt_skip_pis b (- k 1)))
     (_ none))))
-(fulfills mt_skip_pis.dec_1 (by (intro p h a n bi d b hm) (apply natAbs_pred (arith))))
+(fulfills mt_skip_pis.dec_1 (by (intro p h a n bi d b hm) (arith)))
 ;; the alternatives: each a Pi until the result `motive d…`; depth = binders passed since the motive
 (fn mt_desc_rows
-  ((env CheckedEnv) (t Expr) (nd Int) (nalts Int) (acc (List (List MtPat))) (fuel Int))
+  ((env CheckedEnv) (t Expr) (nd Nat) (nalts Int) (acc (List (List MtPat))) (fuel Int))
   (Option (List (List MtPat)))
   (measure (Int.natAbs fuel))
   (if (< fuel 1) none
@@ -569,7 +570,7 @@
         ((Const _ c _)
          (match (env_find env c)
            ((some (CtorInfo _ _ _ nparams nfields _))
-            (let ((fields (drop nparams (get_app_args e))))
+            (let ((fields (List.drop nparams (get_app_args e))))
               (if (= (List.length fields) nfields)
                 (match (mt_pats_of env fields nv nil (- fuel 1))
                   ((some ps) (some (MtCtor c ps)))

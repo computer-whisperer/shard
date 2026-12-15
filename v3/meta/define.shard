@@ -80,7 +80,7 @@
 ;; its equation as under PkWf). PkGrp: a member of a group — rec, the member's measure, its
 ;; data binders, the members as this body calls them
 (type PjKind
-  (PkStruct Int Int)
+  (PkStruct Int Nat)
   (PkWf Expr Expr (List Expr) (List Level) Expr (List Expr))
   (PkEqn)
   (PkGrp Expr Expr (List Expr) (List PjCallee)))
@@ -271,7 +271,7 @@
    (rl Expr)
    (selfid Int)
    (x Expr)
-   (pos Int)
+   (pos Nat)
    (xty Expr)
    (largs (List Expr))
    (belowc Name)
@@ -982,25 +982,25 @@
 (fn pj_self ((t Tr) (cx PjCx) (args (List Expr)) (fuel Int)) TrRes
   (measure (Int.natAbs (- fuel 1)) 2 0)
   (let ((nt (List.length (PjCx.tps cx))))
-    (if (bool_not (pj_exprs_eq (take nt args) (PjCx.tps cx)))
+    (if (bool_not (pj_exprs_eq (List.take nt args) (PjCx.tps cx)))
       (TrErr (sym "realize_descent")
         (append (show_name (Tr.id t))
           (utf8 ": a recursive call at other type arguments (polymorphic recursion)")))
-      (match (pj_terms t cx (drop nt args) fuel nil)
+      (match (pj_terms t cx (List.drop nt args) fuel nil)
         ((Prod.mk _ (Left2 x m)) (TrErr x m))
         ((Prod.mk t1 (Right2 (Prod.mk dargs _)))
          (match (PjCx.kind cx)
            ((PkEqn)
-            (match (tr_apps t1 (mk_fvar (PjCx.self cx)) (append (take nt args) dargs))
+            (match (tr_apps t1 (mk_fvar (PjCx.self cx)) (append (List.take nt args) dargs))
               ((Prod.mk t2 r) (TrOk t2 r))))
            ((PkGrp _ _ data _)
-            (if (pj_exprs_eq (take (List.length data) dargs) data)
+            (if (pj_exprs_eq (List.take (List.length data) dargs) data)
               (TrErr (sym "realize_descent")
                 (append (show_name (Tr.id t1))
                   (utf8 " calls itself on its own parameters — no measure decreases")))
               (pj_grp_call t1 cx (PjCx.self cx) dargs)))
            ((PkStruct cid pos)
-            (match (nth dargs pos)
+            (match (List.get?Internal dargs pos)
               (none
                 (TrErr (sym "function_value")
                   (append (show_name (Tr.id t1))
@@ -1024,13 +1024,13 @@
                 (TrErr (sym "function_value")
                   (append (show_name (Tr.id t1))
                     (utf8 ": its own name is not applied to all its arguments (no function values)")))
-              (if (pj_exprs_eq (take n dargs) (wf_comps t1 p n))
+              (if (pj_exprs_eq (List.take n dargs) (wf_comps t1 p n))
                 (TrErr (sym "realize_descent")
                   (append (show_name (Tr.id t1))
                     (utf8 " calls itself on its own parameters — no measure decreases")))
-                (match (wf_tuple t1 data ltys lvs (take n dargs))
+                (match (wf_tuple t1 data ltys lvs (List.take n dargs))
                   ((Prod.mk t2 tup)
-                   (match (pj_descent t2 m data (take n dargs) p n)
+                   (match (pj_descent t2 m data (List.take n dargs) p n)
                      ((Prod.mk t3 goal)
                       (match (pj_obl_scope t3 cx)
                         ((Prod.mk over out)
@@ -1053,7 +1053,8 @@
                                     (tr_apps t4 (mk_const name nil)
                                       (append (PjCx.tps cx) (scope_lambda_fvars over)))
                                     ((Prod.mk t5 proof)
-                                     (match (tr_apps t5 recl (cons tup (cons proof (drop n dargs))))
+                                     (match
+                                       (tr_apps t5 recl (cons tup (cons proof (List.drop n dargs))))
                                        ((Prod.mk t6 r)
                                         (TrOk
                                           (match had
@@ -1220,14 +1221,14 @@
    (cx PjCx)
    (c Name)
    (ls (List Level))
-   (np Int)
+   (np Nat)
    (rows (List (List MtPat)))
    (args (List Expr))
    (fuel Int))
   TrRes
   (measure (Int.natAbs (- fuel 1)) 4 0)
-  (let ((params (take np args)) (nalts (List.length rows)))
-    (match (drop np args)
+  (let ((params (List.take np args)) (nalts (List.length rows)))
+    (match (List.drop np args)
       ((cons motive (cons s rest))
        (match motive
          ((Lam _ _ _ dty mbody)
@@ -1235,7 +1236,8 @@
             ((TrErr x m) (TrErr x m))
             ((TrOk t1 s1)
              (if (pj_carries_eq (PjCx.kind cx))
-               (pj_match_eq t1 cx c ls params s1 dty mbody rows (take nalts rest) (drop nalts rest)
+               (pj_match_eq t1 cx c ls params s1 dty mbody rows (List.take nalts rest)
+                 (List.drop nalts rest)
                  fuel)
                (let ((gen (pj_tables_on (PjCx.tables cx) s1)))
                  (match (pj_motive t1 gen s1 dty mbody ls)
@@ -1243,13 +1245,14 @@
                     (TrErr (sym "define_matrix")
                       (utf8 "K could not type a matcher's generalized motive")))
                    ((Prod.mk t2 (some (Prod.mk motive1 ls1)))
-                    (match (pj_alts t2 cx gen (fvar_id_of s1) dty rows (take nalts rest) fuel nil)
+                    (match
+                      (pj_alts t2 cx gen (fvar_id_of s1) dty rows (List.take nalts rest) fuel nil)
                       ((Prod.mk _ (Left2 x m)) (TrErr x m))
                       ((Prod.mk t3 (Right2 (Prod.mk alts1 _)))
                        (match
                          (tr_apps t3 (mk_const c ls1)
                            (append params (cons motive1 (cons s1 (append alts1 (firsts_of gen))))))
-                         ((Prod.mk t4 r) (pj_plain t4 cx r (drop nalts rest) fuel))))))))))))
+                         ((Prod.mk t4 r) (pj_plain t4 cx r (List.drop nalts rest) fuel))))))))))))
          (_ (TrErr (sym "define_matrix") (utf8 "a matcher's motive is not a lambda")))))
       (_ (TrErr (sym "define_matrix") (utf8 "a matcher without its scrutinee"))))))
 ;; under a measure a matcher carries its equation: the motive `λ s' . s = s' →
@@ -1302,7 +1305,7 @@
                                ((Prod.mk _ (Left2 x m)) (TrErr x m))
                                ((Prod.mk t9 (Right2 (Prod.mk alts1 _)))
                                 (match
-                                  (tr_apps t9 (mk_const c (cons l (drop 1 ls)))
+                                  (tr_apps t9 (mk_const c (cons l (List.drop 1 ls)))
                                     (append params
                                       (cons motive1
                                         (cons s1
@@ -1404,7 +1407,8 @@
                      (match (tr_whnf t5 srt)
                        ((Prod.mk t6 (some (Sort _ l)))
                         (match (tr_lams t6 (list s0) pi)
-                          ((Prod.mk t7 m1) (Prod.mk t7 (some (Prod.mk m1 (cons l (drop 1 ls))))))))
+                          ((Prod.mk t7 m1)
+                           (Prod.mk t7 (some (Prod.mk m1 (cons l (List.drop 1 ls))))))))
                        ((Prod.mk t6 _) (Prod.mk t6 none))))))))))))))))
 ;; for each table a fresh local at its real type with the scrutinee replaced, paired with its
 ;; abstract type replaced the same way
@@ -1512,9 +1516,9 @@
               (append (show_name (Tr.id t))
                 (utf8
                   ": a member of its group is not applied to all its arguments (no function values)")))
-            (match (tr_apps t (mk_const ctor nil) (take n dargs))
+            (match (tr_apps t (mk_const ctor nil) (List.take n dargs))
               ((Prod.mk t2 tagged)
-               (match (pj_subst_list t2 cm cdata (take n dargs))
+               (match (pj_subst_list t2 cm cdata (List.take n dargs))
                  ((Prod.mk t30 ma)
                   (match (wf_goal t30 m ma m)
                     ((Prod.mk t3 goal)
@@ -1538,7 +1542,8 @@
                                  (match (tr_apps t4 (mk_const name nil) (scope_lambda_fvars over))
                                    ((Prod.mk t5 proof)
                                     (match
-                                      (tr_apps t5 recl (cons tagged (cons proof (drop n dargs))))
+                                      (tr_apps t5 recl
+                                        (cons tagged (cons proof (List.drop n dargs))))
                                       ((Prod.mk t6 r)
                                        (TrOk
                                          (match had

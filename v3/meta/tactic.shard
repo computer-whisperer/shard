@@ -679,7 +679,7 @@
   (measure (* 2 (Expr.size t)))
   (match t
     ((BVar _ i)
-     (match (nth names i)
+     (match (List.get?Internal names i)
        ((some nm) nm)
        (none (append (utf8 "#") (show_nat i)))))
     ((FVar _ i) (append (utf8 "?f") (show_nat i)))
@@ -1264,7 +1264,7 @@
                  (_ (StepErr (sym "apply_mismatch") (utf8 "")))))))))))))
 
 ;; the inductive of a type: its name, levels, arguments, parameter and index counts, ctors
-(type IndOf (IndOf El Name (List Level) (List Expr) Int Int (List Name)) (IndNone El (List Int)))
+(type IndOf (IndOf El Name (List Level) (List Expr) Nat Nat (List Name)) (IndNone El (List Int)))
 (fn ind_of_type ((e El) (ty Expr)) IndOf
   (match (el_whnf e ty)
     ((Prod.mk e1 tw)
@@ -1359,7 +1359,7 @@
                                         (let
                                           ((head
                                              (mk_app_n (mk_const elim levels)
-                                               (append (take nparams iargs)
+                                               (append (List.take nparams iargs)
                                                  (if ind (list motive) (list motive x))))))
                                           (match (el_infer e5 head)
                                             ((Prod.mk e6 none)
@@ -2556,7 +2556,7 @@
        (nil none)
        (_
          (if (alt_open_discriminant e f (get_app_args s) nil)
-           (nth (get_app_args s) (alt_discriminant_index e f))
+           (List.get?Internal (get_app_args s) (alt_discriminant_index e f))
            none)))))
     (_ none)))
 (fn waits_any ((e El) (subs (List Expr))) Bool
@@ -2582,7 +2582,7 @@
   (match (get_app_fn s)
     ((Const _ f _)
      (if (bool_or (name_eq f (n1 (sym "ite"))) (name_eq f (n1 (sym "dite"))))
-       (match (nth (get_app_args s) 1)
+       (match (List.get?Internal (get_app_args s) 1)
          ((some c) c)
          (none d))
        d))
@@ -2590,7 +2590,8 @@
 (fn waits_note ((e El) (ctx (List Expr)) (t Expr)) (List Int)
   (match (waits_leaf e (rev (tc_subterms t nil)))
     (none (utf8 ""))
-    ((some d) (append (utf8 " — a case analysis waits at ") (take 600 (tc_show_closed e ctx d))))))
+    ((some d)
+     (append (utf8 " — a case analysis waits at ") (List.take 600 (tc_show_closed e ctx d))))))
 ;; the first redex among the subterms (pre-order): a `fn` by its equations only, a stuck
 ;; eliminator never, a case analysis at a decided scrutinee by its alternative, anything else by
 ;; K's whnf or one delta step where it progresses — on a CLOSED subterm only: on an open term
@@ -2684,17 +2685,17 @@
 ;; memory on `len`'s tag test), so the step waits; the discriminant reduces by its equations as
 ;; a subterm, and the case step fires once a constructor stands at its head
 (fn alt_open_discriminant ((e El) (f Name) (args (List Expr)) (ks (List Name))) Bool
-  (match (nth args (alt_discriminant_index e f))
+  (match (List.get?Internal args (alt_discriminant_index e f))
     ((some d)
      (bool_and (bool_or (has_fvar d) (bool_or (has_loose_bvars d) (holds_any ks d)))
        (bool_not (ctor_shaped (el_env e) d))))
     (none false)))
-(fn alt_discriminant_index ((e El) (f Name)) Int
+(fn alt_discriminant_index ((e El) (f Name)) Nat
   (if (bool_or (name_eq f (n1 (sym "ite"))) (name_eq f (n1 (sym "dite")))) 2
   (match (mt_is_matcher (el_env e) f)
     ((some (MtDesc np _ _)) (+ np 1))
     (_ 0))))
-(fn alt_positions ((e El) (f Name) (nargs Int)) (List Int)
+(fn alt_positions ((e El) (f Name) (nargs Nat)) (List Int)
   (if (bool_or (name_eq f (n1 (sym "ite"))) (name_eq f (n1 (sym "dite"))))
     (if (< 4 nargs) (list 3 4) nil)
     (match (mt_is_matcher (el_env e) f)
