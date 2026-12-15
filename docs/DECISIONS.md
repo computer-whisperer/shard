@@ -3238,6 +3238,40 @@ entries are explained under "Measured" at the end.
   and, the switch, on "commit and add the switch on this branch"; the view's calls on the main
   session's word that neither file was in hand; every choice in this entry is the builder's
   and none was put to the owner one by one: checkpoints.)
+- A walk's solver leaves out two kinds of work, and finds what it found (`v3/compile/walk.shard`,
+  "a premise no application settles", "a goal that stands alone"). WHERE NO LEVEL IS LEFT for
+  a premise, a lemma that must leave one is not applied: an application there is thrown away
+  whatever it leaves, and it was made all the same — unified, and often refused only after
+  the unifier had computed both sides. A lemma must leave a premise where it has a binder
+  written out whose type is a proposition and which nothing after it names: no unification
+  settles that binder, and `apply` opens it wherever the target has fewer binders than the
+  lemma has from it on (`v3/meta/tactic.shard` `apply_checked`). Read once a lemma where a
+  walk's kit is keyed, the binder's sort asked of the checker; a sort it does not answer as
+  written leaves the lemma tried as before. Not of a hypothesis: its type would be read at
+  every goal, and what the hypotheses cost there is refusals. A GOAL WITH NO UNKNOWN in its
+  target or in a hypothesis's type is closed alone: the goals after it go on from its first
+  proof and no other proof of it is looked for where they fail — no proof of it settles an
+  unknown of theirs —, and where it fails it is kept with its depth and not searched again in
+  that search at that depth or a lesser one. Two goals are compared with a hypothesis of the
+  one standing where the same hypothesis of the other stands, since each opening of a goal
+  gives its hypotheses locals of its own. Not a goal that holds an unknown: whether it closes
+  turns on what the goals around it take the unknown for. Not kept from one search to the
+  next — one settling of a test, one premise of a rule —: the next has another hypothesis.
+  What is found is the first path the search found before, by the same steps; a search
+  takes fewer on the way, so one that ran out of its count may now end, and none that ended
+  now runs out. The judge a build run with `--search` hands the toolchain's search has the
+  first — its ways are the solver's — and not the second, which is the solver's control.
+  Not built beside them, each put to the owner as an option that CHANGES what is tried: a
+  lemma or a hypothesis refused as it is written, before the unifier runs — it would refuse
+  one that fits only after a definition is unfolded (`OPEN.md` §1) —; a test of a meaning
+  that failed in a branch not tried again in the branches under it — a hypothesis added
+  there could settle it. (2026-12-14, on "Commit the measurement edits, and continue with
+  option A from walk.shard", option A as put to the owner: "Two exact prunings in the
+  solver's steps: at the last depth, skip a lemma that must leave premises; within one
+  attempt, do not search a failed goal twice". That a goal is closed alone with no way back
+  into it, which the second needs to know a failure for the goal's own, and that the judge
+  has the first alone, are the builder's and were not put to the owner: checkpoints.
+  Measured in "Measured".)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -5009,3 +5043,18 @@ measurements; measure again before building on one.
   instructions in user space: the replay of the export's first 800,000 lines 208,443.40 →
   208,443.42 · 10⁶; the checked load of the loader's closure 1,667.300 → 1,667.296 · 10⁹.
   Nothing moved: the step of the depth is the same few instructions on either type.
+- A walk's solver without the two kinds of work it leaves out (2026-12-14; Proofs and
+  automation. The lexer's build program built from the tree before and from the change, on
+  its claim, the machine shared with other work). The build alone 16 min 50 s → 8 min 14 s;
+  the two side by side 21 min 48 s → 13 min 38 s; what each prints the same bytes: 43
+  questions filled, K accepts 47. By a probe outside the tree on every application, the
+  search on: 1,171 s → 483 s; a meaning's tests settled 527 → 149, the searches'
+  applications 375 → 186 — more than the applications thrown away had cost (50 s of the
+  first tie's 195): a lemma left out where no level is left is also not REFUSED there, and
+  the lemma that concludes a comparison with a numeral fell from 365 refusals to 151, 140 s
+  to 44. In that build 4,838 of the solver's 29,648 goals had no unknown, and 1,225 times
+  one was met that had failed. A claim with a wrong statement planted — a tie that claims
+  16 bytes of room where its code takes 24, the lexer's claim cut after its first tie over
+  a character —, side by side: 7 min 56 s → 3 min 12 s, the same two questions left open
+  and the same bytes printed. What is left of the lexer's 483 s: hypotheses refused, 96 s
+  in the searches and 56 s in the settlings, and that one lemma.
