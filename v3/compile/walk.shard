@@ -34,6 +34,11 @@
 ;;; conclusion names a memory as STORES is tried only where the goal has those stores AS
 ;;; WRITTEN: one that does not fit is refused by the view only after both memories are
 ;;; unfolded, which is the search's seconds ("stores are matched as written" below).
+;;; Two things a search does not do, and finds what it found: where no level is left for a
+;;; premise, a lemma that must leave one is not applied ("a premise no application settles");
+;;; and a goal with no unknown in it is closed alone — no other proof of it is looked for
+;;; where the goals after it fail, and where it failed it is not searched again ("a goal
+;;; that stands alone").
 ;;; A TEST NOTHING SETTLES beforehand — no lemma of the kit gives the comparison's answer from
 ;;; the shape of the data — is walked BOTH WAYS (`at_if`), each branch under what the
 ;;; comparison answered; there the meaning's own test, an `if` in the goal's World, is
@@ -72,6 +77,7 @@
 (import "../kernel/name.shard")
 (import "../kernel/sym.shard")
 (import "../kernel/expr.shard")
+(import "../kernel/level.shard")
 (import "../kernel/util.shard")
 (import "../kernel/intmap.shard")
 (import "../ast/prog.shard")
@@ -87,10 +93,12 @@
 (use ast.sexpr)
 (use kernel.sym)
 (use kernel.util)
+(use kernel.expr.BinderInfo)
 (use kernel.expr.Expr)
 (use kernel.expr.Literal)
 (use kernel.intmap)
 (use kernel.intmap.IntMap)
+(use kernel.level.Level)
 (use kernel.name.Name)
 (use ast.prog)
 (use ast.prog.Val)
@@ -107,9 +115,10 @@
 ;; whole cost (measured), and most refusals are of a fact about another thing altogether.
 ;; A definition is not seen through — the kit states a lemma at the head its goal has.
 (type TwKey (TwKey (Option Symbol) (Option Symbol)))
-;; a lemma of the kit: its name, the key of what it concludes, and what it concludes as
-;; written — the statement under its binders, a variable of the lemma a bound variable
-(type TwL (TwL Symbol TwKey (Option Expr)))
+;; a lemma of the kit: its name, the key of what it concludes, what it concludes as written
+;; — the statement under its binders, a variable of the lemma a bound variable —, and its
+;; room: the binders it has from its first sure premise on, 0 where it has none (`tw_room`)
+(type TwL (TwL Symbol TwKey (Option Expr) Int))
 
 ;; ---- what a project hands the walk -------------------------------------------------------------------
 ;; where a walk's side goals are the toolchain's search's (`tw_solve`): the program the outline
@@ -348,6 +357,61 @@
     ((TwKey h1 l1)
      (match b
        ((TwKey h2 l2) (bool_and (tw_half_fits h1 h2) (tw_half_fits l1 l2)))))))
+;; A PREMISE NO APPLICATION SETTLES. `apply` opens a lemma's binders as unknowns, unifies what
+;; the lemma concludes with the target, and leaves a goal for each of those unknowns that is a
+;; proposition and that the unification did not settle (v3/meta `tactic.shard`
+;; `apply_checked`). A binder written out — not implicit — whose type is a proposition and
+;; which nothing after it names, no later binder and not the conclusion, is settled by no
+;; unification: it is a premise of every application that opens it, and an application opens
+;; it where the target has fewer binders, head-normal at each, than the lemma has from that
+;; binder on. That count, as the statement is written, is the lemma's ROOM (a conclusion
+;; that unfolds to binders of its own has more, and is then tried where it need not be).
+;; Where no level is left for a premise an application is thrown away whatever it leaves, so
+;; a lemma with more room than the target has binders is not applied there (`tw_fit_kit`):
+;; nothing is found or missed by it, and a quarter of the seconds of a test's settling were
+;; such applications (measured, the lexer's first tie over a character).
+;; a binder before the one looked at
+(type TwB (TwB Name BinderInfo Expr))
+(fn tw_lams ((bs (List TwB)) (e Expr)) Expr
+  (match bs
+    (nil e)
+    ((cons (TwB n bi dm) r) (tw_lams r (mk_lam n bi dm e)))))
+(fn tw_written ((bi BinderInfo)) Bool
+  (match bi
+    ((BDefault) true)
+    (_ false)))
+;; is a binder's type a proposition: its sort, read under the binders before it (`bs`, the
+;; innermost first). A sort the checker does not answer as written — a quantified premise's —
+;; is taken for no proposition, and the lemma is tried as before
+(fn tw_is_prop ((st Proof) (bs (List TwB)) (dm Expr)) Bool
+  (match (type_of st (tw_lams bs dm))
+    ((Prod.mk _ (some ty))
+     (match (tw_end ty)
+       ((Sort _ (LZero)) true)
+       (_ false)))
+    ((Prod.mk _ none) false)))
+(fn tw_room ((st Proof) (t Expr) (bs (List TwB))) Int
+  (match t
+    ((Pi _ n bi dm b)
+     (if (tw_written bi)
+       (if (has_loose_bvar b 0) (tw_room st b (cons (TwB n bi dm) bs))
+       (if (tw_is_prop st bs dm) (tw_count_pis t)
+       (tw_room st b (cons (TwB n bi dm) bs))))
+       (tw_room st b (cons (TwB n bi dm) bs))))
+    (_ 0)))
+;; the binders a target has, head-normal at each: what `apply` counts (`tac_arity`)
+(fn tw_arity ((st Proof) (t Expr) (fuel Int)) Int
+  (if (< fuel 1) 0
+  (match (head_normal st t)
+    ((Prod.mk st1 (Pi _ _ _ _ b)) (+ 1 (tw_arity st1 b (- fuel 1))))
+    (_ 0))))
+;; none where a level is left for a goal's premises; where none is, the binders its target has
+(fn tw_no_level ((st Proof) (d Int) (t Expr)) (Option Int)
+  (if (< d 1) (some (tw_arity st t 64)) none))
+(fn tw_has_room ((room Int) (last (Option Int))) Bool
+  (match last
+    (none true)
+    ((some ag) (<= room ag))))
 ;; each lemma with its key; one the session does not hold has the open key, and its
 ;; application says so
 (fn tw_keyed ((st Proof) (ls (List Symbol))) (List TwL)
@@ -356,8 +420,8 @@
     ((cons l r)
      (cons
        (match (statement_of st (tw_name l))
-         (none (TwL l (TwKey none none) none))
-         ((some t) (TwL l (tw_key_of t) (some (tw_end t)))))
+         (none (TwL l (TwKey none none) none 0))
+         ((some t) (TwL l (tw_key_of t) (some (tw_end t)) (tw_room st t nil))))
        (tw_keyed st r)))))
 ;; STORES ARE MATCHED AS WRITTEN. A lemma whose conclusion names a memory as stores —
 ;; `(mem_put64 M A V)`, one in another — is tried on a goal only where the goal has those
@@ -399,18 +463,19 @@
        (_ true))))
     (_ true)))
 ;; the lemmas whose key fits a goal's and whose stores fit the goal's as written, in the
-;; kit's order; `t` the goal's target
-(fn tw_fit_kit ((ls (List TwL)) (k TwKey) (t Expr)) (List Symbol)
+;; kit's order; `t` the goal's target. `last`: none where a level is left for a premise;
+;; where none is, the binders the target has, and a lemma with more room is left out
+(fn tw_fit_kit ((ls (List TwL)) (k TwKey) (t Expr) (last (Option Int))) (List Symbol)
   (match ls
     (nil nil)
-    ((cons (TwL l lk lc) r)
+    ((cons (TwL l lk lc room) r)
      (if
-       (bool_and (tw_fits lk k)
+       (bool_and (bool_and (tw_fits lk k) (tw_has_room room last))
          (match lc
            (none true)
            ((some c) (tw_may c (tw_end t)))))
-       (cons l (tw_fit_kit r k t))
-       (tw_fit_kit r k t)))))
+       (cons l (tw_fit_kit r k t last))
+       (tw_fit_kit r k t last)))))
 ;; the same of hypotheses, by their types
 (fn tw_fit_hyps ((st Proof) (hs (List Expr)) (k TwKey)) (List Expr)
   (match hs
@@ -466,6 +531,11 @@
 (type TwG (TwG Goal Int))
 ;; the steps left of a search's count, and what it found
 (type TwR (TwR Int (Option Proof)))
+;; a goal that failed alone: the hypotheses it was opened with, their types, its target, and
+;; the depth it failed at
+(type TwF (TwF (List Expr) (List Expr) Expr Int))
+;; the solver's answer inside one search: the steps left, what it found, the goals that failed
+(type TwA (TwA Int (Option Proof) (List TwF)))
 (fn tw_depth () Int 3)
 (fn tw_budget () Int 400)
 ;; premises onto the goals left, the last first
@@ -660,24 +730,124 @@
          none))
       (_ none))
     none))
+;; A GOAL THAT STANDS ALONE. A goal with no unknown in it — none in its target, none in a
+;; hypothesis's type — shares nothing with the goals after it: no proof of it settles an
+;; unknown of theirs, and whether they close does not turn on which proof it has. So it is
+;; closed ALONE, the goals after it set aside; they go on from its first proof, and where they
+;; then fail no other proof of it is looked for. And where it fails, it fails wherever it is
+;; met again in the search at that depth or a lesser one, under the same hypotheses: it is
+;; kept (`TwF`) and not searched a second time. Two openings of a goal give its hypotheses
+;; different locals, so two goals are compared with a hypothesis of the one standing where the
+;; same hypothesis of the other stands (`tw_alike`). What a search finds is what it found
+;; without this, by the same steps — it only takes fewer on the way, so a search that ran
+;; out of its count may now end. Measured on the lexer's first tie over a character: a
+;; test's settling met the same failing goal three times, each some two hundred applications.
+;; the place of a local among an opening's hypotheses, -1 where it is none of them
+(fn tw_place ((hs (List Expr)) (i Int) (k Int)) Int
+  (match hs
+    (nil -1)
+    ((cons (FVar _ j) r) (if (= i j) k (tw_place r i (+ k 1))))
+    ((cons _ r) (tw_place r i (+ k 1)))))
+;; two terms of two openings the same, hypothesis for hypothesis by its place: the nodes that
+;; may still be looked at; -1 where the terms differ, hold a binder over a local, or the
+;; count ran out — taken for different, and the goal is searched
+(fn tw_alike ((hs1 (List Expr)) (a Expr) (hs2 (List Expr)) (b Expr) (n Int)) Int
+  (if (< n 1) -1
+  (if (has_fvar a)
+    (match a
+      ((FVar _ i)
+       (match b
+         ((FVar _ j)
+          (let ((k Int (tw_place hs1 i 0)))
+            (if (< k 0) -1
+            (if (= k (tw_place hs2 j 0)) (- n 1)
+            -1))))
+         (_ -1)))
+      ((App _ f x)
+       (match b
+         ((App _ g y) (tw_alike hs1 x hs2 y (tw_alike hs1 f hs2 g (- n 1))))
+         (_ -1)))
+      (_ -1))
+  (if (expr_eq a b) (- n 1)
+  -1))))
+(fn tw_alike_all ((hs1 (List Expr)) (as (List Expr)) (hs2 (List Expr)) (bs (List Expr))) Bool
+  (match as
+    (nil
+      (match bs
+        (nil true)
+        (_ false)))
+    ((cons a r)
+     (match bs
+       (nil false)
+       ((cons b r2) (if (< (tw_alike hs1 a hs2 b 4096) 0) false (tw_alike_all hs1 r hs2 r2)))))))
+;; the hypotheses' types, where none holds an unknown
+(fn tw_hyp_types ((st Proof) (hs (List Expr))) (Option (List Expr))
+  (match hs
+    (nil (some nil))
+    ((cons h r)
+     (match (type_of st h)
+       ((Prod.mk st1 (some ty0))
+        (let ((ty Expr (resolved st1 ty0)))
+          (if (has_mvar ty) none
+          (match (tw_hyp_types st r)
+            ((some tys) (some (cons ty tys)))
+            (none none)))))
+       ((Prod.mk _ none) none)))))
+;; a goal that stands alone: its hypotheses' types
+(fn tw_alone ((st Proof) (hyps (List Expr)) (t Expr)) (Option (List Expr))
+  (if (has_mvar t) none (tw_hyp_types st hyps)))
+;; is the goal among those that failed, at this depth or a greater
+(fn tw_failed ((m (List TwF)) (hs (List Expr)) (tys (List Expr)) (t Expr) (d Int)) Bool
+  (match m
+    (nil false)
+    ((cons (TwF hs2 tys2 t2 d2) r)
+     (if (< d2 d) (tw_failed r hs tys t d)
+     (if (< (tw_alike hs t hs2 t2 4096) 0) (tw_failed r hs tys t d)
+     (if (tw_alike_all hs tys hs2 tys2) true
+     (tw_failed r hs tys t d)))))))
 ;; every goal of the list closed, or none: the first way that closes the first goal AND
 ;; leaves the rest closable. `kit`: the lemmas this search may apply; `b`: the steps it may
 ;; still take — a step is an application or a computation that went through
 (fn tw_dfs ((st Proof) (gs (List TwG)) (cx TwCx) (kit (List TwL)) (b Int)) TwR
-  (if (< b 1) (TwR 0 none)
+  (match (tw_dfs_in st gs cx kit b nil)
+    ((TwA b1 r _) (TwR b1 r))))
+;; the same inside a search: `m` the goals that failed alone so far
+(fn tw_dfs_in ((st Proof) (gs (List TwG)) (cx TwCx) (kit (List TwL)) (b Int) (m (List TwF))) TwA
+  (if (< b 1) (TwA 0 none m)
   (match gs
-    (nil (TwR b (some st)))
+    (nil (TwA b (some st) m))
     ((cons (TwG g0 d) rest)
      (match (tw_ready st g0)
        ((TwIn st3 g hyps t0)
-        (let
-          ((first TwR
-             (match (tw_words st3 (resolved st3 t0))
-               ((some st4) (tw_by_step st4 g (list (NRfl)) rest cx kit b))
-               (none (TwR b none)))))
-          (match first
-            ((TwR b0 (some r)) (TwR b0 (some r)))
-            ((TwR b0 none) (tw_dfs_go st3 g d hyps t0 rest cx kit b0))))))))))
+        (match (tw_alone st3 hyps (resolved st3 t0))
+          (none (tw_dfs_one st3 g d hyps t0 rest cx kit b m))
+          ((some tys)
+           (if (tw_failed m hyps tys (resolved st3 t0) d) (TwA b none m)
+           (match (tw_dfs_one st3 g d hyps t0 nil cx kit b m)
+             ((TwA b1 (some st5) m1) (tw_dfs_in st5 rest cx kit b1 m1))
+             ((TwA b1 none m1)
+              (TwA b1 none (if (< b1 1) m1 (cons (TwF hyps tys (resolved st3 t0) d) m1))))))))))))))
+;; a goal made ready, and the goals after it: the words read first, then the ways
+(fn tw_dfs_one
+  ((st3 Proof)
+   (g Goal)
+   (d Int)
+   (hyps (List Expr))
+   (t0 Expr)
+   (rest (List TwG))
+   (cx TwCx)
+   (kit (List TwL))
+   (b Int)
+   (m (List TwF)))
+  TwA
+  (let
+    ((first TwA
+       (match (tw_words st3 (resolved st3 t0))
+         ((some st4) (tw_by_step st4 g (list (NRfl)) rest cx kit b m))
+         (none (TwA b none m)))))
+    (match first
+      ((TwA b0 (some r) m0) (TwA b0 (some r) m0))
+      ((TwA b0 none m0) (tw_dfs_go st3 g d hyps t0 rest cx kit b0 m0)))))
 ;; the goal by the ways a search has: computation, the facts, arithmetic
 (fn tw_dfs_go
   ((st3 Proof)
@@ -688,20 +858,22 @@
    (rest (List TwG))
    (cx TwCx)
    (kit (List TwL))
-   (b Int))
-  TwR
-  (if (< b 1) (TwR 0 none)
-  (if (tw_unknown (resolved st3 t0)) (TwR b none)
+   (b Int)
+   (m (List TwF)))
+  TwA
+  (if (< b 1) (TwA 0 none m)
+  (if (tw_unknown (resolved st3 t0)) (TwA b none m)
   (if (tw_asks (resolved st3 t0))
-    (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b)
-      ((TwR b1 (some r)) (TwR b1 (some r)))
-      ((TwR b1 none) (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b1)))
-    (match (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b)
-      ((TwR b1 (some r)) (TwR b1 (some r)))
-      ((TwR b1 none)
-       (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b1)
-         ((TwR b2 (some r)) (TwR b2 (some r)))
-         ((TwR b2 none) (tw_by_step st3 g (tw_sums st3 hyps (resolved st3 t0)) rest cx kit b2)))))))))
+    (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b m)
+      ((TwA b1 (some r) m1) (TwA b1 (some r) m1))
+      ((TwA b1 none m1) (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b1 m1)))
+    (match (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b m)
+      ((TwA b1 (some r) m1) (TwA b1 (some r) m1))
+      ((TwA b1 none m1)
+       (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b1 m1)
+         ((TwA b2 (some r) m2) (TwA b2 (some r) m2))
+         ((TwA b2 none m2)
+          (tw_by_step st3 g (tw_sums st3 hyps (resolved st3 t0)) rest cx kit b2 m2)))))))))
 ;; the hypotheses whose key fits, the latest first; then the kit's lemmas whose key fits
 (fn tw_by_facts
   ((st Proof)
@@ -712,23 +884,32 @@
    (rest (List TwG))
    (cx TwCx)
    (kit (List TwL))
-   (b Int))
-  TwR
-  (match (tw_by_hyps st g d hyps (tw_fit_hyps st (rev hyps) (tw_key_of t)) rest cx kit b)
-    ((TwR b2 (some r)) (TwR b2 (some r)))
-    ((TwR b2 none) (tw_by_kit st g d (tw_fit_kit kit (tw_key_of t) t) rest cx kit b2))))
+   (b Int)
+   (m (List TwF)))
+  TwA
+  (match (tw_by_hyps st g d hyps (tw_fit_hyps st (rev hyps) (tw_key_of t)) rest cx kit b m)
+    ((TwA b2 (some r) m2) (TwA b2 (some r) m2))
+    ((TwA b2 none m2)
+     (tw_by_kit st g d (tw_fit_kit kit (tw_key_of t) t (tw_no_level st d t)) rest cx kit b2 m2))))
 (fn tw_by_step
-  ((st Proof) (g Goal) (nds (List Node)) (rest (List TwG)) (cx TwCx) (kit (List TwL)) (b Int))
-  TwR
+  ((st Proof)
+   (g Goal)
+   (nds (List Node))
+   (rest (List TwG))
+   (cx TwCx)
+   (kit (List TwL))
+   (b Int)
+   (m (List TwF)))
+  TwA
   (match nds
-    (nil (TwR b none))
+    (nil (TwA b none m))
     ((cons nd r)
      (match (goal_step st g nd)
        ((Done (Prod.mk st1 nil))
-        (match (tw_dfs st1 rest cx kit (- b 1))
-          ((TwR b1 (some x)) (TwR b1 (some x)))
-          ((TwR b1 none) (tw_by_step st g r rest cx kit b1))))
-       (_ (tw_by_step st g r rest cx kit b))))))
+        (match (tw_dfs_in st1 rest cx kit (- b 1) m)
+          ((TwA b1 (some x) m1) (TwA b1 (some x) m1))
+          ((TwA b1 none m1) (tw_by_step st g r rest cx kit b1 m1))))
+       (_ (tw_by_step st g r rest cx kit b m))))))
 ;; what an application left: its premises before the goals left, one level less to go
 (fn tw_after
   ((res (Tried (Prod Proof (List Goal))))
@@ -736,13 +917,14 @@
    (rest (List TwG))
    (cx TwCx)
    (kit (List TwL))
-   (b Int))
-  TwR
+   (b Int)
+   (m (List TwF)))
+  TwA
   (match res
-    ((Refused _ _) (TwR b none))
-    ((Done (Prod.mk st1 nil)) (tw_dfs st1 rest cx kit (- b 1)))
+    ((Refused _ _) (TwA b none m))
+    ((Done (Prod.mk st1 nil)) (tw_dfs_in st1 rest cx kit (- b 1) m))
     ((Done (Prod.mk st1 prems))
-     (if (< d 1) (TwR b none) (tw_dfs st1 (tw_push prems (- d 1) rest) cx kit (- b 1))))))
+     (if (< d 1) (TwA b none m) (tw_dfs_in st1 (tw_push prems (- d 1) rest) cx kit (- b 1) m)))))
 (fn tw_by_hyps
   ((st Proof)
    (g Goal)
@@ -752,15 +934,16 @@
    (rest (List TwG))
    (cx TwCx)
    (kit (List TwL))
-   (b Int))
-  TwR
+   (b Int)
+   (m (List TwF)))
+  TwA
   (match hs
-    (nil (TwR b none))
+    (nil (TwA b none m))
     ((cons h r)
-     (if (< b 1) (TwR 0 none)
-     (match (tw_after (apply_term st g hyps h) d rest cx kit b)
-       ((TwR b1 (some x)) (TwR b1 (some x)))
-       ((TwR b1 none) (tw_by_hyps st g d hyps r rest cx kit b1)))))))
+     (if (< b 1) (TwA 0 none m)
+     (match (tw_after (apply_term st g hyps h) d rest cx kit b m)
+       ((TwA b1 (some x) m1) (TwA b1 (some x) m1))
+       ((TwA b1 none m1) (tw_by_hyps st g d hyps r rest cx kit b1 m1)))))))
 (fn tw_by_kit
   ((st Proof)
    (g Goal)
@@ -769,15 +952,16 @@
    (rest (List TwG))
    (cx TwCx)
    (kit (List TwL))
-   (b Int))
-  TwR
+   (b Int)
+   (m (List TwF)))
+  TwA
   (match ls
-    (nil (TwR b none))
+    (nil (TwA b none m))
     ((cons l r)
-     (if (< b 1) (TwR 0 none)
-     (match (tw_after (goal_step st g (NApply (SSym l) nil)) d rest cx kit b)
-       ((TwR b1 (some x)) (TwR b1 (some x)))
-       ((TwR b1 none) (tw_by_kit st g d r rest cx kit b1)))))))
+     (if (< b 1) (TwA 0 none m)
+     (match (tw_after (goal_step st g (NApply (SSym l) nil)) d rest cx kit b m)
+       ((TwA b1 (some x) m1) (TwA b1 (some x) m1))
+       ((TwA b1 none m1) (tw_by_kit st g d r rest cx kit b1 m1)))))))
 
 ;; ---- the solver's ways under the search's control ------------------------------------------------------
 ;; The same goals by the toolchain's search (the view's `search_start`; v3/search/README.md):
@@ -850,27 +1034,29 @@
   (match ls
     (nil nil)
     ((cons l r) (cons (TwLem l) (tw_lem_ways r)))))
-;; a goal's ways, in `tw_dfs`'s order
-(fn tw_ways ((kit (List TwL)) (st Proof) (hyps (List Expr)) (t Expr)) (List TwWay)
+;; a goal's ways, in `tw_dfs`'s order; `d` the depth its premises may be solved to
+(fn tw_ways ((kit (List TwL)) (st Proof) (hyps (List Expr)) (t Expr) (d Int)) (List TwWay)
   (cons TwWords
     (if (tw_unknown t) nil
     (if (tw_asks t)
       (append (tw_hyp_ways (tw_fit_hyps st (rev hyps) (tw_key_of t)))
-        (append (tw_lem_ways (tw_fit_kit kit (tw_key_of t) t)) (tw_step_ways (tw_steps t))))
+        (append (tw_lem_ways (tw_fit_kit kit (tw_key_of t) t (tw_no_level st d t)))
+          (tw_step_ways (tw_steps t))))
       (append (tw_step_ways (tw_steps t))
         (append (tw_hyp_ways (tw_fit_hyps st (rev hyps) (tw_key_of t)))
-          (append (tw_lem_ways (tw_fit_kit kit (tw_key_of t) t)) (tw_step_ways (tw_sums st hyps t)))))))))
+          (append (tw_lem_ways (tw_fit_kit kit (tw_key_of t) t (tw_no_level st d t)))
+            (tw_step_ways (tw_sums st hyps t)))))))))
 (fn tw_j_ready ((j TwJ) (n Int)) (Prod TwJ (Option TwRdy))
   (match (im_find (TwJ.ready j) n)
     ((some r) (Prod.mk j (some r)))
     (none
       (match (im_find (TwJ.nodes j) n)
-        ((some (TwSt st (cons (TwG g0 _) _)))
+        ((some (TwSt st (cons (TwG g0 d) _)))
          (match (tw_ready st g0)
            ((TwIn st3 g hyps t0)
             (let
               ((t (resolved st3 t0))
-               (r (TwRdy.TwRdy st3 g hyps t (tw_ways (TwJ.kit j) st3 hyps t))))
+               (r (TwRdy.TwRdy st3 g hyps t (tw_ways (TwJ.kit j) st3 hyps t d))))
               (Prod.mk (with TwJ j (ready (im_insert (TwJ.ready j) n r))) (some r))))))
         (_ (Prod.mk j none))))))
 ;; a step that must leave nothing
@@ -1131,17 +1317,19 @@
          nil
          cx
          (tw_cx_kit cx)
-         (tw_budget))
-       ((TwR _ (some r)) (some r))
-       ((TwR b none)
+         (tw_budget)
+         nil)
+       ((TwA _ (some r) _) (some r))
+       ((TwA b none m)
         (match
           (tw_by_kit st1 g (tw_depth)
-            (tw_fit_kit (tw_cx_tests cx) (tw_key_of (resolved st1 t0)) (resolved st1 t0))
+            (tw_fit_kit (tw_cx_tests cx) (tw_key_of (resolved st1 t0)) (resolved st1 t0) none)
             nil
             cx
             (tw_cx_kit cx)
-            b)
-          ((TwR _ r) r)))))))
+            b
+            m)
+          ((TwA _ r _) r)))))))
 ;; the proposition stated as a hypothesis of the goal and proven so: the goal that has it
 (fn tw_have_settled ((st Proof) (g Goal) (hyps (List Expr)) (c Expr) (cx TwCx))
   (Option (Prod Proof Goal))
@@ -1780,7 +1968,7 @@
   (List (List Int))
   (match ls
     (nil acc)
-    ((cons (TwL l lk _) r)
+    ((cons (TwL l lk _ _) r)
      (tw_explain_kit st g k r
        (match (goal_step st g (NApply (SSym l) nil))
          ((Done (Prod.mk _ ps))
