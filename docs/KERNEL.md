@@ -133,7 +133,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 - `env.shard` (39) — `CheckedEnv` (constants by 24-bit name key with buckets, quotInitialized,
   pinned names, node-id watermark) and `env_empty`; states the one-environment invariant.
   Rests on decl, intmap, verdict. Used by every other K file.
-- `tc.shard` (2,760) — the type checker: `infer` (checking and inference-only modes), `whnf_core`,
+- `tc.shard` (2,755) — the type checker: `infer` (checking and inference-only modes), `whnf_core`,
   `whnf`, `is_def_eq` in Lean's order (quick check, proof irrelevance, lazy delta, eta, structure
   eta, string literal expansion, unit-like); a structure's recursor at a major premise that
   reduces to no constructor takes the fields as the projections of the major as written, where
@@ -159,7 +159,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   (`a_advanced`), out of heartbeats otherwise; the heartbeats left are the measure, and the 16
   descents are proven beside the walks. The fresh universe name is looked for among one more
   candidate than there are names taken. Rests on tc. Called by nested.
-- `nested.shard` (1,050) — nested inductives: uniform-occurrence check, translation to auxiliary
+- `nested.shard` (1,047) — nested inductives: uniform-occurrence check, translation to auxiliary
   mutual types (`_nested` prefix reserved), admission through inductive.shard, translation back;
   `add_inductive` is the entry. The worklist of auxiliary types and the search for an unused
   auxiliary name stop at 100,000 (`nested_max`), out of heartbeats: the pin's two loops have no
@@ -174,19 +174,20 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   "cites in type or value", inductive blocks resolved as a unit, memo (`AxMemo`) kept outside the
   environment; `ci_used`, `induct_ctors`, `names_union`. Rests on tc. Called by import (`-a`),
   loader (`policy_pass`, `check_bin`), reader (`ci_used` for requirement keys).
-- `import.shard` (854) — the lean4export NDJSON import: table records (names, levels, terms,
+- `import.shard` (866) — the lean4export NDJSON import: table records (names, levels, terms,
   each compound term minted from the run's state), declaration records → `Declaration` →
-  `check_decl_pinning`; an inductive record's exported types, constructors and recursors compared
+  `check_decl_pinning`; an index or a count is read as a natural number, a negative one no
+  field (`fnat`); an inductive record's exported types, constructors and recursors compared
   field by field with what K generated (`MISMATCH`); `Run` (tables, environment, state, five
   counts, axiom mode); `empty_run`, `run_on`, `run_resume`, `process_record`, `process_lines`,
   `show_verdict`, `show_counts`, `record_constants`. Rests on add, axioms, json, host.
   Called by t0, initload (`od_feed`), hostile_test.
-- `accel_pins.shard` (5,136, generated below its marker) — `pin_candidates` (20 names),
+- `accel_pins.shard` (5,135, generated below its marker) — `pin_candidates` (20 names),
   `is_pin_candidate`, then 206 reference declarations `rd_H` over shared term nodes `re_K` and
   names `rn_H`, the lookup `accel_ref` and `accel_ref_closure`. Produced by `gen_pins.sh`;
   checked by `t0_full.sh` (all 20 pinned on the export) and `k/test/accel_test.shard`.
   Rests on decl. Called by add (the match), t0 (`pin_candidates`), loader (`k_kit`).
-- `refgen.shard` (674) — `show_refs`: prints each candidate's identity closure as `REF ` lines
+- `refgen.shard` (672) — `show_refs`: prints each candidate's identity closure as `REF ` lines
   (the generated section of accel_pins), what a row cites above it: the names, the term nodes,
   the rows, the table's buckets and the table, the closures. Generation only. Rests on add, host. Called by t0 under
   `--pins`.
@@ -201,8 +202,9 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 
 #### The vocabulary K is written over (`v3/kernel/`, public)
 
-- `expr.shard` (1,256) — `Expr` (11 node kinds, each with node data `D`: id, hash, loose-bvar
-  range, three flags), `Literal`, `BinderInfo`, `Memo`, `St` (fvar counter, heartbeats — a `Nat` —, node
+- `expr.shard` (1,540) — `Expr` (11 node kinds, each with node data `D`: id, hash, loose-bvar
+  range, three flags — a bound variable's index, a projection's and the range are `Nat`, an id
+  is an `Int` —), `Literal`, `BinderInfo`, `Memo`, `St` (fvar counter, heartbeats — a `Nat` —, node
   counter, memo); `mk_*` (anonymous) and `new_*` (identified) constructors; `ingest_expr` (the
   raw entry's rebuild); `Expr.size`, a term's derived size, by which `expr_eq` and
   `expr_eq_core`, which call each other, are measured, their descent proven beside them;
@@ -220,9 +222,10 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   are `Nat`, and a counter is its own measure (`mk_succ_n`, `is_geq_core`); a metavariable's
   number is an `Int`, an id and no size. Rests on util. Used by expr, tc, elab.
 - `decl.shard` (186) — `Declaration` (raw) and `ConstantInfo` (checked entries), hints, safety,
-  recursor rules; the admission rules as comments. `verdict.shard` (66) — `Outcome`, `Reason`,
+  recursor rules; the admission rules as comments. A declaration's counts — parameters, indices,
+  fields, motives, minors, a constructor's place — and a definition's height are `Nat`. `verdict.shard` (66) — `Outcome`, `Reason`,
   `Resource`, `Verdict`, `Failure`, `KRes`. `name.shard` (178) — `Name`, `hash_name`, `name_key`,
-  `mix`, `hash_under`. Also `intmap` (96), `util` (170), `json` (217), `host` (21); and `descent` (43), theorems that `util` and `intmap` cite.
+  `mix`, `hash_under`. Also `intmap` (96), `util` (328), `json` (1,082), `host` (21); and `descent` (43), theorems that `util` and `intmap` cite.
 - `kw.shard` (187) — the walk over K from outside the seal: `W` = environment + local context +
   state; `w_infer`, `w_whnf`, `w_is_def_eq` (and `_r` forms that keep K's failure), `w_local`,
   `w_pis`/`w_lams` (K's `mk_binding`), `w_admit` (K's `check` into the walk's environment),
@@ -331,12 +334,12 @@ is public and outside its directory: `name`, `level`, `expr` (terms, node data, 
 | file (`v3/kernel/k/`) | lines | holds |
 |---|---|---|
 | `env.shard` | 39 | `CheckedEnv`: constants by name hash, whether `Quot` is declared, the pinned names, the node-id watermark |
-| `tc.shard` | 2,759 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. K's `append`, `reverse` and a list's length are Init's `List.append`, `List.reverse` and `List.length`, run as the programs the library's list file realizes (`v3/std/list.shard`, which `util.shard` imports) |
+| `tc.shard` | 2,755 | type inference, weak-head normal form, definitional equality; memo tables; budgets; literal rules; the `Nat` accelerators; the descent of its 60 functions. K's `append`, `reverse` and a list's length are Init's `List.append`, `List.reverse` and `List.length`, run as the programs the library's list file realizes (`v3/std/list.shard`, which `util.shard` imports) |
 | `inductive.shard` | 1,363 | inductive blocks: the checks, the constructors, the recursors and their rules; the descent of its walks |
-| `nested.shard` | 1,051 | nested inductives through auxiliary mutual types |
+| `nested.shard` | 1,047 | nested inductives through auxiliary mutual types |
 | `add.shard` | 518 | `check`: admission per kind, the `Quot` constants, the pin match, the raw entry |
 | `axioms.shard` | 284 | axiom closures |
-| `import.shard` | 861 | export records → tables → declarations → checks; generated constants against exported ones |
+| `import.shard` | 866 | export records → tables → declarations → checks; generated constants against exported ones |
 | `accel_pins.shard`, `refgen.shard` | 5,135, 672 | the generated reference rows for the pins; their generator, on no checking path |
 | `mod.req.shard`, `k.shard` | 108, 13 | the view; the implementation's import list |
 
@@ -505,7 +508,7 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    holds every function of the directory as a definition — 615 written, and the 4,812 of the
    generated table's file —; nothing is stated about them but that their recursion ends.
    Evidence: the replay gate; the hostile battery (`v3/kernel/test/hostile_test.shard`,
-   77 cases, declarations that must be refused and what K answers of those it accepts); the tests in `k/test/`.
+   78 cases, declarations that must be refused and what K answers of those it accepts); the tests in `k/test/`.
    Two beliefs inside this item are easy to miss:
    - *Node identity.* Two terms with the same positive node id and the same hash are taken as
      equal without being compared, and within one comparison a pair of nodes found equal once —

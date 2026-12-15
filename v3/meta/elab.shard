@@ -140,7 +140,7 @@
 (fn el_env ((e El)) CheckedEnv (w_env (el_w e)))
 (fn el_with_etype ((e El) (t Bool)) El (el_set_cx e (cx_with_etype (el_cx e) t)))
 (fn el_with_defining ((e El) (d (List Defd))) El (el_set_cx e (cx_with_defining (el_cx e) d)))
-(fn el_with_aliases ((e El) (a (List (Prod Name (Prod Int Expr))))) El
+(fn el_with_aliases ((e El) (a (List (Prod Name (Prod Nat Expr))))) El
   (el_set_cx e (cx_with_aliases (el_cx e) a)))
 
 ;; a term result: the state, the term, its type
@@ -781,7 +781,7 @@
                  (match (elab_const e n ls has_univ expected)
                    ((EErr r m) (EErr r m))
                    ((EOk e1 c cty) (elab_args e1 c cty nil explicit expected depth)))))))))))))
-(fn assoc_alias ((n Name) (xs (List (Prod Name (Prod Int Expr))))) (Option (Prod Int Expr))
+(fn assoc_alias ((n Name) (xs (List (Prod Name (Prod Nat Expr))))) (Option (Prod Nat Expr))
   (measure (struct xs))
   (match xs
     (nil none)
@@ -795,7 +795,7 @@
     ((cons (Defd n _ _) _) n)
     (nil Anon)))
 ;; (proj S i x): its type is K's (the field's type past the earlier fields)
-(fn proj_term ((e El) (sn Name) (i Int) (x Expr) (expected (Option Expr))) ERes
+(fn proj_term ((e El) (sn Name) (i Nat) (x Expr) (expected (Option Expr))) ERes
   (let ((p (mk_proj sn i x)))
     (match (el_infer e p)
       ((Prod.mk e1 (some ty)) (check_expected e1 p ty expected))
@@ -1514,7 +1514,10 @@
           ((RName k _)
            (match (elab e t none depth)
              ((EErr r m) (EErr r m))
-             ((EOk e1 x _) (proj_term e1 k i x expected))))
+             ((EOk e1 x _)
+              (if (< i 0)
+                (EErr (sym "bad_projection") (append (show_name k) (append (utf8 ".") (show_int i))))
+                (proj_term e1 k (Int.natAbs i) x expected)))))
           ((RAmbiguous a b)
            (EErr (sym "ambiguous_name") (append (show_name a) (append (utf8 " and ") (show_name b)))))
           ((RPend k)
@@ -1887,8 +1890,8 @@
   ((e El)
    (cv Expr)
    (ctyw Expr)
-   (c1 (Prod Name Int))
-   (c2 (Prod Name Int))
+   (c1 (Prod Name Nat))
+   (c2 (Prod Name Nat))
    (t SExpr)
    (f SExpr)
    (expected (Option Expr))
@@ -1978,7 +1981,7 @@
            (match (w_lams w2 (mt_firsts fields) (el_zonk e1 v))
              ((Prod.mk w3 m) (EOk (el_set_w e1 w3) m ret))))))))))
 ;; the two constructors of a type that is an inductive with exactly two, each with its fields' number
-(fn two_ctors ((e El) (tyw Expr)) (Option (Prod (Prod Name Int) (Prod Name Int)))
+(fn two_ctors ((e El) (tyw Expr)) (Option (Prod (Prod Name Nat) (Prod Name Nat)))
   (match (get_app_fn tyw)
     ((Const _ ind _)
      (match (env_find (el_env e) ind)
@@ -1988,7 +1991,7 @@
           (_ none)))
        (_ none)))
     (_ none)))
-(fn ctor_nfields ((e El) (c Name)) (Option Int)
+(fn ctor_nfields ((e El) (c Name)) (Option Nat)
   (match (env_find (el_env e) c)
     ((some (CtorInfo _ _ _ _ nf _)) (some nf))
     (_ none)))
@@ -2598,7 +2601,7 @@
        (_ (PtErr (sym "pattern_arity") (show_name c)))))))
 ;; the constructor a pattern head names at this type: its identity, its fields' telescope at
 ;; the type's levels and parameters with their number, and the constructor applied to the parameters
-(fn pat_ctor_type ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod (Prod Expr Int) Expr)))
+(fn pat_ctor_type ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod (Prod Expr Nat) Expr)))
   (match (mt_ind_of (el_w e) (el_zonk e ty))
     ((Prod.mk _ (MtNoInd _ _)) none)
     ((Prod.mk w1 (MtInd ind ls params _))
@@ -2608,7 +2611,7 @@
         (match (mt_ctor_type w1 c ls params)
           ((Prod.mk _ none) none)
           ((Prod.mk _ (some tn)) (some (Prod.mk c (Prod.mk tn (mk_app_n (mk_const c ls) params)))))))))))
-(fn pat_ctor ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod Int Expr)))
+(fn pat_ctor ((e El) (n Name) (ty Expr)) (Option (Prod Name (Prod Nat Expr)))
   (match (pat_ctor_type e n ty)
     ((some (Prod.mk c (Prod.mk (Prod.mk _ nfields) head)))
      (some (Prod.mk c (Prod.mk nfields head))))

@@ -808,9 +808,9 @@ entries are explained under "Measured" at the end.
   is out of heartbeats otherwise: not a count of rounds handed down, that kernel's form — a
   round that spent no heartbeat can only repeat itself, so the test refuses nothing that
   ended, and no signature changes. And `proj_walk_fields` answers `invalid_projection` at an
-  index it has passed: it tested the index by equality alone, a negative one walked the
-  constructor's type to its end for the same answer, and its obligation was false as it
-  stood — the reading of the checker had taken the counter for a descent. Under the checker,
+  index it has passed: it tested the index by equality alone, and its obligation was false
+  as it stood — the reading of the checker had taken the counter for a descent. (An index
+  is a `Nat` since: from 0 the count is never past it, and the test is the descent's.) Under the checker,
   `level.shard`'s `normalize` and the order it sorts by are definitions with no body
   changed: two facts about the helpers they recurse through and a weight written as a `def`.
   Assent as for the measure above; then, asked what stood in the way next:
@@ -1318,9 +1318,9 @@ entries are explained under "Measured" at the end.
   two depths is `max_nat` beside `max_int` in `kernel/util.shard`; not Init's `Nat.max`,
   which has no program — the library's to give when the helper file is folded into it.
   What the change cost is in Measured. K's own counters followed (the entry after the
-  next); not converted: the sizes K's data carries across modules (a bound variable's
-  index, a projection's, a declaration's counts), and the helper file's `nth`,
-  `take` and `drop` (`OPEN.md` §3).
+  next), then a list's length and the indices and counts K's data carries (the two entries
+  after that); not converted: a literal's value, and the helper file's `nth`, `take` and
+  `drop` (`OPEN.md` §3).
 - `Nat.sub` is an operation of the runtime (`rt_nat_sub`), kept under its own name by the
   lowering as `Nat.land` and its like are; not the expression `(if (< a b) 0 (- a b))` it
   was lowered to. An `if` that stands as an operand is lifted to a function of its own
@@ -1350,16 +1350,16 @@ entries are explained under "Measured" at the end.
   reason. Every `-` on a converted value stands under a test: the checker's eleven steps
   of the depth each under the guard its descent's proof cites, the walks' under their
   own; `block_closure` steps the depth it was handed past `closure_of`'s test alone, and
-  at zero answers what the integer did. Left on `Int`, each fed by a size K's data
-  carries or by the helper file's `nth`, which takes an `Int` still: the walks to a
-  field, a parameter or a major premise by its index, the fold over a list's length, the
-  auxiliary types' worklist and the name tries beside it (their bound is compared with an
-  index), the fresh universe name's tries, a block's walk (its fuel a sum of lengths);
-  the literal arithmetic (`nat_gcd`, `nat_pow`), whose numbers are a literal's value and
-  no size; and two loops over sixteen buckets in the generator of the reference rows,
-  where a `let` stands before the comparison of the obligation and `arith` reads no
-  comparison through one. Nineteen measures through `Int.natAbs` are left in K's
-  directory, of 94.
+  at zero answers what the integer did. Left on `Int` by this step, each fed by a size K's data
+  carried or by a list's length, both `Int` then: the walks to a field, a parameter or a
+  major premise by its index, the fold over a list's length, the auxiliary types'
+  worklist and the name tries beside it, the fresh universe name's tries, a block's walk
+  — nineteen measures through `Int.natAbs` of 94, twelve of which went with the data's
+  sizes (the entry after the next). Left still: the literal arithmetic (`nat_gcd`,
+  `nat_pow`, `nat_bytes_go`), whose numbers are a literal's value and no size; and four
+  loops in the generator of the reference rows, two of them over sixteen buckets where a
+  `let` stands before the comparison of the obligation and `arith` reads no comparison
+  through one.
 - A list's length is Init's `List.length` in the toolchain's sources (2026-12-14), run as
   the library's program: the helper file's `len`, which counted in `Int`, is deleted, and
   its 520 calls in 57 files — K's, the facilities', the compile system's four and the
@@ -1369,7 +1369,7 @@ entries are explained under "Measured" at the end.
   data's sizes (`LAW.md` §6, 43): a length is a size PRODUCED, and a `Nat` where an `Int`
   is expected is the integer it is, so it goes first and almost nothing but the name
   changes; the sizes K's data carries go second; `nth`, `take` and `drop`, which CONSUME a
-  size, go last. Not the four helpers together, as first put to the owner: in K nearly
+  size, go last (the second is the entry below). Not the four helpers together, as first put to the owner: in K nearly
   every index `nth`, `take` and `drop` are given is a size of the data — a count of
   parameters, a field's index —, and converting them before the data would have put some
   fifty `Int.toNat` into the checker's source for one landing. Not a `Nat`-counting `len`
@@ -1381,9 +1381,10 @@ entries are explained under "Measured" at the end.
   ordering of a length against an `Int` is refused, and `>` is `<` with its operands
   swapped — a counter of the function's own became a `Nat` where it was one (`count_true`,
   `restore_app`'s count of parameters, the position `quot_reduce_rec` reads, whose "neither"
-  is 0 where it was −1), and the length is written `(Int.ofNat (List.length …))` against a
-  size of K's data or of a matcher's description, six times, three of them in K and gone
-  with the data's sizes; a difference of two lengths bound by a `let` that states no type
+  is 0 where it was −1), and the length was written `(Int.ofNat (List.length …))` against a
+  size of K's data or of a matcher's description, six times — the three in K are gone
+  with the data's sizes, the three of the facilities stand (`erasure.shard`
+  `proj_fn_app`, `erase_matcher`; `realize.shard` `pj_leaves`) —; a difference of two lengths bound by a `let` that states no type
   is `Nat.sub`, which stops at zero where the integer went below, and type-checks all the
   same — the one in the tree, the loader's test of a file name's suffix, now compares the
   lengths before it subtracts; one more states the type it had (`finder.shard`
@@ -1395,6 +1396,57 @@ entries are explained under "Measured" at the end.
   had no types for such a callee and read `Nat.sub` there, the parity test and the kept
   check refusing the tree, until it read a file's signatures ahead (the entry on that
   reading, above).
+- The indices and counts K's data carries are `Nat` (2026-12-15): a bound variable's index
+  and a projection's (`kernel/expr.shard` `BVar`, `Proj`), a term's range of loose
+  variables, a definition's height, and a declaration's counts — parameters, indices,
+  fields, motives, minors, a constructor's place, the nested auxiliaries
+  (`kernel/decl.shard`) —, with every counter of K those feed: the fold over a binding's
+  variables, the walks to a projection's field, to a recursor's major premise and down a
+  telescope's parameters, the inductive checker's record of a block and its indices over
+  the block's types and constructors, the worklist of auxiliary types and the tries for a
+  fresh name, the lifting, lowering, instantiating and abstracting of loose variables.
+  The second of the three steps (the entry above). Twelve of K's measures through
+  `Int.natAbs` are gone — a count is its own measure, and a walk up to a bound descends
+  by the difference, which `arith` reads —; seven are left, three in the literal
+  arithmetic and four in the generator of the reference rows, on no checking path. K's
+  view changes in no line.
+  What K no longer tests is a negative projection index (`infer_proj`'s first test, and
+  its hypothesis in five descents): none can be stated. What could state one is refused
+  at the two places where a number comes in from outside the types. The import reads an
+  index or a count of the export as an integer and takes a negative one for no field
+  (`k/import.shard` `fnat`: Init's `Int.natAbs` past the test, the one program the
+  registry has from `Int` to `Nat`; hostile battery, case 23). The elaborator refuses
+  `(proj S -1 x)` where it is written, `bad_projection` as before — K refused the term
+  then (pin `proj_negative`). A block declared with a negative count of parameters was
+  refused by K before too (probed through the raw entry at −1 and −2): nothing that was
+  accepted is refused, and nothing refused is accepted.
+  `-` on a `Nat` stops at zero. Every difference of a converted value was read, and every
+  function's program compared before and after — 11,388 functions of the 32 roots'
+  closures and of eight roots outside the inventory, by the Rust reader: 108 differ, 17
+  of them in a count of `Nat.sub`, each a step under its own test or under a check made
+  before it. Three are worth a word. A binder's range is `(max rd (- rb 1))`: at a closed
+  body the integer went to −1 under a maximum with a range, and `Nat` stops at 0, the
+  same maximum. A constructor's count of fields is its binders less the block's
+  parameters, taken after its type was checked to end in the type at those parameters,
+  which a type with fewer binders cannot (Lean asserts the same there). And the test
+  that a nested occurrence's argument is its parameter's variable, `k = offset − 1 − i`,
+  is written with no difference, `k + i + 1 = offset`: on `Nat` the difference would
+  stop at zero and equal the variable 0 where the integer equalled none — `cu_expr`'s
+  tests keep it from there today, and the test does not lean on them. A block's walk
+  counted down past `(< fuel 0)`, a round at zero too: it tests `(<= fuel 0)` and starts
+  one higher (`block_fuel` at 2), as the three walks of the counters' entry.
+  Not a literal's value (`LitNat`): no size, and its conversion is the checker's literal
+  arithmetic — `/`, `mod` and the bit operations at `Nat` are other entries of the
+  registry than at `Int` —: a step of its own, not released by "sizes". Not the
+  facilities' own counters: in `v3/meta` a type changed where it holds one of K's sizes
+  (a field's index among a structure's aliases, a constructor's count of fields in what
+  the matcher and the elaborator hand each other, a definition's height, the depth an
+  alternative's variables are read under), a `Nat` read into an `Int` counter is the
+  integer it is, and one count of the E table's stands beside K's as `(Int.ofNat np)`.
+  In the compile system three comparisons have their operands in the other order
+  (`walk.shard` `tw_ends_in`, `tw_tuple`; `stop_walk.shard` `st_same`): an equality
+  takes its type from its first operand, so the `Int` stands first where the other is an
+  index. What it cost is in Measured.
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -4857,7 +4909,9 @@ measurements; measure again before building on one.
   functions, 10,043
   definitions, 115 programs — 24 more, the walk's loop made of functions that hand a call
   out, the values of a call compared and read, the functions a goal reaches, and three of
-  the view's calls —; the obligations as they were.
+  the view's calls —; the obligations as they were. And with the indices and counts of
+  K's data on `Nat`, one more, the import's reader of a natural number: 10,159 functions,
+  10,044 definitions.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output
   the same bytes: a hash kept in each name — emulated in the emitted C: a third field in a
@@ -5085,3 +5139,17 @@ measurements; measure again before building on one.
   where it had stood inside `expr_eq_tree` (17.47 → 16.24), `im_find` (15.72 → 14.80) and
   `expr_d` — the same swing, the other way, as the level module's change and the one after
   it. Nothing in the tree fixes what the C compiler inlines.
+- The indices and counts of K's data on `Nat` (2026-12-15; user-space instructions,
+  `v3/bin/t0` and `v3/bin/load` built from the commit before and from the change, outputs
+  identical). The source: 198 lines in, 185 out over nineteen files, and a pin; twelve of
+  the nineteen measures through `Int.natAbs` in K's directory gone; the table of Init's
+  facts as it was, 72 lines. The replay of the first 800,000 lines of Lean's library:
+  210,872,057,514 → 209,563,208,717, 0.6 % fewer — and by symbol it is the C compiler's
+  inlining again, back the way it went with the length: `bool_and` 1.29 → 0.02 ×10⁹ and
+  the runtime's integer equality 0.70 → 0.29, inside `expr_eq_tree` once more (16.24 →
+  17.88); of the change's own, `max_nat` stands out of line where `max_int` was inlined
+  (0.40), and the instantiation's step is `Nat.sub` (4.43 → 4.69). The checked load of the
+  loader's closure, the same sources under each loader: 1,684,915,566,081 →
+  1,685,397,742,153 (0.03 % more). The census: 10,159 functions, 10,044 definitions, 115
+  programs; 2,056 obligations of 814 functions, as before — a measure changed its form,
+  not its count.

@@ -232,8 +232,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 115 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,158
-  functions — 4,792 of them the rows of a generated table —, it holds 10,043 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,159
+  functions — 4,792 of them the rows of a generated table —, it holds 10,044 as definitions. The
   other 115, the search's library and three calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call

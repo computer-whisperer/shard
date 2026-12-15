@@ -386,9 +386,9 @@
     (match (abstract_fvars st b ids)
       ((Prod.mk st1 b1) (mk_binding_fold c st1 is_lam ids (List.length ids) b1 rdl)))))
 
-(fn mk_binding_fold ((c Ctx) (st St) (is_lam Bool) (ids (List Int)) (i Int) (r Expr) (rdl Bool))
+(fn mk_binding_fold ((c Ctx) (st St) (is_lam Bool) (ids (List Int)) (i Nat) (r Expr) (rdl Bool))
   (Prod St Expr)
-  (measure (Int.natAbs i))
+  (measure i)
   (if (<= i 0) (Prod.mk st r)
   (let ((j (- i 1)))
     (match (nth ids j)
@@ -414,14 +414,11 @@
                   ((Prod.mk st1 ty1)
                    (match (if is_lam (new_lam st1 nm bi ty1 r) (new_pi st1 nm bi ty1 r))
                      ((Prod.mk st2 r1) (mk_binding_fold c st2 is_lam ids j r1 rdl)))))))))))))))
-(fulfills mk_binding_fold.dec_1
-  (by (intro p h id hid w nm ty val bi hl v hv hc st1 r1 h1) (apply natAbs_pred (arith))))
+(fulfills mk_binding_fold.dec_1 (by (intro p h id hid w nm ty val bi hl v hv hc st1 r1 h1) (arith)))
 (fulfills mk_binding_fold.dec_2
-  (by
-    (intro p h id hid w nm ty val bi hl v hv hc st1 ty1 h1 st2 v1 h2 st3 r1 h3)
-    (apply natAbs_pred (arith))))
+  (by (intro p h id hid w nm ty val bi hl v hv hc st1 ty1 h1 st2 v1 h2 st3 r1 h3) (arith)))
 (fulfills mk_binding_fold.dec_3
-  (by (intro p h id hid w nm ty val bi hl hv st1 ty1 h1 st2 r1 h2) (apply natAbs_pred (arith))))
+  (by (intro p h id hid w nm ty val bi hl hv st1 ty1 h1 st2 r1 h2) (arith)))
 
 ;; ---- constant info accessors -----------------------------------------------
 
@@ -572,7 +569,7 @@
      (if (< b 240) (utf8_take 2 (band b 15) r)
      (utf8_take 3 (band b 7) r)))))))
 
-(fn utf8_take ((k Int) (acc Int) (bs (List Int))) (List Int)
+(fn utf8_take ((k Nat) (acc Int) (bs (List Int))) (List Int)
   (measure (+ (* 2 (List.length bs)) 1))
   (if (= k 0) (cons acc (utf8_decode bs))
   (match bs
@@ -896,9 +893,8 @@
            (if ok (KOk st3 true) (KFail (FRej (RuleViolation (sym "let_type_mismatch"))))))))))))
 
 ;; infer_proj (l. 247)
-(fn infer_proj ((c Ctx) (st St) (d Nat) (sname Name) (idx Int) (x Expr) (io Bool)) (KRes Expr)
+(fn infer_proj ((c Ctx) (st St) (d Nat) (sname Name) (idx Nat) (x Expr) (io Bool)) (KRes Expr)
   (measure d 9 0)
-  (if (< idx 0) (KFail (FRej (RuleViolation (sym "invalid_projection"))))
   (match (infer c st d x io)
     ((KFail f) (KFail f))
     ((KOk st1 xty0)
@@ -926,7 +922,7 @@
                                ((KFail f) (KFail f))
                                ((KOk st4 r) (proj_walk_fields c st4 d r iname idx 0 x isp))))))))))))
                (_ (KFail (FRej (RuleViolation (sym "invalid_projection"))))))))
-          (_ (KFail (FRej (RuleViolation (sym "invalid_projection"))))))))))))
+          (_ (KFail (FRej (RuleViolation (sym "invalid_projection")))))))))))
 
 (fn proj_skip_params ((c Ctx) (st St) (d Nat) (r Expr) (params (List Expr))) (KRes Expr)
   (measure d 5 (List.length params))
@@ -942,12 +938,12 @@
              ((Prod.mk st2 b1) (proj_skip_params c st2 d b1 rest))))
           (_ (KFail (FRej (RuleViolation (sym "invalid_projection")))))))))))
 
-;; the walk counts the fields up to the index, and a field past it — a negative index — is an
-;; invalid projection: the fields left are what it descends by
+;; the walk counts the fields up to the index, and the fields left are what it descends by:
+;; the test past the equality is the descent's — from 0 the count is never past the index
 (fn proj_walk_fields
-  ((c Ctx) (st St) (d Nat) (r Expr) (iname Name) (idx Int) (i Int) (x Expr) (isp Bool))
+  ((c Ctx) (st St) (d Nat) (r Expr) (iname Name) (idx Nat) (i Nat) (x Expr) (isp Bool))
   (KRes Expr)
-  (measure d 8 (Int.natAbs (- idx i)))
+  (measure d 8 (- idx i))
   (match (whnf c st d r)
     ((KFail f) (KFail f))
     ((KOk st1 r1)
@@ -1079,7 +1075,7 @@
        ((KOk st1 x1) (reduce_proj_core c st1 d x1 sname idx)))))
     (_ (KOk st none))))
 
-(fn reduce_proj_core ((c Ctx) (st St) (d Nat) (x0 Expr) (sname Name) (idx Int)) (KRes (Option Expr))
+(fn reduce_proj_core ((c Ctx) (st St) (d Nat) (x0 Expr) (sname Name) (idx Nat)) (KRes (Option Expr))
   (measure d 5 0)
   (let
     ((major (KRes Expr)
@@ -1144,8 +1140,8 @@
     (_ (KOk st none))))
 
 ;; the inductive of a recursor's major premise (recursor_val::get_major_induct)
-(fn rec_major_induct ((ty Expr) (major_idx Int)) (Option Name)
-  (measure (Int.natAbs major_idx))
+(fn rec_major_induct ((ty Expr) (major_idx Nat)) (Option Name)
+  (measure major_idx)
   (match ty
     ((Pi _ _ _ dom body)
      (if (<= major_idx 0)
@@ -1154,7 +1150,7 @@
          (_ none))
        (rec_major_induct body (- major_idx 1))))
     (_ none)))
-(fulfills rec_major_induct.dec_1 (by (intro p a b c dom body hm h) (apply natAbs_pred (arith))))
+(fulfills rec_major_induct.dec_1 (by (intro p a b c dom body hm h) (arith)))
 
 ;; get_rec_rule_for (inductive.cpp l. 118)
 (fn rec_rule_for ((rules (List RecursorRule)) (major Expr)) (Option RecursorRule)
@@ -1168,7 +1164,7 @@
     (_ none)))
 
 ;; mk_nullary_cnstr (inductive.cpp l. 88)
-(fn mk_nullary_cnstr ((c Ctx) (st St) (ty Expr) (nparams Int)) (Prod St (Option Expr))
+(fn mk_nullary_cnstr ((c Ctx) (st St) (ty Expr) (nparams Nat)) (Prod St (Option Expr))
   (match (get_app_fn ty)
     ((Const _ dn ls)
      (match (first_ctor (ctx_env c) dn)
@@ -1194,17 +1190,17 @@
           (_ (Prod.mk st e))))))
     (_ (Prod.mk st e))))
 
-(fn proj_list ((st St) (iname Name) (e Expr) (i Int) (n Int)) (Prod St (List Expr))
-  (measure (Int.natAbs (- n i)))
+(fn proj_list ((st St) (iname Name) (e Expr) (i Nat) (n Nat)) (Prod St (List Expr))
+  (measure (- n i))
   (if (<= n i) (Prod.mk st nil)
   (match (new_proj st iname i e)
     ((Prod.mk st1 p)
      (match (proj_list st1 iname e (+ i 1) n)
        ((Prod.mk st2 r) (Prod.mk st2 (cons p r))))))))
-(fulfills proj_list.dec_1 (by (intro p h st1 q hm) (apply natAbs_lt (arith) (arith))))
+(fulfills proj_list.dec_1 (by (intro p h st1 q hm) (arith)))
 
 ;; to_cnstr_when_K (inductive.h l. 20)
-(fn to_cnstr_when_K ((c Ctx) (st St) (d Nat) (induct Name) (nparams Int) (e Expr)) (KRes Expr)
+(fn to_cnstr_when_K ((c Ctx) (st St) (d Nat) (induct Name) (nparams Nat) (e Expr)) (KRes Expr)
   (measure d 5 0)
   (match (infer c st d e true)
     ((KFail f) (KFail f))
@@ -1266,7 +1262,7 @@
            (rty Expr
              (match cv
                ((ConstantVal _ _ t) t))))
-          (if (<= (Int.ofNat (List.length rec_args)) major_idx) (KOk st none)
+          (if (<= (List.length rec_args) major_idx) (KOk st none)
           (if (bool_not (= (List.length rls) (List.length rlparams))) (KOk st none)
           (match (nth rec_args major_idx)
             (none (KOk st none))
@@ -1296,7 +1292,7 @@
                              (none (KOk st3 none))
                              ((some (RecursorRule _ nfields rhs0))
                               (let ((major_args (get_app_args major)))
-                                (if (< (Int.ofNat (List.length major_args)) nfields) (KOk st3 none)
+                                (if (< (List.length major_args) nfields) (KOk st3 none)
                                 (match (expr_inst_lparams st3 rhs0 rlparams rls)
                                   ((Prod.mk st4 rhs)
                                    (match
@@ -1716,7 +1712,7 @@
        (_ (KOk st false))))
     (_ (KOk st false))))
 
-(fn eta_struct_fields ((c Ctx) (st St) (d Nat) (induct Name) (t Expr) (fields (List Expr)) (i Int))
+(fn eta_struct_fields ((c Ctx) (st St) (d Nat) (induct Name) (t Expr) (fields (List Expr)) (i Nat))
   (KRes Bool)
   (measure d 2 (List.length fields))
   (match fields
@@ -1950,7 +1946,7 @@
        ((KOk st2 none) (KOk st2 none))))))
 
 ;; lazy_delta_proj_reduction (l. 1123): the pin's `while (true)`, as above
-(fn lazy_delta_proj_reduction ((c Ctx) (st St) (d Nat) (t Expr) (s Expr) (sname Name) (idx Int))
+(fn lazy_delta_proj_reduction ((c Ctx) (st St) (d Nat) (t Expr) (s Expr) (sname Name) (idx Nat))
   (KRes Bool)
   (measure d 8 (- (ctx_max_ticks c) (st_ticks st)))
   (match (lazy_delta_step c st d t s)
@@ -2240,23 +2236,23 @@
 (fulfills check_let_value.dec_3
   (by (intro x1 x2 x3 x4 x5 x6 x7 x8 x9) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_1
-  (by (intro x1 x2 x3 x4 x5 x6 x7 x8) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+  (by (intro x1 x2 x3 x4 x5 x6 x7) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_2
-  (by (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
+  (by (intro x1 x2 x3 x4 x5 x6 x7 x8 x9) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_3
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24
-      x25 x26 x27 x28 x29 x30)
+      x25 x26 x27 x28 x29)
     (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_4
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24
-      x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35)
+      x25 x26 x27 x28 x29 x30 x31 x32 x33 x34)
     (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills infer_proj.dec_5
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24
-      x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35 x36 x37)
+      x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35 x36)
     (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
 (fulfills proj_skip_params.dec_1
   (by (intro x1 x2 x3 x4 x5 x6 x7 x8) (apply Prod.Lex.right (apply Prod.Lex.left (arith)))))
@@ -2271,7 +2267,7 @@
 (fulfills proj_walk_fields.dec_2
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 hlt x20)
-    (apply Prod.Lex.right (apply Prod.Lex.right (apply natAbs_lt (arith) (arith))))))
+    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
 (fulfills proj_walk_fields.dec_3
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21)
@@ -2280,7 +2276,7 @@
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 hlt x20 x21 x22 x23 x24
       x25 x26 x27 x28 x29)
-    (apply Prod.Lex.right (apply Prod.Lex.right (apply natAbs_lt (arith) (arith))))))
+    (apply Prod.Lex.right (apply Prod.Lex.right (arith)))))
 (fulfills proj_walk_fields.dec_5
   (by
     (intro x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19)
