@@ -370,6 +370,29 @@ place: every premise of a rule that is no statement's tie, all of one rule's tog
 same either way, but for the outline's module in the counts and each question's line saying
 whose its side goals were.
 
+The switch does not reach every search of a walk: a meaning's tests are settled by the
+solver's own functions (`walk.shard` `tw_settle`), and the file's and the stops' walks call
+the solver as before. On `lex` that is the larger part. Its build with the search on, every
+application timed by a probe outside the tree, 1,171 s:
+
+| where | seconds |
+|---|---|
+| a meaning's tests settled, the solver's own | 527 |
+| the searches: ways applied | 375 |
+| the file's theorem, a computation K runs | 113 |
+| the claim's imports loaded and checked | 54 |
+| filled questions closed by K, and the reading between them | 43 |
+| the link | 36 |
+| the search's machine, the judge, a goal made ready | 10 |
+| the rest: a statement's rule applied, the probe's own | 13 |
+
+In the searches the time is what a refusal costs, not how many there are or how often one is
+repeated: 340 of the 375 s are applications refused, and the slowest one in a hundred are four
+fifths of the time — one lemma that concludes a comparison with a numeral is 140 s in 365
+refusals. What a control that repeats nothing would spare there is 35 s: a goal met again
+after it failed, a goal proved again after the goals behind it failed, a premise searched
+again at the next depth (`docs/OPEN.md` §1).
+
 ## What is not here yet
 
 - A function calls itself structurally or not at all; recursion on a number is not made.
