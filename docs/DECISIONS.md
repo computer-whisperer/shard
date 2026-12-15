@@ -4791,7 +4791,7 @@ measurements; measure again before building on one.
   `arith`'s rows for a `Nat` difference in the tree, and the fuel of a block's walk: 10,107
   functions, 10,016 definitions —
   two of them instances —, 91 programs; 2,056 obligations proved, of 814 functions. And with
-  the search's told functions and its calls in the view: 10,151 functions, 10,036
+  the search's told functions and its calls in the view: 10,153 functions, 10,038
   definitions, 115 programs — 24 more, the walk's loop made of functions that hand a call
   out, the values of a call compared and read, the functions a goal reaches, and three of
   the view's calls —; the obligations as they were.
