@@ -150,7 +150,7 @@
                  (Prod.mk (sym "realize_recursion")
                    (append (show_name id) (utf8 " calls itself without a measure")))))
              ((RecStruct i)
-              (match (nth as i)
+              (match (List.get?Internal as i)
                 ((some (EBVar j))
                  (if (= (flag_at flags j) 1) none
                  (some
@@ -253,16 +253,16 @@
      (match (check_calls es env id rec flags x)
        ((some y) (some y))
        (none (check_let es env id rec (cons 0 flags) r b))))))
-(fn flag_at ((flags (List Int)) (j Int)) Int
-  (match (nth flags j)
+(fn flag_at ((flags (List Int)) (j Nat)) Int
+  (match (List.get?Internal flags j)
     ((some f) f)
     (none 0)))
 ;; the arguments are the parameters in order: argument i is the variable at depth n-1-i
-(fn args_are_params ((as (List ETerm)) (n Int) (i Int)) Bool
+(fn args_are_params ((as (List ETerm)) (n Nat) (i Nat)) Bool
   (measure (struct as))
   (match as
     (nil true)
-    ((cons (EBVar j) r) (if (= j (- (- n 1) i)) (args_are_params r n (+ i 1)) false))
+    ((cons (EBVar j) r) (if (= (+ (+ j i) 1) n) (args_are_params r n (+ i 1)) false))
     (_ false)))
 (fulfills check_calls.dec_1
   (by (intro es env id rc fl e w as h) (rw h) (rw ETerm.size.eq_3) (arith)))
@@ -796,12 +796,13 @@
         ;; has one argument more, `Eq.refl s`: the alternative's last binder at a leaf. Past
         ;; the alternatives stand that Eq.refl and a dependent match's generalized locals
         (let ((args (get_app_args body)) (n0 (+ np (+ 2 (List.length rows)))))
-          (if (bool_or (bool_not (= ns 1)) (< (Int.ofNat (List.length args)) n0))
+          (if (bool_or (bool_not (= ns 1)) (< (List.length args) n0))
             (Prod.mk t (some (cons (PjLeaf lhs kept rl body) acc)))
-            (match (nth args (+ np 1))
+            (match (List.get?Internal args (+ np 1))
               (none (Prod.mk t none))
               ((some s)
-               (pj_rows t lhs kept rl body s rows (drop (+ np 2) args) (drop n0 args) fuel acc))))))
+               (pj_rows t lhs kept rl body s rows (List.drop (+ np 2) args) (List.drop n0 args) fuel
+                 acc))))))
        (none (Prod.mk t (some (cons (PjLeaf lhs kept rl body) acc))))))
     (_ (Prod.mk t (some (cons (PjLeaf lhs kept rl body) acc)))))))
 (fn pj_rows
@@ -871,7 +872,7 @@
        ((Const _ c2 _)
         (if (name_eq c c2)
           (pj_fo_all env subs
-            (drop (- (List.length (get_app_args x)) (List.length subs)) (get_app_args x))
+            (List.drop (- (List.length (get_app_args x)) (List.length subs)) (get_app_args x))
             st)
         (if (pj_is_ctor env c2) FoClash
         (match st
@@ -1063,7 +1064,10 @@
                 ((Prod.mk t3 stmt)
                  (match (tr_pis t3 kept stmt)
                    ((Prod.mk t4 ty)
-                    (match (pj_proof t4 wfv kept rl lhs lhs1 (nth thms (- i 1)) head)
+                    (match
+                      (pj_proof t4 wfv kept rl lhs lhs1
+                        (if (< i 1) none (List.get?Internal thms (Int.natAbs (- i 1))))
+                        head)
                       ((Prod.mk t5 none)
                        (Prod.mk t5
                          (Left3 (sym "universe_arity")

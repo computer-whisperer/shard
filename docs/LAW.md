@@ -811,13 +811,17 @@ admitted that the logic does not derive.
     counts K's data carries are `Nat`, and K's own files take an element, a prefix and a
     suffix of a list by Init's `List.get?Internal`, `List.take` and `List.drop` — what
     the owner released as "Good. Merge search and let's continue with the list helpers."
-    (an assent to a stated plan: a checkpoint), the last for K's files alone. Not built:
-    a package, a structure of functions passed to a function; a literal's value as a
-    `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step of its
-    own, not ruled); the facilities' calls of the helper file's `nth`, `take` and `drop`,
-    which index by integers of the facilities' own data (the plan put to the owner had
-    them in the last step; what they take is put to the owner, not ruled), and the rest
-    of the helper file's functions in the library; anything
+    (an assent to a stated plan: a checkpoint), the last for K's files alone at first.
+    The facilities' calls of the helper file's `nth`, `take` and `drop` indexed by
+    integers of the facilities' own data, and the agent, asked for its lean, would have
+    waited; the owner: "Let's proceed with the rest of the toolchain's list indicies
+    now." (A direction, given without reasons.) So the indices the facilities hand a
+    list are `Nat` at their source, the program trees' among them, every toolchain
+    source calls the library's three functions, and the three helpers are gone. Not
+    built: a package, a structure of functions passed to a function; a literal's value
+    as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
+    of its own, not ruled); the rest of the helper file's functions in the library;
+    anything
     of `String` (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).

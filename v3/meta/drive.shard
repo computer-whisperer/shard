@@ -168,7 +168,7 @@
        (none m)))))
 ;; a parameter of the result type: its index counted from the last (`i` at the first)
 (fn prod_vars
-  ((m Mach) (h Heap) (id Int) (ptys (List EType)) (rty EType) (rest (List EType)) (i Int))
+  ((m Mach) (h Heap) (id Int) (ptys (List EType)) (rty EType) (rest (List EType)) (i Nat))
   (List Alt)
   (measure (struct rest))
   (match rest
@@ -243,10 +243,11 @@
     ((cons (Prod.mk j q) rest)
      (match (im_find (mach_holes m) id)
        ((some (Hole.Hole ptys _ _ (HCtx.HCtx root ar matched smaller md ed)))
-        (if (same_type (nth ptys j) (nth ps q))
+        (if
+          (same_type (List.get?Internal ptys (Int.natAbs j)) (List.get?Internal ps (Int.natAbs q)))
           (match
             (rec_args m (Prod.mk ptys (HCtx.HCtx root ar matched smaller md ed)) ps 0
-              (Prod.mk q (LBVar (- (- (List.length ptys) 1) j)))
+              (Prod.mk q (LBVar (Int.natAbs (- (- (Int.ofNat (List.length ptys)) 1) j))))
               nil)
             ((Prod.mk m1 args)
              (cons (Alt.Alt (bind_hole m1 id (LCall root args)) h) (prod_rec m h id ps rest))))
@@ -309,7 +310,9 @@
                (cons c0 cs)
                nil)
              ((Prod.mk m1 arms)
-              (some (bind_hole m1 id (LMatch (LBVar (- (- (List.length ptys) 1) j)) arms))))))
+              (some
+                (bind_hole m1 id
+                  (LMatch (LBVar (Int.natAbs (- (- (Int.ofNat (List.length ptys)) 1) j))) arms))))))
           (_ none))))
        (_ none))))))
 ;; a match on what a function of the vocabulary answers — an `if` where that is a `Bool` —: the
@@ -423,11 +426,11 @@
 ;; the parameters of a frame of i+1, first to last: indices i down to 0
 (fn frame_vars ((i Int)) (List LTerm)
   (measure (Int.natAbs (+ i 1)))
-  (if (< i 0) nil (cons (LBVar i) (frame_vars (- i 1)))))
+  (if (< i 0) nil (cons (LBVar (Int.natAbs i)) (frame_vars (- i 1)))))
 (fulfills frame_vars.dec_1 (by (intro i h) (apply natAbs_lt (arith) (arith))))
 ;; a type over type parameters against a closed type: the parameters' types that make them
 ;; equal, added to those already made
-(fn ty_match ((p EType) (c EType) (s (List (Prod Int EType)))) (Option (List (Prod Int EType)))
+(fn ty_match ((p EType) (c EType) (s (List (Prod Nat EType)))) (Option (List (Prod Nat EType)))
   (measure (EType.size p))
   (match p
     ((ETVar i)
@@ -438,8 +441,8 @@
      (match c
        ((ETCon m cs) (if (name_eq n m) (ty_match_all as cs s) none))
        (_ none)))))
-(fn ty_match_all ((ps (List EType)) (cs (List EType)) (s (List (Prod Int EType))))
-  (Option (List (Prod Int EType)))
+(fn ty_match_all ((ps (List EType)) (cs (List EType)) (s (List (Prod Nat EType))))
+  (Option (List (Prod Nat EType)))
   (measure (List_EType.size ps))
   (match ps
     (nil
@@ -453,13 +456,13 @@
         (match (ty_match p c s)
           (none none)
           ((some s1) (ty_match_all pr cr s1))))))))
-(fn ty_assoc ((s (List (Prod Int EType))) (i Int)) (Option EType)
+(fn ty_assoc ((s (List (Prod Nat EType))) (i Nat)) (Option EType)
   (measure (struct s))
   (match s
     (nil none)
     ((cons (Prod.mk j ty) r) (if (= i j) (some ty) (ty_assoc r i)))))
 ;; types under the parameters' types made; none where one names a parameter with no type made
-(fn ty_insts ((s (List (Prod Int EType))) (ts (List EType)) (acc (List EType)))
+(fn ty_insts ((s (List (Prod Nat EType))) (ts (List EType)) (acc (List EType)))
   (Option (List EType))
   (measure (List_EType.size ts))
   (match ts
@@ -468,7 +471,7 @@
      (match (ty_inst s ty)
        (none none)
        ((some ty1) (ty_insts s r (cons ty1 acc)))))))
-(fn ty_inst ((s (List (Prod Int EType))) (ty EType)) (Option EType)
+(fn ty_inst ((s (List (Prod Nat EType))) (ty EType)) (Option EType)
   (measure (EType.size ty))
   (match ty
     ((ETVar i) (ty_assoc s i))
@@ -954,5 +957,6 @@
   (List (List NVal))
   (match lim
     ((Prod.mk smax n)
-     (if (bool_or (< smax s) (<= n (List.length acc))) (take n acc)
-     (tests_of t tys (+ s 1) lim (append acc (tuples_sized t tys s)))))))
+     (if (bool_or (< smax s) (<= n (List.length acc)))
+       (if (< n 0) nil (List.take (Int.natAbs n) acc))
+       (tests_of t tys (+ s 1) lim (append acc (tuples_sized t tys s)))))))
