@@ -1,0 +1,85 @@
+;;; v3/search/test/tasks/kjudge4.shard — kjudge3.shard's problem with the matching in the JUDGE:
+;;; the unknown is a proof's skeleton alone — which lemma, over the proofs of its premises — and
+;;; the judge is an ordinary function that carries a substitution: a term may be a variable, a
+;;; lemma's conclusion is unified with the goal, and a term no conclusion names (the middle of
+;;;   tr : ∀ a b c, a < b → b < c → a < c)
+;;; stays a variable until a premise's proof binds it. The search decides which lemma; nothing
+;;; guesses a term. `0 < k` for k = 2 … 5, 8 and 12. No K here; run by hand.
+
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+(type Tm (Mz) (Ms Tm) (Mv Int))
+(type Cl (ClLt Tm Tm))
+(type Sk (Kls) (Ktr Sk Sk))
+;; what the variables bound so far stand for, and the next variable
+(type Binds (Binds (List (Prod Int Tm)) Int))
+
+(fn bound ((bs (List (Prod Int Tm))) (v Int)) (Option Tm)
+  (measure (struct bs))
+  (match bs
+    (nil none)
+    ((cons (Prod.mk w t) r) (if (= v w) (some t) (bound r v)))))
+;; a term with its root resolved
+(fn root ((bs (List (Prod Int Tm))) (t Tm)) Tm
+  (match t
+    ((Mv v)
+     (match (bound bs v)
+       ((some u) (root bs u))
+       (none t)))
+    (_ t)))
+(fn occurs ((bs (List (Prod Int Tm))) (v Int) (t Tm)) Bool
+  (match (root bs t)
+    (Mz false)
+    ((Ms x) (occurs bs v x))
+    ((Mv w) (= v w))))
+(fn bind ((bs (List (Prod Int Tm))) (v Int) (t Tm)) (Option (List (Prod Int Tm)))
+  (if (occurs bs v t) none (some (cons (Prod.mk v t) bs))))
+(fn unify ((bs (List (Prod Int Tm))) (a Tm) (b Tm)) (Option (List (Prod Int Tm)))
+  (match (root bs a)
+    ((Mv v)
+     (match (root bs b)
+       ((Mv w) (if (= v w) (some bs) (bind bs v (Mv w))))
+       (u (bind bs v u))))
+    (Mz
+      (match (root bs b)
+        (Mz (some bs))
+        ((Mv w) (bind bs w Mz))
+        (_ none)))
+    ((Ms x)
+     (match (root bs b)
+       ((Ms y) (unify bs x y))
+       ((Mv w) (bind bs w (Ms x)))
+       (_ none)))))
+;; whether the skeleton proves g under s, and the substitution after
+(fn prove ((k Sk) (g Cl) (s Binds)) (Option Binds)
+  (match s
+    ((Binds bs nx)
+     (match g
+       ((ClLt a c)
+        (match k
+          (Kls
+            (match (unify bs c (Ms a))
+              ((some b1) (some (Binds b1 nx)))
+              (none none)))
+          ((Ktr h1 h2)
+           (match (prove h1 (ClLt a (Mv nx)) (Binds bs (+ nx 1)))
+             ((some s1) (prove h2 (ClLt (Mv nx) c) s1))
+             (none none)))))))))
+(fn proves ((k Sk) (c Tm)) Bool
+  (match (prove k (ClLt Mz c) (Binds nil 0))
+    ((some _) true)
+    (none false)))
+(fn two () Tm (Ms (Ms Mz)))
+(fn five () Tm (Ms (Ms (Ms (two)))))
+(fn eight () Tm (Ms (Ms (Ms (five)))))
+(fn lt2 ((k Sk)) Bool (proves k (two)))
+(fn lt3 ((k Sk)) Bool (proves k (Ms (two))))
+(fn lt4 ((k Sk)) Bool (proves k (Ms (Ms (two)))))
+(fn lt5 ((k Sk)) Bool (proves k (five)))
+(fn lt8 ((k Sk)) Bool (proves k (eight)))
+(fn lt12 ((k Sk)) Bool (proves k (Ms (Ms (Ms (Ms (eight)))))))
+;; a skeleton that proves 0 < 3, and one that does not
+(fn c3 () Bool (lt3 (Ktr Kls (Ktr Kls Kls))))
+(fn c_no () Bool (lt3 (Ktr Kls Kls)))

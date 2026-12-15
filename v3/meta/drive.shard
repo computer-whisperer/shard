@@ -33,6 +33,13 @@
 ;;;              or less (branches that ran out of fuel are counted, and qualify the claim)
 ;;;   gave_up    the work budget ended first: nothing is claimed
 ;;; Work is counted in function entries, the machine's fuel.
+;;;
+;;; A goal may call TOLD functions (narrow.shard): functions whoever asked for the search
+;;; answers. The walk of a goal stops at such a call and hands it out with itself in hand
+;;; (`Ending.EAsk`); `deepen_told` goes on from there with the answer. The caller drives: the
+;;; search calls nothing of its caller's, and keeps nothing of what it was told but in the run
+;;; that was told it. A property's walk and the comparison walk answer no call: a told
+;;; function's there is where the run is stuck.
 
 (import "task.shard")
 (use Init.Bool false true)
@@ -154,10 +161,10 @@
 ;; the hole function `id` given the body `b`
 (fn bind_hole ((m Mach) (id Int) (b LTerm)) Mach
   (match m
-    ((Mach.Mach lk hs n)
+    ((Mach.Mach lk hs n ts)
      (match (im_find hs id)
        ((some (Hole.Hole ptys rty _ cx))
-        (Mach.Mach lk (im_insert hs id (Hole.Hole ptys rty (some b) cx)) n))
+        (Mach.Mach lk (im_insert hs id (Hole.Hole ptys rty (some b) cx)) n ts))
        (none m)))))
 ;; a parameter of the result type: its index counted from the last (`i` at the first)
 (fn prod_vars
@@ -370,13 +377,14 @@
           ((some tag)
            (let ((fts1 (subst_tys targs fts)) (n (len ptys)) (k (len fts1)))
              (match m
-               ((Mach.Mach lk hs nx)
+               ((Mach.Mach lk hs nx ts)
                 (match_rows t
                   (Mach.Mach lk
                     (im_insert hs nx
                       (Hole.Hole (append ptys fts1) rty none
                         (HCtx.HCtx root ar matched (append (parts_from part n k) smaller) (+ md 1) 0)))
-                    (+ nx 1))
+                    (+ nx 1)
+                    ts)
                   rw
                   rest
                   (cons (LArm.LArm (LPCtor tag (lpvars k)) (LCall nx (frame_vars (- (+ n k) 1))))
@@ -406,8 +414,9 @@
     (nil (Prod.mk m (rev acc)))
     ((cons ty r)
      (match m
-       ((Mach.Mach lk hs n)
-        (add_holes (Mach.Mach lk (im_insert hs n (Hole.Hole ptys ty none (deeper cx))) (+ n 1)) ptys
+       ((Mach.Mach lk hs n ts)
+        (add_holes (Mach.Mach lk (im_insert hs n (Hole.Hole ptys ty none (deeper cx))) (+ n 1) ts)
+          ptys
           cx
           r
           (cons (LCall n (frame_vars (- (len ptys) 1))) acc)))))))
@@ -552,6 +561,7 @@
        ((SVal _ _ f) (Ran.Ran nodes sols (tally_add y (- fuel f) 4)))
        ((SNeed r k h f)
         (Ran.Ran (cons (Stopped.Stopped m h r k f cx) nodes) sols (tally_add y (- fuel f) 0)))
+       ((SAsk _ _ _ _ f) (Ran.Ran nodes sols (tally_add y (- fuel f) 4)))
        (SOut (Ran.Ran nodes sols (tally_add y fuel 3)))
        ((SStuck _ f) (Ran.Ran nodes sols (tally_add y (- fuel f) 4)))
        ((SExh _ f) (Ran.Ran nodes sols (tally_add y (- fuel f) 4)))))))
@@ -568,18 +578,39 @@
      (ran_add t x m (nv_start m (heap_empty) (Problem.goal_id t) args (Problem.fuel t))
        (Problem.fuel t)
        (Place.Place size more)))))
-;; each way resumed from the stop it settles: the runs' ends, the stopped ones latest first
-(fn run_alts ((t Problem) (as (List Alt)) (nd Stopped) (acc Ran)) Ran
-  (measure (struct as))
+;; a run's end: its machine, the stop, the fuel it was given, where the branch is
+(type Ended (Ended Mach Stop Int Place))
+;; a run stopped at a told function's call: the machine, the function, its arguments in order,
+;; the rest of the run, the heap, the fuel left, the fuel the run was given, where the branch is
+(type Called (Called Mach Int (List IVal) NKont Heap Int Int Place))
+;; what the ways of a node left: the round with their runs' ends — or, where a run among them
+;; calls a told function, that run, the ways still to resume and the round so far
+(type Alts (AltsRan Ran) (AltsAsk Called (List Alt) Ran))
+;; each way resumed from the stop it settles (`nd`; none: no way, the goal's first run): the
+;; runs' ends, the stopped ones latest first
+(fn run_alts ((t Problem) (as (List Alt)) (nd (Option Stopped)) (acc Ran)) Alts
   (match as
-    (nil acc)
+    (nil (AltsRan acc))
     ((cons (Alt.Alt m h) rest)
      (match nd
-       ((Stopped.Stopped _ _ r k fuel (Place.Place size tests))
-        (run_alts t rest nd
-          (ran_add t acc m (nv_resume m h r k fuel) fuel (Place.Place (+ size 1) tests))))))))
-;; what a walk left: the answers (latest first), the tally, whether the work budget ended it
-(type Walk (Walk (List Sol) Tally Bool))
+       (none (AltsRan acc))
+       ((some (Stopped.Stopped _ _ r k fuel (Place.Place size tests)))
+        (run_end t rest nd acc
+          (Ended.Ended m (nv_resume m h r k fuel) fuel (Place.Place (+ size 1) tests))))))))
+;; one run's end among a node's ways: taken into the round and the ways left resumed, or the
+;; call it makes handed out
+(fn run_end ((t Problem) (rest (List Alt)) (nd (Option Stopped)) (acc Ran) (e Ended)) Alts
+  (match e
+    ((Ended.Ended m st fuel cx)
+     (match st
+       ((SAsk f args k h left) (AltsAsk (Called.Called m f args k h left fuel cx) rest acc))
+       (_ (run_alts t rest nd (ran_add t acc m st fuel cx)))))))
+;; a round's walk held where a run calls a told function: the run, the ways still to resume at
+;; the node being settled, that node, the round so far, the stack under the node
+(type Held (Held Called (List Alt) (Option Stopped) Ran (List Stopped)))
+;; what a walk left: the answers (latest first), the tally, whether the work budget ended it —
+;; or the walk itself, held
+(type Walk (Walk (List Sol) Tally Bool) (WAsk Held))
 ;; depth first: the stopped run on top is settled each way and the runs that stopped again go
 ;; on top in the ways' order
 (fn walk ((t Problem) (lim Lim) (stack (List Stopped)) (sols (List Sol)) (y Tally)) Walk
@@ -591,12 +622,28 @@
      (match (alts t m h r)
        (nil (walk t lim rest sols (tally_add y 0 6)))
        (as
-         (match
-           (run_alts t as (Stopped.Stopped m h r k fuel (Place.Place size tests))
-             (Ran.Ran nil sols (tally_add y 0 1)))
-           ((Ran.Ran nodes sols1 y1)
-            (if (bool_and (bool_not (lim_all lim)) (< 0 (len sols1))) (Walk.Walk sols1 y1 false)
-            (walk t lim (rev_onto nodes rest) sols1 y1)))))))))))
+         (let ((nd (some (Stopped.Stopped m h r k fuel (Place.Place size tests)))))
+           (walk_on t lim rest nd (run_alts t as nd (Ran.Ran nil sols (tally_add y 0 1))))))))))))
+;; a walk after a node's ways: on with the runs that stopped again on top, or held
+(fn walk_on ((t Problem) (lim Lim) (rest (List Stopped)) (nd (Option Stopped)) (x Alts)) Walk
+  (match x
+    ((AltsAsk q as acc) (Walk.WAsk (Held.Held q as nd acc rest)))
+    ((AltsRan (Ran.Ran nodes sols1 y1))
+     (if (bool_and (bool_not (lim_all lim)) (< 0 (len sols1))) (Walk.Walk sols1 y1 false)
+     (walk t lim (rev_onto nodes rest) sols1 y1)))))
+;; a held walk on with the call's answer — or with none: nobody answers, and the run is stuck
+;; there as at any extern
+(fn walk_told ((t Problem) (lim Lim) (hd Held) (v (Option IVal))) Walk
+  (match hd
+    ((Held.Held (Called.Called m f args k h left fuel cx) as nd acc rest)
+     (walk_on t lim rest nd
+       (run_end t as nd acc
+         (Ended.Ended m
+           (match v
+             ((some iv) (nv_told m h (Told.Told f args iv) k left))
+             (none (SStuck (sym "extern") left)))
+           fuel
+           cx))))))
 
 ;; ---- a search ----------------------------------------------------------------------------------
 ;; where a search starts: the machine with the problem's hole functions
@@ -624,13 +671,20 @@
                  y)
                ((Dfs.Dfs sols _ y1 over) (Walk.Walk sols y1 over))))
             (nil
-              (match (first_run t m h0 (Ran.Ran nil nil y) 0)
-                ((Ran.Ran nodes sols y1)
-                 (if (bool_and (bool_not (lim_all lim)) (< 0 (len sols))) (Walk.Walk sols y1 false)
-                 (walk t lim nodes sols y1))))))))))))
+              (walk_on t lim nil none
+                (run_end t nil none (Ran.Ran nil nil y)
+                  (Ended.Ended m
+                    (nv_start m h0 (Problem.goal_id t) (arg_refs 0 (len (Problem.goal_tys t)))
+                      (Problem.fuel t))
+                    (Problem.fuel t)
+                    (Place.Place 0 nil))))))))))))
+;; the round a search is in: the problem, the limits and the start of the search, the round's
+;; size bound and its fuel of a branch
+(type Round (Round Problem Lim Start Int Int))
 ;; the verdict (found, none, bounded, gave_up), the size bound it was reached at, the answers
-;; (first found first), the tally over every round
-(type Ending (Ending Symbol Int (List Sol) Tally))
+;; (first found first), the tally over every round — or the search held at a told function's
+;; call, in its round
+(type Ending (Ending Symbol Int (List Sol) Tally) (EAsk Held Round))
 ;; rounds at the size bounds `b`, `b`+1, … up to `lim`'s. A round's fuel of a branch is four
 ;; times the peak so far — what the costliest answer took — and no less than the least fuel: a
 ;; half-decided program that loops then costs four ordinary runs, not the whole allowance. A
@@ -640,25 +694,35 @@
 (fn deepen ((t Problem) (lim Lim) (s Start) (b Int) (y Tally)) Ending
   (if (< (lim_size lim) b) (Ending.Ending (sym "bounded") (lim_size lim) nil y)
   (let ((fuel (min_int (lim_fuel_max lim) (max_int (lim_fuel lim) (* 4 (tally_peak y))))))
-    (match
-      (search_at
-        (if (bool_and (< 0 (len (Problem.tests t))) (bool_not (lim_eager lim)))
-          (match (round_of b 1)
-            ((Prod.mk d e) (problem_round t fuel e d)))
-          (problem_round t fuel 1000000 1000000))
-        (lim_at lim b fuel)
-        s
-        (tally_round y))
-      ((Walk.Walk sols y1 over)
-       (if (< 0 (len sols)) (Ending.Ending (sym "found") b (rev sols) y1)
-       (if over (Ending.Ending (sym "gave_up") b nil y1)
-       (if
-         (bool_and (< 0 (tally_out y1)) (bool_and (= (tally_no y1) 0) (< fuel (lim_fuel_max lim))))
-         (deepen t (lim_floor lim (* 4 fuel)) s b y1)
-         (if (bool_and (= (tally_cut y1) 0) (= (tally_out y1) 0))
-           (Ending.Ending (sym "none") b nil y1)
-         (if (= (tally_cut y1) 0) (Ending.Ending (sym "bounded") b nil y1)
-         (deepen t lim s (+ b 1) y1)))))))))))
+    (deepen_on (Round.Round t lim s b fuel)
+      (search_at (round_problem t lim b fuel) (lim_at lim b fuel) s (tally_round y))))))
+;; the problem as a round walks it
+(fn round_problem ((t Problem) (lim Lim) (b Int) (fuel Int)) Problem
+  (if (bool_and (< 0 (len (Problem.tests t))) (bool_not (lim_eager lim)))
+    (match (round_of b 1)
+      ((Prod.mk d e) (problem_round t fuel e d)))
+    (problem_round t fuel 1000000 1000000)))
+;; a round's walk taken into the search: its end, the next round, or the search held
+(fn deepen_on ((rd Round) (w Walk)) Ending
+  (match rd
+    ((Round.Round t lim s b fuel)
+     (match w
+       ((Walk.WAsk hd) (Ending.EAsk hd rd))
+       ((Walk.Walk sols y1 over)
+        (if (< 0 (len sols)) (Ending.Ending (sym "found") b (rev sols) y1)
+        (if over (Ending.Ending (sym "gave_up") b nil y1)
+        (if
+          (bool_and (< 0 (tally_out y1)) (bool_and (= (tally_no y1) 0) (< fuel (lim_fuel_max lim))))
+          (deepen t (lim_floor lim (* 4 fuel)) s b y1)
+          (if (bool_and (= (tally_cut y1) 0) (= (tally_out y1) 0))
+            (Ending.Ending (sym "none") b nil y1)
+          (if (= (tally_cut y1) 0) (Ending.Ending (sym "bounded") b nil y1)
+          (deepen t lim s (+ b 1) y1)))))))))))
+;; a held search on with the call's answer (none: nobody answers)
+(fn deepen_told ((hd Held) (rd Round) (v (Option IVal))) Ending
+  (match rd
+    ((Round.Round t lim _ b fuel)
+     (deepen_on rd (walk_told (round_problem t lim b fuel) (lim_at lim b fuel) hd v)))))
 ;; the bounds of a property's round b, matches and depth: every pair by its sum, the sums in
 ;; order and in each the fewer matches first — (0,1); (0,2) (1,1); (0,3) (1,2) (2,1); … A body
 ;; of few rows and a deep expression, and one of many rows each shallow, are both reached
@@ -765,6 +829,7 @@
          (Dfs.Dfs nil (heap_reads h) (tally_add y1 0 2) false))))
     ((SVal _ h f) (Dfs.Dfs nil (heap_reads h) (tally_add y (- fuel f) 4) false))
     ((SNeed r k h f) (dfs_stop t lim (Stopped.Stopped m h r k f pl) (tally_add y (- fuel f) 0)))
+    ((SAsk _ _ _ _ f) (Dfs.Dfs nil (cons -1 nil) (tally_add y (- fuel f) 4) false))
     (SOut (Dfs.Dfs nil (cons -1 nil) (tally_add y fuel 3) false))
     ((SStuck _ f) (Dfs.Dfs nil (cons -1 nil) (tally_add y (- fuel f) 4) false))
     ((SExh _ f) (Dfs.Dfs nil (cons -1 nil) (tally_add y (- fuel f) 4) false))))

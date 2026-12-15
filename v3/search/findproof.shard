@@ -1,0 +1,181 @@
+;;; v3/search/findproof.shard — a proof looked for by the search, the elaborator its judge: a
+;;; program on the toolchain's view (v3/meta/mod.req.shard, "a search with a judge the program
+;;; holds"), over the judge the compile step's walk holds (v3/compile/walk.shard, "the solver's
+;;; ways under the search's control").
+;;;   findproof --root DIR [--init EXPORT --init-index INDEX] [--by search|solver|none]
+;;;             [--first N] [--size N] FILE…
+;;; Each FILE is opened as `prove` opens one (docs/META.md §5). At a theorem whose proof is
+;;; `auto` the search is asked for a PATH of the walk's outline (v3/compile/outline.shard):
+;;; which way at each state of the proof, the ways the solver's, the lemmas of the theorem's
+;;; hint `(lemmas NAME…)` its kit and nothing else of a project's context. `--first` and
+;;; `--size`: the first and the last size bound of the search, a unit for each step of a path
+;;; and for each way a step takes or skips; the walk's default is one walk, depth first —
+;;; the solver's own order —, and `--first 1` asks for the smallest path first. Where the search finds a path, the state it
+;;; ends in answers the theorem (`theorem_close`): K checks the term. Where it finds none the
+;;; theorem is left pending.
+;;; `--by solver`: the same ways under the solver's own control — `tw_dfs` on the question, at
+;;; its depth and budget —, what the search is held against. `--by none`: every question
+;;; left: the load alone.
+;;; The records: for each question the search's own (`FIND …`, `FOUND …`, `ARG 0 … = PATH`)
+;;; and `JUDGE asked=A steps=S passed=P states=N` — the calls answered, the ways applied and
+;;; how many went through —, or `SOLVER found steps=N` / `SOLVER none steps=N`, the steps that
+;;; went through of the solver's budget; then the load's records and counts. Exit: the
+;;; theorems left.
+
+(import "../meta")
+(import "../compile/walk.shard")
+(import "../kernel/host.shard")
+(import "../kernel/sym.shard")
+(import "../kernel/util.shard")
+(import "../ast/sexpr.shard")
+(import "../ast/script.shard")
+(import "../ast/records.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use meta)
+(use compile.walk)
+(use compile.walk.TwCx)
+(use compile.walk.TwFound)
+(use compile.walk.TwG)
+(use compile.walk.TwR)
+(use kernel.host)
+(use kernel.host.World)
+(use kernel.sym)
+(use kernel.util)
+(use ast.records)
+(use ast.records.Added)
+(use ast.records.Rec)
+(use ast.script)
+(use ast.script.Tried)
+(use ast.sexpr)
+(use ast.sexpr.SExpr)
+
+;; the names of the hint `(lemmas NAME…)`
+(fn hint_lemmas ((hints (List SExpr))) (List Symbol)
+  (match hints
+    (nil nil)
+    ((cons (SList (cons (SSym k) names)) r)
+     (if (sym_eq k (sym "lemmas")) (append (syms_of names) (hint_lemmas r)) (hint_lemmas r)))
+    ((cons _ r) (hint_lemmas r))))
+(fn syms_of ((xs (List SExpr))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons (SSym x) r) (cons x (syms_of r)))
+    ((cons _ r) (syms_of r))))
+(fn judge_line ((j TwJ)) (List Int)
+  (append (utf8 "JUDGE asked=")
+    (append (show_nat (TwJ.asked j))
+      (append (utf8 " steps=")
+        (append (show_nat (TwJ.steps j))
+          (append (utf8 " passed=")
+            (append (show_nat (TwJ.passed j)) (append (utf8 " states=") (show_nat (TwJ.next j))))))))))
+(fn solver_line ((found Bool) (left Int)) (List Int)
+  (append (if found (utf8 "SOLVER found steps=") (utf8 "SOLVER none steps="))
+    (show_nat (- (tw_budget) left))))
+(fn print_lines ((ls (List (List Int))) (w World)) World
+  (match ls
+    (nil w)
+    ((cons x r) (print_lines r (write_line x w)))))
+
+;; ---- the loop ------------------------------------------------------------------------------------
+;; a question, by who answers it (`search`, `solver`, `none`): the theorem closed by the proof
+;; state found, or left
+(fn answer_auto ((how Symbol) (h (Option TwHunt)) (s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (let
+    ((st (proving_state p))
+     (kit (tw_keyed st (hint_lemmas (proving_hints p))))
+     (gs (List TwG) (list (TwG.TwG (proving_goal p) (tw_depth)))))
+    (if (sym_eq how (sym "solver"))
+      (match (tw_dfs st gs (TwCx nil nil nil kit nil nil nil nil none) kit (tw_budget))
+        ((TwR left (some st1)) (theorem_close s m p st1 (write_line (solver_line true left) w)))
+        ((TwR left none) (theorem_leave s m p (write_line (solver_line false left) w))))
+      (match h
+        (none (theorem_leave s m p w))
+        ((some hunt)
+         (match (tw_hunted hunt st gs kit (tw_budget))
+           ((TwFound (TwR _ found) j lines)
+            (let ((w1 (write_line (judge_line j) (print_lines lines w))))
+              (match found
+                ((some st1) (theorem_close s m p st1 w1))
+                (none (theorem_leave s m p w1)))))))))))
+;; a reading to its end: a question answered, a need as a build passes one
+(fn drive ((how Symbol) (h (Option TwHunt)) (r (Added Session Module Proving)) (w World))
+  (Prod Session World)
+  (match r
+    ((Added s _ _) (Prod.mk s w))
+    ((Wants s m p)
+     (match (answer_auto how h s m p w)
+       ((Prod.mk r1 w1) (drive how h r1 w1))))
+    ((Needs s m _ _)
+     (match (need_load s m w)
+       ((Prod.mk r1 w1) (drive how h r1 w1))))))
+(fn prove_files ((how Symbol) (h (Option TwHunt)) (s Session) (files (List (List Int))) (w World))
+  (Prod Session World)
+  (match files
+    (nil (Prod.mk s w))
+    ((cons f r)
+     (match (file_open s f w)
+       ((Prod.mk r1 w1)
+        (match (drive how h r1 w1)
+          ((Prod.mk s1 w2) (prove_files how h s1 r w2))))))))
+
+;; ---- the command ---------------------------------------------------------------------------------
+(record PArgs (root (List Int)) (export (List Int)) (index (List Int)) (how (List Int)) (first Int)
+  (size Int)
+  (files (List (List Int))))
+(fn num_or ((v (List Int)) (d Int)) Int
+  (if (bool_and (< 0 (len v)) (all_digits v)) (digits_val v 0) d))
+(fn parse_args ((args (List (List Int))) (a PArgs)) PArgs
+  (match args
+    (nil (with PArgs a (files (rev (PArgs.files a)))))
+    ((cons x (cons v r))
+     (if (int_list_eq x (utf8 "--root")) (parse_args r (with PArgs a (root v)))
+     (if (int_list_eq x (utf8 "--init")) (parse_args r (with PArgs a (export v)))
+     (if (int_list_eq x (utf8 "--init-index")) (parse_args r (with PArgs a (index v)))
+     (if (int_list_eq x (utf8 "--by")) (parse_args r (with PArgs a (how v)))
+     (if (int_list_eq x (utf8 "--first"))
+       (parse_args r (with PArgs a (first (num_or v (PArgs.first a)))))
+     (if (int_list_eq x (utf8 "--size"))
+       (parse_args r (with PArgs a (size (num_or v (PArgs.size a)))))
+       (parse_args (cons v r) (with PArgs a (files (cons x (PArgs.files a))))))))))))
+    ((cons x nil) (with PArgs a (files (rev (cons x (PArgs.files a))))))))
+(fn unsolved ((rs (List Rec))) Int
+  (match rs
+    (nil 0)
+    ((cons (RPending _ _) r) (+ 1 (unsolved r)))
+    ((cons _ r) (unsolved r))))
+(fn print_recs ((rs (List Rec)) (w World)) World
+  (match rs
+    (nil w)
+    ((cons x r) (print_recs r (write_line (record_line x) w)))))
+;; the search over a session that holds the outline's program and nothing else
+(fn hunt_in ((a PArgs) (s0 Session) (w World)) (Prod (Option TwHunt) World)
+  (match (load_file s0 (append (PArgs.root a) (utf8 "/compile/outline.shard")) w)
+    ((Prod.mk so w1)
+     (Prod.mk
+       (match (tw_hunt_of so)
+         ((Done h) (some (tw_hunt_with h (PArgs.first a) (PArgs.size a))))
+         ((Refused _ _) none))
+       w1))))
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk args w1)
+     (let
+       ((a
+          (parse_args args
+            (make PArgs (root nil) (export nil) (index nil) (how (utf8 "search"))
+              (first (tw_hunt_size))
+              (size (tw_hunt_size))
+              (files nil))))
+        (s0 (session_start (PArgs.root a) (PArgs.export a) (PArgs.index a))))
+       (if (= (len (session_root s0)) 0)
+         (exit 2 (write_line (utf8 "FINDPROOF-ERROR usage: --root DIR FILE…") w1))
+         (match (hunt_in a s0 w1)
+           ((Prod.mk h w2)
+            (match (prove_files (sym_of_chars (PArgs.how a)) h s0 (PArgs.files a) w2)
+              ((Prod.mk s w3)
+               (let ((rs (records s)))
+                 (exit (+ (failures s) (unsolved rs))
+                   (write_line (append (utf8 "FINDPROOF: ") (counts_line s)) (print_recs rs w3)))))))))))))

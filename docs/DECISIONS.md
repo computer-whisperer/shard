@@ -3214,6 +3214,38 @@ entries are explained under "Measured" at the end.
   functions' bodies goes to their files' sidecars (`LAW.md` §6, 30, the owner's ruling with its
   reason). Not written: a function named by `--hole` — it has no blank in a source file to stand
   in; its definition is printed for its author to place.
+- A goal of the search may call functions its ASKER answers (told functions: `finder.shard`
+  `ask_telling`, `find_told`; `narrow.shard` `SAsk`), for a judge the asker holds compiled where
+  the goal is the outline of what is judged; not the judge written in the goal — the machine runs
+  one two to three hundred times slower than the judge compiled (`v3/search/README.md`), and no
+  value of the toolchain's stands in it —, and not the search calling a function it is handed:
+  the caller drives (`META.md` §3, rule 3), the search answers with the call and itself in hand
+  and goes on when told. The search keeps no table of answers — a round asks again what the
+  rounds before it asked, and the asker keeps what it answered —; a run keeps what it was told,
+  and the replay under `ev` is answered from that, so `found` there claims `ev`'s yes given the
+  asker's answers, and what the answers stand for is the asker's to have checked: `findproof`
+  hands its proof to K. In the view it is six calls over two opaque values (`search_ground`, a
+  program linked once; `search_start`, `search_asks`, `search_told`, `search_found`,
+  `search_lines`; `META.md` §4.6): a search of a goal's values, by names, for the consumer
+  that asks; not `META.md`'s sketch of `search` over `Ask` and `FindRes` — the answer with
+  code, which nothing outside the toolchain asks for. Three of the six are programs alone
+  (`search_ground`, `search_start`, `search_told`: the search's library has no definitions), so
+  nothing of a client is proved through those. The compile step's walk asks it where its build is run
+  with `--search`, and not otherwise: a switch, off by default, with the walk's own solver
+  untouched beside it — the judge is the solver's own ways and depth (`walk.shard`, "the
+  solver's ways under the search's control"), and the walk asks for one round, depth first,
+  over an outline that takes a way or skips to the next: the solver's order. Not the smallest
+  path first, which the search does by default: asked so, it applied every way of every state
+  on the way to a path, and a tie with many premises, each closed by more than one fact, was
+  left open by it where the solver, which takes the first way that goes through, filled it
+  (six of the eighteen questions the lexer's build then had). So a search has a FIRST size
+  bound beside its last (`Ask.first`, `--first`, the view's `search_start`). Not the solver
+  replaced: on the two builds measured (`up`, `lex`) the search fills what the solver fills,
+  in the same time, and betters it nowhere; which of the two a build uses by default is the
+  owner's to say. (Built 2026-12-13 on "start on the outline search with the compiled judge"
+  and, the switch, on "commit and add the switch on this branch"; the view's calls on the main
+  session's word that neither file was in hand; every choice in this entry is the builder's
+  and none was put to the owner one by one: checkpoints.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -4766,7 +4798,11 @@ measurements; measure again before building on one.
   back end's constants, the library's list file under K, the instances read from source and
   `arith`'s rows for a `Nat` difference in the tree, and the fuel of a block's walk: 10,107
   functions, 10,016 definitions —
-  two of them instances —, 91 programs; 2,056 obligations proved, of 814 functions.
+  two of them instances —, 91 programs; 2,056 obligations proved, of 814 functions. And with
+  the search's told functions and its calls in the view: 10,153 functions, 10,038
+  definitions, 115 programs — 24 more, the walk's loop made of functions that hand a call
+  out, the values of a call compared and read, the functions a goal reaches, and three of
+  the view's calls —; the obligations as they were.
 - Names made cheap, tried two ways and not built (2026-12-06; the bar is in Build and gates).
   On the checked load of the toolchain, four loaders side by side, run twice, every output
   the same bytes: a hash kept in each name — emulated in the emitted C: a third field in a

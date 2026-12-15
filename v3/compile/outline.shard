@@ -1,0 +1,43 @@
+;;; v3/compile/outline.shard — the outline of a proof, for a search whose asker holds the judge:
+;;; the goal the walk hands the toolchain's search where its side goals are the search's
+;;; (walk.shard `tw_solve`; the view's `search_start`), and v3/search/findproof.shard's.
+;;;
+;;; The judge holds proof states; here one is a number. State 0 is what is to be proven, its
+;;; goals open. A WAY is a number too: what the judge can try on a state's first open goal, in
+;;; the judge's order — a computation, a hypothesis, a lemma. The three functions the asker
+;;; answers:
+;;;   (j_left n)     how many goals state n still has open
+;;;   (j_ways n)     how many ways the judge has for state n's first open goal
+;;;   (j_step n i)   the state after way i on state n's first open goal — its premises open in
+;;;                  the goal's place —, or a negative number where the way does not go through
+;;; What is unknown is the path: at each state, which way. A way is PICKED, not named: taken,
+;;; or skipped for the next — so a way is asked of the judge only where a path takes it, and
+;;; the next one only where the search comes back to the skip. Walked depth first (the
+;;; search's `first` bound its last), that is the order a solver that tries its ways in turn
+;;; goes by; walked from the smallest, the first path found is short and early in the ways.
+
+(use Init.Bool false true)
+
+(type Pick (Take) (Skip Pick))
+(type Path (Done) (Step Pick Path))
+(extern j_left ((n Int)) Int)
+(extern j_ways ((n Int)) Int)
+(extern j_step ((n Int) (i Int)) Int)
+
+;; the state after the way a pick takes, the ways counted from `i`; negative where the way does
+;; not go through or the pick skips past the last
+(fn picked ((n Int) (i Int) (k Pick)) Int
+  (measure (struct k))
+  (match k
+    (Take (j_step n i))
+    ((Skip r) (if (< (+ i 1) (j_ways n)) (picked n (+ i 1) r) -1))))
+(fn follows ((n Int) (p Path)) Bool
+  (measure (struct p))
+  (if (= (j_left n) 0)
+    (match p
+      (Done true)
+      ((Step _ _) false))
+    (match p
+      (Done false)
+      ((Step k q) (let ((nx (picked n 0 k))) (if (< nx 0) false (follows nx q)))))))
+(fn proved ((p Path)) Bool (follows 0 p))

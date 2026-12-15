@@ -1,0 +1,91 @@
+;;; v3/search/test/tasks/kjudge.shard — `find` with K as the judge: the unknown is a PROOF, a term
+;;; of constants and applications, and a goal answers yes where K's `check` accepts it as the
+;;; value of a theorem. The environment is checked by K from the empty one: `Nat`, three
+;;; predicates, and four axioms —
+;;;   p0 : P 0      pq : ∀ n, P n → Q n      qr : ∀ n, Q n → R (n+1)      ps : ∀ n, P n → P (n+1)
+;;; Three theorems, of one, two and three lemmas:
+;;;   t1 : Q 0  by  pq 0 p0
+;;;   t2 : R 1  by  qr 0 (pq 0 p0)
+;;;   t3 : R 2  by  qr 1 (pq 1 (ps 0 p0))
+;;; A measurement, run by hand with `v3/kernel/k` as a second root (the view's implementation is
+;;; linked); not among the suite's problems.
+
+(import "../../../kernel/k")
+(import "../../../kernel/test/decls_kit.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use kernel.k)
+(use kernel.decl)
+(use kernel.expr)
+(use kernel.name)
+(use kernel.sym)
+(use kernel.util)
+(use kernel.decl.ConstantVal)
+(use kernel.decl.Declaration)
+(use kernel.expr.BinderInfo)
+(use kernel.level.Level)
+(use kernel.test.decls_kit)
+
+;; a proof as it is searched for: a constant of the environment, or an application
+(type Pf (Tz) (Ts) (Tp0) (Tpq) (Tqr) (Tps) (Tap Pf Pf))
+
+(fn kc ((s Symbol)) Expr (mk_const (n1 s) nil))
+(fn k_succ () Expr (mk_const (succ_n) nil))
+(fn app1 ((s Symbol) (a Expr)) Expr (mk_app (kc s) a))
+(fn nvar () Name (n1 (sym "n")))
+(fn hvar () Name (n1 (sym "h")))
+;; ∀ n, A n → B n   and   ∀ n, A n → B (n+1)
+(fn step_same ((a Symbol) (b Symbol)) Expr
+  (mk_pi (nvar) BDefault (nat) (mk_pi (hvar) BDefault (app1 a (mk_bvar 0)) (app1 b (mk_bvar 1)))))
+(fn step_succ ((a Symbol) (b Symbol)) Expr
+  (mk_pi (nvar) BDefault (nat)
+    (mk_pi (hvar) BDefault (app1 a (mk_bvar 0)) (app1 b (mk_app (k_succ) (mk_bvar 1))))))
+(fn pred () Expr (mk_pi (nvar) BDefault (nat) (mk_sort LZero)))
+(fn ax ((s Symbol) (t Expr)) Declaration (AxiomDecl (cv (n1 s) nil t) false))
+(fn with_decl ((e CheckedEnv) (d Declaration)) CheckedEnv (env_after (check e (st_init) d) e))
+
+(fn env_preds () CheckedEnv
+  (with_decl
+    (with_decl (with_decl (with_decl (env_empty) (nat_decl)) (ax (sym "P") (pred)))
+      (ax (sym "Q") (pred)))
+    (ax (sym "R") (pred))))
+(fn env_all () CheckedEnv
+  (with_decl
+    (with_decl
+      (with_decl (with_decl (env_preds) (ax (sym "p0") (app1 (sym "P") (zero))))
+        (ax (sym "pq") (step_same (sym "P") (sym "Q"))))
+      (ax (sym "qr") (step_succ (sym "Q") (sym "R"))))
+    (ax (sym "ps") (step_succ (sym "P") (sym "P")))))
+
+(fn to_expr ((p Pf)) Expr
+  (measure (struct p))
+  (match p
+    (Tz (zero))
+    (Ts (k_succ))
+    (Tp0 (kc (sym "p0")))
+    (Tpq (kc (sym "pq")))
+    (Tqr (kc (sym "qr")))
+    (Tps (kc (sym "ps")))
+    ((Tap f a) (mk_app (to_expr f) (to_expr a)))))
+
+;; whether K accepts `p` as the proof of `stmt`: the environment first, then the proof read
+(fn proves ((p Pf) (stmt Expr)) Bool
+  (let ((e CheckedEnv (env_all)))
+    (accepted
+      (check e (st_init) (ThmDecl (cv (n1 (sym "t")) nil stmt) (to_expr p) (list (n1 (sym "t"))))))))
+
+(fn one () Expr (mk_app (k_succ) (zero)))
+(fn t1 ((p Pf)) Bool (proves p (app1 (sym "Q") (zero))))
+(fn t2 ((p Pf)) Bool (proves p (app1 (sym "R") (one))))
+(fn t3 ((p Pf)) Bool (proves p (app1 (sym "R") (mk_app (k_succ) (one)))))
+
+;; the proofs written out, for the check that the three statements are what K accepts
+(fn pf1 () Pf (Tap (Tap Tpq Tz) Tp0))
+(fn pf2 () Pf (Tap (Tap Tqr Tz) (pf1)))
+(fn pf3 () Pf (Tap (Tap Tqr (Tap Ts Tz)) (Tap (Tap Tpq (Tap Ts Tz)) (Tap (Tap Tps Tz) Tp0))))
+(fn c1 () Bool (t1 (pf1)))
+(fn c2 () Bool (t2 (pf2)))
+(fn c3 () Bool (t3 (pf3)))
+;; a proof of another statement is refused
+(fn c_no () Bool (t2 (pf1)))

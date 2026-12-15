@@ -136,20 +136,41 @@ question `find` does and gets a value back:
 |---|---|
 | `(ground_of l)` | the load's program linked once, with the holes its functions hold — many problems are asked of one |
 | `(ask_for GOAL SPEC)` | a problem with every part at its default: the goal's name as text, whether it is a property; `ask_option` and `ask_flag` set the other parts by the command line's words |
-| `(find_in g ask)` | `FindNo WHY`, or `FindOk` with the verdict, the tally and the answers: for each, the unknown values (`Val`, with their types), each hole's code and the function it stands in, each hole function's form — code as a source tree, `(Tried SExpr)`: the tree, or why there is none —, each function's measure |
+| `(find_in g ask)` | `FindNo WHY`, or `FindOk` with the verdict, the tally and the answers: for each, the unknown values (`Val`, with their types), each hole's code and the function it stands in, each hole function's form — code as a source tree, `(Tried SExpr)`: the tree, or why there is none —, each function's measure; or `FindAsks`, the search held at a call it is the asker's to answer (below) |
+| `(ask_telling ask FNS)`, `(find_told p ANSWER)` | a problem whose goal calls functions the ASKER answers, and a held search told one call's value |
 | `(found_lines r)` | the records `find` prints |
 | `(write_fills l an w)` | an answer's code written to the sidecars; the `WROTE` and `NOT-WRITTEN` lines, and whether every function was written |
 
-`find.shard` is that program: arguments, a load, these five calls, an exit code. No second
-caller exists yet.
+`find.shard` is that program: arguments, a load, these five calls, an exit code.
+
+**A goal that calls its asker.** A problem may name functions the program declares and does
+not define as TOLD (`ask_telling`): the asker answers their calls, the search does not look
+for their bodies. They are for a judge the asker holds compiled — a checker, the elaborator —
+where the goal is the outline of what is judged: the machine runs a judge two to three
+hundred times slower than the judge compiled (below), and it cannot hold a value of the
+toolchain's at all. A run of the goal that calls a told function stops at the call, its
+arguments settled to the last cell (one that is not is settled first, as a primitive's is);
+`find_in` answers `FindAsks` with the function, the arguments' values and the search in hand,
+and `(find_told p (some VALUE))` goes on. The caller drives: the search calls nothing of the
+asker's. A call is asked each time a run makes it — a round walks again what the rounds
+before it walked —, so an asker keeps what it answered, and answers a call the same way each
+time. The run keeps what it was told, and the replay of an answer under `ev` is answered from
+that: the answer is `ev`'s given the same answers, and what gave them is the asker's to
+vouch for. A program outside the toolchain asks through its view (`v3/meta/mod.req.shard`:
+`search_ground`, `search_start`, `search_asks`, `search_told`, `search_found`, `search_lines`
+— a program linked once, a search as a value, by names). The asker is the compile step's
+walk (`v3/compile/walk.shard`, "the solver's ways under the search's control"): the unknown
+is a proof's path, the judge is the elaborator, and K checks what is found. A build run with
+`--search` gives its walks' side goals to it, and `findproof` (`v3/search/findproof.shard`)
+gives it a file's theorems.
 
 ## How it works
 
 | file | what |
 |---|---|
-| `narrow.shard` | the **narrowing machine**: `ev`'s machine (`v3/meta/ev.shard` — the same linked program, the same primitives) over values that may be references to cells of a heap: an unknown, a suspended call of a hole function, or a settled value. It passes references around unread and stops, with the cell and the rest of the run in hand, where the program reads one that is not settled. Heap and continuation are values, so a stopped run is resumed in as many ways as there are ways to settle the cell, and all of them share what ran before |
+| `narrow.shard` | the **narrowing machine**: `ev`'s machine (`v3/meta/ev.shard` — the same linked program, the same primitives) over values that may be references to cells of a heap: an unknown, a suspended call of a hole function, or a settled value. It passes references around unread and stops, with the cell and the rest of the run in hand, where the program reads one that is not settled — and where it calls a told function. Heap and continuation are values, so a stopped run is resumed in as many ways as there are ways to settle the cell, and all of them share what ran before |
 | `task.shard` | the problem, and what makes a stopped search's state an answer: what is still undecided is filled with the first thing of its type, the hole functions are written into the program, and the goal is **replayed under `ev`**. Only an answer `ev` gives the same yes to is reported |
-| `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time. For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
+| `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time, from the first bound asked for (`--first`; 1 unless given, and with the last bound for it one walk, depth first). For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
 | `finder.shard` | the search as a library: the problem as asked (`Ask`), the holes of the load (`placed_holes`: each hole a run of the goal reaches, with what its owner's body says of the names it is handed), the answer as a value (`find_in`; its code written as source trees by `filling_source` and `found_fn_source`, over `v3/meta/code.shard`), the records (`found_lines`), the code into the sidecars (`write_fills`) |
 | `find.shard` | the command over it: arguments, the load, `--batch`, `--closed`, `--write`, the exit code |
 | `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
@@ -166,7 +187,7 @@ caller exists yet.
 Work is counted in function entries, the machine's fuel, so a count means the same on every
 engine.
 
-## What is measured (2026-11-26, the test's problems; work in function entries)
+## What is measured (the test's problems; work in function entries)
 
 | problem | lazy | generate and test |
 |---|---|---|
@@ -201,7 +222,7 @@ function calls the sketch's own function with nothing saying on what, a half-dec
 can loop without asking for anything more, and each such branch is run to the round's fuel —
 the last two rows, the same two sketches as the first two of the four above them.
 
-## On a machine model (2026-11-26, by hand: `test/tasks/span.shard`)
+## On a machine model (by hand: `test/tasks/span.shard`)
 
 The unknown is a `(List Instr)` of the x86-64 model (`v3/models/x86`), folded through the
 model's `exec` from three starting states; the goal reads `rax` at the end. Registers are
@@ -220,6 +241,135 @@ one or two instructions; past that it needs what it does not have — two instru
 that leave every test state the same are one candidate, not two. The file is not among the
 suite's problems: a load of the model is too long for the bootstrap.
 
+## A proof as the unknown (by hand: `test/tasks/kjudge*.shard`)
+
+The unknown is a proof and the goal is a judge of it. The environment is small and K checks it
+from the empty one: `Nat`, three predicates and a handful of axioms (`p0 : P 0`,
+`pq : ∀ n, P n → Q n`, `qr : ∀ n, Q n → R (n+1)`, `ps : ∀ n, P n → P (n+1)`). Three judges
+over the same machine, on theorems that take one, two and three lemmas:
+
+| the judge | one lemma | two | three |
+|---|---|---|---|
+| K's `check` on the whole proof, a term of constants and applications (`kjudge.shard`; six constants) | found, 865,564 entries | found, 164.5 million, 2 min | not within a billion |
+| K asked part by part — `infer`, `whnf`, `is_def_eq`, a function before its argument (`kjudge2.shard` `by_parts`; eight constants) | found, 576,254 | found, 28.7 million | not within a billion |
+| a checker written for the search, the unknown a tree of lemmas each with the term it is applied at; K checks the answer once (`kjudge2.shard` `judged`; five lemmas) | found, 30,456 | found, 31,648 | found, 32,275 |
+
+K is no judge for a search: its terms carry a hash made when they are built, so K is handed
+whole terms only, and a candidate is refused after it is decided to the last node. In the
+last row about 30,000 entries of each figure are K's one check of the answer; the search
+refused 9, 15 and 27 candidates. A lemma applied at a term of 2, 6, 12 and 24 nodes is found
+by that checker with 19, 36, 60 and 108 refusals: the comparison of the lemma's conclusion
+with the goal settles the term a node at a time, as matching does. K asked part by part
+takes 3.8 million entries at 2 nodes and does not finish at 6.
+
+Where a lemma has a term its conclusion does not name — the middle of
+`tr : a < b → b < c → a < c` — the checker that compares terms has the machine enumerate it
+(`kjudge3.shard`). A checker that keeps what each variable stands for, with the unknown the
+proof's outline alone — which lemma over which proofs — does not (`kjudge4.shard`, a
+first-order unifier in the goal). Entries to prove `0 < k` from `ls : n < n+1` and `tr`:
+
+| k | 2 | 3 | 4 | 5 | 8 | 12 |
+|---|---|---|---|---|---|---|
+| terms compared | 228 | 3,192 | 128,356 | 10.9 million | | |
+| variables kept by the checker | 67 | 234 | 832 | 3,288 | 271,892 | 105 million, 100 s |
+
+The second row grows about four times a step: every bracketing of a chain of `tr` is a
+proof, and the walk meets all the smaller ones first. The machine ran 0.2 to 1.4 million
+entries a second on these.
+
+What interpretation costs a judge (`kbench.shard`: one program, as a binary and under the
+machine, each judge asked some ten thousand times in a loop):
+
+| the judge | entries | as a binary | on the machine |
+|---|---|---|---|
+| K's `check` of the theorem of three lemmas | 5,816 | 19 µs | 3.5 to 4.7 ms |
+| the checker with its unifier, a chain of sixteen lemmas | 1,369 | 4 µs | 0.9 to 1.3 ms |
+
+The machine runs a judge 200 to 300 times slower than the judge compiled: 1.1 to 1.6
+million entries a second against some 300 million. `ev` runs it about as the machine does.
+Two thirds of the machine's time is allocation for the run it keeps as a value (`nv_ret`,
+`nv_term`).
+
+A goal with a cheap test before a costly one needs `--fuel-min`: a round's fuel follows the
+costliest answer so far, a refusal is cheap, and the candidate that passes the cheap test
+runs out in K's check — `bounded … out=1`, the round not walked again because other branches
+answered no. The files are run with K's implementation linked (`v3/kernel/k` as a second
+root; `kjudge3` and `kjudge4` need none), and are not among the suite's problems:
+
+```
+$F --fuel 200000 --size 17 --budget 1000000000 --goal $T.kjudge.t2 v3/search/test/tasks/kjudge.shard v3/kernel/k
+$F --fuel-min 1000000 --fuel 4000000 --size 40 --goal $T.kjudge2.vs4 v3/search/test/tasks/kjudge2.shard v3/kernel/k
+$F --size 40 --budget 300000000 --goal $T.kjudge4.lt12 v3/search/test/tasks/kjudge4.shard
+```
+
+## A proof's path, the judge compiled (by hand: `findproof.shard`)
+
+The compile step's walk asks the search for a path of `v3/compile/outline.shard` — at each
+state of a proof a way taken, or skipped for the next — and answers the outline's three told
+functions with the elaborator, compiled (`v3/compile/walk.shard`, "the solver's ways under the
+search's control"): a state is a proof state with its open goals, each with the depth the
+walk's solver would still go to; a way is what that solver tries on a goal, by its own
+functions and in its order (the words read, a computation, a hypothesis whose key fits, a
+lemma whose key fits, arithmetic); a step applies the way, and is taken once. The walk asks
+for one round, depth first: a way is applied only where the path through the ways before it
+failed, which is the solver's own order, walked by the search. `findproof`, a program on the
+toolchain's view, gives a file's theorems to it — the lemmas of a theorem's hint
+`(lemmas NAME…)` the kit —, the state the found path ends in answers the theorem, and K
+checks the term. `--by solver` gives each theorem to the solver itself (`tw_dfs`, at its
+depth and budget), `--first 1` asks the search for the smallest path first.
+
+```
+v3/build.sh v3/search/findproof.shard v3/bin/findproof --native
+v3/bin/findproof --root v3 --init $EXPORT --init-index $INDEX v3/search/test/proofs/chain.shard
+#  FOUND size=1000000
+#    ARG 0 compile.outline.Path = (Step (Skip (Skip … Take)) (Step (Skip Take) …))
+#  JUDGE asked=102 steps=47 passed=7 states=8
+#  …
+#  FINDPROOF: modules 1  accepted 4  …  pending 1  …
+```
+
+Held against the solver: chains over a relation with a hypothesis that it is transitive
+(`test/proofs/chain.shard`: the middle term of each use is the elaborator's unknown until a
+fact settles it), and eleven lemmas of the compile system whose written proof is one term of
+lemmas applied to lemmas, stated again with the proof left out (`test/proofs/lib/`).
+
+| the theorem | calls answered | ways applied | went through | the solver: steps that went through |
+|---|---|---|---|---|
+| a chain of 2 facts | 28 | 12 | 3 | found, 3 |
+| a chain of 4 | 102 | 47 | 7 | found, 7 |
+| a chain of 6 | 645 | 310 | 24 | found, 24 |
+| three `<=` in a row | 54 | 24 | 5 | found, 5 |
+| a relation's converse, which does not hold | 11 | 5 | 0 | none |
+| `num.shard` `test_ltu_false_le` | 36 | 15 | 5 | found, 5 |
+| `num.shard` `pred_falls` | 27 | 11 | 4 | found, 4 |
+| `num.shard` `pred_falls_lt` | 24 | 10 | 3 | found, 3 |
+| `lib/region.shard` `put_frame` | 35 | 15 | 4 | found, 4 |
+| `lib/pool.shard` `le64_put_other` | 20 | 8 | 3 | found, 3 |
+| `lib/heap.shard` `put_skip` | 55 | 24 | 6 | found, 6 |
+| `lib/scan.shard` `txt_sub_free` | 40 | 16 | 7 | found, 7 |
+| `lib/shape.shard` `sh_keep` | 38 | 17 | 3 | none, 3 |
+| `x86/seam.shard` `arrives_from` | 25 | 10 | 4 | found, 4 |
+| `x86/seam_laws.shard` `agree_le64` | 49 | 21 | 6 | found, 6 |
+| `start_rep.shard` `start_args_readable` | 95 | 42 | 10 | found, 10 |
+
+The search takes the solver's steps, one for one, and K accepts each proof found. The lemma
+neither proves is stated at a definition its lemma's conclusion stands under, which a key
+does not see through. Asked for the smallest path first, the chains of 2, 4 and 6 are found
+with 17, 219 and 734 ways applied: every way of every state on the way to the path.
+
+**In a build.** A build program run with `--search` (`v3/compile/claim_build.shard`,
+`lib_build.shard`) gives the side goals of each tie's walk to the search in the solver's
+place: every premise of a rule that is no statement's tie, all of one rule's together.
+
+| the build | the solver | the search |
+|---|---|---|
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 51.9 s | 11 filled, K accepts 13; 52.1 s |
+| `lex` (`examples/lex`: 43 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 43 filled, K accepts 47; 21 min 29 s | 43 filled, K accepts 47; 21 min 36 s |
+
+`up`'s two ran one after the other and `lex`'s two side by side. What a build prints is the
+same either way, but for the outline's module in the counts and each question's line saying
+whose its side goals were.
+
 ## What is not here yet
 
 - A function calls itself structurally or not at all; recursion on a number is not made.
@@ -233,6 +383,10 @@ suite's problems: a load of the model is too long for the bootstrap.
 - Code is stored for a named hole of a function in a file of the load's root; not for a bare
   `(hole)`, and not for a function inside a sealed directory. A function with stored code is
   searched again only once its text changes or its sidecar's entry is removed.
+- A told function is answered in a goal's own walk: a property's walk and `--enum` answer
+  none, and a call of one there is where the run is stuck. It answers one value: the asker
+  cannot hand back several for the search to try each. A host call other than a told
+  function (a file read) is where the machine is stuck.
 - The goal is a program the author writes. Nothing yet turns a `requirement` or a `theorem`
   into one, and `find` does not prove the property of what it found: with the code in the
   sidecar that is `prove`'s part, over a `theorem … auto` the author states. A property's tests

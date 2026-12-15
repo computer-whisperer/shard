@@ -34,6 +34,7 @@
 (import "emit.shard")
 (import "lower.shard")
 (import "run.shard")
+(import "finder.shard")
 (import "../ast/base.shard")
 (import "../ast/prog.shard")
 (import "../ast/records.shard")
@@ -61,6 +62,8 @@
 (use meta.EU)
 (use meta.ERes)
 (use meta.FinRes)
+(use meta.FindRes)
+(use meta.GroundRes)
 (use meta.Goal)
 (use meta.Made)
 (use meta.ModPath)
@@ -876,3 +879,52 @@
 (fn goal_show ((st Proof) (g Goal)) Shown
   (match st
     ((MkProof e) (goal_show_in e (goal_stmt g) (goal_nctx g)))))
+
+
+;; ---- a search with a judge the program holds ------------------------------------------------------
+;; The search (finder.shard) over a goal of the session's program, some of whose functions the
+;; program that asks answers: held at a call of one — the function, its arguments' values, the
+;; search in hand —, or ended with its result
+(type Search (SHeld Name (List Val) Paused) (SEnded Result))
+(fn search_of ((r FindRes)) (Tried Search)
+  (match r
+    ((FindNo msg) (Refused (sym "search_problem") msg))
+    ((FindOk f) (Done (SEnded f)))
+    ((FindAsks f args p) (Done (SHeld f args p)))))
+;; the session's program within reach of a goal, linked: what the searches of that goal start
+;; from
+(fn search_ground ((s Session) (goal Name)) (Tried Ground)
+  (match s
+    ((MkSession l)
+     (match (ground_for l goal)
+       ((GroundNo msg) (Refused (sym "search_link") msg))
+       ((GroundOk g) (Done g))))))
+;; a search begun: to its end, or to the first call of a told function
+(fn search_start
+  ((g Ground) (goal Name) (tells (List Name)) (ints (List Int)) (first Int) (size Int) (budget Int))
+  (Tried Search)
+  (search_of (find_in g (ask_named goal tells ints first size budget))))
+(fn search_asks ((x Search)) (Option (Prod Name (List Val)))
+  (match x
+    ((SHeld f args _) (some (Prod.mk f args)))
+    ((SEnded _) none)))
+;; a held search on with the call's value, or with none; one that has ended, as it is
+(fn search_told ((x Search) (answer (Option Val))) Search
+  (match x
+    ((SHeld _ _ p)
+     (match (find_told p answer)
+       ((FindOk f) (SEnded f))
+       ((FindAsks f args p1) (SHeld f args p1))
+       ((FindNo _) x)))
+    ((SEnded _) x)))
+(fn search_found ((x Search)) (Option (List Val))
+  (match x
+    ((SEnded f)
+     (match (Result.answers f)
+       ((cons an _) (answer_values an))
+       (nil none)))
+    ((SHeld _ _ _) none)))
+(fn search_lines ((x Search)) (List (List Int))
+  (match x
+    ((SEnded f) (found_lines f))
+    ((SHeld _ _ _) nil)))

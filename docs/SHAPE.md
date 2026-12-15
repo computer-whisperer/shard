@@ -87,12 +87,13 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,107 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,153 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,016 are definitions in the logic — 4,792 of them the rows of one generated table, 5,224
-written, all of K's among them —, and the other 91
-are type-checked and run as programs, all of the search's library: six
-functions call themselves with no measure, 25 call each other with none, and the rest call
+10,038 are definitions in the logic — 4,792 of them the rows of one generated table, 5,246
+written, all of K's among them —, and the other 115
+are type-checked and run as programs, all of the search's library and the three calls of the
+view that start a search and go on with one: six
+functions call themselves with no measure, 30 call each other with none, and the rest call
 those. What is proven about a toolchain function is that its recursion ends, for 814 of
 them (2,056 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the

@@ -12,14 +12,15 @@ makes a module in memory, hands it declarations as source trees, is asked for th
 records of a load are public data (`v3/ast/records.shard`). And step 4: what a search finds is
 a source tree, written from the program's term and read back as it (`v3/meta/code.shard`,
 §4.7). Ahead of step 7, a goal and a term are shown to a person by calls that always answer
-(`goal_show`, `term_show`, §4.7). Step 6 is under way: the loader reads a module flat — the
+(`goal_show`, `term_show`, §4.7). Step 6 is built: the loader reads a module flat — the
 reading stops at an import as it stops at a question, and a loop outside it has the import
 loaded and resumes it (`loader.shard` `mod_follow`) —, and a file and a module in memory are
 read by one chain of stages, and the implementation's check of a directory is run the same
 way; in a build a file's `auto` is a question as well, and those loops answer it from the
-sidecar; `load` and `prove` are not clients yet. Not built: the search
-called through the view (§4.6), the other writers of §4.7, and the toolchain's own commands as
-clients (§11 steps 6 to 8). Where a call is built, this file gives it as the code states it
+sidecar; `load` and `prove` are programs on the view (`v3/tools/`). Of the search the view has
+a search of a goal's values whose told functions the program answers (§4.6). Not built: a
+search's answer with code through the view (§4.6), the other writers of §4.7, the toolchain's
+messages in one notation and the tactic libraries as linked provers (§11 steps 7 and 8). Where a call is built, this file gives it as the code states it
 (`v3/meta/mod.req.shard`, `v3/ast/`); the names of the others are placeholders. The owner's
 words it rests on are in §12.
 
@@ -39,7 +40,7 @@ only through the format its command reads or prints, and the toolchain always he
 | proofs for a load | a sidecar entry, or a tactic library run under the interpreter: a program's own prover could not be called | a program is asked for the proof of each `auto` in a reading it holds — a module it builds, a file it opens — and answers with a proof state or a script (§4.3). `prove` is such a program, and `load` one that leaves every answer to the sidecar (`load_file`) |
 | a tactic library | bytes in, bytes out, through the command-line argument codec: it reads goals as printed and cannot ask the environment anything | the same (§11 step 8) |
 | proof steps | a script whose terms are source: a caller that holds a checked term printed it to use it | four steps take a checked term (§4.4) |
-| the search | printed answers, which its own caller parses again | its answers are values: a source tree for code, read back as the program that was replayed (§4.6, §4.7). A program outside the toolchain cannot call it yet: it is not in the view |
+| the search | printed answers, which its own caller parses again | its answers are values: a source tree for code, read back as the program that was replayed (§4.6, §4.7). A program outside the toolchain drives one whose goal calls functions that program answers (§4.6, "A search with a judge the program holds") |
 
 The interface is seven groups of calls on values (§4): a session, declarations in, a theorem
 and its proof, working a goal, terms, running and searching, writing back. An eighth, keeping
@@ -503,8 +504,44 @@ parameter a function recurs on where its code makes it call itself. The tree was
 the scope of the module it is to stand in, as the program the search replayed (§4.7). An
 answer whose code has no source is an answer still — the search found it and `ev` confirmed it
 — and holds the refusal where the tree would be. The command prints a tree by the one writer of
-text. Not built: the three calls in the view. `Ask` names its goal and functions as text, as a
-command line gives them; a call of the view takes names.
+text. Not in the view: `program`, `run`, and `search` as sketched above — an answer with
+code. `Ask` names its goal and functions as text, as a command line gives them; a call of the
+view takes names.
+
+**A search with a judge the program holds.** In the view, for the two programs that ask for
+it: the compile step's walk, where a build is run with `--search` (`v3/compile/walk.shard`
+`tw_solve`), and `v3/search/findproof.shard` over the walk's judge:
+
+```
+(sig type Ground)                                  ; what a goal reaches of a session's program, linked
+(sig type Search)                                  ; a search of a goal: held at a call, or ended
+(sig fn search_ground ((s Session) (goal Name)) (Tried Ground))
+(sig fn search_start ((g Ground) (goal Name) (tells (List Name)) (ints (List Int))
+                      (first Int) (size Int) (budget Int)) (Tried Search))
+(sig fn search_asks  ((x Search)) (Option (Prod Name (List Val))))
+(sig fn search_told  ((x Search) (answer (Option Val))) Search)
+(sig fn search_found ((x Search)) (Option (List Val)))
+(sig fn search_lines ((x Search)) (List (List Int)))
+```
+
+The goal is a function of the session's program whose parameters are the unknown values;
+`tells` are functions that program declares and does not define, which the asking program
+answers: the steps of a judge it holds compiled — a proof state stepped by §4.4's calls —,
+the goal then the outline of what is judged (`v3/search/README.md`). What the goal reaches
+of the session's program is linked once — and nothing else of it, so a session whose other
+programs the evaluator does not link is searched all the same — and searched as often as its
+asker likes, between a first and a last size bound: from 1 the first answer is among the
+smallest; with the two the same a goal is walked once, depth first, and the first answer is
+the first in the order the ways are tried — a solver's order, where the outline picks a
+way by taking it or skipping to the next. The caller drives (§3, rule 3): a search is a
+value, held at a call of a told function or ended; while `search_asks`
+answers a call the program gives its value by `search_told`, and at the end reads the goal's
+arguments in the first answer and the records `find` prints. Values cross (`Val`), and no text
+but those records. Two things stand as they are. Three of the six — `search_ground`,
+`search_start`, `search_told` — are programs with no definition in the logic — what they call
+is the search's library, which has none —: a client is linked against them and nothing is
+proved through them (`DISCHARGE NAME fn`; `LANGUAGE.md`, "Views"), so no theorem of a client
+rests on one; they are the first calls of the view of which that is so. And `size` and `budget` are `Int`, as every size in the view is today.
 
 ### 4.7 Writing back
 
@@ -790,7 +827,7 @@ because it is a source tree.
 | `engine_prove`, `script_source`, `script_read`, §4.5 | exist (`engine_goal`, `nodes_sx`, `read_block`) | none |
 | `program_text`, `facts_text`, `program_c`, `program_run` | `dump_prog`, `facts_lines`, `emit_prog`, `run_load` | none: in the view, for `load` |
 | `program`, `run` | `prog_find`, `ev` | none; not in the view |
-| `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. The call in the view is not built |
+| `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. In the view: a search of a goal's values whose told functions the program answers (`search_ground`, `search_start` and four more, §4.6); the answer with code is not |
 | writing back (§4.7) | seven printers, each to bytes, in seven files | one writer of text; one function from each tree to a source tree, exact or shown; four of the seven deleted as their callers move. Done: a source tree to text, a checked term, a program's term as a search finds it; the search's printer is deleted |
 | keeping | `sidecar.shard`; the writers are `v3/tools/prove.shard`, through the view, and `finder.shard` | none needed |
 
@@ -1124,7 +1161,7 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    a library that builds its claim in memory and answers each `auto` by a walk over the code
    (`v3/compile/claim_build.shard`, `walk.shard`); `v3/compile/test/claim_build.sh`.
 6. `load` and `prove` become clients (choice 1) and leave the directory behind the view.
-   Under way. Done: the link closes a client's loop that is defined by a measure
+   Done: the link closes a client's loop that is defined by a measure
    (`v3/pins/loader/view_link_measured`); the loader's reading is flat — a need where a form
    imports, `mod_follow` the build's loop over needs — and one chain of stages reads a file
    and a module in memory, every record of the suite what it was; the implementation's
@@ -1138,7 +1175,7 @@ Each step lands with the text hop it replaces deleted, and with its gate.
    the engine, the tactic libraries' runner and the sidecar's text; and `prove` is
    `v3/tools/prove.shard`, a program on the view whose every record and sidecar is what the
    command inside the directory wrote; and `load` is `v3/tools/load.shard`, on the view's
-   `load_file` with the flags of a load and what follows one as calls. Done.
+   `load_file` with the flags of a load and what follows one as calls.
 7. Messages in one notation: `term_show`, `goal_show`, `code_show`; the goal display and the
    refusals that print through `show_expr` moved onto them; a run that stops shows its term. The
    pins that state a message's text change with the notation; they have not been counted.
