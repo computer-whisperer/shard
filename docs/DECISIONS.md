@@ -4796,10 +4796,11 @@ measurements; measure again before building on one.
   `DISCHARGE … proved` —: 9,873 functions, 9,782 definitions, 91 programs; 1,991 obligations
   proved, of 798 functions; 188 s at 3 GB (2026-12-06). Counted again 2026-12-14, with the
   back end's constants, the library's list file under K, the instances read from source and
-  `arith`'s rows for a `Nat` difference in the tree, and the fuel of a block's walk: 10,107
-  functions, 10,016 definitions —
+  `arith`'s rows for a `Nat` difference in the tree, and the fuel of a block's walk: 10,109
+  functions, 10,018 definitions —
   two of them instances —, 91 programs; 2,056 obligations proved, of 814 functions. And with
-  the search's told functions and its calls in the view: 10,153 functions, 10,038
+  the search's told functions and its calls in the view, and a walk's move onto a later
+  environment: 10,154 functions, 10,039
   definitions, 115 programs — 24 more, the walk's loop made of functions that hand a call
   out, the values of a call compared and read, the functions a goal reaches, and three of
   the view's calls —; the obligations as they were.
