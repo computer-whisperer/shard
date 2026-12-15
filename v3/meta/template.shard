@@ -267,9 +267,11 @@
   (InstErr Symbol (List Int)))
 ;; the instance's program — the half both routes share (an E-first taker has no L
 ;; half): the body at the type arguments, the entries, the recursion, the erasure, the captured
-;; values' types as the program's leading parameter types
+;; values' types as the program's leading parameter types. The walk is the template's own —
+;; its body's locals and nodes are that state's — moved onto the environment the instance is
+;; asked in: a type argument may be a type declared since the template was
 (type PgRes (PgOk Tr EDecl) (PgErr Symbol (List Int)))
-(fn build_program ((es ESt) (sc Scope) (tm Template) (d Demand)) PgRes
+(fn build_program ((es ESt) (sc Scope) (env CheckedEnv) (tm Template) (d Demand)) PgRes
   (let ((binds (tm_binds tm)))
     (match d
       ((Demand name c tyl tye shapes)
@@ -281,7 +283,7 @@
          (PgErr (sym "function_value")
            (append (show_name c)
              (utf8 ": the instance's shapes do not match the template's static parameters")))
-         (let ((t0 (tr_own (tr_new (el_w (tm_state tm)) es sc name nil) c name binds)))
+         (let ((t0 (tr_own (tr_new (w_onto (el_w (tm_state tm)) env) es sc name nil) c name binds)))
            (match (subst_types t0 (tm_body tm) binds tyl)
              ((Prod.mk t1 body1)
               (match (inst_env binds shapes -1 nil nil 0)
@@ -304,7 +306,7 @@
                                 rec
                                 ebody))))))))))))))))))))
 (fn build_instance ((es ESt) (sc Scope) (env CheckedEnv) (tm Template) (d Demand)) InstRes
-  (match (build_program es sc tm d)
+  (match (build_program es sc env tm d)
     ((PgErr e m) (InstErr e m))
     ((PgOk t4 prog)
      (match d
@@ -331,7 +333,7 @@
           (utf8
             ": a type argument of an E-first instance has no L reading — an E-only type; instantiate the template at a type the logic reads"))))
     ((some d)
-     (match (build_program es sc tm d)
+     (match (build_program es sc env tm d)
        ((PgErr e m) (IEErr e m))
        ((PgOk t prog) (IEOk (Tr.es t) prog d (Tr.lifted t) (Tr.demands t)))))))
 (fn edemand_to_demand ((es ESt) (env CheckedEnv) (ed EDemand)) (Option Demand)

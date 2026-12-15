@@ -575,6 +575,14 @@ entries are explained under "Measured" at the end.
   rule — what is still parked at the file's end is `RUNNABLE` with the obstacle named.
 - ★ A function-typed parameter makes a `fn` a template: one definition, one program per instance,
   keyed by the function named and its captured count; not closures or dictionaries at run time.
+- An instance is built on the environment its call stands in: the template's own walk — its
+  body's locals and nodes are that state's — moved onto it (`kw.shard` `w_onto`, as a walk
+  that admits a declaration moves); not on the environment kept from the template's
+  declaration, which it was. There a type declared since was no constant, and the checked
+  load refused the instance, `no_realization: … a type argument that is no E type`: a
+  library's `List.map` could be taken only at types declared before the library's file was
+  read (pin `template_late_type`). The reading of programs alone builds an instance from
+  the template's source and was not affected, so no build showed it.
 - ★ A law-bearing interface is a `structure` with function-typed fields passed statically (a
   package); not a type class — its laws are erased, its fields static arguments, no dictionary.
 - ★ Init's functions get programs by `realize` (a supplied body with equations K proves, or the

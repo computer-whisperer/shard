@@ -34,6 +34,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 |---|---|
 | A running program holds no function value: a function-typed expression is a call head or a template argument, nothing else. | pins `template_escape`, `template_transform`, `ev_fn_value`; `template_test.sh` |
 | Specialization is finite; exceeding the budget is a refusal. | pins `template_growth`, `template_budget` |
+| A template is taken at any type of the environment its call stands in, a type declared after the template among them. | pin `template_late_type` |
 | The toolchain is itself first-order, closure-free programs over the logic as data. | `parity_test.sh`; `v3/build.sh` compiles every root |
 | The toolchain's functions are total by verified measure. | no test found, and no load checks it for most: a function that is a program only — because a function it calls is one, or for its own recursion — has its measure read by nothing, and there a measure that grows, a recursion with no measure and a `struct` call on no subterm each load without a record of it. The 9,782 definitions of the loader's closure are held to theirs: such a function recurses on a part of its argument, or states an obligation for each call — proven beside it in the toolchain's sources, where none is pending —, or is not a definition (`realize_descent`, `realize_recursion`); `toolchain_check.sh` loads every root so |
 | A `fn` either lowers or is refused. | no test found; `v3/pins/emit/refused_*` show four programs the interpreter runs and the back end refuses |
