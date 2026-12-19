@@ -1,0 +1,64 @@
+;;; v3/compile/examples/ownf/ownf_ir.shard — TRIAL: code that checks for room and EXITS where
+;;; there is none (docs/COMPILE.md §2 "failures"): the pool's `alloc` checked, and a caller.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; 0: the kernel's call (the file's function 0 is the platform's; here an outside function)
+;; 1: ALLOC, CHECKED — the pool's address and the last address a block may begin at: the first
+;;    free block where there is one, its next made the head; else a fresh block at the mark,
+;;    the mark moved on by 16 — where the mark is not above that address; else `exit` with 75
+(fn ownf_code0 () IFn
+  (MkIFn 2 3
+    (SLet 2 (ELoad (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1))
+        (SLet 3 (EOp OAdd (EVar 0) (ENum (w64 8)))
+          (SLet 2 (ELoad (EVar 3))
+            (SIf (EVar 1) CLtu (EVar 2)
+              (SCall 4 (CExt 0) (list (ENum (w64 60)) (ENum (w64 75)) (ENum (w64 0)) (ENum (w64 0)))
+                (SRet (ENum (w64 0))))
+              (SLet 4 (EOp OAdd (EVar 2) (ENum (w64 16))) (SStore (EVar 3) (EVar 4) (SRet (EVar 2)))))))
+        (SLet 3 (ELoad (EVar 2)) (SStore (EVar 0) (EVar 3) (SRet (EVar 2))))))))
+
+;; 1: A CELL MADE — the pool's address, that last address, two words: a block allocated (0),
+;;    the words stored in it, its address answered
+(fn ownf_code1 () IFn
+  (MkIFn 4 1
+    (SCall 4 (CFn 0) (list (EVar 0) (EVar 1))
+      (SStore (EVar 4) (EVar 2)
+        (SLet 1 (EOp OAdd (EVar 4) (ENum (w64 8))) (SStore (EVar 1) (EVar 3) (SRet (EVar 4))))))))
+
+;; 2: A LINE'S END WRITTEN — its address: the platform's `write_all` (the second outside function)
+(fn ownf_code2 () IFn
+  (MkIFn 1 1 (SCall 1 (CExt 1) (list (EVar 0) (ENum (w64 1))) (SRet (ENum (w64 0))))))
+
+;; 3: WRITES, A CELL MADE BETWEEN THEM — the pool's address, that last address, two words, the
+;;    line's end's address: a line's end written (2), a cell made (1), two more written, the
+;;    cell's address answered
+(fn ownf_code3 () IFn
+  (MkIFn 5 2
+    (SCall 5 (CFn 2) (list (EVar 4))
+      (SCall 6 (CFn 1) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3))
+        (SCall 5 (CFn 2) (list (EVar 4)) (SCall 5 (CFn 2) (list (EVar 4)) (SRet (EVar 6))))))))
+
+;; 4: THE BUILDER, CHECKED — a list's address and count, the pool's address, that last
+;;    address, the chain so far: for each string a block allocated (0, which may exit), the
+;;    string's address and the chain so far stored in it, and on with it as the chain
+(fn ownf_code4 () IFn
+  (MkIFn 5 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (EVar 4))
+      (SCall 6 (CFn 0) (list (EVar 2) (EVar 3))
+        (SLet 5 (ELoad (EVar 0))
+          (SStore (EVar 6) (EVar 5)
+            (SLet 5 (EOp OAdd (EVar 6) (ENum (w64 8)))
+              (SStore (EVar 5) (EVar 4)
+                (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+                  (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+                    (STail (CFn 4) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (EVar 6)))))))))))))

@@ -1,0 +1,97 @@
+;;; v3/os/grows.shard — A WORLD THAT HAS WRITTEN WHAT ANOTHER HAD, AND PERHAPS MORE AFTER IT:
+;;; `grows w1 w`. What a statement about a run that ended early is made with (a process that
+;;; exited at w1, on the way to w, has written a beginning of what w has). Every call of the
+;;; kernel's view grows its World, and so does the platform's `write_all`: each fact here is
+;;; proven from the view's laws. A function over the calls grows its World too, and that fact
+;;; is stated in the form in which it composes — of anything the first World grows to:
+;;;   (-> (grows w0 x) (grows w0 (F … x)))
+(import "../std/list.shard")
+(import "how.shard")
+(import "world")
+(import "write.shard")
+(use os.how)
+(use os.how.Life)
+(use os.how.Wrote)
+(use std.list)
+(use os.world)
+(use os.write)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+(def grows ((w1 World) (w World)) Prop
+  (exists ((t (List Nat))) (= (output w) (List.append (output w1) t))))
+(theorem grows_refl ((w World)) (grows w w)
+  (by (apply (Exists.intro (@List.nil Nat)) ((exact (Eq.symm (List.append_nil (output w))))))))
+(theorem grows_trans ((a World) (b World) (c World) (h1 (grows a b)) (h2 (grows b c))) (grows a c)
+  (by
+    (cases h1
+      ((intro (t1 e1)
+         (cases h2
+           ((intro (t2 e2)
+              (apply (Exists.intro (List.append t1 t2))
+                ((rw e2) (rw e1) (exact (List.append_assoc (output a) t1 t2))))))))))))
+;; a World that has written the same
+(theorem grows_same ((w1 World) (w World) (h (= (output w) (output w1)))) (grows w1 w)
+  (by
+    (apply (Exists.intro (@List.nil Nat)) ((rw h) (exact (Eq.symm (List.append_nil (output w1))))))))
+
+;; ---- the calls -------------------------------------------------------------------------------------
+(theorem sys_write_grows ((bs (List Nat)) (w World)) (grows w (Prod.snd (sys_write bs w)))
+  (by
+    (cases (life w) hl
+      ((Live ()
+         (cases (sys_write_live bs w hl)
+           ((inl (hx)
+              (cases hx
+                ((intro (k g)
+                   (apply (Exists.intro (List.take k bs))
+                     ((exact (And.right (And.right (And.right (And.right g)))))))))))
+            (inr (hy)
+              (cases hy
+                ((inl (hx)
+                   (cases hx
+                     ((intro (e g)
+                        (exact (grows_same w (Prod.snd (sys_write bs w)) (And.right (And.right g))))))))
+                 (inr (g) (exact (grows_same w (Prod.snd (sys_write bs w)) (And.right g))))))))))
+       (Exited (s) (have hr (= (runs (life w)) false) (rw hl) rfl) (rw (sys_write_stopped bs w hr))
+         (exact (grows_refl w)))
+       (Killed () (have hr (= (runs (life w)) false) (rw hl) rfl) (rw (sys_write_stopped bs w hr))
+         (exact (grows_refl w)))))))
+(theorem sys_exit_grows ((st Nat) (w World)) (grows w (sys_exit st w))
+  (by
+    (cases (life w) hl
+      ((Live () (exact (grows_same w (sys_exit st w) (And.right (sys_exit_live st w hl)))))
+       (Exited (s) (have hr (= (runs (life w)) false) (rw hl) rfl) (rw (sys_exit_stopped st w hr))
+         (exact (grows_refl w)))
+       (Killed () (have hr (= (runs (life w)) false) (rw hl) rfl) (rw (sys_exit_stopped st w hr))
+         (exact (grows_refl w)))))))
+
+;; ---- the platform's `write_all` -----------------------------------------------------------------------
+(theorem write_go_grows ((f (List Nat)))
+  (forall ((bs (List Nat)) (w World)) (grows w (write_go f bs w)))
+  (by
+    (induction f
+      ((nil () (intro bs w) (exact (grows_refl w)))
+       (cons (x fr ih) (intro bs w)
+         (cases bs
+           ((nil () (exact (grows_refl w)))
+            (cons (b t) (rw write_go.eq_3)
+              (cases (sys_write (cons b t) w) hp
+                ((mk (r w1)
+                   (have g1 (grows w w1)
+                     (have g0 (grows w (Prod.snd (Prod.mk r w1)))
+                       (rw (<- hp))
+                       (exact (sys_write_grows (cons b t) w)))
+                     (exact g0))
+                   (cases r
+                     ((WTook (k)
+                        (exact
+                          (grows_trans w w1 (write_go fr (List.drop k (cons b t)) w1) g1
+                            (ih (List.drop k (cons b t)) w1))))
+                      (WErr (e2)
+                        (exact
+                          (grows_trans w w1 (sys_exit status_io w1) g1 (sys_exit_grows status_io w1)))))))))))))))))
+;; in the form that composes
+(theorem write_all_grows ((bs (List Nat)) (w0 World) (x World) (h (grows w0 x)))
+  (grows w0 (write_all bs x))
+  (by (unfold write_all) (exact (grows_trans w0 x (write_go bs bs x) h (write_go_grows bs bs x)))))

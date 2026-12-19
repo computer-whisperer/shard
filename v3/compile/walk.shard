@@ -251,7 +251,34 @@
       (list (sym "compile.tie_at.at_rec_pure") (sym "compile.tie_at.at_rec_kept")
         (sym "compile.tie_at.at_rec")))
     (Prod.mk (sym "SCall.CExt") exts)))
-(fn tie_conts () (List Symbol) (list (sym "ties_at") (sym "ties_rat")))
+;; the same with the rules of a tie that MAY END EARLY IN A FAILURE IT DECLARES (tie_f.shard)
+;; beside each form's. A project hands the rule of the failure itself among `exts` — the
+;; `exit` with the status (`fat_exit`) —, and a library's rules of a call of a function tied
+;; so among `calls`
+(fn tw_add ((key Symbol) (more (List Symbol)) (tb (List (Prod Symbol (List Symbol)))))
+  (List (Prod Symbol (List Symbol)))
+  (match tb
+    (nil nil)
+    ((cons (Prod.mk k rs) r)
+     (if (sym_eq k key) (cons (Prod.mk k (append rs more)) r)
+     (cons (Prod.mk k rs) (tw_add key more r))))))
+(fn tie_rules_fail ((exts (List Symbol)) (calls (List Symbol)) (tails (List Symbol)))
+  (List (Prod Symbol (List Symbol)))
+  (cons (Prod.mk (sym "fn_ties_fin") (list (sym "compile.tie_f.fin_fn")))
+    (tw_add (sym "SRet") (list (sym "compile.tie_f.fat_ret"))
+      (tw_add (sym "SLet") (list (sym "compile.tie_f.fat_let"))
+        (tw_add (sym "SStore") (list (sym "compile.tie_f.fat_store"))
+          (tw_add (sym "SIf")
+            (list (sym "compile.tie_f.fat_if_true") (sym "compile.tie_f.fat_if_false"))
+            (tw_add (sym "SIf.both") (list (sym "compile.tie_f.fat_if"))
+              (tw_add (sym "STail.CFn") (list (sym "compile.tie_f.fat_tail_in"))
+                (tw_add (sym "SCall.CFn")
+                  (list (sym "compile.tie_f.fat_call_kept") (sym "compile.tie_f.fat_call")
+                    (sym "compile.tie_f.fat_call_in_kept")
+                    (sym "compile.tie_f.fat_call_in")
+                    (sym "compile.tie_f.fat_call_same"))
+                  (tie_rules_rel exts calls tails))))))))))
+(fn tie_conts () (List Symbol) (list (sym "ties_at") (sym "ties_rat") (sym "ties_fat")))
 ;; a store's next statement runs on the memory with the word; what follows a call, on the
 ;; memory the callee left
 (fn tie_moves () (List Symbol) (list (sym "SStore") (sym "SCall.CFn") (sym "SCall.CRec")))
@@ -503,10 +530,12 @@
     ((some x) (tw_among x (tw_cx_conts cx)))
     (none false)))
 ;; the memory a tie's goal runs on: the sixth argument of `ties_at`, of `fn_ties_at` and of
-;; `fn_ties_in` (the depth is the last of each that has one)
+;; `fn_ties_in`, and of the other ties' (`ties_rat`, `ties_fat` and their functions')
 (fn tw_mem_of ((t Expr)) (Option Expr)
   (if
-    (bool_or (bool_or (tw_is t (sym "ties_at")) (tw_is t (sym "ties_rat")))
+    (bool_or
+      (bool_or (bool_or (tw_is t (sym "ties_at")) (tw_is t (sym "ties_rat")))
+        (bool_or (tw_is t (sym "ties_fat")) (tw_is t (sym "fn_ties_fin"))))
       (bool_or (tw_is t (sym "fn_ties_rin"))
         (bool_or (tw_is t (sym "fn_ties_at")) (tw_is t (sym "fn_ties_in")))))
     (tw_nth (get_app_args t) 5)
@@ -2300,7 +2329,9 @@
 ;; the key of a target: for `ties_at` its statement's constructor, with the callee's for a call;
 ;; else its head
 (fn tw_key ((st Proof) (t Expr)) (Prod Proof (Option Symbol))
-  (if (bool_or (tw_is t (sym "ties_at")) (tw_is t (sym "ties_rat")))
+  (if
+    (bool_or (tw_is t (sym "ties_at"))
+      (bool_or (tw_is t (sym "ties_rat")) (tw_is t (sym "ties_fat"))))
     (match (tw_nth (get_app_args t) 3)
       (none (Prod.mk st none))
       ((some s)
