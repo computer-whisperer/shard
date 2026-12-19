@@ -5,7 +5,8 @@
 # Classical.choice — what the cited Init theorems carry): std/facts.shard's division, shift
 # and bitwise facts, std/migration.shard's one per spelling rule and its small arithmetic
 # lemmas, std/bits.shard's, std/list.shard's realizations' equations, its list lemmas and
-# the sorted list. Exit code = the number of checks that failed.
+# the sorted list, std/string.shard's realizations and the theorems that tie them to Init; and
+# the text example run (v3/examples/text). Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
 EVAL=${EVAL:-./rust_bootstrap/target/release/eval}
@@ -70,6 +71,27 @@ done
 for t in BitVec.toNat.realize_1 UInt8.toNat.realize_1; do
   checks=$((checks+1)); held std.bytes.$t || bad "std/bytes.shard: $t not accepted under Lean's axioms alone"
 done
+# std/string.shard: Init's text. Each function a body the library writes, with its equations;
+# the theorems that tie a body to Init's value where the two are not one by computation; and
+# the one function by a measure, its descent proven
+for t in ByteArray.append Array.size ByteArray.size ByteArray.emptyWithCapacity ByteArray.empty List.toByteArray \
+         UInt32.toNat Char.toNat Char.ofNat UInt8.ofNat String.utf8EncodeChar List.utf8Encode String.ofList \
+         String.append String.utf8ByteSize Nat.digitChar Nat.toDigitsCore Nat.toDigits Nat.repr Int.repr String.decEq; do
+  checks=$((checks+1)); grep -q "^REALIZE $t supplied equations=" "$OUT/load.txt" || bad "std/string.shard: $t is not realized by a body the library writes"
+done
+for t in toByteArray_eq char_zero_valid char_ofNat_eq byte_ofNat_eq utf8Encode_nil_eq utf8Encode_cons_eq \
+         toDigitsCore_all toDigitsCore_eq int_repr_eq bytesEq_refl bytesEq_sound text_eq_of text_ne_of string_decEq_eq \
+         List.utf8Encode.realize_1 List.utf8Encode.realize_2 String.ofList.realize_1 String.append.realize_1 \
+         Char.ofNat.realize_1 Nat.repr.realize_1 Int.repr.realize_1 String.decEq.realize_1; do
+  checks=$((checks+1)); held std.string.$t || bad "std/string.shard: $t not accepted under Lean's axioms alone"
+done
+checks=$((checks+1)); grep -q "^DISCHARGE std.string.Text.digitsCore.dec_1 proved" "$OUT/load.txt" || bad "std/string.shard: the descent of Text.digitsCore is not proved"
+# and run (v3/examples/text): a number's text, texts appended and compared, characters of one,
+# two and four bytes — what is written, byte for byte
+TEXT=v3/examples/text/text_main.shard
+printf 'n = 1234567, bytes 7\nn = -42, bytes 3\nsame\ndiffer\n\xce\xbbx\xf0\x9f\x98\x80\n7\n0\n' > "$OUT/text.want"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.text_main.main "$TEXT" > "$OUT/text.got" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/text.want" "$OUT/text.got" || { bad "the text example does not write what it should (exit $rc)"; head -8 "$OUT/text.got" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")
 echo "std_test: the std root — $n files, $decls declarations accepted — loaded in one process in $((e-s)) s"
 echo "std_test: $checks checks, $fail failed"

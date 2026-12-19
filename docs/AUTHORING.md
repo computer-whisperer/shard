@@ -411,8 +411,25 @@ import and `use` that reach it; `a` and `b` are type parameters, which a call do
 | `Byte.ofNat` | `((n Nat)) UInt8` | `n mod 256` as a byte |
 | `UInt8.toNat` | `((b UInt8)) Nat` | a byte's number (Init's function, given its program here) |
 
-No function turns bytes into a `String`: a program's text is its literals, and its input stays
-bytes.
+No function turns bytes into a `String` yet: a program's text is its literals and what it builds
+of them (below), and its input stays bytes.
+
+**`v3/std/string.shard`**: the programs of Init's text functions that build a text. They keep
+Init's names, so they are cited bare; the file's own are under `(use std.string)`. A text runs
+as the list of its UTF-8 bytes.
+
+| name | binders, result | does |
+|---|---|---|
+| `String.append` | `((s String) (t String)) String` | the two texts, one after the other |
+| `String.ofList` | `((cs (List Char))) String` | the text of a list of characters |
+| `Nat.repr`, `Int.repr` | `((n Nat)) String`, `((i Int)) String` | a number's decimal digits, a `-` before a negative one |
+| `String.utf8ByteSize` | `((s String)) Nat` | how many bytes the text's UTF-8 form has |
+| `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | whether two texts are one; an `if` names it: `(@ite T (= a b) (String.decEq a b) X Y)` |
+| `Char.ofNat`, `Char.toNat` | `((n Nat)) Char`, `((c Char)) Nat` | the character of a scalar value (the character 0 for a number that is none), and back; there is no character literal: `(Char.ofNat 955)` is λ |
+| `Text.bytes` | `((s String)) (List UInt8)` | the text's bytes as a list, at no cost |
+
+`String.length`, `String.toList` and `String.fromUTF8?` have no program yet
+(`v3/examples/text/text_main.shard` uses what has).
 
 **`v3/std/derive.shard`**, `(use std.derive)`: numbers as text.
 

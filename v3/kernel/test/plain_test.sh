@@ -95,6 +95,10 @@ complete v3 v3/pins/readings/stated.shard
 # a function declared later in the file: by the load that checks, then by the build's reading
 complete v3 v3/pins/readings/forward.shard
 UNCHECKED=--unchecked complete v3 v3/pins/readings/forward.shard
+# Init's text realized (std/string.shard): a text built by its constructor with the proof Init
+# gives, a character by its constructors with the evidence in place, a decision's two rows
+complete v3 v3/examples/text/text_main.shard
+UNCHECKED=--unchecked complete v3 v3/examples/text/text_main.shard
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration

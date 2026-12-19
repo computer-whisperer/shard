@@ -12,6 +12,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 |---|---|---|---|
 | `list.shard` | `std.list` | programs for Init's list functions, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
 | `bytes.shard` | `std.bytes` | bytes, byte arrays and text | `define_test.sh` |
+| `string.shard` | `std.string` | programs for Init's text functions — a text of two, of characters, of a number; the equality of two texts —, their equations | `std_test.sh`, `plain_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
 | `host.shard` | `std.host` | the `World` and the host calls | `define_test.sh`, `bin_test.sh` |
@@ -22,8 +23,9 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `migration.shard` | `std.migration` | what each operator and constructor spelling means; small arithmetic lemmas | `std_test.sh` |
 
 `kernel/test/std_test.sh` loads every file of the directory in one process, holds the theorems of
-`facts`, `bits`, `migration` and `list` by name, each accepted on no axiom but Lean's `propext`,
-`Quot.sound` and `Classical.choice`.
+`facts`, `bits`, `migration`, `list` and `string` by name, each accepted on no axiom but Lean's
+`propext`, `Quot.sound` and `Classical.choice`, and runs the text example
+(`v3/examples/text/text_main.shard`) against what it should write.
 
 The checker's own sources call this library: K (`v3/kernel/k`) imports `list.shard`; its
 `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
@@ -80,8 +82,41 @@ array as a list, a text as its UTF-8 bytes.
 | `Bytes.ofNats`, `Bytes.toNats` | a byte array from and to a list of numbers |
 | `Bytes.ofString` | a text's UTF-8 bytes |
 
-Not here: text from bytes. `String.fromUTF8?` needs a validator and a proof against
-`ByteArray.IsValidUTF8`. A program's text is its literals; its input stays bytes.
+Not here: text from bytes. `String.fromUTF8?` has no program yet (`string.shard`, below): a
+program's text is its literals and what it builds of them; its input stays bytes.
+
+## `string.shard`
+
+Init's `String` is a byte array with the proof that its bytes are UTF-8, and runs as the list of
+those bytes. This file gives Init's own text functions their programs: each is `realize`d by a
+body, and K checks that Init's definition equals it.
+
+| Init's function | its body here | how the two are tied |
+|---|---|---|
+| `String.append`, `String.utf8ByteSize`, `String.ofList` | Init's value written out; a `String` is made by its constructor with the proof Init's definition gives (`ByteArray.IsValidUTF8.append`, `String.ofList._proof_1`) | by computation |
+| `ByteArray.append`, `ByteArray.size`, `ByteArray.empty`, `Array.size` | list operations | by computation |
+| `List.toByteArray` | the list itself | Init's `List.toList_data_toByteArray` |
+| `String.utf8EncodeChar` | Init's tests of the scalar value, written out | by computation |
+| `List.utf8Encode` | a walk of the list, a character's bytes before the rest's | Init's `List.utf8Encode_nil`, `_cons`, `_singleton` |
+| `Char.toNat`, `UInt32.toNat` | projections | by computation |
+| `Char.ofNat` | a bound tested at a time, the character built by its constructors | cases on the three decisions |
+| `UInt8.ofNat` | `Byte.ofNat` (`bytes.shard`) | by computation |
+| `Nat.digitChar`, `Nat.toDigits`, `Nat.repr` | Init's value written out | by computation |
+| `Nat.toDigitsCore` | `Text.digitsCore`, a function by a measure (the fuel), its descent proven | induction on the fuel |
+| `Int.repr` | a test of the sign, the digits of the absolute value | cases |
+| `String.decEq` | `Text.decEq`: the two texts' bytes compared a byte at a time (`Text.bytesEq`) | any two decisions of one proposition are equal (`Subsingleton.elim`) |
+
+Its own names: `Text.bytes` (a text's bytes as a list — the projections of three rows, no code),
+`Text.bytesEq` with `bytesEq_refl` and `bytesEq_sound`, `Text.decEq`, `Text.digitsCore`.
+
+Two rules a body here follows. A `realize`'s signature names no evidence, so a function of
+Init that needs its own (`Char.ofNatAux`, `BitVec.ofNatLT`) has no body and its caller builds the
+value by constructors. And the library has no function of its own that takes evidence: a build's
+load does not read a call of one (`docs/OPEN.md` §1).
+
+Not here yet: Init's functions that DECODE — `String.fromUTF8?`, `String.toList`,
+`String.length`. `(= s t)` at `String` is not in the elaborator's table of decisions: an `if`
+names the decision, `(@ite T (= a b) (String.decEq a b) X Y)`.
 
 ## `derive.shard`
 

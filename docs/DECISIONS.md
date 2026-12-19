@@ -1544,6 +1544,41 @@ entries are explained under "Measured" at the end.
   every row's count is at least 1 (`spelling.shard` `sp_class_op`). Five descents are
   one `arith` where a counter is its own measure (`mt_wilds`, `mt_skip_pis`,
   `under_lams`, `placeholder_types`, `params_from`). What it cost is in Measured.
+- ★ Init's text functions run as programs the library writes, Init's own definitions on both
+  sides — what builds a text and what decodes one (`v3/std/string.shard`; `LAW.md` §6, 43);
+  not a path of the library's own for a text from bytes (decode, rebuild with `String.ofList`,
+  compare the bytes), which the agent recommended so that no toolchain source would cite a
+  function of Init's that decodes: a load that cites one checks Init's UTF-8 theory again
+  (Measured). The owner: "I would only accept the shortcut if we expect no regret from doing
+  so. Needing to add the proof complexity of the verifier to the kernel module check is cost
+  that is amortized by our cache system, and if it ends up with a system that is more easily
+  refined and proven to performant low level implementations, then that is what I expect
+  matters." The shortcut's meaning of a text from bytes — two passes and a comparison — is
+  not what code that validates a buffer in place refines; Init's `String.fromUTF8?` is, its
+  validator an index loop over the byte array, and Init holds the proof that the loop decides
+  validity. Against the shortcut the same code would owe that proof of a decoder nothing else
+  uses. Where the kept checks do not reach, the cost is the cache's to meet
+  (`OPEN.md` §3), not the definitions'.
+- Init's loops over a byte array are run as written, and a `String` is made of the pieces a
+  scanner cuts out, never of a whole file: on today's engines a byte array is a list, an index
+  costs its position, and Init's validator is quadratic in a text's length. Not a linear
+  program over the list proven equal to the loop — a proof that serves the list engines
+  alone —, and not a buffer in the engines (`SHAPE.md` §5). Assent: "Agreed with your lean on
+  the choice -- proceed with stage 1 on that basis."
+- A body of the library that makes a `String` gives its constructor the proof Init's own
+  definition gives, by the name Init has for it (`String.ofList._proof_1`,
+  `ByteArray.IsValidUTF8.append`); not a proof of the library's. Where Init builds the same
+  value another way the tie is Init's lemma (`List.utf8Encode_cons`), and a decision is tied
+  by `Subsingleton.elim` — any two decisions of one proposition are equal —, so
+  `String.decEq`'s body is the library's comparison of two byte lists and no transcription of
+  Init's instance of a list's equality.
+- A recursion of Init's that is not structural on a value with cells is an own function by a
+  measure with its descent proven, the `realize`'s body a call of it and the equation an
+  induction (`Text.digitsCore` for `Nat.toDigitsCore`, whose fuel is a number); not the measure
+  on the `realize`: that is a pending obligation nothing can discharge
+  (`fulfills_outside_impl`). And a `realize`'s signature names no evidence, so a function of
+  Init that needs its own (`Char.ofNatAux`) has no body: its caller builds the value by
+  constructors (`Char.ofNat`).
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -5327,3 +5362,15 @@ measurements; measure again before building on one.
   the same sources under each loader: 1,683,788,137,284 → 1,688,081,891,612 (0.25 % more).
   The census: 10,158 functions, 10,043 definitions, 115 programs; 2,056 obligations of 814
   functions, as before.
+- What a load that checks pays to cite one of Init's text functions (2026-12-18; one file of
+  one theorem each, the loader's binary of 2026-12-15; a file that cites none: 1.99 s, 0.62
+  GB, 0.41 thousand million calls). The side that builds — a literal, `String.append`,
+  `String.push`, `String.ofList`, `String.decEq`, `String.utf8ByteSize`, `Nat.repr`,
+  `Int.repr`, `Char.ofNat`, and the lemmas `List.utf8Encode_cons`, `_singleton`, `_nil`,
+  `ByteArray.toList_data_append`, `ByteArray.IsValidUTF8.append`, `String.toByteArray_inj` —:
+  1.7 to 2.2 s, 0.6 to 0.7 GB each. The side that decodes: `String.length` 15.2 s;
+  `String.toList` 15.4 s, 2.9 GB, 2.7 thousand million calls; `String.fromUTF8?` 16.6 s, 3.0
+  GB; `String.toList_ofList` 24.9 s, 5.0 GB, 4.3 thousand million. On the bootstrap the file
+  that cites none loads in 26 s and the one that cites `String.toList` in 202 s. The
+  library's text file, twenty-one realizations with their equations, loads checked in 3 s;
+  `v3/examples/text` builds to a binary of 66 declarations whose output is the evaluator's.

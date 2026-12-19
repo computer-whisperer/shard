@@ -817,12 +817,30 @@ admitted that the logic does not derive.
     waited; the owner: "Let's proceed with the rest of the toolchain's list indicies
     now." (A direction, given without reasons.) So the indices the facilities hand a
     list are `Nat` at their source, the program trees' among them, every toolchain
-    source calls the library's three functions, and the three helpers are gone. Not
+    source calls the library's three functions, and the three helpers are gone. Of
+    text: the agent had measured that a load which cites one of Init's functions that
+    DECODE a text checks Init's UTF-8 theory again, 13 to 15 seconds each time, and
+    recommended that the toolchain stay off them, a text from input bytes made by a
+    path of the library's own. The owner: "On the expensive half vs a shortcut -- I
+    would only accept the shortcut if we expect no regret from doing so. Needing to add
+    the proof complexity of the verifier to the kernel module check is cost that is
+    amortized by our cache system, and if it ends up with a system that is more easily
+    refined and proven to performant low level implementations, then that is what I
+    expect matters." (Given with its reason; the agent withdrew the shortcut — its
+    meaning of a text from bytes is not what code that validates in place refines, and
+    Init's is.) So the toolchain's text is to go by Init's own functions on both
+    sides; and of how Init's loops, which index a byte array, are to run where a byte
+    array is a list — as written, a `String` made only of the pieces a scanner cuts
+    out and never of a whole file; a linear program proven equal to the loop; or a
+    buffer in the engines —, the first, the agent's lean: "Agreed with your lean on the
+    choice -- proceed with stage 1 on that basis." (An assent to a stated lean: a
+    checkpoint.) Built of it: the library's programs for Init's text functions that
+    build (`v3/std/string.shard`). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;
-    anything
-    of `String` (`OPEN.md` §3). Said to the owner with
+    Init's functions that decode a text, and any toolchain source on `String`
+    (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 
