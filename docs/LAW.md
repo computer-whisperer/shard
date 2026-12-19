@@ -1012,6 +1012,52 @@ admitted that the logic does not derive.
     computed. Not ruled: the way a range granted during a run becomes one that proven code
     may use; nothing of it is built.
 
+49. *The mapped ranges are the processor's state, the kernel's calls change them, and the
+    intermediate machine carries them as state.* On the point ruling 48 left open the agent
+    had put stages in which the ranges a process may touch were recorded a second time, with
+    what is outside the process, and a proof saw only that at least a given set was mapped.
+    The owner: "Let's keep discussing this, because it is a critical point to get right.
+    Virtual memory is a core part of x86 and other modern architectures, and whether or not a
+    given memory access is valid is anchored in the machine model we are using. That mmap
+    interacts with it is one of the axioms tied into the x86 and Linux models used together.
+    I admit that there are viable shortcuts that would let us build shardfmt with much less
+    groundwork, but I would rather focus on the system we need beyond that. Given the overall
+    project goals, what are your thoughts on the best way to arrange this?" (Given with its
+    reason.) The agent withdrew the stages — a form into which memory given back could never
+    fit — and put an arrangement: the processor's model holds the mapped ranges and their
+    permissions as it does, a process's view of paging and not the page tables; in the
+    kernel's model `mmap` adds a range to them and `munmap` removes one, the kernel's answers
+    to such calls an input of a run that a program's World does not show, since a program's
+    meaning never asks for memory; the intermediate machine carries memory and the mapping
+    as state, a call of the outside may change both, and it knows nothing of `mmap` — a
+    target whose memory map is fixed is the same core —; what a function does to the mapping
+    is part of what it publishes, as with memory and the World, the forms of a tie that
+    exist meaning "left as it was"; a fact names the mapping it is about, so none outlives a
+    range given back; and memory from the platform is a library behind a view, with the
+    libraries that allot over it. With it three decisions, a recommendation each: new memory
+    holds zeros — where ruling 48's promise said nothing of what it holds, which a model
+    cannot leave unsaid once a range can be given back and granted again —; the sentence of
+    the seam's statement (`COMPILE.md` §5; ruling 20) changes from fixed data ranges to the
+    ranges a call is entered with and those it leaves, its wording to be put to the owner
+    before it replaces the agreed text; and `munmap` is in the first build, for a test — a
+    function that maps memory, uses it and gives it back, its caller's proof unchanged —
+    though no program needs it. The owner: "I think I agree with this, but one more
+    verification pass: are there any common memory use patterns that would be impractical
+    with this arrangement?" The agent's answer: none of the common patterns of code with one
+    thread of control; three kinds want a design of their own — behaviour a specification
+    ties to memory running out, memory that changes without the program or whose access has
+    an effect (memory shared with another process or thread, a device's registers), and a
+    fault used as control flow —; growth in place, part of a range given back, a range
+    reserved and committed as it fills and a file mapped to read each want one more rule of
+    the kernel's model, built when a program needs it; and a correction of its own claim — a
+    function that comes to allot can fail, so its published fact changes with its callers',
+    whatever is said of memory —, with a lean: that a module publishes "may end early with
+    the declared status" by default and "never fails" as a stronger promise. The owner:
+    "Agreed, go ahead and start the first test". (The arrangement stands on the reason given
+    first. The three decisions and the lean were recommendations assented to in that word:
+    checkpoints.) Not ruled: the wording of the seam's sentence; anything for the three kinds
+    of use named. When this was written nothing of it was built (`DECISIONS.md` when it is).
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
