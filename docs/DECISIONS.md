@@ -3404,7 +3404,8 @@ entries are explained under "Measured" at the end.
   Measured (2026-12-19, the dev box, the lexer's build program on its claim, the two views
   checked and linked, the file written): 20 questions filled — seven facts, twelve ties,
   the file's theorem —, the file 6,954 bytes for 7,774, 1,190 s and 20 GB where the code
-  before it took 532 s and 25.5: fewer and larger ties, the loop's alone 6 m 53 s. The
+  before it took 532 s and 25.5: fewer and larger ties, the loop's alone 16 minutes of the
+  20 — 7 on a kit of its own lemmas alone, the walk the same (`OPEN.md` §1). The
   file on the processor, of the tree's 1,073 sources below 118,000 bytes (5.9 megabytes):
   each written as the meaning run by an engine writes it, 24 bytes allotted a token — 6.0
   a byte read — and 1.3 a byte read for the text, where the code before it allotted some
