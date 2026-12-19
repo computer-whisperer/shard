@@ -5,8 +5,10 @@
 # Classical.choice — what the cited Init theorems carry): std/facts.shard's division, shift
 # and bitwise facts, std/migration.shard's one per spelling rule and its small arithmetic
 # lemmas, std/bits.shard's, std/list.shard's realizations' equations, its list lemmas and
-# the sorted list, std/string.shard's realizations and the theorems that tie them to Init; and
-# the text example run (v3/examples/text). Exit code = the number of checks that failed.
+# the sorted list, std/string.shard's and std/utf8.shard's realizations and the theorems that
+# tie them to Init; and the two text examples run (v3/examples/text). Exit code = the number of
+# checks that failed. The load checks Init's UTF-8 theory, which utf8.shard's proofs name: on the
+# bootstrap it is five minutes, and the decoding example's run nearly as long again.
 set -u
 cd "$(dirname "$0")/../../.."
 EVAL=${EVAL:-./rust_bootstrap/target/release/eval}
@@ -75,23 +77,56 @@ done
 # the theorems that tie a body to Init's value where the two are not one by computation; and
 # the one function by a measure, its descent proven
 for t in ByteArray.append Array.size ByteArray.size ByteArray.emptyWithCapacity ByteArray.empty List.toByteArray \
-         UInt32.toNat Char.toNat Char.ofNat UInt8.ofNat String.utf8EncodeChar List.utf8Encode String.ofList \
+         ByteArray.get Array.push UInt32.toNat Char.toNat Char.ofNat Char.utf8Size UInt8.land UInt8.toUInt32 \
+         UInt32.ofNat UInt32.lor UInt32.shiftLeft UInt8.ofNat String.utf8EncodeChar List.utf8Encode String.ofList \
          String.append String.utf8ByteSize Nat.digitChar Nat.toDigitsCore Nat.toDigits Nat.repr Int.repr String.decEq; do
   checks=$((checks+1)); grep -q "^REALIZE $t supplied equations=" "$OUT/load.txt" || bad "std/string.shard: $t is not realized by a body the library writes"
 done
-for t in toByteArray_eq char_zero_valid char_ofNat_eq byte_ofNat_eq utf8Encode_nil_eq utf8Encode_cons_eq \
+for t in toByteArray_eq bytes_get_eq push_eq char_zero_valid char_ofNat_eq byte_ofNat_eq utf8Encode_nil_eq utf8Encode_cons_eq \
+         ByteArray.get.realize_1 Array.push.realize_1 UInt8.land.realize_1 UInt32.shiftLeft.realize_1 Char.utf8Size.realize_1 \
          toDigitsCore_all toDigitsCore_eq int_repr_eq bytesEq_refl bytesEq_sound text_eq_of text_ne_of string_decEq_eq \
          List.utf8Encode.realize_1 List.utf8Encode.realize_2 String.ofList.realize_1 String.append.realize_1 \
          Char.ofNat.realize_1 Nat.repr.realize_1 Int.repr.realize_1 String.decEq.realize_1; do
   checks=$((checks+1)); held std.string.$t || bad "std/string.shard: $t not accepted under Lean's axioms alone"
 done
 checks=$((checks+1)); grep -q "^DISCHARGE std.string.Text.digitsCore.dec_1 proved" "$OUT/load.txt" || bad "std/string.shard: the descent of Text.digitsCore is not proved"
+# std/utf8.shard: Init's text decoded. Each function a body the library writes, with its
+# equations; the theorems that tie a body to Init's where the two are not one by computation —
+# a byte's tests, the match on a first byte's class, the two loops —; and the loops' descents
+D='ByteArray.utf8DecodeChar?'
+for t in "$D.isInvalidContinuationByte" "$D.parseFirstByte" UInt8.utf8ByteSize \
+         "$D.assemble₂Unchecked" "$D.assemble₃Unchecked" "$D.assemble₄Unchecked" \
+         "$D.assemble₂" "$D.assemble₃" "$D.assemble₄" "$D.verify₂" "$D.verify₃" "$D.verify₄" \
+         "$D" ByteArray.validateUTF8At ByteArray.validateUTF8.go ByteArray.validateUTF8 'String.fromUTF8?' \
+         'ByteArray.utf8Decode?.go' 'ByteArray.utf8Decode?' String.Internal.toArray String.toList String.length; do
+  checks=$((checks+1)); grep -qF "REALIZE $t supplied equations=std.utf8." "$OUT/load.txt" || bad "std/utf8.shard: $t is not realized by a body the library writes"
+done
+for t in byte_eq_of byte_ne_of byte_bne_eq beqIf_eq eqIf_eq icb_eq pfb_eq pfb_done pfb_oneMore pfb_twoMore pfb_threeMore pfb_invalid \
+         byteSize_eq nand_l nand_r asm3_eq ver3_eq ver4_eq fb_match_invalid fb_match_done fb_match_oneMore fb_match_twoMore \
+         fb_match_threeMore decodeFirst_eq decodeChar_eq validFirst_eq validAt_eq bool_match_true bool_match_false bool_split \
+         validGo_step validGo_all validGo_eq fromUTF8_eq opt_match_plain opt_split decodeGo_step decodeGo_all decodeGo_eq toArray_eq \
+         'ByteArray.utf8DecodeChar?.realize_1' ByteArray.validateUTF8At.realize_1 ByteArray.validateUTF8.go.realize_1 \
+         'String.fromUTF8?.realize_1' 'ByteArray.utf8Decode?.go.realize_1' String.Internal.toArray.realize_1 \
+         String.toList.realize_1 String.length.realize_1; do
+  checks=$((checks+1)); held "std.utf8.$t" || bad "std/utf8.shard: $t not accepted under Lean's axioms alone"
+done
+for t in Text.validGo Text.decodeGo; do
+  checks=$((checks+1)); grep -q "^DISCHARGE std.utf8.$t.dec_1 proved" "$OUT/load.txt" || bad "std/utf8.shard: the descent of $t is not proved"
+done
 # and run (v3/examples/text): a number's text, texts appended and compared, characters of one,
 # two and four bytes — what is written, byte for byte
 TEXT=v3/examples/text/text_main.shard
 printf 'n = 1234567, bytes 7\nn = -42, bytes 3\nsame\ndiffer\n\xce\xbbx\xf0\x9f\x98\x80\n7\n0\n' > "$OUT/text.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.text_main.main "$TEXT" > "$OUT/text.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/text.want" "$OUT/text.got" || { bad "the text example does not write what it should (exit $rc)"; head -8 "$OUT/text.got" | cut -c1-200; }
+# a text's length and characters, a text taken to its characters and made of them again, and
+# bytes that are a text — the last scalar value among them — or are none: a byte that goes on
+# with none before it, a character written too long, a surrogate, one cut short, a value past
+# the last, a byte that begins nothing, a text cut in its last character
+UTF8=v3/examples/text/utf8_main.shard
+printf '0:\n5: 97 955 8364 128512 122\nh\xc3\xa9llo, w\xc3\xb6rld \xe2\x80\x94 \xe2\x9c\x93\nhi\n\xce\xbb\xe2\x82\xac\xf0\x9f\x98\x80\n1: 1114111\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\n' > "$OUT/utf8.want"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.utf8_main.main "$UTF8" > "$OUT/utf8.got" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/utf8.want" "$OUT/utf8.got" || { bad "the decoding example does not write what it should (exit $rc)"; head -8 "$OUT/utf8.got" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")
 echo "std_test: the std root — $n files, $decls declarations accepted — loaded in one process in $((e-s)) s"
 echo "std_test: $checks checks, $fail failed"

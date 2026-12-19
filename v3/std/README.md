@@ -12,7 +12,8 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 |---|---|---|---|
 | `list.shard` | `std.list` | programs for Init's list functions, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
 | `bytes.shard` | `std.bytes` | bytes, byte arrays and text | `define_test.sh` |
-| `string.shard` | `std.string` | programs for Init's text functions — a text of two, of characters, of a number; the equality of two texts —, their equations | `std_test.sh`, `plain_test.sh` |
+| `string.shard` | `std.string` | programs for Init's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations | `std_test.sh`, `plain_test.sh` |
+| `utf8.shard` | `std.utf8` | programs for Init's text functions that decode — a text from bytes, a text's characters, its length —, their equations | `std_test.sh`, `plain_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
 | `host.shard` | `std.host` | the `World` and the host calls | `define_test.sh`, `bin_test.sh` |
@@ -82,8 +83,7 @@ array as a list, a text as its UTF-8 bytes.
 | `Bytes.ofNats`, `Bytes.toNats` | a byte array from and to a list of numbers |
 | `Bytes.ofString` | a text's UTF-8 bytes |
 
-Not here: text from bytes. `String.fromUTF8?` has no program yet (`string.shard`, below): a
-program's text is its literals and what it builds of them; its input stays bytes.
+Not here: text from bytes, `String.fromUTF8?`, which is `utf8.shard`'s (below).
 
 ## `string.shard`
 
@@ -105,22 +105,60 @@ body, and K checks that Init's definition equals it.
 | `Nat.toDigitsCore` | `Text.digitsCore`, a function by a measure (the fuel), its descent proven | induction on the fuel |
 | `Int.repr` | a test of the sign, the digits of the absolute value | cases |
 | `String.decEq` | `Text.decEq`: the two texts' bytes compared a byte at a time (`Text.bytesEq`) | any two decisions of one proposition are equal (`Subsingleton.elim`) |
+| `ByteArray.get` | the element of the array's list at the index, by `List.getD`; it takes no evidence | Init's `List.getElem_eq_getD` |
+| `Array.push` | the append of a list of one | Init's `List.concat_eq_append` |
+| `Char.utf8Size` | Init's tests of the 32-bit value, on its number | by computation |
+| `UInt8.land`, `UInt8.toUInt32`, `UInt32.ofNat`, `UInt32.lor`, `UInt32.shiftLeft` | the operation on the numbers, the result built by its constructors with Init's own evidence that it is in range | by computation |
 
 Its own names: `Text.bytes` (a text's bytes as a list — the projections of three rows, no code),
 `Text.bytesEq` with `bytesEq_refl` and `bytesEq_sound`, `Text.decEq`, `Text.digitsCore`.
 
-Two rules a body here follows. A `realize`'s signature names no evidence, so a function of
-Init that needs its own (`Char.ofNatAux`, `BitVec.ofNatLT`) has no body and its caller builds the
-value by constructors. And the library has no function of its own that takes evidence: a build's
-load does not read a call of one (`docs/OPEN.md` §1).
+Two rules a body here follows. A `realize`'s signature names no evidence. A function of Init
+that needs its own to build its value (`Char.ofNatAux`, `BitVec.ofNatLT`, `Option.get`) has no
+body, and its caller builds the value by constructors or goes another way; one that takes
+evidence and whose value does not turn on it has a body that takes none, and the theorem of
+its equation takes the evidence (`ByteArray.get`). And the library has no function of its own
+that takes evidence: a build's load does not read a call of one (`docs/OPEN.md` §1).
 
 `(= s t)` at `String` is in the elaborator's table of decisions: an `if` on it is the call of
 `String.decEq`, in the load that checks, in a build's reading and in the Rust reader, so a file
 that tests two texts for equality imports this file. A `Char` and a `UInt32` run as their
 number: no cell.
 
-Not here yet: Init's functions that DECODE — `String.fromUTF8?`, `String.toList`,
-`String.length`.
+Not here: Init's functions that DECODE — `String.fromUTF8?`, `String.toList`,
+`String.length` —, which are `utf8.shard`'s. A file that imports this one alone does not pay
+for Init's UTF-8 theory.
+
+## `utf8.shard`
+
+Init's text decoded: a text from bytes, a text's characters, its length. Each function is Init's
+own, `realize`d by a body that follows Init's definition — an index into the byte array, a test
+of a byte's bits, a loop that goes on at the index after a character.
+
+| Init's function | its body here | how the two are tied |
+|---|---|---|
+| `isInvalidContinuationByte`, `parseFirstByte` (under `ByteArray.utf8DecodeChar?`), `UInt8.utf8ByteSize` | Init's tests of a byte's bits, on the byte's number | Init decides two bytes' equality (`==`, `!=`, `=`); that is the equality of their numbers, by cases on it (`byte_bne_eq`, `beqIf_eq`, `eqIf_eq`) |
+| `assemble₂Unchecked`, `assemble₃Unchecked`, `assemble₄Unchecked` | Init's value: `UInt8.land`, `UInt32.shiftLeft`, `UInt32.lor` | by computation |
+| `assemble₂`, `assemble₄`, `verify₂` | Init's value, its comparisons of 32-bit words on their numbers; a character made by its constructor with the proof Init's definition gives | by computation |
+| `assemble₃`, `verify₃`, `verify₄` | a bound tested at a time where Init decides a conjunction | cases on the bounds |
+| `ByteArray.utf8DecodeChar?`, `ByteArray.validateUTF8At` | the byte at the index, then `Text.decodeFirst` / `Text.validFirst`: its bits tested, the bytes after it each at its index | Init's match on the byte's class hands each row the equation it was taken by; at a class known the match is that row (`fb_match_done`, …), and the class is known from the bits (`pfb_done`, …) |
+| `ByteArray.validateUTF8.go`, `ByteArray.utf8Decode?.go` | `Text.validGo`, `Text.decodeGo`: functions by a measure, the bytes left, their descents proven | Init's are by well-founded recursion on the same measure: induction on it, by Init's own unfolding (`go.eq_def`) |
+| `ByteArray.validateUTF8`, `ByteArray.utf8Decode?` | the loop from index 0 | by computation |
+| `String.fromUTF8?` | the validator run, the text made by Init's theorem that the validator is right (`ByteArray.validateUTF8_eq_true_iff`) | cases on the validator's answer |
+| `String.Internal.toArray` | the decoded array, or an empty one that no text reaches (`Option.getD`) | Init's `Option.get_eq_getD` |
+| `String.toList`, `String.length` | Init's value | by computation |
+
+Its own names: `Text.decodeFirst`, `Text.validFirst`, `Text.validGo`, `Text.decodeGo`; and for
+the proofs alone `Text.bne`, `Text.beqIf`, `Text.eqIf` (Init's three forms of a test of two
+bytes, so that a statement can be restated in them) and `Text.optCase`.
+
+What it costs. To check: a load that names one of these functions checks the part of Init's
+UTF-8 theory the proofs rest on — this file loads in about half a minute and three gigabytes
+on the loader's binary, six minutes on the bootstrap, where `string.shard` takes seconds. To
+run: Init's loops go by an index, and on today's engines a byte array is a list — a byte at
+an index costs the index, the array's size its length, each asked again at every character —
+so `String.fromUTF8?`, `String.toList` and `String.length` cost the square of a text's length.
+They are for the pieces a scanner cuts out of an input, not for a whole file.
 
 ## `derive.shard`
 

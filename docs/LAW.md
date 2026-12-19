@@ -834,8 +834,10 @@ admitted that the logic does not derive.
     out and never of a whole file; a linear program proven equal to the loop; or a
     buffer in the engines —, the first, the agent's lean: "Agreed with your lean on the
     choice -- proceed with stage 1 on that basis." (An assent to a stated lean: a
-    checkpoint.) Built of it: the library's programs for Init's text functions that
-    build (`v3/std/string.shard`); and `(= s t)` at two texts read as Init's decision
+    checkpoint.) Built of it: the library's programs for Init's text functions, those
+    that build (`v3/std/string.shard`) and those that decode (`v3/std/utf8.shard`:
+    a text from bytes by Init's validator, a text's characters, its length), each held
+    equal to Init's definition by K; and `(= s t)` at two texts read as Init's decision
     by the load that checks, a build's reading and the Rust reader, a character and a
     32-bit word each its number at run time. The Rust reader, which is trusted, was
     edited in two places for that — a row type's name added to a list, and `=` at two
@@ -845,8 +847,7 @@ admitted that the logic does not derive.
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;
-    Init's functions that decode a text, and any toolchain source on `String`
-    (`OPEN.md` §3). Said to the owner with
+    any toolchain source on `String` (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 
