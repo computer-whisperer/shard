@@ -77,7 +77,7 @@
 # With no argument every program is checked, at most V3_CLAIM_JOBS of them at a time (default
 # 3) AND BY MEMORY: a program's build holds about 4 GB while it lasts, and the built
 # program's run after it — the claim's proofs, the two views' directories checked, and every
-# theorem checked once more linked — from 1 GB to 25, by the program (measured:
+# theorem checked once more linked — from 1 GB to 20, by the program (measured:
 # docs/OPEN.md §1; a bound for each: `peak`, below). A program
 # is started where the peaks of those running and its own stay within V3_CLAIM_GB (default:
 # seven tenths of the memory free at the start, at most 280). NATIVE ONLY — an entrypoint of
@@ -86,7 +86,7 @@
 # of the toolchain's two views: half a minute on their kept checks, which `v3/build.sh --keep`
 # makes — about three minutes, once for a loader — and the sweep runs before its builds start;
 # about three minutes for a build that finds none and checks the two itself. Its run is one
-# to five minutes, `lex`'s nine) — after `v3/build.sh --all`.
+# to five minutes, `lex`'s twenty) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -94,7 +94,7 @@ ME=v3/compile/test/claim_build.sh
 # the most a program's run holds, in GB (docs/OPEN.md §1), for the sweep's lanes
 peak() {
   case $1 in
-    lex) echo 28;;
+    lex) echo 22;;
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;

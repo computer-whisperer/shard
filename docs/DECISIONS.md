@@ -3388,6 +3388,18 @@ entries are explained under "Measured" at the end.
   of cells copied into a block). The layout library's blocks have no program on them now.
   NOT LIFTED, and wanted by a parser: one result word, six argument words, the pass's
   order of calls, a store of one byte.
+  Measured (2026-12-19, the dev box, the lexer's build program on its claim, the two views
+  checked and linked, the file written): 20 questions filled — seven facts, twelve ties,
+  the file's theorem —, the file 6,954 bytes for 7,774, 1,190 s and 20 GB where the code
+  before it took 532 s and 25.5: fewer and larger ties, the loop's alone 6 m 53 s. The
+  file on the processor, of the tree's 1,073 sources below 118,000 bytes (5.9 megabytes):
+  each written as the meaning run by an engine writes it, 24 bytes allotted a token — 6.0
+  a byte read — and 1.3 a byte read for the text, where the code before it allotted some
+  150 a byte read and 33 a byte written; the largest, 116 kilobytes, in 4 ms. Every hand
+  proof of the two new libraries' files was accepted at its first checked load but for
+  names not in scope; the walk filled each tie at its first run but the loop's end (two
+  functions opened that the result is stated with) and the close of one whose lemma left a
+  word free (`OPEN.md` §1).
 
 ## Proofs and automation
 

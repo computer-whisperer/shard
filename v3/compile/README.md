@@ -1048,7 +1048,7 @@ its source unchanged: eight functions over a state of four constructors, a token
 step's result, lists of bytes and of tokens, an option. AS A PROGRAM: `lex FILE` opens the
 file, reads it into a room, lexes the bytes, WRITES THE TOKENS a line each, and its status
 says how it went (`lex_main.shard`). Twelve ties and the file's theorem, each `auto walk`;
-no proof is written for a tie.
+no proof is written for a tie. Its file is 6,954 bytes.
 
 - NOTHING IS ALLOTTED A BYTE READ (`lib/recs.shard`; the lexer's side, `lex_rec.shard`). The
   meaning holds a state, an open token's bytes as a list and the tokens so far as a list;
@@ -1070,8 +1070,10 @@ no proof is written for a tie.
     `rec_pushed`): `alloc`'s block is at the mark (`heap.shard` `fresh`), so the array goes
     on where it ended. The list the lexer holds last-first IS the array in order: the
     meaning's `rev_toks` is no code, and neither is `em` of a token's bytes.
-  So a run allots 24 bytes a token and nothing else until the lines are made. Nothing else
-  may be allotted while an array is open: `rtop` says the array ends at the mark.
+  So a run allots 24 bytes a token and nothing else until the lines are made: of the
+  tree's sources below its limit — 1,073 files, 5.9 megabytes, a token every four bytes —
+  6.0 bytes a byte read, and 1.3 more for the text written. Nothing else may be allotted
+  while an array is open: `rtop` says the array ends at the mark.
 - THE LOOP IS ONE FUNCTION (`lex_ir.shard` 2, `lx_loop`): `lex_bytes` whole — the input's
   end, a byte's move from each state — in six parameter words, calling itself last. ITS TIE
   IS SPLIT FOUR TIMES IN A ROW (`walk.shard` "splits in a row"; `claim_build.shard`
