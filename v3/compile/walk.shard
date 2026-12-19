@@ -70,7 +70,9 @@
 ;;; FACTS SAID AS PIECES: where a kit hands the names of a library that says memory as pieces
 ;;; apart (`tie_pieces`), a goal of that library's fact is closed by reading the fact, a
 ;;; piece is opened before a statement is walked and the fact goes over a store by the
-;;; library's one lemma ("facts said as pieces" below). The walk names no such library.
+;;; library's one lemma; and a fact that the memory is an earlier one but for a range is
+;;; carried to the memory now, over any number of changes ("facts said as pieces" below).
+;;; The walk names no such library.
 ;;;
 ;;; What it does not do: carry a fact about what a function left unchanged over more than one
 ;;; change of memory; settle a meaning's test that is not an `if` over a comparison of numbers
@@ -1233,36 +1235,41 @@
 ;; a word at an address — `(W v a)` —, the head a lemma that opens a piece concludes under
 ;; and the lemma that restates it as the fact, the lemma of a store — from `(F lo hi M (J (W
 ;; v a) R))` to the same of M with w stored at a, `(W w a)` in front —, the lemma that lets
-;; the piece in front go, the cut — `(F … (J X R1)) → ((F … (J X R1)) → G) → G` —, and the
-;; lemmas that bring the piece at the place 1, 2, … to the front
-(type TwPc (TwPc Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol (List Symbol)))
+;; the piece in front go, the cut — `(F … (J X R1)) → ((F … (J X R1)) → G) → G` —, the head
+;; of the fact that a memory is an earlier one but for a range, the later memory its last
+;; argument (`since`: what ties the memory now to one a description names), and the lemmas
+;; that bring the piece at the place 1, 2, … to the front
+(type TwPc (TwPc Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol (List Symbol)))
 (fn tw_pc_fact ((nm TwPc)) Symbol
   (match nm
-    ((TwPc f _ _ _ _ _ _ _ _) f)))
+    ((TwPc f _ _ _ _ _ _ _ _ _) f)))
 (fn tw_pc_join ((nm TwPc)) Symbol
   (match nm
-    ((TwPc _ j _ _ _ _ _ _ _) j)))
+    ((TwPc _ j _ _ _ _ _ _ _ _) j)))
 (fn tw_pc_word ((nm TwPc)) Symbol
   (match nm
-    ((TwPc _ _ w _ _ _ _ _ _) w)))
+    ((TwPc _ _ w _ _ _ _ _ _ _) w)))
 (fn tw_pc_opened ((nm TwPc)) Symbol
   (match nm
-    ((TwPc _ _ _ o _ _ _ _ _) o)))
+    ((TwPc _ _ _ o _ _ _ _ _ _) o)))
 (fn tw_pc_restate ((nm TwPc)) Symbol
   (match nm
-    ((TwPc _ _ _ _ r _ _ _ _) r)))
+    ((TwPc _ _ _ _ r _ _ _ _ _) r)))
 (fn tw_pc_store ((nm TwPc)) Symbol
   (match nm
-    ((TwPc _ _ _ _ _ s _ _ _) s)))
+    ((TwPc _ _ _ _ _ s _ _ _ _) s)))
 (fn tw_pc_drop ((nm TwPc)) Symbol
   (match nm
-    ((TwPc _ _ _ _ _ _ d _ _) d)))
+    ((TwPc _ _ _ _ _ _ d _ _ _) d)))
 (fn tw_pc_cut ((nm TwPc)) Symbol
   (match nm
-    ((TwPc _ _ _ _ _ _ _ c _) c)))
+    ((TwPc _ _ _ _ _ _ _ c _ _) c)))
+(fn tw_pc_since ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc _ _ _ _ _ _ _ _ e _) e)))
 (fn tw_pc_picks ((nm TwPc)) (List Symbol)
   (match nm
-    ((TwPc _ _ _ _ _ _ _ _ ps) ps)))
+    ((TwPc _ _ _ _ _ _ _ _ _ ps) ps)))
 ;; the row a kit adds to its rules, and the row read back
 (fn tie_pieces
   ((fact Symbol)
@@ -1273,15 +1280,18 @@
    (store Symbol)
    (drop Symbol)
    (cut Symbol)
+   (since Symbol)
    (picks (List Symbol)))
   (Prod Symbol (List Symbol))
   (Prod.mk (sym "pieces")
     (cons fact
-      (cons join (cons word (cons opened (cons restate (cons store (cons drop (cons cut picks))))))))))
+      (cons join
+        (cons word
+          (cons opened (cons restate (cons store (cons drop (cons cut (cons since picks)))))))))))
 (fn tw_pc ((cx TwCx)) (Option TwPc)
   (match (tw_lookup (sym "pieces") (tw_cx_rules cx))
-    ((cons f (cons j (cons w (cons o (cons r (cons s (cons d (cons c ps))))))))
-     (some (TwPc f j w o r s d c ps)))
+    ((cons f (cons j (cons w (cons o (cons r (cons s (cons d (cons c (cons e ps)))))))))
+     (some (TwPc f j w o r s d c e ps)))
     (_ none)))
 ;; a goal of the fact's head, where a kit handed the names
 (fn tw_at_fact ((cx TwCx) (t Expr)) Bool
@@ -1595,7 +1605,10 @@
 ;; such a goal inside a search: the pieces as they stand. Where one is not there: a goal that
 ;; wants one piece and any rest is a kit's lemma's to make (`tw_fit_own`); a goal that wants
 ;; more is CUT (`own_then`) — the first piece missing shown in front of some rest, then the
-;; goal again under that fact
+;; goal again under that fact. A cut takes no level of the depth: the goal after it is the
+;; goal before it with one fact more, and a description that wants two pieces made is cut
+;; twice with a lemma's premises under each; what bounds a run of cuts is the count of steps,
+;; of which each takes eight
 (fn tw_own_way
   ((nm TwPc)
    (st Proof)
@@ -1640,7 +1653,7 @@
              (none (TwA b none m))
              ((some st3)
               (if (< d 1) (TwA b none m)
-              (tw_dfs_in st3 (cons (TwG g1 d) (cons (TwG g2 (- d 1)) rest)) cx kit (- b 1) m)))))))
+              (tw_dfs_in st3 (cons (TwG g1 d) (cons (TwG g2 d) rest)) cx kit (- b 8) m)))))))
        (_ (TwA b none m)))))))
 ;; a term of one opening of a goal as a term of another opening of the same hypotheses: each
 ;; local replaced by the local at its place. An unknown is its number applied to the locals,
@@ -1999,7 +2012,9 @@
                (tw_carry_own nm st st2 g hyps m1 cx i n ok no (resolved st2 ty0))
              (if (tw_is (resolved st2 ty0) (tw_pc_opened nm))
                (tw_carry_in st g hyps m1 cx (+ i 1) n ok no)
-               (tw_carry_any st st2 g hyps m1 cx i n ok no (resolved st2 ty0)))))))
+             (if (tw_is (resolved st2 ty0) (tw_pc_since nm))
+               (tw_carry_as st g hyps m1 cx i n ok no (tw_since_now (resolved st2 ty0) m1))
+               (tw_carry_any st st2 g hyps m1 cx i n ok no (resolved st2 ty0))))))))
          ((Prod.mk _ none) (tw_carry_in st g hyps m1 cx (+ i 1) n ok no)))))
     (TwC st g ok no)))
 ;; a fact of any kind, its type `ty`: stated of the memory now and proven by the keeps
@@ -2016,7 +2031,28 @@
    (no Int)
    (ty Expr))
   TwC
-  (match (tw_moved st2 ty m1)
+  (tw_carry_as st g hyps m1 cx i n ok no (tw_moved st2 ty m1)))
+;; a fact that a memory is an earlier one but for a range, where a kit named its head (the
+;; row's `since`): stated of the memory now in the later one's place — so what a description
+;; says of the earlier memory stays tied to the memory now over any number of changes
+(fn tw_since_now ((ty Expr) (m1 Expr)) (Option Expr)
+  (match (rev (get_app_args ty))
+    (nil none)
+    ((cons b r) (if (expr_eq b m1) none (some (mk_app_n (get_app_fn ty) (rev (cons m1 r))))))))
+;; the fact as it is to stand, where it does not stand yet: proven by the keeps and the kit
+(fn tw_carry_as
+  ((st Proof)
+   (g Goal)
+   (hyps (List Expr))
+   (m1 Expr)
+   (cx TwCx)
+   (i Int)
+   (n Int)
+   (ok Int)
+   (no Int)
+   (moved (Option Expr)))
+  TwC
+  (match moved
     (none (tw_carry_in st g hyps m1 cx (+ i 1) n ok no))
     ((some ty1)
      (if (tw_held st hyps ty1) (tw_carry_in st g hyps m1 cx (+ i 1) n ok no)
@@ -2880,20 +2916,42 @@
 (fn tw_why ((x Symbol) (why (List Int))) (List Int)
   (append (chars_of_sym x) (append (utf8 " — ") why)))
 (fn tw_explain_hyps
-  ((st Proof) (g Goal) (hyps (List Expr)) (hs (List Expr)) (i Int) (acc (List (List Int))))
+  ((st Proof)
+   (g Goal)
+   (cx TwCx)
+   (hyps (List Expr))
+   (hs (List Expr))
+   (i Int)
+   (acc (List (List Int))))
   (List (List Int))
   (match hs
     (nil acc)
     ((cons h r)
-     (tw_explain_hyps st g hyps r (+ i 1)
+     (tw_explain_hyps st g cx hyps r (+ i 1)
        (match (apply_term st g hyps h)
-         ((Done (Prod.mk _ ps))
+         ((Done (Prod.mk st1 ps))
           (append acc
-            (list
+            (cons
               (append (utf8 "hypothesis ")
                 (append (show_int i)
-                  (append (utf8 " applies, premises: ") (show_int (List.length ps))))))))
+                  (append (utf8 " applies, premises: ") (show_int (List.length ps)))))
+              (tw_explain_prems st1 ps cx 0))))
          ((Refused _ _) acc))))))
+;; the premises a hypothesis left, each in turn as a search under it has them — one level
+;; less to go, what an earlier one settled kept —: which do not close, and what each asks
+(fn tw_explain_prems ((st Proof) (ps (List Goal)) (cx TwCx) (i Int)) (List (List Int))
+  (match ps
+    (nil nil)
+    ((cons p r)
+     (match (tw_solve st (list (TwG p (- (tw_depth) 1))) cx (tw_cx_kit cx) (tw_budget))
+       ((TwR _ (some st1)) (tw_explain_prems st1 r cx (+ i 1)))
+       ((TwR _ none)
+        (match (goal_open st p)
+          ((Prod.mk st1 (Prod.mk _ t))
+           (cons
+             (append (utf8 "  its premise ")
+               (append (show_int i) (append (utf8 " does not close: ") (show_expr (resolved st1 t)))))
+             (tw_explain_prems st r cx (+ i 1))))))))))
 (fn tw_explain_kit ((st Proof) (g Goal) (k TwKey) (ls (List TwL)) (acc (List (List Int))))
   (List (List Int))
   (match ls
@@ -2937,7 +2995,7 @@
      (match (goal_open st1 g)
        ((Prod.mk st2 (Prod.mk hyps t))
         (tw_explain_kit st2 g (tw_key_of (resolved st2 t)) (tw_cx_kit cx)
-          (tw_explain_hyps st2 g hyps hyps 0
+          (tw_explain_hyps st2 g cx hyps hyps 0
             (list
               (match (goal_step st2 g (NRfl))
                 ((Done _) (utf8 "rfl closes it"))

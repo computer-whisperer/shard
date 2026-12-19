@@ -3449,6 +3449,91 @@ entries are explained under "Measured" at the end.
   names not in scope; the walk filled each tie at its first run but the loop's end (two
   functions opened that the result is stated with) and the close of one whose lemma left a
   word free (`OPEN.md` §1).
+- **Writes in place: memory said as pieces that lie apart, a library; the walk reads a fact
+  made of pieces and names no library** (2026-12-19; `LAW.md` §6 rulings 46 and 47). The
+  owner released the step ("Good, let's start with step 2"), took the form on its report
+  ("Form A sounds good") and gave the place its direction: "my default position is that
+  stuff like this should not be built as an assumption in the compiler when it can be
+  reworked to be one of many libraries that do the same." All below is THE AGENT'S, built
+  and reported; of it the owner chose the form among three and ruled the place.
+  WHY THE POOL OF ONE PREDICATE DID NOT SCALE, read from `lib/pool.shard`: its state is one
+  predicate of the whole memory with the blocks' addresses as lists, and that two blocks lie
+  apart is shown pair by pair — every store's effect on every part is a lemma, and a second
+  chain is not sayable. A write into ONE structure was never the difficulty (a lemma over
+  the stores as written, from the fact about the memory before); every OTHER fact proven
+  again, by hand and per layout, was.
+  THE FORM (`v3/compile/lib/own.shard`). A piece is some addresses and a memory that holds
+  its bytes there; `(star A B)` is two parts apart, EACH WITH A MEMORY OF ITS OWN that is the
+  whole's on its addresses; `(own lo hi m A)` is a piece inside [lo, hi) whose memory is m's
+  there. So nothing is asked of B when A's bytes change, and the store is one lemma for any
+  rest. Chosen over: partial maps from addresses to bytes joined where disjoint (the usual
+  model: equality of functions, and option cases at every step of the algebra's proofs);
+  predicates of the whole memory with a stated footprint (each piece then owes that it
+  reads nothing outside its footprint, and a rest that is a parameter would owe it as a
+  premise of every tie); facts about the whole memory with footprints stated beside them
+  and their apartness as facts between pairs (the second form put to the owner: the pool's
+  difficulty again, and found by search). An `own` that MAY LET A PIECE GO (`own_drop`: it
+  says of SOME piece inside the range) over one that says of the whole range exactly: a
+  region that gives nothing back is then said with no lemma, and nothing built needed the
+  other.
+  A TIE SAYS "FOR ANY REST", the rest a parameter of the theorem. The intermediate
+  language's run lets code write wherever a run may, so "it touched nothing else" is no law
+  of the language. Turned down: a run that keeps what a function may write and stops
+  outside it, which would make the rule a theorem of the language once — a change of the
+  machine every pass theorem is proven over, for what a parameter states.
+  AN ADDRESS IS SOME WORD (the relational tie), and a pool's state is A COUNT of free blocks
+  — a list of units, so that a tie splits on it —, where the pool of one predicate has the
+  addresses as lists and its ties name the address an allocation gives as a function of
+  them. A function that frees a chain would otherwise have to name the cells' addresses.
+  A PIECE'S LAST ARGUMENT IS ITS ADDRESS: a piece without it is what a function is said to
+  make, with no lambda in a claim, and it is the key a walk finds a piece by.
+  WHAT A LEMMA THAT OPENS A PIECE SAYS: the words the piece hides are NAMED AS THE MEMORY'S
+  OWN LOADS, so opening binds nothing and is one lemma applied forward; turned down: an
+  existential opened in the walk (new locals at a point of the walk that has no rule for
+  them). It concludes under the fact's other name, `opened`, by which a walk tells a lemma
+  to apply forward from one to apply to a goal.
+  THE WALK (`walk.shard` "facts said as pieces"). A goal of the fact's head is read, not
+  searched — a fact applied to a description it does not fit is refused only after both are
+  unfolded (`OPEN.md` §1), which a kit of lemmas would pay at every piece; pieces are
+  followed BY THEIR PLACE, never by their term (a term of one opening of a goal is no term
+  of the next: two errors of the build were that); a piece is opened BEFORE a statement is
+  walked, since a store must find its word as a piece of the fact on the main goal; a piece
+  wanted and not held is made by a lemma that concludes it, the goal first CUT where it
+  wants more — so no statement with an unknown is ever stated. THE NAMES ARE A KIT'S
+  (ruling 47): a row of the rules' table made by `tie_pieces`, the channel a library's own
+  rules of a call already take; with no row the walk does what it did. Turned down: the
+  library as a file of the compile system that the walk names (as first built: the test of
+  ruling 37's line failed on it, rightly); the matcher itself outside the walk (a step of a
+  walk's search cannot be handed in: shard has no function values at run time, and the
+  search's recursion would have to take it as a template's parameter throughout).
+  WHAT STANDS OUTSIDE THE RANGE AND IS POINTED AT — the strings of a chain's cells — is said
+  in a memory the description NAMES (`schain slo shi mS l a`), and a tie holds beside it that
+  the memory now is that one but for the range (`changed_in mS lo hi m`). A piece cannot
+  say it of the memory now: a piece's memory is its own addresses', and the rest of a store's
+  lemma is left as it stands. Turned down: the strings said in the memory now and moved at
+  every store by a lemma of the chain (a word loaded in one memory and a lemma about another
+  do not meet as written, and the chain would be restated at each store). So that fact must
+  reach every later memory, and the walk carried no fact of TWO memories: the row names its
+  head (`since`) and such a fact is restated with the memory now as its later one, proven by
+  the kit as any carried fact is. Turned down: a lemma shaped for the count of a function's
+  stores (it would be written again for the next function), and a deeper search for every
+  premise.
+  A CUT TAKES NO LEVEL of the search's depth and eight of its count of steps: a description
+  that wants two pieces made — a pool closed again and a chain's new first cell — is cut
+  twice with a lemma's premises under each, and at a level a cut the second never closed.
+  THE OLDER LIBRARIES STAY AS THEY ARE and meet this one at a range's bounds (`own_out`,
+  `own_keep`). `lib/pool.shard` and `thrice` stand until that program's functions are tied
+  this way.
+  Measured (2026-12-19, the dev box): `own`'s build program on its claim — seven ties
+  filled, K accepting each, 13 s and 1 GB; the library's 79 theorems each accepted at its
+  first checked load but for parentheses and a projection applied to arguments; a caller of
+  `alloc`, `free` and a chain given back each tied at the first run that had its lemmas,
+  `free` with no lemma added. The builder did not: its tie stayed open for three causes —
+  the cut's level, the fact of two memories not carried, and a bound its claim had left
+  out —, and a guess at the first alone was wrong; they were found once the walk's report
+  of an open goal said which premise of a hypothesis that applies does not close
+  (`tie_explain`). The lemmas: 43 of the form and 12 of a tie, for any layout; 24 for the
+  pool, its room and the chain, where `lib/pool.shard` has 77 for the pool and one chain.
 
 ## Proofs and automation
 

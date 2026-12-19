@@ -179,7 +179,7 @@ view (below, "A function as a module"). So are a function that writes into a buf
 given and two callers above it, compiled and in one file, proven to that file's exit status;
 the form of that function's view is the tree's and not agreed by the owner (below, "A function
 that writes"). Of these each function's low form, its intermediate code and the certificate
-are written by hand. Beside them stand the programs whose proofs a build makes (twenty-six
+are written by hand. Beside them stand the programs whose proofs a build makes (twenty-seven
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them
@@ -491,7 +491,14 @@ Open in §5's form, each found by the trial or by the review before it:
   state is its loop's own words, nothing is allotted a byte read, a token is three words
   (`v3/compile/README.md`, "Types of a meaning's own"). Not built there: a type that holds
   a list of itself, memory given back — the records and the lines stay until the process
-  ends —, a store of one byte and a value narrower than a word;
+  ends —, a store of one byte and a value narrower than a word. And for CODE THAT WRITES IN
+  PLACE there is a library that says a range of memory as pieces that lie apart, with one
+  lemma for a store whatever the rest is (`v3/compile/lib/own.shard`; `LAW.md` §6 rulings
+  46 and 47): a function's tie is stated for any rest of the range, a callee's tie is met
+  with the pieces it names, and a pool's `alloc` and `free`, a chain of cells built by a
+  loop that calls `alloc` and one given back are tied so with no proof written
+  (`v3/compile/README.md`, "Memory a program overwrites") — no program's file stands on it
+  yet;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A view's statement names the value and its representation (`LAW.md` §6, 41), so the layout
   of a value that crosses is part of the interface, and a library that changes it changes its

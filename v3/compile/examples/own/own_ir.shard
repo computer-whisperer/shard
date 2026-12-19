@@ -1,0 +1,81 @@
+;;; v3/compile/examples/own/own_ir.shard — code that WRITES IN PLACE, in the intermediate language, by
+;;; hand: what own_claim.shard states its ties of (lib/own.shard, lib/blocks.shard). 0 a
+;;; cell's word made one more where it stands; 1 a block's two words set; 2 ALLOC, a block
+;;; taken from a pool; 3 FREE, a block given back; 4 a cell made, a caller of 2; 5 a chain
+;;; of cells given back, each cell freed as the chain is followed; 6 a chain BUILT, a cell
+;;; allocated (2) for each string of a list.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; 0: a cell's address — its word loaded, one added, stored back
+(fn own_code0 () IFn
+  (MkIFn 1 1
+    (SLet 1 (ELoad (EVar 0))
+      (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (SStore (EVar 0) (EVar 1) (SRet (ENum (w64 0))))))))
+
+;; 1: a block's address — 5 stored in its first word, 7 in its second
+(fn own_code1 () IFn
+  (MkIFn 1 1
+    (SStore (EVar 0) (ENum (w64 5))
+      (SLet 1 (EOp OAdd (EVar 0) (ENum (w64 8)))
+        (SStore (EVar 1) (ENum (w64 7)) (SRet (ENum (w64 0))))))))
+
+;; 2: ALLOC — the pool's address; the first free block where there is one, its next made the
+;;    head; else a fresh block at the mark, the mark moved on by 16 (thrice_ir.shard's 4)
+(fn own_code2 () IFn
+  (MkIFn 1 3
+    (SLet 1 (ELoad (EVar 0))
+      (SIf (EVar 1) CLtu (ENum (w64 1))
+        (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 8)))
+          (SLet 1 (ELoad (EVar 2))
+            (SLet 3 (EOp OAdd (EVar 1) (ENum (w64 16))) (SStore (EVar 2) (EVar 3) (SRet (EVar 1))))))
+        (SLet 2 (ELoad (EVar 1)) (SStore (EVar 0) (EVar 2) (SRet (EVar 1))))))))
+
+;; 3: FREE — a block's address, the pool's: the old head stored in the block's first word, the
+;;    block's address in the head
+(fn own_code3 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad (EVar 1))
+      (SStore (EVar 0) (EVar 2) (SStore (EVar 1) (EVar 0) (SRet (ENum (w64 0))))))))
+
+;; 4: A CELL MADE — the pool's address, two words: a block allocated (2), the words stored in
+;;    it, its address answered
+(fn own_code4 () IFn
+  (MkIFn 3 1
+    (SCall 3 (CFn 2) (list (EVar 0))
+      (SStore (EVar 3) (EVar 1)
+        (SLet 1 (EOp OAdd (EVar 3) (ENum (w64 8))) (SStore (EVar 1) (EVar 2) (SRet (EVar 3))))))))
+
+;; 5: A CHAIN GIVEN BACK — a cell's address (0 where the chain ends), the pool's: the next
+;;    cell's address loaded, the cell freed (the old head in its first word, its address in
+;;    the head), and on
+(fn own_code5 () IFn
+  (MkIFn 2 2
+    (SIf (EVar 0) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 8)))
+        (SLet 2 (ELoad (EVar 2))
+          (SLet 3 (ELoad (EVar 1))
+            (SStore (EVar 0) (EVar 3)
+              (SStore (EVar 1) (EVar 0) (STail (CFn 5) (list (EVar 2) (EVar 1)))))))))))
+
+;; 6: THE BUILDER — the list's address, its count, the pool's address, the chain so far: for
+;;    each string a cell allocated, the string's address and the chain so far stored in it
+(fn own_code6 () IFn
+  (MkIFn 4 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (EVar 3))
+      (SCall 5 (CFn 2) (list (EVar 2))
+        (SLet 4 (ELoad (EVar 0))
+          (SStore (EVar 5) (EVar 4)
+            (SLet 4 (EOp OAdd (EVar 5) (ENum (w64 8)))
+              (SStore (EVar 4) (EVar 3)
+                (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 8)))
+                  (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1)))
+                    (STail (CFn 6) (list (EVar 0) (EVar 1) (EVar 2) (EVar 5)))))))))))))

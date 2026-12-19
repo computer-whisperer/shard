@@ -9,12 +9,17 @@
 (use compile.lib.own)
 (use compile.ir)
 (use compile.ir.ICmp)
+(use compile.ir.IExp)
 (use compile.ir_laws)
 (use compile.lib.own_at)
+(use compile.lib.rep)
+(use compile.tie)
 (use models.x86.bytes)
 (use models.x86.laws)
 (use models.x86.word)
 (use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Option none some)
 (use Init.Bool false true)
 (use Init.List cons nil)
 
@@ -739,3 +744,504 @@
     (have h1 (<= (+ (w64_val top) 16) (+ hi (* 16 (List.length (@List.nil Unit))))) (exact h))
     (have e (= (List.length (@List.nil Unit)) 0) rfl)
     (arith h1 e)))
+
+;; ---- a cell of two words that are said ----------------------------------------------------------------------
+(def pair2 ((x (BitVec 64)) (y (BitVec 64)) (a (BitVec 64)) (d (-> Nat Prop)) (mh Mem)) Prop
+  (star (pt x a) (pt y (w64_add a (w64 8))) d mh))
+(theorem pair2_close
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (x (BitVec 64))
+   (y (BitVec 64))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (h (own lo hi m (star (pt x a) (star (pt y (w64_add a (w64 8))) R)))))
+  (own lo hi m (star (pair2 x y a) R))
+  (by
+    (exact
+      (own_front lo hi m (star (pt x a) (pt y (w64_add a (w64 8)))) (pair2 x y a) R
+        (fun ((d (-> Nat Prop)) (mh Mem) (k (star (pt x a) (pt y (w64_add a (w64 8))) d mh))) k)
+        (own_join lo hi m (pt x a) (pt y (w64_add a (w64 8))) R h)))))
+
+;; ---- room for a block of each string of a list ---------------------------------------------------------------
+;; fresh blocks for those the free blocks do not cover (as many again are counted on both
+;; sides, so that nothing is taken away)
+(def pool_room ((hi Nat) (top (BitVec 64)) (fr (List Unit)) (ss (List (List Nat)))) Prop
+  (<= (+ (w64_val top) (* 16 (List.length ss))) (+ hi (* 16 (List.length fr)))))
+(theorem pool_room_head
+  ((hi Nat)
+   (top (BitVec 64))
+   (fr (List Unit))
+   (s0 (List Nat))
+   (r0 (List (List Nat)))
+   (hroom (pool_room hi top fr (cons s0 r0))))
+  (pool_room1 hi top fr)
+  (by
+    (have c1 (<= (+ (w64_val top) (* 16 (+ (List.length r0) 1))) (+ hi (* 16 (List.length fr))))
+      (exact hroom))
+    (show (<= (+ (w64_val top) 16) (+ hi (* 16 (List.length fr)))))
+    (arith)))
+(theorem pool_room_step
+  ((hi Nat)
+   (top (BitVec 64))
+   (s0 (List Nat))
+   (r0 (List (List Nat)))
+   (hhi (<= hi 140737488355328))
+   (fr (List Unit)))
+  (-> (pool_room hi top fr (cons s0 r0)) (pool_room hi (ptop top fr) (pn fr) r0))
+  (by
+    (induction fr
+      ((nil () (intro h)
+         (have c1 (<= (+ (w64_val top) (* 16 (+ (List.length r0) 1))) (+ hi (* 16 0))) (exact h))
+         (have hk16 (< (+ (w64_val top) 16) 18446744073709551616) (arith))
+         (have e16 (= (w64_val (w64_add top (w64 16))) (+ (w64_val top) 16))
+           (exact (w64_val_add top (w64_val top) 16 (Eq.refl (w64_val top)) hk16)))
+         (show (<= (+ (w64_val (w64_add top (w64 16))) (* 16 (List.length r0))) (+ hi (* 16 0))))
+         (rw e16)
+         (arith))
+       (cons (b r ih) (intro h)
+         (have c1
+           (<= (+ (w64_val top) (* 16 (+ (List.length r0) 1))) (+ hi (* 16 (+ (List.length r) 1))))
+           (exact h))
+         (show (<= (+ (w64_val top) (* 16 (List.length r0))) (+ hi (* 16 (List.length r)))))
+         (arith))))))
+(theorem pool_room_rest
+  ((hi Nat)
+   (top (BitVec 64))
+   (fr (List Unit))
+   (s0 (List Nat))
+   (r0 (List (List Nat)))
+   (hhi (<= hi 140737488355328))
+   (hroom (pool_room hi top fr (cons s0 r0))))
+  (pool_room hi (ptop top fr) (pn fr) r0)
+  (by (exact (pool_room_step hi top s0 r0 hhi fr hroom))))
+
+;; ---- a chain of cells of strings ---------------------------------------------------------------------------
+;; A list of strings as CELLS of two words in the range: a string's address and the next
+;; cell's, 0 where the list ends. The strings are not the range's: they stand in [slo, shi)
+;; of a memory `mS` named by the claim — the memory before the range was written, of which
+;; the memory now differs in the range alone
+(def schain
+  ((slo Nat) (shi Nat) (mS Mem) (l (List (List Nat))) (a (BitVec 64)) (d (-> Nat Prop)) (mh Mem))
+  Prop
+  (measure (struct l))
+  (match l
+    (nil (fact (= a (w64 0)) d mh))
+    ((cons s r)
+     (ex1
+       (fun ((sa (BitVec 64)))
+         (ex1
+           (fun ((nxt (BitVec 64)))
+             (star (fact (str_rep slo shi mS sa s))
+               (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))))))
+       d
+       mh))))
+;; no cell: the address is 0
+(theorem schain_nil_test
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (h (own lo hi m (star (schain slo shi mS nil a) R))))
+  (= (icmp CLtu a (w64 1)) true)
+  (by
+    (have h1 (own lo hi m (star (fact (= a (w64 0))) R))
+      (exact
+        (own_front lo hi m (schain slo shi mS nil a) (fact (= a (w64 0))) R
+          (fun ((d (-> Nat Prop)) (mh Mem) (k (schain slo shi mS nil a d mh))) k)
+          h)))
+    (have e (= a (w64 0)) (exact (own_fact_is lo hi m (= a (w64 0)) R h1)))
+    (rw e)
+    rfl))
+;; a first cell's parts, for some two words
+(theorem schain_parts
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (s (List Nat))
+   (r (List (List Nat)))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (h (own lo hi m (star (schain slo shi mS (cons s r) a) R))))
+  (exists ((sa (BitVec 64)))
+    (exists ((nxt (BitVec 64)))
+      (and (str_rep slo shi mS sa s)
+        (own lo hi m
+          (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R)))))))
+  (by
+    (have h1
+      (own lo hi m
+        (star
+          (ex1
+            (fun ((sa (BitVec 64)))
+              (ex1
+                (fun ((nxt (BitVec 64)))
+                  (star (fact (str_rep slo shi mS sa s))
+                    (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))))))))
+          R))
+      (exact
+        (own_front lo hi m (schain slo shi mS (cons s r) a)
+          (ex1
+            (fun ((sa (BitVec 64)))
+              (ex1
+                (fun ((nxt (BitVec 64)))
+                  (star (fact (str_rep slo shi mS sa s))
+                    (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))))))))
+          R
+          (fun ((d (-> Nat Prop)) (mh Mem) (k (schain slo shi mS (cons s r) a d mh))) k)
+          h)))
+    (cases
+      (own_ex1 lo hi m
+        (fun ((sa (BitVec 64)))
+          (ex1
+            (fun ((nxt (BitVec 64)))
+              (star (fact (str_rep slo shi mS sa s))
+                (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))))))
+        R
+        h1)
+      ((intro (sa k1)
+         (cases
+           (own_ex1 lo hi m
+             (fun ((nxt (BitVec 64)))
+               (star (fact (str_rep slo shi mS sa s))
+                 (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))))
+             R
+             k1)
+           ((intro (nxt k2)
+              (have k3
+                (own lo hi m
+                  (star (fact (str_rep slo shi mS sa s))
+                    (star
+                      (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))
+                      R)))
+                (exact
+                  (own_split lo hi m
+                    (star (fact (str_rep slo shi mS sa s))
+                      (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))))
+                    (fact (str_rep slo shi mS sa s))
+                    (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))
+                    R
+                    (fun
+                      ((d (-> Nat Prop))
+                       (mh Mem)
+                       (k
+                         (star (fact (str_rep slo shi mS sa s))
+                           (star (pt sa a)
+                             (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))
+                           d
+                           mh)))
+                      k)
+                    k2)))
+              (have hp (str_rep slo shi mS sa s)
+                (exact
+                  (own_fact_is lo hi m (str_rep slo shi mS sa s)
+                    (star
+                      (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))
+                      R)
+                    k3)))
+              (have k4
+                (own lo hi m
+                  (star
+                    (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))
+                    R))
+                (exact
+                  (own_drop lo hi m (fact (str_rep slo shi mS sa s))
+                    (star
+                      (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))
+                      R)
+                    k3)))
+              (have k5
+                (own lo hi m
+                  (star (pt sa a)
+                    (star (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)) R)))
+                (exact
+                  (own_split lo hi m
+                    (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))
+                    (pt sa a)
+                    (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))
+                    R
+                    (fun
+                      ((d (-> Nat Prop))
+                       (mh Mem)
+                       (k
+                         (star (pt sa a)
+                           (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))
+                           d
+                           mh)))
+                      k)
+                    k4)))
+              (have k6
+                (own lo hi m
+                  (star (pt sa a)
+                    (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R))))
+                (exact
+                  (own_front_keep lo hi m (pt sa a)
+                    (star (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)) R)
+                    (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R))
+                    (fun
+                      ((d (-> Nat Prop))
+                       (mh Mem)
+                       (k
+                         (star (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)) R d mh)))
+                      (star_assoc_r (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt) R d mh k))
+                    k5)))
+              (apply (Exists.intro sa) ((apply (Exists.intro nxt) ((exact (And.intro hp k6))))))))))))))
+;; a first cell OPENED: its two words, then the cells after it
+(theorem schain_open
+  ((lo Nat implicit)
+   (hi Nat implicit)
+   (m Mem implicit)
+   (slo Nat implicit)
+   (shi Nat implicit)
+   (mS Mem implicit)
+   (s (List Nat) implicit)
+   (r (List (List Nat)) implicit)
+   (a (BitVec 64) implicit)
+   (R (-> (-> Nat Prop) Mem Prop) implicit)
+   (h (own lo hi m (star (schain slo shi mS (cons s r) a) R))))
+  (opened lo hi m
+    (star (pt (w64 (mem_le64 m (w64_val a))) a)
+      (star (pt (w64 (mem_le64 m (w64_val (w64_add a (w64 8))))) (w64_add a (w64 8)))
+        (star (schain slo shi mS r (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))) R))))
+  (by
+    (cases (schain_parts lo hi m slo shi mS s r a R h)
+      ((intro (sa g1)
+         (cases g1
+           ((intro (nxt g2)
+              (have k6
+                (own lo hi m
+                  (star (pt sa a)
+                    (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R))))
+                (exact (And.right g2)))
+              (have e1 (= (w64 (mem_le64 m (w64_val a))) sa)
+                (exact
+                  (own_load lo hi m a sa
+                    (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R))
+                    k6)))
+              (have k7
+                (own lo hi m
+                  (star (pt nxt (w64_add a (w64 8)))
+                    (star (pt sa a) (star (schain slo shi mS r nxt) R))))
+                (exact
+                  (own_pick2 lo hi m (pt nxt (w64_add a (w64 8))) (pt sa a)
+                    (star (schain slo shi mS r nxt) R)
+                    k6)))
+              (have e2 (= (w64 (mem_le64 m (w64_val (w64_add a (w64 8))))) nxt)
+                (exact
+                  (own_load lo hi m (w64_add a (w64 8)) nxt
+                    (star (pt sa a) (star (schain slo shi mS r nxt) R))
+                    k7)))
+              (rw e1)
+              (rw e2)
+              (exact k6)))))))))
+;; the string a first cell holds, in the memory NOW: the range's writes did not reach it
+(theorem schain_elem_now
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (s (List Nat))
+   (r (List (List Nat)))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (hap (or (<= hi slo) (<= shi lo)))
+   (hc (changed_in mS lo hi m))
+   (h (own lo hi m (star (schain slo shi mS (cons s r) a) R))))
+  (str_rep slo shi m (w64 (mem_le64 m (w64_val a))) s)
+  (by
+    (cases (schain_parts lo hi m slo shi mS s r a R h)
+      ((intro (sa g1)
+         (cases g1
+           ((intro (nxt g2)
+              (have e1 (= (w64 (mem_le64 m (w64_val a))) sa)
+                (exact
+                  (own_load lo hi m a sa
+                    (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R))
+                    (And.right g2))))
+              (rw e1)
+              (exact (str_keep slo shi mS m sa s lo hi (And.left g2) hc hap))))))))))
+;; a cell made the chain's first
+(theorem schain_close
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (s (List Nat))
+   (r (List (List Nat)))
+   (sa (BitVec 64))
+   (nxt (BitVec 64))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (hp (str_rep slo shi mS sa s))
+   (h
+     (own lo hi m
+       (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R))))))
+  (own lo hi m (star (schain slo shi mS (cons s r) a) R))
+  (by
+    (have k1
+      (own lo hi m
+        (star (pt sa a) (star (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)) R)))
+      (exact
+        (own_front_keep lo hi m (pt sa a)
+          (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R))
+          (star (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)) R)
+          (fun
+            ((d (-> Nat Prop))
+             (mh Mem)
+             (k (star (pt nxt (w64_add a (w64 8))) (star (schain slo shi mS r nxt) R) d mh)))
+            (star_assoc_l (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt) R d mh k))
+          h)))
+    (have k2
+      (own lo hi m
+        (star (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))) R))
+      (exact
+        (own_join lo hi m (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)) R
+          k1)))
+    (have k3
+      (own lo hi m
+        (star (fact (str_rep slo shi mS sa s))
+          (star (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))) R)))
+      (exact
+        (own_fact_in lo hi m (str_rep slo shi mS sa s)
+          (star (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))) R)
+          hp
+          k2)))
+    (have k4
+      (own lo hi m
+        (star
+          (star (fact (str_rep slo shi mS sa s))
+            (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt))))
+          R))
+      (exact
+        (own_join lo hi m (fact (str_rep slo shi mS sa s))
+          (star (pt sa a) (star (pt nxt (w64_add a (w64 8))) (schain slo shi mS r nxt)))
+          R
+          k3)))
+    (have k5
+      (own lo hi m
+        (star
+          (ex1
+            (fun ((n2 (BitVec 64)))
+              (star (fact (str_rep slo shi mS sa s))
+                (star (pt sa a) (star (pt n2 (w64_add a (w64 8))) (schain slo shi mS r n2))))))
+          R))
+      (exact
+        (own_ex1_in lo hi m
+          (fun ((n2 (BitVec 64)))
+            (star (fact (str_rep slo shi mS sa s))
+              (star (pt sa a) (star (pt n2 (w64_add a (w64 8))) (schain slo shi mS r n2)))))
+          nxt
+          R
+          k4)))
+    (have k6
+      (own lo hi m
+        (star
+          (ex1
+            (fun ((s2 (BitVec 64)))
+              (ex1
+                (fun ((n2 (BitVec 64)))
+                  (star (fact (str_rep slo shi mS s2 s))
+                    (star (pt s2 a) (star (pt n2 (w64_add a (w64 8))) (schain slo shi mS r n2))))))))
+          R))
+      (exact
+        (own_ex1_in lo hi m
+          (fun ((s2 (BitVec 64)))
+            (ex1
+              (fun ((n2 (BitVec 64)))
+                (star (fact (str_rep slo shi mS s2 s))
+                  (star (pt s2 a) (star (pt n2 (w64_add a (w64 8))) (schain slo shi mS r n2)))))))
+          sa
+          R
+          k5)))
+    (exact
+      (own_front lo hi m
+        (ex1
+          (fun ((s2 (BitVec 64)))
+            (ex1
+              (fun ((n2 (BitVec 64)))
+                (star (fact (str_rep slo shi mS s2 s))
+                  (star (pt s2 a) (star (pt n2 (w64_add a (w64 8))) (schain slo shi mS r n2))))))))
+        (schain slo shi mS (cons s r) a)
+        R
+        (fun
+          ((d (-> Nat Prop))
+           (mh Mem)
+           (k
+             (ex1
+               (fun ((s2 (BitVec 64)))
+                 (ex1
+                   (fun ((n2 (BitVec 64)))
+                     (star (fact (str_rep slo shi mS s2 s))
+                       (star (pt s2 a) (star (pt n2 (w64_add a (w64 8))) (schain slo shi mS r n2)))))))
+               d
+               mh)))
+          k)
+        k6))))
+
+;; ---- a list of strings that stands in the memory named, read in the memory now -------------------------------
+;; the load of its first address: the word the NAMED memory holds there — the range's writes
+;; did not reach it —, so that what is known of the list in the memory named is known of the
+;; word as written
+(theorem argv_ld_now
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (m Mem)
+   (ls (List (BitVec 64)))
+   (e IExp)
+   (q (BitVec 64))
+   (n (BitVec 64))
+   (s (List Nat))
+   (r (List (List Nat)))
+   (hr (readable rs slo shi))
+   (hap (or (<= hi slo) (<= shi lo)))
+   (hc (changed_in mS lo hi m))
+   (h (argv_rep slo shi mS q n (cons s r)))
+   (he (= (ieval rs ls m e) (some q))))
+  (= (ieval rs ls m (ELoad e)) (some (w64 (mem_le64 mS (w64_val q)))))
+  (by
+    (have hm (argv_rep slo shi m q n (cons s r))
+      (exact (argv_keep slo shi mS m q n (cons s r) lo hi h hc hap)))
+    (have c1 (<= slo (w64_val q)) (exact (And.left (And.right h))))
+    (have c2 (<= (+ (w64_val q) (* 8 (+ (List.length r) 1))) shi)
+      (exact (And.left (And.right (And.right h)))))
+    (have hx (or (<= (+ (w64_val q) 8) lo) (<= hi (w64_val q)))
+      (cases hap ((inl (hl) (apply Or.inr ((arith)))) (inr (hr2) (apply Or.inl ((arith)))))))
+    (have e2 (= (mem_le64 m (w64_val q)) (mem_le64 mS (w64_val q)))
+      (exact (le64_same mS m lo hi (w64_val q) hc hx)))
+    (rw (argv_cons_load hr he hm))
+    (rw e2)
+    rfl))
+
+;; ---- a pool after a list's cells are built, and after a chain's are given back -------------------------------
+(fn ptop_n ((top (BitVec 64)) (fr (List Unit)) (ss (List (List Nat)))) (BitVec 64)
+  (measure (struct ss))
+  (match ss
+    (nil top)
+    ((cons s r) (ptop_n (ptop top fr) (pn fr) r))))
+(fn pn_n ((fr (List Unit)) (ss (List (List Nat)))) (List Unit)
+  (measure (struct ss))
+  (match ss
+    (nil fr)
+    ((cons s r) (pn_n (pn fr) r))))
+;; (a definition and no program: nothing runs it)
+(def pfree_n ((fr (List Unit)) (l (List (List Nat)))) (List Unit)
+  (measure (struct l))
+  (match l
+    (nil fr)
+    ((cons s r) (pfree_n (cons Unit.unit fr) r))))

@@ -46,7 +46,8 @@ ruling.
 6. **"Pick the memory layout and the allocator in the compiler."** How a value stands in
    memory and how memory is allotted are libraries. The statement of a tie, the
    intermediate language, the pass and the build's steps name none (ruling 37); the same
-   holds for the form a meaning is written in (ruling 39).
+   holds for the form a meaning is written in (ruling 39) and for how memory that code
+   overwrites is described (ruling 47).
 7. **"Box every value; add a runtime."** The bar is no regrets against C or Rust: no
    runtime and no evaluator in what runs, and no one layout for every value (rulings 19
    and 36).
