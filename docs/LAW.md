@@ -882,6 +882,38 @@ admitted that the logic does not derive.
     that binds a proof keep the short form; that the type-checker keeps an order of its own
     for everything else, and can refuse a call the rule reads (`OPEN.md` §1).
 
+46. *What scaling memory takes: code that does not allot comes first, and a limit of the
+    system that forces a program's shape is lifted, the worst first.* The proven lexer took
+    six mebibytes of room for a file of sixteen kilobytes, and the agent had put two ways to
+    report running out. The owner: "For the memory issues, let's focus on what we expect
+    this to need long term. What will it take to scale this to actually useful programs?
+    The workarounds you listed sound like they would work for the immediate problem, but not
+    that much further." And, a week on: "Take a fresh look and lay out your opinions on the
+    subject." The agent measured — the unproven formatter allots 460 bytes a byte of input
+    and the checker eighty parts for each it holds live; the proven lexer 150 a byte read —
+    and put a ranking: (1) the lever is code that does not allot: each of the lexer's
+    allocations a byte was forced by a limit of the compile system; (2) a rule for proving
+    WRITES IN PLACE is what the rest hangs on, and v3 has none; (3) regions stay the default
+    way to give memory back, several at once, with what is live copied out — counting later,
+    no tracing collector; (4) running out as a declared failure is the default, a proven
+    bound the upgrade; (5) where memory comes from is plumbing every one of these needs —
+    and an order: the lexer rewritten as a C program has it; the rule for writes in place
+    tried on the pool's program before the parser; memory from the kernel and the failure
+    outcome when the parser needs them. The owner: "This matches my notions, and I agree
+    with rewriting the lexer first. I expect it was forced into the shape it has now by
+    limitations in the system, and it is reasonable to focus on the worst of those first."
+    (The ranking by an assent with no reason of its own: a checkpoint, cheap to reopen. The
+    first step given with its reason.) What it settles: the lexer's code is rewritten dense,
+    and where a limit of the compile system forces a program into a shape, the limit is
+    lifted — the worst first — and not worked around in the program. Built of it: a tie
+    split several times in a row, a test of the meaning that the code did not make settled
+    by what the branch knows, lists as linear memory, and the lexer on them with nothing
+    allotted a byte read (`DECISIONS.md`, "The lexer as a C program has it";
+    `v3/compile/README.md`). Not released by it: the rule for writes in place, memory from
+    the kernel, a failure in a tie's outcome — each a step of the order, to be released when
+    it is come to —; and what the agent chose inside the first step was not put to the
+    owner one by one.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording

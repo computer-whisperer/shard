@@ -187,10 +187,12 @@ calls the platform's functions across a seam: `write_all` and `read_all` are a c
 module behind a view (`v3/compile/plat/io`), a function of it writes memory and the World,
 and a program's file is a list of modules, each naming what it imports
 (`v3/compile/README.md`, "A file of several modules"). One is the formatter's lexer, its
-source unchanged, as a program that reads a file and writes its tokens: its functions build values of the
-meaning's own types, tied by a tie whose answer is a relation — some word, and a memory in
-which the value stands at it — where every other's answers a word
-(`v3/compile/tie_r.shard`). The tree does not hold:
+source unchanged, as a program that reads a file and writes its tokens: its values are of the
+meaning's own types and stand as a C program lays them out — the state the loop's own
+words, an open token a stretch of the input, the tokens an array of records —, and what
+builds is tied by a tie whose answer is a relation — some word, and a memory in
+which the value stands — where every other's answers a word
+(`v3/compile/tie_r.shard`, `v3/compile/lib/recs.shard`). The tree does not hold:
 in that form, hand-written code as a library's function — but the system call's six
 instructions —, and a library's function whose run opens a call that may nest; and, in
 either, hand-written code at a seam that writes memory or keeps a frame.
@@ -458,11 +460,12 @@ Open in §5's form, each found by the trial or by the review before it:
   marks such a parameter;
 - the order of a module's functions: the pass compiles a call, and a tail call, only of a
   function before the caller, or of the caller itself, last, and a call's arguments are
-  locals and numerals (`v3/compile/x86/pass.shard`). A walk splits a tie on a local, never
-  on what a call answered: code cut where it tests into pieces that call each other in a
-  cycle has its ties and no file. The lexer's loop is one function that hands its state on
-  for that reason (`v3/compile/README.md`); and a module's code meets the pass only at its
-  file's theorem, after every tie;
+  locals and numerals (`v3/compile/x86/pass.shard`). A walk splits a tie on its locals —
+  several, one after another — and never on what a call answered: a function that matches
+  on a call's result is cut where it tests, and pieces that call each other in a cycle
+  have their ties and no file. The lexer's loop is one function, `lex_bytes` whole, its
+  state its locals (`v3/compile/README.md`); a function still answers one word and takes
+  six; and a module's code meets the pass only at its file's theorem, after every tie;
 - a stack need that depends on the arguments, beyond what is built: a function that calls
   itself and goes on is compiled, its need the words a level for each level of a run's depth
   and the depth a term its tie states (`v3/compile/README.md`, "A function that calls itself
@@ -479,12 +482,16 @@ Open in §5's form, each found by the trial or by the review before it:
   reader whose meaning matches on its text, and the lemmas of how that type stands in
   memory and is built are written by hand for it. For a type laid out by a DESCRIPTION — a
   number, or a block of fields — the lemmas are proven once for every type, and a type
-  brings one function from its values to descriptions: the formatter's lexer is tied so,
-  seven types and no lemma of any, and stands as a program that reads a file, lexes it
-  and writes the tokens a line each — a list of bytes it built, copied into one block
-  (`v3/compile/README.md`, "Types of a meaning's own"). Not built there: a value that is
-  not words and blocks, a type that holds a list of itself, memory given back — the
-  lexer's code allots some 150 bytes a byte read, and 33 a byte it writes;
+  brings one function from its values to descriptions (`v3/compile/lib/shape.shard`; no
+  program of the tree stands on its blocks). And for LISTS AS LINEAR MEMORY the lemmas are
+  proven once too (`v3/compile/lib/recs.shard`): a list that grows as bytes are read is a
+  stretch of the input, one that grows as records are made an array open at the allotting
+  library's mark. The formatter's lexer is tied so, seven types and no lemma of any, and
+  stands as a program that reads a file, lexes it and writes the tokens a line each: its
+  state is its loop's own words, nothing is allotted a byte read, a token is three words
+  (`v3/compile/README.md`, "Types of a meaning's own"). Not built there: a type that holds
+  a list of itself, memory given back — the records and the lines stay until the process
+  ends —, a store of one byte and a value narrower than a word;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A view's statement names the value and its representation (`LAW.md` §6, 41), so the layout
   of a value that crosses is part of the interface, and a library that changes it changes its

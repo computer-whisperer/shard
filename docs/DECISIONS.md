@@ -3228,17 +3228,14 @@ entries are explained under "Measured" at the end.
   hint; go ahead and land on compiler". (A choice among two put, no reason given: a
   checkpoint.)
   THE AGENT'S, inside these and not put one by one: a description of every number is one
-  form, `(SNum n)`, whoever holds it; a reading (`Option`) may leave the default and make no
-  block; a function whose code tests what a call answered is cut into pieces of code, each
-  holding what it tests as an argument, and no helper of the meaning is written for it —
-  a piece's tie states the subterm of the source it computes —; the loop is cut at its
-  call (`lex_go`, which K holds equal to the source's loop by computation); what a piece
-  allots is stated exactly, by a function with the meaning's own tests, because a coarse
-  bound a step summed over a run grows with the square of a token's length; a library's
+  form, `(SNum n)`, whoever holds it; a library's
   rule of a tail call that reads the value from the caller's relation
   (`heap.shard` `rat_tail_built`), since a walk finds a callee's unknowns from the facts
   held and never from the goal; and under an open goal the build prints the facts the goal
-  holds.
+  holds. The lexer's code as it then stood — every value a block of the layout library's,
+  a function cut into a piece where it tested, what a piece allots stated exactly — is
+  gone, and (3) and (4) are no longer how the lexer's values are made: "The lexer as a C
+  program has it" below. The layout library stands, and no program is on its blocks.
   Measured (2026-12-13, the dev box, the tree's toolchain, the lexer's build program on
   its claim): eighteen ties filled and accepted, the kernel's view checked and each tie
   linked on no parameter, in 376 s and 2.3 GB, after a checked build of 31 s. Three faults
@@ -3247,104 +3244,115 @@ entries are explained under "Measured" at the end.
   its code uses (20 minutes: a search that fails runs every depth). Where the time goes:
   `OPEN.md` §1.
 
-- The lexer as a program: one loop that hands a move on, a span of bytes, the room's bound,
-  and a listing's place decided in one walk of the table (2026-12-13). Asked what followed
-  the lexer's ties — the search's fix, which the agent leaned to; the lexer as a program;
-  the parser —, the owner: "Let's work on the lexer as a program next." (A choice among
-  three, against the lean, no reason given: a checkpoint. The search's fix stays owed.)
-  All below is THE AGENT'S, built and reported, none put to the owner one by one.
-  THE CUT OF THE LANDED TIES COULD NOT BE A FILE. The lexer had been landed as functions
-  with no file, its loop two pieces of code that tail-call each other (a walk splits a tie
-  on a local, never on what a call answered, so the loop was cut at its call of `step`).
-  The pass compiles a tail call only of a function before the caller or of the caller
-  itself, and a call's arguments are locals and numerals (`x86/pass.shard`): no order
-  compiles a cycle. The pass had never run on that code. Chosen: ONE function that calls
-  itself last and hands the step's answer on with no test of it — no reading becomes a
-  move too, a block whose state's word is 1, which stays no reading over the bytes left
-  (`lex_cut.shard` `step_on`, `run_end`, `lex_run`, proven the lexer's own loop by hand,
-  `lex_run_go`). Turned down: a change of the pass (its theorem is proven once, 13,800
-  lines); a call that may nest for the loop's own recursion (a stack that grows with the
-  input); a change of the walk to split on a call's answer (the owner's, not asked).
+- The lexer as a program: a span of bytes, the room a number of the program, a listing's
+  place decided in one walk of the table, and what is written held to the meaning run by an
+  engine (2026-12-13). Asked what followed the lexer's ties — the search's fix, which the
+  agent leaned to; the lexer as a program; the parser —, the owner: "Let's work on the lexer
+  as a program next." (A choice among three, against the lean, no reason given: a
+  checkpoint.) All below is THE AGENT'S, built and reported, none put to the owner one by
+  one. How the program's code stood then — a loop that handed a move on, a list of bytes
+  copied into one block — is the entry after this one's to say, with why it went.
   THE INPUT IS A SPAN (`lib/span.shard`): bytes from an address, their count a word, IN
   memory the allotting library has handed out — the file is read into the room's first
   bytes and the mark starts above them —, so a span is kept over a later memory by the
   library's own `grown`, and no fact that two ranges lie apart is asked. Turned down: the
   file's bytes copied into a list of cells first (sixteen bytes more a byte, a pass more).
   THE ROOM IS A NUMBER OF THE PROGRAM, the comparison at the entry of the bytes read with
-  it (`LAW.md` §6 ruling 24): 16384 bytes of input in a room of six mebibytes, because the
-  lexer's code allots as its source says, some 150 bytes a byte read, at most 224 and 80
-  by proof (`loop_room_le`), and gives nothing back. A room the input sizes and memory
-  given back are the owner's deferred decisions (`LAW.md` §6 rulings 24 and 37), not taken.
-  THE PROGRAM WRITES NOTHING YET: its status says what the lexer gave (0, 4; 2, 1, 75, 74).
+  it (`LAW.md` §6 ruling 24). A room the input sizes and memory given back are the owner's
+  deferred decisions (`LAW.md` §6 rulings 24 and 37), not taken.
   A LISTING'S PLACE IN ONE WALK (`x86/code.shard` `placedw`, `placedw_ok`). A file's theorem
   had a premise K evaluates, `placedb`, that sought each instruction of a listing from the
   table's start: the square of a listing's length, each seek evaluating the table again.
   It is where a build's memory went (`OPEN.md` §1) — 56 GB for a file of 1.9 kilobytes,
-  and past the runtime's 64 GB region for the lexer's 6.4. `placedw` reads the table on
+  and past the runtime's 64 GB region for a file of 6.4. `placedw` reads the table on
   from where it stands; it is proven to give the same `placed`, and the four theorems of
   `x86/file.shard` ask it. No statement of a file's theorem, of a tie, of the pass or of
   the intermediate language changed. Turned down: an engine's run standing for K's
-  computation (`COMPILE.md` §9, agreed and not built) — not needed for this.
-  Measured (2026-12-13, the dev box, the lexer's build program on its claim, the kernel's
-  and the platform's views checked and linked, the file written): 33 questions filled, 238
-  theorems linked on no parameter, the file 6,389 bytes, 1,087 s and 18 GB. Before
-  `placedw` the same run ended at the region's end after every question was filled. Each
-  premise of the file's theorem alone, by K: the pass 40 s and 1.3 GB with the load;
-  `placedb` 45 GB at four minutes, not ended; `placedw` 68 s and 2.2 GB. The file run by
-  the processor: sixteen cases as the meaning says.
-- **The lexer's tokens written: a list of bytes copied into one block, the meaning saying
-  "as bytes", and the output held to the meaning run by an engine** (2026-12-13). The second
-  half of "Let's work on the lexer as a program next.": the program's status alone had said
-  what the lexer gave. All below is THE AGENT'S, built and reported, none put to the owner
-  one by one. No change of the walk, of a tie's form, of the intermediate language or of
-  the pass was made for it.
+  computation (`COMPILE.md` §9, agreed and not built) — not needed for this. Each
+  premise of the file's theorem alone, by K (2026-12-13): the pass 40 s and 1.3 GB with the
+  load; `placedb` 45 GB at four minutes, not ended; `placedw` 68 s and 2.2 GB.
   WHAT IS WRITTEN is a line a token (`examples/lex/lex_show.shard`): a stand-in for a
   formatter's printer, chosen to make the lexer's answer visible and comparable, not for
   its form. It is built as the lexer builds a token's bytes — back to front on an
-  accumulator, turned once by the lexer's own `em` — so its code is tied by the lemmas the
-  lexer's code is.
-  A LIST OF BYTES IS WRITTEN IN ONE CALL (`lib/flat.shard`): counted, copied into a block
-  the allotting library hands out, eight bytes longer than the list (a store is of a
-  word), and handed to the platform's `write_all`. It is what a formatter's output asks
-  too. Turned down: a write a byte (`up`'s way: a system call a byte); a write a token
-  from the cells (no call writes a list of cells; a buffer a token is the same copy,
-  more often). The block is allotted by the library's own function called from a tie at
-  a World, by a rule of the relational tie that no tie had applied
-  (`tie_r.shard` `at_call_r_same`): its address is some word. The cells are read while the
-  block above them is written, so they are stated below a bound that does not move
-  (`old_at`) and kept over each store by a keep of the kit — `sh_at` stands below the
-  library's mark, which a block just allotted is too.
-  THE MEANING SAYS `as_bytes`: `(write_all (as_bytes (em (toks_out ts nil) nil)) w)`. A
-  cell holds a number and memory holds bytes; the kernel's view appends what a write is
-  handed, as given (`os/world` `sys_write_live`); so the code writes each number's lowest
-  byte and the theorem is of that. That a token holds nothing but bytes of the file read
-  — under which `as_bytes` is the identity here — is a fact of the lexer, by an induction
-  over its moves, not proven. Turned down for now: that proof (it changes no code and no
-  tie; it would let the meaning drop the word).
-  A TOKEN'S LINE IS THREE PIECES OF CODE. As one function its tie was left open after
-  eight minutes: `(open …)` opens a function in a tie's goal and in no hypothesis, so the
-  room it states, `(tok_cost t)`, is an atom to the walk's arithmetic in each case
-  (`OPEN.md` §1). Cut as code is cut where it tests: the piece that tests calls last, and
-  the two that build state their costs as numbers. And a cell handed to `em` is the
-  layout library's builder tied at a list's own description (`bcons_mk_tie`), as the
-  first move's was (`go_mk_tie`).
-  THE ROOM stays one comparison at the entry, of the bytes read with 16384: by hand, what
-  is written is at most four bytes a byte read (a move adds at most four to the lines of
-  the tokens so far and of the open token), so what follows a reading allots no more than
-  132 a byte read and 8, and a run in all 356 a byte and 104, of a room of six mebibytes.
+  accumulator, turned once by the lexer's own `em`. Turned down: a write a byte (`up`'s
+  way: a system call a byte); a write a token.
+  THE MEANING SAYS `as_bytes`: `(write_all (as_bytes (em (toks_out ts nil) nil)) w)`. The
+  kernel's view appends what a write is handed, as given (`os/world` `sys_write_live`), and
+  the theorem is of each number's lowest byte. That a token holds nothing but bytes of the
+  file read — under which `as_bytes` is the identity here — is a fact of the lexer that is
+  not stated of the meaning; of what stands in memory it holds by construction
+  (`lib/recs.shard` `bytes_on_as`).
   THE TEST: what the proven file writes on the processor is held, byte for byte, to the
   meaning's two functions run as an ordinary program on the host
   (`test/lex_ref.shard`) — the unproven chain against the code proven of the same
   functions —, and that reference to lines written out in the test for one small source.
   Turned down: a case on the model (its runner gives a kernel no file; a file system in
   the runner is the model's work, not this step's).
-  Measured (2026-12-13, the dev box, the lexer's build program on its claim, the two
-  views checked and linked, the file written): 41 questions filled — seven facts,
-  thirty-three ties, the file's theorem —, 246 theorems linked on no parameter, the file
-  7,774 bytes, 1,194 s and 25 GB (18 before it wrote); the twelve new ties with what they
-  rest on in two minutes, the
-  lexer's two longest unchanged by the twenty-seven lemma names more. The hand lemmas of
-  the weight accepted at their first load.
+- **The lexer as a C program has it: splits in a row, a test the code did not make, lists as
+  linear memory** (2026-12-18; `LAW.md` §6 ruling 46). The owner, of a ranking the agent put
+  for what scaling memory takes and of its first step: "This matches my notions, and I
+  agree with rewriting the lexer first. I expect it was forced into the shape it has now by
+  limitations in the system, and it is reasonable to focus on the worst of those first."
+  All below is THE AGENT'S, built and reported, none put to the owner one by one.
+  WHAT HAD FORCED THE SHAPE, read from the code. The lexer allotted 48 bytes an ordinary
+  byte: a cell for the byte, a fresh block for the state, a block to hand a step's answer
+  back in. (a) A TIE WAS SPLIT ONCE, and `lex_bytes` wants two splits — the bytes, then
+  the state: so the state could not be the loop's locals, and the loop was pieces of code,
+  a piece a split. (b) Pieces must hand the state BACK — the pass compiles a call only of
+  a function before the caller, so a piece cannot tail-call the loop —, and a function
+  answers one word: so the state and a step's answer were blocks. (c) The layout library
+  says words and blocks, so a token's bytes were cells. THE WORST IS (a): it is upstream
+  of the other two, and it is the proof step's, not the machine's.
+  LIFTED, in the walk and the claim's builder alone — no tie's form, no intermediate
+  language, no pass (`v3/compile/walk.shard`, `claim_build.shard`):
+  SPLITS IN A ROW. A claim names its splits in the order they are made, each case of one
+  split by the next, an arm's fields named for a later split: `(induct cs) (cases st
+  (LStr s esc)) (cases esc)`. A later split's local is introduced with the goal's leading
+  binders as far as it and no further, so what the statement assumes of it is split with
+  it; a case without the local is walked as it is. Turned down: the meaning cut by hand
+  into a function of a tag number with a lemma that it is the lexer's (the tree's way
+  until now: the limit stays, and each program pays for it).
+  A TEST THE CODE DID NOT MAKE. In an atom the code compares the byte with ten delimiters
+  and each arm does what the meaning's `step_none` does of that byte; the meaning tests the
+  byte again there. A walk settled a meaning's test only from the same comparison made by
+  the code. Now, once a branch has learned by an equation which number a local is, a test
+  the code did not make is denied by linear arithmetic over the goal's hypotheses; only
+  then, since in a branch that learned none each try is a search with nothing to stand on.
+  Turned down: the test made again in code, its dead side walked and proven (code and
+  proof for a branch never taken); the meaning REWRITTEN by the equation learned (a later
+  fact stated of the variable — a byte the code writes — would no longer match the goal:
+  every program that tests a byte against a literal would be at risk); a helper that
+  answers a Bool tested as a call (the walk's tests are of numbers — `tie_tests`, a fixed
+  table —: not built, so `is_delim`'s compares stand in the loop).
+  HOW THE VALUES STAND (`v3/compile/lib/recs.shard`, by hand once; `examples/lex/
+  lex_rec.shard`). The state is three words of the loop — a tag, the open token's first
+  address, the byte before; the open token the input's bytes from that address up to the
+  byte read; a token a record of three words, its bytes named where they stand in the
+  input; the tokens an array of records open at the allotting library's mark, pushed by the
+  layout library's block of three under a second tie. Chosen over: the tag and a length
+  PACKED in one word (the walk's arithmetic has no shift and no mask); the tag as a TERM
+  of the state among a tie's arguments (a caller's walk would have to read a function
+  backwards: it is a word with a fact about it); the last byte of an atom LOADED from the
+  address before (a load the tie cannot show safe for the empty atom it quantifies over);
+  records in a buffer of their OWN beside the heap (a second range and its facts, where
+  the mark already gives "nothing above"); records LINKED (a word more a token, and the
+  order turned by a copy). The tokens are held last-first by the meaning and are the array
+  in order: `rev_toks` and `em` of a token's bytes are no code.
+  THE TEXT WRITTEN is pushed a byte at a time at the mark (`rbtop`, `byte_push`), so the
+  meaning of what is written stands as it was. Chosen over: a line's block allotted and
+  filled by stores below the mark (not a memory that only grows: it wants the rule for
+  writes in place, not built); the older form of a list made in a buffer (`fill.shard`:
+  no rule there joins what a call wrote to what follows). It costs a call a byte written.
+  THE ROOM: two records a byte at most and one, 48 bytes a byte and 24 — a run allots at
+  most one a byte, and the bound that says so was not taken: it wants a count carried
+  through each arm's arithmetic —; the lines at most four bytes a byte read, by the hand
+  proof there was with a token's weight its bytes and three (`lex_width.shard`); so the
+  entry compares the bytes read with 118000, where it was 16384.
+  WHAT WENT: `lex_cut.shard`, `lex_sh.shard`, `lex_show_room.shard` and `lib/flat.shard`
+  (the cut meaning, the cells' descriptions, what each piece allots and its bound, a list
+  of cells copied into a block). The layout library's blocks have no program on them now.
+  NOT LIFTED, and wanted by a parser: one result word, six argument words, the pass's
+  order of calls, a store of one byte.
 
 ## Proofs and automation
 

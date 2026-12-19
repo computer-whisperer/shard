@@ -857,13 +857,13 @@ case $P in
       checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/three" "$OUT/chip.out" || bad "a file given in three pieces is not written whole (status $rc)"
     };;
   lex)
-    # the file named by the argument after the name, read into the first 16384 bytes of a room
+    # the file named by the argument after the name, read into the first 118000 bytes of a room
     # of 786432 words and lexed by the formatter's lexer; a reading is WRITTEN, a line a
     # token, and the status says how it went. NO CASE ON THE MODEL: the runner gives a kernel
     # no file. The processor's runs are these, and what each writes of a reading is held to
     # THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard, built here): the
     # lexer and the lines of its tokens as an ordinary program
-    SIZE=7774; STEPS=0
+    SIZE=6954; STEPS=0
     lexed() { # WHAT STATUS ARG…: the file run with ARG…; of a reading, what it wrote is the reference's
       local what=$1 want=$2 got; shift 2
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
@@ -882,11 +882,11 @@ case $P in
       checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$REF" ]; } || { bad "the reference did not build (exit $rc)"; tail -5 "$OUT/ref.txt" | cut -c1-300; }
       printf '(fn f ((x Nat)) Nat  ; one\n  (g x "a \\" b" name.{u} %sq))\n' "'" > "$OUT/small"; : > "$OUT/empty"
       printf '(a "not ended' > "$OUT/open"; printf 'a {b}' > "$OUT/brace"
-      head -c 16383 /dev/zero | tr '\0' 'a' > "$OUT/atom"       # one atom, the room less one
-      yes 'a' | tr '\n' ' ' | head -c 16383 > "$OUT/atoms"      # an atom every second byte
-      yes '; c' | head -c 16383 > "$OUT/coms"                    # comments, two tokens a line's end
-      yes '(' | tr -d '\n' | head -c 16383 > "$OUT/parens"      # a token a byte
-      head -c 16384 /dev/zero | tr '\0' 'a' > "$OUT/full"
+      head -c 117999 /dev/zero | tr '\0' 'a' > "$OUT/atom"       # one atom, the room less one
+      yes 'a' | tr '\n' ' ' | head -c 117999 > "$OUT/atoms"      # an atom every second byte
+      yes '; c' | head -c 117999 > "$OUT/coms"                    # comments, two tokens a line's end
+      yes '(' | tr -d '\n' | head -c 117999 > "$OUT/parens"      # a token a byte
+      head -c 118000 /dev/zero | tr '\0' 'a' > "$OUT/full"
       lexed "a small source" 0 "$OUT/small"
       # the reference itself, held to the lines written out here: a line a token
       printf '%s\n' '(' 'a fn' 'a f' '(' '(' 'a x' 'a Nat' ')' ')' 'a Nat' 'c ; one' 'n' '(' 'a g' 'a x' 's a \" b' 'l name.' 'a u' '}' "'" 'a q' ')' ')' 'n' > "$OUT/small.want"
@@ -897,11 +897,11 @@ case $P in
       lexed "a string that is not ended" 4 "$OUT/open"
       lexed "a brace no name opens" 4 "$OUT/brace"
       lexed "the lexer's own source" 0 v3/compile/examples/lex/lex_src.shard
-      lexed "one atom of 16383 bytes, the room less one" 0 "$OUT/atom"
-      lexed "16383 bytes, an atom every second" 0 "$OUT/atoms"
-      lexed "16383 bytes of comments" 0 "$OUT/coms"
-      lexed "16383 brackets" 0 "$OUT/parens"
-      lexed "16384 bytes, which leave no byte of the room free" 75 "$OUT/full"
+      lexed "one atom of 117999 bytes, the room less one" 0 "$OUT/atom"
+      lexed "117999 bytes, an atom every second" 0 "$OUT/atoms"
+      lexed "117999 bytes of comments" 0 "$OUT/coms"
+      lexed "117999 brackets" 0 "$OUT/parens"
+      lexed "118000 bytes, which leave no byte of the room free" 75 "$OUT/full"
       lexed "a path of 5000 bytes" 2 "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
       lexed "a directory, whose read fails" 74 "$OUT"
       # a pipe that gives the file in three pieces: every piece is read, and the lines are
@@ -917,13 +917,13 @@ case $P in
       # of it is what the meaning gives; and one that does not is refused with 75
       local n=0 d=0 big=0 f a b
       while IFS= read -r f; do
-        if [ "$(stat -c %s "$f")" -ge 16384 ]; then
+        if [ "$(stat -c %s "$f")" -ge 118000 ]; then
           "$F" "$f" > "$OUT/chip.out" 2>/dev/null; [ $? = 75 ] && [ ! -s "$OUT/chip.out" ] || d=$((d+1)); big=$((big+1)); continue
         fi
         n=$((n+1)); "$F" "$f" > "$OUT/chip.out" 2>/dev/null; a=$?; "$REF" "$f" > "$OUT/ref.out" 2>/dev/null; b=$?
         { [ "$a" = "$b" ] && cmp -s "$OUT/chip.out" "$OUT/ref.out"; } || { d=$((d+1)); [ $d -gt 3 ] || echo "   ($NAME: $f: status $a, the reference's $b)"; }
       done < <(find v3 -name '*.shard' -not -path 'v3/.cache/*' | sort)
-      checks=$((checks+1)); { [ "$d" = 0 ] && [ "$n" -gt 500 ] && [ "$big" -gt 50 ]; } || bad "of the tree's sources — $n below 16384 bytes, $big not — $d are not lexed as the meaning says"
+      checks=$((checks+1)); { [ "$d" = 0 ] && [ "$n" -gt 900 ] && [ "$big" -gt 3 ]; } || bad "of the tree's sources — $n below 118000 bytes, $big not — $d are not lexed as the meaning says"
       echo "   ($NAME: the tree's sources: $n written as the meaning gives, $big refused for their size)"
       # a write that fails: to a full device, and with the output closed
       "$F" "$OUT/small" > /dev/full 2>/dev/null; rc=$?

@@ -1,0 +1,280 @@
+;;; v3/compile/examples/lex/lex_width.shard — WHAT `lex` WRITES IS AT MOST FOUR BYTES A BYTE READ,
+;;; by hand, of the lexer's meaning alone (lex_src.shard): the room the entry's one comparison
+;;; answers for (lex_kit.shard). A token's line is at most its bytes and three (`tok_w`: a
+;;; token without bytes is counted three, one more than its line, so that a record's line
+;;; has one bound whatever its kind — lex_rec.shard `rec_w`); a byte's move adds at most four
+;;; to the lines of the tokens so far and of the open token (`step_w`); so a reading's lines
+;;; are at most four bytes a byte read (`run_w`).
+(import "../../../std/list.shard")
+(import "lex_src.shard")
+(import "lex_rec.shard")
+(use std.list)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.lex_src.Step)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.lex.lex_rec)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- a move, as the source has it: K holds `lex_bytes (cons c r) st acc` to be
+;; `lex_go r (step st c acc)` by computation; its state and tokens, of no reading the start's
+(fn lex_go ((tl (List Nat)) (s Step)) (Option (List Tok))
+  (match s
+    (Bad none)
+    ((Go st1 acc1) (lex_bytes tl st1 acc1))))
+(fn go_st ((s Step)) LexSt
+  (match s
+    (Bad LNone)
+    ((Go st1 _) st1)))
+(fn go_acc ((s Step)) (List Tok)
+  (match s
+    (Bad nil)
+    ((Go _ acc1) acc1)))
+
+;; ---- the weight of a line -----------------------------------------------------------------------------
+(theorem em_len ((b (List Nat)))
+  (forall ((acc (List Nat))) (= (List.length (em b acc)) (+ (List.length b) (List.length acc))))
+  (by
+    (induction b
+      ((nil () (intro acc) (show (= (List.length acc) (+ 0 (List.length acc)))) (arith))
+       (cons (h t ih) (intro acc)
+         (show (= (List.length (em t (cons h acc))) (+ (+ (List.length t) 1) (List.length acc))))
+         (rw (ih (cons h acc)))
+         (show
+           (= (+ (List.length t) (+ (List.length acc) 1))
+             (+ (+ (List.length t) 1) (List.length acc))))
+         (arith))))))
+(theorem em_len0 ((b (List Nat))) (= (List.length (em b nil)) (List.length b))
+  (by
+    (have h (= (List.length (em b nil)) (+ (List.length b) 0)) (exact (em_len b nil)))
+    (rw h)
+    (arith)))
+(fn tok_w ((t Tok)) Nat
+  (match t
+    (TLP 3)
+    (TRP 3)
+    (TRB 3)
+    (TQuote 3)
+    (TNL 3)
+    ((TAtom b) (+ (List.length b) 3))
+    ((TLevels b) (+ (List.length b) 3))
+    ((TStr b) (+ (List.length b) 3))
+    ((TComment b) (+ (List.length b) 3))))
+(fn toks_w ((ts (List Tok))) Nat
+  (measure (struct ts))
+  (match ts
+    (nil 0)
+    ((cons t r) (+ (tok_w t) (toks_w r)))))
+(fn opt_w ((o (Option (List Tok)))) Nat
+  (match o
+    (none 0)
+    ((some ts) (toks_w ts))))
+
+;; ---- a move adds at most four -----------------------------------------------------------------------
+;; the tokens' order does not change their weight
+(theorem rev_w ((ts (List Tok)))
+  (forall ((acc (List Tok))) (= (toks_w (rev_toks ts acc)) (+ (toks_w ts) (toks_w acc))))
+  (by
+    (induction ts
+      ((nil () (intro acc) (show (= (toks_w acc) (+ 0 (toks_w acc)))) (arith))
+       (cons (t r ih) (intro acc)
+         (show (= (toks_w (rev_toks r (cons t acc))) (+ (+ (tok_w t) (toks_w r)) (toks_w acc))))
+         (rw (ih (cons t acc)))
+         (show
+           (= (+ (toks_w r) (+ (tok_w t) (toks_w acc))) (+ (+ (tok_w t) (toks_w r)) (toks_w acc))))
+         (arith))))))
+(theorem rev_w0 ((ts (List Tok))) (= (toks_w (rev_toks ts nil)) (toks_w ts))
+  (by
+    (have h (= (toks_w (rev_toks ts nil)) (+ (toks_w ts) 0)) (exact (rev_w ts nil)))
+    (rw h)
+    (arith)))
+;; the line the open token will be: its bytes so far and three
+(fn pend ((st LexSt)) Nat
+  (match st
+    (LNone 0)
+    ((LAtom a) (+ (List.length a) 3))
+    ((LStr s _) (+ (List.length s) 3))
+    ((LComment t) (+ (List.length t) 3))))
+;; a move's weight: its tokens' lines and its open token's
+(fn sw ((s Step)) Nat (+ (toks_w (go_acc s)) (pend (go_st s))))
+(theorem sw_ite
+  ((P Prop) (d (Decidable P)) (a Step) (b Step) (k Nat) (ha (<= (sw a) k)) (hb (<= (sw b) k)))
+  (<= (sw (@ite Step P d a b)) k)
+  (by (cases d ((isFalse (h) (exact hb)) (isTrue (h) (exact ha))))))
+(theorem step_none_w ((c Nat) (acc (List Tok))) (<= (sw (step_none c acc)) (+ (toks_w acc) 4))
+  (by
+    (unfold step_none)
+    (apply sw_ite ((show (<= (+ (+ 3 (toks_w acc)) 0) (+ (toks_w acc) 4))) (arith))
+      ((apply sw_ite ((show (<= (+ (+ 3 (toks_w acc)) 0) (+ (toks_w acc) 4))) (arith))
+         ((apply sw_ite ((show (<= (+ (+ 3 (toks_w acc)) 0) (+ (toks_w acc) 4))) (arith))
+            ((apply sw_ite ((show (<= (+ (+ 3 (toks_w acc)) 0) (+ (toks_w acc) 4))) (arith))
+               ((apply sw_ite ((show (<= (+ (+ 3 (toks_w acc)) 0) (+ (toks_w acc) 4))) (arith))
+                  ((apply sw_ite ((show (<= (+ (toks_w acc) 0) (+ (toks_w acc) 4))) (arith))
+                     ((apply sw_ite
+                        ((show (<= (+ (toks_w acc) (+ 0 3)) (+ (toks_w acc) 4))) (arith))
+                        ((apply sw_ite
+                           ((show (<= (+ (toks_w acc) (+ (+ 0 1) 3)) (+ (toks_w acc) 4))) (arith))
+                           ((apply sw_ite ((show (<= (+ 0 0) (+ (toks_w acc) 4))) (arith))
+                              ((show (<= (+ (toks_w acc) (+ (+ 0 1) 3)) (+ (toks_w acc) 4)))
+                               (arith)))))))))))))))))))))
+(theorem step_w ((st LexSt) (c Nat) (acc (List Tok)))
+  (<= (sw (step st c acc)) (+ (+ (toks_w acc) (pend st)) 4))
+  (by
+    (cases st
+      ((LNone ()
+         (have h1 (<= (sw (step_none c acc)) (+ (toks_w acc) 4)) (exact (step_none_w c acc)))
+         (show (<= (sw (step_none c acc)) (+ (+ (toks_w acc) 0) 4)))
+         (arith))
+       (LAtom (a) (rw step.eq_2)
+         (apply sw_ite
+           ((apply sw_ite
+              ((apply sw_ite
+                 ((show
+                    (<= (+ (+ (+ (List.length (em a nil)) 3) (toks_w acc)) 0)
+                      (+ (+ (toks_w acc) (+ (List.length a) 3)) 4)))
+                  (rw (em_len0 a))
+                  (arith))
+                 ((show (<= (+ 0 0) (+ (+ (toks_w acc) (+ (List.length a) 3)) 4))) (arith))))
+              ((have h1
+                 (<= (sw (step_none c (cons (TAtom (em a nil)) acc)))
+                   (+ (+ (+ (List.length (em a nil)) 3) (toks_w acc)) 4))
+                 (exact (step_none_w c (cons (TAtom (em a nil)) acc))))
+               (have e (= (List.length (em a nil)) (List.length a)) (exact (em_len0 a)))
+               (show
+                 (<= (sw (step_none c (cons (TAtom (em a nil)) acc)))
+                   (+ (+ (toks_w acc) (+ (List.length a) 3)) 4)))
+               (arith))))
+           ((show
+              (<= (+ (toks_w acc) (+ (+ (List.length a) 1) 3))
+                (+ (+ (toks_w acc) (+ (List.length a) 3)) 4)))
+            (arith))))
+       (LStr (s esc) (rw step.eq_3)
+         (apply sw_ite
+           ((show
+              (<= (+ (toks_w acc) (+ (+ (List.length s) 1) 3))
+                (+ (+ (toks_w acc) (+ (List.length s) 3)) 4)))
+            (arith))
+           ((apply sw_ite
+              ((show
+                 (<= (+ (+ (+ (List.length (em s nil)) 3) (toks_w acc)) 0)
+                   (+ (+ (toks_w acc) (+ (List.length s) 3)) 4)))
+               (rw (em_len0 s))
+               (arith))
+              ((apply sw_ite
+                 ((show
+                    (<= (+ (toks_w acc) (+ (+ (List.length s) 1) 3))
+                      (+ (+ (toks_w acc) (+ (List.length s) 3)) 4)))
+                  (arith))
+                 ((show
+                    (<= (+ (toks_w acc) (+ (+ (List.length s) 1) 3))
+                      (+ (+ (toks_w acc) (+ (List.length s) 3)) 4)))
+                  (arith))))))))
+       (LComment (t) (rw step.eq_4)
+         (apply sw_ite
+           ((show
+              (<= (+ (+ 3 (+ (+ (List.length (em t nil)) 3) (toks_w acc))) 0)
+                (+ (+ (toks_w acc) (+ (List.length t) 3)) 4)))
+            (rw (em_len0 t))
+            (arith))
+           ((show
+              (<= (+ (toks_w acc) (+ (+ (List.length t) 1) 3))
+                (+ (+ (toks_w acc) (+ (List.length t) 3)) 4)))
+            (arith))))))))
+
+;; ---- a reading's weight: four a byte read -------------------------------------------------------------
+;; the input's end closes the open token at the line it was counted as
+(theorem end_w ((st LexSt) (acc (List Tok)))
+  (<= (opt_w (lex_bytes nil st acc)) (+ (toks_w acc) (pend st)))
+  (by
+    (cases st
+      ((LNone () (show (<= (toks_w (rev_toks acc nil)) (+ (toks_w acc) 0))) (rw (rev_w0 acc))
+         (arith))
+       (LAtom (a)
+         (show
+           (<= (toks_w (rev_toks (cons (TAtom (em a nil)) acc) nil))
+             (+ (toks_w acc) (+ (List.length a) 3))))
+         (rw (rev_w0 (cons (TAtom (em a nil)) acc)))
+         (show
+           (<= (+ (+ (List.length (em a nil)) 3) (toks_w acc))
+             (+ (toks_w acc) (+ (List.length a) 3))))
+         (rw (em_len0 a))
+         (arith))
+       (LStr (s esc) (show (<= 0 (+ (toks_w acc) (+ (List.length s) 3)))) (arith))
+       (LComment (t)
+         (show
+           (<= (toks_w (rev_toks (cons (TComment (em t nil)) acc) nil))
+             (+ (toks_w acc) (+ (List.length t) 3))))
+         (rw (rev_w0 (cons (TComment (em t nil)) acc)))
+         (show
+           (<= (+ (+ (List.length (em t nil)) 3) (toks_w acc))
+             (+ (toks_w acc) (+ (List.length t) 3))))
+         (rw (em_len0 t))
+         (arith))))))
+;; what follows a move, from the bound of what follows a state
+(theorem go_w
+  ((r (List Nat))
+   (ih
+     (forall ((st LexSt) (acc (List Tok)))
+       (<= (opt_w (lex_bytes r st acc)) (+ (+ (toks_w acc) (pend st)) (* 4 (List.length r))))))
+   (s Step))
+  (<= (opt_w (lex_go r s)) (+ (sw s) (* 4 (List.length r))))
+  (by
+    (cases s
+      ((Bad () (show (<= 0 (+ (+ 0 0) (* 4 (List.length r))))) (arith))
+       (Go (st1 acc1) (exact (ih st1 acc1)))))))
+(theorem run_w ((cs (List Nat)))
+  (forall ((st LexSt) (acc (List Tok)))
+    (<= (opt_w (lex_bytes cs st acc)) (+ (+ (toks_w acc) (pend st)) (* 4 (List.length cs)))))
+  (by
+    (induction cs
+      ((nil () (intro st acc)
+         (have h (<= (opt_w (lex_bytes nil st acc)) (+ (toks_w acc) (pend st)))
+           (exact (end_w st acc)))
+         (show (<= (opt_w (lex_bytes nil st acc)) (+ (+ (toks_w acc) (pend st)) (* 4 0))))
+         (arith))
+       (cons (c r ih) (intro st acc)
+         (have g
+           (<= (opt_w (lex_go r (step st c acc))) (+ (sw (step st c acc)) (* 4 (List.length r))))
+           (exact (go_w r ih (step st c acc))))
+         (have p (<= (sw (step st c acc)) (+ (+ (toks_w acc) (pend st)) 4))
+           (exact (step_w st c acc)))
+         (show
+           (<= (opt_w (lex_go r (step st c acc)))
+             (+ (+ (toks_w acc) (pend st)) (* 4 (+ (List.length r) 1)))))
+         (arith))))))
+;; ---- in the records' own count, from the start ---------------------------------------------------
+(theorem recs_w_toks ((ts (List Tok))) (= (recs_w (recs_of ts)) (toks_w ts))
+  (by
+    (induction ts
+      ((nil () rfl)
+       (cons (t r ih)
+         (show (= (+ (rec_w (tok_rec t)) (recs_w (recs_of r))) (+ (tok_w t) (toks_w r))))
+         (rw ih)
+         (have e (= (rec_w (tok_rec t)) (tok_w t))
+           (cases t
+             ((TLP () rfl)
+              (TRP () rfl)
+              (TRB () rfl)
+              (TQuote () rfl)
+              (TNL () rfl)
+              (TAtom (b) rfl)
+              (TLevels (b) rfl)
+              (TStr (b) rfl)
+              (TComment (b) rfl))))
+         (rw e)
+         rfl)))))
+;; a reading's lines, as a function of what the lexer gave: what an entry is told the room of
+(fn opt_rw ((o (Option (List Tok)))) Nat
+  (match o
+    (none 0)
+    ((some ts) (recs_w (recs_of ts)))))
+(theorem opt_rw_w ((o (Option (List Tok)))) (= (opt_rw o) (opt_w o))
+  (by (cases o ((none () rfl) (some (ts) (exact (recs_w_toks ts)))))))
+(theorem lex_w_le ((bs (List Nat))) (<= (opt_rw (lex_bytes bs LNone nil)) (* 4 (List.length bs)))
+  (by
+    (have h (<= (opt_w (lex_bytes bs LNone nil)) (+ (+ 0 0) (* 4 (List.length bs))))
+      (exact (run_w bs LNone nil)))
+    (rw (opt_rw_w (lex_bytes bs LNone nil)))
+    (arith)))

@@ -1353,32 +1353,68 @@
        (none (some (Prod.mk st1 g1)))))
     (none (tw_side st g (if yes (sym "dif_pos") (sym "dif_neg")) h))))
 (fn tw_hyp_sym ((k Int)) Symbol (sym_of_chars (append (utf8 "tw") (show_nat k))))
-;; the first of the conditions that is settled, either way: the goal after
-(fn tw_settle_one ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (c Expr))
-  (Option (Prod Proof Goal))
+;; A TEST THE CODE DID NOT MAKE. Where a branch has learned WHICH number a local is — a test
+;; of the code's against a literal came out true, and the meaning's own with it —, the meaning
+;; may test that local against other literals: the arm of a C `switch` does not test again.
+;; Such a test is DENIED by linear arithmetic over the goal's hypotheses, the equation just
+;; learned among them. It is tried only once an equation was settled in this branch: in a
+;; branch that learned none a denial has nothing to stand on, and each try is a search
+(fn tw_denied ((st Proof) (g0 Goal)) (Option Proof)
+  (match (tw_ready st g0)
+    ((TwIn st1 g hyps t0)
+     (match (tw_sums st1 hyps (resolved st1 t0))
+       ((cons nd _)
+        (match (goal_step st1 g nd)
+          ((Done (Prod.mk st2 nil)) (some st2))
+          (_ none)))
+       (nil none)))))
+(fn tw_have_denied ((st Proof) (g Goal) (hyps (List Expr)) (c Expr)) (Option (Prod Proof Goal))
+  (match (have_term st g hyps (tw_fresh (List.length hyps)) c)
+    ((Done (Prod.mk st1 (cons gp (cons gr nil))))
+     (match (tw_denied st1 gp)
+       ((some st2) (some (Prod.mk st2 gr)))
+       (none none)))
+    (_ none)))
+;; a goal after a test was settled, and whether an equation was learned by it
+(fn tw_learned ((r (Option (Prod Proof Goal))) (eq Bool)) (Option (Prod (Prod Proof Goal) Bool))
+  (match r
+    ((some x) (some (Prod.mk x eq)))
+    (none none)))
+;; the first of the conditions that is settled, either way: the goal after. `ar`: an equation
+;; was learned in this branch, and a denial may be by arithmetic
+(fn tw_settle_one ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (ar Bool) (c Expr))
+  (Option (Prod (Prod Proof Goal) Bool))
   (match (tw_have_settled st g hyps c cx)
-    ((some (Prod.mk st1 g1)) (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) true))
+    ((some (Prod.mk st1 g1))
+     (tw_learned (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) true) (tw_is c (sym "Eq"))))
     (none
       (match (tw_have_settled st g hyps (tw_not c) cx)
-        ((some (Prod.mk st1 g1)) (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) false))
-        (none none)))))
-(fn tw_settle_first ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (cs (List Expr)))
-  (Option (Prod Proof Goal))
+        ((some (Prod.mk st1 g1))
+         (tw_learned (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) false) false))
+        (none
+          (if ar
+            (match (tw_have_denied st g hyps (tw_not c))
+              ((some (Prod.mk st1 g1))
+               (tw_learned (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) false) false))
+              (none none))
+            none))))))
+(fn tw_settle_first ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (ar Bool) (cs (List Expr)))
+  (Option (Prod (Prod Proof Goal) Bool))
   (match cs
     (nil none)
     ((cons c r)
-     (match (tw_settle_one st g hyps cx c)
+     (match (tw_settle_one st g hyps cx ar c)
        ((some x) (some x))
-       (none (tw_settle_first st g hyps cx r))))))
+       (none (tw_settle_first st g hyps cx ar r))))))
 ;; every test of the goal's meaning that can be settled, settled: a round a test, each from
 ;; an opening of its own (a term of one opening is no term of the next)
-(fn tw_settle_all ((st Proof) (g Goal) (cx TwCx) (left Int)) (Prod Proof Goal)
+(fn tw_settle_all ((st Proof) (g Goal) (cx TwCx) (left Int) (ar Bool)) (Prod Proof Goal)
   (if (= left 0) (Prod.mk st g)
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk hyps t0))
-     (match (tw_settle_first st1 g hyps cx (tw_goal_tests (resolved st1 t0)))
+     (match (tw_settle_first st1 g hyps cx ar (tw_goal_tests (resolved st1 t0)))
        (none (Prod.mk st1 g))
-       ((some (Prod.mk st2 g2)) (tw_settle_all st2 g2 cx (- left 1))))))))
+       ((some (Prod.mk (Prod.mk st2 g2) eq)) (tw_settle_all st2 g2 cx (- left 1) (bool_or ar eq))))))))
 
 ;; ---- a meaning's step, taken -----------------------------------------------------------------------------
 ;; In a branch walked under what it assumes — a test's answer, what a call answered — the
@@ -1505,7 +1541,7 @@
               (list (tw_note (utf8 "a new memory: ") (sym "facts") (utf8 " not carried: ") no))
               nil))))
      (if split
-       (match (tw_settle_all st3 g cx 8)
+       (match (tw_settle_all st3 g cx 12 false)
          ((Prod.mk st4a g4a)
           (match (tw_step_all st4a g4a cx 4)
             ((Prod.mk st4 g4)
@@ -1734,14 +1770,46 @@
   (if (= n 0) nil
   (cons (n1 (if (= k 0) (sym "ih") (sym_of_chars (append (utf8 "ih") (show_nat (+ k 1))))))
     (tw_ih_names (+ k 1) (- n 1)))))
-(fn tw_arm_nodes ((as (List TwArm)) (ind Bool)) (List Node)
+;; A SPLIT A CLAIM NAMES (`TwSp`): by induction or by cases, the local, and the names the hint
+;; gives an arm's fields — `(cases st (LStr s esc))` —, so that a later split names one.
+;; Unnamed, the fields of a first split (depth 0) are `c`, `r`, … and its hypotheses `ih`, …;
+;; those of a later one carry its depth (`c1_1`, `c1_2`; `ih1_1`), no two alike
+(type TwSp (TwSp Bool Symbol (List (Prod Symbol (List Symbol)))))
+(fn tw_named_arm ((k Symbol) (ns (List (Prod Symbol (List Symbol))))) (Option (List Symbol))
+  (match ns
+    (nil none)
+    ((cons (Prod.mk c xs) r) (if (sym_eq c k) (some xs) (tw_named_arm k r)))))
+(fn tw_sym_names ((xs (List Symbol))) (List Name)
+  (match xs
+    (nil nil)
+    ((cons x r) (cons (n1 x) (tw_sym_names r)))))
+(fn tw_deep_names ((pre (List Int)) (d Int) (k Int) (n Int)) (List Name)
+  (if (= n 0) nil
+  (cons
+    (n1 (sym_of_chars (append pre (append (show_nat d) (append (utf8 "_") (show_nat (+ k 1)))))))
+    (tw_deep_names pre d (+ k 1) (- n 1)))))
+(fn tw_arm_fields ((k Symbol) (nf Int) (d Int) (ns (List (Prod Symbol (List Symbol))))) (List Name)
+  (match (tw_named_arm k ns)
+    ((some xs)
+     (if (= (Int.ofNat (List.length xs)) nf) (tw_sym_names xs)
+     (if (= d 0) (tw_field_names 0 nf)
+     (tw_deep_names (utf8 "c") d 0 nf))))
+    (none (if (= d 0) (tw_field_names 0 nf) (tw_deep_names (utf8 "c") d 0 nf)))))
+(fn tw_arm_nodes ((as (List TwArm)) (ind Bool) (d Int) (ns (List (Prod Symbol (List Symbol)))))
+  (List Node)
   (match as
     (nil nil)
     ((cons (TwArm k nf ni) r)
-     (cons (NArm (n1 k) (append (tw_field_names 0 nf) (if ind (tw_ih_names 0 ni) nil)) nil)
-       (tw_arm_nodes r ind)))))
+     (cons
+       (NArm (n1 k)
+         (append (tw_arm_fields k nf d ns)
+           (if ind (if (= d 0) (tw_ih_names 0 ni) (tw_deep_names (utf8 "ih") d 0 ni)) nil))
+         nil)
+       (tw_arm_nodes r ind d ns)))))
 ;; the arms of a split on the local x: refused where x is not read, or its type's recursor
-(fn tw_arms ((st Proof) (g Goal) (x Symbol) (ind Bool)) (Tried (List Node))
+(fn tw_arms
+  ((st Proof) (g Goal) (x Symbol) (ind Bool) (d Int) (ns (List (Prod Symbol (List Symbol)))))
+  (Tried (List Node))
   (match (goal_open st g)
     ((Prod.mk st1 _)
      (match (read_term st1 (SSym x) none)
@@ -1758,19 +1826,86 @@
                 (none
                   (Refused (sym "split")
                     (utf8 "the recursor's statement does not end in its motive")))
-                ((some pm) (Done (tw_arm_nodes (tw_arms_go t 0 pm nil) ind)))))))
+                ((some pm) (Done (tw_arm_nodes (tw_arms_go t 0 pm nil) ind d ns)))))))
           (_ (Refused (sym "split") (utf8 "the local's type is not a type by name")))))))))
 (fn tw_split ((st Proof) (g Goal) (ind Bool) (x Symbol)) (Tried (Prod Proof (List Goal)))
-  (match (tw_arms st g x ind)
+  (match (tw_arms st g x ind 0 nil)
     ((Refused y why) (Refused y why))
     ((Done arms)
      (goal_step st g (if ind (NInduction (SSym x) none arms) (NCases (SSym x) none arms))))))
-;; the goal split so, and each case walked
-(fn tie_walk_list ((st Proof) (g Goal) (cx TwCx) (ind Bool) (x Symbol)) TwOut
-  (match (tw_split st g ind x)
-    ((Refused y why)
-     (TwOut st (list (TwOpen g nil (sym "split") -1)) (list (append (chars_of_sym y) (cons 32 why)))))
-    ((Done (Prod.mk st1 gs)) (tw_each st1 gs cx nil nil))))
+;; ---- splits in a row --------------------------------------------------------------------------------------
+;; A claim names the splits of a tie in the order they are made: `(induct cs) (cases st)` — a
+;; function whose meaning matches on a list and then on a state is ONE piece of code, where
+;; one split a tie cut it into a piece a match. Each case of a split is split by the next. A
+;; later split's local may still be bound in the goal — a tie's `forall` after the first
+;; split's local —: the goal's leading binders are introduced, under their own names, as far
+;; as that local and no further, so what the statement assumes of it stays in the goal and
+;; is split with it. A case that has no such local — a field of one arm, in another arm — is
+;; walked as it is.
+;; whether a goal's context reads the local x
+(fn tw_reads ((st Proof) (g Goal) (x Symbol)) Bool
+  (match (goal_open st g)
+    ((Prod.mk st1 _)
+     (match (read_term st1 (SSym x) none)
+       ((Refused _ _) false)
+       ((Done _) true)))))
+;; how many of a target's leading binders stand up to the one named x, it among them: 0
+;; where none is
+(fn tw_binder_at ((t Expr) (x Symbol) (k Int)) Int
+  (match t
+    ((Pi _ (Str _ y) _ _ b) (if (sym_eq y x) (+ k 1) (tw_binder_at b x (+ k 1))))
+    ((Pi _ _ _ _ b) (tw_binder_at b x (+ k 1)))
+    (_ 0)))
+;; the names of the first n: a binder's own, or a fresh one where it has none
+(fn tw_binder_names ((t Expr) (n Int) (k Int)) (List Name)
+  (if (= n 0) nil
+  (match t
+    ((Pi _ (Str _ y) _ _ b) (cons (n1 y) (tw_binder_names b (- n 1) (+ k 1))))
+    ((Pi _ _ _ _ b) (cons (tw_fresh k) (tw_binder_names b (- n 1) (+ k 1))))
+    (_ nil))))
+(fn tw_intro_to ((st Proof) (g Goal) (x Symbol)) (Prod Proof Goal)
+  (match (goal_open st g)
+    ((Prod.mk st1 (Prod.mk hyps t0))
+     (let ((n Int (tw_binder_at (resolved st1 t0) x 0)))
+       (if (= n 0) (Prod.mk st1 g)
+       (match (goal_step st1 g (NIntro (tw_binder_names (resolved st1 t0) n (List.length hyps))))
+         ((Done (Prod.mk st2 (cons g2 nil))) (Prod.mk st2 g2))
+         (_ (Prod.mk st1 g))))))))
+(fn tw_splits_each
+  ((st Proof)
+   (gs (List Goal))
+   (cx TwCx)
+   (sps (List TwSp))
+   (d Int)
+   (acc (List TwOpen))
+   (notes (List (List Int))))
+  TwOut
+  (match gs
+    (nil (TwOut st acc notes))
+    ((cons g r)
+     (match (tw_splits_at st g cx sps d)
+       ((TwOut st1 opens ns) (tw_splits_each st1 r cx sps d (append acc opens) (append notes ns)))))))
+(fn tw_splits_at ((st Proof) (g Goal) (cx TwCx) (sps (List TwSp)) (d Int)) TwOut
+  (match sps
+    (nil (tie_walk st g cx))
+    ((cons (TwSp ind x ns) r)
+     (match (tw_intro_to st g x)
+       ((Prod.mk st0 g0)
+        (if (bool_and (< 0 d) (bool_not (tw_reads st0 g0 x))) (tw_splits_at st0 g0 cx r d)
+        (match (tw_arms st0 g0 x ind d ns)
+          ((Refused y why)
+           (TwOut st0 (list (TwOpen g0 nil (sym "split") -1))
+             (list (append (chars_of_sym y) (cons 32 why)))))
+          ((Done arms)
+           (match
+             (goal_step st0 g0 (if ind (NInduction (SSym x) none arms) (NCases (SSym x) none arms)))
+             ((Refused y why)
+              (TwOut st0 (list (TwOpen g0 nil (sym "split") -1))
+                (list (append (chars_of_sym y) (cons 32 why)))))
+             ((Done (Prod.mk st1 gs)) (tw_splits_each st1 gs cx r (+ d 1) nil nil)))))))))))
+;; a goal split by each of the splits a claim names, and each last case walked
+(fn tie_walk_splits ((st Proof) (g Goal) (cx TwCx) (sps (List TwSp))) TwOut
+  (tw_splits_at st g cx sps 0))
 
 ;; ---- a count: the induction on it -----------------------------------------------------------------------
 ;; A function of the meaning that calls itself under a measure has ONE equation, which the
