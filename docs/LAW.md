@@ -937,7 +937,10 @@ admitted that the logic does not derive.
     `v3/compile/README.md`). Not released by it: the rule for writes in place, memory from
     the kernel, a failure in a tie's outcome — each a step of the order, to be released when
     it is come to —; and what the agent chose inside the first step was not put to the
-    owner one by one.
+    owner one by one. The second step, the rule for writes in place tried on the pool's
+    program, was released on the first's report: "Good, let's start with step 2" (a bare
+    assent: a checkpoint; its form is not agreed — a trial of it stands in
+    `v3/compile/own.shard`, the owner's word on the form outstanding).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
