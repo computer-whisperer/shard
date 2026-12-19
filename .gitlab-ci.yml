@@ -3,12 +3,11 @@
 # WHAT IS GATED. V3, under v3/, and the Rust evaluator that runs it (rust_bootstrap/). No job
 # reads tools/zed-shard/.
 #
-#   host        the Rust evaluator built and its unit tests run; the docs-only script's
-#               self-test. Untagged: any runner.
+#   host        the Rust evaluator built and its unit tests run; the self-tests of the two
+#               scripts that let a job step aside. Untagged: any runner.
 #   v3          the suite on the bootstrap.
 #   replay      the full replay of the pinned Lean `Init` export on compiled K against its
-#               pinned verdict (v3/t0_full.sh) — run where no replay of the files it reads is
-#               on record (THE REPLAY ON RECORD, below).
+#               pinned verdict (v3/t0_full.sh).
 #   native      every root of the inventory built by V3's own back end on the bootstrap
 #               (v3/build.sh --all --bootstrap: meta/lower.shard, meta/cgen.shard, cc); then,
 #               side by side (v3/native.sh), each root's C text tied to the loader binary's
@@ -16,6 +15,8 @@
 #               the loader's binary (kernel/test/toolchain_check.sh), the byte-tie gate, the
 #               suite on the binaries and the compile step's build programs (compile/test/).
 #   suite_tie   the two suite runs compared entrypoint by entrypoint.
+# Each pass of these runs where it has not passed on the commit's files before (PASSES ON
+# RECORD, below).
 #
 # NO HAND-OFF BETWEEN JOBS but the suite's kept outputs (v3 and native to suite_tie): each gate
 # job builds the Rust evaluator itself, from its runner-local cargo cache when it has one.
@@ -52,18 +53,40 @@
 # The `host` job is not asked — it is seconds — and runs the script's self-test first, on the
 # runner's own git.
 #
-# THE REPLAY ON RECORD. The replay reads the Rust evaluator, the toolchain's sources and the
-# scripts of the export and the build, and most pushes change none of them. A replay that
-# passes writes the stamp of its commit's files — all of them but documents and v3/compile/ —
-# into a record that the runner's cache carries, and a `replay` job that finds its own
-# commit's stamp there steps aside: it ends green in seconds with "REPLAY ON RECORD" in its
-# log, and the pipeline and the job that ran the replay (bin/ci_replay_record.sh has the stamp
-# and what makes it sound; the host job runs its self-test). Such a green says that the replay
-# passed on these files, in the job it names — not that this pipeline ran it. The question is
-# about the commit's files, not about the push: a push that follows one whose replay failed,
-# was cancelled or has not ended finds no record and runs the replay itself. A run that is
-# not a push's always replays:
+# PASSES ON RECORD. A pass of the gate reads some of the tree, and most pushes change nothing
+# a given pass reads: a push to the compile step changes nothing the Init replay, the build of
+# the toolchain or the check of its sources read, and a merge brings files that a pipeline of
+# the other branch has passed. A pass that passes writes the stamp of its commit's files into
+# a record that the runner's cache carries, and a job that finds its own commit's stamp there
+# for a pass steps aside for it: the log has the record's line — the pipeline and the job that
+# ran the pass — and "ON RECORD". bin/ci_record.sh has the passes, the two stamps, and what
+# makes them sound; the host job runs its self-test. The passes:
+#   replay                              the `replay` job
+#   toolchain (the build and its tie), toolchain_check, native_tie, claims (the compile step's
+#   build programs)                     steps of the `native` job (v3/native.sh)
+#   suites                              the suite on both engines and their comparison: one
+#                                       record, written by `suite_tie` and read by `v3` and by
+#                                       `native`, so that the three run or step aside together
+# The first four stand under the stamp that leaves out documents and v3/compile/, the last two
+# under the stamp of every file but documents. Such a green says that the pass passed on these
+# files, in the job it names — not that this pipeline ran it. The question is about the
+# commit's files, not about the push: a push that follows one whose pass failed, was cancelled
+# or has not ended finds no record and runs the pass itself. Every doubt runs the pass (no
+# stamp, no record, a script missing), and a run that is not a push's runs every pass:
 #   glab ci run -b main
+# A record has a cache key for each job that writes one, so that no other job's cache takes its
+# place: `replay`, `native` and `suite_tie` each write their own, and `v3` and `native` read
+# `suite_tie`'s. Two jobs of one kind that end side by side lose the lines of the one that
+# ends first, which costs one run of those passes.
+#
+# THE TOOLCHAIN KEPT. The `native` job that builds the toolchain on the bootstrap and ties it
+# keeps what a later pipeline needs of it — the binaries, their stamps, the kept checks — in
+# a cache of its own, with the stamp of the files it was built from. A later `native` job
+# whose commit has that stamp, and finds the pass `toolchain` on record for it, starts on that
+# toolchain: its binaries are those the named job built on the bootstrap and tied, on these
+# files, and v3/build.sh still holds each to its own stamp. So a pipeline's binaries rest on
+# no other binary of the pipeline, and may be an earlier pipeline's of the same files. One
+# toolchain is kept, the last built.
 
 stages:
   - host
@@ -89,14 +112,16 @@ host:
       - rust_bootstrap/target/
   script:
     - bin/ci_docs_only.sh --self-test
-    - bin/ci_replay_record.sh --self-test
+    - bin/ci_record.sh --self-test
     - echo "runner cores:" $(nproc) && (free -g || true)
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - cargo test --release --manifest-path rust_bootstrap/Cargo.toml
 
 # V3's gate (v3/test.sh): the suite on the bootstrap, its outputs kept for
 # the suite_tie job. Nothing of the export is cached: the upload of a runner cache of its
-# 3.5 GB, 18,569-file tree runs past 45 minutes, with the script long finished.
+# 3.5 GB, 18,569-file tree runs past 45 minutes, with the script long finished. Where the two
+# suites and their comparison are on record for the commit's files the job steps aside and
+# keeps no output (PASSES ON RECORD, above): it reads the record `suite_tie` writes.
 v3:
   stage: gate
   tags:
@@ -112,8 +137,17 @@ v3:
         - rust_bootstrap/target/
         - v3/.cache/init.index
         - v3/.cache/init.index.stamp
+    - key: shard-record-suite-tie
+      policy: pull
+      paths:
+        - v3/.cache/ci/suite_tie.record
   script:
     - *docs_only
+    - |
+      if bin/ci_record.sh --stands suites; then
+        echo "ON RECORD: the suite on both engines and their comparison passed on these files in the job named above, this job steps aside (.gitlab-ci.yml, the header)"
+        exit 0
+      fi
     - echo "runner cores:" $(nproc) && (free -g || true)
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - v3/export.sh
@@ -133,8 +167,8 @@ v3:
 # line (v3/t0_expected.txt). One process for forty-five minutes on the runner, so it has a
 # job of its own beside the suite and waits for nothing. The replay holds a 26 GB peak
 # resident set (the export tables hold every referenced node) — the high-cpu machine has the
-# memory. Where the record holds a pass for the commit's files the job steps aside (THE REPLAY
-# ON RECORD, above); the record has a cache key of its own, so that no other job's cache takes
+# memory. Where the record holds a pass for the commit's files the job steps aside (PASSES ON
+# RECORD, above); the record has a cache key of its own, so that no other job's cache takes
 # its place, and the job's last line writes it.
 replay:
   stage: gate
@@ -151,14 +185,14 @@ replay:
         - rust_bootstrap/target/
         - v3/.cache/init.index
         - v3/.cache/init.index.stamp
-    - key: shard-replay-record
+    - key: shard-record-replay
       paths:
-        - v3/.cache/replay.record
+        - v3/.cache/ci/replay.record
   script:
     - *docs_only
     - |
-      if bin/ci_replay_record.sh --stands; then
-        echo "REPLAY ON RECORD: the replay passed on these files in the job named above, this job steps aside (.gitlab-ci.yml, the header)"
+      if bin/ci_record.sh --stands replay; then
+        echo "ON RECORD: the replay passed on these files in the job named above, this job steps aside (.gitlab-ci.yml, the header)"
         exit 0
       fi
     - echo "runner cores:" $(nproc) && (free -g || true)
@@ -167,7 +201,7 @@ replay:
     - v3/kernel/test/init_index.sh
     - V3_CC_JOBS=28 v3/build.sh
     - v3/t0_full.sh v3_t0_full.log
-    - bin/ci_replay_record.sh --passed
+    - bin/ci_record.sh --passed replay
   artifacts:
     paths:
       - v3_t0_full.log
@@ -198,6 +232,12 @@ replay:
 #     these builds rests on that record. A program's run holds up to 56 GB, so claim_build.sh
 #     starts its twenty-five by memory: a bound for each, those running within 280 GB of the
 #     job's 512 (V3_CLAIM_GB), and at most V3_CLAIM_JOBS at a time.
+# Each of these is a pass with a record (PASSES ON RECORD, above): the script asks for each
+# and runs those that have none, on the toolchain an earlier pipeline built from the same
+# files where one was kept (THE TOOLCHAIN KEPT). Where every pass of the job is on record the
+# job steps aside before it builds anything. The job's own record and the kept toolchain are
+# saved whatever the job's result: a step that passed beside one that failed is on record,
+# and the script writes neither for what did not pass.
 # Its own job beside `v3` so that the bootstrap suite keeps its time.
 # THE TIME LIMIT. The job takes an hour and three quarters with no other pipeline on the runner
 # (docs/KERNEL.md has the times measured), and longer beside others: at a limit of 4 h a run
@@ -218,8 +258,25 @@ native:
         - rust_bootstrap/target/
         - v3/.cache/init.index
         - v3/.cache/init.index.stamp
+    - key: shard-record-native
+      when: always
+      paths:
+        - v3/.cache/ci/native.record
+    - key: shard-record-suite-tie
+      policy: pull
+      paths:
+        - v3/.cache/ci/suite_tie.record
+    - key: shard-toolchain
+      when: always
+      paths:
+        - v3/.cache/toolchain/
   script:
     - *docs_only
+    - |
+      if bin/ci_record.sh --stands toolchain toolchain_check native_tie claims suites; then
+        echo "ON RECORD: every pass of this job passed on these files in the jobs named above, this job steps aside (.gitlab-ci.yml, the header)"
+        exit 0
+      fi
     - echo "runner cores:" $(nproc) && (free -g || true)
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - v3/export.sh
@@ -236,7 +293,11 @@ native:
 # The suite's two runs compared: the v3 job's bootstrap run and the native job's run on the
 # binaries, entrypoint by entrypoint — exit status and output byte for byte under
 # suite_tie.sh's stated normalization (a count of seconds, a scratch name).
-# Needs both jobs' kept outputs (v3/bin/suite/); seconds, not minutes.
+# Needs both jobs' kept outputs (v3/bin/suite/); seconds, not minutes. Its pass is the record
+# of the three — the two suites and this comparison (PASSES ON RECORD, above): where it stands
+# for the commit's files the two suites stepped aside and kept no output, and so does this
+# job; where it does not and a suite's output is missing — the record was lost between the
+# jobs — the job fails and says to run the pipeline again.
 suite_tie:
   stage: tie
   tags:
@@ -247,6 +308,20 @@ suite_tie:
   needs:
     - v3
     - native
+  cache:
+    - key: shard-record-suite-tie
+      paths:
+        - v3/.cache/ci/suite_tie.record
   script:
     - *docs_only
+    - |
+      if bin/ci_record.sh --stands suites; then
+        echo "ON RECORD: the suite on both engines and their comparison passed on these files in the job named above, this job steps aside (.gitlab-ci.yml, the header)"
+        exit 0
+      fi
+    - |
+      for e in bootstrap native; do
+        [ -s v3/bin/suite/$e/engine ] || { echo "suite_tie: no output of the suite on the $e — that job stepped aside on a record this job does not find. Run the pipeline again (glab ci run -b BRANCH runs every pass)."; exit 1; }
+      done
     - v3/kernel/test/suite_tie.sh v3/bin/suite/bootstrap v3/bin/suite/native
+    - bin/ci_record.sh --passed suites

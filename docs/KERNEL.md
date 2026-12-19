@@ -320,7 +320,7 @@ export's chunks), `v3/tools/prove.shard` (the prover's command), `initindex.shar
 | `v3/kernel/test/init_index.sh` | keeps `v3/.cache/init.index` current and prints `EXPORT INDEX`; `--current` never builds | `v3/test.sh`, `v3/build.sh`, most shell tests |
 | `v3/kernel/test/suite_tie.sh` | compares two kept suite runs | CI (`suite_tie`), `native_tie_test.sh` (its self-test) |
 | `bin/ci_docs_only.sh` | exit 0 when a push changed only `.md` files; `--self-test` | CI (every gate job's first line; `host` runs the self-test) |
-| `bin/ci_replay_record.sh` | `--stands`: exit 0 when a replay of the commit's files is on record; `--passed` writes the record; `--stamp`; `--self-test` | CI (`replay`; `host` runs the self-test) |
+| `bin/ci_record.sh` | `--stands PASS…`: exit 0 when each pass named is on record for the commit's files; `--passed PASS…` writes the record after checking what the pass read; `--stamp CLASS`; `--toolchain use` / `keep`: the toolchain a pipeline built, kept for the next of the same files; `--self-test` | CI (`v3`, `replay`, `native` through `v3/native.sh`, `suite_tie`; `host` runs the self-test) |
 | `.gitlab-ci.yml` | the five jobs `host`, `v3`, `replay`, `native`, `suite_tie` | GitLab |
 
 ## K
@@ -1048,11 +1048,11 @@ closure equal to Lean's own (`v3/t0_axioms_cmp.sh`); and all 20 accelerator cand
 
 | job | stage | runs |
 |---|---|---|
-| `host` | host | `bin/ci_docs_only.sh --self-test`; `bin/ci_replay_record.sh --self-test`; the Rust evaluator built; `cargo test` |
-| `v3` | gate | the export; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
-| `replay` | gate | where no replay of the commit's files is on record (`bin/ci_replay_record.sh --stands`): the export; the Init index; `v3/build.sh`; `v3/t0_full.sh`; the pass written into the record |
-| `native` | gate | the export; the Init index; then `v3/native.sh`: `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time, with `v3/build.sh --keep` beside it once the loader's binary stands; then, at the same time, `v3/build.sh --tie`, 4 roots at a time; `toolchain_check.sh`, 14 roots at a time; the native tie, 4 workloads at a time; the suite on the binaries, 10 entrypoints at a time (outputs kept); and, once the kept checks stand, the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
-| `suite_tie` | tie | `suite_tie.sh` over the two kept runs |
+| `host` | host | `bin/ci_docs_only.sh --self-test`; `bin/ci_record.sh --self-test`; the Rust evaluator built; `cargo test` |
+| `v3` | gate | where the suites and their comparison are not on record for the commit's files: the export; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
+| `replay` | gate | where no replay of the commit's files is on record: the export; the Init index; `v3/build.sh`; `v3/t0_full.sh`; the pass written into the record |
+| `native` | gate | where a pass of the job is not on record: the export; the Init index; then `v3/native.sh`, each step below run where it is not on record, on the toolchain kept from an earlier pipeline of the same files where there is one: `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time, with `v3/build.sh --keep` beside it once the loader's binary stands; then, at the same time, `v3/build.sh --tie`, 4 roots at a time; `toolchain_check.sh`, 14 roots at a time; the native tie, 4 workloads at a time; the suite on the binaries, 10 entrypoints at a time (outputs kept); and, once the kept checks stand, the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
+| `suite_tie` | tie | where the suites and their comparison are not on record: `suite_tie.sh` over the two kept runs; the pass written into the record the two suites read |
 
 The three gate jobs run side by side on one machine, each held to 32 of its 64 cores by the
 runner; the work inside a job is processes of one thread each, so a job's time is its longest
@@ -1074,18 +1074,44 @@ the push that carried the code.
 The whole push is examined, so code pushed with its documents is gated, and any doubt (a new
 branch, a manual run) runs the gates. `glab ci run -b main` forces a full run.
 
-*The replay on record.* The Init replay is one process of 44 minutes on the runner, and it
-reads the Rust evaluator, the toolchain's sources and the scripts of the export and the
-build. A replay that passes writes a stamp into `v3/.cache/replay.record`, which the runner's
-cache carries from job to job: sha256 over every file of the commit as git names it — mode,
-content, path — except `.md` files and `v3/compile/`, and over the image's `rustc` and `cc`
-versions. A `replay` job whose commit has a stamp on record prints `REPLAY ON RECORD`, names
-the pipeline and the job that ran the replay, and ends green in seconds. That green says the
-replay passed on these files, in the job named; the question is about the commit's files and
-not about the push, so a push that follows one whose replay failed or has not ended runs the
-replay itself. A file is in the stamp until the script names it as left out, and each replay
-that runs checks the sources of K's binary against that list before it writes. A run that is
-not a push's — `glab ci run -b main` — always replays.
+*Passes on record.* A pass of the gate reads some of the tree, and most pushes change
+nothing a given pass reads. A pass that passes writes a stamp into a record the runner's cache
+carries from job to job (`bin/ci_record.sh`), and a job whose commit has that stamp on record
+for a pass does not run it: the log has the record's line — the pipeline and the job that ran
+the pass — and `ON RECORD`. That green says the pass passed on these files, in the job named;
+the question is about the commit's files and not about the push, so a push that follows one
+whose pass failed or has not ended runs the pass itself, and a run that is not a push's —
+`glab ci run -b main` — runs every pass. There are two stamps, each a sha256 over the files
+of the commit as git names them — mode, content, path — and over the image's `rustc` and `cc`
+versions: `toolchain` leaves out `.md` files and `v3/compile/`, `tree` leaves out `.md` files
+alone. A file is in a stamp until the script names it as left out, and a record is written
+only after a check of what the pass read against that list, where a list exists.
+
+| pass | stamp | written by | what it stands for | checked when written |
+|---|---|---|---|---|
+| `replay` | toolchain | `replay` | the Init replay | the sources of K's binary are in the stamp |
+| `toolchain` | toolchain | `native` | every root built on the bootstrap, its C text the loader's binary's (`--all --bootstrap`, `--tie`) | the sources of every root of the inventory are in the stamp |
+| `toolchain_check` | toolchain | `native` | `toolchain_check.sh` | the same |
+| `native_tie` | toolchain | `native` | the byte-tie gate | its script names nothing of the compile step or the search, and no source outside those two imports from the compile step |
+| `claims` | tree | `native` | the compile step's build programs | — |
+| `suites` | tree | `suite_tie` | the suite on both engines and their comparison | — |
+
+The suites have one record, written by the comparison alone and read by both suite jobs: a
+suite that stepped aside keeps no output, so the three run or step aside together. Each job
+that writes has a record file and a cache key of its own (`v3/.cache/ci/NAME.record`); two
+jobs of one kind that end side by side lose the lines of the one that ends first, which costs
+one run of those passes. The `native` job's record is saved whatever the job's result — a
+step that passed beside one that failed is on record.
+
+*The toolchain kept.* The `native` job that builds the toolchain and ties it keeps what a
+later pipeline needs of it — the 32 binaries, their stamps, the shim, each emit's lists and
+the kept checks, under 200 MB — in a cache of its own, with the `toolchain` stamp it was built
+under. A later `native` job starts on it only where that stamp is its commit's and the pass
+`toolchain` is on record for it; `v3/build.sh --all --bootstrap` then finds every binary at
+its stamp and builds none (a binary that is not is built), `--keep` finds both kept checks
+standing, and the emit tie is not run again. So no binary of a pipeline rests on another
+binary of it, and a pipeline's binaries may be those an earlier pipeline built on the
+bootstrap and tied, on the same files. One toolchain is kept, the last built.
 
 *Durations:* the loader's own closure (10,406 declarations) emits in about 140 s on the
 bootstrap as a build reads it, and in 16 s by the loader's binary, on the dev box, and its C text — 35 units — compiles in 11 s side by side; the checked load of that closure, the toolchain's check, is 188 s on the binary at 3 GB; the export takes 77 s and its axiom oracle 15 s; the full

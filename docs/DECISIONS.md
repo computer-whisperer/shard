@@ -3842,7 +3842,7 @@ entries are explained under "Measured" at the end.
   itself: a cache between pipelines for ten names. The session's own choice (2026-12-09),
   built before it was put to the owner.
 - The Init replay runs where no replay of the files it reads is on record
-  (`bin/ci_replay_record.sh`): a replay that passes writes the stamp of its commit's files —
+  (`bin/ci_record.sh`, the pass `replay`): a replay that passes writes the stamp of its commit's files —
   every one but documents and `v3/compile/`, and the image's compilers — into a record the
   runner's cache carries, and a `replay` job whose commit has that stamp ends in seconds and
   names the job that ran it. Not a replay on every push: one process of 44 minutes and one
@@ -3860,6 +3860,46 @@ entries are explained under "Measured" at the end.
   replay. The owner, asked whether the replay should step aside on pushes that cannot
   change it: "Go ahead with the replay stepping aside too" (2026-12-09); the record in
   place of the push's diff is the session's choice, built before it was put to him.
+- Every pass of the gate runs where it has not passed on the files it reads before, and the
+  toolchain a pipeline built is kept for the next pipeline of the same files
+  (`bin/ci_record.sh`; `KERNEL.md`, "Passes on record"); not every pass on every push. Of 74
+  code pushes counted, 38 were a push to the compile step alone or a merge of `main` into
+  `compiler` — the toolchain's passes run again on files a pipeline had passed — and 11 a
+  merge of `compiler` into `main`, the very tree a pipeline had passed; a pipeline alone on
+  the runner is 80 minutes, and its compile sweep waits 24 for the build and the kept checks
+  (Measured). The replay's record, made general: a pass, a stamp, a line that names the job.
+  Two stamps and no more for now: `toolchain`, which leaves out documents and `v3/compile/`,
+  for the replay, the build with its tie, the check of the toolchain's sources and the
+  byte-tie gate; `tree`, every file but documents, for the suites and the compile step's
+  build programs. Not a list of the files each pass opens: under the replay's rule a file is
+  an input until a list names it out, and what a pass read is checked against the list when
+  its record is written. A finer key — an entrypoint of the suite or a build program by what
+  it reads and looks for — is not built: a build program's run opens its claim's closure
+  and the views' directories and looks for files that are absent, none of them in its build's
+  list of sources. Not running less on some pushes, which was put to the owner beside these
+  and not answered. The owner, to the compile session, which measured where a pipeline's
+  time goes and put the options: "Agreed with the two record-and-reuse options."; and of the
+  design as put here, three points named as theirs: "Agreed with the CI design." (2026-12-19;
+  an assent to a stated design: a checkpoint). The three:
+  - A pipeline's binaries may be an earlier pipeline's. CI built every root on the bootstrap
+    in each pipeline so that no binary of a pipeline rests on another; that still holds
+    within a pipeline, and the kept toolchain is one a named job built on the bootstrap and
+    tied, on the same files — used only where its stamp is the commit's and that pass is on
+    record, and `v3/build.sh` holds each binary to its own stamp. Not a toolchain keyed by
+    the sources of each binary alone: the compilers of the image move, and the stamp has them.
+  - The two suites and their comparison have one record, written by the comparison. Not a
+    record a suite: a suite that steps aside keeps no output, and a comparison with one side
+    missing could not run. Where one suite passed and the other job failed, both run again.
+  - A stamp is a hash. It picks a line of a record and nothing more — the line names the
+    job, whose log holds the pass —, as the replay's has since 2026-12-09; `SHAPE.md` §5
+    turns down a hash as an authority, and the files' identity here is git's.
+  Chosen while it was built, not put to the owner one by one: a record file and a cache key
+  for each job that writes, the runner's cache being one file a key and the last writer's
+  (one file for all would lose a job's lines at every pipeline); the `native` job's record
+  and the kept toolchain saved whatever the job's result, written by the script for what
+  passed alone; a record that is refused — a pass read a file its stamp leaves out — fails
+  the job; nothing asked and nothing written outside a CI job, so `v3/native.sh` on a dev
+  box runs every step.
 - Before a push the dev box runs the checks a change can move, and the pipeline runs the
   whole gate after it; not the whole gate on the dev box first — 40 minutes before every
   push, most of it over what the change cannot reach. For a measure or a proof beside a
@@ -5469,3 +5509,17 @@ measurements; measure again before building on one.
   bootstrap 144 s where it was 164, the 32 emits together 506 s where they were 599. The
   comparison of the two readings over the 32 closures (`parity_test.sh`, each closure read
   once with the flag): 369 s where it took 463.
+- A pipeline's minutes by pass, and what its pushes change (2026-12-19; the first two read
+  by the compile session from pipeline 958's job logs, `main` `b7a888d1`, alone on the
+  runner, and from the last 100 pipelines). The pipeline 80 min. `native` 78: the build
+  634 s, the kept checks ended at 1,461 s, the compile sweep 3,077 s (ended at 4,541 s),
+  the check of the toolchain's sources 2,770 s, the suite on the binaries 1,787 s, the
+  byte-tie gate 1,821 s, the emit tie 266 s. `v3` 4,163 s (the loader pins 3,787 s,
+  `compile_modules_test` 3,774 s, `compile_writer_test` 3,290 s, `plain_test` 2,877 s);
+  `replay` 2,733 s. `compiler`'s 37 code pushes: 28 with a merge of `main`, 7 to the compile
+  step alone, 2 other; `main`'s 37: 23 with no file of the compile step, 11 merges of
+  `compiler`, 3 to the compile step alone. A build program of the sweep is built in 341 to
+  471 s on the runner beside the four other steps, 32 to 55 s on the dev box. The toolchain
+  kept (`bin/ci_record.sh --toolchain`), on the dev box in a fresh clone: an archive of
+  179 MB, 200 entries; restored, `v3/build.sh --all --bootstrap` finds 32 of 32 binaries at
+  their stamps in under a second and `--keep` both kept checks standing in 18 s.
