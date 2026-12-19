@@ -939,8 +939,38 @@ admitted that the logic does not derive.
     it is come to —; and what the agent chose inside the first step was not put to the
     owner one by one. The second step, the rule for writes in place tried on the pool's
     program, was released on the first's report: "Good, let's start with step 2" (a bare
-    assent: a checkpoint; its form is not agreed — a trial of it stands in
-    `v3/compile/own.shard`, the owner's word on the form outstanding).
+    assent: a checkpoint); its form and its place are ruling 47's.
+
+47. *A discipline for memory that code overwrites is a library's; the proof step names
+    none.* As the second step of ruling 46 the agent had built a rule for writes in place in
+    the form of separation logic — a range of memory described as pieces that lie apart, and
+    one lemma for a store whatever the rest is —, had the pool's two operations, a block
+    taken and a block given back, proven by it with no proof written, and had put it as a
+    file of the compile system that the proof step named; the test that holds ruling 37's
+    line failed on it, and the agent asked whether to admit the file there. It put three
+    forms: that one; facts about the whole memory with a stated footprint each; each library
+    for itself, as before. The owner, of the form: "Form A sounds good." (An assent with no
+    reason given: a checkpoint.) And of the place: "For where it lives, I would ask for due
+    consideration on the shape of what we want to build, and where this makes the most
+    sense. Like the earlier ruling on memory layout libraries, my default position is that
+    stuff like this should not be built as an assumption in the compiler when it can be
+    reworked to be one of many libraries that do the same. As always, I am one step removed
+    from what you have built, so I lean on your judgement for what makes the most sense."
+    (Given with its reason; the judgement left to the agent.) What it settles: how memory
+    that code overwrites is described, the lemmas of it and what is built on them are a
+    LIBRARY (`v3/compile/lib/own.shard`, `own_at.shard`, `blocks.shard`), one of any number
+    a project may choose among, as a layout and a way of allotting are (37); the proof step
+    names no such library and the test of the line stands unedited. The agent's judgement,
+    not the owner's words: what stays in the proof step is a mechanism of its own that names
+    nothing — a fact made of pieces is read and not searched, a piece is opened before a
+    statement, the fact goes over a store by one lemma —, taking a library's names from a
+    project's kit as it takes a library's own rules of a call (`walk.shard` `tie_pieces`;
+    `lib/own_kit.shard`), and doing what it did where no names are handed over; and that a
+    second library "that does the same" is one whose facts have that shape — a range, a
+    memory, pieces under a connective, a piece's last argument its address — and which
+    brings the lemmas of those shapes. Not ruled: the agent's choices inside the form
+    (`DECISIONS.md`); a library whose facts have another shape, which this mechanism does
+    not serve and no consumer has asked for.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

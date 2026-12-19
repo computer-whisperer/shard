@@ -67,6 +67,11 @@
 ;;; (`tie_explain` says of an open goal which lemmas would apply and were not tried;
 ;;; `tie_explain_form`, of a statement no rule closed, what each rule of its form left).
 ;;;
+;;; FACTS SAID AS PIECES: where a kit hands the names of a library that says memory as pieces
+;;; apart (`tie_pieces`), a goal of that library's fact is closed by reading the fact, a
+;;; piece is opened before a statement is walked and the fact goes over a store by the
+;;; library's one lemma ("facts said as pieces" below). The walk names no such library.
+;;;
 ;;; What it does not do: carry a fact about what a function left unchanged over more than one
 ;;; change of memory; settle a meaning's test that is not an `if` over a comparison of numbers
 ;;; the code's words stand for (the branch is walked, and what the meaning's test leaves
@@ -863,8 +868,7 @@
   TwA
   (if (< b 1) (TwA 0 none m)
   (if (tw_unknown (resolved st3 t0)) (TwA b none m)
-  (if (tw_is (resolved st3 t0) (sym "own"))
-    (tw_own_way st3 g d hyps (resolved st3 t0) rest cx kit b m)
+  (if (tw_at_fact cx (resolved st3 t0)) (tw_own_cx st3 g d hyps (resolved st3 t0) rest cx kit b m)
   (if (tw_asks (resolved st3 t0))
     (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b m)
       ((TwA b1 (some r) m1) (TwA b1 (some r) m1))
@@ -1208,25 +1212,102 @@
      (match (tw_hunted h st gs kit b)
        ((TwFound r _ _) r)))))
 
-;; ---- owned memory ---------------------------------------------------------------------------------------
-;; `(own lo hi M A)` (own.shard) says the bytes of the memory M in [lo, hi) as PIECES that lie
-;; apart: A is a `star` of them, a piece's LAST argument its address, and what stands last is
-;; the rest the claim leaves open. A goal of that head is NOT SEARCHED: the hypothesis that
-;; describes the same range of the same memory is read, the piece wanted found by its head and
-;; its address as written, and brought to the front by the lemma of its place (`own_pick2` …):
-;; an application of a fact to a description it does not fit is refused only after both are
-;; unfolded, and a search over a kit pays that at every piece. Several pieces wanted are
-;; matched in the order they stand, an unknown one settles read before the next; a rest that
-;; is an unknown takes whatever is left, and a rest that is said has the pieces not wanted
-;; let go (`own_drop`). A piece that is not there is made by a lemma of the kit that concludes
-;; a description with that piece in front — one that opens a piece into its parts, or closes
-;; parts into one —, its premises solved the same way. And AT A STORE the fact goes to the
-;; memory with the word by ONE lemma, whatever the rest is (`own_store`, "facts carried").
+;; ---- facts said as pieces ------------------------------------------------------------------------------
+;; A LIBRARY may say memory that code overwrites as PIECES that lie apart (lib/own.shard is one):
+;; a fact `(F lo hi M A)` — the bytes of the memory M in [lo, hi) are as the description A
+;; says —, A pieces joined by a connective, a piece's LAST argument its address, and what
+;; stands last the rest a claim leaves open. THE WALK NAMES NO SUCH LIBRARY: a kit hands it
+;; the names in a row of the rules' table (`tie_pieces`; with no such row nothing here
+;; runs). A goal of the fact's head is then NOT SEARCHED: the hypothesis that describes the
+;; same range of the same memory is read, the piece wanted found by its head and its address
+;; as written, and brought to the front by the lemma of its place: an application of a fact
+;; to a description it does not fit is refused only after both are unfolded, and a search
+;; over a kit pays that at every piece. Several pieces wanted are matched in the order they
+;; stand, an unknown one settles read before the next; a rest that is an unknown takes
+;; whatever is left, and a rest that is said has the pieces not wanted let go. A piece that
+;; is not there is made by a lemma of the kit that concludes a description with that piece
+;; in front — parts closed into one —, its premises solved the same way. And AT A STORE the
+;; fact goes to the memory with the word by ONE lemma of the library's, whatever the rest is
+;; ("facts carried").
+;; what a library hands over: the fact's head, the connective's, the head of the piece that is
+;; a word at an address — `(W v a)` —, the head a lemma that opens a piece concludes under
+;; and the lemma that restates it as the fact, the lemma of a store — from `(F lo hi M (J (W
+;; v a) R))` to the same of M with w stored at a, `(W w a)` in front —, the lemma that lets
+;; the piece in front go, the cut — `(F … (J X R1)) → ((F … (J X R1)) → G) → G` —, and the
+;; lemmas that bring the piece at the place 1, 2, … to the front
+(type TwPc (TwPc Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol (List Symbol)))
+(fn tw_pc_fact ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc f _ _ _ _ _ _ _ _) f)))
+(fn tw_pc_join ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc _ j _ _ _ _ _ _ _) j)))
+(fn tw_pc_word ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc _ _ w _ _ _ _ _ _) w)))
+(fn tw_pc_opened ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc _ _ _ o _ _ _ _ _) o)))
+(fn tw_pc_restate ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc _ _ _ _ r _ _ _ _) r)))
+(fn tw_pc_store ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc _ _ _ _ _ s _ _ _) s)))
+(fn tw_pc_drop ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc _ _ _ _ _ _ d _ _) d)))
+(fn tw_pc_cut ((nm TwPc)) Symbol
+  (match nm
+    ((TwPc _ _ _ _ _ _ _ c _) c)))
+(fn tw_pc_picks ((nm TwPc)) (List Symbol)
+  (match nm
+    ((TwPc _ _ _ _ _ _ _ _ ps) ps)))
+;; the row a kit adds to its rules, and the row read back
+(fn tie_pieces
+  ((fact Symbol)
+   (join Symbol)
+   (word Symbol)
+   (opened Symbol)
+   (restate Symbol)
+   (store Symbol)
+   (drop Symbol)
+   (cut Symbol)
+   (picks (List Symbol)))
+  (Prod Symbol (List Symbol))
+  (Prod.mk (sym "pieces")
+    (cons fact
+      (cons join (cons word (cons opened (cons restate (cons store (cons drop (cons cut picks))))))))))
+(fn tw_pc ((cx TwCx)) (Option TwPc)
+  (match (tw_lookup (sym "pieces") (tw_cx_rules cx))
+    ((cons f (cons j (cons w (cons o (cons r (cons s (cons d (cons c ps))))))))
+     (some (TwPc f j w o r s d c ps)))
+    (_ none)))
+;; a goal of the fact's head, where a kit handed the names
+(fn tw_at_fact ((cx TwCx) (t Expr)) Bool
+  (match (tw_pc cx)
+    (none false)
+    ((some nm) (tw_is t (tw_pc_fact nm)))))
+(fn tw_own_cx
+  ((st Proof)
+   (g Goal)
+   (d Int)
+   (hyps (List Expr))
+   (t Expr)
+   (rest (List TwG))
+   (cx TwCx)
+   (kit (List TwL))
+   (b Int)
+   (m (List TwF)))
+  TwA
+  (match (tw_pc cx)
+    (none (TwA b none m))
+    ((some nm) (tw_own_way nm st g d hyps t rest cx kit b m))))
 ;; the pieces of a description in order, and what stands last
-(fn tw_pieces ((a Expr) (acc (List Expr))) (Prod (List Expr) Expr)
-  (if (tw_is a (sym "star"))
+(fn tw_pieces ((nm TwPc) (a Expr) (acc (List Expr))) (Prod (List Expr) Expr)
+  (if (tw_is a (tw_pc_join nm))
     (match (get_app_args a)
-      ((cons x (cons r nil)) (tw_pieces r (cons x acc)))
+      ((cons x (cons r nil)) (tw_pieces nm r (cons x acc)))
       (_ (Prod.mk (rev acc) a)))
     (Prod.mk (rev acc) a)))
 (fn tw_stars ((sf Expr) (ps (List Expr)) (tail Expr)) Expr
@@ -1266,13 +1347,12 @@
     (nil nil)
     ((cons p r) (if (= i 0) r (cons p (tw_without r (- i 1)))))))
 ;; the lemma that brings the piece at a place to the front
-(fn tw_pick_name ((i Int)) (Option Symbol)
-  (if (= i 1) (some (sym "compile.own.own_pick2"))
-  (if (= i 2) (some (sym "compile.own.own_pick3"))
-  (if (= i 3) (some (sym "compile.own.own_pick4"))
-  (if (= i 4) (some (sym "compile.own.own_pick5"))
-  (if (= i 5) (some (sym "compile.own.own_pick6"))
-  none))))))
+(fn tw_pick_name ((nm TwPc) (i Int)) (Option Symbol)
+  (if (< i 1) none (tw_sym_at (tw_pc_picks nm) (- i 1))))
+(fn tw_sym_at ((xs (List Symbol)) (i Int)) (Option Symbol)
+  (match xs
+    (nil none)
+    ((cons x r) (if (= i 0) (some x) (tw_sym_at r (- i 1))))))
 ;; a fact made of another: `prop` stated and proven by the lemma `l`, whose one premise is the
 ;; hypothesis at the place j. The goal after has `prop` as its last hypothesis
 (fn tw_have_by ((st Proof) (g Goal) (hyps (List Expr)) (prop Expr) (l Symbol) (j Int))
@@ -1295,16 +1375,17 @@
 (type TwOw (TwOw Proof Goal Int))
 ;; the fact at the place j — `ty`, an `own` — with its piece at the place i in front: the goal
 ;; after and the new fact's place; the fact itself where the piece stands in front already
-(fn tw_front ((st Proof) (g Goal) (hyps (List Expr)) (j Int) (ty Expr) (i Int)) (Option TwOw)
+(fn tw_front ((nm TwPc) (st Proof) (g Goal) (hyps (List Expr)) (j Int) (ty Expr) (i Int))
+  (Option TwOw)
   (if (= i 0) (some (TwOw st g j))
   (match (get_app_args ty)
     ((cons lo (cons hi (cons mm (cons big nil))))
-     (match (tw_pieces big nil)
+     (match (tw_pieces nm big nil)
        ((Prod.mk ps tail)
         (match (tw_nth ps i)
           (none none)
           ((some p)
-           (match (tw_pick_name i)
+           (match (tw_pick_name nm i)
              (none none)
              ((some l)
               (match
@@ -1346,7 +1427,7 @@
 (type TwOd (TwOd Proof Goal Int (List Int)))
 ;; each of the pieces brought to the front of the fact, one after another: given the last
 ;; first, they then stand in front in their order
-(fn tw_fronts ((st Proof) (g Goal) (j Int) (ord (List Int)) (xs (List Int))) (Option TwOd)
+(fn tw_fronts ((nm TwPc) (st Proof) (g Goal) (j Int) (ord (List Int)) (xs (List Int))) (Option TwOd)
   (match xs
     (nil (some (TwOd st g j ord)))
     ((cons x r)
@@ -1356,15 +1437,15 @@
         (match (tw_fact st g j)
           (none none)
           ((some (TwFt st1 hyps ty))
-           (match (tw_front st1 g hyps j ty i)
-             ((some (TwOw st3 g3 j3)) (tw_fronts st3 g3 j3 (cons x (tw_int_without ord i)) r))
+           (match (tw_front nm st1 g hyps j ty i)
+             ((some (TwOw st3 g3 j3)) (tw_fronts nm st3 g3 j3 (cons x (tw_int_without ord i)) r))
              (none none)))))))))
 ;; each of the pieces let go: brought to the front, and the rest kept
-(fn tw_drops ((st Proof) (g Goal) (j Int) (ord (List Int)) (xs (List Int))) (Option TwOd)
+(fn tw_drops ((nm TwPc) (st Proof) (g Goal) (j Int) (ord (List Int)) (xs (List Int))) (Option TwOd)
   (match xs
     (nil (some (TwOd st g j ord)))
     ((cons x r)
-     (match (tw_fronts st g j ord (list x))
+     (match (tw_fronts nm st g j ord (list x))
        (none none)
        ((some (TwOd st1 g1 j1 ord1))
         (match (tw_fact st1 g1 j1)
@@ -1376,10 +1457,10 @@
                 ((cons _ (cons rest nil))
                  (match
                    (tw_have_by st2 g1 hyps (mk_app_n (get_app_fn ty) (list lo hi mm rest))
-                     (sym "compile.own.own_drop")
+                     (tw_pc_drop nm)
                      j1)
                    ((some (Prod.mk st3 g3))
-                    (tw_drops st3 g3 (List.length hyps) (tw_int_without ord1 0) r))
+                    (tw_drops nm st3 g3 (List.length hyps) (tw_int_without ord1 0) r))
                    (none none)))
                 (_ none)))
              (_ none)))))))))
@@ -1387,15 +1468,22 @@
 ;; with its place and its type. A bound or a memory the goal leaves unknown is the fact's to say
 (fn tw_is_or ((want Expr) (held Expr)) Bool (if (tw_unknown want) true (expr_eq want held)))
 (fn tw_own_hyps
-  ((st Proof) (hs (List Expr)) (j Int) (lo Expr) (hi Expr) (mm Expr) (acc (List (Prod Int Expr))))
+  ((nm TwPc)
+   (st Proof)
+   (hs (List Expr))
+   (j Int)
+   (lo Expr)
+   (hi Expr)
+   (mm Expr)
+   (acc (List (Prod Int Expr))))
   (List (Prod Int Expr))
   (match hs
     (nil acc)
     ((cons h r)
      (match (type_of st h)
        ((Prod.mk st1 (some ty0))
-        (tw_own_hyps st r (+ j 1) lo hi mm
-          (if (tw_is (resolved st1 ty0) (sym "own"))
+        (tw_own_hyps nm st r (+ j 1) lo hi mm
+          (if (tw_is (resolved st1 ty0) (tw_pc_fact nm))
             (match (get_app_args (resolved st1 ty0))
               ((cons l2 (cons h2 (cons m2 (cons _ nil))))
                (if (bool_and (tw_is_or lo l2) (bool_and (tw_is_or hi h2) (tw_is_or mm m2)))
@@ -1403,7 +1491,7 @@
                  acc))
               (_ acc))
             acc)))
-       ((Prod.mk _ none) (tw_own_hyps st r (+ j 1) lo hi mm acc))))))
+       ((Prod.mk _ none) (tw_own_hyps nm st r (+ j 1) lo hi mm acc))))))
 ;; the pieces wanted matched to the pieces held, in the order wanted — what one settles of
 ;; an unknown is read before the next —: the places of the pieces wanted, and of those not.
 ;; The state it settles them in is a trial's and is dropped: the goal is closed by the fact
@@ -1440,42 +1528,44 @@
              (_ none)))))))))
 ;; a goal `(own lo hi M PAT)` closed from a fact that describes that range of that memory:
 ;; the latest that has the pieces
-(fn tw_own_goal ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Option Proof)
+(fn tw_own_goal ((nm TwPc) (st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Option Proof)
   (match (get_app_args t)
     ((cons lo (cons hi (cons mm (cons pat nil))))
-     (tw_own_from st g pat (tw_own_hyps st hyps 0 lo hi mm nil)))
+     (tw_own_from nm st g pat (tw_own_hyps nm st hyps 0 lo hi mm nil)))
     (_ none)))
-(fn tw_own_from ((st Proof) (g Goal) (pat Expr) (fs (List (Prod Int Expr)))) (Option Proof)
+(fn tw_own_from ((nm TwPc) (st Proof) (g Goal) (pat Expr) (fs (List (Prod Int Expr))))
+  (Option Proof)
   (match fs
     (nil none)
     ((cons (Prod.mk j ty) r)
-     (match (tw_own_by st g pat j ty)
+     (match (tw_own_by nm st g pat j ty)
        ((some x) (some x))
-       (none (tw_own_from st g pat r))))))
-(fn tw_own_by ((st Proof) (g Goal) (pat Expr) (j Int) (ty Expr)) (Option Proof)
+       (none (tw_own_from nm st g pat r))))))
+(fn tw_own_by ((nm TwPc) (st Proof) (g Goal) (pat Expr) (j Int) (ty Expr)) (Option Proof)
   (match (tw_nth (get_app_args ty) 3)
     (none none)
     ((some big)
-     (match (tw_pieces big nil)
+     (match (tw_pieces nm big nil)
        ((Prod.mk ps tail)
-        (match (tw_pieces pat nil)
+        (match (tw_pieces nm pat nil)
           ((Prod.mk ws wtail)
            (match (tw_own_match st ws ps (tw_iota 0 (List.length ps)) nil)
              (none none)
              ((some (TwM got left))
               (if (tw_unknown wtail)
-                (tw_own_close (tw_fronts st g j (tw_iota 0 (List.length ps)) (rev got)))
+                (tw_own_close (tw_fronts nm st g j (tw_iota 0 (List.length ps)) (rev got)))
               (if (expr_eq wtail tail)
-                (match (tw_drops st g j (tw_iota 0 (List.length ps)) left)
-                  ((some (TwOd st2 g2 j2 ord2)) (tw_own_close (tw_fronts st2 g2 j2 ord2 (rev got))))
+                (match (tw_drops nm st g j (tw_iota 0 (List.length ps)) left)
+                  ((some (TwOd st2 g2 j2 ord2))
+                   (tw_own_close (tw_fronts nm st2 g2 j2 ord2 (rev got))))
                   (none none))
                 none)))))))))))
 ;; the kit's lemmas that conclude a description with the piece wanted in front
-(fn tw_first_piece ((t Expr)) (Option Expr)
+(fn tw_first_piece ((nm TwPc) (t Expr)) (Option Expr)
   (match (tw_nth (get_app_args t) 3)
     (none none)
     ((some pat)
-     (match (tw_pieces pat nil)
+     (match (tw_pieces nm pat nil)
        ((Prod.mk (cons p _) _) (some p))
        (_ none)))))
 (fn tw_same_head ((a Expr) (b Expr)) Bool
@@ -1485,28 +1575,30 @@
        ((Const _ bn _) (name_eq an bn))
        (_ false)))
     (_ false)))
-(fn tw_makes_piece ((lc (Option Expr)) (t Expr)) Bool
+(fn tw_makes_piece ((nm TwPc) (lc (Option Expr)) (t Expr)) Bool
   (match lc
     (none false)
     ((some c)
-     (if (tw_is c (sym "own"))
-       (match (tw_first_piece c)
+     (if (tw_is c (tw_pc_fact nm))
+       (match (tw_first_piece nm c)
          (none false)
          ((some pc)
-          (match (tw_first_piece t)
+          (match (tw_first_piece nm t)
             (none false)
             ((some pw) (tw_same_head pc pw)))))
        false))))
-(fn tw_fit_own ((ls (List TwL)) (t Expr)) (List Symbol)
+(fn tw_fit_own ((nm TwPc) (ls (List TwL)) (t Expr)) (List Symbol)
   (match ls
     (nil nil)
-    ((cons (TwL l _ lc _) r) (if (tw_makes_piece lc t) (cons l (tw_fit_own r t)) (tw_fit_own r t)))))
+    ((cons (TwL l _ lc _) r)
+     (if (tw_makes_piece nm lc t) (cons l (tw_fit_own nm r t)) (tw_fit_own nm r t)))))
 ;; such a goal inside a search: the pieces as they stand. Where one is not there: a goal that
 ;; wants one piece and any rest is a kit's lemma's to make (`tw_fit_own`); a goal that wants
 ;; more is CUT (`own_then`) — the first piece missing shown in front of some rest, then the
 ;; goal again under that fact
 (fn tw_own_way
-  ((st Proof)
+  ((nm TwPc)
+   (st Proof)
    (g Goal)
    (d Int)
    (hyps (List Expr))
@@ -1517,14 +1609,15 @@
    (b Int)
    (m (List TwF)))
   TwA
-  (match (tw_own_goal st g hyps t)
+  (match (tw_own_goal nm st g hyps t)
     ((some st1)
      (match (tw_dfs_in st1 rest cx kit (- b 1) m)
        ((TwA b1 (some x) m1) (TwA b1 (some x) m1))
-       ((TwA b1 none m1) (tw_own_make st g d hyps t rest cx kit b1 m1))))
-    (none (tw_own_make st g d hyps t rest cx kit b m))))
+       ((TwA b1 none m1) (tw_own_make nm st g d hyps t rest cx kit b1 m1))))
+    (none (tw_own_make nm st g d hyps t rest cx kit b m))))
 (fn tw_own_make
-  ((st Proof)
+  ((nm TwPc)
+   (st Proof)
    (g Goal)
    (d Int)
    (hyps (List Expr))
@@ -1535,11 +1628,11 @@
    (b Int)
    (m (List TwF)))
   TwA
-  (if (tw_one_piece t) (tw_by_kit st g d (tw_fit_own kit t) rest cx kit b m)
-  (match (tw_missing st hyps t)
+  (if (tw_one_piece nm t) (tw_by_kit st g d (tw_fit_own nm kit t) rest cx kit b m)
+  (match (tw_missing nm st hyps t)
     (none (TwA b none m))
     ((some w)
-     (match (goal_step st g (NApply (SSym (sym "compile.own.own_then")) nil))
+     (match (goal_step st g (NApply (SSym (tw_pc_cut nm)) nil))
        ((Done (Prod.mk st1 (cons g1 (cons g2 nil))))
         (match (goal_open st1 g1)
           ((Prod.mk st2 (Prod.mk hyps1 t1))
@@ -1564,25 +1657,25 @@
        (nil e)
        ((cons h1 r1) (if (expr_eq e h) h1 (tw_move_var e r r1)))))))
 ;; the goal wants one piece and leaves the rest open
-(fn tw_one_piece ((t Expr)) Bool
+(fn tw_one_piece ((nm TwPc) (t Expr)) Bool
   (match (tw_nth (get_app_args t) 3)
     (none false)
     ((some pat)
-     (match (tw_pieces pat nil)
+     (match (tw_pieces nm pat nil)
        ((Prod.mk (cons _ nil) tail) (tw_unknown tail))
        (_ false)))))
 ;; the first piece the goal wants that no fact of its range and memory has
-(fn tw_missing ((st Proof) (hyps (List Expr)) (t Expr)) (Option Expr)
+(fn tw_missing ((nm TwPc) (st Proof) (hyps (List Expr)) (t Expr)) (Option Expr)
   (match (get_app_args t)
     ((cons lo (cons hi (cons mm (cons pat nil))))
-     (match (tw_own_hyps st hyps 0 lo hi mm nil)
+     (match (tw_own_hyps nm st hyps 0 lo hi mm nil)
        ((cons (Prod.mk _ ty) _)
         (match (tw_nth (get_app_args ty) 3)
           (none none)
           ((some big)
-           (match (tw_pieces big nil)
+           (match (tw_pieces nm big nil)
              ((Prod.mk ps _)
-              (match (tw_pieces pat nil)
+              (match (tw_pieces nm pat nil)
                 ((Prod.mk ws _) (tw_first_missing st ws ps))))))))
        (nil none)))
     (_ none)))
@@ -1624,17 +1717,17 @@
 ;; the word w stored at the word q and BIG has a word at q — the same description of the
 ;; memory now, that piece holding w. None where the memory now is not that store on M0, or
 ;; BIG has no word there
-(fn tw_word_at ((q Expr) (ps (List Expr)) (i Int)) (Option Int)
+(fn tw_word_at ((nm TwPc) (q Expr) (ps (List Expr)) (i Int)) (Option Int)
   (match ps
     (nil none)
     ((cons p r)
      (if
-       (bool_and (tw_is p (sym "pt"))
+       (bool_and (tw_is p (tw_pc_word nm))
          (match (tw_last_of (get_app_args p))
            ((some a) (expr_eq a q))
            (none false)))
        (some i)
-       (tw_word_at q r (+ i 1))))))
+       (tw_word_at nm q r (+ i 1))))))
 (fn tw_put_on ((ty Expr) (m1 Expr)) Bool
   (if (tw_is m1 (sym "mem_put64"))
     (match (tw_nth (get_app_args m1) 0)
@@ -1644,7 +1737,7 @@
          (none false)))
       (none false))
     false))
-(fn tw_own_put ((st Proof) (g Goal) (hyps (List Expr)) (j Int) (ty Expr) (m1 Expr))
+(fn tw_own_put ((nm TwPc) (st Proof) (g Goal) (hyps (List Expr)) (j Int) (ty Expr) (m1 Expr))
   (Option (Prod Proof Goal))
   (if (tw_put_on ty m1)
     (match (tw_put_word m1)
@@ -1653,14 +1746,14 @@
        (match (tw_nth (get_app_args ty) 3)
          (none none)
          ((some big)
-          (match (tw_pieces big nil)
+          (match (tw_pieces nm big nil)
             ((Prod.mk ps _)
-             (match (tw_word_at q ps 0)
+             (match (tw_word_at nm q ps 0)
                (none none)
                ((some i)
-                (match (tw_front st g hyps j ty i)
+                (match (tw_front nm st g hyps j ty i)
                   (none none)
-                  ((some (TwOw st1 g1 j1)) (tw_own_put_at st1 g1 j1)))))))))))
+                  ((some (TwOw st1 g1 j1)) (tw_own_put_at nm st1 g1 j1)))))))))))
     none))
 ;; a store's memory: the word it is at and the word stored
 (fn tw_put_word ((m1 Expr)) (Option (Prod Expr Expr))
@@ -1677,7 +1770,7 @@
     (_ none)))
 ;; the fact at the place j has the stored word's piece in front: the fact of the memory now,
 ;; read in an opening of its own
-(fn tw_own_put_at ((st Proof) (g Goal) (j Int)) (Option (Prod Proof Goal))
+(fn tw_own_put_at ((nm TwPc) (st Proof) (g Goal) (j Int)) (Option (Prod Proof Goal))
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk hyps t0))
      (match (tw_mem_of (resolved st1 t0))
@@ -1700,14 +1793,14 @@
                            (list lo hi m1
                              (mk_app_n (get_app_fn big)
                                (list (mk_app_n (get_app_fn p) (list w q)) rest))))
-                         (sym "compile.own.own_store")
+                         (tw_pc_store nm)
                          j))
                       (_ none)))
                    (_ none)))
                 ((Prod.mk _ none) none)))))))))))
 
-;; A PIECE OPENED. A kit's lemma that concludes `(opened lo hi m A)` — `own` under another
-;; name (own.shard) — opens a piece into its parts: its one premise written out is the fact
+;; A PIECE OPENED. A kit's lemma that concludes the fact under the library's other name for it
+;; (`TwPc`'s fourth) opens a piece into its parts: its one premise written out is the fact
 ;; with that piece in front, every other binder implicit. Before a statement is walked, the
 ;; latest fact of the goal's memory has each piece such a lemma fits — as written: the same
 ;; constants at the same places — brought to the front and opened, until none fits: a
@@ -1720,21 +1813,21 @@
        (_ (some dm))))
     (_ none)))
 ;; the kit's lemmas that open, each with the piece it opens as written
-(fn tw_openers ((st Proof) (ls (List TwL))) (List (Prod Symbol Expr))
+(fn tw_openers ((nm TwPc) (st Proof) (ls (List TwL))) (List (Prod Symbol Expr))
   (match ls
     (nil nil)
     ((cons (TwL l (TwKey hd _) _ _) r)
-     (if (tw_half_is hd (sym "opened"))
+     (if (tw_half_is hd (tw_pc_opened nm))
        (match (statement_of st (tw_name l))
-         (none (tw_openers st r))
+         (none (tw_openers nm st r))
          ((some t)
           (match (tw_last_dom t)
-            (none (tw_openers st r))
+            (none (tw_openers nm st r))
             ((some dm)
-             (match (tw_first_piece dm)
-               (none (tw_openers st r))
-               ((some pc) (cons (Prod.mk l pc) (tw_openers st r))))))))
-       (tw_openers st r)))))
+             (match (tw_first_piece nm dm)
+               (none (tw_openers nm st r))
+               ((some pc) (cons (Prod.mk l pc) (tw_openers nm st r))))))))
+       (tw_openers nm st r)))))
 (fn tw_half_is ((a (Option Symbol)) (x Symbol)) Bool
   (match a
     (none false)
@@ -1758,7 +1851,8 @@
        (none (tw_open_at os r (+ i 1)))))))
 ;; the latest fact that describes a range of the memory mm, and has a piece to open
 (fn tw_open_fact
-  ((st Proof)
+  ((nm TwPc)
+   (st Proof)
    (hs (List Expr))
    (j Int)
    (mm Expr)
@@ -1770,19 +1864,21 @@
     ((cons h r)
      (match (type_of st h)
        ((Prod.mk st1 (some ty0))
-        (tw_open_fact st r (+ j 1) mm os
-          (if (tw_is (resolved st1 ty0) (sym "own")) (tw_open_one j (resolved st1 ty0) mm os best)
-          best)))
-       ((Prod.mk _ none) (tw_open_fact st r (+ j 1) mm os best))))))
+        (tw_open_fact nm st r (+ j 1) mm os
+          (if (tw_is (resolved st1 ty0) (tw_pc_fact nm))
+            (tw_open_one nm j (resolved st1 ty0) mm os best)
+            best)))
+       ((Prod.mk _ none) (tw_open_fact nm st r (+ j 1) mm os best))))))
 ;; a fact to open: its place, its type, the piece's place, the lemma; none where the latest
 ;; fact of the memory has nothing to open
 (type TwOp (TwOp Int Expr Int Symbol))
-(fn tw_open_one ((j Int) (ty Expr) (mm Expr) (os (List (Prod Symbol Expr))) (best (Option TwOp)))
+(fn tw_open_one
+  ((nm TwPc) (j Int) (ty Expr) (mm Expr) (os (List (Prod Symbol Expr))) (best (Option TwOp)))
   (Option TwOp)
   (match (get_app_args ty)
     ((cons _ (cons _ (cons m2 (cons big nil))))
      (if (expr_eq m2 mm)
-       (match (tw_pieces big nil)
+       (match (tw_pieces nm big nil)
          ((Prod.mk ps _)
           (match (tw_open_at os ps 0)
             ((some (Prod.mk i l)) (some (TwOp j ty i l)))
@@ -1791,7 +1887,7 @@
     (_ best)))
 ;; the fact at the place j, the piece to open in front: the lemma applied to it, and what it
 ;; concludes held as an `own`
-(fn tw_open_by ((st Proof) (g Goal) (j Int) (l Symbol)) (Option (Prod Proof Goal))
+(fn tw_open_by ((nm TwPc) (st Proof) (g Goal) (j Int) (l Symbol)) (Option (Prod Proof Goal))
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk hyps _))
      (match (tw_nth hyps j)
@@ -1814,12 +1910,13 @@
                           (tw_have_by st5 g4 hyps5
                             (mk_app_n (get_app_fn (resolved st2 ty0))
                               (get_app_args (resolved st6 ty5)))
-                            (sym "compile.own.opened_own")
+                            (tw_pc_restate nm)
                             (List.length hyps)))
                          ((Prod.mk _ none) none)))))))))
              ((Refused _ _) none)))
           ((Prod.mk _ none) none)))))))
-(fn tw_open_all ((st Proof) (g Goal) (os (List (Prod Symbol Expr))) (left Int)) (Prod Proof Goal)
+(fn tw_open_all ((nm TwPc) (st Proof) (g Goal) (os (List (Prod Symbol Expr))) (left Int))
+  (Prod Proof Goal)
   (if (= left 0) (Prod.mk st g)
   (match os
     (nil (Prod.mk st g))
@@ -1829,15 +1926,15 @@
          (match (tw_mem_of (resolved st1 t0))
            (none (Prod.mk st1 g))
            ((some mm)
-            (match (tw_open_fact st1 hyps 0 mm os none)
+            (match (tw_open_fact nm st1 hyps 0 mm os none)
               (none (Prod.mk st1 g))
               ((some (TwOp j ty i l))
-               (match (tw_front st1 g hyps j ty i)
+               (match (tw_front nm st1 g hyps j ty i)
                  (none (Prod.mk st1 g))
                  ((some (TwOw st2 g2 j2))
-                  (match (tw_open_by st2 g2 j2 l)
+                  (match (tw_open_by nm st2 g2 j2 l)
                     (none (Prod.mk st1 g))
-                    ((some (Prod.mk st3 g3)) (tw_open_all st3 g3 os (- left 1))))))))))))))))
+                    ((some (Prod.mk st3 g3)) (tw_open_all nm st3 g3 os (- left 1))))))))))))))))
 
 ;; ---- facts carried to a new memory ----------------------------------------------------------------------
 ;; Each opening of a goal gives it locals of its own, so nothing is held from one opening to
@@ -1895,11 +1992,14 @@
       ((some h)
        (match (type_of st h)
          ((Prod.mk st2 (some ty0))
-          (if (tw_is (resolved st2 ty0) (sym "own"))
-            (tw_carry_own st st2 g hyps m1 cx i n ok no (resolved st2 ty0))
-          (if (tw_is (resolved st2 ty0) (sym "opened"))
-            (tw_carry_in st g hyps m1 cx (+ i 1) n ok no)
-            (tw_carry_any st st2 g hyps m1 cx i n ok no (resolved st2 ty0)))))
+          (match (tw_pc cx)
+            (none (tw_carry_any st st2 g hyps m1 cx i n ok no (resolved st2 ty0)))
+            ((some nm)
+             (if (tw_is (resolved st2 ty0) (tw_pc_fact nm))
+               (tw_carry_own nm st st2 g hyps m1 cx i n ok no (resolved st2 ty0))
+             (if (tw_is (resolved st2 ty0) (tw_pc_opened nm))
+               (tw_carry_in st g hyps m1 cx (+ i 1) n ok no)
+               (tw_carry_any st st2 g hyps m1 cx i n ok no (resolved st2 ty0)))))))
          ((Prod.mk _ none) (tw_carry_in st g hyps m1 cx (+ i 1) n ok no)))))
     (TwC st g ok no)))
 ;; a fact of any kind, its type `ty`: stated of the memory now and proven by the keeps
@@ -1932,7 +2032,8 @@
 ;; in another range —; a description of a memory further back, or one a later fact of the
 ;; same range and memory supersedes, is left where it is
 (fn tw_carry_own
-  ((st Proof)
+  ((nm TwPc)
+   (st Proof)
    (st2 Proof)
    (g Goal)
    (hyps (List Expr))
@@ -1944,16 +2045,16 @@
    (no Int)
    (ty Expr))
   TwC
-  (if (bool_and (tw_put_on ty m1) (bool_not (tw_own_later st hyps (+ i 1) ty)))
-    (match (tw_own_put st g hyps i ty m1)
+  (if (bool_and (tw_put_on ty m1) (bool_not (tw_own_later nm st hyps (+ i 1) ty)))
+    (match (tw_own_put nm st g hyps i ty m1)
       ((some (Prod.mk st4 g4)) (tw_carry st4 g4 cx (+ i 1) n (+ ok 1) no))
       (none (tw_carry_any st st2 g hyps m1 cx i n ok no ty)))
     (tw_carry_in st g hyps m1 cx (+ i 1) n ok no)))
 ;; a later hypothesis describes the same range of the same memory: the fact is superseded
-(fn tw_own_later ((st Proof) (hyps (List Expr)) (k Int) (ty Expr)) Bool
+(fn tw_own_later ((nm TwPc) (st Proof) (hyps (List Expr)) (k Int) (ty Expr)) Bool
   (match (get_app_args ty)
     ((cons lo (cons hi (cons mm (cons _ nil))))
-     (match (tw_own_hyps st hyps 0 lo hi mm nil)
+     (match (tw_own_hyps nm st hyps 0 lo hi mm nil)
        ((cons (Prod.mk j _) _) (if (< j k) false true))
        (nil false)))
     (_ false)))
@@ -2217,7 +2318,7 @@
      (if moved
        (match (tw_carry st3 g cx 0 (List.length hyps) 0 0)
          ((TwC st4 g4 ok no)
-          (tw_form_open st4 g4 cx path
+          (tw_form_open st4 g4 (resolved st3 t0) cx path
             (if (< 0 no)
               (list (tw_note (utf8 "a new memory: ") (sym "facts") (utf8 " not carried: ") no))
               nil))))
@@ -2227,16 +2328,23 @@
           (match (tw_step_all st4a g4a cx 4)
             ((Prod.mk st4 g4)
              (match (tw_norm st4 g4 cx)
-               ((Prod.mk st5 g5) (tw_form_open st5 g5 cx path nil)))))))
-       (tw_form_open st3 g cx path nil))))))
-;; the goal's form after the pieces a kit's lemma opens are opened ("a piece opened"); with no
-;; such lemma in the kit the goal is as it was
-(fn tw_form_open ((st Proof) (g Goal) (cx TwCx) (path (List Symbol)) (notes (List (List Int))))
+               ((Prod.mk st5 g5)
+                (match (goal_open st5 g5)
+                  ((Prod.mk st6 (Prod.mk _ t6)) (tw_form_open st6 g5 (resolved st6 t6) cx path nil)))))))))
+       (tw_form_open st3 g (resolved st3 t0) cx path nil))))))
+;; the goal's form — `t` its target as one opening gave it — after the pieces a kit's lemma
+;; opens are opened ("a piece opened"). Where no kit handed the names of a library of pieces
+;; the goal is walked as it stands
+(fn tw_form_open
+  ((st Proof) (g Goal) (t Expr) (cx TwCx) (path (List Symbol)) (notes (List (List Int))))
   TwOut
-  (match (tw_open_all st g (tw_openers st (tw_cx_kit cx)) 8)
-    ((Prod.mk st1 g1)
-     (match (goal_open st1 g1)
-       ((Prod.mk st2 (Prod.mk _ t2)) (tw_form st2 g1 (resolved st2 t2) cx path notes))))))
+  (match (tw_pc cx)
+    (none (tw_form st g t cx path notes))
+    ((some nm)
+     (match (tw_open_all nm st g (tw_openers nm st (tw_cx_kit cx)) 8)
+       ((Prod.mk st1 g1)
+        (match (goal_open st1 g1)
+          ((Prod.mk st2 (Prod.mk _ t2)) (tw_form st2 g1 (resolved st2 t2) cx path notes))))))))
 ;; the goal with its binders introduced and its facts carried: its form's rules. `t` is its
 ;; target as one opening gave it — read for its form, never handed back
 (fn tw_form ((st Proof) (g Goal) (t Expr) (cx TwCx) (path (List Symbol)) (notes (List (List Int))))
