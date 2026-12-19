@@ -1,0 +1,827 @@
+;;; v3/std/utf8.shard — Init's text decoded: a text from bytes (`String.fromUTF8?`, by Init's
+;;; validator), a text's characters (`String.toList`) and its length (`String.length`), with the
+;;; functions of Init they are written over. Each is Init's own with its body written out
+;;; (`realize`), as string.shard's are, and follows Init's definition: an index into the byte
+;;; array, a test of a byte's bits, a loop that goes on at the index after a character. On the
+;;; engines a byte array is a list, so a byte at an index costs the index and an array's size its
+;;; length: these functions are for the pieces a scanner cuts out of an input, not for a whole
+;;; file (docs/DECISIONS.md, Programs and the back end).
+;;;
+;;; Where a body is Init's value K holds the two equal by computation. Where it is not, a
+;;; theorem ties them: Init tests two bytes by the decision of their equality, the body their
+;;; numbers; Init's match on a first byte's class hands each row the equation it was taken by,
+;;; the body tests the bits and has that equation by a lemma; Init's two loops are by
+;;; well-founded recursion on the bytes left, the bodies functions by that measure, equal to
+;;; them by induction on it. A body that makes a character gives its constructor the proof
+;;; Init's own definition gives, by the name Init has for it.
+;;;
+;;; A load that names one of these functions checks the part of Init's UTF-8 theory it rests
+;;; on, with the flag that passes a file's own proofs over as without it: about half a minute
+;;; and three gigabytes on the loader's binary, six minutes on the bootstrap (docs/OPEN.md §3).
+(import "string.shard")
+(use std.bytes)
+(use Init.ByteArray.utf8DecodeChar?)
+
+;; ---- two bytes compared: Init's decision is their numbers' ------------------------------------
+(theorem byte_eq_of ((x UInt8) (y UInt8) (h (= (UInt8.toNat x) (UInt8.toNat y)))) (= x y)
+  (exact (Iff.mp (@UInt8.toNat_inj x y) h)))
+(theorem byte_ne_of ((x UInt8) (y UInt8) (h (Not (= (UInt8.toNat x) (UInt8.toNat y)))))
+  (Not (= x y))
+  (by (intro e) (apply h ((rw e) rfl))))
+;; Init's three forms of the test, named so that a statement can be restated in them: `!=`, an
+;; `if` on `==`, an `if` on `=`
+(def Text.bne ((x UInt8) (y UInt8)) Bool
+  (@bne UInt8 (@instBEqOfDecidableEq UInt8 instDecidableEqUInt8) x y))
+(def Text.beqIf ((T Type) (x UInt8) (y UInt8) (a T) (b T)) T
+  (@ite T (= (@BEq.beq UInt8 (@instBEqOfDecidableEq UInt8 instDecidableEqUInt8) x y) Bool.true)
+    (instDecidableEqBool (@BEq.beq UInt8 (@instBEqOfDecidableEq UInt8 instDecidableEqUInt8) x y)
+      Bool.true)
+    a
+    b))
+(def Text.eqIf ((T Type) (x UInt8) (y UInt8) (a T) (b T)) T
+  (@ite T (= x y) (instDecidableEqUInt8 x y) a b))
+(theorem byte_bne_eq ((x UInt8) (y UInt8))
+  (= (Text.bne x y) (if (= (UInt8.toNat x) (UInt8.toNat y)) Bool.false Bool.true))
+  (by
+    (cases (Nat.decEq (UInt8.toNat x) (UInt8.toNat y))
+      ((isTrue (h)
+         (show (= (Bool.not (@Decidable.decide (= x y) (instDecidableEqUInt8 x y))) Bool.false))
+         (rw (@decide_eq_true (= x y) (instDecidableEqUInt8 x y) (byte_eq_of x y h)))
+         rfl)
+       (isFalse (h)
+         (show (= (Bool.not (@Decidable.decide (= x y) (instDecidableEqUInt8 x y))) Bool.true))
+         (rw (@decide_eq_false (= x y) (instDecidableEqUInt8 x y) (byte_ne_of x y h)))
+         rfl)))))
+(theorem beqIf_eq ((T Type) (x UInt8) (y UInt8) (a T) (b T))
+  (= (Text.beqIf T x y a b) (if (= (UInt8.toNat x) (UInt8.toNat y)) a b))
+  (by
+    (cases (Nat.decEq (UInt8.toNat x) (UInt8.toNat y))
+      ((isTrue (h)
+         (show
+           (=
+             (@ite T (= (@Decidable.decide (= x y) (instDecidableEqUInt8 x y)) Bool.true)
+               (instDecidableEqBool (@Decidable.decide (= x y) (instDecidableEqUInt8 x y)) Bool.true)
+               a
+               b)
+             a))
+         (rw (@decide_eq_true (= x y) (instDecidableEqUInt8 x y) (byte_eq_of x y h)))
+         rfl)
+       (isFalse (h)
+         (show
+           (=
+             (@ite T (= (@Decidable.decide (= x y) (instDecidableEqUInt8 x y)) Bool.true)
+               (instDecidableEqBool (@Decidable.decide (= x y) (instDecidableEqUInt8 x y)) Bool.true)
+               a
+               b)
+             b))
+         (rw (@decide_eq_false (= x y) (instDecidableEqUInt8 x y) (byte_ne_of x y h)))
+         rfl)))))
+(theorem eqIf_eq ((T Type) (x UInt8) (y UInt8) (a T) (b T))
+  (= (Text.eqIf T x y a b) (if (= (UInt8.toNat x) (UInt8.toNat y)) a b))
+  (by
+    (cases (Nat.decEq (UInt8.toNat x) (UInt8.toNat y))
+      ((isTrue (h) (unfold Text.eqIf)
+         (rw (@if_pos (= x y) (instDecidableEqUInt8 x y) (byte_eq_of x y h) T a b))
+         rfl)
+       (isFalse (h) (unfold Text.eqIf)
+         (rw (@if_neg (= x y) (instDecidableEqUInt8 x y) (byte_ne_of x y h) T a b))
+         rfl)))))
+
+;; ---- a byte's class -----------------------------------------------------------------------------
+;; a byte that goes on a character: its top two bits are 1 0
+(theorem icb_eq ((b UInt8))
+  (= (isInvalidContinuationByte b) (if (= (Nat.land (UInt8.toNat b) 192) 128) Bool.false Bool.true))
+  (exact (byte_bne_eq (UInt8.land b (UInt8.ofNat 192)) (UInt8.ofNat 128))))
+(realize ByteArray.utf8DecodeChar?.isInvalidContinuationByte ((b UInt8)) Bool
+  (if (= (Nat.land (UInt8.toNat b) 192) 128) Bool.false Bool.true)
+  (equations icb_eq))
+;; a byte that begins one: alone, or with one, two or three after it, by its top bits
+(theorem pfb_eq ((b UInt8))
+  (= (parseFirstByte b)
+    (if (= (Nat.land (UInt8.toNat b) 128) 0) FirstByte.done
+    (if (= (Nat.land (UInt8.toNat b) 224) 192) FirstByte.oneMore
+    (if (= (Nat.land (UInt8.toNat b) 240) 224) FirstByte.twoMore
+    (if (= (Nat.land (UInt8.toNat b) 248) 240) FirstByte.threeMore
+    FirstByte.invalid)))))
+  (by
+    (show
+      (=
+        (Text.beqIf FirstByte (UInt8.land b (UInt8.ofNat 128)) (UInt8.ofNat 0) FirstByte.done
+          (Text.beqIf FirstByte (UInt8.land b (UInt8.ofNat 224)) (UInt8.ofNat 192) FirstByte.oneMore
+            (Text.beqIf FirstByte (UInt8.land b (UInt8.ofNat 240)) (UInt8.ofNat 224)
+              FirstByte.twoMore
+              (Text.beqIf FirstByte (UInt8.land b (UInt8.ofNat 248)) (UInt8.ofNat 240)
+                FirstByte.threeMore
+                FirstByte.invalid))))
+        (if (= (Nat.land (UInt8.toNat b) 128) 0) FirstByte.done
+        (if (= (Nat.land (UInt8.toNat b) 224) 192) FirstByte.oneMore
+        (if (= (Nat.land (UInt8.toNat b) 240) 224) FirstByte.twoMore
+        (if (= (Nat.land (UInt8.toNat b) 248) 240) FirstByte.threeMore
+        FirstByte.invalid))))))
+    (simp_only beqIf_eq)
+    rfl))
+(realize ByteArray.utf8DecodeChar?.parseFirstByte ((b UInt8)) ByteArray.utf8DecodeChar?.FirstByte
+  (if (= (Nat.land (UInt8.toNat b) 128) 0) FirstByte.done
+  (if (= (Nat.land (UInt8.toNat b) 224) 192) FirstByte.oneMore
+  (if (= (Nat.land (UInt8.toNat b) 240) 224) FirstByte.twoMore
+  (if (= (Nat.land (UInt8.toNat b) 248) 240) FirstByte.threeMore
+  FirstByte.invalid))))
+  (equations pfb_eq))
+;; the class of a byte whose bits are known
+(theorem pfb_done ((w UInt8) (h (= (Nat.land (UInt8.toNat w) 128) 0)))
+  (= (parseFirstByte w) FirstByte.done)
+  (by (rw (pfb_eq w)) (rw (if_pos h)) rfl))
+(theorem pfb_oneMore
+  ((w UInt8)
+   (n0 (Not (= (Nat.land (UInt8.toNat w) 128) 0)))
+   (h (= (Nat.land (UInt8.toNat w) 224) 192)))
+  (= (parseFirstByte w) FirstByte.oneMore)
+  (by (rw (pfb_eq w)) (rw (if_neg n0)) (rw (if_pos h)) rfl))
+(theorem pfb_twoMore
+  ((w UInt8)
+   (n0 (Not (= (Nat.land (UInt8.toNat w) 128) 0)))
+   (n1 (Not (= (Nat.land (UInt8.toNat w) 224) 192)))
+   (h (= (Nat.land (UInt8.toNat w) 240) 224)))
+  (= (parseFirstByte w) FirstByte.twoMore)
+  (by (rw (pfb_eq w)) (rw (if_neg n0)) (rw (if_neg n1)) (rw (if_pos h)) rfl))
+(theorem pfb_threeMore
+  ((w UInt8)
+   (n0 (Not (= (Nat.land (UInt8.toNat w) 128) 0)))
+   (n1 (Not (= (Nat.land (UInt8.toNat w) 224) 192)))
+   (n2 (Not (= (Nat.land (UInt8.toNat w) 240) 224)))
+   (h (= (Nat.land (UInt8.toNat w) 248) 240)))
+  (= (parseFirstByte w) FirstByte.threeMore)
+  (by (rw (pfb_eq w)) (rw (if_neg n0)) (rw (if_neg n1)) (rw (if_neg n2)) (rw (if_pos h)) rfl))
+(theorem pfb_invalid
+  ((w UInt8)
+   (n0 (Not (= (Nat.land (UInt8.toNat w) 128) 0)))
+   (n1 (Not (= (Nat.land (UInt8.toNat w) 224) 192)))
+   (n2 (Not (= (Nat.land (UInt8.toNat w) 240) 224)))
+   (n3 (Not (= (Nat.land (UInt8.toNat w) 248) 240))))
+  (= (parseFirstByte w) FirstByte.invalid)
+  (by (rw (pfb_eq w)) (rw (if_neg n0)) (rw (if_neg n1)) (rw (if_neg n2)) (rw (if_neg n3)) rfl))
+
+;; how many bytes a first byte begins. Init's takes the evidence that the byte is a first byte
+;; and does not read it
+(theorem byteSize_eq ((c UInt8) (h (UInt8.IsUTF8FirstByte c)))
+  (= (UInt8.utf8ByteSize c h)
+    (if (= (Nat.land (UInt8.toNat c) 128) 0) 1
+    (if (= (Nat.land (UInt8.toNat c) 224) 192) 2
+    (if (= (Nat.land (UInt8.toNat c) 240) 224) 3
+    4))))
+  (by
+    (show
+      (=
+        (Text.eqIf Nat (UInt8.land c (UInt8.ofNat 128)) (UInt8.ofNat 0) 1
+          (Text.eqIf Nat (UInt8.land c (UInt8.ofNat 224)) (UInt8.ofNat 192) 2
+            (Text.eqIf Nat (UInt8.land c (UInt8.ofNat 240)) (UInt8.ofNat 224) 3 4)))
+        (if (= (Nat.land (UInt8.toNat c) 128) 0) 1
+        (if (= (Nat.land (UInt8.toNat c) 224) 192) 2
+        (if (= (Nat.land (UInt8.toNat c) 240) 224) 3
+        4)))))
+    (simp_only eqIf_eq)
+    rfl))
+(realize UInt8.utf8ByteSize ((c UInt8)) Nat
+  (if (= (Nat.land (UInt8.toNat c) 128) 0) 1
+  (if (= (Nat.land (UInt8.toNat c) 224) 192) 2
+  (if (= (Nat.land (UInt8.toNat c) 240) 224) 3
+  4)))
+  (equations byteSize_eq))
+
+;; ---- a character of two, three and four bytes ---------------------------------------------------
+;; the bits put together, as Init has them: the first byte's low bits, then six of each after it
+(realize ByteArray.utf8DecodeChar?.assemble₂Unchecked ((w UInt8) (x UInt8)) UInt32
+  (UInt32.lor (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land w (UInt8.ofNat 31))) (UInt32.ofNat 6))
+    (UInt8.toUInt32 (UInt8.land x (UInt8.ofNat 63)))))
+(realize ByteArray.utf8DecodeChar?.assemble₃Unchecked ((w UInt8) (x UInt8) (y UInt8)) UInt32
+  (UInt32.lor
+    (UInt32.lor
+      (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land w (UInt8.ofNat 15))) (UInt32.ofNat 12))
+      (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land x (UInt8.ofNat 63))) (UInt32.ofNat 6)))
+    (UInt8.toUInt32 (UInt8.land y (UInt8.ofNat 63)))))
+(realize ByteArray.utf8DecodeChar?.assemble₄Unchecked ((w UInt8) (x UInt8) (y UInt8) (z UInt8))
+  UInt32
+  (UInt32.lor
+    (UInt32.lor
+      (UInt32.lor
+        (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land w (UInt8.ofNat 7))) (UInt32.ofNat 18))
+        (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land x (UInt8.ofNat 63))) (UInt32.ofNat 12)))
+      (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land y (UInt8.ofNat 63))) (UInt32.ofNat 6)))
+    (UInt8.toUInt32 (UInt8.land z (UInt8.ofNat 63)))))
+;; the character, where the bytes after the first go on one and the value is neither written
+;; too long, nor a surrogate, nor past the last scalar value; and the same as a test alone.
+;; Init's comparisons of 32-bit words are their numbers' by computation
+(realize ByteArray.utf8DecodeChar?.assemble₂ ((w UInt8) (x UInt8)) (Option Char)
+  (if (isInvalidContinuationByte x) Option.none
+  (let ((r (assemble₂Unchecked w x)))
+    (if (< (UInt32.toNat r) 128) Option.none (Option.some (Char.mk r (assemble₂._proof_3 w x)))))))
+(realize ByteArray.utf8DecodeChar?.verify₂ ((w UInt8) (x UInt8)) Bool
+  (if (isInvalidContinuationByte x) Bool.false
+  (let ((r (assemble₂Unchecked w x))) (if (<= 128 (UInt32.toNat r)) Bool.true Bool.false))))
+;; of three bytes: Init decides "a surrogate" as one conjunction; the body tests a bound at a
+;; time, and the two are one by cases on the bounds
+(theorem nand_l ((p Prop) (q Prop) (h (Not p))) (Not (And p q))
+  (by (intro hr) (exact (h (And.left hr)))))
+(theorem nand_r ((p Prop) (q Prop) (h (Not q))) (Not (And p q))
+  (by (intro hr) (exact (h (And.right hr)))))
+(theorem asm3_eq ((w UInt8) (x UInt8) (y UInt8))
+  (=
+    (if (or (isInvalidContinuationByte x) (isInvalidContinuationByte y)) (@Option.none Char)
+    (if (< (UInt32.toNat (assemble₃Unchecked w x y)) 2048) (@Option.none Char)
+    (@dite (Option Char)
+      (And (<= 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+        (<= (UInt32.toNat (assemble₃Unchecked w x y)) 57343))
+      (@instDecidableAnd (<= 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+        (<= (UInt32.toNat (assemble₃Unchecked w x y)) 57343)
+        (Nat.decLe 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+        (Nat.decLe (UInt32.toNat (assemble₃Unchecked w x y)) 57343))
+      (fun
+        ((hr
+           (And (<= 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+             (<= (UInt32.toNat (assemble₃Unchecked w x y)) 57343))))
+        (@Option.none Char))
+      (fun
+        ((hr
+           (Not
+             (And (<= 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+               (<= (UInt32.toNat (assemble₃Unchecked w x y)) 57343)))))
+        (Option.some (Char.mk (assemble₃Unchecked w x y) (assemble₃._proof_7 w x y hr)))))))
+    (if (or (isInvalidContinuationByte x) (isInvalidContinuationByte y)) (@Option.none Char)
+    (if (< (UInt32.toNat (assemble₃Unchecked w x y)) 2048) (@Option.none Char)
+    (dif h1 (<= 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+      (dif h2 (<= (UInt32.toNat (assemble₃Unchecked w x y)) 57343) (@Option.none Char)
+        (Option.some
+          (Char.mk (assemble₃Unchecked w x y)
+            (assemble₃._proof_7 w x y
+              (nand_r (<= 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+                (<= (UInt32.toNat (assemble₃Unchecked w x y)) 57343)
+                h2)))))
+      (Option.some
+        (Char.mk (assemble₃Unchecked w x y)
+          (assemble₃._proof_7 w x y
+            (nand_l (<= 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+              (<= (UInt32.toNat (assemble₃Unchecked w x y)) 57343)
+              h1))))))))
+  (by
+    (cases (Nat.decLe 55296 (UInt32.toNat (assemble₃Unchecked w x y)))
+      ((isTrue (h1)
+         (cases (Nat.decLe (UInt32.toNat (assemble₃Unchecked w x y)) 57343)
+           ((isTrue (h2) rfl) (isFalse (h2) rfl))))
+       (isFalse (h1) rfl)))))
+(realize ByteArray.utf8DecodeChar?.assemble₃ ((w UInt8) (x UInt8) (y UInt8)) (Option Char)
+  (if (or (isInvalidContinuationByte x) (isInvalidContinuationByte y)) Option.none
+  (let ((r (assemble₃Unchecked w x y)))
+    (if (< (UInt32.toNat r) 2048) Option.none
+    (dif h1 (<= 55296 (UInt32.toNat r))
+      (dif h2 (<= (UInt32.toNat r) 57343) Option.none
+        (Option.some
+          (Char.mk r
+            (assemble₃._proof_7 w x y
+              (nand_r (<= 55296 (UInt32.toNat r)) (<= (UInt32.toNat r) 57343) h2)))))
+      (Option.some
+        (Char.mk r
+          (assemble₃._proof_7 w x y
+            (nand_l (<= 55296 (UInt32.toNat r)) (<= (UInt32.toNat r) 57343) h1))))))))
+  (equations asm3_eq))
+(theorem ver3_eq ((w UInt8) (x UInt8) (y UInt8))
+  (=
+    (if (or (isInvalidContinuationByte x) (isInvalidContinuationByte y)) Bool.false
+    (@Decidable.decide
+      (And (<= 2048 (UInt32.toNat (assemble₃Unchecked w x y)))
+        (Or (< (UInt32.toNat (assemble₃Unchecked w x y)) 55296)
+          (< 57343 (UInt32.toNat (assemble₃Unchecked w x y)))))
+      (@instDecidableAnd (<= 2048 (UInt32.toNat (assemble₃Unchecked w x y)))
+        (Or (< (UInt32.toNat (assemble₃Unchecked w x y)) 55296)
+          (< 57343 (UInt32.toNat (assemble₃Unchecked w x y))))
+        (Nat.decLe 2048 (UInt32.toNat (assemble₃Unchecked w x y)))
+        (@instDecidableOr (< (UInt32.toNat (assemble₃Unchecked w x y)) 55296)
+          (< 57343 (UInt32.toNat (assemble₃Unchecked w x y)))
+          (Nat.decLt (UInt32.toNat (assemble₃Unchecked w x y)) 55296)
+          (Nat.decLt 57343 (UInt32.toNat (assemble₃Unchecked w x y)))))))
+    (if (or (isInvalidContinuationByte x) (isInvalidContinuationByte y)) Bool.false
+    (if (<= 2048 (UInt32.toNat (assemble₃Unchecked w x y)))
+      (if (< (UInt32.toNat (assemble₃Unchecked w x y)) 55296) Bool.true
+      (if (< 57343 (UInt32.toNat (assemble₃Unchecked w x y))) Bool.true
+      Bool.false))
+      Bool.false)))
+  (by
+    (cases (Nat.decLe 2048 (UInt32.toNat (assemble₃Unchecked w x y)))
+      ((isTrue (h1)
+         (cases (Nat.decLt (UInt32.toNat (assemble₃Unchecked w x y)) 55296)
+           ((isTrue (h2) rfl)
+            (isFalse (h2)
+              (cases (Nat.decLt 57343 (UInt32.toNat (assemble₃Unchecked w x y)))
+                ((isTrue (h3) rfl) (isFalse (h3) rfl)))))))
+       (isFalse (h1) rfl)))))
+(realize ByteArray.utf8DecodeChar?.verify₃ ((w UInt8) (x UInt8) (y UInt8)) Bool
+  (if (or (isInvalidContinuationByte x) (isInvalidContinuationByte y)) Bool.false
+  (let ((r (UInt32.toNat (assemble₃Unchecked w x y))))
+    (if (<= 2048 r)
+      (if (< r 55296) Bool.true
+      (if (< 57343 r) Bool.true
+      Bool.false))
+      Bool.false)))
+  (equations ver3_eq))
+(realize ByteArray.utf8DecodeChar?.assemble₄ ((w UInt8) (x UInt8) (y UInt8) (z UInt8))
+  (Option Char)
+  (if
+    (or (or (isInvalidContinuationByte x) (isInvalidContinuationByte y))
+      (isInvalidContinuationByte z))
+    Option.none
+    (let ((r (assemble₄Unchecked w x y z)))
+      (dif h1 (< (UInt32.toNat r) 65536) Option.none
+        (dif h2 (< 1114111 (UInt32.toNat r)) Option.none
+          (Option.some (Char.mk r (assemble₄._proof_5 w x y z h1 h2))))))))
+(theorem ver4_eq ((w UInt8) (x UInt8) (y UInt8) (z UInt8))
+  (=
+    (if
+      (or (or (isInvalidContinuationByte x) (isInvalidContinuationByte y))
+        (isInvalidContinuationByte z))
+      Bool.false
+      (@Decidable.decide
+        (And (<= 65536 (UInt32.toNat (assemble₄Unchecked w x y z)))
+          (<= (UInt32.toNat (assemble₄Unchecked w x y z)) 1114111))
+        (@instDecidableAnd (<= 65536 (UInt32.toNat (assemble₄Unchecked w x y z)))
+          (<= (UInt32.toNat (assemble₄Unchecked w x y z)) 1114111)
+          (Nat.decLe 65536 (UInt32.toNat (assemble₄Unchecked w x y z)))
+          (Nat.decLe (UInt32.toNat (assemble₄Unchecked w x y z)) 1114111))))
+    (if
+      (or (or (isInvalidContinuationByte x) (isInvalidContinuationByte y))
+        (isInvalidContinuationByte z))
+      Bool.false
+      (if (<= 65536 (UInt32.toNat (assemble₄Unchecked w x y z)))
+        (if (<= (UInt32.toNat (assemble₄Unchecked w x y z)) 1114111) Bool.true Bool.false)
+        Bool.false)))
+  (by
+    (cases (Nat.decLe 65536 (UInt32.toNat (assemble₄Unchecked w x y z)))
+      ((isTrue (h1)
+         (cases (Nat.decLe (UInt32.toNat (assemble₄Unchecked w x y z)) 1114111)
+           ((isTrue (h2) rfl) (isFalse (h2) rfl))))
+       (isFalse (h1) rfl)))))
+(realize ByteArray.utf8DecodeChar?.verify₄ ((w UInt8) (x UInt8) (y UInt8) (z UInt8)) Bool
+  (if
+    (or (or (isInvalidContinuationByte x) (isInvalidContinuationByte y))
+      (isInvalidContinuationByte z))
+    Bool.false
+    (let ((r (UInt32.toNat (assemble₄Unchecked w x y z))))
+      (if (<= 65536 r) (if (<= r 1114111) Bool.true Bool.false) Bool.false)))
+  (equations ver4_eq))
+
+;; ---- the character that begins at an index, and whether one does --------------------------------
+;; Init matches on the first byte's class and hands each row the equation it was taken by: at a
+;; class known, the match is that row
+(theorem fb_match_invalid ((R Type) (x FirstByte))
+  (forall
+    ((h (= x FirstByte.invalid))
+     (a1 (-> (= x FirstByte.invalid) R))
+     (a2 (-> (= x FirstByte.done) R))
+     (a3 (-> (= x FirstByte.oneMore) R))
+     (a4 (-> (= x FirstByte.twoMore) R))
+     (a5 (-> (= x FirstByte.threeMore) R)))
+    (= (@ByteArray.utf8DecodeChar?.match_1 (fun ((_ FirstByte)) R) x a1 a2 a3 a4 a5) (a1 h)))
+  (by
+    (cases x
+      ((invalid () (intro h a1 a2 a3 a4 a5) rfl)
+       (done () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (oneMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (twoMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (threeMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))))))
+(theorem fb_match_done ((R Type) (x FirstByte))
+  (forall
+    ((h (= x FirstByte.done))
+     (a1 (-> (= x FirstByte.invalid) R))
+     (a2 (-> (= x FirstByte.done) R))
+     (a3 (-> (= x FirstByte.oneMore) R))
+     (a4 (-> (= x FirstByte.twoMore) R))
+     (a5 (-> (= x FirstByte.threeMore) R)))
+    (= (@ByteArray.utf8DecodeChar?.match_1 (fun ((_ FirstByte)) R) x a1 a2 a3 a4 a5) (a2 h)))
+  (by
+    (cases x
+      ((invalid () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (done () (intro h a1 a2 a3 a4 a5) rfl)
+       (oneMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (twoMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (threeMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))))))
+(theorem fb_match_oneMore ((R Type) (x FirstByte))
+  (forall
+    ((h (= x FirstByte.oneMore))
+     (a1 (-> (= x FirstByte.invalid) R))
+     (a2 (-> (= x FirstByte.done) R))
+     (a3 (-> (= x FirstByte.oneMore) R))
+     (a4 (-> (= x FirstByte.twoMore) R))
+     (a5 (-> (= x FirstByte.threeMore) R)))
+    (= (@ByteArray.utf8DecodeChar?.match_1 (fun ((_ FirstByte)) R) x a1 a2 a3 a4 a5) (a3 h)))
+  (by
+    (cases x
+      ((invalid () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (done () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (oneMore () (intro h a1 a2 a3 a4 a5) rfl)
+       (twoMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (threeMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))))))
+(theorem fb_match_twoMore ((R Type) (x FirstByte))
+  (forall
+    ((h (= x FirstByte.twoMore))
+     (a1 (-> (= x FirstByte.invalid) R))
+     (a2 (-> (= x FirstByte.done) R))
+     (a3 (-> (= x FirstByte.oneMore) R))
+     (a4 (-> (= x FirstByte.twoMore) R))
+     (a5 (-> (= x FirstByte.threeMore) R)))
+    (= (@ByteArray.utf8DecodeChar?.match_1 (fun ((_ FirstByte)) R) x a1 a2 a3 a4 a5) (a4 h)))
+  (by
+    (cases x
+      ((invalid () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (done () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (oneMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (twoMore () (intro h a1 a2 a3 a4 a5) rfl)
+       (threeMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))))))
+(theorem fb_match_threeMore ((R Type) (x FirstByte))
+  (forall
+    ((h (= x FirstByte.threeMore))
+     (a1 (-> (= x FirstByte.invalid) R))
+     (a2 (-> (= x FirstByte.done) R))
+     (a3 (-> (= x FirstByte.oneMore) R))
+     (a4 (-> (= x FirstByte.twoMore) R))
+     (a5 (-> (= x FirstByte.threeMore) R)))
+    (= (@ByteArray.utf8DecodeChar?.match_1 (fun ((_ FirstByte)) R) x a1 a2 a3 a4 a5) (a5 h)))
+  (by
+    (cases x
+      ((invalid () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (done () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (oneMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (twoMore () (intro h a1 a2 a3 a4 a5) (exact (FirstByte.noConfusion h)))
+       (threeMore () (intro h a1 a2 a3 a4 a5) rfl)))))
+
+;; the rows, given the first byte: its bits tested in place, the bytes after it each at its
+;; index under the evidence that it is in range
+(fn Text.decodeFirst ((bytes ByteArray) (i Nat) (w UInt8)) (Option Char)
+  (dif hd (= (Nat.land (UInt8.toNat w) 128) 0)
+    (Option.some (Char.mk (UInt8.toUInt32 w) (assemble₁._proof_3 w (pfb_done w hd))))
+    (if (= (Nat.land (UInt8.toNat w) 224) 192)
+      (dif h1 (< (+ i 1) (ByteArray.size bytes)) (assemble₂ w (ByteArray.get bytes (+ i 1) h1))
+        Option.none)
+    (if (= (Nat.land (UInt8.toNat w) 240) 224)
+      (dif h1 (< (+ i 2) (ByteArray.size bytes))
+        (assemble₃ w (ByteArray.get bytes (+ i 1) (ByteArray.utf8DecodeChar?._proof_4 bytes i h1))
+          (ByteArray.get bytes (+ i 2) h1))
+        Option.none)
+    (if (= (Nat.land (UInt8.toNat w) 248) 240)
+      (dif h1 (< (+ i 3) (ByteArray.size bytes))
+        (assemble₄ w (ByteArray.get bytes (+ i 1) (ByteArray.utf8DecodeChar?._proof_6 bytes i h1))
+          (ByteArray.get bytes (+ i 2) (ByteArray.utf8DecodeChar?._proof_8 bytes i h1))
+          (ByteArray.get bytes (+ i 3) h1))
+        Option.none)
+      Option.none)))))
+
+(theorem decodeFirst_eq ((bytes ByteArray) (i Nat) (w UInt8))
+  (=
+    (@ByteArray.utf8DecodeChar?.match_1 (fun ((_ FirstByte)) (Option Char)) (parseFirstByte w)
+      (fun ((h (= (parseFirstByte w) FirstByte.invalid))) (@Option.none Char))
+      (fun ((h (= (parseFirstByte w) FirstByte.done))) (assemble₁ w h))
+      (fun ((h (= (parseFirstByte w) FirstByte.oneMore)))
+        (dif h1 (< (+ i 1) (ByteArray.size bytes)) (assemble₂ w (ByteArray.get bytes (+ i 1) h1))
+          (@Option.none Char)))
+      (fun ((h (= (parseFirstByte w) FirstByte.twoMore)))
+        (dif h1 (< (+ i 2) (ByteArray.size bytes))
+          (assemble₃ w
+            (ByteArray.get bytes (+ i 1) (ByteArray.utf8DecodeChar?._proof_4 bytes i h1))
+            (ByteArray.get bytes (+ i 2) h1))
+          (@Option.none Char)))
+      (fun ((h (= (parseFirstByte w) FirstByte.threeMore)))
+        (dif h1 (< (+ i 3) (ByteArray.size bytes))
+          (assemble₄ w
+            (ByteArray.get bytes (+ i 1) (ByteArray.utf8DecodeChar?._proof_6 bytes i h1))
+            (ByteArray.get bytes (+ i 2) (ByteArray.utf8DecodeChar?._proof_8 bytes i h1))
+            (ByteArray.get bytes (+ i 3) h1))
+          (@Option.none Char))))
+    (Text.decodeFirst bytes i w))
+  (by
+    (unfold Text.decodeFirst)
+    (cases (Nat.decEq (Nat.land (UInt8.toNat w) 128) 0)
+      ((isTrue (h) (rw (fb_match_done (Option Char) (parseFirstByte w) (pfb_done w h))) rfl)
+       (isFalse (n0)
+         (cases (Nat.decEq (Nat.land (UInt8.toNat w) 224) 192)
+           ((isTrue (h)
+              (rw (fb_match_oneMore (Option Char) (parseFirstByte w) (pfb_oneMore w n0 h)))
+              rfl)
+            (isFalse (n1)
+              (cases (Nat.decEq (Nat.land (UInt8.toNat w) 240) 224)
+                ((isTrue (h)
+                   (rw (fb_match_twoMore (Option Char) (parseFirstByte w) (pfb_twoMore w n0 n1 h)))
+                   rfl)
+                 (isFalse (n2)
+                   (cases (Nat.decEq (Nat.land (UInt8.toNat w) 248) 240)
+                     ((isTrue (h)
+                        (rw
+                          (fb_match_threeMore (Option Char) (parseFirstByte w)
+                            (pfb_threeMore w n0 n1 n2 h)))
+                        rfl)
+                      (isFalse (n3)
+                        (rw
+                          (fb_match_invalid (Option Char) (parseFirstByte w)
+                            (pfb_invalid w n0 n1 n2 n3)))
+                        rfl))))))))))))))
+
+(theorem decodeChar_eq ((bytes ByteArray) (i Nat))
+  (= (ByteArray.utf8DecodeChar? bytes i)
+    (dif h0 (< i (ByteArray.size bytes)) (Text.decodeFirst bytes i (ByteArray.get bytes i h0))
+      (@Option.none Char)))
+  (by
+    (unfold ByteArray.utf8DecodeChar?)
+    (cases (Nat.decLt i (ByteArray.size bytes))
+      ((isTrue (h0) (exact (decodeFirst_eq bytes i (ByteArray.get bytes i h0)))) (isFalse (h0) rfl)))))
+(realize ByteArray.utf8DecodeChar? ((bytes ByteArray) (i Nat)) (Option Char)
+  (dif h0 (< i (ByteArray.size bytes)) (Text.decodeFirst bytes i (ByteArray.get bytes i h0))
+    Option.none)
+  (equations decodeChar_eq))
+(fn Text.validFirst ((bytes ByteArray) (i Nat) (w UInt8)) Bool
+  (if (= (Nat.land (UInt8.toNat w) 128) 0) Bool.true
+  (if (= (Nat.land (UInt8.toNat w) 224) 192)
+    (dif h1 (< (+ i 1) (ByteArray.size bytes)) (verify₂ w (ByteArray.get bytes (+ i 1) h1))
+      Bool.false)
+  (if (= (Nat.land (UInt8.toNat w) 240) 224)
+    (dif h1 (< (+ i 2) (ByteArray.size bytes))
+      (verify₃ w (ByteArray.get bytes (+ i 1) (ByteArray.utf8DecodeChar?._proof_4 bytes i h1))
+        (ByteArray.get bytes (+ i 2) h1))
+      Bool.false)
+  (if (= (Nat.land (UInt8.toNat w) 248) 240)
+    (dif h1 (< (+ i 3) (ByteArray.size bytes))
+      (verify₄ w (ByteArray.get bytes (+ i 1) (ByteArray.utf8DecodeChar?._proof_6 bytes i h1))
+        (ByteArray.get bytes (+ i 2) (ByteArray.utf8DecodeChar?._proof_8 bytes i h1))
+        (ByteArray.get bytes (+ i 3) h1))
+      Bool.false)
+    Bool.false)))))
+
+(theorem validFirst_eq ((bytes ByteArray) (i Nat) (w UInt8))
+  (=
+    (@ByteArray.utf8DecodeChar?.match_1 (fun ((_ FirstByte)) Bool) (parseFirstByte w)
+      (fun ((h (= (parseFirstByte w) FirstByte.invalid))) Bool.false)
+      (fun ((h (= (parseFirstByte w) FirstByte.done))) (@ByteArray.utf8DecodeChar?.verify₁ w w h))
+      (fun ((h (= (parseFirstByte w) FirstByte.oneMore)))
+        (dif h1 (< (+ i 1) (ByteArray.size bytes)) (verify₂ w (ByteArray.get bytes (+ i 1) h1))
+          Bool.false))
+      (fun ((h (= (parseFirstByte w) FirstByte.twoMore)))
+        (dif h1 (< (+ i 2) (ByteArray.size bytes))
+          (verify₃ w (ByteArray.get bytes (+ i 1) (ByteArray.utf8DecodeChar?._proof_4 bytes i h1))
+            (ByteArray.get bytes (+ i 2) h1))
+          Bool.false))
+      (fun ((h (= (parseFirstByte w) FirstByte.threeMore)))
+        (dif h1 (< (+ i 3) (ByteArray.size bytes))
+          (verify₄ w (ByteArray.get bytes (+ i 1) (ByteArray.utf8DecodeChar?._proof_6 bytes i h1))
+            (ByteArray.get bytes (+ i 2) (ByteArray.utf8DecodeChar?._proof_8 bytes i h1))
+            (ByteArray.get bytes (+ i 3) h1))
+          Bool.false)))
+    (Text.validFirst bytes i w))
+  (by
+    (unfold Text.validFirst)
+    (cases (Nat.decEq (Nat.land (UInt8.toNat w) 128) 0)
+      ((isTrue (h) (rw (fb_match_done Bool (parseFirstByte w) (pfb_done w h))) rfl)
+       (isFalse (n0)
+         (cases (Nat.decEq (Nat.land (UInt8.toNat w) 224) 192)
+           ((isTrue (h) (rw (fb_match_oneMore Bool (parseFirstByte w) (pfb_oneMore w n0 h))) rfl)
+            (isFalse (n1)
+              (cases (Nat.decEq (Nat.land (UInt8.toNat w) 240) 224)
+                ((isTrue (h) (rw (fb_match_twoMore Bool (parseFirstByte w) (pfb_twoMore w n0 n1 h)))
+                   rfl)
+                 (isFalse (n2)
+                   (cases (Nat.decEq (Nat.land (UInt8.toNat w) 248) 240)
+                     ((isTrue (h)
+                        (rw
+                          (fb_match_threeMore Bool (parseFirstByte w) (pfb_threeMore w n0 n1 n2 h)))
+                        rfl)
+                      (isFalse (n3)
+                        (rw (fb_match_invalid Bool (parseFirstByte w) (pfb_invalid w n0 n1 n2 n3)))
+                        rfl))))))))))))))
+
+(theorem validAt_eq ((bytes ByteArray) (i Nat))
+  (= (ByteArray.validateUTF8At bytes i)
+    (dif h0 (< i (ByteArray.size bytes)) (Text.validFirst bytes i (ByteArray.get bytes i h0))
+      Bool.false))
+  (by
+    (unfold ByteArray.validateUTF8At)
+    (cases (Nat.decLt i (ByteArray.size bytes))
+      ((isTrue (h0) (exact (validFirst_eq bytes i (ByteArray.get bytes i h0)))) (isFalse (h0) rfl)))))
+(realize ByteArray.validateUTF8At ((bytes ByteArray) (i Nat)) Bool
+  (dif h0 (< i (ByteArray.size bytes)) (Text.validFirst bytes i (ByteArray.get bytes i h0))
+    Bool.false)
+  (equations validAt_eq))
+
+;; ---- whether bytes are a text, and the text they are --------------------------------------------
+;; Init's loop goes on at the index after a character while one begins there, by well-founded
+;; recursion on the bytes left; the program is a function by that measure, and Init's is that
+;; function by induction on it
+(fn Text.validGo ((b ByteArray) (i Nat)) Bool
+  (measure (- (ByteArray.size b) i))
+  (dif h (< i (ByteArray.size b))
+    (dif hv (ByteArray.validateUTF8At b i)
+      (Text.validGo b
+        (+ i
+          (UInt8.utf8ByteSize (ByteArray.get b i h)
+            (@ByteArray.isUTF8FirstByte_of_validateUTF8At b i hv))))
+      Bool.false)
+    Bool.true))
+(fulfills Text.validGo.dec_1
+  (by
+    (intro p h hv)
+    (apply Nat.sub_lt_sub_left ((exact h))
+      ((apply Nat.lt_add_of_pos_right ((apply UInt8.utf8ByteSize_pos)))))))
+;; Init's match on a truth value hands each row the equation too
+(theorem bool_match_true ((R Type) (x Bool))
+  (forall ((h (= x Bool.true)) (a1 (-> (= x Bool.false) R)) (a2 (-> (= x Bool.true) R)))
+    (= (@ByteArray.validateUTF8.go.match_1 (fun ((_ Bool)) R) x a1 a2) (a2 h)))
+  (by
+    (cases x ((false () (intro h a1 a2) (exact (Bool.noConfusion h))) (true () (intro h a1 a2) rfl)))))
+(theorem bool_match_false ((R Type) (x Bool))
+  (forall ((h (= x Bool.false)) (a1 (-> (= x Bool.false) R)) (a2 (-> (= x Bool.true) R)))
+    (= (@ByteArray.validateUTF8.go.match_1 (fun ((_ Bool)) R) x a1 a2) (a1 h)))
+  (by
+    (cases x ((false () (intro h a1 a2) rfl) (true () (intro h a1 a2) (exact (Bool.noConfusion h)))))))
+(theorem bool_split ((x Bool) (P Prop) (h1 (-> (= x Bool.true) P)) (h2 (-> (= x Bool.false) P))) P
+  (by
+    (cases x
+      ((false () (exact (h2 (Eq.refl Bool.false)))) (true () (exact (h1 (Eq.refl Bool.true))))))))
+(theorem validGo_step
+  ((b ByteArray)
+   (i Nat)
+   (h (< i (ByteArray.size b)))
+   (ih
+     (forall ((j Nat))
+       (-> (< (- (ByteArray.size b) j) (- (ByteArray.size b) i))
+         (forall ((hj (<= j (ByteArray.size b))))
+           (= (ByteArray.validateUTF8.go b j hj) (Text.validGo b j)))))))
+  (=
+    (@ByteArray.validateUTF8.go.match_1 (fun ((_ Bool)) Bool) (ByteArray.validateUTF8At b i)
+      (fun ((hv (= (ByteArray.validateUTF8At b i) Bool.false))) Bool.false)
+      (fun ((hv (= (ByteArray.validateUTF8At b i) Bool.true)))
+        (ByteArray.validateUTF8.go b
+          (+ i
+            (UInt8.utf8ByteSize (ByteArray.get b i h)
+              (@ByteArray.isUTF8FirstByte_of_validateUTF8At b i hv)))
+          (ByteArray.validateUTF8._proof_1 b i h hv))))
+    (dif hv (ByteArray.validateUTF8At b i)
+      (Text.validGo b
+        (+ i
+          (UInt8.utf8ByteSize (ByteArray.get b i h)
+            (@ByteArray.isUTF8FirstByte_of_validateUTF8At b i hv))))
+      Bool.false))
+  (by
+    (apply (bool_split (ByteArray.validateUTF8At b i))
+      ((intro hv)
+       (rw (bool_match_true Bool (ByteArray.validateUTF8At b i) hv))
+       (rw (dif_pos hv))
+       (apply
+         (ih
+           (+ i
+             (UInt8.utf8ByteSize (ByteArray.get b i h)
+               (@ByteArray.isUTF8FirstByte_of_validateUTF8At b i hv))))
+         ((apply Nat.sub_lt_sub_left ((exact h))
+            ((apply Nat.lt_add_of_pos_right ((apply UInt8.utf8ByteSize_pos))))))))
+      ((intro hv)
+       (rw (bool_match_false Bool (ByteArray.validateUTF8At b i) hv))
+       (rw (dif_neg (ne_true_of_eq_false hv)))
+       rfl))))
+(theorem validGo_all ((b ByteArray) (i Nat))
+  (forall ((hi (<= i (ByteArray.size b))))
+    (= (ByteArray.validateUTF8.go b i hi) (Text.validGo b i)))
+  (by
+    (wf i (- (ByteArray.size b) i) ih (intro hi) (rw (ByteArray.validateUTF8.go.eq_def b i hi))
+      (rw Text.validGo.eq_1)
+      (cases (Nat.decLt i (ByteArray.size b))
+        ((isTrue (h) (exact (validGo_step b i h ih))) (isFalse (h) rfl))))))
+(theorem validGo_eq ((b ByteArray) (i Nat) (hi (<= i (ByteArray.size b))))
+  (= (ByteArray.validateUTF8.go b i hi) (Text.validGo b i))
+  (exact (validGo_all b i hi)))
+(realize ByteArray.validateUTF8.go ((b ByteArray) (i Nat)) Bool
+  (Text.validGo b i)
+  (equations validGo_eq))
+(realize ByteArray.validateUTF8 ((b ByteArray)) Bool
+  (ByteArray.validateUTF8.go b 0 (Nat.zero_le (ByteArray.size b))))
+;; a text from bytes: Init decides "these bytes are UTF-8" through its validator, and the body
+;; runs the validator and makes the text by Init's own theorem that the validator is right
+(theorem fromUTF8_eq ((a ByteArray))
+  (= (String.fromUTF8? a)
+    (dif h (ByteArray.validateUTF8 a)
+      (Option.some (String.ofByteArray a (Iff.mp (@ByteArray.validateUTF8_eq_true_iff a) h)))
+      (@Option.none String)))
+  (by
+    (unfold String.fromUTF8?)
+    (unfold instDecidableIsValidUTF8)
+    (cases (instDecidableEqBool (ByteArray.validateUTF8 a) Bool.true)
+      ((isTrue (h) rfl) (isFalse (h) rfl)))))
+(realize String.fromUTF8? ((a ByteArray)) (Option String)
+  (dif h (ByteArray.validateUTF8 a)
+    (Option.some (String.ofByteArray a (Iff.mp (@ByteArray.validateUTF8_eq_true_iff a) h)))
+    Option.none)
+  (equations fromUTF8_eq))
+
+;; ---- the characters of a text, and how many -----------------------------------------------------
+;; Init's loop adds the character at the index to an array and goes on after it
+(fn Text.decodeGo ((b ByteArray) (i Nat) (acc (Array Char))) (Option (Array Char))
+  (measure (- (ByteArray.size b) i))
+  (if (< i (ByteArray.size b))
+    (match (ByteArray.utf8DecodeChar? b i)
+      (Option.none Option.none)
+      ((Option.some c) (Text.decodeGo b (+ i (Char.utf8Size c)) (Array.push acc c))))
+    (Option.some acc)))
+(fulfills Text.decodeGo.dec_1
+  (by
+    (intro p h c hx)
+    (apply Nat.sub_lt_sub_left ((exact h))
+      ((apply Nat.lt_add_of_pos_right ((exact (Char.utf8Size_pos c))))))))
+;; Init's match on the character decoded hands each row the equation; where the rows do not
+;; turn on it, it is the plain match — and the two cases of an optional character
+(def Text.optCase ((R Type) (x (Option Char)) (n R) (s (-> Char R))) R
+  (match x
+    (Option.none n)
+    ((Option.some c) (s c))))
+(theorem opt_match_plain
+  ((R Type)
+   (x (Option Char))
+   (n R)
+   (s (-> Char R))
+   (a1 (-> (= x Option.none) R))
+   (a2 (forall ((c Char)) (-> (= x (Option.some c)) R)))
+   (h1 (forall ((h (= x Option.none))) (= (a1 h) n)))
+   (h2 (forall ((c Char) (h (= x (Option.some c)))) (= (a2 c h) (s c)))))
+  (= (@ByteArray.utf8Decode?.go.match_1 (fun ((_ (Option Char))) R) x a1 a2) (Text.optCase R x n s))
+  (by
+    (cases x
+      ((none () (exact (h1 (Eq.refl (@Option.none Char)))))
+       (some (v) (exact (h2 v (Eq.refl (Option.some v)))))))))
+(theorem opt_split
+  ((x (Option Char))
+   (P Prop)
+   (h1 (-> (= x Option.none) P))
+   (h2 (forall ((c Char)) (-> (= x (Option.some c)) P))))
+  P
+  (by
+    (cases x
+      ((none () (exact (h1 (Eq.refl (@Option.none Char)))))
+       (some (v) (exact (h2 v (Eq.refl (Option.some v)))))))))
+(theorem decodeGo_step
+  ((b ByteArray)
+   (i Nat)
+   (acc (Array Char))
+   (h (< i (ByteArray.size b)))
+   (ih
+     (forall ((j Nat))
+       (-> (< (- (ByteArray.size b) j) (- (ByteArray.size b) i))
+         (forall ((acc2 (Array Char)) (hj (<= j (ByteArray.size b))))
+           (= (ByteArray.utf8Decode?.go b j acc2 hj) (Text.decodeGo b j acc2)))))))
+  (=
+    (@ByteArray.utf8Decode?.go.match_1 (fun ((_ (Option Char))) (Option (Array Char)))
+      (ByteArray.utf8DecodeChar? b i)
+      (fun ((hx (= (ByteArray.utf8DecodeChar? b i) Option.none))) (@Option.none (Array Char)))
+      (fun ((c Char) (hx (= (ByteArray.utf8DecodeChar? b i) (Option.some c))))
+        (ByteArray.utf8Decode?.go b (+ i (Char.utf8Size c)) (Array.push acc c)
+          (@ByteArray.le_size_of_utf8DecodeChar?_eq_some b i c hx))))
+    (Text.optCase (Option (Array Char)) (ByteArray.utf8DecodeChar? b i) (@Option.none (Array Char))
+      (fun ((c Char)) (Text.decodeGo b (+ i (Char.utf8Size c)) (Array.push acc c)))))
+  (by
+    (apply
+      (opt_match_plain (Option (Array Char)) (ByteArray.utf8DecodeChar? b i)
+        (@Option.none (Array Char))
+        (fun ((c Char)) (Text.decodeGo b (+ i (Char.utf8Size c)) (Array.push acc c))))
+      ((intro hx) rfl)
+      ((intro c hx)
+       (show
+         (=
+           (ByteArray.utf8Decode?.go b (+ i (Char.utf8Size c)) (Array.push acc c)
+             (@ByteArray.le_size_of_utf8DecodeChar?_eq_some b i c hx))
+           (Text.decodeGo b (+ i (Char.utf8Size c)) (Array.push acc c))))
+       (apply (ih (+ i (Char.utf8Size c)))
+         ((apply Nat.sub_lt_sub_left ((exact h))
+            ((apply Nat.lt_add_of_pos_right ((exact (Char.utf8Size_pos c))))))))))))
+(theorem decodeGo_all ((b ByteArray) (i Nat))
+  (forall ((acc (Array Char)) (hi (<= i (ByteArray.size b))))
+    (= (ByteArray.utf8Decode?.go b i acc hi) (Text.decodeGo b i acc)))
+  (by
+    (wf i (- (ByteArray.size b) i) ih (intro acc hi)
+      (rw (ByteArray.utf8Decode?.go.eq_def b i acc hi))
+      (rw Text.decodeGo.eq_1)
+      (cases (Nat.decLt i (ByteArray.size b))
+        ((isTrue (h) (rw (if_pos h)) (rw (if_pos h)) (rw (decodeGo_step b i acc h ih))
+           (apply (opt_split (ByteArray.utf8DecodeChar? b i)) ((intro hx) (rw hx) rfl)
+             ((intro c hx) (rw hx) rfl)))
+         (isFalse (h) rfl))))))
+(theorem decodeGo_eq ((b ByteArray) (i Nat) (acc (Array Char)) (hi (<= i (ByteArray.size b))))
+  (= (ByteArray.utf8Decode?.go b i acc hi) (Text.decodeGo b i acc))
+  (exact (decodeGo_all b i acc hi)))
+(realize ByteArray.utf8Decode?.go ((b ByteArray) (i Nat) (acc (Array Char))) (Option (Array Char))
+  (Text.decodeGo b i acc)
+  (equations decodeGo_eq))
+(realize ByteArray.utf8Decode? ((b ByteArray)) (Option (Array Char))
+  (ByteArray.utf8Decode?.go b 0 (Array.mk List.nil) (Nat.zero_le (ByteArray.size b))))
+;; a text's bytes always decode: Init takes the array out of the option by that evidence, the
+;; body by a default no text reaches
+(theorem toArray_eq ((b String))
+  (= (String.Internal.toArray b)
+    (Option.getD (ByteArray.utf8Decode? (String.toByteArray b)) (Array.mk List.nil)))
+  (exact
+    (@Option.get_eq_getD (Array Char) (Array.mk List.nil)
+      (ByteArray.utf8Decode? (String.toByteArray b))
+      (String.Internal.toArray._proof_1 b))))
+(realize String.Internal.toArray ((b String)) (Array Char)
+  (Option.getD (ByteArray.utf8Decode? (String.toByteArray b)) (Array.mk List.nil))
+  (equations toArray_eq))
+(realize String.toList ((s String)) (List Char) (Array.toList (String.Internal.toArray s)))
+(realize String.length ((s String)) Nat (List.length (String.toList s)))

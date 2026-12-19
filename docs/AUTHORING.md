@@ -411,8 +411,7 @@ import and `use` that reach it; `a` and `b` are type parameters, which a call do
 | `Byte.ofNat` | `((n Nat)) UInt8` | `n mod 256` as a byte |
 | `UInt8.toNat` | `((b UInt8)) Nat` | a byte's number (Init's function, given its program here) |
 
-No function turns bytes into a `String` yet: a program's text is its literals and what it builds
-of them (below), and its input stays bytes.
+Bytes become a `String` by `String.fromUTF8?` (`v3/std/utf8.shard`, below).
 
 **`v3/std/string.shard`**: the programs of Init's text functions that build a text. They keep
 Init's names, so they are cited bare; the file's own are under `(use std.string)`. A text runs
@@ -427,9 +426,27 @@ as the list of its UTF-8 bytes.
 | `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | whether two texts are one: what `(if (= a b) X Y)` at two texts calls, so a file that writes that imports this one |
 | `Char.ofNat`, `Char.toNat` | `((n Nat)) Char`, `((c Char)) Nat` | the character of a scalar value (the character 0 for a number that is none), and back; there is no character literal: `(Char.ofNat 955)` is λ |
 | `Text.bytes` | `((s String)) (List UInt8)` | the text's bytes as a list, at no cost |
+| `ByteArray.get` | `((a ByteArray) (i Nat) (h (< i (ByteArray.size a)))) UInt8` | the byte at an index, given the evidence that it is in range (a `dif` on the comparison gives it) |
+| `ByteArray.size`, `ByteArray.append` | `((a ByteArray)) Nat`, `((a ByteArray) (b ByteArray)) ByteArray` | how many bytes; the two arrays, one after the other |
+| `UInt8.land`, `UInt32.lor`, `UInt32.shiftLeft`, `UInt8.toUInt32`, `UInt32.ofNat` | | Init's operations on a byte's and a 32-bit word's bits |
 
-`String.length`, `String.toList` and `String.fromUTF8?` have no program yet
-(`v3/examples/text/text_main.shard` uses what has).
+`v3/examples/text/text_main.shard` uses these.
+
+**`v3/std/utf8.shard`**: the programs of Init's text functions that decode. They keep Init's
+names too. A load that names one checks the part of Init's UTF-8 theory they rest on: about
+twenty seconds and three gigabytes on the loader's binary, so import this file only where a
+text is taken apart or made from bytes.
+
+| name | binders, result | does |
+|---|---|---|
+| `String.fromUTF8?` | `((a ByteArray)) (Option String)` | the text the bytes are, or `none` where they are not UTF-8 — a character written longer than it need be, a surrogate, a character cut short |
+| `String.toList` | `((s String)) (List Char)` | the text's characters |
+| `String.length` | `((s String)) Nat` | how many characters, which is not how many bytes (`String.utf8ByteSize`) |
+
+These run Init's own loops, which go by an index into the byte array; here a byte array is a
+list, so each costs the square of the text's length. They are for a name, a token, a line —
+not for a file's whole content: scan the bytes, and make a `String` of each piece
+(`v3/examples/text/utf8_main.shard`).
 
 **`v3/std/derive.shard`**, `(use std.derive)`: numbers as text.
 

@@ -28,6 +28,11 @@
 #               file, its arguments at the callee's parameter types and the call at its
 #               result type; read by a load that checks and, once more, by the reading of
 #               programs alone (`load.shard --unchecked`), each the reader's text
+#             — v3/examples/text/text_main.shard and utf8_main.shard, on the library's two
+#               text files: Init's text functions run as the bodies the library writes — a
+#               value built by its constructors with the evidence in place, a decision's
+#               rows, a function of Init called with the evidence it takes; each read both
+#               ways too
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
@@ -99,6 +104,10 @@ UNCHECKED=--unchecked complete v3 v3/pins/readings/forward.shard
 # gives, a character by its constructors with the evidence in place, a decision's two rows
 complete v3 v3/examples/text/text_main.shard
 UNCHECKED=--unchecked complete v3 v3/examples/text/text_main.shard
+# Init's text decoded (std/utf8.shard): a function of Init called with the evidence it takes
+# and realized without it, a `let` whose value a proof names, a match in a function by a measure
+complete v3 v3/examples/text/utf8_main.shard
+UNCHECKED=--unchecked complete v3 v3/examples/text/utf8_main.shard
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration

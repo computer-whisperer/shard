@@ -1589,6 +1589,41 @@ entries are explained under "Measured" at the end.
   (`fulfills_outside_impl`). And a `realize`'s signature names no evidence, so a function of
   Init that needs its own (`Char.ofNatAux`) has no body: its caller builds the value by
   constructors (`Char.ofNat`).
+- The side of Init's text that decodes is a file of its own, `v3/std/utf8.shard`; not more
+  of `string.shard`: a load that names one of its functions checks Init's UTF-8 theory
+  (Measured), and a file that only builds text or compares two does not pay for it. The
+  operations it is written over that rest on none of that theory — a byte's `and`, a 32-bit
+  word's `or` and shift, a byte of an array at an index, an element added to an array — are
+  `string.shard`'s.
+- A body of the decoding side follows Init's definition form for form — the index, the test
+  of a byte's bits, the bytes after the first each at its index under the evidence of its
+  range, the loop on the index after a character — and where it can it IS Init's value, held
+  equal by computation: Init's comparisons of 32-bit words unfold to the comparisons of their
+  numbers, and its assemblers are written in the byte's and the word's operations, which
+  have their programs. Not a program of the library's own over the list of bytes with a
+  proof that it decodes as Init does: bit by bit, that proof is Init's UTF-8 theory again.
+  Three things are not Init's value and are tied by a theorem each. Init tests two bytes by
+  the decision of their equality, which no computation turns into the test of their numbers:
+  one lemma for each of Init's three forms (`==`, `!=`, `=`), by cases on the numbers'
+  equality. Init's match on a first byte's class hands each row the equation it was taken
+  by, and the row for a byte alone builds the character from that equation: the body tests
+  the bits, has the equation by a lemma, and the match at a class known is that row. And
+  Init's two loops are by well-founded recursion: each is a function of the library's by the
+  same measure, the bytes left, equal to Init's by induction on it through Init's own
+  unfolding equation.
+- A function of Init that takes evidence and whose value does not turn on it has a body that
+  takes none (`ByteArray.get`: the element by `List.getD`, a zero byte where the index is out
+  of range, which no call with the evidence reaches; `UInt8.utf8ByteSize`; the two loops); the
+  theorem of its equation takes the evidence as a binder. Not left without a body as
+  `Char.ofNatAux` is, whose value is built from its evidence. `Option.get` is of that second
+  kind — its row for `none` has nothing to answer but by the evidence — and
+  `String.Internal.toArray`, which Init writes with it, goes by `Option.getD` and an empty
+  array no text reaches.
+- A byte's and a word's constant in a body of the library is `(UInt8.ofNat 31)`,
+  `(UInt32.ofNat 6)`: Init's own form of the numeral, a remainder taken at each evaluation.
+  Not the value built by its constructors with a proof that the numeral is in range, which
+  runs as the numeral alone and is three lines where this is one; what would make it free is
+  a numeral at those types in the elaborator's table, which no one has asked for.
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -5400,3 +5435,17 @@ measurements; measure again before building on one.
   that cites none loads in 26 s and the one that cites `String.toList` in 202 s. The
   library's text file, twenty-one realizations with their equations, loads checked in 3 s;
   `v3/examples/text` builds to a binary of 66 declarations whose output is the evaluator's.
+- The side that decodes, built (2026-12-19; the loader's binary of that day, the dev box with
+  other loads beside it). `v3/std/utf8.shard`, twenty-two realizations and the theorems that
+  tie them, loads checked in 25 to 34 s and 2.9 GB — 268 declarations accepted with what it
+  imports —, and on the bootstrap in 362 s and 1.8 GB; `string.shard`, now twenty-nine
+  realizations, in 5 s and 1.0 GB. While the file grew: with the single-character decoder and
+  the validator at an index it still loaded in 8 s; the first proof that names a lemma of
+  Init's theory (`ByteArray.isUTF8FirstByte_of_validateUTF8At`) took it to 32 s. THE READING
+  OF PROGRAMS ALONE PAYS THE SAME: a file of one function that names `String.toList`,
+  `--unchecked`, 18.0 s and 2.88 GB; without the flag 17.0 s and 2.88 GB; a function over
+  numbers, `--unchecked`, 2.6 s and 0.60 GB; `utf8.shard` `--unchecked` 32 s and 3.0 GB. What
+  a load names of Init is fetched through K, each declaration checked with all its value and
+  proof rest on, whatever the flag (`OPEN.md` §3). `v3/examples/text/utf8_main.shard`, 100
+  declarations in the text the readers are compared by, writes the same thirteen lines under
+  the evaluator and on the Rust engine.

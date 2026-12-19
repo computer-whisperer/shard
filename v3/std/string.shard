@@ -9,7 +9,10 @@
 ;;; own definition gives, by the name Init has for it.
 ;;;
 ;;; This file is the side of Init's text that builds: a text of two, of characters, of a number;
-;;; the equality of two texts.
+;;; the equality of two texts; and the operations of a byte, a 32-bit word and an array that
+;;; Init's own text functions are written with. The side that decodes — a text from bytes, a
+;;; text's characters, its length — is utf8.shard: a load that cites it checks Init's UTF-8
+;;; theory, which this file's importers do not pay for.
 (import "list.shard")
 (import "bytes.shard")
 (use std.bytes)
@@ -30,6 +33,22 @@
 (realize List.toByteArray ((bs (List UInt8))) ByteArray
   (ByteArray.mk (Array.mk bs))
   (equations toByteArray_eq))
+
+;; a byte at an index in range. Init's takes the evidence of the range and goes through the
+;; array's indexing; the body takes none: the element, and out of range a zero no call reaches
+(theorem bytes_get_eq ((a ByteArray) (i Nat) (h (< i (ByteArray.size a))))
+  (= (ByteArray.get a i h) (List.getD (Array.toList (ByteArray.data a)) i (Byte.ofNat 0)))
+  (exact (@List.getElem_eq_getD UInt8 (Array.toList (ByteArray.data a)) i h (Byte.ofNat 0))))
+(realize ByteArray.get ((a ByteArray) (i Nat)) UInt8
+  (List.getD (Array.toList (ByteArray.data a)) i (Byte.ofNat 0))
+  (equations bytes_get_eq))
+;; an element added at an array's end: Init's `List.concat` is the append of a list of one
+(theorem push_eq ((a Type) (xs (Array a)) (v a))
+  (= (Array.push xs v) (Array.mk (List.append (Array.toList xs) (List.cons v List.nil))))
+  (exact (congrArg (fun ((l (List a))) (Array.mk l)) (@List.concat_eq_append a (Array.toList xs) v))))
+(realize Array.push ((a Type) (xs (Array a)) (v a)) (Array a)
+  (Array.mk (List.append (Array.toList xs) (List.cons v List.nil)))
+  (equations push_eq))
 
 ;; ---- a character and its number --------------------------------------------------------------
 (realize UInt32.toNat ((x UInt32)) Nat (@BitVec.toNat 32 (UInt32.toBitVec x)))
@@ -81,6 +100,40 @@
         (UInt32.ofBitVec (BitVec.ofFin (Fin.mk 0 (@Char.ofNatAux._private_1 0 char_zero_valid))))
         char_zero_valid)))
   (equations char_ofNat_eq))
+
+;; how many bytes a character's encoding has: Init's tests of the 32-bit value are its number's
+(realize Char.utf8Size ((c Char)) Nat
+  (let ((v (UInt32.toNat (Char.val c))))
+    (if (<= v 127) 1
+    (if (<= v 2047) 2
+    (if (<= v 65535) 3
+    4)))))
+
+;; ---- a byte's and a 32-bit word's bits -------------------------------------------------------
+;; Init's operations, each its number's. The evidence that a result is in range is Init's own,
+;; by the name Init has for it, or the remainder's; a shift is by the count's low five bits and
+;; keeps the low thirty-two of the result, as Init's is
+(realize UInt8.land ((a UInt8) (b UInt8)) UInt8
+  (UInt8.ofBitVec
+    (BitVec.ofFin
+      (Fin.mk (Nat.land (UInt8.toNat a) (UInt8.toNat b))
+        (@BitVec.and._proof_1 8 (UInt8.toBitVec a) (UInt8.toBitVec b))))))
+(realize UInt8.toUInt32 ((a UInt8)) UInt32
+  (UInt32.ofBitVec (BitVec.ofFin (Fin.mk (UInt8.toNat a) (UInt8.toUInt32._proof_2 a)))))
+(realize UInt32.ofNat ((n Nat)) UInt32
+  (UInt32.ofBitVec
+    (BitVec.ofFin (Fin.mk (Nat.mod n 4294967296) (Nat.mod_lt n (Nat.zero_lt_succ 4294967295))))))
+(realize UInt32.lor ((a UInt32) (b UInt32)) UInt32
+  (UInt32.ofBitVec
+    (BitVec.ofFin
+      (Fin.mk (Nat.lor (UInt32.toNat a) (UInt32.toNat b))
+        (@BitVec.or._proof_1 32 (UInt32.toBitVec a) (UInt32.toBitVec b))))))
+(realize UInt32.shiftLeft ((a UInt32) (b UInt32)) UInt32
+  (UInt32.ofBitVec
+    (BitVec.ofFin
+      (Fin.mk (Nat.mod (Nat.shiftLeft (UInt32.toNat a) (Nat.mod (UInt32.toNat b) 32)) 4294967296)
+        (Nat.mod_lt (Nat.shiftLeft (UInt32.toNat a) (Nat.mod (UInt32.toNat b) 32))
+          (Nat.zero_lt_succ 4294967295))))))
 
 ;; ---- the bytes of a character, and of a list of them ----------------------------------------
 ;; Init's `UInt8.ofNat` is the library's byte of a number (bytes.shard)
