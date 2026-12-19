@@ -15,6 +15,9 @@
 ;;;   (def NAME PROP BINDERS PROJ)          PROJ: (STRUCT INDEX E…) for a projection function — the
 ;;;                                               structure, the field, its lambdas' binders —, else -
 ;;;   (thm NAME PROP)  (axiom NAME PROP)  (opaque NAME PROP)  (other NAME PROP)
+;;;                                         a theorem of Init that a load which reads programs
+;;;                                         alone took by its statement is `thm` here as it is
+;;;                                         in the export: its environment holds the axiom
 ;;;
 ;;;   PARAMS, BINDERS: (B…) with B = (E R), or - where K's signature gives no roles
 ;;;   E: x explicit, i implicit      R: k runtime data (a kept type argument, for PARAMS),
@@ -45,10 +48,12 @@
 (use kernel.util)
 
 ;; the table for these constants of Init (each named once), over the load's environment and
-;; E table
-(fn facts_lines ((es ESt) (env CheckedEnv) (names (List Name))) (List (List Int))
+;; E table; STATED the theorems that load took by their statements (loader.shard Load.stated)
+(fn facts_lines ((es ESt) (env CheckedEnv) (names (List Name)) (stated (IntMap (List Name))))
+  (List (List Int))
   (let ((sc (scope_of Anon Anon nil VisAll)))
-    (dm_sort (facts_each es sc env (facts_closure es sc env names IMEmpty nil (facts_rounds))))))
+    (dm_sort
+      (facts_each es sc env stated (facts_closure es sc env names IMEmpty nil (facts_rounds))))))
 ;; two tables as one: sorted, a line both hold once (a linked implementation's fork fetched
 ;; what the main line did not, and both fetched what the view cites)
 (fn facts_join ((a (List (List Int))) (b (List (List Int)))) (List (List Int))
@@ -135,15 +140,22 @@
     ((Prod.mk _ false) none)))
 (fulfills facts_closure.dec_1 (by (intro p h fresh seen1 hf) (apply natAbs_lt (arith) (arith))))
 
-(fn facts_each ((es ESt) (sc Scope) (env CheckedEnv) (ns (List Name))) (List (List Int))
+(fn facts_each ((es ESt) (sc Scope) (env CheckedEnv) (stated (IntMap (List Name))) (ns (List Name)))
+  (List (List Int))
   (measure (struct ns))
   (match ns
     (nil nil)
     ((cons n r)
      (match (env_find env n)
-       ((some info) (cons (fact_line es sc env n info) (facts_each es sc env r)))
-       (none (facts_each es sc env r))))))
-(fn fact_line ((es ESt) (sc Scope) (env CheckedEnv) (n Name) (info ConstantInfo)) (List Int)
+       ((some info) (cons (fact_line es sc env stated n info) (facts_each es sc env stated r)))
+       (none (facts_each es sc env stated r))))))
+(fn fact_stated ((stated (IntMap (List Name))) (n Name)) Bool
+  (match (im_find stated (name_key n))
+    (none false)
+    ((some b) (mem_name n b))))
+(fn fact_line
+  ((es ESt) (sc Scope) (env CheckedEnv) (stated (IntMap (List Name))) (n Name) (info ConstantInfo))
+  (List Int)
   (let
     ((prop (if (ends_in_prop (ci_type info)) (utf8 "p") (utf8 "-")))
      (r (Rd.Rd es sc env nil none true)))
@@ -174,7 +186,7 @@
                     (append (show_nat i) (fact_explicit (pi_explicit (ci_type info) depth)))))))
              (none (utf8 "-"))))))
       ((ThmInfo _ _ _) (fact (utf8 "thm") n (list prop)))
-      ((AxiomInfo _ _) (fact (utf8 "axiom") n (list prop)))
+      ((AxiomInfo _ _) (fact (if (fact_stated stated n) (utf8 "thm") (utf8 "axiom")) n (list prop)))
       ((OpaqueInfo _ _ _ _) (fact (utf8 "opaque") n (list prop)))
       (_ (fact (utf8 "other") n (list prop))))))
 ;; (KIND NAME PART…)

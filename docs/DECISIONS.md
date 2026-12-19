@@ -1624,6 +1624,33 @@ entries are explained under "Measured" at the end.
   Not the value built by its constructors with a proof that the numeral is in range, which
   runs as the numeral alone and is three lines where this is one; what would make it free is
   a numeral at those types in the elaborator's table, which no one has asked for.
+- A load that reads programs alone takes a theorem of Init BY ITS STATEMENT: K is handed the
+  axiom of the theorem's name and type, and what the proof alone rests on is not fetched
+  (`initload.shard` `od_stated`, `loader.shard` `init_fetch`; `LAW.md` §6, 43: "Skip Lean's
+  proofs in a build's read"). Chosen because that load passes a file's own proofs over on
+  the same ground — the load without the flag checks them, and the replay checks all of
+  Init — and because nothing of K changes: an axiom is a declaration K admits by its own
+  rule, its closure of axioms names the statement on whatever rests on it, and the policy
+  every acceptance is held to permits such an axiom in a load that reads programs alone and
+  in no other (`ld_stated`). So an environment that holds a statement gives a load that
+  checks nothing: handed one by hand, it refuses the theorem that cites the statement
+  (`POLICY`; `loader_test.shard`, which fails with the guard taken out), and a record's
+  claim is what it was — what it names under `axioms=` is what the acceptance rests on.
+  Not an operation of K that admits a theorem without its proof: K would hold a rule that
+  is not Lean's. Not a record kept of what a load checked of Init (`SHAPE.md` §5: only a
+  full replay could write it, and it would be believed as a build's outputs are). Not left
+  as it was: once a source names a decoder every read of a toolchain root would check
+  Init's UTF-8 theory (Measured). The constants K computes on directly are fetched WHOLE in
+  such a load too, before anything else (`pin_candidates`): K enables a shortcut only where
+  the closure under the name equals its reference kind for kind (`k/add.shard`
+  `ref_matches`), and a theorem a pinned definition cites must be a theorem — so K computes
+  in a build's read as in the check; not the pin's rule loosened to take an axiom in a
+  theorem's place, which is K's. The table of Init's facts prints such a theorem `thm`, as
+  the export has it (`facts.shard`): the table of the tree is one text whichever load
+  prints it. Known and loud: a reduction that goes through a stated theorem's proof — a
+  function of Init's by well-founded recursion, outside the pinned ones, at a closed
+  argument — sticks in that load, and a `def` or a type that needs it is refused there
+  where the check accepts; none in the tree.
 - A string literal is a `String` in the toolchain's sources as in every file, and no rule
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
@@ -5428,3 +5455,17 @@ measurements; measure again before building on one.
   proof rest on, whatever the flag (`OPEN.md` §3). `v3/examples/text/utf8_main.shard`, 100
   declarations in the text the readers are compared by, writes the same thirteen lines under
   the evaluator and on the Rust engine.
+- A build's read with Init's theorems by statement (2026-12-19, the dev box; the figures
+  "where it was" are the entry above's, taken the day before on the same probes). A file of
+  one function over numbers, `--unchecked`: 0.9 s and 0.23 GB on the loader's binary where
+  it was 2.6 s and 0.60 GB, and 12 s on the bootstrap, where the load that checks takes 26.
+  The same naming `String.toList`: 1.0 s and 0.24 GB where it was 18.0 s and 2.88 GB, 14 s
+  on the bootstrap where it was 202. `v3/std/utf8.shard`: 1.3 s and 0.25 GB where it was
+  32 s and 3.0 GB. The loader's own root: 3.1 s and 0.29 GB. The load that checks is as it
+  was (the function that names `String.toList`: 12.8 s, 2.75 GB). Counted from the export:
+  the toolchain's kit rests on 1,083 declarations whole, and on 775 with the pinned
+  constants' closure whole (539) and every other theorem by its statement; with
+  `String.toList` named, 3,556 and 912. The build of the 32 roots: the loader's emit on the
+  bootstrap 144 s where it was 164, the 32 emits together 506 s where they were 599. The
+  comparison of the two readings over the 32 closures (`parity_test.sh`, each closure read
+  once with the flag): 369 s where it took 463.

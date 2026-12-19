@@ -18,6 +18,13 @@
 ;;; again to every feed whose records need it.
 ;;; The export's meta line is checked against the pin before anything is read; an
 ;;; index whose header names another byte count is refused.
+;;; BY STATEMENT (od_load's mode, for a load that reads programs alone: loader.shard
+;;; init_fetch): a theorem's record is followed through its name, its level parameters and
+;;; its TYPE, not through its proof, and K is handed the axiom of that name and type — an
+;;; ordinary record of K's, admitted by K's rule for an axiom (od_stated). Nothing of K is
+;;; asked to believe a proof: the environment holds an axiom, K's closure of axioms names it
+;;; on whatever rests on it, and the loader's policy permits it in no load that checks. The
+;;; proof is checked by the load without the mode and by the replay.
 
 (import "../kernel/host.shard")
 (import "../kernel/json.shard")
@@ -41,6 +48,7 @@
 (use meta.IxHdr)
 (use meta.IxRow)
 (use kernel.json.JRes)
+(use kernel.json.Json)
 (use kernel.intmap.IntMap)
 (use kernel.verdict.Verdict)
 
@@ -501,8 +509,8 @@
   (match rs
     (nil nil)
     ((cons x r) (append (od_each (od_objs x (utf8 "rules")) key) (od_rules r key)))))
-;; a record line's references
-(fn od_record_refs ((j Json)) (Option OdRefs)
+;; a record line's references; by statement, a theorem's are its statement's
+(fn od_record_refs ((j Json) (stated Bool)) (Option OdRefs)
   (match (jkind_of_record j)
     (none none)
     ((some kind)
@@ -536,12 +544,35 @@
          (none none)
          ((some o)
           (some
-            (OdRefs
-              (append (od_int o (utf8 "name"))
-                (append (od_ints o (utf8 "levelParams")) (od_ints o (utf8 "all"))))
-              nil
-              (append (od_int o (utf8 "type")) (od_int o (utf8 "value")))
-              nil))))))))
+            (if (bool_and stated (int_list_eq kind (utf8 "thm")))
+              (OdRefs (append (od_int o (utf8 "name")) (od_ints o (utf8 "levelParams"))) nil
+                (od_int o (utf8 "type"))
+                nil)
+              (OdRefs
+                (append (od_int o (utf8 "name"))
+                  (append (od_ints o (utf8 "levelParams")) (od_ints o (utf8 "all"))))
+                nil
+                (append (od_int o (utf8 "type")) (od_int o (utf8 "value")))
+                nil)))))))))
+;; a theorem's record as the axiom of its name and type: what K is handed by statement
+(fn od_stated ((j Json)) Json
+  (match (jget j (utf8 "thm"))
+    ((some (JObj fs)) (JObj (list (Prod.mk (utf8 "axiom") (JObj (od_statement fs))))))
+    (_ j)))
+(fn od_statement ((fs (List (Prod (List Int) Json)))) (List (Prod (List Int) Json))
+  (measure (struct fs))
+  (match fs
+    (nil nil)
+    ((cons (Prod.mk k v) r)
+     (if
+       (bool_or (int_list_eq k (utf8 "name"))
+         (bool_or (int_list_eq k (utf8 "levelParams")) (int_list_eq k (utf8 "type"))))
+       (cons (Prod.mk k v) (od_statement r))
+       (od_statement r)))))
+(fn od_is_thm ((j Json)) Bool
+  (match (jkind_of_record j)
+    ((some kind) (int_list_eq kind (utf8 "thm")))
+    (none false)))
 ;; a node line's references by its kind (0 name, 1 level, 2 expression)
 (fn od_node_refs ((kind Int) (j Json)) OdRefs
   (if (= kind 0)
@@ -669,6 +700,7 @@
    (row IxRow)
    (lines (List (Prod Int (List Int))))
    (first Bool)
+   (stated Bool)
    (w World))
   (Prod (Prod OdIx (Prod OdWalk OdDone)) World)
   (measure (struct lines))
@@ -686,7 +718,7 @@
                    done))
                w))
            ((JRes j _)
-            (match (od_record_refs j)
+            (match (od_record_refs j stated)
               (none
                 (Prod.mk
                   (Prod.mk x
@@ -704,11 +736,12 @@
                     row
                     rest
                     false
+                    stated
                     w1)))))))
-         (od_scan x wk done row rest false w))
+         (od_scan x wk done row rest false stated w))
        (match (od_line_id line)
          (none
-           (if (= (List.length line) 0) (od_scan x wk done row rest false w)
+           (if (= (List.length line) 0) (od_scan x wk done row rest false stated w)
            (Prod.mk
              (Prod.mk x
                (Prod.mk (odw_fail wk (append (utf8 "a line without an id at byte ") (show_nat off)))
@@ -732,10 +765,11 @@
                     row
                     rest
                     false
+                    stated
                     w1)))))
-            (od_scan x wk done row rest false w))))))))
+            (od_scan x wk done row rest false stated w))))))))
 ;; the walk: the highest scheduled block read and scanned, until none is scheduled
-(fn od_walk ((x OdIx) (wk OdWalk) (done OdDone) (fuel Int) (w World))
+(fn od_walk ((x OdIx) (wk OdWalk) (done OdDone) (stated Bool) (fuel Int) (w World))
   (Prod (Prod OdIx (Prod OdWalk OdDone)) World)
   (measure (Int.natAbs fuel))
   (if (<= fuel 0) (Prod.mk (Prod.mk x (Prod.mk (odw_fail wk (utf8 "the block budget")) done)) w)
@@ -762,9 +796,10 @@
                  (od_scan x1 (odw_set_sched wk rest) done row
                    (od_block_lines bs (ix_row_off row) nil)
                    true
+                   stated
                    w2)
                  ((Prod.mk (Prod.mk x2 (Prod.mk wk2 done2)) w3)
-                  (od_walk x2 wk2 done2 (- fuel 1) w3)))))))))))))
+                  (od_walk x2 wk2 done2 stated (- fuel 1) w3)))))))))))))
 (fulfills od_walk.dec_1
   (by
     (intro p hf hb b rest hs x1 row w1 hr bs w2 hq x2 wk2 done2 w3 hc)
@@ -805,28 +840,40 @@
 (fulfills od_sort_lines.dec_2
   (by (intro xs x y r hx a b h) (apply halves_snd_lt (exact hx) (exact h))))
 ;; ---- the sub-stream through K --------------------------------------------------------------------
-;; the run after the lines, the constants admitted with their ordinals, the records fed; or
-;; the first verdict that is not an acceptance
-(type OdFed (OdFed Run (List (Prod Name Int)) Int) (OdFedErr (List Int)))
-(fn od_feed ((run Run) (ls (List OdLine)) (acc (List (Prod Name Int))) (n Int)) OdFed
+;; the run after the lines, the constants admitted with their ordinals, the records fed, the
+;; theorems taken by statement; or the first verdict that is not an acceptance. By statement
+;; a theorem's record reaches K as the axiom of its name and type (od_stated)
+(type OdFed (OdFed Run (List (Prod Name Int)) Int (List Name)) (OdFedErr (List Int)))
+(fn od_feed
+  ((run Run)
+   (ls (List OdLine))
+   (stated Bool)
+   (acc (List (Prod Name Int)))
+   (n Int)
+   (sts (List Name)))
+  OdFed
   (measure (struct ls))
   (match ls
-    (nil (OdFed run (rev acc) n))
+    (nil (OdFed run (rev acc) n sts))
     ((cons (OdLine off o line) r)
      (match (json_parse line)
        (JErr (OdFedErr (append (utf8 "a line is not JSON at byte ") (show_nat off))))
-       ((JRes j _)
-        (match (process_record run j)
-          ((Prod.mk run1 v)
-           (match v
-             (VSkip (od_feed run1 r acc n))
-             ((VAccept _)
-              (od_feed run1 r (od_with_ordinal (record_constants (run_tabs run1) j v) o acc) (+ n 1)))
-             (_
-               (OdFedErr
-                 (match (show_verdict v)
-                   ((some t) t)
-                   (none (utf8 "?")))))))))))))
+       ((JRes j0 _)
+        (let ((st (bool_and stated (od_is_thm j0))) (j (if st (od_stated j0) j0)))
+          (match (process_record run j)
+            ((Prod.mk run1 v)
+             (match v
+               (VSkip (od_feed run1 r stated acc n sts))
+               ((VAccept nm)
+                (od_feed run1 r stated
+                  (od_with_ordinal (record_constants (run_tabs run1) j v) o acc)
+                  (+ n 1)
+                  (if st (cons nm sts) sts)))
+               (_
+                 (OdFedErr
+                   (match (show_verdict v)
+                     ((some t) t)
+                     (none (utf8 "?"))))))))))))))
 (fn od_with_ordinal ((ns (List Name)) (o Int) (acc (List (Prod Name Int)))) (List (Prod Name Int))
   (measure (struct ns))
   (match ns
@@ -835,19 +882,20 @@
 
 ;; the load: the records' closure walked and fed to a fresh run over ENV — the run after the
 ;; feed (its environment ENV with the records admitted, its counts the feed's), the records the
-;; environment now holds, the constants admitted with their ordinals, the records fed. On a
-;; failure nothing of a partial feed persists: the environment and the record given stand
+;; environment now holds, the constants admitted with their ordinals, the records fed, the
+;; theorems taken by statement (none unless STATED). On a failure nothing of a partial feed
+;; persists: the environment and the record given stand
 (type OdLoad
-  (OdLoaded OdIx Run OdDone (List (Prod Name Int)) Int)
+  (OdLoaded OdIx Run OdDone (List (Prod Name Int)) Int (List Name))
   (OdLoadErr OdIx Symbol (List Int)))
-(fn od_load ((x OdIx) (env CheckedEnv) (done OdDone) (ords (List Int)) (w World))
+(fn od_load ((x OdIx) (env CheckedEnv) (done OdDone) (ords (List Int)) (stated Bool) (w World))
   (Prod OdLoad World)
   (let ((held (odd_records done)))
-    (match (od_walk x (od_push_recs (odw0) held ords) held 10000000 w)
+    (match (od_walk x (od_push_recs (odw0) held ords) held stated 10000000 w)
       ((Prod.mk (Prod.mk x1 (Prod.mk wk done1)) w1)
        (match (odw_bad wk)
          ((cons _ _) (Prod.mk (OdLoadErr x1 (sym "init_malformed") (odw_bad wk)) w1))
          (nil
-           (match (od_feed (run_on env) (od_ordered wk) nil 0)
-             ((OdFed run1 cs n) (Prod.mk (OdLoaded x1 run1 (odd_records done1) cs n) w1))
+           (match (od_feed (run_on env) (od_ordered wk) stated nil 0 nil)
+             ((OdFed run1 cs n sts) (Prod.mk (OdLoaded x1 run1 (odd_records done1) cs n sts) w1))
              ((OdFedErr msg) (Prod.mk (OdLoadErr x1 (sym "init_refused") msg) w1)))))))))

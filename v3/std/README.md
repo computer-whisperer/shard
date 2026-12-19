@@ -152,9 +152,11 @@ Its own names: `Text.decodeFirst`, `Text.validFirst`, `Text.validGo`, `Text.deco
 the proofs alone `Text.bne`, `Text.beqIf`, `Text.eqIf` (Init's three forms of a test of two
 bytes, so that a statement can be restated in them) and `Text.optCase`.
 
-What it costs. To check: a load that names one of these functions checks the part of Init's
-UTF-8 theory the proofs rest on — this file loads in about half a minute and three gigabytes
-on the loader's binary, six minutes on the bootstrap, where `string.shard` takes seconds. To
+What it costs. To check: a load that checks and names one of these functions checks the part
+of Init's UTF-8 theory the proofs rest on — this file loads in about half a minute and three
+gigabytes on the loader's binary, six minutes on the bootstrap, where `string.shard` takes
+seconds. A build's read, which passes proofs over, takes a theorem of Init by its statement
+and loads the file in a second (`docs/KERNEL.md`, "How Init gets in"). To
 run: Init's loops go by an index, and on today's engines a byte array is a list — a byte at
 an index costs the index, the array's size its length, each asked again at every character —
 so `String.fromUTF8?`, `String.toList` and `String.length` cost the square of a text's length.

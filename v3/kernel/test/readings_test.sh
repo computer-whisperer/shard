@@ -64,6 +64,15 @@
 #     branch, which binds a proof, states none and is read by both; and a `def` that recurses,
 #     read by the code that reads a fn, is no program: its lambda states none; nor does a
 #     lambda inside a proof that a fn's body writes — a proof is erased, and no program.
+# (7) what the reading of a build takes of Init's proofs (by_statement.shard): under
+#     `--unchecked` a theorem of Init enters the load's environment by its statement, as the
+#     axiom of its name and type, and the record of a `def` that cites it names it among the
+#     axioms; the load without the flag checks the proof, and its record of the same `def`
+#     names no axiom; the `fn` beside it is one program in both. And a `def` that names a
+#     function of Init's that decodes a text (by_statement_text.shard, under the flag alone:
+#     the check of that theory is std_test.sh's): its record names the theorems the
+#     definitions under `String.toList` cite, each taken by statement, and none of the
+#     standard axioms those theorems' proofs rest on but `propext`.
 # Runs on either engine (EVAL); under v3/test.sh the two runs are compared byte for byte.
 # Exit code = the number of failed checks.
 set -u
@@ -204,6 +213,24 @@ checks=$((checks+1)); grep -Eq "^DEFINE $SS\.next_same " "$OUT/ss_checked.txt" |
 checks=$((checks+1)); { [ "$rc" = 1 ] && grep -Eq "^REFUSE $SS\.short $WANT\$" "$OUT/ss_unchecked.txt" && [ "$(grep -c '^REFUSE ' "$OUT/ss_unchecked.txt")" = 1 ]; } || { bad "the load under --unchecked does not refuse a lambda without its result, and that alone (exit $rc)"; grep -E '^(REFUSE|LOAD:)' "$OUT/ss_unchecked.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^RUNNABLE fn $SS\.clamp why=unchecked route=e_first\$" "$OUT/ss_unchecked.txt" || bad "a dite's branch without a result is not read under --unchecked"
 checks=$((checks+1)); grep -Eq "^RUNNABLE fn $SS\.next_same why=unchecked route=e_first\$" "$OUT/ss_unchecked.txt" || bad "a lambda inside a proof is not passed over under --unchecked"
+
+# ---- (7) the reading of a build takes a theorem of Init by its statement
+BS='pins\.readings\.by_statement'
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/by_statement.shard > "$OUT/bs_unchecked.txt" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^ACCEPT $BS\.le_of module=$BS hash=[0-9]+ axioms=Nat\.le_of_lt params=\$" "$OUT/bs_unchecked.txt"; } || { bad "under --unchecked the record of a def that cites a theorem of Init does not name the theorem as its one axiom (exit $rc)"; grep -E "$BS\.le_of|^LOAD" "$OUT/bs_unchecked.txt" | cut -c1-300; }
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/by_statement.shard > "$OUT/bs_checked.txt" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 0 ] && grep -Eq "^ACCEPT $BS\.le_of module=$BS hash=[0-9]+ axioms= params=\$" "$OUT/bs_checked.txt"; } || { bad "the load that checks names an axiom under a def that cites a theorem of Init, or fails (exit $rc)"; grep -E "$BS\.le_of|^LOAD" "$OUT/bs_checked.txt" | cut -c1-300; }
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --dump v3/pins/readings/by_statement.shard > "$OUT/bs_unchecked.dump" 2>&1; ru=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --dump v3/pins/readings/by_statement.shard > "$OUT/bs_checked.dump" 2>&1; rc=$?
+checks=$((checks+1)); { [ "$rc" = 0 ] && [ "$ru" = 0 ] && grep -q '^fn count ' "$OUT/bs_checked.dump" && cmp -s "$OUT/bs_checked.dump" "$OUT/bs_unchecked.dump"; } || { bad "the two loads' programs are not one text where one took a theorem by its statement"; diff "$OUT/bs_checked.dump" "$OUT/bs_unchecked.dump" | head -4 | cut -c1-300; }
+BT='pins\.readings\.by_statement_text'
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/by_statement_text.shard > "$OUT/bt_unchecked.txt" 2>&1; rc=$?
+axs=$(grep -E "^ACCEPT $BT\.chars " "$OUT/bt_unchecked.txt" | sed -E 's/.* axioms=([^ ]*) params=$/\1/')
+checks=$((checks+1)); { [ "$rc" = 0 ] && [ -n "$axs" ]; } || { bad "under --unchecked a def that names String.toList is not accepted (exit $rc)"; grep -E '^(REFUSE|POLICY|LOAD-ERROR|LOAD:)' "$OUT/bt_unchecked.txt" | head -3 | cut -c1-300; }
+for t in 'ByteArray.utf8Decode?._proof_1' 'ByteArray.le_size_of_utf8DecodeChar?_eq_some' 'String.Internal.toArray._proof_1'; do
+  checks=$((checks+1)); printf '%s\n' "$axs" | tr ',' '\n' | grep -qxF "$t" || bad "the record of a def that names String.toList does not name $t, a theorem its definitions cite, among the axioms"
+done
+checks=$((checks+1)); if printf '%s\n' "$axs" | tr ',' '\n' | grep -qxF -e 'Classical.choice' -e 'Quot.sound'; then bad "under --unchecked the record names an axiom that only a proof passed over rests on"; fi
 
 echo "readings_test: $checks checks, $fail failed"
 exit $fail
