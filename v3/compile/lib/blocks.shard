@@ -1190,44 +1190,59 @@
           k)
         k6))))
 
-;; ---- a list of strings that stands in the memory named, read in the memory now -------------------------------
-;; the load of its first address: the word the NAMED memory holds there — the range's writes
-;; did not reach it —, so that what is known of the list in the memory named is known of the
-;; word as written
-(theorem argv_ld_now
-  ((rs (List Seg))
-   (lo Nat)
+;; ---- a list of strings said in the memory now, and a chain that names another ----------------------------
+;; a memory that is another but for a range: the other is it but for the range
+(theorem changed_back ((m Mem) (m2 Mem) (lo Nat) (hi Nat) (h (changed_in m lo hi m2)))
+  (changed_in m2 lo hi m)
+  (by
+    (have h0 (forall ((x Nat)) (-> (or (< x lo) (<= hi x)) (= (mem_get m2 x) (mem_get m x))))
+      (exact h))
+    (show (forall ((x Nat)) (-> (or (< x lo) (<= hi x)) (= (mem_get m x) (mem_get m2 x)))))
+    (intro x hx)
+    (exact (Eq.symm (h0 x hx)))))
+;; AN ARGUMENT'S STRING, the list said in the memory now (rep.shard carries it there): the
+;; string in the memory a chain names — what a cell made for it is closed with
+(theorem argv_head_back
+  ((lo Nat)
    (hi Nat)
+   (m Mem)
    (slo Nat)
    (shi Nat)
    (mS Mem)
-   (m Mem)
-   (ls (List (BitVec 64)))
-   (e IExp)
    (q (BitVec 64))
    (n (BitVec 64))
    (s (List Nat))
    (r (List (List Nat)))
-   (hr (readable rs slo shi))
+   (hshi (<= shi 140737488355328))
    (hap (or (<= hi slo) (<= shi lo)))
    (hc (changed_in mS lo hi m))
-   (h (argv_rep slo shi mS q n (cons s r)))
-   (he (= (ieval rs ls m e) (some q))))
-  (= (ieval rs ls m (ELoad e)) (some (w64 (mem_le64 mS (w64_val q)))))
+   (h (argv_rep slo shi m q n (cons s r))))
+  (str_rep slo shi mS (w64 (mem_le64 m (w64_val q))) s)
   (by
-    (have hm (argv_rep slo shi m q n (cons s r))
-      (exact (argv_keep slo shi mS m q n (cons s r) lo hi h hc hap)))
-    (have c1 (<= slo (w64_val q)) (exact (And.left (And.right h))))
-    (have c2 (<= (+ (w64_val q) (* 8 (+ (List.length r) 1))) shi)
-      (exact (And.left (And.right (And.right h)))))
-    (have hx (or (<= (+ (w64_val q) 8) lo) (<= hi (w64_val q)))
-      (cases hap ((inl (hl) (apply Or.inr ((arith)))) (inr (hr2) (apply Or.inl ((arith)))))))
-    (have e2 (= (mem_le64 m (w64_val q)) (mem_le64 mS (w64_val q)))
-      (exact (le64_same mS m lo hi (w64_val q) hc hx)))
-    (rw (argv_cons_load hr he hm))
-    (rw e2)
-    rfl))
-
+    (have h1 (str_rep slo shi m (w64 (mem_le64 m (w64_val q))) s)
+      (exact (argv_cons_head slo shi m q n s r hshi h)))
+    (exact
+      (str_keep slo shi m mS (w64 (mem_le64 m (w64_val q))) s lo hi h1 (changed_back mS m lo hi hc)
+        hap))))
+;; ---- a chain of no cell -----------------------------------------------------------------------------------------
+;; a chain of no cell stands anywhere: its address is 0
+(theorem schain_nil
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (R (-> (-> Nat Prop) Mem Prop))
+   (h (own lo hi m R)))
+  (own lo hi m (star (schain slo shi mS nil (w64 0)) R))
+  (by
+    (have k (own lo hi m (star (fact (= (w64 0) (w64 0))) R))
+      (exact (own_fact_in lo hi m (= (w64 0) (w64 0)) R (Eq.refl (w64 0)) h)))
+    (exact
+      (own_front lo hi m (fact (= (w64 0) (w64 0))) (schain slo shi mS nil (w64 0)) R
+        (fun ((d (-> Nat Prop)) (mh Mem) (k2 (fact (= (w64 0) (w64 0)) d mh))) k2)
+        k))))
 ;; ---- a pool after a list's cells are built, and after a chain's are given back -------------------------------
 (fn ptop_n ((top (BitVec 64)) (fr (List Unit)) (ss (List (List Nat)))) (BitVec 64)
   (measure (struct ss))
@@ -1245,3 +1260,93 @@
   (match l
     (nil fr)
     ((cons s r) (pfree_n (cons Unit.unit fr) r))))
+
+;; ---- room again, and memory not handed out -----------------------------------------------------------------
+;; the count of free blocks after a chain's cells are given back
+(theorem pfree_n_len ((l (List (List Nat))))
+  (forall ((fr (List Unit))) (= (List.length (pfree_n fr l)) (+ (List.length fr) (List.length l))))
+  (by
+    (induction l
+      ((nil () (intro fr) (show (= (List.length fr) (+ (List.length fr) 0))) (arith))
+       (cons (s r ih) (intro fr)
+         (have e
+           (= (List.length (pfree_n (cons Unit.unit fr) r))
+             (+ (+ (List.length fr) 1) (List.length r)))
+           (exact (ih (cons Unit.unit fr))))
+         (show
+           (= (List.length (pfree_n (cons Unit.unit fr) r))
+             (+ (List.length fr) (+ (List.length r) 1))))
+         (arith e))))))
+;; a list's blocks taken, the pool is within its bound
+(theorem pool_room_done ((hi Nat) (hhi (<= hi 140737488355328)) (ss (List (List Nat))))
+  (forall ((top (BitVec 64)) (fr (List Unit)))
+    (-> (pool_room hi top fr ss) (pool_room hi (ptop_n top fr ss) (pn_n fr ss) nil)))
+  (by
+    (induction ss
+      ((nil () (intro top fr h) (exact h))
+       (cons (s r ih) (intro top fr h)
+         (exact (ih (ptop top fr) (pn fr) (pool_room_step hi top s r hhi fr h))))))))
+;; ROOM AGAIN: a list's cells built and a chain as long given back, the same list has room
+;; with no fresh block
+(theorem pool_room_again
+  ((hi Nat)
+   (top (BitVec 64))
+   (fr (List Unit))
+   (ss (List (List Nat)))
+   (l (List (List Nat)))
+   (hhi (<= hi 140737488355328))
+   (hl (= (List.length l) (List.length ss)))
+   (hroom (pool_room hi top fr ss)))
+  (pool_room hi (ptop_n top fr ss) (pfree_n (pn_n fr ss) l) ss)
+  (by
+    (have d1
+      (<= (+ (w64_val (ptop_n top fr ss)) (* 16 (List.length (@List.nil (List Nat)))))
+        (+ hi (* 16 (List.length (pn_n fr ss)))))
+      (exact (pool_room_done hi hhi ss top fr hroom)))
+    (have z (= (List.length (@List.nil (List Nat))) 0) rfl)
+    (have e
+      (= (List.length (pfree_n (pn_n fr ss) l)) (+ (List.length (pn_n fr ss)) (List.length l)))
+      (exact (pfree_n_len l (pn_n fr ss))))
+    (show
+      (<= (+ (w64_val (ptop_n top fr ss)) (* 16 (List.length ss)))
+        (+ hi (* 16 (List.length (pfree_n (pn_n fr ss) l))))))
+    (arith d1 z e hl)))
+;; memory not handed out, from further up
+(theorem raw_up
+  ((h Nat)
+   (a (BitVec 64))
+   (b (BitVec 64))
+   (d (-> Nat Prop))
+   (mh Mem)
+   (hab (<= (w64_val a) (w64_val b)))
+   (hw (raw h a d mh)))
+  (raw h b d mh)
+  (by
+    (have hw0 (forall ((x Nat)) (-> (<= (w64_val a) x) (< x h) (d x))) (exact hw))
+    (show (forall ((x Nat)) (-> (<= (w64_val b) x) (< x h) (d x))))
+    (intro x p q)
+    (have p2 (<= (w64_val a) x) (arith hab p))
+    (exact (hw0 x p2 q))))
+;; a stretch of a range, owned as memory not handed out, with no rest
+(theorem own_raw
+  ((lo Nat) (hi Nat) (m Mem) (h Nat) (a (BitVec 64)) (ha (<= lo (w64_val a))) (hh (<= h hi)))
+  (own lo hi m (star (raw h a) (fact True)))
+  (by
+    (have o1 (own lo hi m (raw h a))
+      (apply (Exists.intro (fun ((x Nat)) (and (<= (w64_val a) x) (< x h))))
+        ((apply (Exists.intro m)
+           ((apply And.intro
+              ((intro x hx)
+               (have p (<= (w64_val a) x) (exact (And.left hx)))
+               (have q (< x h) (exact (And.right hx)))
+               (apply And.intro ((arith p ha)) ((arith q hh))))
+              ((apply And.intro
+                 ((exact (m_on_refl (fun ((x Nat)) (and (<= (w64_val a) x) (< x h))) m)))
+                 ((show
+                    (forall ((x Nat))
+                      (-> (<= (w64_val a) x) (< x h) (and (<= (w64_val a) x) (< x h)))))
+                  (intro x p q)
+                  (exact (And.intro p q)))))))))))
+    (have o2 (own lo hi m (star (fact True) (raw h a)))
+      (exact (own_fact_in lo hi m True (raw h a) True.intro o1)))
+    (exact (own_last2 lo hi m (raw h a) (fact True) o2))))

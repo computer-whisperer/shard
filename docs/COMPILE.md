@@ -452,7 +452,7 @@ Open in §5's form, each found by the trial or by the review before it:
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of
-  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/pool.shard` —, and none asks for memory of a size it computed); a World a program
+  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, and none asks for memory of a size it computed); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,
@@ -497,8 +497,8 @@ Open in §5's form, each found by the trial or by the review before it:
   46 and 47): a function's tie is stated for any rest of the range, a callee's tie is met
   with the pieces it names, and a pool's `alloc` and `free`, a chain of cells built by a
   loop that calls `alloc` and one given back are tied so with no proof written
-  (`v3/compile/README.md`, "Memory a program overwrites") — no program's file stands on it
-  yet;
+  (`v3/compile/README.md`, "Memory a program overwrites"); one program's file stands on it,
+  `thrice`'s, beside a region whose facts are of the whole memory;
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A view's statement names the value and its representation (`LAW.md` §6, 41), so the layout
   of a value that crosses is part of the interface, and a library that changes it changes its

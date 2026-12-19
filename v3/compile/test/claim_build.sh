@@ -8,8 +8,9 @@
 # producer's program on such a buffer, `rev`, by hand, the first whose code BUILDS A VALUE
 # OF LINKED PARTS, a chain of cells in a region (v3/compile/lib/region.shard), `back` and
 # `sift`, two producers' programs on such a region, `thrice`, by hand, the first that
-# FREES MEMORY AND USES IT AGAIN: a pool of blocks with a free list beside a region
-# (v3/compile/lib/pool.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
+# FREES MEMORY AND USES IT AGAIN: a pool of blocks with a free list beside a region, the
+# pool's memory said as pieces that lie apart (v3/compile/lib/blocks.shard,
+# blocks_reg.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
 # AND GOES ON, its file's theorem within a stated depth (v3/compile/x86/file.shard
 # `file_ends_deep`), `mirror`, a producer's program with such a function, and `tree`, by hand,
 # the first whose data is A TREE: a text read into blocks in a region by a function that calls

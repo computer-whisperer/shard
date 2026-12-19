@@ -642,7 +642,8 @@ admitted that the logic does not derive.
     reserves on the stack, or leaving it until a program needs a large region —: "We can
     defer the decision for now -- continue with the second allocation scheme." (a checkpoint:
     a region is words the start-up pushes until it is taken up again; the second scheme is
-    `v3/compile/lib/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
+    a pool of blocks, said since ruling 47 as `v3/compile/lib/blocks.shard` has it,
+    `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
 38. *The stack of a function that calls itself is shown by a proven bound and one check at the
     entry.* Released with "Good. Let's continue with recursion in the pass", and asked how a
     compiled program is to be shown to have enough stack for a function that calls itself and

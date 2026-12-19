@@ -1,0 +1,408 @@
+;;; v3/compile/lib/blocks_reg.shard — A POOL OF BLOCKS MADE WHERE A REGION STANDS (blocks.shard on
+;;; region.shard; docs/LAW.md §6 ruling 24: a heap is a library over a region, and rulings 46
+;;; and 47). One buffer holds both: its first word is to be the pool's head, its second is the
+;;; region's mark, and what the region has not allotted — the memory above its mark — is the
+;;; pool's to hand out. `pool_make`: after 0 is stored in the first word the buffer's range is
+;;; owned as that pool, with no free block; what the region built under the mark is let go.
+;;; And the room of both for a list, from a buffer's length (`pool_fits_region`,
+;;; `pool_fits_pool`), which an entry shows from the count it tested.
+(import "blocks.shard")
+(import "region.shard")
+(use std.mem)
+(use compile.lib.own)
+(use compile.lib.own_at)
+(use compile.lib.blocks)
+(use compile.lib.region)
+(use compile.lib.rep)
+(use compile.tie)
+(use models.x86.laws)
+(use models.x86.word)
+(use models.x86.x86)
+(use Init.List cons nil)
+
+;; ---- a buffer's second word, where the region's mark stands ---------------------------------------------
+;; it is a cell of the buffer's
+(theorem buf_cell1
+  ((lo Nat)
+   (hi Nat)
+   (g0 (BitVec 64))
+   (j Nat)
+   (hhi (<= hi 140737488355328))
+   (hj (<= 2 j))
+   (h (buf_rep lo hi g0 j)))
+  (cell_rep lo hi (w64_add g0 (w64 8)))
+  (by
+    (have b1 (<= lo (w64_val g0)) (exact (And.left h)))
+    (have b2 (<= (+ (w64_val g0) (* 8 j)) hi) (exact (And.right h)))
+    (have hkg (< (+ (w64_val g0) 8) 18446744073709551616) (arith))
+    (have eg8 (= (w64_val (w64_add g0 (w64 8))) (+ (w64_val g0) 8))
+      (exact (w64_val_add g0 (w64_val g0) 8 (Eq.refl (w64_val g0)) hkg)))
+    (have k1 (<= lo (w64_val (w64_add g0 (w64 8)))) (arith))
+    (have k2 (<= (+ (w64_val (w64_add g0 (w64 8))) 8) hi) (arith))
+    (exact (And.intro k1 k2))))
+;; the region made from the buffer's second word: the mark after it
+(theorem reg_init_at
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (g0 (BitVec 64))
+   (j Nat)
+   (hhi (<= hi 140737488355328))
+   (hj (<= 2 j))
+   (h (buf_rep lo hi g0 j)))
+  (reg_rep lo hi
+    (mem_put64 m (w64_val (w64_add g0 (w64 8))) (w64_val (w64_add (w64_add g0 (w64 8)) (w64 8))))
+    (w64_add g0 (w64 8))
+    (w64_add (w64_add g0 (w64 8)) (w64 8)))
+  (by
+    (have b1 (<= lo (w64_val g0)) (exact (And.left h)))
+    (have b2 (<= (+ (w64_val g0) (* 8 j)) hi) (exact (And.right h)))
+    (have hkg (< (+ (w64_val g0) 8) 18446744073709551616) (arith))
+    (have eg8 (= (w64_val (w64_add g0 (w64 8))) (+ (w64_val g0) 8))
+      (exact (w64_val_add g0 (w64_val g0) 8 (Eq.refl (w64_val g0)) hkg)))
+    (have k1 (<= lo (w64_val (w64_add g0 (w64 8)))) (arith))
+    (have k2 (<= (+ (w64_val (w64_add g0 (w64 8))) (* 8 1)) hi) (arith))
+    (have hb1 (buf_rep lo hi (w64_add g0 (w64 8)) 1) (exact (And.intro k1 k2)))
+    (exact (reg_init lo hi m (w64_add g0 (w64 8)) 1 hhi (Nat.le_refl 1) hb1))))
+;; ---- the pool made --------------------------------------------------------------------------------------------
+;; a word's piece, the word said another way
+(theorem pt_as
+  ((v (BitVec 64))
+   (v2 (BitVec 64))
+   (a (BitVec 64))
+   (d (-> Nat Prop))
+   (mh Mem)
+   (e (= v v2))
+   (h (pt v a d mh)))
+  (pt v2 a d mh)
+  (by (rw (Eq.symm e)) (exact h)))
+(theorem le64_put_other ((m Mem) (a Nat) (v Nat) (b Nat) (h (or (<= (+ b 8) a) (<= (+ a 8) b))))
+  (= (mem_le64 (mem_put64 m a v) b) (mem_le64 m b))
+  (by (exact (le64_same m (mem_put64 m a v) a (+ a 8) b (put_frame m a v) h))))
+(theorem pool_make
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (g0 (BitVec 64))
+   (f (BitVec 64))
+   (j Nat)
+   (hhi (<= hi 140737488355328))
+   (hj (<= 2 j))
+   (h (buf_rep lo hi g0 j))
+   (hr (reg_rep lo hi m (w64_add g0 (w64 8)) f)))
+  (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (star (pool hi f nil g0) (fact True)))
+  (by
+    (have b1 (<= lo (w64_val g0)) (exact (And.left h)))
+    (have b2 (<= (+ (w64_val g0) (* 8 j)) hi) (exact (And.right h)))
+    (have hkg (< (+ (w64_val g0) 8) 18446744073709551616) (arith))
+    (have eg8 (= (w64_val (w64_add g0 (w64 8))) (+ (w64_val g0) 8))
+      (exact (w64_val_add g0 (w64_val g0) 8 (Eq.refl (w64_val g0)) hkg)))
+    (have hk16 (< (+ (w64_val g0) 16) 18446744073709551616) (arith))
+    (have eg16 (= (w64_val (w64_add g0 (w64 16))) (+ (w64_val g0) 16))
+      (exact (w64_val_add g0 (w64_val g0) 16 (Eq.refl (w64_val g0)) hk16)))
+    (have r2 (<= (+ (w64_val (w64_add g0 (w64 8))) 8) (w64_val f))
+      (exact (And.left (And.right hr))))
+    (have r3 (<= (w64_val f) hi) (exact (And.left (And.right (And.right hr)))))
+    (have r4 (= (mem_le64 m (w64_val (w64_add g0 (w64 8)))) (w64_val f))
+      (exact (And.right (And.right (And.right hr)))))
+    (have hroom (<= (+ (w64_val g0) 16) hi) (arith))
+    (have hup (<= (w64_val (w64_add g0 (w64 16))) (w64_val f)) (arith))
+    ;; the two words' loads in the memory with 0 stored
+    (have k0 (< 0 18446744073709551616) (decide))
+    (have z (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 k0)))
+    (have l0
+      (= (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val g0)) (w64_val (w64 0)))
+      (rw (le64_put64_same m (w64_val g0) (w64_val (w64 0))))
+      (exact (Nat.mod_eq_of_lt (w64_val_lt (w64 0)))))
+    (have og
+      (or (<= (+ (w64_val (w64_add g0 (w64 8))) 8) (w64_val g0))
+        (<= (+ (w64_val g0) 8) (w64_val (w64_add g0 (w64 8)))))
+      (apply Or.inr ((arith))))
+    (have l8
+      (= (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val (w64_add g0 (w64 8))))
+        (w64_val f))
+      (rw (le64_put_other m (w64_val g0) (w64_val (w64 0)) (w64_val (w64_add g0 (w64 8))) og))
+      (exact r4))
+    (have w0 (= (w64 (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val g0))) (w64 0))
+      (rw l0)
+      (exact (w64_of_val (w64 0))))
+    (have w8
+      (=
+        (w64 (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val (w64_add g0 (w64 8)))))
+        f)
+      (rw l8)
+      (exact (w64_of_val f)))
+    ;; the buffer from its first word, a block carved, the rest from the mark
+    (have s0 (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (star (raw hi g0) (fact True)))
+      (exact (own_raw lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) hi g0 b1 (Nat.le_refl hi))))
+    (have s1
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (blk g0) (star (raw hi (w64_add g0 (w64 16))) (fact True))))
+      (exact
+        (blk_carve lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) hi g0 (fact True) hhi hroom s0)))
+    (have s2
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (raw hi (w64_add g0 (w64 16))) (star (blk g0) (fact True))))
+      (exact
+        (own_pick2 lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (raw hi (w64_add g0 (w64 16)))
+          (blk g0)
+          (fact True)
+          s1)))
+    (have s3
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (raw hi f) (star (blk g0) (fact True))))
+      (exact
+        (own_front lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (raw hi (w64_add g0 (w64 16)))
+          (raw hi f)
+          (star (blk g0) (fact True))
+          (fun ((d (-> Nat Prop)) (mh Mem) (k (raw hi (w64_add g0 (w64 16)) d mh)))
+            (raw_up hi (w64_add g0 (w64 16)) f d mh hup k))
+          s2)))
+    (have s4
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (blk g0) (star (raw hi f) (fact True))))
+      (exact
+        (own_pick2 lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (blk g0) (raw hi f)
+          (fact True)
+          s3)))
+    (have s5
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (pt (w64 (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val g0))) g0)
+          (star
+            (pt
+              (w64
+                (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+                  (w64_val (w64_add g0 (w64 8)))))
+              (w64_add g0 (w64 8)))
+            (star (raw hi f) (fact True)))))
+      (exact (blk_open s4)))
+    (have s5a
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (pt (w64 0) g0)
+          (star
+            (pt
+              (w64
+                (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+                  (w64_val (w64_add g0 (w64 8)))))
+              (w64_add g0 (w64 8)))
+            (star (raw hi f) (fact True)))))
+      (exact
+        (own_front lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+          (pt (w64 (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val g0))) g0)
+          (pt (w64 0) g0)
+          (star
+            (pt
+              (w64
+                (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+                  (w64_val (w64_add g0 (w64 8)))))
+              (w64_add g0 (w64 8)))
+            (star (raw hi f) (fact True)))
+          (fun
+            ((d (-> Nat Prop))
+             (mh Mem)
+             (k
+               (pt (w64 (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val g0))) g0 d
+                 mh)))
+            (pt_as (w64 (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val g0)))
+              (w64 0)
+              g0
+              d
+              mh
+              w0
+              k))
+          s5)))
+    (have s5b
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star
+          (pt
+            (w64
+              (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val (w64_add g0 (w64 8)))))
+            (w64_add g0 (w64 8)))
+          (star (pt (w64 0) g0) (star (raw hi f) (fact True)))))
+      (exact
+        (own_pick2 lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+          (pt
+            (w64
+              (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val (w64_add g0 (w64 8)))))
+            (w64_add g0 (w64 8)))
+          (pt (w64 0) g0)
+          (star (raw hi f) (fact True))
+          s5a)))
+    (have s5c
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (pt f (w64_add g0 (w64 8))) (star (pt (w64 0) g0) (star (raw hi f) (fact True)))))
+      (exact
+        (own_front lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+          (pt
+            (w64
+              (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0))) (w64_val (w64_add g0 (w64 8)))))
+            (w64_add g0 (w64 8)))
+          (pt f (w64_add g0 (w64 8)))
+          (star (pt (w64 0) g0) (star (raw hi f) (fact True)))
+          (fun
+            ((d (-> Nat Prop))
+             (mh Mem)
+             (k
+               (pt
+                 (w64
+                   (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+                     (w64_val (w64_add g0 (w64 8)))))
+                 (w64_add g0 (w64 8))
+                 d
+                 mh)))
+            (pt_as
+              (w64
+                (mem_le64 (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+                  (w64_val (w64_add g0 (w64 8)))))
+              f
+              (w64_add g0 (w64 8))
+              d
+              mh
+              w8
+              k))
+          s5b)))
+    (have s6
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (pt (w64 0) g0) (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True)))))
+      (exact
+        (own_pick2 lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (pt (w64 0) g0)
+          (pt f (w64_add g0 (w64 8)))
+          (star (raw hi f) (fact True))
+          s5c)))
+    ;; no free block: the head's word is 0
+    (have s7
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (fact (= (w64 0) (w64 0)))
+          (star (pt (w64 0) g0) (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True))))))
+      (exact
+        (own_fact_in lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (= (w64 0) (w64 0))
+          (star (pt (w64 0) g0) (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True))))
+          (Eq.refl (w64 0))
+          s6)))
+    (have s8
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (flist nil (w64 0))
+          (star (pt (w64 0) g0) (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True))))))
+      (exact
+        (own_front lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (fact (= (w64 0) (w64 0)))
+          (flist nil (w64 0))
+          (star (pt (w64 0) g0) (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True))))
+          (fun ((d (-> Nat Prop)) (mh Mem) (k (fact (= (w64 0) (w64 0)) d mh))) k)
+          s7)))
+    (have s9
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (pt (w64 0) g0)
+          (star (flist nil (w64 0)) (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True))))))
+      (exact
+        (own_pick2 lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (pt (w64 0) g0)
+          (flist nil (w64 0))
+          (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True)))
+          s8)))
+    (have s10
+      (own lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0)))
+        (star (pt (w64 0) g0)
+          (star (pt f (w64_add g0 (w64 8))) (star (flist nil (w64 0)) (star (raw hi f) (fact True))))))
+      (exact
+        (own_front_keep lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) (pt (w64 0) g0)
+          (star (flist nil (w64 0)) (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True))))
+          (star (pt f (w64_add g0 (w64 8))) (star (flist nil (w64 0)) (star (raw hi f) (fact True))))
+          (fun
+            ((d (-> Nat Prop))
+             (mh Mem)
+             (k
+               (star (flist nil (w64 0))
+                 (star (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True)))
+                 d
+                 mh)))
+            (star_swap (flist nil (w64 0)) (pt f (w64_add g0 (w64 8))) (star (raw hi f) (fact True))
+              d
+              mh
+              k))
+          s9)))
+    (exact
+      (pool_close lo hi (mem_put64 m (w64_val g0) (w64_val (w64 0))) hi f nil g0 (w64 0) (fact True)
+        s10))))
+
+;; ---- room, from a buffer's length ---------------------------------------------------------------------------
+;; the mark after a cell of each string of a list, as a number
+(theorem marked_val ((hi Nat) (hhi (<= hi 140737488355328)) (ss (List (List Nat))))
+  (forall ((f (BitVec 64)))
+    (-> (<= (+ (w64_val f) (* 16 (List.length ss))) hi)
+      (= (w64_val (marked f ss)) (+ (w64_val f) (* 16 (List.length ss))))))
+  (by
+    (induction ss
+      ((nil () (intro f h) (show (= (w64_val f) (+ (w64_val f) (* 16 0)))) (arith))
+       (cons (s r ih) (intro f h)
+         (have c1 (<= (+ (w64_val f) (* 16 (+ (List.length r) 1))) hi) (exact h))
+         (have hk16 (< (+ (w64_val f) 16) 18446744073709551616) (arith))
+         (have e16 (= (w64_val (w64_add f (w64 16))) (+ (w64_val f) 16))
+           (exact (w64_val_add f (w64_val f) 16 (Eq.refl (w64_val f)) hk16)))
+         (have h2 (<= (+ (w64_val (w64_add f (w64 16))) (* 16 (List.length r))) hi) (arith))
+         (have e
+           (= (w64_val (marked (w64_add f (w64 16)) r))
+             (+ (w64_val (w64_add f (w64 16))) (* 16 (List.length r))))
+           (exact (ih (w64_add f (w64 16)) h2)))
+         (show
+           (= (w64_val (marked (w64_add f (w64 16)) r)) (+ (w64_val f) (* 16 (+ (List.length r) 1)))))
+         (rw e)
+         (arith))))))
+;; room in a buffer of j words for a region's cell of each string, and for the pool's after them
+(theorem pool_fits_region
+  ((lo Nat)
+   (hi Nat)
+   (g0 (BitVec 64))
+   (j Nat)
+   (ss (List (List Nat)))
+   (hhi (<= hi 140737488355328))
+   (hl (<= (+ (* 16 (List.length ss)) 16) (* 8 j)))
+   (h (buf_rep lo hi g0 j)))
+  (chain_room hi (w64_add (w64_add g0 (w64 8)) (w64 8)) ss)
+  (by
+    (have b1 (<= lo (w64_val g0)) (exact (And.left h)))
+    (have b2 (<= (+ (w64_val g0) (* 8 j)) hi) (exact (And.right h)))
+    (have hkg (< (+ (w64_val g0) 8) 18446744073709551616) (arith))
+    (have eg8 (= (w64_val (w64_add g0 (w64 8))) (+ (w64_val g0) 8))
+      (exact (w64_val_add g0 (w64_val g0) 8 (Eq.refl (w64_val g0)) hkg)))
+    (have hk2 (< (+ (w64_val (w64_add g0 (w64 8))) 8) 18446744073709551616) (arith))
+    (have e2
+      (= (w64_val (w64_add (w64_add g0 (w64 8)) (w64 8))) (+ (w64_val (w64_add g0 (w64 8))) 8))
+      (exact
+        (w64_val_add (w64_add g0 (w64 8)) (w64_val (w64_add g0 (w64 8))) 8
+          (Eq.refl (w64_val (w64_add g0 (w64 8))))
+          hk2)))
+    (show (<= (+ (w64_val (w64_add (w64_add g0 (w64 8)) (w64 8))) (* 16 (List.length ss))) hi))
+    (arith)))
+(theorem pool_fits_pool
+  ((lo Nat)
+   (hi Nat)
+   (g0 (BitVec 64))
+   (j Nat)
+   (ss (List (List Nat)))
+   (hhi (<= hi 140737488355328))
+   (hl (<= (+ (* 32 (List.length ss)) 16) (* 8 j)))
+   (h (buf_rep lo hi g0 j)))
+  (pool_room hi (marked (w64_add (w64_add g0 (w64 8)) (w64 8)) ss) nil ss)
+  (by
+    (have b1 (<= lo (w64_val g0)) (exact (And.left h)))
+    (have b2 (<= (+ (w64_val g0) (* 8 j)) hi) (exact (And.right h)))
+    (have hkg (< (+ (w64_val g0) 8) 18446744073709551616) (arith))
+    (have eg8 (= (w64_val (w64_add g0 (w64 8))) (+ (w64_val g0) 8))
+      (exact (w64_val_add g0 (w64_val g0) 8 (Eq.refl (w64_val g0)) hkg)))
+    (have hk2 (< (+ (w64_val (w64_add g0 (w64 8))) 8) 18446744073709551616) (arith))
+    (have e2
+      (= (w64_val (w64_add (w64_add g0 (w64 8)) (w64 8))) (+ (w64_val (w64_add g0 (w64 8))) 8))
+      (exact
+        (w64_val_add (w64_add g0 (w64 8)) (w64_val (w64_add g0 (w64 8))) 8
+          (Eq.refl (w64_val (w64_add g0 (w64 8))))
+          hk2)))
+    (have h2 (<= (+ (w64_val (w64_add (w64_add g0 (w64 8)) (w64 8))) (* 16 (List.length ss))) hi)
+      (arith))
+    (have e
+      (= (w64_val (marked (w64_add (w64_add g0 (w64 8)) (w64 8)) ss))
+        (+ (w64_val (w64_add (w64_add g0 (w64 8)) (w64 8))) (* 16 (List.length ss))))
+      (exact (marked_val hi hhi ss (w64_add (w64_add g0 (w64 8)) (w64 8)) h2)))
+    (show
+      (<= (+ (w64_val (marked (w64_add (w64_add g0 (w64 8)) (w64 8)) ss)) (* 16 (List.length ss)))
+        (+ hi (* 16 0))))
+    (rw e)
+    (arith)))

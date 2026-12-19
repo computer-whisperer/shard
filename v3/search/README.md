@@ -344,7 +344,7 @@ lemmas applied to lemmas, stated again with the proof left out (`test/proofs/lib
 | `num.shard` `pred_falls` | 27 | 11 | 4 | found, 4 |
 | `num.shard` `pred_falls_lt` | 24 | 10 | 3 | found, 3 |
 | `lib/region.shard` `put_frame` | 35 | 15 | 4 | found, 4 |
-| `lib/pool.shard` `le64_put_other` | 20 | 8 | 3 | found, 3 |
+| `lib/blocks_reg.shard` `le64_put_other` | 20 | 8 | 3 | found, 3 |
 | `lib/heap.shard` `put_skip` | 55 | 24 | 6 | found, 6 |
 | `lib/scan.shard` `txt_sub_free` | 40 | 16 | 7 | found, 7 |
 | `lib/shape.shard` `sh_keep` | 38 | 17 | 3 | none, 3 |

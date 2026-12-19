@@ -2679,9 +2679,10 @@ entries are explained under "Measured" at the end.
 - A POOL OF BLOCKS WITH A FREE LIST: THE SECOND WAY TO ALLOT, AND WHAT IT SHOWED OF THE LINE
   (2026-12-05; the owner, on being put where a region's memory comes from as options: "We
   can defer the decision for now -- continue with the second allocation scheme.";
-  `v3/compile/lib/pool.shard`, `v3/compile/examples/thrice/thrice_*.shard`; `v3/compile/README.md`, "A pool of
-  blocks with a free list"). The evidence ruling 37's line wanted: a second, different
-  library against the same compile system with no change to it, and one program on both.
+  `v3/compile/lib/blocks.shard`, `blocks_reg.shard`, `v3/compile/examples/thrice/thrice_*.shard`;
+  `v3/compile/README.md`, "A pool of blocks with a free list"). The evidence ruling 37's line
+  wanted: a second, different library against the same compile system, and one program on
+  both.
   Chosen by me and not put to the owner:
   - A POOL — blocks of one size, a free list threaded through the free ones, allocate the
     first free block or a fresh one, free by pushing — because it is the smallest scheme
@@ -2696,29 +2697,38 @@ entries are explained under "Measured" at the end.
   - IT STANDS ON THE REGION LIBRARY (ruling 24: a heap is a library over a region): fresh
     blocks come at the region's mark, the head word under the mark's word, so that what the
     region built and the pool's blocks are apart by range.
-  - THE STATE AS ONE PREDICATE with the free blocks and a chain's cells as LISTS OF
-    ADDRESSES no code holds, and every address the code computes a FUNCTION of that state
-    (`palloc_adr`, `pbuilt`, `pfreed`). So the tie's form held: its word and condition are
-    terms. The leak the proposal listed third — a free list wanting "some address that holds
-    the value" — did not open.
-    Rejected: the cells' apartness as a predicate of two lists beside the chain's — the
-    chain's own predicate threads the free list instead, and no lemma splits a list of
-    cells; room as a count less the free blocks — a difference of naturals in every lemma;
-    it is said with both sides added to.
+  - THE STATE IS PIECES THAT LIE APART (since 2026-12-19; the entry "Writes in place"
+    below): the head's word, the mark's, the free blocks — a COUNT of them, no address —,
+    the memory above the mark, and a chain of cells beside it; an address a function makes
+    is SOME word, its tie's answer a relation.
+    TURNED DOWN AFTER IT WAS BUILT AND PROVEN: the state as ONE PREDICATE of the whole
+    memory (`pool_st`), with the free blocks and a chain's cells as LISTS OF ADDRESSES no
+    code holds and every address the code computes a FUNCTION of that state (`palloc_adr`,
+    `pbuilt`, `pfreed`). It showed what it was built to show — the tie's form held with a
+    word and a condition that are terms, and the leak the proposal listed third, a free
+    list wanting "some address that holds the value", did not open; nothing of the compile
+    system changed for it —, and it did not scale: that two blocks lie apart was shown pair
+    by pair, every store's effect on every part of the state was a lemma of its own (77
+    theorems for the pool and one chain), a second chain in the state was not sayable, and
+    a tie named every cell's address. The pool, its room and its chain are 39 theorems on
+    the pieces (`blocks.shard` 31, `blocks_reg.shard` 8), over 57 that serve any layout;
+    `thrice`'s code and file did not change; its build's run is 86 s where it was 213, and holds
+    6.3 GB where it held 5.8.
+    Rejected in the first form and still: room as a count less the free blocks — a
+    difference of naturals in every lemma; it is said with both sides added to.
   - `alloc` A FUNCTION OF ITS OWN, because its test is a test of a list (the free blocks),
     and the walk splits a tie on one list: its callers go by its tie.
-  - THE KILL-TEST FIRST, the lemmas assumed: passed at its first run, the walk as it stood.
-    Then the lemmas by hand: 77 theorems, each part accepted at its first checked load.
   - `thrice` BY HAND, on both libraries in one buffer: a chain of the region's, then the
     pool made above it, a chain of the pool's built, followed and freed, and again from the
     freed blocks. Proven to its file at the first run of the check. One lemma of its
     MEANING by hand (`thrice_len.shard`): the room of the second build wants the length of
     a list turned over, which no build's facts state.
-  NO FILE OF THE COMPILE SYSTEM CHANGED: `walk.shard`, `tie_at.shard`, `file_walk.shard`,
-  `stop_walk.shard`, `claim_build.shard`, `ir.shard`, `x86/*` are as the region's stage left
-  them. `region.shard` gained one lemma (`chained_reg`: the mark a builder leaves).
+  WHAT CHANGED OF THE COMPILE SYSTEM: nothing for the first form; for the form it has, the
+  walk's reading of a fact made of pieces, which names no library (the entry "Writes in
+  place"). `region.shard` gained one lemma (`chained_reg`: the mark a builder leaves).
   NOT SHOWN: a producer's program on the pool (no section of the brief); a pool with more
-  than one chain, or a chain not of strings; a block of another size; a scheme that fails
+  than one chain — sayable now, and in no program —, or a chain not of strings; a block of
+  another size; a scheme that fails
   after part of its work — a check at each allocation — which would want a tie's outcome to
   carry a failure (the proposal's leak 4, still to be met); two libraries in two ranges —
   both stand in one buffer here, and a function that changes two ranges has no condition to
@@ -3483,7 +3493,7 @@ entries are explained under "Measured" at the end.
   stuff like this should not be built as an assumption in the compiler when it can be
   reworked to be one of many libraries that do the same." All below is THE AGENT'S, built
   and reported; of it the owner chose the form among three and ruled the place.
-  WHY THE POOL OF ONE PREDICATE DID NOT SCALE, read from `lib/pool.shard`: its state is one
+  WHY THE POOL OF ONE PREDICATE DID NOT SCALE, read from the library it was: its state was one
   predicate of the whole memory with the blocks' addresses as lists, and that two blocks lie
   apart is shown pair by pair — every store's effect on every part is a lemma, and a second
   chain is not sayable. A write into ONE structure was never the difficulty (a lemma over
@@ -3549,8 +3559,18 @@ entries are explained under "Measured" at the end.
   that wants two pieces made — a pool closed again and a chain's new first cell — is cut
   twice with a lemma's premises under each, and at a level a cut the second never closed.
   THE OLDER LIBRARIES STAY AS THEY ARE and meet this one at a range's bounds (`own_out`,
-  `own_keep`). `lib/pool.shard` and `thrice` stand until that program's functions are tied
-  this way.
+  `own_keep`): in `thrice` the argument list, the line's end and the region's chain are
+  facts of the whole memory carried by their own lemmas, the pool and its chain pieces of
+  the range, and one lemma each way takes a string from the one to the other
+  (`argv_head_back`, `schain_elem_now`). First the list too was said in the memory the
+  chain names; with the older library's lemma that carries it in a kit, its load was
+  settled in the memory now and no longer met the chain's lemma — so the list is said
+  where the older library says it. The pool of one predicate (`lib/pool.shard`) is gone:
+  `thrice` stands on this library ("A POOL OF BLOCKS WITH A FREE LIST" above).
+  A LIBRARY'S RULES OF A CALL ARE TRIED BEFORE THE GENERAL ONES (`walk.shard`
+  `tie_rules_rel`): the general rule of a call closed on a callee tied with this library's
+  condition and left that condition as one folded hypothesis, which no walk reads; the
+  library's rule (`at_call_left`) hands on the two facts it is made of.
   Measured (2026-12-19, the dev box): `own`'s build program on its claim — seven ties
   filled, K accepting each, 13 s and 1 GB; the library's 79 theorems each accepted at its
   first checked load but for parentheses and a projection applied to arguments; a caller of
@@ -3559,8 +3579,10 @@ entries are explained under "Measured" at the end.
   the cut's level, the fact of two memories not carried, and a bound its claim had left
   out —, and a guess at the first alone was wrong; they were found once the walk's report
   of an open goal said which premise of a hypothesis that applies does not close
-  (`tie_explain`). The lemmas: 43 of the form and 12 of a tie, for any layout; 24 for the
-  pool, its room and the chain, where `lib/pool.shard` has 77 for the pool and one chain.
+  (`tie_explain`). The lemmas: 43 of the form and 14 of a tie, for any layout; 39 for the
+  pool, its room, its making beside a region and the chain, where the pool of one predicate
+  had 77 for the pool and one chain. `thrice` on it: thirteen ties and the file's theorem,
+  the follower that frees and writes tied at its first run, the run of its build 86 s.
 
 ## Proofs and automation
 

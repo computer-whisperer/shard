@@ -12,7 +12,7 @@ pieces that lie apart (`../../lib/own.shard`; `docs/LAW.md` §6 rulings 46 and 4
 | `own_build.shard` | the build program: its kit hands the walk the library's names (`../../lib/own_kit.shard` `own_pieces`), its rules of a call and of a tail call, and its lemmas | hand |
 
 No proof of a tie is written. The library is by hand, once: `own.shard` (43 theorems),
-`own_at.shard` (12), `blocks.shard` (24).
+`own_at.shard` (14), `blocks.shard` (31). The program on it is `../thrice`.
 
 Run: `v3/compile/test/claim_build.sh own` (the seven ties filled and accepted by K where the
 build runs; a quarter of a minute after the build).

@@ -815,62 +815,14 @@ choose, not how shard is compiled).
   built, `docs/LAW.md` §6 ruling 37); a value that is not a chain of strings — the
   chain's lemmas are by hand and of that one type; giving a region back.
 
-### A pool of blocks with a free list, beside a region
-
-A region gives nothing back singly. `pool.shard` is a SECOND WAY TO ALLOT, built to hold the
-line of `docs/LAW.md` §6 ruling 37 to a test: blocks of one size — two words, a cell — are
-given back ONE AT A TIME and used again. Nothing of the compile system changed for it: not the
-walk, not a tie's form, not the intermediate language, not the pass.
-
-- THE POOL STANDS ON A REGION (`LAW.md` §6 ruling 24: a heap is a library over a region). In
-  one buffer the first word is the pool's HEAD — the first free block's address, 0 of none —
-  and the second the region's mark; a free block's first word holds the next free block's
-  address. An ALLOCATION takes the first free block where there is one and a fresh block at
-  the mark where there is none; a FREE stores the old head in the block and the block's
-  address in the head.
-- THE STATE IS ONE PREDICATE (`pool_st … g0 base top fl a cs l`): the free blocks `fl`, a
-  list of addresses that no code holds; one chain of cells at `a`, its cells' addresses
-  `cs`, the strings `l` it holds; every block in [`base`, `top`) and apart from every other —
-  what lets a store into one block leave the others as they are. Under `base` stands what
-  the region built before the pool was made.
-- AN ADDRESS IS A FUNCTION OF THE STATE, not of a mark alone: an allocation answers
-  `(palloc_adr top fl)`; a function that allocates a cell for each string of a list answers
-  `(pbuilt a top fl ss)`; one that follows a chain and frees its cells leaves the free list
-  `(pfreed cs fl l)`. A tie's word and condition are still terms a walk computes and
-  matches: the form of a tie held (the worry was that a free list would want "some address
-  that holds the value").
-- THE CODE'S SHAPE, as the walk has it: `alloc` is a function of its own, its tie split on
-  the free list — none, or a first —; a builder calls it, stores two words in the block and
-  goes round; a follower writes a cell's string, loads the next cell, frees the cell — two
-  stores — and goes round. ROOM is a hypothesis of a function that allocates
-  (`pool_room`: fresh blocks for the strings the free list has none for); after a list's
-  cells are built and freed the same list has room again with no fresh block
-  (`pool_room_again`).
-- THE KILL-TEST CAME FIRST: the library's 39 lemmas assumed, the code tied by the walk as it
-  stood, at the first run. The lemmas were then proven by hand — 77 theorems in the file, the
-  two long ones a block made a chain's first cell (`hold_link`) and a cell freed
-  (`pst_free`); every part was accepted at its first checked load.
-- `thrice` (`thrice_src.shard`, by hand) is the program, and it stands on BOTH libraries: its
-  arguments the last first, three times — once by a chain of the region's, never given back,
-  then twice by a chain of the pool's, each cell freed as the chain is followed; the third
-  listing's cells are the blocks the second gave back. Thirteen functions and the file's
-  theorem, no proof written but one lemma of its meaning (`thrice_len.shard`: a list turned
-  over is as long as it was), proven at the first run of the check. Its file is 2594 bytes;
-  one buffer of 30 words has room for seven arguments — a cell of the region's and one of the
-  pool's for each, where three chains of the region's would want a third more —, and with
-  eight the status is 75.
-- NOT HERE: a producer's program on the pool, and the brief's section for one; a block of
-  another size, or a heap of several; a pool whose chain is not of strings; more than one
-  chain at a time in a pool's state; a free of a cell that is not a chain's first.
-
 ### Memory a program overwrites: pieces that lie apart
 
 Every library above says what a value is by a fact about the WHOLE memory, and carries it over
-a store by a lemma of its own (`_keep`); the pool has one predicate for its whole state, with
-the blocks' addresses as lists and their apartness shown pair by pair — seventy-seven theorems
-for one type, and a second chain in it is not sayable. `lib/own.shard` is ANOTHER WAY TO SAY
-MEMORY, for code that writes in place (`docs/LAW.md` §6 rulings 46 and 47: a library, one of
-any number; the walk, a tie's statement, the intermediate language and the pass name none).
+a store by a lemma of its own (`_keep`). For blocks that are handed out, written and given
+back that does not scale: each block's address must be named, and that two lie apart shown
+pair by pair. `lib/own.shard` is ANOTHER WAY TO SAY MEMORY, for code that writes in place
+(`docs/LAW.md` §6 rulings 46 and 47: a library, one of any number; the walk, a tie's
+statement, the intermediate language and the pass name none).
 
 - A RANGE IS DESCRIBED AS PIECES THAT LIE APART: `(own lo hi m A)`, the bytes of m in [lo, hi)
   are as A says, A built with `star` — this piece and, apart from it, that. A piece is some
@@ -924,11 +876,13 @@ any number; the walk, a tie's statement, the intermediate language and the pass 
   allots (`pool_room`: fresh blocks for the strings the free list has none for). What a
   function leaves of a pool is a term of what it was given: the mark and the count of free
   blocks after one block is taken (`ptop`, `pn`), after a list's (`ptop_n`, `pn_n`), the
-  count after a chain's cells are given back (`pfree_n`). Twenty-four theorems, by hand:
-  four that open, six that make (a block of two words, a block cut from memory not handed
-  out, a free list's first block, a pool, a cell said, a chain's first cell), three tests,
-  what a cell's string and an argument's word are in the memory now, four of room, five
-  that those rest on.
+  count after a chain's cells are given back (`pfree_n`); and after a list's cells are
+  built and a chain as long given back the same list has room again with no fresh block
+  (`pool_room_again`). Thirty-one theorems, by hand: four that open, seven that make (a
+  block of two words, a block cut from memory not handed out, a free list's first block, a
+  pool, a cell said, a chain's first cell, a chain of none), three tests, a cell's string
+  in the memory now and an argument's in the memory the chain names, seven of room and of
+  counts, eight that those rest on.
 - `own` (`examples/own/`) is the evidence: seven functions, each `auto walk`, no proof
   written, a quarter of a minute — a cell's word made one more where it stands; a block's
   two words set; ALLOC, split on the count of free blocks, a fresh block at the mark or the
@@ -940,19 +894,59 @@ any number; the walk, a tie's statement, the intermediate language and the pass 
   and none of its proof: that a cut take no level of the search's depth, that the fact
   tying the memory now to the one the chain names be carried, and a bound its claim had
   left out — the walk's report of an open goal now says which premise of a hypothesis that
-  applies does not close. Not a program: no file.
-- WHAT IS BY HAND: the library once (`own.shard`, 43 theorems; `own_at.shard`, 12;
-  `blocks.shard`, 24 — where `pool.shard` has 77 for the pool and one chain in one
-  predicate, 55 of these are for any layout), the code and the claim. Checked on both
-  engines (`test/compile_rel_test.sh`); the ties where the build runs
+  applies does not close. Not a program: no file. The program is `thrice`, below.
+- WHAT IS BY HAND: the library once (`own.shard`, 43 theorems; `own_at.shard`, 14;
+  `blocks.shard`, 31; of them 57 are for any layout), the code and the claim. Checked on
+  both engines (`test/compile_rel_test.sh`); the ties where the build runs
   (`test/claim_build.sh own`).
-- NOT HERE: `thrice` on it — which stands on the pool of one predicate (`lib/pool.shard`)
-  until its functions are tied this way: a follower that writes each string out as it
-  frees, a pool made beside what a region built, the entry —; a store of one byte; a piece
-  past the eighth place of a description brought to the front; a piece that is opened only
-  where a store asks for it — a pool held across a call is opened and made again —; a
-  second library handed to the walk by the same row; a view that states a function's tie in
-  this form across a seam; a program's file on it.
+- NOT HERE: a store of one byte; a piece past the eighth place of a description brought to
+  the front; a piece that is opened only where a store asks for it — a pool held across a
+  call is opened and made again —; a second library handed to the walk by the same row; a
+  view that states a function's tie in this form across a seam.
+
+### A pool of blocks with a free list, beside a region
+
+A region gives nothing back singly. A POOL is a SECOND WAY TO ALLOT, built to hold the line of
+`docs/LAW.md` §6 ruling 37 to a test: blocks of one size — two words, a cell — are given back
+ONE AT A TIME and used again. Its memory is said as pieces that lie apart (`lib/blocks.shard`,
+the section above), and `thrice` is its program.
+
+- THE POOL STANDS ON A REGION (`LAW.md` §6 ruling 24: a heap is a library over a region). In
+  one buffer the first word is the pool's HEAD — the first free block's address, 0 of none —
+  and the second the region's mark; a free block's first word holds the next free block's
+  address. An ALLOCATION takes the first free block where there is one and a fresh block at
+  the mark where there is none; a FREE stores the old head in the block and the block's
+  address in the head. THE POOL IS MADE where the region stands (`lib/blocks_reg.shard`
+  `pool_make`): with 0 stored in the buffer's first word, the buffer's range is owned as a
+  pool with no free block — the head's word, the mark's, the memory above the mark —, and
+  what the region built under the mark is let go: a description says of some piece of a
+  range, and nothing more is asked of the rest.
+- THE CODE'S SHAPE, as the walk has it: `alloc` is a function of its own, its tie split on
+  the count of free blocks — none, or a first —; a builder calls it, stores two words in the
+  block and goes round; a follower writes a cell's string, loads the next cell, frees the
+  cell — two stores — and goes round; a function calls the two, and another calls that
+  twice, the second time in the room the first gave back.
+- TWO KINDS OF FACT MEET in its ties. The argument list, the line's end and the region's
+  chain are facts of the whole memory, carried over each store by their own lemmas
+  (`rep.shard`, `region.shard`) — that the memory outside the range is as it was is the
+  library's one lemma for them (`own_out`) —; the pool and its chain are pieces of the
+  range. An argument's string, read where the list stands now, is the string in the memory
+  the chain names by one lemma (`argv_head_back`); a cell's string, for the line that
+  writes it, is the string in the memory now by another (`schain_elem_now`). A function
+  that leaves a description is called by the library's rule of a call (`own_at.shard`
+  `at_call_left`), which a walk tries before the general one: what goes on has the range's
+  description as a fact it reads.
+- `thrice` (`thrice_src.shard`, by hand) is the program, and it stands on BOTH ways to
+  allot: its arguments the last first, three times — once by a chain of the region's, never
+  given back, then twice by a chain of the pool's, each cell freed as the chain is followed;
+  the third listing's cells are the blocks the second gave back. Thirteen functions and the
+  file's theorem, no proof written but one lemma of its meaning (`thrice_len.shard`: a list
+  turned over is as long as it was). Its file is 2594 bytes; one buffer of 30 words has room
+  for seven arguments — a cell of the region's and one of the pool's for each, where three
+  chains of the region's would want a third more —, and with eight the status is 75.
+- NOT HERE: a producer's program on the pool, and the brief's section for one; a block of
+  another size, or a heap of several; a pool whose chain is not of strings; a free of a
+  cell that is not a chain's first.
 
 ### A function that calls itself and goes on: the depth of a run
 
@@ -1416,38 +1410,39 @@ libraries in `lib/`):
   with `start_rep.shard` (a string, a list of strings, the argument block, bytes of a word,
   a scratch word, a buffer of words), `len.shard` (a string's counted length),
   `fill.shard` (a list a function makes in a buffer its caller gives; room), `region.shard`
-  (a region with a mark, and a chain of cells built in it), `pool.shard` (a pool of blocks
-  with a free list), `tree.shard` (a tree of `sx.shard`'s type as blocks of four words,
+  (a region with a mark, and a chain of cells built in it), `tree.shard` (a tree of `sx.shard`'s type as blocks of four words,
   followed), `grow.shard` (such a tree built at a mark), `scan.shard` over `text.shard`
   (such a tree read from a text), `heap.shard` (an allotting library behind shared names),
   `shape.shard` (a layout said by a description, for any type), `span.shard` (bytes read,
   as a loop takes them), `recs.shard` (lists as linear memory: an open token a stretch
   of the input, tokens an array of records and a text an array of bytes, each open at the
   allotting library's mark), and `own.shard` with `own_at.shard` and `blocks.shard` (memory
-  that code overwrites, said as pieces that lie apart; a pool that gives blocks back). A
+  that code overwrites, said as pieces that lie apart; a pool that gives blocks back, with
+  `blocks_reg.shard`, such a pool made where a region stands). A
   program's build program chooses: it names the lemmas and joins the pieces.
 - HELD (`compile/test/compile_file_test.sh`, by reading the files): the compile system's own
   import nothing but each other, the machine's model and the toolchain; the steps of a build
   name no constant of this directory but a tie's rules, the numbers' lemmas and the file's
   theorem, and no representation by its bare name.
-- SIX LIBRARIES THAT MAKE VALUES stand on these files: `fill.shard` (bytes in a caller's
-  buffer), `region.shard` (cells allotted at a mark), `pool.shard` (blocks given back and
-  used again), `grow.shard` with `scan.shard` (a tree's blocks at a mark, read from a
-  text), `heap.shard` with `shape.shard` and `recs.shard` (blocks, records and bytes
-  allotted behind shared names) and `own.shard` with `blocks.shard` (blocks of a pool taken,
-  written in place and given back). The second came with two changes of the walk and the
-  fourth with one, none of
-  which names a library ("A region with a mark", "A tree built" above); the third with
-  none; the fifth with a second form of the tie, whose answer is a relation, its rules a
-  table of the walk's, a hint of a claim, and — for a list as linear memory — splits in
-  a row and the denial of a test the code did not make ("Types of a meaning's own" above);
-  the sixth with a mechanism of the walk's that names no library — a fact made of pieces
-  is read, its names a row a kit hands over ("Memory a program overwrites" above).
+- FIVE LIBRARIES THAT MAKE VALUES stand on these files: `fill.shard` (bytes in a caller's
+  buffer), `region.shard` (cells allotted at a mark), `grow.shard` with `scan.shard` (a
+  tree's blocks at a mark, read from a text), `heap.shard` with `shape.shard` and
+  `recs.shard` (blocks, records and bytes allotted behind shared names) and `own.shard`
+  with `blocks.shard` (blocks of a pool taken, written in place, given back and used
+  again). The second came with two changes of the walk and the third with one, none of
+  which names a library ("A region with a mark", "A tree built" above); the fourth with a
+  second form of the tie, whose answer is a relation, its rules a table of the walk's, a
+  hint of a claim, and — for a list as linear memory — splits in a row and the denial of a
+  test the code did not make ("Types of a meaning's own" above); the fifth with a mechanism
+  of the walk's that names no library — a fact made of pieces is read, its names a row a kit
+  hands over ("Memory a program overwrites" above). A pool of blocks was first built with
+  no change of the walk at all, its state one predicate of the whole memory; it is the
+  fifth's now (`docs/DECISIONS.md`).
 - NOT SHOWN: boxes on a heap that gives memory back. Where a library presses: in the tie
-  the first four stand on, the answer is a TERM, so an
-  address must be a function of what is known (a mark, a list of free blocks, a tree and
-  the mark it was built from) — the fifth's tie answers a relation, and no address is a
-  term there —; a failure after part of the output is in no tie's outcome;
+  the first three stand on, the answer is a TERM, so an address must be a function of what
+  is known (a mark, a tree and the mark it was built from) — the fourth's and the fifth's
+  tie answers a relation, and no address is a term there —; a failure after part of the
+  output is in no tie's outcome;
   and what a module's view states of the representation of a value that crosses its seam
   is not decided (`docs/COMPILE.md` §8, `docs/LIBRARIES.md` §5).
 
@@ -1515,7 +1510,6 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `lib/grow.shard` | A TREE BUILT, the half of the tree's library for a function that makes one: the mark's word above the blocks (`top_rep`, `top_load`, `top_store`, kept over a change elsewhere by `scan.shard`'s `top_keep`), where a tree's top block stands and the mark after it as functions of the mark and the tree (`sx_root`, `sx_mark`, with `sx_mark_val`: no wrap where there is room), room for a tree (`sx_room`), a free block's four stores and what five stores leave (`blk_store0` … `blk_store24`, `blk_set`, `blk_made`), a node's block made (`sx_word_made`, `sx_sub_made`, `sx_push_word`, `sx_push_sub`), what a builder leaves (`sx_built`, with what it gives: `sx_built_top`, `sx_built_tree`, `sx_built_same`, `sx_built_changed`, `sx_built_from`), a tree in another memory and a wider range (`sx_at_keep`, `sx_at_widen`), and a region made of a buffer (`top_made`, `top_made_changed`; a buffer's word is `rep.shard` `buf_word`). By hand, for the one type |
 | `lib/text.shard` | A TEXT AS A ZERO-ENDED STRING IS SEEN: `hd`, its first byte or 0, and `tl`, the text after it, with the two lemmas that the text after is no longer and is shorter where there is a byte; nothing of memory. One way to write a reader's meaning — a library's, and no rule of the compile system |
 | `lib/scan.shard` | A TREE READ FROM A TEXT: the cursor, a word of the region above the mark's that holds the address of the text left (`cur_rep`, `cur_at`, its load and store, the byte at it and its test, `cur_step`, `cur_frame`, `cur_over`); room asked of the text (`txt_room`, `txt_room_tl`, `txt_room_next`, `txt_room_fits` from a length tested); what a reader leaves (`txt_built`: the tree built, the cursor on the text left, no more blocks than bytes read) at each of a reader's ends (`txt_nil`, `txt_close`, `txt_skip`, `txt_push_word`, `txt_push_sub`) and what a caller has of it (`txt_built_tree`, `txt_built_top`, `txt_built_cur`, `txt_built_same`, `txt_built_changed`, `txt_built_ht`: the tree no deeper than the text is long); and the region with its cursor made of a buffer (`cur_fits`, `cur_made`). By hand, for the one type |
-| `lib/pool.shard` | A POOL OF BLOCKS WITH A FREE LIST, a second way to allot memory, standing on a region's mark: `pool_st` (the head word, the mark, the free blocks, one chain and its cells' addresses, every block apart from every other), `pool_hold` (a block taken, in no chain yet), `pool_room`; the layout as functions of the state (`palloc_adr`, `palloc_top`, `pbuilt`, `ptop`, `pfl`, `pcells`, `pfreed`); an allocation (`pool_head_load`, `pool_nil_test`, `pool_cons_test`, `pool_take_fresh`, `pool_take_pop`), a block made a chain's first cell (`pst_link`), a chain followed and its first cell freed (`pst_cell_load`, `pst_next_load`, `pst_free`), the conditions (`pool_took`, `pooled`), room again after a list's cells are freed (`pool_room_again`), and a pool made beside what a region built (`pool_make`, `reg_init_at`, `pool_fits_region`, `pool_fits_pool`); 77 theorems, by hand |
 | `lib/heap.shard` | AN ALLOTTING LIBRARY BEHIND SHARED NAMES, a third way to allot memory and the first whose claims name no layout of the library: `heap` (the library in order, by its handle word), `used`, `cap`, `grown` (a later memory, what stood untouched), `fresh` (`heap_alloc`'s relation: a block of n bytes), `built` (grown, a value at the word returned by its type's statement, no more than n bytes handed out; `Was`, a memory named as the one before); behind them a region with a mark, nothing given back; the code of `heap_alloc`; the mark's load and store, a fresh block's stores (`heap_load`, `heap_store`, `alloc_fresh`, `fresh_store0`, `fresh_store`), a block filled word by word (`filling`, `fill_start`, `fill_put`, `fill_put0`, `fill_grown`, `fill_in`, `fill_used`), what carries over a later memory (`grown_keep`, `grown_changed`, `grown_refl`, `grown_frame`, `grown_le`), a builder's end (`built_intro`, `built_gives`), ITS OWN RULES OF A CALL — `rat_call_built`, `at_call_built`: what a builder left, as flat facts; `rat_tail_built`: a tail call whose value is read from the caller's relation —, room for a list a cell an element (`len_room_head`, `len_room_tail`, `len_use_cons`), and THE LIBRARY'S START in a buffer, the mark stored above what a program read there (`used_made`, `cap_made`, `heap_made`); 33 theorems, by hand |
 | `lib/span.shard` | A SPAN OF BYTES IN MEMORY HANDED OUT, its count a word — what a file read into a buffer is to code that reads it a byte at a time: `bytes_on`, `span_at` (below the mark: kept over a later memory as a block is, `span_keep`), `span_in` (in a buffer, before any mark); the lemmas of a loop over one (`span_nil_test`, `span_cons_test`, `span_load8`, `span_head` — the byte's word as a number of `shape.shard` —, `span_tail`), and a span read before the library's start (`bytes_on_mem`, `bytes_on_of`, `span_made`, `span_made_on`); 11 theorems, by hand |
 | `lib/guard.shard` | GUARDS FOR A SEARCH: an equation said at a head of its own (`num_is`, `word_is`, one lemma each), for a lemma's premise that is there to say which number or which word and to refuse the lemma at once where it is another — a bare equation whose side is a local or a numeral is tried against every lemma of a kit that concludes an equation (`docs/OPEN.md` §1) |
@@ -1523,9 +1517,10 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `lib/recs.shard` | LISTS AS LINEAR MEMORY, on the allotting library's shared names and a span of bytes: the layouts a C program gives a list it reads or makes in order. `rsl` (a list that grows at its head as bytes are READ: the bytes from one word up to another, the last first — an open token; `rsl_nil`, `rsl_nil_next`, `rsl_one`, `rsl_one_as`, `rsl_snoc`, `rsl_span`, kept by `rsl_keep`); a RECORD, a number and a list of bytes as three words — the number, the bytes' address and count, a span below the mark (`rec_in`) —; `rtop` (the records, the last first, an array from an address up to the mark; pushed by `shape.shard`'s `blk_mk3` under a second tie, `rec_pushed`, `rtop_grow`; `rtop_nil`); the same read in order from one word up to another (`frecs`, `frecs_at`, `rrecs_fwd`, `rtop_fwd`; the loop's test `frecs_nil_test`, `frecs_cons_test`, the loads `frecs_load0` to `frecs_load2`, `frecs_kind`, `frecs_span`, `frecs_tail`, kept by `frecs_keep`); `rbtop` (a text being WRITTEN: the bytes from an address up to the mark, the last first; its code `byte_push` — a block of one byte and a word's store, eight bytes under the limit asked —, `byte_store`, `byte_pushed`, `rbtop_nil`, `rbtop_any`); what a write of such a text is handed (`rbtop_put_bytes`, `rbtop_put_map`, `rbtop_put_top`); `span_none`, `span_head_lt`, `mark_word`. 43 theorems, by hand; `lex`'s |
 | `lib/shape.shard` | A LAYOUT AS DATA, ITS LEMMAS PROVEN ONCE: a description of how a value stands (`Sh`: `SNum`, a number's word; `SBlk`, the address of a block, 256 or above, of the fields `SCons … SNil`), a word standing as a description says (`sh_in`, in a range and naming no library; `sh_at`, among the blocks an allotting library handed out), a value kept over a later memory (`sh_in_move`, `sh_keep`), a number's word (`sh_num_lit`, `sh_num_as`, `sh_num_val`), its test against a literal and against 256 (`sh_num_eq`, `sh_num_ne`, `sh_num_small`, `sh_blk_big`), a field's load and what stands at it, for a block's first three words (`sh_load0`, `sh_part0` … `sh_load2`, `sh_part2`), and a block built: the code of a builder of two words and of three (`blk_mk2`, `blk_mk3`) and what their stores leave (`sh_built2`, `sh_built3`). A type brings one function from its values to descriptions and no lemma; 17 theorems, by hand |
 | `lib/own.shard` | OWNED MEMORY, one way to say memory that code overwrites: addresses and memories that agree on them (`d_sub`, `d_off`, `m_on`), two parts apart (`cut`, `star`), the bytes of a range as a description says (`own`), a word at an address (`pt`); the load, the range and THE STORE for any rest (`own_load`, `own_in`, `own_store`), the memory outside the range (`own_out`), a description kept where another range changed (`own_keep`); the algebra (`star_comm`, `star_swap`, `star_assoc_r`, `star_assoc_l`, `star_mono_r`, `star_mono_l`), a piece brought to the front by its place (`own_pick2` … `own_pick8`, `own_last2`), let go (`own_drop`), grouped and said another way (`own_join`, `own_split`, `own_front`, `own_front_keep`, `own_weaken`); a word a description hides (`ex1`, `own_ex1`, `own_ex1_in`) and a fact it carries (`fact`, `own_fact_is`, `own_fact_in`); the fact's other name for a lemma that opens a piece (`opened`, `opened_own`) and the cut (`own_then`). 43 theorems, by hand; names no layout |
-| `lib/own_at.shard` | OWNED MEMORY IN A TIE: what a function that writes in place leaves, as a condition (`own_left`) and as a relation of the word answered (`owned`), with `own_left_intro`, `owned_intro`; a store into a piece changes the range alone (`own_changed_put`); a tail call's condition and relation (`own_left_gives`, `owned_gives`); the load of a piece's word and the store's permission (`own_ld`, `own_st`); the library's rules of a call of a function that answers an address it made (`rat_call_owned`, `at_call_owned`) and of a tail call, where the callee's relation or condition is said of the memory of the call and the caller's of its own (`rat_tail_owned`, `at_tail_left`); and one change after another (`changed_then`). 12 theorems, by hand |
-| `lib/blocks.shard` | BLOCKS OF OWNED MEMORY, a pool that gives blocks back: `blk` (two words, contents unsaid; `blk_parts`, `blk_open`, `blk_intro`, `blk_close`), `raw` (memory not yet handed out; `pt_of_mem`, `raw_carve`, `blk_carve`: a fresh block), `own_nz` (a word's address is not 0), `fcell` and `flist` (free blocks, a count of them; `flist_nil_test`, `flist_open`, `flist_close`), `pool` (`pool_open`, `pool_close`), the mark and the count after an allocation (`ptop`, `pn`), room for a block (`pool_room1`, `pool_room_fresh`) and for a list's (`pool_room`, `pool_room_head`, `pool_room_step`, `pool_room_rest`), a cell of two said words (`pair2`, `pair2_close`), A CHAIN OF CELLS whose strings stand outside the range in a memory it names (`schain`; `schain_nil_test`, `schain_parts`, `schain_open`, `schain_close`; `schain_elem_now`, `argv_ld_now`: a cell's string and an argument's word in the memory now), and what a pool is after a list's blocks are taken or a chain's given back (`ptop_n`, `pn_n`, `pfree_n`). 24 theorems, by hand |
-| `lib/own_kit.shard` | OWNED MEMORY, FOR A KIT: `own_pieces` — the row that hands a walk the library's names —, `own_lemmas`, `own_keeps`, `own_calls`, `own_tails`, and the pool's and the chain's `blocks_lemmas`, `blocks_fns` |
+| `lib/own_at.shard` | OWNED MEMORY IN A TIE: what a function that writes in place leaves, as a condition (`own_left`) and as a relation of the word answered (`owned`), with `own_left_intro`, `owned_intro`; a store into a piece changes the range alone (`own_changed_put`); a tail call's condition and relation (`own_left_gives`, `owned_gives`); the load of a piece's word and the store's permission (`own_ld`, `own_st`); the library's rules of a call — of a function that answers an address it made (`rat_call_owned`, `at_call_owned`) and of one tied with the library's condition, which may write and change the World (`at_call_left`) — and of a tail call, where the callee's relation or condition is said of the memory of the call and the caller's of its own (`rat_tail_owned`, `at_tail_left`); what a callee leaves, for a caller that says only that the memory is its own but for the range (`own_left_changed`); and one change after another (`changed_then`). 14 theorems, by hand |
+| `lib/blocks.shard` | BLOCKS OF OWNED MEMORY, a pool that gives blocks back: `blk` (two words, contents unsaid; `blk_parts`, `blk_open`, `blk_intro`, `blk_close`), `raw` (memory not yet handed out; `pt_of_mem`, `raw_carve`, `blk_carve`: a fresh block), `own_nz` (a word's address is not 0), `fcell` and `flist` (free blocks, a count of them; `flist_nil_test`, `flist_open`, `flist_close`), `pool` (`pool_open`, `pool_close`), the mark and the count after an allocation (`ptop`, `pn`), room for a block (`pool_room1`, `pool_room_fresh`) and for a list's (`pool_room`, `pool_room_head`, `pool_room_step`, `pool_room_rest`), a cell of two said words (`pair2`, `pair2_close`), A CHAIN OF CELLS whose strings stand outside the range in a memory it names (`schain`; `schain_nil_test`, `schain_parts`, `schain_open`, `schain_close`, `schain_nil`; `schain_elem_now`: a cell's string in the memory now; `argv_head_back`, over `changed_back`: an argument's string, the list said in the memory now, in the memory the chain names), what a pool is after a list's blocks are taken or a chain's given back (`ptop_n`, `pn_n`, `pfree_n`; `pfree_n_len`), ROOM AGAIN (`pool_room_done`, `pool_room_again`), and memory not handed out, from further up and from nothing (`raw_up`, `own_raw`). 31 theorems, by hand |
+| `lib/blocks_reg.shard` | A POOL MADE WHERE A REGION STANDS (`blocks.shard` on `region.shard`): a buffer whose first word is to be the pool's head and whose second is the region's mark — the second word a cell and the region made from it (`buf_cell1`, `reg_init_at`), THE POOL MADE (`pool_make`, over `pt_as` and `le64_put_other`: with 0 stored in the first word the buffer's range is owned as a pool with no free block, the memory above the region's mark its to hand out), and the room of both for a list from the buffer's length (`marked_val`, `pool_fits_region`, `pool_fits_pool`). 8 theorems, by hand |
+| `lib/own_kit.shard` | OWNED MEMORY, FOR A KIT: `own_pieces` — the row that hands a walk the library's names —, `own_lemmas`, `own_keeps`, `own_calls`, `own_tails`, the pool's and the chain's `blocks_lemmas`, `blocks_fns`, and `blocks_reg_lemmas` |
 | `lib/rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a buffer of several words (`buf_rep`, whose first word is a scratch word: `buf_cell`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes, the number a word of it stands for (`str_cons_val`: the byte read, the first character; `argv_count`, `args_cons_count`: a count, the list's length) and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`); a word of a buffer as a scratch word (`buf_word`) |
 | `lib/fill.shard` | A LIST A FUNCTION MAKES, in a buffer its caller gives: the address after its bytes (`end_of`, by recursion on the list — a kit names it among the source's functions), the room a function that fills asks for (`room`, with the store's permission, the room after a byte and after an element that stores none, and that the buffer from the address on is apart from other regions), the condition it leaves (`wrote`: the memory given but for the buffer from that address, the list's bytes from it) with `wrote_nil`, `wrote_cons` — a stored word's lowest byte, then the rest —, `wrote_step` — the same of a function that stores and then answers —, what carries a fact over the call, the condition of a caller, and the three facts a write of the bytes asks for, their count the difference of the two words. And what a PROGRAM needs: room in a buffer of j words from a length tested (`room_fits`, `room_fits1`), that the buffer from its address on is apart from other regions (`buf_apart_on`), and the condition of a store in a scratch word of a region (`changed_put64_in`). Its lemmas are proven by hand; the ties that cite them are `test/tie_shapes.sh`'s |
 | `lib/len.shard` | the count `say`'s first function keeps is the string's length (`count_on_val`, `count_on_len`), and the three facts a write of a string with that count asks for, one a lemma (`count_put_map`, `count_put_top`, `count_put_bytes`) |
@@ -1545,7 +1540,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `examples/nums/`: `nums_src.shard`; `nums_ir.shard`, `nums_claim.shard`, `nums_build.shard` | a PRODUCER'S program on a buffer: the meaning it was handed — of each argument its digits on a line, whole in one write where the argument is shorter than 24 characters, a question mark on a line where not — and what it wrote: five functions of code, a buffer of four words, five ties, the start and the file's theorem, a kit; no proof |
 | `examples/back/`: `back_src.shard`; `back_ir.shard`, `back_claim.shard`, `back_build.shard` | a PRODUCER'S program on a region: the meaning it was handed — the arguments the last first, each in square brackets on a line — and what it wrote: seven functions of code, a region of 21 words with the limit 11, `back_need`, seven ties, the start and the file's theorem of the meaning wrapped, a kit; no proof |
 | `examples/sift/`: `sift_src.shard`; `sift_ir.shard`, `sift_claim.shard`, `sift_build.shard` | a PRODUCER'S program on a region, HELD OUT: the meaning it was handed — the arguments the last first, each on a line, one that begins with a dash left out — and what it wrote: nine functions of code, the follower calling one that tests a byte, a region of 39 words with the limit 20, `sift_need`, nine ties, the start and the file's theorem of the meaning wrapped, a kit; no proof |
-| `examples/thrice/`: `thrice_src.shard`, `thrice_len.shard`, `thrice_ir.shard`, `thrice_claim.shard`, `thrice_build.shard` | a program on TWO WAYS OF ALLOTTING, the first that frees memory and uses it again: the arguments the last first, three times — once by a chain of a region's, twice by a chain of a pool's whose cells are freed as it is followed —; with eight arguments or more the status is 75 and nothing is written. Thirteen functions, thirteen ties and the file's theorem, by hand; one lemma of the meaning by hand (`thrice_len.shard`); no other proof |
+| `examples/thrice/`: `thrice_src.shard`, `thrice_len.shard`, `thrice_ir.shard`, `thrice_claim.shard`, `thrice_build.shard` | a program on TWO WAYS OF ALLOTTING, the first that frees memory and uses it again: the arguments the last first, three times — once by a chain of a region's, twice by a chain of a pool's whose cells are freed as it is followed, the pool's memory said as pieces that lie apart (`lib/blocks.shard`, `lib/blocks_reg.shard`) —; with eight arguments or more the status is 75 and nothing is written. Thirteen functions, thirteen ties and the file's theorem, by hand; one lemma of the meaning by hand (`thrice_len.shard`); no other proof |
 | `examples/tree/`: `tree_src.shard`, `tree_ir.shard`, `tree_claim.shard`, `tree_build.shard` | a program whose data is A TREE READ FROM ITS INPUT: the items of a text of a small bracket language, a word a line, each indented by its depth of brackets — the meaning (a reader on a fuel as two functions, the tree and the text left, written with the text's first byte and the text after; an indent; the tree shown; none of which names where anything is kept), the code by hand (nine functions: a length, an indent, the tree shown by a call that may nest and a tail call, the reader by two calls that may nest with its blocks stored after them, and five of the entry — the name passed over, the first argument, its length tested, the region made, the text read and shown), the claim (nine ties and the file's theorem within the depth 15, each `auto walk`) and the build program with its kit. A text of sixteen bytes or more: the status 75, nothing written |
 | `examples/mend/`: `mend_src.shard`; `mend_ir.shard`, `mend_claim.shard`, `mend_build.shard` | a PRODUCER'S program on a tree read from its input, HELD OUT: the meaning it was handed — a text of a small bracket language written back on one line, what parts two items dropped and each list closed —; the code, the claim and the build program a small model wrote from the brief and `tree`'s four files: eight functions (a length, the tree written by a write, a call that may nest, a write and a tail call, the reader with one more byte passed over, and five of the entry), a region of 47 words for a text under twelve bytes, the ties and `file_ends_deep … 11 …`; proven at its third run of the check, no proof written and no lemma added |
 | `examples/mirror/`: `mirror_src.shard`; `mirror_ir.shard`, `mirror_claim.shard`, `mirror_build.shard` | a PRODUCER'S program with a function that calls itself and goes on, HELD OUT: the meaning it was handed — each argument's line, the rest there and back, its line again —; the code, the claim and the build program a small model wrote from the brief and `nest`'s four files: four functions, the recursion's tie within the depth `(List.length ss)`, the entry's within 499, `file_ends_deep … 499 …`; proven at its second run of the check, no proof written |
@@ -1723,8 +1718,9 @@ functions definitions, the statements and each theorem accepted; and the line be
 compile system's own files and a library's, by reading them);
 `compile_rel_test.sh` (the tie whose answer is a relation, the allotting library behind
 shared names, the layout said by a description, the span of bytes, the list of bytes
-written out, and the lexer's descriptions and hand lemmas: each theorem accepted; the
-lexer's ties are `claim_build.sh`'s);
+written out, the lexer's descriptions and hand lemmas, and memory said as pieces that lie
+apart with the pool of blocks on it: each theorem accepted; the ties over them are
+`claim_build.sh`'s);
 `compile_greet_test.sh`, `compile_say_test.sh` and `compile_up_test.sh` (the program that
 writes, the one that writes in a loop, the one whose code stores: the libraries each one's
 claim rests on accepted — the rules of a run and of a tie, the representations' lemmas, the
@@ -1772,9 +1768,10 @@ implementations of the toolchain's two views: half a minute on their kept checks
 (`v3/build.sh --keep` makes them, about three minutes, once for a loader; the test runs it
 before its builds start), about three minutes where a build checks the two itself, and
 about 4 GB while it lasts; its run is a
-minute or two (`thrice`'s, `tree`'s and `mend`'s six) and holds from 4 GB to 38 GB by the program (`tree` 38, `mend` 37, `thrice` 36,
-`sift` 20, `back`, `under` and `rev` 15); `V3_CLAIM_JOBS` of them go side by side (3 by
-default). The model runs a file's cases as a program of its own: the test builds the model's
+minute or two (`lex`'s twenty) and holds from 1 GB to 25 GB by the program (`lex` 20 to 25,
+`tree` 13, `mend` 12, the others 4 to 8, `fills` and `own` 1: `docs/OPEN.md` §1);
+`V3_CLAIM_JOBS` of them go side by side (3 by default) where their peaks fit the memory
+there is. The model runs a file's cases as a program of its own: the test builds the model's
 runner (`v3/models/x86/run_main.shard`) natively, 8 seconds, and a program's cases take
 seconds — under the loader's `--run` of the runner `thrice`'s fourteen take a quarter of an
 hour:

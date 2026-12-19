@@ -20,7 +20,7 @@ build makes every proof, K checks each, and the executable is written from the t
 | a loop that counts | `tally`, `bars` (m) | induction on a number the code's word stands for |
 | a list made in a buffer the caller gives | `under`, `nums` (m), `fills` (m) | room shown by a test of a length (`../lib/fill.shard`) |
 | a value of linked parts, built in a region | `rev`, `back` (m), `sift` (m) | cells allotted at a mark, a reserved status where they do not fit (`../lib/region.shard`) |
-| memory given back and used again | `thrice` | a pool with a free list (`../lib/pool.shard`) |
+| memory given back and used again | `thrice` | a pool with a free list beside a region, its memory said as pieces that lie apart (`../lib/blocks.shard`, `../lib/blocks_reg.shard`) |
 | code that writes in place, each function's statement for any rest of the memory | `own` (functions, no file) | memory said as pieces that lie apart, one lemma for a store, a callee's statement met with the pieces it names (`../lib/own.shard`, `../lib/blocks.shard`) |
 | a function that calls itself and goes on | `nest`, `mirror` (m) | a run's depth, shown by one check at the entry |
 | data that is a tree, read from the input | `tree`, `mend` (m) | blocks allotted at a mark by a function that calls itself twice; a second result through a cursor; room asked of the input (`../lib/grow.shard`, `../lib/scan.shard`, `../lib/tree.shard`) |
