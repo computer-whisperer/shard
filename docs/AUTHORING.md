@@ -433,9 +433,9 @@ as the list of its UTF-8 bytes.
 `v3/examples/text/text_main.shard` uses these.
 
 **`v3/std/utf8.shard`**: the programs of Init's text functions that decode. They keep Init's
-names too. A load that names one checks the part of Init's UTF-8 theory they rest on: about
-twenty seconds and three gigabytes on the loader's binary, so import this file only where a
-text is taken apart or made from bytes.
+names too. A load that checks and names one checks the part of Init's UTF-8 theory they rest
+on: about twenty seconds and three gigabytes on the loader's binary, so import this file only
+where a text is taken apart or made from bytes. A build's read does not pay for it.
 
 | name | binders, result | does |
 |---|---|---|

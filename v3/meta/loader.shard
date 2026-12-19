@@ -371,6 +371,7 @@
   (init InitSt)
   (tbl (IntMap (List (Prod Name Name))))
   (inits (IntMap (List (Prod Name Int))))  ; declaration → ordinal for every imported declaration
+  (stated (IntMap (List Name)))  ; the theorems of Init the environment holds as AXIOMS of their statements, by name: what a load that reads programs alone took without its proof (init_fetch). The policy permits one in such a load alone (ld_stated), and K names it on whatever rests on it
   (missed (List (List Int)))  ; the words of the refusals recorded since the reading of the present declaration began that may name a constant of Init the load has not fetched (settle_missed)
   (beyond (List Int))  ; the ordinals of the records of Init the load fetched after its first declaration: its own environment holds them and the base does not (ld_reroot starts without them)
   (mode Symbol)  ; what a reading of a proof reports besides (reader.shard): off — nothing; goals — each block's goals written back as source and counted, the writer's gate; stated — each written proof's statement shown to whoever holds the reading, the engine's count. None says who answers an `auto`: whoever holds the reading does
@@ -411,6 +412,7 @@
   (make Load (root root) (env (env_empty)) (memo (memos_empty)) (mods nil) (init InitNone)
     (tbl IMEmpty)
     (inits IMEmpty)
+    (stated IMEmpty)
     (missed nil)
     (beyond nil)
     (mode (sym "off"))
@@ -451,12 +453,15 @@
 ;; base's environment of Init alone, its records and ordinals, the export and index handle;
 ;; everything of the old root reset to load0's, the old root's own declarations gone, and with
 ;; them what the old root demanded of Init after its first declaration (demanded again, it is
-;; checked again). A load that never opened Init re-roots to an empty one
+;; checked again). A load that never opened Init re-roots to an empty one. The names the old
+;; load took by statement go with the base, which may hold some of them; the new load checks
+;; (load0), and its policy permits none of them (ld_stated)
 (fn ld_reroot ((l Load) (root (List (List Int)))) Load
   (match (Load.init l)
     ((InitSt x _ (InitBase env done inits))
      (with Load (load0 root) (env env) (init (InitSt x done (InitBase env done inits)))
        (inits inits)
+       (stated (Load.stated l))
        (budget (Load.budget l))
        (keep (Load.keep l))))
     (i (with Load (load0 root) (init i) (budget (Load.budget l)) (keep (Load.keep l))))))
@@ -532,6 +537,16 @@
   (match cs
     (nil l)
     ((cons (Prod.mk n o) r) (ld_add_inits (with Load l (inits (ords_add (Load.inits l) n o))) r))))
+(fn ld_add_stated ((l Load) (ns (List Name))) Load
+  (measure (struct ns))
+  (match ns
+    (nil l)
+    ((cons n r) (ld_add_stated (with Load l (stated (names_add (Load.stated l) n))) r))))
+;; the theorems of Init the policy permits as the axioms the environment holds them as: those
+;; a load that reads programs alone took by statement, and in a load that checks NONE — an
+;; environment that holds a statement in a theorem's place gives such a load nothing: K names
+;; the axiom on whatever rests on it, and the policy refuses that
+(fn ld_stated ((l Load)) (IntMap (List Name)) (if (Load.unchecked l) (Load.stated l) IMEmpty))
 ;; the sidecar FILE.auto.shard beside a file — a module's file, or the implementation file of
 ;; a view, read where its check begins (check_impl) —: its entries (sidecar.shard), the proofs
 ;; for the file's `auto`s and the code for its fns' holes; absent = no entries; a sidecar that
@@ -1026,21 +1041,35 @@
 (fn std_axioms () (List Name)
   (list (n1 (sym "propext")) (n2 (sym "Quot") (sym "sound")) (n2 (sym "Classical") (sym "choice"))))
 ;; the axioms of a closure the file's policy lacks; a view parameter is a
-;; parameter of the load: permitted, named on the record
-(fn outside_policy ((sc Scope) (trusts (List Name)) (params (IntMap (List Name))) (axs (List Name)))
+;; parameter of the load: permitted, named on the record. So is a theorem of Init that a load
+;; which reads programs alone took by its statement (STATED: ld_stated, empty in a load that
+;; checks): the record names it among the axioms, which it is in that environment
+(fn outside_policy
+  ((sc Scope)
+   (trusts (List Name))
+   (params (IntMap (List Name)))
+   (stated (IntMap (List Name)))
+   (axs (List Name)))
   (List Name)
   (measure (struct axs))
   (match axs
     (nil nil)
     ((cons a r)
-     (if (permitted sc trusts params a) (outside_policy sc trusts params r)
-     (cons a (outside_policy sc trusts params r))))))
+     (if (permitted sc trusts params stated a) (outside_policy sc trusts params stated r)
+     (cons a (outside_policy sc trusts params stated r))))))
 ;; a standard axiom is Init's own: the constant under that name is one the load imported (its
 ;; ordinal table holds it), never a declaration of the load's — a name is no warrant
-(fn permitted ((sc Scope) (trusts (List Name)) (params (IntMap (List Name))) (a Name)) Bool
+(fn permitted
+  ((sc Scope)
+   (trusts (List Name))
+   (params (IntMap (List Name)))
+   (stated (IntMap (List Name)))
+   (a Name))
+  Bool
   (if (bool_and (mem_name a (std_axioms)) (imported_decl sc a)) true
   (if (names_have params a) true
-  (trusted sc trusts a))))
+  (if (bool_and (names_have stated a) (imported_decl sc a)) true
+  (trusted sc trusts a)))))
 (fn imported_decl ((sc Scope) (a Name)) Bool
   (match (sc_vis sc)
     (VisAll true)
@@ -1188,7 +1217,7 @@
           ((Prod.mk ax1 (some axs0))
            (let
              ((axs (discharge_axs (Load.discharged l) axs0 (+ 1 (dis_count (Load.discharged l))))))
-             (match (outside_policy (fx_scope l f) (Fx.trusts f) (Load.pset l) axs)
+             (match (outside_policy (fx_scope l f) (Fx.trusts f) (Load.pset l) (ld_stated l) axs)
                (nil
                  (match (accept_key l f env rq n)
                    ((Prod.mk q rq1)
@@ -3871,15 +3900,33 @@
        (_ (later_opens r))))))
 ;; those of the names the export declares, the satellites of the inductives among them, and
 ;; their closure admitted into the load's environment: the records admitted — 0 when the
-;; environment held them all. None: the load failed, its error recorded
+;; environment held them all. None: the load failed, its error recorded.
+;; A load that reads programs alone (the driver's --unchecked) passes Init's proofs over as
+;; it passes a file's own: a theorem enters its environment BY STATEMENT, the axiom of its
+;; name and type (initload.shard od_stated), and what its proof alone rests on is not fetched.
+;; The load without the flag checks every proof it names, and the replay all of them. One
+;; closure is fetched whole there too, before any other: the constants K computes on directly
+;; (pin_candidates) — K enables a shortcut only where the closure under the name equals its
+;; reference kind for kind, and a theorem a pinned definition cites must be a theorem
+;; (k/add.shard ref_matches). So K computes in such a load as it does in the check
 (fn init_fetch ((l Load) (ns (List Name)) (w World)) (Prod (Prod Load (Option Int)) World)
+  (if (Load.unchecked l)
+    (match (init_fetch_as l (pin_candidates) false w)
+      ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (Prod.mk l1 none) w1))
+      ((Prod.mk (Prod.mk l1 (some whole)) w1)
+       (match (init_fetch_as l1 ns true w1)
+         ((Prod.mk (Prod.mk l2 none) w2) (Prod.mk (Prod.mk l2 none) w2))
+         ((Prod.mk (Prod.mk l2 (some rest)) w2) (Prod.mk (Prod.mk l2 (some (+ whole rest))) w2)))))
+    (init_fetch_as l ns false w)))
+(fn init_fetch_as ((l Load) (ns (List Name)) (stated Bool) (w World))
+  (Prod (Prod Load (Option Int)) World)
   (match (Load.init l)
     ((InitSt x done base)
      (match (init_resolve x ns nil nil w)
        ((Prod.mk (Prod.mk x1 (Prod.mk ords inds)) w1)
         (match (init_resolve x1 (init_satellites inds nil) ords nil w1)
           ((Prod.mk (Prod.mk x2 (Prod.mk ords2 _)) w2)
-           (init_load (ld_with_init l (InitSt x2 done base)) ords2 w2))))))
+           (init_load (ld_with_init l (InitSt x2 done base)) ords2 stated w2))))))
     (_ (Prod.mk (Prod.mk l (some 0)) w))))
 
 ;; ---- a name the environment was asked for and did not hold -----------------------------------
@@ -4054,17 +4101,20 @@
 ;; the demanded records' closure through K (initload.shard od_load): checked into the load's own
 ;; environment on a fresh run over it (one environment, one counter: no second
 ;; environment, nothing transferred); every constant admitted entered in the ordinal table with
-;; its ordinal. While the load has declared nothing, what it holds is Init alone and becomes the
-;; base (ld_reroot)
-(fn init_load ((l Load) (ords (List Int)) (w World)) (Prod (Prod Load (Option Int)) World)
+;; its ordinal, and a theorem taken by statement (STATED: init_fetch) among the names the
+;; load holds so. While the load has declared nothing, what it holds is Init alone and becomes
+;; the base (ld_reroot)
+(fn init_load ((l Load) (ords (List Int)) (stated Bool) (w World))
+  (Prod (Prod Load (Option Int)) World)
   (match (Load.init l)
     ((InitSt x done base)
-     (match (od_load x (Load.env l) done ords w)
+     (match (od_load x (Load.env l) done ords stated w)
        ((Prod.mk (OdLoadErr x1 e m) w1)
         (Prod.mk (Prod.mk (init_err (ld_with_init l (InitSt x1 done base)) (utf8 "Init") e m) none)
           w1))
-       ((Prod.mk (OdLoaded x1 run1 done1 cs n) w1)
-        (let ((l1 (ld_add_inits (ld_with_env l (run_env run1) (Load.memo l)) cs)))
+       ((Prod.mk (OdLoaded x1 run1 done1 cs n sts) w1)
+        (let
+          ((l1 (ld_add_stated (ld_add_inits (ld_with_env l (run_env run1) (Load.memo l)) cs) sts)))
           (Prod.mk
             (Prod.mk
               (if (ld_undeclared l)
@@ -4109,10 +4159,11 @@
 ;; the constants of Init a token of the loaded files can resolve to: the candidates the files'
 ;; demands asked the export for that the load imported, each once
 (fn ld_cited_init ((l Load)) (List Name) (cited_init (Load.inits l) (Load.cited l) IMEmpty nil))
-;; the tables a closure's programs were read by and the constants of Init its files cite: the
-;; load's own, then each linked implementation's — its fork's, which held what the
-;; implementation's files demanded of Init and the main line never fetched
-(type Cited (Cited ESt CheckedEnv (List Name)))
+;; the tables a closure's programs were read by, the constants of Init its files cite and the
+;; theorems among Init's that the load took by statement: the load's own, then each linked
+;; implementation's — its fork's, which held what the implementation's files demanded of Init
+;; and the main line never fetched
+(type Cited (Cited ESt CheckedEnv (List Name) (IntMap (List Name))))
 ;; a kept check a load rests on (kc_take): the directory; the modules the check read, with
 ;; what K accepted of each (its hash) — compared with the load's own reading of the same
 ;; file, as a fork's modules are (forks_agree) —; and the tables its programs were read by
@@ -4120,7 +4171,7 @@
 (record KcOf (dir (List Int)) (mods (List Loaded)) (cited Cited))
 (fn ld_cited ((l Load)) (List Cited)
   (cons (cited_of l) (append (cited_each (Load.linked l)) (kc_cited (Load.rested l)))))
-(fn cited_of ((l Load)) Cited (Cited (Load.etab l) (Load.env l) (ld_cited_init l)))
+(fn cited_of ((l Load)) Cited (Cited (Load.etab l) (Load.env l) (ld_cited_init l) (Load.stated l)))
 (fn cited_each ((ls (List Load))) (List Cited)
   (measure (struct ls))
   (match ls
@@ -5291,7 +5342,8 @@
              (list
                (Prod.mk (sym "untrusted")
                  (append (show_name d) (utf8 ": its assumptions could not be walked")))))
-            ((Prod.mk _ (some axs)) (bin_rests_axs d (outside_policy sc ts (Load.pset l) axs))))))
+            ((Prod.mk _ (some axs))
+             (bin_rests_axs d (outside_policy sc ts (Load.pset l) (ld_stated l) axs))))))
        (bin_rests l sc ts r)))))
 (fn bin_rests_axs ((d Name) (axs (List Name))) (List (Prod Symbol (List Int)))
   (measure (struct axs))

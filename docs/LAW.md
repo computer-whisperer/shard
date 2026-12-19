@@ -156,9 +156,12 @@ The detail, file by file, is in `KERNEL.md`.
   files with the tree's, byte for byte. K ran, in another process. CI's check of the
   toolchain's own sources rests on none.
 - That the check of the toolchain's own sources is the check of what was built. A build reads
-  those sources as programs alone and passes every proof over (ruling 43); the load that
-  checks them runs on the binary built from them, and holds the checked reading's program
-  to the reader's text. The checker that checks K's source is K as built from that source.
+  those sources as programs alone and passes every proof over (ruling 43) — Init's among
+  them: a theorem of Init enters a build's environment by its statement, as an axiom K
+  admits and names on what rests on it, and its proof is checked by the load that checks
+  and by the replay —; the load that checks them runs on the binary built from them, and
+  holds the checked reading's program to the reader's text. The checker that checks K's
+  source is K as built from that source.
 
 **For a compiled binary to behave as its contract says**, all of the above for each requirement, and:
 
@@ -843,7 +846,22 @@ admitted that the logic does not derive.
     edited in two places for that — a row type's name added to a list, and `=` at two
     texts read as the call of `String.decEq` —, where the agent had described a change
     of the elaborator and the erasure alone; reported as a departure, and the owner:
-    "Good -- the rust change is fine." (An assent with no reason given: a checkpoint.) Not
+    "Good -- the rust change is fine." (An assent with no reason given: a checkpoint.) Of
+    what a load pays for Init's proofs: the agent then found that the reading of programs
+    alone, which a build reads the toolchain by, checked Init's UTF-8 theory as the load
+    that checks does — what a file names of Init was fetched through K, proofs and all,
+    whatever the flag —, and put three options: a build's read takes a theorem of Init by
+    its statement and passes its proof over, the load that checks checking everything as
+    before; a record kept of the declarations of Init a load has checked; or leave it and
+    pay at each load. The owner: "Skip Lean's proofs in a build's read, and start the
+    printer pilot". (A choice among options put, with no reason given: a checkpoint.)
+    Built of it: under the flag a theorem of Init reaches K as the axiom of its name and
+    type — a declaration K admits by its own rule for an axiom; nothing of K changed —,
+    K's closure of axioms names it on whatever rests on it, and the loader's policy
+    permits it in a load that reads programs alone and in no other; the constants K
+    computes on directly are fetched whole there too, K comparing a pinned closure kind
+    for kind (`KERNEL.md`, "How Init gets in"). That mechanism is the agent's, reported
+    to the owner with the build. Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;
@@ -976,6 +994,9 @@ The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
 after ruling 42 is the agent's and has not been read by the owner.
+
+§4's clause on Init's proofs in a build's read is written from ruling 43's last part; its
+wording is the agent's and has not been read by the owner.
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
 21" on reading the rule; its second slow check is written from their go-ahead for the ordinary

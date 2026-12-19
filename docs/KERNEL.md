@@ -443,6 +443,29 @@ the load fetched for another file. The loader pins are loaded a second time in t
 case's records compared with the first (`loader_pins_test.shard`). Only `Init` is exported; no
 other Lean library can be imported.
 
+*By statement.* A load that reads programs alone (`--unchecked`: a build's read) passes Init's
+proofs over as it passes a file's own. A theorem's record is followed through its name, its
+level parameters and its type, not through its proof, and K is handed the axiom of that name
+and type (`initload.shard` `od_stated`) — an ordinary record of K's, admitted by K's rule for an
+axiom; nothing of K is asked to believe a proof. So the environment of such a load holds a
+statement where the export has a theorem, what the proof alone rests on is not fetched, K's
+closure of axioms names the statement on whatever rests on it, and the record of a `def` or a
+type accepted there lists it under `axioms=`. The loader's policy permits such an axiom in a
+load that reads programs alone and in no other (`loader.shard` `ld_stated`). A session's flag
+is set before its first file and no call clears it; a load that checks, handed such an
+environment by hand, refuses what rests on a statement (`POLICY`: `loader_test.shard`). The
+proofs are checked by the load without the flag, those a file names, and by the replay, all
+of them. One closure is fetched whole in such a load too, before anything else: the twenty
+constants K computes on directly ("The accelerated primitives" below, 539 declarations with
+what they rest on) — K enables a shortcut only where the closure under the name equals its
+reference kind for kind, and a theorem a pinned definition cites must be a theorem —, so K
+computes there as it does in the check. What differs, loudly: a reduction through a stated
+theorem's proof sticks, so a function of Init's defined by well-founded recursion, outside
+the pinned ones, does not compute at a closed argument, and a `def` or a type that needs it
+is refused in such a load where the check accepts it. The toolchain's kit is 775 declarations
+so, where it is 1,083 whole; a function of Init's that decodes a text adds some 140, where it
+adds 2,500 (`DECISIONS.md`, Measured).
+
 | refusal | when |
 |---|---|
 | `export_pin_mismatch` | the export's first line names another Lean commit, exporter or format |
@@ -559,7 +582,10 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    a constant is read from and compares nothing — a wrong choice hands K other terms, and
    yields no acceptance K did not make. The obligations stay in the account: in the linked
    environment too a measured function's descents are axioms to K, and a record lists what
-   their proofs rest on in their place.
+   their proofs rest on in their place. A theorem of Init that a load which reads programs
+   alone took by its statement ("How Init gets in") is an axiom to K as well: the loader
+   permits it in that load and in no other (`ld_stated`), and the record names it — the claim
+   above holds of such a record as it stands, `A` naming what was not checked there.
 6. **What the statement says.** K checks the term the elaborator built. Which proposition a
    source statement denotes is decided by `reader.shard` and `elab.shard`; a mistake there gives a
    true theorem about something other than what the author wrote.
@@ -805,7 +831,8 @@ binary being a right compile of the loader, and `v3/build.sh --tie` is the check
 text produced again by the other engine and compared byte for byte. CI builds every root on the
 bootstrap and runs the tie on every pipeline. A build loads a toolchain root `--unchecked`:
 each `fn` is read as a program alone, whatever is proof is passed over — a proof written in
-a body among it —, a function that takes a function is read from its source, as are its
+a body among it, and the proof of a theorem of Init, which enters by its statement ("How Init
+gets in") —, a function that takes a function is read from its source, as are its
 instances, and the check of the toolchain's sources is a load without the flag. The binaries are faster and unproven, and must agree with the bootstrap: a
 difference fails a gate, one of the two is wrong, and what a program computes is what the
 evaluator written in shard computes (`ev.shard`; `LAW.md` rule 21).
@@ -922,7 +949,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `level_test.shard` | universe levels |
 | `module_test.shard` (`v3/examples/prover/`) | a client of the view that builds modules in memory: forms added as source trees, each `auto` asked in order with its hints and answered by the program's own prover (a checked term from the goal, script steps, `arith`), one left pending, one answered with an unfilled state (a reading error; the kept question answered again), a measured function's obligation asked and closed in a later `add`, the records each `add` answers with, a closed module imported by a second and by a file loaded afterwards (`after.shard`), the refusals of a module's state and of `module_open`, a session that goes on after readings that failed, a record made in a later `add` than it was declared in, and another module read between a question and its answer |
 | `loader_pins_test.shard` | every `v3/pins/loader/CASE` loaded and compared with its `;; expect:` line; loaded again, last first, with the same records; and in that second run, under the proofs' mode `goals`, every goal a block's proof met written back as source and read again — a goal refused for any reason but an unknown fails the test, and so does a run that meets fewer goals than `goals_floor` (4,500; the pins' blocks meet 4,790) |
-| `loader_test.shard` | the loader beyond the pins: records, visibility, a loaded program run, a load with no export, a root read after a root that failed |
+| `loader_test.shard` | the loader beyond the pins: records, visibility, a loaded program run, a load with no export, a root read after a root that failed; a theorem of Init taken by its statement named on the record, and a load that checks refusing what rests on it |
 | `matcher_test.shard` | a generated matcher is recognized from its type; an imposter is not |
 | `prims_test.shard` | every primitive under `ev`: a positive, a negative and a boundary case |
 | `prog_test.shard` | a `Prog` built by hand and looked up |
@@ -978,7 +1005,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `parity_test.sh` | the Rust reader and the loader agree on every toolchain root, and the table of Init's facts in the tree is what the loader prints from K over those roots (above) |
 | `plain_test.sh` | the Rust reader reads twelve closures to the loader's program, byte for byte: calc's, two with records, one with a directory module, the formatter's sources with their two directory modules (their derivation of a size passed over), four of functions that take a function — an instance read from its template's source, and a call at the type arguments its arguments state —, one of calls that stand before their callees, and two on the library's text files (`v3/examples/text`), those three read by a load that checks and once more by the build's reading; on the two readings' fixture every line it prints is the loader's but three of a function the two readings give differently (92 of 105, 8 forms named unread); calc's `main` run on it prints what the loader's run prints, a line that is not UTF-8 among its arguments (a program's arguments are bytes on every engine) |
 | `path_test.sh` | one example end to end — load, run — and three breaks that must fail |
-| `readings_test.sh` | a `fn`, a lambda it lifts and a supplied `realize` read as programs alone are the programs their elaborated bodies erase to, on one fixture; three controls reported; that reading run; a written proof refused where that reading is the only one; a build's reading over a theorem and a fulfills, passed over, and over functions that take a function, each instance from its template's source; a call at the type arguments its arguments state, in all three readings — a `let`'s binding at the type it states and a type argument that only the type expected of the call fixes among them —, a lambda without its result refused by both loads, and one inside a proof read by both |
+| `readings_test.sh` | a `fn`, a lambda it lifts and a supplied `realize` read as programs alone are the programs their elaborated bodies erase to, on one fixture; three controls reported; that reading run; a written proof refused where that reading is the only one; a build's reading over a theorem and a fulfills, passed over, and over functions that take a function, each instance from its template's source; a call at the type arguments its arguments state, in all three readings — a `let`'s binding at the type it states and a type argument that only the type expected of the call fixes among them —, a lambda without its result refused by both loads, and one inside a proof read by both; a theorem of Init taken by its statement in a build's reading, named on the record of what rests on it |
 | `route2_test.sh` | K under `ev` prints what K run directly prints, on 3,000 lines of the export |
 | `rt_heap_end_test.sh` | the runtime at the end of its region, compiled over one of 1 MiB (`test/rt_heap_end.c`): filled to the last byte it collects in full and goes on, the five cells it keeps and a kept list whole after 64 times the region's size in dropped lists; full of kept cells it ends as `heap exhausted` |
 | `state_test.sh` | K's sources never advance one version of the checker's state twice |
