@@ -18,6 +18,7 @@
 (use models.x86.linux.Outcome)
 (use models.x86.linux.Res)
 (use models.x86.word)
+(use models.x86.x86)
 (use Init.Bool false true)
 (use Init.List cons nil)
 
@@ -58,39 +59,44 @@
 ;; ---- an outcome of code against a program's value -------------------------------------------------
 ;; A program's function has a value: a word and a World. What it says of the memory it leaves
 ;; is a CONDITION on it, K: code that stores cannot name that memory ahead of its run. The
-;; outcome of the code's run is that value's, under K, when the code returned that word, left
-;; a memory K holds of, and left outside what that World is of; or when the process ended in
-;; it, the World has stopped, and the process ended as that World says.
-(def tied ((out Outcome) (v (BitVec 64)) (K (-> Mem Prop)) (w World)) Prop
+;; outcome of the code's run is that value's, under K and at the mapped ranges rs, when the
+;; code returned that word, left the ranges mapped as rs has them and a memory K holds of,
+;; and left outside what that World is of; or when the process ended in it, the World has
+;; stopped, and the process ended as that World says.
+(def tied ((out Outcome) (rs (List Seg)) (v (BitVec 64)) (K (-> Mem Prop)) (w World)) Prop
   (match out
-    ((ORet v1 m1 o1) (and (= v1 v) (and (K m1) (= (os_world o1) w))))
+    ((ORet v1 m1 s1 o1) (and (= s1 rs) (and (= v1 v) (and (K m1) (= (os_world o1) w)))))
     ((OEnd r) (and (= (runs (life w)) false) (forall ((x (BitVec 64))) (= (world_res x w) r))))))
 ;; under a weaker condition too
 (theorem tied_weaken
   ((out Outcome)
+   (rs (List Seg))
    (v (BitVec 64))
    (K (-> Mem Prop))
    (K2 (-> Mem Prop))
    (w World)
    (h (forall ((m2 Mem)) (-> (K m2) (K2 m2)))))
-  (-> (tied out v K w) (tied out v K2 w))
+  (-> (tied out rs v K w) (tied out rs v K2 w))
   (by
     (cases out
-      ((ORet (v0 m0 o0) (intro ht)
+      ((ORet (v0 m0 s0 o0) (intro ht)
          (exact
            (And.intro (And.left ht)
-             (And.intro (h m0 (And.left (And.right ht))) (And.right (And.right ht))))))
+             (And.intro (And.left (And.right ht))
+               (And.intro (h m0 (And.left (And.right (And.right ht))))
+                 (And.right (And.right (And.right ht))))))))
        (OEnd (r) (intro ht) (exact ht))))))
 ;; so a file whose function's outcome is its program's value ends as the program's World says
-(theorem tied_exit ((out Outcome) (v (BitVec 64)) (K (-> Mem Prop)) (w World))
-  (-> (tied out v K w) (= (exit_of out) (world_res v w)))
+(theorem tied_exit ((out Outcome) (rs (List Seg)) (v (BitVec 64)) (K (-> Mem Prop)) (w World))
+  (-> (tied out rs v K w) (= (exit_of out) (world_res v w)))
   (by
     (cases out
-      ((ORet (v1 m1 o1)
+      ((ORet (v1 m1 s1 o1)
          (show
-           (-> (and (= v1 v) (and (K m1) (= (os_world o1) w)))
-             (= (exit_of (ORet v1 m1 o1)) (world_res v w))))
-         (intro h)
+           (-> (and (= s1 rs) (and (= v1 v) (and (K m1) (= (os_world o1) w))))
+             (= (exit_of (ORet v1 m1 s1 o1)) (world_res v w))))
+         (intro h0)
+         (have h (and (= v1 v) (and (K m1) (= (os_world o1) w))) (exact (And.right h0)))
          (rw (<- (And.right (And.right h))))
          (rw (<- (And.left h)))
          (rw (world_res_live v1 (os_world o1) (os_live o1)))

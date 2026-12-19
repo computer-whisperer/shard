@@ -57,23 +57,24 @@
 (fn wl_code0 () IFn (MkIFn 2 1 (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 1))) wl_call)))
 
 ;; ---- WHAT A CALLER IS GIVEN ------------------------------------------------------------------------
-;; what it is for outside function j of a run to be `write_all`: on bytes that are mapped to
-;; read and lie below 2^47, it answers the word 1, the memory as it was, and the World the
-;; library's function gives. A caller's tie has this as its one hypothesis; it names no code.
-(def writes_at ((wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat) (rs (List Seg)))
+;; what it is for outside function j of a run to be `write_all`, called at the mapped ranges
+;; rs: on bytes that are mapped to read and lie below 2^47, it answers the word 1, the memory
+;; and the ranges as they were, and the World the library's function gives. A caller's tie has this as its one hypothesis; it names no code.
+(def writes_at
+  ((wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat) (rs (List Seg)))
   Prop
   (forall ((a (BitVec 64)) (n (BitVec 64)) (bs (List Nat)) (m Mem) (w0 World))
     (-> (= (mapped rs (w64_val a) (w64_val n) 4) true)
       (<= (+ (w64_val a) (w64_val n)) 140737488355328)
       (= (mem_bytes m (w64_val a) (w64_val n)) bs)
-      (ext_ties_at wx j (cons a (cons n nil)) m w0 (w64 1) (unchanged m) (write_all bs w0)))))
+      (ext_ties_at wx j rs (cons a (cons n nil)) m w0 (w64 1) (unchanged m) (write_all bs w0)))))
 ;; THE RULE FOR A CALL OF IT in a program's function, in the order a walk settles it (as the
 ;; rule of the hand-written loop was): the bytes found in memory, their range mapped and
 ;; below 2^47; what follows is tied at the World after; and where the write stopped the
 ;; process, the function's World is the World the write left.
 (theorem at_put2
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -102,8 +103,8 @@
     (intro o ho)
     (have hc
       (exists ((q Outcome))
-        (and (= (wx j (cons a (cons n nil)) m o) (some q))
-          (tied q (w64 1) (unchanged m) (write_all bs wc))))
+        (and (= (wx j rs (cons a (cons n nil)) m o) (some q))
+          (tied q rs (w64 1) (unchanged m) (write_all bs wc))))
       (exact (hput a n bs m wc hm hb hbs o ho)))
     (apply (tie_ext (cons a (cons n nil)) (w64 1) (unchanged m) (write_all bs wc)) ((exact hes))
       ((exact hc))

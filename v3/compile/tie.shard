@@ -2,8 +2,9 @@
 ;;; function on a World has a value: a word and a World. Its intermediate code, run with what
 ;;; is outside a process (`wrun`, ir.shard), has an outcome; the code is TIED to the value
 ;;; where that outcome is the value's (`tied`, models/x86/world.shard): the code returned the
-;;; word, left a memory the function's CONDITION holds of, and left outside what the World is
-;;; of — or the process ended in it as a World that has stopped says. A condition and not a
+;;; word, left the ranges mapped as the run was entered with them and a memory the function's
+;;; CONDITION holds of, and left outside what the World is of — or the process ended in it as
+;;; a World that has stopped says. A condition and not a
 ;;; memory: code that stores cannot name the memory it leaves ahead of its run, it can say what
 ;;; is true of it — that it is the memory given (`unchanged`), or that memory but for a range
 ;;; (`changed_in`), or that a result stands in it. Here is that statement of a statement's run
@@ -49,7 +50,7 @@
 ;; the World w, the memory left one K holds of
 (def ties
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (s IStm)
@@ -60,11 +61,11 @@
    (K (-> Mem Prop))
    (w World))
   Prop
-  (exists ((out Outcome)) (and (wends p wx rs dp s ls m o out) (tied out v K w))))
+  (exists ((out Outcome)) (and (wends p wx rs dp s ls m o out) (tied out rs v K w))))
 ;; the same of a function on its arguments
 (def fn_ties
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (g IFn)
@@ -75,27 +76,28 @@
    (K (-> Mem Prop))
    (w World))
   Prop
-  (exists ((out Outcome)) (and (wfn_ans p wx rs dp g vs m o out) (tied out v K w))))
+  (exists ((out Outcome)) (and (wfn_ans p wx rs dp g vs m o out) (tied out rs v K w))))
 
 ;; ---- conditions on the memory left ------------------------------------------------------------------
 ;; the process ended in a callee: the caller's outcome is that end where its World is the callee's
 (theorem tied_end
-  ((r Res)
+  ((rs (List Seg))
+   (r Res)
    (v1 (BitVec 64))
    (K1 (-> Mem Prop))
    (w1 World)
    (v (BitVec 64))
    (K (-> Mem Prop))
    (w World)
-   (h (tied (OEnd r) v1 K1 w1))
+   (h (tied (OEnd r) rs v1 K1 w1))
    (hw (= w w1)))
-  (tied (OEnd r) v K w)
+  (tied (OEnd r) rs v K w)
   (by (rw hw) (exact h)))
 
 ;; ---- a rule for each statement form -----------------------------------------------------------------
 (theorem tie_fn
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (g IFn implicit)
@@ -114,7 +116,7 @@
          (apply (Exists.intro out) ((exact (And.intro (And.intro hl (And.left gg)) (And.right gg))))))))))
 (theorem tie_weaken
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (s IStm implicit)
@@ -132,11 +134,11 @@
     (cases hr
       ((intro (out gg)
          (apply (Exists.intro out)
-           ((exact (And.intro (And.left gg) (tied_weaken out v K K2 w h (And.right gg)))))))))))
+           ((exact (And.intro (And.left gg) (tied_weaken out rs v K K2 w h (And.right gg)))))))))))
 ;; a return: the condition holds of the memory as it is
 (theorem tie_ret
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (e IExp implicit)
@@ -151,13 +153,13 @@
    (hw (= (os_world o) w)))
   (ties p wx rs dp (SRet e) ls m o v K w)
   (by
-    (apply (Exists.intro (ORet v m o))
+    (apply (Exists.intro (ORet v m rs o))
       ((apply And.intro ((exact (wends_ret p wx rs dp e ls m o v he)))
-         ((show (and (= v v) (and (K m) (= (os_world o) w))))
-          (exact (And.intro (Eq.refl v) (And.intro hk hw)))))))))
+         ((show (and (= rs rs) (and (= v v) (and (K m) (= (os_world o) w)))))
+          (exact (And.intro (Eq.refl rs) (And.intro (Eq.refl v) (And.intro hk hw))))))))))
 (theorem tie_let
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -181,7 +183,7 @@
 ;; a store of a word at an address the run may write: what follows runs on the memory with it
 (theorem tie_store
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (a IExp implicit)
@@ -207,7 +209,7 @@
            ((exact (And.intro (wends_store q w0 ha he hm (And.left gg)) (And.right gg))))))))))
 (theorem tie_if_true
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (a IExp)
@@ -237,7 +239,7 @@
                 (And.right gg))))))))))
 (theorem tie_if_false
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (a IExp)
@@ -268,7 +270,7 @@
                 (And.right gg))))))))))
 (theorem tie_tail
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (i Nat implicit)
@@ -294,7 +296,7 @@
 ;; on ANY memory K1 holds of
 (theorem tie_call
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -324,29 +326,34 @@
     (cases hc
       ((intro (q gq)
          (have fin
-           (-> (wfn_ans p wx rs dp g vs m o q) (tied q v1 K1 w1)
+           (-> (wfn_ans p wx rs dp g vs m o q) (tied q rs v1 K1 w1)
              (ties p wx rs dp (SCall x (CFn i) es k) ls m o v K w))
            (cases q
-             ((ORet (v0 m0 o0) (intro hq0 ht0) (have e1 (= v0 v1) (exact (And.left ht0)))
+             ((ORet (v0 m0 s0 o0) (intro hq0 ht1) (have e0 (= s0 rs) (exact (And.left ht1)))
+                (have ht0 (and (= v0 v1) (and (K1 m0) (= (os_world o0) w1)))
+                  (exact (And.right ht1)))
+                (have e1 (= v0 v1) (exact (And.left ht0)))
                 (have e2 (K1 m0) (exact (And.left (And.right ht0))))
                 (have e3 (= (os_world o0) w1) (exact (And.right (And.right ht0))))
-                (have hq1 (wfn_ans p wx rs dp g vs m o (ORet v1 m0 o0)) (rw (<- e1)) (exact hq0))
+                (have hq1 (wfn_ans p wx rs dp g vs m o (ORet v1 m0 s0 o0)) (rw (<- e1)) (exact hq0))
                 (cases (hlive m0 o0 e2 e3)
                   ((intro (out gk)
+                     (have hk0 (wends p wx s0 dp k (upd ls x v1) m0 o0 out)
+                       (rw e0)
+                       (exact (And.left gk)))
                      (apply (Exists.intro out)
                        ((exact
-                          (And.intro (wends_call g vs v1 m0 o0 hes hg hq1 (And.left gk))
-                            (And.right gk)))))))))
+                          (And.intro (wends_call g vs v1 m0 s0 o0 hes hg hq1 hk0) (And.right gk)))))))))
               (OEnd (r) (intro hq0 ht0) (have hst (= (runs (life w1)) false) (exact (And.left ht0)))
                 (apply (Exists.intro (OEnd r))
                   ((exact
                      (And.intro (wends_call_end g vs r hes hg hq0)
-                       (tied_end r v1 K1 w1 v K w ht0 (hdead hst))))))))))
+                       (tied_end rs r v1 K1 w1 v K w ht0 (hdead hst))))))))))
          (exact (fin (And.left gq) (And.right gq))))))))
 ;; a function tied at a depth is tied at any greater one
 (theorem fn_ties_deeper
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (g IFn implicit)
@@ -369,7 +376,7 @@
 ;; condition K1; what follows runs at the caller's depth on ANY memory K1 holds of
 (theorem tie_rec
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -400,31 +407,36 @@
     (cases hc
       ((intro (q gq)
          (have fin
-           (-> (wfn_ans p wx rs (- dp 1) g vs m o q) (tied q v1 K1 w1)
+           (-> (wfn_ans p wx rs (- dp 1) g vs m o q) (tied q rs v1 K1 w1)
              (ties p wx rs dp (SCall x (CRec i) es k) ls m o v K w))
            (cases q
-             ((ORet (v0 m0 o0) (intro hq0 ht0) (have e1 (= v0 v1) (exact (And.left ht0)))
+             ((ORet (v0 m0 s0 o0) (intro hq0 ht1) (have e0 (= s0 rs) (exact (And.left ht1)))
+                (have ht0 (and (= v0 v1) (and (K1 m0) (= (os_world o0) w1)))
+                  (exact (And.right ht1)))
+                (have e1 (= v0 v1) (exact (And.left ht0)))
                 (have e2 (K1 m0) (exact (And.left (And.right ht0))))
                 (have e3 (= (os_world o0) w1) (exact (And.right (And.right ht0))))
-                (have hq1 (wfn_ans p wx rs (- dp 1) g vs m o (ORet v1 m0 o0))
+                (have hq1 (wfn_ans p wx rs (- dp 1) g vs m o (ORet v1 m0 s0 o0))
                   (rw (<- e1))
                   (exact hq0))
                 (cases (hlive m0 o0 e2 e3)
                   ((intro (out gk)
+                     (have hk0 (wends p wx s0 dp k (upd ls x v1) m0 o0 out)
+                       (rw e0)
+                       (exact (And.left gk)))
                      (apply (Exists.intro out)
                        ((exact
-                          (And.intro (wends_rec g vs v1 m0 o0 hes hg hz hq1 (And.left gk))
-                            (And.right gk)))))))))
+                          (And.intro (wends_rec g vs v1 m0 s0 o0 hes hg hz hq1 hk0) (And.right gk)))))))))
               (OEnd (r) (intro hq0 ht0) (have hst (= (runs (life w1)) false) (exact (And.left ht0)))
                 (apply (Exists.intro (OEnd r))
                   ((exact
                      (And.intro (wends_rec_end g vs r hes hg hz hq0)
-                       (tied_end r v1 K1 w1 v K w ht0 (hdead hst))))))))))
+                       (tied_end rs r v1 K1 w1 v K w ht0 (hdead hst))))))))))
          (exact (fin (And.left gq) (And.right gq))))))))
 ;; the same of a callee that leaves the outside as it was
 (theorem tie_call_same
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -456,7 +468,7 @@
 ;; an outside function whose answer on the arguments is an outcome that is tied
 (theorem tie_ext
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -474,7 +486,7 @@
    (K1 (-> Mem Prop))
    (w1 World)
    (hes (= (ievals rs ls m es) (some vs)))
-   (hc (exists ((q Outcome)) (and (= (wx j vs m o) (some q)) (tied q v1 K1 w1))))
+   (hc (exists ((q Outcome)) (and (= (wx j rs vs m o) (some q)) (tied q rs v1 K1 w1))))
    (hlive
      (forall ((m1 Mem) (o1 Os))
        (-> (K1 m1) (= (os_world o1) w1) (ties p wx rs dp k (upd ls x v1) m1 o1 v K w))))
@@ -484,22 +496,27 @@
     (cases hc
       ((intro (q gq)
          (have fin
-           (-> (= (wx j vs m o) (some q)) (tied q v1 K1 w1)
+           (-> (= (wx j rs vs m o) (some q)) (tied q rs v1 K1 w1)
              (ties p wx rs dp (SCall x (CExt j) es k) ls m o v K w))
            (cases q
-             ((ORet (v0 m0 o0) (intro hq0 ht0) (have e1 (= v0 v1) (exact (And.left ht0)))
+             ((ORet (v0 m0 s0 o0) (intro hq0 ht1) (have e0 (= s0 rs) (exact (And.left ht1)))
+                (have ht0 (and (= v0 v1) (and (K1 m0) (= (os_world o0) w1)))
+                  (exact (And.right ht1)))
+                (have e1 (= v0 v1) (exact (And.left ht0)))
                 (have e2 (K1 m0) (exact (And.left (And.right ht0))))
                 (have e3 (= (os_world o0) w1) (exact (And.right (And.right ht0))))
-                (have hq1 (= (wx j vs m o) (some (ORet v1 m0 o0))) (rw (<- e1)) (exact hq0))
+                (have hq1 (= (wx j rs vs m o) (some (ORet v1 m0 s0 o0))) (rw (<- e1)) (exact hq0))
                 (cases (hlive m0 o0 e2 e3)
                   ((intro (out gk)
+                     (have hk0 (wends p wx s0 dp k (upd ls x v1) m0 o0 out)
+                       (rw e0)
+                       (exact (And.left gk)))
                      (apply (Exists.intro out)
                        ((exact
-                          (And.intro (wends_call_ext vs v1 m0 o0 hes hq1 (And.left gk))
-                            (And.right gk)))))))))
+                          (And.intro (wends_call_ext vs v1 m0 s0 o0 hes hq1 hk0) (And.right gk)))))))))
               (OEnd (r) (intro hq0 ht0) (have hst (= (runs (life w1)) false) (exact (And.left ht0)))
                 (apply (Exists.intro (OEnd r))
                   ((exact
                      (And.intro (wends_call_ext_end vs r hes hq0)
-                       (tied_end r v1 K1 w1 v K w ht0 (hdead hst))))))))))
+                       (tied_end rs r v1 K1 w1 v K w ht0 (hdead hst))))))))))
          (exact (fin (And.left gq) (And.right gq))))))))
