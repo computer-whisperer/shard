@@ -991,6 +991,28 @@ admitted that the logic does not derive.
     (`DECISIONS.md`); a library whose facts have another shape, which this mechanism does
     not serve and no consumer has asked for.
 
+48. *Memory from the kernel: what the kernel is taken to promise of `mmap`, and that the
+    request is to be compiled code's, of a size it computes.* The third step of ruling 46 was
+    released on the second's report: "Let's keep going with 3." The agent split it in two —
+    running out of room as a failure the code declares, which it read as agreed by
+    `COMPILE.md` §6 and built as a trial without asking; and memory from the kernel — and
+    put two decisions of the second. Of what the model takes the kernel to promise of `mmap`
+    — it fails with an error, or returns the address of a new range of the size asked,
+    readable and writable, that overlaps nothing the process has, or ends the process;
+    nothing said of what the new memory holds; and the model not covering a kernel that
+    grants a range and ends the process when a page of it is first touched —: "1 sounds
+    fine." (An assent to a stated lean: a checkpoint.) Of where the request is made — in the
+    start-up, with a size fixed in the file, the agent's lean for now; or from compiled
+    code, with a size the program computed, which the agent said needs the proven core to
+    allow ranges that appear during a run —: "For where the request lives, having the mmap
+    size fixed sounds very temporary and it would be better to aim for the latter approach
+    from the beginning. Where are the major complexities?" (Given with its reason, against
+    the agent's lean.) What it settles: the request is not built into the start-up with a
+    fixed size as a stage; the form is the one in which compiled code asks, for a size it
+    computed. Not ruled: the way a range granted during a run becomes one that proven code
+    may use — the agent's answer to the question, put as stages (`DECISIONS.md`); nothing
+    of it is built.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
