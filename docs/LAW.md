@@ -1010,8 +1010,7 @@ admitted that the logic does not derive.
     the agent's lean.) What it settles: the request is not built into the start-up with a
     fixed size as a stage; the form is the one in which compiled code asks, for a size it
     computed. Not ruled: the way a range granted during a run becomes one that proven code
-    may use — the agent's answer to the question, put as stages (`DECISIONS.md`); nothing
-    of it is built.
+    may use; nothing of it is built.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
