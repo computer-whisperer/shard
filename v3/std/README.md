@@ -114,9 +114,13 @@ Init that needs its own (`Char.ofNatAux`, `BitVec.ofNatLT`) has no body and its 
 value by constructors. And the library has no function of its own that takes evidence: a build's
 load does not read a call of one (`docs/OPEN.md` §1).
 
+`(= s t)` at `String` is in the elaborator's table of decisions: an `if` on it is the call of
+`String.decEq`, in the load that checks, in a build's reading and in the Rust reader, so a file
+that tests two texts for equality imports this file. A `Char` and a `UInt32` run as their
+number: no cell.
+
 Not here yet: Init's functions that DECODE — `String.fromUTF8?`, `String.toList`,
-`String.length`. `(= s t)` at `String` is not in the elaborator's table of decisions: an `if`
-names the decision, `(@ite T (= a b) (String.decEq a b) X Y)`.
+`String.length`.
 
 ## `derive.shard`
 

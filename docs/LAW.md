@@ -835,7 +835,13 @@ admitted that the logic does not derive.
     buffer in the engines —, the first, the agent's lean: "Agreed with your lean on the
     choice -- proceed with stage 1 on that basis." (An assent to a stated lean: a
     checkpoint.) Built of it: the library's programs for Init's text functions that
-    build (`v3/std/string.shard`). Not
+    build (`v3/std/string.shard`); and `(= s t)` at two texts read as Init's decision
+    by the load that checks, a build's reading and the Rust reader, a character and a
+    32-bit word each its number at run time. The Rust reader, which is trusted, was
+    edited in two places for that — a row type's name added to a list, and `=` at two
+    texts read as the call of `String.decEq` —, where the agent had described a change
+    of the elaborator and the erasure alone; reported as a departure, and the owner:
+    "Good -- the rust change is fine." (An assent with no reason given: a checkpoint.) Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;

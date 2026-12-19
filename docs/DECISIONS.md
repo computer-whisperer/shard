@@ -1559,6 +1559,16 @@ entries are explained under "Measured" at the end.
   validity. Against the shortcut the same code would owe that proof of a decoder nothing else
   uses. Where the kept checks do not reach, the cost is the cache's to meet
   (`OPEN.md` §3), not the definitions'.
+- `(= s t)` at `String` is in the table of decisions, Init's own `String.decEq`; not left
+  to be written `(@ite T (= a b) (String.decEq a b) X Y)` at every test of two texts. The
+  three readings each hold the row: the elaborator's table (`elab.shard` `decision_of`, the
+  name in its kit, so every load fetches it), the loader's reading of programs
+  (`classify.shard` `derived_eqs`) and the Rust reader (`settle.rs` `cmp_cond`). The two
+  readings of programs read the call only where the closure gives `String.decEq` a program
+  (`v3/std/string.shard`): elsewhere the comparison stays the primitive and is refused at that
+  type, where a call of a name with no program would have been read and never run (pin
+  `if_string_eq`). Said to the owner as "`=` on strings" in the elaborator; that it touches
+  the Rust reader, which is trusted, was said with the report.
 - Init's loops over a byte array are run as written, and a `String` is made of the pieces a
   scanner cuts out, never of a whole file: on today's engines a byte array is a list, an index
   costs its position, and Init's validator is quadratic in a text's length. Not a linear
@@ -1620,7 +1630,10 @@ entries are explained under "Measured" at the end.
 - A primitive answers a value, a failed guard, or a resource exhausted, decided before the work;
   not after building the result — a shift of zero by 10^12 is otherwise 16 billion steps.
 - ★ Bytes are lists in a program — `UInt8` an integer, `ByteArray` its list, `String` its bytes,
-  `Fin`/`BitVec`/`Array` their one runtime field; not packed buffers: no new kind of runtime value.
+  `Fin`/`BitVec`/`Array` their one runtime field, and a `UInt32` and a `Char` their number; not
+  packed buffers: no new kind of runtime value. Not a `Char` as the cell its structure would
+  be, round a `UInt32`'s cell: the library's text functions hand characters to and fro, and a
+  row is what a `UInt8` already is.
 - ★ `ev` is a machine with an explicit continuation, at most six parameters per function; not host
   recursion — compiled, a wider function cannot tail-jump: 2.5 GB of stack against 12 MB.
 - ★ A binary is the loader's own program lowered (`lower.shard`) and written as C (`cgen.shard`)

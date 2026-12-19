@@ -424,7 +424,7 @@ as the list of its UTF-8 bytes.
 | `String.ofList` | `((cs (List Char))) String` | the text of a list of characters |
 | `Nat.repr`, `Int.repr` | `((n Nat)) String`, `((i Int)) String` | a number's decimal digits, a `-` before a negative one |
 | `String.utf8ByteSize` | `((s String)) Nat` | how many bytes the text's UTF-8 form has |
-| `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | whether two texts are one; an `if` names it: `(@ite T (= a b) (String.decEq a b) X Y)` |
+| `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | whether two texts are one: what `(if (= a b) X Y)` at two texts calls, so a file that writes that imports this one |
 | `Char.ofNat`, `Char.toNat` | `((n Nat)) Char`, `((c Char)) Nat` | the character of a scalar value (the character 0 for a number that is none), and back; there is no character literal: `(Char.ofNat 955)` is λ |
 | `Text.bytes` | `((s String)) (List UInt8)` | the text's bytes as a list, at no cost |
 

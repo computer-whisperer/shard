@@ -634,7 +634,7 @@ fn ety_names(t: &ETy, acc: &mut Vec<Name>) {
 /// The registry's type rows (erase.shard rep_row): a structure represented
 /// by its one runtime field.
 pub fn rep_row(n: &str) -> bool {
-    matches!(n, "Fin" | "Subtype" | "BitVec" | "UInt8" | "Array" | "ByteArray" | "String")
+    matches!(n, "Fin" | "Subtype" | "BitVec" | "UInt8" | "UInt32" | "Char" | "Array" | "ByteArray" | "String")
 }
 
 pub fn builtin_type(n: &str) -> bool {
