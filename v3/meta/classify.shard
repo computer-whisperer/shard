@@ -2506,8 +2506,15 @@
     (_ rec)))
 ;; the decisions of equality derived and visible here, each at the E type of the type it was
 ;; derived at (scope.shard's table keys them by the L type)
+;; the decisions `=` reads at a type: the visible derived equalities, and at Init's String
+;; Init's own, `String.decEq`, where the closure gives it a program (v3/std/string.shard) —
+;; where it has none the comparison stays the primitive, and is refused at that type
 (fn derived_eqs ((es ESt) (sc Scope) (env CheckedEnv)) (List (Prod EType Name))
-  (derived_etypes es sc env (derived_visible sc (sym "eq"))))
+  (List.append (string_eq es sc) (derived_etypes es sc env (derived_visible sc (sym "eq")))))
+(fn string_eq ((es ESt) (sc Scope)) (List (Prod EType Name))
+  (match (only_values (eresolve es sc (n2 (sym "String") (sym "decEq"))))
+    ((cons (EHit id _ (EIFn _)) nil) (cons (Prod.mk (ETCon (nm_string) nil) id) nil))
+    (_ nil)))
 (fn derived_etypes ((es ESt) (sc Scope) (env CheckedEnv) (ds (List (Prod Expr Name))))
   (List (Prod EType Name))
   (measure (struct ds))
@@ -2821,7 +2828,8 @@
     (cmp_cond dv p ty a2 b2))
     (EPrim (arith_entry p ty) (list a2 b2))))
 ;; a comparison as the test an `if` reads: the primitive at Nat and Int; `=` at Init's Bool the
-;; test over its operands, at a type with one visible derived equality the call of that
+;; test over its operands, at a type with one decision in the table — a visible derived
+;; equality, or Init's own at String where it has a program (derived_eqs) — the call of that
 ;; decision, whose cell the `if` reads (elab.shard decision_of; erasure.shard erase_cond)
 (fn cmp_cond ((dv (List (Prod EType Name))) (p Name) (ty (Option EType)) (a ETerm) (b ETerm)) ETerm
   (if (bool_not (name_eq p (n1 (sym "=")))) (EPrim p (list a b))

@@ -815,7 +815,7 @@ A function that is only a program (`route=e_first`) takes the same entries, from
 binders state — and a call's arguments from the callee's binders, wherever in the file the
 callee is declared (the signatures of a file's functions are read before its bodies): its operators, `Int.natAbs`, `Int.ofNat`, `Nat.succ`, `Nat.zero`, Init's `Int`
 and `Nat` operations written by name, and `and`, `or`, `not` at `Bool`. It reads `=` at `Bool`,
-and at a type with one visible derived equality as the call of that decision; a decision written
+at `String` as the call of Init's `String.decEq` where the closure gives that a program, and at a type with one visible derived equality as the call of that decision; a decision written
 by name (`(Nat.decEq a b)`) as its test where an `if` reads it and as `Decidable`'s cell
 elsewhere (`v3/pins/readings`).
 `/` and `mod` are Init's and total: `7 / 0` is 0 at `Nat` and at `Int`, `7 % 0` is 7 at `Nat`,
@@ -828,6 +828,7 @@ name ending in `!` (`List.get!`) is `inhabited_default`.
 
 **`if`.** `(if C T F)` takes three kinds of condition: a `Bool`, read as `C = true`; a proposition
 whose decision the elaborator knows — `<` and `<=` at `Nat` and `Int`, `=` at `Nat`, `Int`, `Bool`,
+`=` at `String` (Init's decision, `String.decEq`: its program is the library's, so the file imports `v3/std/string.shard`; pin `if_string_eq`),
 and `=` at a type with exactly one visible derived equality (`(derive T eq)`); a value of an
 inductive type with exactly two constructors, the second taking the then-branch (`Yes` of
 `(type Dec (No) (Yes))`, `some`, `cons`), under the evaluator and in a native binary alike.
@@ -1307,7 +1308,7 @@ Rewritten: a generated matcher becomes a `match` on its rows; `ite` and `dite` b
 decision; a case analysis of a two-constructor type that ignores the fields becomes `if`; an
 operator becomes its primitive; a string literal becomes its bytes; Init's `absurd` becomes
 *absurd*. Some Init structures are represented by their one runtime field and have no cell of
-their own: `Fin`, `Subtype`, `BitVec`, `UInt8`, `Array`, `ByteArray`, `String`.
+their own: `Fin`, `Subtype`, `BitVec`, `UInt8`, `UInt32`, `Char`, `Array`, `ByteArray`, `String`.
 
 A type can appear in a program when it is `Nat`, `Int`, one of those structures, a view's `sig
 type`, a type parameter, or an inductive type with no indices, not a proposition, whose parameters
@@ -1630,7 +1631,7 @@ written bare or in parentheses. Examples: v3/pins/loader/by_core unless a pin or
 | `(cases X (ARM…))`, `(cases X H (ARM…))` | Case analysis on X, a local or any term whose type is an inductive type without indices. One ARM `(CTOR (NAME…) STEP…)` per constructor, named in full or by its last component; the NAMEs are its fields. With H, each arm has `H : X = CTOR fields`. | `(cases t ((TNum (n) decide) (TPlus () decide) (TMinus () decide)))` |
 | `(induction X (ARM…))` | As `cases`, by the type's recursor: an arm names the fields, then one induction hypothesis per recursive field. | `(induction xs ((nil () rfl) (cons (x r ih) (reduce lhs) (rw ih) rfl)))` |
 | `(wf X MEASURE NAME STEP…)` | Well-founded induction on the local X under MEASURE, a term of type `Nat`. The inner steps prove the target with `NAME : ∀ y, MEASURE[y] < MEASURE[X] → target[y]`. | `(wf n (Int.natAbs n) ih (intro h) …)` (v3/examples/calc/calc_show.shard) |
-| `decide` | Closes a target whose decision K evaluates to `true`: `<`, `<=` at `Nat` and `Int`; `=` at `Nat`, `Int`, `Bool` and a type with a derived equality. No conjunction, disjunction or negation. | `(by decide)` at `(< 1 2)` |
+| `decide` | Closes a target whose decision K evaluates to `true`: `<`, `<=` at `Nat` and `Int`; `=` at `Nat`, `Int`, `Bool`, `String` and a type with a derived equality. No conjunction, disjunction or negation. | `(by decide)` at `(< 1 2)` |
 | `(unfold NAME…)` | Rewrites each occurrence of the named constants present when the step starts, once: by the first of the function's equations that matches, else by its definition. Continues. | `(by (unfold tok_size) rfl)` |
 | `reduce`, `(reduce SIDE)`, `(reduce SIDE? (keep NAME…)? (using RULE…)?)` | Normalizes the target by computation; with SIDE (`lhs`, `rhs`), one side of an equation. With `keep`, leaves the calls of the named functions as written. With `using`, also rewrites by the given facts. Continues; succeeds unchanged when nothing reduces. | `(by (reduce) rfl)`; `(reduce lhs (using (if_pos h)))` (reduce_using); `(reduce (keep step))` (reduce_keep) |
 | `(rw LEMMA BLOCK…)`, `(rw (<- LEMMA) …)`, `(rw LEMMA (occ K EXPECT?) BLOCK…)` | Rewrites the target by an equation, left to right, or right to left under `<-`. Each premise of LEMMA left open is a child goal with its BLOCK. Continues. | `(rw h (occ 2))`; `(rw (<- h))`; `(rw if_pos (exact h))` |

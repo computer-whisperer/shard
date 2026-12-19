@@ -58,7 +58,8 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | Erasure never produces a runtime value that exists only by noncomputable choice. | refusal `noncomputable` in `v3/meta/erasure.shard`; no pin found |
 | A definition is not executable until a realization is attached under its existing identity. | pins `realize_supplied`, `realize_view`, `realize_order`, `realize_dup`, `realize_theorem`, `realize_imported` |
 | An imported name is never identified with a native declaration by spelling. | pins `same_spelled`, `init_name_taken_l`, `registry_native`, `realize_name_taken` |
-| The shared mathematical types are the pinned `Init`'s, imported once and given representations. | pins `row_types`, `refined_row`, `str_bad_utf8`; `std_test.sh` |
+| The shared mathematical types are the pinned `Init`'s, imported once and given representations. | pins `row_types` (a `Char` and a `UInt32` among them), `refined_row`, `str_bad_utf8`; `std_test.sh` |
+| `=` at `String` is Init's decision in every reading, and is refused where that decision has no program. | pin `if_string_eq`; `plain_test.sh` and `std_test.sh` over `v3/examples/text` |
 | A text function of Init runs as the body the library writes for it, and K holds the two equal. | `std_test.sh`: the twenty-one realizations of `v3/std/string.shard` by name, the theorems that tie a body to Init's value under Lean's axioms alone, the one descent proved, and `v3/examples/text` run against the bytes it should write; `plain_test.sh`: that example's closure one text in the load that checks, the build's reading and the Rust reader |
 | A conditional or approximate realization is selected only with its conditions discharged, and the selection is recorded. | no test found; no mechanism found |
 | A quotient's lift runs the underlying function and erases its respect proof. | no test found |

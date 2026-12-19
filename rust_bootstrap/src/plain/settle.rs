@@ -671,12 +671,16 @@ fn settle_prim(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, p: String, mu
 }
 
 /// A comparison as the test an `if` reads: the primitive at Nat and Int;
-/// `=` at Init's Bool the test over its operands. At a type with a derived
-/// equality it is the call of that decision — which this reader does not
-/// read yet, and says so.
+/// `=` at Init's Bool the test over its operands; at Init's String the call
+/// of Init's decision, `String.decEq`, where the closure gives it a program.
+/// At a type with a derived equality it is the call of that decision — which
+/// this reader does not read yet, and says so.
 fn cmp_cond(t: &Tables, p: &str, ty: &Option<ETy>, a: Tm, b: Tm) -> R<Tm> {
     if p == "=" && is_named(ty, "Bool") {
         return Ok(bool_eq_cond(a, b));
+    }
+    if p == "=" && is_named(ty, "String") && t.find_decl("String.decEq").is_some() {
+        return Ok(Tm::Call("String.decEq".to_string(), vec![a, b]));
     }
     if let Some(ETy::Con(n, _)) = ty {
         if rep_row(n) || matches!(t.einfo(n), Some(EInfo::Ind { .. })) {
