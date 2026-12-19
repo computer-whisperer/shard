@@ -1,18 +1,23 @@
 ;;; v3/compile/tie_f.shard — A TIE THAT MAY END EARLY IN A FAILURE IT DECLARES
 ;;; (docs/COMPILE.md §2 "failures", §6). tie.shard and tie_r.shard say the outcome of a
-;;; function's code IS its meaning's value. Code that checks for room where it allots and
-;;; exits where there is none cannot say that: the meaning says nothing of memory and goes on.
-;;; Here a function's outcome is its meaning's — or the process has EXITED WITH THE STATUS
-;;; `st` FROM A WORLD ON THE WAY TO THE MEANING'S: one that had written a beginning of what
-;;; the meaning's World has written, and nothing else. The statement is the relational tie's
-;;; at SOME World `wf`, with `way st wf w`: `wf` is the meaning's World `w`, or the exit from a
-;;; live World whose output `w`'s begins with. So every rule and the file's theorem of the
-;;; older ties serve at `wf`, and what is new is the call: a callee that ended so ends its
-;;; caller so, where the caller's World GROWS from the callee's (`grows`: a premise of the
-;;; rule, as the stopped callee's World is of tie_at.shard's).
+;;; function's code IS its meaning's value. Code that asks for memory and exits where there is
+;;; none cannot say that: the meaning says nothing of memory and goes on.
+;;; Here a function's outcome is its meaning's — or the process has STOPPED AT A WORLD ON THE
+;;; WAY TO THE MEANING'S: one that had written a beginning of what the meaning's World has
+;;; written and nothing else, where the process exited with the status `st`, or where the
+;;; kernel ended it (as it may at a request for memory). The statement is the general tie's
+;;; (tie_g.shard) at SOME World `wf`, with `way st wf w`. So the rules of the older ties serve
+;;; at `wf`, and what is new is the call: a callee that stopped so stops its caller so, where
+;;; the caller's World GROWS from the callee's (`grows`: a premise of the rule, as the stopped
+;;; callee's World is of tie_at.shard's).
+;;; A STATEMENT of a function is tied by the general relation — of the word, the memory and
+;;; the mapped ranges —, since what stands after a call that maps memory is entered at other
+;;; ranges than the function was (`ties_fat`). A FUNCTION is tied as leaving the ranges as it
+;;; was entered with (`fn_ties_fin`, the relation `(left rs R)`): a return's rule is stated
+;;; for that relation, and applies where the ranges it stands at are the function's own.
 ;;; Which status, and what makes code exit with it, are a library's: this file names no way
 ;;; to allot memory.
-(import "tie_r.shard")
+(import "tie_g.shard")
 (import "sys.shard")
 (import "../os/grows.shard")
 (use std.mem)
@@ -28,6 +33,7 @@
 (use compile.tie)
 (use compile.tie_at)
 (use compile.tie_r)
+(use compile.tie_g)
 (use models.x86.linux)
 (use models.x86.linux.Os)
 (use models.x86.linux.Outcome)
@@ -41,11 +47,16 @@
 (use Init.Option none some)
 
 ;; ---- a World on the way to another (`grows`: os/grows.shard) ----------------------------------------
-;; THE WORLD A RUN THAT MAY END EARLY IS TIED TO: the meaning's `w`, or the exit with the
-;; status `st` from a live World that `w` grows from
+;; THE WORLD A RUN THAT MAY END EARLY IS TIED TO: the meaning's `w`; or a World of a process
+;; that has stopped — exited with the status `st`, or ended by the kernel — having written
+;; what a live World had written that `w` grows from
 (def way ((st Nat) (wf World) (w World)) Prop
   (or (= wf w)
-    (exists ((w1 World)) (and (= wf (sys_exit st w1)) (and (= (life w1) Live) (grows w1 w))))))
+    (exists ((w1 World))
+      (and (= (life w1) Live)
+        (and (grows w1 w)
+          (and (= (output wf) (output w1))
+            (or (= (life wf) (Exited (% st 256))) (= (life wf) Killed))))))))
 (theorem way_here ((st Nat) (w World)) (way st w w) (by (unfold way) (exact (Or.inl (Eq.refl w)))))
 ;; a World a process still runs in is the meaning's
 (theorem way_live ((st Nat) (wf World) (w World) (h (way st wf w)) (ha (= (runs (life wf)) true)))
@@ -56,34 +67,37 @@
        (inr (hx)
          (cases hx
            ((intro (w1 g)
-              (have hl (= (life (sys_exit st w1)) (Exited (% st 256)))
-                (exact (And.left (sys_exit_live st w1 (And.left (And.right g))))))
-              (have hf (= (runs (life wf)) false) (rw (And.left g)) (rw hl) rfl)
+              (have hf (= (runs (life wf)) false)
+                (cases (And.right (And.right (And.right g)))
+                  ((inl (he) (rw he) rfl) (inr (hk) (rw hk) rfl))))
               (exact (absurd (Eq.trans (Eq.symm hf) ha) Bool.false_ne_true))))))))))
-;; the way on, where the meaning's World grows
-(theorem way_on
+;; the exit with the status from a live World the meaning's grows from
+(theorem way_exit ((st Nat) (w1 World) (w World) (hl (= (life w1) Live)) (hg (grows w1 w)))
+  (way st (sys_exit st w1) w)
+  (by
+    (unfold way)
+    (apply Or.inr
+      ((apply (Exists.intro w1)
+         ((exact
+            (And.intro hl
+              (And.intro hg
+                (And.intro (And.right (sys_exit_live st w1 hl))
+                  (Or.inl (And.left (sys_exit_live st w1 hl)))))))))))))
+;; a World of a process the kernel ended, having written what such a World had
+(theorem way_killed
   ((st Nat)
-   (wf World)
+   (wk World)
    (w1 World)
    (w World)
-   (h (way st wf w1))
+   (hl (= (life w1) Live))
    (hg (grows w1 w))
-   (hd (-> (= (runs (life w1)) false) (= w w1)))
-   (hs (= (runs (life wf)) false)))
-  (way st wf w)
+   (ho (= (output wk) (output w1)))
+   (hk (= (life wk) Killed)))
+  (way st wk w)
   (by
-    (cases h
-      ((inl (e) (have hs1 (= (runs (life w1)) false) (rw (<- e)) (exact hs)) (unfold way)
-         (apply Or.inl ((rw e) (exact (Eq.symm (hd hs1))))))
-       (inr (hx)
-         (cases hx
-           ((intro (w0 g) (unfold way)
-              (apply Or.inr
-                ((apply (Exists.intro w0)
-                   ((exact
-                      (And.intro (And.left g)
-                        (And.intro (And.left (And.right g))
-                          (grows_trans w0 w1 w (And.right (And.right g)) hg))))))))))))))))
+    (unfold way)
+    (apply Or.inr
+      ((apply (Exists.intro w1) ((exact (And.intro hl (And.intro hg (And.intro ho (Or.inr hk)))))))))))
 
 ;; ---- the statement ------------------------------------------------------------------------------------
 (def ties_f
@@ -95,11 +109,12 @@
    (ls (List (BitVec 64)))
    (m Mem)
    (o Os)
-   (R (-> (BitVec 64) Mem Prop))
+   (G (-> (BitVec 64) Mem (List Seg) Prop))
    (st Nat)
    (w World))
   Prop
-  (exists ((wf World)) (and (ties_r p wx rs dp s ls m o R wf) (way st wf w))))
+  (exists ((wf World)) (and (ties_g p wx rs dp s ls m o G wf) (way st wf w))))
+;; a function: the ranges are left as it was entered with
 (def fn_ties_f
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
@@ -113,7 +128,7 @@
    (st Nat)
    (w World))
   Prop
-  (exists ((wf World)) (and (fn_ties_r p wx rs dp g vs m o R wf) (way st wf w))))
+  (exists ((wf World)) (and (fn_ties_g p wx rs dp g vs m o (left rs R) wf) (way st wf w))))
 ;; at a World, in the form a walk applies: the relational tie's arguments in their order, the
 ;; status after them
 (def ties_fat
@@ -124,12 +139,12 @@
    (ls (List (BitVec 64)))
    (m Mem)
    (wc World)
-   (R (-> (BitVec 64) Mem Prop))
+   (G (-> (BitVec 64) Mem (List Seg) Prop))
    (w World)
    (dp Nat)
    (st Nat))
   Prop
-  (forall ((o Os)) (-> (= (os_world o) wc) (ties_f p wx rs dp s ls m o R st w))))
+  (forall ((o Os)) (-> (= (os_world o) wc) (ties_f p wx rs dp s ls m o G st w))))
 (def fn_ties_fin
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
@@ -163,7 +178,7 @@
   (by
     (unfold fn_ties_fin)
     (intro o ho)
-    (apply (Exists.intro w) ((exact (And.intro (h o ho) (way_here st w)))))))
+    (apply (Exists.intro w) ((exact (And.intro (fn_ties_g_of_r (h o ho)) (way_here st w)))))))
 
 ;; ---- a rule for each statement form --------------------------------------------------------------------
 (theorem fin_fn
@@ -179,14 +194,15 @@
    (w World implicit)
    (st Nat implicit)
    (hl (= (List.length vs) (IFn.params g)))
-   (hb (ties_fat p wx rs (IFn.body g) (enter g vs) m wc R w dp st)))
+   (hb (ties_fat p wx rs (IFn.body g) (enter g vs) m wc (left rs R) w dp st)))
   (fn_ties_fin p wx rs g vs m wc R w dp st)
   (by
     (unfold fn_ties_fin)
     (intro o ho)
     (cases (hb o ho)
       ((intro (wf gg)
-         (apply (Exists.intro wf) ((exact (And.intro (tr_fn hl (And.left gg)) (And.right gg))))))))))
+         (apply (Exists.intro wf) ((exact (And.intro (g_fn hl (And.left gg)) (And.right gg))))))))))
+;; a return, where the ranges it stands at are the function's own
 (theorem fat_ret
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -203,12 +219,13 @@
    (he (= (ieval rs ls m e) (some v)))
    (hk (R v m))
    (hw (= wc w)))
-  (ties_fat p wx rs (SRet e) ls m wc R w dp st)
+  (ties_fat p wx rs (SRet e) ls m wc (left rs R) w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
     (have hw2 (= (os_world o) w) (rw ho) (exact hw))
-    (apply (Exists.intro w) ((exact (And.intro (tr_ret v he hk hw2) (way_here st w)))))))
+    (apply (Exists.intro w)
+      ((exact (And.intro (g_ret v he (left_intro rs R v m hk) hw2) (way_here st w)))))))
 (theorem fat_let
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -220,19 +237,19 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (w0 (BitVec 64))
    (he (= (ieval rs ls m e) (some w0)))
-   (hk (ties_fat p wx rs k (upd ls x w0) m wc R w dp st)))
-  (ties_fat p wx rs (SLet x e k) ls m wc R w dp st)
+   (hk (ties_fat p wx rs k (upd ls x w0) m wc G w dp st)))
+  (ties_fat p wx rs (SLet x e k) ls m wc G w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
     (cases (hk o ho)
       ((intro (wf gg)
-         (apply (Exists.intro wf) ((exact (And.intro (tr_let w0 he (And.left gg)) (And.right gg))))))))))
+         (apply (Exists.intro wf) ((exact (And.intro (g_let w0 he (And.left gg)) (And.right gg))))))))))
 (theorem fat_store
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -244,7 +261,7 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (q (BitVec 64))
@@ -252,15 +269,15 @@
    (ha (= (ieval rs ls m a) (some q)))
    (he (= (ieval rs ls m e) (some w0)))
    (hm (= (mapped rs (w64_val q) 8 2) true))
-   (hk (ties_fat p wx rs k ls (mem_put64 m (w64_val q) (w64_val w0)) wc R w dp st)))
-  (ties_fat p wx rs (SStore a e k) ls m wc R w dp st)
+   (hk (ties_fat p wx rs k ls (mem_put64 m (w64_val q) (w64_val w0)) wc G w dp st)))
+  (ties_fat p wx rs (SStore a e k) ls m wc G w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
     (cases (hk o ho)
       ((intro (wf gg)
          (apply (Exists.intro wf)
-           ((exact (And.intro (tr_store q w0 ha he hm (And.left gg)) (And.right gg))))))))))
+           ((exact (And.intro (g_store q w0 ha he hm (And.left gg)) (And.right gg))))))))))
 (theorem fat_if_true
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -274,7 +291,7 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (x (BitVec 64))
@@ -282,8 +299,8 @@
    (ha (= (ieval rs ls m a) (some x)))
    (hb (= (ieval rs ls m b) (some y)))
    (hc (= (icmp cc x y) true))
-   (hr (ties_fat p wx rs t ls m wc R w dp st)))
-  (ties_fat p wx rs (SIf a cc b t e) ls m wc R w dp st)
+   (hr (ties_fat p wx rs t ls m wc G w dp st)))
+  (ties_fat p wx rs (SIf a cc b t e) ls m wc G w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
@@ -291,7 +308,7 @@
       ((intro (wf gg)
          (apply (Exists.intro wf)
            ((apply And.intro
-              ((apply (tr_if_true p wx rs dp a cc b t e ls m o x y R wf) ((exact ha)) ((exact hb))
+              ((apply (g_if_true p wx rs dp a cc b t e ls m o x y G wf) ((exact ha)) ((exact hb))
                  ((exact hc))
                  ((exact (And.left gg)))))
               ((exact (And.right gg)))))))))))
@@ -308,7 +325,7 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (x (BitVec 64))
@@ -316,8 +333,8 @@
    (ha (= (ieval rs ls m a) (some x)))
    (hb (= (ieval rs ls m b) (some y)))
    (hc (= (icmp cc x y) false))
-   (hr (ties_fat p wx rs e ls m wc R w dp st)))
-  (ties_fat p wx rs (SIf a cc b t e) ls m wc R w dp st)
+   (hr (ties_fat p wx rs e ls m wc G w dp st)))
+  (ties_fat p wx rs (SIf a cc b t e) ls m wc G w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
@@ -325,7 +342,7 @@
       ((intro (wf gg)
          (apply (Exists.intro wf)
            ((apply And.intro
-              ((apply (tr_if_false p wx rs dp a cc b t e ls m o x y R wf) ((exact ha)) ((exact hb))
+              ((apply (g_if_false p wx rs dp a cc b t e ls m o x y G wf) ((exact ha)) ((exact hb))
                  ((exact hc))
                  ((exact (And.left gg)))))
               ((exact (And.right gg)))))))))))
@@ -342,16 +359,16 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (x (BitVec 64))
    (y (BitVec 64))
    (ha (= (ieval rs ls m a) (some x)))
    (hb (= (ieval rs ls m b) (some y)))
-   (ht (-> (= (icmp cc x y) true) (ties_fat p wx rs t ls m wc R w dp st)))
-   (he (-> (= (icmp cc x y) false) (ties_fat p wx rs e ls m wc R w dp st))))
-  (ties_fat p wx rs (SIf a cc b t e) ls m wc R w dp st)
+   (ht (-> (= (icmp cc x y) true) (ties_fat p wx rs t ls m wc G w dp st)))
+   (he (-> (= (icmp cc x y) false) (ties_fat p wx rs e ls m wc G w dp st))))
+  (ties_fat p wx rs (SIf a cc b t e) ls m wc G w dp st)
   (by
     (cases (icmp cc x y) hc
       ((true () (exact (fat_if_true x y ha hb hc (ht hc))))
@@ -369,22 +386,24 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (s (BitVec 64))
    (y (BitVec 64))
    (z (BitVec 64))
-   (hx (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os)) (= (wx j vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hx
+     (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx j rs vs m0 o0) (sys_ext rs vs m0 o0))))
    (hes (= (ievals rs ls m es) (some (cons (w64 60) (cons s (cons y (cons z nil)))))))
    (hs (= (w64_val s) st))
    (hg (grows wc w)))
-  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc R w dp st)
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
     (have hq
-      (= (wx j (cons (w64 60) (cons s (cons y (cons z nil)))) m o)
+      (= (wx j rs (cons (w64 60) (cons s (cons y (cons z nil)))) m o)
         (some (OEnd (RExit (% (w64_val s) 256) (Os.out o)))))
       (rw (hx (cons (w64 60) (cons s (cons y (cons z nil)))) m o))
       (exact (sys_ext_exit rs s y z m o)))
@@ -396,15 +415,12 @@
           hes
           hq)))
     (have ht
-      (tied_r (OEnd (RExit (% (w64_val s) 256) (Os.out o))) R (sys_exit (w64_val s) (os_world o)))
-      (exact (exit_out_tied (w64 0) (unchanged m) o (w64_val s))))
+      (tied_g (OEnd (RExit (% (w64_val s) 256) (Os.out o))) G (sys_exit (w64_val s) (os_world o)))
+      (exact (exit_out_tied rs (w64 0) (unchanged m) o (w64_val s))))
     (have hgo (grows (os_world o) w) (rw ho) (exact hg))
     (have hway (way st (sys_exit (w64_val s) (os_world o)) w)
-      (unfold way)
-      (apply Or.inr
-        ((apply (Exists.intro (os_world o))
-           ((rw hs)
-            (exact (And.intro (Eq.refl (sys_exit st (os_world o))) (And.intro (os_live o) hgo))))))))
+      (rw hs)
+      (exact (way_exit st (os_world o) w (os_live o) hgo)))
     (apply (Exists.intro (sys_exit (w64_val s) (os_world o)))
       ((apply And.intro
          ((apply (Exists.intro (OEnd (RExit (% (w64_val s) 256) (Os.out o))))
@@ -412,8 +428,8 @@
          ((exact hway)))))))
 ;; ---- calls --------------------------------------------------------------------------------------------
 ;; A CALL OF A FUNCTION THAT MAY FAIL and leaves the World as it was: what follows runs with
-;; any word and memory its relation holds of; and where it failed, the caller has — its World
-;; grows from this one
+;; any word and memory its relation holds of, at the ranges of the call; and where it stopped,
+;; the caller has — its World grows from this one
 (theorem fat_call_same
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -426,7 +442,7 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (g IFn)
@@ -440,8 +456,8 @@
    (hgrow (grows wc w))
    (hlive
      (forall ((v1 (BitVec 64)) (m1 Mem))
-       (-> (R1 v1 m1) (ties_fat p wx rs k (upd ls x v1) m1 wc R w dp st)))))
-  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc R w dp st)
+       (-> (R1 v1 m1) (ties_fat p wx rs k (upd ls x v1) m1 wc G w dp st)))))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc G w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
@@ -450,10 +466,12 @@
          (cases (And.left g1)
            ((intro (q gq)
               (have fin
-                (-> (wfn_ans p wx rs dc g vs m o q) (tied_r q R1 wf1)
-                  (ties_f p wx rs dp (SCall x (CFn i) es k) ls m o R st w))
+                (-> (wfn_ans p wx rs dc g vs m o q) (tied_g q (left rs R1) wf1)
+                  (ties_f p wx rs dp (SCall x (CFn i) es k) ls m o G st w))
                 (cases q
-                  ((ORet (v0 m0 o0) (intro hq0 ht0) (have e2 (R1 v0 m0) (exact (And.left ht0)))
+                  ((ORet (v0 m0 s0 o0) (intro hq0 ht0)
+                     (have e0 (= s0 rs) (exact (And.left (And.left ht0))))
+                     (have e2 (R1 v0 m0) (exact (And.right (And.left ht0))))
                      (have e3 (= (os_world o0) wf1) (exact (And.right ht0)))
                      (have ha (= (runs (life wf1)) true) (rw (<- e3)) (rw (os_live o0)) rfl)
                      (have e4 (= wf1 wc) (exact (way_live st wf1 wc (And.right g1) ha)))
@@ -462,14 +480,17 @@
                        ((intro (wf gk)
                           (cases (And.left gk)
                             ((intro (out go)
+                               (have hk0 (wends p wx s0 dp k (upd ls x v0) m0 o0 out)
+                                 (rw e0)
+                                 (exact (And.left go)))
                                (apply (Exists.intro wf)
                                  ((apply And.intro
                                     ((apply (Exists.intro out)
                                        ((exact
                                           (And.intro
-                                            (wends_call g vs v0 m0 o0 hes hg
+                                            (wends_call g vs v0 m0 s0 o0 hes hg
                                               (wfn_ans_deeper dp hd hq0)
-                                              (And.left go))
+                                              hk0)
                                             (And.right go))))))
                                     ((exact (And.right gk)))))))))))))
                    (OEnd (r) (intro hq0 ht0)
@@ -489,16 +510,61 @@
                                        ((exact
                                           (And.intro
                                             (wends_call_end g vs r hes hg (wfn_ans_deeper dp hd hq0))
-                                            (tied_r_end r R1 wf1 R wf1 ht0 (Eq.refl wf1)))))))
+                                            (tied_g_end r (left rs R1) wf1 G wf1 ht0 (Eq.refl wf1)))))))
                                     ((unfold way)
                                      (apply Or.inr
                                        ((apply (Exists.intro w1)
                                           ((exact
                                              (And.intro (And.left gw)
-                                               (And.intro (And.left (And.right gw))
-                                                 (grows_trans w1 wc w (And.right (And.right gw))
-                                                   hgrow))))))))))))))))))))))
+                                               (And.intro
+                                                 (grows_trans w1 wc w (And.left (And.right gw))
+                                                   hgrow)
+                                                 (And.right (And.right gw)))))))))))))))))))))))
               (exact (fin (And.left gq) (And.right gq)))))))))))
+;; a known word under a condition, as a relation: what a function that may fail and answers a
+;; word its meaning names is tied with
+(def at_word ((V (BitVec 64)) (K (-> Mem Prop)) (v (BitVec 64)) (m2 Mem)) Prop (and (= v V) (K m2)))
+(theorem at_word_intro
+  ((V (BitVec 64)) (K (-> Mem Prop)) (v (BitVec 64)) (m2 Mem) (hv (= v V)) (hk (K m2)))
+  (at_word V K v m2)
+  (exact (And.intro hv hk)))
+;; a call of such a function: what follows runs with that word, on any memory its condition
+;; holds of
+(theorem fat_call_word
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (V (BitVec 64))
+   (K1 (-> Mem Prop))
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some g)))
+   (hc (fn_ties_fin p wx rs g vs m wc (at_word V K1) wc dc st))
+   (hd (<= dc dp))
+   (hgrow (grows wc w))
+   (hlive (forall ((m1 Mem)) (-> (K1 m1) (ties_fat p wx rs k (upd ls x V) m1 wc G w dp st)))))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc G w dp st)
+  (by
+    (apply (fat_call_same g vs (at_word V K1) dc) ((exact hes)) ((exact hg)) ((exact hc))
+      ((exact hd))
+      ((exact hgrow))
+      ((intro v1 m1 hb)
+       (have e (= v1 V) (exact (And.left hb)))
+       (rw e)
+       (exact (hlive m1 (And.right hb)))))))
 ;; A CALL OF A FUNCTION THAT CANNOT FAIL, tied the older way (tie_at.shard): what follows may
 ;; fail; and where the process stopped in the callee, the caller's World is the callee's
 (theorem fat_call_in
@@ -513,7 +579,7 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (g IFn)
@@ -527,35 +593,41 @@
    (hc (fn_ties_in p wx rs g vs m wc v1 K1 w1 dc))
    (hd (<= dc dp))
    (hdead (-> (= (runs (life w1)) false) (= w w1)))
-   (hlive (forall ((m1 Mem)) (-> (K1 m1) (ties_fat p wx rs k (upd ls x v1) m1 w1 R w dp st)))))
-  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc R w dp st)
+   (hlive (forall ((m1 Mem)) (-> (K1 m1) (ties_fat p wx rs k (upd ls x v1) m1 w1 G w dp st)))))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc G w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
     (cases (fn_ties_deeper dp hd (hc o ho))
       ((intro (q gq)
          (have fin
-           (-> (wfn_ans p wx rs dp g vs m o q) (tied q v1 K1 w1)
-             (ties_f p wx rs dp (SCall x (CFn i) es k) ls m o R st w))
+           (-> (wfn_ans p wx rs dp g vs m o q) (tied q rs v1 K1 w1)
+             (ties_f p wx rs dp (SCall x (CFn i) es k) ls m o G st w))
            (cases q
-             ((ORet (v0 m0 o0) (intro hq0 ht0) (have e1 (= v0 v1) (exact (And.left ht0)))
+             ((ORet (v0 m0 s0 o0) (intro hq0 ht1) (have e0 (= s0 rs) (exact (And.left ht1)))
+                (have ht0 (and (= v0 v1) (and (K1 m0) (= (os_world o0) w1)))
+                  (exact (And.right ht1)))
+                (have e1 (= v0 v1) (exact (And.left ht0)))
                 (have e2 (K1 m0) (exact (And.left (And.right ht0))))
                 (have e3 (= (os_world o0) w1) (exact (And.right (And.right ht0))))
-                (have hq1 (wfn_ans p wx rs dp g vs m o (ORet v1 m0 o0)) (rw (<- e1)) (exact hq0))
+                (have hq1 (wfn_ans p wx rs dp g vs m o (ORet v1 m0 s0 o0)) (rw (<- e1)) (exact hq0))
                 (cases (hlive m0 e2 o0 e3)
                   ((intro (wf gk)
                      (cases (And.left gk)
                        ((intro (out go)
+                          (have hk0 (wends p wx s0 dp k (upd ls x v1) m0 o0 out)
+                            (rw e0)
+                            (exact (And.left go)))
                           (apply (Exists.intro wf)
                             ((apply And.intro
                                ((apply (Exists.intro out)
                                   ((exact
-                                     (And.intro (wends_call g vs v1 m0 o0 hes hg hq1 (And.left go))
+                                     (And.intro (wends_call g vs v1 m0 s0 o0 hes hg hq1 hk0)
                                        (And.right go))))))
                                ((exact (And.right gk)))))))))))))
               (OEnd (r) (intro hq0 ht0) (have hst (= (runs (life w1)) false) (exact (And.left ht0)))
                 (have ew (= w1 w) (exact (Eq.symm (hdead hst))))
-                (have ht1 (tied_r (OEnd r) R w1) (exact ht0))
+                (have ht1 (tied_g (OEnd r) G w1) (exact ht0))
                 (apply (Exists.intro w1)
                   ((apply And.intro
                      ((apply (Exists.intro (OEnd r))
@@ -575,7 +647,7 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (g IFn)
@@ -588,8 +660,8 @@
    (hc (fn_ties_in p wx rs g vs m wc v1 (unchanged m) w1 dc))
    (hd (<= dc dp))
    (hdead (-> (= (runs (life w1)) false) (= w w1)))
-   (hlive (ties_fat p wx rs k (upd ls x v1) m w1 R w dp st)))
-  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc R w dp st)
+   (hlive (ties_fat p wx rs k (upd ls x v1) m w1 G w dp st)))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc G w dp st)
   (by
     (apply (fat_call_in g vs v1 (unchanged m) w1 dc) ((exact hes)) ((exact hg)) ((exact hc))
       ((exact hd))
@@ -608,7 +680,7 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (g IFn)
@@ -620,8 +692,8 @@
    (hg (= (fn_at p i) (some g)))
    (hc (fn_ties_at p wx rs g vs m wc v1 K1 w1))
    (hdead (-> (= (runs (life w1)) false) (= w w1)))
-   (hlive (forall ((m1 Mem)) (-> (K1 m1) (ties_fat p wx rs k (upd ls x v1) m1 w1 R w dp st)))))
-  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc R w dp st)
+   (hlive (forall ((m1 Mem)) (-> (K1 m1) (ties_fat p wx rs k (upd ls x v1) m1 w1 G w dp st)))))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc G w dp st)
   (by
     (apply (fat_call_in g vs v1 K1 w1 0) ((exact hes)) ((exact hg)) ((exact hc))
       ((exact (Nat.zero_le dp)))
@@ -639,7 +711,7 @@
    (ls (List (BitVec 64)) implicit)
    (m Mem implicit)
    (wc World implicit)
-   (R (-> (BitVec 64) Mem Prop) implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
    (w World implicit)
    (st Nat implicit)
    (g IFn)
@@ -650,14 +722,15 @@
    (hg (= (fn_at p i) (some g)))
    (hc (fn_ties_at p wx rs g vs m wc v1 (unchanged m) w1))
    (hdead (-> (= (runs (life w1)) false) (= w w1)))
-   (hlive (ties_fat p wx rs k (upd ls x v1) m w1 R w dp st)))
-  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc R w dp st)
+   (hlive (ties_fat p wx rs k (upd ls x v1) m w1 G w dp st)))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc G w dp st)
   (by
     (apply (fat_call_in_kept g vs v1 w1 0) ((exact hes)) ((exact hg)) ((exact hc))
       ((exact (Nat.zero_le dp)))
       ((exact hdead))
       ((exact hlive)))))
-;; a tail call of one: its outcome is the caller's
+;; a tail call of a function that may fail: its outcome is the caller's, where the ranges the
+;; call stands at are the caller's own
 (theorem fat_tail_in
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -682,15 +755,19 @@
    (hr (fn_ties_fin p wx rs g vs m wc R1 w1 dc st))
    (hd (<= dc dp))
    (hk (rel_gives R1 R)))
-  (ties_fat p wx rs (STail (CFn i) es) ls m wc R w dp st)
+  (ties_fat p wx rs (STail (CFn i) es) ls m wc (left rs R) w dp st)
   (by
     (unfold ties_fat)
     (intro o ho)
     (rw (<- hw))
+    (have hk2
+      (forall ((v (BitVec 64)) (m2 Mem) (s (List Seg))) (-> (left rs R1 v m2 s) (left rs R v m2 s)))
+      (intro v m2 s h)
+      (exact (And.intro (And.left h) (hk v m2 (And.right h)))))
     (cases (hr o ho)
       ((intro (wf gg)
          (apply (Exists.intro wf)
            ((apply And.intro
-              ((apply (tr_tail g vs) ((exact hes)) ((exact hg))
-                 ((exact (tr_weaken R1 hk (fn_ties_r_deeper dp hd (And.left gg)))))))
+              ((apply (g_tail g vs) ((exact hes)) ((exact hg))
+                 ((exact (g_weaken (left rs R1) hk2 (fn_ties_g_deeper dp hd (And.left gg)))))))
               ((exact (And.right gg)))))))))))

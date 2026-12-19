@@ -29,9 +29,9 @@
 (use Init.Option none some)
 
 ;; ---- the statement -------------------------------------------------------------------------------
-(def tied_r ((out Outcome) (R (-> (BitVec 64) Mem Prop)) (w World)) Prop
+(def tied_r ((out Outcome) (rs (List Seg)) (R (-> (BitVec 64) Mem Prop)) (w World)) Prop
   (match out
-    ((ORet v1 m1 o1) (and (R v1 m1) (= (os_world o1) w)))
+    ((ORet v1 m1 s1 o1) (and (= s1 rs) (and (R v1 m1) (= (os_world o1) w))))
     ((OEnd r) (and (= (runs (life w)) false) (forall ((x (BitVec 64))) (= (world_res x w) r))))))
 (def ties_r
   ((p (List IFn))
@@ -45,7 +45,7 @@
    (R (-> (BitVec 64) Mem Prop))
    (w World))
   Prop
-  (exists ((out Outcome)) (and (wends p wx rs dp s ls m o out) (tied_r out R w))))
+  (exists ((out Outcome)) (and (wends p wx rs dp s ls m o out) (tied_r out rs R w))))
 (def fn_ties_r
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
@@ -58,28 +58,30 @@
    (R (-> (BitVec 64) Mem Prop))
    (w World))
   Prop
-  (exists ((out Outcome)) (and (wfn_ans p wx rs dp g vs m o out) (tied_r out R w))))
+  (exists ((out Outcome)) (and (wfn_ans p wx rs dp g vs m o out) (tied_r out rs R w))))
 ;; the process ended in a callee: the caller's outcome is that end where its World is the callee's
 (theorem tied_r_end
-  ((r Res)
+  ((rs (List Seg))
+   (r Res)
    (R1 (-> (BitVec 64) Mem Prop))
    (w1 World)
    (R (-> (BitVec 64) Mem Prop))
    (w World)
-   (h (tied_r (OEnd r) R1 w1))
+   (h (tied_r (OEnd r) rs R1 w1))
    (hw (= w w1)))
-  (tied_r (OEnd r) R w)
+  (tied_r (OEnd r) rs R w)
   (by (rw hw) (exact h)))
 (theorem tied_end_r
-  ((r Res)
+  ((rs (List Seg))
+   (r Res)
    (R1 (-> (BitVec 64) Mem Prop))
    (w1 World)
    (v (BitVec 64))
    (K (-> Mem Prop))
    (w World)
-   (h (tied_r (OEnd r) R1 w1))
+   (h (tied_r (OEnd r) rs R1 w1))
    (hw (= w w1)))
-  (tied (OEnd r) v K w)
+  (tied (OEnd r) rs v K w)
   (by (rw hw) (exact h)))
 
 ;; ---- a rule for each statement form ----------------------------------------------------------------
@@ -118,9 +120,10 @@
    (hw (= (os_world o) w)))
   (ties_r p wx rs dp (SRet e) ls m o R w)
   (by
-    (apply (Exists.intro (ORet v m o))
+    (apply (Exists.intro (ORet v m rs o))
       ((apply And.intro ((exact (wends_ret p wx rs dp e ls m o v he)))
-         ((show (and (R v m) (= (os_world o) w))) (exact (And.intro hk hw))))))))
+         ((show (and (= rs rs) (and (R v m) (= (os_world o) w))))
+          (exact (And.intro (Eq.refl rs) (And.intro hk hw)))))))))
 (theorem tr_let
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -245,9 +248,12 @@
   (by
     (cases hr
       ((intro (out gg)
-         (have fin (-> (tied_r out R w) (tied_r out R2 w))
+         (have fin (-> (tied_r out rs R w) (tied_r out rs R2 w))
            (cases out
-             ((ORet (v0 m0 o0) (intro ht) (exact (And.intro (h v0 m0 (And.left ht)) (And.right ht))))
+             ((ORet (v0 m0 s0 o0) (intro ht)
+                (exact
+                  (And.intro (And.left ht)
+                    (And.intro (h v0 m0 (And.left (And.right ht))) (And.right (And.right ht))))))
               (OEnd (r) (intro ht) (exact ht)))))
          (apply (Exists.intro out) ((exact (And.intro (And.left gg) (fin (And.right gg)))))))))))
 (theorem tr_tail
@@ -325,22 +331,26 @@
     (cases hc
       ((intro (q gq)
          (have fin
-           (-> (wfn_ans p wx rs dp g vs m o q) (tied_r q R1 w1)
+           (-> (wfn_ans p wx rs dp g vs m o q) (tied_r q rs R1 w1)
              (ties_r p wx rs dp (SCall x (CFn i) es k) ls m o R w))
            (cases q
-             ((ORet (v0 m0 o0) (intro hq0 ht0) (have e2 (R1 v0 m0) (exact (And.left ht0)))
+             ((ORet (v0 m0 s0 o0) (intro hq0 ht1) (have e0 (= s0 rs) (exact (And.left ht1)))
+                (have ht0 (and (R1 v0 m0) (= (os_world o0) w1)) (exact (And.right ht1)))
+                (have e2 (R1 v0 m0) (exact (And.left ht0)))
                 (have e3 (= (os_world o0) w1) (exact (And.right ht0)))
                 (cases (hlive v0 m0 o0 e2 e3)
                   ((intro (out gk)
+                     (have hk0 (wends p wx s0 dp k (upd ls x v0) m0 o0 out)
+                       (rw e0)
+                       (exact (And.left gk)))
                      (apply (Exists.intro out)
                        ((exact
-                          (And.intro (wends_call g vs v0 m0 o0 hes hg hq0 (And.left gk))
-                            (And.right gk)))))))))
+                          (And.intro (wends_call g vs v0 m0 s0 o0 hes hg hq0 hk0) (And.right gk)))))))))
               (OEnd (r) (intro hq0 ht0) (have hst (= (runs (life w1)) false) (exact (And.left ht0)))
                 (apply (Exists.intro (OEnd r))
                   ((exact
                      (And.intro (wends_call_end g vs r hes hg hq0)
-                       (tied_r_end r R1 w1 R w ht0 (hdead hst))))))))))
+                       (tied_r_end rs r R1 w1 R w ht0 (hdead hst))))))))))
          (exact (fin (And.left gq) (And.right gq))))))))
 ;; a caller tied the old way, its callee this way
 (theorem tie_call_r
@@ -374,22 +384,26 @@
     (cases hc
       ((intro (q gq)
          (have fin
-           (-> (wfn_ans p wx rs dp g vs m o q) (tied_r q R1 w1)
+           (-> (wfn_ans p wx rs dp g vs m o q) (tied_r q rs R1 w1)
              (ties p wx rs dp (SCall x (CFn i) es k) ls m o v K w))
            (cases q
-             ((ORet (v0 m0 o0) (intro hq0 ht0) (have e2 (R1 v0 m0) (exact (And.left ht0)))
+             ((ORet (v0 m0 s0 o0) (intro hq0 ht1) (have e0 (= s0 rs) (exact (And.left ht1)))
+                (have ht0 (and (R1 v0 m0) (= (os_world o0) w1)) (exact (And.right ht1)))
+                (have e2 (R1 v0 m0) (exact (And.left ht0)))
                 (have e3 (= (os_world o0) w1) (exact (And.right ht0)))
                 (cases (hlive v0 m0 o0 e2 e3)
                   ((intro (out gk)
+                     (have hk0 (wends p wx s0 dp k (upd ls x v0) m0 o0 out)
+                       (rw e0)
+                       (exact (And.left gk)))
                      (apply (Exists.intro out)
                        ((exact
-                          (And.intro (wends_call g vs v0 m0 o0 hes hg hq0 (And.left gk))
-                            (And.right gk)))))))))
+                          (And.intro (wends_call g vs v0 m0 s0 o0 hes hg hq0 hk0) (And.right gk)))))))))
               (OEnd (r) (intro hq0 ht0) (have hst (= (runs (life w1)) false) (exact (And.left ht0)))
                 (apply (Exists.intro (OEnd r))
                   ((exact
                      (And.intro (wends_call_end g vs r hes hg hq0)
-                       (tied_end_r r R1 w1 v K w ht0 (hdead hst))))))))))
+                       (tied_end_r rs r R1 w1 v K w ht0 (hdead hst))))))))))
          (exact (fin (And.left gq) (And.right gq))))))))
 
 ;; ---- at a World, in the form a walk applies ----------------------------------------------------------

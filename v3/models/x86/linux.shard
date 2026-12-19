@@ -171,17 +171,21 @@
 (record Answer (how How) (rcx (BitVec 64)) (r11 (BitVec 64)))
 ;; What is outside a process, as far as the model follows it: the answers the kernel will give
 ;; the process's calls, in order; the bytes the process has written to descriptor 1, its
-;; standard output; and what it may read (os/how.shard `Fs`): the files, and the descriptors
-;; it has open with what each has yet to give.
-(record Os (ans (List Answer)) (out (List Nat)) (fs Fs))
+;; standard output; what it may read (os/how.shard `Fs`): the files, and the descriptors
+;; it has open with what each has yet to give; and the answers the kernel will give its
+;; requests for memory and its returns of it, in order (`mm`) — a list of their own: what a
+;; program means never asks for memory, so the answers its calls are given do not turn on
+;; how many such requests its code makes.
+(record Os (ans (List Answer)) (out (List Nat)) (fs Fs) (mm (List Answer)))
 ;; A KERNEL, as a run is given one: the answers it will give the process's calls, in order,
-;; and the files it holds, by their paths. It is an input of a run, as the arguments are: the
+;; the files it holds, by their paths, and the answers it will give the process's requests
+;; for memory. It is an input of a run, as the arguments are: the
 ;; model does not say what a kernel answers or holds, and a statement about a file is for
 ;; every kernel. The files are taken as they are when the process starts: nothing in the
 ;; model changes one.
-(record Kern (ans (List Answer)) (files (List (Prod (List Nat) (List Nat)))))
+(record Kern (ans (List Answer)) (files (List (Prod (List Nat) (List Nat)))) (mm (List Answer)))
 ;; a process's start: nothing written, no file open
-(fn os_start ((k Kern)) Os (MkOs (Kern.ans k) nil (fs_start (Kern.files k))))
+(fn os_start ((k Kern)) Os (MkOs (Kern.ans k) nil (fs_start (Kern.files k)) (Kern.mm k)))
 ;; the answer to the next call and the answers after it. When the list is used up the kernel
 ;; takes everything a call offers: the empty list is a kernel that never takes less and never
 ;; fails.
@@ -229,10 +233,11 @@
     ((HTook t)
      (MGo (sys_back c (next_answer (Os.ans o)) (w64 (took t n)))
        (MkOs (rest_answers (Os.ans o)) (List.append (Os.out o) (mem_bytes (Cpu.mem c) a (took t n)))
-         (Os.fs o))))
+         (Os.fs o)
+         (Os.mm o))))
     ((HErr e)
      (MGo (sys_back c (next_answer (Os.ans o)) (err_word e))
-       (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))))
+       (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))))
     (HKill (MEnd (RKill (Os.out o))))))
 ;; `write`: the count in rdx of bytes at the address in rsi, offered to the descriptor in rdi.
 ;; The model has a rule for descriptor 1 and for bytes that are all mapped to read.
@@ -269,13 +274,13 @@
      (match (file_at (Fs.files (Os.fs o)) path)
        (none
          (MGo (sys_back c (next_answer (Os.ans o)) (err_word err_absent))
-           (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))))
+           (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))))
        ((some bs)
         (MGo (sys_back c (next_answer (Os.ans o)) (w64 (fd_of t)))
-          (MkOs (rest_answers (Os.ans o)) (Os.out o) (fs_set (Os.fs o) (fd_of t) bs))))))
+          (MkOs (rest_answers (Os.ans o)) (Os.out o) (fs_set (Os.fs o) (fd_of t) bs) (Os.mm o))))))
     ((HErr e)
      (MGo (sys_back c (next_answer (Os.ans o)) (err_word e))
-       (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))))
+       (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))))
     (HKill (MEnd (RKill (Os.out o))))))
 ;; `open`: the path at the address in rdi, with the flags in rsi. The model has a rule for the
 ;; flags 0 — to read — and for a path whose 0 stands among the first 4096 bytes, all of them
@@ -304,10 +309,11 @@
          (next_answer (Os.ans o))
          (w64 (gave t n (List.length left))))
        (MkOs (rest_answers (Os.ans o)) (Os.out o)
-         (fs_set (Os.fs o) fd (List.drop (gave t n (List.length left)) left)))))
+         (fs_set (Os.fs o) fd (List.drop (gave t n (List.length left)) left))
+         (Os.mm o))))
     ((HErr e)
      (MGo (sys_back c (next_answer (Os.ans o)) (err_word e))
-       (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))))
+       (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))))
     (HKill (MEnd (RKill (Os.out o))))))
 ;; `read`: at most the count in rdx of bytes, to the address in rsi, from the descriptor in
 ;; rdi. The model has a rule for a descriptor an `open` of this run returned and for a range
@@ -321,14 +327,111 @@
        (MEnd (RStuck (WStore (w64_val (reg c 6)))))))))
 (fn on_read ((c Cpu) (o Os)) Move
   (read_on c o (map_lookup (w64_val (reg c 7)) (Fs.open (Os.fs o)))))
+;; ---- memory from the kernel --------------------------------------------------------------------
+;; whether the n bytes from a lie clear of a range, and of every range of a list
+(fn seg_clear ((s Seg) (a Nat) (n Nat)) Bool
+  (if (<= (+ a n) (Seg.lo s)) true
+  (if (<= (Seg.hi s) a) true
+  false)))
+(fn clear ((segs (List Seg)) (a Nat) (n Nat)) Bool
+  (measure (struct segs))
+  (match segs
+    (nil true)
+    ((cons s r) (if (seg_clear s a n) (clear r a n) false))))
+;; A RANGE A KERNEL MAY GRANT, of n bytes from a: it begins at a page of 4096, not below the
+;; lowest address a process may map, ends at or below the top of a process's addresses, and
+;; lies clear of every range the process has
+(fn fresh ((segs (List Seg)) (a Nat) (n Nat)) Bool
+  (if (= (% a 4096) 0)
+    (if (<= 65536 a) (if (<= (+ a n) 140737488355328) (clear segs a n) false) false)
+    false))
+;; n bytes of 0 from the address a
+(fn mem_zero ((m Mem) (a Nat) (n Nat)) Mem
+  (measure n)
+  (if (= n 0) m (mem_zero (mem_set m a 0) (+ a 1) (- n 1))))
+(fulfills mem_zero.dec_1 (by (intro p h) (exact (Nat.sub_one_lt h))))
+;; the answer's number of the error a kernel returns where it has no memory to give (12)
+(fn err_nomem () Nat 11)
+;; the outside after a request for memory or a return of it: the next memory answer used up
+(fn mm_next ((o Os)) Os (MkOs (Os.ans o) (Os.out o) (Os.fs o) (rest_answers (Os.mm o))))
+;; What an `mmap` of n bytes comes to, as the kernel's next MEMORY answer decides it: the
+;; address the answer names, where a range of n bytes from it may be granted (`fresh`) — the
+;; range is then mapped to read and write, holds zeros, and is one a `munmap` may be given
+;; (the permission's 8) —; an error — the answer's own, or that there is no memory where the
+;; answer names no such address: every answer is so one a kernel may give —; or the process's
+;; end. Nothing is said of a kernel that grants a range and ends the process when a page of
+;; it is first touched.
+(fn map_to ((c Cpu) (o Os) (n Nat)) Move
+  (match (Answer.how (next_answer (Os.mm o)))
+    ((HTook t)
+     (if (fresh (Cpu.segs c) t n)
+       (MGo
+         (sys_back
+           (Cpu.with_segs (cons (MkSeg t (+ t n) 14) (Cpu.segs c))
+             (Cpu.with_mem (mem_zero (Cpu.mem c) t n) c))
+           (next_answer (Os.mm o))
+           (w64 t))
+         (mm_next o))
+       (MGo (sys_back c (next_answer (Os.mm o)) (err_word err_nomem)) (mm_next o))))
+    ((HErr e) (MGo (sys_back c (next_answer (Os.mm o)) (err_word e)) (mm_next o)))
+    (HKill (MEnd (RKill (Os.out o))))))
+;; `mmap`: the model has a rule for a request of new memory where the kernel chooses — the
+;; address in rdi 0 —, of a length in rsi that is a positive multiple of a page, to read and
+;; write (rdx 3), private and of no file (r10 34, the descriptor in r8 -1, r9 0).
+(fn on_mmap ((c Cpu) (o Os)) Move
+  (if (= (w64_val (reg c 7)) 0)
+    (if (= (w64_val (reg c 2)) 3)
+      (if (= (w64_val (reg c 10)) 34)
+        (if (= (w64_val (reg c 8)) 18446744073709551615)
+          (if (= (w64_val (reg c 9)) 0)
+            (if (< 0 (w64_val (reg c 6)))
+              (if (= (% (w64_val (reg c 6)) 4096) 0) (map_to c o (w64_val (reg c 6)))
+              (MEnd (RStuck (WSyscall 9))))
+              (MEnd (RStuck (WSyscall 9))))
+            (MEnd (RStuck (WSyscall 9))))
+          (MEnd (RStuck (WSyscall 9))))
+        (MEnd (RStuck (WSyscall 9))))
+      (MEnd (RStuck (WSyscall 9))))
+    (MEnd (RStuck (WSyscall 9)))))
+;; whether a range is one a `munmap` may be given: the n bytes from a, as an `mmap` left them
+(fn seg_given ((s Seg) (a Nat) (n Nat)) Bool
+  (if (= (Seg.lo s) a) (if (= (Seg.hi s) (+ a n)) (if (= (band (Seg.perm s) 8) 8) true false) false)
+  false))
+;; the ranges without the first such range, where there is one
+(fn seg_out ((segs (List Seg)) (a Nat) (n Nat)) (Option (List Seg))
+  (measure (struct segs))
+  (match segs
+    (nil none)
+    ((cons s r)
+     (if (seg_given s a n) (some r)
+     (match (seg_out r a n)
+       (none none)
+       ((some r1) (some (cons s r1))))))))
+;; What a `munmap` of such a range comes to, as the kernel's next memory answer decides it:
+;; the range is no longer mapped — `segs1` are the ranges without it — and 0 is returned; it
+;; fails with an error's number, nothing changed; or it ends the process.
+(fn unmap_to ((c Cpu) (o Os) (segs1 (List Seg))) Move
+  (match (Answer.how (next_answer (Os.mm o)))
+    ((HTook t) (MGo (sys_back (Cpu.with_segs segs1 c) (next_answer (Os.mm o)) (w64 0)) (mm_next o)))
+    ((HErr e) (MGo (sys_back c (next_answer (Os.mm o)) (err_word e)) (mm_next o)))
+    (HKill (MEnd (RKill (Os.out o))))))
+;; `munmap`: the length in rsi of bytes from the address in rdi. The model has a rule for the
+;; whole of a range an `mmap` of this run granted, and for nothing else: not for a part of
+;; one, nor for a range the process was started with.
+(fn on_munmap ((c Cpu) (o Os)) Move
+  (match (seg_out (Cpu.segs c) (w64_val (reg c 7)) (w64_val (reg c 6)))
+    (none (MEnd (RStuck (WSyscall 11))))
+    ((some segs1) (unmap_to c o segs1))))
 ;; a system call, by the number in rax: 60 (exit) ends the process with the low byte of rdi, the
-;; status its parent is given; 1 is `write`, 0 `read`, 2 `open`
+;; status its parent is given; 1 is `write`, 0 `read`, 2 `open`, 9 `mmap`, 11 `munmap`
 (fn on_syscall ((c Cpu) (o Os)) Move
   (if (= (w64_val (reg c 0)) 60) (MEnd (RExit (% (w64_val (reg c 7)) 256) (Os.out o)))
   (if (= (w64_val (reg c 0)) 1) (on_write c o)
   (if (= (w64_val (reg c 0)) 0) (on_read c o)
   (if (= (w64_val (reg c 0)) 2) (on_open c o)
-  (MEnd (RStuck (WSyscall (w64_val (reg c 0))))))))))
+  (if (= (w64_val (reg c 0)) 9) (on_mmap c o)
+  (if (= (w64_val (reg c 0)) 11) (on_munmap c o)
+  (MEnd (RStuck (WSyscall (w64_val (reg c 0))))))))))))
 ;; one step of a run: the processor's, or a system call's
 (fn move ((c Cpu) (o Os)) Move
   (match (step c)
