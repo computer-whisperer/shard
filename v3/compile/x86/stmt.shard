@@ -41,16 +41,18 @@
 ;; whose code stands in the table at a: from a state c at a, inside a function entered in c0
 ;; with room for d + 6 words above f — the stack pointer j words up; from it the locals past
 ;; the sixth, sl, then the six saved registers and the return address, d words up; the first
-;; six locals in their registers; the base memory m0 as the run's memory mi on the data ranges
-;; and as c0's memory wherever the run may not write, and o outside the process — where the
-;; run of s (`wrun`) comes to an outcome, the processor arrives so (seam.shard `arrives`): for a
-;; return of v and the memory m2 with o2 outside, at a state that has returned to c0's caller
-;; with v in rax, the data ranges as m2 has them, every other byte outside the d + 6 words as
-;; c0 had it, and o2 outside; for the process's end in a callee, the run from c ends so.
+;; six locals in their registers; rs the ranges of the moment — what the kernel has granted so
+;; far, then the data ranges ds —; the base memory m0 as the run's memory mi on rs and as c0's
+;; memory wherever the run may not write, and o outside the process — where the run of s AT rs
+;; (`wrun`) comes to an outcome, the processor arrives so (seam.shard `arrives`): for a return
+;; of v, the memory m2 and the ranges s2 with o2 outside, at a state that has returned to c0's
+;; caller with v in rax, its ranges s2 as m2 has them, every other byte of the process's own
+;; ranges outside the d + 6 words as c0 had it, and o2 outside; for the process's end in a
+;; callee, the run from c ends so.
 (def sim
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -63,7 +65,8 @@
    (n Fuel))
   Prop
   (forall
-    ((s IStm)
+    ((rs (List Seg))
+     (s IStm)
      (ls (List (BitVec 64)))
      (mi Mem)
      (o Os)
@@ -87,9 +90,10 @@
       (= (List.length sl) (nsl nl))
       (= (+ j (List.length sl)) d)
       (agree rs mi m0)
-      (kept_mem rs f (+ d 6) (Cpu.mem c0) m0)
-      (data_ok c0 rs clo chi f (+ d 6))
-      (arrives rs f (+ d 6) c0 c o out))))
+      (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0)
+      (data_ok c0 ds clo chi f (+ d 6))
+      (ranges_at c ds rs)
+      (arrives ds f (+ d 6) c0 c o out))))
 
 ;; ---- a local set from rax -----------------------------------------------------------------------
 ;; rax into local x: its register set, or its word of the frame stored. The state after is
@@ -295,6 +299,7 @@
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -325,7 +330,7 @@
    (w0 (BitVec 64))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hrk (= (wrun n1 p wx rs dp k (upd ls x w0) mi o) (some out)))
    (hx (< x nl))
    (hck (= (cstm xs fs ts zs p nl a2 k) (some ck)))
@@ -340,9 +345,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (have hne (< 0 (List.length (saved c0))) (exact (Nat.zero_lt_succ 6)))
     (cases
@@ -360,15 +366,16 @@
                 (exact (And.right (And.right (And.right (And.right g7))))))
               (have hj7 (= (+ j (List.length sl7)) d) (rw hsl7) (rw (<- hsl)) (exact hj))
               (exact
-                (arrives_from rs f (+ d 6) c0 c c7 o out (And.left g7)
-                  (ih k (upd ls x w0) mi o out c7 a2 ck c0 f d nl m0 j sl7 hrk hck p3 hsn hrip7
+                (arrives_from ds f (+ d 6) c0 c c7 o out (And.left g7)
+                  (ih rs k (upd ls x w0) mi o out c7 a2 ck c0 f d nl m0 j sl7 hrk hck p3 hsn hrip7
                     (And.left (And.right (And.right g7)))
                     (And.left (And.right (And.right (And.right g7))))
                     hsl7
                     hj7
                     hag
                     hkm
-                    hdo)))))))))))
+                    hdo
+                    (ranges_framed hra (And.left g7) w (And.left (And.right (And.right g7)))))))))))))))
 
 ;; ---- a return -----------------------------------------------------------------------------------
 ;; the expression's code and the way out of the function, by steps of the processor alone; then
@@ -376,6 +383,7 @@
 (theorem ret_core
   ((p (List IFn))
    (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -409,9 +417,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (rets rs f (+ d 6) c0 c o v mi o)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (rets ds f (+ d 6) c0 c o v mi rs o)
   (by
     (cases (cstm_ret_inv xs fs ts zs p nl a e code hcs)
       ((intro (ce g) (have hce (= (cexp 0 e nl) (some ce)) (exact (And.left g)))
@@ -422,7 +431,9 @@
            (exact (And.right (placed_app tbl ce a (epi nl) hpl2))))
          (have hst (est tbl rs ls mi nl c)
            (exact
-             (est_framed c0 tbl clo chi f (+ d 6) m0 c j (saved c0) rs ls mi nl sl w hls hsl hag hdo)))
+             (est_framed c0 tbl clo chi f (+ d 6) m0 c j (saved c0) ds rs ls mi nl sl w hls hsl hag
+               hdo
+               hra)))
          (cases (cexp_ok tbl clo chi rs ls mi nl c a e ce v hall hchi hrip hst hce hev p1)
            ((intro (c1 g1) (have r1 (reaches c c1) (exact (And.left g1)))
               (have hv1 (= (reg c1 0) v) (exact (And.left (And.right g1))))
@@ -442,18 +453,32 @@
                    (have hag2 (agree rs mi (Cpu.mem c2))
                      (rw hmem)
                      (exact
-                       (agree_frame c0 rs clo chi f (+ d 6) mi m0 (Cpu.mem c) hdo hag (framed_mem w))))
-                   (have hkm2 (kept_mem rs f (+ d 6) (Cpu.mem c0) (Cpu.mem c2))
+                       (agree_frame c0 c ds rs clo chi f (+ d 6) mi m0 (Cpu.mem c) (framed_room w)
+                         hdo
+                         (framed_segs w)
+                         hra
+                         hag
+                         (framed_mem w))))
+                   (have hkm2 (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) (Cpu.mem c2))
                      (rw hmem)
-                     (exact (kept_frame rs f (+ d 6) (Cpu.mem c0) m0 (Cpu.mem c) hkm (framed_mem w))))
+                     (exact
+                       (kept_frame ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0 (Cpu.mem c) hkm
+                         (framed_mem w))))
+                   (have r12 (reaches c c2) (exact (reaches_trans c c1 c2 r1 r2)))
+                   (have hra2 (ranges_at c2 ds rs)
+                     (exact
+                       (ranges_reaches c c2 ds rs hra (reaches_maps c c2 r12)
+                         (Eq.trans (kept_segs c0 c2 (returned_kept c0 c2 hret))
+                           (Eq.symm (framed_segs w))))))
                    (have hv2 (= (reg c2 0) v)
                      (rw (And.left (And.right (And.right g2))))
                      (exact hv1))
-                   (exact (rets_reaches (reaches_trans c c1 c2 r1 r2) hv2 hag2 hkm2 hret)))))))))))))
+                   (exact (rets_reaches r12 hv2 hra2 hag2 hkm2 hret)))))))))))))
 (theorem sim_ret
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -489,14 +514,16 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (cases (wrun_ret_inv p wx rs dp n1 e ls mi o out hrun)
-      ((intro (v g) (rw (And.right g)) (show (rets rs f (+ d 6) c0 c o v mi o))
+      ((intro (v g) (rw (And.right g)) (show (rets ds f (+ d 6) c0 c o v mi rs o))
          (exact
-           (ret_core p rs tbl clo chi xs fs ts zs e ls mi o v c a code c0 f d nl m0 j sl hall hchi
+           (ret_core p rs ds tbl clo chi xs fs ts zs e ls mi o v c a code c0 f d nl m0 j sl hall
+             hchi
              (And.left g)
              hcs
              hpl
@@ -507,7 +534,8 @@
              hj
              hag
              hkm
-             hdo)))))))
+             hdo
+             hra)))))))
 
 ;; ---- a local set --------------------------------------------------------------------------------
 ;; the expression's code, then rax into the local and the rest of the statement
@@ -515,6 +543,7 @@
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -544,7 +573,7 @@
    (sl (List (BitVec 64)))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hrun (= (wrun (FS n1) p wx rs dp (SLet x e k) ls mi o) (some out)))
    (hcs (= (cstm xs fs ts zs p nl a (SLet x e k)) (some code)))
    (hpl (placed tbl a code))
@@ -555,9 +584,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (have hsn2 (<= (+ (sneed xs fs ts zs bw p nl k) (* bw dp)) j) (exact hsn))
     (have hx (< x nl) (exact (And.left (cstm_let_inv xs fs ts zs p nl a x e k code hcs))))
@@ -588,10 +618,12 @@
                      (arith))
                    (have hst (est tbl rs ls mi nl c)
                      (exact
-                       (est_framed c0 tbl clo chi f (+ d 6) m0 c j (saved c0) rs ls mi nl sl w hls
+                       (est_framed c0 tbl clo chi f (+ d 6) m0 c j (saved c0) ds rs ls mi nl sl w
+                         hls
                          hsl
                          hag
-                         hdo)))
+                         hdo
+                         hra)))
                    (cases
                      (cexp_ok tbl clo chi rs ls mi nl c a e ce w0 hall hchi hrip hst hce hev p1)
                      ((intro (c1 q1) (have r1 (reaches c c1) (exact (And.left q1)))
@@ -607,8 +639,8 @@
                           (rw (scratch_regs c c1 hsc))
                           (exact hls))
                         (exact
-                          (arrives_from rs f (+ d 6) c0 c c1 o out r1
-                            (store_k p wx rs dp tbl clo chi xs fs ts zs bw n1 x k ls mi o out c1
+                          (arrives_from ds f (+ d 6) c0 c c1 o out r1
+                            (store_k p wx rs ds dp tbl clo chi xs fs ts zs bw n1 x k ls mi o out c1
                               (+ a (isize ce))
                               (+ a (+ (isize ce) (List.length (encode (st_loc x)))))
                               ck
@@ -638,4 +670,5 @@
                               hj
                               hag
                               hkm
-                              hdo)))))))))))))))))
+                              hdo
+                              (ranges_reaches c c1 ds rs hra (reaches_maps c c1 r1) (And.left hsc)))))))))))))))))))

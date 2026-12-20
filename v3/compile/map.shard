@@ -12,6 +12,7 @@
 ;;; representation and no way to allot.
 (import "tie_f.shard")
 (import "../models/x86/write.shard")
+(import "../models/x86/maps.shard")
 (use std.mem)
 (use os.world)
 (use os.how)
@@ -33,6 +34,7 @@
 (use compile.tie_f)
 (use models.x86.laws)
 (use models.x86.linux)
+(use models.x86.maps)
 (use models.x86.linux.Answer)
 (use models.x86.linux.Os)
 (use models.x86.linux.Outcome)
@@ -46,208 +48,14 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 
-;; ---- what the ranges hold -------------------------------------------------------------------------
-;; whether an address lies in a range, and in some range of a list — whatever it permits
-(fn seg_has ((s Seg) (x Nat)) Bool (if (<= (Seg.lo s) x) (if (< x (Seg.hi s)) true false) false))
-(fn held ((rs (List Seg)) (x Nat)) Bool
-  (measure (struct rs))
-  (match rs
-    (nil false)
-    ((cons s r) (if (seg_has s x) true (held r x)))))
+;; ---- the memory given, on all that was mapped ----------------------------------------------------
 ;; THE MEMORY GIVEN, ON EVERY ADDRESS THE RANGES HOLD: m2 is m there. What a function leaves
 ;; that mapped memory, wrote it and gave it back
 (def kept_on ((rs (List Seg)) (m Mem) (m2 Mem)) Prop
   (forall ((x Nat)) (-> (= (held rs x) true) (= (mem_get m2 x) (mem_get m x)))))
 (theorem kept_refl ((rs (List Seg)) (m Mem)) (kept_on rs m m) (by (intro x h) rfl))
-;; an address a range holds an access at is one it holds
-(theorem mapped_held ((rs (List Seg)) (x Nat) (need Nat))
-  (-> (= (mapped rs x 1 need) true) (= (held rs x) true))
-  (by
-    (induction rs
-      ((nil () (intro h) (have hx (= (mapped (@List.nil Seg) x 1 need) false) rfl)
-         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
-       (cons (s r ih) (intro h)
-         (cases (seg_holds s x 1 need) hc
-           ((true ()
-              (have k
-                (and (<= (Seg.lo s) x)
-                  (and (<= (+ x 1) (Seg.hi s)) (= (band (Seg.perm s) need) need)))
-                (exact (seg_holds_true s x 1 need hc)))
-              (have g1 (<= (Seg.lo s) x) (exact (And.left k)))
-              (have g2 (< x (Seg.hi s))
-                (have k2 (<= (+ x 1) (Seg.hi s)) (exact (And.left (And.right k))))
-                (arith k2))
-              (have e (= (seg_has s x) true)
-                (rw seg_has.eq_1)
-                (rw (if_pos g1))
-                (rw (if_pos g2))
-                rfl)
-              (rw held.eq_2)
-              (rw e)
-              rfl)
-            (false ()
-              (have hr (= (mapped r x 1 need) true)
-                (rw (<- (mapped_skip s r x 1 need hc)))
-                (exact h))
-              (rw held.eq_2)
-              (rw (ih hr))
-              (cases (seg_has s x) hs2 ((true () rfl) (false () rfl)))))))))))
-
-;; ---- a range clear of what is mapped -----------------------------------------------------------------
-(theorem seg_clear_not_has
-  ((s Seg) (a Nat) (n Nat) (x Nat) (h (= (seg_clear s a n) true)) (h1 (<= a x)) (h2 (< x (+ a n))))
-  (= (seg_has s x) false)
-  (by
-    (cases (Nat.decLe (+ a n) (Seg.lo s))
-      ((isTrue (g) (have ng (Not (<= (Seg.lo s) x)) (arith g h2)) (rw seg_has.eq_1) (rw (if_neg ng))
-         rfl)
-       (isFalse (g)
-         (cases (Nat.decLe (Seg.hi s) a)
-           ((isTrue (g3) (have ng (Not (< x (Seg.hi s))) (arith g3 h1))
-              (cases (Nat.decLe (Seg.lo s) x)
-                ((isTrue (g4) (rw seg_has.eq_1) (rw (if_pos g4)) (rw (if_neg ng)) rfl)
-                 (isFalse (g4) (rw seg_has.eq_1) (rw (if_neg g4)) rfl))))
-            (isFalse (g3)
-              (have hx (= (seg_clear s a n) false)
-                (rw seg_clear.eq_1)
-                (rw (if_neg g))
-                (rw (if_neg g3))
-                rfl)
-              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
-;; no address of such a range is held
-(theorem clear_not_held ((rs (List Seg)) (a Nat) (n Nat) (x Nat) (h1 (<= a x)) (h2 (< x (+ a n))))
-  (-> (= (clear rs a n) true) (= (held rs x) false))
-  (by
-    (induction rs
-      ((nil () (intro h) rfl)
-       (cons (s r ih) (intro h)
-         (cases (seg_clear s a n) hc
-           ((true () (have e (= (clear (cons s r) a n) (clear r a n)) (rw clear.eq_2) (rw hc) rfl)
-              (have hr (= (clear r a n) true) (exact (Eq.trans (Eq.symm e) h)))
-              (rw held.eq_2)
-              (rw (seg_clear_not_has s a n x hc h1 h2))
-              (exact (ih hr)))
-            (false () (have hx (= (clear (cons s r) a n) false) (rw clear.eq_2) (rw hc) rfl)
-              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
-;; and so is every part of it
-(theorem seg_clear_in
-  ((s Seg)
-   (a Nat)
-   (n Nat)
-   (q Nat)
-   (k Nat)
-   (h1 (<= a q))
-   (h2 (<= (+ q k) (+ a n)))
-   (h (= (seg_clear s a n) true)))
-  (= (seg_clear s q k) true)
-  (by
-    (cases (Nat.decLe (+ a n) (Seg.lo s))
-      ((isTrue (g) (have g2 (<= (+ q k) (Seg.lo s)) (arith g h2)) (rw seg_clear.eq_1)
-         (rw (if_pos g2))
-         rfl)
-       (isFalse (g)
-         (cases (Nat.decLe (Seg.hi s) a)
-           ((isTrue (g3) (have g4 (<= (Seg.hi s) q) (arith g3 h1))
-              (cases (Nat.decLe (+ q k) (Seg.lo s))
-                ((isTrue (g5) (rw seg_clear.eq_1) (rw (if_pos g5)) rfl)
-                 (isFalse (g5) (rw seg_clear.eq_1) (rw (if_neg g5)) (rw (if_pos g4)) rfl))))
-            (isFalse (g3)
-              (have hx (= (seg_clear s a n) false)
-                (rw seg_clear.eq_1)
-                (rw (if_neg g))
-                (rw (if_neg g3))
-                rfl)
-              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
-(theorem clear_in
-  ((rs (List Seg)) (a Nat) (n Nat) (q Nat) (k Nat) (h1 (<= a q)) (h2 (<= (+ q k) (+ a n))))
-  (-> (= (clear rs a n) true) (= (clear rs q k) true))
-  (by
-    (induction rs
-      ((nil () (intro h) rfl)
-       (cons (s r ih) (intro h)
-         (cases (seg_clear s a n) hc
-           ((true () (have e (= (clear (cons s r) a n) (clear r a n)) (rw clear.eq_2) (rw hc) rfl)
-              (have hr (= (clear r a n) true) (exact (Eq.trans (Eq.symm e) h)))
-              (rw clear.eq_2)
-              (rw (seg_clear_in s a n q k h1 h2 hc))
-              (exact (ih hr)))
-            (false () (have hx (= (clear (cons s r) a n) false) (rw clear.eq_2) (rw hc) rfl)
-              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
-;; what a range a kernel may grant is: at a page, within a process's addresses, clear
-(theorem fresh_inv ((rs (List Seg)) (a Nat) (n Nat) (h (= (fresh rs a n) true)))
-  (and (= (% a 4096) 0)
-    (and (<= 65536 a) (and (<= (+ a n) 140737488355328) (= (clear rs a n) true))))
-  (by
-    (cases (Nat.decEq (% a 4096) 0)
-      ((isFalse (g1) (have hx (= (fresh rs a n) false) (rw fresh.eq_1) (rw (if_neg g1)) rfl)
-         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
-       (isTrue (g1)
-         (cases (Nat.decLe 65536 a)
-           ((isFalse (g2)
-              (have hx (= (fresh rs a n) false)
-                (rw fresh.eq_1)
-                (rw (if_pos g1))
-                (rw (if_neg g2))
-                rfl)
-              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
-            (isTrue (g2)
-              (cases (Nat.decLe (+ a n) 140737488355328)
-                ((isFalse (g3)
-                   (have hx (= (fresh rs a n) false)
-                     (rw fresh.eq_1)
-                     (rw (if_pos g1))
-                     (rw (if_pos g2))
-                     (rw (if_neg g3))
-                     rfl)
-                   (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
-                 (isTrue (g3)
-                   (have e (= (fresh rs a n) (clear rs a n))
-                     (rw fresh.eq_1)
-                     (rw (if_pos g1))
-                     (rw (if_pos g2))
-                     (rw (if_pos g3))
-                     rfl)
-                   (exact (And.intro g1 (And.intro g2 (And.intro g3 (Eq.trans (Eq.symm e) h))))))))))))))))
 
 ;; ---- the memory after a grant, and after a store into the range ----------------------------------------
-(theorem mem_zero_zero ((m Mem) (a Nat)) (= (mem_zero m a 0) m)
-  (by (rw mem_zero.eq_1) (rw (if_pos (Eq.refl 0))) rfl))
-(theorem mem_zero_succ ((m Mem) (a Nat) (n Nat))
-  (= (mem_zero m a (+ n 1)) (mem_zero (mem_set m a 0) (+ a 1) n))
-  (by (have hne (Not (= (+ n 1) 0)) (arith)) (rw mem_zero.eq_1) (rw (if_neg hne)) rfl))
-;; the bytes outside the range are as they were
-(theorem mem_zero_out ((n Nat))
-  (forall ((m Mem) (a Nat) (x Nat))
-    (-> (or (< x a) (<= (+ a n) x)) (= (mem_get (mem_zero m a n) x) (mem_get m x))))
-  (by
-    (induction n
-      ((zero () (intro m a x h) (show (= (mem_get (mem_zero m a 0) x) (mem_get m x)))
-         (rw (mem_zero_zero m a))
-         rfl)
-       (succ (j ih) (intro m a x h0) (have h (or (< x a) (<= (+ a (+ j 1)) x)) (exact h0))
-         (have hn (or (< x (+ a 1)) (<= (+ (+ a 1) j) x))
-           (cases h ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith)))))))
-         (have hx (Not (= x a))
-           (cases h
-             ((inl (hl) (exact (Nat.ne_of_lt hl)))
-              (inr (hr) (have g (< a x) (arith)) (exact (Nat.ne_of_gt g))))))
-         (show (= (mem_get (mem_zero m a (+ j 1)) x) (mem_get m x)))
-         (rw (mem_zero_succ m a j))
-         (rw (ih (mem_set m a 0) (+ a 1) x hn))
-         (exact (mem_set_other m a 0 x hx)))))))
-;; an address outside a range that is clear, where it is held
-(theorem held_outside
-  ((rs (List Seg)) (a Nat) (n Nat) (x Nat) (hc (= (clear rs a n) true)) (hx (= (held rs x) true)))
-  (or (< x a) (<= (+ a n) x))
-  (by
-    (cases (Nat.decLt x a)
-      ((isTrue (g1) (exact (Or.inl g1)))
-       (isFalse (g1)
-         (cases (Nat.decLe (+ a n) x)
-           ((isTrue (g2) (exact (Or.inr g2)))
-            (isFalse (g2) (have h1 (<= a x) (arith g1)) (have h2 (< x (+ a n)) (arith g2))
-              (have e (= (held rs x) false) (exact (clear_not_held rs a n x h1 h2 hc)))
-              (exact (absurd (Eq.trans (Eq.symm e) hx) Bool.false_ne_true))))))))))
 ;; a granted range's zeros change nothing that was mapped
 (theorem kept_zero ((rs (List Seg)) (m Mem) (a Nat) (n Nat) (hf (= (fresh rs a n) true)))
   (kept_on rs m (mem_zero m a n))

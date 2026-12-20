@@ -34,15 +34,15 @@
 (use compile.x86.entry)
 
 ;; ---- what the callees are -----------------------------------------------------------------------
-;; a callee's answer on n arguments, with what is outside: the outcome a statement's run takes
-;; from it, on some fuel
+;; a callee's answer on n arguments, at the ranges of the moment and with what is outside: the
+;; outcome a statement's run takes from it, on some fuel
 (def cal_ans
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
    (dp Nat)
    (cal ICallee)
    (n Nat)
+   (rs (List Seg))
    (vs (List (BitVec 64)))
    (m Mem)
    (o Os)
@@ -56,7 +56,7 @@
 (def env_ok
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -68,8 +68,8 @@
   Prop
   (forall ((cal ICallee) (n Nat) (en (Prod Nat Nat)))
     (-> (= (callee_at xs fs zs p cal n) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (call_room bw dp cal (Prod.snd en)) rs
-        (cal_ans p wx rs dp cal n)))))
+      (wrealizes tbl clo chi (Prod.fst en) (call_room bw dp cal (Prod.snd en)) ds
+        (cal_ans p wx dp cal n)))))
 ;; a call whose callee's run has an outcome has room: what the statement's need counts for the
 ;; call, with the words of the run's depth, covers the return address and the callee's room.
 ;; A call that may nest has no outcome at the depth 0; above it, the words of one level are
@@ -342,8 +342,9 @@
 ;; ---- what a call comes to ---------------------------------------------------------------------
 ;; A call that returns: from the state c1 at the call instruction, with o outside, the processor
 ;; comes to a state c6 at the instruction after the call with v1 in rax, what a callee keeps
-;; kept, described as c1 was with its own memory as the base, that memory as m1 on the data
-;; ranges and as the function's entry memory wherever the run may not write — and o1 outside.
+;; kept, described as c1 was with its own memory as the base, its ranges of the moment s1,
+;; that memory as m1 on them and as the function's entry memory wherever the run may not
+;; write — and o1 outside.
 (def call_ret
   ((c0 Cpu)
    (tbl (List (Prod Nat (Prod Instr Nat))))
@@ -355,12 +356,13 @@
    (j Nat)
    (w (BitVec 64))
    (ws (List (BitVec 64)))
-   (rs (List Seg))
+   (ds (List Seg))
    (pc Nat)
    (len Nat)
    (o Os)
    (v1 (BitVec 64))
    (m1 Mem)
+   (s1 (List Seg))
    (o1 Os))
   Prop
   (exists ((c6 Cpu))
@@ -369,7 +371,8 @@
         (and (= (reg c6 0) v1)
           (and (kept (pushed c1 (w64 (+ pc len))) c6)
             (and (framed c0 tbl clo chi f k (Cpu.mem c6) c6 (+ j 1) (cons w ws))
-              (and (agree rs m1 (Cpu.mem c6)) (kept_mem rs f k (Cpu.mem c0) (Cpu.mem c6))))))))))
+              (and (agree s1 m1 (Cpu.mem c6))
+                (and (kept_mem ds (Cpu.segs c0) f k (Cpu.mem c0) (Cpu.mem c6)) (ranges_at c6 ds s1))))))))))
 ;; a call by its callee's outcome: it returns so, or the process ends in the callee and the
 ;; run from the call instruction ends so
 (def called
@@ -383,24 +386,25 @@
    (j Nat)
    (w (BitVec 64))
    (ws (List (BitVec 64)))
-   (rs (List Seg))
+   (ds (List Seg))
    (pc Nat)
    (len Nat)
    (o Os)
    (q Outcome))
   Prop
   (match q
-    ((ORet v1 m1 o1) (call_ret c0 tbl clo chi f k c1 j w ws rs pc len o v1 m1 o1))
+    ((ORet v1 m1 s1 o1) (call_ret c0 tbl clo chi f k c1 j w ws ds pc len o v1 m1 s1 o1))
     ((OEnd r) (ends_at c1 o r))))
 
 ;; ---- THE LAW OF A CALL --------------------------------------------------------------------------
 ;; A state c1 inside a function, described j + 1 words up, stands at a call instruction whose
 ;; target is the entry of code that realizes the answer A with a need of kc words, kc no more
-;; than j. The state holds the arguments vs; the base memory m0 is the caller's run's memory mi
-;; on the data ranges; and A, on vs and mi, is the word v1 and the memory m1. Then the processor
-;; comes to a state c6 at the instruction after the call with v1 in rax, what a callee keeps
-;; kept, described as c1 was with its own memory as the base, that memory as m1 on the data
-;; ranges and as the function's entry memory wherever the run may not write.
+;; than j. The state holds the arguments vs; its ranges of the moment are rs; the base memory
+;; m0 is the caller's run's memory mi on them; and A, on rs, vs and mi, is the word v1, the
+;; memory m1 and the ranges s1. Then the processor comes to a state c6 at the instruction
+;; after the call with v1 in rax, what a callee keeps kept, described as c1 was with its own
+;; memory as the base, its ranges s1, that memory as m1 on them and as the function's entry
+;; memory wherever the run may not write.
 (theorem call_law
   ((c0 Cpu)
    (tbl (List (Prod Nat (Prod Instr Nat))))
@@ -414,30 +418,32 @@
    (w (BitVec 64))
    (ws (List (BitVec 64)))
    (rs (List Seg))
+   (ds (List Seg))
    (mi Mem)
    (vs (List (BitVec 64)))
    (o Os)
    (q Outcome)
    (ea Nat)
    (kc Nat)
-   (A (-> (List (BitVec 64)) Mem Os Outcome Prop))
+   (A (-> (List Seg) (List (BitVec 64)) Mem Os Outcome Prop))
    (pc Nat)
    (dd Nat)
    (len Nat)
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
    (w1 (framed c0 tbl clo chi f k m0 c1 (+ j 1) (cons w ws)))
-   (hdo (data_ok c0 rs clo chi f k))
+   (hdo (data_ok c0 ds clo chi f k))
+   (hra (ranges_at c1 ds rs))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f k (Cpu.mem c0) m0))
-   (hreal (wrealizes tbl clo chi ea kc rs A))
-   (hans (A vs mi o q))
+   (hkm (kept_mem ds (Cpu.segs c0) f k (Cpu.mem c0) m0))
+   (hreal (wrealizes tbl clo chi ea kc ds A))
+   (hans (A rs vs mi o q))
    (hargs (args_in c1 vs))
    (hkc (<= kc j))
    (hrip1 (= (Cpu.rip c1) (w64 pc)))
    (hs (= (site tbl pc) (some (Prod.mk (Call dd) len))))
    (htgt (= (w64_add (w64 (+ pc len)) (w64 dd)) (w64 ea))))
-  (called c0 tbl clo chi f k c1 j w ws rs pc len o q)
+  (called c0 tbl clo chi f k c1 j w ws ds pc len o q)
   (by
     (have w2
       (framed c0 tbl clo chi f k m0 (pushed c1 (w64 (+ pc len))) j
@@ -458,9 +464,10 @@
           hlo)))
     (have hl (= (+ j (+ (+ (List.length ws) 1) 1)) (+ k 1)) (exact (framed_len w2)))
     (have hhi (<= (+ (+ f (* 8 (- j kc))) (* 8 (+ kc 1))) (+ f (* 8 (+ k 1)))) (arith ee hl))
-    (have hdo2 (data_ok (pushed c1 (w64 (+ pc len))) rs clo chi (+ f (* 8 (- j kc))) kc)
+    (have hra2 (ranges_at (pushed c1 (w64 (+ pc len))) ds rs) (exact hra))
+    (have hdo2 (data_ok (pushed c1 (w64 (+ pc len))) ds clo chi (+ f (* 8 (- j kc))) kc)
       (exact
-        (data_sub c0 (pushed c1 (w64 (+ pc len))) rs clo chi f k (+ f (* 8 (- j kc))) kc hdo
+        (data_sub c0 (pushed c1 (w64 (+ pc len))) ds clo chi f k (+ f (* 8 (- j kc))) kc hdo
           (framed_segs w2)
           hlo
           hhi)))
@@ -476,7 +483,13 @@
     (have hargs2 (args_in (pushed c1 (w64 (+ pc len))) vs) (exact (And.intro (And.left hargs) hx)))
     (have hag2 (agree rs mi (Cpu.mem (pushed c1 (w64 (+ pc len)))))
       (exact
-        (agree_frame c0 rs clo chi f k mi m0 (Cpu.mem (pushed c1 (w64 (+ pc len)))) hdo hag
+        (agree_frame c0 (pushed c1 (w64 (+ pc len))) ds rs clo chi f k mi m0
+          (Cpu.mem (pushed c1 (w64 (+ pc len))))
+          (framed_room w2)
+          hdo
+          (framed_segs w2)
+          hra2
+          hag
           (framed_mem w2))))
     (have hstep (reaches c1 (at_pc (pushed c1 (w64 (+ pc len))) (w64 ea)))
       (apply (t_call tbl clo chi pc dd len ea) ((exact hall)) ((exact hchi))
@@ -487,44 +500,56 @@
         ((exact htgt))
         ((exact (reaches_refl (at_pc (pushed c1 (w64 (+ pc len))) (w64 ea)))))))
     (have hd
-      (arrives rs (+ f (* 8 (- j kc))) kc (pushed c1 (w64 (+ pc len)))
+      (arrives ds (+ f (* 8 (- j kc))) kc (pushed c1 (w64 (+ pc len)))
         (at_pc (pushed c1 (w64 (+ pc len))) (w64 ea))
         o
         q)
       (exact
-        (hreal (pushed c1 (w64 (+ pc len))) vs mi (+ f (* 8 (- j kc))) o q (framed_code w2) hargs2
+        (hreal (pushed c1 (w64 (+ pc len))) rs vs mi (+ f (* 8 (- j kc))) o q (framed_code w2)
+          hargs2
           hroom2
           hdo2
+          hra2
           hag2
           hans)))
     (have fin
       (->
-        (arrives rs (+ f (* 8 (- j kc))) kc (pushed c1 (w64 (+ pc len)))
+        (arrives ds (+ f (* 8 (- j kc))) kc (pushed c1 (w64 (+ pc len)))
           (at_pc (pushed c1 (w64 (+ pc len))) (w64 ea))
           o
           q)
-        (called c0 tbl clo chi f k c1 j w ws rs pc len o q))
+        (called c0 tbl clo chi f k c1 j w ws ds pc len o q))
       (cases q
-        ((ORet (v1 m1 o1)
+        ((ORet (v1 m1 s1 o1)
            (show
              (->
-               (rets rs (+ f (* 8 (- j kc))) kc (pushed c1 (w64 (+ pc len)))
+               (rets ds (+ f (* 8 (- j kc))) kc (pushed c1 (w64 (+ pc len)))
                  (at_pc (pushed c1 (w64 (+ pc len))) (w64 ea))
                  o
                  v1
                  m1
+                 s1
                  o1)
-               (call_ret c0 tbl clo chi f k c1 j w ws rs pc len o v1 m1 o1)))
+               (call_ret c0 tbl clo chi f k c1 j w ws ds pc len o v1 m1 s1 o1)))
            (intro gg)
            (cases gg
              ((intro (c6 g) (have hv6 (= (reg c6 0) v1) (exact (And.left (And.right g))))
-                (have hag6 (agree rs m1 (Cpu.mem c6)) (exact (And.left (And.right (And.right g)))))
-                (have hkm6
-                  (kept_mem rs (+ f (* 8 (- j kc))) kc (Cpu.mem (pushed c1 (w64 (+ pc len))))
-                    (Cpu.mem c6))
+                (have hra6 (ranges_at c6 ds s1) (exact (And.left (And.right (And.right g)))))
+                (have hag6 (agree s1 m1 (Cpu.mem c6))
                   (exact (And.left (And.right (And.right (And.right g))))))
+                (have hkm6
+                  (kept_mem ds (Cpu.segs (pushed c1 (w64 (+ pc len)))) (+ f (* 8 (- j kc))) kc
+                    (Cpu.mem (pushed c1 (w64 (+ pc len))))
+                    (Cpu.mem c6))
+                  (exact (And.left (And.right (And.right (And.right (And.right g)))))))
+                (have hkm6b
+                  (kept_mem ds (Cpu.segs c0) (+ f (* 8 (- j kc))) kc
+                    (Cpu.mem (pushed c1 (w64 (+ pc len))))
+                    (Cpu.mem c6))
+                  (rw (<- (framed_segs w2)))
+                  (exact hkm6))
                 (have hret6 (returned (pushed c1 (w64 (+ pc len))) c6)
-                  (exact (And.right (And.right (And.right (And.right g))))))
+                  (exact (And.right (And.right (And.right (And.right (And.right g)))))))
                 (have w6 (framed c0 tbl clo chi f k (Cpu.mem c6) c6 (+ j 1) (cons w ws))
                   (exact
                     (framed_back_kept c0 tbl clo chi f k m0 (pushed c1 (w64 (+ pc len))) j
@@ -532,7 +557,7 @@
                       w
                       ws
                       c6
-                      rs
+                      ds
                       (+ f (* 8 (- j kc)))
                       kc
                       w2
@@ -543,14 +568,16 @@
                       hlo)))
                 (have hrip6 (= (Cpu.rip c6) (w64 (+ pc len))) (exact (framed_back_at w2 hret6)))
                 (have hhi2 (<= (+ (+ f (* 8 (- j kc))) (* 8 kc)) (+ f (* 8 k))) (arith ee hl))
-                (have hkm7 (kept_mem rs f k (Cpu.mem c0) (Cpu.mem c6))
+                (have hkm7 (kept_mem ds (Cpu.segs c0) f k (Cpu.mem c0) (Cpu.mem c6))
                   (exact
-                    (kept_call rs f k (+ f (* 8 (- j kc))) kc (Cpu.mem c0)
+                    (kept_call ds (Cpu.segs c0) f k (+ f (* 8 (- j kc))) kc (Cpu.mem c0)
                       (Cpu.mem (pushed c1 (w64 (+ pc len))))
                       (Cpu.mem c6)
-                      (kept_frame rs f k (Cpu.mem c0) m0 (Cpu.mem (pushed c1 (w64 (+ pc len)))) hkm
+                      (kept_frame ds (Cpu.segs c0) f k (Cpu.mem c0) m0
+                        (Cpu.mem (pushed c1 (w64 (+ pc len))))
+                        hkm
                         (framed_mem w2))
-                      hkm6
+                      hkm6b
                       hlo
                       hhi2)))
                 (have rr (comes c1 o c6 o1)
@@ -565,7 +592,8 @@
                            ((apply And.intro
                               ((exact (returned_kept (pushed c1 (w64 (+ pc len))) c6 hret6)))
                               ((apply And.intro ((exact w6))
-                                 ((apply And.intro ((exact hag6)) ((exact hkm7)))))))))))))))))))
+                                 ((apply And.intro ((exact hag6))
+                                    ((apply And.intro ((exact hkm7)) ((exact hra6)))))))))))))))))))))
          (OEnd (r)
            (show (-> (ends_at (at_pc (pushed c1 (w64 (+ pc len))) (w64 ea)) o r) (ends_at c1 o r)))
            (intro gg)

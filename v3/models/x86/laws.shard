@@ -991,6 +991,160 @@
                      (exact (absurd (Eq.symm (Eq.trans (Eq.symm hx) h0)) (Option.some_ne_none c1))))))))))
          (exact (hall n c hn)))))))
 
+;; ---- what a step leaves of the granted ranges ------------------------------------------------
+;; NO STEP OF THE PROCESSOR CHANGES WHAT THE KERNEL GRANTED: `Cpu.maps` is changed by the
+;; kernel's calls alone (linux.shard `mmap`, `munmap`). Said of a write's result and of a
+;; step's, proven by the cases of an instruction, and then of a run of steps: the granted
+;; ranges of a state the processor `reaches` are those of the state it came from.
+(def wr_keeps ((c Cpu) (w Wr)) Prop
+  (match w
+    ((WrOk c1) (= (Cpu.maps c1) (Cpu.maps c)))
+    ((WrFault a) True)))
+(def step_keeps ((c Cpu) (s Step)) Prop
+  (match s
+    ((SNext c1) (= (Cpu.maps c1) (Cpu.maps c)))
+    ((SSys c1) (= (Cpu.maps c1) (Cpu.maps c)))
+    ((SStuck y) True)))
+(theorem store64_keeps ((c0 Cpu) (c Cpu) (a Nat) (v (BitVec 64)) (h (= (Cpu.maps c) (Cpu.maps c0))))
+  (wr_keeps c0 (store64 c a v))
+  (by (rw store64.eq_1) (cases (may c a 8 2) e ((true () (exact h)) (false () (exact True.intro))))))
+(theorem wr_rm_keeps ((c0 Cpu) (c Cpu) (rm Rm) (v (BitVec 64)) (h (= (Cpu.maps c) (Cpu.maps c0))))
+  (wr_keeps c0 (wr c rm v))
+  (by
+    (cases rm
+      ((RmReg (r) (exact h))
+       (RmMem (b d) (exact (store64_keeps c0 c (ea c b d) v h)))
+       (RmSib (b x s d) (exact (store64_keeps c0 c (ea_sib c b x s d) v h)))))))
+(theorem push64_keeps ((c Cpu) (v (BitVec 64))) (wr_keeps c (push64 c v))
+  (by
+    (rw push64.eq_1)
+    (rw store64.eq_1)
+    (cases (may c (w64_val (w64_sub (reg c 4) (w64 8))) 8 2) e
+      ((true () (exact (Eq.refl (Cpu.maps c)))) (false () (exact True.intro))))))
+(theorem goto_keeps ((c Cpu) (c1 Cpu) (pc (BitVec 64)) (h (= (Cpu.maps c1) (Cpu.maps c))))
+  (step_keeps c (goto c1 pc))
+  (exact h))
+(theorem stored_keeps ((c Cpu) (w Wr) (pc (BitVec 64)))
+  (-> (wr_keeps c w) (step_keeps c (stored w pc)))
+  (by
+    (cases w
+      ((WrOk (c1) (intro h) (exact (goto_keeps c c1 pc h)))
+       (WrFault (a) (intro h) (exact True.intro))))))
+(theorem alu_to_rm_keeps ((c Cpu) (op Bop) (rm Rm) (a (BitVec 64)) (b (BitVec 64)) (pc (BitVec 64)))
+  (step_keeps c (alu_to_rm c op rm a b pc))
+  (by
+    (rw alu_to_rm.eq_1)
+    (cases (alu_writes op) e
+      ((true ()
+         (exact
+           (stored_keeps c (wr (set_flags c (alu_flags op a b)) rm (alu_res op a b)) pc
+             (wr_rm_keeps c (set_flags c (alu_flags op a b)) rm (alu_res op a b)
+               (Eq.refl (Cpu.maps c))))))
+       (false () (exact (Eq.refl (Cpu.maps c))))))))
+(theorem alu_to_reg_keeps
+  ((c Cpu) (op Bop) (r Nat) (a (BitVec 64)) (b (BitVec 64)) (pc (BitVec 64)))
+  (step_keeps c (alu_to_reg c op r a b pc))
+  (by
+    (rw alu_to_reg.eq_1)
+    (cases (alu_writes op) e
+      ((true () (exact (Eq.refl (Cpu.maps c)))) (false () (exact (Eq.refl (Cpu.maps c))))))))
+;; what follows a read, by the read's result
+(theorem after_load_keeps ((c Cpu) (r Nat) (pc (BitVec 64)) (x Rd))
+  (step_keeps c (after_load c r pc x))
+  (by (cases x ((RdOk (v) (exact (Eq.refl (Cpu.maps c)))) (RdFault (a) (exact True.intro))))))
+(theorem after_imul_keeps ((c Cpu) (r Nat) (pc (BitVec 64)) (x Rd))
+  (step_keeps c (after_imul c r pc x))
+  (by (cases x ((RdOk (v) (exact (Eq.refl (Cpu.maps c)))) (RdFault (a) (exact True.intro))))))
+(theorem after_ret_keeps ((c Cpu) (x Rd)) (step_keeps c (after_ret c x))
+  (by (cases x ((RdOk (v) (exact (Eq.refl (Cpu.maps c)))) (RdFault (a) (exact True.intro))))))
+(theorem after_pop_keeps ((c Cpu) (r Nat) (pc (BitVec 64)) (x Rd))
+  (step_keeps c (after_pop c r pc x))
+  (by (cases x ((RdOk (v) (exact (Eq.refl (Cpu.maps c)))) (RdFault (a) (exact True.intro))))))
+(theorem after_alu_m_keeps ((c Cpu) (op Bop) (rm Rm) (r Nat) (pc (BitVec 64)) (x Rd))
+  (step_keeps c (after_alu_m c op rm r pc x))
+  (by
+    (cases x
+      ((RdOk (v) (exact (alu_to_rm_keeps c op rm v (reg c r) pc))) (RdFault (a) (exact True.intro))))))
+(theorem after_alu_r_keeps ((c Cpu) (op Bop) (r Nat) (pc (BitVec 64)) (x Rd))
+  (step_keeps c (after_alu_r c op r pc x))
+  (by
+    (cases x
+      ((RdOk (v) (exact (alu_to_reg_keeps c op r (reg c r) v pc))) (RdFault (a) (exact True.intro))))))
+;; an operation with an immediate, and a jump on a condition, by what was read
+(theorem alu_i_keeps ((c Cpu) (op Bop) (rm Rm) (i Nat) (pc (BitVec 64)) (x Rd))
+  (step_keeps c
+    (match x
+      ((RdFault a) (SStuck (WLoad a)))
+      ((RdOk v) (alu_to_rm c op rm v (w64 i) pc))))
+  (by
+    (cases x
+      ((RdOk (v) (exact (alu_to_rm_keeps c op rm v (w64 i) pc))) (RdFault (a) (exact True.intro))))))
+(theorem jcc_keeps ((c Cpu) (cc Nat) (pc (BitVec 64)) (pc2 (BitVec 64)) (t (Option Bool)))
+  (step_keeps c
+    (match t
+      (none (SStuck (WCond cc)))
+      ((some b) (goto c (if b pc pc2)))))
+  (by (cases t ((none () (exact True.intro)) (some (b) (exact (Eq.refl (Cpu.maps c))))))))
+;; an instruction executed
+(theorem exec_keeps ((c Cpu) (i Instr) (len Nat)) (step_keeps c (exec c i len))
+  (by
+    (cases i
+      ((MovRI32 (r v) (exact (Eq.refl (Cpu.maps c))))
+       (MovRI64 (r v) (exact (Eq.refl (Cpu.maps c))))
+       (MovRmR (rm r)
+         (exact
+           (stored_keeps c (wr c rm (reg c r)) (next_rip c len)
+             (wr_rm_keeps c c rm (reg c r) (Eq.refl (Cpu.maps c))))))
+       (MovRRm (r rm) (exact (after_load_keeps c r (next_rip c len) (rd c rm))))
+       (AluRmR (op rm r) (exact (after_alu_m_keeps c op rm r (next_rip c len) (rd c rm))))
+       (AluRRm (op r rm) (exact (after_alu_r_keeps c op r (next_rip c len) (rd c rm))))
+       (AluRmI (op rm i) (exact (alu_i_keeps c op rm i (next_rip c len) (rd c rm))))
+       (ImulRRm (r rm) (exact (after_imul_keeps c r (next_rip c len) (rd c rm))))
+       (Jcc (cc d)
+         (exact
+           (jcc_keeps c cc (w64_add (next_rip c len) (w64 d)) (next_rip c len)
+             (cc_holds cc (Cpu.flags c)))))
+       (Jmp (d) (exact (Eq.refl (Cpu.maps c))))
+       (Call (d)
+         (exact
+           (stored_keeps c (push64 c (next_rip c len)) (w64_add (next_rip c len) (w64 d))
+             (push64_keeps c (next_rip c len)))))
+       (Ret () (exact (after_ret_keeps c (load64 c (w64_val (reg c 4))))))
+       (Push (r)
+         (exact (stored_keeps c (push64 c (reg c r)) (next_rip c len) (push64_keeps c (reg c r)))))
+       (Pop (r) (exact (after_pop_keeps c r (next_rip c len) (load64 c (w64_val (reg c 4))))))
+       (Syscall () (exact (Eq.refl (Cpu.maps c))))
+       (Movzx8 (r rm) (exact (after_load_keeps c r (next_rip c len) (rd8 c rm))))))))
+;; a step
+(theorem step_keeps_all ((c Cpu)) (step_keeps c (step c))
+  (by
+    (rw step.eq_1)
+    (cases (decode (fetch (Cpu.segs c) (Cpu.mem c) (w64_val (Cpu.rip c)) fifteen)) e
+      ((none () (exact True.intro))
+       (some (il) (cases il ((mk (i len) (exact (exec_keeps c i len))))))))))
+(theorem step_maps ((c Cpu) (c1 Cpu) (h (= (step c) (SNext c1)))) (= (Cpu.maps c1) (Cpu.maps c))
+  (by
+    (have g (step_keeps c (step c)) (exact (step_keeps_all c)))
+    (have g1 (step_keeps c (SNext c1)) (rw (<- h)) (exact g))
+    (exact g1)))
+;; and a run of them
+(theorem steps_maps ((n Fuel))
+  (forall ((c Cpu) (c2 Cpu)) (-> (= (steps n c) (some c2)) (= (Cpu.maps c2) (Cpu.maps c))))
+  (by
+    (induction n
+      ((FZ () (intro c c2 h) (have hs (= (some c) (some c2)) (exact h)) (rw (Option.some.inj hs))
+         rfl)
+       (FS (n1 ih) (intro c c2 h)
+         (cases (step c) hs
+           ((SNext (c1) (have hx (= (steps (FS n1) c) (steps n1 c1)) (rw steps.eq_2) (rw hs) rfl)
+              (exact (Eq.trans (ih c1 c2 (Eq.trans (Eq.symm hx) h)) (step_maps c c1 hs))))
+            (SSys (c1) (have hx (= (steps (FS n1) c) none) (rw steps.eq_2) (rw hs) rfl)
+              (exact (absurd (Eq.symm (Eq.trans (Eq.symm hx) h)) (Option.some_ne_none c2))))
+            (SStuck (y) (have hx (= (steps (FS n1) c) none) (rw steps.eq_2) (rw hs) rfl)
+              (exact (absurd (Eq.symm (Eq.trans (Eq.symm hx) h)) (Option.some_ne_none c2)))))))))))
+(theorem reaches_maps ((c Cpu) (c2 Cpu) (h (reaches c c2))) (= (Cpu.maps c2) (Cpu.maps c))
+  (by (cases h ((intro (n hn) (exact (steps_maps n c c2 hn)))))))
+
 ;; ---- code in place ----------------------------------------------------------------------------
 ;; a table of instructions by address: the instruction at an address and its length
 (fn site ((tbl (List (Prod Nat (Prod Instr Nat)))) (a Nat)) (Option (Prod Instr Nat))
