@@ -243,7 +243,7 @@
 ;; The model has a rule for descriptor 1 and for bytes that are all mapped to read.
 (fn on_write ((c Cpu) (o Os)) Move
   (if (= (w64_val (reg c 7)) 1)
-    (if (mapped (Cpu.segs c) (w64_val (reg c 6)) (w64_val (reg c 2)) 4)
+    (if (may c (w64_val (reg c 6)) (w64_val (reg c 2)) 4)
       (write_to c o (w64_val (reg c 6)) (w64_val (reg c 2)))
       (MEnd (RStuck (WLoad (w64_val (reg c 6))))))
     (MEnd (RStuck (WSyscall 1)))))
@@ -289,7 +289,7 @@
   (match q
     (none (MEnd (RStuck (WSyscall 2))))
     ((some path)
-     (if (mapped (Cpu.segs c) (w64_val (reg c 7)) (+ (List.length path) 1) 4) (open_to c o path)
+     (if (may c (w64_val (reg c 7)) (+ (List.length path) 1) 4) (open_to c o path)
      (MEnd (RStuck (WLoad (w64_val (reg c 7)))))))))
 (fn on_open ((c Cpu) (o Os)) Move
   (if (= (w64_val (reg c 6)) 0) (open_on c o (path_at (Cpu.mem c) (w64_val (reg c 7)) 4096))
@@ -322,7 +322,7 @@
   (match l
     (none (MEnd (RStuck (WSyscall 0))))
     ((some left)
-     (if (mapped (Cpu.segs c) (w64_val (reg c 6)) (w64_val (reg c 2)) 2)
+     (if (may c (w64_val (reg c 6)) (w64_val (reg c 2)) 2)
        (read_to c o (w64_val (reg c 7)) left (w64_val (reg c 6)) (w64_val (reg c 2)))
        (MEnd (RStuck (WStore (w64_val (reg c 6)))))))))
 (fn on_read ((c Cpu) (o Os)) Move
@@ -338,13 +338,17 @@
   (match segs
     (nil true)
     ((cons s r) (if (seg_clear s a n) (clear r a n) false))))
-;; A RANGE A KERNEL MAY GRANT, of n bytes from a: it begins at a page of 4096, not below the
-;; lowest address a process may map, ends at or below the top of a process's addresses, and
-;; lies clear of every range the process has
+;; A RANGE A KERNEL MAY GRANT, of n bytes from a, where the ranges a process has are `segs`:
+;; it begins at a page of 4096, not below the lowest address a process may map, ends at or
+;; below the top of a process's addresses, and lies clear of every range the process has
 (fn fresh ((segs (List Seg)) (a Nat) (n Nat)) Bool
   (if (= (% a 4096) 0)
     (if (<= 65536 a) (if (<= (+ a n) 140737488355328) (clear segs a n) false) false)
     false))
+;; the same of a state of the processor: clear of the ranges the process was started with and
+;; of those granted since
+(fn free_at ((c Cpu) (a Nat) (n Nat)) Bool
+  (if (fresh (Cpu.segs c) a n) (clear (Cpu.maps c) a n) false))
 ;; n bytes of 0 from the address a
 (fn mem_zero ((m Mem) (a Nat) (n Nat)) Mem
   (measure n)
@@ -355,19 +359,19 @@
 ;; the outside after a request for memory or a return of it: the next memory answer used up
 (fn mm_next ((o Os)) Os (MkOs (Os.ans o) (Os.out o) (Os.fs o) (rest_answers (Os.mm o))))
 ;; What an `mmap` of n bytes comes to, as the kernel's next MEMORY answer decides it: the
-;; address the answer names, where a range of n bytes from it may be granted (`fresh`) — the
-;; range is then mapped to read and write, holds zeros, and is one a `munmap` may be given
-;; (the permission 14) —; an error — the answer's own, or that there is no memory where the
-;; answer names no such address: every answer is so one a kernel may give —; or the process's
-;; end. Nothing is said of a kernel that grants a range and ends the process when a page of
-;; it is first touched.
+;; address the answer names, where a range of n bytes from it may be granted (`free_at`) —
+;; the range is then the first of those granted (`Cpu.maps`), mapped to read and write, and
+;; holds zeros —; an error — the answer's own, or that there is no memory where the answer
+;; names no such address: every answer is so one a kernel may give —; or the process's end.
+;; Nothing is said of a kernel that grants a range and ends the process when a page of it is
+;; first touched.
 (fn map_to ((c Cpu) (o Os) (n Nat)) Move
   (match (Answer.how (next_answer (Os.mm o)))
     ((HTook t)
-     (if (fresh (Cpu.segs c) t n)
+     (if (free_at c t n)
        (MGo
          (sys_back
-           (Cpu.with_segs (cons (MkSeg t (+ t n) 14) (Cpu.segs c))
+           (Cpu.with_maps (cons (MkSeg t (+ t n) 14) (Cpu.maps c))
              (Cpu.with_mem (mem_zero (Cpu.mem c) t n) c))
            (next_answer (Os.mm o))
            (w64 t))
@@ -408,20 +412,20 @@
        (none none)
        ((some r1) (some (cons s r1))))))))
 ;; What a `munmap` of such a range comes to, as the kernel's next memory answer decides it:
-;; the range is no longer mapped — `segs1` are the ranges without it — and 0 is returned; it
-;; fails with an error's number, nothing changed; or it ends the process.
-(fn unmap_to ((c Cpu) (o Os) (segs1 (List Seg))) Move
+;; the range is no longer mapped — `maps1` are the granted ranges without it — and 0 is
+;; returned; it fails with an error's number, nothing changed; or it ends the process.
+(fn unmap_to ((c Cpu) (o Os) (maps1 (List Seg))) Move
   (match (Answer.how (next_answer (Os.mm o)))
-    ((HTook t) (MGo (sys_back (Cpu.with_segs segs1 c) (next_answer (Os.mm o)) (w64 0)) (mm_next o)))
+    ((HTook t) (MGo (sys_back (Cpu.with_maps maps1 c) (next_answer (Os.mm o)) (w64 0)) (mm_next o)))
     ((HErr e) (MGo (sys_back c (next_answer (Os.mm o)) (err_word e)) (mm_next o)))
     (HKill (MEnd (RKill (Os.out o))))))
 ;; `munmap`: the length in rsi of bytes from the address in rdi. The model has a rule for the
 ;; whole of a range an `mmap` of this run granted, and for nothing else: not for a part of
 ;; one, nor for a range the process was started with.
 (fn on_munmap ((c Cpu) (o Os)) Move
-  (match (seg_out (Cpu.segs c) (w64_val (reg c 7)) (w64_val (reg c 6)))
+  (match (seg_out (Cpu.maps c) (w64_val (reg c 7)) (w64_val (reg c 6)))
     (none (MEnd (RStuck (WSyscall 11))))
-    ((some segs1) (unmap_to c o segs1))))
+    ((some maps1) (unmap_to c o maps1))))
 ;; a system call, by the number in rax: 60 (exit) ends the process with the low byte of rdi, the
 ;; status its parent is given; 1 is `write`, 0 `read`, 2 `open`, 9 `mmap`, 11 `munmap`
 (fn on_syscall ((c Cpu) (o Os)) Move

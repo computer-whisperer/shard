@@ -72,9 +72,9 @@
 (record Flags (cf (Option Bool)) (zf (Option Bool)) (sf (Option Bool)) (of (Option Bool)))
 
 ;; a mapped range of addresses [lo, hi) and what it permits: 4 read, 2 write, 1 execute. A
-;; fourth bit, 8, no access reads: the permission 14 — to read and write, with that bit —
-;; marks a range the kernel granted on request, which it takes back on request (linux.shard
-;; `mmap`, `munmap`)
+;; fourth bit, 8, no access reads: a range the kernel grants on request has the permission 14
+;; — to read and write, with that bit —, by which it is told from the others where the two
+;; kinds stand in one list (linux.shard `mmap`, `munmap`)
 (record Seg (lo Nat) (hi Nat) (perm Nat))
 ;; whether a range holds the n bytes from address a and permits all of `need`
 (fn seg_holds ((s Seg) (a Nat) (n Nat) (need Nat)) Bool
@@ -106,9 +106,15 @@
 ;; no flag known
 (fn flags_none () Flags (make Flags (cf none) (zf none) (sf none) (of none)))
 
-(record Cpu (regs Regs) (rip (BitVec 64)) (flags Flags) (mem Mem) (segs (List Seg)))
+;; the processor's state. What is mapped is two lists: `segs`, the ranges the process was
+;; started with — its file's and its stack —, which no step changes; and `maps`, the ranges the
+;; kernel has granted it since on request, the last first, which `mmap` adds to and `munmap`
+;; takes from (linux.shard). Code is fetched from the first alone
+(record Cpu (regs Regs) (rip (BitVec 64)) (flags Flags) (mem Mem) (segs (List Seg))
+  (maps (List Seg)))
+;; a state at an entry, with nothing granted yet
 (fn cpu_at ((entry Nat) (r Regs) (f Flags) (m Mem) (segs (List Seg))) Cpu
-  (make Cpu (regs r) (rip (w64 entry)) (flags f) (mem m) (segs segs)))
+  (make Cpu (regs r) (rip (w64 entry)) (flags f) (mem m) (segs segs) (maps nil)))
 (fn reg ((c Cpu) (r Nat)) (BitVec 64) (reg_get (Cpu.regs c) r))
 (fn set_reg ((c Cpu) (r Nat) (v (BitVec 64))) Cpu (with Cpu c (regs (reg_set (Cpu.regs c) r v))))
 (fn set_flags ((c Cpu) (f Flags)) Cpu (with Cpu c (flags f)))
@@ -126,17 +132,19 @@
     (/ v 16777216)))
 (fn mem_put64 ((m Mem) (a Nat) (v Nat)) Mem (mem_put32 (mem_put32 m a v) (+ a 4) (/ v 4294967296)))
 
+;; whether the state permits `need` of the n bytes from a: one range holds them and permits
+;; it, of those the process was started with or of those the kernel has granted since
+(fn may ((c Cpu) (a Nat) (n Nat) (need Nat)) Bool
+  (if (mapped (Cpu.segs c) a n need) true (mapped (Cpu.maps c) a n need)))
 ;; a read: the word, or the address that is not mapped to read; a write likewise
 (type Rd (RdOk (BitVec 64)) (RdFault Nat))
 (type Wr (WrOk Cpu) (WrFault Nat))
 (fn load64 ((c Cpu) (a Nat)) Rd
-  (if (mapped (Cpu.segs c) a 8 4) (RdOk (w64 (mem_le64 (Cpu.mem c) a))) (RdFault a)))
+  (if (may c a 8 4) (RdOk (w64 (mem_le64 (Cpu.mem c) a))) (RdFault a)))
 (fn store64 ((c Cpu) (a Nat) (v (BitVec 64))) Wr
-  (if (mapped (Cpu.segs c) a 8 2) (WrOk (with Cpu c (mem (mem_put64 (Cpu.mem c) a (w64_val v)))))
-  (WrFault a)))
+  (if (may c a 8 2) (WrOk (with Cpu c (mem (mem_put64 (Cpu.mem c) a (w64_val v))))) (WrFault a)))
 ;; a read of one byte, as a word
-(fn load8 ((c Cpu) (a Nat)) Rd
-  (if (mapped (Cpu.segs c) a 1 4) (RdOk (w64 (mem_get (Cpu.mem c) a))) (RdFault a)))
+(fn load8 ((c Cpu) (a Nat)) Rd (if (may c a 1 4) (RdOk (w64 (mem_get (Cpu.mem c) a))) (RdFault a)))
 
 ;; an operand that is a register or memory: a register; the eight bytes at a base register plus
 ;; a displacement (a word's number); or those at a base register plus an index register times a
