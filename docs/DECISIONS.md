@@ -5999,7 +5999,10 @@ measurements; measure again before building on one.
   28.60 ×10⁹, with every proof of Init checked 29.79 → 173.03 ×10⁹ — the validator's
   theory, which a load with no record of the replay pays in every closure that holds a
   symbol, and CI's check of the toolchain's sources in every root. The loader's test on the
-  bootstrap: 3,256 → 3,237 ×10⁹, no change. Where the 20 ×10⁹ of a build's read go, by
+  bootstrap: 3,256 → 3,237 ×10⁹, no change. A build program of the compile step, its
+  checked build and its run, the two views' kept checks standing (`claim_build.sh`): `up`
+  2,049 → 2,200 ×10⁹, `scratch` 1,870 → 2,009 ×10⁹, 7 % more each; at a load near ten `up`
+  was built in 34 s and run in 54 s before, 38 s and 59 s after. Where the 20 ×10⁹ of a build's read go, by
   samples of the two binaries on one input (4,470 → 5,486): a third to allocation — the
   copies `chars_of_sym` makes, the bytes handed to the validator, a reversal —; a sixth to
   the validator's walk of a byte array by index, on a list (`List.length`,
