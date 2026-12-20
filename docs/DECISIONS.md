@@ -1728,6 +1728,27 @@ entries are explained under "Measured" at the end.
   it would need a test that the two forms agree. Assent: "Agreed with removing the engine's
   form of a symbol." Not a `String` for its field — a `String` made from bytes needs a proof
   that they are UTF-8; not a `Name` literal in place of symbols — K's `Name` is built of them.
+  (The owner has since ruled text to be Init's `String`, symbols first: `LAW.md` §6, 43. The
+  field is still bytes; the entry below is the step towards it.)
+- A symbol is made of other symbols' texts, or of bytes from outside by a function that
+  answers none (`kernel/sym.shard`: `sym_append`, `sym_nat`, `sym_int`, `sym_of_chars?`;
+  `kernel/name.shard`: `name_sym`, a name's rendering as one symbol). Built while a symbol
+  is still the bytes of its text, so that every output is byte for byte what it was, and
+  for the day it is a `String`: a `String` of bytes needs Init's validator and an answer
+  where the validator says no, and a place that joins a literal, a symbol and a number has
+  no such answer to give — and needs none where it never leaves text. Where bytes come from
+  outside the answer is a refusal: the reader's (`bad_symbol`), K's import of a name in the
+  export (a malformed record), the Init index's reader of names, the components cut from a
+  dotted name. Not `sym_of_chars` kept as the one maker, with some text standing in for
+  bytes that are no UTF-8: two inputs would be one symbol (the owner's third point, `LAW.md`
+  §6, 43). Converted by one structural rule — the bytes of two joined are the bytes of
+  each, a literal's are its symbol's, a number's digits are `sym_nat`'s — in 88 places.
+  STILL ON `sym_of_chars`: bytes the toolchain's own printers built — the source `derive`
+  writes (mangled types, printed terms), an instance's flattened name, a citation cut off
+  a printed name, a bound variable's fresh name, a pending proof's goals, a search's
+  failure message, a `@` cut off a symbol —, 14 places in `v3/meta` and the two search
+  tools, and 23 in the compile step's files, 10 of them the structural kind. What such a
+  place does when a symbol is a `String` is not decided.
   A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.
   Assent: "(sym "x") sounds reasonable". `(quote x)` and the mark `'x` are refused with the
@@ -5924,3 +5945,14 @@ measurements; measure again before building on one.
   another pipeline's `native` job beside it from its start to its end (965, `main`
   `a8040acc`, and 966): `native` 10,141 s, the sweep 8,489 s, the lexer's run 6,291 s; `v3`
   5,286 s, the harness 5,127 s; `replay` 2,322 s, the replay itself 1,940 s.
+- Symbols made of symbols' texts (2026-12-20, the dev box; the binaries of the landing
+  against those before it). The suite on the binaries: 75 entrypoints, none failed, and its
+  kept outputs are those of the run before on 69 of them; the six that differ are the cases
+  added to `sexpr_test` and `hostile_test` and four counts the new functions move — parity's
+  declarations 189,306 for 189,116, the formatter's 184 for 180 and `fmt.shard`'s 163 for
+  159, 28,882 forms written back for 28,873. A build's read of the loader's root: 9.8 to
+  10.2 s by the binary before and by the one after, the same bytes dumped — the reader's
+  check of every symbol's bytes does not show. The check of the toolchain's sources: 32
+  roots, 189,306 declarations, none failed, in 1,136 s at six roots at a time beside
+  another session's runs. On the bootstrap the reader's test, the hostile battery and the
+  loader's test print what the binaries print, and the three readings agree on 145 checks.

@@ -430,6 +430,19 @@
       "{\"ie\":4,\"lam\":{\"binderInfo\":\"default\",\"body\":3,\"name\":0,\"type\":1}}"
       "{\"def\":{\"all\":[1],\"hints\":{\"regular\":1},\"levelParams\":[],\"name\":1,\"safety\":\"safe\",\"type\":2,\"value\":4}}")))
 (fn env_of ((lines (List (List Int)))) CheckedEnv (run_env (feed (empty_run false) lines)))
+;; the export's record of a name of one component, its bytes as given, and what the first
+;; record of a run is answered with
+(fn name_record ((bs (List Int))) (List Int)
+  (append (utf8 "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"") (append bs (utf8 "\"}}"))))
+(fn verdict_line ((l (List Int))) (List Int)
+  (match (json_parse l)
+    ((JRes j _)
+     (match (process_record (empty_run false) j)
+       ((Prod.mk _ v)
+        (match (show_verdict v)
+          ((some t) t)
+          (none (utf8 "<none>"))))))
+    (JErr (utf8 "<json>"))))
 ;; B's records on a fresh run over A's environment
 (fn env_onto ((a (List (List Int))) (b (List (List Int)))) CheckedEnv
   (run_env (feed (run_on (env_of a)) b)))
@@ -780,5 +793,11 @@
       (utf8 "22 a dense block: every type's axiom closure holds the axiom one constructor cites")
       (blk_dense 0))
     (Case (utf8 "23 a record with a negative index is no term: what cites it is not admitted")
-      (bool_not (holds (env_of (neg_index)) (n1 (sym "neg")))))))
+      (bool_not (holds (env_of (neg_index)) (n1 (sym "neg")))))
+    (Case (utf8 "24 a name's component whose bytes are no UTF-8 is a malformed record")
+      (int_list_eq (verdict_line (name_record (list 255))) (utf8 "MALFORMED str")))
+    (Case (utf8 "24 and one cut short in a character")
+      (int_list_eq (verdict_line (name_record (list 104 226 130))) (utf8 "MALFORMED str")))
+    (Case (utf8 "24 the control: a component of characters past ASCII is a name")
+      (int_list_eq (verdict_line (name_record (list 104 226 130 129))) (utf8 "<none>")))))
 (fn main ((w World)) World (run_cases (utf8 "hostile_test") (cases) 0 w))
