@@ -20,6 +20,12 @@
 #                                      now stands in v3/bin; exit 1: anything else — build it
 #   bin/ci_record.sh --toolchain keep  the toolchain in v3/bin kept for the next pipeline
 #                                      (after the build and its tie passed, and were written)
+#   bin/ci_record.sh --replayed keep   the record the Init replay wrote beside the export,
+#                                      kept for later jobs (the `replay` job, after its pass)
+#   bin/ci_record.sh --replayed use    the record kept put beside the export this job built,
+#                                      where it names that export's bytes; says which, exit 0
+#   bin/ci_record.sh --replayed stands exit 0: a record is kept; exit 1: none — the replay
+#                                      runs, whatever `--stands replay` said
 #   bin/ci_record.sh --self-test       the cases at the foot of this file on a scratch
 #                                      repository (the host job runs it); exit = the cases
 #                                      that failed
@@ -75,9 +81,28 @@
 # its own stamp, so a kept binary that is not of these sources is built again. One toolchain
 # is kept, the last one built.
 #
-# The answer of --stands and of `--toolchain use` is "no" whenever it cannot be had: not a
-# push pipeline (a manual, API or scheduled run — `glab ci run -b main` is how every pass is
-# forced); no stamp (git or a compiler does not answer); no record, or none with this stamp.
+# THE REPLAY'S RECORD KEPT. v3/t0_full.sh writes, when the full replay passed, a record
+# beside the export (init.ndjson.replayed): K accepted every declaration of the export of
+# these bytes. Where it stands, a load that checks takes a theorem of Init by its statement
+# and does not check its proof again (docs/KERNEL.md, "How Init gets in"). Each gate job
+# builds its own export, so the `replay` job keeps that record (v3/.cache/ci/init.replayed,
+# in the cache of its own record, with the job that wrote it named on a last line), and a
+# suite job puts it beside the export it built — where the record names that export's and
+# that oracle's byte counts and sha256, and nowhere else. So what ties the export a suite
+# read to the export the replay passed on is those four figures, compared here and once
+# more by kernel/test/init_index.sh; the loads of a job that has no such record, or one of
+# other bytes, check every proof, and the job's log says which it was. The record is of an
+# EXPORT, not of a commit: a pipeline that changes K runs the replay itself, beside its
+# suites, and is green only if that passes — the suites of that pipeline went by an
+# earlier replay's record. The `replay` job steps aside only where a record is kept, so a
+# lost one costs one replay. The check of the toolchain's own sources takes no theorem so
+# (kernel/test/toolchain_check.sh, --init-whole), and a run that is not a push's uses no
+# record: every load of it checks every proof.
+#
+# The answer of --stands, of `--toolchain use` and of `--replayed use` is "no" whenever it
+# cannot be had: not a push pipeline (a manual, API or scheduled run — `glab ci run -b main`
+# is how every pass is forced); no stamp (git or a compiler does not answer); no record, or
+# none with this stamp.
 # And the caller's line is
 #   if bin/ci_record.sh --stands PASS…; then …; fi
 # so a script that is missing or broken is a "no" as well: nothing here can stop a pass from
@@ -237,6 +262,35 @@ toolchain_use() {
   echo "toolchain kept: yes — of these files (stamp $3)"
 }
 
+# replayed_keep EXPORTDIR KEPT WHO — the replay's record beside the export kept at KEPT, the
+# job that keeps it named on a last line; 1 and nothing kept when there is none
+replayed_keep() {
+  local rec=$1/init.ndjson.replayed
+  [ -s "$rec" ] && [ "$(head -1 "$rec")" = "shard init replay 1" ] || { echo "the replay's record kept: no — none beside the export ($rec; v3/t0_full.sh writes it when the full replay passed)"; return 1; }
+  mkdir -p "$(dirname "$2")" && { grep -v '^kept ' "$rec"; echo "kept $3"; } > "$2.part" && mv "$2.part" "$2"
+}
+
+# replayed_names REC EXPORTDIR — 0 when REC names the bytes of the export and of the oracle
+# under EXPORTDIR: the count and the sha256 of each
+replayed_names() {
+  local e a
+  [ -s "$2/init.ndjson" ] && [ -s "$2/init.axioms" ] || return 1
+  e="export $(wc -c < "$2/init.ndjson") $(sha256sum < "$2/init.ndjson" | cut -d' ' -f1)"
+  a="axioms $(wc -c < "$2/init.axioms") $(sha256sum < "$2/init.axioms" | cut -d' ' -f1)"
+  grep -qxF "$e" "$1" && grep -qxF "$a" "$1"
+}
+
+# replayed_use KEPT EXPORTDIR — the record kept put beside the export where it names that
+# export's bytes; 1, a line that says why, and nothing put otherwise
+replayed_use() {
+  local no="the replay's record: no —" then="every load of this job checks Init's proofs"
+  [ -s "$1" ] || { echo "$no none is kept: $then"; return 1; }
+  [ "$(head -1 "$1")" = "shard init replay 1" ] || { echo "$no what is kept is not one: $then"; return 1; }
+  replayed_names "$1" "$2" || { echo "$no the one kept names other bytes than this job's export and oracle: $then"; return 1; }
+  cp "$1" "$2/init.ndjson.replayed.part" && mv "$2/init.ndjson.replayed.part" "$2/init.ndjson.replayed" || { echo "$no it could not be put beside the export: $then"; return 1; }
+  echo "the replay's record: yes — it names this job's export and oracle, and stands beside them: a load that checks takes Init's theorems by statement ($(grep -m 1 '^kept ' "$1" || grep -m 1 '^by ' "$1"))"
+}
+
 self_test() {
   local d fails=0 n=0 s0 s t0 t rec i names
   d=$(mktemp -d) || return 1
@@ -332,6 +386,31 @@ self_test() {
   expect 0 "the kept toolchain of these files is used" toolchain_use "$d" "$d/v3/.cache/toolchain" "$s"
   expect 0 "its binaries, stamps, lists and kept checks stand again" [ "$(cat "$d/v3/bin/t0" "$d/v3/bin/load.stamp" "$d/v3/bin/emit/t0/sources" "$d/v3/bin/kept/a/r" "$d/v3/bin/eval" 2>/dev/null | tr '\n' ' ')" = "bin t0 st load kernel.k kernel/k.shard 1 rec shim " ]
   expect 0 "a kept binary is executable" [ -x "$d/v3/bin/load" ]
+  # the replay's record kept
+  local x=$d/exp k=$d/v3/.cache/ci/init.replayed
+  mkdir -p "$x" "$d/exp2"; echo export > "$x/init.ndjson"; echo oracle > "$x/init.axioms"
+  expect 1 "no record beside the export: none kept" replayed_keep "$x" "$k" "job=1"
+  expect 1 "none kept: none put" replayed_use "$k" "$x"
+  r() { printf '%s\n' "$1" "export $(wc -c < "$x/init.ndjson") $(sha256sum < "$x/init.ndjson" | cut -d' ' -f1)" "axioms $(wc -c < "$x/init.axioms") $(sha256sum < "$x/init.axioms" | cut -d' ' -f1)" "by c d"; }
+  r "shard init replay 2" > "$x/init.ndjson.replayed"
+  expect 1 "a file with another first line is not kept" replayed_keep "$x" "$k" "job=1"
+  r "shard init replay 1" > "$x/init.ndjson.replayed"
+  expect 0 "the replay's record kept" replayed_keep "$x" "$k" "job=1"
+  expect 0 "the kept record names the job that kept it, last" [ "$(tail -1 "$k")" = "kept job=1" ]
+  mkdir -p "$k.dir"; cp "$k" "$k.dir/init.ndjson.replayed"
+  expect 0 "a kept record kept again names the last job alone" [ "$(replayed_keep "$k.dir" "$k" "job=2"; grep -c '^kept ' "$k")$(tail -1 "$k")" = "1kept job=2" ]
+  cp "$x/init.ndjson" "$x/init.axioms" "$d/exp2/"
+  expect 0 "the kept record put beside another build of the same export" replayed_use "$k" "$d/exp2"
+  expect 0 "what stands there is the kept record" cmp -s "$k" "$d/exp2/init.ndjson.replayed"
+  rm -f "$d/exp2/init.ndjson.replayed"; echo Export > "$d/exp2/init.ndjson"
+  expect 1 "an export of the same size and other bytes: none put" replayed_use "$k" "$d/exp2"
+  expect 1 "and none stands there" [ -e "$d/exp2/init.ndjson.replayed" ]
+  cp "$x/init.ndjson" "$d/exp2/init.ndjson"; echo oracle2 > "$d/exp2/init.axioms"
+  expect 1 "another oracle: none put" replayed_use "$k" "$d/exp2"
+  cp "$x/init.axioms" "$d/exp2/init.axioms"; sed -i '1s/1$/2/' "$k"
+  expect 1 "what is kept has another first line: none put" replayed_use "$k" "$d/exp2"
+  rm -f "$d/exp2/init.axioms"; sed -i '1s/2$/1/' "$k"
+  expect 1 "no oracle beside the export: none put" replayed_use "$k" "$d/exp2"
   rm -rf "$d"
   echo "ci_record self-test: $n cases, $fails failed"
   return "$fails"
@@ -339,8 +418,8 @@ self_test() {
 
 case ${1:-} in
   --self-test) self_test; exit $?;;
-  --stamp|--stands|--passed|--toolchain) ;;
-  *) echo "bin/ci_record.sh --stands PASS… | --passed PASS… | --stamp CLASS | --toolchain use|keep | --self-test"; exit 2;;
+  --stamp|--stands|--passed|--toolchain|--replayed) ;;
+  *) echo "bin/ci_record.sh --stands PASS… | --passed PASS… | --stamp CLASS | --toolchain use|keep | --replayed keep|use|stands | --self-test"; exit 2;;
 esac
 cd "$(dirname "$0")/.."
 T=$(tools) || T=""
@@ -383,5 +462,21 @@ case $1 in
           echo "toolchain kept: written — stamp $S, $(du -sh v3/.cache/toolchain/toolchain.tar 2>/dev/null | cut -f1)"
         else echo "toolchain kept: nothing written"; fi;;
       *) echo "bin/ci_record.sh --toolchain use|keep"; exit 2;;
+    esac;;
+  --replayed)
+    X=${V3_EXPORT_DIR:-.shard-cache/v3-export}; KEPT=v3/.cache/ci/init.replayed
+    case ${2:-} in
+      keep)
+        [ -n "${CI_JOB_ID:-}" ] || { echo "the replay's record kept: nothing written — not a CI job"; exit 0; }
+        if replayed_keep "$X" "$KEPT" "$(who)"; then echo "the replay's record kept: written —"; sed 's/^/   /' "$KEPT"
+        else echo "the replay's record kept: nothing written"; exit 1; fi;;
+      use)
+        if push_pipeline "the replay's record"; then replayed_use "$KEPT" "$X"
+        else echo "the replay's record: every load of this run checks Init's proofs"; fi
+        exit 0;;
+      stands)
+        if [ -s "$KEPT" ] && [ "$(head -1 "$KEPT")" = "shard init replay 1" ]; then echo "the replay's record kept: yes — $(grep -m 1 '^kept ' "$KEPT")"
+        else echo "the replay's record kept: no — none here: the replay runs and writes one"; exit 1; fi;;
+      *) echo "bin/ci_record.sh --replayed keep|use|stands"; exit 2;;
     esac;;
 esac

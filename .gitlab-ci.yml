@@ -20,6 +20,8 @@
 #
 # NO HAND-OFF BETWEEN JOBS but the suite's kept outputs (v3 and native to suite_tie): each gate
 # job builds the Rust evaluator itself, from its runner-local cargo cache when it has one.
+# Between PIPELINES the runner's cache carries the Init index, the records of the passes, a
+# built toolchain and the Init replay's record (the three sections at the end of this header).
 #
 # HOW MANY AT A TIME. `v3`, `replay` and `native` run side by side on the high-cpu runner, whose
 # jobs are each held to 32 cores of the machine's 64 (the runner's `cpu_limit`; `nproc` prints
@@ -76,8 +78,8 @@
 #   glab ci run -b main
 # A record has a cache key for each job that writes one, so that no other job's cache takes its
 # place: `replay`, `native` and `suite_tie` each write their own, and `v3` and `native` read
-# `suite_tie`'s. Two jobs of one kind that end side by side lose the lines of the one that
-# ends first, which costs one run of those passes.
+# `suite_tie`'s and `replay`'s. Two jobs of one kind that end side by side lose the lines of
+# the one that ends first, which costs one run of those passes.
 #
 # THE TOOLCHAIN KEPT. The `native` job that builds the toolchain on the bootstrap and ties it
 # keeps what a later pipeline needs of it — the binaries, their stamps, the kept checks — in
@@ -86,7 +88,26 @@
 # toolchain: its binaries are those the named job built on the bootstrap and tied, on these
 # files, and v3/build.sh still holds each to its own stamp. So a pipeline's binaries rest on
 # no other binary of the pipeline, and may be an earlier pipeline's of the same files. One
-# toolchain is kept, the last built.
+# toolchain is kept, the last built. It is in the cache of the `native` job's record: a job
+# may have four caches, and `native` reads two more.
+#
+# THE REPLAY'S RECORD KEPT. A full replay that passed writes a record beside the export
+# (v3/t0_full.sh: init.ndjson.replayed), and where it stands a load that checks takes a theorem
+# of Init by its statement and does not check its proof again (docs/KERNEL.md, "How Init gets
+# in"). The `replay` job keeps that record in the cache of its own (`bin/ci_record.sh
+# --replayed keep`); `v3` and `native`, which each build their export, put it beside theirs
+# where it names that export's and that oracle's byte counts and sha256 (`--replayed use`),
+# and say in their log which it was: "the replay's record: yes" or "no", with the reason. So
+# the loads of the two suites and of the compile step's build programs go by statement on the
+# record of an EARLIER job's replay of the same export; a pipeline that changes the toolchain
+# runs the replay itself, beside them, and is green only when it passes. With no record kept
+# — the first pipeline, a cache lost, a run that is not a push's — every load checks every
+# proof, as the check of the toolchain's own sources always does (toolchain_check.sh,
+# --init-whole). The `replay` job steps aside only where a record is kept. The two suites may
+# stand on different sides of this — one job found the record, the other started before it
+# was kept —, and they tie all the same: a load's records are the same bytes either way, and
+# no entrypoint keeps the one line by which a load's command says what it took (`INIT: …`).
+# An entrypoint that came to print it would differ there between two such jobs.
 
 stages:
   - host
@@ -141,6 +162,11 @@ v3:
       policy: pull
       paths:
         - v3/.cache/ci/suite_tie.record
+    - key: shard-record-replay
+      policy: pull
+      paths:
+        - v3/.cache/ci/replay.record
+        - v3/.cache/ci/init.replayed
   script:
     - *docs_only
     - |
@@ -151,6 +177,9 @@ v3:
     - echo "runner cores:" $(nproc) && (free -g || true)
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - v3/export.sh
+    # the replay's record an earlier job kept, beside this export where it names its bytes
+    # (THE REPLAY'S RECORD KEPT, above): the suite's loads then take Init's theorems by statement
+    - bin/ci_record.sh --replayed use
     # the Init index: the cache's while the export and the index's two sources stand, else the
     # bootstrap builds it — the toolchain's own sources load by it, the index's driver included
     - v3/kernel/test/init_index.sh
@@ -168,8 +197,10 @@ v3:
 # job of its own beside the suite and waits for nothing. The replay holds a 26 GB peak
 # resident set (the export tables hold every referenced node) — the high-cpu machine has the
 # memory. Where the record holds a pass for the commit's files the job steps aside (PASSES ON
-# RECORD, above); the record has a cache key of its own, so that no other job's cache takes
-# its place, and the job's last line writes it.
+# RECORD, above) — and a replay's record is kept for the suite jobs (THE REPLAY'S RECORD KEPT,
+# above): with none kept the replay runs whatever the pass's record says. The two records
+# have a cache key of their own, so that no other job's cache takes their place, and the
+# job's last lines write them.
 replay:
   stage: gate
   tags:
@@ -188,10 +219,11 @@ replay:
     - key: shard-record-replay
       paths:
         - v3/.cache/ci/replay.record
+        - v3/.cache/ci/init.replayed
   script:
     - *docs_only
     - |
-      if bin/ci_record.sh --stands replay; then
+      if bin/ci_record.sh --stands replay && bin/ci_record.sh --replayed stands; then
         echo "ON RECORD: the replay passed on these files in the job named above, this job steps aside (.gitlab-ci.yml, the header)"
         exit 0
       fi
@@ -202,6 +234,7 @@ replay:
     - V3_CC_JOBS=28 v3/build.sh
     - v3/t0_full.sh v3_t0_full.log
     - bin/ci_record.sh --passed replay
+    - bin/ci_record.sh --replayed keep
   artifacts:
     paths:
       - v3_t0_full.log
@@ -235,9 +268,9 @@ replay:
 # Each of these is a pass with a record (PASSES ON RECORD, above): the script asks for each
 # and runs those that have none, on the toolchain an earlier pipeline built from the same
 # files where one was kept (THE TOOLCHAIN KEPT). Where every pass of the job is on record the
-# job steps aside before it builds anything. The job's own record and the kept toolchain are
-# saved whatever the job's result: a step that passed beside one that failed is on record,
-# and the script writes neither for what did not pass.
+# job steps aside before it builds anything. The job's own record and the kept toolchain —
+# one cache — are saved whatever the job's result: a step that passed beside one that failed
+# is on record, and the script writes neither for what did not pass.
 # Its own job beside `v3` so that the bootstrap suite keeps its time.
 # THE TIME LIMIT. The job takes an hour and three quarters with no other pipeline on the runner
 # (docs/KERNEL.md has the times measured), and longer beside others: at a limit of 4 h a run
@@ -258,18 +291,20 @@ native:
         - rust_bootstrap/target/
         - v3/.cache/init.index
         - v3/.cache/init.index.stamp
-    - key: shard-record-native
+    - key: shard-native
       when: always
       paths:
         - v3/.cache/ci/native.record
+        - v3/.cache/toolchain/
     - key: shard-record-suite-tie
       policy: pull
       paths:
         - v3/.cache/ci/suite_tie.record
-    - key: shard-toolchain
-      when: always
+    - key: shard-record-replay
+      policy: pull
       paths:
-        - v3/.cache/toolchain/
+        - v3/.cache/ci/replay.record
+        - v3/.cache/ci/init.replayed
   script:
     - *docs_only
     - |
@@ -280,6 +315,7 @@ native:
     - echo "runner cores:" $(nproc) && (free -g || true)
     - cargo build --release --manifest-path rust_bootstrap/Cargo.toml
     - v3/export.sh
+    - bin/ci_record.sh --replayed use
     - v3/kernel/test/init_index.sh
     - V3_BUILD_JOBS=28 V3_CC_JOBS=28 V3_CHECK_JOBS=14 V3_TEST_JOBS=10 V3_TIE_JOBS=4 V3_CLAIM_JOBS=24 v3/native.sh
   artifacts:

@@ -3796,15 +3796,37 @@ entries are explained under "Measured" at the end.
     compares the bytes, and the directory is believed as a build's outputs are (`LAW.md`
     §4). What was put to the owner — "a load takes proofs by statement where that record
     names the export it reads" — is held by the byte counts and by that script.
-  - `--init-whole` is the load that checks every proof. CI's check of the toolchain's
-    sources runs under it, and CI's gate jobs hold no record — each builds its export, and
-    the `replay` job's record stays in its own workspace —, so every load of a pipeline
-    checks Init's proofs as before; a development machine goes by statement once it has run
-    the replay. Not the record carried to the gate jobs by the runner's cache: the two suite
-    jobs would differ by the `INIT:` line whenever one started before the `replay` job
-    ended, and CI is where the slow check belongs (`LAW.md` §6, 14). The path by statement
-    is held in CI by a test that writes a stand-in record itself (`init_stated_test.sh`):
-    that the two loads give the same records does not turn on whether the replay ran.
+  - `--init-whole` is the load that checks every proof, and CI's check of the toolchain's
+    sources runs under it. CI's suite jobs go by statement too. Each gate job builds its own
+    export, so the `replay` job keeps the record it wrote in the runner's cache, and a suite
+    job puts it beside the export it built where the record names that export's and that
+    oracle's byte counts and sha256, and nowhere else (`bin/ci_record.sh --replayed`;
+    `KERNEL.md`, "Build and gates"; the owner: "yes the CI's jobs can go by statement
+    too"). Chosen because a load on the bootstrap pays most for Init's proofs — half of a
+    small file's 28 seconds, and minutes a load once a toolchain source names Init's
+    validator of a text — and the suite on the bootstrap is the pipeline's hour. It was
+    first built the other way, every load of a pipeline whole, because the two suites would
+    differ by the `INIT:` line whenever one job found the record and the other did not, and
+    because CI is where the slow check belongs (`LAW.md` §6, 14). Measured since: no
+    entrypoint's kept output holds that line, and the suite's outputs with a record and
+    with none are the same under the comparison as it stands (Measured), so nothing is
+    normalized for it; and the slow checks stay: the replay, the check of the toolchain's
+    sources under `--init-whole`, and a pipeline that is not a push's, which uses no record
+    (`glab ci run -b main`). What it adds to what is believed: on a development machine the
+    export a load reads is the file the replay read; in CI they are two builds of it, held
+    to be one by a hash. `SHAPE.md` §5 turns down a hash as an authority for identity in
+    the system, and a record's stamp was agreed as a line's key and no more (Build and
+    gates); here a hash stands for the identity of a file between two jobs, and `LAW.md`
+    §4 says so. Not the export itself carried by the cache, which would make the two one
+    file: every job would then read a kept export where it builds its own, and an export
+    built again that hashes as the one replayed is the better evidence of what it is. The
+    record is of an export and not of a commit, as on a development machine: the suites of
+    a pipeline that changes K go by an earlier job's replay, and the pipeline runs its own
+    beside them. The `replay` job steps aside only where a record is kept, so that a lost
+    one costs a replay and not every later pipeline its speed. The path by statement is
+    held in every pipeline, record or none, by a test that writes a stand-in record itself
+    (`init_stated_test.sh`): that the two loads give the same records does not turn on
+    whether the replay ran.
   - The command says what it took on a line before the counts (`INIT: N theorems by
     statement …`); not a record among the load's records, a new kind for every reader of
     them, and not on the counts line, whose end the tests anchor on.
@@ -3958,8 +3980,8 @@ entries are explained under "Measured" at the end.
   Chosen while it was built, not put to the owner one by one: a record file and a cache key
   for each job that writes, the runner's cache being one file a key and the last writer's
   (one file for all would lose a job's lines at every pipeline); the `native` job's record
-  and the kept toolchain saved whatever the job's result, written by the script for what
-  passed alone; a record that is refused — a pass read a file its stamp leaves out — fails
+  and the kept toolchain — one cache, a job being allowed four and that job reading two
+  more — saved whatever the job's result, written by the script for what passed alone; a record that is refused — a pass read a file its stamp leaves out — fails
   the job; nothing asked and nothing written outside a CI job, so `v3/native.sh` on a dev
   box runs every step.
 - Before a push the dev box runs the checks a change can move, and the pipeline runs the
@@ -5598,7 +5620,12 @@ measurements; measure again before building on one.
   it. A closure K lists there holds up to some 150 statements' names where it held three
   axioms', and K joins such lists by comparing names; it has not shown as a cost. The
   replay that writes the record: 14 minutes beside two builds. The index: ten minutes on
-  the bootstrap with the oracle read, 36 s by its binary.
+  the bootstrap with the oracle read, 36 s by its binary. THE SUITE BOTH WAYS (2026-12-20,
+  the binaries, twelve entrypoints at a time): with the record 82 entrypoints, none failed,
+  in 281 s — 2,986 s of entrypoint time; with none, from a second export directory of hard
+  links, 82, none failed, in 359 s — 3,608 s. The two runs' kept outputs are the same on
+  every entrypoint under `suite_tie.sh` as it stands, and none holds an `INIT:` line: the
+  suite's scripts print their own lines, not a load's.
 - A pipeline's minutes by pass, and what its pushes change (2026-12-19; the first two read
   by the compile session from pipeline 958's job logs, `main` `b7a888d1`, alone on the
   runner, and from the last 100 pipelines). The pipeline 80 min. `native` 78: the build

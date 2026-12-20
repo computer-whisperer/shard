@@ -49,9 +49,10 @@ built to break it. It is not proven.
 
 **Init, Lean's library as the base.** `v3/export.sh` builds Lean v4.33.1 and exports its `Init`
 library as text. Every source file sees all of it, and a load gives K
-only the part of Init the file cites. On a machine where the full replay of Init has left
-its record beside the export, a theorem enters by its statement and its proof is not checked
-again; with no record, as in CI, every declaration is checked in every load. A build's read,
+only the part of Init the file cites. Where the full replay of Init has left its record
+beside the export — on a development machine once it has run the replay, in a CI job from
+an earlier job's replay of the same export — a theorem enters by its statement and its
+proof is not checked again; with no record every declaration is checked in every load. A build's read,
 which passes proofs over, takes every theorem by its statement. `v3/std/` holds only
 what Init lacks, and the programs Init's own functions run as; K's own sources call it
 (`List.append`, `List.reverse`, `List.map`, `List.length`, `List.take`, `List.drop`,
@@ -136,7 +137,8 @@ host calls.
 
 ### Solid
 
-- **Parity with Lean is measured.** All of `Init` checks, with Lean's axioms, on every gate run.
+- **Parity with Lean is measured.** All of `Init` checks, with Lean's axioms, in the pipeline
+  of every change to the toolchain.
 - **Three axioms.** Everything else a result rests on is listed on its record.
 - **The untrusted layers really are untrusted.** K rebuilds every term it is handed; the proof steps
   and the automation cannot make a false theorem accepted. Each soundness hole found so far has a

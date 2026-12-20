@@ -19,8 +19,9 @@
 # The record this test goes by is a STAND-IN it writes itself, beside a link to the export in
 # a scratch directory, with the true byte counts: that the two loads give the same records
 # does not turn on whether the replay ran, and so the test is the same on a machine that
-# holds the replay's record and on one that does not (CI's suite jobs build their export and
-# replay nothing). What a record is believed for is LAW.md §4's.
+# holds the replay's record and on one that does not (a CI job holds one where an earlier
+# job's replay was kept for the export it built: bin/ci_record.sh). What a record is believed
+# for is LAW.md §4's.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."

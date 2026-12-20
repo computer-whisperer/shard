@@ -325,7 +325,7 @@ export's chunks), `v3/tools/prove.shard` (the prover's command), `initindex.shar
 | `v3/kernel/test/init_index.sh` | keeps `v3/.cache/init.index` current and prints `EXPORT INDEX`; `--current` never builds | `v3/test.sh`, `v3/build.sh`, most shell tests |
 | `v3/kernel/test/suite_tie.sh` | compares two kept suite runs | CI (`suite_tie`), `native_tie_test.sh` (its self-test) |
 | `bin/ci_docs_only.sh` | exit 0 when a push changed only `.md` files; `--self-test` | CI (every gate job's first line; `host` runs the self-test) |
-| `bin/ci_record.sh` | `--stands PASS…`: exit 0 when each pass named is on record for the commit's files; `--passed PASS…` writes the record after checking what the pass read; `--stamp CLASS`; `--toolchain use` / `keep`: the toolchain a pipeline built, kept for the next of the same files; `--self-test` | CI (`v3`, `replay`, `native` through `v3/native.sh`, `suite_tie`; `host` runs the self-test) |
+| `bin/ci_record.sh` | `--stands PASS…`: exit 0 when each pass named is on record for the commit's files; `--passed PASS…` writes the record after checking what the pass read; `--stamp CLASS`; `--toolchain use` / `keep`: the toolchain a pipeline built, kept for the next of the same files; `--replayed keep` / `use` / `stands`: the Init replay's record, kept by the `replay` job and put beside the export a suite job built where it names that export's bytes; `--self-test` | CI (`v3`, `replay`, `native` through `v3/native.sh`, `suite_tie`; `host` runs the self-test) |
 | `.gitlab-ci.yml` | the five jobs `host`, `v3`, `replay`, `native`, `suite_tie` | GitLab |
 
 ## K
@@ -480,8 +480,8 @@ counts it names for the export and for the oracle are those the index was built 
 `kernel/test/init_index.sh`, which sets a record that names other bytes aside, and
 `v3/export.sh` removes the record with the export. With no record, or under `--init-whole`
 (`session_init_whole`), a load that checks checks every proof it names: CI's check of the
-toolchain's sources runs so, and so does every load of CI's gate jobs, which build their
-export and replay nothing.
+toolchain's sources runs so, and so does every load of a CI job that found no record kept
+for the export it built ("Build and gates", the replay's record kept).
 
 Some closures are fetched whole in either kind of load, before anything else
 (`init_whole_first`). In both, the twenty constants K computes on directly ("The accelerated
@@ -527,7 +527,8 @@ export: `shard init replay 1`, the verdict line, the export's and the oracle's b
 and sha256, the pin, and the commit and time that wrote it. It is what a load that checks
 takes Init's theorems by statement on ("How Init gets in"). It is not written under
 `V3_T0_SKIP_FULL=1`, nor where a stand-in engine ran. The script replays chunks of the
-export; chunks that are not the export's bytes are split again first.
+export; chunks that are not the export's bytes are split again first. In CI the `replay`
+job's record is kept for the jobs that run the suites ("Build and gates").
 
 `mismatched` counts the inductive blocks and `Quot` constants where what K generated differs in
 any field from what Lean exported. The driver does not check the export's first line; the pin of
@@ -624,10 +625,15 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    compares at the moment of a load —; and that the index's closure byte for a theorem is
    the oracle's line for it (`ix_verify` reads every row back against both files). A record
    written by hand makes a load take every listed theorem on trust: the directory of the
-   export is believed as a build's outputs are. Against a damaged theorem record, what the
+   export is believed as a build's outputs are. In CI the record is an earlier job's,
+   carried by the runner's cache to a job that built the export again: there the export
+   read and the export replayed are two files, held to be one by the byte counts and the
+   sha256 the record names (`bin/ci_record.sh`, `replayed_names`), and the cache is believed
+   as it is for a pass on record. Against a damaged theorem record, what the
    load that checks every proof gives and this one does not is K's refusal of the proof; an
    axiom's record is admitted as written by both. `--init-whole` is the load that believes
-   none of this, and CI's check of the toolchain's sources runs under it.
+   none of this; CI's check of the toolchain's sources runs under it, and a pipeline that is
+   not a push's uses no record.
 5. **The account above K.** To K, view parameters and obligations are axioms. Which axioms are
    permitted, the replacement of a discharged obligation by its proof's closure and the refusal
    of a cyclic discharge are the loader's (`loader.shard`: `policy_pass`, `permitted`,
@@ -917,7 +923,7 @@ loader does not detect its engine, and its records do not name one.
 | `route2_test.sh` | K run directly by the engine against K loaded by the V3 loader and run under `ev` (`k_clients_test.sh` runs K's tests the second way) |
 | `lower_test.sh` | a program under `ev` as loaded and in its restricted form |
 | `native_tie_test.sh` | fixed workloads under the bootstrap and the binaries: stdout, stderr, exit status and every file written, byte for byte, nothing normalized. The workloads are independent and run `V3_TIE_JOBS` at a time (default 8), each under both engines in turn; the log's order is fixed |
-| `suite_tie.sh A B` | two whole runs of the suite, one per engine, entrypoint by entrypoint; only counts of seconds, sizes in kB and scratch names are normalized |
+| `suite_tie.sh A B` | two whole runs of the suite, one per engine, entrypoint by entrypoint; only counts of seconds and of milliseconds and scratch names are normalized |
 | `v3/t0_full.sh` | K's verbose output on the export's first 100,000 lines under both engines, before the full replay |
 
 A difference is a defect of the back end; the fix goes there and the build is rerun.
@@ -1105,7 +1111,8 @@ requires three things: the verdict line of `v3/t0_expected.txt`, which reads
 `T0: accepted 57977  rejected 0  exhausted 0  mismatched 0  unsupported 0`; every constant's axiom
 closure equal to Lean's own (`v3/t0_axioms_cmp.sh`); and all 20 accelerator candidates pinned.
 A full replay that passed writes its record beside the export ("The replay gate"): run once
-on a development machine for an export, it is what the machine's loads go by statement on.
+on a development machine for an export, it is what the machine's loads go by statement on;
+CI's `replay` job keeps its own for the jobs that run the suites (below).
 `V3_T0_SKIP_FULL=1` stops after the tie. The replay holds about 30 GB resident;
 `V3_T0_RSS_CAP_KB` (default 400 GB) kills it past the cap.
 
@@ -1114,9 +1121,9 @@ on a development machine for an export, it is what the machine's loads go by sta
 | job | stage | runs |
 |---|---|---|
 | `host` | host | `bin/ci_docs_only.sh --self-test`; `bin/ci_record.sh --self-test`; the Rust evaluator built; `cargo test` |
-| `v3` | gate | where the suites and their comparison are not on record for the commit's files: the export; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
-| `replay` | gate | where no replay of the commit's files is on record: the export; the Init index; `v3/build.sh`; `v3/t0_full.sh`; the pass written into the record |
-| `native` | gate | where a pass of the job is not on record: the export; the Init index; then `v3/native.sh`, each step below run where it is not on record, on the toolchain kept from an earlier pipeline of the same files where there is one: `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time, with `v3/build.sh --keep` beside it once the loader's binary stands; then, at the same time, `v3/build.sh --tie`, 4 roots at a time; `toolchain_check.sh`, 14 roots at a time; the native tie, 4 workloads at a time; the suite on the binaries, 10 entrypoints at a time (outputs kept); and, once the kept checks stand, the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
+| `v3` | gate | where the suites and their comparison are not on record for the commit's files: the export; the replay's record put beside it, where one is kept that names its bytes; the Init index; the suite on the bootstrap, 24 entrypoints at a time (outputs kept) |
+| `replay` | gate | where no replay of the commit's files is on record, or no record of a replay is kept: the export; the Init index; `v3/build.sh`; `v3/t0_full.sh`; the pass written into the record, and the replay's record kept |
+| `native` | gate | where a pass of the job is not on record: the export; the replay's record, as in `v3`; the Init index; then `v3/native.sh`, each step below run where it is not on record, on the toolchain kept from an earlier pipeline of the same files where there is one: `v3/build.sh --all --bootstrap`, 28 roots and 28 compiles at a time, with `v3/build.sh --keep` beside it once the loader's binary stands; then, at the same time, `v3/build.sh --tie`, 4 roots at a time; `toolchain_check.sh`, 14 roots at a time; the native tie, 4 workloads at a time; the suite on the binaries, 10 entrypoints at a time (outputs kept); and, once the kept checks stand, the compile step's build programs (`claim_build.sh`, all its builds side by side; `stop_facts.sh`; `tie_shapes.sh`) |
 | `suite_tie` | tie | where the suites and their comparison are not on record: `suite_tie.sh` over the two kept runs; the pass written into the record the two suites read |
 
 The three gate jobs run side by side on one machine, each held to 32 of its 64 cores by the
@@ -1163,20 +1170,44 @@ only after a check of what the pass read against that list, where a list exists.
 
 The suites have one record, written by the comparison alone and read by both suite jobs: a
 suite that stepped aside keeps no output, so the three run or step aside together. Each job
-that writes has a record file and a cache key of its own (`v3/.cache/ci/NAME.record`); two
+that writes has a record file and a cache key of its own (`v3/.cache/ci/NAME.record`; a job
+may have four caches); two
 jobs of one kind that end side by side lose the lines of the one that ends first, which costs
 one run of those passes. The `native` job's record is saved whatever the job's result — a
 step that passed beside one that failed is on record.
 
 *The toolchain kept.* The `native` job that builds the toolchain and ties it keeps what a
 later pipeline needs of it — the 32 binaries, their stamps, the shim, each emit's lists and
-the kept checks, under 200 MB — in a cache of its own, with the `toolchain` stamp it was built
+the kept checks, under 200 MB — in the cache of its record, with the `toolchain` stamp it was built
 under. A later `native` job starts on it only where that stamp is its commit's and the pass
 `toolchain` is on record for it; `v3/build.sh --all --bootstrap` then finds every binary at
 its stamp and builds none (a binary that is not is built), `--keep` finds both kept checks
 standing, and the emit tie is not run again. So no binary of a pipeline rests on another
 binary of it, and a pipeline's binaries may be those an earlier pipeline built on the
 bootstrap and tied, on the same files. One toolchain is kept, the last built.
+
+*The replay's record kept.* Each gate job builds its own export, so the record a replay
+writes beside its export ("The replay gate") is of no use to another job as it stands. The
+`replay` job keeps it in the cache of its own record (`bin/ci_record.sh --replayed keep`:
+`v3/.cache/ci/init.replayed`, with the job that kept it named on a last line), and `v3` and
+`native` put it beside the export they built where it names that export's and that oracle's
+byte counts and sha256 (`--replayed use`), and nowhere else; `init_index.sh` compares the
+same four figures again. The job's log says which it was — `the replay's record: yes`, or
+`no` with the reason —, and with `yes` every load of the job that checks takes Init's
+theorems by statement: the two suites, and the compile step's build programs. The record is
+of an export and not of a commit: the suites of a pipeline that changes K go by an earlier
+job's replay, and that pipeline runs the replay itself, beside them, and is green only if
+it passes. With no record kept — the first pipeline, a cache lost, a pipeline that is not a
+push's — every load checks every proof; the `replay` job steps aside only where a record is
+kept, so a lost one costs one replay. The check of the toolchain's own sources takes no
+theorem so, whatever is kept (`toolchain_check.sh`, `--init-whole`). The two suites may
+stand on different sides — one job found the record, the other started before it was kept
+—, and they tie all the same: a load's records are the same bytes either way
+(`init_stated_test.sh`), and no entrypoint's kept output holds the one line by which a
+load's command says what it took, `INIT: …` — the suite's 82 outputs with a record and with
+none are the same under the comparison's own normalization (`DECISIONS.md`, Measured). An
+entrypoint that came to print that line would differ there between two such jobs, and
+nothing is normalized for it.
 
 *Durations:* the loader's own closure (10,406 declarations) emits in about 140 s on the
 bootstrap as a build reads it, and in 16 s by the loader's binary, on the dev box, and its C text — 35 units — compiles in 11 s side by side; the checked load of that closure, the toolchain's check, is 188 s on the binary at 3 GB; the export takes 77 s and its axiom oracle 15 s; the full

@@ -163,8 +163,11 @@ The detail, file by file, is in `KERNEL.md`.
   are. A load compares the byte counts the record names with those its index was built
   over; the hashes the record names are compared by the script that keeps the index, not
   by a load. And that the index holds, for each theorem, the closure Lean's list gives it,
-  which a record states in the theorem's place. K ran, in another process. CI's check of
-  the toolchain's own sources takes no theorem so.
+  which a record states in the theorem's place. K ran, in another process. In CI the record
+  is an earlier job's, carried by the runner's cache to a job that built the export again:
+  the two exports are held to be one by the byte counts and the sha256 the record names,
+  and the cache is believed as it is for a pass on record. CI's check of the toolchain's
+  own sources takes no theorem so.
 - That the check of the toolchain's own sources is the check of what was built. A build reads
   those sources as programs alone and passes every proof over (ruling 43) — Init's among
   them: a theorem of Init enters a build's environment by its statement, as an axiom K
@@ -898,6 +901,16 @@ admitted that the logic does not derive.
     what K computes turn on the order of a load's files; a record's axioms stand in the
     order of their names, where they stood in the order K met them; and a load compares
     the byte counts the record names, the hashes being compared by a script before it.
+    Reported with them: each of CI's jobs builds its own export and held no record, so
+    every load of a pipeline still checked every proof; and asked, whether the replay's
+    record is to be carried to the jobs that run the suites through the runner's cache.
+    The owner: "yes the CI's jobs can go by statement too, and the three departures are
+    fine." (An assent with no reason given: checkpoints, the departures with it.) Built
+    of it: the `replay` job keeps its record, and a suite job puts it beside the export
+    it built where the record names that export's and that oracle's byte counts and
+    sha256 (§4; `KERNEL.md`, "Build and gates"). The agent's, in building it: that those
+    figures are what ties the two exports — the other way, the export itself carried by
+    the cache, was not built —; and that a pipeline which is not a push's uses no record.
     Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
