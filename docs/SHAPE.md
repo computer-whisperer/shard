@@ -249,6 +249,12 @@ be built to is `COMPILE.md`.
   compiled (`v3/compile/plat`). Every other
   file's theorem (`exits`) says, in the same words as before, that it writes nothing whatever
   the kernel would answer;
+- memory from the kernel (`x86.shard`, `linux.shard`, `mmap.shard`, `maps.shard`): the ranges
+  a process may touch are the processor's state, in two lists — those it was started with,
+  which nothing changes, and those the kernel has granted since —; `mmap` of new memory adds
+  a range of zeros and `munmap` takes a whole granted range away, each by the kernel's next
+  answer to such a call — granted, failed, or the process ended —, a list of answers of its
+  own that a program's World does not show; no step of the processor changes either list;
 - a program's World against what is outside a process (`world.shard`): the model's loop is the
   platform's `write_all` (`send_put`), how a file ends by a program's value on a World
   (`world_res`), and when the outcome of code — a return, or the process's end
@@ -268,7 +274,9 @@ be built to is `COMPILE.md`.
   process has ended. It is the machine's one run: the answer of code that names nothing
   outside is defined over it, for every outside;
 - the one statement about a function's code that crosses a module's seam (`x86/seam.shard`),
-  the same for compiled and for hand-written code, in two forms: of an answer that names
+  the same for compiled and for hand-written code, stated at the ranges of the moment — what
+  the kernel has granted the process so far, and the file's data ranges — and of the ranges
+  the code leaves (`COMPILE.md` §5), in two forms: of an answer that names
   nothing outside the process (`realizes`), and of one given on the outside as well, an
   outcome (`wrealizes`);
 - a pass, a function from a module's intermediate code to instructions of the model
@@ -330,6 +338,16 @@ be built to is `COMPILE.md`.
   block, bytes, a scratch word), each with the lemmas a match gives and one that carries it
   over a change of memory elsewhere. The four ties are a rule a statement and those lemmas by
   name;
+- a compiled program that asks the kernel for memory (`scratch_src.shard`,
+  `scratch_claim.shard` `scratch_file_ends`): a function calls `mmap` for a page, stores a
+  word in it, reads it back and calls `munmap`; its tie says the word it answers, the ranges
+  left as it was entered with and the memory as it was on all that was mapped — or the
+  process stopped on the way with a status the code declares (`tie_f.shard`, `tie_g.shard`,
+  `map.shard`); a caller's tie is proven from that tie alone; and the file ends as the
+  meaning says, with 42, or with the declared 75, or ended by the kernel
+  (`x86/file_or.shard`). The intermediate machine carries the ranges as state and knows
+  neither call. On the processor the file exits with 42, and with 75 under a limit on its
+  address space;
 - two programs through every layer, each from its definition to the exit status of an
   executable file: six functions over words with calls, a test and a loop
   (`test/calls/calls_run.shard` `calls_file_exits`), and `dot`, a sum of products over two buffers,
@@ -355,7 +373,7 @@ be built to is `COMPILE.md`.
 **Does not exist:**
 - the step from a definition to intermediate code: no tool reads a definition; intermediate
   code is written by hand or by a producer, and the proofs above the pass are made by a
-  program's own build for twenty-seven programs (`v3/compile/README.md`) and written by hand,
+  program's own build for twenty-nine programs (`v3/compile/README.md`) and written by hand,
   a function at a time, for the older ones;
 - a build that reads a `bin` form: a program's file and its theorem are made by a build
   program the project writes, from a claim; a compiled file's data is what its start-up
@@ -363,7 +381,9 @@ be built to is `COMPILE.md`.
 - of a process's start, beyond its arguments: the environment and the auxiliary vector; memory
   whose size the arguments decide, and the size check at the entry that goes with it;
 - of what is outside a process: standard input, a file written, a descriptor closed, any
-  system call but `exit`, `write`, `open` and `read`; a World split between two threads of
+  system call but `exit`, `write`, `open`, `read`, `mmap` of new memory and `munmap` of a
+  whole range; memory the kernel granted that a program KEEPS — an allocator over it —, a
+  range grown, given back in part or mapped from a file; a World split between two threads of
   control; a program that fills a buffer and writes it in one call — the one program that
   writes what it computed writes a character a call, and a World has how each write went;
   two programs, `under` and `nums`, make a list in a buffer of their file's data and write it whole,
@@ -371,8 +391,7 @@ be built to is `COMPILE.md`.
   tool that drops a definition's World parameter — the twenty-four programs that write have
   their intermediate code written by hand or by a producer, and their ties claimed and
   proven by their builds;
-- in the pass: more than six parameters, a call of the evaluator's host, a declared failure
-  other than a failed write's;
+- in the pass: more than six parameters, a call of the evaluator's host;
 - at the seam, hand-written code that writes memory or keeps a frame — the trial's other two
   contracts are in their own form —, hand-written code as a library's function in the form a
   seam now has (`LAW.md` §6, 41), and hand-written code at an address other than the one it

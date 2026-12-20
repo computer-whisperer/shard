@@ -9,6 +9,9 @@
 # memory the start leaves, to the status and the World the meaning gives of that start — a
 # status may differ with the arguments — (`file_ends_core`, `file_ends_intro`,
 # `file_ends_plain_intro`; `fn_gives_word` for a tie that says its word otherwise).
+# v3/compile/x86/file_or.shard has the form of a program that MAY END EARLY in a failure its
+# code declares: its file ends as the meaning's status says on some World on the way to the
+# meaning's (`file_ends_plain_or`, `file_ends_plain_or_intro`).
 # v3/compile/short.shard has the meaning of a file that refuses the inputs its code has no
 # room for, with a status of its own (`or_short`).
 # v3/compile/start_rep.shard has what a start hands an entry as the representations a tie's
@@ -32,7 +35,7 @@ NAME=compile_file_test; . "$(dirname "$0")/../../kernel/test/x86_common.sh"
 C=v3/compile
 . $C/test/held.sh
 
-"${LOAD[@]}" $C/x86/file.shard $C/start_rep.shard $C/short.shard > "$OUT/load.txt" 2>&1; rc=$?
+"${LOAD[@]}" $C/x86/file.shard $C/x86/file_or.shard $C/start_rep.shard $C/short.shard > "$OUT/load.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the files did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|LOAD-ERROR|ERROR|POLICY' "$OUT/load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^LOAD: .* refused 0  pending 0 .* errors 0$' "$OUT/load.txt" || { bad "the summary is not 0 refused, 0 pending, 0 errors"; grep '^LOAD:' "$OUT/load.txt"; }
 for f in compile.x86.file.lk_place compile.x86.file.pf_parts compile.x86.file.pf_base compile.x86.file.pf_xs compile.x86.file.pf_listing compile.x86.file.pf_entries compile.x86.file.pf_at compile.x86.file.pf_need compile.x86.file.pf_bw compile.x86.file.pf_lines compile.x86.file.pf_d compile.x86.file.pf_xt compile.x86.file.pf_tbl compile.x86.file.pf_chi compile.x86.file.pf_image compile.x86.file.pf_instrs compile.x86.file.pf_file models.x86.world.world_res; do
@@ -43,23 +46,23 @@ done
 for f in models.x86.world.prog_res models.x86.world.plain_res compile.short.or_short; do
   checks=$((checks+1)); grep -q "^ACCEPT $f " "$OUT/load.txt" && grep -q "^TEMPLATE $f .*equations=." "$OUT/load.txt" || bad "$f is not accepted with its equations"
 done
-for d in compile.x86.file.file_ends_deep compile.x86.file.file_ends_as compile.x86.file.file_ends_plain compile.x86.file.fn_gives_at compile.x86.file.fn_gives_in compile.ext_at.ext_ties_at compile.ext_at.run_ext; do
+for d in compile.x86.file.file_ends_deep compile.x86.file.file_ends_as compile.x86.file.file_ends_plain compile.x86.file.fn_gives_at compile.x86.file.fn_gives_in compile.x86.file_or.fn_gives_or compile.x86.file_or.file_ends_plain_or compile.ext_at.ext_ties_at compile.ext_at.run_ext; do
   checks=$((checks+1)); grep -q "^ACCEPT $d " "$OUT/load.txt" || bad "the statement $d is not accepted"
 done
-for t in compile.x86.file.fn_gives_in_intro compile.x86.file.fn_gives_in_word compile.x86.file.file_ends_deep_intro compile.x86.file.fn_gives_intro compile.x86.file.fn_gives_word compile.x86.file.file_ends_core compile.x86.file.file_ends_intro compile.x86.file.file_ends_plain_intro compile.start_rep.start_buf compile.start_rep.start_buf_top compile.start_rep.start_buf_readable compile.start_rep.start_buf_writable compile.start_rep.start_buf_apart compile.start_rep.start_buf_apart_r compile.start_rep.start_buf_under_args compile.start_rep.start_bytes compile.start_rep.start_bytes_in compile.start_rep.start_bytes_next compile.start_rep.start_args compile.start_rep.start_cell compile.start_rep.start_word_top compile.start_rep.start_word_readable compile.start_rep.start_word_writable compile.start_rep.start_args_readable compile.start_rep.start_data_readable compile.start_rep.start_words_apart compile.start_rep.start_words_apart_r compile.start_rep.start_word_under_args compile.ext_at.at_ext_pure compile.ext_at.wends_one compile.ext_at.wfn_ans_one compile.ext_at.run_ext_is compile.ext_at.run_ext_inv compile.ext_at.ext_of_tie compile.x86.file.ext_realizes compile.x86.file.lk_outs_realize compile.x86.file.lk_inv_then compile.x86.file.lk_parts_realize compile.x86.file.lk_mod_deep compile.lnk.lk_ans_here compile.lnk.lk_wx_next; do
+for t in compile.x86.file.fn_gives_in_intro compile.x86.file.fn_gives_in_word compile.x86.file.file_ends_deep_intro compile.x86.file.fn_gives_intro compile.x86.file.fn_gives_word compile.x86.file.file_ends_some compile.x86.link.start_ends_some compile.x86.file_or.tied_of_g_word compile.x86.file_or.fn_gives_or_intro compile.x86.file_or.fn_gives_or_word compile.x86.file_or.file_ends_plain_or_intro compile.x86.file.file_ends_core compile.x86.file.file_ends_intro compile.x86.file.file_ends_plain_intro compile.start_rep.start_buf compile.start_rep.start_buf_top compile.start_rep.start_buf_readable compile.start_rep.start_buf_writable compile.start_rep.start_buf_apart compile.start_rep.start_buf_apart_r compile.start_rep.start_buf_under_args compile.start_rep.start_bytes compile.start_rep.start_bytes_in compile.start_rep.start_bytes_next compile.start_rep.start_args compile.start_rep.start_cell compile.start_rep.start_word_top compile.start_rep.start_word_readable compile.start_rep.start_word_writable compile.start_rep.start_args_readable compile.start_rep.start_data_readable compile.start_rep.start_words_apart compile.start_rep.start_words_apart_r compile.start_rep.start_word_under_args compile.ext_at.at_ext_pure compile.ext_at.wends_one compile.ext_at.wfn_ans_one compile.ext_at.run_ext_is compile.ext_at.run_ext_inv compile.ext_at.ext_of_tie compile.x86.file.ext_realizes compile.x86.file.lk_outs_realize compile.x86.file.lk_inv_then compile.x86.file.lk_parts_realize compile.x86.file.lk_mod_deep compile.lnk.lk_ans_here compile.lnk.lk_wx_next; do
   held $t "$OUT/load.txt"
 done
 
 # THE LINE (docs/LAW.md §6 ruling 37): how a value stands in memory, and how memory is allotted,
 # is a library's, and reaches a build by its kit alone. Held by reading the files. The
 # compile system's own — the form of low-level code, the intermediate language, the statement
-# of a tie and its rules (of the tie whose answer is a relation too, tie_r.shard, and of the tie that may end early in a declared failure, tie_f.shard), the pass with its proof, the file's theorem and the start, the steps
+# of a tie and its rules (of the tie whose answer is a relation too, tie_r.shard, of the tie whose relation is of the mapped ranges too, tie_g.shard, and of the tie that may end early in a declared failure, tie_f.shard, built on it), the pass with its proof, the file's theorem — and its form for a program that may end early, x86/file_or.shard — and the start, the steps
 # of a build — import nothing but each other, the machine's model, the kernel's view with the
 # platform's functions over it (v3/os) and the toolchain; and the
 # steps of a build name no constant of v3/compile but a tie's rules, the numbers' lemmas and
 # the file's theorem, and no representation by its bare name. A file is added to CORE by
 # someone who means it to be part of how shard is compiled.
-CORE="lo stretch ir ir_laws tie tie_at tie_r tie_f ext_at sys lnk num outline walk file_walk stop_walk claim_build lib_build x86/pass x86/file x86/startup x86/code x86/module x86/link x86/sys x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
+CORE="lo stretch ir ir_laws tie tie_at tie_r tie_g tie_f ext_at sys lnk num outline walk file_walk stop_walk claim_build lib_build x86/pass x86/file x86/file_or x86/startup x86/code x86/module x86/link x86/sys x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
 names=" $(for c in $CORE; do basename "$c"; done | tr '\n' ' ')"
 for f in $CORE; do
   checks=$((checks+1))
@@ -76,7 +79,7 @@ for f in $CORE; do
 done
 for f in walk file_walk stop_walk claim_build lib_build; do
   checks=$((checks+1))
-  other=$(sed 's/;.*//' "$C/$f.shard" | grep -o '(sym "[^"]*")' | sed 's/(sym "//; s/")//' | grep -E '^compile\.|_rep$' | grep -v -E '^compile\.(tie_at|tie_r|tie_f|num|x86\.file)\.' | sort -u | tr '\n' ' ')
+  other=$(sed 's/;.*//' "$C/$f.shard" | grep -o '(sym "[^"]*")' | sed 's/(sym "//; s/")//' | grep -E '^compile\.|_rep$' | grep -v -E '^compile\.(tie_at|tie_r|tie_f|num|x86\.file|x86\.file_or)\.' | sort -u | tr '\n' ' ')
   [ -z "${other// /}" ] || bad "the line: $f.shard names $other— a library's, which a kit hands over"
 done
 

@@ -102,13 +102,13 @@ peak() {
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
-    fills|own) echo 5;;
+    fills|own|ownf|scratch) echo 5;;
     *) echo 7;;
   esac
 }
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend fills own lex tell
+  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend scratch fills own ownf lex tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -162,6 +162,8 @@ P=$1
 # the order it states them — a function's after those of the functions it calls. FILE: the
 # name of the file's theorem; none for functions that are no program
 FILE=${P}_file_ends
+# VIEWS: the views a program's theorems rest on, where they are not the two below
+VIEWS=
 case $P in
   greet) TIES="greet_at_tie"; FACTS="greet_status";;
   say)   TIES="say_at_tie0 say_at_tie1 say_at_tie2 say_at_tie3"; FACTS="say_line_stops say_status say_each_stops";;
@@ -188,8 +190,10 @@ case $P in
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
   own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
+  ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=;;
+  scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world";;
   lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
-  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills, own, lex, tell)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, fills, own, ownf, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -210,8 +214,9 @@ RUN=("$MODEL")
 # the meaning runs on the model's World: the kernel's view is a root, its implementation linked
 SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard v3/os/world -- "$P")
 # THE VIEWS a program's theorems rest on, whose directories its run checks and links: the
-# kernel's, and the platform module's for a program that has a file
-VIEWS="v3/os/world v3/compile/plat/io"; [ -n "$FILE" ] || VIEWS="v3/os/world"
+# kernel's, and the platform module's for a program that has a file — but one whose only
+# outside function is the system call (`scratch`)
+[ -n "$VIEWS" ] || { VIEWS="v3/os/world v3/compile/plat/io"; [ -n "$FILE" ] || VIEWS="v3/os/world"; }
 THEOREMS="$TIES $FILE"
 n=$(echo $THEOREMS | wc -w)
 
@@ -229,7 +234,8 @@ if [ "$P" = lex ]; then
 fi
 # and the meaning's file proves nothing of what the build makes: the family has no instance
 # written by hand
-checks=$((checks+1)); [ "$(grep -c -E '^\(theorem [a-z0-9_]+_(status|stopped|dead|stops)[ )]' $E/${P}_src.shard)" = 0 ] || bad "$E/${P}_src.shard states a fact the build makes"
+# (functions tied to no meaning of a file of their own — `ownf` — have none)
+[ ! -f $E/${P}_src.shard ] || { checks=$((checks+1)); [ "$(grep -c -E '^\(theorem [a-z0-9_]+_(status|stopped|dead|stops)[ )]' $E/${P}_src.shard)" = 0 ] || bad "$E/${P}_src.shard states a fact the build makes"; }
 
 # ---- (2) the program: loaded checked against the view, built natively. The build keeps its
 # text under the binary's name (v3/bin/emit/), so each program's binary has a name of its own
@@ -301,6 +307,9 @@ for i in "${!WANT[@]}"; do
   checks=$((checks+1)); [ "$sy" = "${WANT[$i]}" ] || bad "in case $((i+1)) the theorem says: $sy — expected: ${WANT[$i]}"
   checks=$((checks+1)); [ "$rn" = "$sy" ] || bad "in case $((i+1)) the model's run is: $rn — the theorem says: $sy"
 done
+# and the runs a theorem leaves to the kernel's answers to requests for memory, which a World
+# does not show: the model's run on each such kernel (cases.sh `model_runs`, of `scratch`)
+! declare -F model_runs > /dev/null || model_runs
 
 # ---- (5) the processor
 if [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ]; then

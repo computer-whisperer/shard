@@ -1,13 +1,14 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, show, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend), its scratch
+# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
 # given, the first the name it is run by (models/x86/run_main.shard `cases`), and what each
 # ends in, as the runner prints a run —; `wrote NAME ARG…`, what a process run with these
-# arguments ends in where every byte is taken; and `chip_runs FILE`, the checks of the file
-# run by the processor.
+# arguments ends in where every byte is taken; `chip_runs FILE`, the checks of the file
+# run by the processor; and, of a program whose theorem leaves its end to the kernel's answers
+# to requests for memory, `model_runs`, the model's run on kernels that answer them.
 
 # bytes on the standard input as the runner prints them, a space before each
 hex() { od -An -tx1 -v | tr -s ' \n' ' ' | sed 's/ $//'; }
@@ -820,6 +821,60 @@ case $P in
       checks=$((checks+1)); [ "$got" = "$(wrote mend '[a,[b c]]d[')" ] || bad "the processor's run with lists and words is: $got"
       fails a bc
     };;
+  scratch)
+    # a function that asks the kernel for a page, stores a word in it, reads it back and gives
+    # the page back, under an entry that hands it 21: no argument read, nothing written. The
+    # meaning's status is 42. Beside it the file's theorem allows the declared status 75 —
+    # the kernel had no memory, or failed the return of it — and the process ended by the
+    # kernel (x86/file_or.shard). WHICH of the three a run ends in is by the kernel's answers
+    # to requests for memory, which a World does not show: so no case is the theorem's right
+    # side evaluated (says.shard), and the model's run on each kernel is held to what the
+    # model's rules of the two calls say (models/x86/linux.shard `map_to`, `on_munmap`) — each
+    # one of the three. A kernel's memory answers stand after the `:` of a case
+    # (models/x86/run_main.shard `kern_of`)
+    SIZE=701; STEPS=100000
+    mm() { # WANT SPEC WHAT: the model's run of the file on the kernel SPEC
+      local got; got=$("${RUN[@]}" cases $STEPS "$F" "$2" scratch 2>&1 | tail -1)
+      checks=$((checks+1)); [ "$got" = "$1" ] || bad "the model's run where $3 is: $got — expected: $1"
+    }
+    model_runs() {
+      mm "exit 42" ":1073741824,0" "the kernel grants a page at a free address and takes it back"
+      mm "exit 75" "" "the kernel has no memory answer (it names address 0, which it may not grant)"
+      mm "exit 75" ":e12" "the request for memory fails"
+      mm "killed" ":k" "the kernel ends the process at the request"
+      mm "exit 75" ":1073741824,e22" "the return of the page fails"
+      mm "killed" ":1073741824,k" "the kernel ends the process at the return"
+      mm "exit 75" ":4096" "the kernel names an address below the lowest a process may map"
+      mm "exit 75" ":1073741825" "the kernel names an address that is no page's"
+      mm "exit 75" ":4194304" "the kernel names the address of the file's own code"
+      mm "exit 75" ":140737479962624" "the kernel names the first address of the stack"
+      mm "exit 75" ":140737488347136,0" "the kernel names the last page of the stack"
+      mm "exit 75" ":140737488355328,0" "the kernel names an address at the top of a process's addresses"
+      mm "exit 42" ":140737488351232,0" "the kernel grants the last page below the top, above the stack"
+    }
+    chip_runs() {
+      local rc v first= n42=0 n75=0 late= order=
+      "$F" > "$OUT/chip.out" 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 42 ] || bad "the file's status is $rc, the meaning's 42"
+      checks=$((checks+1)); [ ! -s "$OUT/chip.out" ] || bad "the file wrote, and its meaning writes nothing"
+      # THE KERNEL REFUSES THE REQUEST: under a limit on the process's address space (in
+      # kilobytes, from too little to start a process to plenty). A process that starts ends
+      # with the declared status 75 where the limit leaves no page to grant, and with 42 above
+      # that; nothing else, and the refusals below the grants
+      for v in $(seq 4 4 2048); do
+        rc=$( (ulimit -v $v; "$F" > /dev/null 2>&1) 2> /dev/null; echo $? )
+        case $rc in
+          42) n42=$((n42+1)); first=${first:-$v};;
+          75) n75=$((n75+1)); first=${first:-$v}; [ $n42 = 0 ] || order="$order $v";;
+          *) [ -z "$first" ] || late="$late $v:$rc";;
+        esac
+      done
+      checks=$((checks+1)); [ $n75 -gt 0 ] || bad "under no limit on its address space did the file end with 75: the kernel's refusal of memory is not shown"
+      checks=$((checks+1)); [ $n42 -gt 0 ] || bad "under no limit on its address space did the file end with 42"
+      checks=$((checks+1)); [ -z "$late" ] || bad "a process that started under a limit ended otherwise than with 42 or 75:$late"
+      checks=$((checks+1)); [ -z "$order" ] || bad "the file ended with 75 under a limit above one it ended with 42 under:$order"
+    }
+    ;;
   show)
     # the file named by the argument after the name, written out: opened, read into a room of
     # 1048576 bytes — which the start leaves under the stack pointer and pushes no word of

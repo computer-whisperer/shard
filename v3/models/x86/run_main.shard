@@ -11,7 +11,9 @@
 ;;;   … -- answers STEPS FILE SPEC…  the file run as `run` runs it, once on each list SPEC of
 ;;;                                the kernel's answers, a line each: items between commas, `N`
 ;;;                                (it takes N bytes, all for 0), `eN` (it fails with the error
-;;;                                N), `k` (it ends the process)
+;;;                                N), `k` (it ends the process); after a `:`, its answers to
+;;;                                requests for memory and returns of it, the same items: `N`
+;;;                                (the address it names for a request; a return is taken)
 ;;;   … -- cases STEPS FILE SPEC ARG… / SPEC ARG… …  the file run once for each case, a line
 ;;;                                each: on the answers SPEC, with the arguments ARG…
 ;;;   … -- wrap CODE FILE …     the bytes of CODE as the executable file FILE that runs them
@@ -155,16 +157,29 @@
     ((cons x r)
      (if (= x 44) (cons (answer_of (List.reverse item)) (answers_of r nil))
      (answers_of r (cons x item))))))
-;; the kernel of a run: the answers a text gives — none for an empty one, a kernel that takes
-;; all it is offered —, no file, and no memory answer: a kernel that refuses every request
-;; for memory
+;; a text cut at its first `:`: what stands before it, and what stands after it where there
+;; is one
+(fn spec_cut ((spec (List Nat)) (acc (List Nat))) (Prod (List Nat) (Option (List Nat)))
+  (measure (struct spec))
+  (match spec
+    (nil (Prod.mk (List.reverse acc) none))
+    ((cons x r) (if (= x 58) (Prod.mk (List.reverse acc) (some r)) (spec_cut r (cons x acc))))))
+(fn answers_all ((spec (List Nat))) (List Answer)
+  (match spec
+    (nil nil)
+    ((cons _ _) (answers_of spec nil))))
+;; the kernel of a run: the answers a text gives a process's calls — none for an empty one, a
+;; kernel that takes all it is offered —, no file, and after a `:` the answers it gives
+;; requests for memory and returns of it (linux.shard `Kern.mm`: for a request the address
+;; it names, an error or the process's end; for a return that the range is taken, an error
+;; or the end) — none for a text with no `:`, a kernel that refuses every request for memory
 (fn kern_of ((spec (List Nat))) Kern
-  (MkKern
-    (match spec
-      (nil nil)
-      ((cons _ _) (answers_of spec nil)))
-    nil
-    nil))
+  (match (spec_cut spec nil)
+    ((Prod.mk calls mm)
+     (MkKern (answers_all calls) nil
+       (match mm
+         (none nil)
+         ((some t) (answers_all t)))))))
 (fn run_one ((steps Nat) (st Start) (as Kern) (path ByteArray) (w World)) World
   (match (read_file path w)
     ((Prod.mk r w1)

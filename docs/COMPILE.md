@@ -84,7 +84,8 @@ machine by running both on the same input. Machine code is data in the language,
 search and transform programs reach it as they reach any value.
 
 **The floor is what the processor does.** For x86-64: the registers, the stack pointer and the
-program counter among them, the flags, and a memory of bytes. One step reads the bytes at the
+program counter among them, the flags, a memory of bytes, and the ranges of it that are mapped
+— a process's view of paging, not the page tables. One step reads the bytes at the
 program counter, decodes one instruction and executes it. A program is bytes, so every program has
 a representation. The model covers the instructions a consumer has needed and no others. Bytes it
 does not decode, and an access outside what is mapped, have no rule: a run that reaches one has no
@@ -109,7 +110,7 @@ linking: code that calls a function may be joined with anything the callee is re
 |---|---|---|
 | the logic | a function | a `fn`'s definition |
 | shard run | a program as data (`ast/prog.shard`) under `ev.shard`, each host call answered from the input | `ev`'s machine is a definition, by its fuel (`ev_term`); the loop over host calls that answers each from an input is not written: the toolchain's own (`run_loop`) asks the host, and is a definition by a count of the calls a run may make |
-| x86-64 under Linux | the bytes of an executable file, run on the answers the kernel gives its calls | `v3/models/x86`, begun: sixteen instructions, laws for them, what a kernel leaves at a process's stack pointer — its arguments —, the system calls `write`, `read` and `open` under every answer a kernel may give them, a kernel's files, three contracts of code written by hand and one file proven by them to exit as its functions compute; files of compiled code proven so, among them ones with hand-written code that the compiled code calls (§5), and two files of compiled code that write — one in a loop over its arguments —, each proven to end as its program's value on a World says (§6) |
+| x86-64 under Linux | the bytes of an executable file, run on the answers the kernel gives its calls | `v3/models/x86`, begun: sixteen instructions, laws for them, what a kernel leaves at a process's stack pointer — its arguments —, the system calls `write`, `read` and `open` under every answer a kernel may give them, `mmap` and `munmap`, by which the ranges a process may touch change — those it was started with and those granted since are two lists of the state —, a kernel's files, three contracts of code written by hand and one file proven by them to exit as its functions compute; files of compiled code proven so, among them ones with hand-written code that the compiled code calls (§5), and two files of compiled code that write — one in a loop over its arguments —, each proven to end as its program's value on a World says (§6) |
 | others | a shader language, another processor | when a consumer comes; its floor may be a stated model above the bytes |
 
 No general form of a machine is designed before a second, different machine exists.
@@ -179,7 +180,7 @@ view (below, "A function as a module"). So are a function that writes into a buf
 given and two callers above it, compiled and in one file, proven to that file's exit status;
 the form of that function's view is the tree's and not agreed by the owner (below, "A function
 that writes"). Of these each function's low form, its intermediate code and the certificate
-are written by hand. Beside them stand the programs whose proofs a build makes (twenty-seven
+are written by hand. Beside them stand the programs whose proofs a build makes (twenty-nine
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them
@@ -192,8 +193,12 @@ meaning's own types and stand as a C program lays them out — the state the loo
 words, an open token a stretch of the input, the tokens an array of records —, and what
 builds is tied by a tie whose answer is a relation — some word, and a memory in
 which the value stands — where every other's answers a word
-(`v3/compile/tie_r.shard`, `v3/compile/lib/recs.shard`). The tree does not hold:
-in that form, hand-written code as a library's function — but the system call's six
+(`v3/compile/tie_r.shard`, `v3/compile/lib/recs.shard`). And one asks the kernel for
+memory, uses it and gives it back, `scratch`: its functions are tied in a form that may end
+early in a failure the code declares, a caller's tie proven from its callee's alone, and its
+file's theorem says the declared status beside the meaning's (`v3/compile/tie_f.shard`,
+`v3/compile/map.shard`, `v3/compile/x86/file_or.shard`). The tree does not hold:
+in that form, hand-written code as a library's function — but the system call's nine
 instructions —, and a library's function whose run opens a call that may nest; and, in
 either, hand-written code at a seam that writes memory or keeps a frame.
 
@@ -395,7 +400,13 @@ code, and in the function the arguments after it write nothing. `up`
 after it: the character is computed, so its code stores — in a scratch word of the file's
 data — and its file is proven so too. What code says of the memory it leaves is a condition
 on it, and what it reads is stated by representations that say where a value stands
-(`v3/compile/README.md`, "A program whose code stores"). The host call there is the
+(`v3/compile/README.md`, "A program whose code stores"). The statement's last clause — "or
+it stops early with a declared failure and a reserved exit code" — has an instance beside a
+failed write's in `scratch` (`v3/compile/examples/scratch`), whose meaning's status is 42 and
+whose code asks the kernel for a page: its file is proven to end with 42, or with the
+declared status 75 where the kernel has no memory or fails the return of it, or ended by the
+kernel — which of them by the kernel's answers to requests for memory, an input of a run
+that a World does not show (`LAW.md` §6, 49). The host call there is the
 platform's `write_all`, an ordinary function over the system calls of the kernel's view
 (`v3/os/world`, `v3/os/write.shard`) and no extern (`LAW.md` §3, 10; §6, 42).
 How this section's fact, which names `main`'s program and the evaluator's host calls, is
@@ -468,7 +479,7 @@ Open in §5's form, each found by the trial or by the review before it:
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of
-  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, and none asks for memory of a size it computed); a World a program
+  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the kernel for a page and gives it back, `scratch`, and none allots over memory so asked for or asks for a size it computed); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,

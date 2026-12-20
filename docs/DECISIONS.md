@@ -3655,7 +3655,26 @@ entries are explained under "Measured" at the end.
   file's theorem are proven with what a file ends by left to the run (`start_ends_some`,
   `file_ends_some`), the theorems for a result named ahead following; a program tied in the
   form that may end early has its file end as its meaning's status says on SOME World on
-  the way to the meaning's (`file_ends_plain_or`).
+  the way to the meaning's (`file_ends_plain_or`). It is a form of the file's step's OWN
+  beside the three (`file_walk.shard` `fw_forms_own`; a form now carries the two lemmas its
+  tie premise is met by), and `tie_g.shard` and `x86/file_or.shard` are among the compile
+  system's own files, which the test of the line names
+  (`v3/compile/test/compile_file_test.sh`): they name no representation and no way to
+  allot, and `COMPILE.md` §6's statement of a binary has the declared failure. The agent's
+  choice, not put to the owner beforehand. Turned down: the form brought by a program's
+  kit, as a library that lays a file out another way brings its own — this one lays
+  nothing out another way. `map.shard`, the rules of the two calls in a tie, is NOT of
+  them: a kit hands its names over, and it stands in for the platform's module over the
+  two calls that ruling 49 names and no consumer has shaped.
+  WHAT HOLDS THE FILE OF SUCH A PROGRAM (`v3/compile/test/cases.sh`, `scratch`): which end
+  its theorem allows a run comes to is by the kernel's memory answers, which a World does
+  not show, so no case is the theorem's right side evaluated; the model's run is held on
+  thirteen kernels that answer requests for memory (the model's runner reads them after a
+  `:` of a case, `models/x86/run_main.shard`), each end one of the three the theorem
+  allows; and the processor's under limits on the process's address space
+  (`ulimit -v`), where a real kernel refuses the page: 42 where it grants, 75 where it
+  refuses, nothing else once a process starts. Both ends of the theorem are so seen on a
+  real kernel.
   Measured (2026-12-19, the dev box): the model's change, 80 lines and the trial's nine
   stored proofs made again; the pass's proof (`x86/`, 15,900 lines) ported in one sitting,
   the uniform part — a binder, three hypotheses, the conclusion — by a script and the rest

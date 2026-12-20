@@ -27,7 +27,7 @@ it.
 | `args.shard` | laws of a process's arguments: a memory that is the start's from the stack pointer up holds the same arguments (`args_at_same`); a string's bytes are the bytes of memory at its address (`str_bytes`); the range a function reads them through, from the stack pointer to the top of the stack's range (`args_rs`) |
 | `run_main.shard` | the model from the command line: files run, a file run with arguments (`start_args`, the arguments laid out as Linux lays them), a file run on lists of the kernel's answers, a file run once for each case of answers and arguments (`cases`, the cases between arguments `/`), code wrapped as an executable file |
 | `laws.shard` | what is proven once of the model: a run of steps (`reaches`), a rule for each of twenty-four instruction forms, what a store leaves as it was, a stored word read back, code unmoved by a store elsewhere, what a function's return keeps, what is mapped, a run to its end |
-| `maps.shard` | laws of the ranges a process has, for the two calls that change them: what a list of ranges HOLDS, whatever it permits (`held`); a range CLEAR of a list holds no address the list holds (`clear_not_held`, `held_outside`); what a range a kernel may grant is (`fresh_inv`); the zeros of a grant, inside the range and outside it (`mem_zero_in`, `mem_zero_out`); a list in two parts — what either permits the whole permits, it is clear of what both are clear of, a kernel may grant by it what it may by the second part clear of the first (`mapped_app_inv`, `clear_app`, `fresh_app`), and a range taken from it is taken from the first where the second holds none that may be given back (`seg_out_app`) —; an access in a range of one list lies clear of a block of words another list maps, where no address is held by both (`apart_words`); and the ranges of a list at no permission (`shut`), which cover what it covers and permit nothing |
+| `maps.shard` | laws of the ranges a process has, for the two calls that change them: what a list of ranges HOLDS, whatever it permits (`held`); a range CLEAR of a list holds no address the list holds (`clear_not_held`, `held_outside`); what a range a kernel may grant is (`grantable_inv`); the zeros of a grant, inside the range and outside it (`mem_zero_in`, `mem_zero_out`); a list in two parts — what either permits the whole permits, it is clear of what both are clear of, a kernel may grant by it what it may by the second part clear of the first (`mapped_app_inv`, `clear_app`, `grantable_app`), and a range taken from it is taken from the first where the second holds none that may be given back (`seg_out_app`) —; an access in a range of one list lies clear of a block of words another list maps, where no address is held by both (`apart_words`); and the ranges of a list at no permission (`shut`), which cover what it covers and permit nothing |
 | `frame.shard` | words in memory and a function's stack frame: a list of words standing from an address (`holds`), and the words a memory has from an address read out as a list (`read_words`); room for a frame (`room`); a state inside a function described by the words that stand from its stack pointer up to the return address (`framed`), and what a push, a pop, a callee's return and the function's own return make of the description |
 | `loaded.shard` | a listing's file, loaded: what `elf_load` makes of the file `elf_exec` writes, and the listing's code in place in the process's first state (`listing_loaded`) |
 | `process.shard` | a loaded file's process with its stack anywhere: an access inside the stack's range is mapped (`stack_access`, `stack_words`); a state of the process told by where its stack pointer stands (`proc_at`) — the first state (`proc_first`), across a push (`proc_pushed`), across instructions that move registers (`same_stack`, `proc_same`), across a call that has returned (`proc_returned`) —; and the room a function is entered with (`proc_room`) |
@@ -46,7 +46,10 @@ it.
 **State** (`Cpu`): sixteen 64-bit registers in the order of their numbers in an encoding, the
 program counter, four flags — carry, zero, sign, overflow — a memory of bytes
 (`v3/std/mem.shard`) and the ranges mapped, each with its permissions (4 read, 2 write, 1
-execute). A flag is known or not: an instruction that leaves a flag undefined on the processor,
+execute), in two lists: those a process was started with (`segs`), which nothing changes, and
+those the kernel has granted since (`maps`), which its `mmap` adds to and its `munmap` takes
+from. An access must lie in ONE range of either (`may`); code is fetched from the first list
+alone. It is a process's view of paging, not the page tables. A flag is known or not: an instruction that leaves a flag undefined on the processor,
 or of whose flags the model says nothing, leaves it unknown, and a jump that reads an unknown
 flag is stuck. The parity and the auxiliary carry are not kept.
 
@@ -107,6 +110,24 @@ what the descriptor has left — at most what was asked for and what is left, at
 where one was asked for and one is left — is stored as bytes and returned, and the
 descriptor keeps the rest. Any other `open` or `read` is stuck. A file is what it was when
 the process started: nothing in the model changes one, and there is no `close`.
+
+**Memory from the kernel.** The answers to requests for memory are a list of their own
+(`Kern.mm`, `Os.mm`), which a program's World does not show: a meaning never asks for memory.
+`mmap` has a rule for a request of NEW memory where the kernel chooses (`rdi` 0), to read and
+write (`rdx` 3), private and of no file (`r10` 34, `r8` -1, `r9` 0), of a length that is a
+positive multiple of 4096. By the next memory answer: `(HTook t)`, the kernel names the
+address t — where a range of that length may be granted there (`free_at`: t a page's
+address, not below 65536, the range ending at or below 2^47 and clear of both lists) the
+range is the first of `maps`, at the permission 14, its bytes zeros, and t is returned;
+where it may not, the call fails with "no memory", so that every list of answers is a
+kernel —; `(HErr e)`, it fails; `HKill`, it ends the process. `munmap` has a rule for the
+WHOLE of a range `mmap` granted: by the next memory answer the range is taken from `maps`
+and 0 returned, or the call fails and nothing changes, or the process ends. Any other
+`mmap` or `munmap` is stuck. With no memory answer left a kernel names address 0, which it
+may not grant: the empty list is a kernel that refuses every request. Not modelled: a
+kernel that grants a range and ends the process when a page of it is first touched; a fixed
+address or a hint; a file mapped; a range grown in place, given back in part, or reserved
+and committed as it fills; a change of permission.
 
 **A process's arguments.** `(args_at m sp hi args)` is what the model takes the kernel to leave
 at the stack pointer `sp` of a start whose memory is `m` and whose stack's range ends at `hi`,
@@ -215,7 +236,10 @@ differs only in a range they lie outside of has the same (`mem_bytes_outside`).
 to descriptor 1 of bytes mapped to read, the run's step is the kernel's next answer
 (`write_call`); the three kinds each have their rule (`write_took`, `write_err`,
 `write_kill`). The same of `read` — the bytes given are stored and their count returned, and
-what such a store leaves as it was is `put_all_other` — and of `open`. Writing ALL of some
+what such a store leaves as it was is `put_all_other` — and of `open`; and of `mmap` and
+`munmap` (`mmap.shard`), with the laws of the ranges they change (`maps.shard`). No step of
+the processor changes either list of ranges (`laws.shard` `reaches_maps`, `reaches_segs`),
+so a contract of code that makes no call reads the same ranges before and after. Writing ALL of some
 bytes is no code of the model's: the platform's `write_all` is a loop over the call,
 compiled (`v3/compile/plat/wa.shard`).
 
@@ -414,8 +438,11 @@ $X cases 10000 FILE SPEC NAME ARG… / SPEC NAME ARG… …  # once for each cas
 ```
 
 A list of answers is items between commas: `N`, the kernel takes N bytes (all for 0); `eN`, it
-fails with the error N; `k`, it ends the process. `run` and `args` give no answers: the kernel
-takes all it is offered.
+fails with the error N; `k`, it ends the process. After a `:` stand its answers to requests
+for memory and returns of it, the same items: `N` is the address it names for a request, and
+a return is taken; `1,1:1073741824,0` is a kernel that takes a byte a write, grants a range
+at 40000000 (hexadecimal) and takes it back. `run` and `args` give no answers: the kernel
+takes all it is offered and refuses every request for memory.
 
 A line is `exit N`; `killed`, where the kernel ended the process — either of the two followed by
 `, wrote` and the bytes written, in hexadecimal, where there are any —; `stuck: no instruction of
