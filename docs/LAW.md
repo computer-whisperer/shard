@@ -656,7 +656,8 @@ admitted that the logic does not derive.
     reserves on the stack, or leaving it until a program needs a large region —: "We can
     defer the decision for now -- continue with the second allocation scheme." (a checkpoint:
     a region is words the start-up pushes until it is taken up again; the second scheme is
-    `v3/compile/lib/pool.shard`, `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
+    a pool of blocks, said since ruling 47 as `v3/compile/lib/blocks.shard` has it,
+    `DECISIONS.md`, "A POOL OF BLOCKS WITH A FREE LIST").
 38. *The stack of a function that calls itself is shown by a proven bound and one check at the
     entry.* Released with "Good. Let's continue with recursion in the pass", and asked how a
     compiled program is to be shown to have enough stack for a function that calls itself and
@@ -734,7 +735,8 @@ admitted that the logic does not derive.
     outside is its run's outcome, taken by classical choice — the agent's, put to the owner
     with what follows from it (`DECISIONS.md`) —; and what becomes of the six modules
     written in the form before it, `dot`, `sqdiff`, `gap`, `addto`, `both` and `total`,
-    which the agent proposed to leave until a build-proven program shows what each shows.)
+    which the agent proposed to leave until a build-proven program shows what each shows:
+    ruling 51 retired them.)
 42. *The kernel stands behind an opaque interface at the level of system calls; a platform
     function is a library over it.* Asked which routes run a program for real, the agent had
     answered that a program on the modelled World of ruling 29 is run by no engine against a
@@ -974,6 +976,208 @@ admitted that the logic does not derive.
     programs, not proven. Not put to the owner one by one: that a `def`'s value and a lambda
     that binds a proof keep the short form; that the type-checker keeps an order of its own
     for everything else, and can refuse a call the rule reads (`OPEN.md` §1).
+
+46. *What scaling memory takes: code that does not allot comes first, and a limit of the
+    system that forces a program's shape is lifted, the worst first.* The proven lexer took
+    six mebibytes of room for a file of sixteen kilobytes, and the agent had put two ways to
+    report running out. The owner: "For the memory issues, let's focus on what we expect
+    this to need long term. What will it take to scale this to actually useful programs?
+    The workarounds you listed sound like they would work for the immediate problem, but not
+    that much further." And, a week on: "Take a fresh look and lay out your opinions on the
+    subject." The agent measured — the unproven formatter allots 460 bytes a byte of input
+    and the checker eighty parts for each it holds live; the proven lexer 150 a byte read —
+    and put a ranking: (1) the lever is code that does not allot: each of the lexer's
+    allocations a byte was forced by a limit of the compile system; (2) a rule for proving
+    WRITES IN PLACE is what the rest hangs on, and v3 has none; (3) regions stay the default
+    way to give memory back, several at once, with what is live copied out — counting later,
+    no tracing collector; (4) running out as a declared failure is the default, a proven
+    bound the upgrade; (5) where memory comes from is plumbing every one of these needs —
+    and an order: the lexer rewritten as a C program has it; the rule for writes in place
+    tried on the pool's program before the parser; memory from the kernel and the failure
+    outcome when the parser needs them. The owner: "This matches my notions, and I agree
+    with rewriting the lexer first. I expect it was forced into the shape it has now by
+    limitations in the system, and it is reasonable to focus on the worst of those first."
+    (The ranking by an assent with no reason of its own: a checkpoint, cheap to reopen. The
+    first step given with its reason.) What it settles: the lexer's code is rewritten dense,
+    and where a limit of the compile system forces a program into a shape, the limit is
+    lifted — the worst first — and not worked around in the program. Built of it: a tie
+    split several times in a row, a test of the meaning that the code did not make settled
+    by what the branch knows, lists as linear memory, and the lexer on them with nothing
+    allotted a byte read (`DECISIONS.md`, "The lexer as a C program has it";
+    `v3/compile/README.md`). Not released by it: the rule for writes in place, memory from
+    the kernel, a failure in a tie's outcome — each a step of the order, to be released when
+    it is come to —; and what the agent chose inside the first step was not put to the
+    owner one by one. The second step, the rule for writes in place tried on the pool's
+    program, was released on the first's report: "Good, let's start with step 2" (a bare
+    assent: a checkpoint); its form and its place are ruling 47's.
+
+47. *A discipline for memory that code overwrites is a library's; the proof step names
+    none.* As the second step of ruling 46 the agent had built a rule for writes in place in
+    the form of separation logic — a range of memory described as pieces that lie apart, and
+    one lemma for a store whatever the rest is —, had the pool's two operations, a block
+    taken and a block given back, proven by it with no proof written, and had put it as a
+    file of the compile system that the proof step named; the test that holds ruling 37's
+    line failed on it, and the agent asked whether to admit the file there. It put three
+    forms: that one; facts about the whole memory with a stated footprint each; each library
+    for itself, as before. The owner, of the form: "Form A sounds good." (An assent with no
+    reason given: a checkpoint.) And of the place: "For where it lives, I would ask for due
+    consideration on the shape of what we want to build, and where this makes the most
+    sense. Like the earlier ruling on memory layout libraries, my default position is that
+    stuff like this should not be built as an assumption in the compiler when it can be
+    reworked to be one of many libraries that do the same. As always, I am one step removed
+    from what you have built, so I lean on your judgement for what makes the most sense."
+    (Given with its reason; the judgement left to the agent.) What it settles: how memory
+    that code overwrites is described, the lemmas of it and what is built on them are a
+    LIBRARY (`v3/compile/lib/own.shard`, `own_at.shard`, `blocks.shard`), one of any number
+    a project may choose among, as a layout and a way of allotting are (37); the proof step
+    names no such library and the test of the line stands unedited. The agent's judgement,
+    not the owner's words: what stays in the proof step is a mechanism of its own that names
+    nothing — a fact made of pieces is read and not searched, a piece is opened before a
+    statement, the fact goes over a store by one lemma —, taking a library's names from a
+    project's kit as it takes a library's own rules of a call (`walk.shard` `tie_pieces`;
+    `lib/own_kit.shard`), and doing what it did where no names are handed over; and that a
+    second library "that does the same" is one whose facts have that shape — a range, a
+    memory, pieces under a connective, a piece's last argument its address — and which
+    brings the lemmas of those shapes. Not ruled: the agent's choices inside the form
+    (`DECISIONS.md`); a library whose facts have another shape, which this mechanism does
+    not serve and no consumer has asked for.
+
+48. *Memory from the kernel: what the kernel is taken to promise of `mmap`, and that the
+    request is to be compiled code's, of a size it computes.* The third step of ruling 46 was
+    released on the second's report: "Let's keep going with 3." The agent split it in two —
+    running out of room as a failure the code declares, which it read as agreed by
+    `COMPILE.md` §6 and built as a trial without asking; and memory from the kernel — and
+    put two decisions of the second. Of what the model takes the kernel to promise of `mmap`
+    — it fails with an error, or returns the address of a new range of the size asked,
+    readable and writable, that overlaps nothing the process has, or ends the process;
+    nothing said of what the new memory holds; and the model not covering a kernel that
+    grants a range and ends the process when a page of it is first touched —: "1 sounds
+    fine." (An assent to a stated lean: a checkpoint.) Of where the request is made — in the
+    start-up, with a size fixed in the file, the agent's lean for now; or from compiled
+    code, with a size the program computed, which the agent said needs the proven core to
+    allow ranges that appear during a run —: "For where the request lives, having the mmap
+    size fixed sounds very temporary and it would be better to aim for the latter approach
+    from the beginning. Where are the major complexities?" (Given with its reason, against
+    the agent's lean.) What it settles: the request is not built into the start-up with a
+    fixed size as a stage; the form is the one in which compiled code asks, for a size it
+    computed. Not ruled: the way a range granted during a run becomes one that proven code
+    may use; nothing of it is built.
+
+49. *The mapped ranges are the processor's state, the kernel's calls change them, and the
+    intermediate machine carries them as state.* On the point ruling 48 left open the agent
+    had put stages in which the ranges a process may touch were recorded a second time, with
+    what is outside the process, and a proof saw only that at least a given set was mapped.
+    The owner: "Let's keep discussing this, because it is a critical point to get right.
+    Virtual memory is a core part of x86 and other modern architectures, and whether or not a
+    given memory access is valid is anchored in the machine model we are using. That mmap
+    interacts with it is one of the axioms tied into the x86 and Linux models used together.
+    I admit that there are viable shortcuts that would let us build shardfmt with much less
+    groundwork, but I would rather focus on the system we need beyond that. Given the overall
+    project goals, what are your thoughts on the best way to arrange this?" (Given with its
+    reason.) The agent withdrew the stages — a form into which memory given back could never
+    fit — and put an arrangement: the processor's model holds the mapped ranges and their
+    permissions as it does, a process's view of paging and not the page tables; in the
+    kernel's model `mmap` adds a range to them and `munmap` removes one, the kernel's answers
+    to such calls an input of a run that a program's World does not show, since a program's
+    meaning never asks for memory; the intermediate machine carries memory and the mapping
+    as state, a call of the outside may change both, and it knows nothing of `mmap` — a
+    target whose memory map is fixed is the same core —; what a function does to the mapping
+    is part of what it publishes, as with memory and the World, the forms of a tie that
+    exist meaning "left as it was"; a fact names the mapping it is about, so none outlives a
+    range given back; and memory from the platform is a library behind a view, with the
+    libraries that allot over it. With it three decisions, a recommendation each: new memory
+    holds zeros — where ruling 48's promise said nothing of what it holds, which a model
+    cannot leave unsaid once a range can be given back and granted again —; the sentence of
+    the seam's statement (`COMPILE.md` §5; ruling 20) changes from fixed data ranges to the
+    ranges a call is entered with and those it leaves, its wording to be put to the owner
+    before it replaces the agreed text; and `munmap` is in the first build, for a test — a
+    function that maps memory, uses it and gives it back, its caller's proof unchanged —
+    though no program needs it. The owner: "I think I agree with this, but one more
+    verification pass: are there any common memory use patterns that would be impractical
+    with this arrangement?" The agent's answer: none of the common patterns of code with one
+    thread of control; three kinds want a design of their own — behaviour a specification
+    ties to memory running out, memory that changes without the program or whose access has
+    an effect (memory shared with another process or thread, a device's registers), and a
+    fault used as control flow —; growth in place, part of a range given back, a range
+    reserved and committed as it fills and a file mapped to read each want one more rule of
+    the kernel's model, built when a program needs it; and a correction of its own claim — a
+    function that comes to allot can fail, so its published fact changes with its callers',
+    whatever is said of memory —, with a lean: that a module publishes "may end early with
+    the declared status" by default and "never fails" as a stronger promise. The owner:
+    "Agreed, go ahead and start the first test". (The arrangement stands on the reason given
+    first. The three decisions and the lean were recommendations assented to in that word:
+    checkpoints.) Not ruled: anything for the three kinds of use named. The wording of the
+    seam's sentence, and how the processor's state holds a range the kernel granted, are
+    ruling 50's.
+
+50. *The processor's state holds the ranges the kernel granted in a list of their own; the
+    seam's sentence.* The second test of ruling 49 had passed with one list — `mmap` added
+    to the ranges the process was started with —, and the agent reported that the
+    processor's proofs rest, in about 130 places, on the mapped ranges being the same before
+    and after a function's code, which fails once a compiled caller uses an allocator that
+    maps memory and keeps it. It put two options: A, one list, the proofs' invariant
+    restated as "the ranges not granted on request are the same" and the frame laws and
+    hand-proven contracts redone; B, its recommendation, two lists — the ranges the process
+    was started with, which never change, and the ranges the kernel has granted since; an
+    access must lie in one range of either, and code is fetched only from the first —, said
+    with its cost first: B changes the processor's record, which the arrangement of ruling
+    49 had said stays as it is. And the sentence of the seam's statement, as ruling 49 asked
+    before it replaces the agreed text: "The code at this entry is called by the convention,
+    with room for k words of stack. Its ranges are the data ranges and whatever the kernel
+    has granted the process so far. Take any memory that the machine's memory agrees with on
+    those ranges. Whenever the answer — on the arguments, that memory and those ranges — is
+    a word, a memory and ranges: the code returns with that word; what the kernel has then
+    granted the process is as the answer's ranges say; the machine's memory agrees with the
+    answer's memory on the answer's ranges; every byte of the process's own ranges outside
+    the data ranges and outside the k words is as it was; and the registers a caller keeps
+    are as they were." The owner: "B, and the setence seems right. Let's proceed." (An
+    assent to a recommendation and to a wording, with no reason given: checkpoints.) What
+    it settles: the processor's state is `segs` and `maps` (`v3/models/x86/x86.shard`), and
+    the sentence above is `COMPILE.md` §5's. Not ruled by it, the agent's choices in the
+    kernel's model, listed in the same report with "say if any should change" and answered
+    by no word then (ruling 52's assent is to them): that `munmap` may fail or end the
+    process; that an answer which names no range a kernel may grant counts as "no memory";
+    that the model has a rule only for whole pages of new memory to read and write and for
+    the whole of a range it granted; and that a program which asks for memory may be ended
+    by the kernel, which its file's theorem then says (`DECISIONS.md`).
+
+51. *The six modules of the earlier form are retired.* The seam's statement of ruling 50
+    was built and the pass proven to it; every program whose proofs a build makes went
+    through with its claim as it stood, and the two older programs proven by hand, `calls`
+    and `argsum`, were ported. The six modules written before ruling 41 — `dot`, `sqdiff`,
+    `gap`, `addto`, `both` and `total`, each publishing a low form — did not load on it,
+    and the agent put two options: port them — hours of proof by hand over some
+    twenty-five files, and a choice with it, the hand-written `dot`'s contract in the
+    machine's model asking that its buffers lie in the ranges a process was started with,
+    where the seam now lets a caller hand it a buffer in memory the kernel granted —; or
+    retire them with their seven test scripts, its recommendation, said with what goes:
+    a hand-written function other than the system call's code at a seam, and the law of
+    what a writer leaves alone in the earlier form. The owner: "Retire the six older
+    modules and their tests". (A direction with no reason given: a checkpoint.) What it
+    settles: the six directories and the seven tests are gone from the tree, and with
+    them what nothing else used. Said by the agent only after the answer, and so not
+    weighed by the owner: `dot` was also the second program of `COMPILE.md` §8's first
+    build — a sum of products over two buffers, from its definition over lists to its
+    file's exit status —, and the tree holds no program in a low form after it; and the
+    two tests of the modules were the largest consumers of the loader's link from the
+    command line and of a view's signature that takes evidence, which the loader's own
+    pins hold.
+
+52. *What the agent chose in building memory from the kernel stands, and the branch is
+    merged.* With the report that the branch's pipeline had passed, the agent listed what
+    waited on the owner's word, numbered: (1) the merge of `compiler` into `main`; (2) that
+    the second program of `COMPILE.md` §8's first build is no longer in the tree as that
+    section states it, with "say if you want one rebuilt in the current form"; (3) three
+    choices of its own — `tie_g.shard` and `x86/file_or.shard` counted among the compile
+    system's own files in the test that holds ruling 37's line, which it had edited for
+    them; the test of `scratch` requiring that a real kernel refuse the page under some
+    limit on a process's address space; and `ownf` among the programs of the sweep —; (4)
+    the model's `fresh` renamed `grantable`, for a collision with the heap library's name
+    (ruling 11), and the choices in the kernel's model that ruling 50 lists as not ruled.
+    The owner: "Agreed with 1 through 4." (A bare assent: checkpoints, each cheap to
+    reopen.) The agent's reading of the assent to (2), which had put a question and no
+    option: that the section stands as it is written now; whether a program of that shape
+    is built again is not ruled.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

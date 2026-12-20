@@ -78,7 +78,8 @@
            (exact (And.left (And.right (And.right g1)))))
          (have t1 (tstep 0 c c1) (exact (And.right (And.right (And.right g1)))))
          (have st1 (est tbl rs ls mi nl c1)
-           (exact (est_scratch tbl rs ls mi nl c c1 hst (tstep_scratch 0 c c1 t1))))
+           (exact
+             (est_scratch tbl rs ls mi nl c c1 hst (tstep_scratch 0 c c1 t1) (reaches_maps c c1 r1))))
          (cases
            (cexp_at tbl clo chi rs ls mi nl 1 c1 (+ a (isize cq)) e ce va hall hchi hce he p2 rip1
              st1)
@@ -90,11 +91,13 @@
               (have h01 (< 0 1) decide)
               (have v3 (= (reg c2 0) qa) (exact (Eq.trans (tstep_low 1 c1 c2 0 t2 h01) v1)))
               (have st2 (est tbl rs ls mi nl c2)
-                (exact (est_scratch tbl rs ls mi nl c1 c2 st1 (tstep_scratch 1 c1 c2 t2))))
+                (exact
+                  (est_scratch tbl rs ls mi nl c1 c2 st1 (tstep_scratch 1 c1 c2 t2)
+                    (reaches_maps c1 c2 r2))))
               (have hcode2 (code_in c2 tbl) (exact (And.left st2)))
               (have hmp
                 (forall ((x Nat) (n Nat) (need Nat))
-                  (-> (= (mapped rs x n need) true) (= (mapped (Cpu.segs c2) x n need) true)))
+                  (-> (< 0 need) (= (mapped rs x n need) true) (= (may c2 x n need) true)))
                 (exact (And.right (And.right (And.right st2)))))
               (have r3 (reaches c2 (st_out c2 qa va (+ (+ a (isize cq)) (isize ce))))
                 (apply (t_store tbl clo chi (+ (+ a (isize cq)) (isize ce)) 0 1 3 qa va)
@@ -105,7 +108,7 @@
                   ((exact s3))
                   ((exact v3))
                   ((exact v2))
-                  ((exact (hmp (w64_val qa) 8 2 hm)))
+                  ((exact (hmp (w64_val qa) 8 2 (Nat.zero_lt_succ 1) hm)))
                   ((exact (reaches_refl (st_out c2 qa va (+ (+ a (isize cq)) (isize ce))))))))
               (apply (Exists.intro c2)
                 ((apply And.intro
@@ -115,12 +118,14 @@
                    ((exact
                       (scratch_trans c c1 c2 (tstep_scratch 0 c c1 t1) (tstep_scratch 1 c1 c2 t2)))))))))))))))
 ;; the store done, the rest of the statement by the fact for runs of the fuel below: the frame
-;; is described after the store, the machine's memory is the run's on the data ranges, and a
-;; byte the data ranges do not map to write is as it was
+;; is described after the store, the machine's memory is the run's on the ranges of the
+;; moment, and a byte of the process's own that the data ranges do not map to write is as it
+;; was
 (theorem store_rest
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -149,7 +154,7 @@
    (sl (List (BitVec 64)))
    (qa (BitVec 64))
    (va (BitVec 64))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hm (= (mapped rs (w64_val qa) 8 2) true))
    (hrk (= (wrun n1 p wx rs dp k ls (mem_put64 mi (w64_val qa) (w64_val va)) o) (some out)))
    (hck (= (cstm xs fs ts zs p nl (+ pc 3) k) (some ck)))
@@ -161,40 +166,59 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 (st_out c2 qa va pc) o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs))
+   (hmaps (= (Cpu.maps c2) (Cpu.maps c))))
+  (arrives ds f (+ d 6) c0 (st_out c2 qa va pc) o out)
   (by
     (have w2 (framed c0 tbl clo chi f (+ d 6) m0 c2 j (app sl (saved c0)))
       (exact (framed_scratch c0 tbl clo chi f (+ d 6) m0 c j (app sl (saved c0)) c2 w hsc)))
+    (have hra2 (ranges_at c2 ds rs) (exact (ranges_reaches c c2 ds rs hra hmaps (And.left hsc))))
+    (have hra3 (ranges_at (st_out c2 qa va pc) ds rs) (exact hra2))
     (have w3
       (framed c0 tbl clo chi f (+ d 6) (mem_put64 (Cpu.mem c2) (w64_val qa) (w64_val va))
         (st_out c2 qa va pc)
         j
         (app sl (saved c0)))
       (exact
-        (framed_store c0 tbl clo chi f (+ d 6) m0 c2 j (app sl (saved c0)) rs (w64_val qa)
+        (framed_store c0 tbl clo chi f (+ d 6) m0 c2 j (app sl (saved c0)) ds rs (w64_val qa)
           (w64_val va)
           (w64 (+ pc 3))
           w2
           hdo
+          hra2
           hm)))
     (have hls2 (= ls (app (List.take nl (regs6 c2)) sl)) (rw (scratch_regs c c2 hsc)) (exact hls))
     (have hls3 (= ls (app (List.take nl (regs6 (st_out c2 qa va pc))) sl)) (exact hls2))
     (have hagc (agree rs mi (Cpu.mem c2))
-      (exact (agree_frame c0 rs clo chi f (+ d 6) mi m0 (Cpu.mem c2) hdo hag (framed_mem w2))))
+      (exact
+        (agree_frame c0 c2 ds rs clo chi f (+ d 6) mi m0 (Cpu.mem c2) (framed_room w2) hdo
+          (framed_segs w2)
+          hra2
+          hag
+          (framed_mem w2))))
     (have hag3
       (agree rs (mem_put64 mi (w64_val qa) (w64_val va))
         (mem_put64 (Cpu.mem c2) (w64_val qa) (w64_val va)))
       (exact (agree_put64 rs mi (Cpu.mem c2) (w64_val qa) (w64_val va) hagc)))
-    (have hkc (kept_mem rs f (+ d 6) (Cpu.mem c0) (Cpu.mem c2))
-      (exact (kept_frame rs f (+ d 6) (Cpu.mem c0) m0 (Cpu.mem c2) hkm (framed_mem w2))))
+    (have hkc (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) (Cpu.mem c2))
+      (exact
+        (kept_frame ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0 (Cpu.mem c2) hkm (framed_mem w2))))
     (have hkm3
-      (kept_mem rs f (+ d 6) (Cpu.mem c0) (mem_put64 (Cpu.mem c2) (w64_val qa) (w64_val va)))
-      (exact (kept_put64 rs f (+ d 6) (Cpu.mem c0) (Cpu.mem c2) (w64_val qa) (w64_val va) hkc hm)))
+      (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0)
+        (mem_put64 (Cpu.mem c2) (w64_val qa) (w64_val va)))
+      (exact
+        (kept_put64 c2 ds rs (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) (Cpu.mem c2) (w64_val qa)
+          (w64_val va)
+          (framed_segs w2)
+          hra2
+          hkc
+          hm)))
     (have hrip3 (= (Cpu.rip (st_out c2 qa va pc)) (w64 (+ pc 3))) rfl)
     (exact
-      (ih k ls (mem_put64 mi (w64_val qa) (w64_val va)) o out (st_out c2 qa va pc) (+ pc 3) ck c0 f
+      (ih rs k ls (mem_put64 mi (w64_val qa) (w64_val va)) o out (st_out c2 qa va pc) (+ pc 3) ck c0
+        f
         d
         nl
         (mem_put64 (Cpu.mem c2) (w64_val qa) (w64_val va))
@@ -211,12 +235,14 @@
         hj
         hag3
         hkm3
-        hdo))))
+        hdo
+        hra3))))
 ;; ---- a store ------------------------------------------------------------------------------------
 (theorem store_core
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -250,7 +276,7 @@
    (ck (List Instr))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hq (= (ieval rs ls mi q) (some qa)))
    (he (= (ieval rs ls mi e) (some va)))
    (hm (= (mapped rs (w64_val qa) 8 2) true))
@@ -266,9 +292,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (have p1 (placed tbl a cq)
       (exact (And.left (placed_app tbl cq a (List.append ce (cons (MovRmR (RmMem 0 0) 1) ck)) hpl))))
@@ -289,15 +316,16 @@
       (exact hck))
     (have hst (est tbl rs ls mi nl c)
       (exact
-        (est_framed c0 tbl clo chi f (+ d 6) m0 c j (saved c0) rs ls mi nl sl w hls hsl hag hdo)))
+        (est_framed c0 tbl clo chi f (+ d 6) m0 c j (saved c0) ds rs ls mi nl sl w hls hsl hag hdo
+          hra)))
     (cases
       (store_run tbl clo chi rs ls mi nl q e c a cq ce qa va hall hchi hq he hm hcq hce p1 p2 s3
         hrip hst)
       ((intro (c2 g)
          (exact
-           (arrives_from rs f (+ d 6) c0 c (st_out c2 qa va (+ (+ a (isize cq)) (isize ce))) o out
+           (arrives_from ds f (+ d 6) c0 c (st_out c2 qa va (+ (+ a (isize cq)) (isize ce))) o out
              (And.left g)
-             (store_rest p wx rs dp tbl clo chi xs fs ts zs bw n1 k ls mi o out c c2
+             (store_rest p wx rs ds dp tbl clo chi xs fs ts zs bw n1 k ls mi o out c c2
                (+ (+ a (isize cq)) (isize ce))
                ck
                c0
@@ -322,12 +350,15 @@
                hj
                hag
                hkm
-               hdo))))))))
+               hdo
+               hra
+               (reaches_maps c (st_out c2 qa va (+ (+ a (isize cq)) (isize ce))) (And.left g))))))))))
 ;; a store, from the pass's answer and the run's
 (theorem sim_store
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -357,7 +388,7 @@
    (sl (List (BitVec 64)))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hrun (= (wrun (FS n1) p wx rs dp (SStore q e k) ls mi o) (some out)))
    (hcs (= (cstm xs fs ts zs p nl a (SStore q e k)) (some code)))
    (hpl (placed tbl a code))
@@ -368,9 +399,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (have hsn2 (<= (+ (sneed xs fs ts zs bw p nl k) (* bw dp)) j) (exact hsn))
     (cases (wrun_store_inv p wx rs dp n1 q e k ls mi o out hrun)
@@ -399,6 +431,6 @@
                                (rw (<- (And.right g4)))
                                (exact hpl))
                              (exact
-                               (store_core p wx rs dp tbl clo chi xs fs ts bw zs n1 q e k ls mi o
+                               (store_core p wx rs ds dp tbl clo chi xs fs ts bw zs n1 q e k ls mi o
                                  out c a c0 f d nl m0 j sl qa va cq ce ck hall hchi ih hq he hm hrk
-                                 hcq hce hck hpl2 hsn2 hrip w hls hsl hj hag hkm hdo)))))))))))))))))))
+                                 hcq hce hck hpl2 hsn2 hrip w hls hsl hj hag hkm hdo hra)))))))))))))))))))

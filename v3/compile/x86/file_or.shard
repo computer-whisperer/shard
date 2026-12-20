@@ -1,0 +1,316 @@
+;;; v3/compile/x86/file_or.shard — THE FILE OF A PROGRAM THAT MAY END EARLY (docs/COMPILE.md §6: "or
+;;; it stops early with a declared failure and a reserved exit code, having made a prefix of
+;;; them"). A program whose code asks the kernel for memory is tied in the form that may end
+;;; early (../tie_f.shard): its run is tied to the meaning's World, or to a World of a process
+;;; that stopped on the way — exited with the declared status, or ended by the kernel —
+;;; having written what a World the meaning's grows from had written (`way`). Its file's
+;;; theorem says so of the file: it ends as the meaning's status says on SOME World on the way
+;;; to the meaning's. From the theorem with what a file ends by left to the run (file.shard
+;;; `file_ends_some`).
+(import "file.shard")
+(import "../tie_f.shard")
+(use std.mem)
+(use os.world)
+(use os.how)
+(use compile.ir)
+(use compile.sys)
+(use compile.ext_at)
+(use compile.lnk)
+(use compile.lnk.Lnk)
+(use compile.stretch)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.x86.code)
+(use compile.x86.link)
+(use compile.x86.module)
+(use compile.x86.pass)
+(use compile.x86.sys)
+(use compile.x86.seam)
+(use compile.x86.startup)
+(use compile.x86.startup.Arg)
+(use models.x86.args)
+(use models.x86.asm)
+(use models.x86.bytes)
+(use models.x86.elf)
+(use models.x86.frame)
+(use models.x86.laws)
+(use models.x86.loaded)
+(use models.x86.linux)
+(use models.x86.linux.Answer)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.linux.Res)
+(use models.x86.word)
+(use models.x86.world)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.x86.file)
+(use models.x86.x86.Seg)
+
+;; ---- a tie that may end early, read at the World the run was tied to -------------------------------
+;; the general tie at a known word, under a condition and with the ranges left as they were,
+;; is tie.shard's tie
+(theorem tied_of_g_word ((out Outcome) (rs (List Seg)) (V (BitVec 64)) (K (-> Mem Prop)) (w World))
+  (-> (tied_g out (left rs (at_word V K)) w) (tied out rs V K w))
+  (by
+    (cases out
+      ((ORet (v1 m1 s1 o1)
+         (show
+           (-> (and (and (= s1 rs) (and (= v1 V) (K m1))) (= (os_world o1) w))
+             (and (= s1 rs) (and (= v1 V) (and (K m1) (= (os_world o1) w))))))
+         (intro h)
+         (exact
+           (And.intro (And.left (And.left h))
+             (And.intro (And.left (And.right (And.left h)))
+               (And.intro (And.right (And.right (And.left h))) (And.right h))))))
+       (OEnd (r) (intro h) (exact h))))))
+;; a function tied so at a World, to a known word, under SOME condition on the memory it leaves
+(def fn_gives_or
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (g IFn)
+   (vs (List (BitVec 64)))
+   (m Mem)
+   (w0 World)
+   (v (BitVec 64))
+   (w World)
+   (st Nat))
+  Prop
+  (exists ((K (-> Mem Prop))) (fn_ties_fin p wx rs g vs m w0 (at_word v K) w 0 st)))
+(theorem fn_gives_or_intro
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (g IFn implicit)
+   (vs (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (w0 World implicit)
+   (v (BitVec 64) implicit)
+   (K (-> Mem Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (h (fn_ties_fin p wx rs g vs m w0 (at_word v K) w 0 st)))
+  (fn_gives_or p wx rs g vs m w0 v w st)
+  (by (unfold fn_gives_or) (apply (Exists.intro K) ((exact h)))))
+;; the word a tie is stated with, where it is the word asked for (file.shard `fn_gives_word`)
+(theorem fn_gives_or_word
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (g IFn implicit)
+   (vs (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (w0 World implicit)
+   (v (BitVec 64) implicit)
+   (v1 (BitVec 64) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (hv (= v v1))
+   (h (fn_gives_or p wx rs g vs m w0 v1 w st)))
+  (fn_gives_or p wx rs g vs m w0 v w st)
+  (by (rw hv) (exact h)))
+
+;; ---- the statement ------------------------------------------------------------------------------------
+;; A PROGRAM GIVEN NO ARGUMENT, WHICH MAY END EARLY WITH THE STATUS `st`: started on any stack
+;; `stack_ok` allows and on any kernel, its file ends as the meaning's status says on a World
+;; on the way to the meaning's — the meaning's own; or one of a process that exited with `st`,
+;; or was ended by the kernel, having written a beginning of what the meaning writes
+(def file_ends_plain_or
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat)
+   (mean (-> World (Prod (BitVec 64) World)))
+   (st Nat))
+  Prop
+  (forall ((lo Nat) (sp Nat) (hi Nat) (r Regs) (fl Flags) (m Mem) (as Kern))
+    (->
+      (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
+        (+ (+ (+ (List.length data) nroom) (pf_need data nroom argd f p imps i)) 1))
+      (exists ((wf World))
+        (and (way st wf (Prod.snd (mean (os_world (os_start as)))))
+          (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as
+            (world_res (Prod.fst (mean (os_world (os_start as)))) wf)))))))
+;; the facts of the file, and the entry's tie from what the start leaves — in the form that
+;; may end early, to the status and the World the meaning gives on the World of the start
+(theorem file_ends_plain_or_intro
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat)
+   (mean (-> World (Prod (BitVec 64) World)))
+   (st Nat)
+   (g IFn implicit)
+   (hlp (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
+   (hxs (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
+   (hc
+     (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+       (some (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps)))))
+   (he
+     (= (pair_at (pf_entries data nroom argd f p imps) i)
+       (some (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i)))))
+   (ha
+     (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
+       (some (pf_image data nroom argd f p imps i))))
+   (hr
+     (=
+       (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+         (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+         0)
+       (some (pf_instrs data nroom argd f p imps i))))
+   (hl
+     (= (layout (pf_instrs data nroom argd f p imps i) 4194424) (pf_tbl data nroom argd f p imps i)))
+   (ht
+     (= (w64_add (w64 (start_ret data nroom argd)) (w64 (pf_d data nroom argd f p imps i)))
+       (w64 (pf_at data nroom argd f p imps i))))
+   (hw
+     (= (all_within (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps))
+       true))
+   (hce
+     (<= (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
+       (pf_chi data nroom argd f p imps)))
+   (htop (<= (+ (pf_chi data nroom argd f p imps) 15) 140737488355328))
+   (hn (<= (List.length argd) 6))
+   (hp
+     (=
+       (placedw (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
+         (pf_listing data nroom argd f p imps))
+       true))
+   (hps (= (lk_placedb (pf_tbl data nroom argd f p imps i) (pf_parts data nroom argd f)) true))
+   (hg (= (fn_at p i) (some g)))
+   (htie
+     (forall ((sp Nat) (hi Nat) (z (List Seg)) (m0 Mem) (w0 World))
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+         (<= (start_base sp data nroom) sp)
+         (<= sp hi)
+         (<= hi 140737488355328)
+         (holds m0 (start_base sp data nroom) data)
+         (fn_gives_or p (lk_wx f imps) (args_rs (start_base sp data nroom) hi z) g
+           (arg_words (w64 (start_base sp data nroom)) argd)
+           m0
+           w0
+           (Prod.fst (mean w0))
+           (Prod.snd (mean w0))
+           st)))))
+  (file_ends_plain_or data nroom argd f p imps i mean st)
+  (by
+    (unfold file_ends_plain_or)
+    (intro lo sp hi r fl m as hst)
+    (have hg2
+      (forall ((m0 Mem))
+        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+          (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+          (<= (start_base sp data nroom) sp)
+          (<= sp hi)
+          (<= hi 140737488355328)
+          (holds m0 (start_base sp data nroom) data)
+          (same_outside m m0 0 sp)
+          (exists ((out Outcome))
+            (and
+              (wfn_ans p (lk_wx f imps)
+                (args_rs (start_base sp data nroom) hi
+                  (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+                0
+                g
+                (arg_words (w64 (start_base sp data nroom)) argd)
+                m0
+                (os_start as)
+                out)
+              (exists ((wf World))
+                (and (way st wf (Prod.snd (mean (os_world (os_start as)))))
+                  (= (exit_of out) (world_res (Prod.fst (mean (os_world (os_start as)))) wf))))))))
+      (intro m0 h1 h2 h3 h4 h5 hh hsm)
+      (cases
+        (htie sp hi (rest_rs (pf_image data nroom argd f p imps i) lo hi) m0
+          (os_world (os_start as))
+          h1
+          h2
+          h3
+          h4
+          h5
+          hh)
+        ((intro (K hk)
+           (have hf
+             (fn_ties_f p (lk_wx f imps)
+               (args_rs (start_base sp data nroom) hi
+                 (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+               0
+               g
+               (arg_words (w64 (start_base sp data nroom)) argd)
+               m0
+               (os_start as)
+               (at_word (Prod.fst (mean (os_world (os_start as)))) K)
+               st
+               (Prod.snd (mean (os_world (os_start as)))))
+             (exact (hk (os_start as) (Eq.refl (os_world (os_start as))))))
+           (cases hf
+             ((intro (wf gw)
+                (cases (And.left gw)
+                  ((intro (out gq)
+                     (apply (Exists.intro out)
+                       ((apply And.intro ((exact (And.left gq)))
+                          ((apply (Exists.intro wf)
+                             ((apply And.intro ((exact (And.right gw)))
+                                ((exact
+                                   (tied_exit out
+                                     (args_rs (start_base sp data nroom) hi
+                                       (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+                                     (Prod.fst (mean (os_world (os_start as))))
+                                     K
+                                     wf
+                                     (tied_of_g_word out
+                                       (args_rs (start_base sp data nroom) hi
+                                         (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+                                       (Prod.fst (mean (os_world (os_start as))))
+                                       K
+                                       wf
+                                       (And.right gq))))))))))))))))))))))
+    (cases
+      (file_ends_some data nroom argd f p imps i 0 (pf_need data nroom argd f p imps i)
+        (Eq.refl (pf_need data nroom argd f p imps i))
+        hlp
+        hxs
+        hc
+        he
+        ha
+        hr
+        hl
+        ht
+        hw
+        hce
+        htop
+        hn
+        hp
+        hps
+        hg
+        lo
+        sp
+        hi
+        r
+        fl
+        m
+        as
+        (fun ((x Res))
+          (exists ((wf World))
+            (and (way st wf (Prod.snd (mean (os_world (os_start as)))))
+              (= x (world_res (Prod.fst (mean (os_world (os_start as)))) wf)))))
+        hst
+        hg2)
+      ((intro (res gr)
+         (cases (And.left gr)
+           ((intro (wf gw)
+              (apply (Exists.intro wf)
+                ((apply And.intro ((exact (And.left gw)))
+                   ((rw (<- (And.right gw))) (exact (And.right gr))))))))))))))

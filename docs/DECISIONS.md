@@ -2679,9 +2679,10 @@ entries are explained under "Measured" at the end.
 - A POOL OF BLOCKS WITH A FREE LIST: THE SECOND WAY TO ALLOT, AND WHAT IT SHOWED OF THE LINE
   (2026-12-05; the owner, on being put where a region's memory comes from as options: "We
   can defer the decision for now -- continue with the second allocation scheme.";
-  `v3/compile/lib/pool.shard`, `v3/compile/examples/thrice/thrice_*.shard`; `v3/compile/README.md`, "A pool of
-  blocks with a free list"). The evidence ruling 37's line wanted: a second, different
-  library against the same compile system with no change to it, and one program on both.
+  `v3/compile/lib/blocks.shard`, `blocks_reg.shard`, `v3/compile/examples/thrice/thrice_*.shard`;
+  `v3/compile/README.md`, "A pool of blocks with a free list"). The evidence ruling 37's line
+  wanted: a second, different library against the same compile system, and one program on
+  both.
   Chosen by me and not put to the owner:
   - A POOL — blocks of one size, a free list threaded through the free ones, allocate the
     first free block or a fresh one, free by pushing — because it is the smallest scheme
@@ -2696,29 +2697,38 @@ entries are explained under "Measured" at the end.
   - IT STANDS ON THE REGION LIBRARY (ruling 24: a heap is a library over a region): fresh
     blocks come at the region's mark, the head word under the mark's word, so that what the
     region built and the pool's blocks are apart by range.
-  - THE STATE AS ONE PREDICATE with the free blocks and a chain's cells as LISTS OF
-    ADDRESSES no code holds, and every address the code computes a FUNCTION of that state
-    (`palloc_adr`, `pbuilt`, `pfreed`). So the tie's form held: its word and condition are
-    terms. The leak the proposal listed third — a free list wanting "some address that holds
-    the value" — did not open.
-    Rejected: the cells' apartness as a predicate of two lists beside the chain's — the
-    chain's own predicate threads the free list instead, and no lemma splits a list of
-    cells; room as a count less the free blocks — a difference of naturals in every lemma;
-    it is said with both sides added to.
+  - THE STATE IS PIECES THAT LIE APART (since 2026-12-19; the entry "Writes in place"
+    below): the head's word, the mark's, the free blocks — a COUNT of them, no address —,
+    the memory above the mark, and a chain of cells beside it; an address a function makes
+    is SOME word, its tie's answer a relation.
+    TURNED DOWN AFTER IT WAS BUILT AND PROVEN: the state as ONE PREDICATE of the whole
+    memory (`pool_st`), with the free blocks and a chain's cells as LISTS OF ADDRESSES no
+    code holds and every address the code computes a FUNCTION of that state (`palloc_adr`,
+    `pbuilt`, `pfreed`). It showed what it was built to show — the tie's form held with a
+    word and a condition that are terms, and the leak the proposal listed third, a free
+    list wanting "some address that holds the value", did not open; nothing of the compile
+    system changed for it —, and it did not scale: that two blocks lie apart was shown pair
+    by pair, every store's effect on every part of the state was a lemma of its own (77
+    theorems for the pool and one chain), a second chain in the state was not sayable, and
+    a tie named every cell's address. The pool, its room and its chain are 39 theorems on
+    the pieces (`blocks.shard` 31, `blocks_reg.shard` 8), over 57 that serve any layout;
+    `thrice`'s code and file did not change; its build's run is 86 s where it was 213, and holds
+    6.3 GB where it held 5.8.
+    Rejected in the first form and still: room as a count less the free blocks — a
+    difference of naturals in every lemma; it is said with both sides added to.
   - `alloc` A FUNCTION OF ITS OWN, because its test is a test of a list (the free blocks),
     and the walk splits a tie on one list: its callers go by its tie.
-  - THE KILL-TEST FIRST, the lemmas assumed: passed at its first run, the walk as it stood.
-    Then the lemmas by hand: 77 theorems, each part accepted at its first checked load.
   - `thrice` BY HAND, on both libraries in one buffer: a chain of the region's, then the
     pool made above it, a chain of the pool's built, followed and freed, and again from the
     freed blocks. Proven to its file at the first run of the check. One lemma of its
     MEANING by hand (`thrice_len.shard`): the room of the second build wants the length of
     a list turned over, which no build's facts state.
-  NO FILE OF THE COMPILE SYSTEM CHANGED: `walk.shard`, `tie_at.shard`, `file_walk.shard`,
-  `stop_walk.shard`, `claim_build.shard`, `ir.shard`, `x86/*` are as the region's stage left
-  them. `region.shard` gained one lemma (`chained_reg`: the mark a builder leaves).
+  WHAT CHANGED OF THE COMPILE SYSTEM: nothing for the first form; for the form it has, the
+  walk's reading of a fact made of pieces, which names no library (the entry "Writes in
+  place"). `region.shard` gained one lemma (`chained_reg`: the mark a builder leaves).
   NOT SHOWN: a producer's program on the pool (no section of the brief); a pool with more
-  than one chain, or a chain not of strings; a block of another size; a scheme that fails
+  than one chain — sayable now, and in no program —, or a chain not of strings; a block of
+  another size; a scheme that fails
   after part of its work — a check at each allocation — which would want a tie's outcome to
   carry a failure (the proposal's leak 4, still to be met); two libraries in two ranges —
   both stand in one buffer here, and a function that changes two ranges has no condition to
@@ -2924,8 +2934,8 @@ entries are explained under "Measured" at the end.
   Not tested in the form, and said so: hand-written machine code as a library's function
   (`write_all`'s answer is written by hand over words and memory, `put.shard` `put_ext`);
   a hand-proven caller that keeps a low form and calls a library. Not ruled: (2) and (4) of
-  the entry below; what becomes of the six modules of the earlier form — the builder's
-  proposal is to leave each until a build-proven program shows what it shows.
+  the entry below. The six modules of the earlier form are retired since (`LAW.md` §6, 51;
+  "THE SIX MODULES OF THE EARLIER FORM ARE RETIRED", below).
 - AN EXECUTABLE IS WRITTEN ONLY OF A THEOREM K HOLDS ON NO PARAMETER (2026-12-10;
   `v3/compile/claim_build.shard` `cb_held`, `lib_build.shard` `link_build`,
   `test/seam_link.sh`). As first built (the entry below, (3)), a program's build wrote its
@@ -3338,17 +3348,14 @@ entries are explained under "Measured" at the end.
   hint; go ahead and land on compiler". (A choice among two put, no reason given: a
   checkpoint.)
   THE AGENT'S, inside these and not put one by one: a description of every number is one
-  form, `(SNum n)`, whoever holds it; a reading (`Option`) may leave the default and make no
-  block; a function whose code tests what a call answered is cut into pieces of code, each
-  holding what it tests as an argument, and no helper of the meaning is written for it —
-  a piece's tie states the subterm of the source it computes —; the loop is cut at its
-  call (`lex_go`, which K holds equal to the source's loop by computation); what a piece
-  allots is stated exactly, by a function with the meaning's own tests, because a coarse
-  bound a step summed over a run grows with the square of a token's length; a library's
+  form, `(SNum n)`, whoever holds it; a library's
   rule of a tail call that reads the value from the caller's relation
   (`heap.shard` `rat_tail_built`), since a walk finds a callee's unknowns from the facts
   held and never from the goal; and under an open goal the build prints the facts the goal
-  holds.
+  holds. The lexer's code as it then stood — every value a block of the layout library's,
+  a function cut into a piece where it tested, what a piece allots stated exactly — is
+  gone, and (3) and (4) are no longer how the lexer's values are made: "The lexer as a C
+  program has it" below. The layout library stands, and no program is on its blocks.
   Measured (2026-12-13, the dev box, the tree's toolchain, the lexer's build program on
   its claim): eighteen ties filled and accepted, the kernel's view checked and each tie
   linked on no parameter, in 376 s and 2.3 GB, after a checked build of 31 s. Three faults
@@ -3357,104 +3364,359 @@ entries are explained under "Measured" at the end.
   its code uses (20 minutes: a search that fails runs every depth). Where the time goes:
   `OPEN.md` §1.
 
-- The lexer as a program: one loop that hands a move on, a span of bytes, the room's bound,
-  and a listing's place decided in one walk of the table (2026-12-13). Asked what followed
-  the lexer's ties — the search's fix, which the agent leaned to; the lexer as a program;
-  the parser —, the owner: "Let's work on the lexer as a program next." (A choice among
-  three, against the lean, no reason given: a checkpoint. The search's fix stays owed.)
-  All below is THE AGENT'S, built and reported, none put to the owner one by one.
-  THE CUT OF THE LANDED TIES COULD NOT BE A FILE. The lexer had been landed as functions
-  with no file, its loop two pieces of code that tail-call each other (a walk splits a tie
-  on a local, never on what a call answered, so the loop was cut at its call of `step`).
-  The pass compiles a tail call only of a function before the caller or of the caller
-  itself, and a call's arguments are locals and numerals (`x86/pass.shard`): no order
-  compiles a cycle. The pass had never run on that code. Chosen: ONE function that calls
-  itself last and hands the step's answer on with no test of it — no reading becomes a
-  move too, a block whose state's word is 1, which stays no reading over the bytes left
-  (`lex_cut.shard` `step_on`, `run_end`, `lex_run`, proven the lexer's own loop by hand,
-  `lex_run_go`). Turned down: a change of the pass (its theorem is proven once, 13,800
-  lines); a call that may nest for the loop's own recursion (a stack that grows with the
-  input); a change of the walk to split on a call's answer (the owner's, not asked).
+- The lexer as a program: a span of bytes, the room a number of the program, a listing's
+  place decided in one walk of the table, and what is written held to the meaning run by an
+  engine (2026-12-13). Asked what followed the lexer's ties — the search's fix, which the
+  agent leaned to; the lexer as a program; the parser —, the owner: "Let's work on the lexer
+  as a program next." (A choice among three, against the lean, no reason given: a
+  checkpoint.) All below is THE AGENT'S, built and reported, none put to the owner one by
+  one. How the program's code stood then — a loop that handed a move on, a list of bytes
+  copied into one block — is the entry after this one's to say, with why it went.
   THE INPUT IS A SPAN (`lib/span.shard`): bytes from an address, their count a word, IN
   memory the allotting library has handed out — the file is read into the room's first
   bytes and the mark starts above them —, so a span is kept over a later memory by the
   library's own `grown`, and no fact that two ranges lie apart is asked. Turned down: the
   file's bytes copied into a list of cells first (sixteen bytes more a byte, a pass more).
   THE ROOM IS A NUMBER OF THE PROGRAM, the comparison at the entry of the bytes read with
-  it (`LAW.md` §6 ruling 24): 16384 bytes of input in a room of six mebibytes, because the
-  lexer's code allots as its source says, some 150 bytes a byte read, at most 224 and 80
-  by proof (`loop_room_le`), and gives nothing back. A room the input sizes and memory
-  given back are the owner's deferred decisions (`LAW.md` §6 rulings 24 and 37), not taken.
-  THE PROGRAM WRITES NOTHING YET: its status says what the lexer gave (0, 4; 2, 1, 75, 74).
+  it (`LAW.md` §6 ruling 24). A room the input sizes and memory given back are the owner's
+  deferred decisions (`LAW.md` §6 rulings 24 and 37), not taken.
   A LISTING'S PLACE IN ONE WALK (`x86/code.shard` `placedw`, `placedw_ok`). A file's theorem
   had a premise K evaluates, `placedb`, that sought each instruction of a listing from the
   table's start: the square of a listing's length, each seek evaluating the table again.
   It is where a build's memory went (`OPEN.md` §1) — 56 GB for a file of 1.9 kilobytes,
-  and past the runtime's 64 GB region for the lexer's 6.4. `placedw` reads the table on
+  and past the runtime's 64 GB region for a file of 6.4. `placedw` reads the table on
   from where it stands; it is proven to give the same `placed`, and the four theorems of
   `x86/file.shard` ask it. No statement of a file's theorem, of a tie, of the pass or of
   the intermediate language changed. Turned down: an engine's run standing for K's
-  computation (`COMPILE.md` §9, agreed and not built) — not needed for this.
-  Measured (2026-12-13, the dev box, the lexer's build program on its claim, the kernel's
-  and the platform's views checked and linked, the file written): 33 questions filled, 238
-  theorems linked on no parameter, the file 6,389 bytes, 1,087 s and 18 GB. Before
-  `placedw` the same run ended at the region's end after every question was filled. Each
-  premise of the file's theorem alone, by K: the pass 40 s and 1.3 GB with the load;
-  `placedb` 45 GB at four minutes, not ended; `placedw` 68 s and 2.2 GB. The file run by
-  the processor: sixteen cases as the meaning says.
-- **The lexer's tokens written: a list of bytes copied into one block, the meaning saying
-  "as bytes", and the output held to the meaning run by an engine** (2026-12-13). The second
-  half of "Let's work on the lexer as a program next.": the program's status alone had said
-  what the lexer gave. All below is THE AGENT'S, built and reported, none put to the owner
-  one by one. No change of the walk, of a tie's form, of the intermediate language or of
-  the pass was made for it.
+  computation (`COMPILE.md` §9, agreed and not built) — not needed for this. Each
+  premise of the file's theorem alone, by K (2026-12-13): the pass 40 s and 1.3 GB with the
+  load; `placedb` 45 GB at four minutes, not ended; `placedw` 68 s and 2.2 GB.
   WHAT IS WRITTEN is a line a token (`examples/lex/lex_show.shard`): a stand-in for a
   formatter's printer, chosen to make the lexer's answer visible and comparable, not for
   its form. It is built as the lexer builds a token's bytes — back to front on an
-  accumulator, turned once by the lexer's own `em` — so its code is tied by the lemmas the
-  lexer's code is.
-  A LIST OF BYTES IS WRITTEN IN ONE CALL (`lib/flat.shard`): counted, copied into a block
-  the allotting library hands out, eight bytes longer than the list (a store is of a
-  word), and handed to the platform's `write_all`. It is what a formatter's output asks
-  too. Turned down: a write a byte (`up`'s way: a system call a byte); a write a token
-  from the cells (no call writes a list of cells; a buffer a token is the same copy,
-  more often). The block is allotted by the library's own function called from a tie at
-  a World, by a rule of the relational tie that no tie had applied
-  (`tie_r.shard` `at_call_r_same`): its address is some word. The cells are read while the
-  block above them is written, so they are stated below a bound that does not move
-  (`old_at`) and kept over each store by a keep of the kit — `sh_at` stands below the
-  library's mark, which a block just allotted is too.
-  THE MEANING SAYS `as_bytes`: `(write_all (as_bytes (em (toks_out ts nil) nil)) w)`. A
-  cell holds a number and memory holds bytes; the kernel's view appends what a write is
-  handed, as given (`os/world` `sys_write_live`); so the code writes each number's lowest
-  byte and the theorem is of that. That a token holds nothing but bytes of the file read
-  — under which `as_bytes` is the identity here — is a fact of the lexer, by an induction
-  over its moves, not proven. Turned down for now: that proof (it changes no code and no
-  tie; it would let the meaning drop the word).
-  A TOKEN'S LINE IS THREE PIECES OF CODE. As one function its tie was left open after
-  eight minutes: `(open …)` opens a function in a tie's goal and in no hypothesis, so the
-  room it states, `(tok_cost t)`, is an atom to the walk's arithmetic in each case
-  (`OPEN.md` §1). Cut as code is cut where it tests: the piece that tests calls last, and
-  the two that build state their costs as numbers. And a cell handed to `em` is the
-  layout library's builder tied at a list's own description (`bcons_mk_tie`), as the
-  first move's was (`go_mk_tie`).
-  THE ROOM stays one comparison at the entry, of the bytes read with 16384: by hand, what
-  is written is at most four bytes a byte read (a move adds at most four to the lines of
-  the tokens so far and of the open token), so what follows a reading allots no more than
-  132 a byte read and 8, and a run in all 356 a byte and 104, of a room of six mebibytes.
+  accumulator, turned once by the lexer's own `em`. Turned down: a write a byte (`up`'s
+  way: a system call a byte); a write a token.
+  THE MEANING SAYS `as_bytes`: `(write_all (as_bytes (em (toks_out ts nil) nil)) w)`. The
+  kernel's view appends what a write is handed, as given (`os/world` `sys_write_live`), and
+  the theorem is of each number's lowest byte. That a token holds nothing but bytes of the
+  file read — under which `as_bytes` is the identity here — is a fact of the lexer that is
+  not stated of the meaning; of what stands in memory it holds by construction
+  (`lib/recs.shard` `bytes_on_as`).
   THE TEST: what the proven file writes on the processor is held, byte for byte, to the
   meaning's two functions run as an ordinary program on the host
   (`test/lex_ref.shard`) — the unproven chain against the code proven of the same
   functions —, and that reference to lines written out in the test for one small source.
   Turned down: a case on the model (its runner gives a kernel no file; a file system in
   the runner is the model's work, not this step's).
-  Measured (2026-12-13, the dev box, the lexer's build program on its claim, the two
-  views checked and linked, the file written): 41 questions filled — seven facts,
-  thirty-three ties, the file's theorem —, 246 theorems linked on no parameter, the file
-  7,774 bytes, 1,194 s and 25 GB (18 before it wrote); the twelve new ties with what they
-  rest on in two minutes, the
-  lexer's two longest unchanged by the twenty-seven lemma names more. The hand lemmas of
-  the weight accepted at their first load.
+- **The lexer as a C program has it: splits in a row, a test the code did not make, lists as
+  linear memory** (2026-12-18; `LAW.md` §6 ruling 46). The owner, of a ranking the agent put
+  for what scaling memory takes and of its first step: "This matches my notions, and I
+  agree with rewriting the lexer first. I expect it was forced into the shape it has now by
+  limitations in the system, and it is reasonable to focus on the worst of those first."
+  All below is THE AGENT'S, built and reported, none put to the owner one by one.
+  WHAT HAD FORCED THE SHAPE, read from the code. The lexer allotted 48 bytes an ordinary
+  byte: a cell for the byte, a fresh block for the state, a block to hand a step's answer
+  back in. (a) A TIE WAS SPLIT ONCE, and `lex_bytes` wants two splits — the bytes, then
+  the state: so the state could not be the loop's locals, and the loop was pieces of code,
+  a piece a split. (b) Pieces must hand the state BACK — the pass compiles a call only of
+  a function before the caller, so a piece cannot tail-call the loop —, and a function
+  answers one word: so the state and a step's answer were blocks. (c) The layout library
+  says words and blocks, so a token's bytes were cells. THE WORST IS (a): it is upstream
+  of the other two, and it is the proof step's, not the machine's.
+  LIFTED, in the walk and the claim's builder alone — no tie's form, no intermediate
+  language, no pass (`v3/compile/walk.shard`, `claim_build.shard`):
+  SPLITS IN A ROW. A claim names its splits in the order they are made, each case of one
+  split by the next, an arm's fields named for a later split: `(induct cs) (cases st
+  (LStr s esc)) (cases esc)`. A later split's local is introduced with the goal's leading
+  binders as far as it and no further, so what the statement assumes of it is split with
+  it; a case without the local is walked as it is. Turned down: the meaning cut by hand
+  into a function of a tag number with a lemma that it is the lexer's (the tree's way
+  until now: the limit stays, and each program pays for it).
+  A TEST THE CODE DID NOT MAKE. In an atom the code compares the byte with ten delimiters
+  and each arm does what the meaning's `step_none` does of that byte; the meaning tests the
+  byte again there. A walk settled a meaning's test only from the same comparison made by
+  the code. Now, once a branch has learned by an equation which number a local is, a test
+  the code did not make is denied by linear arithmetic over the goal's hypotheses; only
+  then, since in a branch that learned none each try is a search with nothing to stand on.
+  Turned down: the test made again in code, its dead side walked and proven (code and
+  proof for a branch never taken); the meaning REWRITTEN by the equation learned (a later
+  fact stated of the variable — a byte the code writes — would no longer match the goal:
+  every program that tests a byte against a literal would be at risk); a helper that
+  answers a Bool tested as a call (the walk's tests are of numbers — `tie_tests`, a fixed
+  table —: not built, so `is_delim`'s compares stand in the loop).
+  HOW THE VALUES STAND (`v3/compile/lib/recs.shard`, by hand once; `examples/lex/
+  lex_rec.shard`). The state is three words of the loop — a tag, the open token's first
+  address, the byte before; the open token the input's bytes from that address up to the
+  byte read; a token a record of three words, its bytes named where they stand in the
+  input; the tokens an array of records open at the allotting library's mark, pushed by the
+  layout library's block of three under a second tie. Chosen over: the tag and a length
+  PACKED in one word (the walk's arithmetic has no shift and no mask); the tag as a TERM
+  of the state among a tie's arguments (a caller's walk would have to read a function
+  backwards: it is a word with a fact about it); the last byte of an atom LOADED from the
+  address before (a load the tie cannot show safe for the empty atom it quantifies over);
+  records in a buffer of their OWN beside the heap (a second range and its facts, where
+  the mark already gives "nothing above"); records LINKED (a word more a token, and the
+  order turned by a copy). The tokens are held last-first by the meaning and are the array
+  in order: `rev_toks` and `em` of a token's bytes are no code.
+  THE TEXT WRITTEN is pushed a byte at a time at the mark (`rbtop`, `byte_push`), so the
+  meaning of what is written stands as it was. Chosen over: a line's block allotted and
+  filled by stores below the mark (not a memory that only grows: it wants the rule for
+  writes in place, not built); the older form of a list made in a buffer (`fill.shard`:
+  no rule there joins what a call wrote to what follows). It costs a call a byte written.
+  THE ROOM: two records a byte at most and one, 48 bytes a byte and 24 — a run allots at
+  most one a byte, and the bound that says so was not taken: it wants a count carried
+  through each arm's arithmetic —; the lines at most four bytes a byte read, by the hand
+  proof there was with a token's weight its bytes and three (`lex_width.shard`); so the
+  entry compares the bytes read with 118000, where it was 16384.
+  WHAT WENT: `lex_cut.shard`, `lex_sh.shard`, `lex_show_room.shard` and `lib/flat.shard`
+  (the cut meaning, the cells' descriptions, what each piece allots and its bound, a list
+  of cells copied into a block). The layout library's blocks have no program on them now.
+  NOT LIFTED, and wanted by a parser: one result word, six argument words, the pass's
+  order of calls, a store of one byte.
+  Measured (2026-12-19, the dev box, the lexer's build program on its claim, the two views
+  checked and linked, the file written): 20 questions filled — seven facts, twelve ties,
+  the file's theorem —, the file 6,954 bytes for 7,774, 1,190 s and 20 GB where the code
+  before it took 532 s and 25.5: fewer and larger ties, the loop's alone 16 minutes of the
+  20 — 7 on a kit of its own lemmas alone, the walk the same (`OPEN.md` §1). The
+  file on the processor, of the tree's 1,073 sources below 118,000 bytes (5.9 megabytes):
+  each written as the meaning run by an engine writes it, 24 bytes allotted a token — 6.0
+  a byte read — and 1.3 a byte read for the text, where the code before it allotted some
+  150 a byte read and 33 a byte written; the largest, 116 kilobytes, in 4 ms. Every hand
+  proof of the two new libraries' files was accepted at its first checked load but for
+  names not in scope; the walk filled each tie at its first run but the loop's end (two
+  functions opened that the result is stated with) and the close of one whose lemma left a
+  word free (`OPEN.md` §1).
+- **Writes in place: memory said as pieces that lie apart, a library; the walk reads a fact
+  made of pieces and names no library** (2026-12-19; `LAW.md` §6 rulings 46 and 47). The
+  owner released the step ("Good, let's start with step 2"), took the form on its report
+  ("Form A sounds good") and gave the place its direction: "my default position is that
+  stuff like this should not be built as an assumption in the compiler when it can be
+  reworked to be one of many libraries that do the same." All below is THE AGENT'S, built
+  and reported; of it the owner chose the form among three and ruled the place.
+  WHY THE POOL OF ONE PREDICATE DID NOT SCALE, read from the library it was: its state was one
+  predicate of the whole memory with the blocks' addresses as lists, and that two blocks lie
+  apart is shown pair by pair — every store's effect on every part is a lemma, and a second
+  chain is not sayable. A write into ONE structure was never the difficulty (a lemma over
+  the stores as written, from the fact about the memory before); every OTHER fact proven
+  again, by hand and per layout, was.
+  THE FORM (`v3/compile/lib/own.shard`). A piece is some addresses and a memory that holds
+  its bytes there; `(star A B)` is two parts apart, EACH WITH A MEMORY OF ITS OWN that is the
+  whole's on its addresses; `(own lo hi m A)` is a piece inside [lo, hi) whose memory is m's
+  there. So nothing is asked of B when A's bytes change, and the store is one lemma for any
+  rest. Chosen over: partial maps from addresses to bytes joined where disjoint (the usual
+  model: equality of functions, and option cases at every step of the algebra's proofs);
+  predicates of the whole memory with a stated footprint (each piece then owes that it
+  reads nothing outside its footprint, and a rest that is a parameter would owe it as a
+  premise of every tie); facts about the whole memory with footprints stated beside them
+  and their apartness as facts between pairs (the second form put to the owner: the pool's
+  difficulty again, and found by search). An `own` that MAY LET A PIECE GO (`own_drop`: it
+  says of SOME piece inside the range) over one that says of the whole range exactly: a
+  region that gives nothing back is then said with no lemma, and nothing built needed the
+  other.
+  A TIE SAYS "FOR ANY REST", the rest a parameter of the theorem. The intermediate
+  language's run lets code write wherever a run may, so "it touched nothing else" is no law
+  of the language. Turned down: a run that keeps what a function may write and stops
+  outside it, which would make the rule a theorem of the language once — a change of the
+  machine every pass theorem is proven over, for what a parameter states.
+  AN ADDRESS IS SOME WORD (the relational tie), and a pool's state is A COUNT of free blocks
+  — a list of units, so that a tie splits on it —, where the pool of one predicate has the
+  addresses as lists and its ties name the address an allocation gives as a function of
+  them. A function that frees a chain would otherwise have to name the cells' addresses.
+  A PIECE'S LAST ARGUMENT IS ITS ADDRESS: a piece without it is what a function is said to
+  make, with no lambda in a claim, and it is the key a walk finds a piece by.
+  WHAT A LEMMA THAT OPENS A PIECE SAYS: the words the piece hides are NAMED AS THE MEMORY'S
+  OWN LOADS, so opening binds nothing and is one lemma applied forward; turned down: an
+  existential opened in the walk (new locals at a point of the walk that has no rule for
+  them). It concludes under the fact's other name, `opened`, by which a walk tells a lemma
+  to apply forward from one to apply to a goal.
+  THE WALK (`walk.shard` "facts said as pieces"). A goal of the fact's head is read, not
+  searched — a fact applied to a description it does not fit is refused only after both are
+  unfolded (`OPEN.md` §1), which a kit of lemmas would pay at every piece; pieces are
+  followed BY THEIR PLACE, never by their term (a term of one opening of a goal is no term
+  of the next: two errors of the build were that); a piece is opened BEFORE a statement is
+  walked, since a store must find its word as a piece of the fact on the main goal; a piece
+  wanted and not held is made by a lemma that concludes it, the goal first CUT where it
+  wants more — so no statement with an unknown is ever stated. THE NAMES ARE A KIT'S
+  (ruling 47): a row of the rules' table made by `tie_pieces`, the channel a library's own
+  rules of a call already take; with no row the walk does what it did. Turned down: the
+  library as a file of the compile system that the walk names (as first built: the test of
+  ruling 37's line failed on it, rightly); the matcher itself outside the walk (a step of a
+  walk's search cannot be handed in: shard has no function values at run time, and the
+  search's recursion would have to take it as a template's parameter throughout).
+  WHAT STANDS OUTSIDE THE RANGE AND IS POINTED AT — the strings of a chain's cells — is said
+  in a memory the description NAMES (`schain slo shi mS l a`), and a tie holds beside it that
+  the memory now is that one but for the range (`changed_in mS lo hi m`). A piece cannot
+  say it of the memory now: a piece's memory is its own addresses', and the rest of a store's
+  lemma is left as it stands. Turned down: the strings said in the memory now and moved at
+  every store by a lemma of the chain (a word loaded in one memory and a lemma about another
+  do not meet as written, and the chain would be restated at each store). So that fact must
+  reach every later memory, and the walk carried no fact of TWO memories: the row names its
+  head (`since`) and such a fact is restated with the memory now as its later one, proven by
+  the kit as any carried fact is. Turned down: a lemma shaped for the count of a function's
+  stores (it would be written again for the next function), and a deeper search for every
+  premise.
+  A CUT TAKES NO LEVEL of the search's depth and eight of its count of steps: a description
+  that wants two pieces made — a pool closed again and a chain's new first cell — is cut
+  twice with a lemma's premises under each, and at a level a cut the second never closed.
+  THE OLDER LIBRARIES STAY AS THEY ARE and meet this one at a range's bounds (`own_out`,
+  `own_keep`): in `thrice` the argument list, the line's end and the region's chain are
+  facts of the whole memory carried by their own lemmas, the pool and its chain pieces of
+  the range, and one lemma each way takes a string from the one to the other
+  (`argv_head_back`, `schain_elem_now`). First the list too was said in the memory the
+  chain names; with the older library's lemma that carries it in a kit, its load was
+  settled in the memory now and no longer met the chain's lemma — so the list is said
+  where the older library says it. The pool of one predicate (`lib/pool.shard`) is gone:
+  `thrice` stands on this library ("A POOL OF BLOCKS WITH A FREE LIST" above).
+  A LIBRARY'S RULES OF A CALL ARE TRIED BEFORE THE GENERAL ONES (`walk.shard`
+  `tie_rules_rel`): the general rule of a call closed on a callee tied with this library's
+  condition and left that condition as one folded hypothesis, which no walk reads; the
+  library's rule (`at_call_left`) hands on the two facts it is made of.
+  Measured (2026-12-19, the dev box): `own`'s build program on its claim — seven ties
+  filled, K accepting each, 13 s and 1 GB; the library's 79 theorems each accepted at its
+  first checked load but for parentheses and a projection applied to arguments; a caller of
+  `alloc`, `free` and a chain given back each tied at the first run that had its lemmas,
+  `free` with no lemma added. The builder did not: its tie stayed open for three causes —
+  the cut's level, the fact of two memories not carried, and a bound its claim had left
+  out —, and a guess at the first alone was wrong; they were found once the walk's report
+  of an open goal said which premise of a hypothesis that applies does not close
+  (`tie_explain`). The lemmas: 43 of the form and 14 of a tie, for any layout; 39 for the
+  pool, its room, its making beside a region and the chain, where the pool of one predicate
+  had 77 for the pool and one chain. `thrice` on it: thirteen ties and the file's theorem,
+  the follower that frees and writes tied at its first run, the run of its build 86 s.
+
+- **MEMORY FROM THE KERNEL: the mapped ranges are the processor's state, in two lists; what the
+  model takes `mmap` and `munmap` to promise** (`LAW.md` §6, 48 to 50). THE STATE
+  (`v3/models/x86/x86.shard` `Cpu`): `segs`, the ranges a process was started with — its
+  file's and its stack's —, and `maps`, the ranges the kernel has granted since, the last
+  first. An access must lie in ONE range of either (`may`); code is fetched from `segs`
+  alone. No step of the processor changes either list (`laws.shard` `reaches_maps`,
+  `reaches_segs`, by the cases of an instruction): `maps` is changed by the kernel's two
+  calls and by nothing else. Chosen (ruling 50, over ONE list that `mmap` adds to) because
+  the frame laws and the contracts of hand-written code rest on "what is mapped is the same
+  before and after a function's code": with two lists that stays true of `segs` as it is
+  stated, and the model's own proofs stood but for three lines; with one list the invariant
+  is "the ranges not granted on request are the same" and every such proof is redone.
+  `mmap` (9) has a rule for a request of new memory where the kernel chooses (rdi 0), to
+  read and write (rdx 3), private and of no file (r10 34, r8 -1, r9 0), of a length that is
+  a positive multiple of a page; by the kernel's next MEMORY answer — a fourth part of what
+  is outside a process (`Os.mm`), which a program's World does not show
+  (`v3/os/world` `os_world_mm`): a meaning never asks for memory —: the address it names,
+  where a range of that length may be granted there (`free_at`: a page's address, not below
+  65536, ending at or below 2^47, clear of both lists) — the range is then the first of
+  `maps` and holds zeros —; "no memory" where it may not, so that EVERY list of answers is
+  a kernel; the answer's own error; or the process's end. `munmap` (11) has a rule for the
+  WHOLE of a range `mmap` granted and for nothing else; it removes the range and returns 0,
+  or fails and changes nothing, or ends the process. The agent's choices inside the
+  rulings, said to the owner and assented to afterwards in one line (`LAW.md` §6, 52:
+  checkpoints): that `munmap` may fail (Linux can: a
+  mapping it merged is split at the limit of a process's mappings) and may end the process;
+  that an answer naming no grantable address is "no memory"; the narrowness of the two
+  rules; and that a program which asks for memory may so be ended by the kernel, which its
+  file's theorem says. Not modelled: a kernel that grants a range and ends the process when
+  a page of it is first touched (48); a fixed address or a hint; a file mapped; a range
+  grown in place, given back in part, or reserved and committed as it fills; a change of
+  permission.
+  THE INTERMEDIATE MACHINE CARRIES THE RANGES AS STATE (49): an outcome that returns names
+  the ranges left (`linux.shard` `Outcome`), a run is AT ranges and goes on at those a call
+  left, an outside function is called at the ranges of the moment, and the machine knows
+  neither call: each is a case of the kernel's one outside function (`v3/compile/sys.shard`
+  `sys_ext`). It keeps ONE list, a granted range told by the permission 14. The ties that
+  existed (`tied`, `tied_r`) mean "the ranges left as they were": no rule's statement and
+  no claim changed but in the type of an outside function. A tie whose relation is of the
+  ranges too (`tie_g.shard`) was needed INSIDE any function that maps and unmaps — what
+  follows an `mmap` is entered at more ranges and must leave the function's —, where the
+  agent had first said only a function that returns with other ranges needs it; the tie
+  that may end early is built on it (`tie_f.shard`), its function form unchanged. What a
+  function that mapped, wrote and gave back leaves of memory is `kept_on`: the memory given
+  on every address the ranges hold (`map.shard`) — not "unchanged": the bytes it wrote stay
+  where no range is.
+  THE SEAM'S STATEMENT (`x86/seam.shard`; the sentence is `COMPILE.md` §5's, agreed in
+  ruling 50): the data ranges `ds` are fixed, the ranges of the moment are `Cpu.maps` then
+  `ds` (`ranges_at`), an answer takes them and says which it leaves. `ds` must COVER what
+  the process was started with — the rest of it stands in `ds` at no permission (`maps.shard`
+  `shut`; `link.shard` `rest_rs`) — and hold no range that may be given back (`data_ok`):
+  the kernel's verdict on an address must be the same by the intermediate machine's ranges
+  as by the processor's, or the system call's code does not realize its answer. Turned
+  down: the ranges recorded a second time with what is outside a process (the first design:
+  a form into which memory given back could never fit; ruling 49); the intermediate ranges
+  as the data part alone (a range would be "free" there that the processor's kernel
+  refuses). `kept_mem` is asked only of bytes the process's own ranges hold; a table of
+  code stays in place by the bytes mapped to EXECUTE (`seam_laws.shard` `same_code`), since
+  a granted range may begin within the fifteen bytes past the code that no range need
+  hold; a granted range lies clear of a frame because it holds no address the process's own
+  ranges hold and two stretches that share no address lie one after the other
+  (`maps.shard` `apart_words`).
+  THE SYSTEM CALL'S CODE IS ONE, THREE INSTRUCTIONS LONGER (`x86/sys.shard`): r10, r8 and
+  r9 are set to what a request for memory has before EVERY `syscall`, which no other call
+  reads; a file is 22 bytes longer and each call three instructions slower. Turned down: a
+  second piece of hand-written code for `mmap` (a second proof at the seam and a second
+  entry before every program); the three taken from the program (a function takes six
+  argument words, and the model has a rule for these values alone).
+  THE FILE OF A PROGRAM THAT MAY END EARLY (`x86/file_or.shard`): the link theorem and the
+  file's theorem are proven with what a file ends by left to the run (`start_ends_some`,
+  `file_ends_some`), the theorems for a result named ahead following; a program tied in the
+  form that may end early has its file end as its meaning's status says on SOME World on
+  the way to the meaning's (`file_ends_plain_or`). It is a form of the file's step's OWN
+  beside the three (`file_walk.shard` `fw_forms_own`; a form now carries the two lemmas its
+  tie premise is met by), and `tie_g.shard` and `x86/file_or.shard` are among the compile
+  system's own files, which the test of the line names
+  (`v3/compile/test/compile_file_test.sh`): they name no representation and no way to
+  allot, and `COMPILE.md` §6's statement of a binary has the declared failure. The agent's
+  choice, put to the owner after it was built and assented to in one line (`LAW.md` §6,
+  52: a checkpoint). Turned down: the form brought by a program's
+  kit, as a library that lays a file out another way brings its own — this one lays
+  nothing out another way. `map.shard`, the rules of the two calls in a tie, is NOT of
+  them: a kit hands its names over, and it stands in for the platform's module over the
+  two calls that ruling 49 names and no consumer has shaped.
+  WHAT HOLDS THE FILE OF SUCH A PROGRAM (`v3/compile/test/cases.sh`, `scratch`): which end
+  its theorem allows a run comes to is by the kernel's memory answers, which a World does
+  not show, so no case is the theorem's right side evaluated; the model's run is held on
+  thirteen kernels that answer requests for memory (the model's runner reads them after a
+  `:` of a case, `models/x86/run_main.shard`), each end one of the three the theorem
+  allows; and the processor's under limits on the process's address space
+  (`ulimit -v`), where a real kernel refuses the page: 42 where it grants, 75 where it
+  refuses, nothing else once a process starts. Both ends of the theorem are so seen on a
+  real kernel.
+  Measured (2026-12-19, the dev box): the model's change, 80 lines and the trial's nine
+  stored proofs made again; the pass's proof (`x86/`, 15,900 lines) ported in one sitting,
+  the uniform part — a binder, three hypotheses, the conclusion — by a script and the rest
+  by hand, each file accepted at its first or second checked load; `up`'s claim, the walk,
+  the file's step and its build program unedited, its nine questions filled and its file's
+  theorem linked on no parameter, the file 22 bytes longer and run by the model and the
+  processor as before.
+
+- **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
+  from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a
+  module behind a view that published a low form, their files linked by hand —, their seven
+  tests, and what only they used: `lo.shard` (a low form's reads and writes with their
+  evidence, and `ans_on`, the answer where evidence exists), `lib/two.shard` and
+  `lib/upd.shard` (the answer at a seam for two buffers read, and for two of which the
+  first is written), `lib/sample.shard`, and four lemmas of `stretch.shard`. *Why*: the
+  seam's statement of ruling 50 takes an answer at the ranges of the moment; every claim a
+  build proves went through it as it stood, and these did not; the port was hours of proof
+  by hand over some twenty-five files with a choice in it — the hand-written `dot`'s
+  contract in the model asks that its buffers lie in the ranges a process was started
+  with, and the seam lets a caller hand it one in memory the kernel granted: restate the
+  model's contract, or take the old answers at the starting ranges alone, which is not the
+  form the pass's theorem asks of a callee. Turned down: that port; and files kept in the
+  tree that no test loads. WHAT WENT WITH THEM, which nothing else in the tree shows:
+  hand-written code other than the system call's met through the seam's statement, and one
+  caller linked in one file with hand-written instructions and in another with the
+  compiled module; a writer's view in the earlier form, with the law of what is left alone
+  and the evidence handed up a chain of callers; a module that keeps a low form;
+  `COMPILE.md` §8's second program as it is stated there, a sum of products over two
+  buffers from its definition over lists — said to the owner after the answer, not before;
+  and the link from the command line at the size of a program on the bootstrap, the
+  feature itself held by the loader's pins (`view_link` and its three variants,
+  `view_evidence`, `view_evidence_differs`), `toolchain_check.sh` and `kept_test.sh`. The
+  entries of this document that name those files record what was chosen and measured in
+  that form, and their reasons stand for whoever builds hand-written code at a seam or a
+  writer's view again; the files are at commit `04b80f5f`. Kept: the model's own trial
+  (`v3/models/x86/buffers*.shard`: three contracts and their file's theorem), `calls` and
+  `argsum`, ported to the seam as it is, and `x86/seam_laws.shard` `realizes_sub`, the law
+  by which a contract of another form meets the statement, with no use. Edited with it by
+  agreement with the main session, whose files they are: two names out of `v3/test.sh`'s
+  order list, and seven rows and a name out of `docs/KERNEL.md`.
 
 ## Proofs and automation
 

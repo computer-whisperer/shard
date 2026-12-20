@@ -19,8 +19,9 @@
 ;;; proven with and the names of the representations they give). How a value stands in
 ;;; memory is the project's libraries' and reaches the build by the kit alone: nothing here,
 ;;; in the walk or in the file's step names a representation (docs/LAW.md §6 ruling 37).
-;;; What a claim's author writes after `auto` is read here: `(induct X)` or `(cases X)`, the
-;;; list the theorem is split on; `(count X)`, the local its meaning counts on; `(uses T…)`,
+;;; What a claim's author writes after `auto` is read here: `(induct X)` or `(cases X)`, a
+;;; local the theorem is split on — several may be written, made in a row (`cb_splits`
+;;; below); `(count X)`, the local its meaning counts on; `(uses T…)`,
 ;;; the theorems of the same module it cites — the ties of the functions its code calls;
 ;;; `(open F…)`, functions of the meaning THIS tie's walk opens beside the kit's source
 ;;; functions — the function its code is of, where other code calls that function and its
@@ -93,6 +94,7 @@
 (use compile.walk.TwCx)
 (use compile.walk.TwOpen)
 (use compile.walk.TwOut)
+(use compile.walk.TwSp)
 (use compile.walk.TwWhy)
 
 ;; ---- what a project hands the build -------------------------------------------------------------------
@@ -220,19 +222,40 @@
      (if (sym_eq k (sym "stops")) (CbStops)
      (cb_step r))))
     ((cons _ r) (cb_step r))))
-;; (induct X) / (cases X): the list the theorem is split on; (count X): the local its meaning
+;; (induct X) / (cases X): the local the theorem is split on; (count X): the local its meaning
 ;; counts on, a function that calls itself under a measure (walk.shard "a count"); (uses T…):
-;; the ties above it — for a file's theorem, the entry's
+;; the ties above it — for a file's theorem, the entry's. A TIE MAY NAME SEVERAL SPLITS, made
+;; in the order written, each case of one split by the next (walk.shard "splits in a row"),
+;; and a split may name an arm's fields — `(cases st (LStr s esc))` — for a later one to
+;; split on: `(cases esc)`. A fact of the meaning (`stops`) is split once, on the first
 (type CbSplit (CbNone) (CbInd Symbol) (CbCases Symbol) (CbCount Symbol))
 (fn cb_split ((hs (List SExpr))) CbSplit
   (match hs
     (nil (CbNone))
-    ((cons (SList (cons (SSym k) (cons (SSym x) nil))) r)
+    ((cons (SList (cons (SSym k) (cons (SSym x) _))) r)
      (if (sym_eq k (sym "induct")) (CbInd x)
      (if (sym_eq k (sym "cases")) (CbCases x)
      (if (sym_eq k (sym "count")) (CbCount x)
      (cb_split r)))))
     ((cons _ r) (cb_split r))))
+(fn cb_field_names ((xs (List SExpr))) (List Symbol)
+  (match xs
+    (nil nil)
+    ((cons (SSym x) r) (cons x (cb_field_names r)))
+    ((cons _ r) (cb_field_names r))))
+(fn cb_arm_names ((xs (List SExpr))) (List (Prod Symbol (List Symbol)))
+  (match xs
+    (nil nil)
+    ((cons (SList (cons (SSym k) fs)) r) (cons (Prod.mk k (cb_field_names fs)) (cb_arm_names r)))
+    ((cons _ r) (cb_arm_names r))))
+(fn cb_splits ((hs (List SExpr))) (List TwSp)
+  (match hs
+    (nil nil)
+    ((cons (SList (cons (SSym k) (cons (SSym x) as))) r)
+     (if (sym_eq k (sym "induct")) (cons (TwSp true x (cb_arm_names as)) (cb_splits r))
+     (if (sym_eq k (sym "cases")) (cons (TwSp false x (cb_arm_names as)) (cb_splits r))
+     (cb_splits r))))
+    ((cons _ r) (cb_splits r))))
 ;; `md`: the module being built, whose theorems the names after `uses` are
 (fn cb_named ((md (List Int)) (xs (List SExpr))) (List Symbol)
   (match xs
@@ -334,6 +357,7 @@
    (forms (List FwForm))
    (step CbStep)
    (sp CbSplit)
+   (sps (List TwSp))
    (uses (List Symbol)))
   TwOut
   (match step
@@ -347,8 +371,8 @@
     ((CbTie)
      (match sp
        ((CbNone) (tie_walk st g cx))
-       ((CbInd x) (tie_walk_list st g cx true x))
-       ((CbCases x) (tie_walk_list st g cx false x))
+       ((CbInd _) (tie_walk_splits st g cx sps))
+       ((CbCases _) (tie_walk_splits st g cx sps))
        ((CbCount x) (tie_walk_count st g cx x (sym "ih")))))))
 ;; a question the walk did not fill is left. A tie or a file's theorem left is the build's
 ;; failure. A fact of the meaning not made is not: its record says so (`no_fact_made`), the
@@ -464,6 +488,7 @@
             (cb_walk (proving_state p) (proving_goal p) cx (cb_kit_reps kit) (cb_kit_forms kit)
               (cb_step (proving_hints p))
               (cb_split (proving_hints p))
+              (cb_splits (proving_hints p))
               (cb_uses md (proving_hints p)))
             ((TwOut st nil ns)
              (match
@@ -649,7 +674,7 @@
           ((some xs) (some (cons x xs))))))))))
 (fn cb_file_src ((st Proof) (fm FwForm) (args (List Expr))) (Option SExpr)
   (match fm
-    ((FwForm _ _ file n)
+    ((FwForm _ _ file n _ _)
      (match (cb_srcs st args n)
        (none none)
        ((some xs) (some (SList (cons (SSym file) xs))))))))

@@ -1,15 +1,20 @@
 ;;; v3/compile/x86/sys.shard — THE SYSTEM CALL at a module's seam:
-;;; six instructions — the call's number into rax, its three arguments into rdi, rsi and rdx,
-;;; `syscall`, `ret`. The convention hands the four over in rdi, rsi, rdx and rcx. The code
-;;; realizes the answer (../sys.shard `sys_ext`) wherever its instructions stand
-;;; (`sys_ans_realizes`), with no word of stack of its own. It is the only code written by hand
-;;; for a program's dealings with the kernel: what a program does with the calls is compiled.
+;;; nine instructions — the call's number into rax, its three arguments into rdi, rsi and rdx,
+;;; the three further arguments a request for memory has, which are the same for every such
+;;; request the kernel's model has a rule for (private and of no file: r10 34, r8 -1, r9 0)
+;;; and which no other call reads, `syscall`, `ret`. The convention hands the four over in rdi,
+;;; rsi, rdx and rcx. The code realizes the answer (../sys.shard `sys_ext`) wherever its
+;;; instructions stand (`sys_ans_realizes`), with no word of stack of its own: back with the
+;;; kernel's word, the ranges of the moment as the kernel left them — one more granted, or one
+;;; given back —, or the process ended. It is the only code written by hand for a program's
+;;; dealings with the kernel: what a program does with the calls is compiled.
 (import "seam_laws.shard")
 (import "../sys.shard")
 (import "code.shard")
 (import "mem.shard")
 (import "../../models/x86/write.shard")
 (import "../../models/x86/read.shard")
+(import "../../models/x86/mmap.shard")
 (use std.mem)
 (use os.how)
 (use os.how.How)
@@ -28,6 +33,8 @@
 (use models.x86.linux.Os)
 (use models.x86.linux.Outcome)
 (use models.x86.linux.Res)
+(use models.x86.maps)
+(use models.x86.mmap)
 (use models.x86.word)
 (use models.x86.words)
 (use models.x86.write)
@@ -36,22 +43,34 @@
 (use models.x86.x86.Fuel)
 (use models.x86.x86.Instr)
 (use models.x86.x86.Rm)
+(use models.x86.x86.Seg)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
 
-;; the code
+;; the code: 37 bytes, the `syscall` 34 from the entry and the `ret` 36
 (fn sys_code () (List Instr)
-  (list (MovRmR (RmReg 0) 7) (MovRmR (RmReg 7) 6) (MovRmR (RmReg 6) 2) (MovRmR (RmReg 2) 1) Syscall
+  (list (MovRmR (RmReg 0) 7) (MovRmR (RmReg 7) 6) (MovRmR (RmReg 6) 2) (MovRmR (RmReg 2) 1)
+    (MovRI32 10 34)
+    (MovRI64 8 18446744073709551615)
+    (MovRI32 9 0)
+    Syscall
     Ret))
-;; the state at the `syscall`, from a state c called at E
-(fn sys_at ((c Cpu) (E Nat)) Cpu
+;; the state after the four moves of the arguments, from a state c called at E
+(fn sys_mid ((c Cpu) (E Nat)) Cpu
   (x_mov_rr
     (x_mov_rr (x_mov_rr (x_mov_rr (at_pc c (w64 E)) 0 7 (w64 (+ E 3))) 7 6 (w64 (+ E 6))) 6 2
       (w64 (+ E 9)))
     2
     1
     (w64 (+ E 12))))
+;; the state at the `syscall`
+(fn sys_at ((c Cpu) (E Nat)) Cpu
+  (x_mov_ri
+    (x_mov_ri (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18))) 8 18446744073709551615 (w64 (+ E 28)))
+    9
+    0
+    (w64 (+ E 34))))
 
 ;; ---- the bytes of a range, in two memories that agree on it ---------------------------------------
 (theorem mem_bytes_on ((m Mem) (m2 Mem) (n Nat))
@@ -93,21 +112,27 @@
 (theorem agree_put_all
   ((rs (List Seg)) (m Mem) (mc Mem) (a Nat) (bs (List Nat)) (h (agree rs m mc)))
   (agree rs (put_all m a bs) (put_all mc a bs))
-  (by (intro x need hm) (exact (put_all_agree bs m mc a x (h x need hm)))))
-;; what was kept, then bytes stored where the data ranges map to write
+  (by (intro x need hn hm) (exact (put_all_agree bs m mc a x (h x need hn hm)))))
+;; what was kept, then bytes stored where the ranges of the moment map to write: in the data
+;; ranges, or in a granted range, which holds no byte of the process's own
 (theorem kept_put_all
-  ((rs (List Seg))
+  ((c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (segs (List Seg))
    (f Nat)
    (k Nat)
    (m1 Mem)
    (mc Mem)
    (a Nat)
    (bs (List Nat))
-   (hk (kept_mem rs f k m1 mc))
+   (hsegs (= (Cpu.segs c) segs))
+   (hra (ranges_at c ds rs))
+   (hk (kept_mem ds segs f k m1 mc))
    (hm (= (mapped rs a (List.length bs) 2) true)))
-  (kept_mem rs f k m1 (put_all mc a bs))
+  (kept_mem ds segs f k m1 (put_all mc a bs))
   (by
-    (intro x hx hf)
+    (intro x hx hf hh)
     (have ho (or (< x a) (<= (+ a (List.length bs)) x))
       (cases (Nat.decLt x a)
         ((isTrue (h1) (apply Or.inl ((exact h1))))
@@ -116,11 +141,21 @@
              ((isTrue (h2) (apply Or.inr ((exact h2))))
               (isFalse (h2) (have g1 (<= a x) (arith))
                 (have g2 (<= (+ x 1) (+ a (List.length bs))) (arith))
-                (have ht (= (mapped rs x 1 2) true)
-                  (exact (mapped_part rs a (List.length bs) x 1 2 g1 g2 hm)))
-                (exact (absurd (Eq.trans (Eq.symm hf) ht) Bool.false_ne_true)))))))))
+                (have g3 (< x (+ a (List.length bs))) (arith))
+                (cases (rs_split c ds rs a (List.length bs) 2 hra hm)
+                  ((inl (g)
+                     (have hg (= (held (Cpu.maps c) x) true)
+                       (exact (mapped_holds (Cpu.maps c) a (List.length bs) 2 x g g1 g3)))
+                     (have hno (= (held segs x) false)
+                       (rw (<- hsegs))
+                       (exact (ranges_apart hra x hg)))
+                     (exact (absurd (Eq.trans (Eq.symm hno) hh) Bool.false_ne_true)))
+                   (inr (g)
+                     (have ht (= (mapped ds x 1 2) true)
+                       (exact (mapped_part ds a (List.length bs) x 1 2 g1 g2 g)))
+                     (exact (absurd (Eq.trans (Eq.symm hf) ht) Bool.false_ne_true))))))))))))
     (rw (put_all_other bs mc a x ho))
-    (exact (hk x hx hf))))
+    (exact (hk x hx hf hh))))
 ;; ---- a path found in two memories that agree on its bytes ---------------------------------------------
 (theorem path_at_on ((m Mem) (m2 Mem) (n Nat))
   (forall ((a Nat) (path (List Nat)))
@@ -204,14 +239,120 @@
                    rfl)))))))))))
 
 ;; ---- THE RETURN AFTER THE CALL ---------------------------------------------------------------------
-;; From the state after the `syscall`, back with the kernel's word in rax: the `ret` returns to
-;; the caller, as the statement of a function's return asks (seam.shard `rets`). Where the
-;; kernel changed no memory:
+;; A state cK the kernel came back in — at the `ret`; the stack pointer, the ranges the process
+;; was started with and the registers a callee keeps as the call found them; every byte of the
+;; process's own that the data ranges do not map to write as it was — returns to the caller, as
+;; the statement of a function's return asks (seam.shard `rets`), whatever the kernel left of
+;; the granted ranges and of memory besides: the code's bytes and the return address are bytes
+;; of the process's own that the data ranges do not map to write.
+(theorem sys_ret
+  ((tbl (List (Prod Nat (Prod Instr Nat))))
+   (clo Nat)
+   (chi Nat)
+   (E Nat)
+   (ds (List Seg))
+   (c Cpu)
+   (cK Cpu)
+   (f Nat)
+   (o Os)
+   (o2 Os)
+   (v (BitVec 64))
+   (m2 Mem)
+   (s2 (List Seg))
+   (hall (= (all_within tbl clo chi) true))
+   (hc64 (<= (+ chi 15) 18446744073709551616))
+   (s36 (= (site tbl (+ E 36)) (some (Prod.mk Ret 1))))
+   (hcode (code_in c tbl))
+   (hroom (room c clo chi f 0))
+   (hdo (data_ok c ds clo chi f 0))
+   (hcome (comes (at_pc c (w64 E)) o cK o2))
+   (hrip (= (Cpu.rip cK) (w64 (+ E 36))))
+   (hsp (= (reg cK 4) (reg c 4)))
+   (hsegs (= (Cpu.segs cK) (Cpu.segs c)))
+   (hv (= (reg cK 0) v))
+   (h3 (= (reg cK 3) (reg c 3)))
+   (h5 (= (reg cK 5) (reg c 5)))
+   (h12 (= (reg cK 12) (reg c 12)))
+   (h13 (= (reg cK 13) (reg c 13)))
+   (h14 (= (reg cK 14) (reg c 14)))
+   (h15 (= (reg cK 15) (reg c 15)))
+   (hrs (ranges_at cK ds s2))
+   (hag (agree s2 m2 (Cpu.mem cK)))
+   (hkm (kept_mem ds (Cpu.segs c) f 0 (Cpu.mem c) (Cpu.mem cK))))
+  (rets ds f 0 c (at_pc c (w64 E)) o v m2 s2 o2)
+  (by
+    (have h01 (< 0 (+ 0 1)) (decide))
+    (have hrd (mapped_words (Cpu.segs c) f (+ 0 1) 4) (exact (And.left (And.right hroom))))
+    (have hsp0 (= (mapped (Cpu.segs c) (+ f (* 8 0)) 8 4) true) (exact (hrd 0 h01)))
+    (have hrsp (= (w64_val (reg c 4)) (+ f (* 8 0))) (exact (And.left hroom)))
+    (have hclear (or (<= (+ chi 15) f) (<= (+ f (* 8 0)) clo))
+      (exact (And.right (And.right (And.right hroom)))))
+    (have hsc (same_code (Cpu.segs c) (Cpu.mem c) (Cpu.mem cK) clo (+ chi 15))
+      (intro x h1 h2 hx)
+      (have ox (or (< x f) (<= (+ f (* 8 0)) x))
+        (cases hclear ((inl (a) (apply Or.inl ((arith)))) (inr (b) (apply Or.inr ((arith)))))))
+      (have hm (= (mapped ds x 1 2) false)
+        (exact (code_not_data c ds clo chi f 0 hdo x 2 (Nat.zero_lt_succ 1) h1 h2)))
+      (exact (hkm x ox hm (mapped_held (Cpu.segs c) x 1 hx))))
+    (have hcodeK (code_in cK tbl) (exact (code_in_on c cK tbl clo chi hall hsegs hsc hcode)))
+    (have hson (same_on (Cpu.mem c) (Cpu.mem cK) (w64_val (reg c 4)) (+ (w64_val (reg c 4)) 8))
+      (intro x h1 h2)
+      (have g1 (<= f x) (arith hrsp h1))
+      (have g2 (< x (+ f (* 8 (+ 0 1)))) (arith hrsp h2))
+      (have ox (or (< x f) (<= (+ f (* 8 0)) x)) (apply Or.inr ((arith g1))))
+      (have hm (= (mapped ds x 1 2) false)
+        (exact (frame_not_data c ds clo chi f 0 hdo x 2 (Nat.zero_lt_succ 1) g1 g2)))
+      (exact (hkm x ox hm (words_held (Cpu.segs c) f (+ 0 1) 4 x hrd g1 g2))))
+    (have hrip5 (= (w64_val (Cpu.rip cK)) (+ E 36))
+      (exact (rip_at tbl clo chi cK (+ E 36) (Prod.mk Ret 1) hall hc64 hrip s36)))
+    (have hsp5 (= (mapped (Cpu.segs cK) (w64_val (reg cK 4)) 8 4) true)
+      (rw hsegs)
+      (rw hsp)
+      (rw hrsp)
+      (exact hsp0))
+    (have hret (reaches cK (x_ret cK))
+      (apply (do_ret (+ E 36) 1) ((exact hrip5)) ((exact (hcodeK (+ E 36) Ret 1 s36)))
+        ((exact hsp5))
+        ((exact (reaches_refl (x_ret cK))))))
+    (have hra (= (Cpu.rip (x_ret cK)) (ret_addr c))
+      (show
+        (= (w64 (mem_le64 (Cpu.mem cK) (w64_val (reg cK 4))))
+          (w64 (mem_le64 (Cpu.mem c) (w64_val (reg c 4))))))
+      (rw hsp)
+      (rw
+        (le64_on (Cpu.mem c) (Cpu.mem cK) (w64_val (reg c 4)) (+ (w64_val (reg c 4)) 8)
+          (w64_val (reg c 4))
+          hson
+          (Nat.le_refl (w64_val (reg c 4)))
+          (Nat.le_refl (+ (w64_val (reg c 4)) 8))))
+      rfl)
+    (have hsp6 (= (reg (x_ret cK) 4) (w64_add (reg c 4) (w64 8)))
+      (show (= (w64_add (reg cK 4) (w64 8)) (w64_add (reg c 4) (w64 8))))
+      (rw hsp)
+      rfl)
+    (have hrs6 (ranges_at (x_ret cK) ds s2) (exact hrs))
+    (have hag6 (agree s2 m2 (Cpu.mem (x_ret cK))) (exact hag))
+    (have hkm6 (kept_mem ds (Cpu.segs c) f 0 (Cpu.mem c) (Cpu.mem (x_ret cK))) (exact hkm))
+    (have hv6 (= (reg (x_ret cK) 0) v) (exact hv))
+    (have hret6 (returned c (x_ret cK))
+      (exact
+        (And.intro hra
+          (And.intro hsp6
+            (And.intro hsegs
+              (And.intro h3 (And.intro h5 (And.intro h12 (And.intro h13 (And.intro h14 h15))))))))))
+    (apply (Exists.intro (x_ret cK))
+      ((exact
+         (And.intro
+           (comes_trans (at_pc c (w64 E)) o cK o2 (x_ret cK) o2 hcome
+             (comes_of_reaches cK (x_ret cK) o2 hret))
+           (And.intro hv6 (And.intro hrs6 (And.intro hag6 (And.intro hkm6 hret6))))))))))
+;; where the kernel changed neither memory nor what it granted
 (theorem sys_ret_same
   ((tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (E Nat)
+   (ds (List Seg))
    (rs (List Seg))
    (c Cpu)
    (m Mem)
@@ -222,94 +363,69 @@
    (v (BitVec 64))
    (hall (= (all_within tbl clo chi) true))
    (hc64 (<= (+ chi 15) 18446744073709551616))
-   (s14 (= (site tbl (+ E 14)) (some (Prod.mk Ret 1))))
+   (s36 (= (site tbl (+ E 36)) (some (Prod.mk Ret 1))))
    (hcode (code_in c tbl))
    (hroom (room c clo chi f 0))
+   (hdo (data_ok c ds clo chi f 0))
+   (hra (ranges_at c ds rs))
    (hag (agree rs m (Cpu.mem c)))
-   (hrip4 (= (w64_val (Cpu.rip (sys_at c E))) (+ E 12)))
+   (hrip4 (= (w64_val (Cpu.rip (sys_at c E))) (+ E 34)))
    (hcome (comes (at_pc c (w64 E)) o (sys_at c E) o))
    (hk
      (comes (sys_at c E) o (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v) o2)))
-  (rets rs f 0 c (at_pc c (w64 E)) o v m o2)
+  (rets ds f 0 c (at_pc c (w64 E)) o v m rs o2)
   (by
-    (have h01 (< 0 (+ 0 1)) (decide))
-    (have hsp0 (= (mapped (Cpu.segs c) (+ f (* 8 0)) 8 4) true)
-      (exact ((And.left (And.right hroom)) 0 h01)))
     (have hr5
       (= (Cpu.rip (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v))
-        (w64 (+ E 14)))
-      (show (= (w64 (+ (w64_val (Cpu.rip (sys_at c E))) 2)) (w64 (+ E 14))))
+        (w64 (+ E 36)))
+      (show (= (w64 (+ (w64_val (Cpu.rip (sys_at c E))) 2)) (w64 (+ E 36))))
       (rw hrip4)
       rfl)
-    (have hrip5
-      (= (w64_val (Cpu.rip (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)))
-        (+ E 14))
-      (exact
-        (rip_at tbl clo chi (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)
-          (+ E 14)
-          (Prod.mk Ret 1)
-          hall
-          hc64
-          hr5
-          s14)))
-    (have hcode5 (code_in (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v) tbl)
-      (exact hcode))
-    (have hsp5
-      (=
-        (mapped (Cpu.segs (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v))
-          (w64_val (reg (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v) 4))
-          8
-          4)
-        true)
-      (show (= (mapped (Cpu.segs c) (w64_val (reg c 4)) 8 4) true))
-      (rw (And.left hroom))
-      (exact hsp0))
-    (have hret
-      (reaches (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)
-        (x_ret (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)))
-      (apply (do_ret (+ E 14) 1) ((exact hrip5)) ((exact (hcode5 (+ E 14) Ret 1 s14)))
-        ((exact hsp5))
-        ((exact
-           (reaches_refl
-             (x_ret (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)))))))
-    (show (rets rs f 0 c (at_pc c (w64 E)) o v m o2))
-    (apply
-      (Exists.intro (x_ret (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)))
-      ((exact
-         (And.intro
-           (comes_trans (at_pc c (w64 E)) o (sys_at c E) o
-             (x_ret (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v))
-             o2
-             hcome
-             (comes_trans (sys_at c E) o
-               (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)
-               o2
-               (x_ret (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v))
-               o2
-               hk
-               (comes_of_reaches
-                 (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)
-                 (x_ret (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v))
-                 o2
-                 hret)))
-           (And.intro (Eq.refl v)
-             (And.intro hag
-               (And.intro (kept_refl rs f 0 (Cpu.mem c))
-                 (And.intro (Eq.refl (ret_addr c))
-                   (And.intro (Eq.refl (w64_add (reg c 4) (w64 8)))
-                     (And.intro (Eq.refl (Cpu.segs c))
-                       (And.intro (Eq.refl (reg c 3))
-                         (And.intro (Eq.refl (reg c 5))
-                           (And.intro (Eq.refl (reg c 12))
-                             (And.intro (Eq.refl (reg c 13))
-                               (And.intro (Eq.refl (reg c 14)) (Eq.refl (reg c 15)))))))))))))))))))
-;; and where it stored the bytes bs at a0, in a range the data ranges map to write: the code
-;; and the return address are clear of that range, so both are as they were
+    (have hrs (ranges_at (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v) ds rs)
+      (exact hra))
+    (have hag2
+      (agree rs m (Cpu.mem (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)))
+      (exact hag))
+    (exact
+      (sys_ret tbl clo chi E ds c
+        (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)
+        f
+        o
+        o2
+        v
+        m
+        rs
+        hall
+        hc64
+        s36
+        hcode
+        hroom
+        hdo
+        (comes_trans (at_pc c (w64 E)) o (sys_at c E) o
+          (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)) a v)
+          o2
+          hcome
+          hk)
+        hr5
+        (Eq.refl (reg c 4))
+        (Eq.refl (Cpu.segs c))
+        (Eq.refl v)
+        (Eq.refl (reg c 3))
+        (Eq.refl (reg c 5))
+        (Eq.refl (reg c 12))
+        (Eq.refl (reg c 13))
+        (Eq.refl (reg c 14))
+        (Eq.refl (reg c 15))
+        hrs
+        hag2
+        (kept_refl ds (Cpu.segs c) f 0 (Cpu.mem c))))))
+;; and where it stored the bytes bs at a0, where the ranges of the moment map to write
 (theorem sys_ret_put
   ((tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (E Nat)
+   (ds (List Seg))
    (rs (List Seg))
    (c Cpu)
    (m Mem)
@@ -322,12 +438,13 @@
    (bs (List Nat))
    (hall (= (all_within tbl clo chi) true))
    (hc64 (<= (+ chi 15) 18446744073709551616))
-   (s14 (= (site tbl (+ E 14)) (some (Prod.mk Ret 1))))
+   (s36 (= (site tbl (+ E 36)) (some (Prod.mk Ret 1))))
    (hcode (code_in c tbl))
    (hroom (room c clo chi f 0))
-   (hdo (data_ok c rs clo chi f 0))
+   (hdo (data_ok c ds clo chi f 0))
+   (hra (ranges_at c ds rs))
    (hag (agree rs m (Cpu.mem c)))
-   (hrip4 (= (w64_val (Cpu.rip (sys_at c E))) (+ E 12)))
+   (hrip4 (= (w64_val (Cpu.rip (sys_at c E))) (+ E 34)))
    (hcome (comes (at_pc c (w64 E)) o (sys_at c E) o))
    (hmw (= (mapped rs a0 (List.length bs) 2) true))
    (hk
@@ -338,53 +455,8 @@
          a
          v)
        o2)))
-  (rets rs f 0 c (at_pc c (w64 E)) o v (put_all m a0 bs) o2)
+  (rets ds f 0 c (at_pc c (w64 E)) o v (put_all m a0 bs) rs o2)
   (by
-    (have h01 (< 0 (+ 0 1)) (decide))
-    (have hsp0 (= (mapped (Cpu.segs c) (+ f (* 8 0)) 8 4) true)
-      (exact ((And.left (And.right hroom)) 0 h01)))
-    (have hd3
-      (and (= (mapped (Cpu.segs c) a0 (List.length bs) 2) true)
-        (and (or (<= (+ a0 (List.length bs)) f) (<= (+ f (* 8 (+ 0 1))) a0))
-          (or (<= (+ a0 (List.length bs)) clo) (<= (+ chi 15) a0))))
-      (exact (hdo a0 (List.length bs) 2 hmw)))
-    (have hfr (or (<= (+ a0 (List.length bs)) f) (<= (+ f 8) a0))
-      (exact (And.left (And.right hd3))))
-    (have hcl (or (<= (+ a0 (List.length bs)) clo) (<= (+ chi 15) a0))
-      (exact (And.right (And.right hd3))))
-    (have hrsp (= (w64_val (reg c 4)) f) (exact (And.left hroom)))
-    (have hsc (same_on (Cpu.mem c) (put_all (Cpu.mem c) a0 bs) clo (+ chi 15))
-      (intro x h1 h2)
-      (have ho (or (< x a0) (<= (+ a0 (List.length bs)) x))
-        (cases hcl ((inl (q1) (apply Or.inr ((arith)))) (inr (q2) (apply Or.inl ((arith)))))))
-      (exact (put_all_other bs (Cpu.mem c) a0 x ho)))
-    (have hson
-      (same_on (Cpu.mem c) (put_all (Cpu.mem c) a0 bs) (w64_val (reg c 4)) (+ (w64_val (reg c 4)) 8))
-      (intro x h1 h2)
-      (have ho (or (< x a0) (<= (+ a0 (List.length bs)) x))
-        (cases hfr ((inl (q1) (apply Or.inr ((arith)))) (inr (q2) (apply Or.inl ((arith)))))))
-      (exact (put_all_other bs (Cpu.mem c) a0 x ho)))
-    (have hra
-      (=
-        (Cpu.rip
-          (x_ret
-            (sys_back
-              (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-              a
-              v)))
-        (ret_addr c))
-      (show
-        (= (w64 (mem_le64 (put_all (Cpu.mem c) a0 bs) (w64_val (reg c 4))))
-          (w64 (mem_le64 (Cpu.mem c) (w64_val (reg c 4))))))
-      (rw
-        (le64_on (Cpu.mem c) (put_all (Cpu.mem c) a0 bs) (w64_val (reg c 4))
-          (+ (w64_val (reg c 4)) 8)
-          (w64_val (reg c 4))
-          hson
-          (Nat.le_refl (w64_val (reg c 4)))
-          (Nat.le_refl (+ (w64_val (reg c 4)) 8))))
-      rfl)
     (have hr5
       (=
         (Cpu.rip
@@ -393,163 +465,83 @@
               (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
             a
             v))
-        (w64 (+ E 14)))
-      (show (= (w64 (+ (w64_val (Cpu.rip (sys_at c E))) 2)) (w64 (+ E 14))))
+        (w64 (+ E 36)))
+      (show (= (w64 (+ (w64_val (Cpu.rip (sys_at c E))) 2)) (w64 (+ E 36))))
       (rw hrip4)
       rfl)
-    (have hrip5
-      (=
-        (w64_val
-          (Cpu.rip
-            (sys_back
-              (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-              a
-              v)))
-        (+ E 14))
-      (exact
-        (rip_at tbl clo chi
-          (sys_back
-            (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-              (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-            a
-            v)
-          (+ E 14)
-          (Prod.mk Ret 1)
-          hall
-          hc64
-          hr5
-          s14)))
-    (have hcode5
-      (code_in
+    (have hrs
+      (ranges_at
         (sys_back
           (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
             (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
           a
           v)
-        tbl)
-      (exact
-        (code_in_on c
+        ds
+        rs)
+      (exact hra))
+    (have hag2
+      (agree rs (put_all m a0 bs)
+        (Cpu.mem
           (sys_back
             (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
               (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
             a
-            v)
-          tbl
-          clo
-          chi
-          hall
-          (Eq.refl (Cpu.segs c))
-          hsc
-          hcode)))
-    (have hsp5
-      (=
-        (mapped
-          (Cpu.segs
-            (sys_back
-              (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-              a
-              v))
-          (w64_val
-            (reg
-              (sys_back
-                (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                  (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-                a
-                v)
-              4))
-          8
-          4)
-        true)
-      (show (= (mapped (Cpu.segs c) (w64_val (reg c 4)) 8 4) true))
-      (rw (And.left hroom))
-      (exact hsp0))
-    (have hret
-      (reaches
+            v)))
+      (exact (agree_put_all rs m (Cpu.mem c) a0 bs hag)))
+    (have hkm2
+      (kept_mem ds (Cpu.segs c) f 0 (Cpu.mem c)
+        (Cpu.mem
+          (sys_back
+            (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
+              (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
+            a
+            v)))
+      (exact
+        (kept_put_all c ds rs (Cpu.segs c) f 0 (Cpu.mem c) (Cpu.mem c) a0 bs (Eq.refl (Cpu.segs c))
+          hra
+          (kept_refl ds (Cpu.segs c) f 0 (Cpu.mem c))
+          hmw)))
+    (exact
+      (sys_ret tbl clo chi E ds c
         (sys_back
           (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
             (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
           a
           v)
-        (x_ret
+        f
+        o
+        o2
+        v
+        (put_all m a0 bs)
+        rs
+        hall
+        hc64
+        s36
+        hcode
+        hroom
+        hdo
+        (comes_trans (at_pc c (w64 E)) o (sys_at c E) o
           (sys_back
             (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
               (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
             a
-            v)))
-      (apply (do_ret (+ E 14) 1) ((exact hrip5)) ((exact (hcode5 (+ E 14) Ret 1 s14)))
-        ((exact hsp5))
-        ((exact
-           (reaches_refl
-             (x_ret
-               (sys_back
-                 (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                   (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-                 a
-                 v)))))))
-    (show (rets rs f 0 c (at_pc c (w64 E)) o v (put_all m a0 bs) o2))
-    (apply
-      (Exists.intro
-        (x_ret
-          (sys_back
-            (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-              (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-            a
-            v)))
-      ((exact
-         (And.intro
-           (comes_trans (at_pc c (w64 E)) o (sys_at c E) o
-             (x_ret
-               (sys_back
-                 (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                   (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-                 a
-                 v))
-             o2
-             hcome
-             (comes_trans (sys_at c E) o
-               (sys_back
-                 (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                   (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-                 a
-                 v)
-               o2
-               (x_ret
-                 (sys_back
-                   (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                     (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-                   a
-                   v))
-               o2
-               hk
-               (comes_of_reaches
-                 (sys_back
-                   (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                     (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-                   a
-                   v)
-                 (x_ret
-                   (sys_back
-                     (Cpu.with_mem (put_all (Cpu.mem c) a0 bs)
-                       (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-                     a
-                     v))
-                 o2
-                 hret)))
-           (And.intro (Eq.refl v)
-             (And.intro (agree_put_all rs m (Cpu.mem c) a0 bs hag)
-               (And.intro
-                 (kept_put_all rs f 0 (Cpu.mem c) (Cpu.mem c) a0 bs (kept_refl rs f 0 (Cpu.mem c))
-                   hmw)
-                 (And.intro hra
-                   (And.intro (Eq.refl (w64_add (reg c 4) (w64 8)))
-                     (And.intro (Eq.refl (Cpu.segs c))
-                       (And.intro (Eq.refl (reg c 3))
-                         (And.intro (Eq.refl (reg c 5))
-                           (And.intro (Eq.refl (reg c 12))
-                             (And.intro (Eq.refl (reg c 13))
-                               (And.intro (Eq.refl (reg c 14)) (Eq.refl (reg c 15)))))))))))))))))))
+            v)
+          o2
+          hcome
+          hk)
+        hr5
+        (Eq.refl (reg c 4))
+        (Eq.refl (Cpu.segs c))
+        (Eq.refl v)
+        (Eq.refl (reg c 3))
+        (Eq.refl (reg c 5))
+        (Eq.refl (reg c 12))
+        (Eq.refl (reg c 13))
+        (Eq.refl (reg c 14))
+        (Eq.refl (reg c 15))
+        hrs
+        hag2
+        hkm2))))
 
 ;; ---- THE CODE REALIZES THE ANSWER -------------------------------------------------------------------
 ;; In any table that has the six instructions from the address E, the code range ending at or
@@ -561,13 +553,13 @@
    (clo Nat)
    (chi Nat)
    (E Nat)
-   (rs (List Seg))
+   (ds (List Seg))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 140737488355328))
    (hpl (placed tbl E sys_code)))
-  (wrealizes tbl clo chi E 0 rs (sys_ans rs))
+  (wrealizes tbl clo chi E 0 ds sys_ans)
   (by
-    (intro c vs m f o out hcode hargs hroom hdo hag hans0)
+    (intro c rs vs m f o out hcode hargs hroom hdo hra hag hans0)
     (have hans (= (sys_ext rs vs m o) (some out)) (exact hans0))
     (have hc64 (<= (+ chi 15) 18446744073709551616) (arith))
     (have s0 (= (site tbl E) (some (Prod.mk (MovRmR (RmReg 0) 7) 3))) (exact (And.left hpl)))
@@ -577,10 +569,21 @@
       (exact (And.left (And.right (And.right hpl)))))
     (have s9 (= (site tbl (+ E 9)) (some (Prod.mk (MovRmR (RmReg 2) 1) 3)))
       (exact (And.left (And.right (And.right (And.right hpl))))))
-    (have s12 (= (site tbl (+ E 12)) (some (Prod.mk Syscall 2)))
+    (have s12 (= (site tbl (+ E 12)) (some (Prod.mk (MovRI32 10 34) 6)))
       (exact (And.left (And.right (And.right (And.right (And.right hpl)))))))
-    (have s14 (= (site tbl (+ E 14)) (some (Prod.mk Ret 1)))
+    (have s18 (= (site tbl (+ E 18)) (some (Prod.mk (MovRI64 8 18446744073709551615) 10)))
       (exact (And.left (And.right (And.right (And.right (And.right (And.right hpl))))))))
+    (have s28 (= (site tbl (+ E 28)) (some (Prod.mk (MovRI32 9 0) 6)))
+      (exact (And.left (And.right (And.right (And.right (And.right (And.right (And.right hpl)))))))))
+    (have s34 (= (site tbl (+ E 34)) (some (Prod.mk Syscall 2)))
+      (exact
+        (And.left
+          (And.right (And.right (And.right (And.right (And.right (And.right (And.right hpl))))))))))
+    (have s36 (= (site tbl (+ E 36)) (some (Prod.mk Ret 1)))
+      (exact
+        (And.left
+          (And.right
+            (And.right (And.right (And.right (And.right (And.right (And.right (And.right hpl)))))))))))
     (have hc0 (code_in (at_pc c (w64 E)) tbl) (exact hcode))
     (have hc1 (code_in (x_mov_rr (at_pc c (w64 E)) 0 7 (w64 (+ E 3))) tbl) (exact hcode))
     (have hc2
@@ -649,10 +652,55 @@
           hc64
           hr3
           s9)))
-    (have hr4 (= (Cpu.rip (sys_at c E)) (w64 (+ E 12))) rfl)
-    (have hrip4 (= (w64_val (Cpu.rip (sys_at c E))) (+ E 12))
-      (exact (rip_at tbl clo chi (sys_at c E) (+ E 12) (Prod.mk Syscall 2) hall hc64 hr4 s12)))
-    (have hcs (code_at (sys_at c E) (+ E 12) Syscall 2) (exact (hc4 (+ E 12) Syscall 2 s12)))
+    (have hcM (code_in (sys_mid c E) tbl) (exact hcode))
+    (have hcM1 (code_in (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18))) tbl) (exact hcode))
+    (have hcM2
+      (code_in
+        (x_mov_ri (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18))) 8 18446744073709551615
+          (w64 (+ E 28)))
+        tbl)
+      (exact hcode))
+    (have hrM (= (Cpu.rip (sys_mid c E)) (w64 (+ E 12))) rfl)
+    (have hripM (= (w64_val (Cpu.rip (sys_mid c E))) (+ E 12))
+      (exact
+        (rip_at tbl clo chi (sys_mid c E) (+ E 12) (Prod.mk (MovRI32 10 34) 6) hall hc64 hrM s12)))
+    (have hrM1 (= (Cpu.rip (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18)))) (w64 (+ E 18))) rfl)
+    (have hripM1 (= (w64_val (Cpu.rip (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18))))) (+ E 18))
+      (exact
+        (rip_at tbl clo chi (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18))) (+ E 18)
+          (Prod.mk (MovRI64 8 18446744073709551615) 10)
+          hall
+          hc64
+          hrM1
+          s18)))
+    (have hrM2
+      (=
+        (Cpu.rip
+          (x_mov_ri (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18))) 8 18446744073709551615
+            (w64 (+ E 28))))
+        (w64 (+ E 28)))
+      rfl)
+    (have hripM2
+      (=
+        (w64_val
+          (Cpu.rip
+            (x_mov_ri (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18))) 8 18446744073709551615
+              (w64 (+ E 28)))))
+        (+ E 28))
+      (exact
+        (rip_at tbl clo chi
+          (x_mov_ri (x_mov_ri (sys_mid c E) 10 34 (w64 (+ E 18))) 8 18446744073709551615
+            (w64 (+ E 28)))
+          (+ E 28)
+          (Prod.mk (MovRI32 9 0) 6)
+          hall
+          hc64
+          hrM2
+          s28)))
+    (have hr4 (= (Cpu.rip (sys_at c E)) (w64 (+ E 34))) rfl)
+    (have hrip4 (= (w64_val (Cpu.rip (sys_at c E))) (+ E 34))
+      (exact (rip_at tbl clo chi (sys_at c E) (+ E 34) (Prod.mk Syscall 2) hall hc64 hr4 s34)))
+    (have hcs (code_at (sys_at c E) (+ E 34) Syscall 2) (exact (hc4 (+ E 34) Syscall 2 s34)))
     (have hreach (reaches (at_pc c (w64 E)) (sys_at c E))
       (apply (do_mov_rr E 0 7 3 (+ E 3)) ((exact hrip0)) ((exact (hc0 E (MovRmR (RmReg 0) 7) 3 s0)))
         ((arith))
@@ -665,694 +713,571 @@
               ((apply (do_mov_rr (+ E 9) 2 1 3 (+ E 12)) ((exact hrip3))
                  ((exact (hc3 (+ E 9) (MovRmR (RmReg 2) 1) 3 s9)))
                  ((arith))
-                 ((exact (reaches_refl (sys_at c E))))))))))))
+                 ((apply (do_mov_ri32 (+ E 12) 10 34 6 (+ E 18)) ((exact hripM))
+                    ((exact (hcM (+ E 12) (MovRI32 10 34) 6 s12)))
+                    ((arith))
+                    ((apply (do_mov_ri64 (+ E 18) 8 18446744073709551615 10 (+ E 28))
+                       ((exact hripM1))
+                       ((exact (hcM1 (+ E 18) (MovRI64 8 18446744073709551615) 10 s18)))
+                       ((arith))
+                       ((apply (do_mov_ri32 (+ E 28) 9 0 6 (+ E 34)) ((exact hripM2))
+                          ((exact (hcM2 (+ E 28) (MovRI32 9 0) 6 s28)))
+                          ((arith))
+                          ((exact (reaches_refl (sys_at c E))))))))))))))))))
     (have hcome (comes (at_pc c (w64 E)) o (sys_at c E) o)
       (exact (comes_of_reaches (at_pc c (w64 E)) (sys_at c E) o hreach)))
     (have h01 (< 0 (+ 0 1)) (decide))
     (have hsp0 (= (mapped (Cpu.segs c) (+ f (* 8 0)) 8 4) true)
       (exact ((And.left (And.right hroom)) 0 h01)))
+    (have hlen (= (List.length vs) 4)
+      (cases (sys_ext_inv rs vs m o out hans)
+        ((inl (g) (exact (And.left (sys_ext0_inv rs vs m o out (And.right (And.right g))))))
+         (inr (g)
+           (cases g
+             ((inl (gm) (exact (And.left (And.right gm))))
+              (inr (gu) (exact (And.left (And.right gu))))))))))
+    (have hv4 (= vs (regs_of c (List.take 4 arg_regs))) (rw (<- hlen)) (exact (And.right hargs)))
+    (have ha0 (= (nth vs 0) (reg c 7)) (rw hv4) rfl)
+    (have ha1 (= (nth vs 1) (reg c 6)) (rw hv4) rfl)
+    (have ha2 (= (nth vs 2) (reg c 2)) (rw hv4) rfl)
+    (have ha3 (= (nth vs 3) (reg c 1)) (rw hv4) rfl)
+    (have h0 (= (w64_val (reg (sys_at c E) 0)) (w64_val (nth vs 0))) (rw ha0) rfl)
+    (have h7 (= (w64_val (reg (sys_at c E) 7)) (w64_val (nth vs 1))) (rw ha1) rfl)
+    (have h6 (= (w64_val (reg (sys_at c E) 6)) (w64_val (nth vs 2))) (rw ha2) rfl)
+    (have h2 (= (w64_val (reg (sys_at c E) 2)) (w64_val (nth vs 3))) (rw ha3) rfl)
+    (have h10r (= (w64_val (reg (sys_at c E) 10)) 34) rfl)
+    (have h8r (= (w64_val (reg (sys_at c E) 8)) 18446744073709551615) rfl)
+    (have h9r (= (w64_val (reg (sys_at c E) 9)) 0) rfl)
     (cases (sys_ext_inv rs vs m o out hans)
-      ((intro (hlen g1)
-         (have hv4 (= vs (regs_of c (List.take 4 arg_regs)))
-           (rw (<- hlen))
-           (exact (And.right hargs)))
-         (have ha0 (= (nth vs 0) (reg c 7)) (rw hv4) rfl)
-         (have ha1 (= (nth vs 1) (reg c 6)) (rw hv4) rfl)
-         (have ha2 (= (nth vs 2) (reg c 2)) (rw hv4) rfl)
-         (have ha3 (= (nth vs 3) (reg c 1)) (rw hv4) rfl)
-         (have h0 (= (w64_val (reg (sys_at c E) 0)) (w64_val (nth vs 0))) (rw ha0) rfl)
-         (have h7 (= (w64_val (reg (sys_at c E) 7)) (w64_val (nth vs 1))) (rw ha1) rfl)
-         (have h6 (= (w64_val (reg (sys_at c E) 6)) (w64_val (nth vs 2))) (rw ha2) rfl)
-         (have h2 (= (w64_val (reg (sys_at c E) 2)) (w64_val (nth vs 3))) (rw ha3) rfl)
-         (cases g1
-           ((inl (gold)
-              (cases (sys_ext1_inv rs vs m o out gold)
-                ((intro (hlen1 g2)
-                   (cases g2
-                     ((inl (gx)
-                        (have h60 (= (w64_val (reg (sys_at c E) 0)) 60)
-                          (rw h0)
-                          (exact (And.left gx)))
-                        (have he
-                          (ends_at (sys_at c E) o
-                            (RExit (% (w64_val (reg (sys_at c E) 7)) 256) (Os.out o)))
-                          (apply (Exists.intro (FS FZ))
-                            ((exact (run_exit (sys_at c E) (+ E 12) 2 o hrip4 hcs h60)))))
-                        (rw (And.right gx))
-                        (show
-                          (ends_at (at_pc c (w64 E)) o
-                            (RExit (% (w64_val (nth vs 1)) 256) (Os.out o))))
-                        (rw (<- h7))
-                        (exact
-                          (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o
-                            (RExit (% (w64_val (reg (sys_at c E) 7)) 256) (Os.out o))
-                            hcome
-                            he)))
-                      (inr (gw)
-                        (have h0w (= (w64_val (reg (sys_at c E) 0)) 1)
-                          (rw h0)
-                          (exact (And.left gw)))
-                        (have h7w (= (w64_val (reg (sys_at c E) 7)) 1)
-                          (rw h7)
-                          (exact (And.left (And.right gw))))
-                        (have hmp (= (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 4) true)
-                          (exact (And.left (And.right (And.right gw)))))
-                        (have hmap
-                          (=
-                            (mapped (Cpu.segs (sys_at c E)) (w64_val (nth vs 2))
-                              (w64_val (nth vs 3))
-                              4)
-                            true)
-                          (exact (And.left (hdo (w64_val (nth vs 2)) (w64_val (nth vs 3)) 4 hmp))))
-                        (rw (And.right (And.right (And.right gw))))
-                        (unfold write_out)
-                        (cases (Answer.how (next_answer (Os.ans o))) hh
-                          ((HTook (t)
-                             (have hkn (<= (took t (w64_val (nth vs 3))) (w64_val (nth vs 3)))
-                               (exact (took_le t (w64_val (nth vs 3)))))
-                             (have hmpk
-                               (= (mapped rs (w64_val (nth vs 2)) (took t (w64_val (nth vs 3))) 4)
-                                 true)
-                               (exact
-                                 (mapped_part rs (w64_val (nth vs 2)) (w64_val (nth vs 3))
-                                   (w64_val (nth vs 2))
-                                   (took t (w64_val (nth vs 3)))
-                                   4
-                                   (Nat.le_refl (w64_val (nth vs 2)))
-                                   (Nat.add_le_add_left hkn (w64_val (nth vs 2)))
-                                   hmp)))
-                             (have hso
-                               (same_on m (Cpu.mem c) (w64_val (nth vs 2))
-                                 (+ (w64_val (nth vs 2)) (took t (w64_val (nth vs 3)))))
-                               (exact
-                                 (agree_on rs m (Cpu.mem c) (w64_val (nth vs 2))
-                                   (took t (w64_val (nth vs 3)))
-                                   4
-                                   hag
-                                   hmpk)))
-                             (have hbs
-                               (=
-                                 (mem_bytes (Cpu.mem (sys_at c E)) (w64_val (nth vs 2))
-                                   (took t (w64_val (nth vs 3))))
-                                 (mem_bytes m (w64_val (nth vs 2)) (took t (w64_val (nth vs 3)))))
-                               (exact
-                                 (mem_bytes_on m (Cpu.mem c) (took t (w64_val (nth vs 3)))
-                                   (w64_val (nth vs 2))
-                                   hso)))
-                             (have hk
-                               (comes (sys_at c E) o
-                                 (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                   (next_answer (Os.ans o))
-                                   (w64 (took t (w64_val (nth vs 3)))))
-                                 (MkOs (rest_answers (Os.ans o))
-                                   (List.append (Os.out o)
-                                     (mem_bytes m (w64_val (nth vs 2)) (took t (w64_val (nth vs 3)))))
-                                   (Os.fs o)))
-                               (rw (<- hbs))
-                               (exact
-                                 (write_took (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 2))
-                                   (w64_val (nth vs 3))
-                                   t
-                                   hrip4
-                                   hcs
-                                   h0w
-                                   h7w
-                                   h6
-                                   h2
-                                   hmap
-                                   hh)))
-                             (have hr5
-                               (=
-                                 (Cpu.rip
-                                   (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                     (next_answer (Os.ans o))
-                                     (w64 (took t (w64_val (nth vs 3))))))
-                                 (w64 (+ E 14)))
-                               (show (= (w64 (+ (w64_val (Cpu.rip (sys_at c E))) 2)) (w64 (+ E 14))))
-                               (rw hrip4)
-                               rfl)
-                             (have hrip5
-                               (=
-                                 (w64_val
-                                   (Cpu.rip
-                                     (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                       (next_answer (Os.ans o))
-                                       (w64 (took t (w64_val (nth vs 3)))))))
-                                 (+ E 14))
-                               (exact
-                                 (rip_at tbl clo chi
-                                   (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                     (next_answer (Os.ans o))
-                                     (w64 (took t (w64_val (nth vs 3)))))
-                                   (+ E 14)
-                                   (Prod.mk Ret 1)
-                                   hall
-                                   hc64
-                                   hr5
-                                   s14)))
-                             (have hcode5
-                               (code_in
-                                 (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                   (next_answer (Os.ans o))
-                                   (w64 (took t (w64_val (nth vs 3)))))
-                                 tbl)
-                               (exact hcode))
-                             (have hsp5
-                               (=
-                                 (mapped
-                                   (Cpu.segs
-                                     (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                       (next_answer (Os.ans o))
-                                       (w64 (took t (w64_val (nth vs 3))))))
-                                   (w64_val
-                                     (reg
-                                       (sys_back
-                                         (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                         (next_answer (Os.ans o))
-                                         (w64 (took t (w64_val (nth vs 3)))))
-                                       4))
-                                   8
-                                   4)
-                                 true)
-                               (show (= (mapped (Cpu.segs c) (w64_val (reg c 4)) 8 4) true))
-                               (rw (And.left hroom))
-                               (exact hsp0))
-                             (have hret
-                               (reaches
-                                 (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                   (next_answer (Os.ans o))
-                                   (w64 (took t (w64_val (nth vs 3)))))
-                                 (x_ret
-                                   (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                     (next_answer (Os.ans o))
-                                     (w64 (took t (w64_val (nth vs 3)))))))
-                               (apply (do_ret (+ E 14) 1) ((exact hrip5))
-                                 ((exact (hcode5 (+ E 14) Ret 1 s14)))
-                                 ((exact hsp5))
-                                 ((exact
-                                    (reaches_refl
-                                      (x_ret
-                                        (sys_back
-                                          (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                          (next_answer (Os.ans o))
-                                          (w64 (took t (w64_val (nth vs 3)))))))))))
+      ((inl (gold0)
+         (cases (sys_ext0_inv rs vs m o out (And.right (And.right gold0)))
+           ((intro (hlen0 g1)
+              (cases g1
+                ((inl (gold)
+                   (cases (sys_ext1_inv rs vs m o out gold)
+                     ((intro (hlen1 g2)
+                        (cases g2
+                          ((inl (gx)
+                             (have h60 (= (w64_val (reg (sys_at c E) 0)) 60)
+                               (rw h0)
+                               (exact (And.left gx)))
+                             (have he
+                               (ends_at (sys_at c E) o
+                                 (RExit (% (w64_val (reg (sys_at c E) 7)) 256) (Os.out o)))
+                               (apply (Exists.intro (FS FZ))
+                                 ((exact (run_exit (sys_at c E) (+ E 34) 2 o hrip4 hcs h60)))))
+                             (rw (And.right gx))
                              (show
-                               (rets rs f 0 c (at_pc c (w64 E)) o
-                                 (w64 (took t (w64_val (nth vs 3))))
-                                 m
-                                 (MkOs (rest_answers (Os.ans o))
-                                   (List.append (Os.out o)
-                                     (mem_bytes m (w64_val (nth vs 2)) (took t (w64_val (nth vs 3)))))
-                                   (Os.fs o))))
-                             (apply
-                               (Exists.intro
-                                 (x_ret
-                                   (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                     (next_answer (Os.ans o))
-                                     (w64 (took t (w64_val (nth vs 3)))))))
-                               ((exact
-                                  (And.intro
-                                    (comes_trans (at_pc c (w64 E)) o (sys_at c E) o
-                                      (x_ret
-                                        (sys_back
-                                          (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                          (next_answer (Os.ans o))
-                                          (w64 (took t (w64_val (nth vs 3))))))
+                               (ends_at (at_pc c (w64 E)) o
+                                 (RExit (% (w64_val (nth vs 1)) 256) (Os.out o))))
+                             (rw (<- h7))
+                             (exact
+                               (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o
+                                 (RExit (% (w64_val (reg (sys_at c E) 7)) 256) (Os.out o))
+                                 hcome
+                                 he)))
+                           (inr (gw)
+                             (have h0w (= (w64_val (reg (sys_at c E) 0)) 1)
+                               (rw h0)
+                               (exact (And.left gw)))
+                             (have h7w (= (w64_val (reg (sys_at c E) 7)) 1)
+                               (rw h7)
+                               (exact (And.left (And.right gw))))
+                             (have hmp
+                               (= (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 4) true)
+                               (exact (And.left (And.right (And.right gw)))))
+                             (have hmap
+                               (= (may (sys_at c E) (w64_val (nth vs 2)) (w64_val (nth vs 3)) 4)
+                                 true)
+                               (exact
+                                 (rs_may c c ds rs clo chi f 0 (w64_val (nth vs 2))
+                                   (w64_val (nth vs 3))
+                                   4
+                                   hdo
+                                   (Eq.refl (Cpu.segs c))
+                                   hra
+                                   (Nat.zero_lt_succ 3)
+                                   hmp)))
+                             (rw (And.right (And.right (And.right gw))))
+                             (unfold write_out)
+                             (cases (Answer.how (next_answer (Os.ans o))) hh
+                               ((HTook (t)
+                                  (have hkn (<= (took t (w64_val (nth vs 3))) (w64_val (nth vs 3)))
+                                    (exact (took_le t (w64_val (nth vs 3)))))
+                                  (have hmpk
+                                    (=
+                                      (mapped rs (w64_val (nth vs 2)) (took t (w64_val (nth vs 3)))
+                                        4)
+                                      true)
+                                    (exact
+                                      (mapped_part rs (w64_val (nth vs 2)) (w64_val (nth vs 3))
+                                        (w64_val (nth vs 2))
+                                        (took t (w64_val (nth vs 3)))
+                                        4
+                                        (Nat.le_refl (w64_val (nth vs 2)))
+                                        (Nat.add_le_add_left hkn (w64_val (nth vs 2)))
+                                        hmp)))
+                                  (have hso
+                                    (same_on m (Cpu.mem c) (w64_val (nth vs 2))
+                                      (+ (w64_val (nth vs 2)) (took t (w64_val (nth vs 3)))))
+                                    (exact
+                                      (agree_on rs m (Cpu.mem c) (w64_val (nth vs 2))
+                                        (took t (w64_val (nth vs 3)))
+                                        4
+                                        hag
+                                        (Nat.zero_lt_succ 3)
+                                        hmpk)))
+                                  (have hbs
+                                    (=
+                                      (mem_bytes (Cpu.mem (sys_at c E)) (w64_val (nth vs 2))
+                                        (took t (w64_val (nth vs 3))))
+                                      (mem_bytes m (w64_val (nth vs 2))
+                                        (took t (w64_val (nth vs 3)))))
+                                    (exact
+                                      (mem_bytes_on m (Cpu.mem c) (took t (w64_val (nth vs 3)))
+                                        (w64_val (nth vs 2))
+                                        hso)))
+                                  (have hk
+                                    (comes (sys_at c E) o
+                                      (sys_back
+                                        (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
+                                        (next_answer (Os.ans o))
+                                        (w64 (took t (w64_val (nth vs 3)))))
                                       (MkOs (rest_answers (Os.ans o))
                                         (List.append (Os.out o)
                                           (mem_bytes m (w64_val (nth vs 2))
                                             (took t (w64_val (nth vs 3)))))
-                                        (Os.fs o))
-                                      hcome
-                                      (comes_trans (sys_at c E) o
-                                        (sys_back
-                                          (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                          (next_answer (Os.ans o))
-                                          (w64 (took t (w64_val (nth vs 3)))))
-                                        (MkOs (rest_answers (Os.ans o))
-                                          (List.append (Os.out o)
-                                            (mem_bytes m (w64_val (nth vs 2))
-                                              (took t (w64_val (nth vs 3)))))
-                                          (Os.fs o))
-                                        (x_ret
-                                          (sys_back
-                                            (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                            (next_answer (Os.ans o))
-                                            (w64 (took t (w64_val (nth vs 3))))))
-                                        (MkOs (rest_answers (Os.ans o))
-                                          (List.append (Os.out o)
-                                            (mem_bytes m (w64_val (nth vs 2))
-                                              (took t (w64_val (nth vs 3)))))
-                                          (Os.fs o))
-                                        hk
-                                        (comes_of_reaches
-                                          (sys_back
-                                            (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                            (next_answer (Os.ans o))
-                                            (w64 (took t (w64_val (nth vs 3)))))
-                                          (x_ret
-                                            (sys_back
-                                              (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                              (next_answer (Os.ans o))
-                                              (w64 (took t (w64_val (nth vs 3))))))
-                                          (MkOs (rest_answers (Os.ans o))
-                                            (List.append (Os.out o)
-                                              (mem_bytes m (w64_val (nth vs 2))
-                                                (took t (w64_val (nth vs 3)))))
-                                            (Os.fs o))
-                                          hret)))
-                                    (And.intro (Eq.refl (w64 (took t (w64_val (nth vs 3)))))
-                                      (And.intro hag
-                                        (And.intro (kept_refl rs f 0 (Cpu.mem c))
-                                          (And.intro (Eq.refl (ret_addr c))
-                                            (And.intro (Eq.refl (w64_add (reg c 4) (w64 8)))
-                                              (And.intro (Eq.refl (Cpu.segs c))
-                                                (And.intro (Eq.refl (reg c 3))
-                                                  (And.intro (Eq.refl (reg c 5))
-                                                    (And.intro (Eq.refl (reg c 12))
-                                                      (And.intro (Eq.refl (reg c 13))
-                                                        (And.intro (Eq.refl (reg c 14))
-                                                          (Eq.refl (reg c 15))))))))))))))))))
-                           (HErr (e)
-                             (have hk
-                               (comes (sys_at c E) o
-                                 (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                   (next_answer (Os.ans o))
-                                   (err_word e))
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o)))
-                               (exact
-                                 (write_err (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 2))
-                                   (w64_val (nth vs 3))
-                                   e
-                                   hrip4
-                                   hcs
-                                   h0w
-                                   h7w
-                                   h6
-                                   h2
-                                   hmap
-                                   hh)))
-                             (have hr5
-                               (=
-                                 (Cpu.rip
-                                   (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                     (next_answer (Os.ans o))
-                                     (err_word e)))
-                                 (w64 (+ E 14)))
-                               (show (= (w64 (+ (w64_val (Cpu.rip (sys_at c E))) 2)) (w64 (+ E 14))))
-                               (rw hrip4)
-                               rfl)
-                             (have hrip5
-                               (=
-                                 (w64_val
-                                   (Cpu.rip
-                                     (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                       (next_answer (Os.ans o))
-                                       (err_word e))))
-                                 (+ E 14))
-                               (exact
-                                 (rip_at tbl clo chi
-                                   (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                     (next_answer (Os.ans o))
-                                     (err_word e))
-                                   (+ E 14)
-                                   (Prod.mk Ret 1)
-                                   hall
-                                   hc64
-                                   hr5
-                                   s14)))
-                             (have hcode5
-                               (code_in
-                                 (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                   (next_answer (Os.ans o))
-                                   (err_word e))
-                                 tbl)
-                               (exact hcode))
-                             (have hsp5
-                               (=
-                                 (mapped
-                                   (Cpu.segs
-                                     (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                       (next_answer (Os.ans o))
-                                       (err_word e)))
-                                   (w64_val
-                                     (reg
-                                       (sys_back
-                                         (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                         (next_answer (Os.ans o))
-                                         (err_word e))
-                                       4))
-                                   8
-                                   4)
-                                 true)
-                               (show (= (mapped (Cpu.segs c) (w64_val (reg c 4)) 8 4) true))
-                               (rw (And.left hroom))
-                               (exact hsp0))
-                             (have hret
-                               (reaches
-                                 (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                   (next_answer (Os.ans o))
-                                   (err_word e))
-                                 (x_ret
-                                   (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                     (next_answer (Os.ans o))
-                                     (err_word e))))
-                               (apply (do_ret (+ E 14) 1) ((exact hrip5))
-                                 ((exact (hcode5 (+ E 14) Ret 1 s14)))
-                                 ((exact hsp5))
-                                 ((exact
-                                    (reaches_refl
-                                      (x_ret
-                                        (sys_back
-                                          (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                          (next_answer (Os.ans o))
-                                          (err_word e))))))))
-                             (show
-                               (rets rs f 0 c (at_pc c (w64 E)) o (err_word e) m
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))))
-                             (apply
-                               (Exists.intro
-                                 (x_ret
-                                   (sys_back (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                     (next_answer (Os.ans o))
-                                     (err_word e))))
-                               ((exact
-                                  (And.intro
-                                    (comes_trans (at_pc c (w64 E)) o (sys_at c E) o
-                                      (x_ret
-                                        (sys_back
-                                          (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                          (next_answer (Os.ans o))
-                                          (err_word e)))
-                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))
-                                      hcome
-                                      (comes_trans (sys_at c E) o
-                                        (sys_back
-                                          (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                          (next_answer (Os.ans o))
-                                          (err_word e))
-                                        (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))
-                                        (x_ret
-                                          (sys_back
-                                            (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                            (next_answer (Os.ans o))
-                                            (err_word e)))
-                                        (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))
-                                        hk
-                                        (comes_of_reaches
-                                          (sys_back
-                                            (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                            (next_answer (Os.ans o))
-                                            (err_word e))
-                                          (x_ret
-                                            (sys_back
-                                              (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
-                                              (next_answer (Os.ans o))
-                                              (err_word e)))
-                                          (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))
-                                          hret)))
-                                    (And.intro (Eq.refl (err_word e))
-                                      (And.intro hag
-                                        (And.intro (kept_refl rs f 0 (Cpu.mem c))
-                                          (And.intro (Eq.refl (ret_addr c))
-                                            (And.intro (Eq.refl (w64_add (reg c 4) (w64 8)))
-                                              (And.intro (Eq.refl (Cpu.segs c))
-                                                (And.intro (Eq.refl (reg c 3))
-                                                  (And.intro (Eq.refl (reg c 5))
-                                                    (And.intro (Eq.refl (reg c 12))
-                                                      (And.intro (Eq.refl (reg c 13))
-                                                        (And.intro (Eq.refl (reg c 14))
-                                                          (Eq.refl (reg c 15))))))))))))))))))
-                           (HKill () (show (ends_at (at_pc c (w64 E)) o (RKill (Os.out o))))
-                             (exact
-                               (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o (RKill (Os.out o))
-                                 hcome
-                                 (write_kill (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 2))
-                                   (w64_val (nth vs 3))
-                                   hrip4
-                                   hcs
-                                   h0w
-                                   h7w
-                                   h6
-                                   h2
-                                   hmap
-                                   hh)))))))))))))
-            (inr (gnew)
-              (cases gnew
-                ((inl (gr)
-                   (cases (And.right gr)
-                     ((intro (left gl)
-                        (have h0r (= (w64_val (reg (sys_at c E) 0)) 0)
-                          (rw h0)
-                          (exact (And.left gr)))
-                        (have hl
-                          (= (map_lookup (w64_val (nth vs 1)) (Fs.open (Os.fs o))) (some left))
-                          (exact (And.left gl)))
-                        (have hmp (= (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 2) true)
-                          (exact (And.left (And.right gl))))
-                        (have hmap
-                          (=
-                            (mapped (Cpu.segs (sys_at c E)) (w64_val (nth vs 2))
-                              (w64_val (nth vs 3))
-                              2)
-                            true)
-                          (exact (And.left (hdo (w64_val (nth vs 2)) (w64_val (nth vs 3)) 2 hmp))))
-                        (rw (And.right (And.right gl)))
-                        (unfold read_out)
-                        (cases (Answer.how (next_answer (Os.ans o))) hh
-                          ((HTook (t)
-                             (have hgn
-                               (<= (gave t (w64_val (nth vs 3)) (List.length left))
-                                 (w64_val (nth vs 3)))
-                               (exact (gave_le_asked t (w64_val (nth vs 3)) (List.length left))))
-                             (have hlen
-                               (=
-                                 (List.length
-                                   (as_bytes
-                                     (List.take (gave t (w64_val (nth vs 3)) (List.length left))
-                                       left)))
-                                 (gave t (w64_val (nth vs 3)) (List.length left)))
-                               (rw
-                                 (as_bytes_length
-                                   (List.take (gave t (w64_val (nth vs 3)) (List.length left)) left)))
-                               (exact
-                                 (list_take_len Nat (gave t (w64_val (nth vs 3)) (List.length left))
-                                   left
-                                   (gave_le_left t (w64_val (nth vs 3)) (List.length left)))))
-                             (have hmw
-                               (=
-                                 (mapped rs (w64_val (nth vs 2))
-                                   (List.length
-                                     (as_bytes
-                                       (List.take (gave t (w64_val (nth vs 3)) (List.length left))
-                                         left)))
-                                   2)
-                                 true)
-                               (rw hlen)
-                               (exact
-                                 (mapped_part rs (w64_val (nth vs 2)) (w64_val (nth vs 3))
-                                   (w64_val (nth vs 2))
-                                   (gave t (w64_val (nth vs 3)) (List.length left))
-                                   2
-                                   (Nat.le_refl (w64_val (nth vs 2)))
-                                   (Nat.add_le_add_left hgn (w64_val (nth vs 2)))
-                                   hmp)))
-                             (have hk
-                               (comes (sys_at c E) o
-                                 (sys_back
-                                   (Cpu.with_mem
-                                     (put_all (Cpu.mem c) (w64_val (nth vs 2))
-                                       (as_bytes
-                                         (List.take (gave t (w64_val (nth vs 3)) (List.length left))
-                                           left)))
-                                     (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
-                                   (next_answer (Os.ans o))
-                                   (w64 (gave t (w64_val (nth vs 3)) (List.length left))))
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o)
-                                   (fs_set (Os.fs o) (w64_val (nth vs 1))
-                                     (List.drop (gave t (w64_val (nth vs 3)) (List.length left))
-                                       left))))
-                               (exact
-                                 (read_took (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 1)) left
-                                   (w64_val (nth vs 2))
-                                   (w64_val (nth vs 3))
-                                   t
-                                   hrip4
-                                   hcs
-                                   h0r
-                                   h7
-                                   h6
-                                   h2
-                                   hl
-                                   hmap
-                                   hh)))
-                             (show
-                               (rets rs f 0 c (at_pc c (w64 E)) o
-                                 (w64 (gave t (w64_val (nth vs 3)) (List.length left)))
-                                 (put_all m (w64_val (nth vs 2))
-                                   (as_bytes
-                                     (List.take (gave t (w64_val (nth vs 3)) (List.length left))
-                                       left)))
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o)
-                                   (fs_set (Os.fs o) (w64_val (nth vs 1))
-                                     (List.drop (gave t (w64_val (nth vs 3)) (List.length left))
-                                       left)))))
-                             (exact
-                               (sys_ret_put tbl clo chi E rs c m f o
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o)
-                                   (fs_set (Os.fs o) (w64_val (nth vs 1))
-                                     (List.drop (gave t (w64_val (nth vs 3)) (List.length left))
-                                       left)))
-                                 (next_answer (Os.ans o))
-                                 (w64 (gave t (w64_val (nth vs 3)) (List.length left)))
-                                 (w64_val (nth vs 2))
-                                 (as_bytes
-                                   (List.take (gave t (w64_val (nth vs 3)) (List.length left)) left))
-                                 hall
-                                 hc64
-                                 s14
-                                 hcode
-                                 hroom
-                                 hdo
-                                 hag
-                                 hrip4
-                                 hcome
-                                 hmw
-                                 hk)))
-                           (HErr (e)
-                             (show
-                               (rets rs f 0 c (at_pc c (w64 E)) o (err_word e) m
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))))
-                             (exact
-                               (sys_ret_same tbl clo chi E rs c m f o
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))
-                                 (next_answer (Os.ans o))
-                                 (err_word e)
-                                 hall
-                                 hc64
-                                 s14
-                                 hcode
-                                 hroom
-                                 hag
-                                 hrip4
-                                 hcome
-                                 (read_err (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 1)) left
-                                   (w64_val (nth vs 2))
-                                   (w64_val (nth vs 3))
-                                   e
-                                   hrip4
-                                   hcs
-                                   h0r
-                                   h7
-                                   h6
-                                   h2
-                                   hl
-                                   hmap
-                                   hh))))
-                           (HKill () (show (ends_at (at_pc c (w64 E)) o (RKill (Os.out o))))
-                             (exact
-                               (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o (RKill (Os.out o))
-                                 hcome
-                                 (read_kill (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 1)) left
-                                   (w64_val (nth vs 2))
-                                   (w64_val (nth vs 3))
-                                   hrip4
-                                   hcs
-                                   h0r
-                                   h7
-                                   h6
-                                   h2
-                                   hl
-                                   hmap
-                                   hh))))))))))
-                 (inr (go)
-                   (cases (And.right (And.right go))
-                     ((intro (path gp)
-                        (have h0o (= (w64_val (reg (sys_at c E) 0)) 2)
-                          (rw h0)
-                          (exact (And.left go)))
-                        (have h6o (= (w64_val (reg (sys_at c E) 6)) 0)
-                          (rw h6)
-                          (exact (And.left (And.right go))))
-                        (have hpm (= (path_at m (w64_val (nth vs 1)) 4096) (some path))
-                          (exact (And.left gp)))
-                        (have hmp
-                          (= (mapped rs (w64_val (nth vs 1)) (+ (List.length path) 1) 4) true)
-                          (exact (And.left (And.right gp))))
-                        (have hmap
-                          (=
-                            (mapped (Cpu.segs (sys_at c E)) (w64_val (nth vs 1))
-                              (+ (List.length path) 1)
-                              4)
-                            true)
-                          (exact
-                            (And.left (hdo (w64_val (nth vs 1)) (+ (List.length path) 1) 4 hmp))))
-                        (have hso
-                          (same_on m (Cpu.mem c) (w64_val (nth vs 1))
-                            (+ (w64_val (nth vs 1)) (+ (List.length path) 1)))
-                          (exact
-                            (agree_on rs m (Cpu.mem c) (w64_val (nth vs 1)) (+ (List.length path) 1)
-                              4
-                              hag
-                              hmp)))
-                        (have hpc
-                          (= (path_at (Cpu.mem (sys_at c E)) (w64_val (nth vs 1)) 4096) (some path))
-                          (exact (path_at_on m (Cpu.mem c) 4096 (w64_val (nth vs 1)) path hpm hso)))
-                        (rw (And.right (And.right gp)))
-                        (unfold open_out)
-                        (cases (Answer.how (next_answer (Os.ans o))) hh
-                          ((HTook (t)
-                             (cases (file_at (Fs.files (Os.fs o)) path) hf
-                               ((none ()
-                                  (show
-                                    (rets rs f 0 c (at_pc c (w64 E)) o (err_word err_absent) m
-                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))))
-                                  (exact
-                                    (sys_ret_same tbl clo chi E rs c m f o
-                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))
-                                      (next_answer (Os.ans o))
-                                      (err_word err_absent)
-                                      hall
-                                      hc64
-                                      s14
-                                      hcode
-                                      hroom
-                                      hag
-                                      hrip4
-                                      hcome
-                                      (open_absent (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 1))
-                                        path
+                                        (Os.fs o)
+                                        (Os.mm o)))
+                                    (rw (<- hbs))
+                                    (exact
+                                      (write_took (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 2))
+                                        (w64_val (nth vs 3))
                                         t
                                         hrip4
                                         hcs
-                                        h0o
-                                        h7
-                                        h6o
-                                        hpc
+                                        h0w
+                                        h7w
+                                        h6
+                                        h2
                                         hmap
-                                        hh
-                                        hf))))
-                                (some (bs)
+                                        hh)))
                                   (show
-                                    (rets rs f 0 c (at_pc c (w64 E)) o (w64 (fd_of t)) m
-                                      (MkOs (rest_answers (Os.ans o)) (Os.out o)
-                                        (fs_set (Os.fs o) (fd_of t) bs))))
+                                    (rets ds f 0 c (at_pc c (w64 E)) o
+                                      (w64 (took t (w64_val (nth vs 3))))
+                                      m
+                                      rs
+                                      (MkOs (rest_answers (Os.ans o))
+                                        (List.append (Os.out o)
+                                          (mem_bytes m (w64_val (nth vs 2))
+                                            (took t (w64_val (nth vs 3)))))
+                                        (Os.fs o)
+                                        (Os.mm o))))
                                   (exact
-                                    (sys_ret_same tbl clo chi E rs c m f o
-                                      (MkOs (rest_answers (Os.ans o)) (Os.out o)
-                                        (fs_set (Os.fs o) (fd_of t) bs))
+                                    (sys_ret_same tbl clo chi E ds rs c m f o
+                                      (MkOs (rest_answers (Os.ans o))
+                                        (List.append (Os.out o)
+                                          (mem_bytes m (w64_val (nth vs 2))
+                                            (took t (w64_val (nth vs 3)))))
+                                        (Os.fs o)
+                                        (Os.mm o))
                                       (next_answer (Os.ans o))
-                                      (w64 (fd_of t))
+                                      (w64 (took t (w64_val (nth vs 3))))
                                       hall
                                       hc64
-                                      s14
+                                      s36
                                       hcode
                                       hroom
+                                      hdo
+                                      hra
                                       hag
                                       hrip4
                                       hcome
-                                      (open_fd (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 1)) path t
-                                        bs
+                                      hk)))
+                                (HErr (e)
+                                  (have hk
+                                    (comes (sys_at c E) o
+                                      (sys_back
+                                        (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E))
+                                        (next_answer (Os.ans o))
+                                        (err_word e))
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o)))
+                                    (exact
+                                      (write_err (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 2))
+                                        (w64_val (nth vs 3))
+                                        e
+                                        hrip4
+                                        hcs
+                                        h0w
+                                        h7w
+                                        h6
+                                        h2
+                                        hmap
+                                        hh)))
+                                  (show
+                                    (rets ds f 0 c (at_pc c (w64 E)) o (err_word e) m rs
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))))
+                                  (exact
+                                    (sys_ret_same tbl clo chi E ds rs c m f o
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))
+                                      (next_answer (Os.ans o))
+                                      (err_word e)
+                                      hall
+                                      hc64
+                                      s36
+                                      hcode
+                                      hroom
+                                      hdo
+                                      hra
+                                      hag
+                                      hrip4
+                                      hcome
+                                      hk)))
+                                (HKill () (show (ends_at (at_pc c (w64 E)) o (RKill (Os.out o))))
+                                  (exact
+                                    (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o
+                                      (RKill (Os.out o))
+                                      hcome
+                                      (write_kill (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 2))
+                                        (w64_val (nth vs 3))
+                                        hrip4
+                                        hcs
+                                        h0w
+                                        h7w
+                                        h6
+                                        h2
+                                        hmap
+                                        hh)))))))))))))
+                 (inr (gnew)
+                   (cases gnew
+                     ((inl (gr)
+                        (cases (And.right gr)
+                          ((intro (left gl)
+                             (have h0r (= (w64_val (reg (sys_at c E) 0)) 0)
+                               (rw h0)
+                               (exact (And.left gr)))
+                             (have hl
+                               (= (map_lookup (w64_val (nth vs 1)) (Fs.open (Os.fs o))) (some left))
+                               (exact (And.left gl)))
+                             (have hmp
+                               (= (mapped rs (w64_val (nth vs 2)) (w64_val (nth vs 3)) 2) true)
+                               (exact (And.left (And.right gl))))
+                             (have hmap
+                               (= (may (sys_at c E) (w64_val (nth vs 2)) (w64_val (nth vs 3)) 2)
+                                 true)
+                               (exact
+                                 (rs_may c c ds rs clo chi f 0 (w64_val (nth vs 2))
+                                   (w64_val (nth vs 3))
+                                   2
+                                   hdo
+                                   (Eq.refl (Cpu.segs c))
+                                   hra
+                                   (Nat.zero_lt_succ 1)
+                                   hmp)))
+                             (rw (And.right (And.right gl)))
+                             (unfold read_out)
+                             (cases (Answer.how (next_answer (Os.ans o))) hh
+                               ((HTook (t)
+                                  (have hgn
+                                    (<= (gave t (w64_val (nth vs 3)) (List.length left))
+                                      (w64_val (nth vs 3)))
+                                    (exact (gave_le_asked t (w64_val (nth vs 3)) (List.length left))))
+                                  (have hlen
+                                    (=
+                                      (List.length
+                                        (as_bytes
+                                          (List.take
+                                            (gave t (w64_val (nth vs 3)) (List.length left))
+                                            left)))
+                                      (gave t (w64_val (nth vs 3)) (List.length left)))
+                                    (rw
+                                      (as_bytes_length
+                                        (List.take (gave t (w64_val (nth vs 3)) (List.length left))
+                                          left)))
+                                    (exact
+                                      (list_take_len Nat
+                                        (gave t (w64_val (nth vs 3)) (List.length left))
+                                        left
+                                        (gave_le_left t (w64_val (nth vs 3)) (List.length left)))))
+                                  (have hmw
+                                    (=
+                                      (mapped rs (w64_val (nth vs 2))
+                                        (List.length
+                                          (as_bytes
+                                            (List.take
+                                              (gave t (w64_val (nth vs 3)) (List.length left))
+                                              left)))
+                                        2)
+                                      true)
+                                    (rw hlen)
+                                    (exact
+                                      (mapped_part rs (w64_val (nth vs 2)) (w64_val (nth vs 3))
+                                        (w64_val (nth vs 2))
+                                        (gave t (w64_val (nth vs 3)) (List.length left))
+                                        2
+                                        (Nat.le_refl (w64_val (nth vs 2)))
+                                        (Nat.add_le_add_left hgn (w64_val (nth vs 2)))
+                                        hmp)))
+                                  (have hk
+                                    (comes (sys_at c E) o
+                                      (sys_back
+                                        (Cpu.with_mem
+                                          (put_all (Cpu.mem c) (w64_val (nth vs 2))
+                                            (as_bytes
+                                              (List.take
+                                                (gave t (w64_val (nth vs 3)) (List.length left))
+                                                left)))
+                                          (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
+                                        (next_answer (Os.ans o))
+                                        (w64 (gave t (w64_val (nth vs 3)) (List.length left))))
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o)
+                                        (fs_set (Os.fs o) (w64_val (nth vs 1))
+                                          (List.drop
+                                            (gave t (w64_val (nth vs 3)) (List.length left))
+                                            left))
+                                        (Os.mm o)))
+                                    (exact
+                                      (read_took (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1)) left
+                                        (w64_val (nth vs 2))
+                                        (w64_val (nth vs 3))
+                                        t
+                                        hrip4
+                                        hcs
+                                        h0r
+                                        h7
+                                        h6
+                                        h2
+                                        hl
+                                        hmap
+                                        hh)))
+                                  (show
+                                    (rets ds f 0 c (at_pc c (w64 E)) o
+                                      (w64 (gave t (w64_val (nth vs 3)) (List.length left)))
+                                      (put_all m (w64_val (nth vs 2))
+                                        (as_bytes
+                                          (List.take
+                                            (gave t (w64_val (nth vs 3)) (List.length left))
+                                            left)))
+                                      rs
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o)
+                                        (fs_set (Os.fs o) (w64_val (nth vs 1))
+                                          (List.drop
+                                            (gave t (w64_val (nth vs 3)) (List.length left))
+                                            left))
+                                        (Os.mm o))))
+                                  (exact
+                                    (sys_ret_put tbl clo chi E ds rs c m f o
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o)
+                                        (fs_set (Os.fs o) (w64_val (nth vs 1))
+                                          (List.drop
+                                            (gave t (w64_val (nth vs 3)) (List.length left))
+                                            left))
+                                        (Os.mm o))
+                                      (next_answer (Os.ans o))
+                                      (w64 (gave t (w64_val (nth vs 3)) (List.length left)))
+                                      (w64_val (nth vs 2))
+                                      (as_bytes
+                                        (List.take (gave t (w64_val (nth vs 3)) (List.length left))
+                                          left))
+                                      hall
+                                      hc64
+                                      s36
+                                      hcode
+                                      hroom
+                                      hdo
+                                      hra
+                                      hag
+                                      hrip4
+                                      hcome
+                                      hmw
+                                      hk)))
+                                (HErr (e)
+                                  (show
+                                    (rets ds f 0 c (at_pc c (w64 E)) o (err_word e) m rs
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))))
+                                  (exact
+                                    (sys_ret_same tbl clo chi E ds rs c m f o
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))
+                                      (next_answer (Os.ans o))
+                                      (err_word e)
+                                      hall
+                                      hc64
+                                      s36
+                                      hcode
+                                      hroom
+                                      hdo
+                                      hra
+                                      hag
+                                      hrip4
+                                      hcome
+                                      (read_err (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1)) left
+                                        (w64_val (nth vs 2))
+                                        (w64_val (nth vs 3))
+                                        e
+                                        hrip4
+                                        hcs
+                                        h0r
+                                        h7
+                                        h6
+                                        h2
+                                        hl
+                                        hmap
+                                        hh))))
+                                (HKill () (show (ends_at (at_pc c (w64 E)) o (RKill (Os.out o))))
+                                  (exact
+                                    (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o
+                                      (RKill (Os.out o))
+                                      hcome
+                                      (read_kill (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1)) left
+                                        (w64_val (nth vs 2))
+                                        (w64_val (nth vs 3))
+                                        hrip4
+                                        hcs
+                                        h0r
+                                        h7
+                                        h6
+                                        h2
+                                        hl
+                                        hmap
+                                        hh))))))))))
+                      (inr (go)
+                        (cases (And.right (And.right go))
+                          ((intro (path gp)
+                             (have h0o (= (w64_val (reg (sys_at c E) 0)) 2)
+                               (rw h0)
+                               (exact (And.left go)))
+                             (have h6o (= (w64_val (reg (sys_at c E) 6)) 0)
+                               (rw h6)
+                               (exact (And.left (And.right go))))
+                             (have hpm (= (path_at m (w64_val (nth vs 1)) 4096) (some path))
+                               (exact (And.left gp)))
+                             (have hmp
+                               (= (mapped rs (w64_val (nth vs 1)) (+ (List.length path) 1) 4) true)
+                               (exact (And.left (And.right gp))))
+                             (have hmap
+                               (= (may (sys_at c E) (w64_val (nth vs 1)) (+ (List.length path) 1) 4)
+                                 true)
+                               (exact
+                                 (rs_may c c ds rs clo chi f 0 (w64_val (nth vs 1))
+                                   (+ (List.length path) 1)
+                                   4
+                                   hdo
+                                   (Eq.refl (Cpu.segs c))
+                                   hra
+                                   (Nat.zero_lt_succ 3)
+                                   hmp)))
+                             (have hso
+                               (same_on m (Cpu.mem c) (w64_val (nth vs 1))
+                                 (+ (w64_val (nth vs 1)) (+ (List.length path) 1)))
+                               (exact
+                                 (agree_on rs m (Cpu.mem c) (w64_val (nth vs 1))
+                                   (+ (List.length path) 1)
+                                   4
+                                   hag
+                                   (Nat.zero_lt_succ 3)
+                                   hmp)))
+                             (have hpc
+                               (= (path_at (Cpu.mem (sys_at c E)) (w64_val (nth vs 1)) 4096)
+                                 (some path))
+                               (exact
+                                 (path_at_on m (Cpu.mem c) 4096 (w64_val (nth vs 1)) path hpm hso)))
+                             (rw (And.right (And.right gp)))
+                             (unfold open_out)
+                             (cases (Answer.how (next_answer (Os.ans o))) hh
+                               ((HTook (t)
+                                  (cases (file_at (Fs.files (Os.fs o)) path) hf
+                                    ((none ()
+                                       (show
+                                         (rets ds f 0 c (at_pc c (w64 E)) o (err_word err_absent) m
+                                           rs
+                                           (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o)
+                                             (Os.mm o))))
+                                       (exact
+                                         (sys_ret_same tbl clo chi E ds rs c m f o
+                                           (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o)
+                                             (Os.mm o))
+                                           (next_answer (Os.ans o))
+                                           (err_word err_absent)
+                                           hall
+                                           hc64
+                                           s36
+                                           hcode
+                                           hroom
+                                           hdo
+                                           hra
+                                           hag
+                                           hrip4
+                                           hcome
+                                           (open_absent (sys_at c E) (+ E 34) 2 o
+                                             (w64_val (nth vs 1))
+                                             path
+                                             t
+                                             hrip4
+                                             hcs
+                                             h0o
+                                             h7
+                                             h6o
+                                             hpc
+                                             hmap
+                                             hh
+                                             hf))))
+                                     (some (bs)
+                                       (show
+                                         (rets ds f 0 c (at_pc c (w64 E)) o (w64 (fd_of t)) m rs
+                                           (MkOs (rest_answers (Os.ans o)) (Os.out o)
+                                             (fs_set (Os.fs o) (fd_of t) bs)
+                                             (Os.mm o))))
+                                       (exact
+                                         (sys_ret_same tbl clo chi E ds rs c m f o
+                                           (MkOs (rest_answers (Os.ans o)) (Os.out o)
+                                             (fs_set (Os.fs o) (fd_of t) bs)
+                                             (Os.mm o))
+                                           (next_answer (Os.ans o))
+                                           (w64 (fd_of t))
+                                           hall
+                                           hc64
+                                           s36
+                                           hcode
+                                           hroom
+                                           hdo
+                                           hra
+                                           hag
+                                           hrip4
+                                           hcome
+                                           (open_fd (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1))
+                                             path
+                                             t
+                                             bs
+                                             hrip4
+                                             hcs
+                                             h0o
+                                             h7
+                                             h6o
+                                             hpc
+                                             hmap
+                                             hh
+                                             hf)))))))
+                                (HErr (e)
+                                  (show
+                                    (rets ds f 0 c (at_pc c (w64 E)) o (err_word e) m rs
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))))
+                                  (exact
+                                    (sys_ret_same tbl clo chi E ds rs c m f o
+                                      (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o) (Os.mm o))
+                                      (next_answer (Os.ans o))
+                                      (err_word e)
+                                      hall
+                                      hc64
+                                      s36
+                                      hcode
+                                      hroom
+                                      hdo
+                                      hra
+                                      hag
+                                      hrip4
+                                      hcome
+                                      (open_err (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1)) path
+                                        e
                                         hrip4
                                         hcs
                                         h0o
@@ -1360,44 +1285,378 @@
                                         h6o
                                         hpc
                                         hmap
-                                        hh
-                                        hf)))))))
-                           (HErr (e)
-                             (show
-                               (rets rs f 0 c (at_pc c (w64 E)) o (err_word e) m
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))))
+                                        hh))))
+                                (HKill () (show (ends_at (at_pc c (w64 E)) o (RKill (Os.out o))))
+                                  (exact
+                                    (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o
+                                      (RKill (Os.out o))
+                                      hcome
+                                      (open_kill (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1)) path
+                                        hrip4
+                                        hcs
+                                        h0o
+                                        h7
+                                        h6o
+                                        hpc
+                                        hmap
+                                        hh)))))))))))))))))))
+       (inr (gmem)
+         (cases gmem
+           ((inl (gm) (have q0 (= (w64_val (reg (sys_at c E) 0)) 9) (rw h0) (exact (And.left gm)))
+              (have q7 (= (w64_val (reg (sys_at c E) 7)) 0)
+                (rw h7)
+                (exact (And.left (And.right (And.right gm)))))
+              (have q2 (= (w64_val (reg (sys_at c E) 2)) 3)
+                (rw h2)
+                (exact (And.left (And.right (And.right (And.right gm))))))
+              (have qn (< 0 (w64_val (nth vs 2)))
+                (exact (And.left (And.right (And.right (And.right (And.right gm)))))))
+              (have qp (= (% (w64_val (nth vs 2)) 4096) 0)
+                (exact (And.left (And.right (And.right (And.right (And.right (And.right gm))))))))
+              (rw (And.right (And.right (And.right (And.right (And.right (And.right gm)))))))
+              (unfold map_out)
+              (cases (Answer.how (next_answer (Os.mm o))) hh
+                ((HTook (t)
+                   (show
+                     (arrives ds f 0 c (at_pc c (w64 E)) o
+                       (if (grantable rs t (w64_val (nth vs 2)))
+                         (ORet (w64 t) (mem_zero m t (w64_val (nth vs 2)))
+                           (cons (MkSeg t (+ t (w64_val (nth vs 2))) 14) rs)
+                           (mm_next o))
+                         (ORet (err_word err_nomem) m rs (mm_next o)))))
+                   (cases (grantable rs t (w64_val (nth vs 2))) hf
+                     ((true ()
+                        (show
+                          (rets ds f 0 c (at_pc c (w64 E)) o (w64 t)
+                            (mem_zero m t (w64_val (nth vs 2)))
+                            (cons (MkSeg t (+ t (w64_val (nth vs 2))) 14) rs)
+                            (mm_next o)))
+                        (have hfc (= (free_at c t (w64_val (nth vs 2))) true)
+                          (rw
+                            (<-
+                              (ranges_grantable c ds rs clo chi f 0 t (w64_val (nth vs 2)) hdo hra
+                                qn)))
+                          (exact hf))
+                        (have hfK (= (free_at (sys_at c E) t (w64_val (nth vs 2))) true)
+                          (exact hfc))
+                        (have hcl (= (clear (Cpu.segs c) t (w64_val (nth vs 2))) true)
+                          (exact
+                            (ranges_grantable_own c ds rs clo chi f 0 t (w64_val (nth vs 2)) hdo hra
+                              qn
+                              hf)))
+                        (have hk
+                          (comes (sys_at c E) o (granted (sys_at c E) 2 o t (w64_val (nth vs 2)))
+                            (mm_next o))
+                          (exact
+                            (mmap_got (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 2)) t hrip4 hcs q0
+                              q7
+                              q2
+                              h10r
+                              h8r
+                              h9r
+                              h6
+                              qn
+                              qp
+                              hh
+                              hfK)))
+                        (have hr5
+                          (= (Cpu.rip (granted (sys_at c E) 2 o t (w64_val (nth vs 2))))
+                            (w64 (+ E 36)))
+                          (show (= (w64 (+ (w64_val (Cpu.rip (sys_at c E))) 2)) (w64 (+ E 36))))
+                          (rw hrip4)
+                          rfl)
+                        (have hrsK
+                          (ranges_at (granted (sys_at c E) 2 o t (w64_val (nth vs 2))) ds
+                            (cons (MkSeg t (+ t (w64_val (nth vs 2))) 14) rs))
+                          (exact
+                            (ranges_got c (granted (sys_at c E) 2 o t (w64_val (nth vs 2))) ds rs t
+                              (w64_val (nth vs 2))
+                              hra
+                              (Eq.refl (cons (MkSeg t (+ t (w64_val (nth vs 2))) 14) (Cpu.maps c)))
+                              (Eq.refl (Cpu.segs c))
+                              hcl)))
+                        (have hagK
+                          (agree (cons (MkSeg t (+ t (w64_val (nth vs 2))) 14) rs)
+                            (mem_zero m t (w64_val (nth vs 2)))
+                            (Cpu.mem (granted (sys_at c E) 2 o t (w64_val (nth vs 2)))))
+                          (exact (agree_zero rs m (Cpu.mem c) t (w64_val (nth vs 2)) 14 hag)))
+                        (have hkmK
+                          (kept_mem ds (Cpu.segs c) f 0 (Cpu.mem c)
+                            (Cpu.mem (granted (sys_at c E) 2 o t (w64_val (nth vs 2)))))
+                          (exact
+                            (kept_zero_own ds (Cpu.segs c) f 0 (Cpu.mem c) t (w64_val (nth vs 2))
+                              hcl)))
+                        (exact
+                          (sys_ret tbl clo chi E ds c
+                            (granted (sys_at c E) 2 o t (w64_val (nth vs 2)))
+                            f
+                            o
+                            (mm_next o)
+                            (w64 t)
+                            (mem_zero m t (w64_val (nth vs 2)))
+                            (cons (MkSeg t (+ t (w64_val (nth vs 2))) 14) rs)
+                            hall
+                            hc64
+                            s36
+                            hcode
+                            hroom
+                            hdo
+                            (comes_trans (at_pc c (w64 E)) o (sys_at c E) o
+                              (granted (sys_at c E) 2 o t (w64_val (nth vs 2)))
+                              (mm_next o)
+                              hcome
+                              hk)
+                            hr5
+                            (Eq.refl (reg c 4))
+                            (Eq.refl (Cpu.segs c))
+                            (Eq.refl (w64 t))
+                            (Eq.refl (reg c 3))
+                            (Eq.refl (reg c 5))
+                            (Eq.refl (reg c 12))
+                            (Eq.refl (reg c 13))
+                            (Eq.refl (reg c 14))
+                            (Eq.refl (reg c 15))
+                            hrsK
+                            hagK
+                            hkmK)))
+                      (false ()
+                        (show
+                          (rets ds f 0 c (at_pc c (w64 E)) o (err_word err_nomem) m rs (mm_next o)))
+                        (have hfc (= (free_at c t (w64_val (nth vs 2))) false)
+                          (rw
+                            (<-
+                              (ranges_grantable c ds rs clo chi f 0 t (w64_val (nth vs 2)) hdo hra
+                                qn)))
+                          (exact hf))
+                        (have hfK (= (free_at (sys_at c E) t (w64_val (nth vs 2))) false)
+                          (exact hfc))
+                        (exact
+                          (sys_ret_same tbl clo chi E ds rs c m f o (mm_next o)
+                            (next_answer (Os.mm o))
+                            (err_word err_nomem)
+                            hall
+                            hc64
+                            s36
+                            hcode
+                            hroom
+                            hdo
+                            hra
+                            hag
+                            hrip4
+                            hcome
+                            (mmap_none (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 2)) t hrip4 hcs q0
+                              q7
+                              q2
+                              h10r
+                              h8r
+                              h9r
+                              h6
+                              qn
+                              qp
+                              hh
+                              hfK)))))))
+                 (HErr (e) (show (rets ds f 0 c (at_pc c (w64 E)) o (err_word e) m rs (mm_next o)))
+                   (exact
+                     (sys_ret_same tbl clo chi E ds rs c m f o (mm_next o) (next_answer (Os.mm o))
+                       (err_word e)
+                       hall
+                       hc64
+                       s36
+                       hcode
+                       hroom
+                       hdo
+                       hra
+                       hag
+                       hrip4
+                       hcome
+                       (mmap_err (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 2)) e hrip4 hcs q0 q7 q2
+                         h10r
+                         h8r
+                         h9r
+                         h6
+                         qn
+                         qp
+                         hh))))
+                 (HKill () (show (ends_at (at_pc c (w64 E)) o (RKill (Os.out o))))
+                   (exact
+                     (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o (RKill (Os.out o)) hcome
+                       (mmap_kill (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 2)) hrip4 hcs q0 q7 q2
+                         h10r
+                         h8r
+                         h9r
+                         h6
+                         qn
+                         qp
+                         hh)))))))
+            (inr (gu)
+              (cases (And.right (And.right gu))
+                ((intro (r1 gr)
+                   (have q0 (= (w64_val (reg (sys_at c E) 0)) 11) (rw h0) (exact (And.left gu)))
+                   (have hso
+                     (=
+                       (seg_out (List.append (Cpu.maps c) ds) (w64_val (nth vs 1))
+                         (w64_val (nth vs 2)))
+                       (some r1))
+                     (rw (<- (ranges_eq hra)))
+                     (exact (And.left gr)))
+                   (cases
+                     (seg_out_app ds (w64_val (nth vs 1)) (w64_val (nth vs 2))
+                       (data_none hdo (w64_val (nth vs 1)) (w64_val (nth vs 2)))
+                       (Cpu.maps c)
+                       r1
+                       hso)
+                     ((intro (mp1 gp)
+                        (have hsK
+                          (=
+                            (seg_out (Cpu.maps (sys_at c E)) (w64_val (nth vs 1))
+                              (w64_val (nth vs 2)))
+                            (some mp1))
+                          (exact (And.left gp)))
+                        (rw (And.right gr))
+                        (unfold unmap_out)
+                        (cases (Answer.how (next_answer (Os.mm o))) hh
+                          ((HTook (t)
+                             (show (rets ds f 0 c (at_pc c (w64 E)) o (w64 0) m r1 (mm_next o)))
+                             (have hr5
+                               (=
+                                 (Cpu.rip
+                                   (sys_back
+                                     (Cpu.with_maps mp1
+                                       (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
+                                     (next_answer (Os.mm o))
+                                     (w64 0)))
+                                 (w64 (+ E 36)))
+                               (show (= (w64 (+ (w64_val (Cpu.rip (sys_at c E))) 2)) (w64 (+ E 36))))
+                               (rw hrip4)
+                               rfl)
+                             (have hrsK
+                               (ranges_at
+                                 (sys_back
+                                   (Cpu.with_maps mp1
+                                     (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
+                                   (next_answer (Os.mm o))
+                                   (w64 0))
+                                 ds
+                                 r1)
+                               (rw (And.right gp))
+                               (exact
+                                 (ranges_gone c
+                                   (sys_back
+                                     (Cpu.with_maps mp1
+                                       (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
+                                     (next_answer (Os.mm o))
+                                     (w64 0))
+                                   ds
+                                   rs
+                                   (w64_val (nth vs 1))
+                                   (w64_val (nth vs 2))
+                                   mp1
+                                   hra
+                                   (Eq.refl mp1)
+                                   (Eq.refl (Cpu.segs c))
+                                   (And.left gp))))
+                             (have hagK
+                               (agree r1 m
+                                 (Cpu.mem
+                                   (sys_back
+                                     (Cpu.with_maps mp1
+                                       (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
+                                     (next_answer (Os.mm o))
+                                     (w64 0))))
+                               (exact
+                                 (agree_gone rs r1 m (Cpu.mem c) (w64_val (nth vs 1))
+                                   (w64_val (nth vs 2))
+                                   hag
+                                   (And.left gr))))
                              (exact
-                               (sys_ret_same tbl clo chi E rs c m f o
-                                 (MkOs (rest_answers (Os.ans o)) (Os.out o) (Os.fs o))
-                                 (next_answer (Os.ans o))
+                               (sys_ret tbl clo chi E ds c
+                                 (sys_back
+                                   (Cpu.with_maps mp1
+                                     (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
+                                   (next_answer (Os.mm o))
+                                   (w64 0))
+                                 f
+                                 o
+                                 (mm_next o)
+                                 (w64 0)
+                                 m
+                                 r1
+                                 hall
+                                 hc64
+                                 s36
+                                 hcode
+                                 hroom
+                                 hdo
+                                 (comes_trans (at_pc c (w64 E)) o (sys_at c E) o
+                                   (sys_back
+                                     (Cpu.with_maps mp1
+                                       (Cpu.with_rip (next_rip (sys_at c E) 2) (sys_at c E)))
+                                     (next_answer (Os.mm o))
+                                     (w64 0))
+                                   (mm_next o)
+                                   hcome
+                                   (munmap_took (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1))
+                                     (w64_val (nth vs 2))
+                                     mp1
+                                     t
+                                     hrip4
+                                     hcs
+                                     q0
+                                     h7
+                                     h6
+                                     hsK
+                                     hh))
+                                 hr5
+                                 (Eq.refl (reg c 4))
+                                 (Eq.refl (Cpu.segs c))
+                                 (Eq.refl (w64 0))
+                                 (Eq.refl (reg c 3))
+                                 (Eq.refl (reg c 5))
+                                 (Eq.refl (reg c 12))
+                                 (Eq.refl (reg c 13))
+                                 (Eq.refl (reg c 14))
+                                 (Eq.refl (reg c 15))
+                                 hrsK
+                                 hagK
+                                 (kept_refl ds (Cpu.segs c) f 0 (Cpu.mem c)))))
+                           (HErr (e)
+                             (show (rets ds f 0 c (at_pc c (w64 E)) o (err_word e) m rs (mm_next o)))
+                             (exact
+                               (sys_ret_same tbl clo chi E ds rs c m f o (mm_next o)
+                                 (next_answer (Os.mm o))
                                  (err_word e)
                                  hall
                                  hc64
-                                 s14
+                                 s36
                                  hcode
                                  hroom
+                                 hdo
+                                 hra
                                  hag
                                  hrip4
                                  hcome
-                                 (open_err (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 1)) path e
+                                 (munmap_err (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1))
+                                   (w64_val (nth vs 2))
+                                   mp1
+                                   e
                                    hrip4
                                    hcs
-                                   h0o
+                                   q0
                                    h7
-                                   h6o
-                                   hpc
-                                   hmap
+                                   h6
+                                   hsK
                                    hh))))
                            (HKill () (show (ends_at (at_pc c (w64 E)) o (RKill (Os.out o))))
                              (exact
                                (ends_of_comes (at_pc c (w64 E)) o (sys_at c E) o (RKill (Os.out o))
                                  hcome
-                                 (open_kill (sys_at c E) (+ E 12) 2 o (w64_val (nth vs 1)) path
+                                 (munmap_kill (sys_at c E) (+ E 34) 2 o (w64_val (nth vs 1))
+                                   (w64_val (nth vs 2))
+                                   mp1
                                    hrip4
                                    hcs
-                                   h0o
+                                   q0
                                    h7
-                                   h6o
-                                   hpc
-                                   hmap
+                                   h6
+                                   hsK
                                    hh))))))))))))))))))))

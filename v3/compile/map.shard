@@ -1,0 +1,578 @@
+;;; v3/compile/map.shard — MEMORY FROM THE KERNEL, IN A TIE (docs/LAW.md §6 rulings 48, 49).
+;;; The kernel's `mmap` adds a range to what is mapped and its `munmap` removes one
+;;; (models/x86/linux.shard); the intermediate machine carries the mapped ranges as state and
+;;; knows neither call (ir.shard): each is a case of the kernel's outside function
+;;; (sys.shard `sys_ext`). Here: the rule of a tie for a call of each, taken by what the
+;;; kernel answered — the range granted, an error, the process's end —, in the tie that may
+;;; end early (tie_f.shard), whose statements are tied by a relation of the ranges too; what
+;;; a granted range gives, as facts of the ranges and of the memory — its first word mapped
+;;; to read and write, clear of all that was mapped —; and THE MEMORY GIVEN ON ALL THAT WAS
+;;; MAPPED (`kept_on`): what code that maps memory, uses it and gives it back leaves of the
+;;; memory it was entered with, since the bytes it wrote stay where no range is. Names no
+;;; representation and no way to allot.
+(import "tie_f.shard")
+(import "../models/x86/write.shard")
+(import "../models/x86/maps.shard")
+(use std.mem)
+(use os.world)
+(use os.how)
+(use os.how.How)
+(use os.how.Life)
+(use os.grows)
+(use compile.ir)
+(use compile.ir_laws)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IStm)
+(use compile.num)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.tie_r)
+(use compile.tie_g)
+(use compile.tie_f)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.maps)
+(use models.x86.linux.Answer)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.linux.Res)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.world)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the memory given, on all that was mapped ----------------------------------------------------
+;; THE MEMORY GIVEN, ON EVERY ADDRESS THE RANGES HOLD: m2 is m there. What a function leaves
+;; that mapped memory, wrote it and gave it back
+(def kept_on ((rs (List Seg)) (m Mem) (m2 Mem)) Prop
+  (forall ((x Nat)) (-> (= (held rs x) true) (= (mem_get m2 x) (mem_get m x)))))
+(theorem kept_refl ((rs (List Seg)) (m Mem)) (kept_on rs m m) (by (intro x h) rfl))
+
+;; ---- the memory after a grant, and after a store into the range ----------------------------------------
+;; a granted range's zeros change nothing that was mapped
+(theorem kept_zero ((rs (List Seg)) (m Mem) (a Nat) (n Nat) (hf (= (grantable rs a n) true)))
+  (kept_on rs m (mem_zero m a n))
+  (by
+    (have hc (= (clear rs a n) true)
+      (exact (And.right (And.right (And.right (grantable_inv rs a n hf))))))
+    (intro x hx)
+    (exact (mem_zero_out n m a x (held_outside rs a n x hc hx)))))
+;; nor does a word stored clear of what was mapped
+(theorem kept_put64
+  ((rs (List Seg))
+   (m Mem)
+   (m1 Mem)
+   (q Nat)
+   (v Nat)
+   (h (kept_on rs m m1))
+   (hc (= (clear rs q 8) true)))
+  (kept_on rs m (mem_put64 m1 q v))
+  (by
+    (intro x hx)
+    (have ox (or (< x q) (<= (+ q 8) x)) (exact (held_outside rs q 8 x hc hx)))
+    (have e (= (mem_get (mem_put64 m1 q v) x) (mem_get m1 x))
+      (exact
+        (same_outside_put64 m1 m1 q (+ q 8) q v (same_outside_refl m1 q (+ q 8)) (Nat.le_refl q)
+          (Nat.le_refl (+ q 8))
+          x
+          ox)))
+    (rw e)
+    (exact (h x hx))))
+
+;; ---- a granted range: its first word ---------------------------------------------------------------------
+;; the address a grant answered, as a number
+(theorem granted_val ((rs (List Seg)) (a Nat) (n Nat) (hf (= (grantable rs a n) true)))
+  (= (w64_val (w64 a)) a)
+  (by
+    (have k (<= (+ a n) 140737488355328)
+      (exact (And.left (And.right (And.right (grantable_inv rs a n hf))))))
+    (have h64 (< a 18446744073709551616) (arith k))
+    (exact (w64_val_small a h64))))
+;; mapped to write and to read, with the ranges the grant left
+(theorem granted_st0
+  ((rs (List Seg)) (a Nat) (n Nat) (hf (= (grantable rs a n) true)) (hn (<= 8 n)))
+  (= (mapped (cons (MkSeg a (+ a n) 14) rs) (w64_val (w64 a)) 8 2) true)
+  (by
+    (have b2 (= (band 14 2) 2) (decide))
+    (have h2 (<= (+ a 8) (+ a n)) (arith hn))
+    (rw (granted_val rs a n hf))
+    (exact
+      (mapped_head (MkSeg a (+ a n) 14) rs a 8 2
+        (seg_holds_in a (+ a n) 14 a 8 2 (Nat.le_refl a) h2 b2)))))
+(theorem granted_rd0
+  ((rs (List Seg)) (a Nat) (n Nat) (hf (= (grantable rs a n) true)) (hn (<= 8 n)))
+  (= (mapped (cons (MkSeg a (+ a n) 14) rs) (w64_val (w64 a)) 8 4) true)
+  (by
+    (have b4 (= (band 14 4) 4) (decide))
+    (have h2 (<= (+ a 8) (+ a n)) (arith hn))
+    (rw (granted_val rs a n hf))
+    (exact
+      (mapped_head (MkSeg a (+ a n) 14) rs a 8 4
+        (seg_holds_in a (+ a n) 14 a 8 4 (Nat.le_refl a) h2 b4)))))
+;; clear of what was mapped
+;; (the length stands in the grant's fact alone: that premise last, for a search that solves
+;; the last first)
+(theorem granted_clear0
+  ((rs (List Seg)) (a Nat) (n Nat) (hn (<= 8 n)) (hf (= (grantable rs a n) true)))
+  (= (clear rs (w64_val (w64 a)) 8) true)
+  (by
+    (have hc (= (clear rs a n) true)
+      (exact (And.right (And.right (And.right (grantable_inv rs a n hf))))))
+    (have h2 (<= (+ a 8) (+ a n)) (arith hn))
+    (rw (granted_val rs a n hf))
+    (exact (clear_in rs a n a 8 (Nat.le_refl a) h2 hc))))
+;; a word stored there and loaded again
+(theorem granted_ld0
+  ((rs (List Seg))
+   (a Nat)
+   (n Nat)
+   (ls (List (BitVec 64)))
+   (m1 Mem)
+   (e IExp)
+   (v (BitVec 64))
+   (hf (= (grantable rs a n) true))
+   (hn (<= 8 n))
+   (he
+     (= (ieval (cons (MkSeg a (+ a n) 14) rs) ls (mem_put64 m1 (w64_val (w64 a)) (w64_val v)) e)
+       (some (w64 a)))))
+  (=
+    (ieval (cons (MkSeg a (+ a n) 14) rs) ls (mem_put64 m1 (w64_val (w64 a)) (w64_val v)) (ELoad e))
+    (some v))
+  (by
+    (rw
+      (ieval_load (cons (MkSeg a (+ a n) 14) rs) ls (mem_put64 m1 (w64_val (w64 a)) (w64_val v)) e
+        (w64 a)
+        he
+        (granted_rd0 rs a n hf hn)))
+    (rw (le64_put64_word m1 (w64_val (w64 a)) v))
+    rfl))
+;; it is the range a `munmap` of its address and length gives back: the ranges are then those
+;; the grant was made at
+(theorem seg_out_granted ((rs (List Seg)) (a Nat) (n Nat) (hf (= (grantable rs a n) true)))
+  (= (seg_out (cons (MkSeg a (+ a n) 14) rs) (w64_val (w64 a)) n) (some rs))
+  (by
+    (have g1 (= (Seg.lo (MkSeg a (+ a n) 14)) a) rfl)
+    (have g2 (= (Seg.hi (MkSeg a (+ a n) 14)) (+ a n)) rfl)
+    (have g3 (= (Seg.perm (MkSeg a (+ a n) 14)) 14) rfl)
+    (have e (= (seg_given (MkSeg a (+ a n) 14) a n) true)
+      (rw seg_given.eq_1)
+      (rw (if_pos g1))
+      (rw (if_pos g2))
+      (rw (if_pos g3))
+      rfl)
+    (rw (granted_val rs a n hf))
+    (rw seg_out.eq_2)
+    (rw e)
+    rfl))
+;; THE TESTS a caller makes of the word a request answered: an address granted is no error's
+;; word, an error's word is; and of the word a return answered: an error's word is not 0
+(theorem map_got_test ((rs (List Seg)) (a Nat) (n Nat) (hf (= (grantable rs a n) true)))
+  (= (icmp CLtu (w64 18446744073709547520) (w64 a)) false)
+  (by
+    (have k (<= (+ a n) 140737488355328)
+      (exact (And.left (And.right (And.right (grantable_inv rs a n hf))))))
+    (have e1 (= (w64_val (w64 18446744073709547520)) 18446744073709547520) rfl)
+    (have hn (Not (< (w64_val (w64 18446744073709547520)) (w64_val (w64 a))))
+      (rw (granted_val rs a n hf))
+      (rw e1)
+      (arith k))
+    (exact (icmp_ltu_false (w64 18446744073709547520) (w64 a) hn))))
+(theorem map_err_test ((e Nat)) (= (icmp CLtu (w64 18446744073709547520) (err_word e)) true)
+  (by
+    (have hbig (<= 18446744073709547521 (w64_val (err_word e)))
+      (exact (models.x86.write.err_word_big e)))
+    (have e1 (= (w64_val (w64 18446744073709547520)) 18446744073709547520) rfl)
+    (have hlt (< (w64_val (w64 18446744073709547520)) (w64_val (err_word e))) (rw e1) (arith hbig))
+    (exact (icmp_ltu_true (w64 18446744073709547520) (err_word e) hlt))))
+(theorem unmap_err_test ((e Nat)) (= (icmp CNe (err_word e) (w64 0)) true)
+  (by
+    (have hbig (<= 18446744073709547521 (w64_val (err_word e)))
+      (exact (models.x86.write.err_word_big e)))
+    (have e0 (= (w64_val (w64 0)) 0) rfl)
+    (have hp (< 0 (w64_val (err_word e))) (arith hbig))
+    (have hne (Not (= (w64_val (err_word e)) (w64_val (w64 0)))) (rw e0) (exact (Nat.ne_of_gt hp)))
+    (exact (icmp_ne_true (err_word e) (w64 0) hne))))
+
+;; ---- what the kernel's answer comes to ------------------------------------------------------------------
+;; the World of what is outside does not show a memory answer used up
+(theorem os_world_next ((o Os)) (= (os_world (mm_next o)) (os_world o))
+  (by (cases o ((MkOs (as out fs mm) (exact (os_world_mm as out fs (rest_answers mm) mm)))))))
+;; a World of a process the kernel ended where it stood: one exists, having written what the
+;; process had (a write the kernel answers by ending the process)
+(theorem killed_world ((o Os))
+  (exists ((wk World)) (and (= (life wk) Killed) (= (output wk) (Os.out o))))
+  (by
+    (cases o
+      ((MkOs (as out fs mm)
+         (have hh (= (Answer.how (next_answer (cons (MkAnswer HKill (w64 0) (w64 0)) nil))) HKill)
+           rfl)
+         (apply
+           (Exists.intro
+             (Prod.snd
+               (sys_write (@List.nil Nat)
+                 (os_world (MkOs (cons (MkAnswer HKill (w64 0) (w64 0)) nil) out fs mm)))))
+           ((exact
+              (os_write_kill (cons (MkAnswer HKill (w64 0) (w64 0)) nil) out fs mm (@List.nil Nat)
+                hh)))))))))
+(theorem map_out_cases ((rs (List Seg)) (m Mem) (o Os) (n Nat))
+  (or
+    (exists ((a Nat))
+      (and (= (grantable rs a n) true)
+        (= (map_out rs m o n)
+          (ORet (w64 a) (mem_zero m a n) (cons (MkSeg a (+ a n) 14) rs) (mm_next o)))))
+    (or (exists ((e Nat)) (= (map_out rs m o n) (ORet (err_word e) m rs (mm_next o))))
+      (= (map_out rs m o n) (OEnd (RKill (Os.out o))))))
+  (by
+    (cases (Answer.how (next_answer (Os.mm o))) hh
+      ((HTook (t)
+         (cases (grantable rs t n) hf
+           ((true ()
+              (have e
+                (= (map_out rs m o n)
+                  (ORet (w64 t) (mem_zero m t n) (cons (MkSeg t (+ t n) 14) rs) (mm_next o)))
+                (unfold map_out)
+                (rw hh)
+                (show
+                  (=
+                    (if (grantable rs t n)
+                      (ORet (w64 t) (mem_zero m t n) (cons (MkSeg t (+ t n) 14) rs) (mm_next o))
+                      (ORet (err_word err_nomem) m rs (mm_next o)))
+                    (ORet (w64 t) (mem_zero m t n) (cons (MkSeg t (+ t n) 14) rs) (mm_next o))))
+                (rw hf)
+                rfl)
+              (apply Or.inl ((apply (Exists.intro t) ((exact (And.intro hf e)))))))
+            (false ()
+              (have e (= (map_out rs m o n) (ORet (err_word err_nomem) m rs (mm_next o)))
+                (unfold map_out)
+                (rw hh)
+                (show
+                  (=
+                    (if (grantable rs t n)
+                      (ORet (w64 t) (mem_zero m t n) (cons (MkSeg t (+ t n) 14) rs) (mm_next o))
+                      (ORet (err_word err_nomem) m rs (mm_next o)))
+                    (ORet (err_word err_nomem) m rs (mm_next o))))
+                (rw hf)
+                rfl)
+              (apply Or.inr ((apply Or.inl ((apply (Exists.intro err_nomem) ((exact e)))))))))))
+       (HErr (e0)
+         (have e (= (map_out rs m o n) (ORet (err_word e0) m rs (mm_next o)))
+           (unfold map_out)
+           (rw hh)
+           rfl)
+         (apply Or.inr ((apply Or.inl ((apply (Exists.intro e0) ((exact e))))))))
+       (HKill ()
+         (have e (= (map_out rs m o n) (OEnd (RKill (Os.out o)))) (unfold map_out) (rw hh) rfl)
+         (apply Or.inr ((apply Or.inr ((exact e))))))))))
+(theorem unmap_out_cases ((rs (List Seg)) (m Mem) (o Os) (rs1 (List Seg)))
+  (or (= (unmap_out rs m o rs1) (ORet (w64 0) m rs1 (mm_next o)))
+    (or (exists ((e Nat)) (= (unmap_out rs m o rs1) (ORet (err_word e) m rs (mm_next o))))
+      (= (unmap_out rs m o rs1) (OEnd (RKill (Os.out o))))))
+  (by
+    (cases (Answer.how (next_answer (Os.mm o))) hh
+      ((HTook (t)
+         (have e (= (unmap_out rs m o rs1) (ORet (w64 0) m rs1 (mm_next o)))
+           (unfold unmap_out)
+           (rw hh)
+           rfl)
+         (apply Or.inl ((exact e))))
+       (HErr (e0)
+         (have e (= (unmap_out rs m o rs1) (ORet (err_word e0) m rs (mm_next o)))
+           (unfold unmap_out)
+           (rw hh)
+           rfl)
+         (apply Or.inr ((apply Or.inl ((apply (Exists.intro e0) ((exact e))))))))
+       (HKill ()
+         (have e (= (unmap_out rs m o rs1) (OEnd (RKill (Os.out o))))
+           (unfold unmap_out)
+           (rw hh)
+           rfl)
+         (apply Or.inr ((apply Or.inr ((exact e))))))))))
+;; where the kernel ended the process at a call: the statement is tied at a World of a process
+;; so ended, on the way to the function's
+(theorem tied_killed
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (o Os)
+   (vs (List (BitVec 64)))
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hq (= (wx j rs vs m o) (some (OEnd (RKill (Os.out o))))))
+   (hgo (grows (os_world o) w)))
+  (ties_f p wx rs dp (SCall x (CExt j) es k) ls m o G st w)
+  (by
+    (cases (killed_world o)
+      ((intro (wk gk)
+         (apply (Exists.intro wk)
+           ((apply And.intro
+              ((apply (Exists.intro (OEnd (RKill (Os.out o))))
+                 ((apply And.intro ((exact (wends_call_ext_end vs (RKill (Os.out o)) hes hq)))
+                    ((show
+                       (and (= (runs (life wk)) false)
+                         (forall ((y (BitVec 64))) (= (world_res y wk) (RKill (Os.out o))))))
+                     (apply And.intro ((rw (And.left gk)) rfl)
+                       ((intro y)
+                        (rw (world_res_killed y wk (And.left gk)))
+                        (rw (And.right gk))
+                        rfl)))))))
+              ((exact
+                 (way_killed st wk (os_world o) w (os_live o) hgo
+                   (Eq.trans (And.right gk) (Eq.symm (os_output o)))
+                   (And.left gk))))))))))))
+;; where it returned: what follows, tied at the ranges, the memory and the outside it left
+(theorem tied_went
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (o Os implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (vs (List (BitVec 64)))
+   (v1 (BitVec 64))
+   (m1 Mem)
+   (s1 (List Seg))
+   (o1 Os)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hq (= (wx j rs vs m o) (some (ORet v1 m1 s1 o1))))
+   (hk (ties_f p wx s1 dp k (upd ls x v1) m1 o1 G st w)))
+  (ties_f p wx rs dp (SCall x (CExt j) es k) ls m o G st w)
+  (by
+    (cases hk
+      ((intro (wf gk)
+         (cases (And.left gk)
+           ((intro (out go)
+              (apply (Exists.intro wf)
+                ((apply And.intro
+                   ((apply (Exists.intro out)
+                      ((exact
+                         (And.intro (wends_call_ext vs v1 m1 s1 o1 hes hq (And.left go))
+                           (And.right go))))))
+                   ((exact (And.right gk))))))))))))))
+
+;; ---- THE RULES ------------------------------------------------------------------------------------------
+;; A function that changes what is mapped calls the kernel at more ranges than one: its claim
+;; says which outside function the kernel's is FOR EVERY RANGES, and these rules ask that.
+;; The failure, so asked
+(theorem fat_exit_any
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (s (BitVec 64))
+   (y (BitVec 64))
+   (z (BitVec 64))
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx j r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hes (= (ievals rs ls m es) (some (cons (w64 60) (cons s (cons y (cons z nil)))))))
+   (hs (= (w64_val s) st))
+   (hg (grows wc w)))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+  (by (exact (fat_exit s y z (hx rs) hes hs hg))))
+;; A REQUEST FOR n BYTES OF MEMORY (`mmap`, of a positive multiple of a page), taken by what
+;; the kernel answered. Granted at an address a: what follows is tied AT THE RANGES WITH THE
+;; NEW ONE, the local holding a, on the memory with zeros there — and a is such that the
+;; range may be granted: at a page, clear of all that was mapped. Refused: what follows is
+;; tied at the ranges as they were, the local holding an error's word. The process ended: so
+;; the function's World grows from this one.
+(theorem fat_map_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (n (BitVec 64))
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx j r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hes (= (ievals rs ls m es) (some (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil)))))))
+   (hn (< 0 (w64_val n)))
+   (hp (= (% (w64_val n) 4096) 0))
+   (hg (grows wc w))
+   (hgot
+     (forall ((a Nat))
+       (-> (= (grantable rs a (w64_val n)) true)
+         (ties_fat p wx (cons (MkSeg a (+ a (w64_val n)) 14) rs) k (upd ls x (w64 a))
+           (mem_zero m a (w64_val n))
+           wc
+           G
+           w
+           dp
+           st))))
+   (herr (forall ((e Nat)) (ties_fat p wx rs k (upd ls x (err_word e)) m wc G w dp st))))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+  (by
+    (unfold ties_fat)
+    (intro o ho)
+    (have hq
+      (= (wx j rs (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil)))) m o)
+        (some (map_out rs m o (w64_val n))))
+      (rw (hx rs (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil)))) m o))
+      (exact (sys_ext_map rs n m o hn hp)))
+    (have hwn (= (os_world (mm_next o)) wc) (rw (os_world_next o)) (exact ho))
+    (have hgo (grows (os_world o) w) (rw ho) (exact hg))
+    (cases (map_out_cases rs m o (w64_val n))
+      ((inl (h1)
+         (cases h1
+           ((intro (a ga)
+              (have hq2
+                (= (wx j rs (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil)))) m o)
+                  (some
+                    (ORet (w64 a) (mem_zero m a (w64_val n))
+                      (cons (MkSeg a (+ a (w64_val n)) 14) rs)
+                      (mm_next o))))
+                (rw (<- (And.right ga)))
+                (exact hq))
+              (exact
+                (tied_went (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil)))) (w64 a)
+                  (mem_zero m a (w64_val n))
+                  (cons (MkSeg a (+ a (w64_val n)) 14) rs)
+                  (mm_next o)
+                  hes
+                  hq2
+                  (hgot a (And.left ga) (mm_next o) hwn)))))))
+       (inr (h2)
+         (cases h2
+           ((inl (h3)
+              (cases h3
+                ((intro (e ge)
+                   (have hq2
+                     (= (wx j rs (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil)))) m o)
+                       (some (ORet (err_word e) m rs (mm_next o))))
+                     (rw (<- ge))
+                     (exact hq))
+                   (exact
+                     (tied_went (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil))))
+                       (err_word e)
+                       m
+                       rs
+                       (mm_next o)
+                       hes
+                       hq2
+                       (herr e (mm_next o) hwn)))))))
+            (inr (h4)
+              (have hq2
+                (= (wx j rs (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil)))) m o)
+                  (some (OEnd (RKill (Os.out o)))))
+                (rw (<- h4))
+                (exact hq))
+              (exact
+                (tied_killed o (cons (w64 9) (cons (w64 0) (cons n (cons (w64 3) nil)))) hes hq2 hgo))))))))))
+;; A RETURN OF A RANGE (`munmap`, of the whole of one an `mmap` granted: the ranges without it
+;; are `rs1`), taken by what the kernel answered. Taken back: what follows is tied AT THE
+;; RANGES WITHOUT IT, the local holding 0. Refused: at the ranges as they were, the local
+;; holding an error's word. The process ended: so the function's World grows from this one.
+(theorem fat_unmap_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (z (BitVec 64))
+   (rs1 (List Seg))
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx j r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hes (= (ievals rs ls m es) (some (cons (w64 11) (cons a (cons n (cons z nil)))))))
+   (hs (= (seg_out rs (w64_val a) (w64_val n)) (some rs1)))
+   (hg (grows wc w))
+   (hgone (ties_fat p wx rs1 k (upd ls x (w64 0)) m wc G w dp st))
+   (herr (forall ((e Nat)) (ties_fat p wx rs k (upd ls x (err_word e)) m wc G w dp st))))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+  (by
+    (unfold ties_fat)
+    (intro o ho)
+    (have hq
+      (= (wx j rs (cons (w64 11) (cons a (cons n (cons z nil)))) m o) (some (unmap_out rs m o rs1)))
+      (rw (hx rs (cons (w64 11) (cons a (cons n (cons z nil)))) m o))
+      (exact (sys_ext_unmap rs a n z m o rs1 hs)))
+    (have hwn (= (os_world (mm_next o)) wc) (rw (os_world_next o)) (exact ho))
+    (have hgo (grows (os_world o) w) (rw ho) (exact hg))
+    (cases (unmap_out_cases rs m o rs1)
+      ((inl (h1)
+         (have hq2
+           (= (wx j rs (cons (w64 11) (cons a (cons n (cons z nil)))) m o)
+             (some (ORet (w64 0) m rs1 (mm_next o))))
+           (rw (<- h1))
+           (exact hq))
+         (exact
+           (tied_went (cons (w64 11) (cons a (cons n (cons z nil)))) (w64 0) m rs1 (mm_next o) hes
+             hq2
+             (hgone (mm_next o) hwn))))
+       (inr (h2)
+         (cases h2
+           ((inl (h3)
+              (cases h3
+                ((intro (e ge)
+                   (have hq2
+                     (= (wx j rs (cons (w64 11) (cons a (cons n (cons z nil)))) m o)
+                       (some (ORet (err_word e) m rs (mm_next o))))
+                     (rw (<- ge))
+                     (exact hq))
+                   (exact
+                     (tied_went (cons (w64 11) (cons a (cons n (cons z nil)))) (err_word e) m rs
+                       (mm_next o)
+                       hes
+                       hq2
+                       (herr e (mm_next o) hwn)))))))
+            (inr (h4)
+              (have hq2
+                (= (wx j rs (cons (w64 11) (cons a (cons n (cons z nil)))) m o)
+                  (some (OEnd (RKill (Os.out o)))))
+                (rw (<- h4))
+                (exact hq))
+              (exact (tied_killed o (cons (w64 11) (cons a (cons n (cons z nil)))) hes hq2 hgo))))))))))

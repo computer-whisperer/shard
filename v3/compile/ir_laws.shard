@@ -139,7 +139,7 @@
 (def wfn_run
   ((n Fuel)
    (p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (og (Option IFn))
@@ -153,7 +153,7 @@
 (def wcal_run
   ((n Fuel)
    (p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (cal ICallee)
@@ -162,13 +162,13 @@
    (o Os))
   (Option Outcome)
   (match cal
-    ((CExt j) (wx j vs m o))
+    ((CExt j) (wx j rs vs m o))
     ((CFn i) (wfn_run n p wx rs dp (fn_at p i) vs m o))
     ((CRec i) (if (= dp 0) none (wfn_run n p wx rs (- dp 1) (fn_at p i) vs m o)))))
 ;; a call that may nest: none at the depth 0, the callee's run one level down above it
 (theorem wcal_rec_zero
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n Fuel)
@@ -186,7 +186,7 @@
     rfl))
 (theorem wcal_rec_pos
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n Fuel)
@@ -203,12 +203,12 @@
     (rw (if_neg hz))
     rfl))
 ;; what follows a call, by the callee's outcome: the rest of the statement with the local set,
-;; on the memory and the outside the callee left; or, the process ended in the callee, the end
+;; at the mapped ranges and on the memory and the outside the callee left; or, the process
+;; ended in the callee, the end
 (def wnext
   ((n Fuel)
    (p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (dp Nat)
    (x Nat)
    (k IStm)
@@ -216,11 +216,11 @@
    (q Outcome))
   (Option Outcome)
   (match q
-    ((ORet v m1 o1) (wrun n p wx rs dp k (upd ls x v) m1 o1))
+    ((ORet v m1 s1 o1) (wrun n p wx s1 dp k (upd ls x v) m1 o1))
     ((OEnd e) (some (OEnd e)))))
 (theorem wrun_ret_inv
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n1 Fuel)
@@ -230,11 +230,11 @@
    (o Os)
    (r Outcome)
    (h (= (wrun (FS n1) p wx rs dp (SRet e) ls m o) (some r))))
-  (exists ((v (BitVec 64))) (and (= (ieval rs ls m e) (some v)) (= r (ORet v m o))))
+  (exists ((v (BitVec 64))) (and (= (ieval rs ls m e) (some v)) (= r (ORet v m rs o))))
   (by
     (have g
       (-> (= (wrun (FS n1) p wx rs dp (SRet e) ls m o) (some r))
-        (exists ((v (BitVec 64))) (and (= (ieval rs ls m e) (some v)) (= r (ORet v m o)))))
+        (exists ((v (BitVec 64))) (and (= (ieval rs ls m e) (some v)) (= r (ORet v m rs o)))))
       (unfold wrun)
       (reduce)
       (cases (ieval rs ls m e) he
@@ -245,7 +245,7 @@
     (exact (g h))))
 (theorem wrun_let_inv
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n1 Fuel)
@@ -273,7 +273,7 @@
     (exact (g h))))
 (theorem wrun_store_inv
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n1 Fuel)
@@ -319,7 +319,7 @@
     (exact (g h))))
 (theorem wrun_if_inv
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n1 Fuel)
@@ -360,7 +360,7 @@
     (exact (g h))))
 (theorem wrun_tail_inv
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n1 Fuel)
@@ -414,7 +414,7 @@
     (exact (g h))))
 (theorem wrun_call_inv
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n1 Fuel)
@@ -431,7 +431,7 @@
     (and (= (ievals rs ls m es) (some vs))
       (exists ((q Outcome))
         (and (= (wcal_run n1 p wx rs dp cal vs m o) (some q))
-          (= (wnext n1 p wx rs dp x k ls q) (some r))))))
+          (= (wnext n1 p wx dp x k ls q) (some r))))))
   (by
     (have g
       (-> (= (wrun (FS n1) p wx rs dp (SCall x cal es k) ls m o) (some r))
@@ -439,7 +439,7 @@
           (and (= (ievals rs ls m es) (some vs))
             (exists ((q Outcome))
               (and (= (wcal_run n1 p wx rs dp cal vs m o) (some q))
-                (= (wnext n1 p wx rs dp x k ls q) (some r)))))))
+                (= (wnext n1 p wx dp x k ls q) (some r)))))))
       (unfold wrun)
       (reduce)
       (cases (ievals rs ls m es) hvs
@@ -465,7 +465,7 @@
                                       (exact hb))
                                      ((exact h0))))))))))))))))
               (CExt (j) (reduce)
-                (cases (wx j vs0 m o) hx
+                (cases (wx j rs vs0 m o) hx
                   ((none () (reduce) (intro h0)
                      (exact (absurd (Eq.symm h0) (Option.some_ne_none r))))
                    (some (q0) (reduce) (intro h0)
@@ -501,7 +501,7 @@
 ;; ---- a run from its parts -----------------------------------------------------------------------
 (theorem wrun_ret
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n Fuel)
@@ -511,11 +511,11 @@
    (o Os)
    (v (BitVec 64))
    (he (= (ieval rs ls m e) (some v))))
-  (= (wrun (FS n) p wx rs dp (SRet e) ls m o) (some (ORet v m o)))
+  (= (wrun (FS n) p wx rs dp (SRet e) ls m o) (some (ORet v m rs o)))
   (by (unfold wrun) (reduce) (rw he) rfl))
 (theorem wrun_let
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n Fuel)
@@ -533,7 +533,7 @@
   (by (unfold wrun) (reduce) (rw he) (reduce) (exact hk)))
 (theorem wrun_store
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n Fuel)
@@ -554,7 +554,7 @@
   (by (unfold wrun) (reduce) (rw ha) (reduce) (rw he) (reduce) (rw hm) (reduce) (exact hk)))
 (theorem wrun_if
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n Fuel)
@@ -576,7 +576,7 @@
   (by (unfold wrun) (reduce) (rw ha) (reduce) (rw hb) (reduce) (exact hk)))
 (theorem wrun_tail
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n Fuel)
@@ -593,7 +593,7 @@
   (by (unfold wrun) (reduce) (rw hes) (reduce) (exact hc)))
 (theorem wrun_call
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (n Fuel)
@@ -609,7 +609,7 @@
    (r Outcome)
    (hes (= (ievals rs ls m es) (some vs)))
    (hc (= (wcal_run n p wx rs dp cal vs m o) (some q)))
-   (hk (= (wnext n p wx rs dp x k ls q) (some r))))
+   (hk (= (wnext n p wx dp x k ls q) (some r))))
   (= (wrun (FS n) p wx rs dp (SCall x cal es k) ls m o) (some r))
   (by
     (unfold wrun)
@@ -631,7 +631,7 @@
               (reduce)
               (rw h2)
               (exact hk)))))
-       (CExt (j) (reduce) (have h1 (= (wx j vs m o) (some q)) (exact hc)) (rw h1) (exact hk))
+       (CExt (j) (reduce) (have h1 (= (wx j rs vs m o) (some q)) (exact hc)) (rw h1) (exact hk))
        (CRec (i) (reduce)
          (cases (Nat.decEq dp 0)
            ((isTrue (hz)
@@ -664,12 +664,12 @@
 ;; ---- more fuel ------------------------------------------------------------------------------------
 (theorem wfn_run_more
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (n Fuel)
    (ih
-     (forall ((dp Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
-       (-> (= (wrun n p wx rs dp s ls m o) (some r)) (= (wrun (FS n) p wx rs dp s ls m o) (some r)))))
+     (forall ((r0 (List Seg)) (dp Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
+       (-> (= (wrun n p wx r0 dp s ls m o) (some r)) (= (wrun (FS n) p wx r0 dp s ls m o) (some r)))))
    (dp Nat)
    (og (Option IFn))
    (vs (List (BitVec 64)))
@@ -681,15 +681,15 @@
   (by
     (cases og
       ((none () (intro h0) (exact h0))
-       (some (g0) (intro h0) (exact (ih dp (IFn.body g0) (enter g0 vs) m o q h0)))))))
+       (some (g0) (intro h0) (exact (ih rs dp (IFn.body g0) (enter g0 vs) m o q h0)))))))
 (theorem wcal_run_more
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (n Fuel)
    (ih
-     (forall ((dp Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
-       (-> (= (wrun n p wx rs dp s ls m o) (some r)) (= (wrun (FS n) p wx rs dp s ls m o) (some r)))))
+     (forall ((r0 (List Seg)) (dp Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
+       (-> (= (wrun n p wx r0 dp s ls m o) (some r)) (= (wrun (FS n) p wx r0 dp s ls m o) (some r)))))
    (dp Nat)
    (cal ICallee)
    (vs (List (BitVec 64)))
@@ -725,44 +725,43 @@
     (exact (g h))))
 (theorem wnext_more
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (n Fuel)
    (ih
-     (forall ((dp Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
-       (-> (= (wrun n p wx rs dp s ls m o) (some r)) (= (wrun (FS n) p wx rs dp s ls m o) (some r)))))
+     (forall ((r0 (List Seg)) (dp Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
+       (-> (= (wrun n p wx r0 dp s ls m o) (some r)) (= (wrun (FS n) p wx r0 dp s ls m o) (some r)))))
    (dp Nat)
    (x Nat)
    (k IStm)
    (ls (List (BitVec 64)))
    (q Outcome)
    (r Outcome))
-  (-> (= (wnext n p wx rs dp x k ls q) (some r)) (= (wnext (FS n) p wx rs dp x k ls q) (some r)))
+  (-> (= (wnext n p wx dp x k ls q) (some r)) (= (wnext (FS n) p wx dp x k ls q) (some r)))
   (by
     (cases q
-      ((ORet (v m1 o1)
+      ((ORet (v m1 s1 o1)
          (show
-           (-> (= (wrun n p wx rs dp k (upd ls x v) m1 o1) (some r))
-             (= (wrun (FS n) p wx rs dp k (upd ls x v) m1 o1) (some r))))
-         (exact (ih dp k (upd ls x v) m1 o1 r)))
+           (-> (= (wrun n p wx s1 dp k (upd ls x v) m1 o1) (some r))
+             (= (wrun (FS n) p wx s1 dp k (upd ls x v) m1 o1) (some r))))
+         (exact (ih s1 dp k (upd ls x v) m1 o1 r)))
        (OEnd (e) (intro h0) (exact h0))))))
 (theorem wrun_more
-  ((p (List IFn)) (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome))) (rs (List Seg)) (n Fuel))
-  (forall ((dp Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
+  ((p (List IFn)) (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (n Fuel))
+  (forall ((rs (List Seg)) (dp Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
     (-> (= (wrun n p wx rs dp s ls m o) (some r)) (= (wrun (FS n) p wx rs dp s ls m o) (some r))))
   (by
     (induction n
-      ((FZ () (intro dp s ls m o r h)
+      ((FZ () (intro rs dp s ls m o r h)
          (have hn (= (wrun FZ p wx rs dp s ls m o) (@Option.none Outcome)) rfl)
          (exact (absurd (Eq.symm (Eq.trans (Eq.symm hn) h)) (Option.some_ne_none r))))
-       (FS (n1 ih) (intro dp s)
+       (FS (n1 ih) (intro rs dp s)
          (cases s
            ((SLet (x e k) (intro ls m o r h)
               (cases (wrun_let_inv p wx rs dp n1 x e k ls m o r h)
                 ((intro (w hw)
                    (exact
                      (wrun_let p wx rs dp (FS n1) x e k ls m o w r (And.left hw)
-                       (ih dp k (upd ls x w) m o r (And.right hw))))))))
+                       (ih rs dp k (upd ls x w) m o r (And.right hw))))))))
             (SStore (a e k) (intro ls m o r h)
               (cases (wrun_store_inv p wx rs dp n1 a e k ls m o r h)
                 ((intro (q hq)
@@ -772,7 +771,7 @@
                           (wrun_store p wx rs dp (FS n1) a e k ls m o q w r (And.left hw)
                             (And.left (And.right hw))
                             (And.left (And.right (And.right hw)))
-                            (ih dp k ls (mem_put64 m (w64_val q) (w64_val w)) o r
+                            (ih rs dp k ls (mem_put64 m (w64_val q) (w64_val w)) o r
                               (And.right (And.right (And.right hw)))))))))))))
             (SCall (x cal es k) (intro ls m o r h)
               (cases (wrun_call_inv p wx rs dp n1 x cal es k ls m o r h)
@@ -782,7 +781,7 @@
                         (exact
                           (wrun_call p wx rs dp (FS n1) x cal es k ls m o vs q r (And.left hv)
                             (wcal_run_more p wx rs n1 ih dp cal vs m o q (And.left hq))
-                            (wnext_more p wx rs n1 ih dp x k ls q r (And.right hq)))))))))))
+                            (wnext_more p wx n1 ih dp x k ls q r (And.right hq)))))))))))
             (SIf (x cc y t e) (intro ls m o r h)
               (cases (wrun_if_inv p wx rs dp n1 x cc y t e ls m o r h)
                 ((intro (vx hx)
@@ -791,7 +790,7 @@
                         (exact
                           (wrun_if p wx rs dp (FS n1) x cc y t e ls m o vx vy r (And.left hy)
                             (And.left (And.right hy))
-                            (ih dp (if (icmp cc vx vy) t e) ls m o r (And.right (And.right hy))))))))))))
+                            (ih rs dp (if (icmp cc vx vy) t e) ls m o r (And.right (And.right hy))))))))))))
             (SRet (e) (intro ls m o r h) (exact h))
             (STail (cal es) (intro ls m o r h)
               (cases (wrun_tail_inv p wx rs dp n1 cal es ls m o r h)
@@ -802,7 +801,7 @@
 ;; a run with an outcome has it with any fuel put before its own, and with any after
 (theorem wrun_front
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (s IStm)
@@ -816,10 +815,10 @@
   (= (wrun (fadd d n) p wx rs dp s ls m o) (some r))
   (by
     (induction d
-      ((FZ () (exact h)) (FS (d1 ih) (exact (wrun_more p wx rs (fadd d1 n) dp s ls m o r ih)))))))
+      ((FZ () (exact h)) (FS (d1 ih) (exact (wrun_more p wx (fadd d1 n) rs dp s ls m o r ih)))))))
 (theorem wrun_back
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (s IStm)
@@ -834,20 +833,28 @@
   (by
     (induction d
       ((FZ () (rw (fadd_zero n)) (exact h))
-       (FS (d1 ih) (rw (fadd_succ n d1)) (exact (wrun_more p wx rs (fadd n d1) dp s ls m o r ih)))))))
+       (FS (d1 ih) (rw (fadd_succ n d1)) (exact (wrun_more p wx (fadd n d1) rs dp s ls m o r ih)))))))
 
 ;; ---- a greater depth --------------------------------------------------------------------------------
 ;; a run at a depth is a run at any greater one: the depth says how many calls that may nest
 ;; (`CRec`) may stand open at once, and a run that needed fewer has them
 (theorem wfn_run_deeper
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (n Fuel)
    (ih
-     (forall ((dp Nat) (dq Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
-       (-> (<= dp dq) (= (wrun n p wx rs dp s ls m o) (some r))
-         (= (wrun n p wx rs dq s ls m o) (some r)))))
+     (forall
+       ((r0 (List Seg))
+        (dp Nat)
+        (dq Nat)
+        (s IStm)
+        (ls (List (BitVec 64)))
+        (m Mem)
+        (o Os)
+        (r Outcome))
+       (-> (<= dp dq) (= (wrun n p wx r0 dp s ls m o) (some r))
+         (= (wrun n p wx r0 dq s ls m o) (some r)))))
    (dp Nat)
    (dq Nat)
    (og (Option IFn))
@@ -860,16 +867,24 @@
   (by
     (cases og
       ((none () (intro h0) (exact h0))
-       (some (g0) (intro h0) (exact (ih dp dq (IFn.body g0) (enter g0 vs) m o q hd h0)))))))
+       (some (g0) (intro h0) (exact (ih rs dp dq (IFn.body g0) (enter g0 vs) m o q hd h0)))))))
 (theorem wcal_run_deeper
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (n Fuel)
    (ih
-     (forall ((dp Nat) (dq Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
-       (-> (<= dp dq) (= (wrun n p wx rs dp s ls m o) (some r))
-         (= (wrun n p wx rs dq s ls m o) (some r)))))
+     (forall
+       ((r0 (List Seg))
+        (dp Nat)
+        (dq Nat)
+        (s IStm)
+        (ls (List (BitVec 64)))
+        (m Mem)
+        (o Os)
+        (r Outcome))
+       (-> (<= dp dq) (= (wrun n p wx r0 dp s ls m o) (some r))
+         (= (wrun n p wx r0 dq s ls m o) (some r)))))
    (dp Nat)
    (dq Nat)
    (cal ICallee)
@@ -914,13 +929,20 @@
     (exact (g h))))
 (theorem wnext_deeper
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (n Fuel)
    (ih
-     (forall ((dp Nat) (dq Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
-       (-> (<= dp dq) (= (wrun n p wx rs dp s ls m o) (some r))
-         (= (wrun n p wx rs dq s ls m o) (some r)))))
+     (forall
+       ((r0 (List Seg))
+        (dp Nat)
+        (dq Nat)
+        (s IStm)
+        (ls (List (BitVec 64)))
+        (m Mem)
+        (o Os)
+        (r Outcome))
+       (-> (<= dp dq) (= (wrun n p wx r0 dp s ls m o) (some r))
+         (= (wrun n p wx r0 dq s ls m o) (some r)))))
    (dp Nat)
    (dq Nat)
    (x Nat)
@@ -929,33 +951,34 @@
    (q Outcome)
    (r Outcome)
    (hd (<= dp dq)))
-  (-> (= (wnext n p wx rs dp x k ls q) (some r)) (= (wnext n p wx rs dq x k ls q) (some r)))
+  (-> (= (wnext n p wx dp x k ls q) (some r)) (= (wnext n p wx dq x k ls q) (some r)))
   (by
     (cases q
-      ((ORet (v m1 o1)
+      ((ORet (v m1 s1 o1)
          (show
-           (-> (= (wrun n p wx rs dp k (upd ls x v) m1 o1) (some r))
-             (= (wrun n p wx rs dq k (upd ls x v) m1 o1) (some r))))
-         (exact (ih dp dq k (upd ls x v) m1 o1 r hd)))
+           (-> (= (wrun n p wx s1 dp k (upd ls x v) m1 o1) (some r))
+             (= (wrun n p wx s1 dq k (upd ls x v) m1 o1) (some r))))
+         (exact (ih s1 dp dq k (upd ls x v) m1 o1 r hd)))
        (OEnd (e) (intro h0) (exact h0))))))
 (theorem wrun_deeper
-  ((p (List IFn)) (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome))) (rs (List Seg)) (n Fuel))
-  (forall ((dp Nat) (dq Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
+  ((p (List IFn)) (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (n Fuel))
+  (forall
+    ((rs (List Seg)) (dp Nat) (dq Nat) (s IStm) (ls (List (BitVec 64))) (m Mem) (o Os) (r Outcome))
     (-> (<= dp dq) (= (wrun n p wx rs dp s ls m o) (some r))
       (= (wrun n p wx rs dq s ls m o) (some r))))
   (by
     (induction n
-      ((FZ () (intro dp dq s ls m o r hd h)
+      ((FZ () (intro rs dp dq s ls m o r hd h)
          (have hn (= (wrun FZ p wx rs dp s ls m o) (@Option.none Outcome)) rfl)
          (exact (absurd (Eq.symm (Eq.trans (Eq.symm hn) h)) (Option.some_ne_none r))))
-       (FS (n1 ih) (intro dp dq s)
+       (FS (n1 ih) (intro rs dp dq s)
          (cases s
            ((SLet (x e k) (intro ls m o r hd h)
               (cases (wrun_let_inv p wx rs dp n1 x e k ls m o r h)
                 ((intro (w hw)
                    (exact
                      (wrun_let p wx rs dq n1 x e k ls m o w r (And.left hw)
-                       (ih dp dq k (upd ls x w) m o r hd (And.right hw))))))))
+                       (ih rs dp dq k (upd ls x w) m o r hd (And.right hw))))))))
             (SStore (a e k) (intro ls m o r hd h)
               (cases (wrun_store_inv p wx rs dp n1 a e k ls m o r h)
                 ((intro (q hq)
@@ -965,7 +988,7 @@
                           (wrun_store p wx rs dq n1 a e k ls m o q w r (And.left hw)
                             (And.left (And.right hw))
                             (And.left (And.right (And.right hw)))
-                            (ih dp dq k ls (mem_put64 m (w64_val q) (w64_val w)) o r hd
+                            (ih rs dp dq k ls (mem_put64 m (w64_val q) (w64_val w)) o r hd
                               (And.right (And.right (And.right hw)))))))))))))
             (SCall (x cal es k) (intro ls m o r hd h)
               (cases (wrun_call_inv p wx rs dp n1 x cal es k ls m o r h)
@@ -975,7 +998,7 @@
                         (exact
                           (wrun_call p wx rs dq n1 x cal es k ls m o vs q r (And.left hv)
                             (wcal_run_deeper p wx rs n1 ih dp dq cal vs m o q hd (And.left hq))
-                            (wnext_deeper p wx rs n1 ih dp dq x k ls q r hd (And.right hq)))))))))))
+                            (wnext_deeper p wx n1 ih dp dq x k ls q r hd (And.right hq)))))))))))
             (SIf (x cc y t e) (intro ls m o r hd h)
               (cases (wrun_if_inv p wx rs dp n1 x cc y t e ls m o r h)
                 ((intro (vx hx)
@@ -984,7 +1007,7 @@
                         (exact
                           (wrun_if p wx rs dq n1 x cc y t e ls m o vx vy r (And.left hy)
                             (And.left (And.right hy))
-                            (ih dp dq (if (icmp cc vx vy) t e) ls m o r hd
+                            (ih rs dp dq (if (icmp cc vx vy) t e) ls m o r hd
                               (And.right (And.right hy))))))))))))
             (SRet (e) (intro ls m o r hd h) (exact h))
             (STail (cal es) (intro ls m o r hd h)
@@ -996,7 +1019,7 @@
 ;; the same of a statement's outcome and of a function's answer
 (theorem wends_deeper
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (s IStm implicit)
@@ -1011,10 +1034,10 @@
   (by
     (cases h
       ((intro (n hn)
-         (apply (Exists.intro n) ((exact (wrun_deeper p wx rs n dp dq s ls m o out hd hn)))))))))
+         (apply (Exists.intro n) ((exact (wrun_deeper p wx n rs dp dq s ls m o out hd hn)))))))))
 (theorem wfn_ans_deeper
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (g IFn implicit)
@@ -1035,7 +1058,7 @@
 ;; the process ends
 (theorem wends_ret
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (e IExp)
@@ -1044,11 +1067,11 @@
    (o Os)
    (v (BitVec 64))
    (he (= (ieval rs ls m e) (some v))))
-  (wends p wx rs dp (SRet e) ls m o (ORet v m o))
+  (wends p wx rs dp (SRet e) ls m o (ORet v m rs o))
   (by (apply (Exists.intro (FS FZ)) ((exact (wrun_ret p wx rs dp FZ e ls m o v he))))))
 (theorem wends_let
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -1068,7 +1091,7 @@
          (apply (Exists.intro (FS n)) ((exact (wrun_let p wx rs dp n x e k ls m o w out he hn)))))))))
 (theorem wends_call_ext
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -1082,22 +1105,24 @@
    (vs (List (BitVec 64)))
    (v1 (BitVec 64))
    (m1 Mem)
+   (s1 (List Seg))
    (o1 Os)
    (hes (= (ievals rs ls m es) (some vs)))
-   (hc (= (wx j vs m o) (some (ORet v1 m1 o1))))
-   (hk (wends p wx rs dp k (upd ls x v1) m1 o1 out)))
+   (hc (= (wx j rs vs m o) (some (ORet v1 m1 s1 o1))))
+   (hk (wends p wx s1 dp k (upd ls x v1) m1 o1 out)))
   (wends p wx rs dp (SCall x (CExt j) es k) ls m o out)
   (by
     (cases hk
       ((intro (nk hnk)
-         (have hc2 (= (wcal_run nk p wx rs dp (CExt j) vs m o) (some (ORet v1 m1 o1))) (exact hc))
-         (have hk2 (= (wnext nk p wx rs dp x k ls (ORet v1 m1 o1)) (some out)) (exact hnk))
+         (have hc2 (= (wcal_run nk p wx rs dp (CExt j) vs m o) (some (ORet v1 m1 s1 o1)))
+           (exact hc))
+         (have hk2 (= (wnext nk p wx dp x k ls (ORet v1 m1 s1 o1)) (some out)) (exact hnk))
          (apply (Exists.intro (FS nk))
            ((exact
-              (wrun_call p wx rs dp nk x (CExt j) es k ls m o vs (ORet v1 m1 o1) out hes hc2 hk2)))))))))
+              (wrun_call p wx rs dp nk x (CExt j) es k ls m o vs (ORet v1 m1 s1 o1) out hes hc2 hk2)))))))))
 (theorem wends_call_ext_end
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -1110,17 +1135,17 @@
    (vs (List (BitVec 64)))
    (r Res)
    (hes (= (ievals rs ls m es) (some vs)))
-   (hc (= (wx j vs m o) (some (OEnd r)))))
+   (hc (= (wx j rs vs m o) (some (OEnd r)))))
   (wends p wx rs dp (SCall x (CExt j) es k) ls m o (OEnd r))
   (by
     (have hc2 (= (wcal_run FZ p wx rs dp (CExt j) vs m o) (some (OEnd r))) (exact hc))
-    (have hk2 (= (wnext FZ p wx rs dp x k ls (OEnd r)) (some (OEnd r))) rfl)
+    (have hk2 (= (wnext FZ p wx dp x k ls (OEnd r)) (some (OEnd r))) rfl)
     (apply (Exists.intro (FS FZ))
       ((exact (wrun_call p wx rs dp FZ x (CExt j) es k ls m o vs (OEnd r) (OEnd r) hes hc2 hk2))))))
 ;; a branch, each way
 (theorem wends_if_true
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (a IExp)
@@ -1149,7 +1174,7 @@
            ((exact (wrun_if p wx rs dp n a cc b t e ls m o x y out ha hb hk)))))))))
 (theorem wends_if_false
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (a IExp)
@@ -1179,7 +1204,7 @@
 ;; a tail call to a function of the program: the callee's outcome is the statement's
 (theorem wends_tail
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (i Nat implicit)
@@ -1205,12 +1230,13 @@
                 (exact hn))
               (apply (Exists.intro (FS n))
                 ((exact (wrun_tail p wx rs dp n (CFn i) es ls m o vs out hes hc))))))))))))
-;; a call of a function of the program that returns: the callee's word w, the memory m1 and
-;; the outside o1 it left, then what follows the call with the local set, on m1 and o1. The
+;; a call of a function of the program that returns: the callee's word w, the memory m1, the
+;; mapped ranges s1 and the outside o1 it left, then what follows the call with the local
+;; set, at s1 on m1 and o1. The
 ;; two runs are given on two fuels and the statement takes one for both: their sum
 (theorem wends_call
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -1225,11 +1251,12 @@
    (vs (List (BitVec 64)))
    (w (BitVec 64))
    (m1 Mem)
+   (s1 (List Seg))
    (o1 Os)
    (hes (= (ievals rs ls m es) (some vs)))
    (hg (= (fn_at p i) (some g)))
-   (hc (wfn_ans p wx rs dp g vs m o (ORet w m1 o1)))
-   (hk (wends p wx rs dp k (upd ls x w) m1 o1 out)))
+   (hc (wfn_ans p wx rs dp g vs m o (ORet w m1 s1 o1)))
+   (hk (wends p wx s1 dp k (upd ls x w) m1 o1 out)))
   (wends p wx rs dp (SCall x (CFn i) es k) ls m o out)
   (by
     (cases hc
@@ -1239,17 +1266,20 @@
               (cases hk
                 ((intro (nk hnk)
                    (have hc2
-                     (= (wcal_run (fadd nc nk) p wx rs dp (CFn i) vs m o) (some (ORet w m1 o1)))
+                     (= (wcal_run (fadd nc nk) p wx rs dp (CFn i) vs m o) (some (ORet w m1 s1 o1)))
                      (show
-                       (= (wfn_run (fadd nc nk) p wx rs dp (fn_at p i) vs m o) (some (ORet w m1 o1))))
+                       (= (wfn_run (fadd nc nk) p wx rs dp (fn_at p i) vs m o)
+                         (some (ORet w m1 s1 o1))))
                      (rw hg)
                      (exact
-                       (wrun_back p wx rs dp (IFn.body g) (enter g vs) m o (ORet w m1 o1) nc hnc nk)))
-                   (have hk2 (= (wnext (fadd nc nk) p wx rs dp x k ls (ORet w m1 o1)) (some out))
-                     (exact (wrun_front p wx rs dp k (upd ls x w) m1 o1 out nk hnk nc)))
+                       (wrun_back p wx rs dp (IFn.body g) (enter g vs) m o (ORet w m1 s1 o1) nc hnc
+                         nk)))
+                   (have hk2 (= (wnext (fadd nc nk) p wx dp x k ls (ORet w m1 s1 o1)) (some out))
+                     (exact (wrun_front p wx s1 dp k (upd ls x w) m1 o1 out nk hnk nc)))
                    (apply (Exists.intro (FS (fadd nc nk)))
                      ((exact
-                        (wrun_call p wx rs dp (fadd nc nk) x (CFn i) es k ls m o vs (ORet w m1 o1)
+                        (wrun_call p wx rs dp (fadd nc nk) x (CFn i) es k ls m o vs
+                          (ORet w m1 s1 o1)
                           out
                           hes
                           hc2
@@ -1258,7 +1288,7 @@
 ;; that end, and what follows the call is not run
 (theorem wends_call_end
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -1284,7 +1314,7 @@
                 (show (= (wfn_run n p wx rs dp (fn_at p i) vs m o) (some (OEnd r))))
                 (rw hg)
                 (exact hn))
-              (have hk2 (= (wnext n p wx rs dp x k ls (OEnd r)) (some (OEnd r))) rfl)
+              (have hk2 (= (wnext n p wx dp x k ls (OEnd r)) (some (OEnd r))) rfl)
               (apply (Exists.intro (FS n))
                 ((exact
                    (wrun_call p wx rs dp n x (CFn i) es k ls m o vs (OEnd r) (OEnd r) hes hc2 hk2))))))))))))
@@ -1293,7 +1323,7 @@
 ;; what follows the call at the caller's depth; and the same where the process ends in it
 (theorem wends_rec
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -1308,12 +1338,13 @@
    (vs (List (BitVec 64)))
    (w (BitVec 64))
    (m1 Mem)
+   (s1 (List Seg))
    (o1 Os)
    (hes (= (ievals rs ls m es) (some vs)))
    (hg (= (fn_at p i) (some g)))
    (hz (Not (= dp 0)))
-   (hc (wfn_ans p wx rs (- dp 1) g vs m o (ORet w m1 o1)))
-   (hk (wends p wx rs dp k (upd ls x w) m1 o1 out)))
+   (hc (wfn_ans p wx rs (- dp 1) g vs m o (ORet w m1 s1 o1)))
+   (hk (wends p wx s1 dp k (upd ls x w) m1 o1 out)))
   (wends p wx rs dp (SCall x (CRec i) es k) ls m o out)
   (by
     (cases hc
@@ -1323,28 +1354,30 @@
               (cases hk
                 ((intro (nk hnk)
                    (have hc2
-                     (= (wcal_run (fadd nc nk) p wx rs dp (CRec i) vs m o) (some (ORet w m1 o1)))
+                     (= (wcal_run (fadd nc nk) p wx rs dp (CRec i) vs m o) (some (ORet w m1 s1 o1)))
                      (rw (wcal_rec_pos p wx rs dp (fadd nc nk) i vs m o hz))
                      (show
                        (= (wfn_run (fadd nc nk) p wx rs (- dp 1) (fn_at p i) vs m o)
-                         (some (ORet w m1 o1))))
+                         (some (ORet w m1 s1 o1))))
                      (rw hg)
                      (exact
-                       (wrun_back p wx rs (- dp 1) (IFn.body g) (enter g vs) m o (ORet w m1 o1) nc
+                       (wrun_back p wx rs (- dp 1) (IFn.body g) (enter g vs) m o (ORet w m1 s1 o1)
+                         nc
                          hnc
                          nk)))
-                   (have hk2 (= (wnext (fadd nc nk) p wx rs dp x k ls (ORet w m1 o1)) (some out))
-                     (exact (wrun_front p wx rs dp k (upd ls x w) m1 o1 out nk hnk nc)))
+                   (have hk2 (= (wnext (fadd nc nk) p wx dp x k ls (ORet w m1 s1 o1)) (some out))
+                     (exact (wrun_front p wx s1 dp k (upd ls x w) m1 o1 out nk hnk nc)))
                    (apply (Exists.intro (FS (fadd nc nk)))
                      ((exact
-                        (wrun_call p wx rs dp (fadd nc nk) x (CRec i) es k ls m o vs (ORet w m1 o1)
+                        (wrun_call p wx rs dp (fadd nc nk) x (CRec i) es k ls m o vs
+                          (ORet w m1 s1 o1)
                           out
                           hes
                           hc2
                           hk2)))))))))))))))
 (theorem wends_rec_end
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (x Nat implicit)
@@ -1372,7 +1405,7 @@
                 (show (= (wfn_run n p wx rs (- dp 1) (fn_at p i) vs m o) (some (OEnd r))))
                 (rw hg)
                 (exact hn))
-              (have hk2 (= (wnext n p wx rs dp x k ls (OEnd r)) (some (OEnd r))) rfl)
+              (have hk2 (= (wnext n p wx dp x k ls (OEnd r)) (some (OEnd r))) rfl)
               (apply (Exists.intro (FS n))
                 ((exact
                    (wrun_call p wx rs dp n x (CRec i) es k ls m o vs (OEnd r) (OEnd r) hes hc2 hk2))))))))))))
@@ -1381,7 +1414,7 @@
 ;; in a range mapped to write
 (theorem wends_store
   ((p (List IFn) implicit)
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
    (rs (List Seg) implicit)
    (dp Nat implicit)
    (a IExp implicit)
@@ -1410,13 +1443,14 @@
 (theorem wlift_is
   ((ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
    (j Nat)
+   (rs (List Seg))
    (vs (List (BitVec 64)))
    (m Mem)
    (o Os)
    (w (BitVec 64))
    (m1 Mem)
    (h (= (ext j vs m) (some (Prod.mk w m1)))))
-  (= (wlift ext j vs m o) (some (ORet w m1 o)))
+  (= (wlift ext j rs vs m o) (some (ORet w m1 rs o)))
   (by (unfold wlift) (reduce) (rw h) rfl))
 ;; a return
 (theorem iends_ret
@@ -1453,7 +1487,7 @@
   (iends p ext rs (SIf a cc b t e) ls m v m2)
   (by
     (intro o)
-    (exact (wends_if_true p (wlift ext) rs 0 a cc b t e ls m o x y (ORet v m2 o) ha hb hc (hr o)))))
+    (exact (wends_if_true p (wlift ext) rs 0 a cc b t e ls m o x y (ORet v m2 rs o) ha hb hc (hr o)))))
 (theorem iends_if_false
   ((p (List IFn))
    (ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
@@ -1476,7 +1510,8 @@
   (iends p ext rs (SIf a cc b t e) ls m v m2)
   (by
     (intro o)
-    (exact (wends_if_false p (wlift ext) rs 0 a cc b t e ls m o x y (ORet v m2 o) ha hb hc (hr o)))))
+    (exact
+      (wends_if_false p (wlift ext) rs 0 a cc b t e ls m o x y (ORet v m2 rs o) ha hb hc (hr o)))))
 ;; a local set: the word given, everything the goal fixes left out
 (theorem iends_let
   ((p (List IFn) implicit)
@@ -1534,7 +1569,7 @@
   (iends p ext rs (STail (CFn i) es) ls m v m2)
   (by
     (intro o)
-    (have hw (wfn_ans p (wlift ext) rs 0 g vs m o (ORet v m2 o))
+    (have hw (wfn_ans p (wlift ext) rs 0 g vs m o (ORet v m2 rs o))
       (exact (And.intro (And.left hr) ((And.right hr) o))))
     (exact (wends_tail g vs hes hg hw))))
 ;; a call of a function of the program that returns: the callee's answer w and its memory m1,
@@ -1562,9 +1597,9 @@
   (iends p ext rs (SCall x (CFn i) es k) ls m v m2)
   (by
     (intro o)
-    (have hw (wfn_ans p (wlift ext) rs 0 g vs m o (ORet w m1 o))
+    (have hw (wfn_ans p (wlift ext) rs 0 g vs m o (ORet w m1 rs o))
       (exact (And.intro (And.left hc) ((And.right hc) o))))
-    (exact (wends_call g vs w m1 o hes hg hw (hk o)))))
+    (exact (wends_call g vs w m1 rs o hes hg hw (hk o)))))
 ;; a call of an outside function that returns: the function's answer on the arguments, then what
 ;; follows with the local set to the word it returned, on the memory it left
 (theorem iends_call_ext
@@ -1586,4 +1621,4 @@
    (hc (= (ext j vs m) (some (Prod.mk w m1))))
    (hk (iends p ext rs k (upd ls x w) m1 v m2)))
   (iends p ext rs (SCall x (CExt j) es k) ls m v m2)
-  (by (intro o) (exact (wends_call_ext vs w m1 o hes (wlift_is ext j vs m o w m1 hc) (hk o)))))
+  (by (intro o) (exact (wends_call_ext vs w m1 rs o hes (wlift_is ext j rs vs m o w m1 hc) (hk o)))))

@@ -71,16 +71,13 @@ What follows from the table:
   as an argument and its theorem holds for every address. Nothing about a compiled module is
   proven at an address.
 - **Nobody proves machine code for a compiled function.** What a module's author proves, or
-  its build makes — the intermediate code answers the meaning, through a low form in the six
-  modules written before ruling 41 — names no address and no machine. The pass's theorem,
+  its build makes — the intermediate code answers the meaning — names no address and no
+  machine. The pass's theorem,
   proven once, is the rest.
-- **Hand-written instructions are the exception.** `dot`'s ten are proven over their own rows
-  at the addresses they were written for: a file has them at 4194547 or not at all
-  (`v3/compile/README.md`, "Not here").
-- **Six modules stand behind views** (`examples/dot`, `sqdiff`, `gap`, `addto`, `both`,
-  `total`), each compiled on its own, and five files are made of them, four with more than
-  one function's code. Each file is linked BY HAND: it states its own placement facts, and
-  its theorem is written out. Their ties are by hand too.
+- **Hand-written instructions are the exception**, and the tree has one piece: the system
+  call's code, proven for any address a table has its rows at (`x86/sys.shard`). The six
+  modules that stood behind views in the form before ruling 41, one of them with
+  instructions written by hand, are retired (`LAW.md` §6, 51).
 - **Twenty-four programs whose proofs a build makes are one module each of their own**, and
   every one is linked with the platform's module (below). A build program proves the
   module's ties and its file. The tie's rules cover a call of a function
@@ -100,11 +97,9 @@ What follows from the table:
   code are two: `examples/tell/strlen/`, and THE PLATFORM'S MODULE, `plat/io/` — `write_all`
   and `read_all` compiled, behind a view whose laws are the two loops' ties; every program's
   file has it, and the session that links a program checks its directory with the kernel's.
-- **The answer at a seam is stated once for each shape of signature**: two buffers read
-  (`lib/two.shard`), two of which the first is written (`lib/upd.shard`). Not once for any.
 
-So the two lines have met: a library and its callers, each proven by its build, and a file
-of several modules made by a build. The older modules behind views are by hand.
+So a library and its callers are each proven by a build, and a file of several modules is
+made by a build.
 
 ## 3. Constraints
 

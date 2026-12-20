@@ -3,7 +3,9 @@
 # and THE VIEW a program has of it (v3/os/world): the kernel's answers to a process's calls
 # and its files as an input of a run, the bytes it has written as part of how the run ends
 # (linux.shard); the rules of the system calls `write` (write.shard), `read` and `open`
-# (read.shard), each by the kernel's next answer; and the view — a World that is opaque, the
+# (read.shard), each by the kernel's next answer, and of `mmap` and `munmap` (mmap.shard),
+# each by its next answer to a request for memory, with the laws of the ranges the two
+# change (maps.shard); and the view — a World that is opaque, the
 # four calls, their laws — checked against the model, its implementation
 # (os/world/world.shard).
 # Held here, on whichever engine runs it: the model's rules accepted on Lean's axioms and no
@@ -16,14 +18,14 @@
 # Exit code = the number of checks that failed.
 NAME=x86_write_test; . "$(dirname "$0")/x86_common.sh"
 
-"${LOAD[@]}" $M/loaded.shard $M/write.shard $M/read.shard $M/world.shard v3/os/world > "$OUT/load.txt" 2>&1; rc=$?
+"${LOAD[@]}" $M/loaded.shard $M/write.shard $M/read.shard $M/mmap.shard $M/maps.shard $M/world.shard v3/os/world > "$OUT/load.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the files did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|LOAD-ERROR|ERROR|POLICY' "$OUT/load.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^LOAD: .* refused 0  pending 0 .* errors 0$' "$OUT/load.txt" || { bad "the summary is not 0 refused, 0 pending, 0 errors"; grep '^LOAD:' "$OUT/load.txt"; }
-for f in os.how.took os.how.gave os.how.as_bytes os.how.file_at models.x86.linux.mem_bytes models.x86.linux.write_to models.x86.linux.on_write models.x86.linux.put_all models.x86.linux.read_to models.x86.linux.on_read models.x86.linux.path_at models.x86.linux.open_to models.x86.linux.on_open models.x86.linux.on_syscall models.x86.linux.os_start models.x86.linux.move models.x86.linux.run; do
+for f in os.how.took os.how.gave os.how.as_bytes os.how.file_at models.x86.linux.mem_bytes models.x86.linux.write_to models.x86.linux.on_write models.x86.linux.put_all models.x86.linux.read_to models.x86.linux.on_read models.x86.linux.path_at models.x86.linux.open_to models.x86.linux.on_open models.x86.linux.grantable models.x86.linux.free_at models.x86.linux.map_to models.x86.linux.on_mmap models.x86.linux.seg_given models.x86.linux.seg_out models.x86.linux.unmap_to models.x86.linux.on_munmap models.x86.linux.on_syscall models.x86.linux.os_start models.x86.linux.move models.x86.linux.run; do
   checks=$((checks+1)); grep -q "^DEFINE $f equations=." "$OUT/load.txt" || bad "$f is not a definition with its equations"
 done
 # the model's rules: on Lean's axioms, on no parameter
-for t in laws.run_of_steps laws.comes_trans laws.comes_of_reaches laws.ends_of_comes laws.comes_of_move laws.ends_of_move laws.run_exit laws.mem_bytes_length laws.mem_bytes_take laws.mem_bytes_drop laws.mem_bytes_split laws.mem_bytes_outside loaded.loaded_byte loaded.loaded_bytes write.err_word_big write.write_call write.write_took write.write_err write.write_kill read.put_all_other read.mem_bytes_put_all read.read_call read.read_took read.read_err read.read_kill read.open_call read.open_fd read.open_absent read.open_err read.open_kill; do
+for t in laws.run_of_steps laws.comes_trans laws.comes_of_reaches laws.ends_of_comes laws.comes_of_move laws.ends_of_move laws.run_exit laws.mem_bytes_length laws.mem_bytes_take laws.mem_bytes_drop laws.mem_bytes_split laws.mem_bytes_outside loaded.loaded_byte loaded.loaded_bytes write.err_word_big write.write_call write.write_took write.write_err write.write_kill read.put_all_other read.mem_bytes_put_all read.read_call read.read_took read.read_err read.read_kill read.open_call read.open_fd read.open_absent read.open_err read.open_kill laws.reaches_maps laws.reaches_segs mmap.mmap_call mmap.mmap_got mmap.mmap_none mmap.mmap_err mmap.mmap_kill mmap.munmap_call mmap.munmap_took mmap.munmap_err mmap.munmap_kill maps.mapped_held maps.seg_clear_not_has maps.clear_not_held maps.seg_clear_in maps.clear_in maps.grantable_inv maps.mem_zero_zero maps.mem_zero_succ maps.mem_zero_out maps.held_outside maps.mapped_app_left maps.mapped_app_right maps.mapped_app_inv maps.clear_app maps.grantable_app maps.mapped_holds maps.apart_words maps.words_held maps.mem_zero_in maps.grantable_cover maps.seg_out_app maps.seg_out_mapped maps.seg_out_held maps.mapped_cons_out maps.apart_cons maps.shut_clear maps.shut_mapped maps.shut_none maps.seg_given_perm maps.seg_clear_inside maps.clear_head maps.clear_tail; do
   checks=$((checks+1)); grep -q "^ACCEPT models.x86.$t " "$OUT/load.txt" || bad "models.x86.$t is not accepted"
   axs=$(grep "^ACCEPT models.x86.$t " "$OUT/load.txt" | sed -E 's/.*axioms=([^ ]*).*/\1/')
   other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
@@ -40,7 +42,7 @@ checks=$((checks+1)); grep -qx "DISCHARGE os.world.World type" "$OUT/load.txt" |
 # every law: discharged, by a proof on Lean's axioms and no parameter. The program's part —
 # what the four calls do in a process that runs, and that a process that has stopped stays as
 # it is —, then the model's part, which ties the World of what is outside to the kernel's rules
-LAWS="sys_write_live sys_exit_live sys_open_live sys_read_live sys_read_bytes sys_read_most sys_write_stopped sys_exit_stopped sys_open_stopped sys_read_stopped os_live os_output os_write_took os_write_err os_write_kill os_file os_unread os_open_took os_open_absent os_open_err os_open_kill os_read_took os_read_err os_read_kill"
+LAWS="sys_write_live sys_exit_live sys_open_live sys_read_live sys_read_bytes sys_read_most sys_write_stopped sys_exit_stopped sys_open_stopped sys_read_stopped os_live os_world_mm os_output os_write_took os_write_err os_write_kill os_file os_unread os_open_took os_open_absent os_open_err os_open_kill os_read_took os_read_err os_read_kill"
 for l in $LAWS; do
   checks=$((checks+1)); grep -qx "DISCHARGE os.world.$l proved" "$OUT/load.txt" || bad "the law $l is not discharged by the model"
   axs=$(grep "^IMPL ACCEPT os.world.$l " "$OUT/load.txt" | sed -E 's/.*axioms=([^ ]*).*/\1/')

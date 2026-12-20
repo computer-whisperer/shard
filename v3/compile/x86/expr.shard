@@ -137,8 +137,8 @@
 
 ;; ---- what an expression's code is given, and what it comes to -----------------------------------
 ;; the state an expression's code starts in: the table's code in place, the locals in their
-;; registers and their words of the frame, the memory as the run's on the data ranges, and the
-;; data ranges mapped as asked
+;; registers and their words of the frame, the memory as the run's on the ranges of the
+;; moment, and what those ranges permit for an access permitted by the state
 (def est
   ((tbl (List (Prod Nat (Prod Instr Nat))))
    (rs (List Seg))
@@ -151,7 +151,7 @@
     (and (locs c nl ls)
       (and (agree rs mi (Cpu.mem c))
         (forall ((a Nat) (n Nat) (need Nat))
-          (-> (= (mapped rs a n need) true) (= (mapped (Cpu.segs c) a n need) true)))))))
+          (-> (< 0 need) (= (mapped rs a n need) true) (= (may c a n need) true)))))))
 (theorem est_scratch
   ((tbl (List (Prod Nat (Prod Instr Nat))))
    (rs (List Seg))
@@ -161,24 +161,28 @@
    (c Cpu)
    (c1 Cpu)
    (h (est tbl rs ls mi nl c))
-   (hs (scratch c c1)))
+   (hs (scratch c c1))
+   (hmaps (= (Cpu.maps c1) (Cpu.maps c))))
   (est tbl rs ls mi nl c1)
   (by
     (have hsegs (= (Cpu.segs c1) (Cpu.segs c)) (exact (And.left hs)))
     (have hmem (= (Cpu.mem c1) (Cpu.mem c)) (exact (And.left (And.right hs))))
     (have hmp
       (forall ((a Nat) (n Nat) (need Nat))
-        (-> (= (mapped rs a n need) true) (= (mapped (Cpu.segs c) a n need) true)))
+        (-> (< 0 need) (= (mapped rs a n need) true) (= (may c a n need) true)))
       (exact (And.right (And.right (And.right h)))))
     (have g1 (code_in c1 tbl) (exact (code_in_of c c1 tbl hsegs hmem (And.left h))))
     (have g2 (locs c1 nl ls) (exact (locs_scratch c c1 nl ls (And.left (And.right h)) hs)))
     (have g3 (agree rs mi (Cpu.mem c1)) (rw hmem) (exact (And.left (And.right (And.right h)))))
     (have g4
       (forall ((a Nat) (n Nat) (need Nat))
-        (-> (= (mapped rs a n need) true) (= (mapped (Cpu.segs c1) a n need) true)))
-      (intro a n need hm)
+        (-> (< 0 need) (= (mapped rs a n need) true) (= (may c1 a n need) true)))
+      (intro a n need hn hm)
+      (rw may.eq_1)
       (rw hsegs)
-      (exact (hmp a n need hm)))
+      (rw hmaps)
+      (rw (<- (may.eq_1 c a n need)))
+      (exact (hmp a n need hn hm)))
     (exact (And.intro g1 (And.intro g2 (And.intro g3 g4))))))
 ;; a described state inside a function, its locals past the sixth the words sl that stand first
 ;; from the stack pointer, is such a state
@@ -193,6 +197,7 @@
    (c Cpu)
    (j Nat)
    (ws (List (BitVec 64)))
+   (ds (List Seg))
    (rs (List Seg))
    (ls (List (BitVec 64)))
    (mi Mem)
@@ -202,19 +207,23 @@
    (hls (= ls (app (List.take nl (regs6 c)) sl)))
    (hsl (= (List.length sl) (nsl nl)))
    (hag (agree rs mi m0))
-   (hdo (data_ok c0 rs clo chi f k)))
+   (hdo (data_ok c0 ds clo chi f k))
+   (hra (ranges_at c ds rs)))
   (est tbl rs ls mi nl c)
   (by
     (have g1 (code_in c tbl) (exact (framed_code w)))
     (have g2 (locs c nl ls) (exact (locs_framed c0 tbl clo chi f k m0 c j ws nl ls sl w hls hsl)))
     (have g3 (agree rs mi (Cpu.mem c))
-      (exact (agree_frame c0 rs clo chi f k mi m0 (Cpu.mem c) hdo hag (framed_mem w))))
+      (exact
+        (agree_frame c0 c ds rs clo chi f k mi m0 (Cpu.mem c) (framed_room w) hdo (framed_segs w)
+          hra
+          hag
+          (framed_mem w))))
     (have g4
       (forall ((a Nat) (n Nat) (need Nat))
-        (-> (= (mapped rs a n need) true) (= (mapped (Cpu.segs c) a n need) true)))
-      (intro a n need hm)
-      (rw (framed_segs w))
-      (exact (And.left (hdo a n need hm))))
+        (-> (< 0 need) (= (mapped rs a n need) true) (= (may c a n need) true)))
+      (intro a n need hn hm)
+      (exact (rs_may c0 c ds rs clo chi f k a n need hdo (framed_segs w) hra hn hm)))
     (exact (And.intro g1 (And.intro g2 (And.intro g3 g4))))))
 ;; from c the processor comes to a state at the address pc2 with w in temporary k, which
 ;; differs from c in the temporaries from k on, the flags and the program counter alone
@@ -561,7 +570,8 @@
            (exact (And.left (And.right (And.right g1)))))
          (have t1 (tstep k c c1) (exact (And.right (And.right (And.right g1)))))
          (have st1 (est tbl rs ls mi nl c1)
-           (exact (est_scratch tbl rs ls mi nl c c1 hst (tstep_scratch k c c1 t1))))
+           (exact
+             (est_scratch tbl rs ls mi nl c c1 hst (tstep_scratch k c c1 t1) (reaches_maps c c1 r1))))
          (cases (ihb (+ k 1) c1 (+ pc (isize ca)) cb y hcb hy p2 rip1 st1)
            ((intro (c2 g2) (have r2 (reaches c1 c2) (exact (And.left g2)))
               (have v2 (= (reg c2 (treg (+ k 1))) y) (exact (And.left (And.right g2))))
@@ -571,7 +581,9 @@
               (have hkk (< k (+ k 1)) (arith))
               (have v3 (= (reg c2 (treg k)) x) (rw (tstep_low (+ k 1) c1 c2 k t2 hkk)) (exact v1))
               (have st2 (est tbl rs ls mi nl c2)
-                (exact (est_scratch tbl rs ls mi nl c1 c2 st1 (tstep_scratch (+ k 1) c1 c2 t2))))
+                (exact
+                  (est_scratch tbl rs ls mi nl c1 c2 st1 (tstep_scratch (+ k 1) c1 c2 t2)
+                    (reaches_maps c1 c2 r2))))
               (have hcode2 (code_in c2 tbl) (exact (And.left st2)))
               (exact
                 (eres_from k c c1
@@ -677,7 +689,7 @@
     (have hag (agree rs mi (Cpu.mem c)) (exact (And.left (And.right (And.right hst)))))
     (have hmp
       (forall ((a Nat) (n Nat) (need Nat))
-        (-> (= (mapped rs a n need) true) (= (mapped (Cpu.segs c) a n need) true)))
+        (-> (< 0 need) (= (mapped rs a n need) true) (= (may c a n need) true)))
       (exact (And.right (And.right (And.right hst)))))
     (have hs
       (= (site tbl pc)
@@ -686,7 +698,7 @@
             (List.length (encode (MovRRm (treg k) (RmMem (treg k) 0)))))))
       (exact (And.left hp)))
     (have hv (= (w64 (mem_le64 (Cpu.mem c) (w64_val q))) (w64 (mem_le64 mi (w64_val q))))
-      (rw (agree_le64 rs mi (Cpu.mem c) (w64_val q) 4 hag hm))
+      (rw (agree_le64 rs mi (Cpu.mem c) (w64_val q) 4 hag (Nat.zero_lt_succ 3) hm))
       rfl)
     (apply
       (t_load tbl clo chi pc (treg k) (treg k)
@@ -699,7 +711,7 @@
       ((exact hrip))
       ((exact hs))
       ((exact hq))
-      ((exact (hmp (w64_val q) 8 4 hm)))
+      ((exact (hmp (w64_val q) 8 4 (Nat.zero_lt_succ 3) hm)))
       ((exact hv))
       ((exact
          (reaches_refl
@@ -727,7 +739,7 @@
     (have hag (agree rs mi (Cpu.mem c)) (exact (And.left (And.right (And.right hst)))))
     (have hmp
       (forall ((a Nat) (n Nat) (need Nat))
-        (-> (= (mapped rs a n need) true) (= (mapped (Cpu.segs c) a n need) true)))
+        (-> (< 0 need) (= (mapped rs a n need) true) (= (may c a n need) true)))
       (exact (And.right (And.right (And.right hst)))))
     (have hs
       (= (site tbl pc)
@@ -736,7 +748,7 @@
             (List.length (encode (Movzx8 (treg k) (RmMem (treg k) 0)))))))
       (exact (And.left hp)))
     (have hb (= (mem_get (Cpu.mem c) (w64_val q)) (mem_get mi (w64_val q)))
-      (exact (hag (w64_val q) 4 hm)))
+      (exact (hag (w64_val q) 4 (Nat.zero_lt_succ 3) hm)))
     (have hv (= (w64 (mem_get (Cpu.mem c) (w64_val q))) (w64 (mem_get mi (w64_val q)))) (rw hb) rfl)
     (apply
       (t_load8 tbl clo chi pc (treg k) (treg k)
@@ -749,7 +761,7 @@
       ((exact hrip))
       ((exact hs))
       ((exact hq))
-      ((exact (hmp (w64_val q) 1 4 hm)))
+      ((exact (hmp (w64_val q) 1 4 (Nat.zero_lt_succ 3) hm)))
       ((exact hv))
       ((exact
          (reaches_refl
@@ -829,7 +841,8 @@
            (exact (And.left (And.right (And.right g1)))))
          (have t1 (tstep k c c1) (exact (And.right (And.right (And.right g1)))))
          (have st1 (est tbl rs ls mi nl c1)
-           (exact (est_scratch tbl rs ls mi nl c c1 hst (tstep_scratch k c c1 t1))))
+           (exact
+             (est_scratch tbl rs ls mi nl c c1 hst (tstep_scratch k c c1 t1) (reaches_maps c c1 r1))))
          (exact
            (eres_from k c c1 (+ (+ pc (isize ca)) (isize (cons li nil))) wv r1 t1
              (load_end tbl rs ls mi nl k c1 (+ pc (isize ca)) li q wv hk hl st1 rip1 p2 v1))))))))

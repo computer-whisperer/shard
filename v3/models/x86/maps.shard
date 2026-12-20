@@ -1,0 +1,717 @@
+;;; v3/models/x86/maps.shard — LAWS OF THE RANGES A PROCESS HAS, for the kernel's calls that
+;;; change them (linux.shard `mmap`, `munmap`; docs/LAW.md §6 rulings 49, 50): what a list of
+;;; ranges HOLDS, whatever it permits; a range that lies CLEAR of a list holds no address the
+;;; list holds; what a range a kernel may grant is (`grantable`); the zeros of a grant, outside
+;;; the range; and a list in two parts — what the first or the second permits, the whole
+;;; permits; it is clear of what both are clear of; and a range taken from it is taken from
+;;; the first where the second holds none that may be given back. Both machines stand on
+;;; these: the processor has the ranges a process was started with and those granted since
+;;; as two lists, the intermediate machine as one (v3/compile).
+(import "laws.shard")
+(use std.mem)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- what the ranges hold -------------------------------------------------------------------------
+;; whether an address lies in a range, and in some range of a list — whatever it permits
+(fn seg_has ((s Seg) (x Nat)) Bool (if (<= (Seg.lo s) x) (if (< x (Seg.hi s)) true false) false))
+(fn held ((rs (List Seg)) (x Nat)) Bool
+  (measure (struct rs))
+  (match rs
+    (nil false)
+    ((cons s r) (if (seg_has s x) true (held r x)))))
+;; an address a range holds an access at is one it holds
+(theorem mapped_held ((rs (List Seg)) (x Nat) (need Nat))
+  (-> (= (mapped rs x 1 need) true) (= (held rs x) true))
+  (by
+    (induction rs
+      ((nil () (intro h) (have hx (= (mapped (@List.nil Seg) x 1 need) false) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
+       (cons (s r ih) (intro h)
+         (cases (seg_holds s x 1 need) hc
+           ((true ()
+              (have k
+                (and (<= (Seg.lo s) x)
+                  (and (<= (+ x 1) (Seg.hi s)) (= (band (Seg.perm s) need) need)))
+                (exact (seg_holds_true s x 1 need hc)))
+              (have g1 (<= (Seg.lo s) x) (exact (And.left k)))
+              (have g2 (< x (Seg.hi s))
+                (have k2 (<= (+ x 1) (Seg.hi s)) (exact (And.left (And.right k))))
+                (arith k2))
+              (have e (= (seg_has s x) true)
+                (rw seg_has.eq_1)
+                (rw (if_pos g1))
+                (rw (if_pos g2))
+                rfl)
+              (rw held.eq_2)
+              (rw e)
+              rfl)
+            (false ()
+              (have hr (= (mapped r x 1 need) true)
+                (rw (<- (mapped_skip s r x 1 need hc)))
+                (exact h))
+              (rw held.eq_2)
+              (rw (ih hr))
+              (cases (seg_has s x) hs2 ((true () rfl) (false () rfl)))))))))))
+
+;; ---- a range clear of what is mapped -----------------------------------------------------------------
+(theorem seg_clear_not_has
+  ((s Seg) (a Nat) (n Nat) (x Nat) (h (= (seg_clear s a n) true)) (h1 (<= a x)) (h2 (< x (+ a n))))
+  (= (seg_has s x) false)
+  (by
+    (cases (Nat.decLe (+ a n) (Seg.lo s))
+      ((isTrue (g) (have ng (Not (<= (Seg.lo s) x)) (arith g h2)) (rw seg_has.eq_1) (rw (if_neg ng))
+         rfl)
+       (isFalse (g)
+         (cases (Nat.decLe (Seg.hi s) a)
+           ((isTrue (g3) (have ng (Not (< x (Seg.hi s))) (arith g3 h1))
+              (cases (Nat.decLe (Seg.lo s) x)
+                ((isTrue (g4) (rw seg_has.eq_1) (rw (if_pos g4)) (rw (if_neg ng)) rfl)
+                 (isFalse (g4) (rw seg_has.eq_1) (rw (if_neg g4)) rfl))))
+            (isFalse (g3)
+              (have hx (= (seg_clear s a n) false)
+                (rw seg_clear.eq_1)
+                (rw (if_neg g))
+                (rw (if_neg g3))
+                rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
+;; no address of such a range is held
+(theorem clear_not_held ((rs (List Seg)) (a Nat) (n Nat) (x Nat) (h1 (<= a x)) (h2 (< x (+ a n))))
+  (-> (= (clear rs a n) true) (= (held rs x) false))
+  (by
+    (induction rs
+      ((nil () (intro h) rfl)
+       (cons (s r ih) (intro h)
+         (cases (seg_clear s a n) hc
+           ((true () (have e (= (clear (cons s r) a n) (clear r a n)) (rw clear.eq_2) (rw hc) rfl)
+              (have hr (= (clear r a n) true) (exact (Eq.trans (Eq.symm e) h)))
+              (rw held.eq_2)
+              (rw (seg_clear_not_has s a n x hc h1 h2))
+              (exact (ih hr)))
+            (false () (have hx (= (clear (cons s r) a n) false) (rw clear.eq_2) (rw hc) rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
+;; and so is every part of it
+(theorem seg_clear_in
+  ((s Seg)
+   (a Nat)
+   (n Nat)
+   (q Nat)
+   (k Nat)
+   (h1 (<= a q))
+   (h2 (<= (+ q k) (+ a n)))
+   (h (= (seg_clear s a n) true)))
+  (= (seg_clear s q k) true)
+  (by
+    (cases (Nat.decLe (+ a n) (Seg.lo s))
+      ((isTrue (g) (have g2 (<= (+ q k) (Seg.lo s)) (arith g h2)) (rw seg_clear.eq_1)
+         (rw (if_pos g2))
+         rfl)
+       (isFalse (g)
+         (cases (Nat.decLe (Seg.hi s) a)
+           ((isTrue (g3) (have g4 (<= (Seg.hi s) q) (arith g3 h1))
+              (cases (Nat.decLe (+ q k) (Seg.lo s))
+                ((isTrue (g5) (rw seg_clear.eq_1) (rw (if_pos g5)) rfl)
+                 (isFalse (g5) (rw seg_clear.eq_1) (rw (if_neg g5)) (rw (if_pos g4)) rfl))))
+            (isFalse (g3)
+              (have hx (= (seg_clear s a n) false)
+                (rw seg_clear.eq_1)
+                (rw (if_neg g))
+                (rw (if_neg g3))
+                rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
+(theorem clear_in
+  ((rs (List Seg)) (a Nat) (n Nat) (q Nat) (k Nat) (h1 (<= a q)) (h2 (<= (+ q k) (+ a n))))
+  (-> (= (clear rs a n) true) (= (clear rs q k) true))
+  (by
+    (induction rs
+      ((nil () (intro h) rfl)
+       (cons (s r ih) (intro h)
+         (cases (seg_clear s a n) hc
+           ((true () (have e (= (clear (cons s r) a n) (clear r a n)) (rw clear.eq_2) (rw hc) rfl)
+              (have hr (= (clear r a n) true) (exact (Eq.trans (Eq.symm e) h)))
+              (rw clear.eq_2)
+              (rw (seg_clear_in s a n q k h1 h2 hc))
+              (exact (ih hr)))
+            (false () (have hx (= (clear (cons s r) a n) false) (rw clear.eq_2) (rw hc) rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
+;; what a range a kernel may grant is: at a page, within a process's addresses, clear
+(theorem grantable_inv ((rs (List Seg)) (a Nat) (n Nat) (h (= (grantable rs a n) true)))
+  (and (= (% a 4096) 0)
+    (and (<= 65536 a) (and (<= (+ a n) 140737488355328) (= (clear rs a n) true))))
+  (by
+    (cases (Nat.decEq (% a 4096) 0)
+      ((isFalse (g1) (have hx (= (grantable rs a n) false) (rw grantable.eq_1) (rw (if_neg g1)) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
+       (isTrue (g1)
+         (cases (Nat.decLe 65536 a)
+           ((isFalse (g2)
+              (have hx (= (grantable rs a n) false)
+                (rw grantable.eq_1)
+                (rw (if_pos g1))
+                (rw (if_neg g2))
+                rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
+            (isTrue (g2)
+              (cases (Nat.decLe (+ a n) 140737488355328)
+                ((isFalse (g3)
+                   (have hx (= (grantable rs a n) false)
+                     (rw grantable.eq_1)
+                     (rw (if_pos g1))
+                     (rw (if_pos g2))
+                     (rw (if_neg g3))
+                     rfl)
+                   (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
+                 (isTrue (g3)
+                   (have e (= (grantable rs a n) (clear rs a n))
+                     (rw grantable.eq_1)
+                     (rw (if_pos g1))
+                     (rw (if_pos g2))
+                     (rw (if_pos g3))
+                     rfl)
+                   (exact (And.intro g1 (And.intro g2 (And.intro g3 (Eq.trans (Eq.symm e) h))))))))))))))))
+
+;; ---- the memory after a grant, and after a store into the range ----------------------------------------
+(theorem mem_zero_zero ((m Mem) (a Nat)) (= (mem_zero m a 0) m)
+  (by (rw mem_zero.eq_1) (rw (if_pos (Eq.refl 0))) rfl))
+(theorem mem_zero_succ ((m Mem) (a Nat) (n Nat))
+  (= (mem_zero m a (+ n 1)) (mem_zero (mem_set m a 0) (+ a 1) n))
+  (by (have hne (Not (= (+ n 1) 0)) (arith)) (rw mem_zero.eq_1) (rw (if_neg hne)) rfl))
+;; the bytes outside the range are as they were
+(theorem mem_zero_out ((n Nat))
+  (forall ((m Mem) (a Nat) (x Nat))
+    (-> (or (< x a) (<= (+ a n) x)) (= (mem_get (mem_zero m a n) x) (mem_get m x))))
+  (by
+    (induction n
+      ((zero () (intro m a x h) (show (= (mem_get (mem_zero m a 0) x) (mem_get m x)))
+         (rw (mem_zero_zero m a))
+         rfl)
+       (succ (j ih) (intro m a x h0) (have h (or (< x a) (<= (+ a (+ j 1)) x)) (exact h0))
+         (have hn (or (< x (+ a 1)) (<= (+ (+ a 1) j) x))
+           (cases h ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith)))))))
+         (have hx (Not (= x a))
+           (cases h
+             ((inl (hl) (exact (Nat.ne_of_lt hl)))
+              (inr (hr) (have g (< a x) (arith)) (exact (Nat.ne_of_gt g))))))
+         (show (= (mem_get (mem_zero m a (+ j 1)) x) (mem_get m x)))
+         (rw (mem_zero_succ m a j))
+         (rw (ih (mem_set m a 0) (+ a 1) x hn))
+         (exact (mem_set_other m a 0 x hx)))))))
+;; an address outside a range that is clear, where it is held
+(theorem held_outside
+  ((rs (List Seg)) (a Nat) (n Nat) (x Nat) (hc (= (clear rs a n) true)) (hx (= (held rs x) true)))
+  (or (< x a) (<= (+ a n) x))
+  (by
+    (cases (Nat.decLt x a)
+      ((isTrue (g1) (exact (Or.inl g1)))
+       (isFalse (g1)
+         (cases (Nat.decLe (+ a n) x)
+           ((isTrue (g2) (exact (Or.inr g2)))
+            (isFalse (g2) (have h1 (<= a x) (arith g1)) (have h2 (< x (+ a n)) (arith g2))
+              (have e (= (held rs x) false) (exact (clear_not_held rs a n x h1 h2 hc)))
+              (exact (absurd (Eq.trans (Eq.symm e) hx) Bool.false_ne_true))))))))))
+
+;; ---- a list of ranges in two parts ---------------------------------------------------------------
+;; what the first part permits the whole permits, and what the second; and what the whole
+;; permits, one of the two does
+(theorem mapped_app_left ((a (List Seg)) (b (List Seg)) (x Nat) (n Nat) (need Nat))
+  (-> (= (mapped a x n need) true) (= (mapped (List.append a b) x n need) true))
+  (by
+    (induction a
+      ((nil () (intro h) (have hx (= (mapped (@List.nil Seg) x n need) false) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))
+       (cons (s r ih) (intro h) (show (= (mapped (cons s (List.append r b)) x n need) true))
+         (cases (seg_holds s x n need) hc
+           ((true () (exact (mapped_head s (List.append r b) x n need hc)))
+            (false ()
+              (have hr (= (mapped r x n need) true)
+                (rw (<- (mapped_skip s r x n need hc)))
+                (exact h))
+              (rw (mapped_skip s (List.append r b) x n need hc))
+              (exact (ih hr))))))))))
+(theorem mapped_app_right ((a (List Seg)) (b (List Seg)) (x Nat) (n Nat) (need Nat))
+  (-> (= (mapped b x n need) true) (= (mapped (List.append a b) x n need) true))
+  (by
+    (induction a
+      ((nil () (intro h) (exact h))
+       (cons (s r ih) (intro h) (show (= (mapped (cons s (List.append r b)) x n need) true))
+         (cases (seg_holds s x n need) hc
+           ((true () (exact (mapped_head s (List.append r b) x n need hc)))
+            (false () (rw (mapped_skip s (List.append r b) x n need hc)) (exact (ih h))))))))))
+(theorem mapped_app_inv ((a (List Seg)) (b (List Seg)) (x Nat) (n Nat) (need Nat))
+  (-> (= (mapped (List.append a b) x n need) true)
+    (or (= (mapped a x n need) true) (= (mapped b x n need) true)))
+  (by
+    (induction a
+      ((nil () (intro h) (exact (Or.inr h)))
+       (cons (s r ih) (intro h0)
+         (have h (= (mapped (cons s (List.append r b)) x n need) true) (exact h0))
+         (cases (seg_holds s x n need) hc
+           ((true () (exact (Or.inl (mapped_head s r x n need hc))))
+            (false ()
+              (have hr (= (mapped (List.append r b) x n need) true)
+                (rw (<- (mapped_skip s (List.append r b) x n need hc)))
+                (exact h))
+              (cases (ih hr)
+                ((inl (g) (apply Or.inl ((rw (mapped_skip s r x n need hc)) (exact g))))
+                 (inr (g) (exact (Or.inr g)))))))))))))
+;; the whole is clear of what both parts are clear of
+(theorem clear_app ((a (List Seg)) (b (List Seg)) (t Nat) (n Nat))
+  (= (clear (List.append a b) t n) (if (clear a t n) (clear b t n) false))
+  (by
+    (induction a
+      ((nil () rfl)
+       (cons (s r ih)
+         (show
+           (= (clear (cons s (List.append r b)) t n) (if (clear (cons s r) t n) (clear b t n) false)))
+         (rw clear.eq_2)
+         (rw clear.eq_2)
+         (cases (seg_clear s t n) hc ((true () (exact ih)) (false () rfl))))))))
+;; so a range the whole would let a kernel grant is one the second part would, clear of the
+;; first
+(theorem grantable_app ((a (List Seg)) (b (List Seg)) (t Nat) (n Nat))
+  (= (grantable (List.append a b) t n) (if (grantable b t n) (clear a t n) false))
+  (by
+    (rw grantable.eq_1)
+    (rw grantable.eq_1)
+    (rw (clear_app a b t n))
+    (cases (Nat.decEq (% t 4096) 0)
+      ((isFalse (g1) (rw (if_neg g1)) (rw (if_neg g1)) rfl)
+       (isTrue (g1) (rw (if_pos g1)) (rw (if_pos g1))
+         (cases (Nat.decLe 65536 t)
+           ((isFalse (g2) (rw (if_neg g2)) (rw (if_neg g2)) rfl)
+            (isTrue (g2) (rw (if_pos g2)) (rw (if_pos g2))
+              (cases (Nat.decLe (+ t n) 140737488355328)
+                ((isFalse (g3) (rw (if_neg g3)) (rw (if_neg g3)) rfl)
+                 (isTrue (g3) (rw (if_pos g3)) (rw (if_pos g3))
+                   (cases (clear a t n) ha
+                     ((true () (cases (clear b t n) hb ((true () rfl) (false () rfl))))
+                      (false () (cases (clear b t n) hb ((true () rfl) (false () rfl)))))))))))))))))
+
+;; ---- the two kinds of range lie apart ------------------------------------------------------------
+;; an access a list permits lies at addresses it holds
+(theorem mapped_holds
+  ((rs (List Seg))
+   (a Nat)
+   (n Nat)
+   (need Nat)
+   (x Nat)
+   (h (= (mapped rs a n need) true))
+   (h1 (<= a x))
+   (h2 (< x (+ a n))))
+  (= (held rs x) true)
+  (by
+    (have h3 (<= (+ x 1) (+ a n)) (arith h2))
+    (exact (mapped_held rs x need (mapped_part rs a n x 1 need h1 h3 h)))))
+;; AN ACCESS IN A RANGE OF ONE LIST LIES CLEAR OF A BLOCK OF WORDS ANOTHER LIST MAPS, where
+;; no address is held by both: the access and the block share no address, and two stretches
+;; of addresses that share none lie one after the other. So what the kernel granted lies
+;; clear of a function's frame, whose words the process's own ranges map
+(theorem apart_words
+  ((own (List Seg))
+   (got (List Seg))
+   (f Nat)
+   (k Nat)
+   (need Nat)
+   (q Nat)
+   (n Nat)
+   (need2 Nat)
+   (hap (forall ((x Nat)) (-> (= (held got x) true) (= (held own x) false))))
+   (hw (mapped_words own f (+ k 1) need))
+   (hm (= (mapped got q n need2) true))
+   (hn (< 0 n)))
+  (or (<= (+ q n) f) (<= (+ f (* 8 (+ k 1))) q))
+  (by
+    (cases (Nat.decLe (+ q n) f)
+      ((isTrue (g1) (exact (Or.inl g1)))
+       (isFalse (g1)
+         (cases (Nat.decLe (+ f (* 8 (+ k 1))) q)
+           ((isTrue (g2) (exact (Or.inr g2)))
+            (isFalse (g2)
+              (cases (Nat.decLe q f)
+                ((isTrue (g3) (have a1 (< f (+ q n)) (arith g1))
+                   (have hg (= (held got f) true) (exact (mapped_holds got q n need2 f hm g3 a1)))
+                   (have b0 (< 0 (+ k 1)) (arith))
+                   (have b1 (<= (+ f (* 8 0)) f) (arith))
+                   (have b2 (< f (+ (+ f (* 8 0)) 8)) (arith))
+                   (have ho (= (held own f) true)
+                     (exact (mapped_holds own (+ f (* 8 0)) 8 need f (hw 0 b0) b1 b2)))
+                   (exact (absurd (Eq.trans (Eq.symm (hap f hg)) ho) Bool.false_ne_true)))
+                 (isFalse (g3) (have fq (<= f q) (arith g3))
+                   (have es (= (+ (- q f) f) q) (exact (Nat.sub_add_cancel fq)))
+                   (have e1 (= (+ (% (- q f) 8) (* 8 (/ (- q f) 8))) (- q f))
+                     (exact (Nat.mod_add_div (- q f) 8)))
+                   (have h8 (< 0 8) (decide))
+                   (have e2 (< (% (- q f) 8) 8) (exact (Nat.mod_lt (- q f) h8)))
+                   (have hd (< (- q f) (* 8 (+ k 1))) (arith es g2))
+                   (have bi (< (/ (- q f) 8) (+ k 1)) (exact (Nat.div_lt_of_lt_mul hd)))
+                   (have a1 (< q (+ q n)) (arith hn))
+                   (have hg (= (held got q) true)
+                     (exact (mapped_holds got q n need2 q hm (Nat.le_refl q) a1)))
+                   (have b1 (<= (+ f (* 8 (/ (- q f) 8))) q) (arith es e1))
+                   (have b2 (< q (+ (+ f (* 8 (/ (- q f) 8))) 8)) (arith es e1 e2))
+                   (have ho (= (held own q) true)
+                     (exact
+                       (mapped_holds own (+ f (* 8 (/ (- q f) 8))) 8 need q (hw (/ (- q f) 8) bi) b1
+                         b2)))
+                   (exact (absurd (Eq.trans (Eq.symm (hap q hg)) ho) Bool.false_ne_true)))))))))))))
+;; an address inside a block of words a list maps is one it holds
+(theorem words_held
+  ((segs (List Seg))
+   (f Nat)
+   (n Nat)
+   (need Nat)
+   (x Nat)
+   (hw (mapped_words segs f n need))
+   (h1 (<= f x))
+   (h2 (< x (+ f (* 8 n)))))
+  (= (held segs x) true)
+  (by
+    (have es (= (+ (- x f) f) x) (exact (Nat.sub_add_cancel h1)))
+    (have e1 (= (+ (% (- x f) 8) (* 8 (/ (- x f) 8))) (- x f)) (exact (Nat.mod_add_div (- x f) 8)))
+    (have h8 (< 0 8) (decide))
+    (have e2 (< (% (- x f) 8) 8) (exact (Nat.mod_lt (- x f) h8)))
+    (have hd (< (- x f) (* 8 n)) (arith es h2))
+    (have bi (< (/ (- x f) 8) n) (exact (Nat.div_lt_of_lt_mul hd)))
+    (have b1 (<= (+ f (* 8 (/ (- x f) 8))) x) (arith es e1))
+    (have b2 (< x (+ (+ f (* 8 (/ (- x f) 8))) 8)) (arith es e1 e2))
+    (exact (mapped_holds segs (+ f (* 8 (/ (- x f) 8))) 8 need x (hw (/ (- x f) 8) bi) b1 b2))))
+
+;; ---- a grant's zeros; a range taken away ----------------------------------------------------------
+;; inside the range a grant zeroed, a byte is 0
+(theorem mem_zero_in ((n Nat))
+  (forall ((m Mem) (a Nat) (x Nat)) (-> (<= a x) (< x (+ a n)) (= (mem_get (mem_zero m a n) x) 0)))
+  (by
+    (induction n
+      ((zero () (intro m a x h1 h2) (have h2b (< x (+ a 0)) (exact h2))
+         (have hf False (arith h1 h2b))
+         (exact (False.elim hf)))
+       (succ (j ih) (intro m a x h1 h20) (have h2 (< x (+ a (+ j 1))) (exact h20))
+         (show (= (mem_get (mem_zero m a (+ j 1)) x) 0))
+         (rw (mem_zero_succ m a j))
+         (cases (Nat.decLt a x)
+           ((isTrue (g) (have g1 (<= (+ a 1) x) (arith g)) (have g2 (< x (+ (+ a 1) j)) (arith h2))
+              (exact (ih (mem_set m a 0) (+ a 1) x g1 g2)))
+            (isFalse (g) (have e (= x a) (exact (Nat.le_antisymm (Nat.le_of_not_lt g) h1)))
+              (have ho (or (< x (+ a 1)) (<= (+ (+ a 1) j) x)) (apply Or.inl ((arith e))))
+              (rw (mem_zero_out j (mem_set m a 0) (+ a 1) x ho))
+              (rw e)
+              (exact (mem_set_same m a 0))))))))))
+;; lists that are clear of the same ranges let a kernel grant the same ranges
+(theorem grantable_cover
+  ((a (List Seg)) (b (List Seg)) (t Nat) (n Nat) (h (= (clear a t n) (clear b t n))))
+  (= (grantable a t n) (grantable b t n))
+  (by (rw grantable.eq_1) (rw grantable.eq_1) (rw h) rfl))
+;; a range taken from a list in two parts is taken from the first, where the second holds
+;; none that may be given back
+(theorem seg_out_app ((b (List Seg)) (a Nat) (n Nat) (hb (= (seg_out b a n) none)) (x (List Seg)))
+  (forall ((r (List Seg)))
+    (-> (= (seg_out (List.append x b) a n) (some r))
+      (exists ((x1 (List Seg))) (and (= (seg_out x a n) (some x1)) (= r (List.append x1 b))))))
+  (by
+    (induction x
+      ((nil () (intro r h) (have hn (= (@Option.none (List Seg)) (some r)) (rw (<- hb)) (exact h))
+         (exact (absurd (Eq.symm hn) (Option.some_ne_none r))))
+       (cons (s q ih) (intro r h0)
+         (have h (= (seg_out (cons s (List.append q b)) a n) (some r)) (exact h0))
+         (cases (seg_given s a n) hg
+           ((true ()
+              (have e1 (= (seg_out (cons s (List.append q b)) a n) (some (List.append q b)))
+                (rw seg_out.eq_2)
+                (rw hg)
+                rfl)
+              (have e2 (= (seg_out (cons s q) a n) (some q)) (rw seg_out.eq_2) (rw hg) rfl)
+              (have er (= (List.append q b) r) (exact (Option.some.inj (Eq.trans (Eq.symm e1) h))))
+              (apply (Exists.intro q) ((exact (And.intro e2 (Eq.symm er))))))
+            (false ()
+              (cases (seg_out (List.append q b) a n) e
+                ((none ()
+                   (have e1 (= (seg_out (cons s (List.append q b)) a n) none)
+                     (rw seg_out.eq_2)
+                     (rw hg)
+                     (rw e)
+                     rfl)
+                   (exact (absurd (Eq.symm (Eq.trans (Eq.symm e1) h)) (Option.some_ne_none r))))
+                 (some (r1)
+                   (have e1 (= (seg_out (cons s (List.append q b)) a n) (some (cons s r1)))
+                     (rw seg_out.eq_2)
+                     (rw hg)
+                     (rw e)
+                     rfl)
+                   (have er (= (cons s r1) r) (exact (Option.some.inj (Eq.trans (Eq.symm e1) h))))
+                   (cases (ih r1 e)
+                     ((intro (x2 gx)
+                        (have e2 (= (seg_out (cons s q) a n) (some (cons s x2)))
+                          (rw seg_out.eq_2)
+                          (rw hg)
+                          (rw (And.left gx))
+                          rfl)
+                        (apply (Exists.intro (cons s x2))
+                          ((apply And.intro ((exact e2)) ((rw (<- er)) (rw (And.right gx)) rfl))))))))))))))))))
+;; what a list permits with a range taken from it, the list permitted
+(theorem seg_out_mapped ((x (List Seg)) (a Nat) (n Nat))
+  (forall ((x1 (List Seg)) (y Nat) (k Nat) (need Nat))
+    (-> (= (seg_out x a n) (some x1)) (= (mapped x1 y k need) true) (= (mapped x y k need) true)))
+  (by
+    (induction x
+      ((nil () (intro x1 y k need h hm) (have hn (= (@Option.none (List Seg)) (some x1)) (exact h))
+         (exact (absurd (Eq.symm hn) (Option.some_ne_none x1))))
+       (cons (s q ih) (intro x1 y k need h hm)
+         (cases (seg_given s a n) hg
+           ((true () (have e1 (= (seg_out (cons s q) a n) (some q)) (rw seg_out.eq_2) (rw hg) rfl)
+              (have ex (= q x1) (exact (Option.some.inj (Eq.trans (Eq.symm e1) h))))
+              (have hq (= (mapped q y k need) true) (rw ex) (exact hm))
+              (cases (seg_holds s y k need) hs
+                ((true () (exact (mapped_head s q y k need hs)))
+                 (false () (rw (mapped_skip s q y k need hs)) (exact hq)))))
+            (false ()
+              (cases (seg_out q a n) e
+                ((none ()
+                   (have e1 (= (seg_out (cons s q) a n) none) (rw seg_out.eq_2) (rw hg) (rw e) rfl)
+                   (exact (absurd (Eq.symm (Eq.trans (Eq.symm e1) h)) (Option.some_ne_none x1))))
+                 (some (r1)
+                   (have e1 (= (seg_out (cons s q) a n) (some (cons s r1)))
+                     (rw seg_out.eq_2)
+                     (rw hg)
+                     (rw e)
+                     rfl)
+                   (have ex (= (cons s r1) x1) (exact (Option.some.inj (Eq.trans (Eq.symm e1) h))))
+                   (have hm1 (= (mapped (cons s r1) y k need) true) (rw ex) (exact hm))
+                   (cases (seg_holds s y k need) hs
+                     ((true () (exact (mapped_head s q y k need hs)))
+                      (false ()
+                        (have hr (= (mapped r1 y k need) true)
+                          (rw (<- (mapped_skip s r1 y k need hs)))
+                          (exact hm1))
+                        (rw (mapped_skip s q y k need hs))
+                        (exact (ih r1 y k need e hr))))))))))))))))
+;; and what it holds, the list held
+(theorem seg_out_held ((x (List Seg)) (a Nat) (n Nat))
+  (forall ((x1 (List Seg)) (y Nat))
+    (-> (= (seg_out x a n) (some x1)) (= (held x1 y) true) (= (held x y) true)))
+  (by
+    (induction x
+      ((nil () (intro x1 y h hm) (have hn (= (@Option.none (List Seg)) (some x1)) (exact h))
+         (exact (absurd (Eq.symm hn) (Option.some_ne_none x1))))
+       (cons (s q ih) (intro x1 y h hm)
+         (cases (seg_given s a n) hg
+           ((true () (have e1 (= (seg_out (cons s q) a n) (some q)) (rw seg_out.eq_2) (rw hg) rfl)
+              (have ex (= q x1) (exact (Option.some.inj (Eq.trans (Eq.symm e1) h))))
+              (have hq (= (held q y) true) (rw ex) (exact hm))
+              (rw held.eq_2)
+              (rw hq)
+              (cases (seg_has s y) hs ((true () rfl) (false () rfl))))
+            (false ()
+              (cases (seg_out q a n) e
+                ((none ()
+                   (have e1 (= (seg_out (cons s q) a n) none) (rw seg_out.eq_2) (rw hg) (rw e) rfl)
+                   (exact (absurd (Eq.symm (Eq.trans (Eq.symm e1) h)) (Option.some_ne_none x1))))
+                 (some (r1)
+                   (have e1 (= (seg_out (cons s q) a n) (some (cons s r1)))
+                     (rw seg_out.eq_2)
+                     (rw hg)
+                     (rw e)
+                     rfl)
+                   (have ex (= (cons s r1) x1) (exact (Option.some.inj (Eq.trans (Eq.symm e1) h))))
+                   (have hm1 (= (held (cons s r1) y) true) (rw ex) (exact hm))
+                   (cases (seg_has s y) hs
+                     ((true () (rw held.eq_2) (rw hs) rfl)
+                      (false ()
+                        (have hr (= (held r1 y) true)
+                          (have ee (= (held (cons s r1) y) (held r1 y)) (rw held.eq_2) (rw hs) rfl)
+                          (rw (<- ee))
+                          (exact hm1))
+                        (rw held.eq_2)
+                        (rw hs)
+                        (exact (ih r1 y e hr))))))))))))))))
+;; a list with one more range at its head: what it permits outside that range the rest
+;; permits; and where the range lies clear of another list which holds no address the rest
+;; holds, the whole holds none of it either
+(theorem mapped_cons_out
+  ((lo Nat)
+   (hi Nat)
+   (p Nat)
+   (rs (List Seg))
+   (x Nat)
+   (need Nat)
+   (hm (= (mapped (cons (MkSeg lo hi p) rs) x 1 need) true))
+   (ho (or (< x lo) (<= hi x))))
+  (= (mapped rs x 1 need) true)
+  (by
+    (cases (seg_holds (MkSeg lo hi p) x 1 need) hs
+      ((true ()
+         (have kk (and (<= lo x) (and (<= (+ x 1) hi) (= (band p need) need)))
+           (exact (seg_holds_true (MkSeg lo hi p) x 1 need hs)))
+         (have k1 (<= lo x) (exact (And.left kk)))
+         (have k2 (<= (+ x 1) hi) (exact (And.left (And.right kk))))
+         (cases ho
+           ((inl (q) (have hf False (arith k1 q)) (exact (False.elim hf)))
+            (inr (q) (have hf False (arith k2 q)) (exact (False.elim hf))))))
+       (false () (rw (<- (mapped_skip (MkSeg lo hi p) rs x 1 need hs))) (exact hm))))))
+(theorem apart_cons
+  ((own (List Seg))
+   (got (List Seg))
+   (t Nat)
+   (n Nat)
+   (p Nat)
+   (hap (forall ((y Nat)) (-> (= (held got y) true) (= (held own y) false))))
+   (hc (= (clear own t n) true))
+   (x Nat)
+   (hx (= (held (cons (MkSeg t (+ t n) p) got) x) true)))
+  (= (held own x) false)
+  (by
+    (cases (seg_has (MkSeg t (+ t n) p) x) hs
+      ((true ()
+         (cases (Nat.decLe t x)
+           ((isFalse (g1)
+              (have hx0 (= (seg_has (MkSeg t (+ t n) p) x) false)
+                (show (= (if (<= t x) (if (< x (+ t n)) true false) false) false))
+                (rw (if_neg g1))
+                rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx0) hs) Bool.false_ne_true)))
+            (isTrue (g1)
+              (cases (Nat.decLt x (+ t n))
+                ((isFalse (g2)
+                   (have hx0 (= (seg_has (MkSeg t (+ t n) p) x) false)
+                     (show (= (if (<= t x) (if (< x (+ t n)) true false) false) false))
+                     (rw (if_pos g1))
+                     (rw (if_neg g2))
+                     rfl)
+                   (exact (absurd (Eq.trans (Eq.symm hx0) hs) Bool.false_ne_true)))
+                 (isTrue (g2) (exact (clear_not_held own t n x g1 g2 hc)))))))))
+       (false ()
+         (have e (= (held (cons (MkSeg t (+ t n) p) got) x) (held got x))
+           (rw held.eq_2)
+           (rw hs)
+           rfl)
+         (exact (hap x (Eq.trans (Eq.symm e) hx))))))))
+
+;; ---- ranges at no permission ----------------------------------------------------------------------
+;; the ranges of a list, each permitting nothing: they cover what the list covers, permit no
+;; access, and none of them may be given back. Code that may read and write some of what a
+;; process was started with is given the rest so (v3/compile/x86/seam.shard)
+(fn shut ((segs (List Seg))) (List Seg)
+  (measure (struct segs))
+  (match segs
+    (nil nil)
+    ((cons s r) (cons (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r)))))
+(theorem shut_clear ((segs (List Seg)) (t Nat) (n Nat)) (= (clear (shut segs) t n) (clear segs t n))
+  (by
+    (induction segs
+      ((nil () rfl)
+       (cons (s r ih)
+         (show
+           (= (clear (cons (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r)) t n) (clear (cons s r) t n)))
+         (rw clear.eq_2)
+         (rw clear.eq_2)
+         (rw ih)
+         rfl)))))
+(theorem shut_mapped ((segs (List Seg)) (a Nat) (n Nat) (need Nat) (hn (< 0 need)))
+  (= (mapped (shut segs) a n need) false)
+  (by
+    (induction segs
+      ((nil () rfl)
+       (cons (s r ih)
+         (show (= (mapped (cons (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r)) a n need) false))
+         (cases (seg_holds (MkSeg (Seg.lo s) (Seg.hi s) 0) a n need) hs
+           ((false () (rw (mapped_skip (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r) a n need hs))
+              (exact ih))
+            (true ()
+              (have kk
+                (and (<= (Seg.lo s) a) (and (<= (+ a n) (Seg.hi s)) (= (Nat.land 0 need) need)))
+                (exact (seg_holds_true (MkSeg (Seg.lo s) (Seg.hi s) 0) a n need hs)))
+              (have k3 (= (Nat.land 0 need) need) (exact (And.right (And.right kk))))
+              (have k0 (= (Nat.land 0 need) 0) (exact (Nat.zero_and need)))
+              (have hf False (arith k3 k0 hn))
+              (exact (False.elim hf))))))))))
+(theorem shut_none ((segs (List Seg)) (a Nat) (n Nat)) (= (seg_out (shut segs) a n) none)
+  (by
+    (induction segs
+      ((nil () rfl)
+       (cons (s r ih)
+         (have hg (= (seg_given (MkSeg (Seg.lo s) (Seg.hi s) 0) a n) false)
+           (show
+             (=
+               (if (= (Seg.lo s) a) (if (= (Seg.hi s) (+ a n)) (if (= 0 14) true false) false)
+               false)
+               false))
+           (cases (Nat.decEq (Seg.lo s) a)
+             ((isFalse (g1) (rw (if_neg g1)) rfl)
+              (isTrue (g1) (rw (if_pos g1))
+                (cases (Nat.decEq (Seg.hi s) (+ a n))
+                  ((isFalse (g2) (rw (if_neg g2)) rfl) (isTrue (g2) (rw (if_pos g2)) rfl)))))))
+         (show (= (seg_out (cons (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r)) a n) none))
+         (rw seg_out.eq_2)
+         (rw hg)
+         (rw ih)
+         rfl)))))
+;; a range that is not one the kernel granted is none a `munmap` may be given
+(theorem seg_given_perm ((lo Nat) (hi Nat) (p Nat) (a Nat) (n Nat) (hp (Not (= p 14))))
+  (= (seg_given (MkSeg lo hi p) a n) false)
+  (by
+    (show (= (if (= lo a) (if (= hi (+ a n)) (if (= p 14) true false) false) false) false))
+    (cases (Nat.decEq lo a)
+      ((isFalse (g1) (rw (if_neg g1)) rfl)
+       (isTrue (g1) (rw (if_pos g1))
+         (cases (Nat.decEq hi (+ a n))
+           ((isFalse (g2) (rw (if_neg g2)) rfl) (isTrue (g2) (rw (if_pos g2)) (rw (if_neg hp)) rfl))))))))
+;; what lies clear of a range lies clear of every range inside it
+(theorem seg_clear_inside
+  ((lo Nat)
+   (hi Nat)
+   (p Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (p2 Nat)
+   (t Nat)
+   (n Nat)
+   (h1 (<= lo lo2))
+   (h2 (<= hi2 hi))
+   (hc (= (seg_clear (MkSeg lo hi p) t n) true)))
+  (= (seg_clear (MkSeg lo2 hi2 p2) t n) true)
+  (by
+    (show
+      (=
+        (if (<= (+ t n) lo2) true
+        (if (<= hi2 t) true
+        false))
+        true))
+    (cases (Nat.decLe (+ t n) lo2)
+      ((isTrue (g1) (rw (if_pos g1)) rfl)
+       (isFalse (g1) (rw (if_neg g1))
+         (cases (Nat.decLe hi2 t)
+           ((isTrue (g2) (rw (if_pos g2)) rfl)
+            (isFalse (g2)
+              (have hx (= (seg_clear (MkSeg lo hi p) t n) false)
+                (show
+                  (=
+                    (if (<= (+ t n) lo) true
+                    (if (<= hi t) true
+                    false))
+                    false))
+                (have n1 (Not (<= (+ t n) lo)) (arith g1 h1))
+                (have n2 (Not (<= hi t)) (arith g2 h2))
+                (rw (if_neg n1))
+                (rw (if_neg n2))
+                rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) hc) Bool.false_ne_true))))))))))
+;; and what lies clear of a list lies clear of each of its ranges: of the first, of the second
+(theorem clear_head ((s Seg) (r (List Seg)) (t Nat) (n Nat) (h (= (clear (cons s r) t n) true)))
+  (= (seg_clear s t n) true)
+  (by
+    (cases (seg_clear s t n) e
+      ((true () rfl)
+       (false () (have hx (= (clear (cons s r) t n) false) (rw clear.eq_2) (rw e) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))))))
+(theorem clear_tail ((s Seg) (r (List Seg)) (t Nat) (n Nat) (h (= (clear (cons s r) t n) true)))
+  (= (clear r t n) true)
+  (by
+    (cases (seg_clear s t n) e
+      ((true () (have hx (= (clear (cons s r) t n) (clear r t n)) (rw clear.eq_2) (rw e) rfl)
+         (exact (Eq.trans (Eq.symm hx) h)))
+       (false () (have hx (= (clear (cons s r) t n) false) (rw clear.eq_2) (rw e) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))))))

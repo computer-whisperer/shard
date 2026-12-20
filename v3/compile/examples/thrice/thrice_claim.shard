@@ -5,21 +5,24 @@
 ;;; buffer has no room for — its status is 75 and nothing is written (short.shard `or_short`,
 ;;; thrice_ir.shard `thrice_need`).
 ;;; ONE BUFFER, 30 words of the file's data in [blo, bhi), holds TWO WAYS OF ALLOTTING: its
-;;; first word is a POOL's head, its second a REGION's mark (pool.shard, region.shard).
-;;; Functions 2 and 3 follow and build a chain of the region's (rev_claim.shard's ties).
-;;; Function 4 ALLOCATES from the pool: the free blocks `fl` are its theorem's, split on —
-;;; none, or a first —; its word is `(palloc_adr top fl)` and its condition that a block is
-;;; held (`pool_took`). Function 5 builds a chain of what 4 gives: the list `ss` is its
-;;; theorem's, the state — the mark, the free blocks, the chain so far and its cells —
-;;; quantified with the words; it asks for room, the pool's state and the list — IN THAT
-;;; ORDER. Function 6 follows a chain of the pool's and FREES each cell: its condition is the
-;;; pool with the free blocks `(pfreed cs fl l)` and no chain. Function 8 does 7 twice, the
-;;; second time in the room the first gave back (pool.shard `pool_room_again`, with
-;;; thrice_len.shard's lemma of the meaning). Function 9 makes the pool where the region
-;;; stands; 10 is the region's part, then 9; 11 makes the region; 12, the entry, shows the
-;;; room of both from the count it tested (`pool_fits_region`, `pool_fits_pool`).
+;;; first word is a POOL's head, its second a REGION's mark (blocks.shard, region.shard).
+;;; Functions 2 and 3 follow and build a chain of the region's (rev_claim.shard's ties): the
+;;; region's facts are of the whole memory. THE POOL'S MEMORY IS SAID AS PIECES THAT LIE APART
+;;; (own.shard; docs/LAW.md §6 rulings 46 and 47), each tie for ANY REST `R` of the range.
+;;; Function 4 ALLOCATES: its tie is split on the count of free blocks — none, or a first —
+;;; and answers SOME address at which a block stands (a tie whose answer is a relation,
+;;; tie_r.shard). Function 5 builds a chain of what 4 gives: the chain says its strings in a
+;;; memory it names, mS, and the tie holds that the memory is mS but for the range; the list
+;;; is said in the memory now. Function 6 follows a chain and FREES each cell, a line
+;;; written for each: it leaves the pool with as many free blocks more as the chain was
+;;; long. Function 7 is 5 then 6; 8 does 7 twice, the second time in the room the first gave
+;;; back (blocks.shard `pool_room_again`, with thrice_len.shard's lemma of the meaning).
+;;; Function 9 MAKES THE POOL where the region stands (blocks_reg.shard `pool_make`); 10 is
+;;; the region's part, then 9; 11 makes the region; 12, the entry, shows the room of both
+;;; from the count it tested (`pool_fits_region`, `pool_fits_pool`). That the buffer's range
+;;; starts above 0 is asked from 4 on: no block's address is 0.
 (import "../../lib/fill.shard")
-(import "../../lib/pool.shard")
+(import "../../lib/blocks_reg.shard")
 (import "../../plat/io")
 (import "../../lib/region.shard")
 (import "../../lib/rep.shard")
@@ -36,7 +39,10 @@
 (use compile.lib.fill)
 (use compile.ir)
 (use compile.ir.IFn)
-(use compile.lib.pool)
+(use compile.lib.own)
+(use compile.lib.own_at)
+(use compile.lib.blocks)
+(use compile.lib.blocks_reg)
 (use compile.sys)
 (use compile.ext_at)
 (use compile.plat.wa)
@@ -52,6 +58,7 @@
 (use compile.examples.thrice.thrice_src)
 (use compile.tie)
 (use compile.tie_at)
+(use compile.tie_r)
 (use models.x86.linux)
 (use models.x86.linux.Os)
 (use models.x86.linux.Outcome)
@@ -65,7 +72,7 @@
 
 (theorem thrice_at_tie0
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (sp Nat)
    (hi Nat)
@@ -80,7 +87,7 @@
   (auto walk (induct s)))
 (theorem thrice_at_tie1
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -105,7 +112,7 @@
 ;; the follower of a region's chain: its strings, a line each
 (theorem thrice_at_tie2
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -133,7 +140,7 @@
 ;; the region's builder: each string of the list a cell at the mark, on the chain so far
 (theorem thrice_at_tie3
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (blo Nat)
    (bhi Nat)
@@ -162,52 +169,55 @@
         (chained m blo bhi sp hi g (marked f ss) (pushed a f ss) (thrice_onto ss acc))
         w0)))
   (auto walk (induct ss)))
-;; alloc: the first free block, or a fresh one at the mark
+;; ALLOC: the first free block of the pool, or a fresh one at its mark — SOME address at which
+;; a block stands, the pool as it is after, and the rest of the range as it was
 (theorem thrice_at_tie4
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (blo Nat)
    (bhi Nat)
-   (sp Nat)
-   (hi Nat)
-   (base Nat)
-   (g0 (BitVec 64))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
-   (hAB (or (<= bhi sp) (<= hi blo)))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (g0 (BitVec 64))
    (top (BitVec 64))
-   (a (BitVec 64))
-   (cs (List (BitVec 64)))
-   (l (List (List Nat)))
    (m Mem)
    (w0 World)
-   (fl (List (BitVec 64))))
-  (-> (pool_room1 bhi top fl) (pool_st blo bhi sp hi m g0 base top fl a cs l)
-    (fn_ties_at p wx rs thrice_code4 (cons g0 nil) m w0 (palloc_adr top fl)
-      (pool_took m blo bhi sp hi g0 base top fl a cs l)
-      w0))
-  (auto walk (cases fl)))
-;; the pool's builder: each string of the list a cell allocated, on the chain so far
+   (fr (List Unit)))
+  (-> (pool_room1 bhi top fr) (own blo bhi m (star (pool bhi top fr g0) R))
+    (fn_ties_rin p wx rs thrice_code4 (cons g0 nil) m w0
+      (owned blo bhi m blk (star (pool bhi (ptop top fr) (pn fr) g0) R))
+      w0
+      0))
+  (auto walk (cases fr)))
+;; the pool's builder: each string of the list a cell allocated, on the chain so far. The
+;; strings stand outside the range: the chain says them in a memory it names, mS, and the
+;; list is said in the memory now, as rep.shard carries it. It asks for room, that the
+;; memory is mS but for the range, the range, and the list — IN THAT ORDER (a walk settles
+;; the last first)
 (theorem thrice_at_tie5
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (blo Nat)
    (bhi Nat)
    (sp Nat)
    (hi Nat)
-   (base Nat)
-   (g0 (BitVec 64))
    (f4 (= (fn_at p 4) (some thrice_code4)))
    (f5 (= (fn_at p 5) (some thrice_code5)))
    (hrs (readable rs sp hi))
    (hhi (<= hi 140737488355328))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
    (hAB (or (<= bhi sp) (<= hi blo)))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (g0 (BitVec 64))
+   (mS Mem)
    (ss (List (List Nat))))
   (forall
     ((acc (List (List Nat)))
@@ -215,23 +225,22 @@
      (n (BitVec 64))
      (a (BitVec 64))
      (top (BitVec 64))
-     (fl (List (BitVec 64)))
-     (cs (List (BitVec 64)))
+     (fr (List Unit))
      (m Mem)
      (w0 World))
-    (-> (pool_room bhi top fl ss) (pool_st blo bhi sp hi m g0 base top fl a cs acc)
+    (-> (pool_room bhi top fr ss) (changed_in mS blo bhi m)
+      (own blo bhi m (star (pool bhi top fr g0) (star (schain sp hi mS acc a) R)))
       (argv_rep sp hi m q n ss)
-      (fn_ties_at p wx rs thrice_code5 (cons q (cons n (cons g0 (cons a nil)))) m w0
-        (pbuilt a top fl ss)
-        (pooled m blo bhi sp hi g0 base (ptop top fl ss) (pfl fl ss) (pbuilt a top fl ss)
-          (pcells cs top fl ss)
-          (thrice_onto ss acc))
-        w0)))
+      (fn_ties_rin p wx rs thrice_code5 (cons q (cons n (cons g0 (cons a nil)))) m w0
+        (owned blo bhi m (schain sp hi mS (thrice_onto ss acc))
+          (star (pool bhi (ptop_n top fr ss) (pn_n fr ss) g0) R))
+        w0
+        0)))
   (auto walk (induct ss) (uses thrice_at_tie4)))
 ;; the follower that frees: a chain's strings, a line each, its cells given back
 (theorem thrice_at_tie6
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -239,8 +248,6 @@
    (bhi Nat)
    (sp Nat)
    (hi Nat)
-   (base Nat)
-   (g0 (BitVec 64))
    (f0 (= (fn_at p 0) (some thrice_code0)))
    (f1 (= (fn_at p 1) (some thrice_code1)))
    (f6 (= (fn_at p 6) (some thrice_code6)))
@@ -249,24 +256,30 @@
    (hhi (<= hi 140737488355328))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
    (hAB (or (<= bhi sp) (<= hi blo)))
    (hrn (readable rs nlo nhi))
    (hnhi (<= nhi 140737488355328))
    (hNB (or (<= bhi nlo) (<= nhi blo)))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (g0 (BitVec 64))
    (nl (BitVec 64))
    (top (BitVec 64))
+   (mS Mem)
    (l (List (List Nat))))
-  (forall ((a (BitVec 64)) (cs (List (BitVec 64))) (fl (List (BitVec 64))) (m Mem) (w0 World))
-    (-> (pool_st blo bhi sp hi m g0 base top fl a cs l) (bytes_rep nlo nhi m nl 1 (list 10))
+  (forall ((a (BitVec 64)) (fr (List Unit)) (m Mem) (w0 World))
+    (-> (changed_in mS blo bhi m)
+      (own blo bhi m (star (pool bhi top fr g0) (star (schain sp hi mS l a) R)))
+      (bytes_rep nlo nhi m nl 1 (list 10))
       (fn_ties_at p wx rs thrice_code6 (cons a (cons g0 (cons nl nil))) m w0 (w64 0)
-        (pooled m blo bhi sp hi g0 base top (pfreed cs fl l) (w64 0) nil nil)
+        (own_left blo bhi m (star (pool bhi top (pfree_n fr l) g0) R))
         (thrice_each l w0))))
   (auto walk (induct l) (uses thrice_at_tie1)))
 ;; a list turned over in the pool, written, its cells given back
 (theorem thrice_at_tie7
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -274,8 +287,6 @@
    (bhi Nat)
    (sp Nat)
    (hi Nat)
-   (base Nat)
-   (g0 (BitVec 64))
    (f0 (= (fn_at p 0) (some thrice_code0)))
    (f1 (= (fn_at p 1) (some thrice_code1)))
    (f4 (= (fn_at p 4) (some thrice_code4)))
@@ -286,35 +297,35 @@
    (hhi (<= hi 140737488355328))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
    (hAB (or (<= bhi sp) (<= hi blo)))
    (hrn (readable rs nlo nhi))
    (hnhi (<= nhi 140737488355328))
    (hNB (or (<= bhi nlo) (<= nhi blo)))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (g0 (BitVec 64))
    (ss (List (List Nat)))
    (q (BitVec 64))
    (n (BitVec 64))
    (nl (BitVec 64))
    (top (BitVec 64))
-   (fl (List (BitVec 64)))
+   (fr (List Unit))
    (m Mem)
    (w0 World)
-   (hroom (pool_room bhi top fl ss))
-   (hst (pool_st blo bhi sp hi m g0 base top fl (w64 0) nil nil))
+   (hroom (pool_room bhi top fr ss))
+   (hst (own blo bhi m (star (pool bhi top fr g0) R)))
    (hargv (argv_rep sp hi m q n ss))
    (hnl (bytes_rep nlo nhi m nl 1 (list 10))))
   (fn_ties_at p wx rs thrice_code7 (cons q (cons n (cons g0 (cons nl nil)))) m w0 (w64 0)
-    (pooled m blo bhi sp hi g0 base (ptop top fl ss)
-      (pfreed (pcells nil top fl ss) (pfl fl ss) (thrice_onto ss nil))
-      (w64 0)
-      nil
-      nil)
+    (own_left blo bhi m
+      (star (pool bhi (ptop_n top fr ss) (pfree_n (pn_n fr ss) (thrice_onto ss nil)) g0) R))
     (thrice_each (thrice_onto ss nil) w0))
   (auto walk (uses thrice_at_tie5 thrice_at_tie6)))
 ;; that twice: the second time in the room the first gave back
 (theorem thrice_at_tie8
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -322,8 +333,6 @@
    (bhi Nat)
    (sp Nat)
    (hi Nat)
-   (base Nat)
-   (g0 (BitVec 64))
    (f0 (= (fn_at p 0) (some thrice_code0)))
    (f1 (= (fn_at p 1) (some thrice_code1)))
    (f4 (= (fn_at p 4) (some thrice_code4)))
@@ -335,21 +344,24 @@
    (hhi (<= hi 140737488355328))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
    (hAB (or (<= bhi sp) (<= hi blo)))
    (hrn (readable rs nlo nhi))
    (hnhi (<= nhi 140737488355328))
    (hNB (or (<= bhi nlo) (<= nhi blo)))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (g0 (BitVec 64))
    (ss (List (List Nat)))
    (q (BitVec 64))
    (n (BitVec 64))
    (nl (BitVec 64))
    (top (BitVec 64))
-   (fl (List (BitVec 64)))
+   (fr (List Unit))
    (m Mem)
    (w0 World)
-   (hroom (pool_room bhi top fl ss))
-   (hst (pool_st blo bhi sp hi m g0 base top fl (w64 0) nil nil))
+   (hroom (pool_room bhi top fr ss))
+   (hst (own blo bhi m (star (pool bhi top fr g0) R)))
    (hargv (argv_rep sp hi m q n ss))
    (hnl (bytes_rep nlo nhi m nl 1 (list 10))))
   (fn_ties_at p wx rs thrice_code8 (cons q (cons n (cons g0 (cons nl nil)))) m w0 (w64 0)
@@ -359,7 +371,7 @@
 ;; the pool made where the region stands, then the two listings of the pool's
 (theorem thrice_at_tie9
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -367,7 +379,6 @@
    (bhi Nat)
    (sp Nat)
    (hi Nat)
-   (g0 (BitVec 64))
    (f0 (= (fn_at p 0) (some thrice_code0)))
    (f1 (= (fn_at p 1) (some thrice_code1)))
    (f4 (= (fn_at p 4) (some thrice_code4)))
@@ -380,11 +391,13 @@
    (hhi (<= hi 140737488355328))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
    (hAB (or (<= bhi sp) (<= hi blo)))
    (hrn (readable rs nlo nhi))
    (hnhi (<= nhi 140737488355328))
    (hNB (or (<= bhi nlo) (<= nhi blo)))
+   (g0 (BitVec 64))
    (hb (buf_rep blo bhi g0 30))
    (hc (cell_rep blo bhi g0))
    (ss (List (List Nat)))
@@ -405,7 +418,7 @@
 ;; the listing of the region's, then the pool's part
 (theorem thrice_at_tie10
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -429,6 +442,7 @@
    (hhi (<= hi 140737488355328))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
    (hAB (or (<= bhi sp) (<= hi blo)))
    (hrn (readable rs nlo nhi))
@@ -456,7 +470,7 @@
 ;; the region made from the buffer's second word
 (theorem thrice_at_tie11
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -481,6 +495,7 @@
    (hhi (<= hi 140737488355328))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
    (hAB (or (<= bhi sp) (<= hi blo)))
    (hrn (readable rs nlo nhi))
@@ -507,7 +522,7 @@
 ;; the entry: the count tested, the room of both shown from it
 (theorem thrice_at_tie12
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (nlo Nat)
    (nhi Nat)
@@ -533,6 +548,7 @@
    (hhi (<= hi 140737488355328))
    (hrb (readable rs blo bhi))
    (hwb (writable rs blo bhi))
+   (hlo (< 0 blo))
    (hbhi (<= bhi 140737488355328))
    (hb (buf_rep blo bhi g0 30))
    (hAB (or (<= bhi sp) (<= hi blo)))

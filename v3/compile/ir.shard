@@ -3,9 +3,12 @@
 ;;; expression, a store, a call whose result is a local, a two-way branch, and at each leaf a
 ;;; return or a tail call. There is no loop form: a loop is a function that tail-calls itself.
 ;;; Locals are 64-bit words and have no address. Memory is the machine's bytes with the ranges
-;;; this run may read (4) and write (2); an access outside them has no rule. A callee is a
-;;; function of the same program, or an external one whose answer the run is given: from the
-;;; argument words and the memory, a result word and the memory after, or nothing.
+;;; mapped to read (4) and to write (2); an access outside them has no rule. The mapped ranges
+;;; are STATE, as the memory is: a run is AT them, an outside function's answer may leave
+;;; others, and what follows a call runs at the ranges the call left (docs/LAW.md §6 ruling
+;;; 49). A callee is a function of the same program, or an external one whose answer the run
+;;; is given: from the mapped ranges, the argument words and the memory, a result word with
+;;; the memory and the ranges after, or nothing.
 ;;; A run is big-step, counted by a fuel no statement mentions: every statement run takes one.
 ;;; A call of a function of the program is written in one of two ways. `(CFn i)` is a call
 ;;; that costs no depth: the pass admits it of a function before the caller, or in a tail call
@@ -114,14 +117,15 @@
 (fn enter ((g IFn) (vs (List (BitVec 64)))) (List (BitVec 64)) (app vs (zeros (IFn.extra g))))
 
 ;; ---- a run ------------------------------------------------------------------------------------
-;; The statement s run with the locals ls, the memory m and what is outside o, to its outcome:
-;; it returns a word and leaves a memory and an outside, or the process ended in a callee.
+;; The statement s run at the mapped ranges rs with the locals ls, the memory m and what is
+;; outside o, to its outcome: it returns a word and leaves a memory, mapped ranges and an
+;; outside, or the process ended in a callee.
 ;; Nothing where the fuel runs out, an access lies outside the ranges, a callee is not there,
 ;; an external answers nothing, or a `CRec` call is met at the depth 0.
 (fn wrun
   ((n Fuel)
    (p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (s IStm)
@@ -155,7 +159,7 @@
            (let
              ((a (Option Outcome)
                 (match f
-                  ((CExt j) (wx j vs m o))
+                  ((CExt j) (wx j rs vs m o))
                   ((CFn i)
                    (match (fn_at p i)
                      (none none)
@@ -169,7 +173,7 @@
                (none none)
                ((some r)
                 (match r
-                  ((ORet v m1 o1) (wrun n1 p wx rs dp k (upd ls x v) m1 o1))
+                  ((ORet v m1 s1 o1) (wrun n1 p wx s1 dp k (upd ls x v) m1 o1))
                   ((OEnd e) (some (OEnd e))))))))))
        ((SIf a cc b t e)
         (match (ieval rs ls m a)
@@ -181,13 +185,13 @@
        ((SRet e)
         (match (ieval rs ls m e)
           (none none)
-          ((some v) (some (ORet v m o)))))
+          ((some v) (some (ORet v m rs o)))))
        ((STail f es)
         (match (ievals rs ls m es)
           (none none)
           ((some vs)
            (match f
-             ((CExt j) (wx j vs m o))
+             ((CExt j) (wx j rs vs m o))
              ((CFn i)
               (match (fn_at p i)
                 (none none)
@@ -200,7 +204,7 @@
 ;; the statement s, run with ls, m and o at the depth dp, comes to the outcome `out`
 (def wends
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (s IStm)
@@ -214,7 +218,7 @@
 ;; many as its parameters
 (def wfn_ans
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
    (dp Nat)
    (g IFn)
@@ -226,21 +230,23 @@
   (and (= (List.length vs) (IFn.params g)) (wends p wx rs dp (IFn.body g) (enter g vs) m o out)))
 
 ;; ---- code that names nothing outside ---------------------------------------------------------
-;; an external that leaves what is outside as it was: its answer, as a run takes one
+;; an external that leaves the mapped ranges and what is outside as they were: its answer, as
+;; a run takes one
 (fn wlift
   ((ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
    (j Nat)
+   (rs (List Seg))
    (vs (List (BitVec 64)))
    (m Mem)
    (o Os))
   (Option Outcome)
   (match (ext j vs m)
     (none none)
-    ((some r) (some (ORet (Prod.fst r) (Prod.snd r) o)))))
+    ((some r) (some (ORet (Prod.fst r) (Prod.snd r) rs o)))))
 ;; no external answers
 (fn no_ext ((j Nat) (vs (List (BitVec 64))) (m Mem)) (Option (Prod (BitVec 64) Mem)) none)
 ;; the statement s, run with ls and m on such externals at the depth 0, returns v and leaves
-;; the memory m2, whatever is outside, and leaves that as it was
+;; the memory m2, whatever is outside, and leaves that and the mapped ranges as they were
 (def iends
   ((p (List IFn))
    (ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
@@ -251,7 +257,7 @@
    (v (BitVec 64))
    (m2 Mem))
   Prop
-  (forall ((o Os)) (wends p (wlift ext) rs 0 s ls m o (ORet v m2 o))))
+  (forall ((o Os)) (wends p (wlift ext) rs 0 s ls m o (ORet v m2 rs o))))
 ;; a function's answer: its body run on the arguments, as many as its parameters
 (def fn_ans
   ((p (List IFn))

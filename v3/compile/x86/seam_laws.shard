@@ -1,11 +1,13 @@
 ;;; v3/compile/x86/seam_laws.shard — what stands beside the seam's statement (`seam.shard`),
 ;;; proven once and for any code, whoever wrote it: the bytes fetched where two memories agree
-;;; (`same_on`, the model's), and a table in place where memory agrees on the code's bytes; the
-;;; data ranges map no byte of the code; a word read from the data ranges is the same in two
-;;; memories that agree on them; after a call of code that `realizes` an answer, the caller's
-;;; code is still in place (`kept_code`); and code that realizes an answer realizes every
-;;; answer that says no more (`realizes_sub`), in every table that has its rows
-;;; (`realizes_part`).
+;;; on the bytes mapped to execute (`same_code`), and a table in place where they do; the data
+;;; ranges map no byte of the code; what the ranges of the moment permit the state permits,
+;;; clear of the frame and off the code's bytes (`rs_may`, `rs_clear_frame`, `rs_off_code`) —
+;;; of a granted range because it holds no address the process's own ranges hold —; a word
+;;; read from the ranges is the same in two memories that agree on them; after a call of code
+;;; that `realizes` an answer, the caller's code is still in place (`kept_code`); and code
+;;; that realizes an answer realizes every answer that says no more (`realizes_sub`), in
+;;; every table that has its rows (`realizes_part`).
 (import "seam.shard")
 (import "../../models/x86/part.shard")
 (use std.mem)
@@ -14,16 +16,31 @@
 (use models.x86.linux.Outcome)
 (use models.x86.frame)
 (use models.x86.laws)
+(use models.x86.maps)
 (use models.x86.part)
 (use models.x86.x86)
 (use models.x86.x86.Fuel)
+(use models.x86.x86.Seg)
 (use Init.Bool false true)
+(use Init.List cons nil)
 (use Init.Option none some)
 
-;; ---- code in memories that agree inside a range ---------------------------------------------------
-;; the bytes fetched inside the range are the same in both
+;; ---- code in memories that agree on the bytes mapped to execute -------------------------------------
+;; m2 is m at every byte of [lo, hi) that the ranges map to execute. Code is fetched from such
+;; bytes alone, so this is all a table's place asks of a memory — and a range the kernel
+;; granted may begin within the fifteen bytes past the code, which no range of the process's
+;; own need hold
+(def same_code ((segs (List Seg)) (m Mem) (m2 Mem) (lo Nat) (hi Nat)) Prop
+  (forall ((x Nat))
+    (-> (<= lo x) (< x hi) (= (mapped segs x 1 1) true) (= (mem_get m2 x) (mem_get m x)))))
+;; memories that agree on every byte of the stretch agree so
+(theorem same_code_of_on
+  ((segs (List Seg)) (m Mem) (m2 Mem) (lo Nat) (hi Nat) (h (same_on m m2 lo hi)))
+  (same_code segs m m2 lo hi)
+  (by (intro x h1 h2 hx) (exact (h x h1 h2))))
+;; the bytes fetched inside the stretch are the same in both
 (theorem fetch_on
-  ((segs (List Seg)) (m Mem) (m2 Mem) (lo Nat) (hi Nat) (h (same_on m m2 lo hi)) (n Fuel))
+  ((segs (List Seg)) (m Mem) (m2 Mem) (lo Nat) (hi Nat) (h (same_code segs m m2 lo hi)) (n Fuel))
   (forall ((x Nat))
     (-> (<= lo x) (<= (+ x (fuel_len n)) hi) (= (fetch segs m2 x n) (fetch segs m x n))))
   (by
@@ -34,9 +51,8 @@
          (have o2 (<= (+ (+ x 1) (fuel_len n1)) hi) (arith (fuel_len.eq_2 n1)))
          (rw fetch.eq_2)
          (rw fetch.eq_2)
-         (rw (h x h1 o0))
-         (rw (ih (+ x 1) o1 o2))
-         rfl)))))
+         (cases (mapped segs x 1 1) e
+           ((true () (rw (h x h1 o0 e)) (rw (ih (+ x 1) o1 o2)) rfl) (false () rfl))))))))
 ;; a table in place is in place in a state with the same mapping whose memory agrees on the
 ;; code's bytes
 (theorem code_in_on
@@ -47,7 +63,7 @@
    (chi Nat)
    (hall (= (all_within tbl clo chi) true))
    (hsegs (= (Cpu.segs c2) (Cpu.segs c)))
-   (h (same_on (Cpu.mem c) (Cpu.mem c2) clo (+ chi 15)))
+   (h (same_code (Cpu.segs c) (Cpu.mem c) (Cpu.mem c2) clo (+ chi 15)))
    (hc (code_in c tbl)))
   (code_in c2 tbl)
   (by
@@ -64,30 +80,189 @@
          (exact (hc a i len hs)))))))
 
 ;; ---- what the data ranges are clear of ----------------------------------------------------------
-;; no byte the code is read from is a byte of the data ranges
+;; no byte the code is read from is a byte the data ranges map for an access
 (theorem code_not_data
   ((c Cpu)
+   (ds (List Seg))
+   (clo Nat)
+   (chi Nat)
+   (f Nat)
+   (k Nat)
+   (hdo (data_ok c ds clo chi f k))
+   (x Nat)
+   (need Nat)
+   (hn (< 0 need))
+   (h1 (<= clo x))
+   (h2 (< x (+ chi 15))))
+  (= (mapped ds x 1 need) false)
+  (by
+    (cases (mapped ds x 1 need) hm
+      ((false () rfl)
+       (true ()
+         (cases (And.right (And.right (data_in hdo x 1 need hn hm)))
+           ((inl (a) (have hf False (arith)) (exact (False.elim hf)))
+            (inr (b) (have hf False (arith)) (exact (False.elim hf))))))))))
+
+;; ---- the data ranges of a process's start ----------------------------------------------------------
+;; ONE RANGE OF WHAT THE PROCESS WAS STARTED WITH, AND THE REST AT NO PERMISSION, are data
+;; ranges as `data_ok` asks: where the one range permits what `acc_ok` says, lies inside what
+;; the process's own ranges cover — whatever is clear of those is clear of it —, and is none
+;; the kernel granted
+(theorem data_ok_own
+  ((c Cpu)
+   (d Seg)
+   (clo Nat)
+   (chi Nat)
+   (f Nat)
+   (k Nat)
+   (hacc (acc_ok c (cons d nil) clo chi f k))
+   (hin (forall ((t Nat) (n Nat)) (-> (= (clear (Cpu.segs c) t n) true) (= (seg_clear d t n) true))))
+   (hg (forall ((a Nat) (n Nat)) (= (seg_given d a n) false))))
+  (data_ok c (cons d (shut (Cpu.segs c))) clo chi f k)
+  (by
+    (apply And.intro
+      ((intro a n need hn hm)
+       (cases (seg_holds d a n need) hs
+         ((true () (exact (hacc a n need hn (mapped_head d nil a n need hs))))
+          (false ()
+            (have h1 (= (mapped (shut (Cpu.segs c)) a n need) true)
+              (rw (<- (mapped_skip d (shut (Cpu.segs c)) a n need hs)))
+              (exact hm))
+            (exact
+              (absurd (Eq.trans (Eq.symm (shut_mapped (Cpu.segs c) a n need hn)) h1)
+                Bool.false_ne_true))))))
+      ((apply And.intro
+         ((intro t n hn)
+          (rw clear.eq_2)
+          (rw (shut_clear (Cpu.segs c) t n))
+          (cases (clear (Cpu.segs c) t n) e
+            ((true () (rw (hin t n e)) rfl)
+             (false () (cases (seg_clear d t n) e2 ((true () rfl) (false () rfl)))))))
+         ((intro a n) (rw seg_out.eq_2) (rw (hg a n)) (rw (shut_none (Cpu.segs c) a n)) rfl))))))
+
+;; ---- what the ranges of the moment permit ----------------------------------------------------------
+;; The ranges of the moment rs of a state c, in a function entered in c0 — the process's own
+;; ranges the same in both —: what they permit for an access the state permits; such an access
+;; lies clear of the frame's words and of the return address over them; and no byte of it is a
+;; byte the code is read from. Of the data ranges by `data_ok`; of a granted range because it
+;; holds no address the process's own ranges hold, which map the frame and the code.
+(theorem rs_split
+  ((c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (a Nat)
+   (n Nat)
+   (need Nat)
+   (hra (ranges_at c ds rs))
+   (hm (= (mapped rs a n need) true)))
+  (or (= (mapped (Cpu.maps c) a n need) true) (= (mapped ds a n need) true))
+  (by
+    (have hm2 (= (mapped (List.append (Cpu.maps c) ds) a n need) true)
+      (rw (<- (ranges_eq hra)))
+      (exact hm))
+    (exact (mapped_app_inv (Cpu.maps c) ds a n need hm2))))
+(theorem rs_may
+  ((c0 Cpu)
+   (c Cpu)
+   (ds (List Seg))
    (rs (List Seg))
    (clo Nat)
    (chi Nat)
    (f Nat)
    (k Nat)
-   (hdo (data_ok c rs clo chi f k))
-   (x Nat)
+   (a Nat)
+   (n Nat)
    (need Nat)
-   (h1 (<= clo x))
-   (h2 (< x (+ chi 15))))
-  (= (mapped rs x 1 need) false)
+   (hdo (data_ok c0 ds clo chi f k))
+   (hsegs (= (Cpu.segs c) (Cpu.segs c0)))
+   (hra (ranges_at c ds rs))
+   (hneed (< 0 need))
+   (hm (= (mapped rs a n need) true)))
+  (= (may c a n need) true)
   (by
-    (cases (mapped rs x 1 need) hm
-      ((false () rfl)
-       (true ()
-         (cases (And.right (And.right (hdo x 1 need hm)))
-           ((inl (a) (have hf False (arith)) (exact (False.elim hf)))
-            (inr (b) (have hf False (arith)) (exact (False.elim hf))))))))))
+    (cases (rs_split c ds rs a n need hra hm)
+      ((inl (g) (exact (may_got g)))
+       (inr (g)
+         (have g2 (= (mapped (Cpu.segs c) a n need) true)
+           (rw hsegs)
+           (exact (And.left (data_in hdo a n need hneed g))))
+         (exact (may_own g2)))))))
+(theorem rs_clear_frame
+  ((c0 Cpu)
+   (c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (clo Nat)
+   (chi Nat)
+   (f Nat)
+   (k Nat)
+   (a Nat)
+   (n Nat)
+   (need Nat)
+   (hroom (room c0 clo chi f k))
+   (hdo (data_ok c0 ds clo chi f k))
+   (hsegs (= (Cpu.segs c) (Cpu.segs c0)))
+   (hra (ranges_at c ds rs))
+   (hneed (< 0 need))
+   (hn (< 0 n))
+   (hm (= (mapped rs a n need) true)))
+  (or (<= (+ a n) f) (<= (+ f (* 8 (+ k 1))) a))
+  (by
+    (cases (rs_split c ds rs a n need hra hm)
+      ((inl (g)
+         (have hap
+           (forall ((x Nat)) (-> (= (held (Cpu.maps c) x) true) (= (held (Cpu.segs c0) x) false)))
+           (intro x hx)
+           (rw (<- hsegs))
+           (exact (ranges_apart hra x hx)))
+         (exact
+           (apart_words (Cpu.segs c0) (Cpu.maps c) f k 4 a n need hap (And.left (And.right hroom)) g
+             hn)))
+       (inr (g) (exact (And.left (And.right (data_in hdo a n need hneed g)))))))))
+(theorem rs_off_code
+  ((c0 Cpu)
+   (c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (clo Nat)
+   (chi Nat)
+   (f Nat)
+   (k Nat)
+   (a Nat)
+   (n Nat)
+   (need Nat)
+   (x Nat)
+   (hdo (data_ok c0 ds clo chi f k))
+   (hsegs (= (Cpu.segs c) (Cpu.segs c0)))
+   (hra (ranges_at c ds rs))
+   (hneed (< 0 need))
+   (hm (= (mapped rs a n need) true))
+   (h1 (<= clo x))
+   (h2 (< x (+ chi 15)))
+   (hx (= (mapped (Cpu.segs c0) x 1 1) true)))
+  (or (< x a) (<= (+ a n) x))
+  (by
+    (cases (rs_split c ds rs a n need hra hm)
+      ((inl (g)
+         (cases (Nat.decLt x a)
+           ((isTrue (g1) (exact (Or.inl g1)))
+            (isFalse (g1)
+              (cases (Nat.decLe (+ a n) x)
+                ((isTrue (g2) (exact (Or.inr g2)))
+                 (isFalse (g2) (have b1 (<= a x) (arith g1)) (have b2 (< x (+ a n)) (arith g2))
+                   (have hg (= (held (Cpu.maps c) x) true)
+                     (exact (mapped_holds (Cpu.maps c) a n need x g b1 b2)))
+                   (have ho (= (held (Cpu.segs c) x) true)
+                     (rw hsegs)
+                     (exact (mapped_held (Cpu.segs c0) x 1 hx)))
+                   (exact
+                     (absurd (Eq.trans (Eq.symm (ranges_apart hra x hg)) ho) Bool.false_ne_true)))))))))
+       (inr (g)
+         (cases (And.right (And.right (data_in hdo a n need hneed g)))
+           ((inl (q) (apply Or.inr ((arith)))) (inr (q) (apply Or.inl ((arith)))))))))))
 
-;; ---- memories that agree on the data ranges -------------------------------------------------------
-;; memories that agree on the data ranges agree on a range the data ranges map
+;; ---- memories that agree on the ranges ------------------------------------------------------------
+;; memories that agree on the ranges agree on a stretch the ranges map for an access
 (theorem agree_on
   ((rs (List Seg))
    (m Mem)
@@ -96,12 +271,13 @@
    (n Nat)
    (need Nat)
    (h (agree rs m mc))
+   (hn (< 0 need))
    (hm (= (mapped rs a n need) true)))
   (same_on m mc a (+ a n))
   (by
     (intro x h1 h2)
     (have h3 (<= (+ x 1) (+ a n)) (arith))
-    (exact (h x need (mapped_part rs a n x 1 need h1 h3 hm)))))
+    (exact (h x need hn (mapped_part rs a n x 1 need h1 h3 hm)))))
 ;; so a word read there is the same in both
 (theorem agree_le64
   ((rs (List Seg))
@@ -110,10 +286,12 @@
    (a Nat)
    (need Nat)
    (h (agree rs m mc))
+   (hn (< 0 need))
    (hm (= (mapped rs a 8 need) true)))
   (= (mem_le64 mc a) (mem_le64 m a))
   (exact
-    (le64_on m mc a (+ a 8) a (agree_on rs m mc a 8 need h hm) (Nat.le_refl a) (Nat.le_refl (+ a 8)))))
+    (le64_on m mc a (+ a 8) a (agree_on rs m mc a 8 need h hn hm) (Nat.le_refl a)
+      (Nat.le_refl (+ a 8)))))
 ;; and a list that stands in one stands in the other, where each of its words is in the ranges
 (theorem holds_agree
   ((rs (List Seg))
@@ -124,6 +302,7 @@
    (need Nat)
    (xs (List (BitVec 64)))
    (h (agree rs m mc))
+   (hn (< 0 need))
    (hm (mapped_words rs p n need))
    (hl (<= (List.length xs) n))
    (hh (holds mc p xs)))
@@ -131,31 +310,32 @@
   (by
     (intro k hk)
     (have hkn (< k n) (exact (Nat.lt_of_lt_of_le hk hl)))
-    (rw (<- (agree_le64 rs m mc (+ p (* 8 k)) need h (hm k hkn))))
+    (rw (<- (agree_le64 rs m mc (+ p (* 8 k)) need h hn (hm k hkn))))
     (exact (hh k hk))))
 ;; a memory is kept as itself
-(theorem kept_refl ((rs (List Seg)) (f Nat) (k Nat) (m Mem)) (kept_mem rs f k m m)
-  (by (intro x hx hm) rfl))
+(theorem kept_refl ((ds (List Seg)) (segs (List Seg)) (f Nat) (k Nat) (m Mem))
+  (kept_mem ds segs f k m m)
+  (by (intro x hx hm hh) rfl))
 
 ;; ---- after a call ---------------------------------------------------------------------------------
 ;; AFTER A CALL OF CODE THAT REALIZES AN ANSWER THE CALLER'S CODE IS IN PLACE. Of the state c the
 ;; callee was entered in, the caller met the statement's hypotheses (`room`, `data_ok`); of the
 ;; state c2 it returned in, the statement gives `kept_mem` and `returned`. The code's bytes are
-;; neither among the callee's k words nor mapped to write by the data ranges, so they are as
-;; they were.
+;; held by the process's own ranges, and are neither among the callee's k words nor mapped to
+;; write by the data ranges, so they are as they were.
 (theorem kept_code
   ((c Cpu)
    (c2 Cpu)
    (tbl (List (Prod Nat (Prod Instr Nat))))
-   (rs (List Seg))
+   (ds (List Seg))
    (clo Nat)
    (chi Nat)
    (f Nat)
    (k Nat)
    (hall (= (all_within tbl clo chi) true))
    (hroom (room c clo chi f k))
-   (hdata (data_ok c rs clo chi f k))
-   (hkm (kept_mem rs f k (Cpu.mem c) (Cpu.mem c2)))
+   (hdata (data_ok c ds clo chi f k))
+   (hkm (kept_mem ds (Cpu.segs c) f k (Cpu.mem c) (Cpu.mem c2)))
    (hret (returned c c2))
    (hc (code_in c tbl)))
   (code_in c2 tbl)
@@ -163,12 +343,13 @@
     (have kp (kept c c2) (exact (returned_kept c c2 hret)))
     (have hclear (or (<= (+ chi 15) f) (<= (+ f (* 8 k)) clo))
       (exact (And.right (And.right (And.right hroom)))))
-    (have son (same_on (Cpu.mem c) (Cpu.mem c2) clo (+ chi 15))
-      (intro x h1 h2)
+    (have son (same_code (Cpu.segs c) (Cpu.mem c) (Cpu.mem c2) clo (+ chi 15))
+      (intro x h1 h2 hx)
       (have o (or (< x f) (<= (+ f (* 8 k)) x))
         (cases hclear ((inl (a) (apply Or.inl ((arith)))) (inr (b) (apply Or.inr ((arith)))))))
-      (have hm (= (mapped rs x 1 2) false) (exact (code_not_data c rs clo chi f k hdata x 2 h1 h2)))
-      (exact (hkm x o hm)))
+      (have hm (= (mapped ds x 1 2) false)
+        (exact (code_not_data c ds clo chi f k hdata x 2 (Nat.zero_lt_succ 1) h1 h2)))
+      (exact (hkm x o hm (mapped_held (Cpu.segs c) x 1 hx))))
     (exact (code_in_on c c2 tbl clo chi hall (kept_segs c c2 kp) son hc))))
 
 ;; ---- one statement, another answer or another table -----------------------------------------------
@@ -181,17 +362,17 @@
    (chi Nat)
    (entry Nat)
    (k Nat)
-   (rs (List Seg))
-   (ans (-> (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
-   (ans2 (-> (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
+   (ds (List Seg))
+   (ans (-> (List Seg) (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
+   (ans2 (-> (List Seg) (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
    (hs
-     (forall ((vs (List (BitVec 64))) (m Mem) (v (BitVec 64)) (m2 Mem))
-       (-> (ans2 vs m v m2) (ans vs m v m2))))
-   (hr (realizes tbl clo chi entry k rs ans)))
-  (realizes tbl clo chi entry k rs ans2)
+     (forall ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (v (BitVec 64)) (m2 Mem))
+       (-> (ans2 rs vs m v m2) (ans rs vs m v m2))))
+   (hr (realizes tbl clo chi entry k ds ans)))
+  (realizes tbl clo chi entry k ds ans2)
   (by
-    (intro c vs v m m2 f o hcode hargs hroom hdata hag hans)
-    (exact (hr c vs v m m2 f o hcode hargs hroom hdata hag (hs vs m v m2 hans)))))
+    (intro c rs vs v m m2 f o hcode hargs hroom hdata hra hag hans)
+    (exact (hr c rs vs v m m2 f o hcode hargs hroom hdata hra hag (hs rs vs m v m2 hans)))))
 ;; CODE THAT REALIZES AN ANSWER OVER ITS OWN ROWS REALIZES IT IN ANY TABLE THAT HAS THOSE ROWS
 (theorem realizes_part
   ((sub (List (Prod Nat (Prod Instr Nat))))
@@ -200,11 +381,148 @@
    (chi Nat)
    (entry Nat)
    (k Nat)
-   (rs (List Seg))
-   (ans (-> (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
+   (ds (List Seg))
+   (ans (-> (List Seg) (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
    (hp (= (table_part sub tbl) true))
-   (hr (realizes sub clo chi entry k rs ans)))
-  (realizes tbl clo chi entry k rs ans)
+   (hr (realizes sub clo chi entry k ds ans)))
+  (realizes tbl clo chi entry k ds ans)
   (by
-    (intro c vs v m m2 f o hcode hargs hroom hdata hag hans)
-    (exact (hr c vs v m m2 f o (code_in_part c sub tbl hp hcode) hargs hroom hdata hag hans))))
+    (intro c rs vs v m m2 f o hcode hargs hroom hdata hra hag hans)
+    (exact (hr c rs vs v m m2 f o (code_in_part c sub tbl hp hcode) hargs hroom hdata hra hag hans))))
+
+;; ---- memory granted, and given back -----------------------------------------------------------------
+;; What the kernel's two memory calls leave of the statement's facts, for the code that makes
+;; them (sys.shard). A range a kernel may grant by the ranges of the moment is one it may grant
+;; by the state: the data ranges cover what the process's own ranges cover.
+(theorem ranges_grantable
+  ((c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (clo Nat)
+   (chi Nat)
+   (f Nat)
+   (k Nat)
+   (t Nat)
+   (n Nat)
+   (hdo (data_ok c ds clo chi f k))
+   (hra (ranges_at c ds rs))
+   (hn (< 0 n)))
+  (= (grantable rs t n) (free_at c t n))
+  (by
+    (rw (ranges_eq hra))
+    (rw (grantable_app (Cpu.maps c) ds t n))
+    (rw (grantable_cover ds (Cpu.segs c) t n (data_cover hdo t n hn)))
+    (rw free_at.eq_1)
+    rfl))
+;; and such a range lies clear of the ranges the process was started with
+(theorem ranges_grantable_own
+  ((c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (clo Nat)
+   (chi Nat)
+   (f Nat)
+   (k Nat)
+   (t Nat)
+   (n Nat)
+   (hdo (data_ok c ds clo chi f k))
+   (hra (ranges_at c ds rs))
+   (hn (< 0 n))
+   (hf (= (grantable rs t n) true)))
+  (= (clear (Cpu.segs c) t n) true)
+  (by
+    (have h1 (= (free_at c t n) true)
+      (rw (<- (ranges_grantable c ds rs clo chi f k t n hdo hra hn)))
+      (exact hf))
+    (cases (grantable (Cpu.segs c) t n) e
+      ((true () (exact (And.right (And.right (And.right (grantable_inv (Cpu.segs c) t n e))))))
+       (false () (have hx (= (free_at c t n) false) (rw free_at.eq_1) (rw e) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h1) Bool.false_ne_true)))))))
+;; THE RANGES AFTER A GRANT, in a state whose granted ranges are the state's before with the
+;; new one first: the ranges of the moment with it first
+(theorem ranges_got
+  ((c Cpu)
+   (cK Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (t Nat)
+   (n Nat)
+   (hra (ranges_at c ds rs))
+   (hmaps (= (Cpu.maps cK) (cons (MkSeg t (+ t n) 14) (Cpu.maps c))))
+   (hsegs (= (Cpu.segs cK) (Cpu.segs c)))
+   (hc (= (clear (Cpu.segs c) t n) true)))
+  (ranges_at cK ds (cons (MkSeg t (+ t n) 14) rs))
+  (by
+    (have hap (forall ((y Nat)) (-> (= (held (Cpu.maps c) y) true) (= (held (Cpu.segs c) y) false)))
+      (intro y hy)
+      (exact (ranges_apart hra y hy)))
+    (apply And.intro ((rw hmaps) (rw (ranges_eq hra)) rfl)
+      ((intro x hx)
+       (rw hsegs)
+       (have hx2 (= (held (cons (MkSeg t (+ t n) 14) (Cpu.maps c)) x) true)
+         (rw (<- hmaps))
+         (exact hx))
+       (exact (apart_cons (Cpu.segs c) (Cpu.maps c) t n 14 hap hc x hx2))))))
+;; AND AFTER A RANGE IS GIVEN BACK, in a state whose granted ranges are those without it
+(theorem ranges_gone
+  ((c Cpu)
+   (cK Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (a Nat)
+   (n Nat)
+   (maps1 (List Seg))
+   (hra (ranges_at c ds rs))
+   (hmaps (= (Cpu.maps cK) maps1))
+   (hsegs (= (Cpu.segs cK) (Cpu.segs c)))
+   (hs (= (seg_out (Cpu.maps c) a n) (some maps1))))
+  (ranges_at cK ds (List.append maps1 ds))
+  (by
+    (apply And.intro ((rw hmaps) rfl)
+      ((intro x hx)
+       (rw hsegs)
+       (have hx2 (= (held maps1 x) true) (rw (<- hmaps)) (exact hx))
+       (exact (ranges_apart hra x (seg_out_held (Cpu.maps c) a n maps1 x hs hx2)))))))
+;; memories that agree on the ranges, each with the granted range zeroed, agree on the ranges
+;; with it; and memories that agree on the ranges agree on them without one
+(theorem agree_zero ((rs (List Seg)) (m Mem) (mc Mem) (t Nat) (n Nat) (p Nat) (h (agree rs m mc)))
+  (agree (cons (MkSeg t (+ t n) p) rs) (mem_zero m t n) (mem_zero mc t n))
+  (by
+    (intro x need hn hm)
+    (have hout
+      (-> (or (< x t) (<= (+ t n) x)) (= (mem_get (mem_zero mc t n) x) (mem_get (mem_zero m t n) x)))
+      (intro ho)
+      (rw (mem_zero_out n mc t x ho))
+      (rw (mem_zero_out n m t x ho))
+      (exact (h x need hn (mapped_cons_out t (+ t n) p rs x need hm ho))))
+    (cases (Nat.decLe t x)
+      ((isTrue (g1)
+         (cases (Nat.decLt x (+ t n))
+           ((isTrue (g2) (rw (mem_zero_in n mc t x g1 g2)) (rw (mem_zero_in n m t x g1 g2)) rfl)
+            (isFalse (g2) (have ho (or (< x t) (<= (+ t n) x)) (apply Or.inr ((arith g2))))
+              (exact (hout ho))))))
+       (isFalse (g1) (have ho (or (< x t) (<= (+ t n) x)) (apply Or.inl ((arith g1))))
+         (exact (hout ho)))))))
+(theorem agree_gone
+  ((rs (List Seg))
+   (r1 (List Seg))
+   (m Mem)
+   (mc Mem)
+   (a Nat)
+   (n Nat)
+   (h (agree rs m mc))
+   (hs (= (seg_out rs a n) (some r1))))
+  (agree r1 m mc)
+  (by (intro x need hn hm) (exact (h x need hn (seg_out_mapped rs a n r1 x 1 need hs hm)))))
+;; a grant's zeros change no byte the process's own ranges hold
+(theorem kept_zero_own
+  ((ds (List Seg))
+   (segs (List Seg))
+   (f Nat)
+   (k Nat)
+   (m Mem)
+   (t Nat)
+   (n Nat)
+   (hc (= (clear segs t n) true)))
+  (kept_mem ds segs f k m (mem_zero m t n))
+  (by (intro x hx hm hh) (exact (mem_zero_out n m t x (held_outside segs t n x hc hh)))))

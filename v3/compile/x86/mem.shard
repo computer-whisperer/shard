@@ -1,7 +1,7 @@
 ;;; v3/compile/x86/mem.shard — what the data ranges are clear of; the frame law of a callee that
 ;;; `realizes` an answer: after it returns, the caller's description holds again; a word stored
-;;; in the data ranges, and the frame law of a store. Memories that agree on a range or on the
-;;; data ranges are seam_laws.shard's.
+;;; where the ranges of the moment map to write, and the frame law of a store. Memories that
+;;; agree on a range or on the ranges, and what those ranges permit, are seam_laws.shard's.
 (import "pass.shard")
 (import "seam_laws.shard")
 (use std.mem)
@@ -9,6 +9,7 @@
 (use compile.x86.seam_laws)
 (use models.x86.frame)
 (use models.x86.laws)
+(use models.x86.maps)
 (use models.x86.word)
 (use models.x86.x86)
 (use Init.Bool false true)
@@ -18,27 +19,31 @@
 ;; no byte of the frame's words or of the return address is a byte of the data ranges
 (theorem frame_not_data
   ((c Cpu)
-   (rs (List Seg))
+   (ds (List Seg))
    (clo Nat)
    (chi Nat)
    (f Nat)
    (k Nat)
-   (hdo (data_ok c rs clo chi f k))
+   (hdo (data_ok c ds clo chi f k))
    (x Nat)
    (need Nat)
+   (hn (< 0 need))
    (h1 (<= f x))
    (h2 (< x (+ f (* 8 (+ k 1))))))
-  (= (mapped rs x 1 need) false)
+  (= (mapped ds x 1 need) false)
   (by
-    (cases (mapped rs x 1 need) hm
+    (cases (mapped ds x 1 need) hm
       ((false () rfl)
        (true ()
-         (cases (And.left (And.right (hdo x 1 need hm)))
+         (cases (And.left (And.right (data_in hdo x 1 need hn hm)))
            ((inl (a) (have hf False (arith)) (exact (False.elim hf)))
             (inr (b) (have hf False (arith)) (exact (False.elim hf))))))))))
-;; a memory that agrees with m on the data ranges, changed in the frame's words alone, agrees
+;; a memory that agrees with m on the ranges of the moment, changed in the frame's words
+;; alone, agrees
 (theorem agree_frame
-  ((c Cpu)
+  ((c0 Cpu)
+   (c Cpu)
+   (ds (List Seg))
    (rs (List Seg))
    (clo Nat)
    (chi Nat)
@@ -47,32 +52,38 @@
    (m Mem)
    (m0 Mem)
    (mc Mem)
-   (hdo (data_ok c rs clo chi f k))
+   (hroom (room c0 clo chi f k))
+   (hdo (data_ok c0 ds clo chi f k))
+   (hsegs (= (Cpu.segs c) (Cpu.segs c0)))
+   (hra (ranges_at c ds rs))
    (hag (agree rs m m0))
    (hso (same_outside m0 mc f (+ f (* 8 k)))))
   (agree rs m mc)
   (by
-    (intro x need h)
-    (cases (And.left (And.right (hdo x 1 need h)))
+    (intro x need hn h)
+    (cases
+      (rs_clear_frame c0 c ds rs clo chi f k x 1 need hroom hdo hsegs hra hn (Nat.zero_lt_succ 0) h)
       ((inl (a) (have o (or (< x f) (<= (+ f (* 8 k)) x)) (apply Or.inl ((arith)))) (rw (hso x o))
-         (exact (hag x need h)))
+         (exact (hag x need hn h)))
        (inr (b) (have o (or (< x f) (<= (+ f (* 8 k)) x)) (apply Or.inr ((arith)))) (rw (hso x o))
-         (exact (hag x need h)))))))
+         (exact (hag x need hn h)))))))
 ;; what was kept, then the frame's words changed
 (theorem kept_frame
-  ((rs (List Seg))
+  ((ds (List Seg))
+   (segs (List Seg))
    (f Nat)
    (k Nat)
    (m1 Mem)
    (m0 Mem)
    (mc Mem)
-   (hk (kept_mem rs f k m1 m0))
+   (hk (kept_mem ds segs f k m1 m0))
    (hso (same_outside m0 mc f (+ f (* 8 k)))))
-  (kept_mem rs f k m1 mc)
-  (by (intro x hx hm) (rw (hso x hx)) (exact (hk x hx hm))))
+  (kept_mem ds segs f k m1 mc)
+  (by (intro x hx hm hh) (rw (hso x hx)) (exact (hk x hx hm hh))))
 ;; what was kept, then what a callee kept whose words lie inside the frame's
 (theorem kept_call
-  ((rs (List Seg))
+  ((ds (List Seg))
+   (segs (List Seg))
    (f Nat)
    (k Nat)
    (f2 Nat)
@@ -80,17 +91,17 @@
    (m1 Mem)
    (mb Mem)
    (mc Mem)
-   (hk1 (kept_mem rs f k m1 mb))
-   (hk2 (kept_mem rs f2 k2 mb mc))
+   (hk1 (kept_mem ds segs f k m1 mb))
+   (hk2 (kept_mem ds segs f2 k2 mb mc))
    (hlo (<= f f2))
    (hhi (<= (+ f2 (* 8 k2)) (+ f (* 8 k)))))
-  (kept_mem rs f k m1 mc)
+  (kept_mem ds segs f k m1 mc)
   (by
-    (intro x hx hm)
+    (intro x hx hm hh)
     (have o (or (< x f2) (<= (+ f2 (* 8 k2)) x))
       (cases hx ((inl (a) (apply Or.inl ((arith)))) (inr (b) (apply Or.inr ((arith)))))))
-    (rw (hk2 x o hm))
-    (exact (hk1 x hx hm))))
+    (rw (hk2 x o hm hh))
+    (exact (hk1 x hx hm hh))))
 
 ;; ---- a callee inside a caller's frame -----------------------------------------------------------
 ;; The state c a callee is entered in, described j words up with the return address first: the
@@ -144,35 +155,38 @@
 (theorem data_sub
   ((c0 Cpu)
    (c Cpu)
-   (rs (List Seg))
+   (ds (List Seg))
    (clo Nat)
    (chi Nat)
    (f Nat)
    (k Nat)
    (f2 Nat)
    (k2 Nat)
-   (hdo (data_ok c0 rs clo chi f k))
+   (hdo (data_ok c0 ds clo chi f k))
    (hsegs (= (Cpu.segs c) (Cpu.segs c0)))
    (hlo (<= f f2))
    (hhi (<= (+ f2 (* 8 (+ k2 1))) (+ f (* 8 (+ k 1))))))
-  (data_ok c rs clo chi f2 k2)
+  (data_ok c ds clo chi f2 k2)
   (by
-    (intro a n need h)
-    (cases (hdo a n need h)
-      ((intro (g1 g23)
-         (cases g23
-           ((intro (g2 g3)
-              (apply And.intro ((rw hsegs) (exact g1))
-                ((apply And.intro
-                   ((cases g2
-                      ((inl (x) (apply Or.inl ((arith)))) (inr (y) (apply Or.inr ((arith)))))))
-                   ((exact g3)))))))))))))
+    (apply And.intro
+      ((intro a n need hn h)
+       (cases (data_in hdo a n need hn h)
+         ((intro (g1 g23)
+            (cases g23
+              ((intro (g2 g3)
+                 (apply And.intro ((rw hsegs) (exact g1))
+                   ((apply And.intro
+                      ((cases g2
+                         ((inl (x) (apply Or.inl ((arith)))) (inr (y) (apply Or.inr ((arith)))))))
+                      ((exact g3))))))))))))
+      ((apply And.intro ((intro t n hn) (rw hsegs) (exact (data_cover hdo t n hn)))
+         ((intro a n) (exact (data_none hdo a n))))))))
 
 ;; ---- THE FRAME LAW: a callee that kept memory has returned ---------------------------------------
 ;; A callee entered in the described state c, its return address the first of the words, has
-;; returned in c2, having left every byte as it was outside its own k2 words — which end where
-;; the return address stands — and outside what the data ranges map to write: c2 is described,
-;; a word up, and the base memory is c2's.
+;; returned in c2, having left every byte of the process's own ranges as it was outside its own
+;; k2 words — which end where the return address stands — and outside what the data ranges map
+;; to write: c2 is described, a word up, and the base memory is c2's.
 (theorem framed_back_kept
   ((c0 Cpu)
    (tbl (List (Prod Nat (Prod Instr Nat))))
@@ -187,13 +201,13 @@
    (w (BitVec 64))
    (ws (List (BitVec 64)))
    (c2 Cpu)
-   (rs (List Seg))
+   (ds (List Seg))
    (f2 Nat)
    (k2 Nat)
    (h (framed c0 tbl clo chi f k m0 c j (cons ra (cons w ws))))
-   (hdo (data_ok c0 rs clo chi f k))
+   (hdo (data_ok c0 ds clo chi f k))
    (hret (returned c c2))
-   (hkm (kept_mem rs f2 k2 (Cpu.mem c) (Cpu.mem c2)))
+   (hkm (kept_mem ds (Cpu.segs c) f2 k2 (Cpu.mem c) (Cpu.mem c2)))
    (hf2 (= (+ f2 (* 8 k2)) (+ f (* 8 j))))
    (hlo (<= f f2)))
   (framed c0 tbl clo chi f k (Cpu.mem c2) c2 (+ j 1) (cons w ws))
@@ -203,12 +217,17 @@
     (have hclear (or (<= (+ chi 15) f) (<= (+ f (* 8 k)) clo))
       (exact (And.right (And.right (And.right hr)))))
     (have hl (= (+ j (+ (+ (List.length ws) 1) 1)) (+ k 1)) (exact (framed_len h)))
+    (have hrd (mapped_words (Cpu.segs c0) f (+ k 1) 4) (exact (And.left (And.right hr))))
     (have son1 (same_on (Cpu.mem c) (Cpu.mem c2) (+ f (* 8 (+ j 1))) (+ f (* 8 (+ k 1))))
       (intro x h1 h2)
       (have o (or (< x f2) (<= (+ f2 (* 8 k2)) x)) (apply Or.inr ((arith))))
       (have g1 (<= f x) (arith))
-      (have hm (= (mapped rs x 1 2) false) (exact (frame_not_data c0 rs clo chi f k hdo x 2 g1 h2)))
-      (exact (hkm x o hm)))
+      (have hm (= (mapped ds x 1 2) false)
+        (exact (frame_not_data c0 ds clo chi f k hdo x 2 (Nat.zero_lt_succ 1) g1 h2)))
+      (have hh (= (held (Cpu.segs c) x) true)
+        (rw (framed_segs h))
+        (exact (words_held (Cpu.segs c0) f (+ k 1) 4 x hrd g1 h2)))
+      (exact (hkm x o hm hh)))
     (have ht (holds (Cpu.mem c) (+ (+ f (* 8 j)) 8) (cons w ws))
       (exact (holds_tail (Cpu.mem c) (+ f (* 8 j)) ra (cons w ws) (framed_holds h))))
     (have ea (= (+ f (* 8 (+ j 1))) (+ (+ f (* 8 j)) 8)) (arith))
@@ -223,18 +242,49 @@
         ((arith))
         ((show (<= (+ (+ (+ f (* 8 j)) 8) (* 8 (+ (List.length ws) 1))) (+ f (* 8 (+ k 1)))))
          (arith))))
-    (have son2 (same_on (Cpu.mem c) (Cpu.mem c2) clo (+ chi 15))
-      (intro x h1 h2)
+    (have son2 (same_code (Cpu.segs c) (Cpu.mem c) (Cpu.mem c2) clo (+ chi 15))
+      (intro x h1 h2 hx)
       (have o (or (< x f2) (<= (+ f2 (* 8 k2)) x))
         (cases hclear ((inl (a) (apply Or.inl ((arith)))) (inr (b) (apply Or.inr ((arith)))))))
-      (have hm (= (mapped rs x 1 2) false) (exact (code_not_data c0 rs clo chi f k hdo x 2 h1 h2)))
-      (exact (hkm x o hm)))
+      (have hm (= (mapped ds x 1 2) false)
+        (exact (code_not_data c0 ds clo chi f k hdo x 2 (Nat.zero_lt_succ 1) h1 h2)))
+      (exact (hkm x o hm (mapped_held (Cpu.segs c) x 1 hx))))
     (have hc2 (code_in c2 tbl)
       (exact (code_in_on c c2 tbl clo chi (framed_all h) (kept_segs c c2 kp) son2 (framed_code h))))
     (exact
       (framed_up h (kept_segs c c2 kp) (kept_sp c c2 kp) hh hc2
         (same_outside_refl (Cpu.mem c2) f (+ f (* 8 k)))))))
-;; ---- a store in the data ranges --------------------------------------------------------------------
+;; ---- the ranges of the moment inside a function ---------------------------------------------------
+;; at a state the processor comes to by its own steps, described in the same function, they
+;; are what they were: no step changes what the kernel granted, and the mapping the process
+;; was started with is the entry's in both
+(theorem ranges_framed
+  ((c0 Cpu implicit)
+   (tbl (List (Prod Nat (Prod Instr Nat))) implicit)
+   (clo Nat implicit)
+   (chi Nat implicit)
+   (f Nat implicit)
+   (k Nat implicit)
+   (m0 Mem implicit)
+   (m1 Mem implicit)
+   (c Cpu implicit)
+   (j Nat implicit)
+   (ws (List (BitVec 64)) implicit)
+   (c1 Cpu implicit)
+   (j1 Nat implicit)
+   (ws1 (List (BitVec 64)) implicit)
+   (ds (List Seg) implicit)
+   (rs (List Seg) implicit)
+   (hra (ranges_at c ds rs))
+   (r (reaches c c1))
+   (w (framed c0 tbl clo chi f k m0 c j ws))
+   (w1 (framed c0 tbl clo chi f k m1 c1 j1 ws1)))
+  (ranges_at c1 ds rs)
+  (exact
+    (ranges_reaches c c1 ds rs hra (reaches_maps c c1 r)
+      (Eq.trans (framed_segs w1) (Eq.symm (framed_segs w))))))
+
+;; ---- a store where the ranges map to write ---------------------------------------------------------
 ;; a byte two memories agree on, they agree on after the same store: of a byte, of four, of eight
 (theorem set_agree ((m Mem) (mc Mem) (k Nat) (v Nat) (x Nat) (h (= (mem_get mc x) (mem_get m x))))
   (= (mem_get (mem_set mc k v) x) (mem_get (mem_set m k v) x))
@@ -265,24 +315,30 @@
     (exact
       (put32_agree (mem_put32 m a v) (mem_put32 mc a v) (+ a 4) (/ v 4294967296) x
         (put32_agree m mc a v x h)))))
-;; a word stored in each of two memories that agree on the data ranges: they agree
+;; a word stored in each of two memories that agree on the ranges: they agree
 (theorem agree_put64 ((rs (List Seg)) (m Mem) (mc Mem) (a Nat) (v Nat) (h (agree rs m mc)))
   (agree rs (mem_put64 m a v) (mem_put64 mc a v))
-  (by (intro x need hm) (exact (put64_agree m mc a v x (h x need hm)))))
-;; what was kept, then a word stored where the data ranges map to write
+  (by (intro x need hn hm) (exact (put64_agree m mc a v x (h x need hn hm)))))
+;; what was kept, then a word stored where the ranges of the moment map to write: in the data
+;; ranges, or in a granted range, which holds no byte of the process's own
 (theorem kept_put64
-  ((rs (List Seg))
+  ((c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (segs (List Seg))
    (f Nat)
    (k Nat)
    (m1 Mem)
    (mc Mem)
    (a Nat)
    (v Nat)
-   (hk (kept_mem rs f k m1 mc))
+   (hsegs (= (Cpu.segs c) segs))
+   (hra (ranges_at c ds rs))
+   (hk (kept_mem ds segs f k m1 mc))
    (hm (= (mapped rs a 8 2) true)))
-  (kept_mem rs f k m1 (mem_put64 mc a v))
+  (kept_mem ds segs f k m1 (mem_put64 mc a v))
   (by
-    (intro x hx hf)
+    (intro x hx hf hh)
     (have ho (or (< x a) (<= (+ a 8) x))
       (cases (Nat.decLt x a)
         ((isTrue (h1) (apply Or.inl ((exact h1))))
@@ -290,15 +346,25 @@
            (cases (Nat.decLe (+ a 8) x)
              ((isTrue (h2) (apply Or.inr ((exact h2))))
               (isFalse (h2) (have g1 (<= a x) (arith)) (have g2 (<= (+ x 1) (+ a 8)) (arith))
-                (have ht (= (mapped rs x 1 2) true) (exact (mapped_part rs a 8 x 1 2 g1 g2 hm)))
-                (exact (absurd (Eq.trans (Eq.symm hf) ht) Bool.false_ne_true)))))))))
+                (have g3 (< x (+ a 8)) (arith))
+                (cases (rs_split c ds rs a 8 2 hra hm)
+                  ((inl (g)
+                     (have hg (= (held (Cpu.maps c) x) true)
+                       (exact (mapped_holds (Cpu.maps c) a 8 2 x g g1 g3)))
+                     (have hno (= (held segs x) false)
+                       (rw (<- hsegs))
+                       (exact (ranges_apart hra x hg)))
+                     (exact (absurd (Eq.trans (Eq.symm hno) hh) Bool.false_ne_true)))
+                   (inr (g)
+                     (have ht (= (mapped ds x 1 2) true) (exact (mapped_part ds a 8 x 1 2 g1 g2 g)))
+                     (exact (absurd (Eq.trans (Eq.symm hf) ht) Bool.false_ne_true))))))))))))
     (rw (mem_put64_other mc a v x ho))
-    (exact (hk x hx hf))))
+    (exact (hk x hx hf hh))))
 
 ;; ---- THE FRAME LAW OF A STORE -------------------------------------------------------------------
-;; A word stored, in the described state c, where the data ranges map to write: the state after
-;; is described as c was, and the base memory is its own. The data ranges are clear of the
-;; frame's words and of the code.
+;; A word stored, in the described state c, where the ranges of the moment map to write: the
+;; state after is described as c was, and the base memory is its own. Such a store is clear of
+;; the frame's words and changes no byte the code is read from.
 (theorem framed_store
   ((c0 Cpu)
    (tbl (List (Prod Nat (Prod Instr Nat))))
@@ -310,12 +376,14 @@
    (c Cpu)
    (j Nat)
    (ws (List (BitVec 64)))
+   (ds (List Seg))
    (rs (List Seg))
    (q Nat)
    (v Nat)
    (pc (BitVec 64))
    (h (framed c0 tbl clo chi f k m0 c j ws))
-   (hdo (data_ok c0 rs clo chi f k))
+   (hdo (data_ok c0 ds clo chi f k))
+   (hra (ranges_at c ds rs))
    (hm (= (mapped rs q 8 2) true)))
   (framed c0 tbl clo chi f k (mem_put64 (Cpu.mem c) q v)
     (at_pc (mem_to c (mem_put64 (Cpu.mem c) q v)) pc)
@@ -330,7 +398,11 @@
           (Nat.le_refl q)
           (Nat.le_refl (+ q 8)))))
     (have hcl (or (<= (+ (+ f (* 8 j)) (* 8 (List.length ws))) q) (<= (+ q 8) (+ f (* 8 j))))
-      (cases (And.left (And.right (hdo q 8 2 hm)))
+      (cases
+        (rs_clear_frame c0 c ds rs clo chi f k q 8 2 (framed_room h) hdo (framed_segs h) hra
+          (Nat.zero_lt_succ 1)
+          (Nat.zero_lt_succ 7)
+          hm)
         ((inl (a) (apply Or.inr ((arith)))) (inr (b) (apply Or.inl ((arith hl)))))))
     (have g3 (holds (Cpu.mem (at_pc (mem_to c (mem_put64 (Cpu.mem c) q v)) pc)) (+ f (* 8 j)) ws)
       (exact
@@ -338,12 +410,25 @@
           (framed_holds h)
           hso
           hcl)))
-    (have hcc (or (<= (+ chi 15) q) (<= (+ q 8) clo))
-      (cases (And.right (And.right (hdo q 8 2 hm)))
-        ((inl (a) (apply Or.inr ((exact a)))) (inr (b) (apply Or.inl ((exact b)))))))
+    (have hsc
+      (same_code (Cpu.segs c) (Cpu.mem c)
+        (Cpu.mem (at_pc (mem_to c (mem_put64 (Cpu.mem c) q v)) pc))
+        clo
+        (+ chi 15))
+      (intro x h1 h2 hx)
+      (have hx0 (= (mapped (Cpu.segs c0) x 1 1) true) (rw (<- (framed_segs h))) (exact hx))
+      (exact
+        (mem_put64_other (Cpu.mem c) q v x
+          (rs_off_code c0 c ds rs clo chi f k q 8 2 x hdo (framed_segs h) hra (Nat.zero_lt_succ 1)
+            hm
+            h1
+            h2
+            hx0))))
     (have g4 (code_in (at_pc (mem_to c (mem_put64 (Cpu.mem c) q v)) pc) tbl)
       (exact
-        (code_in_same c (mem_put64 (Cpu.mem c) q v) tbl clo chi q (+ q 8) (framed_all h) hso hcc
+        (code_in_on c (at_pc (mem_to c (mem_put64 (Cpu.mem c) q v)) pc) tbl clo chi (framed_all h)
+          (Eq.refl (Cpu.segs c))
+          hsc
           (framed_code h))))
     (have g1 (= (Cpu.segs (at_pc (mem_to c (mem_put64 (Cpu.mem c) q v)) pc)) (Cpu.segs c0))
       (exact (framed_segs h)))

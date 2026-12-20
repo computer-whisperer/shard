@@ -9,6 +9,7 @@
 (use std.mem)
 (use compile.x86.code)
 (use compile.x86.inv)
+(use compile.x86.mem)
 (use compile.ir)
 (use compile.ir_laws)
 (use models.x86.linux)
@@ -159,8 +160,9 @@
 ;; branch's run is the statement's
 (theorem if_branch
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -186,7 +188,7 @@
    (m0 Mem)
    (j Nat)
    (sl (List (BitVec 64)))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hjmp (forall ((c2 Cpu)) (-> (reaches (at_pc C (w64 ab)) c2) (reaches C c2))))
    (hrb (= (wrun n1 p wx rs dp sb ls mi o) (some out)))
    (hcb (= (cstm xs fs ts zs p nl ab sb) (some cb)))
@@ -197,23 +199,27 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 C o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at C ds rs)))
+  (arrives ds f (+ d 6) c0 C o out)
   (by
     (have w2 (framed c0 tbl clo chi f (+ d 6) m0 (at_pc C (w64 ab)) j (app sl (saved c0)))
       (exact w))
     (have hls2 (= ls (app (List.take nl (regs6 (at_pc C (w64 ab)))) sl)) (exact hls))
     (have hrip2 (= (Cpu.rip (at_pc C (w64 ab))) (w64 ab)) rfl)
+    (have hra2 (ranges_at (at_pc C (w64 ab)) ds rs) (exact hra))
     (exact
-      (arrives_from rs f (+ d 6) c0 C (at_pc C (w64 ab)) o out
+      (arrives_from ds f (+ d 6) c0 C (at_pc C (w64 ab)) o out
         (hjmp (at_pc C (w64 ab)) (reaches_refl (at_pc C (w64 ab))))
-        (ih sb ls mi o out (at_pc C (w64 ab)) ab cb c0 f d nl m0 j sl hrb hcb hpb hsn hrip2 w2 hls2
+        (ih rs sb ls mi o out (at_pc C (w64 ab)) ab cb c0 f d nl m0 j sl hrb hcb hpb hsn hrip2 w2
+          hls2
           hsl
           hj
           hag
           hkm
-          hdo)))))
+          hdo
+          hra2)))))
 ;; ---- the comparison -----------------------------------------------------------------------------
 ;; the state after the two atoms are in rax and rcx and compared
 (fn i_s3 ((c Cpu) (vx (BitVec 64)) (vy (BitVec 64)) (a Nat) (ix Instr) (iy Instr)) Cpu
@@ -329,8 +335,9 @@
 ;; not taken and the first branch's code runs, where it does not the jump lands on the second's
 (theorem if_core
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -367,7 +374,7 @@
    (ce (List Instr))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hvx (= (ieval rs ls mi x) (some vx)))
    (hvy (= (ieval rs ls mi y) (some vy)))
    (hrb (= (wrun n1 p wx rs dp (if (icmp cc vx vy) t e) ls mi o) (some out)))
@@ -396,9 +403,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (have hlc (locs c nl ls)
       (exact (locs_framed c0 tbl clo chi f (+ d 6) m0 c j (saved c0) nl ls sl w hls hsl)))
@@ -478,8 +486,8 @@
              ((exact hcc))
              ((rw eA) (exact hr))))
          (exact
-           (arrives_from rs f (+ d 6) c0 c (i_s3 c vx vy a ix iy) o out r03
-             (if_branch p wx rs dp tbl clo chi xs fs ts zs bw n1 t ct
+           (arrives_from ds f (+ d 6) c0 c (i_s3 c vx vy a ix iy) o out r03
+             (if_branch p wx rs ds dp tbl clo chi xs fs ts zs bw n1 t ct
                (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9))
                ls
                mi
@@ -505,7 +513,8 @@
                hj
                hag
                hkm
-               hdo))))
+               hdo
+               (ranges_framed hra r03 w w3)))))
        (false ()
          (have hcc (= (cc_holds (jcc_not cc) (Cpu.flags (i_s3 c vx vy a ix iy))) (some true))
            (exact (jcc_not_ok cc vx vy false hc)))
@@ -536,8 +545,8 @@
              ((exact hcc))
              ((rw eA) (exact hr))))
          (exact
-           (arrives_from rs f (+ d 6) c0 c (i_s3 c vx vy a ix iy) o out r03
-             (if_branch p wx rs dp tbl clo chi xs fs ts zs bw n1 e ce
+           (arrives_from ds f (+ d 6) c0 c (i_s3 c vx vy a ix iy) o out r03
+             (if_branch p wx rs ds dp tbl clo chi xs fs ts zs bw n1 e ce
                (+ (+ a (+ (+ (List.length (encode ix)) (List.length (encode iy))) 9)) (isize ct))
                ls
                mi
@@ -563,12 +572,14 @@
                hj
                hag
                hkm
-               hdo))))))))
+               hdo
+               (ranges_framed hra r03 w w3)))))))))
 ;; ---- a branch -----------------------------------------------------------------------------------
 (theorem sim_if
   ((p (List IFn))
-   (wx (-> Nat (List (BitVec 64)) Mem Os (Option Outcome)))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -600,7 +611,7 @@
    (sl (List (BitVec 64)))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hrun (= (wrun (FS n1) p wx rs dp (SIf x cc y t e) ls mi o) (some out)))
    (hcs (= (cstm xs fs ts zs p nl a (SIf x cc y t e)) (some code)))
    (hpl (placed tbl a code))
@@ -611,9 +622,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (have hm (<= (+ (mx (sneed xs fs ts zs bw p nl t) (sneed xs fs ts zs bw p nl e)) (* bw dp)) j)
       (exact hsn))
@@ -646,7 +658,8 @@
                                     (rw (<- (And.right g6)))
                                     (exact hpl))
                                   (exact
-                                    (if_core p wx rs dp tbl clo chi xs fs ts zs bw n1 x cc y t e ls
+                                    (if_core p wx rs ds dp tbl clo chi xs fs ts zs bw n1 x cc y t e
+                                      ls
                                       mi
                                       o
                                       out
@@ -685,4 +698,5 @@
                                       hj
                                       hag
                                       hkm
-                                      hdo))))))))))))))))))))))
+                                      hdo
+                                      hra))))))))))))))))))))))

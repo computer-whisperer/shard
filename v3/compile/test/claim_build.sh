@@ -8,8 +8,9 @@
 # producer's program on such a buffer, `rev`, by hand, the first whose code BUILDS A VALUE
 # OF LINKED PARTS, a chain of cells in a region (v3/compile/lib/region.shard), `back` and
 # `sift`, two producers' programs on such a region, `thrice`, by hand, the first that
-# FREES MEMORY AND USES IT AGAIN: a pool of blocks with a free list beside a region
-# (v3/compile/lib/pool.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
+# FREES MEMORY AND USES IT AGAIN: a pool of blocks with a free list beside a region, the
+# pool's memory said as pieces that lie apart (v3/compile/lib/blocks.shard,
+# blocks_reg.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
 # AND GOES ON, its file's theorem within a stated depth (v3/compile/x86/file.shard
 # `file_ends_deep`), `mirror`, a producer's program with such a function, and `tree`, by hand,
 # the first whose data is A TREE: a text read into blocks in a region by a function that calls
@@ -18,14 +19,19 @@
 # producer's too, which is FUNCTIONS WITH NO
 # FILE: three that make a list in a buffer their caller gives and two that write one whole
 # (v3/compile/lib/fill.shard); of it the claim, the build, the facts and the ties are held, and
-# nothing of a file — and `lex`, by hand, the lexer of the formatter (v3/tools/shardfmt), its
+# nothing of a file — and `own`, by hand, functions with no file too: seven that WRITE IN
+# PLACE, on memory said as pieces that lie apart (v3/compile/lib/own.shard, blocks.shard) — a
+# block taken from a pool and given back, a chain of cells built and given back —, the walk
+# handed the library's names by the kit — and `lex`, by hand, the lexer of the formatter (v3/tools/shardfmt), its
 # source unchanged, as a PROGRAM: the file named by its argument read into a room and lexed,
 # the tokens written a line each and the status saying how it went. The first whose values
-# are of TYPES OF THE MEANING'S OWN, laid out by a description and built in memory an
-# allotting library gives (v3/compile/lib/shape.shard, heap.shard; ties whose answer is a
-# relation, v3/compile/tie_r.shard), read from a span of bytes (lib/span.shard) and written
-# as a list of bytes copied into one block (lib/flat.shard): thirty-three ties, the loop's by
-# induction on the input; of its file the processor's runs are held — what each writes to
+# are of TYPES OF THE MEANING'S OWN, and they stand AS A C LEXER HAS THEM (v3/compile/lib/
+# recs.shard): the state the loop's own words, the open token a stretch of the input, a token
+# a record of three words in an array open at the allotting library's mark (lib/heap.shard;
+# ties whose answer is a relation, v3/compile/tie_r.shard) — nothing allotted a byte read —,
+# the input a span of bytes (lib/span.shard), the lines pushed a byte at a time at the mark:
+# twelve ties, the loop's ONE, split on the input, the state, a string's flag and an atom's
+# bytes; of its file the processor's runs are held — what each writes to
 # THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard) — and no case on the
 # model, as of `show`'s — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
 # the kernel's `open` itself and the platform's `read_all` across the module's view, and of
@@ -75,7 +81,7 @@
 # With no argument every program is checked, at most V3_CLAIM_JOBS of them at a time (default
 # 3) AND BY MEMORY: a program's build holds about 4 GB while it lasts, and the built
 # program's run after it — the claim's proofs, the two views' directories checked, and every
-# theorem checked once more linked — from 1 GB to 25, by the program (measured:
+# theorem checked once more linked — from 1 GB to 20, by the program (measured:
 # docs/OPEN.md §1; a bound for each: `peak`, below). A program
 # is started where the peaks of those running and its own stay within V3_CLAIM_GB (default:
 # seven tenths of the memory free at the start, at most 280). NATIVE ONLY — an entrypoint of
@@ -84,7 +90,7 @@
 # of the toolchain's two views: half a minute on their kept checks, which `v3/build.sh --keep`
 # makes — about three minutes, once for a loader — and the sweep runs before its builds start;
 # about three minutes for a build that finds none and checks the two itself. Its run is one
-# to five minutes, `lex`'s nine) — after `v3/build.sh --all`.
+# to five minutes, `lex`'s twenty) — after `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -92,17 +98,17 @@ ME=v3/compile/test/claim_build.sh
 # the most a program's run holds, in GB (docs/OPEN.md §1), for the sweep's lanes
 peak() {
   case $1 in
-    lex) echo 28;;
+    lex) echo 22;;
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
-    fills) echo 5;;
+    fills|own|ownf|scratch) echo 5;;
     *) echo 7;;
   esac
 }
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend fills lex tell
+  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend scratch fills own ownf lex tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -156,6 +162,10 @@ P=$1
 # the order it states them — a function's after those of the functions it calls. FILE: the
 # name of the file's theorem; none for functions that are no program
 FILE=${P}_file_ends
+# VIEWS: the views a program's theorems rest on, where they are not the two below — `scratch`,
+# a file with no module but the system call's code; `ownf`, functions with no file that call
+# the platform's `write_all`
+VIEWS=
 case $P in
   greet) TIES="greet_at_tie"; FACTS="greet_status";;
   say)   TIES="say_at_tie0 say_at_tie1 say_at_tie2 say_at_tie3"; FACTS="say_line_stops say_status say_each_stops";;
@@ -181,8 +191,11 @@ case $P in
   tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
-  lex)   TIES="heap_alloc_tie blk_mk2_tie blk_mk3_tie lx_em_tie lx_rev_toks_tie lx_step_none_tie lx_atom_brace_tie lx_atom_flush_tie lx_atom_delim_tie lx_st_atom_tie lx_st_str_tie lx_st_comment_tie lx_step_tie lx_end_atom_tie lx_end_com_tie lx_end_tie go_mk_tie lx_move_tie lx_stop_tie lx_loop_tie lx_strlen_tie lx_blen_tie lx_bfill_tie lx_put_tie bcons_mk_tie lx_line1_tie lx_line2_tie lx_tok_out_tie lx_toks_out_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
-  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, fills, lex, tell)"; exit 1;;
+  own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
+  ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
+  scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world";;
+  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
+  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, fills, own, ownf, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -203,8 +216,9 @@ RUN=("$MODEL")
 # the meaning runs on the model's World: the kernel's view is a root, its implementation linked
 SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard v3/os/world -- "$P")
 # THE VIEWS a program's theorems rest on, whose directories its run checks and links: the
-# kernel's, and the platform module's for a program that has a file
-VIEWS="v3/os/world v3/compile/plat/io"; [ -n "$FILE" ] || VIEWS="v3/os/world"
+# kernel's, and the platform module's for a program that has a file — but one whose only
+# outside function is the system call (`scratch`)
+[ -n "$VIEWS" ] || { VIEWS="v3/os/world v3/compile/plat/io"; [ -n "$FILE" ] || VIEWS="v3/os/world"; }
 THEOREMS="$TIES $FILE"
 n=$(echo $THEOREMS | wc -w)
 
@@ -222,7 +236,8 @@ if [ "$P" = lex ]; then
 fi
 # and the meaning's file proves nothing of what the build makes: the family has no instance
 # written by hand
-checks=$((checks+1)); [ "$(grep -c -E '^\(theorem [a-z0-9_]+_(status|stopped|dead|stops)[ )]' $E/${P}_src.shard)" = 0 ] || bad "$E/${P}_src.shard states a fact the build makes"
+# (functions tied to no meaning of a file of their own — `ownf` — have none)
+[ ! -f $E/${P}_src.shard ] || { checks=$((checks+1)); [ "$(grep -c -E '^\(theorem [a-z0-9_]+_(status|stopped|dead|stops)[ )]' $E/${P}_src.shard)" = 0 ] || bad "$E/${P}_src.shard states a fact the build makes"; }
 
 # ---- (2) the program: loaded checked against the view, built natively. The build keeps its
 # text under the binary's name (v3/bin/emit/), so each program's binary has a name of its own
@@ -294,6 +309,9 @@ for i in "${!WANT[@]}"; do
   checks=$((checks+1)); [ "$sy" = "${WANT[$i]}" ] || bad "in case $((i+1)) the theorem says: $sy — expected: ${WANT[$i]}"
   checks=$((checks+1)); [ "$rn" = "$sy" ] || bad "in case $((i+1)) the model's run is: $rn — the theorem says: $sy"
 done
+# and the runs a theorem leaves to the kernel's answers to requests for memory, which a World
+# does not show: the model's run on each such kernel (cases.sh `model_runs`, of `scratch`)
+! declare -F model_runs > /dev/null || model_runs
 
 # ---- (5) the processor
 if [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ]; then
