@@ -162,7 +162,9 @@ P=$1
 # the order it states them — a function's after those of the functions it calls. FILE: the
 # name of the file's theorem; none for functions that are no program
 FILE=${P}_file_ends
-# VIEWS: the views a program's theorems rest on, where they are not the two below
+# VIEWS: the views a program's theorems rest on, where they are not the two below — `scratch`,
+# a file with no module but the system call's code; `ownf`, functions with no file that call
+# the platform's `write_all`
 VIEWS=
 case $P in
   greet) TIES="greet_at_tie"; FACTS="greet_status";;
@@ -190,7 +192,7 @@ case $P in
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
   own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
-  ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=;;
+  ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world";;
   lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
   *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, fills, own, ownf, lex, tell)"; exit 1;;
