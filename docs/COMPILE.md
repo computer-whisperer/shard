@@ -188,7 +188,12 @@ module behind a view that publishes what a call does to the mapped ranges and th
 (`v3/compile/plat/mem`; `LAW.md` §6, 53), the program's functions are tied from that in a
 form that may end early in a failure the code declares, a caller's tie proven from its
 callee's alone, and its file's theorem says the declared status beside the meaning's
-(`v3/compile/tie_f.shard`, `v3/compile/plat/ma.shard`, `v3/compile/x86/file_or.shard`). The tree does not hold:
+(`v3/compile/tie_f.shard`, `v3/compile/plat/ma.shard`, `v3/compile/x86/file_or.shard`). And
+one reads a file of any size, `show`: a module above the memory module reads an open
+descriptor in rounds of a fixed count into a buffer that doubles — a range of twice the
+count asked for, the words copied, the old range given back — and publishes the buffer it
+leaves, a new range before the ranges it was called at, with all the file in it
+(`v3/os/whole.shard`, `v3/compile/plat/whole`; `LAW.md` §6, 53). The tree does not hold:
 hand-written code at a seam — but the system call's nine instructions —, a library's
 function whose run opens a call that may nest, and a module that keeps a low form (below):
 the six modules first written in this form, each publishing a low form, are retired
@@ -381,7 +386,10 @@ failed write's in `scratch` (`v3/compile/examples/scratch`), whose meaning's sta
 whose code asks the platform's memory module for a page: its file is proven to end with 42, or with the
 declared status 75 where the kernel has no memory or fails the return of it, or ended by the
 kernel — which of them by the kernel's answers to requests for memory, an input of a run
-that a World does not show (`LAW.md` §6, 49). The host call there is the
+that a World does not show (`LAW.md` §6, 49). `show` (`v3/compile/examples/show`) is the
+second: it reads the file its argument names, whatever its size, and writes it out, and its
+file is proven so for every list of arguments and of answers — or stopped with 75 where the
+kernel had no memory for the file. The host call there is the
 platform's `write_all`, an ordinary function over the system calls of the kernel's view
 (`v3/os/world`, `v3/os/write.shard`) and no extern (`LAW.md` §3, 10; §6, 42).
 How this section's fact, which names `main`'s program and the evaluator's host calls, is
@@ -445,11 +453,11 @@ Open in §5's form, each found by the trial or by the review before it:
   answer on the outside that is written by hand; `write_all` and `read_all` are compiled over
   it, and one program opens a file and reads it (`v3/compile/README.md`, "A program that
   writes", "A file of several modules"). Not in the form: a file written other than the
-  standard output; `close`; a room whose size the input decides — a room is a count of words fixed in the file, which the start leaves under the stack pointer (`v3/compile/x86/startup.shard`) —; a program that fills a buffer
+  standard output; `close`; a room of a file's own whose size the input decides — a room is a count of words fixed in the file, which the start leaves under the stack pointer (`v3/compile/x86/startup.shard`); memory whose size the input decides is asked of the platform, by the reader of a whole file —; a program that fills a buffer
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of
-  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the platform's memory module for a page and gives it back, `scratch`, and none keeps memory so asked for, allots over it or asks for a size it computed); a World a program
+  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the platform's memory module for a page and gives it back, `scratch`, and one reads a whole file into memory that doubles, `show` — the reader under it asks for a size it computed and keeps what it was granted from round to round —; none allots over memory so asked for, and none keeps it past its entry's return); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,

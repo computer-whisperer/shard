@@ -1213,6 +1213,27 @@ admitted that the logic does not derive.
     other ranges than it was entered with; and a fact a build makes of each function of a
     meaning, that it only adds to what is written.
 
+54. *The agent's choices in the memory module stand, and the reader is built on them.* With
+    the report that the memory module and a test of the reader's loop had landed, the agent
+    listed its choices — `ext_f.shard`, what a caller is given of another module's function
+    that changes the mapped ranges, counted among the compile system's own files, the test
+    that holds ruling 37's line edited for it; inside ruling 53's sentence, that "ask" answers
+    0 for a count of 0 or above 2^47, that "give back" takes the count the "ask" was given,
+    and that it answers 1 where it is not done; `scratch` converted to the module, not
+    duplicated; `hop`, the loop's test, a thirtieth program of the sweep; a fix of the proof
+    step in one function beyond its tables — and three things it intended for the reader:
+    each round a call of the platform's read loop for 65536 bytes, a short round the last;
+    the reader exits with 75 itself where memory is refused; and "the first copy on growth
+    is a byte at a time, using lemmas the tree already has". The owner: "Good. Let's
+    continue with the reader." (A bare assent: checkpoints.) Built otherwise than said, and
+    reported so: the copy is a WORD at a time — the intermediate language has no store of
+    one byte, and the agent's sentence was wrong. What the agent chose in building the
+    reader was not put to the owner one by one (`DECISIONS.md`, "A WHOLE FILE READ INTO
+    MEMORY THAT DOUBLES"): among them that `sys_f.shard`, the kernel's `open` in a tie that
+    may end early, is counted among the compile system's own files — the test edited once
+    more —, that the status 75 is fixed in what a caller of the reader is given, and that
+    `show` was converted to the reader, its room of a mebibyte and its status 3 gone.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording

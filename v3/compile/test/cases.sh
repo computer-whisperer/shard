@@ -877,11 +877,13 @@ case $P in
     }
     ;;
   show)
-    # the file named by the argument after the name, written out: opened, read into a room of
-    # 1048576 bytes — which the start leaves under the stack pointer and pushes no word of
-    # (x86/startup.shard) —, written. NO CASE ON THE MODEL: the runner gives a kernel no file;
-    # the processor's runs are these
-    SIZE=1674; STEPS=0
+    # the file named by the argument after the name, written out: opened, ALL OF IT read into
+    # memory the reader asks the platform for — a buffer of 131072 bytes that doubles
+    # (plat/whole_ir.shard) —, written, the buffer given back. Its theorem leaves to the
+    # kernel's answers to requests for memory whether a run ends as the meaning says or with
+    # 75 (x86/file_or.shard). NO CASE ON THE MODEL: the runner gives a kernel no file; the
+    # processor's runs are these
+    SIZE=3143; STEPS=0
     shown() { # WHAT STATUS EXPECTED-OUTPUT|- ARG…: the file run with ARG…
       local what=$1 want=$2 exp=$3 got; shift 3
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
@@ -889,18 +891,18 @@ case $P in
       checks=$((checks+1)); if [ "$exp" = - ]; then [ ! -s "$OUT/chip.out" ]; else cmp -s "$exp" "$OUT/chip.out"; fi || bad "$what: the output is not what was expected"
     }
     chip_runs() {
-      local rc
+      local rc n v first= n0=0 n75=0 late= order=
       printf 'hello, file\nsecond line\n' > "$OUT/small"; : > "$OUT/empty"
-      head -c 5000 /dev/urandom > "$OUT/b5000"; head -c 100000 /dev/urandom > "$OUT/b100k"
-      head -c 1048575 /dev/urandom > "$OUT/bmax"; head -c 1048576 /dev/urandom > "$OUT/bfull"
       shown "a small file" 0 "$OUT/small" "$OUT/small"
       shown "no argument" 2 -
       shown "a path that is not there" 1 - "$OUT/absent"
       shown "an empty file" 0 - "$OUT/empty"
-      shown "5000 bytes" 0 "$OUT/b5000" "$OUT/b5000"
-      shown "100000 bytes" 0 "$OUT/b100k" "$OUT/b100k"
-      shown "1048575 bytes, the room less one" 0 "$OUT/bmax" "$OUT/bmax"
-      shown "1048576 bytes, which leave no byte of the room free" 3 - "$OUT/bfull"
+      # sizes about a round's 65536 bytes, about what the first buffer holds (131072 less its
+      # two words), and past it: the buffer doubles once, three times, six times
+      for n in 5000 65535 65536 65537 131055 131056 131057 262144 1048576 5000000; do
+        head -c $n /dev/urandom > "$OUT/b$n"
+        shown "$n bytes" 0 "$OUT/b$n" "$OUT/b$n"
+      done
       shown "a path of 5000 bytes" 2 - "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
       shown "a directory, whose read fails" 74 - "$OUT"
       if [ -c /dev/full ]; then
@@ -911,6 +913,23 @@ case $P in
       printf 'one\ntwo\nthree\n' > "$OUT/three"
       { printf 'one\n'; sleep 0.2; printf 'two\n'; sleep 0.2; printf 'three\n'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
       checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/three" "$OUT/chip.out" || bad "a file given in three pieces is not written whole (status $rc)"
+      # THE KERNEL REFUSES A REQUEST: under a limit on the process's address space (in
+      # kilobytes), on a file of 1048576 bytes — four buffers asked for. A process that starts
+      # ends with the declared status 75, nothing written, where the limit leaves no room for
+      # a buffer, and with 0 and the whole file above that; nothing else, and the refusals
+      # below the grants
+      for v in $(seq 64 64 4096) 8192 16384; do
+        rc=$( (ulimit -v $v; "$F" "$OUT/b1048576" > "$OUT/lim.out" 2>/dev/null) 2> /dev/null; echo $? )
+        case $rc in
+          0) n0=$((n0+1)); first=${first:-$v}; cmp -s "$OUT/b1048576" "$OUT/lim.out" || late="$late $v:0-but-not-the-file";;
+          75) n75=$((n75+1)); first=${first:-$v}; [ $n0 = 0 ] || order="$order $v"; [ ! -s "$OUT/lim.out" ] || late="$late $v:75-but-wrote";;
+          *) [ -z "$first" ] || late="$late $v:$rc";;
+        esac
+      done
+      checks=$((checks+1)); [ $n75 -gt 0 ] || bad "under no limit on its address space did the file end with 75: the kernel's refusal of memory is not shown"
+      checks=$((checks+1)); [ $n0 -gt 0 ] || bad "under no limit on its address space did the file end with 0"
+      checks=$((checks+1)); [ -z "$late" ] || bad "a process that started under a limit ended otherwise than with 0 and the file, or with 75 and nothing:$late"
+      checks=$((checks+1)); [ -z "$order" ] || bad "the file ended with 75 under a limit above one it ended with 0 under:$order"
     };;
   lex)
     # the file named by the argument after the name, read into the first 118000 bytes of a room

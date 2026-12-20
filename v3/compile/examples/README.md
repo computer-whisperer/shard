@@ -33,7 +33,7 @@ build makes every proof, K checks each, and the executable is written from the t
 
 | kind of task | programs | what is new in it |
 |---|---|---|
-| a file opened and read into a room of the program's own, then written | `show` | the kernel's `open` called by the program itself, `read_all` called across the platform module's view — a function that writes memory and the World —, a room shown by one test of a count, and what is written proven from the calls' laws alone |
+| a file of any size opened, read whole and written | `show` | the kernel's `open` called by the program itself, in a tie that may end early; the platform's reader called across its view — it leaves a buffer in memory it asked the platform for, a new range before the caller's —, the bytes written from the buffer and the buffer given back; and what is written proven from the calls' laws alone |
 
 ## A program and a library behind a view, each built on its own, linked
 

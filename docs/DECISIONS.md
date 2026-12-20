@@ -3254,7 +3254,7 @@ entries are explained under "Measured" at the end.
   below the data and move every data word's address in the lemmas that hand them over.
   NOTHING NEW IS ASKED OF THE KERNEL IN KIND: a file's theorem already states how many
   words of stack it assumes under the stack pointer (`stack_ok`), and that number grows by
-  the room. It is asked in amount: `show`'s theorem assumes a mebibyte, and under a stack
+  the room. It is asked in amount: the lexer's theorem assumes six mebibytes, and under a stack
   limit below that the kernel ends the process at the room's first touch — a segmentation
   fault, of which the theorem says nothing because its assumption is not met.
   NOTHING IS SAID OF WHAT A ROOM HOLDS: a buffer's and a region's ties asked only where it
@@ -3737,6 +3737,90 @@ entries are explained under "Measured" at the end.
   that the statement apply a function of the meaning that calls itself under a measure, so
   a loop with nothing to say of the World still has a meaning that counts
   (`hop_src.shard` `idle`). Measured: the tie filled in 13 s; 21 checks in the sweep.
+
+- **A WHOLE FILE READ INTO MEMORY THAT DOUBLES: the reader's module behind a view, and `show`
+  on it** (`LAW.md` §6, 53 and 54; `v3/os/whole.shard`, `v3/compile/plat/whole_ir.shard`,
+  `plat/wh.shard`, the view `plat/whole`). THE MEANING is rounds of a fixed count:
+  `(read_all fd 65536 w)` until a round gives fewer bytes than it asked for (ruling 53's
+  option 1; no count in it turns on where the bytes are kept). The agent's choices, not put
+  to the owner one by one:
+  THE BYTES AND THE WORLD ARE TWO FUNCTIONS of the same rounds (`read_bytes`, `read_world`;
+  `read_whole` is the pair): a tie's World and its relation then normalise to a test each,
+  and what the rounds do after a stop is one fact. THE ROUNDS ARE BOUNDED BY A LIST, as
+  `read_all`'s are, of 2^47 for the whole file — one no run reaches, since a round that goes
+  on has read 65536 bytes and no granted range ends above 2^47; so a caller is asked
+  nothing of the file's size. With no round left the meaning reads ONE LAST ROUND, so that
+  the code's read is the meaning's in that case too, and the case itself is closed by a
+  lemma that settles the code's test there (`wh_spent`: the bound says the bytes read are
+  2^47, and a buffer's range says they are not) — the form `plat/wl.shard` `wl_done_nil` has
+  for a loop whose bound is its count. Turned down: a count as the bound (`(count n)`): the
+  proof step denies a test of the meaning that the code did not make only where an equation
+  was learned in the branch, so a bound the code never tests is never settled; a bound by
+  what the descriptor has left to give (it needs the file to be shorter than the bound,
+  which a caller would have to show of every file). As written the meaning is NOT RUNNABLE
+  BY AN ENGINE — a list of 2^47 —, as `read_all`'s is in the small; a count with a lemma
+  that the two agree is the mend when a host implements the World (`OPEN.md` §2).
+  THE CODE is four functions over four outside functions (the kernel's call for the exit,
+  the memory module's two, the platform's `read_all`): a copy of words, the buffer made
+  roomy, the rounds, the entry. THE BUFFER: the count asked for in its first word, the
+  count of bytes in its second — stored at the return —, the bytes from its seventeenth
+  byte; the first is 131072 bytes; where fewer than 65536 are free a range of TWICE the
+  count is asked for, the WHOLE old count copied a word at a time (the buffer is within a
+  round of full when it grows; the intermediate language has no store of one byte, so a
+  byte's copy was never to be had: `LAW.md` §6, 54), the old range given back. THE READER
+  EXITS WITH 75 ITSELF where the kernel has no memory or does not take a range back (ruling
+  49's default for a module above the memory module): what a caller is given has that
+  status in it, so a program that calls the reader declares 75 as its own failure too —
+  turned down for now: a status the caller names, which the code would have to be handed.
+  WHAT IS PUBLISHED (`wholes_at`, at every ranges): on a descriptor that is open, the
+  address of a buffer — one new range before the ranges it was called at, which may be
+  granted beside them — that holds all the descriptor had left to give, their count in its
+  second word, the memory as it was on all that was mapped, at the World the rounds leave;
+  or the process stopped on the way. ONE LAW, the entry's tie; the ties of the three
+  functions under it are the implementation's own theorems, proven by the same build and
+  stated by no view — where the platform's two older modules publish their loops' ties.
+  WHAT THE COMPILE SYSTEM GAINED, each general and none naming the reader: a call of a
+  module's own function tied by a relation of the ranges (`tie_f.shard` `fat_call_g`); a
+  call of an outside function so tied that leaves another World (`ext_f.shard`
+  `fat_ext_gw`); the kernel's `open` taken by what it answered, and an exit the meaning
+  makes, in a tie that may end early (`sys_f.shard`, counted among the compile system's own
+  files as `sys.shard` is: the agent's choice, the test of the line edited for it); the
+  file's form for a program of its arguments that may end early (`x86/file_or.shard`
+  `file_ends_as_or`, a row of the file step's forms). And of the platform: that an open
+  descriptor is still open after the rounds where the process still runs
+  (`os/read.shard` `read_go_open`), that reading writes nothing (`os/grows.shard`), the two
+  functions' facts at every ranges and the rules of a call of each in a tie that may end
+  early (`plat/io_ir.shard` `reads_any`, `writes_any`; `plat/io_f.shard`).
+  MET IN BUILDING IT, each a limit of the proof step that shaped a rule and none worked
+  around in the program: a fact of a LIVE World — the descriptor is still open after a
+  read; an `open` answered a descriptor below 2^31 — cannot be a premise a build solves,
+  since a tie's continuation is stated at a World and its liveness is known only inside
+  the rule; so such a fact is proven inside a caller's rule and handed to what follows
+  (`fat_read_by`, `fat_sys_open_by`). A rule whose premise names a call's words with
+  structure gets an unreduced lookup in the environment for a word it leaves unknown, and
+  a lemma's conclusion then fails to match what follows; the rules here state the words as
+  one premise and what they are as another. A folded relation after a call is useless to a
+  walk, so the buffer made roomy and the reader each have a caller's rule that hands the
+  relation's parts on as hypotheses (`fat_ensure_by`, `fat_whole_by`), as the memory
+  module has. A session that links a program with several libraries is handed ONE kit for
+  them, since two kits joined give the first one's rules where both name a form
+  (`plat/whole_kit.shard` `whole_link_kit`).
+  `show` WAS CONVERTED, not twinned: it reads a file of any size where it read at most a
+  mebibyte into a room its start left, and its status 3 for a file too large is gone. It
+  GIVES ITS BUFFER BACK before it returns — the count loaded from the buffer's first word
+  —, since the file's form asks that the entry leave the ranges it was entered with; a
+  form for an entry that keeps memory to its end is not built (`OPEN.md` §2).
+  Measured (2026-12-20, the dev box): the module's pass probed before any tie; its four
+  ties filled by the walk — the copy and the buffer made roomy at the first run, the
+  rounds and the entry at the third, after one fact of growth and the two rules restated
+  — in 9, 12, 110 and 14 s, the law discharged; about 1,700 lines of lemmas by hand
+  (`plat/wh.shard`), every one accepted at its first or second checked load. `show` on it:
+  nine questions filled at the first run, 99 s; its link with the four views on no
+  parameter, 6 min; the file 3,143 bytes where it was 1,674. On the processor: files of 0
+  to 40,000,000 bytes written out byte for byte, among them 65535, 65536, 65537 and the
+  three about the first buffer's 131056; 1 and 2 as before; under a limit on the address
+  space, 75 and nothing written, or 0 and the whole file, nothing else once a process
+  starts.
 
 - **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
   from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a

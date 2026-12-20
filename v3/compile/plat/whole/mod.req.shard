@@ -1,0 +1,106 @@
+;;; v3/compile/plat/whole — A WHOLE FILE READ INTO MEMORY THAT DOUBLES, BEHIND A VIEW
+;;; (docs/LAW.md §6 ruling 53): what a program that reads a file of any size rests on. The
+;;; module's code is public data (../whole_ir.shard `whole_prog`); here is THE LAW — its
+;;; entry's code is tied by the relation of what the reader leaves (../wh.shard `whole_got`:
+;;; a buffer before the ranges it was called at, holding all the descriptor had left to give),
+;;; at the World the rounds leave (os/whole.shard), in any program that has the module's four
+;;; functions at their indices and, as its outside functions, the system call, the memory
+;;; module's `get` and `put` and the platform's `read_all`, at any ranges; or the process has
+;;; stopped on the way, exited with 75 or ended by the kernel — and THE LINK: an outside
+;;; function that answers as the module's entry runs is what a caller is given
+;;; (`wholes_linked`; ../wh.shard `wholes_at`). What the module's other three functions do is
+;;; its own (whole.shard): no law states it. The law's proof is the module's own build's
+;;; (../whole_build.shard).
+(import "../whole_ir.shard")
+(import "../wh.shard")
+(import "../io_f.shard")
+(use std.mem)
+(use os.how)
+(use os.world)
+(use os.whole)
+(use compile.ir)
+(use compile.ir.IFn)
+(use compile.ext_at)
+(use compile.ext_f)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.map)
+(use compile.plat.ma)
+(use compile.plat.wh)
+(use compile.plat.io_ir)
+(use compile.plat.io_f)
+(use compile.plat.whole_ir)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.maps)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- THE LAW of the entry, function 3 ---------------------------------------------------------------
+(requirement whole_tied
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (f0 (= (fn_at p 0) (some wh_code0)))
+   (f1 (= (fn_at p 1) (some wh_code1)))
+   (f2 (= (fn_at p 2) (some wh_code2)))
+   (f3 (= (fn_at p 3) (some wh_code3)))
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hget (gets_at wx 1))
+   (hput (puts_at wx 2))
+   (hread (reads_any wx 3))
+   (R0 (List Seg))
+   (fd Nat)
+   (m Mem)
+   (w0 World)
+   (left (List Nat))
+   (hfd (< fd 2147483648))
+   (hu (= (unread fd w0) (some left))))
+  (fn_ties_gin p wx R0 wh_code3 (cons (w64 fd) nil) m w0 (whole_got R0 m (whole_bytes fd w0))
+    (whole_world fd w0)
+    0
+    75))
+
+;; ---- the link -----------------------------------------------------------------------------------------
+;; where outside function j of a run answers, at every ranges, as the module's entry runs —
+;; the module's own outside functions the system call, the memory module's two and the
+;; platform's `read_all` —, it is the reader. (The equation of the answers stands last: a
+;; build's search solves the last premise first, and it is the one that says what the
+;; module's own outside functions are.)
+(theorem wholes_linked
+  ((wx2 (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (j Nat implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hget (gets_at wx 1))
+   (hput (puts_at wx 2))
+   (hread (reads_any wx 3))
+   (hj
+     (forall ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j rs vs m o) (run_ext whole_prog wx rs 0 wh_code3 vs m o)))))
+  (wholes_at wx2 j)
+  (by
+    (unfold wholes_at)
+    (intro rs fd m w0 left hfd hu)
+    (have f0 (= (fn_at whole_prog 0) (some wh_code0)) rfl)
+    (have f1 (= (fn_at whole_prog 1) (some wh_code1)) rfl)
+    (have f2 (= (fn_at whole_prog 2) (some wh_code2)) rfl)
+    (have f3 (= (fn_at whole_prog 3) (some wh_code3)) rfl)
+    (exact
+      (ext_of_tie_g whole_prog wx rs 0 wh_code3 wx2 j (hj rs) (cons (w64 fd) nil) m w0
+        (whole_got rs m (whole_bytes fd w0))
+        (whole_world fd w0)
+        75
+        (whole_tied whole_prog wx f0 f1 f2 f3 hx hget hput hread rs fd m w0 left hfd hu)))))

@@ -46,7 +46,7 @@ done
 "${LOAD[@]}" $C/examples/say/say_says.shard $C/examples/show/show_says.shard > "$OUT/says.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the theorems of what is written did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|LOAD-ERROR|ERROR|POLICY' "$OUT/says.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^LOAD: .* refused 0  pending 0 .* errors 0$' "$OUT/says.txt" || { bad "their summary is not 0 refused, 0 pending, 0 errors"; grep '^LOAD:' "$OUT/says.txt"; }
-for t in os.write.write_all_writes os.read.read_go_reads compile.examples.say.say_says.say_writes compile.examples.show.show_says.show_shows; do
+for t in os.write.write_all_writes os.read.read_go_reads os.read.read_go_open os.whole_reads.read_go_takes os.whole_reads.read_rounds_reads compile.examples.say.say_says.say_writes compile.examples.show.show_says.show_shows; do
   held $t "$OUT/says.txt"
   checks=$((checks+1)); [ "$(grep "^ACCEPT $t " "$OUT/says.txt" | grep -c 'os\.world\.os_')" = 0 ] || bad "$t rests on a law of the model's part of the view"
 done

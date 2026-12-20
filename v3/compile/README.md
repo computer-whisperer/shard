@@ -1252,15 +1252,48 @@ address is refused its law by its own build: the relation does not close at that
   (`plat/ma.shard` `grantable_under`, `seg_out_second`); the call of itself is a tail call
   of a function tied by a relation of the ranges (`fat_tail_g`), what the next round
   leaves giving what this one does.
-- NOT HERE: a PROGRAM that keeps memory it asked for — a reader of a file of any size, an
-  allocator over the platform's ranges: the forms above are what one is tied in, and the
-  tree's functions that return at other ranges are the module's two and `hop` —;
-  a size the program computed; a range
+- A WHOLE FILE READ INTO MEMORY THAT DOUBLES (`v3/os/whole.shard`; `plat/whole_ir.shard`,
+  `plat/wh.shard`, the view `plat/whole`; `docs/LAW.md` §6 ruling 53). THE MEANING is the
+  platform's: an open descriptor read in rounds of a fixed count — `(read_all fd 65536 w)`
+  — until a round gives fewer than it asked for; the bytes and the World after are two
+  functions of the same rounds (`whole_bytes`, `whole_world`), bounded by a list no run
+  reaches. THE MODULE is four functions over the kernel's call, the memory module's `get`
+  and `put` and the platform's `read_all`: a copy of words; `ensure`, which returns a
+  buffer with room for a round — the one it was given, or a range of twice the count, the
+  old one's words copied and the old range given back —; the rounds; the entry. THE BUFFER
+  is a range the memory module granted: the count asked for in its first word, the count
+  of bytes in its second, the bytes from its seventeenth byte (`whole_at`). Where the
+  kernel has no memory, or does not take a range back, the module exits with 75. WHAT IT
+  PUBLISHES (`wholes_at`, at every ranges): the address of a buffer, one new range before
+  the ranges it was called at, with all that the descriptor had left to give — the memory
+  as it was on all that was mapped, at the World the rounds leave —, or the process
+  stopped on the way. ONE LAW, the entry's tie; the three ties under it are the
+  implementation's own theorems. All four are filled by the module's build with no proof
+  written (`plat/whole_build.shard`): the copy by induction on its count; the rounds by
+  induction on their bound, at ranges that change from round to round as `hop`'s do, the
+  case of no round left closed by a lemma that settles the code's test there (`wh_spent`);
+  a call of `ensure` and of the reader taken by what it leaves (`fat_ensure_by`,
+  `fat_whole_by`), and a call of `read_all` by a rule that hands on that the descriptor is
+  still open (`plat/io_f.shard` `fat_read_by`: a fact of a live World, which a rule has
+  inside it and no premise can state). By hand, in `plat/wh.shard`: what the copy comes to
+  (`cp_bytes`, `cp_outside`), the buffer after it grew (`grown_at`) and after a round
+  (`whole_at_more`), and the lemmas of a caller that holds the buffer.
+- FOR IT, IN THE COMPILE SYSTEM'S OWN FILES and naming no reader: a call of a module's own
+  function tied by a relation of the ranges (`tie_f.shard` `fat_call_g`); a call of an
+  outside function so tied that leaves ANOTHER WORLD (`ext_f.shard` `fat_ext_gw`: where the
+  process stopped in it, the callee's World is the caller's, or the caller's grows from
+  it); the kernel's `open` taken by what it answered, and an exit the meaning makes, in a
+  tie that may end early (`sys_f.shard`); and the file's form for a program OF ITS
+  ARGUMENTS that may end early (`x86/file_or.shard` `file_ends_as_or`).
+- NOT HERE: a program that keeps memory it asked for TO ITS END — `show` gives the reader's
+  buffer back before its entry returns, since the file's form asks that an entry leave the
+  ranges it was entered with —, and an allocator over the platform's ranges; a range
   grown in place, given back in part or reserved and committed as it fills, a file mapped;
   a rule by which a fact of the walk's `.both` kind goes over to the memory after a call
-  that maps; a program that writes AND may end early with a file — the growth of each of a
-  meaning's functions would be a fact its build makes, as it makes the facts of a stop; a
-  proven bound in place of the failure.
+  that maps; the growth of each of a meaning's functions as a fact its build makes, as it
+  makes the facts of a stop — `show`, which writes and may end early, has its one premise
+  of growth from the platform's own facts (`os/grows.shard`) —; a status of the reader's
+  failure that its caller names; a proven bound in place of the failure.
 
 ## A library behind a view, built on its own and linked: `tell`
 
@@ -1358,14 +1391,22 @@ the program's (`x86/file.shard`; `lnk.shard` names no machine).
   statement is one line of a claim: `(file_ends_as DATA ROOM ARGD LNK PROG IMPORTS I MEANING)`,
   `file_ends_deep` with a depth before the meaning, `file_ends_plain` of a program of no
   argument.
-- `show` (`examples/show/`) OPENS AND READS A FILE: it imports the system call, `write_all`
-  and `read_all` — `(list (Prod.mk 0 0) (Prod.mk 1 0) (Prod.mk 1 1))` —, calls `open` itself,
-  reads into a room of 131072 words — a mebibyte — that its start leaves and pushes no word
-  of, and refuses a file that leaves no byte of the room free. Its call of `read_all` is tied by the rule of a call of any tied outside
-  function (`ext_at.shard` `at_ext`) with the library's fact (`plat/io_ir.shard`
-  `reads_use`). What it writes is proven from the calls' laws with no model named
-  (`show_says.shard` `show_shows`): where the process still runs after it, there is a file at
-  the path, and the output is what was there before and then all that the file holds.
+- `show` (`examples/show/`) OPENS A FILE AND READS ALL OF IT, on FOUR parts: the system
+  call's code, the platform's input and output, its memory module, and the reader, which
+  itself imports from the three before it (`plat/whole_ir.shard` `whole_lnk`: `(LThen
+  io_mem_lnk whole_prog (list (Prod.mk 0 0) (Prod.mk 2 0) (Prod.mk 2 1) (Prod.mk 1 1)))`).
+  `show` imports the system call, `write_all`, the reader's entry and the memory module's
+  `put` — `(list (Prod.mk 0 0) (Prod.mk 1 0) (Prod.mk 3 3) (Prod.mk 2 1))` —, calls `open`
+  itself, has the reader read the file, writes the buffer's bytes and gives the buffer
+  back. What its entry assumes of the reader is closed in the file by the reader's link
+  (`wholes_linked`), whose own premises — what the reader's outside functions are — are
+  closed by the links of the modules under it, each at every ranges (`gets_linked`,
+  `puts_linked`, `reads_any_linked`): the file step's search goes down the chain of
+  modules as it goes down a lemma's premises. Its file has no data and no room: 3,143
+  bytes. What it writes is proven from the calls' laws with no model named
+  (`show_says.shard` `show_shows`, over `os/whole.shard` `read_rounds_reads`): where the
+  process still runs after it, there is a file at the path, and — of a file of fewer than
+  2^63 bytes — the output is what was there before and then all that the file holds.
 - NOT HERE: a LIBRARY's function whose run opens a call that may nest (an answer is a run at
   the depth 0); a part that is neither the system call's code nor a compiled module; leaving
   out a function or a module that nothing calls.
@@ -1383,7 +1424,8 @@ libraries in `lib/`):
   answer is a relation, `tie_r.shard`; one whose relation is of the mapped ranges too,
   `tie_g.shard`, and on it the tie that may end early in a failure the code declares,
   `tie_f.shard`, with what a caller is given of an outside function tied so, `ext_f.shard`;
-  the kernel's call, `sys.shard`), the words'
+  the kernel's call, `sys.shard`, and its `open` in a tie that may end early,
+  `sys_f.shard`), the words'
   arithmetic (`num.shard`), the pass with its proof, the file's theorem — with its form
   for a program that may end early, `x86/file_or.shard` — and the start
   (`x86/`), and the steps of a build (`walk.shard`, `file_walk.shard`, `stop_walk.shard`,
@@ -1466,9 +1508,10 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `short.shard` | A PROGRAM THAT REFUSES SOME INPUTS: `(or_short NEED LIMIT STATUS MEANING)`, the meaning of a file whose code does what a source says only where what the arguments need — a number the lowering states of them — is under a limit it tests at its entry, and ends with a status of its own for the others before anything is done; a file's theorem stated of it says which inputs are refused. It names no way of allotting memory |
 | `sys.shard` | THE KERNEL'S CALLS AS ONE OUTSIDE FUNCTION, the system call: its answer AT THE RANGES OF THE MOMENT on what is outside the process (`sys_ext`: `write`, `read`, `open`, `exit`, each by the kernel's next answer, and `mmap` and `munmap`, each by its next MEMORY answer: a range granted — its address the word, its bytes zeros, the ranges with it first —, or given back — the ranges without it —, an error, or the process's end; `sys_ext_inv`, what the answer is where it has an outcome), that the answer's outcome is tied to the view's call at the World of what is outside (`v3/os/world`), and the rule of a call of each in a function's code — `at_sys_exit`, and `at_sys_write_by`, `at_sys_read_by`, `at_sys_open_by`, which take a call by what it answered: each way it can answer is walked |
 | `lnk.shard` | WHAT A MODULE IS LINKED AGAINST: `Lnk`, what stands before a module in a file — the system call's code, then modules, each with its imports, a position and a function's index —; `lk_ans`, the answer of a function of a part, and `lk_wx`, the outside functions of a module that stands on a file with its imports. Both compute on a file written out. Nothing in it names a machine |
-| `plat/` | THE PLATFORM'S MODULE, `write_all` and `read_all` compiled: `wa.shard` (the write loop over the system call in the intermediate language; what a caller is given of it, `writes_at`; the rule of a call of it, `at_put2`), `rl.shard` (the read loop, and the lemmas its tie is made with), `wl.shard` (the write loop's), `io_ir.shard` (the module of the two, `io_prog`; where it stands in a file, `io_lnk`; what a caller is given of `read_all`, `reads_at`, `reads_use`), `io/` (THE VIEW: the two loops' ties as laws, and of them the ties a caller's proof asks for and the links, `writes_linked`, `reads_linked`), `io_kit.shard` (the module's kit, and what a program's kit is handed of it for its file), `io_build.shard` (the module's own build) AND THE PLATFORM'S MEMORY MODULE (`docs/LAW.md` §6 rulings 49 and 53): `mem_ir.shard` (its code, `get n` and `put a n` over the kernel's `mmap` and `munmap`, and where it stands in a file, `mem_lnk`), `ma.shard` (what a call does, as relations of the word, the memory and the ranges — `mem_gave`, `mem_gone` —; the count of whole pages a request comes to, `pages`, with the lemma that the code's word is that count; what a caller is given, `gets_at`, `puts_at`; the rules of a call taken by what it answered, `fat_get_by`, `fat_put_by`), the view `mem/` (the laws `get_tied`, `put_tied`, their proofs the module's own build's, and the links `gets_linked`, `puts_linked`), `mem_kit.shard`, `mem_build.shard` |
+| `plat/` | THE PLATFORM'S MODULE, `write_all` and `read_all` compiled: `wa.shard` (the write loop over the system call in the intermediate language; what a caller is given of it, `writes_at`; the rule of a call of it, `at_put2`), `rl.shard` (the read loop, and the lemmas its tie is made with), `wl.shard` (the write loop's), `io_ir.shard` (the module of the two, `io_prog`; where it stands in a file, `io_lnk`; what a caller is given of `read_all`, `reads_at`, `reads_use`), `io/` (THE VIEW: the two loops' ties as laws, and of them the ties a caller's proof asks for and the links, `writes_linked`, `reads_linked`), `io_kit.shard` (the module's kit, and what a program's kit is handed of it for its file), `io_build.shard` (the module's own build) AND THE PLATFORM'S MEMORY MODULE (`docs/LAW.md` §6 rulings 49 and 53): `mem_ir.shard` (its code, `get n` and `put a n` over the kernel's `mmap` and `munmap`, and where it stands in a file, `mem_lnk`), `ma.shard` (what a call does, as relations of the word, the memory and the ranges — `mem_gave`, `mem_gone` —; the count of whole pages a request comes to, `pages`, with the lemma that the code's word is that count; what a caller is given, `gets_at`, `puts_at`; the rules of a call taken by what it answered, `fat_get_by`, `fat_put_by`), the view `mem/` (the laws `get_tied`, `put_tied`, their proofs the module's own build's, and the links `gets_linked`, `puts_linked`), `mem_kit.shard`, `mem_build.shard` AND THE READER OF A WHOLE FILE INTO MEMORY THAT DOUBLES (`docs/LAW.md` §6 ruling 53): `whole_ir.shard` (its code, four functions over the system call, the memory module and `read_all`, and where it stands in a file, `whole_lnk`), `wh.shard` (the copy as the code makes it, `cp`, and what it comes to; the buffer, `whole_at`, and what `ensure` and the rounds leave, `roomy`, `whole_got`; the lemmas of the buffer grown, of a round and of the return; what a caller is given, `wholes_at`, with the rule of a call taken by what it leaves, `fat_whole_by`, and the lemmas of a caller that holds the buffer), `io_f.shard` (the rules of a call of `read_all` and of `write_all` in a tie that may end early, at any ranges: `fat_read_by`, `fat_write_by`), the view `whole/` (ONE law, the entry's tie `whole_tied`; the three ties under it in the implementation; the link `wholes_linked`), `whole_kit.shard` (the module's kit; one kit for a session that links a program with the three modules, `whole_link_kit`; what a program's kit is handed), `whole_build.shard`; `io_ir.shard` and the view `io/` also say the two functions AT EVERY RANGES (`reads_any`, `writes_any`, with their links) |
 | `ext_at.shard` | AN OUTSIDE FUNCTION TIED AT A WORLD: `ext_ties_at` — outside function j of a run answers an outcome that is the value's, a function's tie with the code taken out — and the rule of a call of one that leaves the memory and the World as they were (`at_ext_pure`), applied by a walk with the callee's fact a premise a kit's lemma gives; a run has one outcome (`wends_one`, `wfn_ans_one`); `run_ext`, THE ANSWER OF A COMPILED FUNCTION CALLED FROM OUTSIDE ITS MODULE — its run's outcome where it has one, by choice (`run_ext_is`, `run_ext_inv`) —; and `ext_of_tie`: where an outside function answers so, the function's tie is that outside function's. Names no machine |
-| `ext_f.shard` | AN OUTSIDE FUNCTION TIED BY A RELATION OF THE RANGES TOO, THAT MAY END EARLY: `ext_ties_gat` — outside function j, called at the ranges of the moment, has an outcome a relation of the word, the memory and the ranges it leaves holds of, at a World on the way to the function's —; the link from a function's tie (`fn_ties_gin`) to that fact of an outside function that answers as the code runs (`ext_of_tie_g`); and the rule of a call of one that leaves the World as it was (`fat_ext_g`: what follows is entered at any word, memory and ranges the relation holds of). Names no way to allot |
+| `ext_f.shard` | AN OUTSIDE FUNCTION TIED BY A RELATION OF THE RANGES TOO, THAT MAY END EARLY: `ext_ties_gat` — outside function j, called at the ranges of the moment, has an outcome a relation of the word, the memory and the ranges it leaves holds of, at a World on the way to the function's —; the link from a function's tie (`fn_ties_gin`) to that fact of an outside function that answers as the code runs (`ext_of_tie_g`); the rule of a call of one that leaves the World as it was (`fat_ext_g`: what follows is entered at any word, memory and ranges the relation holds of) and of one that leaves another World (`fat_ext_gw`); and the rule of a call, inside a tie that may end early, of an outside function tied at a World (`fat_ext_at`). Names no way to allot |
+| `sys_f.shard` | THE KERNEL'S `open`, AND AN EXIT THE MEANING MAKES, IN A TIE THAT MAY END EARLY: the call as an outside function tied at a World (`opens_ext`), the rule of an `open` taken by what it answered — a descriptor below 2^31 that is open with all of the file to give, or an error; the facts from the kernel's promise of `open`, had where the process still runs (`fat_sys_open_by`) —, and the rule of an exit that is the meaning's own (`fat_sys_exit`) |
 | `lib_build.shard` | THE BUILD OF A LIBRARY BEHIND A VIEW, a library a library's build program calls (`lib_build NAME KIT WORLD`): the directory checked against its view in a fork of the session (the toolchain's `check_open`), each proof left `auto` — a law's `fulfills` among them — answered by the walk with the library's kit, K deciding; it fails where a law is left pending. And `link_build NAME KIT LIBKIT WORLD`: one session with a program's claim built, its library checked, and the link in the logic (`session_linked`), the `LINK` records printed |
 | `ir_laws.shard` | the machine's laws: an expression's word; what a run of a statement says of its parts (`wrun_let_inv` and its like) and a run of a statement from its parts; that a run with an outcome has it on any fuel above (`wrun_more`); a rule of `wends` for each statement form — a return, a local set, a store, a branch each way, a tail call, and a call, of an outside function or of a function of the program, that returns (the two runs it joins brought to one fuel) and one in which the process ends —; and from those the rules of `iends` for code that names nothing outside (`iends_let`, `iends_call`, `iends_call_ext` and the rest), each its rule of `wends` for every outside |
 | `stretch.shard` | ONE range of n words from ANY address b (a file's data: where a kernel puts it is not the file's to know): the range, before whatever else the ranges of the moment hold (`data_rs`), and that the address of its word `off`, as a start-up computes it, does not wrap (`start_addr`). All that is asked of b: the range ends at or below 2^47 |
@@ -1544,7 +1587,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `examples/greet/`: `greet_src.shard`, `greet_ir.shard` | a program that writes: its meaning on a World, and its intermediate code — one function that calls `write_all` twice; that the code is tied and that its file ends as the meaning says is `greet_claim.shard`'s, with no proof kept |
 | `examples/up/`: `up_src.shard`, `up_ir.shard` | a program whose code stores: its meaning on a World — each character replaced by the next, one write a character —; and its intermediate code — four functions, the first of which stores; that each function's code is tied and that its file ends as the meaning says is `up_claim.shard`'s, with no proof kept |
 | `examples/say/`: `say_src.shard`, `say_ir.shard` | a program of its arguments that writes in a loop: its meaning on a World; and its intermediate code — four functions — and the count the first keeps (`count_on`); that each function's code is tied and that its file ends as the meaning says is `say_claim.shard`'s, with no proof kept; `say_says.shard`: what `say` writes, proven from the calls' laws with no model named |
-| `examples/show/`: `show_src.shard`, `show_ir.shard`, `show_kit.shard`, `show_claim.shard`, `show_build.shard`, `show_says.shard` | a program that OPENS AND READS A FILE and writes it out, by hand: its meaning over `open`, `read_all` and `write_all`; three functions that import the system call and the platform's two; the lemmas of its kit that are its own (the room, the count read, the path); its claim and build; and what it writes, from the calls' laws alone ("A file of several modules") |
+| `examples/show/`: `show_src.shard`, `show_ir.shard`, `show_claim.shard`, `show_build.shard`, `show_says.shard` | a program that OPENS A FILE, READS ALL OF IT WHATEVER ITS SIZE and writes it out, by hand: its meaning over `open`, the platform's whole-file read and `write_all`; three functions that import the system call, `write_all`, the reader's entry and the memory module's `put`; its claim, whose two functions that open and read may end early, and its build, a kit of names; and what it writes, from the calls' laws alone ("A file of several modules") |
 
 ### `test/`
 
@@ -1648,8 +1691,9 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   the facts those lemmas give;
 - a store of one byte, a division: `up` stores a word and writes its first byte, and code
   that fills a buffer stores a word a byte with eight bytes kept past the last
-  (`fill.shard`); memory whose size a program asks for — `under` shows a buffer of its
-  file's data has room by a test of a length, and says what is done where it has not —, a
+  (`fill.shard`); a room of a program's own file whose size it asks for — `under` shows a
+  buffer of its file's data has room by a test of a length, and says what is done where it
+  has not; memory asked of the platform is the reader's, of a whole file —, a
   list made back to front or in place, a function that stores more than one byte past the
   list it reads and a program that writes two regions;
 - a view, in the form a seam now has, of a function that takes or returns a value of a type

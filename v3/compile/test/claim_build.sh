@@ -33,9 +33,12 @@
 # twelve ties, the loop's ONE, split on the input, the state, a string's flag and an atom's
 # bytes; of its file the processor's runs are held — what each writes to
 # THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard) — and no case on the
-# model, as of `show`'s — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
-# the kernel's `open` itself and the platform's `read_all` across the module's view, and of
-# its file the processor's runs are held and no case on the model (the runner gives a kernel
+# model, as of `show`'s — and `show`, by hand, the first that OPENS A FILE AND READS IT, ALL OF
+# IT WHATEVER ITS SIZE: it calls the kernel's `open` itself and the platform's reader of a
+# whole file across its view (v3/compile/plat/whole: memory asked of the platform that
+# doubles), on four parts — the system call, the platform's input and output, its memory
+# module, the reader —, and of its file the processor's runs are held, under limits on its
+# address space among them, and no case on the model (the runner gives a kernel
 # no file) — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
 # A VIEW, built on its own and linked: a script of its own (seam_link.sh), run here as a
 # program of the sweep. Each is a
@@ -98,6 +101,7 @@ ME=v3/compile/test/claim_build.sh
 # the most a program's run holds, in GB (docs/OPEN.md §1), for the sweep's lanes
 peak() {
   case $1 in
+    show) echo 36;;
     lex) echo 22;;
     tell) echo 18;;
     tree|mend) echo 15;;
@@ -169,7 +173,7 @@ VIEWS=
 case $P in
   greet) TIES="greet_at_tie"; FACTS="greet_status";;
   say)   TIES="say_at_tie0 say_at_tie1 say_at_tie2 say_at_tie3"; FACTS="say_line_stops say_status say_each_stops";;
-  show)  TIES="show_at_tie0 show_at_tie1 show_at_tie2"; FACTS="show_out_stops show_status show_file_stops show_opened_stops show_path_stops show_rest_stops";;
+  show)  TIES="show_at_tie0 show_at_tie1 show_at_tie2"; FACTS="show_status show_file_stops show_opened_stops show_path_stops show_rest_stops"; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
   up)    TIES="up_at_tie0 up_at_tie1 up_at_tie2 up_at_tie3"; FACTS="up_each_stops up_status up_line_stops up_all_stops";;
   twice) TIES="twice_at_tie0 twice_at_tie1 twice_at_tie2 twice_at_tie3"; FACTS="twice_line_stops twice_status twice_each_stops";;
   echo)  TIES="echo_at_tie0 echo_at_tie1 echo_at_tie2 echo_at_tie3 echo_at_tie4 echo_at_tie5 echo_at_tie6"; FACTS="echo_more_stops echo_status echo_first_stops";;
