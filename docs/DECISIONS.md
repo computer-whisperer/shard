@@ -4180,7 +4180,7 @@ entries are explained under "Measured" at the end.
   64 busy. What is compared is unchanged, and a log's order does not depend on the count. The
   owner: "go ahead with the two CI changes".
 - The suite starts the entrypoints that take longest on the bootstrap first (`v3/test.sh`,
-  `first`: ten names, by their seconds on the runner); not the list's order, in which an
+  `first`, by their seconds on the runner); not the list's order, in which an
   entrypoint of 57 minutes that started 19 minutes in ended last and the suite was 76
   minutes for a longest entrypoint of 61 (Measured, #907; 61 minutes with the ten first,
   #911). The list is a hint kept by hand:
@@ -5888,7 +5888,15 @@ measurements; measure again before building on one.
   in 230 s — 2,391 s of entrypoint time; with none, from a second export directory of hard
   links, 75, none failed, in 318 s — 3,238 s. The two runs' kept outputs are the same on
   every entrypoint under `suite_tie.sh` as it stands, and none holds an `INIT:` line: the
-  suite's scripts print their own lines, not a load's.
+  suite's scripts print their own lines, not a load's. ON THE RUNNER (2026-12-20): the
+  record the `replay` job of pipeline 965 kept names the bytes the dev box's record names —
+  the export's 347,714,179 and the oracle's 3,699,114, each with the dev box's sha256 —, so
+  the export is one file on the two machines. The first suites by statement were the next
+  pipelines': on the bootstrap (967, three `native` jobs beside it) 75 entrypoints, none
+  failed, 48,391 s of entrypoint time, where the run before it had 94,539 with no record
+  (966, two beside it) and an earlier one 56,962 (963, one beside it) — `std_test.sh` 425 s
+  for 963's 1,957, `plain_test.sh` 1,374 for 2,512, `kept_test.sh` 976 for 1,597 —; the
+  suite is as long as it was, the loader pins' harness, 3,495 s for 3,580.
 - A pipeline's minutes by pass, and what its pushes change (2026-12-19; the first two read
   by the compile session from pipeline 958's job logs, `main` `b7a888d1`, alone on the
   runner, and from the last 100 pipelines). The pipeline 80 min. `native` 78: the build
@@ -5903,3 +5911,14 @@ measurements; measure again before building on one.
   kept (`bin/ci_record.sh --toolchain`), on the dev box in a fresh clone: an archive of
   179 MB, 200 entries; restored, `v3/build.sh --all --bootstrap` finds 32 of 32 binaries at
   their stamps in under a second and `--keep` both kept checks standing in 18 s.
+- A pipeline's minutes after the lexer's code was rewritten dense (2026-12-20, pipeline 963,
+  `compiler` `9771cb30`; no other pipeline on the runner after the `native` job's first
+  eight minutes; every load whole): `native` 6,899 s — the build 616 s, the kept checks ended
+  at 1,386 s, the compile sweep 5,311 s (ended at 6,698 s), of it the run of the lexer's
+  build program 4,016 s, where it was 2,149 s on pipeline 962; the check of the toolchain's
+  sources 2,483 s, the suite on the binaries 1,051 s, the byte-tie gate 1,397 s, the emit tie
+  219 s. `v3` 5,653 s: the Init index built again on the bootstrap after a change of its
+  source, 1,846 s, and the suite 3,580 s, the loader pins' harness; `replay` 2,363 s. With
+  another pipeline's `native` job beside it from its start to its end (965, `main`
+  `a8040acc`, and 966): `native` 10,141 s, the sweep 8,489 s, the lexer's run 6,291 s; `v3`
+  5,286 s, the harness 5,127 s; `replay` 2,322 s, the replay itself 1,940 s.

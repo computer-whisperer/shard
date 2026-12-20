@@ -107,9 +107,10 @@ test read them as programs alone and pass the proofs over. The files elsewhere c
 system.
 
 **Build and gates.** 75 test entrypoints run on both engines and their outputs are compared byte for
-byte. With the full replay of Init and the layout check, the whole gate takes about 75 minutes
+byte. With the full replay of Init and the layout check, the whole gate takes about two hours
 in CI on an idle runner, its jobs side by side: the time of the longest, `native`, of which the
-tie of the two engines' outputs is 42. It is not run whole on the development machine.
+compile step's build programs are 89 minutes, the lexer's 67 of them. It is not run whole on
+the development machine.
 
 ## 3. What is in the tree
 
@@ -187,7 +188,7 @@ host calls.
 - A library's own proofs are checked again by every load that reads it: four fifths of the
   load of a program's claim, whose libraries are files behind no view. Only Init's proofs
   and the directories behind a view are spared (`OPEN.md` §3).
-- The full gate is 75 minutes in CI. A change to
+- The full gate is two hours in CI. A change to
   the toolchain is pushed after the checks it can move, minutes on the development machine, and
   the pipeline's verdict on the whole follows it.
 

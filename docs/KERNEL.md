@@ -994,7 +994,7 @@ one.
 ### `v3/test.sh`
 
 `bash v3/test.sh` runs every *entrypoint* — a test program or script — `V3_TEST_JOBS` at a time
-(default 8) and exits with the number that failed. The ten that take longest on the bootstrap
+(default 8) and exits with the number that failed. Those that take longest on the bootstrap
 start first (the script's `first`, a hint kept by hand), so a run is as long as its longest
 entrypoint; the log is in the list's order whatever started first. The entrypoints are found by pattern:
 `v3/kernel/test/*_test.shard` and `v3/kernel/k/test/*_test.shard` (run as `$EVAL direct FILE`; the
@@ -1208,11 +1208,12 @@ bootstrap as a build reads it, and in 16 s by the loader's binary, on the dev bo
 replay 540 s on the dev box and near four times that on the CI runner, at 28 GB; the index about 1,950 s on
 the bootstrap on the CI runner, 14 times the binary's. The runner takes 2 to 3 times the dev
 box's time for a step (`DECISIONS.md`, Measured, has a pipeline's minutes). CI's timeouts
-are 30 min (`host`), 4 h (`v3`: the suite on the bootstrap takes 61 min with no other
-pipeline on the runner, as long as its longest entry, the loader pins' harness, and longer
-beside another pipeline), 6 h (`native`: 1 h 44 with no
-other pipeline on the runner — the gates end 56 min in, and the compile step's build programs,
-which wait for the memory their runs hold, 46 min after them; 3 h 20 to 3 h 57 while the steps
+are 30 min (`host`), 4 h (`v3`: the suite on the bootstrap takes 60 min with no other
+pipeline on the runner, as long as its longest entry, the loader pins' harness, with the
+replay's record or with none, and 85 beside two `native` jobs), 6 h (`native`: 1 h 55 with no
+other pipeline on the runner — the gates end 52 min in, and the compile step's build programs,
+which wait for the memory their runs hold, an hour after them, the lexer's run 67 min of
+their 89; 2 h 49 beside another pipeline's `native` job; 3 h 20 to 3 h 57 while the steps
 ran one after the other), 3 h (`replay`: 38 to
 51 min, 1 h beside two `native` jobs) and 20 min
 (`suite_tie`). The runner takes four jobs at a time, so of two pipelines at once the later
