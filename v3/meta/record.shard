@@ -107,7 +107,7 @@
           (none none)
           ((some fs)
            (some
-             (RecDef n nil (sym_of_chars (append (chars_of_sym n) (utf8 ".mk"))) fs
+             (RecDef n nil (sym_append n (sym ".mk")) fs
                (KStruct
                  (match bs
                    (nil false)
@@ -146,7 +146,7 @@
     (nil (some (rev acc)))
     ((cons (SSym p) r) (param_syms r (cons p acc)))
     (_ none)))
-(fn mk_ctor ((n Symbol)) Symbol (sym_of_chars (append (utf8 "Mk") (chars_of_sym n))))
+(fn mk_ctor ((n Symbol)) Symbol (sym_append (sym "Mk") n))
 (fn record_fields ((n Symbol) (ps (List Symbol)) (ctor Symbol) (entries (List SExpr))) RdRes
   (match (rec_entries entries nil)
     (none
@@ -233,7 +233,7 @@
 (fn r_sym () SExpr (SSym (sym "r")))
 ;; the pattern binds the fields it uses as fld_FIELD (a field name itself would shadow the
 ;; accessor the record's namespace opens — pattern_name) and wildcards the rest
-(fn fld ((f Symbol)) SExpr (SSym (sym_of_chars (append (utf8 "fld_") (chars_of_sym f)))))
+(fn fld ((f Symbol)) SExpr (SSym (sym_append (sym "fld_") f)))
 (fn pattern_one ((rc RecDef) (f Symbol)) SExpr
   (SList (cons (SSym (rec_ctor rc)) (pat_vars (rec_fields rc) f false))))
 (fn pattern_all ((rc RecDef) (f Symbol)) SExpr
@@ -245,19 +245,19 @@
     ((cons (Prod.mk g _) r)
      (cons (if (bool_or all (sym_eq g f)) (fld g) (SSym (sym "_"))) (pat_vars r f all)))))
 ;; (fn NAME.FIELD ((P Type)… (r NAME)) TYPE (match r ((CTOR f…) FIELD)))
-(fn dotted ((rc RecDef) (s (List Int))) SExpr
-  (SSym (sym_of_chars (append (chars_of_sym (rec_name rc)) (append (utf8 ".") s)))))
+(fn dotted ((rc RecDef) (s Symbol)) SExpr
+  (SSym (sym_append (rec_name rc) (sym_append (sym ".") s))))
 (fn gen_accessor ((rc RecDef) (f Symbol) (t SExpr)) SExpr
   (SList
-    (list (SSym (sym "fn")) (dotted rc (chars_of_sym f))
+    (list (SSym (sym "fn")) (dotted rc f)
       (SList (append (tparam_binders (rec_params rc)) (list (SList (list (r_sym) (head_form rc))))))
       t
       (SList (list (SSym (sym "match")) (r_sym) (SList (list (pattern_one rc f) (fld f))))))))
 ;; (fn NAME.with_FIELD ((P Type)… (new_FIELD TYPE) (r NAME)) NAME (match r ((CTOR f…) (CTOR … new_FIELD …))))
 (fn gen_updater ((rc RecDef) (f Symbol) (t SExpr)) SExpr
-  (let ((nv (SSym (sym_of_chars (append (utf8 "new_") (chars_of_sym f))))))
+  (let ((nv (SSym (sym_append (sym "new_") f))))
     (SList
-      (list (SSym (sym "fn")) (dotted rc (append (utf8 "with_") (chars_of_sym f)))
+      (list (SSym (sym "fn")) (dotted rc (sym_append (sym "with_") f))
         (SList
           (append (tparam_binders (rec_params rc))
             (list (SList (list nv t)) (SList (list (r_sym) (head_form rc))))))
@@ -391,7 +391,7 @@
                   (SList
                     (cons (SSym (rec_ctor rc)) (struct_args rc (rec_fields rc) es (with_subject)))))))))))))
 ;; the updated value's name where E is bound: no source symbol holds a space
-(fn with_subject () SExpr (SSym (sym_of_chars (utf8 "with subject"))))
+(fn with_subject () SExpr (SSym (sym "with subject")))
 (fn struct_args
   ((rc RecDef) (fs (List (Prod Symbol SExpr))) (es (List (Prod Symbol SExpr))) (e SExpr))
   (List SExpr)
@@ -402,7 +402,7 @@
      (cons
        (match (lookup_once es f)
          ((some v) v)
-         (none (SList (list (dotted rc (chars_of_sym f)) e))))
+         (none (SList (list (dotted rc f) e))))
        (struct_args rc r es e)))))
 ;; the first field kept whose type's source names an updated field, with that field
 (fn stale_field ((fs (List (Prod Symbol SExpr))) (es (List (Prod Symbol SExpr))))
@@ -430,7 +430,7 @@
   (match es
     (nil acc)
     ((cons (Prod.mk f v) r)
-     (chain rc r (SList (list (dotted rc (append (utf8 "with_") (chars_of_sym f))) v acc))))))
+     (chain rc r (SList (list (dotted rc (sym_append (sym "with_") f)) v acc))))))
 (fulfills rewrite.dec_1 (by (intro recs s items h) (rw h) (rw SExpr.size.eq_5) (arith)))
 (fulfills rewrite_all.dec_1
   (by (intro recs items acc s r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))

@@ -54,8 +54,12 @@ source tests `(= c 40)` for `(` — and text is a `String` or a list of bytes.
 
 **Symbols.** There is no quote form and no built-in type of symbols. The toolchain's `Symbol` is
 an ordinary type, the bytes of a text (`v3/kernel/sym.shard`): `(sym "x")` is the symbol of a
-literal, `sym_eq` compares two, `chars_of_sym` and `sym_of_chars` go to bytes and back — four
-ordinary functions over `(type Symbol (MkSym (List Int)))`. `(quote x)` is refused `no_quote`
+literal, `sym_eq` compares two, `chars_of_sym` gives a symbol's bytes, `sym_append` is two
+joined and `sym_nat` a number's digits — ordinary functions over
+`(type Symbol (MkSym (List Int)))`. A symbol of bytes that come from outside — a source
+file's, the export's — is made by `sym_of_chars?`, which answers none where they are no
+UTF-8: the reader refuses such a symbol (`bad_symbol`). `sym_of_chars` makes one of bytes
+the toolchain built itself. `(quote x)` is refused `no_quote`
 with the spelling to write (pin `quote_refused`), and so is the mark `'x` by the reader
 (`sexpr_test.shard`).
 
@@ -84,6 +88,7 @@ offset where reading stopped — and none of its forms is loaded.
 | `unterminated_string` | the file ends inside `"…` |
 | `bad_escape` | an escape not listed above, or a malformed `\x` or `\u{…}` |
 | `bad_numeral` | a token that starts as a numeral and is not digits throughout |
+| `bad_symbol` | a symbol whose bytes are not UTF-8 |
 | `stray_brace` | `{` or `}` at the start of a token |
 | `bad_universe_suffix` | a symbol ending in `.` with no `{` after it, or `{` after a symbol not ending in `.` |
 | `unterminated_universe_list` | the file ends inside `.{ …` |

@@ -910,9 +910,25 @@ admitted that the logic does not derive.
     fine." (An assent with no reason given: checkpoints, the departures with it.) Built
     of it: the `replay` job keeps its record, and a suite job puts it beside the export
     it built where the record names that export's and that oracle's byte counts and
-    sha256 (§4; `KERNEL.md`, "Build and gates"). The agent's, in building it: that those
-    figures are what ties the two exports — the other way, the export itself carried by
-    the cache, was not built —; and that a pipeline which is not a push's uses no record.
+    sha256 (§4; `KERNEL.md`, "Build and gates"). Put to the owner with the build: in CI
+    a hash then stands for the identity of the export between two jobs, where `SHAPE.md`
+    §5 turns down a hash as an authority — keep it, the agent's lean, or carry the export
+    itself by the cache, so that a suite reads the very file the replay read. The owner:
+    "We can keep the sha256 as the link." (An assent to a stated lean: a checkpoint.) The
+    agent's, not put as a choice: that a pipeline which is not a push's uses no record.
+    Of symbols as text, the first of the toolchain's sources to go: with Init's theorems
+    by statement a checked load that holds symbols so costs half a second more, where it
+    cost eighteen, and the view of the validator was dropped. Put to the owner as three
+    points with a lean each — the symbol file calls Init's validator of a text directly,
+    with no view of its own; K's sources then call that validator through the library,
+    and `String.append` and `Nat.repr` for the names K composes itself, so that §4's list
+    of the library's programs K calls and the table of facts the Rust reader goes by grow
+    with them; and a name whose bytes are no UTF-8 is a read error in a source file and a
+    malformed record in Lean's export, with nothing standing in for it —: "Your leans on
+    those three points look good, let's proceed." (An assent to stated leans:
+    checkpoints.) Built of it so far, a symbol still the bytes of its text: a symbol is
+    made of other symbols' texts, and of bytes from outside by a function that answers
+    none, at which the reader and K's import refuse (`v3/kernel/sym.shard`).
     Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step

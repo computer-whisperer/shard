@@ -101,6 +101,7 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | A tree written to text to be kept reads back as that tree, or is not written. | `source_text_test.sh` (every form of every tracked source); `sexpr_test.shard` (each kind of tree with no text); the sidecar's refusal has no fixture: no tool of the tree makes such an entry |
 | A diagnostic names its subject and best origin and never invents a span. | `entry_test.shard`; origins per occurrence are not built |
 | K refuses a declaration that holds a metavariable. | `hostile_test.shard`; pin `by_witness_open` |
+| A name is text: bytes that are no UTF-8 name nothing. The reader refuses a symbol of them (`bad_symbol`), and K's import answers a record of the export that names a component by them as malformed. | `sexpr_test.shard` (a stray byte; a character cut short, before a universe list too; the control past ASCII); `hostile_test.shard` case 24 |
 | An index or a count of K's data is a natural number, and a negative one is refused where a number enters from outside the types: a record of the export with one is no term, and a projection written with one is refused where it stands. | `hostile_test.shard` case 23; pin `proj_negative` |
 | A failed or exhausted attempt on a goal leaves no hidden assignment. | no test found; no attempt/commit interface |
 

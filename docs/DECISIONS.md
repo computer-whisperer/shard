@@ -1728,6 +1728,27 @@ entries are explained under "Measured" at the end.
   it would need a test that the two forms agree. Assent: "Agreed with removing the engine's
   form of a symbol." Not a `String` for its field — a `String` made from bytes needs a proof
   that they are UTF-8; not a `Name` literal in place of symbols — K's `Name` is built of them.
+  (The owner has since ruled text to be Init's `String`, symbols first: `LAW.md` §6, 43. The
+  field is still bytes; the entry below is the step towards it.)
+- A symbol is made of other symbols' texts, or of bytes from outside by a function that
+  answers none (`kernel/sym.shard`: `sym_append`, `sym_nat`, `sym_int`, `sym_of_chars?`;
+  `kernel/name.shard`: `name_sym`, a name's rendering as one symbol). Built while a symbol
+  is still the bytes of its text, so that every output is byte for byte what it was, and
+  for the day it is a `String`: a `String` of bytes needs Init's validator and an answer
+  where the validator says no, and a place that joins a literal, a symbol and a number has
+  no such answer to give — and needs none where it never leaves text. Where bytes come from
+  outside the answer is a refusal: the reader's (`bad_symbol`), K's import of a name in the
+  export (a malformed record), the Init index's reader of names, the components cut from a
+  dotted name. Not `sym_of_chars` kept as the one maker, with some text standing in for
+  bytes that are no UTF-8: two inputs would be one symbol (the owner's third point, `LAW.md`
+  §6, 43). Converted by one structural rule — the bytes of two joined are the bytes of
+  each, a literal's are its symbol's, a number's digits are `sym_nat`'s — in 88 places.
+  STILL ON `sym_of_chars`: bytes the toolchain's own printers built — the source `derive`
+  writes (mangled types, printed terms), an instance's flattened name, a citation cut off
+  a printed name, a bound variable's fresh name, a pending proof's goals, a search's
+  failure message, a `@` cut off a symbol —, 14 places in `v3/meta` and the two search
+  tools, and 23 in the compile step's files, 10 of them the structural kind. What such a
+  place does when a symbol is a `String` is not decided.
   A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.
   Assent: "(sym "x") sounds reasonable". `(quote x)` and the mark `'x` are refused with the
@@ -4216,7 +4237,8 @@ entries are explained under "Measured" at the end.
     to be one by a hash. `SHAPE.md` §5 turns down a hash as an authority for identity in
     the system, and a record's stamp was agreed as a line's key and no more (Build and
     gates); here a hash stands for the identity of a file between two jobs, and `LAW.md`
-    §4 says so. Not the export itself carried by the cache, which would make the two one
+    §4 says so (the owner, of the two ways put: "We can keep the sha256 as the link.").
+    Not the export itself carried by the cache, which would make the two one
     file: every job would then read a kept export where it builds its own, and an export
     built again that hashes as the one replayed is the better evidence of what it is. The
     record is of an export and not of a commit, as on a development machine: the suites of
@@ -4316,7 +4338,7 @@ entries are explained under "Measured" at the end.
   64 busy. What is compared is unchanged, and a log's order does not depend on the count. The
   owner: "go ahead with the two CI changes".
 - The suite starts the entrypoints that take longest on the bootstrap first (`v3/test.sh`,
-  `first`: ten names, by their seconds on the runner); not the list's order, in which an
+  `first`, by their seconds on the runner); not the list's order, in which an
   entrypoint of 57 minutes that started 19 minutes in ended last and the suite was 76
   minutes for a longest entrypoint of 61 (Measured, #907; 61 minutes with the ten first,
   #911). The list is a hint kept by hand:
@@ -6024,7 +6046,17 @@ measurements; measure again before building on one.
   in 230 s — 2,391 s of entrypoint time; with none, from a second export directory of hard
   links, 75, none failed, in 318 s — 3,238 s. The two runs' kept outputs are the same on
   every entrypoint under `suite_tie.sh` as it stands, and none holds an `INIT:` line: the
-  suite's scripts print their own lines, not a load's.
+  suite's scripts print their own lines, not a load's. ON THE RUNNER (2026-12-20): the
+  record the `replay` job of pipeline 965 kept names the bytes the dev box's record names —
+  the export's 347,714,179 and the oracle's 3,699,114, each with the dev box's sha256 —, so
+  the export is one file on the two machines. The first suites by statement were the next
+  pipelines': on the bootstrap (967, three `native` jobs beside it) 75 entrypoints, none
+  failed, 48,391 s of entrypoint time, where the run before it had 94,539 with no record
+  (966, two beside it) and an earlier one 56,962 (963, one beside it) — `std_test.sh` 425 s
+  for 963's 1,957, `plain_test.sh` 1,374 for 2,512, `kept_test.sh` 976 for 1,597 —; the
+  suite is as long as it was, the loader pins' harness, 3,495 s for 3,580. The two sides
+  tie on the runner as on the dev box: a bootstrap suite with no record against a suite on
+  the binaries by statement, 75 entrypoints, none differing (966's `suite_tie`).
 - A pipeline's minutes by pass, and what its pushes change (2026-12-19; the first two read
   by the compile session from pipeline 958's job logs, `main` `b7a888d1`, alone on the
   runner, and from the last 100 pipelines). The pipeline 80 min. `native` 78: the build
@@ -6039,3 +6071,25 @@ measurements; measure again before building on one.
   kept (`bin/ci_record.sh --toolchain`), on the dev box in a fresh clone: an archive of
   179 MB, 200 entries; restored, `v3/build.sh --all --bootstrap` finds 32 of 32 binaries at
   their stamps in under a second and `--keep` both kept checks standing in 18 s.
+- A pipeline's minutes after the lexer's code was rewritten dense (2026-12-20, pipeline 963,
+  `compiler` `9771cb30`; no other pipeline on the runner after the `native` job's first
+  eight minutes; every load whole): `native` 6,899 s — the build 616 s, the kept checks ended
+  at 1,386 s, the compile sweep 5,311 s (ended at 6,698 s), of it the run of the lexer's
+  build program 4,016 s, where it was 2,149 s on pipeline 962; the check of the toolchain's
+  sources 2,483 s, the suite on the binaries 1,051 s, the byte-tie gate 1,397 s, the emit tie
+  219 s. `v3` 5,653 s: the Init index built again on the bootstrap after a change of its
+  source, 1,846 s, and the suite 3,580 s, the loader pins' harness; `replay` 2,363 s. With
+  another pipeline's `native` job beside it from its start to its end (965, `main`
+  `a8040acc`, and 966): `native` 10,141 s, the sweep 8,489 s, the lexer's run 6,291 s; `v3`
+  5,286 s, the harness 5,127 s; `replay` 2,322 s, the replay itself 1,940 s.
+- Symbols made of symbols' texts (2026-12-20, the dev box; the binaries of the landing
+  against those before it). The suite on the binaries: 75 entrypoints, none failed, and its
+  kept outputs are those of the run before on 69 of them; the six that differ are the cases
+  added to `sexpr_test` and `hostile_test` and four counts the new functions move — parity's
+  declarations 189,306 for 189,116, the formatter's 184 for 180 and `fmt.shard`'s 163 for
+  159, 28,882 forms written back for 28,873. A build's read of the loader's root: 9.8 to
+  10.2 s by the binary before and by the one after, the same bytes dumped — the reader's
+  check of every symbol's bytes does not show. The check of the toolchain's sources: 32
+  roots, 189,306 declarations, none failed, in 1,136 s at six roots at a time beside
+  another session's runs. On the bootstrap the reader's test, the hostile battery and the
+  loader's test print what the binaries print, and the three readings agree on 145 checks.
