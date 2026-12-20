@@ -273,13 +273,17 @@ its code leaves of memory is part of what its view states.
 
 **One statement at the seam.** A caller is given one statement about a function's code, the same
 whatever produced the code. It is stated with the function's *answer*: a relation from the
-argument words and a memory to the result word and the memory after.
+ranges of memory it is entered with, the argument words and a memory to the result word, the
+memory after and the ranges after (`LAW.md` §6, 49 and 50: the wording is the owner's).
 
-> The code at this entry is called by the convention, with room for k words of stack. Take any
-> memory that the machine's memory agrees with on the data ranges. Whenever the answer, on the
-> arguments and that memory, is a word and a memory: the code returns with that word; the
-> machine's memory agrees with the answer's memory on the data ranges; every byte outside them
-> and outside the k words is as it was; and the registers a caller keeps are as they were.
+> The code at this entry is called by the convention, with room for k words of stack. Its
+> ranges are the data ranges and whatever the kernel has granted the process so far. Take any
+> memory that the machine's memory agrees with on those ranges. Whenever the answer — on the
+> arguments, that memory and those ranges — is a word, a memory and ranges: the code returns
+> with that word; what the kernel has then granted the process is as the answer's ranges say;
+> the machine's memory agrees with the answer's memory on the answer's ranges; every byte of
+> the process's own ranges outside the data ranges and outside the k words is as it was; and
+> the registers a caller keeps are as they were.
 
 This is §4's contract in one form for every function. What is assumed of a function that is
 called and what is proven of a function are the same statement, so a function that calls others
@@ -287,6 +291,18 @@ is proven from the statement of each callee and from nothing else about it. The 
 on any memory the machine's agrees with, and not on the machine's own: a compiled caller knows
 its callee's answer on the memory of its own run, and the machine's memory differs from that one
 in the caller's stack frame.
+
+**The ranges.** What a process may touch is the processor's state: the ranges it was started
+with, which nothing changes, and the ranges the kernel has granted it since, which the kernel's
+`mmap` adds to and its `munmap` takes from (`v3/models/x86`: `Cpu.segs`, `Cpu.maps`). The
+intermediate machine carries the ranges as state — a call of an outside function may leave
+others, and it knows neither call —, and what a function does to them is part of what it
+publishes: the forms of a tie that say nothing of them mean "left as they were". The *data
+ranges* of the statement are fixed for a file: the part of what the process was started with
+that the code may read and write, and the rest of it at no permission, so that they cover what
+the process's own ranges cover — a kernel then grants a range by the intermediate machine's
+ranges exactly where it grants one by the processor's. Of a byte in a range granted and given
+back inside a call the statement says nothing.
 
 What a caller's proof is given of a function outside its module is stated against that
 function's meaning (`LAW.md` §6, 41; before it, the callee's low form: ruling 22): where the

@@ -3584,6 +3584,86 @@ entries are explained under "Measured" at the end.
   had 77 for the pool and one chain. `thrice` on it: thirteen ties and the file's theorem,
   the follower that frees and writes tied at its first run, the run of its build 86 s.
 
+- **MEMORY FROM THE KERNEL: the mapped ranges are the processor's state, in two lists; what the
+  model takes `mmap` and `munmap` to promise** (`LAW.md` §6, 48 to 50). THE STATE
+  (`v3/models/x86/x86.shard` `Cpu`): `segs`, the ranges a process was started with — its
+  file's and its stack's —, and `maps`, the ranges the kernel has granted since, the last
+  first. An access must lie in ONE range of either (`may`); code is fetched from `segs`
+  alone. No step of the processor changes either list (`laws.shard` `reaches_maps`,
+  `reaches_segs`, by the cases of an instruction): `maps` is changed by the kernel's two
+  calls and by nothing else. Chosen (ruling 50, over ONE list that `mmap` adds to) because
+  the frame laws and the contracts of hand-written code rest on "what is mapped is the same
+  before and after a function's code": with two lists that stays true of `segs` as it is
+  stated, and the model's own proofs stood but for three lines; with one list the invariant
+  is "the ranges not granted on request are the same" and every such proof is redone.
+  `mmap` (9) has a rule for a request of new memory where the kernel chooses (rdi 0), to
+  read and write (rdx 3), private and of no file (r10 34, r8 -1, r9 0), of a length that is
+  a positive multiple of a page; by the kernel's next MEMORY answer — a fourth part of what
+  is outside a process (`Os.mm`), which a program's World does not show
+  (`v3/os/world` `os_world_mm`): a meaning never asks for memory —: the address it names,
+  where a range of that length may be granted there (`free_at`: a page's address, not below
+  65536, ending at or below 2^47, clear of both lists) — the range is then the first of
+  `maps` and holds zeros —; "no memory" where it may not, so that EVERY list of answers is
+  a kernel; the answer's own error; or the process's end. `munmap` (11) has a rule for the
+  WHOLE of a range `mmap` granted and for nothing else; it removes the range and returns 0,
+  or fails and changes nothing, or ends the process. The agent's choices inside the
+  rulings, said to the owner and answered by no word: that `munmap` may fail (Linux can: a
+  mapping it merged is split at the limit of a process's mappings) and may end the process;
+  that an answer naming no grantable address is "no memory"; the narrowness of the two
+  rules; and that a program which asks for memory may so be ended by the kernel, which its
+  file's theorem says. Not modelled: a kernel that grants a range and ends the process when
+  a page of it is first touched (48); a fixed address or a hint; a file mapped; a range
+  grown in place, given back in part, or reserved and committed as it fills; a change of
+  permission.
+  THE INTERMEDIATE MACHINE CARRIES THE RANGES AS STATE (49): an outcome that returns names
+  the ranges left (`linux.shard` `Outcome`), a run is AT ranges and goes on at those a call
+  left, an outside function is called at the ranges of the moment, and the machine knows
+  neither call: each is a case of the kernel's one outside function (`v3/compile/sys.shard`
+  `sys_ext`). It keeps ONE list, a granted range told by the permission 14. The ties that
+  existed (`tied`, `tied_r`) mean "the ranges left as they were": no rule's statement and
+  no claim changed but in the type of an outside function. A tie whose relation is of the
+  ranges too (`tie_g.shard`) was needed INSIDE any function that maps and unmaps — what
+  follows an `mmap` is entered at more ranges and must leave the function's —, where the
+  agent had first said only a function that returns with other ranges needs it; the tie
+  that may end early is built on it (`tie_f.shard`), its function form unchanged. What a
+  function that mapped, wrote and gave back leaves of memory is `kept_on`: the memory given
+  on every address the ranges hold (`map.shard`) — not "unchanged": the bytes it wrote stay
+  where no range is.
+  THE SEAM'S STATEMENT (`x86/seam.shard`; the sentence is `COMPILE.md` §5's, agreed in
+  ruling 50): the data ranges `ds` are fixed, the ranges of the moment are `Cpu.maps` then
+  `ds` (`ranges_at`), an answer takes them and says which it leaves. `ds` must COVER what
+  the process was started with — the rest of it stands in `ds` at no permission (`maps.shard`
+  `shut`; `link.shard` `rest_rs`) — and hold no range that may be given back (`data_ok`):
+  the kernel's verdict on an address must be the same by the intermediate machine's ranges
+  as by the processor's, or the system call's code does not realize its answer. Turned
+  down: the ranges recorded a second time with what is outside a process (the first design:
+  a form into which memory given back could never fit; ruling 49); the intermediate ranges
+  as the data part alone (a range would be "free" there that the processor's kernel
+  refuses). `kept_mem` is asked only of bytes the process's own ranges hold; a table of
+  code stays in place by the bytes mapped to EXECUTE (`seam_laws.shard` `same_code`), since
+  a granted range may begin within the fifteen bytes past the code that no range need
+  hold; a granted range lies clear of a frame because it holds no address the process's own
+  ranges hold and two stretches that share no address lie one after the other
+  (`maps.shard` `apart_words`).
+  THE SYSTEM CALL'S CODE IS ONE, THREE INSTRUCTIONS LONGER (`x86/sys.shard`): r10, r8 and
+  r9 are set to what a request for memory has before EVERY `syscall`, which no other call
+  reads; a file is 22 bytes longer and each call three instructions slower. Turned down: a
+  second piece of hand-written code for `mmap` (a second proof at the seam and a second
+  entry before every program); the three taken from the program (a function takes six
+  argument words, and the model has a rule for these values alone).
+  THE FILE OF A PROGRAM THAT MAY END EARLY (`x86/file_or.shard`): the link theorem and the
+  file's theorem are proven with what a file ends by left to the run (`start_ends_some`,
+  `file_ends_some`), the theorems for a result named ahead following; a program tied in the
+  form that may end early has its file end as its meaning's status says on SOME World on
+  the way to the meaning's (`file_ends_plain_or`).
+  Measured (2026-12-19, the dev box): the model's change, 80 lines and the trial's nine
+  stored proofs made again; the pass's proof (`x86/`, 15,900 lines) ported in one sitting,
+  the uniform part — a binder, three hypotheses, the conclusion — by a script and the rest
+  by hand, each file accepted at its first or second checked load; `up`'s claim, the walk,
+  the file's step and its build program unedited, its nine questions filled and its file's
+  theorem linked on no parameter, the file 22 bytes longer and run by the model and the
+  processor as before.
+
 ## Proofs and automation
 
 - ★ A proof block is a certificate: a step is a function of its node and the goal, replay searches
