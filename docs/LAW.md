@@ -1179,6 +1179,40 @@ admitted that the logic does not derive.
     option: that the section stands as it is written now; whether a program of that shape
     is built again is not ruled.
 
+53. *A file of unknown size is read by fixed requests into memory that doubles; what the
+    platform's memory module publishes.* The step after ruling 51's was put as "kernel
+    memory's first real user": the formatter's lexer reading a file of any size, where its
+    meaning had read at most 118,000 bytes into a room fixed in its file. The agent
+    reported that how a file is read is part of a program's meaning — a meaning is a
+    function over the system calls, and each `read`'s count is in it, so the code makes the
+    calls the meaning makes — and put two decisions. A, how a file is read whose size is
+    not known ahead: (1) a fixed count a request until the file ends, into a buffer that
+    doubles — a new range asked of the kernel, the bytes copied, the old range given back
+    —, its recommendation: no new promise of the kernel, a byte copied about once more at
+    most, good later for standard input and pipes; (2) the size asked of the kernel first
+    — a new promise in the model, by `fstat`, which writes a record of 144 bytes into
+    memory, or by a seek to the end and back, for which the model's open file would
+    remember its place — and wrong for a pipe; (3) both, in that order. B, the sentence of
+    what the platform's memory module publishes, ruling 49 having said that memory from
+    the platform is a library behind a view and a meaning never asking for memory:
+    "Asking for n bytes, at any ranges, one of three: the call returns an address. The
+    process's ranges are then one new range at that address (n rounded up to whole pages,
+    to read and write), followed by the ranges it had. The new range holds zeros and
+    shares no address with what was mapped. All other memory and the World are as they
+    were; it returns 0 and nothing has changed; the kernel has ended the process. Giving
+    back a range the module granted, one of three: the ranges are then without it and
+    everything else is as it was; the call reports failure and nothing has changed; the
+    kernel has ended the process." — with two choices named inside it: a failure is
+    returned to the caller, which decides to exit, where the module could exit itself;
+    and the ranges are named exactly, where "at least what you had" is the form ruling 49
+    turned down. The owner: "A: agreed with option 1, B: that looks fine -- Let's
+    proceed." (Assents to a recommendation and to a wording, with no reason given:
+    checkpoints.) Said with it as the agent's scoping and answered by no word: the
+    lexer's tokens and lines in one request of the size its proven bound gives, a growing
+    allocator left until the parser needs one; a form of a tie for a function that leaves
+    other ranges than it was entered with; and a fact a build makes of each function of a
+    meaning, that it only adds to what is written.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
