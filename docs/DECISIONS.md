@@ -5896,7 +5896,9 @@ measurements; measure again before building on one.
   failed, 48,391 s of entrypoint time, where the run before it had 94,539 with no record
   (966, two beside it) and an earlier one 56,962 (963, one beside it) — `std_test.sh` 425 s
   for 963's 1,957, `plain_test.sh` 1,374 for 2,512, `kept_test.sh` 976 for 1,597 —; the
-  suite is as long as it was, the loader pins' harness, 3,495 s for 3,580.
+  suite is as long as it was, the loader pins' harness, 3,495 s for 3,580. The two sides
+  tie on the runner as on the dev box: a bootstrap suite with no record against a suite on
+  the binaries by statement, 75 entrypoints, none differing (966's `suite_tie`).
 - A pipeline's minutes by pass, and what its pushes change (2026-12-19; the first two read
   by the compile session from pipeline 958's job logs, `main` `b7a888d1`, alone on the
   runner, and from the last 100 pipelines). The pipeline 80 min. `native` 78: the build
