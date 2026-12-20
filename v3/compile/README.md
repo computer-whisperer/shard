@@ -1244,10 +1244,18 @@ at either call; an address a kernel may not grant — below the lowest, no page'
 file's code, in the stack, at the top). A module whose `get` answers an error's word as an
 address is refused its law by its own build: the relation does not close at that return.
 
+- A LOOP WHOSE RANGES CHANGE FROM ROUND TO ROUND (`examples/hop`): a function that holds a
+  page and, n times, asks for a new one and gives the one it held back, tied by induction
+  on its count with no proof written. The hypothesis of a round is of the range held and
+  the rest — the range may be granted beside `R0` —; the new range, granted beside both,
+  may be beside `R0` alone, and the held one given back is the second of the ranges
+  (`plat/ma.shard` `grantable_under`, `seg_out_second`); the call of itself is a tail call
+  of a function tied by a relation of the ranges (`fat_tail_g`), what the next round
+  leaves giving what this one does.
 - NOT HERE: a PROGRAM that keeps memory it asked for — a reader of a file of any size, an
-  allocator over the platform's ranges: the forms above are what one is tied in, and no
-  claim of the tree states a function that returns at other ranges but the module's two —;
-  a size the program computed; a loop whose ranges change from round to round; a range
+  allocator over the platform's ranges: the forms above are what one is tied in, and the
+  tree's functions that return at other ranges are the module's two and `hop` —;
+  a size the program computed; a range
   grown in place, given back in part or reserved and committed as it fills, a file mapped;
   a rule by which a fact of the walk's `.both` kind goes over to the memory after a call
   that maps; a program that writes AND may end early with a file — the growth of each of a
@@ -1529,6 +1537,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `examples/twice/twice_src.shard`, `examples/echo/echo_src.shard`, `examples/shout/shout_src.shard`, `examples/wrap/wrap_src.shard`, `examples/digits/digits_src.shard`, `examples/bars/bars_src.shard`, `examples/flags/flags_src.shard` | seven meanings a producer was handed: functions on a World, and nothing proven of them but, of `bars`' function that counts, that it ends |
 | `examples/own/`: `own_src.shard`; `own_ir.shard`, `own_claim.shard`, `own_build.shard` | FUNCTIONS THAT WRITE IN PLACE, with no file, by hand: seven functions on owned memory (`lib/own.shard`) and a pool of blocks on it (`lib/blocks.shard`) — a cell's word made one more, a block's two words set, `alloc`, `free`, a caller of `alloc`, a chain of cells given back and the builder of one —, each tie stated for any rest of the range and `auto walk`; the kit hands the walk the library's names (`lib/own_kit.shard`) |
 | `examples/ownf/`: `ownf_ir.shard`, `ownf_claim.shard`, `ownf_build.shard` | FUNCTIONS WHOSE CODE MAY END EARLY, with no file, by hand: the pool's `alloc` with a test of its room — an `exit` with the status 75 where a block does not fit —, a cell made, a line's end written, the two mixed, and the builder of a chain of cells; four ties in the form that may end early (`tie_f.shard`), with no hypothesis of room, and one that cannot fail; the build program's kit is `own`'s with the rules of that tie ("Code that may end early, and memory from the kernel") |
+| `examples/hop/`: `hop_src.shard`, `hop_ir.shard`, `hop_rel.shard`, `hop_claim.shard`, `hop_build.shard` | A LOOP WHOSE MAPPED RANGES CHANGE FROM ROUND TO ROUND, by hand, no file: a function that holds a page of the platform's and, n times, asks for a new one and gives the one it held back; its meaning a count taken down on a World left as it is; what it leaves as a relation of the word, the memory and the ranges it returns at; its tie `auto walk` by induction on the count ("Code that may end early, and memory from the kernel") |
 | `examples/scratch/`: `scratch_src.shard`, `scratch_ir.shard`, `scratch_claim.shard`, `scratch_build.shard` | a program that ASKS THE PLATFORM FOR MEMORY, uses it and gives it back, by hand: its meaning — the status 42, nothing written —; three functions — a word doubled by way of a page of the platform's (the memory module's `get`, a store, a load, its `put`; no memory or none taken back an `exit` with 75), a caller that reads a word of its own before the call and after it, the entry —; their ties, the first from what the module publishes alone, and the file's theorem in the form of a program that may end early (`x86/file_or.shard`), each `auto walk`; and the build program, its kit the rules of that tie and of a call of the module (`plat/ma.shard`) (the same section) |
 | `examples/fills/`: `fills_src.shard`; `fills_ir.shard`, `fills_claim.shard`, `fills_build.shard` | FUNCTIONS, with no file: a meaning a producer was handed — three lists made of a string (its digits; an underscore for each dash; the string and a line's end) and two functions on a World that write one whole — and what the producer wrote of it over `fill.shard`: five functions of code, five ties, a kit; no proof |
 | `examples/twice/`: `twice_ir.shard`, `twice_claim.shard`, `twice_build.shard`; `echo_…`; `shout_…`; `wrap_…`; `digits_…`; `bars_…`; `flags_…` | what a producer wrote of each: the intermediate code, the claim — four ties, seven, four, four, six, four and six —, the build program and its kit; no proof. The start and the file's theorem at the end of `twice`'s and `echo`'s claims were added with the file's library; those of the other five are their producers' |
@@ -1614,11 +1623,11 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
 
 ## Not here
 
-- the step from a definition to intermediate code by rule, and, for all but twenty-nine programs, the
+- the step from a definition to intermediate code by rule, and, for all but thirty programs, the
   proofs above the pass made by a tool: the intermediate code and the ties of `calls` and
   `argsum` are by hand, but for the ties and the files of `greet`, `say`, `show`, `up`, `skip`,
   `tally`, `under`, `rev`, `thrice`, `nest`, `tree`, `lex`, `tell`, `scratch`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mirror` and `mend`, which each program's build
-  proves and writes — and the ties of `fills`, of `own` and of `ownf`, functions with no file —, and the code and claims of the last twelve and of `fills`, which a producer wrote; and no fact is made of a function of a meaning that matches on more than
+  proves and writes — and the ties of `fills`, of `own`, of `ownf` and of `hop`, functions with no file —, and the code and claims of the last twelve and of `fills`, which a producer wrote; and no fact is made of a function of a meaning that matches on more than
   one argument or on one whose type is not a type by name, or whose measure counts on two arguments
   (`stop_walk.shard`): a lemma the kit names stands in;
 - a walk that settles a meaning's test which is not a comparison of numbers, ties a loop

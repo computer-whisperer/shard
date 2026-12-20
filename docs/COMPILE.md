@@ -169,7 +169,7 @@ of word operations and loads of a word and of a byte, stores,
 command-line arguments, proven to its file's exit status for every list of them; and six
 functions over words with calls, a test and a loop, proven to the exit status of their file.
 Of these two programs the intermediate code and the proofs above the pass are written by hand
-(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (twenty-nine
+(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them

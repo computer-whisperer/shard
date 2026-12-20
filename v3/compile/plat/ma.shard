@@ -218,6 +218,87 @@
     (unfold mem_gone)
     (exact (Or.inr (And.intro (Eq.refl (w64 1)) (And.intro (Eq.refl m) (Eq.refl rs)))))))
 
+;; ---- a granted range beside another: what code that takes a new range and gives the old back knows ----
+;; a range that may be granted beside more ranges may be granted beside fewer
+(theorem grantable_under
+  ((s Seg) (r (List Seg)) (b Nat) (n Nat) (h (= (grantable (cons s r) b n) true)))
+  (= (grantable r b n) true)
+  (by
+    (have g
+      (and (= (% b 4096) 0)
+        (and (<= 65536 b) (and (<= (+ b n) 140737488355328) (= (clear (cons s r) b n) true))))
+      (exact (grantable_inv (cons s r) b n h)))
+    (have hc (= (clear r b n) true)
+      (exact (clear_tail s r b n (And.right (And.right (And.right g))))))
+    (rw grantable.eq_1)
+    (rw (if_pos (And.left g)))
+    (rw (if_pos (And.left (And.right g))))
+    (rw (if_pos (And.left (And.right (And.right g)))))
+    (exact hc)))
+;; THE OLDER OF TWO GRANTED RANGES GIVEN BACK: the newer stands before what the older was
+;; granted beside
+(theorem seg_out_second
+  ((r (List Seg))
+   (a Nat)
+   (n Nat)
+   (b Nat)
+   (k Nat)
+   (hn (< 0 n))
+   (hk (< 0 k))
+   (hfa (= (grantable r a n) true))
+   (hfb (= (grantable (cons (MkSeg a (+ a n) 14) r) b k) true)))
+  (= (seg_out (cons (MkSeg b (+ b k) 14) (cons (MkSeg a (+ a n) 14) r)) (w64_val (w64 a)) n)
+    (some (cons (MkSeg b (+ b k) 14) r)))
+  (by
+    (have gb
+      (and (= (% b 4096) 0)
+        (and (<= 65536 b)
+          (and (<= (+ b k) 140737488355328) (= (clear (cons (MkSeg a (+ a n) 14) r) b k) true))))
+      (exact (grantable_inv (cons (MkSeg a (+ a n) 14) r) b k hfb)))
+    (have hsc (= (seg_clear (MkSeg a (+ a n) 14) b k) true)
+      (exact (clear_head (MkSeg a (+ a n) 14) r b k (And.right (And.right (And.right gb))))))
+    (have hb1 (<= b b) (exact (Nat.le_refl b)))
+    (have hb2 (< b (+ b k)) (arith hk))
+    (have hno (= (seg_has (MkSeg a (+ a n) 14) b) false)
+      (exact (seg_clear_not_has (MkSeg a (+ a n) 14) b k b hsc hb1 hb2)))
+    (have g1 (= (Seg.lo (MkSeg a (+ a n) 14)) a) rfl)
+    (have g2 (= (Seg.hi (MkSeg a (+ a n) 14)) (+ a n)) rfl)
+    (have hne (Not (= b a))
+      (intro e)
+      (have hin (= (seg_has (MkSeg a (+ a n) 14) b) true)
+        (rw seg_has.eq_1)
+        (rw g1)
+        (rw g2)
+        (rw e)
+        (rw (if_pos (Nat.le_refl a)))
+        (have ha2 (< a (+ a n)) (arith hn))
+        (rw (if_pos ha2))
+        rfl)
+      (exact (absurd (Eq.trans (Eq.symm hno) hin) Bool.false_ne_true)))
+    (have l1 (= (Seg.lo (MkSeg b (+ b k) 14)) b) rfl)
+    (have hsg (= (seg_given (MkSeg b (+ b k) 14) (w64_val (w64 a)) n) false)
+      (rw (granted_val r a n hfa))
+      (rw seg_given.eq_1)
+      (rw l1)
+      (rw (if_neg hne))
+      rfl)
+    (have hin2 (= (seg_out (cons (MkSeg a (+ a n) 14) r) (w64_val (w64 a)) n) (some r))
+      (exact (seg_out_granted r a n hfa)))
+    (rw seg_out.eq_2)
+    (rw hsg)
+    (rw hin2)
+    rfl))
+;; the memory given is kept through a second change that keeps it
+(theorem kept_trans
+  ((rs (List Seg)) (m Mem) (m1 Mem) (m2 Mem) (h1 (kept_on rs m m1)) (h2 (kept_on rs m1 m2)))
+  (kept_on rs m m2)
+  (by (intro x hx) (rw (h2 x hx)) (exact (h1 x hx))))
+;; zeros in a range granted beside more ranges keep the memory on the fewer
+(theorem kept_zero_under
+  ((s Seg) (r (List Seg)) (m Mem) (b Nat) (n Nat) (h (= (grantable (cons s r) b n) true)))
+  (kept_on r m (mem_zero m b n))
+  (by (exact (kept_zero r m b n (grantable_under s r b n h)))))
+
 ;; ---- WHAT A CALLER IS GIVEN ---------------------------------------------------------------------------
 (def gets_at ((wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat)) Prop
   (forall ((rs (List Seg)) (n (BitVec 64)) (m Mem) (w0 World) (st Nat))

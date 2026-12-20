@@ -1,0 +1,32 @@
+;;; v3/compile/examples/hop/hop_ir.shard — A LOOP WHOSE MAPPED RANGES CHANGE FROM ROUND TO ROUND:
+;;; a function that holds a page of the platform's and, n times, asks for a new one and gives
+;;; the one it held back (docs/LAW.md §6 rulings 49 and 53). It returns at other ranges than
+;;; it was entered with: the page it ends with.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; outside functions: 0 the kernel's call, 1 the platform's memory module's `get`, 2 its `put`
+;; 0: `hop n page` — where n is 0, the page; else a new page asked for — none: `exit` with 75
+;;    —, the page held given back — not done: `exit` with 75 —, and itself with n less one
+;;    and the new page
+(fn hop_code0 () IFn
+  (MkIFn 2 2
+    (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (EVar 1))
+      (SCall 2 (CExt 1) (list (ENum (w64 4096)))
+        (SIf (EVar 2) CEq (ENum (w64 0))
+          (SCall 3 (CExt 0) (list (ENum (w64 60)) (ENum (w64 75)) (ENum (w64 0)) (ENum (w64 0)))
+            (SRet (ENum (w64 0))))
+          (SCall 3 (CExt 2) (list (EVar 1) (ENum (w64 4096)))
+            (SIf (EVar 3) CNe (ENum (w64 0))
+              (SCall 3 (CExt 0) (list (ENum (w64 60)) (ENum (w64 75)) (ENum (w64 0)) (ENum (w64 0)))
+                (SRet (ENum (w64 0))))
+              (SLet 0 (EOp OSub (EVar 0) (ENum (w64 1))) (STail (CFn 0) (list (EVar 0) (EVar 2)))))))))))
+(fn hop_prog () (List IFn) (list hop_code0))

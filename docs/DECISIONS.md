@@ -3720,6 +3720,23 @@ entries are explained under "Measured" at the end.
   filled at the first run that had the view imported, the link on no parameter, 34 s; the
   file 1141 bytes where it was 701. A copy of the module whose `get` answers an error's
   word as an address is left open by its own build at the relation of that return.
+  A LOOP WHOSE RANGES CHANGE FROM ROUND TO ROUND (`v3/compile/examples/hop`: a page held,
+  a new one asked for, the held one given back, n times) was tied before the reader of
+  ruling 53 was begun, as the test of the form the reader's loop needs. What it settled:
+  the hypothesis of a round is "the range held may be granted beside the rest `R0`", with
+  the function entered at that range and then `R0` — a new range granted beside both may be
+  beside `R0` alone, and the held one given back is the second of the ranges
+  (`plat/ma.shard` `grantable_under`, `seg_out_second`), so the next round's hypothesis is
+  this one's at another range; the call of itself is a tail call of a function tied by a
+  relation of the ranges, with a rule of its own (`tie_f.shard` `fat_tail_g`: the callee's
+  relation gives the caller's, `gives_g`). FOUND BY IT, a limit of the walk nothing had
+  met: the meaning's tests were read off "the eighth and the tenth argument" of a tie's
+  goal whatever its head, and in a tie whose answer is a relation the tenth is the depth
+  and the World the ninth — a test in such a tie's World was never settled
+  (`walk.shard` `tw_goal_tests`, now by the head). And of a claim's hint: `(count n)` asks
+  that the statement apply a function of the meaning that calls itself under a measure, so
+  a loop with nothing to say of the World still has a meaning that counts
+  (`hop_src.shard` `idle`). Measured: the tie filled in 13 s; 21 checks in the sweep.
 
 - **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
   from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a
