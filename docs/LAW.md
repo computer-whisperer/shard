@@ -1055,8 +1055,40 @@ admitted that the logic does not derive.
     the declared status" by default and "never fails" as a stronger promise. The owner:
     "Agreed, go ahead and start the first test". (The arrangement stands on the reason given
     first. The three decisions and the lean were recommendations assented to in that word:
-    checkpoints.) Not ruled: the wording of the seam's sentence; anything for the three kinds
-    of use named. When this was written nothing of it was built (`DECISIONS.md` when it is).
+    checkpoints.) Not ruled: anything for the three kinds of use named. The wording of the
+    seam's sentence, and how the processor's state holds a range the kernel granted, are
+    ruling 50's.
+
+50. *The processor's state holds the ranges the kernel granted in a list of their own; the
+    seam's sentence.* The second test of ruling 49 had passed with one list — `mmap` added
+    to the ranges the process was started with —, and the agent reported that the
+    processor's proofs rest, in about 130 places, on the mapped ranges being the same before
+    and after a function's code, which fails once a compiled caller uses an allocator that
+    maps memory and keeps it. It put two options: A, one list, the proofs' invariant
+    restated as "the ranges not granted on request are the same" and the frame laws and
+    hand-proven contracts redone; B, its recommendation, two lists — the ranges the process
+    was started with, which never change, and the ranges the kernel has granted since; an
+    access must lie in one range of either, and code is fetched only from the first —, said
+    with its cost first: B changes the processor's record, which the arrangement of ruling
+    49 had said stays as it is. And the sentence of the seam's statement, as ruling 49 asked
+    before it replaces the agreed text: "The code at this entry is called by the convention,
+    with room for k words of stack. Its ranges are the data ranges and whatever the kernel
+    has granted the process so far. Take any memory that the machine's memory agrees with on
+    those ranges. Whenever the answer — on the arguments, that memory and those ranges — is
+    a word, a memory and ranges: the code returns with that word; what the kernel has then
+    granted the process is as the answer's ranges say; the machine's memory agrees with the
+    answer's memory on the answer's ranges; every byte of the process's own ranges outside
+    the data ranges and outside the k words is as it was; and the registers a caller keeps
+    are as they were." The owner: "B, and the setence seems right. Let's proceed." (An
+    assent to a recommendation and to a wording, with no reason given: checkpoints.) What
+    it settles: the processor's state is `segs` and `maps` (`v3/models/x86/x86.shard`), and
+    the sentence above is `COMPILE.md` §5's. Not ruled by it, the agent's choices in the
+    kernel's model, listed in the same report with "say if any should change" and answered
+    by no word: that `munmap` may fail or end the process; that an answer which names no
+    range a kernel may grant counts as "no memory"; that the model has a rule only for
+    whole pages of new memory to read and write and for the whole of a range it granted;
+    and that a program which asks for memory may be ended by the kernel, which its file's
+    theorem then says (`DECISIONS.md`).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
