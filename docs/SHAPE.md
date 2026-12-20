@@ -49,8 +49,10 @@ built to break it. It is not proven.
 
 **Init, Lean's library as the base.** `v3/export.sh` builds Lean v4.33.1 and exports its `Init`
 library as text. Every source file sees all of it, and a load gives K
-only the part of Init the file cites, each declaration checked again — in a build's read,
-which passes proofs over, a theorem by its statement alone. `v3/std/` holds only
+only the part of Init the file cites. On a machine where the full replay of Init has left
+its record beside the export, a theorem enters by its statement and its proof is not checked
+again; with no record, as in CI, every declaration is checked in every load. A build's read,
+which passes proofs over, takes every theorem by its statement. `v3/std/` holds only
 what Init lacks, and the programs Init's own functions run as; K's own sources call it
 (`List.append`, `List.reverse`, `List.map`, `List.length`, `List.take`, `List.drop`,
 `List.get?Internal`): the helper file imports its list
@@ -103,7 +105,7 @@ toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a b
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
 system.
 
-**Build and gates.** 78 test scripts run on both engines and their outputs are compared byte for
+**Build and gates.** 82 test entrypoints run on both engines and their outputs are compared byte for
 byte. With the full replay of Init and the layout check, the whole gate takes about 75 minutes
 in CI on an idle runner, its jobs side by side: the time of the longest, `native`, of which the
 tie of the two engines' outputs is 42. It is not run whole on the development machine.
@@ -115,7 +117,7 @@ tie of the two engines' outputs is 42. It is not run whole on the development ma
 | `v3/kernel/` | 17,100 lines | the trust core: K (`k/`, 12,800 lines behind a view) and the data it is written over |
 | `v3/ast/` | 1,000 lines | the public data: the source tree and its reader, the program trees and the registry of operators, the base definitions |
 | `v3/meta/` | 44,900 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; the four programs in `prog/` |
-| `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 80 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
+| `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 70 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
 | `v3/pins/` | 611 files | small sources, each stating the outcome it expects; 395 cases for the loader |
 | `v3/std/` | 2,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls, and the programs Init's text functions run as — a text of two, of characters, of a number, the equality of two; and a text from bytes by Init's validator, a text's characters and its length, each equal to Init's definition; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,500 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
@@ -180,6 +182,9 @@ host calls.
 - Checking is slow where proofs are long: the x86 trial's proofs load in about 20 seconds
   natively (`v3/models/x86/buffers_run.shard`, 1,772 declarations with what they rest on); the
   full replay of Init takes 7 minutes natively and 76 on the bootstrap.
+- A library's own proofs are checked again by every load that reads it: four fifths of the
+  load of a program's claim, whose libraries are files behind no view. Only Init's proofs
+  and the directories behind a view are spared (`OPEN.md` §3).
 - The full gate is 75 minutes in CI. A change to
   the toolchain is pushed after the checks it can move, minutes on the development machine, and
   the pipeline's verdict on the whole follows it.
@@ -201,8 +206,6 @@ area, is `DECISIONS.md`.
 - **`simp` with a lemma database, `omega`.** Rewriting takes its lemmas by name, and arithmetic is a
   certificate, so that a proof replays the same way forever.
 - **Proving a test by evaluation inside K.** Too slow (see above). Tests run against the binary.
-- **A cache that lets a load skip re-checking Init.** Measured: it saves a tenth to a fifth, and only
-  a full replay could write it.
 - **Trusting a hash.** A hash is a fingerprint for reports. Identity is by structure or by a number
   the system minted.
 - **Packed byte buffers before the compiler exists.** Their representation belongs to the compiler;

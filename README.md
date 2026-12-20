@@ -62,7 +62,9 @@ V3_TEST_OUT=v3/bin/suite/bootstrap bash v3/test.sh   # the suite on the Rust eva
 v3/build.sh --all                  # the 32 native binaries and the shim, into v3/bin/
 V3_ENGINE=native V3_NATIVE=1 V3_TEST_OUT=v3/bin/suite/native bash v3/test.sh    # and on them
 v3/kernel/test/suite_tie.sh v3/bin/suite/bootstrap v3/bin/suite/native   # the two runs compared
-V3_T0_SKIP_FULL=1 v3/t0_full.sh    # K against Init: the tie; without the variable, all of it
+V3_T0_SKIP_FULL=1 v3/t0_full.sh    # K against Init: the tie; without the variable, all of it —
+                                   # ten minutes and 30 GB, once for an export: it writes the record
+                                   # a load then takes Init's proofs as checked on
 # load and check one file; then run a program
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)
 v3/bin/load --root v3 --init $EXPORT --init-index $INDEX v3/examples/calc/calc_spec.shard

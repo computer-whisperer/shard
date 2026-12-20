@@ -77,8 +77,9 @@ check "a record of shapes was written" [ ! -e "$K/shapes.kept" ]
 # the record's lines are the directory's own check
 alone=$(load --root $F $INIT $F/lib); rc=$?
 check "lib does not load alone (exit $rc)" [ "$rc" = 0 ]
-# (the check's lines are what the load prints after its view's MODULE line, the counts apart)
-check "the record's lines are not the lines lib's check prints when lib is loaded alone" same "$(sed -n 's/^rec [0-9] //p' "$K/lib.kept")" "$(sed -n '/^MODULE lib file=/,$p' <<< "$alone" | sed '1d;$d')"
+# (the check's lines are what the load prints after its view's MODULE line, the counts apart —
+# and the line that says what the load took of Init by statement, where it took any)
+check "the record's lines are not the lines lib's check prints when lib is loaded alone" same "$(sed -n 's/^rec [0-9] //p' "$K/lib.kept")" "$(sed -n '/^MODULE lib file=/,$p' <<< "$alone" | grep -v '^INIT: ' | sed '1d;$d')"
 check "the record holds no line of a check" [ "$(grep -c '^rec ' "$K/lib.kept")" -gt 5 ]
 # the C text on a used record is the checked load's
 mkdir "$T/c0" "$T/c1"

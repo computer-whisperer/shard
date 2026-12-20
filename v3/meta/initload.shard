@@ -18,13 +18,20 @@
 ;;; again to every feed whose records need it.
 ;;; The export's meta line is checked against the pin before anything is read; an
 ;;; index whose header names another byte count is refused.
-;;; BY STATEMENT (od_load's mode, for a load that reads programs alone: loader.shard
-;;; init_fetch): a theorem's record is followed through its name, its level parameters and
-;;; its TYPE, not through its proof, and K is handed the axiom of that name and type — an
-;;; ordinary record of K's, admitted by K's rule for an axiom (od_stated). Nothing of K is
-;;; asked to believe a proof: the environment holds an axiom, K's closure of axioms names it
-;;; on whatever rests on it, and the loader's policy permits it in no load that checks. The
-;;; proof is checked by the load without the mode and by the replay.
+;;; BY STATEMENT (od_load's mode: loader.shard init_fetch): a theorem's record is followed
+;;; through its name, its level parameters and its TYPE, not through its proof, and K is
+;;; handed the axiom of that name and type — an ordinary record of K's, admitted by K's rule
+;;; for an axiom (od_stated). Nothing of K is asked to believe a proof: the environment holds
+;;; an axiom, and K's closure of axioms names it on whatever rests on it. Two loads read so.
+;;; A load that reads programs alone (mode 1) takes every theorem so, and its records name
+;;; them. A load that CHECKS (mode 2) takes a theorem so where the replay's record stands for
+;;; this export (od_licence: K accepted every declaration of it, in another process) and
+;;; the index holds the theorem's closure as Lean's oracle lists it — a mask of the three
+;;; standard axioms (index.shard) —, and its records state those axioms in the theorem's
+;;; place (loader.shard stated_out); a theorem with no such closure it reads whole. What a
+;;; theorem is read as is decided by the theorem alone, never by what reached it, so a
+;;; load's records do not turn on the order of its fetches. The proofs are checked by the
+;;; load in mode 0 and by the replay.
 
 (import "../kernel/host.shard")
 (import "../kernel/json.shard")
@@ -105,46 +112,51 @@
 ;; ---- the export opened ------------------------------------------------------------------------
 ;; the export's path, the index's path and header, the record-table rows read so far (by
 ;; ordinal), the lookups made (by key: the name and its ordinal, -1 for none), the name rows
-;; the search's top levels read (by row), whether the export declares anything under a prefix
+;; the search's top levels read (by row), whether the export declares anything under a prefix,
+;; and whether the replay's record stands for this export and this index (od_licence)
 (type OdIx
   (OdIx (List Int) (List Int) IxHdr (IntMap IxRow) (IntMap (List (Prod Name Int)))
     (IntMap (List Int))
-    (IntMap (List (Prod Name Bool)))))
+    (IntMap (List (Prod Name Bool)))
+    Bool))
 (fn odx_export ((x OdIx)) (List Int)
   (match x
-    ((OdIx a _ _ _ _ _ _) a)))
+    ((OdIx a _ _ _ _ _ _ _) a)))
 (fn odx_index ((x OdIx)) (List Int)
   (match x
-    ((OdIx _ a _ _ _ _ _) a)))
+    ((OdIx _ a _ _ _ _ _ _) a)))
 (fn odx_hdr ((x OdIx)) IxHdr
   (match x
-    ((OdIx _ _ a _ _ _ _) a)))
+    ((OdIx _ _ a _ _ _ _ _) a)))
 (fn odx_rows ((x OdIx)) (IntMap IxRow)
   (match x
-    ((OdIx _ _ _ a _ _ _) a)))
+    ((OdIx _ _ _ a _ _ _ _) a)))
 (fn odx_memo ((x OdIx)) (IntMap (List (Prod Name Int)))
   (match x
-    ((OdIx _ _ _ _ a _ _) a)))
+    ((OdIx _ _ _ _ a _ _ _) a)))
 (fn odx_nrows ((x OdIx)) (IntMap (List Int))
   (match x
-    ((OdIx _ _ _ _ _ a _) a)))
+    ((OdIx _ _ _ _ _ a _ _) a)))
 (fn odx_pmemo ((x OdIx)) (IntMap (List (Prod Name Bool)))
   (match x
-    ((OdIx _ _ _ _ _ _ a) a)))
+    ((OdIx _ _ _ _ _ _ a _) a)))
+(fn odx_licensed ((x OdIx)) Bool
+  (match x
+    ((OdIx _ _ _ _ _ _ _ a) a)))
 (fn odx_set_rows ((x OdIx) (v (IntMap IxRow))) OdIx
   (match x
-    ((OdIx f0 f1 f2 _ f4 f5 f6) (OdIx f0 f1 f2 v f4 f5 f6))))
+    ((OdIx f0 f1 f2 _ f4 f5 f6 f7) (OdIx f0 f1 f2 v f4 f5 f6 f7))))
 (fn odx_set_memo ((x OdIx) (v (IntMap (List (Prod Name Int))))) OdIx
   (match x
-    ((OdIx f0 f1 f2 f3 _ f5 f6) (OdIx f0 f1 f2 f3 v f5 f6))))
+    ((OdIx f0 f1 f2 f3 _ f5 f6 f7) (OdIx f0 f1 f2 f3 v f5 f6 f7))))
 (fn odx_set_nrows ((x OdIx) (v (IntMap (List Int)))) OdIx
   (match x
-    ((OdIx f0 f1 f2 f3 f4 _ f6) (OdIx f0 f1 f2 f3 f4 v f6))))
+    ((OdIx f0 f1 f2 f3 f4 _ f6 f7) (OdIx f0 f1 f2 f3 f4 v f6 f7))))
 (fn odx_set_pmemo ((x OdIx) (v (IntMap (List (Prod Name Bool))))) OdIx
   (match x
-    ((OdIx f0 f1 f2 f3 f4 f5 _) (OdIx f0 f1 f2 f3 f4 f5 v))))
-(fn odx0 ((export (List Int)) (index (List Int)) (h IxHdr)) OdIx
-  (OdIx export index h IMEmpty IMEmpty IMEmpty IMEmpty))
+    ((OdIx f0 f1 f2 f3 f4 f5 _ f7) (OdIx f0 f1 f2 f3 f4 f5 v f7))))
+(fn odx0 ((export (List Int)) (index (List Int)) (h IxHdr) (licensed Bool)) OdIx
+  (OdIx export index h IMEmpty IMEmpty IMEmpty IMEmpty licensed))
 (fn odx_records ((x OdIx)) Int (ix_hdr_records (odx_hdr x)))
 ;; what K has been fed: the name, level and expression ids of the feed under way (a feed's
 ;; tables are its own run's) and the record ordinals the environment holds
@@ -187,9 +199,55 @@
   (if (= kind 2) (odd_set_exprs d (im_insert (odd_exprs d) id true))
   (odd_set_recs d (im_insert (odd_recs d) id true))))))
 
+;; ---- the replay's record ------------------------------------------------------------------------
+;; EXPORT.replayed, text, written by v3/t0_full.sh when the full replay passed: K accepted
+;; every declaration of the export with the verdict line pinned, and its closure of every
+;; constant was the oracle's. Its lines: `shard init replay 1`, the verdict, `export BYTES
+;; SHA256`, `axioms BYTES SHA256`, the pin, who wrote it. It STANDS for a load where its
+;; first line is that, the export's byte count is the index header's — the size of the file
+;; the load reads, checked in od_open — and the oracle's is the header's and not 0: the index
+;; was built over files of those sizes, and its closure bytes are that oracle's. The hashes
+;; are not read here: a load cannot hash the export, and kernel/test/init_index.sh compares
+;; them and sets a record that names other bytes aside. The record is believed as a build's
+;; outputs are (LAW.md §4)
+(fn od_record_path ((export (List Int))) (List Int) (append export (utf8 ".replayed")))
+(fn od_lines ((bs (List Int)) (cur (List Int)) (acc (List (List Int)))) (List (List Int))
+  (measure (struct bs))
+  (match bs
+    (nil
+      (rev
+        (match cur
+          (nil acc)
+          ((cons _ _) (cons (rev cur) acc)))))
+    ((cons c r) (if (= c 10) (od_lines r nil (cons (rev cur) acc)) (od_lines r (cons c cur) acc)))))
+(fn od_has_line ((ls (List (List Int))) (pre (List Int))) Bool
+  (measure (struct ls))
+  (match ls
+    (nil false)
+    ((cons l r)
+     (match (starts_with_lit pre l)
+       ((some _) true)
+       (none (od_has_line r pre))))))
+(fn od_record_stands ((bs (List Int)) (h IxHdr)) Bool
+  (let ((ls (od_lines bs nil nil)))
+    (match ls
+      (nil false)
+      ((cons l0 _)
+       (bool_and (int_list_eq l0 (utf8 "shard init replay 1"))
+         (bool_and (< 0 (ix_hdr_axioms h))
+           (bool_and
+             (od_has_line ls
+               (append (utf8 "export ") (append (show_nat (ix_hdr_bytes h)) (utf8 " "))))
+             (od_has_line ls
+               (append (utf8 "axioms ") (append (show_nat (ix_hdr_axioms h)) (utf8 " ")))))))))))
+(fn od_licence ((export (List Int)) (h IxHdr) (w World)) (Prod Bool World)
+  (match (read_file (od_record_path export) w)
+    ((Prod.mk none w1) (Prod.mk false w1))
+    ((Prod.mk (some bs) w1) (Prod.mk (od_record_stands bs h) w1))))
+
 (type OdOpen (OdOpened OdIx) (OdOpenErr Symbol (List Int)))
 ;; the export and its index opened: the meta line against the pin, the index's header,
-;; the export's size the header's
+;; the export's size the header's; and whether the replay's record stands for them
 (fn od_open ((export (List Int)) (index (List Int)) (w World)) (Prod OdOpen World)
   (match (read_range export 0 4096 w)
     ((Prod.mk none w1) (Prod.mk (OdOpenErr (sym "missing_file") (utf8 "the export")) w1))
@@ -212,7 +270,9 @@
                      (append (show_nat (ix_hdr_bytes h))
                        (utf8 " bytes; rebuild it (kernel/test/init_index.sh)"))))
                  w3))
-              ((Prod.mk true w3) (Prod.mk (OdOpened (odx0 export index h)) w3))))))))))
+              ((Prod.mk true w3)
+               (match (od_licence export h w3)
+                 ((Prod.mk lic w4) (Prod.mk (OdOpened (odx0 export index h lic)) w4))))))))))))
 
 ;; a name's ordinal in the export, None when Init declares no such constant; memoized, the
 ;; binary search's top ten levels of name rows cached (the rows every search reads)
@@ -358,8 +418,11 @@
     (apply natAbs_pred ((intro hc) (apply h ((rw decide_eq_true (arith)) rfl))))))
 
 ;; ---- the walk ----------------------------------------------------------------------------------
-;; a line extracted: its byte offset, the ordinal of the record it is (-1: a node line), its bytes
-(type OdLine (OdLine Int Int (List Int)))
+;; a line extracted: its byte offset, the ordinal of the record it is (-1: a node line), its
+;; bytes, and how a record is taken (od_taken): -1 whole; 0 to 7 a theorem by its statement
+;; under the replay's record, the number its closure's mask; 8 a theorem by its statement
+;; with no record asked (a load that reads programs alone)
+(type OdLine (OdLine Int Int (List Int) Int))
 ;; the pending name, level and expression ids and record ordinals (not yet extracted), the
 ;; blocks scheduled (descending, no duplicate), the lines extracted newest first, the last
 ;; offset extracted, whether the offsets came out descending, the first failure
@@ -448,7 +511,7 @@
 ;; a line extracted: newest first; the offsets descending unless a push went upward
 (fn odw_extract ((wk OdWalk) (ln OdLine)) OdWalk
   (match ln
-    ((OdLine off _ _)
+    ((OdLine off _ _ _)
      (odw_set_sorted (odw_set_last (odw_set_out wk (cons ln (odw_out wk))) off)
        (bool_and (odw_sorted wk) (< off (odw_last wk)))))))
 (fn od_kind_name ((kind Int)) (List Int)
@@ -573,6 +636,12 @@
   (match (jkind_of_record j)
     ((some kind) (int_list_eq kind (utf8 "thm")))
     (none false)))
+;; how a record is taken in a mode (0 whole; 1 every theorem by statement; 2 a theorem by
+;; statement where the index's row holds its closure): the code an OdLine carries
+(fn od_taken ((mode Int) (row IxRow) (j Json)) Int
+  (if (bool_or (= mode 0) (bool_not (od_is_thm j))) -1
+  (if (= mode 1) 8
+  (ix_row_closure row))))
 ;; a node line's references by its kind (0 name, 1 level, 2 expression)
 (fn od_node_refs ((kind Int) (j Json)) OdRefs
   (if (= kind 0)
@@ -700,7 +769,7 @@
    (row IxRow)
    (lines (List (Prod Int (List Int))))
    (first Bool)
-   (stated Bool)
+   (mode Int)
    (w World))
   (Prod (Prod OdIx (Prod OdWalk OdDone)) World)
   (measure (struct lines))
@@ -718,7 +787,7 @@
                    done))
                w))
            ((JRes j _)
-            (match (od_record_refs j stated)
+            (match (od_record_refs j (<= 0 (od_taken mode row j)))
               (none
                 (Prod.mk
                   (Prod.mk x
@@ -731,17 +800,17 @@
                  ((Prod.mk (Prod.mk x1 wk1) w1)
                   (od_scan x1
                     (odw_extract (odw_mark wk1 3 (ix_row_ord row) false)
-                      (OdLine off (ix_row_ord row) line))
+                      (OdLine off (ix_row_ord row) line (od_taken mode row j)))
                     (odd_add done 3 (ix_row_ord row))
                     row
                     rest
                     false
-                    stated
+                    mode
                     w1)))))))
-         (od_scan x wk done row rest false stated w))
+         (od_scan x wk done row rest false mode w))
        (match (od_line_id line)
          (none
-           (if (= (List.length line) 0) (od_scan x wk done row rest false stated w)
+           (if (= (List.length line) 0) (od_scan x wk done row rest false mode w)
            (Prod.mk
              (Prod.mk x
                (Prod.mk (odw_fail wk (append (utf8 "a line without an id at byte ") (show_nat off)))
@@ -760,16 +829,16 @@
               ((JRes j _)
                (match (od_push_refs x wk done row (od_node_refs kind j) w)
                  ((Prod.mk (Prod.mk x1 wk1) w1)
-                  (od_scan x1 (odw_extract (odw_mark wk1 kind id false) (OdLine off -1 line))
+                  (od_scan x1 (odw_extract (odw_mark wk1 kind id false) (OdLine off -1 line -1))
                     (odd_add done kind id)
                     row
                     rest
                     false
-                    stated
+                    mode
                     w1)))))
-            (od_scan x wk done row rest false stated w))))))))
+            (od_scan x wk done row rest false mode w))))))))
 ;; the walk: the highest scheduled block read and scanned, until none is scheduled
-(fn od_walk ((x OdIx) (wk OdWalk) (done OdDone) (stated Bool) (fuel Int) (w World))
+(fn od_walk ((x OdIx) (wk OdWalk) (done OdDone) (mode Int) (fuel Int) (w World))
   (Prod (Prod OdIx (Prod OdWalk OdDone)) World)
   (measure (Int.natAbs fuel))
   (if (<= fuel 0) (Prod.mk (Prod.mk x (Prod.mk (odw_fail wk (utf8 "the block budget")) done)) w)
@@ -796,10 +865,10 @@
                  (od_scan x1 (odw_set_sched wk rest) done row
                    (od_block_lines bs (ix_row_off row) nil)
                    true
-                   stated
+                   mode
                    w2)
                  ((Prod.mk (Prod.mk x2 (Prod.mk wk2 done2)) w3)
-                  (od_walk x2 wk2 done2 stated (- fuel 1) w3)))))))))))))
+                  (od_walk x2 wk2 done2 mode (- fuel 1) w3)))))))))))))
 (fulfills od_walk.dec_1
   (by
     (intro p hf hb b rest hs x1 row w1 hr bs w2 hq x2 wk2 done2 w3 hc)
@@ -811,7 +880,7 @@
   (if (odw_sorted wk) (odw_out wk) (od_sort_lines (odw_out wk))))
 (fn od_line_off ((ln OdLine)) Int
   (match ln
-    ((OdLine off _ _) off)))
+    ((OdLine off _ _ _) off)))
 (fn od_sort_lines ((xs (List OdLine))) (List OdLine)
   (measure (List.length xs))
   (match xs
@@ -841,34 +910,29 @@
   (by (intro xs x y r hx a b h) (apply halves_snd_lt (exact hx) (exact h))))
 ;; ---- the sub-stream through K --------------------------------------------------------------------
 ;; the run after the lines, the constants admitted with their ordinals, the records fed, the
-;; theorems taken by statement; or the first verdict that is not an acceptance. By statement
-;; a theorem's record reaches K as the axiom of its name and type (od_stated)
-(type OdFed (OdFed Run (List (Prod Name Int)) Int (List Name)) (OdFedErr (List Int)))
+;; theorems taken by statement, each with the code it was taken by (OdLine); or the first
+;; verdict that is not an acceptance. By statement a theorem's record reaches K as the axiom
+;; of its name and type (od_stated) — where the walk followed it so, and nowhere else
+(type OdFed (OdFed Run (List (Prod Name Int)) Int (List (Prod Name Int))) (OdFedErr (List Int)))
 (fn od_feed
-  ((run Run)
-   (ls (List OdLine))
-   (stated Bool)
-   (acc (List (Prod Name Int)))
-   (n Int)
-   (sts (List Name)))
+  ((run Run) (ls (List OdLine)) (acc (List (Prod Name Int))) (n Int) (sts (List (Prod Name Int))))
   OdFed
   (measure (struct ls))
   (match ls
     (nil (OdFed run (rev acc) n sts))
-    ((cons (OdLine off o line) r)
+    ((cons (OdLine off o line code) r)
      (match (json_parse line)
        (JErr (OdFedErr (append (utf8 "a line is not JSON at byte ") (show_nat off))))
        ((JRes j0 _)
-        (let ((st (bool_and stated (od_is_thm j0))) (j (if st (od_stated j0) j0)))
+        (let ((st (bool_and (<= 0 code) (od_is_thm j0))) (j (if st (od_stated j0) j0)))
           (match (process_record run j)
             ((Prod.mk run1 v)
              (match v
-               (VSkip (od_feed run1 r stated acc n sts))
+               (VSkip (od_feed run1 r acc n sts))
                ((VAccept nm)
-                (od_feed run1 r stated
-                  (od_with_ordinal (record_constants (run_tabs run1) j v) o acc)
+                (od_feed run1 r (od_with_ordinal (record_constants (run_tabs run1) j v) o acc)
                   (+ n 1)
-                  (if st (cons nm sts) sts)))
+                  (if st (cons (Prod.mk nm code) sts) sts)))
                (_
                  (OdFedErr
                    (match (show_verdict v)
@@ -883,19 +947,19 @@
 ;; the load: the records' closure walked and fed to a fresh run over ENV — the run after the
 ;; feed (its environment ENV with the records admitted, its counts the feed's), the records the
 ;; environment now holds, the constants admitted with their ordinals, the records fed, the
-;; theorems taken by statement (none unless STATED). On a failure nothing of a partial feed
-;; persists: the environment and the record given stand
+;; theorems taken by statement with their codes (none in MODE 0: od_taken). On a failure
+;; nothing of a partial feed persists: the environment and the record given stand
 (type OdLoad
-  (OdLoaded OdIx Run OdDone (List (Prod Name Int)) Int (List Name))
+  (OdLoaded OdIx Run OdDone (List (Prod Name Int)) Int (List (Prod Name Int)))
   (OdLoadErr OdIx Symbol (List Int)))
-(fn od_load ((x OdIx) (env CheckedEnv) (done OdDone) (ords (List Int)) (stated Bool) (w World))
+(fn od_load ((x OdIx) (env CheckedEnv) (done OdDone) (ords (List Int)) (mode Int) (w World))
   (Prod OdLoad World)
   (let ((held (odd_records done)))
-    (match (od_walk x (od_push_recs (odw0) held ords) held stated 10000000 w)
+    (match (od_walk x (od_push_recs (odw0) held ords) held mode 10000000 w)
       ((Prod.mk (Prod.mk x1 (Prod.mk wk done1)) w1)
        (match (odw_bad wk)
          ((cons _ _) (Prod.mk (OdLoadErr x1 (sym "init_malformed") (odw_bad wk)) w1))
          (nil
-           (match (od_feed (run_on env) (od_ordered wk) stated nil 0 nil)
+           (match (od_feed (run_on env) (od_ordered wk) nil 0 nil)
              ((OdFed run1 cs n sts) (Prod.mk (OdLoaded x1 run1 (odd_records done1) cs n sts) w1))
              ((OdFedErr msg) (Prod.mk (OdLoadErr x1 (sym "init_refused") msg) w1)))))))))

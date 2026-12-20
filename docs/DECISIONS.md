@@ -3744,8 +3744,70 @@ entries are explained under "Measured" at the end.
   The owner saw the function: "commit and push with env_find_at as shown".
 - ★ `Init` loads on demand: the export is indexed once and a module's cited closure read by range
   and checked; not the whole export per load, not a cached or serialized environment.
-- No receipt that lets a load skip Init's typing judgments: measured, it saves a tenth to a
-  fifth — the walk and ingestion are the cost — and only a full replay could write it.
+- A load that checks takes a theorem of Init BY ITS STATEMENT where the replay's record
+  stands for the export (`init.ndjson.replayed`, written by `v3/t0_full.sh` when a full
+  replay passed), and states the axioms of the theorem's own closure in its place
+  (`initload.shard` `od_licence`, `od_taken`; `loader.shard` `init_fetch`, `stated_out`;
+  `LAW.md` §6, 43: "L2 -- proceed."). Chosen because a proof of Init was checked again by
+  every load that named it — half the load of a small file, twelve of the thirteen seconds
+  of a function over text (Measured) —; because Init has no view a kept check could stand
+  behind (the owner: "The Lean Init may make sense to be a special case due to the lack of
+  view points in it specifically"); and because nothing of K changes: K is handed an axiom,
+  as in a build's read. NOT the receipt this entry held before — a list of declarations
+  whose typing judgments a load skipped: that load still walked and ingested every proof,
+  which is the cost, and it saved a tenth to a fifth; by statement the proof is not read.
+  Not with no record at all (the other licence put to the owner): the export is believed
+  to be Lean's Init either way, but a load would then rest on Lean's check of the proofs
+  and not on K's; the record says K accepted them, in another process — the kept check's
+  rule. Not K's environment written out and read back (`OPEN.md` §3). Its parts:
+  - The closure a record states for such a theorem is the one Lean's oracle lists
+    (`init.axioms`), written into the theorem's row of the index when it is built
+    (`index.shard`); the replay holds K's closure of every constant equal to the oracle's,
+    and its record names the oracle's bytes. Not the theorem named on the record as an
+    axiom, as a build's read names it: the record would differ from that of the load that
+    checks every proof, and say less than is known. Not K's own closures printed by the
+    replay into its record: only the index's pass knows a record's ordinal, and a table by
+    name would be a second sort held to the index's. A theorem whose closure names an axiom
+    outside the three, or that the oracle does not list, is read whole.
+  - What a load reads WHOLE whatever it takes by statement is a fixed set, fetched first:
+    the constants K computes on directly, the definer's kit, the three standard axioms
+    (`init_whole_first`). It was put to the owner as a rule on statements — every theorem
+    that concludes in `Acc` or `WellFounded`, with all it rests on — and is not built so.
+    K's unfolding of an accessibility proof goes through theorems that conclude in neither,
+    so "whole" has to reach everything such a proof rests on; a theorem an environment
+    holds by its statement cannot be made whole afterwards (one environment:
+    `already_declared`); so how a theorem is read would turn on which file's fetch reached
+    it first, and with it what K computes — a load's records on the order of its files
+    (`CHECKS.md`, the lesson of a module's meaning by load order). A rule on statements
+    that is free of the order needs, for each declaration, whether an accessibility proof
+    reaches it — a bit computed over the whole export, which nothing in the tree asks for.
+    Where the kit falls short it is loud: a function of Init's by well-founded recursion
+    over a relation the kit does not reach does not compute at a closed argument, and
+    `--init-whole` accepts what needs it.
+  - A record's names stand in the order of their text. Not the order K met them in, which
+    they had: that order turns on which proofs K read, and the two loads' records are to be
+    the same bytes. Every load prints so, by statement or not.
+  - A load compares byte counts — the record's, for the export and for the oracle, with the
+    index header's —, and `init_index.sh` compares the sha256 the record names, once for
+    each state of the three files, and sets a record of other bytes aside; `v3/export.sh`
+    removes the record with the export. Not a hash taken by the load: a program on the
+    bootstrap cannot hash 348 MB, and a host call for it is a change of the trust base for
+    what a script does in a fifth of a second. So between the script and a load nothing
+    compares the bytes, and the directory is believed as a build's outputs are (`LAW.md`
+    §4). What was put to the owner — "a load takes proofs by statement where that record
+    names the export it reads" — is held by the byte counts and by that script.
+  - `--init-whole` is the load that checks every proof. CI's check of the toolchain's
+    sources runs under it, and CI's gate jobs hold no record — each builds its export, and
+    the `replay` job's record stays in its own workspace —, so every load of a pipeline
+    checks Init's proofs as before; a development machine goes by statement once it has run
+    the replay. Not the record carried to the gate jobs by the runner's cache: the two suite
+    jobs would differ by the `INIT:` line whenever one started before the `replay` job
+    ended, and CI is where the slow check belongs (`LAW.md` §6, 14). The path by statement
+    is held in CI by a test that writes a stand-in record itself (`init_stated_test.sh`):
+    that the two loads give the same records does not turn on whether the replay ran.
+  - The command says what it took on a line before the counts (`INIT: N theorems by
+    statement …`); not a record among the load's records, a new kind for every reader of
+    them, and not on the counts line, whose end the tests anchor on.
 - Every file sees all of Init; not a horizon by position in the export (`(import Init NAME)`)
   — a horizon is raised lemma by lemma, and what the toolchain builds on by name was not held
   to it, so a file's records depended on the other roots of a load.
@@ -4059,9 +4121,11 @@ measurements; measure again before building on one.
 - K's limits per declaration: 10^8 ticks, depth 8,192. One evaluator-run proof as a single theorem
   elaborated in 365 s native and was refused `exhausted`.
 - Init on demand: a module's cited closure is under 1% of the export; the index builds in 36 s and
-  verifies in 36 s native; its rows are 62 / 218 / 9 bytes.
-- Skipping Init's typing judgments (the removed receipt): calc 9 s against 10 s, `std/bytes` 20 s
-  against 25 s. Over 3,523 declarations: parse 9.2 s, tables 13.1 s, check 47.2 s.
+  verifies in 36 s native, and in ten minutes on the bootstrap; its rows are 64 / 218 / 9 bytes.
+- Skipping Init's typing judgments (a receipt, built and removed): calc 9 s against 10 s,
+  `std/bytes` 20 s against 25 s. Over 3,523 declarations: parse 9.2 s, tables 13.1 s, check
+  47.2 s — the walk and the ingestion are the cost, which a theorem taken by its statement
+  does not pay.
 - Init for one file: a file with one theorem loads in 1.7 s native (the toolchain's fixed names
   and what they depend on, about 1,400 declarations); `calc_bin` in 2.9 s, `calc_spec` in 2.5 s.
 - Compiled `ev`, functions over six parameters: 2.5 GB of stack on K's `nested_test`; else 12 MB.
@@ -5509,6 +5573,32 @@ measurements; measure again before building on one.
   bootstrap 144 s where it was 164, the 32 emits together 506 s where they were 599. The
   comparison of the two readings over the 32 closures (`parity_test.sh`, each closure read
   once with the flag): 369 s where it took 463.
+- The share of proofs in a checked load, and Init's theorems by statement in a load that
+  checks (2026-12-19, the loader's binary, CPU seconds, the dev box with another session's
+  runs beside it). The share, with a loader made for the measurement that took theorems by
+  statement — Init's, then a file's own as well — and nothing kept: a file of one function
+  2.0 / 0.8; `v3/std/utf8.shard` 16.9 / 1.7 / 1.5; the x86 model's laws 5.3 / 3.0 / 1.7;
+  the compile pass's theorem 17.9 / 14.5 / 4.1; a program's claim (`up_claim`, 67 modules,
+  64 of them libraries every program shares) 27.6 / 23.8 / 5.3 — proofs are four fifths of
+  a library's load, and what is left is definitions and statements entering K's
+  environment. As landed, by statement on the replay's record against `--init-whole`: a file
+  of one definition and one function 1.0 s and 0.22 GB for 2.0 s and 0.58 GB (on the
+  bootstrap 13.9 s for 27.6); a definition that names `String.toList` 1.2 s and 0.25 GB for
+  15.2 s and 2.91 GB (on the bootstrap 16.8 s, where the load that checks it took 202);
+  `v3/std/utf8.shard` 2.0 for 19.0; the x86 model's laws 3.9 for 6.1; the compile pass's
+  theorem 15.2 for 19.9; `up_claim` 28.1 for 31.9; `compile/test/calls/calls_run.shard`
+  34.5 s and 3.86 GB for 44.4 s and 4.31 GB; the toolchain's own root, 57,369 lines printed,
+  204 for 209, where the loader before the change took 207. A load takes 75 to 161 theorems
+  so, 126 at the mean. THE SAME RECORDS: 108 roots — every file of `v3/std`, `os`, `models`,
+  `examples` and `compile` that no other imports — loaded both ways print the same bytes,
+  the `INIT:` line apart, and so does the toolchain's root; 2,491 CPU seconds by statement
+  for 2,822, eight at a time. In that run eight roots took longer by statement, 4 to 20 %,
+  the long hand-written chains over the x86 model; alone, the one that stood out is the
+  faster so (the figures of `calls_run.shard` above): the difference was the runs beside
+  it. A closure K lists there holds up to some 150 statements' names where it held three
+  axioms', and K joins such lists by comparing names; it has not shown as a cost. The
+  replay that writes the record: 14 minutes beside two builds. The index: ten minutes on
+  the bootstrap with the oracle read, 36 s by its binary.
 - A pipeline's minutes by pass, and what its pushes change (2026-12-19; the first two read
   by the compile session from pipeline 958's job logs, `main` `b7a888d1`, alone on the
   runner, and from the last 100 pipelines). The pipeline 80 min. `native` 78: the build

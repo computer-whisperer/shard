@@ -64,7 +64,7 @@ rests_on() {
 rests_on examples.gap.gap.gap_lo examples.sqdiff.sqdiff;          rests_on examples.gap.gap.gap_lo_means examples.sqdiff.sqdiff;        rests_on examples.gap.gap.gap_tie examples.sqdiff.sqdiff
 rests_on examples.sqdiff.sqdiff.sqdiff_lo examples.dot.dot;       rests_on examples.sqdiff.sqdiff.sqdiff_lo_means examples.dot.dot;     rests_on examples.sqdiff.sqdiff.sqdiff_tie examples.dot.dot
 rests_on examples.dot.dot_hand.dot_hand_realizes examples.dot.dot
-checks=$((checks+1)); [ "$(params examples.dot.dot_hand.dot_hand_realizes)" = "compile.examples.dot.dot.dot_lo_means,compile.examples.dot.dot.dot_lo" ] || bad "the hand-written dot's proof rests on $(params examples.dot.dot_hand.dot_hand_realizes), not on dot's signature and first fact alone"
+checks=$((checks+1)); [ "$(params examples.dot.dot_hand.dot_hand_realizes)" = "compile.examples.dot.dot.dot_lo,compile.examples.dot.dot.dot_lo_means" ] || bad "the hand-written dot's proof rests on $(params examples.dot.dot_hand.dot_hand_realizes), not on dot's signature and first fact alone"
 # the low form's body stays behind its view: the loop is the implementation's own
 checks=$((checks+1)); grep -q '^IMPL DEFINE compile.examples.dot.dot.dot_lo_go equations=.' "$OUT/m.txt" || bad "compile.examples.dot.dot.dot_lo_go is not a definition of dot's implementation"
 checks=$((checks+1)); [ "$(grep -c '^DEFINE compile.examples.dot.dot.dot_lo_go ' "$OUT/m.txt")" = 0 ] || bad "compile.examples.dot.dot.dot_lo_go is defined in the main line: a consumer holds the low form's body"

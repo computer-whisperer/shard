@@ -18,6 +18,9 @@
 #   (4) the client is loaded once more with `--link`: every declaration of it that rests on a
 #       call of the view is accepted by K where the call is its implementation, and none keeps
 #       a call of the view as a parameter.
+# Every load here is given --init-whole: it checks each proof of Init the sources name
+# itself, and takes none by its statement on the replay's record — this check rests on no
+# check made in another process, as it rests on no kept check.
 # parity_test.sh is the same comparison for the reading of programs alone, on both engines.
 # Needs v3/bin/load current (v3/build.sh --all): a missing or stale binary fails here, and
 # nothing falls back to the bootstrap. V3_CHECK_JOBS roots at a time (default 8).
@@ -29,7 +32,7 @@ RUST_EVAL=${RUST_EVAL:-./rust_bootstrap/target/release/eval}
 st=$(v3/build.sh --stamp load)
 [ -x v3/bin/load ] && [ -n "$st" ] && [ "$(cat v3/bin/load.stamp 2>/dev/null)" = "$st" ] || { echo "toolchain_check: v3/bin/load is missing or stale (v3/build.sh --all)"; exit 1; }
 read -r EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "toolchain_check: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
-INIT="--init $EXPORT --init-index $INDEX"
+INIT="--init $EXPORT --init-index $INDEX --init-whole"
 SMALL=${V3_CHECK_SMALL:-400}
 JOBS=${V3_CHECK_JOBS:-8}
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT

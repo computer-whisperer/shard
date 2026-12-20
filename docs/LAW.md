@@ -155,11 +155,22 @@ The detail, file by file, is in `KERNEL.md`.
   directory is believed as a build's outputs are —; and the loader's comparison of those
   files with the tree's, byte for byte. K ran, in another process. CI's check of the
   toolchain's own sources rests on none.
+- Where a load that checks takes a theorem of Init by its statement (`KERNEL.md`, "How Init
+  gets in"), for that theorem's proof: that the record beside the export is what the replay
+  wrote when K accepted every declaration of that export and found every constant's closure
+  of axioms to be Lean's own, and that nothing altered the export, Lean's list of those
+  closures or the record since — the export's directory is believed as a build's outputs
+  are. A load compares the byte counts the record names with those its index was built
+  over; the hashes the record names are compared by the script that keeps the index, not
+  by a load. And that the index holds, for each theorem, the closure Lean's list gives it,
+  which a record states in the theorem's place. K ran, in another process. CI's check of
+  the toolchain's own sources takes no theorem so.
 - That the check of the toolchain's own sources is the check of what was built. A build reads
   those sources as programs alone and passes every proof over (ruling 43) — Init's among
   them: a theorem of Init enters a build's environment by its statement, as an axiom K
-  admits and names on what rests on it, and its proof is checked by the load that checks
-  and by the replay —; the load that checks them runs on the binary built from them, and
+  admits and names on what rests on it, and its proof is checked by the replay and by the
+  check of those sources, which takes none by its statement —; the load that checks them
+  runs on the binary built from them, and
   holds the checked reading's program to the reader's text. The checker that checks K's
   source is K as built from that source.
 
@@ -861,7 +872,33 @@ admitted that the logic does not derive.
     permits it in a load that reads programs alone and in no other; the constants K
     computes on directly are fetched whole there too, K comparing a pinned closure kind
     for kind (`KERNEL.md`, "How Init gets in"). That mechanism is the agent's, reported
-    to the owner with the build. Not
+    to the owner with the build. Of the load that CHECKS: the agent then proposed to put
+    Init's validator of a text behind a view, so that a kept check would hold its proofs,
+    and the owner: "Putting it behind a view sounds like a narrow patch over a more general
+    issue" — that a proof is checked again by every load that can see it —, and, releasing
+    a survey of that: "The Lean Init may make sense to be a special case due to the lack
+    of view points in it specifically, but I will also entertain options that place the
+    cache at different points. The design where we cache at module boundaries was driven
+    by initial investigation pushing us away from more comprehensive options." Measured
+    for them: proofs are four fifths of a library's checked load; Init's are most of a
+    small file's and a seventh of a program's. Put with it, for Init: a load that checks
+    takes a theorem of Init by its statement, as a build's read does, and its records
+    state the theorem's own axioms in its place; under one of two licences — none beyond
+    the belief in the export a load already holds, or a record that the replay passed on
+    this export, the agent's lean. The owner: "L2 -- proceed." (A choice among options
+    put, with no reason given: a checkpoint.) Built of it: `v3/t0_full.sh` writes the
+    record beside the export; where it stands a load that checks hands K the axiom of a
+    theorem's name and type and states, in the theorem's place, the axioms Lean's own
+    closure lists for it, so that its records are those of the load that checks every
+    proof; `--init-whole` is that load, and CI's check of the toolchain's sources runs
+    under it (§4). The agent's, in building it, and reported as departures from what it
+    had put: what a load reads whole whatever it takes by statement is a fixed set
+    fetched first — the constants K computes on directly, the definer's kit, the three
+    axioms — and not every theorem that concludes in accessibility, which would have made
+    what K computes turn on the order of a load's files; a record's axioms stand in the
+    order of their names, where they stood in the order K met them; and a load compares
+    the byte counts the record names, the hashes being compared by a script before it.
+    Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;
@@ -930,8 +967,9 @@ The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
 after ruling 42 is the agent's and has not been read by the owner.
 
-§4's clause on Init's proofs in a build's read is written from ruling 43's last part; its
-wording is the agent's and has not been read by the owner.
+§4's clauses on Init's proofs — in a build's read, and in a load that checks by statement —
+are written from ruling 43's last parts; their wording is the agent's and has not been read
+by the owner.
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
 21" on reading the rule; its second slow check is written from their go-ahead for the ordinary

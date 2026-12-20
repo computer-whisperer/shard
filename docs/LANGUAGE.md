@@ -148,6 +148,18 @@ fixed set of names the toolchain itself builds on (the elaborator's, the proof s
 arithmetic's, the definer's), and has the checker admit those the export declares and what they
 depend on.
 
+*Init's proofs.* Where the replay's record stands beside the export — `init.ndjson.replayed`,
+written by `v3/t0_full.sh` when K had accepted every declaration of that export — a load does
+not check the proof of a theorem of Init again: the checker is handed the theorem's statement,
+and a record states the theorem's own axioms in its place. What the load prints is what the
+load that checks every proof prints, record for record, and one line before the counts says
+what was taken so: `INIT: N theorems by statement, their proofs checked by the replay
+(RECORD)`. With no record, or under `--init-whole`, every proof a file names is checked in
+the load, and no such line is printed. A file's own theorems are checked either way. On a
+machine that has run the replay once a small file loads in 1 s where it took 2, and a file
+that names one of Init's functions over text in 1 s where it took 13 (`KERNEL.md`, "How Init
+gets in"; what is believed for it: `LAW.md` §4).
+
 - What a file is given does not depend on what else the load fetched. A name the toolchain builds
   from a type it meets, which is neither in the file's text nor in the fixed set, is fetched when
   a reading of a declaration is refused for lack of it, and the declaration is read again
@@ -2097,7 +2109,8 @@ value too, for an inductive type of its constructors' types. A theorem's is its 
 Binder names are outside it. It tells records apart and detects change; nothing is accepted on its
 strength. `axioms=` is the axiom closure of the proof as written, so two proofs of one statement
 may differ in it. `params=` is the parameters the declaration rests on, and `req=`, on theorems
-only, the key of the previous section.
+only, the key of the previous section. The names of `axioms=` and of `params=` stand in the
+order of their text, byte for byte.
 
 | Version | Value | Where it stands | A mismatch |
 |---|---|---|---|
@@ -2206,6 +2219,7 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--root DIR` | the package root; required (`load: --root DIR is required`, exit 2) |
 | `--init EXPORT` | the pinned export of Lean's `Init`, one file |
 | `--init-index INDEX` | the export's index (built by `v3/meta/prog/initindex.shard`) |
+| `--init-whole` | check every proof of Init the files name in this load; without it, where the replay's record stands beside the export, a theorem of Init enters by its statement (above, "Init's proofs") |
 | `--instance-budget N` | how many instances of one template the load may build (default 1,024) |
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |
@@ -2227,8 +2241,12 @@ line, one record per event in the order it happened, and a line of counts:
 ```
 LOAD root=DIR
 …records…
+INIT: 106 theorems by statement, their proofs checked by the replay (EXPORT.replayed)
 LOAD: modules 10  accepted 404  runnable 6  refused 0  pending 0  realized 12  defined 61  errors 0
 ```
+
+The `INIT:` line stands where the load took theorems of Init by their statements (`import`,
+"Init's proofs"), and nowhere else.
 
 The exit code is `refused` plus `errors`; a pending declaration does not fail a load. Under
 `--dump`, `--emit` and `--run` a failed load prints its records and the counts and exits 2. A run

@@ -8,7 +8,8 @@
 # fresh every run, 77 s — caching the 3.5 GB tree costs more than that),
 # with the axiom-closure oracle (v3/axioms.lean → init.axioms, 15 s) over
 # the same environment. Idempotent: an export carrying the pin marker and
-# its oracle file is reused.
+# its oracle file is reused. A new export or a new oracle removes the replay's
+# record beside them (init.ndjson.replayed, v3/t0_full.sh): it was of other bytes.
 # elan is installed into $ELAN_HOME (default $V3_EXPORT_DIR/elan) when absent,
 # without touching shell profiles.
 set -euo pipefail
@@ -47,7 +48,7 @@ echo "== $(date '+%H:%M:%S') lake build"
 lake build
 if [ "$EXPORT_OK" = 0 ]; then
   echo "== $(date '+%H:%M:%S') exporting Init"
-  rm -f "$DIR/init.axioms"
+  rm -f "$DIR/init.axioms" "$DIR/init.ndjson.replayed"
   lake env .lake/build/bin/lean4export Init > "$DIR/init.ndjson.tmp" 2> "$DIR/init.export.err"
   mv "$DIR/init.ndjson.tmp" "$DIR/init.ndjson"
   echo "$PIN" > "$DIR/init.ndjson.pin"
@@ -56,6 +57,7 @@ if [ "$EXPORT_OK" = 0 ]; then
 fi
 # the axiom-closure oracle over the same environment (v3/axioms.lean)
 echo "== $(date '+%H:%M:%S') axiom closures"
+rm -f "$DIR/init.ndjson.replayed"
 lake env lean --run "$ROOT/v3/axioms.lean" > "$DIR/init.axioms.tmp" 2> "$DIR/init.axioms.err"
 mv "$DIR/init.axioms.tmp" "$DIR/init.axioms"
 echo "== $(date '+%H:%M:%S') axiom closures built: $(wc -l < "$DIR/init.axioms") constants ($(cat "$DIR/init.axioms.err" | head -1))"
