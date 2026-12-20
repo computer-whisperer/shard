@@ -83,7 +83,7 @@ under `v3/meta/prog/`; `load.shard` and `prove.shard` under `v3/tools/`, program
 | `record.shard` | 438 | `(record …)` expanded at the s-expression level before anything is read: the `type`, accessor and updater `fn`s; `(make …)` and `(with …)` rewritten in every form of the file, also over a parameterless `structure`. `expand_records_from` does it for a list of forms that follows others of one module, whose records it is handed (a module made in memory). | `sexpr`, `util` | `loader` (`expand_records`, per file) |
 | `inhabit.shard` | 129 | Builds a default value of a K type structurally (a lambda for a function type; the first constructor whose fields all close) — the value an `extern`'s opaque constant is declared with. | `kw` | `reader` (`read_extern`) |
 | `thread.shard` | 1370 | The use check over programs: World types and carriers, abstract tokens and boxes, the walk (`th_term`), a function's verdict (`th_fn`: `ok`, `world_twice`, `world_unsupported`, `world_forged`); second half: the same walk over the checker's own state, on request (`--state`). | `classify` (static types), `etable`, `prog` | `loader` (`rec_threads` at each file's end, `bin_threads`, `rec_states`) |
-| `loader.shard` (declaration parts) | 7584 | `load_decl_go` dispatches each form, and `decl_done` takes what the reader read — admitted, refused, pending, or a question kept in `Load.asked` for whoever holds the reading (a build's loop, or a program through the view), at which `load_forms` stops with the forms below it unread (`Load.later`), as it stops at an import with the path it names (`Load.needs`); a file's reading ends at a reading or load error that the declaration just read made (`ended_reading`), and a file that fails leaves no function waiting (`ld_add_failed`); `load_e_form`/`load_fn_with` (the `fn` pipeline: pre-definition → erasure → definition; parking on a forward reference, read again once the callee has a declaration: `retry_each`, `callee_awaited`), `load_unheld_type` (a `type` naming types K does not hold: those below it gathered with their forms, `gather_types`, and admitted where it stands, block by block, `admit_gathered`/`admit_types`; the ones admitted ahead of their forms, `Load.tahead`, get their program's declaration there; else a program with its reason), `settle_groups`/`find_group`/`load_group` (groups; the search keeps how the readings of the waiting functions ended, `Reads`, and forgets one when what it rested on changes: `reading`, `reads_settled`, `ld_forget`, `ld_forget_all`), `load_ldef` (a recursive `def`), `load_extern`, `load_realize`, `load_derive`, `load_discharge` (obligations), `load_template`/`build_demands` (instances; under `--unchecked` a template is registered from its source before its file's bodies and its instances are the classifier's reading of that source, `src_templates`, `build_src_demands`; under `--both` each instance of the typed route is read from the source too and compared, `both_instance`), `admit_core`/`policy_pass` (K admission and the axiom policy, each type of a block a subject: `decls_subjects`), `bundle_after` (the bundle of every type admitted), `check_bin`, `rec_threads`, `show_rec` (the printed records). | `reader`, `k`, `realize`, `define`, `template`, `record`, `derive`, `elab`, `tactic`, `thread`, `initload` | `load.shard` (the driver), `run.shard`, `api.shard` (the view's calls), tests |
+| `loader.shard` (declaration parts) | 7782 | `load_decl_go` dispatches each form, and `decl_done` takes what the reader read — admitted, refused, pending, or a question kept in `Load.asked` for whoever holds the reading (a build's loop, or a program through the view), at which `load_forms` stops with the forms below it unread (`Load.later`), as it stops at an import with the path it names (`Load.needs`); a file's reading ends at a reading or load error that the declaration just read made (`ended_reading`), and a file that fails leaves no function waiting (`ld_add_failed`); `load_e_form`/`load_fn_with` (the `fn` pipeline: pre-definition → erasure → definition; parking on a forward reference, read again once the callee has a declaration: `retry_each`, `callee_awaited`), `load_unheld_type` (a `type` naming types K does not hold: those below it gathered with their forms, `gather_types`, and admitted where it stands, block by block, `admit_gathered`/`admit_types`; the ones admitted ahead of their forms, `Load.tahead`, get their program's declaration there; else a program with its reason), `settle_groups`/`find_group`/`load_group` (groups; the search keeps how the readings of the waiting functions ended, `Reads`, and forgets one when what it rested on changes: `reading`, `reads_settled`, `ld_forget`, `ld_forget_all`), `load_ldef` (a recursive `def`), `load_extern`, `load_realize`, `load_derive`, `load_discharge` (obligations), `load_template`/`build_demands` (instances; under `--unchecked` a template is registered from its source before its file's bodies and its instances are the classifier's reading of that source, `src_templates`, `build_src_demands`; under `--both` each instance of the typed route is read from the source too and compared, `both_instance`), `admit_core`/`policy_pass` (K admission and the axiom policy, each type of a block a subject: `decls_subjects`), `bundle_after` (the bundle of every type admitted), `check_bin`, `rec_threads`, `show_rec` (the printed records). | `reader`, `k`, `realize`, `define`, `template`, `record`, `derive`, `elab`, `tactic`, `thread`, `initload` | `load.shard` (the driver), `run.shard`, `api.shard` (the view's calls), tests |
 
 Related files outside the list that the area depends on: `reader.shard` (the L declaration forms
 `def`, `abbrev`, `opaque`, `theorem`, `axiom`, `inductive`, `type`, `structure`, `sig`,
@@ -238,33 +238,38 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
   `process_lines`, prints non-ACCEPT verdicts and counts; `-a` axiom closures, `-p` the pins
   line, `--pins` the reference table; exit = rejected + exhausted + mismatched. Rests on the
   view, host. Called by `t0_full.sh`, `gen_pins.sh`, t0_fixture_test, route2_test, native_tie.
-- `index.shard` (966) — the Init index: header, record table (62-byte rows), sorted name table
-  (218-byte rows), declaration table (9-byte rows); `ix_build` (one pass), range readers
-  (`ix_read_row`, `ix_lookup`, `ix_names_under`, `ix_decl_of`), `ix_verify`. Rests on host, json,
-  name, util. Called by initindex, initload.
-- `initindex.shard` (60) — driver: build an index, or `--verify` one. Called by
-  `kernel/test/init_index.sh` (keeps `v3/.cache/init.index` current) and index_test.
-- `initload.shard` (854) — the load on demand: `od_open` (meta line against the pin, index
-  header, export size), `od_lookup` (name → ordinal), `od_walk` (the closure of the demanded
-  records by range reads), `od_feed` (lines through K's `process_record` on `run_on env`),
-  `od_load`. Rests on index, the view, json, host. Called by loader (`init_through`,
-  `init_demand`, `init_load`).
+- `index.shard` (1,110) — the Init index: header, record table (64-byte rows, a theorem's with
+  the closure the oracle lists for it), sorted name table (218-byte rows), declaration table
+  (9-byte rows); `ix_build` (one pass, the oracle read first), range readers (`ix_read_row`,
+  `ix_lookup`, `ix_names_under`, `ix_decl_of`), `ix_verify`. Rests on host, json, name, util.
+  Called by initindex, initload.
+- `initindex.shard` (66) — driver: build an index over an export and its oracle, or
+  `--verify` one. Called by `kernel/test/init_index.sh` (keeps `v3/.cache/init.index` current
+  and compares the hashes the replay's record names) and index_test.
+- `initload.shard` (965) — the load on demand: `od_open` (meta line against the pin, index
+  header, export size, and whether the replay's record stands: `od_licence`), `od_lookup`
+  (name → ordinal), `od_walk` (the closure of the demanded records by range reads; in which
+  mode a theorem is followed by its statement: `od_taken`), `od_feed` (lines through K's
+  `process_record` on `run_on env`), `od_load`. Rests on index, the view, json, host. Called
+  by loader (`init_through`, `init_demand`, `init_load`).
 
 #### Scripts and fixed files
 
-- `v3/export.sh` (61) — builds `init.ndjson` (lean4export `15f6055`, toolchain v4.33.1) and
+- `v3/export.sh` (63) — builds `init.ndjson` (lean4export `15f6055`, toolchain v4.33.1) and
   `init.axioms` under `$V3_EXPORT_DIR` (default `.shard-cache/v3-export`, untracked); writes the
-  pin marker `init.ndjson.pin`.
+  pin marker `init.ndjson.pin`; removes the replay's record with either.
 - `v3/axioms.lean` (79) — the oracle: Lean computes each `Init` constant's axiom closure as a
   least fixpoint; one `AX name: axioms` line each.
-- `v3/t0_full.sh` (102) — the replay gate. `v3/t0_expected.txt` (1) — the pinned verdict line.
+- `v3/t0_full.sh` (124) — the replay gate, and the record of a full replay that passed
+  (`init.ndjson.replayed`). `v3/t0_expected.txt` (1) — the pinned verdict line.
   `v3/t0_axioms_cmp.sh` (26) — K's `AX` lines against the oracle's.
 - `v3/kernel/gen_pins.sh` (25) — regenerates accel_pins.shard below its marker.
 - Tests: `state_test.sh` (the state discipline + `v3/pins/state/main.shard`, 28 controls),
   `t0_gate_test.sh` (the gate on stub engines, 5 scenarios), `t0_fixture_test.sh` (3,000 lines,
   closures vs oracle, one altered record a `MISMATCH`), `route2_test.sh` (K under `ev` vs K direct, byte-identical),
-  `k_clients_test.sh` (K's tests through the V3 loader), `index_test.sh` (build, verify, four
-  tampered inputs), `init_index.sh` (not a test: keeps the index current).
+  `k_clients_test.sh` (K's tests through the V3 loader), `index_test.sh` (build, verify, six
+  tampered inputs), `init_stated_test.sh` (a load that checks by statement gives the records
+  of the load that checks every proof), `init_index.sh` (not a test: keeps the index current).
 
 ### Running, the back end, the build
 
@@ -436,34 +441,66 @@ to records), and every module sees every declaration of the export
 Before a file's first declaration the loader takes the names the file cites and a fixed kit of
 names the toolchain itself builds (`init_kit` in `loader.shard`), walks their dependencies through
 the index (`initload.shard`) and feeds those lines to K in export order, into the load's own
-environment. Every record is checked; none is admitted on trust. A name the toolchain builds from
+environment. Every record K is handed is checked; none is admitted on trust — a theorem that
+enters by its statement (below) is handed as its statement. A name the toolchain builds from
 a type it meets, outside both, is fetched when a declaration's reading is refused for lack of it,
 and the declaration is read again (`settle_missed`). What a file is given does not depend on what
 the load fetched for another file. The loader pins are loaded a second time in the reverse order and each
 case's records compared with the first (`loader_pins_test.shard`). Only `Init` is exported; no
 other Lean library can be imported.
 
-*By statement.* A load that reads programs alone (`--unchecked`: a build's read) passes Init's
-proofs over as it passes a file's own. A theorem's record is followed through its name, its
-level parameters and its type, not through its proof, and K is handed the axiom of that name
-and type (`initload.shard` `od_stated`) — an ordinary record of K's, admitted by K's rule for an
-axiom; nothing of K is asked to believe a proof. So the environment of such a load holds a
-statement where the export has a theorem, what the proof alone rests on is not fetched, K's
-closure of axioms names the statement on whatever rests on it, and the record of a `def` or a
-type accepted there lists it under `axioms=`. The loader's policy permits such an axiom in a
-load that reads programs alone and in no other (`loader.shard` `ld_stated`). A session's flag
-is set before its first file and no call clears it; a load that checks, handed such an
-environment by hand, refuses what rests on a statement (`POLICY`: `loader_test.shard`). The
-proofs are checked by the load without the flag, those a file names, and by the replay, all
-of them. One closure is fetched whole in such a load too, before anything else: the twenty
-constants K computes on directly ("The accelerated primitives" below, 539 declarations with
-what they rest on) — K enables a shortcut only where the closure under the name equals its
-reference kind for kind, and a theorem a pinned definition cites must be a theorem —, so K
-computes there as it does in the check. What differs, loudly: a reduction through a stated
-theorem's proof sticks, so a function of Init's defined by well-founded recursion, outside
-the pinned ones, does not compute at a closed argument, and a `def` or a type that needs it
-is refused in such a load where the check accepts it. The toolchain's kit is 775 declarations
-so, where it is 1,083 whole; a function of Init's that decodes a text adds some 140, where it
+*By statement.* A theorem of Init can enter a load as its statement alone. Its record is
+followed through its name, its level parameters and its type, not through its proof, and K is
+handed the axiom of that name and type (`initload.shard` `od_stated`) — an ordinary record of
+K's, admitted by K's rule for an axiom; nothing of K is asked to believe a proof. What the
+proof alone rests on is not fetched, and K's closure of axioms names the statement on whatever
+rests on it. Two kinds of load read so (`loader.shard` `ld_init_mode`).
+
+A load that reads programs alone (`--unchecked`: a build's read) passes Init's proofs over as
+it passes a file's own. Every theorem is taken so, and the record of a `def` or a type
+accepted there lists it under `axioms=`. The loader's policy permits such an axiom in that
+load and in no other (`ld_stated`). A session's flag is set before its first file and no call
+clears it; a load that checks, handed such an environment by hand, refuses what rests on a
+statement (`POLICY`: `loader_test.shard`).
+
+A load that CHECKS takes a theorem so where the replay's record stands for the export it
+reads ("The replay gate" below: K accepted every declaration of that export, in another
+process) and the index holds the theorem's closure: the axioms Lean's own closure of the
+theorem lists, a mask of the three standard ones, written into the theorem's row when the
+index is built (`index.shard`; `init.axioms` is the oracle the replay holds K's closures to).
+A theorem whose closure names another axiom, or that the oracle does not list, is read
+whole. In every closure a theorem taken so gives its place to those axioms (`loader.shard`
+`stated_out`); then, as in any load, each discharged obligation gives its place to what its
+proof rests on; and the names stand in the order of their text. So the records of such a
+load are, byte for byte, those of the load that checks every proof (`init_stated_test.sh`;
+`DECISIONS.md`, Measured), and the command says once what it took: `INIT: N theorems by statement, their proofs checked by the replay
+(RECORD)`. The record stands where its first line is `shard init replay 1` and the byte
+counts it names for the export and for the oracle are those the index was built over
+(`initload.shard` `od_licence`). The hashes it names are compared by
+`kernel/test/init_index.sh`, which sets a record that names other bytes aside, and
+`v3/export.sh` removes the record with the export. With no record, or under `--init-whole`
+(`session_init_whole`), a load that checks checks every proof it names: CI's check of the
+toolchain's sources runs so, and so does every load of CI's gate jobs, which build their
+export and replay nothing.
+
+Some closures are fetched whole in either kind of load, before anything else
+(`init_whole_first`). In both, the twenty constants K computes on directly ("The accelerated
+primitives" below, 539 declarations with what they rest on): K enables a shortcut only where
+the closure under the name equals its reference kind for kind, and a theorem a pinned
+definition cites must be a theorem. In a load that checks, also the definer's kit
+(`define.shard` `df_kit`) — K computes a function defined by a measure at a closed argument
+by unfolding Init's proofs of accessibility, and whole they unfold — and the three standard
+axioms, so that an axiom a record states for a theorem's closure is a constant the load
+imported. The set is fixed and fetched first. A theorem an environment holds by its
+statement cannot be made whole afterwards, so nothing is read whole because of what reached
+it: a theorem is read by what it is, and a load's records do not turn on the order of its
+files. What differs, loudly: a reduction through a stated theorem's proof sticks. In a
+build's read a function of Init's defined by well-founded recursion, outside the pinned
+ones, does not compute at a closed argument, and a `def` or a type that needs it is refused
+there where the check accepts it. In a load that checks by statement the same holds of such
+a function over a relation the definer's kit does not reach, and `--init-whole` accepts
+what needs it; none in the tree. The toolchain's kit is 775 declarations in a build's read,
+where it is 1,083 whole; a function of Init's that decodes a text adds some 140, where it
 adds 2,500 (`DECISIONS.md`, Measured).
 
 | refusal | when |
@@ -484,6 +521,13 @@ adds 2,500 (`DECISIONS.md`, Measured).
    `T0: accepted 57977  rejected 0  exhausted 0  mismatched 0  unsupported 0`.
 3. The axiom closure K prints for every constant equals Lean's (`v3/t0_axioms_cmp.sh`).
 4. All 20 pin candidates are pinned (`PINS pinned: … | unpinned:`).
+
+*The record.* A full replay that passed the four writes `init.ndjson.replayed` beside the
+export: `shard init replay 1`, the verdict line, the export's and the oracle's byte counts
+and sha256, the pin, and the commit and time that wrote it. It is what a load that checks
+takes Init's theorems by statement on ("How Init gets in"). It is not written under
+`V3_T0_SKIP_FULL=1`, nor where a stand-in engine ran. The script replays chunks of the
+export; chunks that are not the export's bytes are split again first.
 
 `mismatched` counts the inductive blocks and `Quot` constants where what K generated differs in
 any field from what Lean exported. The driver does not check the export's first line; the pin of
@@ -571,6 +615,19 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    (`unknown_constant: Nat.mul._f`). So the index and the walk are inside the trust base for "a
    constant named as Init's is Lean's". No inconsistency has been built through them, and none is
    shown to be impossible.
+   *By statement, in a load that checks.* Where the replay's record stands, such a load does
+   not have K check the proof of a theorem of Init: K is handed the statement, and the proof
+   is the replay's to have checked. One believes that the record is what `v3/t0_full.sh`
+   wrote after a full replay that passed, on the export and the oracle whose byte counts it
+   names; that the export, the oracle and the record are those bytes still — a load compares
+   the byte counts with its index's, `init_index.sh` the sha256 before it, and nothing
+   compares at the moment of a load —; and that the index's closure byte for a theorem is
+   the oracle's line for it (`ix_verify` reads every row back against both files). A record
+   written by hand makes a load take every listed theorem on trust: the directory of the
+   export is believed as a build's outputs are. Against a damaged theorem record, what the
+   load that checks every proof gives and this one does not is K's refusal of the proof; an
+   axiom's record is admitted as written by both. `--init-whole` is the load that believes
+   none of this, and CI's check of the toolchain's sources runs under it.
 5. **The account above K.** To K, view parameters and obligations are axioms. Which axioms are
    permitted, the replacement of a discharged obligation by its proof's closure and the refusal
    of a cyclic discharge are the loader's (`loader.shard`: `policy_pass`, `permitted`,
@@ -585,7 +642,11 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    their proofs rest on in their place. A theorem of Init that a load which reads programs
    alone took by its statement ("How Init gets in") is an axiom to K as well: the loader
    permits it in that load and in no other (`ld_stated`), and the record names it — the claim
-   above holds of such a record as it stands, `A` naming what was not checked there.
+   above holds of such a record as it stands, `A` naming what was not checked there. One a
+   load that checks took by its statement, under the replay's record, is not named: the
+   loader states the axioms of the theorem's own closure in its place (`stated_out`), and
+   the claim above then rests on the replay for that proof (item 4). The order of the names
+   in `A` and `P` is the order of their text, the loader's too.
 6. **What the statement says.** K checks the term the elaborator built. Which proposition a
    source statement denotes is decided by `reader.shard` and `elab.shard`; a mistake there gives a
    true theorem about something other than what the author wrote.
@@ -891,10 +952,11 @@ The tie of that build, the bootstrap emitting 31 roots again 8 at a time, is 393
 does every test that runs or dumps a toolchain root: `--unchecked`. `parity_test.sh` holds
 that reading to the bootstrap reader's text (`eval dump`) on every root, under both engines.
 The load without the flag is the check of the toolchain's sources, and it runs on the
-loader's binary: `kernel/test/toolchain_check.sh` loads every root checked, requires that
-nothing is refused and compares the program with the same text. On the bootstrap that load
+loader's binary: `kernel/test/toolchain_check.sh` loads every root checked — under
+`--init-whole`: every proof of Init the sources name is checked there, the replay's record
+or none —, requires that nothing is refused and compares the program with the same text. On the bootstrap that load
 is the loader interpreted, running the checker over the sources it is written in; the script
-runs it there for the seven roots under 400 declarations and compares the two engines
+runs it there for the six roots under 400 declarations and compares the two engines
 (`LAW.md` rule 21).
 
 *Extra roots.* A root that uses a directory module through its view needs the directory as a
@@ -997,7 +1059,8 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `compile_gap_file_test.sh` | the three-deep file run: the evaluator's status of `gap`, the model's run of the file and the processor's are 54 |
 | `compile_writer_test.sh` | a function that writes memory as a module behind a view, with two callers above it, in one load with the link: `addto`, `both`, which calls it and `dot`, and `total`, which calls `both` and `dot`; their file over the hand-written `dot`. Every law of every view is discharged at the view's own statement — the first fact, what is left alone, the tie —; `total`'s proofs rest on `both`'s view and `dot`'s and on nothing of `addto`, and what it knows of the second buffer after the call on `both`'s law of what it leaves alone; the file's theorem is accepted in the linked environment on Lean's three axioms and no parameter |
 | `compile_total_file_test.sh` | that file run: the evaluator's status of `total`, the model's run of the file and the processor's are 75 |
-| `index_test.sh` | the Init index built and read back; four tampered inputs refused |
+| `index_test.sh` | the Init index built and read back, each theorem's row with the closure the oracle lists; six tampered inputs refused; built with no oracle, no row has a closure |
+| `init_stated_test.sh` | a load that checks by statement, on a record the test writes with the true byte counts: its records are those of the load under `--init-whole`, byte for byte, on a fixture of theorems that rest on each of Lean's axioms through a theorem of Init and on a library file whose measured function K computes at a closed argument; it says once what it took; with no record, or one of another export's or another oracle's byte count or another first line, it checks every proof |
 | `k_clients_test.sh` | K's tests loaded by the V3 loader (`--unchecked`) and run under `ev`, so K's view is enforced |
 | `kept_test.sh` | kept checks on the fixture `v3/pins/kept`: the first load with `--kept` checks and writes, the second uses the record, and both print what a load without the flag prints; the record's lines are the lines the directory's check prints when it is loaded alone; the C text on a used record is the checked load's, every file; a directory that does not read as programs alone is never written; ten changes that must not use a record — a byte in a private source, in the sidecar, in the view, in a file outside the directory, the sidecar removed, one created, a view created in the other place, the record cut short, a line of it altered, another instance budget — beside an unchanged directory that still does; a planted type error refused, the record that stood there left as it was; `--kept` beside `--link` refused |
 | `loader_pins_list_test.sh` | the cases `loader_pins_test.shard` lists are the directories of `v3/pins/loader/`: none unlisted, none missing, none twice |
@@ -1042,6 +1105,8 @@ ties the two engines on the first 100,000 lines, then replays the whole export o
 requires three things: the verdict line of `v3/t0_expected.txt`, which reads
 `T0: accepted 57977  rejected 0  exhausted 0  mismatched 0  unsupported 0`; every constant's axiom
 closure equal to Lean's own (`v3/t0_axioms_cmp.sh`); and all 20 accelerator candidates pinned.
+A full replay that passed writes its record beside the export ("The replay gate"): run once
+on a development machine for an export, it is what the machine's loads go by statement on.
 `V3_T0_SKIP_FULL=1` stops after the tie. The replay holds about 30 GB resident;
 `V3_T0_RSS_CAP_KB` (default 400 GB) kills it past the cap.
 

@@ -15,9 +15,18 @@
 # (the export tables hold every referenced node: 28 GB; 540 s on the dev box, near four times
 # that on CI's runner) and capped by V3_T0_RSS_CAP_KB (default 400 GB). V3_T0_SKIP_FULL=1 stops after the
 # tie, with (3) and (4) checked on its 100,000 lines (the local smoke).
+# THE RECORD. When the full replay passed all four, the script writes init.ndjson.replayed
+# beside the export: that K accepted every declaration of THIS export — the verdict line,
+# the export's and the oracle's byte counts and sha256, the pin, and who wrote it. A load
+# that checks takes a theorem of Init by its statement where that record stands for the
+# export it reads (meta/initload.shard od_licence compares the byte counts with the index's;
+# kernel/test/init_index.sh compares the hashes and sets a record that names other bytes
+# aside; v3/export.sh removes it with the export). Not written under V3_T0_SKIP_FULL=1, nor
+# where a stand-in engine ran (K or RUST_EVAL given: kernel/test/t0_gate_test.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR=${V3_EXPORT_DIR:-.shard-cache/v3-export}
+STANDIN=0; [ -z "${K:-}" ] && [ -z "${RUST_EVAL:-}" ] || STANDIN=1
 K=${K:-v3/bin/t0}
 RUST_EVAL=${RUST_EVAL:-./rust_bootstrap/target/release/eval}
 LOG=${1:-v3_t0_full.log}
@@ -29,8 +38,9 @@ CAP_KB=${V3_T0_RSS_CAP_KB:-$((400 * 1024 * 1024))}
 DIR=$(cd "$DIR" && pwd)
 K=$(cd "$(dirname "$K")" && pwd)/$(basename "$K")
 CH=$DIR/chunks
-if [ ! -d "$CH" ] || [ -z "$(ls "$CH" 2>/dev/null)" ]; then
-  mkdir -p "$CH"
+# the chunks are the export's bytes, split: a split left by another export is made again
+if [ ! -d "$CH" ] || [ -z "$(ls "$CH" 2>/dev/null)" ] || ! cat "$CH"/probe_* | cmp -s - "$DIR/init.ndjson"; then
+  rm -rf "$CH"; mkdir -p "$CH"
   (cd "$CH" && split -l 20000 -d -a 4 "$DIR/init.ndjson" probe_)
 fi
 
@@ -100,3 +110,15 @@ grep -qxF "$(cat v3/t0_expected.txt)" "$LOG" || { echo "VERDICT LINE DIFFERS FRO
 v3/t0_axioms_cmp.sh "$LOG" "$DIR/init.axioms" || { echo "AXIOM CLOSURES DIFFER FROM THE ORACLE"; exit 1; }
 pins_ok "$LOG" 20 || exit 1
 echo "T0 FULL == PINNED, closures identical, all 20 accelerator candidates pinned"
+if [ "$STANDIN" = 0 ]; then
+  REC=$DIR/init.ndjson.replayed
+  {
+    echo "shard init replay 1"
+    echo "verdict $(cat v3/t0_expected.txt)"
+    echo "export $(stat -c %s "$DIR/init.ndjson") $(sha256sum < "$DIR/init.ndjson" | cut -d' ' -f1)"
+    echo "axioms $(stat -c %s "$DIR/init.axioms") $(sha256sum < "$DIR/init.axioms" | cut -d' ' -f1)"
+    echo "pin $(cat "$DIR/init.ndjson.pin" 2>/dev/null)"
+    echo "by $(git rev-parse --short HEAD 2>/dev/null || echo unknown) $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  } > "$REC.tmp" && mv "$REC.tmp" "$REC"
+  echo "the record: $REC"
+fi

@@ -151,6 +151,9 @@ record of what each declaration rests on. It is a value. A call takes one and gi
 (sig fn session_states ((s Session)) Session)                                                ; the state's check
 (sig fn session_both ((s Session)) Session)                                                  ; both readings compared
 (sig fn session_unchecked ((s Session)) Session)                                             ; every fn a program alone
+(sig fn session_init_whole ((s Session)) Session)                                            ; every proof of Init checked in the session, the replay's record or none
+(sig fn init_stated ((s Session)) Int)                                                       ; the theorems of Init the session holds by statement under that record
+(sig fn init_record ((s Session)) (List Int))                                                ; the record's path; empty where none stands
 (sig fn session_kept ((s Session) (dir (List Int))) Session)                                 ; checks kept under `dir` and used again (`LANGUAGE.md` "A kept check")
 (sig fn session_linked ((s Session)) Session)                                                ; `link_load`
 ```

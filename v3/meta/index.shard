@@ -1,15 +1,22 @@
 ;;; v3/meta/index.shard — the Init index: three tables over the export in one file,
 ;;; built by one pass and read by range, never loaded whole. A 128-byte HEADER row,
-;;; `#INDEX records=R bytes=B meta=M names=N decls=D`: the record count, the export's
-;;; byte count (an index over another export is refused), the meta line's length (block
-;;; 0 begins after it), the name rows and the declaration rows. Then the RECORD TABLE:
-;;; one 62-byte row per record in export order, `ORDINAL KIND OFFSET LENGTH IN IL IE` —
-;;; the ordinal (8 digits), the kind (one byte: a axiom, d definition, t theorem, o
-;;; opaque, i inductive block, q quotient), the byte offset (12) and length (10) of the
-;;; record's block (the lines it emits before its own line, then its line), and the
-;;; first name, level and expression id (8 each) the block holds — holding none, the
-;;; next id the export assigns — so the block holding an id is the LAST row whose first
-;;; id is at most it (ids are assigned in emission order). Then the NAME TABLE: one
+;;; `#INDEX records=R bytes=B meta=M names=N decls=D axioms=A`: the record count, the
+;;; export's byte count (an index over another export is refused), the meta line's length
+;;; (block 0 begins after it), the name rows, the declaration rows, and the byte count of
+;;; the oracle the closures below were read from (0: built without one). Then the RECORD
+;;; TABLE: one 64-byte row per record in export order, `ORDINAL KIND OFFSET LENGTH IN IL
+;;; IE AX` — the ordinal (8 digits), the kind (one byte: a axiom, d definition, t theorem,
+;;; o opaque, i inductive block, q quotient), the byte offset (12) and length (10) of the
+;;; record's block (the lines it emits before its own line, then its line), the first
+;;; name, level and expression id (8 each) the block holds — holding none, the next id
+;;; the export assigns — so the block holding an id is the LAST row whose first id is at
+;;; most it (ids are assigned in emission order), and a theorem's CLOSURE (one byte): the
+;;; axioms Lean's own closure of the theorem lists (the oracle, v3/axioms.lean's
+;;; init.axioms: `AX NAME: AXIOM…` a constant), a digit `0` to `7` — 1 for propext, 2 for
+;;; Quot.sound, 4 for Classical.choice, added —, or `-` where the record is no theorem, the
+;;; oracle has no line for it, lists an axiom outside the three, or was not given: what a
+;;; load that takes a theorem by its statement states in the theorem's place
+;;; (initload.shard). Then the NAME TABLE: one
 ;;; 218-byte row per declaration name (a definition's, a theorem's, an axiom's, an
 ;;; opaque's, a quotient's; an inductive block's types, constructors and recursors),
 ;;; sorted bytewise: the name as show_name renders it padded with spaces to 208 bytes, a
@@ -21,7 +28,7 @@
 ;;; walk). Every row ends in a newline. The pass refuses two names rendering alike (the
 ;;; name table would be ambiguous) and a name past the row's width.
 ;;; `ix_verify` reads the tables back against the export: every record line at the row's
-;;; offset and length with the row's kind and first ids, every name of it at its ordinal
+;;; offset and length with the row's kind, first ids and closure, every name of it at its ordinal
 ;;; in the name table and in the declaration table, the name table sorted without a
 ;;; duplicate, the file's size the header's. The driver is initindex.shard; the loader
 ;;; reads the tables through initload.shard.
@@ -49,33 +56,36 @@
 ;; ---- the formats ----------------------------------------------------------------------
 
 (fn ix_hdr_w () Int 128)  ; the header row
-(fn ix_row_w () Int 62)  ; a record row
+(fn ix_row_w () Int 64)  ; a record row
 (fn ix_name_w () Nat 208)  ; the name field of a name row
 (fn ix_nrow_w () Int 218)  ; a name row: the name, a space, the ordinal, a newline
 (fn ix_drow_w () Int 9)  ; a declaration row: the ordinal, a newline
 (fn ix_window () Int 4000000)  ; the pass reads the export in windows of this many bytes
 
 ;; a record row parsed: ordinal, kind byte, block offset, block length, first name, level
-;; and expression id
-(type IxRow (IxRow Int Int Int Int Int Int Int))
+;; and expression id, the closure byte
+(type IxRow (IxRow Int Int Int Int Int Int Int Int))
 ;; the header parsed: records, the export's bytes, the meta line's length, name rows,
-;; declaration rows
-(type IxHdr (IxHdr Int Int Int Int Int))
+;; declaration rows, the oracle's bytes (0: none)
+(type IxHdr (IxHdr Int Int Int Int Int Int))
 (fn ix_hdr_records ((h IxHdr)) Int
   (match h
-    ((IxHdr a _ _ _ _) a)))
+    ((IxHdr a _ _ _ _ _) a)))
 (fn ix_hdr_bytes ((h IxHdr)) Int
   (match h
-    ((IxHdr _ a _ _ _) a)))
+    ((IxHdr _ a _ _ _ _) a)))
 (fn ix_hdr_meta ((h IxHdr)) Int
   (match h
-    ((IxHdr _ _ a _ _) a)))
+    ((IxHdr _ _ a _ _ _) a)))
 (fn ix_hdr_names ((h IxHdr)) Int
   (match h
-    ((IxHdr _ _ _ a _) a)))
+    ((IxHdr _ _ _ a _ _) a)))
 (fn ix_hdr_decls ((h IxHdr)) Int
   (match h
-    ((IxHdr _ _ _ _ a) a)))
+    ((IxHdr _ _ _ _ a _) a)))
+(fn ix_hdr_axioms ((h IxHdr)) Int
+  (match h
+    ((IxHdr _ _ _ _ _ a) a)))
 ;; where the tables sit: record row k, name row k, declaration row k, the file's size
 (fn ix_rec_at ((h IxHdr) (k Int)) Int (+ (ix_hdr_w) (* (ix_row_w) k)))
 (fn ix_nrow_at ((h IxHdr) (k Int)) Int (+ (ix_rec_at h (ix_hdr_records h)) (* (ix_nrow_w) k)))
@@ -98,7 +108,7 @@
 ;; text space-padded to w - 1 bytes and a newline: a header row
 (fn ix_pad_nl ((s (List Int)) (w Int)) (List Int) (append (ix_pad s (- w 1)) (list 10)))
 
-(fn ix_render_row ((o Int) (k Int) (off Int) (n Int) (a Int) (b Int) (c Int)) (List Int)
+(fn ix_render_row ((o Int) (k Int) (off Int) (n Int) (a Int) (b Int) (c Int) (ax Int)) (List Int)
   (append (ix_num o 8)
     (cons 32
       (cons k
@@ -108,8 +118,8 @@
               (append (ix_num n 10)
                 (cons 32
                   (append (ix_num a 8)
-                    (cons 32 (append (ix_num b 8) (cons 32 (append (ix_num c 8) (list 10)))))))))))))))
-(fn ix_header ((records Int) (bytes Int) (meta Int) (names Int) (decls Int)) (List Int)
+                    (cons 32 (append (ix_num b 8) (cons 32 (append (ix_num c 8) (list 32 ax 10)))))))))))))))
+(fn ix_header ((records Int) (bytes Int) (meta Int) (names Int) (decls Int) (axioms Int)) (List Int)
   (ix_pad_nl
     (append (utf8 "#INDEX records=")
       (append (ix_num records 8)
@@ -118,7 +128,9 @@
             (append (utf8 " meta=")
               (append (ix_num meta 8)
                 (append (utf8 " names=")
-                  (append (ix_num names 8) (append (utf8 " decls=") (ix_num decls 8))))))))))
+                  (append (ix_num names 8)
+                    (append (utf8 " decls=")
+                      (append (ix_num decls 8) (append (utf8 " axioms=") (ix_num axioms 12))))))))))))
     (ix_hdr_w)))
 (fn ix_render_nrow ((key (List Int)) (o Int)) (List Int)
   (append key (cons 32 (append (ix_num o 8) (list 10)))))
@@ -151,7 +163,7 @@
                 ((some b)
                  (match (ix_field bs 53 8)
                    (none none)
-                   ((some c) (some (IxRow o (ix_byte bs 9) off n a b c))))))))))))))))
+                   ((some c) (some (IxRow o (ix_byte bs 9) off n a b c (ix_byte bs 62)))))))))))))))))
 (fn ix_parse_header ((bs (List Int))) (Option IxHdr)
   (if (bool_not (int_list_eq (List.take 15 bs) (utf8 "#INDEX records="))) none
   (match (ix_field bs 15 8)
@@ -168,7 +180,10 @@
              ((some nn)
               (match (ix_field bs 78 8)
                 (none none)
-                ((some d) (some (IxHdr r b m nn d))))))))))))))
+                ((some d)
+                 (match (ix_field bs 94 12)
+                   (none none)
+                   ((some ax) (some (IxHdr r b m nn d ax))))))))))))))))
 
 ;; ---- reading the tables (the loader's side) ----------------------------------------------
 
@@ -266,29 +281,34 @@
     ((Prod.mk (some bs) w1) (Prod.mk (ix_field bs 0 8) w1)))))
 (fn ix_row_first ((row IxRow) (which Int)) Int
   (match row
-    ((IxRow _ _ _ _ a b c)
+    ((IxRow _ _ _ _ a b c _)
      (if (= which 0) a
      (if (= which 1) b
      c)))))
 (fn ix_row_ord ((row IxRow)) Int
   (match row
-    ((IxRow o _ _ _ _ _ _) o)))
+    ((IxRow o _ _ _ _ _ _ _) o)))
 (fn ix_row_kind ((row IxRow)) Int
   (match row
-    ((IxRow _ k _ _ _ _ _) k)))
+    ((IxRow _ k _ _ _ _ _ _) k)))
 (fn ix_row_off ((row IxRow)) Int
   (match row
-    ((IxRow _ _ off _ _ _ _) off)))
+    ((IxRow _ _ off _ _ _ _ _) off)))
 (fn ix_row_len ((row IxRow)) Int
   (match row
-    ((IxRow _ _ _ n _ _ _) n)))
+    ((IxRow _ _ _ n _ _ _ _) n)))
+;; a theorem's closure as the oracle lists it: the mask (1 propext, 2 Quot.sound, 4
+;; Classical.choice), or -1 where the row has none
+(fn ix_row_closure ((row IxRow)) Int
+  (match row
+    ((IxRow _ _ _ _ _ _ _ ax) (if (bool_and (<= 48 ax) (<= ax 55)) (- ax 48) -1))))
 
 ;; ---- the pass ---------------------------------------------------------------------------------
 ;; its state: the names so far (by id), the next ordinal, the block's offset, the block's first
 ;; name, level and expression id (-1: none yet), the last of each, the record rows (newest
 ;; first), the name rows (padded name, ordinal), the declaration pairs (name id, ordinal), the
 ;; meta line's length, the export's size, the first failure, the mode (0 build, 1 verify), the
-;; index verified against and its header, the names checked
+;; index verified against and its header, the names checked, the oracle's closures by name
 (type IxSt
   (IxSt (IntMap Name) Int Int Int Int Int Int Int Int (List (List Int)) (List (Prod (List Int) Int))
     (List (Prod Int Int))
@@ -298,131 +318,214 @@
     Int
     (List Int)
     IxHdr
-    Int))
+    Int
+    (IntMap (List (Prod (List Int) Int)))))
 (fn ixs_names ((st IxSt)) (IntMap Name)
   (match st
-    ((IxSt a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_ord ((st IxSt)) Int
   (match st
-    ((IxSt _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_boff ((st IxSt)) Int
   (match st
-    ((IxSt _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_fin ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_fil ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_fie ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_lin ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_lil ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_lie ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_rows ((st IxSt)) (List (List Int))
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_nrows ((st IxSt)) (List (Prod (List Int) Int))
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _ _) a)))
 (fn ixs_drows ((st IxSt)) (List (Prod Int Int))
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _ _) a)))
 (fn ixs_meta ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _ _) a)))
 (fn ixs_size ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _ _) a)))
 (fn ixs_bad ((st IxSt)) (List Int)
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _ _) a)))
 (fn ixs_mode ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _ _) a)))
 (fn ixs_vindex ((st IxSt)) (List Int)
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _ _) a)))
 (fn ixs_vhdr ((st IxSt)) IxHdr
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _ _) a)))
 (fn ixs_checked ((st IxSt)) Int
   (match st
-    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a) a)))
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a _) a)))
+(fn ixs_oracle ((st IxSt)) (IntMap (List (Prod (List Int) Int)))
+  (match st
+    ((IxSt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a) a)))
 (fn ixs_set_names ((st IxSt) (v (IntMap Name))) IxSt
   (match st
-    ((IxSt _ f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt v f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt _ f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt v f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_ord ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 _ f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 v f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 _ f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 v f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_boff ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 _ f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 v f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 _ f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 v f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_fin ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 _ f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 v f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 _ f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 v f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_fil ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 _ f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 v f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 _ f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 v f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_fie ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 _ f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 v f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 _ f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 v f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_lin ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 _ f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 v f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 _ f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 v f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_lil ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 _ f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 v f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 _ f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 v f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_lie ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 _ f9 f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 v f9 f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 _ f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 v f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_rows ((st IxSt) (v (List (List Int)))) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 _ f10 f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 v f10 f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 _ f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 v f10 f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_nrows ((st IxSt) (v (List (Prod (List Int) Int)))) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 _ f11 f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 v f11 f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 _ f11 f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 v f11 f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_drows ((st IxSt) (v (List (Prod Int Int)))) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 _ f12 f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 v f12 f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 _ f12 f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 v f12 f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_meta ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 _ f13 f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 v f13 f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 _ f13 f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 v f13 f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_size ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 _ f14 f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 v f14 f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 _ f14 f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 v f14 f15 f16 f17 f18 f19))))
 (fn ixs_set_bad ((st IxSt) (v (List Int))) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 _ f15 f16 f17 f18)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 v f15 f16 f17 f18))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 _ f15 f16 f17 f18 f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 v f15 f16 f17 f18 f19))))
 (fn ixs_set_checked ((st IxSt) (v Int)) IxSt
   (match st
-    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 _)
-     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 v))))
+    ((IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 _ f19)
+     (IxSt f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 v f19))))
 
-(fn ix_st0 ((mode Int) (vindex (List Int)) (vhdr IxHdr)) IxSt
-  (IxSt IMEmpty 0 0 -1 -1 -1 -1 -1 -1 nil nil nil 0 0 nil mode vindex vhdr 0))
+(fn ix_st0
+  ((mode Int) (vindex (List Int)) (vhdr IxHdr) (oracle (IntMap (List (Prod (List Int) Int)))))
+  IxSt
+  (IxSt IMEmpty 0 0 -1 -1 -1 -1 -1 -1 nil nil nil 0 0 nil mode vindex vhdr 0 oracle))
+
+;; ---- the oracle: Lean's own closure of each constant ---------------------------------------
+;; `AX NAME: AXIOM…` a line (v3/axioms.lean; no name holds a space — the replay's comparison
+;; splits the same way, v3/t0_axioms_cmp.sh). The table: a name's bytes to its closure byte, a
+;; digit for a closure within the three standard axioms, `-` for one that names another
+(fn ix_oracle_key ((name (List Int))) Int (band (hash_bytes name 5) 1048575))
+(fn ix_oracle_find ((m (IntMap (List (Prod (List Int) Int)))) (name (List Int))) Int
+  (match (im_find m (ix_oracle_key name))
+    (none 45)
+    ((some b) (ix_oracle_assoc b name))))
+(fn ix_oracle_assoc ((b (List (Prod (List Int) Int))) (name (List Int))) Int
+  (measure (struct b))
+  (match b
+    (nil 45)
+    ((cons (Prod.mk n c) r) (if (int_list_eq n name) c (ix_oracle_assoc r name)))))
+(fn ix_oracle_add ((m (IntMap (List (Prod (List Int) Int)))) (name (List Int)) (c Int))
+  (IntMap (List (Prod (List Int) Int)))
+  (let ((k (ix_oracle_key name)))
+    (im_insert m k
+      (cons (Prod.mk name c)
+        (match (im_find m k)
+          ((some b) b)
+          (none nil))))))
+;; the closure byte of a line's axioms: each of the three its bit, any other name none
+(fn ix_oracle_mask ((axs (List (List Int))) (acc Int)) Int
+  (measure (struct axs))
+  (match axs
+    (nil (+ 48 acc))
+    ((cons a r)
+     (if (int_list_eq a (utf8 "propext")) (ix_oracle_mask r (bor acc 1))
+     (if (int_list_eq a (utf8 "Quot.sound")) (ix_oracle_mask r (bor acc 2))
+     (if (int_list_eq a (utf8 "Classical.choice")) (ix_oracle_mask r (bor acc 4))
+     45))))))
+;; a field ended: among the line's fields (newest first) unless empty
+(fn ix_oracle_field ((field (List Int)) (fields (List (List Int)))) (List (List Int))
+  (match field
+    (nil fields)
+    ((cons _ _) (cons (rev field) fields))))
+;; a name field without its colon; None where it does not end in one
+(fn ix_oracle_name ((f (List Int))) (Option (List Int))
+  (match (rev f)
+    ((cons c r) (if (= c 58) (some (rev r)) none))
+    (nil none)))
+;; a line's fields (newest first) entered: `AX`, the name with its colon, the axioms
+(fn ix_oracle_line ((fields (List (List Int))) (m (IntMap (List (Prod (List Int) Int)))))
+  (IntMap (List (Prod (List Int) Int)))
+  (match (rev fields)
+    ((cons ax (cons name axs))
+     (if (int_list_eq ax (utf8 "AX"))
+       (match (ix_oracle_name name)
+         ((some n) (ix_oracle_add m n (ix_oracle_mask axs 0)))
+         (none m))
+       m))
+    (_ m)))
+;; one pass over the oracle's bytes: the field under way (reversed), the line's fields
+(fn ix_oracle_go
+  ((bs (List Int))
+   (field (List Int))
+   (fields (List (List Int)))
+   (m (IntMap (List (Prod (List Int) Int)))))
+  (IntMap (List (Prod (List Int) Int)))
+  (measure (struct bs))
+  (match bs
+    (nil (ix_oracle_line (ix_oracle_field field fields) m))
+    ((cons c r)
+     (if (= c 10) (ix_oracle_go r nil nil (ix_oracle_line (ix_oracle_field field fields) m))
+     (if (= c 32) (ix_oracle_go r nil (ix_oracle_field field fields) m)
+     (ix_oracle_go r (cons c field) fields m))))))
+;; the oracle at a path: its byte count and its table; an empty path is no oracle (0 bytes,
+;; no closure); None where the file cannot be read
+(fn ix_oracle_read ((path (List Int)) (w World))
+  (Prod (Option (Prod Int (IntMap (List (Prod (List Int) Int))))) World)
+  (if (= (List.length path) 0) (Prod.mk (some (Prod.mk 0 IMEmpty)) w)
+  (match (read_file path w)
+    ((Prod.mk none w1) (Prod.mk none w1))
+    ((Prod.mk (some bs) w1)
+     (Prod.mk (some (Prod.mk (List.length bs) (ix_oracle_go bs nil nil IMEmpty))) w1)))))
 ;; a name line entered: the names, the block's first name id, the last
 (fn ixs_name_in ((st IxSt) (i Int) (nm Name)) IxSt
   (ixs_set_lin
@@ -604,11 +707,19 @@
                (IxRow.IxRow o (ix_kind_code kind) (ixs_boff st) (- (+ pos n) (ixs_boff st))
                  (ix_first (ixs_fin st) (ixs_lin st))
                  (ix_first (ixs_fil st) (ixs_lil st))
-                 (ix_first (ixs_fie st) (ixs_lie st)))))
+                 (ix_first (ixs_fie st) (ixs_lie st))
+                 (ix_closure_of st kind ns))))
             (match
               (if (= (ixs_mode st) 0) (Prod.mk (ix_record_build st row ns) w)
               (ix_record_check st row ns w))
               ((Prod.mk st1 w1) (Prod.mk (ixs_close st1 (+ (+ pos n) 1)) w1))))))))))
+;; a record's closure byte: a theorem's, as the oracle lists its one name; `-` for any other
+(fn ix_closure_of ((st IxSt) (kind (List Int)) (ns (List (Prod Int Name)))) Int
+  (if (int_list_eq kind (utf8 "thm"))
+    (match ns
+      ((cons (Prod.mk _ nm) nil) (ix_oracle_find (ixs_oracle st) (show_name nm)))
+      (_ 45))
+    45))
 (fn ix_first ((f Int) (l Int)) Int (if (< f 0) (+ l 1) f))
 (fn ix_kind_code ((kind (List Int))) Int
   (match kind
@@ -621,8 +732,8 @@
         (append (utf8 "a name past the row's width at ordinal ") (show_nat (ix_row_ord row)))))
     ((some nrs)
      (match row
-       ((IxRow o k off n a b c)
-        (ixs_rows_add st (ix_render_row o k off n a b c) nrs (ix_decl_pairs ns o nil)))))))
+       ((IxRow o k off n a b c ax)
+        (ixs_rows_add st (ix_render_row o k off n a b c ax) nrs (ix_decl_pairs ns o nil)))))))
 (fn ix_name_rows ((ns (List (Prod Int Name))) (o Int) (acc (List (Prod (List Int) Int))))
   (Option (List (Prod (List Int) Int)))
   (measure (struct ns))
@@ -656,16 +767,17 @@
        (ix_names_check st ns (ix_row_ord row) w1)))))
 (fn ix_row_eq ((a IxRow) (b IxRow)) Bool
   (match a
-    ((IxRow o k off n x y z)
+    ((IxRow o k off n x y z ax)
      (match b
-       ((IxRow ob kb offb nb xb yb zb)
+       ((IxRow ob kb offb nb xb yb zb axb)
         (bool_and (= o ob)
           (bool_and (= k kb)
             (bool_and (= off offb)
-              (bool_and (= n nb) (bool_and (= x xb) (bool_and (= y yb) (= z zb))))))))))))
+              (bool_and (= n nb)
+                (bool_and (= x xb) (bool_and (= y yb) (bool_and (= z zb) (= ax axb)))))))))))))
 (fn ix_show_row ((r IxRow)) (List Int)
   (match r
-    ((IxRow o k off n a b c) (List.take 61 (ix_render_row o k off n a b c)))))
+    ((IxRow o k off n a b c ax) (List.take 63 (ix_render_row o k off n a b c ax)))))
 (fn ix_names_check ((st IxSt) (ns (List (Prod Int Name))) (o Int) (w World)) (Prod IxSt World)
   (measure (struct ns))
   (match ns
@@ -865,31 +977,37 @@
 
 ;; ---- build and verify -------------------------------------------------------------------------
 
-;; the index's bytes with its counts — records, names, declaration rows — or a message
+;; the index's bytes with its counts — records, names, declaration rows — or a message. The
+;; oracle's path may be empty: every closure byte is then `-` and the header says 0
 (type IxOut (IxTables (List Int) Int Int Int) (IxBad (List Int)))
-(fn ix_build ((export (List Int)) (w World)) (Prod IxOut World)
-  (match (ix_scan export 0 nil (ix_st0 0 nil (IxHdr 0 0 0 0 0)) 100000000 w)
-    ((Prod.mk st w1)
-     (match (ixs_bad st)
-       ((cons _ _) (Prod.mk (IxBad (ixs_bad st)) w1))
-       (nil
-         (let ((sorted (ix_sort (ixs_nrows st))))
-           (match (ix_dup sorted)
-             ((some k) (Prod.mk (IxBad (append (utf8 "two names render alike: ") (ix_trim k))) w1))
-             (none
-               (let ((decls (+ (ixs_lin st) 1)))
-                 (Prod.mk
-                   (IxTables
-                     (append
-                       (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st) (List.length sorted)
-                         decls)
-                       (append (ix_cat (ixs_rows st) nil)
-                         (append (ix_cat (ix_cat_names sorted nil) nil)
-                           (ix_cat (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil) nil))))
-                     (ixs_ord st)
-                     (List.length sorted)
-                     decls)
-                   w1))))))))))
+(fn ix_build ((export (List Int)) (oracle (List Int)) (w World)) (Prod IxOut World)
+  (match (ix_oracle_read oracle w)
+    ((Prod.mk none w0) (Prod.mk (IxBad (append (utf8 "cannot read ") oracle)) w0))
+    ((Prod.mk (some (Prod.mk axioms om)) w0)
+     (match (ix_scan export 0 nil (ix_st0 0 nil (IxHdr 0 0 0 0 0 0) om) 100000000 w0)
+       ((Prod.mk st w1)
+        (match (ixs_bad st)
+          ((cons _ _) (Prod.mk (IxBad (ixs_bad st)) w1))
+          (nil
+            (let ((sorted (ix_sort (ixs_nrows st))))
+              (match (ix_dup sorted)
+                ((some k)
+                 (Prod.mk (IxBad (append (utf8 "two names render alike: ") (ix_trim k))) w1))
+                (none
+                  (let ((decls (+ (ixs_lin st) 1)))
+                    (Prod.mk
+                      (IxTables
+                        (append
+                          (ix_header (ixs_ord st) (ixs_size st) (ixs_meta st) (List.length sorted)
+                            decls
+                            axioms)
+                          (append (ix_cat (ixs_rows st) nil)
+                            (append (ix_cat (ix_cat_names sorted nil) nil)
+                              (ix_cat (ix_decl_rows (ix_dsort (ixs_drows st)) 0 decls nil) nil))))
+                        (ixs_ord st)
+                        (List.length sorted)
+                        decls)
+                      w1))))))))))))
 (fn ix_trim ((s (List Int))) (List Int) (rev (ix_trim_sp (rev s))))
 (fn ix_trim_sp ((s (List Int))) (List Int)
   (measure (struct s))
@@ -902,55 +1020,74 @@
     (apply natAbs_pred ((intro hc) (apply h ((rw decide_eq_true (arith)) rfl))))))
 
 ;; the tables against the export: the export's bytes as the header says, the index's size
-;; the header's, every record's row and names, the name table sorted without a duplicate
-(fn ix_verify ((export (List Int)) (index (List Int)) (w World)) (Prod (Option (List Int)) World)
+;; the header's, every record's row and names, the name table sorted without a duplicate; and
+;; against the oracle, whose byte count is the header's (an empty path where the header says
+;; 0): every theorem's closure byte
+(fn ix_verify ((export (List Int)) (index (List Int)) (oracle (List Int)) (w World))
+  (Prod (Option (List Int)) World)
   (match (ix_read_header index w)
     ((Prod.mk none w1) (Prod.mk (some (utf8 "the index has no header")) w1))
     ((Prod.mk (some h) w1)
-     (match (ix_verify_size export (ix_hdr_bytes h) w1)
-       ((Prod.mk false w2)
+     (match (ix_oracle_read oracle w1)
+       ((Prod.mk none w2) (Prod.mk (some (append (utf8 "cannot read ") oracle)) w2))
+       ((Prod.mk (some (Prod.mk axioms om)) w2)
+        (if (bool_not (= axioms (ix_hdr_axioms h)))
+          (Prod.mk
+            (some
+              (append (utf8 "the oracle is not ")
+                (append (show_nat (ix_hdr_axioms h)) (utf8 " bytes"))))
+            w2)
+          (ix_verify_tables export index h om w2)))))))
+(fn ix_verify_tables
+  ((export (List Int))
+   (index (List Int))
+   (h IxHdr)
+   (om (IntMap (List (Prod (List Int) Int))))
+   (w1 World))
+  (Prod (Option (List Int)) World)
+  (match (ix_verify_size export (ix_hdr_bytes h) w1)
+    ((Prod.mk false w2)
+     (Prod.mk
+       (some
+         (append (utf8 "the export is not ") (append (show_nat (ix_hdr_bytes h)) (utf8 " bytes"))))
+       w2))
+    ((Prod.mk true w2)
+     (match (ix_verify_size index (ix_total h) w2)
+       ((Prod.mk false w3)
         (Prod.mk
-          (some
-            (append (utf8 "the export is not ") (append (show_nat (ix_hdr_bytes h)) (utf8 " bytes"))))
-          w2))
-       ((Prod.mk true w2)
-        (match (ix_verify_size index (ix_total h) w2)
-          ((Prod.mk false w3)
-           (Prod.mk
-             (some
-               (append (utf8 "the index is not ") (append (show_nat (ix_total h)) (utf8 " bytes"))))
-             w3))
-          ((Prod.mk true w3)
-           (match (ix_scan export 0 nil (ix_st0 1 index h) 100000000 w3)
-             ((Prod.mk st w4)
-              (match (ixs_bad st)
-                ((cons _ _) (Prod.mk (some (ixs_bad st)) w4))
-                (nil
-                  (if (bool_not (= (ixs_ord st) (ix_hdr_records h)))
-                    (Prod.mk
-                      (some
-                        (append (utf8 "the export has ")
-                          (append (show_nat (ixs_ord st))
-                            (append (utf8 " records, the table ") (show_nat (ix_hdr_records h))))))
-                      w4)
-                  (if (bool_not (= (ixs_meta st) (ix_hdr_meta h)))
-                    (Prod.mk (some (utf8 "the meta line's length differs")) w4)
-                  (if (bool_not (= (ixs_checked st) (ix_hdr_names h)))
-                    (Prod.mk
-                      (some
-                        (append (utf8 "the export declares ")
-                          (append (show_nat (ixs_checked st))
-                            (append (utf8 " names, the table holds ") (show_nat (ix_hdr_names h))))))
-                      w4)
-                  (if (bool_not (= (+ (ixs_lin st) 1) (ix_hdr_decls h)))
-                    (Prod.mk
-                      (some
-                        (append (utf8 "the export assigns ")
-                          (append (show_nat (+ (ixs_lin st) 1))
-                            (append (utf8 " name ids, the declaration table has ")
-                              (show_nat (ix_hdr_decls h))))))
-                      w4)
-                    (ix_verify_sorted index h 0 nil w4))))))))))))))))
+          (some (append (utf8 "the index is not ") (append (show_nat (ix_total h)) (utf8 " bytes"))))
+          w3))
+       ((Prod.mk true w3)
+        (match (ix_scan export 0 nil (ix_st0 1 index h om) 100000000 w3)
+          ((Prod.mk st w4)
+           (match (ixs_bad st)
+             ((cons _ _) (Prod.mk (some (ixs_bad st)) w4))
+             (nil
+               (if (bool_not (= (ixs_ord st) (ix_hdr_records h)))
+                 (Prod.mk
+                   (some
+                     (append (utf8 "the export has ")
+                       (append (show_nat (ixs_ord st))
+                         (append (utf8 " records, the table ") (show_nat (ix_hdr_records h))))))
+                   w4)
+               (if (bool_not (= (ixs_meta st) (ix_hdr_meta h)))
+                 (Prod.mk (some (utf8 "the meta line's length differs")) w4)
+               (if (bool_not (= (ixs_checked st) (ix_hdr_names h)))
+                 (Prod.mk
+                   (some
+                     (append (utf8 "the export declares ")
+                       (append (show_nat (ixs_checked st))
+                         (append (utf8 " names, the table holds ") (show_nat (ix_hdr_names h))))))
+                   w4)
+               (if (bool_not (= (+ (ixs_lin st) 1) (ix_hdr_decls h)))
+                 (Prod.mk
+                   (some
+                     (append (utf8 "the export assigns ")
+                       (append (show_nat (+ (ixs_lin st) 1))
+                         (append (utf8 " name ids, the declaration table has ")
+                           (show_nat (ix_hdr_decls h))))))
+                   w4)
+                 (ix_verify_sorted index h 0 nil w4))))))))))))))
 ;; the file is exactly `bytes` long: a byte at bytes - 1, none at bytes
 (fn ix_verify_size ((path (List Int)) (bytes Int) (w World)) (Prod Bool World)
   (match (read_range path bytes 1 w)

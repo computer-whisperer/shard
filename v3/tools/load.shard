@@ -6,7 +6,7 @@
 ;;;   eval direct v3/tools/load.shard COMMON --run MODULE.FN [--fuel N] [--trace FILE]
 ;;;     [--lowered] FILE… [-- ARG…]
 ;;;   COMMON = --root DIR [--init EXPORT --init-index INDEX] [--instance-budget N] [--state]
-;;;            [--facts OUT] [--unchecked] [--link] [--kept DIR]
+;;;            [--facts OUT] [--unchecked] [--link] [--kept DIR] [--init-whole]
 ;;; loads each FILE (under DIR, spelled from the same base) as a module with
 ;;; its imports (the view's `load_file`) and prints the records (docs/LANGUAGE.md "What
 ;;; the loader prints") — one line per module and declaration —
@@ -15,7 +15,15 @@
 ;;; `--init` names the pinned export in one file and `--init-index` its index
 ;;; (kernel/test/init_index.sh): every module sees the export's declarations,
 ;;; and the ones it needs are loaded from the export on demand. A load given
-;;; none loads no file (`init_unavailable`).
+;;; none loads no file (`init_unavailable`). Where the replay's record stands beside the
+;;; export (EXPORT.replayed, written by v3/t0_full.sh when the full replay passed), a load
+;;; that checks takes a theorem of Init by its statement — K is handed the axiom of its name
+;;; and type, and its proof is not checked again — and a record states the theorem's own
+;;; axioms in its place: the records are those of the load that checks every proof, and one
+;;; line before the counts says how many theorems were taken so and on which record
+;;; (`INIT: N theorems by statement …`).
+;;; `--init-whole`: the load checks every proof of Init it names itself, record or none
+;;; (`session_init_whole`): what CI's check of the toolchain's sources runs under.
 ;;; `--state`: each function that takes or returns the checker's state is
 ;;; judged as well (STATE records).
 ;;; `--link`: after the files, the link (`session_linked`): every declaration that rests on a
@@ -109,7 +117,8 @@
   (both Bool)  ; the two readings' comparison
   (unchecked Bool)  ; every fn a program alone
   (link Bool)  ; the link after the files
-  (kept (List Int)))  ; the directory of kept checks; empty: none
+  (kept (List Int))  ; the directory of kept checks; empty: none
+  (whole Bool))  ; Init's proofs checked by this load, the replay's record or none
 (fn parse_args ((args (List (List Int))) (a Args)) Args
   (measure (struct args))
   (match args
@@ -120,13 +129,14 @@
      (if (int_list_eq x (utf8 "--both")) (parse_args r (with Args a (both true)))
      (if (int_list_eq x (utf8 "--unchecked")) (parse_args r (with Args a (unchecked true)))
      (if (int_list_eq x (utf8 "--link")) (parse_args r (with Args a (link true)))
+     (if (int_list_eq x (utf8 "--init-whole")) (parse_args r (with Args a (whole true)))
      (if (int_list_eq x (utf8 "--dump")) (parse_args r (with Args a (dump true)))
      (if (int_list_eq x (utf8 "--lowered")) (parse_args r (with Args a (lowered true)))
      (if (valued_flag x)
        (match r
          ((cons v r2) (parse_args r2 (flag_value a x v)))
          (nil (parse_args nil a)))
-       (parse_args r (with Args a (files (cons x (Args.files a))))))))))))))))
+       (parse_args r (with Args a (files (cons x (Args.files a)))))))))))))))))
 ;; the flags that take the argument after them
 (fn valued_flag ((x (List Int))) Bool
   (bool_or (int_list_eq x (utf8 "--root"))
@@ -185,7 +195,8 @@
               (both false)
               (unchecked false)
               (link false)
-              (kept nil)))))
+              (kept nil)
+              (whole false)))))
        (let ((s0 (load_flags a (session_start (Args.root a) (Args.export a) (Args.index a)))))
          (if (= (List.length (session_root s0)) 0)
            (exit 2 (write_line (utf8 "load: --root DIR is required") w1))
@@ -203,14 +214,27 @@
             (main_run s0 (Args.files a) entry (Args.argv a) (Args.fuel a) (Args.trace a)
               (Args.lowered a)
               w1))))))))))))
-;; the session under the command's --instance-budget, --state, --both, --unchecked and --kept
+;; the session under the command's --instance-budget, --state, --both, --unchecked,
+;; --init-whole and --kept
 (fn load_flags ((a Args) (s Session)) Session
   (let
     ((s1 (if (< (Args.budget a) 0) s (session_budget s (Args.budget a))))
      (s2 (if (Args.state a) (session_states s1) s1))
      (s3 (if (Args.both a) (session_both s2) s2))
-     (s4 (if (Args.unchecked a) (session_unchecked s3) s3)))
-    (if (< 0 (List.length (Args.kept a))) (session_kept s4 (Args.kept a)) s4)))
+     (s4 (if (Args.unchecked a) (session_unchecked s3) s3))
+     (s5 (if (Args.whole a) (session_init_whole s4) s4)))
+    (if (< 0 (List.length (Args.kept a))) (session_kept s5 (Args.kept a)) s5)))
+;; what a load that checks took of Init by statement, said once before the counts: how many
+;; theorems, and the replay's record their proofs were checked under. Nothing where none was
+(fn print_init ((s Session) (w World)) World
+  (if (< 0 (init_stated s))
+    (write_line
+      (append (utf8 "INIT: ")
+        (append (show_nat (init_stated s))
+          (append (utf8 " theorems by statement, their proofs checked by the replay (")
+            (append (init_record s) (utf8 ")")))))
+      w)
+    w))
 ;; --kept beside a flag that asks for what a kept check does not hold
 (fn kept_misused ((a Args)) Bool
   (bool_and (< 0 (List.length (Args.kept a)))
@@ -219,7 +243,8 @@
         (bool_or (Args.both a) (bool_or (Args.unchecked a) (< 0 (List.length (Args.facts a)))))))))
 ;; a load that refused something or met an error: its records and counts, and exit 2
 (fn failed_load ((s Session) (w World)) World
-  (exit 2 (write_line (append (utf8 "LOAD: ") (counts_line s)) (print_recs (records s) w))))
+  (exit 2
+    (write_line (append (utf8 "LOAD: ") (counts_line s)) (print_init s (print_recs (records s) w)))))
 
 ;; a clean load, then the canonical text of the program it yielded
 (fn main_dump ((s0 Session) (files (List (List Int))) (facts (List Int)) (w World)) World
@@ -291,7 +316,8 @@
      (let ((s Session (if lnk (session_linked sr) sr)))
        (exit (failures s)
          (write_line (append (utf8 "LOAD: ") (counts_line s))
-           (print_recs (records s) (if (< 0 (failures s)) w2 (write_facts s facts w2)))))))))
+           (print_init s
+             (print_recs (records s) (if (< 0 (failures s)) w2 (write_facts s facts w2))))))))))
 ;; a clean load, then the program run from the entry — under --lowered its restricted form in
 ;; its place: the lowering's own gate, the two runs print the same (kernel/test/lower_test.sh);
 ;; a failed load prints its records and exits 2; `--trace FILE` writes the run's effect trace.
