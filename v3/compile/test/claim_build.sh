@@ -23,17 +23,22 @@
 # PLACE, on memory said as pieces that lie apart (v3/compile/lib/own.shard, blocks.shard) — a
 # block taken from a pool and given back, a chain of cells built and given back —, the walk
 # handed the library's names by the kit — and `lex`, by hand, the lexer of the formatter (v3/tools/shardfmt), its
-# source unchanged, as a PROGRAM: the file named by its argument read into a room and lexed,
-# the tokens written a line each and the status saying how it went. The first whose values
+# source unchanged, as a PROGRAM: the file named by its argument READ WHOLE by the platform's
+# reader (v3/compile/plat/whole) and lexed, its tokens in a range it asks the platform's
+# memory module for and keeps to its process's end, the tokens written a line each and the
+# status saying how it went. The first whose values
 # are of TYPES OF THE MEANING'S OWN, and they stand AS A C LEXER HAS THEM (v3/compile/lib/
 # recs.shard): the state the loop's own words, the open token a stretch of the input, a token
 # a record of three words in an array open at the allotting library's mark (lib/heap.shard;
 # ties whose answer is a relation, v3/compile/tie_r.shard) — nothing allotted a byte read —,
-# the input a span of bytes (lib/span.shard), the lines pushed a byte at a time at the mark:
+# the input a span of bytes in a region of its own, the reader's buffer (lib/span.shard), the
+# lines pushed a byte at a time at the mark:
 # twelve ties, the loop's ONE, split on the input, the state, a string's flag and an atom's
-# bytes; of its file the processor's runs are held — what each writes to
-# THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard) — and no case on the
-# model, as of `show`'s — and `show`, by hand, the first that OPENS A FILE AND READS IT, ALL OF
+# bytes, and its file's theorem linked on no parameter. NO EXECUTABLE IS WRITTEN OF IT: a
+# build turns a file's term into bytes by K's evaluation, which gives out on a list of more
+# than some eight thousand elements, and this file of four modules is the first that long
+# (docs/OPEN.md §1). Its cases (cases.sh: the processor's runs, what each writes held to THE
+# MEANING RUN BY AN ENGINE on the same file, test/lex_ref.shard) wait on the file — and `show`, by hand, the first that OPENS A FILE AND READS IT, ALL OF
 # IT WHATEVER ITS SIZE: it calls the kernel's `open` itself and the platform's reader of a
 # whole file across its view (v3/compile/plat/whole: memory asked of the platform that
 # doubles), on four parts — the system call, the platform's input and output, its memory
@@ -102,7 +107,7 @@ ME=v3/compile/test/claim_build.sh
 peak() {
   case $1 in
     show) echo 36;;
-    lex) echo 22;;
+    lex) echo 46;;
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
@@ -199,7 +204,7 @@ case $P in
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
-  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
+  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
   *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, hop, fills, own, ownf, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build

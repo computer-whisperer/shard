@@ -90,16 +90,17 @@
   (by (rw (em_app b nil)) (exact (list_append_nil_right Nat (List.reverse b)))))
 ;; the open token as the span a record names
 (theorem rsl_em
-  ((lo Nat)
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
    (hi Nat)
-   (g (BitVec 64))
    (m Mem)
    (s (BitVec 64))
    (q (BitVec 64))
    (a (List Nat))
-   (hs (rsl lo hi g m s q a)))
-  (span_at lo hi g m s (w64_sub q s) (em a nil))
-  (by (rw (em_rev a)) (exact (rsl_span lo hi g m s q a hs))))
+   (hs (rsl slo shi lo hi m s q a)))
+  (span_at slo shi lo hi m s (w64_sub q s) (em a nil))
+  (by (rw (em_rev a)) (exact (rsl_span slo shi lo hi m s q a hs))))
 
 ;; ---- the tokens in order: the lexer's own turning ---------------------------------------------
 (theorem rev_toks_app ((ts (List Tok)))
@@ -144,54 +145,68 @@
 ;; no reading is the word 1; a reading the word 0, its tokens' records in order from tb to
 ;; the mark
 (def lexed
-  ((tb Nat) (lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (v (BitVec 64)) (o (Option (List Tok))))
+  ((slo Nat)
+   (shi Nat)
+   (tb Nat)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (v (BitVec 64))
+   (o (Option (List Tok))))
   Prop
   (match o
     (none (= (w64_val v) 1))
     ((some ts)
      (and (= (w64_val v) 0)
        (and (= (used lo hi g m) (+ tb (* 24 (List.length (recs_of ts)))))
-         (frecs lo (used lo hi g m) m tb (recs_of ts)))))))
-(theorem lexed_none ((tb Nat) (lo Nat) (hi Nat) (g (BitVec 64)) (m Mem))
-  (lexed tb lo hi g m (w64 1) none)
+         (and (frecs slo shi lo (used lo hi g m) m tb (recs_of ts)) (beside slo shi lo hi)))))))
+(theorem lexed_none ((slo Nat) (shi Nat) (tb Nat) (lo Nat) (hi Nat) (g (BitVec 64)) (m Mem))
+  (lexed slo shi tb lo hi g m (w64 1) none)
   (by
     (have k1 (< 1 18446744073709551616) (decide))
     (show (= (w64_val (w64 1)) 1))
     (exact (w64_val_small 1 k1))))
 (theorem lexed_some
-  ((tb Nat)
+  ((slo Nat)
+   (shi Nat)
+   (tb Nat)
    (lo Nat)
    (hi Nat)
    (g (BitVec 64))
    (m Mem)
    (v0 (BitVec 64))
    (acc (List Tok))
-   (h (rtop tb lo hi g m v0 (recs_of acc))))
-  (lexed tb lo hi g m (w64 0) (some (rev_toks acc nil)))
+   (h (rtop slo shi tb lo hi g m v0 (recs_of acc))))
+  (lexed slo shi tb lo hi g m (w64 0) (some (rev_toks acc nil)))
   (by
     (have k0 (< 0 18446744073709551616) (decide))
     (have z (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 k0)))
     (have t1 (= (used lo hi g m) (+ tb (* 24 (List.length (recs_of acc))))) (exact (And.left h)))
-    (have t3 (rrecs lo (used lo hi g m) m tb (recs_of acc)) (exact (And.right (And.right h))))
+    (have t3 (rrecs slo shi lo (used lo hi g m) m tb (recs_of acc))
+      (exact (And.left (And.right (And.right h)))))
+    (have hb (beside slo shi lo hi) (exact (And.right (And.right (And.right h)))))
     (have g2 (= (used lo hi g m) (+ tb (* 24 (List.length (recs_of (rev_toks acc nil))))))
       (rw (recs_of_turned acc))
       (rw (list_len_rev (Prod Nat (List Nat)) (recs_of acc)))
       (exact t1))
-    (have g3 (frecs lo (used lo hi g m) m tb (recs_of (rev_toks acc nil)))
+    (have g3 (frecs slo shi lo (used lo hi g m) m tb (recs_of (rev_toks acc nil)))
       (rw (recs_of_turned acc))
-      (exact (rrecs_fwd lo (used lo hi g m) m tb (recs_of acc) t3)))
-    (exact (And.intro z (And.intro g2 g3)))))
+      (exact (rrecs_fwd slo shi lo (used lo hi g m) m tb (recs_of acc) t3)))
+    (exact (And.intro z (And.intro g2 (And.intro g3 hb))))))
 ;; the word against no reading's: the literal a variable whose number is the last premise,
 ;; the first met
 (theorem lexed_none_test
-  ((tb Nat)
+  ((slo Nat)
+   (shi Nat)
+   (tb Nat)
    (lo Nat)
    (hi Nat)
    (g (BitVec 64))
    (m Mem)
    (a (BitVec 64))
    (k Nat)
-   (h (lexed tb lo hi g m a none))
+   (h (lexed slo shi tb lo hi g m a none))
    (hk (num_is k 1)))
   (= (icmp CEq a (w64 k)) true)
   (by
@@ -203,7 +218,9 @@
     (have e (= (w64_val a) (w64_val (w64 1))) (rw one) (exact h0))
     (exact (icmp_eq_true a (w64 1) e))))
 (theorem lexed_some_test
-  ((tb Nat)
+  ((slo Nat)
+   (shi Nat)
+   (tb Nat)
    (lo Nat)
    (hi Nat)
    (g (BitVec 64))
@@ -211,7 +228,7 @@
    (a (BitVec 64))
    (ts (List Tok))
    (k Nat)
-   (h (lexed tb lo hi g m a (some ts)))
+   (h (lexed slo shi tb lo hi g m a (some ts)))
    (hk (num_is k 1)))
   (= (icmp CEq a (w64 k)) false)
   (by
@@ -225,7 +242,9 @@
 ;; a reading's records, as the function that writes them is handed them: from the word that
 ;; stands as the array's first address to the mark's word
 (theorem lexed_recs
-  ((tb Nat)
+  ((slo Nat)
+   (shi Nat)
+   (tb Nat)
    (lo Nat)
    (hi Nat)
    (g (BitVec 64))
@@ -235,10 +254,10 @@
    (p (BitVec 64))
    (e (BitVec 64))
    (hh (heap lo hi g m))
-   (h (lexed tb lo hi g m a (some ts)))
+   (h (lexed slo shi tb lo hi g m a (some ts)))
    (hp (sh_at lo hi g m p (SNum tb)))
    (he (word_is e (w64 (used lo hi g m)))))
-  (frecs_at lo hi g m p e (recs_of ts))
+  (frecs_at slo shi lo hi g m p e (recs_of ts))
   (by
     (have ee (= e (w64 (used lo hi g m))) (exact he))
     (have wp (= (w64_val p) tb) (exact hp))
@@ -246,11 +265,13 @@
     (have we (= (w64_val e) (used lo hi g m)) (rw ee) (exact (w64_val_small (used lo hi g m) tf)))
     (have t1 (= (used lo hi g m) (+ tb (* 24 (List.length (recs_of ts)))))
       (exact (And.left (And.right h))))
-    (have t3 (frecs lo (used lo hi g m) m tb (recs_of ts)) (exact (And.right (And.right h))))
+    (have t3 (frecs slo shi lo (used lo hi g m) m tb (recs_of ts))
+      (exact (And.left (And.right (And.right h)))))
+    (have hb (beside slo shi lo hi) (exact (And.right (And.right (And.right h)))))
     (have g1 (= (w64_val e) (+ (w64_val p) (* 24 (List.length (recs_of ts))))) (arith))
     (have g2 (<= (w64_val e) (used lo hi g m)) (arith))
-    (have g3 (frecs lo (used lo hi g m) m (w64_val p) (recs_of ts)) (rw wp) (exact t3))
-    (exact (And.intro g1 (And.intro g2 g3)))))
+    (have g3 (frecs slo shi lo (used lo hi g m) m (w64_val p) (recs_of ts)) (rw wp) (exact t3))
+    (exact (And.intro g1 (And.intro g2 (And.intro g3 hb))))))
 
 ;; ---- a record's line: the meaning of what is written (lex_show.shard), cut where the code tests ---
 ;; a token's line by its record's number: the tests the code makes
@@ -318,9 +339,20 @@
 ;; what the loop is first called with, each stated AS THE LOOP'S TIE ASKS IT — of the state
 ;; and the tokens by their functions —, so that a caller's walk finds the state and the
 ;; tokens from them: a function is not read backwards
-(theorem lx_start_recs ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (hh (heap lo hi g m)))
-  (rtop (used lo hi g m) lo hi g m (w64 0) (recs_of nil))
-  (by (exact (rtop_nil lo hi g m hh))))
+(theorem lx_start_recs
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (cs (List Nat))
+   (hh (heap lo hi g m))
+   (h (span_at slo shi lo hi m q k cs)))
+  (rtop slo shi (used lo hi g m) lo hi g m (w64 0) (recs_of nil))
+  (by (exact (rtop_nil slo shi lo hi g m q k cs hh h))))
 (theorem lx_start_prev ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem))
   (sh_at lo hi g m (w64 0) (st_prev_sh LNone))
   (by (have k0 (< 0 18446744073709551616) (decide)) (exact (sh_num_lit lo hi g m 0 k0))))
@@ -328,16 +360,17 @@
   (sh_at lo hi g m (w64 0) (st_tag_sh LNone))
   (by (have k0 (< 0 18446744073709551616) (decide)) (exact (sh_num_lit lo hi g m 0 k0))))
 (theorem lx_start_rsl
-  ((lo Nat)
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
    (hi Nat)
-   (g (BitVec 64))
    (m Mem)
    (q (BitVec 64))
    (k (BitVec 64))
    (cs (List Nat))
-   (h (span_at lo hi g m q k cs)))
-  (rsl lo hi g m q q (st_bytes LNone))
-  (by (exact (rsl_nil lo hi g m q k cs h))))
+   (h (span_at slo shi lo hi m q k cs)))
+  (rsl slo shi lo hi m q q (st_bytes LNone))
+  (by (exact (rsl_nil slo shi lo hi m q k cs h))))
 
 ;; ---- the room -------------------------------------------------------------------------------------------
 ;; a byte read allots two records at most — a token ended and the byte's own —, the input's

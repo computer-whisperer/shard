@@ -52,23 +52,36 @@
 (use models.x86.x86.Seg)
 
 ;; ---- a tie that may end early, read at the World the run was tied to -------------------------------
-;; the general tie at a known word, under a condition and with the ranges left as they were,
-;; is tie.shard's tie
-(theorem tied_of_g_word ((out Outcome) (rs (List Seg)) (V (BitVec 64)) (K (-> Mem Prop)) (w World))
-  (-> (tied_g out (left rs (at_word V K)) w) (tied out rs V K w))
+;; an outcome tied by a relation that fixes the word ends as that word says: a process's end
+;; reads the word of an entry's return, and neither the memory nor the ranges it left
+(theorem tied_g_exit
+  ((out Outcome)
+   (G (-> (BitVec 64) Mem (List Seg) Prop))
+   (v (BitVec 64))
+   (w World)
+   (hfix (forall ((v1 (BitVec 64)) (m1 Mem) (s1 (List Seg))) (-> (G v1 m1 s1) (= v1 v)))))
+  (-> (tied_g out G w) (= (exit_of out) (world_res v w)))
   (by
     (cases out
       ((ORet (v1 m1 s1 o1)
          (show
-           (-> (and (and (= s1 rs) (and (= v1 V) (K m1))) (= (os_world o1) w))
-             (and (= s1 rs) (and (= v1 V) (and (K m1) (= (os_world o1) w))))))
+           (-> (and (G v1 m1 s1) (= (os_world o1) w))
+             (= (exit_of (ORet v1 m1 s1 o1)) (world_res v w))))
          (intro h)
-         (exact
-           (And.intro (And.left (And.left h))
-             (And.intro (And.left (And.right (And.left h)))
-               (And.intro (And.right (And.right (And.left h))) (And.right h))))))
-       (OEnd (r) (intro h) (exact h))))))
-;; a function tied so at a World, to a known word, under SOME condition on the memory it leaves
+         (rw (<- (And.right h)))
+         (rw (<- (hfix v1 m1 s1 (And.left h))))
+         (rw (world_res_live v1 (os_world o1) (os_live o1)))
+         (rw (os_output o1))
+         rfl)
+       (OEnd (r)
+         (show
+           (-> (and (= (runs (life w)) false) (forall ((x (BitVec 64))) (= (world_res x w) r)))
+             (= r (world_res v w))))
+         (intro h)
+         (exact (Eq.symm ((And.right h) v))))))))
+;; a function tied so at a World, to a known word: by SOME relation of the memory and the
+;; ranges it leaves that fixes the word. The ranges need not be those it was entered with —
+;; an entry may keep what it was granted to the process's end
 (def fn_gives_or
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
@@ -81,7 +94,10 @@
    (w World)
    (st Nat))
   Prop
-  (exists ((K (-> Mem Prop))) (fn_ties_fin p wx rs g vs m w0 (at_word v K) w 0 st)))
+  (exists ((G (-> (BitVec 64) Mem (List Seg) Prop)))
+    (and (forall ((v1 (BitVec 64)) (m1 Mem) (s1 (List Seg))) (-> (G v1 m1 s1) (= v1 v)))
+      (fn_ties_gin p wx rs g vs m w0 G w 0 st))))
+;; of a function that leaves the ranges it was entered with, under some condition on the memory
 (theorem fn_gives_or_intro
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -96,7 +112,33 @@
    (st Nat implicit)
    (h (fn_ties_fin p wx rs g vs m w0 (at_word v K) w 0 st)))
   (fn_gives_or p wx rs g vs m w0 v w st)
-  (by (unfold fn_gives_or) (apply (Exists.intro K) ((exact h)))))
+  (by
+    (unfold fn_gives_or)
+    (apply (Exists.intro (left rs (at_word v K)))
+      ((apply And.intro
+         ((intro v1 m1 s1 h1)
+          (have h2 (and (= s1 rs) (and (= v1 v) (K m1))) (exact h1))
+          (exact (And.left (And.right h2))))
+         ((exact (gin_of_fin h))))))))
+;; of a function that keeps what it was granted: the word, at whatever memory and ranges
+;; (../tie_f.shard `word_only`)
+(theorem fn_gives_or_kept
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (g IFn implicit)
+   (vs (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (w0 World implicit)
+   (v (BitVec 64) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (h (fn_ties_gin p wx rs g vs m w0 (word_only v) w 0 st)))
+  (fn_gives_or p wx rs g vs m w0 v w st)
+  (by
+    (unfold fn_gives_or)
+    (apply (Exists.intro (word_only v))
+      ((apply And.intro ((intro v1 m1 s1 h1) (exact h1)) ((exact h)))))))
 ;; the word a tie is stated with, where it is the word asked for (file.shard `fn_gives_word`)
 (theorem fn_gives_or_word
   ((p (List IFn) implicit)
@@ -241,9 +283,9 @@
           h4
           h5
           hh)
-        ((intro (K hk)
+        ((intro (G hG)
            (have hf
-             (fn_ties_f p (lk_wx f imps)
+             (fn_ties_fg p (lk_wx f imps)
                (args_rs (start_base sp data nroom) hi
                  (rest_rs (pf_image data nroom argd f p imps i) lo hi))
                0
@@ -251,10 +293,10 @@
                (arg_words (w64 (start_base sp data nroom)) argd)
                m0
                (os_start as)
-               (at_word (Prod.fst (mean (os_world (os_start as)))) K)
+               G
                st
                (Prod.snd (mean (os_world (os_start as)))))
-             (exact (hk (os_start as) (Eq.refl (os_world (os_start as))))))
+             (exact ((And.right hG) (os_start as) (Eq.refl (os_world (os_start as))))))
            (cases hf
              ((intro (wf gw)
                 (cases (And.left gw)
@@ -264,19 +306,9 @@
                           ((apply (Exists.intro wf)
                              ((apply And.intro ((exact (And.right gw)))
                                 ((exact
-                                   (tied_exit out
-                                     (args_rs (start_base sp data nroom) hi
-                                       (rest_rs (pf_image data nroom argd f p imps i) lo hi))
-                                     (Prod.fst (mean (os_world (os_start as))))
-                                     K
-                                     wf
-                                     (tied_of_g_word out
-                                       (args_rs (start_base sp data nroom) hi
-                                         (rest_rs (pf_image data nroom argd f p imps i) lo hi))
-                                       (Prod.fst (mean (os_world (os_start as))))
-                                       K
-                                       wf
-                                       (And.right gq))))))))))))))))))))))
+                                   (tied_g_exit out G (Prod.fst (mean (os_world (os_start as)))) wf
+                                     (And.left hG)
+                                     (And.right gq)))))))))))))))))))))
     (cases
       (file_ends_some data nroom argd f p imps i 0 (pf_need data nroom argd f p imps i)
         (Eq.refl (pf_need data nroom argd f p imps i))
@@ -442,9 +474,9 @@
           h5
           hh
           (args_at_same m m0 sp hi args hsm ha0))
-        ((intro (K hk)
+        ((intro (G hG)
            (have hf
-             (fn_ties_f p (lk_wx f imps)
+             (fn_ties_fg p (lk_wx f imps)
                (args_rs (start_base sp data nroom) hi
                  (rest_rs (pf_image data nroom argd f p imps i) lo hi))
                0
@@ -452,10 +484,10 @@
                (arg_words (w64 (start_base sp data nroom)) argd)
                m0
                (os_start as)
-               (at_word (Prod.fst (mean args (os_world (os_start as)))) K)
+               G
                st
                (Prod.snd (mean args (os_world (os_start as)))))
-             (exact (hk (os_start as) (Eq.refl (os_world (os_start as))))))
+             (exact ((And.right hG) (os_start as) (Eq.refl (os_world (os_start as))))))
            (cases hf
              ((intro (wf gw)
                 (cases (And.left gw)
@@ -465,19 +497,11 @@
                           ((apply (Exists.intro wf)
                              ((apply And.intro ((exact (And.right gw)))
                                 ((exact
-                                   (tied_exit out
-                                     (args_rs (start_base sp data nroom) hi
-                                       (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+                                   (tied_g_exit out G
                                      (Prod.fst (mean args (os_world (os_start as))))
-                                     K
                                      wf
-                                     (tied_of_g_word out
-                                       (args_rs (start_base sp data nroom) hi
-                                         (rest_rs (pf_image data nroom argd f p imps i) lo hi))
-                                       (Prod.fst (mean args (os_world (os_start as))))
-                                       K
-                                       wf
-                                       (And.right gq))))))))))))))))))))))
+                                     (And.left hG)
+                                     (And.right gq)))))))))))))))))))))
     (cases
       (file_ends_some data nroom argd f p imps i 0 (pf_need data nroom argd f p imps i)
         (Eq.refl (pf_need data nroom argd f p imps i))

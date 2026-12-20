@@ -3872,6 +3872,91 @@ entries are explained under "Measured" at the end.
   space, 75 and nothing written, or 0 and the whole file, nothing else once a process
   starts.
 
+- **THE LEXER ON THE READER: an input in a region of its own, an entry that keeps its memory**
+  (`LAW.md` §6, 46 and 53; `v3/compile/examples/lex`, `v3/compile/lib/span.shard`,
+  `lib/recs.shard`, `lib/heap_f.shard`, `v3/compile/x86/file_or.shard`). The lexer reads a
+  file of any size: its meaning reads the file whole (`os/whole.shard`), its code calls the
+  platform's reader, and its tokens and lines stand in a range its entry asks the memory
+  module for. The agent's choices, none put to the owner one by one:
+  THE INPUT STANDS WHERE THE READER LEFT IT, and the libraries were restated for it. A span
+  of bytes had been memory the allotting library handed out — below its mark, so that it was
+  kept over a later memory with no fact that two ranges lie apart, and a program read its
+  file into the library's own room. With the reader the bytes stand in the reader's range
+  and the tokens in another, in an order the kernel chooses. So a span has A REGION OF ITS
+  OWN beside the library's (`span_at slo shi lo hi m q k bs`; `beside`: no address of the one
+  is the other's, and it ends where a process's addresses do): the fact that the regions lie
+  apart is part of the span, stated once where it is made, a keep lemma asks nothing beyond
+  the library's later memory, and a tie that reads input bytes states one hypothesis more —
+  the span's region is readable. An open token, a record's bytes, the array and the records
+  read in order carry the region (`rsl`, `rec_in`, `rtop`, `frecs_at`, the lexer's `lexed`).
+  Turned down: ONE RANGE BY A COPY — the entry asks a range for the file's bytes and the
+  tokens together, copies the bytes into it and gives the reader's buffer back: no library
+  changes, and a copy a C program does not make; the limit "an input stands in the
+  allotting library's memory" would stay for every program that reads from two places
+  (ruling 46: a limit that forces a program's shape is lifted, not worked round in the
+  program).
+  THE TOKENS' RANGE IS ONE REQUEST, SIZED BY THE BYTES READ: 56 bytes a byte and 64 — the
+  records' proven room, two a byte at most and one (48 n + 24), the lines' four bytes a
+  byte with the eight a byte's store wants, and the library's handle, its last word. No
+  comparison is made at the entry: the range is granted or the status is 75. It is the
+  proven bound, not what a run uses — a run touches some six bytes a byte read —, and a
+  kernel that counts address space refuses a large file sooner than a C lexer with a vector
+  that grows would be refused; an allocator that grows is left to the parser, which needs
+  one (ruling 53's scoping, answered by no word).
+  NOTHING IS GIVEN BACK: the reader's buffer and the tokens' range are the process's to its
+  end, as a C program's are at its exit. FOR THAT the file's form takes an entry tied by a
+  relation of the ranges: what a file ends by reads the WORD an entry returns, so
+  `fn_gives_or` is "tied by SOME relation of the memory and the ranges left that fixes the
+  word" (`x86/file_or.shard`), met as before by a tie that leaves the ranges as entered, and
+  by a tie stated with the word alone (`tie_f.shard` `word_only`; `fn_gives_or_kept`). The
+  sentence of a file's theorem is unchanged (`file_ends_as_or`). A build is told that its
+  entry keeps memory by a form of its kit (`start_kit.shard` `start_keeps`), which stands
+  before the file step's own of the same head: no line of `file_walk.shard` changed.
+  Turned down: the entry gives both ranges back before it returns, as `show` does — two
+  system calls and a failure more, for a statement nobody reads.
+  THE ENTRY IS TIED IN THE FORM THAT MAY END EARLY, the status 75 its declared failure —
+  the reader's (no memory for the file) and the entry's own (none for the tokens); the
+  lexer's first eight functions are tied as they were. A call of the lexer's loop from the
+  entry is the allotting library's rule for a caller that may end early
+  (`lib/heap_f.shard` `fat_call_built`).
+  THE STATUS 75 CHANGED ITS MEANING for `lex`: it was "the file does not leave a byte of the
+  room free" (118,000 bytes), a comparison of the meaning's; it is the kernel's refusal of
+  memory, which the meaning does not have and the theorem leaves to the run.
+  MET IN BUILDING IT: a kit lemma of the entry that concluded a comparison of a computed
+  count was tried on every comparison of the lexer's loop, each refusal a computation, and
+  the loop's tie — sixteen minutes — had not ended after twenty-eight; restated with the
+  count a variable and the grant its last premise (`lex_kit.shard` `lx_room_hi`; `OPEN.md`
+  §1, lemmas stated for the search).
+  A span that names no handle left the handle of a number's fact undetermined: the loop was
+  reported filled and refused at the close (`OPEN.md` §1); the span's lemma of its first
+  byte takes the library's fact as a premise. THE MEMORY MODULE'S TWO RULES OF A CALL were
+  restated with the call's words as one premise and what they are as a second
+  (`plat/ma.shard` `fat_get_by`, `fat_put_by`), as the reader's were: the count asked for
+  is then the word as the code computed it, where it stood as a lookup left unreduced and
+  the lexer's lemmas of that count were refused before any unifier saw them — a change of
+  two rules every caller of the module is walked by. THE FILE IS THE FIRST OF MORE THAN
+  EIGHT THOUSAND BYTES, and K's evaluation of a list nests as deep as the list is long,
+  to a depth of 8192 that is Lean's own. Its theorem was left open at the premise that the
+  image ends within the code's range, a comparison of the image's length: the file's step
+  is handed a count K can make (`x86/file.shard` `count_by`, `image_fits`) by a kit's piece
+  (`start_kit.shard` `start_long`), and with it the theorem is proven and linked. THE
+  EXECUTABLE IS NOT WRITTEN: the executable's header holds the code's length
+  (`models/x86/elf.shard` `elf_exec`), so the build's reduction of the file's term to bytes
+  stops at the header; how a file that long is written is not decided (`OPEN.md` §1), and
+  the lexer's runs on the processor wait on it — it had an executable of 6,954 bytes and
+  169 checks before this step, and has neither now.
+  HOW THE ENTRY WAS ITERATED: the lexer's loop takes a build twenty minutes, and the entry's
+  four ties come after it; they were tried in a minute a run against a view made for the
+  purpose, of the three ties below them as laws — files that were not kept.
+  Measured (2026-12-20, the dev box, beside other sessions' builds): the pass probed on the
+  module before any tie; the hand files accepted at their first or second checked load;
+  the claim's nineteen questions — six facts of the meaning, twelve ties, the file's
+  theorem — filled at the fourth run, the loop's tie in 21 to 25 minutes where it took 16
+  on a quiet box the day before; the link with the four views on no parameter, 348
+  theorems, 28 minutes in all and 43.7 GB at its peak (20 GB before: the three modules'
+  proofs are made again in the link). The entry's four ties alone, against the view made
+  for the purpose: under a minute a run, three runs.
+
 - **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
   from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a
   module behind a view that published a low form, their files linked by hand —, their seven

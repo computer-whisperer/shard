@@ -5,7 +5,8 @@
 ;;; read, a token is a record of three words. Then the program (lex_main.shard): 3 the
 ;;; library's push of a byte (lib/recs.shard); what is written of a reading (lex_show.shard)
 ;;; — 4 a token's bytes copied, 5 a record's line, 6 the records' lines —; 7 a string's
-;;; length; and 8 to 11, the entry. THE ORDER IS THE PASS'S (x86/pass.shard): a function
+;;; length; and 8 to 11, the entry: the file read whole by the platform's reader, the tokens'
+;;; memory asked of the platform's memory module. THE ORDER IS THE PASS'S (x86/pass.shard): a function
 ;;; calls, and tail-calls, only functions before it, or itself; a call's arguments are locals
 ;;; and numerals.
 (import "../../ir.shard")
@@ -160,41 +161,50 @@
           (SLet 5 (ELoad (EVar 0))
             (SLet 6 (EOp OSub (EVar 5) (EVar 3))
               (SCall 7 (CExt 1) (list (EVar 3) (EVar 6)) (SRet (ENum (w64 0)))))))))))
-;; 9 run(d, k): the k bytes read at the room's address d, lexed. The allotting library
-;; starts in the room: its handle the room's last word, its mark after the room for the
-;; file — the file's bytes are memory handed out. The records' first address is the mark as
-;; it starts; then the loop from between tokens, and 8
+;; 9 run(b): the reader's buffer b — the count of the file's bytes in its second word, the
+;; bytes from its seventeenth byte (plat/whole). THE TOKENS' MEMORY IS ASKED OF THE PLATFORM,
+;; sized by the bytes read — 56 bytes a byte and 64: two records a byte at most and one, a
+;; line's four bytes a byte and the eight a byte's store wants, and the allotting library's
+;; handle (lex_kit.shard) —, a range of its own: where there is none the status is 75. The
+;; library starts there, its handle the last word asked for, its mark the range's first
+;; byte; the records' first address is the mark as it starts. Then the loop from between
+;; tokens over the bytes WHERE THE READER LEFT THEM, and 8. Both ranges are the process's to
+;; its end: nothing is given back. Locals: 0 the buffer; 1 the count of bytes, 2 their
+;; address, 3 the handle's offset, 4 the count asked for, 5 the range, 6 the handle, 7 the
+;; records' first address (and what an exit returns), 8 what the lexer gave
 (fn lx_run () IFn
-  (MkIFn 2 3
-    (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 6291448)))
-      (SStore (EVar 2) (EOp OAdd (EVar 0) (ENum (w64 118000)))
-        (SLet 3 (ELoad (EVar 2))
-          (SCall 4 (CFn 2) (list (EVar 2) (EVar 0) (EVar 1) (ENum (w64 0)) (EVar 0) (ENum (w64 0)))
-            (STail (CFn 8) (list (EVar 2) (EVar 4) (EVar 3)))))))))
+  (MkIFn 1 8
+    (SLet 1 (ELoad (EOp OAdd (EVar 0) (ENum (w64 8))))
+      (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 16)))
+        (SLet 3 (EOp OAdd (EOp OMul (EVar 1) (ENum (w64 56))) (ENum (w64 56)))
+          (SLet 4 (EOp OAdd (EVar 3) (ENum (w64 8)))
+            (SCall 5 (CExt 3) (list (EVar 4))
+              (SIf (EVar 5) CEq (ENum (w64 0)) (lex_exit 75)
+                (SLet 6 (EOp OAdd (EVar 5) (EVar 3))
+                  (SStore (EVar 6) (EVar 5)
+                    (SLet 7 (ELoad (EVar 6))
+                      (SCall 8 (CFn 2)
+                        (list (EVar 6) (EVar 2) (EVar 1) (ENum (w64 0)) (EVar 2) (ENum (w64 0)))
+                        (STail (CFn 8) (list (EVar 6) (EVar 8) (EVar 7)))))))))))))))
 ;; 10 the path's part. Locals: 0 the address of the path's address, 1 how many arguments are
-;; left, 2 the room's address; 3 the path's address, 4 its length, 5 what the open returned,
-;; 6 the end of what was read and then its count, 7 what an exit returns. The file is read
-;; by the platform's `read_all` (outside function 2) into the room's first 118000 bytes; one
-;; that fills them is not lexed: the status is 75
-(fn lex_got () IStm
-  (SLet 6 (EOp OSub (EVar 6) (EVar 2))
-    (SIf (EVar 6) CLtu (ENum (w64 118000)) (STail (CFn 9) (list (EVar 2) (EVar 6))) (lex_exit 75))))
-(fn lex_read () IStm (SCall 6 (CExt 2) (list (EVar 5) (EVar 2) (ENum (w64 118000))) lex_got))
+;; left; 2 the reader's buffer, 3 the path's address, 4 its length, 5 what the open returned,
+;; 7 what an exit returns. The file is read by the platform's reader of a whole file (outside
+;; function 2: plat/whole), which answers a buffer with all of it; then 9
+(fn lex_read () IStm (SCall 2 (CExt 2) (list (EVar 5)) (STail (CFn 9) (list (EVar 2)))))
 (fn lex_open () IStm
   (SCall 5 (CExt 0) (list (ENum (w64 2)) (EVar 3) (ENum (w64 0)) (ENum (w64 0)))
     (SIf (ENum (w64 4294967295)) CLtu (EVar 5) (lex_exit 1) lex_read)))
 (fn lx_path () IFn
-  (MkIFn 3 5
+  (MkIFn 2 6
     (SIf (EVar 1) CLtu (ENum (w64 1)) (lex_exit 2)
       (SLet 3 (ELoad (EVar 0))
         (SCall 4 (CFn 7) (list (EVar 3) (ENum (w64 0)))
           (SIf (EVar 4) CLtu (ENum (w64 4096)) lex_open (lex_exit 2)))))))
-;; 11 the entry: the address the kernel left the stack pointer at, the room's address; a
-;; third local for the count. With no argument it exits with 2
+;; 11 the entry: the address the kernel left the stack pointer at; a second local for the
+;; count. With no argument it exits with 2
 (fn lx_entry () IFn
-  (MkIFn 2 6
-    (SLet 2 (ELoad (EVar 0))
-      (SIf (EVar 2) CLtu (ENum (w64 1)) (lex_exit 2)
+  (MkIFn 1 7
+    (SLet 1 (ELoad (EVar 0))
+      (SIf (EVar 1) CLtu (ENum (w64 1)) (lex_exit 2)
         (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
-          (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
-            (STail (CFn 10) (list (EVar 0) (EVar 2) (EVar 1)))))))))
+          (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1))) (STail (CFn 10) (list (EVar 0) (EVar 1)))))))))

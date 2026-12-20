@@ -193,7 +193,12 @@ one reads a file of any size, `show`: a module above the memory module reads an 
 descriptor in rounds of a fixed count into a buffer that doubles — a range of twice the
 count asked for, the words copied, the old range given back — and publishes the buffer it
 leaves, a new range before the ranges it was called at, with all the file in it
-(`v3/os/whole.shard`, `v3/compile/plat/whole`; `LAW.md` §6, 53). The tree does not hold:
+(`v3/os/whole.shard`, `v3/compile/plat/whole`; `LAW.md` §6, 53). The lexer stands on that
+reader too: its input is a span of bytes in the reader's range, a region of its own beside
+the allotting library's (`v3/compile/lib/span.shard`), its tokens stand in a second range
+that its entry asks the memory module for by the count of bytes read, and it keeps both to
+the process's end — a file's theorem asks of an entry's tie only that it fixes the word
+returned (`v3/compile/x86/file_or.shard` `fn_gives_or`). The tree does not hold:
 hand-written code at a seam — but the system call's nine instructions —, a library's
 function whose run opens a call that may nest, and a module that keeps a low form (below):
 the six modules first written in this form, each publishing a low form, are retired
@@ -389,7 +394,10 @@ kernel — which of them by the kernel's answers to requests for memory, an inpu
 that a World does not show (`LAW.md` §6, 49). `show` (`v3/compile/examples/show`) is the
 second: it reads the file its argument names, whatever its size, and writes it out, and its
 file is proven so for every list of arguments and of answers — or stopped with 75 where the
-kernel had no memory for the file. The host call there is the
+kernel had no memory for the file. `lex` (`v3/compile/examples/lex`) is the third: the
+formatter's lexer on a file of any size, which gives nothing back — its file's theorem
+proven and linked, its executable not written: the build's evaluation of a file's term by K
+gives out past some eight thousand bytes (`OPEN.md` §1). The host call there is the
 platform's `write_all`, an ordinary function over the system calls of the kernel's view
 (`v3/os/world`, `v3/os/write.shard`) and no extern (`LAW.md` §3, 10; §6, 42).
 How this section's fact, which names `main`'s program and the evaluator's host calls, is
@@ -453,11 +461,11 @@ Open in §5's form, each found by the trial or by the review before it:
   answer on the outside that is written by hand; `write_all` and `read_all` are compiled over
   it, and one program opens a file and reads it (`v3/compile/README.md`, "A program that
   writes", "A file of several modules"). Not in the form: a file written other than the
-  standard output; `close`; a room of a file's own whose size the input decides — a room is a count of words fixed in the file, which the start leaves under the stack pointer (`v3/compile/x86/startup.shard`); memory whose size the input decides is asked of the platform, by the reader of a whole file —; a program that fills a buffer
+  standard output; `close`; a room of a file's own whose size the input decides — a room is a count of words fixed in the file, which the start leaves under the stack pointer (`v3/compile/x86/startup.shard`); memory whose size the input decides is asked of the platform, by the reader of a whole file and by the lexer's entry —; a program that fills a buffer
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of
-  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the platform's memory module for a page and gives it back, `scratch`, and one reads a whole file into memory that doubles, `show` — the reader under it asks for a size it computed and keeps what it was granted from round to round —; none allots over memory so asked for, and none keeps it past its entry's return); a World a program
+  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the platform's memory module for a page and gives it back, `scratch`, one reads a whole file into memory that doubles, `show` — the reader under it asks for a size it computed and keeps what it was granted from round to round —, and the lexer's tokens stand in a range so asked for, an allotting library started in it, which its entry keeps to the process's end; no library asks for more as it fills, and none gives a block back to the platform); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,
@@ -492,11 +500,13 @@ Open in §5's form, each found by the trial or by the review before it:
   proven once too (`v3/compile/lib/recs.shard`): a list that grows as bytes are read is a
   stretch of the input, one that grows as records are made an array open at the allotting
   library's mark. The formatter's lexer is tied so, seven types and no lemma of any, and
-  stands as a program that reads a file, lexes it and writes the tokens a line each: its
-  state is its loop's own words, nothing is allotted a byte read, a token is three words
-  (`v3/compile/README.md`, "Types of a meaning's own"). Not built there: a type that holds
-  a list of itself, memory given back — the records and the lines stay until the process
-  ends —, a store of one byte and a value narrower than a word. And for CODE THAT WRITES IN
+  stands as a program that reads a file of any size, lexes it and writes the tokens a line
+  each: its state is its loop's own words, nothing is allotted a byte read, a token is
+  three words, and the input is a span in a region of its own — the reader's buffer —
+  beside the allotting library's (`v3/compile/README.md`, "Types of a meaning's own").
+  Not built there: a type that holds a list of itself, memory given back — the buffer, the
+  records and the lines stay until the process ends —, an array that grows, a store of one
+  byte and a value narrower than a word. And for CODE THAT WRITES IN
   PLACE there is a library that says a range of memory as pieces that lie apart, with one
   lemma for a store whatever the rest is (`v3/compile/lib/own.shard`; `LAW.md` §6 rulings
   46 and 47): a function's tie is stated for any rest of the range, a callee's tie is met
