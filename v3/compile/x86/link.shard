@@ -1783,7 +1783,11 @@
 ;; is the start's from the stack pointer up, the code's file exits with v's low byte. The answer
 ;; is taken on the machine's own memory, which agrees with itself. That the start-up's code is
 ;; still in place after the call follows from the statement's own memory clause (`kept_code`).
-(theorem start_ends_top
+;; THE SAME WITH WHAT THE FILE ENDS BY LEFT TO THE OUTCOME: where the answer's outcome, on each
+;; memory the start may hand over, is one whose end P holds of, the file ends with a result P
+;; holds of. A program that may end early is linked by this: which World its run is tied to —
+;; the meaning's, or one of a process that stopped on the way — is known only from the run.
+(theorem start_ends_some
   ((data (List (BitVec 64)))
    (nroom Nat)
    (args (List Arg))
@@ -1797,7 +1801,7 @@
    (chi Nat)
    (k Nat)
    (ans (-> (List Seg) (List (BitVec 64)) Mem Os Outcome Prop))
-   (res Res)
+   (P (-> Res Prop))
    (as Kern)
    (lo Nat)
    (sp Nat)
@@ -1833,8 +1837,8 @@
                m0
                (os_start as)
                out)
-             (= (exit_of out) res)))))))
-  (ends (elf_exec code) (start_at lo sp hi r f m) as res)
+             (P (exit_of out))))))))
+  (exists ((res Res)) (and (P res) (ends (elf_exec code) (start_at lo sp hi r f m) as res)))
   (by
     ;; what `stack_ok` says, a fact at a time
     (have hchi (<= (+ chi 15) lo) (exact (And.left hst)))
@@ -2066,7 +2070,9 @@
                (at_pc (start_in data nroom args code lo sp hi r f m) (w64 entry))
                (os_start as)
                out)
-             (-> (= (exit_of out) res) (ends (elf_exec code) (start_at lo sp hi r f m) as res)))
+             (-> (P (exit_of out))
+               (exists ((res Res))
+                 (and (P res) (ends (elf_exec code) (start_at lo sp hi r f m) as res)))))
            (cases out
              ((ORet (v m2 s2 o2)
                 (show
@@ -2081,8 +2087,9 @@
                       m2
                       s2
                       o2)
-                    (-> (= (RExit (% (w64_val v) 256) (Os.out o2)) res)
-                      (ends (elf_exec code) (start_at lo sp hi r f m) as res))))
+                    (-> (P (RExit (% (w64_val v) 256) (Os.out o2)))
+                      (exists ((res Res))
+                        (and (P res) (ends (elf_exec code) (start_at lo sp hi r f m) as res))))))
                 (intro gg hres)
                 (cases gg
                   ((intro (c2 h)
@@ -2131,42 +2138,126 @@
                      (have hrip2 (= (Cpu.rip c2) (w64 (+ (start_call data nroom args) 5)))
                        (rw (returned_at (start_in data nroom args code lo sp hi r f m) c2 hret))
                        (exact hra))
-                     (rw (<- hres))
-                     (exact
-                       (exit_ends code lo sp hi r f m (start_table data nroom args d xt) chi c2 o2
-                         as
-                         v
-                         (start_call data nroom args)
-                         d
-                         xt
-                         hsz
-                         hw
-                         hchi
-                         htop
-                         hrun
-                         hv
-                         hcode2
-                         hrip2
-                         (And.left
-                           (And.right (And.right (And.right (And.right (And.right (And.right ge)))))))))))))
+                     (apply (Exists.intro (RExit (% (w64_val v) 256) (Os.out o2)))
+                       ((apply And.intro ((exact hres))
+                          ((exact
+                             (exit_ends code lo sp hi r f m (start_table data nroom args d xt) chi
+                               c2
+                               o2
+                               as
+                               v
+                               (start_call data nroom args)
+                               d
+                               xt
+                               hsz
+                               hw
+                               hchi
+                               htop
+                               hrun
+                               hv
+                               hcode2
+                               hrip2
+                               (And.left
+                                 (And.right
+                                   (And.right (And.right (And.right (And.right (And.right ge)))))))))))))))))
               (OEnd (e0)
                 (show
                   (->
                     (ends_at (at_pc (start_in data nroom args code lo sp hi r f m) (w64 entry))
                       (os_start as)
                       e0)
-                    (-> (= e0 res) (ends (elf_exec code) (start_at lo sp hi r f m) as res))))
+                    (-> (P e0)
+                      (exists ((res Res))
+                        (and (P res) (ends (elf_exec code) (start_at lo sp hi r f m) as res))))))
                 (intro gg hres)
-                (rw (<- hres))
-                (exact
-                  (ends_first code lo sp hi r f m as e0 hsize
-                    (ends_of_comes (link_first code lo sp hi r f m) (os_start as)
-                      (at_pc (start_in data nroom args code lo sp hi r f m) (w64 entry))
-                      (os_start as)
-                      e0
-                      hcall
-                      gg)))))))
+                (apply (Exists.intro e0)
+                  ((apply And.intro ((exact hres))
+                     ((exact
+                        (ends_first code lo sp hi r f m as e0 hsize
+                          (ends_of_comes (link_first code lo sp hi r f m) (os_start as)
+                            (at_pc (start_in data nroom args code lo sp hi r f m) (w64 entry))
+                            (os_start as)
+                            e0
+                            hcall
+                            gg)))))))))))
          (exact (fin hd (And.right hma))))))))
+;; and for one result, named ahead of the run
+(theorem start_ends_top
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (args (List Arg))
+   (l Nat)
+   (extra (List Asm))
+   (code (List Nat))
+   (is (List Instr))
+   (d Nat)
+   (xt (List (Prod Nat (Prod Instr Nat))))
+   (entry Nat)
+   (chi Nat)
+   (k Nat)
+   (ans (-> (List Seg) (List (BitVec 64)) Mem Os Outcome Prop))
+   (res Res)
+   (as Kern)
+   (lo Nat)
+   (sp Nat)
+   (hi Nat)
+   (top Nat)
+   (ha (= (assemble (start_listing data nroom args l extra)) (some code)))
+   (hr
+     (= (resolve (start_listing data nroom args l extra) (start_listing data nroom args l extra) 0)
+       (some is)))
+   (hl (= (layout is 4194424) (start_table data nroom args d xt)))
+   (he (= (w64_add (w64 (start_ret data nroom args)) (w64 d)) (w64 entry)))
+   (hw (= (all_within (start_table data nroom args d xt) 4194424 chi) true))
+   (hce (<= (+ 4194424 (List.length code)) chi))
+   (hst (stack_ok lo sp hi (+ chi 15) (+ (+ (+ (List.length data) nroom) k) 1)))
+   (hn (<= (List.length args) 6))
+   (htp (<= top hi))
+   (r Regs)
+   (f Flags)
+   (m Mem)
+   (hreal
+     (wrealizes (start_table data nroom args d xt) 4194424 chi entry k
+       (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+       ans))
+   (hans
+     (forall ((m0 Mem))
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (holds m0 (start_base sp data nroom) data)
+         (same_outside m m0 0 sp)
+         (exists ((out Outcome))
+           (and
+             (ans (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+               (arg_words (w64 (start_base sp data nroom)) args)
+               m0
+               (os_start as)
+               out)
+             (= (exit_of out) res)))))))
+  (ends (elf_exec code) (start_at lo sp hi r f m) as res)
+  (by
+    (cases
+      (start_ends_some data nroom args l extra code is d xt entry chi k ans
+        (fun ((x Res)) (= x res))
+        as
+        lo
+        sp
+        hi
+        top
+        ha
+        hr
+        hl
+        he
+        hw
+        hce
+        hst
+        hn
+        htp
+        r
+        f
+        m
+        hreal
+        hans)
+      ((intro (r2 g) (rw (<- (And.left g))) (exact (And.right g)))))))
 
 ;; The same for an answer that names nothing outside the process: whatever the kernel would
 ;; answer a call, the file exits with v's low byte and writes nothing.

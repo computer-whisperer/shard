@@ -880,7 +880,11 @@
 ;; ONE START: the file started on a stack and a list of answers ends with the status `v` and
 ;; the World `wq`, where the entry's code — handed the start's words in the memory the start
 ;; left, the data words standing at their base — is tied to that status and that World
-(theorem file_ends_core
+;; ONE START, WHAT THE FILE ENDS BY LEFT TO THE RUN: the file started on a stack and a list of
+;; answers ends with a result P holds of, where the entry's run — handed the start's words in
+;; the memory the start left, the data words standing at their base — has an outcome whose
+;; end P holds of. A program whose tie may end early is linked by this
+(theorem file_ends_some
   ((data (List (BitVec 64)))
    (nroom Nat)
    (argd (List Arg))
@@ -892,7 +896,6 @@
    (nd Nat)
    (hnd (= nd (+ (pf_need data nroom argd f p imps i) (* (pf_bw data nroom argd f p imps) D))))
    (g IFn implicit)
-   (v (BitVec 64) implicit)
    (hlp (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
    (hxs (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
    (hc
@@ -937,7 +940,7 @@
    (fl Flags)
    (m Mem)
    (as Kern)
-   (wq World)
+   (P (-> Res Prop))
    (hst
      (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
        (+ (+ (+ (List.length data) nroom) nd) 1)))
@@ -950,17 +953,20 @@
          (<= hi 140737488355328)
          (holds m0 (start_base sp data nroom) data)
          (same_outside m m0 0 sp)
-         (fn_gives_in p (lk_wx f imps)
-           (args_rs (start_base sp data nroom) hi
-             (rest_rs (pf_image data nroom argd f p imps i) lo hi))
-           g
-           (arg_words (w64 (start_base sp data nroom)) argd)
-           m0
-           (os_world (os_start as))
-           v
-           wq
-           D)))))
-  (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as (world_res v wq))
+         (exists ((out Outcome))
+           (and
+             (wfn_ans p (lk_wx f imps)
+               (args_rs (start_base sp data nroom) hi
+                 (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+               D
+               g
+               (arg_words (w64 (start_base sp data nroom)) argd)
+               m0
+               (os_start as)
+               out)
+             (P (exit_of out))))))))
+  (exists ((res Res))
+    (and (P res) (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as res)))
   (by
     (have hfit (<= (+ lo (* 8 (+ (+ (+ (List.length data) nroom) nd) 1))) sp)
       (exact (And.left (And.right hst))))
@@ -1048,24 +1054,11 @@
                 m0
                 (os_start as)
                 out)
-              (= (exit_of out) (world_res v wq))))))
+              (P (exit_of out))))))
       (intro m0 hb0 hh hsm)
-      (cases (hgive m0 hb hsb hbs hsh hhi hh hsm)
-        ((intro (K hk)
-           (cases (fn_ties_in_use (os_start as) hk)
-             ((intro (out gq)
-                (apply (Exists.intro out)
-                  ((apply And.intro ((exact (And.left gq)))
-                     ((exact
-                        (tied_exit out
-                          (args_rs (start_base sp data nroom) hi
-                            (rest_rs (pf_image data nroom argd f p imps i) lo hi))
-                          v
-                          K
-                          wq
-                          (And.right gq))))))))))))))
+      (exact (hgive m0 hb hsb hbs hsh hhi hh hsm)))
     (exact
-      (start_ends_top data nroom argd 1 (pf_lines data nroom argd f p imps i)
+      (start_ends_some data nroom argd 1 (pf_lines data nroom argd f p imps i)
         (pf_image data nroom argd f p imps i)
         (pf_instrs data nroom argd f p imps i)
         (pf_d data nroom argd f p imps i)
@@ -1074,7 +1067,7 @@
         (pf_chi data nroom argd f p imps)
         nd
         (fun ((rs (List Seg))) (wfn_ans p (lk_wx f imps) rs D g))
-        (world_res v wq)
+        P
         as
         lo
         sp
@@ -1094,6 +1087,142 @@
         m
         hreal
         hans))))
+;; and with the status `v` and the World `wq`, where the entry's code is tied to that status and
+;; that World
+(theorem file_ends_core
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat)
+   (D Nat)
+   (nd Nat)
+   (hnd (= nd (+ (pf_need data nroom argd f p imps i) (* (pf_bw data nroom argd f p imps) D))))
+   (g IFn implicit)
+   (v (BitVec 64) implicit)
+   (hlp (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
+   (hxs (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
+   (hc
+     (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+       (some (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps)))))
+   (he
+     (= (pair_at (pf_entries data nroom argd f p imps) i)
+       (some (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i)))))
+   (ha
+     (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
+       (some (pf_image data nroom argd f p imps i))))
+   (hr
+     (=
+       (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+         (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+         0)
+       (some (pf_instrs data nroom argd f p imps i))))
+   (hl
+     (= (layout (pf_instrs data nroom argd f p imps i) 4194424) (pf_tbl data nroom argd f p imps i)))
+   (ht
+     (= (w64_add (w64 (start_ret data nroom argd)) (w64 (pf_d data nroom argd f p imps i)))
+       (w64 (pf_at data nroom argd f p imps i))))
+   (hw
+     (= (all_within (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps))
+       true))
+   (hce
+     (<= (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
+       (pf_chi data nroom argd f p imps)))
+   (htop (<= (+ (pf_chi data nroom argd f p imps) 15) 140737488355328))
+   (hn (<= (List.length argd) 6))
+   (hp
+     (=
+       (placedw (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
+         (pf_listing data nroom argd f p imps))
+       true))
+   (hps (= (lk_placedb (pf_tbl data nroom argd f p imps i) (pf_parts data nroom argd f)) true))
+   (hg (= (fn_at p i) (some g)))
+   (lo Nat)
+   (sp Nat)
+   (hi Nat)
+   (r Regs)
+   (fl Flags)
+   (m Mem)
+   (as Kern)
+   (wq World)
+   (hst
+     (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
+       (+ (+ (+ (List.length data) nroom) nd) 1)))
+   (hgive
+     (forall ((m0 Mem))
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+         (<= (start_base sp data nroom) sp)
+         (<= sp hi)
+         (<= hi 140737488355328)
+         (holds m0 (start_base sp data nroom) data)
+         (same_outside m m0 0 sp)
+         (fn_gives_in p (lk_wx f imps)
+           (args_rs (start_base sp data nroom) hi
+             (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+           g
+           (arg_words (w64 (start_base sp data nroom)) argd)
+           m0
+           (os_world (os_start as))
+           v
+           wq
+           D)))))
+  (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as (world_res v wq))
+  (by
+    (have hg2
+      (forall ((m0 Mem))
+        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+          (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+          (<= (start_base sp data nroom) sp)
+          (<= sp hi)
+          (<= hi 140737488355328)
+          (holds m0 (start_base sp data nroom) data)
+          (same_outside m m0 0 sp)
+          (exists ((out Outcome))
+            (and
+              (wfn_ans p (lk_wx f imps)
+                (args_rs (start_base sp data nroom) hi
+                  (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+                D
+                g
+                (arg_words (w64 (start_base sp data nroom)) argd)
+                m0
+                (os_start as)
+                out)
+              (= (exit_of out) (world_res v wq))))))
+      (intro m0 h1 h2 h3 h4 h5 hh hsm)
+      (cases (hgive m0 h1 h2 h3 h4 h5 hh hsm)
+        ((intro (K hk)
+           (cases (fn_ties_in_use (os_start as) hk)
+             ((intro (out gq)
+                (apply (Exists.intro out)
+                  ((apply And.intro ((exact (And.left gq)))
+                     ((exact
+                        (tied_exit out
+                          (args_rs (start_base sp data nroom) hi
+                            (rest_rs (pf_image data nroom argd f p imps i) lo hi))
+                          v
+                          K
+                          wq
+                          (And.right gq))))))))))))))
+    (cases
+      (file_ends_some data nroom argd f p imps i D nd hnd hlp hxs hc he ha hr hl ht hw hce htop hn
+        hp
+        hps
+        hg
+        lo
+        sp
+        hi
+        r
+        fl
+        m
+        as
+        (fun ((x Res)) (= x (world_res v wq)))
+        hst
+        hg2)
+      ((intro (r2 gg) (rw (<- (And.left gg))) (exact (And.right gg)))))))
 ;; A PROGRAM OF ITS ARGUMENTS: the facts of the file, and the entry's tie from what the start
 ;; leaves — to the status and the World the meaning gives on those arguments and that World:
 ;; a status may be one of every start or differ with what the program is handed. The tie is
