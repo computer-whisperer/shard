@@ -589,3 +589,129 @@
            (rw hs)
            rfl)
          (exact (hap x (Eq.trans (Eq.symm e) hx))))))))
+
+;; ---- ranges at no permission ----------------------------------------------------------------------
+;; the ranges of a list, each permitting nothing: they cover what the list covers, permit no
+;; access, and none of them may be given back. Code that may read and write some of what a
+;; process was started with is given the rest so (v3/compile/x86/seam.shard)
+(fn shut ((segs (List Seg))) (List Seg)
+  (measure (struct segs))
+  (match segs
+    (nil nil)
+    ((cons s r) (cons (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r)))))
+(theorem shut_clear ((segs (List Seg)) (t Nat) (n Nat)) (= (clear (shut segs) t n) (clear segs t n))
+  (by
+    (induction segs
+      ((nil () rfl)
+       (cons (s r ih)
+         (show
+           (= (clear (cons (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r)) t n) (clear (cons s r) t n)))
+         (rw clear.eq_2)
+         (rw clear.eq_2)
+         (rw ih)
+         rfl)))))
+(theorem shut_mapped ((segs (List Seg)) (a Nat) (n Nat) (need Nat) (hn (< 0 need)))
+  (= (mapped (shut segs) a n need) false)
+  (by
+    (induction segs
+      ((nil () rfl)
+       (cons (s r ih)
+         (show (= (mapped (cons (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r)) a n need) false))
+         (cases (seg_holds (MkSeg (Seg.lo s) (Seg.hi s) 0) a n need) hs
+           ((false () (rw (mapped_skip (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r) a n need hs))
+              (exact ih))
+            (true ()
+              (have kk
+                (and (<= (Seg.lo s) a) (and (<= (+ a n) (Seg.hi s)) (= (Nat.land 0 need) need)))
+                (exact (seg_holds_true (MkSeg (Seg.lo s) (Seg.hi s) 0) a n need hs)))
+              (have k3 (= (Nat.land 0 need) need) (exact (And.right (And.right kk))))
+              (have k0 (= (Nat.land 0 need) 0) (exact (Nat.zero_and need)))
+              (have hf False (arith k3 k0 hn))
+              (exact (False.elim hf))))))))))
+(theorem shut_none ((segs (List Seg)) (a Nat) (n Nat)) (= (seg_out (shut segs) a n) none)
+  (by
+    (induction segs
+      ((nil () rfl)
+       (cons (s r ih)
+         (have hg (= (seg_given (MkSeg (Seg.lo s) (Seg.hi s) 0) a n) false)
+           (show
+             (=
+               (if (= (Seg.lo s) a) (if (= (Seg.hi s) (+ a n)) (if (= 0 14) true false) false)
+               false)
+               false))
+           (cases (Nat.decEq (Seg.lo s) a)
+             ((isFalse (g1) (rw (if_neg g1)) rfl)
+              (isTrue (g1) (rw (if_pos g1))
+                (cases (Nat.decEq (Seg.hi s) (+ a n))
+                  ((isFalse (g2) (rw (if_neg g2)) rfl) (isTrue (g2) (rw (if_pos g2)) rfl)))))))
+         (show (= (seg_out (cons (MkSeg (Seg.lo s) (Seg.hi s) 0) (shut r)) a n) none))
+         (rw seg_out.eq_2)
+         (rw hg)
+         (rw ih)
+         rfl)))))
+;; a range that is not one the kernel granted is none a `munmap` may be given
+(theorem seg_given_perm ((lo Nat) (hi Nat) (p Nat) (a Nat) (n Nat) (hp (Not (= p 14))))
+  (= (seg_given (MkSeg lo hi p) a n) false)
+  (by
+    (show (= (if (= lo a) (if (= hi (+ a n)) (if (= p 14) true false) false) false) false))
+    (cases (Nat.decEq lo a)
+      ((isFalse (g1) (rw (if_neg g1)) rfl)
+       (isTrue (g1) (rw (if_pos g1))
+         (cases (Nat.decEq hi (+ a n))
+           ((isFalse (g2) (rw (if_neg g2)) rfl) (isTrue (g2) (rw (if_pos g2)) (rw (if_neg hp)) rfl))))))))
+;; what lies clear of a range lies clear of every range inside it
+(theorem seg_clear_inside
+  ((lo Nat)
+   (hi Nat)
+   (p Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (p2 Nat)
+   (t Nat)
+   (n Nat)
+   (h1 (<= lo lo2))
+   (h2 (<= hi2 hi))
+   (hc (= (seg_clear (MkSeg lo hi p) t n) true)))
+  (= (seg_clear (MkSeg lo2 hi2 p2) t n) true)
+  (by
+    (show
+      (=
+        (if (<= (+ t n) lo2) true
+        (if (<= hi2 t) true
+        false))
+        true))
+    (cases (Nat.decLe (+ t n) lo2)
+      ((isTrue (g1) (rw (if_pos g1)) rfl)
+       (isFalse (g1) (rw (if_neg g1))
+         (cases (Nat.decLe hi2 t)
+           ((isTrue (g2) (rw (if_pos g2)) rfl)
+            (isFalse (g2)
+              (have hx (= (seg_clear (MkSeg lo hi p) t n) false)
+                (show
+                  (=
+                    (if (<= (+ t n) lo) true
+                    (if (<= hi t) true
+                    false))
+                    false))
+                (have n1 (Not (<= (+ t n) lo)) (arith g1 h1))
+                (have n2 (Not (<= hi t)) (arith g2 h2))
+                (rw (if_neg n1))
+                (rw (if_neg n2))
+                rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) hc) Bool.false_ne_true))))))))))
+;; and what lies clear of a list lies clear of each of its ranges: of the first, of the second
+(theorem clear_head ((s Seg) (r (List Seg)) (t Nat) (n Nat) (h (= (clear (cons s r) t n) true)))
+  (= (seg_clear s t n) true)
+  (by
+    (cases (seg_clear s t n) e
+      ((true () rfl)
+       (false () (have hx (= (clear (cons s r) t n) false) (rw clear.eq_2) (rw e) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))))))
+(theorem clear_tail ((s Seg) (r (List Seg)) (t Nat) (n Nat) (h (= (clear (cons s r) t n) true)))
+  (= (clear r t n) true)
+  (by
+    (cases (seg_clear s t n) e
+      ((true () (have hx (= (clear (cons s r) t n) (clear r t n)) (rw clear.eq_2) (rw e) rfl)
+         (exact (Eq.trans (Eq.symm hx) h)))
+       (false () (have hx (= (clear (cons s r) t n) false) (rw clear.eq_2) (rw e) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true)))))))

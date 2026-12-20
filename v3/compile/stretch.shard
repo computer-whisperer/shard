@@ -16,8 +16,9 @@
 (use Init.Bool false true)
 (use Init.List cons nil)
 
-;; one range of n words from the address b, mapped to read and to write
-(fn data_rs ((b Nat) (n Nat)) (List Seg) (cons (MkSeg b (+ b (* 8 n)) 6) nil))
+;; one range of n words from the address b, mapped to read and to write, before the ranges z:
+;; what else the ranges of the moment hold, which nothing here asks about
+(fn data_rs ((b Nat) (n Nat) (z (List Seg))) (List Seg) (cons (MkSeg b (+ b (* 8 n)) 6) z))
 ;; the address of the range's word `off` is the number b + 8 off: it does not wrap
 (theorem start_addr
   ((b Nat) (n Nat) (off Nat) (hb (<= (+ b (* 8 n)) 140737488355328)) (ho (<= off n)))
@@ -45,10 +46,11 @@
    (off Nat)
    (cnt Nat)
    (need Nat)
+   (z (List Seg))
    (hb (<= (+ b (* 8 n)) 140737488355328))
    (ho (<= (+ off cnt) n))
    (hn (= (band 6 need) need)))
-  (buf_ok (data_rs b n) (w64_add (w64 b) (w64 (* 8 off))) (w64 cnt) need)
+  (buf_ok (data_rs b n z) (w64_add (w64 b) (w64 (* 8 off))) (w64 cnt) need)
   (by
     (have ho2 (<= off n) (arith))
     (have hc2 (<= cnt n) (arith))
@@ -57,19 +59,21 @@
     (have ec (= (w64_val (w64 cnt)) cnt) (exact (start_count b n cnt hb hc2)))
     (have h1 (<= b (+ b (* 8 off))) (arith))
     (have h2 (<= (+ (+ b (* 8 off)) (* 8 cnt)) (+ b (* 8 n))) (arith))
-    (have hm (= (mapped (data_rs b n) (+ b (* 8 off)) (* 8 cnt) need) true)
+    (have hm (= (mapped (data_rs b n z) (+ b (* 8 off)) (* 8 cnt) need) true)
       (exact
-        (mapped_head (MkSeg b (+ b (* 8 n)) 6) nil (+ b (* 8 off)) (* 8 cnt) need
+        (mapped_head (MkSeg b (+ b (* 8 n)) 6) z (+ b (* 8 off)) (* 8 cnt) need
           (seg_holds_in b (+ b (* 8 n)) 6 (+ b (* 8 off)) (* 8 cnt) need h1 h2 hn))))
     (show
       (and
-        (mapped_words (data_rs b n) (w64_val (w64_add (w64 b) (w64 (* 8 off)))) (w64_val (w64 cnt))
+        (mapped_words (data_rs b n z) (w64_val (w64_add (w64 b) (w64 (* 8 off))))
+          (w64_val (w64 cnt))
           need)
         (<= (+ (w64_val (w64_add (w64 b) (w64 (* 8 off)))) (* 8 (w64_val (w64 cnt))))
           18446744073709551616)))
     (rw ea)
     (rw ec)
-    (apply And.intro ((exact (mapped_words_of (data_rs b n) (+ b (* 8 off)) cnt need hm))) ((arith)))))
+    (apply And.intro ((exact (mapped_words_of (data_rs b n z) (+ b (* 8 off)) cnt need hm)))
+      ((arith)))))
 ;; TWO STRETCHES APART: the c1 words from the range's word o1 end at or before the range's
 ;; word o2 where o1 + c1 <= o2 — the inequality every statement that two buffers lie apart is
 ;; made of

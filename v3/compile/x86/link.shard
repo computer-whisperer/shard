@@ -34,6 +34,7 @@
 (use models.x86.laws)
 (use models.x86.linux)
 (use models.x86.linux.Outcome)
+(use models.x86.maps)
 (use models.x86.linux.Res)
 (use models.x86.loaded)
 (use models.x86.process)
@@ -49,6 +50,12 @@
 (use Init.Option none some)
 
 ;; ---- the first state, and what is mapped ----------------------------------------------------------
+;; THE REST OF A FILE'S RANGES, at no permission: its image and its stack, as its process is
+;; started with them. The data ranges of the function a file enters are a part of the stack to
+;; read and write, and these: so they cover what the process's own ranges cover (seam.shard
+;; `data_ok`), and a kernel may grant a range by them where it may by the processor's state.
+(fn rest_rs ((code (List Nat)) (lo Nat) (hi Nat)) (List Seg)
+  (shut (loaded_segs code (MkSeg lo hi 6))))
 ;; the first state of the process of a code's file, started with the stack's range [lo, hi) and
 ;; the stack pointer sp
 (fn link_first ((code (List Nat)) (lo Nat) (sp Nat) (hi Nat) (r Regs) (f Flags) (m Mem)) Cpu
@@ -1087,9 +1094,9 @@
    (h0 (<= lo f0))
    (h1 (<= (+ f0 (* 8 (+ k 1))) dlo))
    (h2 (<= dhi hi)))
-  (data_ok c (cons (MkSeg dlo dhi 6) nil) 4194424 chi f0 k)
+  (acc_ok c (cons (MkSeg dlo dhi 6) nil) 4194424 chi f0 k)
   (by
-    (intro a n need hm)
+    (intro a n need hn hm)
     (cases (seg_holds (MkSeg dlo dhi 6) a n need) hs
       ((false ()
          (have hx (= (mapped (cons (MkSeg dlo dhi 6) nil) a n need) false)
@@ -1359,7 +1366,7 @@
 ;; What the start-up's run comes to, from the first state c0: the call's target, in a state cin
 ;; that meets the hypotheses of `realizes` — the table in place, the argument words in their
 ;; registers, room for k words above f0 under the return address, the range from the data's
-;; address s to `top` as `data_ok` asks — and whose memory holds the data from s; the table from
+;; address s to `top` as `acc_ok` asks — and whose memory holds the data from s; the table from
 ;; the call's address pc on is found as `rest`; and the memory is the first state's but in the
 ;; words pushed, the return address and the data.
 (def entered
@@ -1381,7 +1388,7 @@
     (and (code_in cin tbl)
       (and (args_in cin args)
         (and (room cin 4194424 chi f0 k)
-          (and (data_ok cin (cons (MkSeg s top 6) nil) 4194424 chi f0 k)
+          (and (acc_ok cin (cons (MkSeg s top 6) nil) 4194424 chi f0 k)
             (and (holds (Cpu.mem cin) s data)
               (and (tail_at tbl pc rest)
                 (same_outside (Cpu.mem c0) (Cpu.mem cin) (+ f0 (* 8 k))
@@ -1789,7 +1796,7 @@
    (entry Nat)
    (chi Nat)
    (k Nat)
-   (ans (-> (List (BitVec 64)) Mem Os Outcome Prop))
+   (ans (-> (List Seg) (List (BitVec 64)) Mem Os Outcome Prop))
    (res Res)
    (as Kern)
    (lo Nat)
@@ -1812,7 +1819,7 @@
    (m Mem)
    (hreal
      (wrealizes (start_table data nroom args d xt) 4194424 chi entry k
-       (cons (MkSeg (start_base sp data nroom) top 6) nil)
+       (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
        ans))
    (hans
      (forall ((m0 Mem))
@@ -1820,7 +1827,12 @@
          (holds m0 (start_base sp data nroom) data)
          (same_outside m m0 0 sp)
          (exists ((out Outcome))
-           (and (ans (arg_words (w64 (start_base sp data nroom)) args) m0 (os_start as) out)
+           (and
+             (ans (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+               (arg_words (w64 (start_base sp data nroom)) args)
+               m0
+               (os_start as)
+               out)
              (= (exit_of out) res)))))))
   (ends (elf_exec code) (start_at lo sp hi r f m) as res)
   (by
@@ -1892,19 +1904,94 @@
         (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
         k)
       (exact (And.left (And.right (And.right (And.right ge))))))
-    (have hdata
-      (data_ok (start_in data nroom args code lo sp hi r f m)
+    (have hacc
+      (acc_ok (start_in data nroom args code lo sp hi r f m)
         (cons (MkSeg (start_base sp data nroom) top 6) nil)
         4194424
         chi
         (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
         k)
       (exact (And.left (And.right (And.right (And.right (And.right ge)))))))
+    (have hsegs
+      (= (Cpu.segs (start_in data nroom args code lo sp hi r f m))
+        (loaded_segs code (MkSeg lo hi 6)))
+      (exact
+        (reaches_segs (link_first code lo sp hi r f m)
+          (at_pc (start_in data nroom args code lo sp hi r f m) (w64 entry))
+          (And.left ge))))
+    (have hmaps (= (Cpu.maps (start_in data nroom args code lo sp hi r f m)) (@List.nil Seg))
+      (exact
+        (reaches_maps (link_first code lo sp hi r f m)
+          (at_pc (start_in data nroom args code lo sp hi r f m) (w64 entry))
+          (And.left ge))))
+    (have hbase (<= lo (start_base sp data nroom)) (arith hlo hf))
+    (have h614 (Not (= 6 14)) (arith))
+    (have hin
+      (forall ((t Nat) (n Nat))
+        (-> (= (clear (Cpu.segs (start_in data nroom args code lo sp hi r f m)) t n) true)
+          (= (seg_clear (MkSeg (start_base sp data nroom) top 6) t n) true)))
+      (intro t n hc)
+      (have hc1 (= (clear (loaded_segs code (MkSeg lo hi 6)) t n) true) (rw (<- hsegs)) (exact hc))
+      (have hc2
+        (=
+          (clear
+            (cons (MkSeg 4194304 (+ 4194304 (+ 120 (List.length code))) 5)
+              (cons (MkSeg lo hi 6) nil))
+            t
+            n)
+          true)
+        (exact hc1))
+      (exact
+        (seg_clear_inside lo hi 6 (start_base sp data nroom) top 6 t n hbase htp
+          (clear_head (MkSeg lo hi 6) nil t n
+            (clear_tail (MkSeg 4194304 (+ 4194304 (+ 120 (List.length code))) 5)
+              (cons (MkSeg lo hi 6) nil)
+              t
+              n
+              hc2)))))
+    (have hgv
+      (forall ((a Nat) (n Nat)) (= (seg_given (MkSeg (start_base sp data nroom) top 6) a n) false))
+      (intro a n)
+      (exact (seg_given_perm (start_base sp data nroom) top 6 a n h614)))
+    (have hdata
+      (data_ok (start_in data nroom args code lo sp hi r f m)
+        (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+        4194424
+        chi
+        (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
+        k)
+      (show
+        (data_ok (start_in data nroom args code lo sp hi r f m)
+          (cons (MkSeg (start_base sp data nroom) top 6) (shut (loaded_segs code (MkSeg lo hi 6))))
+          4194424
+          chi
+          (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
+          k))
+      (rw (<- hsegs))
+      (exact
+        (data_ok_own (start_in data nroom args code lo sp hi r f m)
+          (MkSeg (start_base sp data nroom) top 6)
+          4194424
+          chi
+          (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
+          k
+          hacc
+          hin
+          hgv)))
+    (have hra0
+      (ranges_at (start_in data nroom args code lo sp hi r f m)
+        (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+        (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi)))
+      (apply And.intro ((rw hmaps) rfl)
+        ((intro x hx)
+         (have hx2 (= (held (@List.nil Seg) x) true) (rw (<- hmaps)) (exact hx))
+         (have hx3 (= (held (@List.nil Seg) x) false) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx3) hx2) Bool.false_ne_true)))))
     (have hag
-      (agree (cons (MkSeg (start_base sp data nroom) top 6) nil)
+      (agree (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
         (Cpu.mem (start_in data nroom args code lo sp hi r f m))
         (Cpu.mem (start_in data nroom args code lo sp hi r f m)))
-      (intro x need h)
+      (intro x need hn h)
       rfl)
     (have hbnd
       (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
@@ -1948,7 +2035,7 @@
         hsame)
       ((intro (out hma)
          (have hd
-           (arrives (cons (MkSeg (start_base sp data nroom) top 6) nil)
+           (arrives (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
              (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
              k
              (start_in data nroom args code lo sp hi r f m)
@@ -1957,6 +2044,7 @@
              out)
            (exact
              (hreal (start_in data nroom args code lo sp hi r f m)
+               (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
                (arg_words (w64 (start_base sp data nroom)) args)
                (Cpu.mem (start_in data nroom args code lo sp hi r f m))
                (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
@@ -1966,11 +2054,12 @@
                (And.left (And.right (And.right ge)))
                hroom
                hdata
+               hra0
                hag
                (And.left hma))))
          (have fin
            (->
-             (arrives (cons (MkSeg (start_base sp data nroom) top 6) nil)
+             (arrives (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
                (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
                k
                (start_in data nroom args code lo sp hi r f m)
@@ -1979,10 +2068,10 @@
                out)
              (-> (= (exit_of out) res) (ends (elf_exec code) (start_at lo sp hi r f m) as res)))
            (cases out
-             ((ORet (v m2 o2)
+             ((ORet (v m2 s2 o2)
                 (show
                   (->
-                    (rets (cons (MkSeg (start_base sp data nroom) top 6) nil)
+                    (rets (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
                       (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
                       k
                       (start_in data nroom args code lo sp hi r f m)
@@ -1990,6 +2079,7 @@
                       (os_start as)
                       v
                       m2
+                      s2
                       o2)
                     (-> (= (RExit (% (w64_val v) 256) (Os.out o2)) res)
                       (ends (elf_exec code) (start_at lo sp hi r f m) as res))))
@@ -2007,19 +2097,21 @@
                            (And.left h))))
                      (have hv (= (reg c2 0) v) (exact (And.left (And.right h))))
                      (have hkm
-                       (kept_mem (cons (MkSeg (start_base sp data nroom) top 6) nil)
+                       (kept_mem
+                         (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+                         (Cpu.segs (start_in data nroom args code lo sp hi r f m))
                          (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
                          k
                          (Cpu.mem (start_in data nroom args code lo sp hi r f m))
                          (Cpu.mem c2))
-                       (exact (And.left (And.right (And.right (And.right h))))))
+                       (exact (And.left (And.right (And.right (And.right (And.right h)))))))
                      (have hret (returned (start_in data nroom args code lo sp hi r f m) c2)
-                       (exact (And.right (And.right (And.right (And.right h))))))
+                       (exact (And.right (And.right (And.right (And.right (And.right h)))))))
                      (have hcode2 (code_in c2 (start_table data nroom args d xt))
                        (exact
                          (kept_code (start_in data nroom args code lo sp hi r f m) c2
                            (start_table data nroom args d xt)
-                           (cons (MkSeg (start_base sp data nroom) top 6) nil)
+                           (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
                            4194424
                            chi
                            (- sp (+ (* 8 (+ (List.length data) nroom)) (+ (* 8 k) 8)))
@@ -2091,7 +2183,7 @@
    (entry Nat)
    (chi Nat)
    (k Nat)
-   (ans (-> (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
+   (ans (-> (List Seg) (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
    (v (BitVec 64))
    (lo Nat)
    (sp Nat)
@@ -2113,14 +2205,19 @@
    (m Mem)
    (hreal
      (realizes (start_table data nroom args d xt) 4194424 chi entry k
-       (cons (MkSeg (start_base sp data nroom) top 6) nil)
+       (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
        ans))
    (hans
      (forall ((m0 Mem))
        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
          (holds m0 (start_base sp data nroom) data)
          (same_outside m m0 0 sp)
-         (exists ((m2 Mem)) (ans (arg_words (w64 (start_base sp data nroom)) args) m0 v m2))))))
+         (exists ((m2 Mem))
+           (ans (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+             (arg_words (w64 (start_base sp data nroom)) args)
+             m0
+             v
+             m2))))))
   (exits (elf_exec code) (start_at lo sp hi r f m) (% (w64_val v) 256))
   (by
     (intro as)
@@ -2131,12 +2228,19 @@
           (same_outside m m0 0 sp)
           (exists ((out Outcome))
             (and
-              (lift_ans ans (arg_words (w64 (start_base sp data nroom)) args) m0 (os_start as) out)
+              (lift_ans ans (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+                (arg_words (w64 (start_base sp data nroom)) args)
+                m0
+                (os_start as)
+                out)
               (= (exit_of out) (RExit (% (w64_val v) 256) nil))))))
       (intro m0 hb hh hs)
       (cases (hans m0 hb hh hs)
         ((intro (m2 hma)
-           (apply (Exists.intro (ORet v m2 (os_start as)))
+           (apply
+             (Exists.intro
+               (ORet v m2 (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
+                 (os_start as)))
              ((apply And.intro
                 ((apply (Exists.intro v) ((apply (Exists.intro m2) ((exact (And.intro hma rfl)))))))
                 (rfl))))))))
@@ -2161,7 +2265,7 @@
         f
         m
         (realizes_lift (start_table data nroom args d xt) 4194424 chi entry k
-          (cons (MkSeg (start_base sp data nroom) top 6) nil)
+          (cons (MkSeg (start_base sp data nroom) top 6) (rest_rs code lo hi))
           ans
           hreal)
         hans2))))
@@ -2181,7 +2285,7 @@
    (entry Nat)
    (chi Nat)
    (k Nat)
-   (ans (-> (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
+   (ans (-> (List Seg) (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
    (v (BitVec 64))
    (lo Nat)
    (sp Nat)
@@ -2197,12 +2301,19 @@
    (hst (stack_ok lo sp hi (+ chi 15) (+ (+ (+ (List.length data) nroom) k) 1)))
    (hn (<= (List.length args) 6))
    (hreal
-     (realizes (start_table data nroom args d xt) 4194424 chi entry k (start_rs sp data nroom) ans))
+     (realizes (start_table data nroom args d xt) 4194424 chi entry k
+       (start_rs sp data nroom (rest_rs code lo hi))
+       ans))
    (hans
      (forall ((m0 Mem))
        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
          (holds m0 (start_base sp data nroom) data)
-         (exists ((m2 Mem)) (ans (arg_words (w64 (start_base sp data nroom)) args) m0 v m2)))))
+         (exists ((m2 Mem))
+           (ans (start_rs sp data nroom (rest_rs code lo hi))
+             (arg_words (w64 (start_base sp data nroom)) args)
+             m0
+             v
+             m2)))))
    (r Regs)
    (f Flags)
    (m Mem))
@@ -2223,7 +2334,7 @@
           (MkSeg (start_base sp data nroom)
             (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom)))
             6)
-          nil)
+          (rest_rs code lo hi))
         ans)
       (exact hreal))
     (have hans2
@@ -2231,7 +2342,17 @@
         (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
           (holds m0 (start_base sp data nroom) data)
           (same_outside m m0 0 sp)
-          (exists ((m2 Mem)) (ans (arg_words (w64 (start_base sp data nroom)) args) m0 v m2))))
+          (exists ((m2 Mem))
+            (ans
+              (cons
+                (MkSeg (start_base sp data nroom)
+                  (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom)))
+                  6)
+                (rest_rs code lo hi))
+              (arg_words (w64 (start_base sp data nroom)) args)
+              m0
+              v
+              m2))))
       (intro m0 hb hh hsm)
       (exact (hans m0 hb hh)))
     (exact
@@ -2268,7 +2389,7 @@
    (entry Nat)
    (chi Nat)
    (k Nat)
-   (ans (-> (List (BitVec 64)) Mem Os Outcome Prop))
+   (ans (-> (List Seg) (List (BitVec 64)) Mem Os Outcome Prop))
    (res Res)
    (as Kern)
    (lo Nat)
@@ -2285,13 +2406,20 @@
    (hst (stack_ok lo sp hi (+ chi 15) (+ (+ (+ (List.length data) nroom) k) 1)))
    (hn (<= (List.length args) 6))
    (hreal
-     (wrealizes (start_table data nroom args d xt) 4194424 chi entry k (start_rs sp data nroom) ans))
+     (wrealizes (start_table data nroom args d xt) 4194424 chi entry k
+       (start_rs sp data nroom (rest_rs code lo hi))
+       ans))
    (hans
      (forall ((m0 Mem))
        (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
          (holds m0 (start_base sp data nroom) data)
          (exists ((out Outcome))
-           (and (ans (arg_words (w64 (start_base sp data nroom)) args) m0 (os_start as) out)
+           (and
+             (ans (start_rs sp data nroom (rest_rs code lo hi))
+               (arg_words (w64 (start_base sp data nroom)) args)
+               m0
+               (os_start as)
+               out)
              (= (exit_of out) res))))))
    (r Regs)
    (f Flags)
@@ -2313,7 +2441,7 @@
           (MkSeg (start_base sp data nroom)
             (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom)))
             6)
-          nil)
+          (rest_rs code lo hi))
         ans)
       (exact hreal))
     (have hans2
@@ -2322,7 +2450,17 @@
           (holds m0 (start_base sp data nroom) data)
           (same_outside m m0 0 sp)
           (exists ((out Outcome))
-            (and (ans (arg_words (w64 (start_base sp data nroom)) args) m0 (os_start as) out)
+            (and
+              (ans
+                (cons
+                  (MkSeg (start_base sp data nroom)
+                    (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom)))
+                    6)
+                  (rest_rs code lo hi))
+                (arg_words (w64 (start_base sp data nroom)) args)
+                m0
+                (os_start as)
+                out)
               (= (exit_of out) res)))))
       (intro m0 hb hh hsm)
       (exact (hans m0 hb hh)))
@@ -2358,7 +2496,7 @@
    (entry Nat)
    (chi Nat)
    (k Nat)
-   (ans (-> (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
+   (ans (-> (List Seg) (List (BitVec 64)) Mem (BitVec 64) Mem Prop))
    (v (BitVec 64))
    (lo Nat)
    (sp Nat)
@@ -2370,12 +2508,12 @@
    (hw (= (all_within (link_table d xt) 4194424 chi) true))
    (hce (<= (+ 4194424 (List.length code)) chi))
    (hst (stack_ok lo sp hi (+ chi 15) (+ k 7)))
-   (hreal (realizes (link_table d xt) 4194424 chi entry k (link_rs sp) ans))
+   (hreal (realizes (link_table d xt) 4194424 chi entry k (link_rs sp (rest_rs code lo hi)) ans))
    (hans
      (forall ((m0 Mem))
        (-> (<= (+ (link_base sp) 48) 140737488355328) (holds m0 (+ (link_base sp) 24) link_xs)
          (holds m0 (link_base sp) link_ys)
-         (exists ((m2 Mem)) (ans (link_args sp) m0 v m2)))))
+         (exists ((m2 Mem)) (ans (link_rs sp (rest_rs code lo hi)) (link_args sp) m0 v m2)))))
    (r Regs)
    (f Flags)
    (m Mem))
@@ -2390,7 +2528,12 @@
       (forall ((m0 Mem))
         (-> (<= (+ (start_base sp link_data 0) (* 8 (+ (List.length link_data) 0))) 140737488355328)
           (holds m0 (start_base sp link_data 0) link_data)
-          (exists ((m2 Mem)) (ans (arg_words (w64 (start_base sp link_data 0)) link_argd) m0 v m2))))
+          (exists ((m2 Mem))
+            (ans (start_rs sp link_data 0 (rest_rs code lo hi))
+              (arg_words (w64 (start_base sp link_data 0)) link_argd)
+              m0
+              v
+              m2))))
       (intro m0 hb h)
       (have h6 (holds m0 (link_base sp) (app link_ys link_xs)) (exact h))
       (cases (holds_app m0 link_xs link_ys (link_base sp) h6)

@@ -44,20 +44,21 @@
 (def args_in ((c Cpu) (vs (List (BitVec 64)))) Prop
   (and (<= (List.length vs) 6) (= vs (regs_of c (List.take (List.length vs) arg_regs)))))
 
-;; The data ranges ds, as the state c has them. Each access they permit — to read, to write —
+;; What ranges permit, as the state c has them: each access they permit — to read, to write —
 ;; a range the process was started with permits, and it lies clear of the k words of stack
 ;; above f with the return address over them, and clear of the code in [clo, chi) (which is
-;; read fifteen bytes past an instruction's address). They cover what the process's own ranges
-;; cover: a range of bytes lies clear of the ones where it lies clear of the others, so that a
-;; kernel may grant a range by `ds` where it may by the processor's state. And none of them
-;; is a range a `munmap` may be given.
+;; read fifteen bytes past an instruction's address).
+(def acc_ok ((c Cpu) (ds (List Seg)) (clo Nat) (chi Nat) (f Nat) (k Nat)) Prop
+  (forall ((a Nat) (n Nat) (need Nat))
+    (-> (< 0 need) (= (mapped ds a n need) true)
+      (and (= (mapped (Cpu.segs c) a n need) true)
+        (and (or (<= (+ a n) f) (<= (+ f (* 8 (+ k 1))) a)) (or (<= (+ a n) clo) (<= (+ chi 15) a)))))))
+;; The data ranges ds, as the state c has them. What they permit is as `acc_ok` says. They
+;; cover what the process's own ranges cover: a range of bytes lies clear of the ones where it
+;; lies clear of the others, so that a kernel may grant a range by `ds` where it may by the
+;; processor's state. And none of them is a range a `munmap` may be given.
 (def data_ok ((c Cpu) (ds (List Seg)) (clo Nat) (chi Nat) (f Nat) (k Nat)) Prop
-  (and
-    (forall ((a Nat) (n Nat) (need Nat))
-      (-> (< 0 need) (= (mapped ds a n need) true)
-        (and (= (mapped (Cpu.segs c) a n need) true)
-          (and (or (<= (+ a n) f) (<= (+ f (* 8 (+ k 1))) a))
-            (or (<= (+ a n) clo) (<= (+ chi 15) a))))))
+  (and (acc_ok c ds clo chi f k)
     (and (forall ((t Nat) (n Nat)) (-> (< 0 n) (= (clear ds t n) (clear (Cpu.segs c) t n))))
       (forall ((a Nat) (n Nat)) (= (seg_out ds a n) none)))))
 ;; what `data_ok` says, one fact at a time
