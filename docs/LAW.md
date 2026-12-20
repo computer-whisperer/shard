@@ -1122,11 +1122,11 @@ admitted that the logic does not derive.
     it settles: the processor's state is `segs` and `maps` (`v3/models/x86/x86.shard`), and
     the sentence above is `COMPILE.md` §5's. Not ruled by it, the agent's choices in the
     kernel's model, listed in the same report with "say if any should change" and answered
-    by no word: that `munmap` may fail or end the process; that an answer which names no
-    range a kernel may grant counts as "no memory"; that the model has a rule only for
-    whole pages of new memory to read and write and for the whole of a range it granted;
-    and that a program which asks for memory may be ended by the kernel, which its file's
-    theorem then says (`DECISIONS.md`).
+    by no word then (ruling 52's assent is to them): that `munmap` may fail or end the
+    process; that an answer which names no range a kernel may grant counts as "no memory";
+    that the model has a rule only for whole pages of new memory to read and write and for
+    the whole of a range it granted; and that a program which asks for memory may be ended
+    by the kernel, which its file's theorem then says (`DECISIONS.md`).
 
 51. *The six modules of the earlier form are retired.* The seam's statement of ruling 50
     was built and the pass proven to it; every program whose proofs a build makes went
@@ -1149,6 +1149,22 @@ admitted that the logic does not derive.
     two tests of the modules were the largest consumers of the loader's link from the
     command line and of a view's signature that takes evidence, which the loader's own
     pins hold.
+
+52. *What the agent chose in building memory from the kernel stands, and the branch is
+    merged.* With the report that the branch's pipeline had passed, the agent listed what
+    waited on the owner's word, numbered: (1) the merge of `compiler` into `main`; (2) that
+    the second program of `COMPILE.md` §8's first build is no longer in the tree as that
+    section states it, with "say if you want one rebuilt in the current form"; (3) three
+    choices of its own — `tie_g.shard` and `x86/file_or.shard` counted among the compile
+    system's own files in the test that holds ruling 37's line, which it had edited for
+    them; the test of `scratch` requiring that a real kernel refuse the page under some
+    limit on a process's address space; and `ownf` among the programs of the sweep —; (4)
+    the model's `fresh` renamed `grantable`, for a collision with the heap library's name
+    (ruling 11), and the choices in the kernel's model that ruling 50 lists as not ruled.
+    The owner: "Agreed with 1 through 4." (A bare assent: checkpoints, each cheap to
+    reopen.) The agent's reading of the assent to (2), which had put a question and no
+    option: that the section stands as it is written now; whether a program of that shape
+    is built again is not ruled.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

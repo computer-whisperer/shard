@@ -3607,7 +3607,8 @@ entries are explained under "Measured" at the end.
   a kernel; the answer's own error; or the process's end. `munmap` (11) has a rule for the
   WHOLE of a range `mmap` granted and for nothing else; it removes the range and returns 0,
   or fails and changes nothing, or ends the process. The agent's choices inside the
-  rulings, said to the owner and answered by no word: that `munmap` may fail (Linux can: a
+  rulings, said to the owner and assented to afterwards in one line (`LAW.md` §6, 52:
+  checkpoints): that `munmap` may fail (Linux can: a
   mapping it merged is split at the limit of a process's mappings) and may end the process;
   that an answer naming no grantable address is "no memory"; the narrowness of the two
   rules; and that a program which asks for memory may so be ended by the kernel, which its
@@ -3661,7 +3662,8 @@ entries are explained under "Measured" at the end.
   system's own files, which the test of the line names
   (`v3/compile/test/compile_file_test.sh`): they name no representation and no way to
   allot, and `COMPILE.md` §6's statement of a binary has the declared failure. The agent's
-  choice, not put to the owner beforehand. Turned down: the form brought by a program's
+  choice, put to the owner after it was built and assented to in one line (`LAW.md` §6,
+  52: a checkpoint). Turned down: the form brought by a program's
   kit, as a library that lays a file out another way brings its own — this one lays
   nothing out another way. `map.shard`, the rules of the two calls in a tie, is NOT of
   them: a kit hands its names over, and it stands in for the platform's module over the
