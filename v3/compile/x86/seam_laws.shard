@@ -20,7 +20,9 @@
 (use models.x86.part)
 (use models.x86.x86)
 (use models.x86.x86.Fuel)
+(use models.x86.x86.Seg)
 (use Init.Bool false true)
+(use Init.List cons nil)
 (use Init.Option none some)
 
 ;; ---- code in memories that agree on the bytes mapped to execute -------------------------------------
@@ -350,3 +352,140 @@
   (by
     (intro c rs vs v m m2 f o hcode hargs hroom hdata hra hag hans)
     (exact (hr c rs vs v m m2 f o (code_in_part c sub tbl hp hcode) hargs hroom hdata hra hag hans))))
+
+;; ---- memory granted, and given back -----------------------------------------------------------------
+;; What the kernel's two memory calls leave of the statement's facts, for the code that makes
+;; them (sys.shard). A range a kernel may grant by the ranges of the moment is one it may grant
+;; by the state: the data ranges cover what the process's own ranges cover.
+(theorem ranges_fresh
+  ((c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (clo Nat)
+   (chi Nat)
+   (f Nat)
+   (k Nat)
+   (t Nat)
+   (n Nat)
+   (hdo (data_ok c ds clo chi f k))
+   (hra (ranges_at c ds rs))
+   (hn (< 0 n)))
+  (= (fresh rs t n) (free_at c t n))
+  (by
+    (rw (ranges_eq hra))
+    (rw (fresh_app (Cpu.maps c) ds t n))
+    (rw (fresh_cover ds (Cpu.segs c) t n (data_cover hdo t n hn)))
+    (rw free_at.eq_1)
+    rfl))
+;; and such a range lies clear of the ranges the process was started with
+(theorem ranges_fresh_own
+  ((c Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (clo Nat)
+   (chi Nat)
+   (f Nat)
+   (k Nat)
+   (t Nat)
+   (n Nat)
+   (hdo (data_ok c ds clo chi f k))
+   (hra (ranges_at c ds rs))
+   (hn (< 0 n))
+   (hf (= (fresh rs t n) true)))
+  (= (clear (Cpu.segs c) t n) true)
+  (by
+    (have h1 (= (free_at c t n) true)
+      (rw (<- (ranges_fresh c ds rs clo chi f k t n hdo hra hn)))
+      (exact hf))
+    (cases (fresh (Cpu.segs c) t n) e
+      ((true () (exact (And.right (And.right (And.right (fresh_inv (Cpu.segs c) t n e))))))
+       (false () (have hx (= (free_at c t n) false) (rw free_at.eq_1) (rw e) rfl)
+         (exact (absurd (Eq.trans (Eq.symm hx) h1) Bool.false_ne_true)))))))
+;; THE RANGES AFTER A GRANT, in a state whose granted ranges are the state's before with the
+;; new one first: the ranges of the moment with it first
+(theorem ranges_got
+  ((c Cpu)
+   (cK Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (t Nat)
+   (n Nat)
+   (hra (ranges_at c ds rs))
+   (hmaps (= (Cpu.maps cK) (cons (MkSeg t (+ t n) 14) (Cpu.maps c))))
+   (hsegs (= (Cpu.segs cK) (Cpu.segs c)))
+   (hc (= (clear (Cpu.segs c) t n) true)))
+  (ranges_at cK ds (cons (MkSeg t (+ t n) 14) rs))
+  (by
+    (have hap (forall ((y Nat)) (-> (= (held (Cpu.maps c) y) true) (= (held (Cpu.segs c) y) false)))
+      (intro y hy)
+      (exact (ranges_apart hra y hy)))
+    (apply And.intro ((rw hmaps) (rw (ranges_eq hra)) rfl)
+      ((intro x hx)
+       (rw hsegs)
+       (have hx2 (= (held (cons (MkSeg t (+ t n) 14) (Cpu.maps c)) x) true)
+         (rw (<- hmaps))
+         (exact hx))
+       (exact (apart_cons (Cpu.segs c) (Cpu.maps c) t n 14 hap hc x hx2))))))
+;; AND AFTER A RANGE IS GIVEN BACK, in a state whose granted ranges are those without it
+(theorem ranges_gone
+  ((c Cpu)
+   (cK Cpu)
+   (ds (List Seg))
+   (rs (List Seg))
+   (a Nat)
+   (n Nat)
+   (maps1 (List Seg))
+   (hra (ranges_at c ds rs))
+   (hmaps (= (Cpu.maps cK) maps1))
+   (hsegs (= (Cpu.segs cK) (Cpu.segs c)))
+   (hs (= (seg_out (Cpu.maps c) a n) (some maps1))))
+  (ranges_at cK ds (List.append maps1 ds))
+  (by
+    (apply And.intro ((rw hmaps) rfl)
+      ((intro x hx)
+       (rw hsegs)
+       (have hx2 (= (held maps1 x) true) (rw (<- hmaps)) (exact hx))
+       (exact (ranges_apart hra x (seg_out_held (Cpu.maps c) a n maps1 x hs hx2)))))))
+;; memories that agree on the ranges, each with the granted range zeroed, agree on the ranges
+;; with it; and memories that agree on the ranges agree on them without one
+(theorem agree_zero ((rs (List Seg)) (m Mem) (mc Mem) (t Nat) (n Nat) (p Nat) (h (agree rs m mc)))
+  (agree (cons (MkSeg t (+ t n) p) rs) (mem_zero m t n) (mem_zero mc t n))
+  (by
+    (intro x need hn hm)
+    (have hout
+      (-> (or (< x t) (<= (+ t n) x)) (= (mem_get (mem_zero mc t n) x) (mem_get (mem_zero m t n) x)))
+      (intro ho)
+      (rw (mem_zero_out n mc t x ho))
+      (rw (mem_zero_out n m t x ho))
+      (exact (h x need hn (mapped_cons_out t (+ t n) p rs x need hm ho))))
+    (cases (Nat.decLe t x)
+      ((isTrue (g1)
+         (cases (Nat.decLt x (+ t n))
+           ((isTrue (g2) (rw (mem_zero_in n mc t x g1 g2)) (rw (mem_zero_in n m t x g1 g2)) rfl)
+            (isFalse (g2) (have ho (or (< x t) (<= (+ t n) x)) (apply Or.inr ((arith g2))))
+              (exact (hout ho))))))
+       (isFalse (g1) (have ho (or (< x t) (<= (+ t n) x)) (apply Or.inl ((arith g1))))
+         (exact (hout ho)))))))
+(theorem agree_gone
+  ((rs (List Seg))
+   (r1 (List Seg))
+   (m Mem)
+   (mc Mem)
+   (a Nat)
+   (n Nat)
+   (h (agree rs m mc))
+   (hs (= (seg_out rs a n) (some r1))))
+  (agree r1 m mc)
+  (by (intro x need hn hm) (exact (h x need hn (seg_out_mapped rs a n r1 x 1 need hs hm)))))
+;; a grant's zeros change no byte the process's own ranges hold
+(theorem kept_zero_own
+  ((ds (List Seg))
+   (segs (List Seg))
+   (f Nat)
+   (k Nat)
+   (m Mem)
+   (t Nat)
+   (n Nat)
+   (hc (= (clear segs t n) true)))
+  (kept_mem ds segs f k m (mem_zero m t n))
+  (by (intro x hx hm hh) (exact (mem_zero_out n m t x (held_outside segs t n x hc hh)))))
