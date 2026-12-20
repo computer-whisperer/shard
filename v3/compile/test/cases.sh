@@ -70,7 +70,7 @@ big_arg() {
 case $P in
   greet)
     # one function, two writes: eight bytes of the text, then five
-    SIZE=826; STEPS=6000
+    SIZE=848; STEPS=6000
     TEXT="68 65 6c 6c 6f 2c 20 77 6f 72 6c 64 0a"
     # all at once; one byte a call; counts that split the first piece; more than was offered;
     # a failure at the first call, inside the first piece, at the second piece's first call,
@@ -97,7 +97,7 @@ case $P in
     };;
   say)
     # each argument after the name on a line of its own
-    SIZE=1288; STEPS=60000; NOARG="exit 0"
+    SIZE=1310; STEPS=60000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do printf '%s\n' "$a"; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; counts that split an argument;
     # twelve arguments; no argument; no name; an empty argument, and a failure at the line's
@@ -133,7 +133,7 @@ case $P in
   up)
     # code that stores: each character of an argument replaced by the next, one write a
     # character, then a line's end
-    SIZE=1325; STEPS=120000; NOARG="exit 0"
+    SIZE=1347; STEPS=120000; NOARG="exit 0"
     wrote() { shift; local o="" a b; for a in "$@"; do for b in $(printf '%s' "$a" | od -An -tu1 -v); do o="$o $(printf '%02x' $(( (b + 1) % 256 )))"; done; o="$o 0a"; done; [ $# = 0 ] && echo "exit 0" || echo "exit 0, wrote$o"; }
     # every write taken; a count for each; more than was offered; a long argument; twelve
     # arguments; no argument; no name; an empty argument; the character 255; a failure at the
@@ -171,7 +171,7 @@ case $P in
     };;
   twice)
     # each argument after the name written twice, then a line's end: three writes an argument
-    SIZE=1302; STEPS=60000; NOARG="exit 0"
+    SIZE=1324; STEPS=60000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do printf '%s%s\n' "$a" "$a"; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
     # name; an empty argument; a failure at the first call, inside the first writing of an
@@ -196,7 +196,7 @@ case $P in
   echo)
     # the arguments after the name, a space between each two, and one line's end — a line's
     # end alone where there is none; with no name nothing
-    SIZE=1670; STEPS=60000; NOARG="exit 0, wrote 0a"
+    SIZE=1692; STEPS=60000; NOARG="exit 0, wrote 0a"
     wrote() { [ $# = 0 ] && { echo "exit 0"; return; }; shift; printf '%s\n' "$*" | all_taken; }
     # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
     # name; an empty argument first; a failure at the first call, inside the first argument,
@@ -228,7 +228,7 @@ case $P in
   shout)
     # each argument after the name, then a mark and a line's end, those two in one write from
     # one word of the file's data
-    SIZE=1288; STEPS=60000; NOARG="exit 0"
+    SIZE=1310; STEPS=60000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do printf '%s!\n' "$a"; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
     # name; an empty argument; a failure at the first call, inside an argument, between the
@@ -253,7 +253,7 @@ case $P in
     # each argument after the name in square brackets on a line of its own: the opening
     # bracket from one word of the file's data, the argument, then the closing bracket and a
     # line's end in one write from another
-    SIZE=1336; STEPS=60000; NOARG="exit 0"
+    SIZE=1358; STEPS=60000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do printf '[%s]\n' "$a"; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
     # name; an empty argument; a failure at the first call, at the argument after its bracket,
@@ -278,7 +278,7 @@ case $P in
   skip)
     # each argument after the name on a line of its own, but one that begins with a dash; the
     # line's end from one word of the file's data
-    SIZE=1540; STEPS=60000; NOARG="exit 0"
+    SIZE=1562; STEPS=60000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do case $a in -*) ;; *) printf '%s\n' "$a";; esac; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; arguments that begin with a dash
     # among others, one a dash alone, one with a dash inside; arguments that begin with the
@@ -309,7 +309,7 @@ case $P in
   tally)
     # a star for each argument after the name, a write each, then a line's end; with the name
     # alone the line's end
-    SIZE=1031; STEPS=60000; NOARG="exit 0, wrote 0a"
+    SIZE=1053; STEPS=60000; NOARG="exit 0, wrote 0a"
     wrote() { shift; { for a in "$@"; do printf '*'; done; printf '\n'; } | all_taken; }
     # all at once; one byte a call; more than was offered; twelve arguments; no argument; no
     # name; an empty argument; a failure at the first call, at the second star, at the line's
@@ -333,7 +333,7 @@ case $P in
   digits)
     # each argument after the name that begins with a digit, on a line of its own; the line's
     # end from one word of the file's data
-    SIZE=1562; STEPS=60000; NOARG="exit 0"
+    SIZE=1584; STEPS=60000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do case $a in [0-9]*) printf '%s\n' "$a";; esac; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; arguments that begin with a digit
     # among others — the bytes just below and just above the digits (a `/` alone parts two cases, so it has a letter after it), a dash before a digit —;
@@ -363,7 +363,7 @@ case $P in
   bars)
     # for each argument after the name a row of as many stars as it has bytes, a write each,
     # then a line's end
-    SIZE=1402; STEPS=120000; NOARG="exit 0"
+    SIZE=1424; STEPS=120000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do printf '%*s' ${#a} '' | tr ' ' '*'; printf '\n'; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; six arguments, each a byte longer;
     # no argument; no name; an empty argument; a failure at the first call, at the second
@@ -387,7 +387,7 @@ case $P in
   flags)
     # of each argument after the name that begins with a dash, what follows the dash, on a
     # line of its own; the line's end from one word of the file's data
-    SIZE=1552; STEPS=60000; NOARG="exit 0"
+    SIZE=1574; STEPS=60000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do case $a in -*) printf '%s\n' "${a#-}";; esac; done; } | all_taken; }
     # all at once; one byte a call; more than was offered; arguments that begin with a dash
     # among others — a dash alone, two dashes, a dash inside, the byte before a dash and the
@@ -420,7 +420,7 @@ case $P in
     # each argument on a line of its own with an underscore for each dash: made in a buffer
     # of the file's data and written in ONE write where it is shorter than 64 characters, a
     # character a write and then the line's end where it is not
-    SIZE=1914; STEPS=300000; NOARG="exit 0"
+    SIZE=1936; STEPS=300000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do printf '%s\n' "$a" | tr - _; done; } | all_taken; }
     # 63 characters, the longest made whole, and 64, the shortest that is not
     L63=$(printf 'a-%.0s' $(seq 1 31))b; L64=$(printf 'a-%.0s' $(seq 1 32))
@@ -459,7 +459,7 @@ case $P in
     # of each argument its digits on a line of their own: made in a buffer of the file's data
     # and written in ONE write where the argument is shorter than 24 characters; a question
     # mark on a line, and nothing of the argument, where it is not. A producer's code
-    SIZE=1646; STEPS=300000; NOARG="exit 0"
+    SIZE=1668; STEPS=300000; NOARG="exit 0"
     wrote() { shift; { for a in "$@"; do if [ ${#a} -lt 24 ]; then printf '%s\n' "$(printf '%s' "$a" | tr -cd 0-9)"; else printf '?\n'; fi; done; } | all_taken; }
     # 23 characters, the longest whose digits are written — all of them digits, the most the
     # buffer is to hold —, and 24, the shortest answered with the mark
@@ -499,7 +499,7 @@ case $P in
     # the arguments the last first, each on a line of its own: turned over by a chain of cells
     # built in a region of the file's data; with sixteen arguments or more after the name —
     # more cells than the region has room for — the status is 75 and nothing is written
-    SIZE=1733; STEPS=600000; NOARG="exit 0"
+    SIZE=1755; STEPS=600000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 16 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call — a string and its line's end are a write each, and what
     # is not taken is offered again —; more than was offered; fifteen arguments, the most the
@@ -535,7 +535,7 @@ case $P in
     # a producer's: the arguments the last first, each in square brackets on a line of its
     # own, turned over by a chain of cells built in a region of 21 words of the file's data;
     # with eleven arguments or more after the name the status is 75 and nothing is written
-    SIZE=1781; STEPS=600000; NOARG="exit 0"
+    SIZE=1803; STEPS=600000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 11 ]; then { for a in "$@"; do printf '[%s]\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call; more than was offered; ten arguments, the most the region
     # has room for, and eleven, the fewest it has not; no argument; no name; an empty argument
@@ -569,7 +569,7 @@ case $P in
     # that begins with a dash; turned over by a chain of cells built in a region of 39 words
     # of the file's data; with twenty arguments or more after the name the status is 75 and
     # nothing is written
-    SIZE=1985; STEPS=600000; NOARG="exit 0"
+    SIZE=2007; STEPS=600000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 20 ]; then { for a in "$@"; do case $a in -*) ;; *) printf '%s\n' "$a";; esac; done; } | tac | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call; more than was offered; nineteen arguments, the most the
     # region has room for, and twenty, the fewest it has not; no argument; no name; an empty
@@ -607,7 +607,7 @@ case $P in
     # chain of cells of a region's, twice by a chain of a pool's, its cells freed as it is
     # followed and used again; one buffer of 30 words of the file's data; with eight
     # arguments or more after the name the status is 75 and nothing is written
-    SIZE=2594; STEPS=1200000; NOARG="exit 0"
+    SIZE=2616; STEPS=1200000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 8 ]; then { for i in 1 2 3; do { for a in "$@"; do printf '%s\n' "$a"; done; } | tac; done; } | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call; more than was offered; seven arguments, the most the
     # buffer has room for, and eight, the fewest it has not; no argument; no name; an empty
@@ -640,7 +640,7 @@ case $P in
     # the arguments the last first, each on a line of its own, by a function that calls itself
     # and goes on: a level of calls an argument, on the process's own stack; with a thousand
     # arguments or more after the name the status is 75 and nothing is written
-    SIZE=1331; STEPS=1200000; NOARG="exit 0"
+    SIZE=1353; STEPS=1200000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 1000 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; } | tac | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call; more than was offered; seven arguments; no argument; no
     # name; an empty argument among others; a failure at the first call, inside a string,
@@ -673,7 +673,7 @@ case $P in
     # first: a function that writes one's line, calls itself on the rest, and writes that line
     # again; with five hundred arguments or more after the name the status is 75 and nothing
     # is written
-    SIZE=1359; STEPS=1200000; NOARG="exit 0"
+    SIZE=1381; STEPS=1200000; NOARG="exit 0"
     wrote() { shift; if [ $# -lt 500 ]; then { for a in "$@"; do printf '%s\n' "$a"; done; { for a in "$@"; do printf '%s\n' "$a"; done; } | tac; } | all_taken; else echo "exit 75"; fi; }
     # all at once; one byte a call; more than was offered; seven arguments; no argument; no
     # name; an empty argument among others; a failure at the first call, inside a string,
@@ -706,7 +706,7 @@ case $P in
     # the file's data, and the tree shown. A word is one byte; a space parts two items; a `)`
     # that closes nothing ends the text. With a text of sixteen bytes or more — more blocks
     # than the region has room for — the status is 75 and nothing is written
-    SIZE=2703; STEPS=1200000; NOARG="exit 0"
+    SIZE=2725; STEPS=1200000; NOARG="exit 0"
     wrote() {
       shift; [ $# = 0 ] && { echo "exit 0"; return; }
       local t=$1 d=0 i c
@@ -765,7 +765,7 @@ case $P in
     # blocks in a region of the file's data, and the tree written. A producer's. A word is
     # one byte; a space or a comma parts two items. With a text of twelve bytes or more —
     # more blocks than the region has room for — the status is 75 and nothing is written
-    SIZE=2680; STEPS=1200000; NOARG="exit 0"
+    SIZE=2702; STEPS=1200000; NOARG="exit 0"
     wrote() {
       shift; [ $# = 0 ] && { echo "exit 0"; return; }
       local t=$1 d=0 i c
@@ -825,7 +825,7 @@ case $P in
     # 1048576 bytes — which the start leaves under the stack pointer and pushes no word of
     # (x86/startup.shard) —, written. NO CASE ON THE MODEL: the runner gives a kernel no file;
     # the processor's runs are these
-    SIZE=1652; STEPS=0
+    SIZE=1674; STEPS=0
     shown() { # WHAT STATUS EXPECTED-OUTPUT|- ARG…: the file run with ARG…
       local what=$1 want=$2 exp=$3 got; shift 3
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
@@ -863,7 +863,7 @@ case $P in
     # no file. The processor's runs are these, and what each writes of a reading is held to
     # THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard, built here): the
     # lexer and the lines of its tokens as an ordinary program
-    SIZE=6954; STEPS=0
+    SIZE=6976; STEPS=0
     lexed() { # WHAT STATUS ARG…: the file run with ARG…; of a reading, what it wrote is the reference's
       local what=$1 want=$2 got; shift 2
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
