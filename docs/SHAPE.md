@@ -105,7 +105,7 @@ toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a b
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
 system.
 
-**Build and gates.** 82 test entrypoints run on both engines and their outputs are compared byte for
+**Build and gates.** 75 test entrypoints run on both engines and their outputs are compared byte for
 byte. With the full replay of Init and the layout check, the whole gate takes about 75 minutes
 in CI on an idle runner, its jobs side by side: the time of the longest, `native`, of which the
 tie of the two engines' outputs is 42. It is not run whole on the development machine.
@@ -121,7 +121,7 @@ tie of the two engines' outputs is 42. It is not run whole on the development ma
 | `v3/pins/` | 611 files | small sources, each stating the outcome it expects; 395 cases for the loader |
 | `v3/std/` | 2,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls, and the programs Init's text functions run as — a text of two, of characters, of a number, the equality of two; and a text from bytes by Init's validator, a text's characters and its length, each equal to Init's definition; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,300 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; the ranges of memory a process may touch are its state, and the kernel's `mmap` and `munmap` change them; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
-| `v3/compile/` | 66,900 lines | the compile system (its top level, 14,400 lines, and its pass to x86-64 with the proof, `x86/`, 17,600), libraries of how values stand in memory (`lib/`, 13,200), the platform's module (`plat/`), one directory a program (`examples/`, 35 programs, 17,900) and its tests (`test/`). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, two programs proven from their definitions to the exit status of their files, a compiled caller linked against a hand-written function and against the compiled one, and a caller of that caller — the three functions each a module behind a view —, and twenty-seven programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file and writes its tokens; and one that asks the kernel for memory, uses it and gives it back —, each proven to end as its value on a World says, and each but one set of functions with its file made by that build; and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library |
+| `v3/compile/` | 62,300 lines | the compile system (its top level, 14,100 lines, and its pass to x86-64 with the proof, `x86/`, 17,600), libraries of how values stand in memory (`lib/`, 12,800), the platform's module (`plat/`), one directory a program (`examples/`, 29 programs, 14,000) and its tests (`test/`). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, a program of six functions over words and one of its command-line arguments, each proven by hand from its definition to the exit status of its file, and twenty-seven programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file and writes its tokens; and one that asks the kernel for memory, uses it and gives it back —, each proven to end as its value on a World says, and each but one set of functions with its file made by that build; and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library |
 | `v3/examples/` | 3,600 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
 | `v3/tools/shardfmt/` | 1,300 lines | the source formatter, with a proven contract and a gate over every source file |
 | `v3/search/` | a README and a test | search over programs with unknowns, begun (its 2,800 lines are in `v3/meta/`): `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
@@ -351,33 +351,26 @@ be built to is `COMPILE.md`.
   (`x86/file_or.shard`). The intermediate machine carries the ranges as state and knows
   neither call. On the processor the file exits with 42, and with 75 under a limit on its
   address space;
-- two programs through every layer, each from its definition to the exit status of an
+- one program through every layer by hand, from its definition to the exit status of an
   executable file: six functions over words with calls, a test and a loop
-  (`test/calls/calls_run.shard` `calls_file_exits`), and `dot`, a sum of products over two buffers,
-  from its definition over lists (`examples/dot/dot_run.shard` `dot_file_exits`). The low form, the
-  intermediate code and the proofs above the pass are written by hand;
-- hand-written code met through the seam's statement: the trial's `dot`, ten instructions an
-  author proved against a contract over lists, meets the statement for the answer a compiled
-  caller runs with — `dot`'s low form, where its evidence exists (`examples/dot/dot_hand.shard`
-  `dot_hand_realizes`) —, and so does `dot`'s compiled module. A caller compiled as a module of
-  its own is tied to its definition once, and is linked in one file with the hand-written
-  instructions and in another with the compiled module, each proven to exit with the caller's
-  value (`examples/sqdiff/sqdiff_hand_run.shard`, `examples/sqdiff/sqdiff_comp_run.shard`);
-- a function as a module behind a view (`dot/`, `sqdiff/`, `gap/`): the view states the low
-  form's signature, with the evidence it asks for, and the two facts as laws; the body and the
-  proofs are the directory's own. A caller's proofs, the hand-written instructions' proof and a
-  file's theorem are checked against views, and K lists what each rests on: a caller's on the
-  view of what it calls and on nothing below it. Three functions deep in one file
-  (`examples/gap/gap_run.shard` `gap_file_exits`);
-- the link (`load.shard --link`; `LANGUAGE.md`, "The link"): what was proven against views is
-  accepted by K once more in an environment where each parameter is its implementation's
-  constant. The four files' theorems rest there on no parameter and on Lean's three axioms.
+  (`test/calls/calls_run.shard` `calls_file_exits`). Its intermediate code and the proofs
+  above the pass are written out;
+- a function of another module behind a view (`examples/tell/strlen/`, `plat/io/`): the view
+  states what a caller is given — where the arguments stand in memory as a representation
+  says, the call answers what the meaning gives — and, as a law, that the module's code is
+  tied so; the law's proof is the module's own build's. A caller's proofs and a file's
+  theorem are checked against views, and K lists what each rests on: a caller's on the view
+  of what it calls and on nothing below it;
+- the link (`LANGUAGE.md`, "The link"): what was proven against views is accepted by K once
+  more in an environment where each parameter is its implementation's constant — in the
+  session that writes a program's file (`claim_build.shard`, `lib_build.shard`), whose
+  theorem rests there on no parameter and on Lean's three axioms.
 
 **Does not exist:**
 - the step from a definition to intermediate code: no tool reads a definition; intermediate
   code is written by hand or by a producer, and the proofs above the pass are made by a
   program's own build for twenty-nine programs (`v3/compile/README.md`) and written by hand,
-  a function at a time, for the older ones;
+  a function at a time, for `calls` and `argsum`;
 - a build that reads a `bin` form: a program's file and its theorem are made by a build
   program the project writes, from a claim; a compiled file's data is what its start-up
   pushes or leaves as a room;
@@ -395,10 +388,10 @@ be built to is `COMPILE.md`.
   their intermediate code written by hand or by a producer, and their ties claimed and
   proven by their builds;
 - in the pass: more than six parameters, a call of the evaluator's host;
-- at the seam, hand-written code that writes memory or keeps a frame — the trial's other two
-  contracts are in their own form —, hand-written code as a library's function in the form a
-  seam now has (`LAW.md` §6, 41), and hand-written code at an address other than the one it
-  was written for;
+- at the seam, hand-written code other than the system call's: a function an author proved
+  against a contract of its own — the trial's three contracts are the model's, in their own
+  form —, and one that writes memory or keeps a frame; and a module that keeps a low form
+  (`LAW.md` §6, 41 and 51);
 - any link between the machine's model and what the present compiler emits;
 - a way to turn a large computed result (megabytes of compiled output) into a theorem;
 - the link from a binary's system calls to the `World` its contract speaks of.

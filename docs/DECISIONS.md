@@ -2934,8 +2934,8 @@ entries are explained under "Measured" at the end.
   Not tested in the form, and said so: hand-written machine code as a library's function
   (`write_all`'s answer is written by hand over words and memory, `put.shard` `put_ext`);
   a hand-proven caller that keeps a low form and calls a library. Not ruled: (2) and (4) of
-  the entry below; what becomes of the six modules of the earlier form — the builder's
-  proposal is to leave each until a build-proven program shows what it shows.
+  the entry below. The six modules of the earlier form are retired since (`LAW.md` §6, 51;
+  "THE SIX MODULES OF THE EARLIER FORM ARE RETIRED", below).
 - AN EXECUTABLE IS WRITTEN ONLY OF A THEOREM K HOLDS ON NO PARAMETER (2026-12-10;
   `v3/compile/claim_build.shard` `cb_held`, `lib_build.shard` `link_build`,
   `test/seam_link.sh`). As first built (the entry below, (3)), a program's build wrote its
@@ -3682,6 +3682,39 @@ entries are explained under "Measured" at the end.
   the file's step and its build program unedited, its nine questions filled and its file's
   theorem linked on no parameter, the file 22 bytes longer and run by the model and the
   processor as before.
+
+- **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
+  from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a
+  module behind a view that published a low form, their files linked by hand —, their seven
+  tests, and what only they used: `lo.shard` (a low form's reads and writes with their
+  evidence, and `ans_on`, the answer where evidence exists), `lib/two.shard` and
+  `lib/upd.shard` (the answer at a seam for two buffers read, and for two of which the
+  first is written), `lib/sample.shard`, and four lemmas of `stretch.shard`. *Why*: the
+  seam's statement of ruling 50 takes an answer at the ranges of the moment; every claim a
+  build proves went through it as it stood, and these did not; the port was hours of proof
+  by hand over some twenty-five files with a choice in it — the hand-written `dot`'s
+  contract in the model asks that its buffers lie in the ranges a process was started
+  with, and the seam lets a caller hand it one in memory the kernel granted: restate the
+  model's contract, or take the old answers at the starting ranges alone, which is not the
+  form the pass's theorem asks of a callee. Turned down: that port; and files kept in the
+  tree that no test loads. WHAT WENT WITH THEM, which nothing else in the tree shows:
+  hand-written code other than the system call's met through the seam's statement, and one
+  caller linked in one file with hand-written instructions and in another with the
+  compiled module; a writer's view in the earlier form, with the law of what is left alone
+  and the evidence handed up a chain of callers; a module that keeps a low form;
+  `COMPILE.md` §8's second program as it is stated there, a sum of products over two
+  buffers from its definition over lists — said to the owner after the answer, not before;
+  and the link from the command line at the size of a program on the bootstrap, the
+  feature itself held by the loader's pins (`view_link` and its three variants,
+  `view_evidence`, `view_evidence_differs`), `toolchain_check.sh` and `kept_test.sh`. The
+  entries of this document that name those files record what was chosen and measured in
+  that form, and their reasons stand for whoever builds hand-written code at a seam or a
+  writer's view again; the files are at commit `04b80f5f`. Kept: the model's own trial
+  (`v3/models/x86/buffers*.shard`: three contracts and their file's theorem), `calls` and
+  `argsum`, ported to the seam as it is, and `x86/seam_laws.shard` `realizes_sub`, the law
+  by which a contract of another form meets the statement, with no use. Edited with it by
+  agreement with the main session, whose files they are: two names out of `v3/test.sh`'s
+  order list, and seven rows and a name out of `docs/KERNEL.md`.
 
 ## Proofs and automation
 

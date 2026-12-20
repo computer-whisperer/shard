@@ -55,14 +55,14 @@ done
 
 # THE LINE (docs/LAW.md §6 ruling 37): how a value stands in memory, and how memory is allotted,
 # is a library's, and reaches a build by its kit alone. Held by reading the files. The
-# compile system's own — the form of low-level code, the intermediate language, the statement
+# compile system's own — a file's data as one range of words, the intermediate language, the statement
 # of a tie and its rules (of the tie whose answer is a relation too, tie_r.shard, of the tie whose relation is of the mapped ranges too, tie_g.shard, and of the tie that may end early in a declared failure, tie_f.shard, built on it), the pass with its proof, the file's theorem — and its form for a program that may end early, x86/file_or.shard — and the start, the steps
 # of a build — import nothing but each other, the machine's model, the kernel's view with the
 # platform's functions over it (v3/os) and the toolchain; and the
 # steps of a build name no constant of v3/compile but a tie's rules, the numbers' lemmas and
 # the file's theorem, and no representation by its bare name. A file is added to CORE by
 # someone who means it to be part of how shard is compiled.
-CORE="lo stretch ir ir_laws tie tie_at tie_r tie_g tie_f ext_at sys lnk num outline walk file_walk stop_walk claim_build lib_build x86/pass x86/file x86/file_or x86/startup x86/code x86/module x86/link x86/sys x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
+CORE="stretch ir ir_laws tie tie_at tie_r tie_g tie_f ext_at sys lnk num outline walk file_walk stop_walk claim_build lib_build x86/pass x86/file x86/file_or x86/startup x86/code x86/module x86/link x86/sys x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
 names=" $(for c in $CORE; do basename "$c"; done | tr '\n' ' ')"
 for f in $CORE; do
   checks=$((checks+1))

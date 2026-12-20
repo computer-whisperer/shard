@@ -40,18 +40,7 @@ build makes every proof, K checks each, and the executable is written from the t
 |---|---|---|
 | a call of a function of another module, across its view | `tell` (with its library `tell/strlen/`) | the library publishes what a caller is given and proves a law of its code in its own build; the caller's proofs have one hypothesis about it and no proof written; one file has both modules; in the caller's own build its theorem rests on the library's law and no file is written; the session that links the two closes the theorem on no parameter and writes the file |
 
-## Functions that answer a number, every step proven by hand; modules; hand-written x86
-
-The older line: no World, and the low form, its fact, the tie and the file's run are written
-out by hand — what the builds above now make. They stay for what only they show. The six
-modules behind views among them publish a low form, the form of a seam before the owner's
-ruling that a low form is a module's own (`docs/LAW.md` §6, 41).
-
-| kind of task | programs | what only it shows |
-|---|---|---|
-| a function proven by hand at every step, and the same function as hand-written x86 behind one interface | `dot` | ten instructions with a contract proven on the processor's model, interchangeable with the compiled module |
-| a caller across a module boundary | `sqdiff`, `gap` | a proof that rests on the callee's interface alone; one executable with the hand-written callee, one with the compiled; three modules deep |
-| a function that writes into its caller's buffer, and its callers | `addto`, `both`, `total` | an interface that states what is left alone; four modules in one file |
+## Proven by hand at every step
 
 Not an example of a client's work, and so under `../test/`: `calls` (every shape of a call
 through the pass) and `argsum` (the command line read in the older form).

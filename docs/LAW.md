@@ -732,7 +732,8 @@ admitted that the logic does not derive.
     outside is its run's outcome, taken by classical choice — the agent's, put to the owner
     with what follows from it (`DECISIONS.md`) —; and what becomes of the six modules
     written in the form before it, `dot`, `sqdiff`, `gap`, `addto`, `both` and `total`,
-    which the agent proposed to leave until a build-proven program shows what each shows.)
+    which the agent proposed to leave until a build-proven program shows what each shows:
+    ruling 51 retired them.)
 42. *The kernel stands behind an opaque interface at the level of system calls; a platform
     function is a library over it.* Asked which routes run a program for real, the agent had
     answered that a program on the modelled World of ruling 29 is run by no engine against a
@@ -1126,6 +1127,28 @@ admitted that the logic does not derive.
     whole pages of new memory to read and write and for the whole of a range it granted;
     and that a program which asks for memory may be ended by the kernel, which its file's
     theorem then says (`DECISIONS.md`).
+
+51. *The six modules of the earlier form are retired.* The seam's statement of ruling 50
+    was built and the pass proven to it; every program whose proofs a build makes went
+    through with its claim as it stood, and the two older programs proven by hand, `calls`
+    and `argsum`, were ported. The six modules written before ruling 41 — `dot`, `sqdiff`,
+    `gap`, `addto`, `both` and `total`, each publishing a low form — did not load on it,
+    and the agent put two options: port them — hours of proof by hand over some
+    twenty-five files, and a choice with it, the hand-written `dot`'s contract in the
+    machine's model asking that its buffers lie in the ranges a process was started with,
+    where the seam now lets a caller hand it a buffer in memory the kernel granted —; or
+    retire them with their seven test scripts, its recommendation, said with what goes:
+    a hand-written function other than the system call's code at a seam, and the law of
+    what a writer leaves alone in the earlier form. The owner: "Retire the six older
+    modules and their tests". (A direction with no reason given: a checkpoint.) What it
+    settles: the six directories and the seven tests are gone from the tree, and with
+    them what nothing else used. Said by the agent only after the answer, and so not
+    weighed by the owner: `dot` was also the second program of `COMPILE.md` §8's first
+    build — a sum of products over two buffers, from its definition over lists to its
+    file's exit status —, and the tree holds no program in a low form after it; and the
+    two tests of the modules were the largest consumers of the loader's link from the
+    command line and of a view's signature that takes evidence, which the loader's own
+    pins hold.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

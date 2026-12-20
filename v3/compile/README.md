@@ -14,12 +14,10 @@ computed, proven likewise; `twice`, `echo`, `shout` and `wrap`, four more that w
 a pool and uses them again; `nest` and `mirror`, whose function calls itself and goes on, a
 level of calls an argument on the stack; `tree` and `mend`, which read a text into a tree of
 blocks in a region and show it or write it back;
-`dot`, a
-sum of products over two buffers; `sqdiff`, a compiled caller of `dot` across a seam, in one
-file with the `dot` an author wrote in instructions and in another with the compiled one;
-`gap`, a caller of `sqdiff`, three functions deep; and `total`, a caller of `both`, which calls
-`addto`, a function that writes into the buffer it is given. Each function but the first
-program's is a module behind a view. The machine's model is `v3/models/x86` (its README).
+`show`, which opens a file and reads it; `lex`, the formatter's lexer as a program; `tell`, a
+program and a library behind a view, each built on its own and linked; and `scratch`, which
+asks the kernel for memory and gives it back. The machine's model is `v3/models/x86` (its
+README).
 
 THE DIRECTORY: the compile system's own files stand here and in `x86/` (the pass); `lib/`
 holds the libraries of how values stand in memory; `examples/` one directory a program, with a
@@ -37,31 +35,31 @@ of a meaning, made by its build"). What is proven is proven for the files below.
 
 ## The chain, for one function
 
-| level | the first program | `dot` |
-|---|---|---|
-| meaning | `calls_lo.shard` `calls_f0` … `calls_f5`: functions over words. An integer that fits a word has one representation, so the meaning is the low form | `v3/models/x86/buffers.shard` `dot`: a function over two lists of words; no address |
-| low form | the same six functions | the directory `dot`: a function over words and a memory, each read with the evidence that it is in the ranges given (`lo.shard` `rd64`). Its view has the signature, `dot_lo`; its body is the directory's own |
-| intermediate code | `calls_ir.shard` `calls_prog`, by hand | `dot_obj.shard` `dot_prog`, by hand: the code as data |
-| instructions | `test/calls/calls_file.shard` `calls_listing` | `examples/dot/dot_file.shard` `dot_listing`: what the pass answers for the code (`compile`) |
-| file | `test/calls/calls_file.shard` `calls_image`; `test/calls/calls_main.shard` writes it | `examples/dot/dot_file.shard` `dot_image`: a start-up, then the instructions, assembled; `examples/dot/dot_main.shard` writes it |
+The first program (`docs/COMPILE.md` §8), by hand at every level:
+
+| level | the first program |
+|---|---|
+| meaning | `calls_lo.shard` `calls_f0` … `calls_f5`: functions over words. An integer that fits a word has one representation, so nothing stands between the meaning and the code but the intermediate code |
+| intermediate code | `calls_ir.shard` `calls_prog`, by hand |
+| instructions | `test/calls/calls_file.shard` `calls_listing`: what the pass answers for the code (`compile`) |
+| file | `test/calls/calls_file.shard` `calls_image`: a start-up, then the instructions, assembled; `test/calls/calls_main.shard` writes it |
 
 and the facts between them:
 
-- `dot_lo_means`, a law of `dot`'s view: where memory holds the two lists, the low form's value
-  is the meaning's. The first program has no such fact to prove.
-- `calls_ir.shard` `calls_tie0` … `calls_tie5`; `dot_prog_tie`, the other law of `dot`'s view:
-  the code's answer is the function's value. By hand: a rule of the machine for each statement;
-  at a test a case; for a loop induction on the function's own measure; and at a call that
-  returns the callee's tie, as it is stated and nothing else about the callee (`iends_call`). A
-  function is tied in any program that has its callees where its code calls them.
-- `test/calls/calls_run.shard` `calls_realizes`, `examples/dot/dot_run.shard` `dot_code_realizes`: the
-  instructions realize the code's answer — an instance of the pass's theorem, every hypothesis
-  closed by computation.
+- `calls_ir.shard` `calls_tie0` … `calls_tie5`: the code's answer is the function's value. By
+  hand: a rule of the machine for each statement; at a test a case; for a loop induction on
+  the function's own measure; and at a call that returns the callee's tie, as it is stated
+  and nothing else about the callee (`iends_call`). A function is tied in any program that
+  has its callees where its code calls them.
+- `test/calls/calls_run.shard` `calls_realizes`: the instructions realize the code's answer —
+  an instance of the pass's theorem, every hypothesis closed by computation.
 - `test/calls/calls_run.shard` `calls_file_exits`: the file, started with its stack anywhere
   (`stack_ok`) and whatever the kernel would answer a call (`exits`, `v3/models/x86/linux.shard`:
   it writes nothing), exits with 22, the low byte of what `calls_f5` computes of the words the start-up hands over —
-  by the link theorem. `examples/dot/dot_run.shard` `dot_file_exits`: `dot`'s file exits with 68, the low
-  byte of what `dot` computes of the buffers 3 5 7 and 2 4 6 that the start-up pushes.
+  by the link theorem.
+
+For every other program of the tree but `argsum` the ties and the file's theorem are a claim
+its build proves (below).
 
 ## A program of its arguments
 
@@ -319,8 +317,7 @@ in names; the third in which few steps it took. Now a program states its file in
   K holds the theorem's file to be: no evaluator and no second statement of the program
   stands between the theorem and the executable.
 - What it covers: a program whose module's one outside function is `write_all` and whose
-  entry is handed addresses of the start's words. A file of several modules behind views
-  (`dot`'s callers, `total`) is linked by hand as before.
+  entry is handed addresses of the start's words.
 
 ### The facts of a meaning, made by its build
 
@@ -621,130 +618,6 @@ argument in square brackets on a line) was produced from a meaning that is funct
   whatever was proven, not the least: `echo`'s seven functions hold two with the same body. And
   the walk proves ties of the kinds its examples show — not a test of a meaning that is not a
   comparison of numbers, a count on two arguments, a product, or a store of a byte.
-
-## A function as a module
-
-`dot`, `sqdiff`, `gap`, `addto`, `both` and `total` are directories with a view
-(`docs/LANGUAGE.md`, "Views"), written in the form a seam had before the owner's ruling that a
-low form is a module's own (`docs/LAW.md` §6, 41): each publishes a low form's signature and
-two laws, where `tell`'s library publishes one fact against the meaning ("A library behind a
-view", below). For a function `F`:
-
-| | where | who sees it |
-|---|---|---|
-| the meaning `F` | `F_src.shard` (`dot`'s, `addto`'s and `both`'s: the model's `buffers.shard`) | everyone: it is what a file's theorem is stated with, and what the evaluator runs |
-| the intermediate code `F_prog` | `F_obj.shard` | everyone: the pass reads it and a file's writer runs it |
-| the low form's signature `F_lo`, with the evidence it asks for | the view `F/mod.req.shard` | everyone |
-| the first fact `F_lo_means` and the tie (`F_prog_tie`, `F_tie`), as laws; for a function that writes, what it leaves alone (`F_lo_keeps`) | the view | everyone, as statements |
-| the low form's body, and the proofs of the laws | `F/F.shard` and the directory's other files | the directory alone |
-
-A consumer is checked against the view: K holds `F_lo` and the two laws as constants with a
-type and no value, so no proof step of a caller, of a file, or of the author of hand-written
-instructions reaches the low form's body, and what such a proof rests on is listed with it
-(`params=`). What each rests on here:
-
-| proof | rests on, of the views |
-|---|---|
-| `gap`'s low form and its two facts (`examples/gap/gap/gap.shard`) | `sqdiff_lo`, `sqdiff_lo_means` |
-| `sqdiff`'s low form and its two facts (`examples/sqdiff/sqdiff/sqdiff.shard`) | `dot_lo`, `dot_lo_means` |
-| the hand-written `dot` realizes its answer (`examples/dot/dot_hand.shard`) | `dot_lo`, `dot_lo_means` |
-| `total`'s low form and its three laws (`examples/total/total/total.shard`) | `both_lo`, `both_lo_means`, `both_lo_keeps`, `dot_lo`, `dot_lo_means` |
-| `both`'s low form and its three laws (`examples/both/both/both.shard`) | `addto_lo`, `addto_lo_means`, `addto_lo_keeps`, `dot_lo`, `dot_lo_means` |
-| a file exits with its function's value (`x86/*_run.shard`) | the laws of every module in the file |
-
-Nothing of `dot` is in what `gap`'s proofs rest on, and nothing of `addto` in what `total`'s
-do. The implementations are checked each in its own fork, against the views of what it calls.
-The link (`load.shard --link`) then has K check each file's theorem once more in an
-environment where every parameter is its implementation's constant: there `gap_file_exits`,
-`total_file_exits` and the three others rest on no parameter and on no axiom but Lean's three.
-
-## Across a seam: one caller, two `dot`s, and a caller of the caller
-
-`sqdiff` is the difference of two buffers' sums of squares, each a call of `dot`. Its module
-holds no code of `dot`: its intermediate code calls an outside function (`sqdiff_obj.shard`),
-and of that function it has an answer and nothing else.
-
-- The answer is `dot`'s low form, as a function of the argument words and the memory
-  (`two.shard` `two_ext dot_lo`, and `two_ans`, the same as a relation): the low form's value
-  where the evidence about the two buffers exists, and no answer elsewhere (`lo.shard`
-  `ans_on`). No program computes it; it is what both sides are proven against. It is stated
-  once, for any function of two buffers that only reads.
-- The caller's side, once: `sqdiff_tie`, a law of `sqdiff`'s view — the code answers
-  `sqdiff_lo`, with any outside functions whose function 0 answers as `two_ext dot_lo` (a rule
-  of the machine for a call of an outside function, `iends_call_ext`).
-- `dot`'s side, twice. The ten instructions an author wrote and proved on the model
-  (`v3/models/x86/buffers.shard`, `buffers_facts.shard` `dot_contract`, over two lists held in
-  memory) realize that answer with no stack of their own, in any file whose table has their
-  rows (`examples/dot/dot_hand.shard` `dot_hand_realizes`): the lists the contract is given are those
-  read out of the machine's memory, they stand in the answer's memory too, and there the low
-  form's value is their meaning's by the view's law. The module the pass compiled from `dot`'s
-  intermediate code realizes its run's answer, and so the same answer, which that run gives by
-  `dot`'s own tie (`dot_ans_tie`, `x86/seam_laws.shard` `realizes_sub`).
-- Two files: a start-up, the hand-written lines, `sqdiff`'s module compiled after them
-  (`examples/sqdiff/sqdiff_hand_file.shard`); and a start-up, `dot`'s compiled module, `sqdiff`'s module
-  compiled after it (`examples/sqdiff/sqdiff_comp_file.shard`). In each, `sqdiff`'s code realizes its
-  answer by the module's theorem, whose hypothesis about the outside function is that file's
-  fact about `dot`; and each exits with 27, the low byte of what `sqdiff` computes of the
-  buffers the start-up pushes (`examples/sqdiff/sqdiff_hand_run.shard` `sqdiff_hand_exits`,
-  `examples/sqdiff/sqdiff_comp_run.shard` `sqdiff_comp_exits`).
-
-The two files differ in what the pass was told of `dot` — an entry and a stack need — and in
-nothing else on the caller's side.
-
-`gap` is `sqdiff` of two buffers less `sqdiff` of the same two the other way round: 54 on the
-sample. Its module calls `sqdiff` as `sqdiff`'s calls `dot`. One file has the three
-(`examples/gap/gap_file.shard`): the hand-written `dot`, `sqdiff`'s module compiled after it, `gap`'s
-after that; one statement crosses each seam, and the file exits with 54
-(`examples/gap/gap_run.shard` `gap_file_exits`).
-
-## A function that writes
-
-`addto` adds the second buffer's words into the first. Its meaning returns a new list
-(`v3/models/x86/buffers.shard`); its low form writes into the first buffer. What its view
-states (`examples/addto/addto/mod.req.shard`), and each caller's after it:
-
-- the signature: the low form's value is a pair, the result word and the memory after
-  (`upd.shard` `Upd2`). `addto` has no value of its own and returns the word 0;
-- the evidence it asks for: the first buffer in the ranges to read and to write, the second to
-  read, and that the two lie apart (`upd.shard` `apart`). The evidence is about the ranges and
-  not about the memory, so a caller hands the same evidence on after a write;
-- the first fact, `addto_lo_means`: where the two lists stand at the two addresses, the memory
-  after holds at the first address the list the meaning returns. A caller with a value has
-  that too (`both_lo_means`: the word is the meaning's);
-- what it leaves alone, `addto_lo_keeps`: every byte outside the first buffer's words is as it
-  was (`same_outside`, the model's);
-- the tie, `addto_prog_tie`: the run of the code answers the low form's word and memory.
-
-The answer of such a function called from outside its module is stated once (`upd.shard`
-`upd_ext`, `upd_ans`), as `two.shard`'s is for a function that only reads.
-
-`both` calls `addto` and then `dot` on the first buffer in the memory `addto` leaves; `total`
-calls `both` and then `dot` on the second buffer, which `both` did not write
-(`total_src.shard`). What passes up through the views above a writer, besides what passes
-above a reader:
-
-- the evidence the writer asks for. `total`'s signature asks that the first buffer may be
-  written and that the two lie apart, and hands both on to `both`, which hands them to `addto`;
-- what is left alone. `both_lo_keeps` and `total_lo_keeps` are `addto`'s law, each proven from
-  the law of the view below.
-
-What a reading function gave of a buffer before a call that writes elsewhere, it gives after
-it. `total` reads the second buffer after the call: by `both_lo_keeps` and the evidence that
-the buffers lie apart, the memory before and the memory after agree on the second buffer's
-words (`upd.shard` `kept_apart`); and `dot`'s value is one in any two memories that agree on
-its buffers' words (`two.shard` `reads_on`). That is no law of `dot`'s view. It follows from
-the first fact of any function that only reads — its value is the meaning's of whatever lists
-stand at its addresses, so of the words read out of either memory — and is proven once, for
-the signature: `sqdiff` and `gap` have it as they stand.
-
-One file has the four functions (`examples/total/total_file.shard`): the hand-written `dot`, then the
-modules of `addto`, `both` and `total`, each compiled on its own; it exits with 75, the low
-byte of what `total` computes of the sample buffers, and with 139 if the first buffer is not
-written (`examples/total/total_run.shard` `total_file_exits`).
-
-The form of a writer's view — the pair, apartness as evidence in the signature, the law of what
-is left alone, the word 0 — is recorded in `docs/DECISIONS.md` as chosen here and not ruled by
-the owner.
 
 ### A region with a mark, and a value of linked parts
 
@@ -1468,7 +1341,7 @@ shard is compiled (`docs/LAW.md` §6 ruling 37: a project is locked to no scheme
 this directory (the compile system's own files stand at its top level and in `x86/`, the
 libraries in `lib/`):
 
-- THE COMPILE SYSTEM'S OWN: the form of low-level code (`lo.shard`, `stretch.shard`), the
+- THE COMPILE SYSTEM'S OWN: a file's data as one range of words (`stretch.shard`), the
   intermediate language and its laws (`ir.shard`, `ir_laws.shard`), the statement of a tie and
   a rule for each statement form (`tie.shard`, `tie_at.shard`, `ext_at.shard`; a tie whose
   answer is a relation, `tie_r.shard`; one whose relation is of the mapped ranges too,
@@ -1561,8 +1434,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `ext_at.shard` | AN OUTSIDE FUNCTION TIED AT A WORLD: `ext_ties_at` — outside function j of a run answers an outcome that is the value's, a function's tie with the code taken out — and the rule of a call of one that leaves the memory and the World as they were (`at_ext_pure`), applied by a walk with the callee's fact a premise a kit's lemma gives; a run has one outcome (`wends_one`, `wfn_ans_one`); `run_ext`, THE ANSWER OF A COMPILED FUNCTION CALLED FROM OUTSIDE ITS MODULE — its run's outcome where it has one, by choice (`run_ext_is`, `run_ext_inv`) —; and `ext_of_tie`: where an outside function answers so, the function's tie is that outside function's. Names no machine |
 | `lib_build.shard` | THE BUILD OF A LIBRARY BEHIND A VIEW, a library a library's build program calls (`lib_build NAME KIT WORLD`): the directory checked against its view in a fork of the session (the toolchain's `check_open`), each proof left `auto` — a law's `fulfills` among them — answered by the walk with the library's kit, K deciding; it fails where a law is left pending. And `link_build NAME KIT LIBKIT WORLD`: one session with a program's claim built, its library checked, and the link in the logic (`session_linked`), the `LINK` records printed |
 | `ir_laws.shard` | the machine's laws: an expression's word; what a run of a statement says of its parts (`wrun_let_inv` and its like) and a run of a statement from its parts; that a run with an outcome has it on any fuel above (`wrun_more`); a rule of `wends` for each statement form — a return, a local set, a store, a branch each way, a tail call, and a call, of an outside function or of a function of the program, that returns (the two runs it joins brought to one fuel) and one in which the process ends —; and from those the rules of `iends` for code that names nothing outside (`iends_let`, `iends_call`, `iends_call_ext` and the rest), each its rule of `wends` for every outside |
-| `lo.shard` | what a low form is written with: a read with its evidence (`rd64`), a write with its evidence (`wr64`), a buffer in the ranges (`buf_ok`), the evidence at an index (`at8_ok`), a read's word against a list held in memory (`rd_word`); and an answer given where evidence exists (`ans_on`), by which a low form is the answer of a function called from outside |
-| `stretch.shard` | a stretch of a range of words from ANY address b (a file's data: where a kernel puts it is not the file's to know): the range (`data_rs`), and the evidence a low form asks about a stretch of it, by its offset — mapped (`start_buf`), apart from another (`start_apart`), held at the address the start-up computes (`start_addr`, `start_holds`). All that is asked of b: the range ends at or below 2^47 |
+| `stretch.shard` | ONE range of n words from ANY address b (a file's data: where a kernel puts it is not the file's to know): the range, before whatever else the ranges of the moment hold (`data_rs`), and that the address of its word `off`, as a start-up computes it, does not wrap (`start_addr`). All that is asked of b: the range ends at or below 2^47 |
 
 ### `x86/` — the pass, its proof, the file
 
@@ -1604,9 +1476,6 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `lib/rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a buffer of several words (`buf_rep`, whose first word is a scratch word: `buf_cell`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes, the number a word of it stands for (`str_cons_val`: the byte read, the first character; `argv_count`, `args_cons_count`: a count, the list's length) and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`); a word of a buffer as a scratch word (`buf_word`) |
 | `lib/fill.shard` | A LIST A FUNCTION MAKES, in a buffer its caller gives: the address after its bytes (`end_of`, by recursion on the list — a kit names it among the source's functions), the room a function that fills asks for (`room`, with the store's permission, the room after a byte and after an element that stores none, and that the buffer from the address on is apart from other regions), the condition it leaves (`wrote`: the memory given but for the buffer from that address, the list's bytes from it) with `wrote_nil`, `wrote_cons` — a stored word's lowest byte, then the rest —, `wrote_step` — the same of a function that stores and then answers —, what carries a fact over the call, the condition of a caller, and the three facts a write of the bytes asks for, their count the difference of the two words. And what a PROGRAM needs: room in a buffer of j words from a length tested (`room_fits`, `room_fits1`), that the buffer from its address on is apart from other regions (`buf_apart_on`), and the condition of a store in a scratch word of a region (`changed_put64_in`). Its lemmas are proven by hand; the ties that cite them are `test/tie_shapes.sh`'s |
 | `lib/len.shard` | the count `say`'s first function keeps is the string's length (`count_on_val`, `count_on_len`), and the three facts a write of a string with that count asks for, one a lemma (`count_put_map`, `count_put_top`, `count_put_bytes`) |
-| `lib/two.shard` | functions of two buffers of one count that only read: the type of such a low form (`Reads2`), and such a function as the answer of a function called from outside — `two_ext`, `two_ans`, on words that have the evidence (`two_ext_is`), whatever it answers (`two_ans_inv`), and that code whose run answers the function's value answers what the answer says (`two_ans_tie`); and what such a function reads, from its first fact: its value is one in two memories that agree on the two buffers' words (`Means2`, `reads_on`) |
-| `lib/upd.shard` | functions of two buffers of one count that write the first: that two buffers lie apart (`apart`), the type of such a low form (`Upd2`), and such a function as the answer of a function called from outside — `upd_ext`, `upd_ans`, `upd_ext_is`, `upd_ans_inv`, `upd_ans_tie`, as `two.shard`'s —; and across a call that writes: a read clear of what was written reads the same (`rd_same`), and the memories before and after agree on a buffer apart from the written one (`kept_apart`) |
-| `lib/sample.shard` | the two buffers the sample's start-up pushes, as a function's arguments see them, the data at any address b: the data range, the argument words, the evidence about each buffer; and for evaluation a memory that holds them at one address |
 
 ### `examples/` — one directory a program
 
@@ -1638,18 +1507,6 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `examples/up/`: `up_src.shard`, `up_ir.shard` | a program whose code stores: its meaning on a World — each character replaced by the next, one write a character —; and its intermediate code — four functions, the first of which stores; that each function's code is tied and that its file ends as the meaning says is `up_claim.shard`'s, with no proof kept |
 | `examples/say/`: `say_src.shard`, `say_ir.shard` | a program of its arguments that writes in a loop: its meaning on a World; and its intermediate code — four functions — and the count the first keeps (`count_on`); that each function's code is tied and that its file ends as the meaning says is `say_claim.shard`'s, with no proof kept; `say_says.shard`: what `say` writes, proven from the calls' laws with no model named |
 | `examples/show/`: `show_src.shard`, `show_ir.shard`, `show_kit.shard`, `show_claim.shard`, `show_build.shard`, `show_says.shard` | a program that OPENS AND READS A FILE and writes it out, by hand: its meaning over `open`, `read_all` and `write_all`; three functions that import the system call and the platform's two; the lemmas of its kit that are its own (the room, the count read, the path); its claim and build; and what it writes, from the calls' laws alone ("A file of several modules") |
-| `examples/dot/dot_obj.shard`, `examples/sqdiff/sqdiff_obj.shard`, `examples/gap/gap_obj.shard`, `examples/addto/addto_obj.shard`, `examples/both/both_obj.shard`, `examples/total/total_obj.shard` | each module's intermediate code, by hand: the code as data. `sqdiff`'s calls `dot`, `gap`'s `sqdiff`, `both`'s `addto` and `dot`, and `total`'s `both` and `dot`, each as a function outside its module. `addto`'s loop has a store |
-| `examples/sqdiff/sqdiff_src.shard`, `examples/gap/gap_src.shard`, `examples/total/total_src.shard` | the meanings of `sqdiff`, `gap` and `total`, functions over two lists, and their values on the sample |
-| `examples/dot/dot/` | `dot`'s module. `mod.req.shard`, the view: the signature `dot_lo`, the laws `dot_lo_means` and `dot_prog_tie`, and from them that the code's run answers whatever the low form's answer says (`dot_ans_tie`) and answers the meaning's value (`dot_answer`). Behind it: `low.shard` the loop with its two cases, `mean.shard` the loop against the meaning, `tie.shard` the loop's code against the loop, `dot.shard` the low form and the two laws' proofs |
-| `examples/sqdiff/sqdiff/`, `examples/gap/gap/` | the modules of the two callers. Each view: the signature `F_lo`, the laws `F_lo_means` and `F_tie` — the tie with any outside functions whose function 0 answers as the callee's low form —, the module's outside functions by their answers (`F_ext`), and `F_prog_tie`, `F_ans_tie`, `F_answer` from the laws. Each implementation (`F/F.shard`) has the callee's view and no more of the callee |
-| `examples/addto/addto/` | the module of the function that writes. `mod.req.shard`, the view: the signature `addto_lo`, the laws `addto_lo_means`, `addto_lo_keeps` and `addto_prog_tie`, and `addto_ans_tie` from the last. Behind it: `low.shard` the loop with its two cases, `mean.shard` the loop against the meaning and what the loop leaves alone, `tie.shard` the loop's code against the loop, `addto.shard` the low form and the three laws' proofs |
-| `examples/both/both/`, `examples/total/total/` | the modules of the two callers above it. Each view: the signature `F_lo` with the evidence `addto` asks for, the laws `F_lo_means`, `F_lo_keeps` and `F_tie` — the tie with any outside functions whose function 0 answers as the writing callee's low form and function 1 as `dot`'s —, and `F_ext`, `F_prog_tie`, `F_ans_tie` from them; `total`'s also `total_answer` and the sample |
-| `examples/dot/dot_hand.shard` | the hand-written `dot` at the seam, a consumer of `dot`'s view: from the author's contract, given the lists read out of the machine's memory, and the view's first fact on the answer's memory, `dot_hand_realizes` |
-| `examples/dot/`: `dot_file.shard` `dot_run.shard` `dot_main.shard` | `dot` compiled and its file; the two theorems above; the file written |
-| `examples/sqdiff/`: `sqdiff_hand_file.shard` `sqdiff_hand_run.shard` `sqdiff_hand_main.shard` | `sqdiff` compiled after the hand-written `dot`, and that file (names `sqh_`); the outside function's fact, the module's theorem met and the theorem that the file exits with 27; the file written |
-| `examples/sqdiff/`: `sqdiff_comp_file.shard` `sqdiff_comp_run.shard` `sqdiff_comp_main.shard` | the same with `dot`'s compiled module in the hand-written lines' place (names `sqc_`) |
-| `examples/gap/`: `gap_file.shard` `gap_run.shard` `gap_main.shard` | three functions deep: the hand-written `dot`, `sqdiff`'s module and `gap`'s compiled after it (names `gp_`); a statement at each seam, the module's theorem met twice and the theorem that the file exits with 54; the file written |
-| `examples/total/`: `total_file.shard` `total_run.shard` `total_main.shard` | the function that writes and its two callers: the hand-written `dot`, then the modules of `addto`, `both` and `total` compiled after it (names `tt_`); a statement at each seam, the module's theorem met three times and the theorem that the file exits with 75; the file written |
 
 ### `test/`
 
@@ -1717,39 +1574,38 @@ three words and their count. The theorem is for every start `(start_at lo sp hi 
 the words the file needs — its data's, the function's stack need, the return address — stand
 under the stack pointer, and nothing else is known of where the stack is. So no address of a
 buffer is a number: the evidence about a buffer is that of a stretch of the data from any
-address (`stretch.shard`: `start_buf`, `start_apart`, `start_holds`), and the start-up's
+address (`stretch.shard` `data_rs`; `start_rep.shard`), and the start-up's
 instructions take the stack pointer as they find it.
 
 A file's own facts — the pass answers this listing, the assembler these bytes, the listing lies
 at these addresses, the code ends at or below the table's end — are closed computations (`rfl`,
-`decide`): ten in `examples/dot/dot_file.shard`, the same ten in `test/calls/calls_file.shard`, in each of `sqdiff`'s two files those and one more —
-that the hand-written rows are rows of the file's table, or that the second module's listing
-stands in it —, in `examples/gap/gap_file.shard` those for two compiled modules and the rows, and in
-`examples/total/total_file.shard` those for three and the rows. For a file made by its build they are
+`decide`): ten in `test/calls/calls_file.shard`. For a file made by its build they are
 premises of `x86/file.shard`'s theorem — those for the module, that `write_all`'s code stands
 in the table, and that the table ends below 2^47 —, closed by computation in the build's run.
 
 ## Not here
 
 - the step from a definition to intermediate code by rule, and, for all but twenty-nine programs, the
-  proofs above the pass made by a tool: a function's low form, its intermediate code and its
-  two facts are by hand, but for the ties and the files of `greet`, `say`, `show`, `up`, `skip`,
+  proofs above the pass made by a tool: the intermediate code and the ties of `calls` and
+  `argsum` are by hand, but for the ties and the files of `greet`, `say`, `show`, `up`, `skip`,
   `tally`, `under`, `rev`, `thrice`, `nest`, `tree`, `lex`, `tell`, `scratch`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mirror` and `mend`, which each program's build
-  proves and writes — and the ties of `fills`, of `own` and of `ownf`, functions with no file —, and the code and claims of the last twelve and of `fills`, which a producer wrote; the file of a program of
-  the older modules behind views (`dot`, `sqdiff`, `gap`, `total`) is linked by hand — a
-  file a build makes is of modules whose ties a build makes (`x86/file.shard`) —; and no fact is made of a function of a meaning that matches on more than
+  proves and writes — and the ties of `fills`, of `own` and of `ownf`, functions with no file —, and the code and claims of the last twelve and of `fills`, which a producer wrote; and no fact is made of a function of a meaning that matches on more than
   one argument or on one whose type is not a type by name, or whose measure counts on two arguments
   (`stop_walk.shard`): a lemma the kit names stands in;
 - a walk that settles a meaning's test which is not a comparison of numbers, ties a loop
   whose measure two arguments change, or carries a word through a product;
 - a rule of `iends` for a tail call of an outside function: no proof here uses one;
-- hand-written code at the seam that writes memory or keeps a frame. The trial's hand-written
-  `addto` and `both` (`v3/models/x86/buffers_facts.shard`) are not at the seam: their contracts
-  are in their own form, over the trial's one table, and `addto`'s leaves the result register
-  as the loop left it, where the low form's word is 0;
-- a second implementation of a writer's view, proven from the view alone;
-- two functions in one chain that write different buffers, and a function that writes what its
-  arguments do not name;
+- hand-written code at the seam but the system call's: the trial's three contracts
+  (`v3/models/x86/buffers_facts.shard`: a sum of products over two buffers, a sum written
+  into the first, a caller of the two that keeps a frame) are the model's own, in their own
+  form over the trial's one table, and none is met through the seam's statement; the law by
+  which a contract of another form would be (`x86/seam_laws.shard` `realizes_sub`) has no
+  use in the tree;
+- a module that keeps a low form, and a file linked by hand of modules behind views: the
+  six modules that did are retired (`docs/LAW.md` §6, 51);
+- a library's function that writes a buffer its caller names, behind a view, with what each
+  caller above it then states of itself; two functions in one chain that write different
+  buffers, and a function that writes what its arguments do not name;
 - `say`'s and `argsum`'s ties by the representations of `rep.shard`: each proves in place
   the facts those lemmas give;
 - a store of one byte, a division: `up` stores a word and writes its first byte, and code
@@ -1758,17 +1614,14 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   file's data has room by a test of a length, and says what is done where it has not —, a
   list made back to front or in place, a function that stores more than one byte past the
   list it reads and a program that writes two regions;
-- what a function that writes reads, as a fact: `reads_on` is for a function that only reads;
 - a view, in the form a seam now has, of a function that takes or returns a value of a type
   the meaning declares — a chain of cells, a tree: `tell`'s library takes a string of bytes;
-- hand-written code at another address: `dot`'s contract is over its own rows, at the addresses
-  it was written for, so a file has it at 4194547 — where the lines after the sample's
-  start-up stand — or not at all;
-- an outside function's answer that a program computes: `ans_on` is decided by no program, so
-  the evaluator does not run a caller's intermediate code against it;
-- a file of the tree with data other than the sample's: the function each of seven files
-  enters takes the sample's three words, so the first program's entry takes two addresses it
-  does not use; a file whose data is initialized otherwise than by its start-up's pushes;
+- an outside function's answer that a program computes: a compiled callee's is its run's
+  outcome, taken by choice, so the evaluator does not run a caller's intermediate code
+  against it;
+- a file of the tree's two hand-proven programs with data other than the sample's: the
+  first program's entry takes the sample's three words, two of them addresses it does not
+  use; a file whose data is initialized otherwise than by its start-up's pushes;
 - of what is outside a process: a function that reads, a descriptor other than the standard
   output, a call of the evaluator's host
   (`v3/std/host.shard`); a module behind a view whose answer is an outcome — the views state
@@ -1780,7 +1633,9 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
   `up`, the statements of their ties and the kits their build programs hand the walk are
   by hand — the proofs are not —, and the World a meaning takes is a parameter no code
   holds, which nothing in the language marks;
-- a file's facts stated once for any module: each of the nine files states its own;
+- a file's facts stated once for any module, for a file written by hand: `calls`'s and
+  `argsum`'s each state their own (a file made by its build has them as premises of
+  `x86/file.shard`'s theorem);
 - of a library behind a view linked by a build (`tell`): a link over a LIST of modules — the
   file is `write_all`, ONE library whose only outside function is `write_all`, and the
   program —; a call of a library's function that writes memory or the World (`ext_at.shard`
@@ -1792,7 +1647,7 @@ in the table, and that the table ends below 2^47 —, closed by computation in t
 
 ## Tests
 
-Nineteen entrypoints of the suite, in `test/` (they source `v3/kernel/test/x86_common.sh`,
+Twelve entrypoints of the suite, in `test/` (they source `v3/kernel/test/x86_common.sh`,
 which the model's tests share): `compile_file_test.sh` (the
 libraries a file made by its build rests on, `x86/file.shard` and `start_rep.shard`, and for a
 file with a library linked `ext_at.shard` and `lnk.shard`: the file's
@@ -1818,20 +1673,14 @@ of its arguments: the chain accepted to the theorem for every list of them) and
 `compile_argsum_file_test.sh` (its file run with seven lists of arguments by the model and the
 processor); `compile_pass_test.sh` (the machine's
 laws, the pass and its theorem accepted), `compile_calls_test.sh` (the first program's chain
-accepted, to the theorem of its exit status), `compile_modules_test.sh` (the three modules and
-the four files over them in one load with the link: each view's laws discharged, each proof
-resting on the view of what it calls and nothing below, each file's theorem accepted in the
-linked environment on Lean's three axioms and no parameter), `compile_writer_test.sh` (the
-same for the function that writes, its two callers and their file), `compile_calls_file_test.sh`,
-`compile_dot_file_test.sh`, `compile_sqdiff_hand_file_test.sh`,
-`compile_sqdiff_comp_file_test.sh`, `compile_gap_file_test.sh` and
-`compile_total_file_test.sh` (each file run by the model and the processor), `compile_calls_cases_test.sh` (calls of the first program's
+accepted, to the theorem of its exit status), `compile_calls_file_test.sh` (its file run by
+the model and the processor), `compile_calls_cases_test.sh` (calls of the first program's
 functions, of functions with locals in the frame and of the four comparisons, each compared
 between the intermediate machine, the model and the processor). Natively
 each takes under two minutes:
 
 ```sh
-EVAL=v3/bin/eval v3/compile/test/compile_modules_test.sh
+EVAL=v3/bin/eval v3/compile/test/compile_calls_test.sh
 ```
 
 Three more, native only. Two are entrypoints of the suite under `V3_NATIVE=1` and steps of

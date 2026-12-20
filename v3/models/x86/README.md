@@ -301,9 +301,9 @@ check of an index; `addto`'s loop writes into the buffer it was given. Proven:
   address, the callee's registers kept, and memory as it was. `dot_contract_same`: the same where
   the two addresses are one. It is stated over `dot`'s own ten rows (`dot_rows`), not over the
   trial's table, so it holds in any file whose table has those rows at those addresses
-  (`part.shard` `code_in_part`); `both` uses it by that (`dot_rows_in`). From it the compile
-  system proves that these instructions meet its statement at a module's seam, and links a
-  compiled caller against them (`v3/compile/examples/dot/dot_hand.shard`, `v3/compile/README.md`).
+  (`part.shard` `code_in_part`); `both` uses it by that (`dot_rows_in`). No file of the compile
+  system meets these instructions through its statement at a module's seam (`docs/LAW.md` §6,
+  51).
 - `addto_contract`: from such a state, the first buffer mapped to write and its counted words
   clear of the code, of the second buffer and of the return address, the processor comes to a
   state at the return address in which the first buffer's memory holds the list `addto` returns,
