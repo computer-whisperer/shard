@@ -5883,9 +5883,9 @@ measurements; measure again before building on one.
   axioms', and K joins such lists by comparing names; it has not shown as a cost. The
   replay that writes the record: 14 minutes beside two builds. The index: ten minutes on
   the bootstrap with the oracle read, 36 s by its binary. THE SUITE BOTH WAYS (2026-12-20,
-  the binaries, twelve entrypoints at a time): with the record 82 entrypoints, none failed,
-  in 281 s — 2,986 s of entrypoint time; with none, from a second export directory of hard
-  links, 82, none failed, in 359 s — 3,608 s. The two runs' kept outputs are the same on
+  the binaries, twelve entrypoints at a time): with the record 75 entrypoints, none failed,
+  in 230 s — 2,391 s of entrypoint time; with none, from a second export directory of hard
+  links, 75, none failed, in 318 s — 3,238 s. The two runs' kept outputs are the same on
   every entrypoint under `suite_tie.sh` as it stands, and none holds an `INIT:` line: the
   suite's scripts print their own lines, not a load's.
 - A pipeline's minutes by pass, and what its pushes change (2026-12-19; the first two read

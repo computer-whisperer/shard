@@ -1001,7 +1001,7 @@ entrypoint; the log is in the list's order whatever started first. The entrypoin
 exit code is the failure count), `v3/kernel/test/*_test.sh`, the compile system's
 `v3/compile/test/*_test.sh` (the `compile_…` rows below) and `v3/tools/*/test/*_test.sh`.
 `V3_ENGINE=native` runs them on the binaries through the shim; `V3_TEST_OUT=DIR` keeps each
-entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's three tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`, `tie_shapes.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs is a load of the view's implementation checked at 4 GB — on the kept checks of the view when they stand, in minutes when they do not —, and the built program's run after it holds from 1 to 38 GB by the program for one to six minutes (`OPEN.md` §1; `V3_CLAIM_JOBS` is how many `claim_build.sh` starts at a time).
+entrypoint's output, exit status and seconds for `suite_tie.sh`; `V3_NATIVE=1` adds the native tie and the compile step's three tests of a project's build program (`v3/compile/test/claim_build.sh`, `stop_facts.sh`, `tie_shapes.sh`), which run in a lane of their own beside the pool, one after the other: a build of theirs is a load of the view's implementation checked at 4 GB — on the kept checks of the view when they stand, in minutes when they do not —, and the built program's run after it holds from 1 to 20 GB by the program for one to five minutes, the lexer's for twenty (`OPEN.md` §1; `V3_CLAIM_JOBS` is how many `claim_build.sh` starts at a time).
 Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove it on exit.
 
 | entrypoint | purpose |
@@ -1198,7 +1198,7 @@ theorem so, whatever is kept (`toolchain_check.sh`, `--init-whole`). The two sui
 stand on different sides — one job found the record, the other started before it was kept
 —, and they tie all the same: a load's records are the same bytes either way
 (`init_stated_test.sh`), and no entrypoint's kept output holds the one line by which a
-load's command says what it took, `INIT: …` — the suite's 82 outputs with a record and with
+load's command says what it took, `INIT: …` — the suite's 75 outputs with a record and with
 none are the same under the comparison's own normalization (`DECISIONS.md`, Measured). An
 entrypoint that came to print that line would differ there between two such jobs, and
 nothing is normalized for it.
