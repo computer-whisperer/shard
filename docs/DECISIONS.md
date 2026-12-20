@@ -4079,7 +4079,8 @@ entries are explained under "Measured" at the end.
     to be one by a hash. `SHAPE.md` §5 turns down a hash as an authority for identity in
     the system, and a record's stamp was agreed as a line's key and no more (Build and
     gates); here a hash stands for the identity of a file between two jobs, and `LAW.md`
-    §4 says so. Not the export itself carried by the cache, which would make the two one
+    §4 says so (the owner, of the two ways put: "We can keep the sha256 as the link.").
+    Not the export itself carried by the cache, which would make the two one
     file: every job would then read a kept export where it builds its own, and an export
     built again that hashes as the one replayed is the better evidence of what it is. The
     record is of an export and not of a commit, as on a development machine: the suites of

@@ -910,9 +910,12 @@ admitted that the logic does not derive.
     fine." (An assent with no reason given: checkpoints, the departures with it.) Built
     of it: the `replay` job keeps its record, and a suite job puts it beside the export
     it built where the record names that export's and that oracle's byte counts and
-    sha256 (§4; `KERNEL.md`, "Build and gates"). The agent's, in building it: that those
-    figures are what ties the two exports — the other way, the export itself carried by
-    the cache, was not built —; and that a pipeline which is not a push's uses no record.
+    sha256 (§4; `KERNEL.md`, "Build and gates"). Put to the owner with the build: in CI
+    a hash then stands for the identity of the export between two jobs, where `SHAPE.md`
+    §5 turns down a hash as an authority — keep it, the agent's lean, or carry the export
+    itself by the cache, so that a suite reads the very file the replay read. The owner:
+    "We can keep the sha256 as the link." (An assent to a stated lean: a checkpoint.) The
+    agent's, not put as a choice: that a pipeline which is not a push's uses no record.
     Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
