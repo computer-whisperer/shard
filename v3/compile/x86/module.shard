@@ -58,7 +58,7 @@
 (def fs_ok
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -68,13 +68,14 @@
   Prop
   (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
     (-> (= (fn_at p i) (some g)) (= (pair_at fs i) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw dp)) rs (wfn_ans p wx rs dp g)))))
+      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw dp)) ds
+        (fun ((rs (List Seg))) (wfn_ans p wx rs dp g))))))
 ;; every function with an entry in the table zs — the callees of the calls that may nest —
 ;; realizes its answer there ONE LEVEL DOWN, where there is a level below
 (def zs_ok
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -84,8 +85,8 @@
   Prop
   (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
     (-> (Not (= dp 0)) (= (fn_at p i) (some g)) (= (pair_at zs i) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw (- dp 1))) rs
-        (wfn_ans p wx rs (- dp 1) g)))))
+      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw (- dp 1))) ds
+        (fun ((rs (List Seg))) (wfn_ans p wx rs (- dp 1) g))))))
 ;; the functions gs are the program p from the index k on
 (def suffix_at ((p (List IFn)) (k Nat) (gs (List IFn))) Prop
   (forall ((i Nat) (g IFn)) (-> (= (fn_at gs i) (some g)) (= (fn_at p (+ k i)) (some g)))))
@@ -96,7 +97,7 @@
 (theorem env_of
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -108,10 +109,10 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
-   (hfs (fs_ok p wx rs dp tbl clo chi fs bw))
-   (hzs (zs_ok p wx rs dp tbl clo chi zs bw)))
-  (env_ok p wx rs dp tbl clo chi xs fs zs bw)
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans wx j)))))
+   (hfs (fs_ok p wx ds dp tbl clo chi fs bw))
+   (hzs (zs_ok p wx ds dp tbl clo chi zs bw)))
+  (env_ok p wx ds dp tbl clo chi xs fs zs bw)
   (by
     (intro cal n en)
     (cases cal
@@ -131,10 +132,10 @@
                  (isTrue (e) (intro h)
                    (have hp (= (pair_at fs i) (some en)) (rw (<- h)) (rw (if_pos e)) rfl)
                    (apply
-                     (wrealizes_sub tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw dp)) rs
-                       (wfn_ans p wx rs dp g)
-                       (cal_ans p wx rs dp (CFn i) n))
-                     ((intro vs m o out ha)
+                     (wrealizes_sub tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw dp)) ds
+                       (fun ((rs (List Seg))) (wfn_ans p wx rs dp g))
+                       (cal_ans p wx dp (CFn i) n))
+                     ((intro rs vs m o out ha)
                       (cases (And.right ha)
                         ((intro (n1 hn)
                            (have hl (= (List.length vs) (IFn.params g))
@@ -153,9 +154,9 @@
                      ((exact (hfs i g en hf hp)))))))))))
        (CExt (j) (intro h) (have hj (= (pair_at xs j) (some en)) (exact h))
          (apply
-           (wrealizes_sub tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)
-             (cal_ans p wx rs dp (CExt j) n))
-           ((intro vs m o out ha) (cases (And.right ha) ((intro (n1 hn) (exact hn)))))
+           (wrealizes_sub tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans wx j)
+             (cal_ans p wx dp (CExt j) n))
+           ((intro rs vs m o out ha) (cases (And.right ha) ((intro (n1 hn) (exact hn)))))
            ((exact (hx j en hj)))))
        (CRec (i) (unfold callee_at)
          (cases (fn_at p i) hf
@@ -175,9 +176,9 @@
                    (cases (Nat.decEq dp 0)
                      ((isTrue (hz)
                         (show
-                          (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw (- dp 1))) rs
-                            (cal_ans p wx rs dp (CRec i) n)))
-                        (intro c vs m f o out hcode hargs hroom hdo hag hans)
+                          (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw (- dp 1))) ds
+                            (cal_ans p wx dp (CRec i) n)))
+                        (intro c rs vs m f o out hcode hargs hroom hdo hra hag hans)
                         (cases (And.right hans)
                           ((intro (n1 hn)
                              (have h2 (= (@Option.none Outcome) (some out))
@@ -187,10 +188,10 @@
                       (isFalse (hz)
                         (apply
                           (wrealizes_sub tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw (- dp 1)))
-                            rs
-                            (wfn_ans p wx rs (- dp 1) g)
-                            (cal_ans p wx rs dp (CRec i) n))
-                          ((intro vs m o out ha)
+                            ds
+                            (fun ((rs (List Seg))) (wfn_ans p wx rs (- dp 1) g))
+                            (cal_ans p wx dp (CRec i) n))
+                          ((intro rs vs m o out ha)
                            (cases (And.right ha)
                              ((intro (n1 hn)
                                 (have hl (= (List.length vs) (IFn.params g))
@@ -295,7 +296,7 @@
 (def mod_fact
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -308,12 +309,12 @@
   (forall ((fs (List (Prod Nat Nat))) (a Nat) (code (List Instr)) (fo (List (Prod Nat Nat))))
     (-> (= (cmod xs fs zs bw p a gs) (some (Prod.mk code fo))) (placed tbl a code)
       (suffix_at p (List.length fs) gs)
-      (fs_ok p wx rs dp tbl clo chi fs bw)
-      (fs_ok p wx rs dp tbl clo chi fo bw))))
+      (fs_ok p wx ds dp tbl clo chi fs bw)
+      (fs_ok p wx ds dp tbl clo chi fo bw))))
 (theorem mod_step
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -332,14 +333,14 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
-   (hzs (zs_ok p wx rs dp tbl clo chi zs bw))
-   (ih (mod_fact p wx rs dp tbl clo chi xs zs bw r))
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans wx j)))))
+   (hzs (zs_ok p wx ds dp tbl clo chi zs bw))
+   (ih (mod_fact p wx ds dp tbl clo chi xs zs bw r))
    (h (= (cmod xs fs zs bw p a (cons g r)) (some (Prod.mk code fo))))
    (hp (placed tbl a code))
    (hsuf (suffix_at p (List.length fs) (cons g r)))
-   (hfs (fs_ok p wx rs dp tbl clo chi fs bw)))
-  (fs_ok p wx rs dp tbl clo chi fo bw)
+   (hfs (fs_ok p wx ds dp tbl clo chi fs bw)))
+  (fs_ok p wx ds dp tbl clo chi fo bw)
   (by
     (cases (cmod_cons_inv xs fs zs bw p a g r code fo h)
       ((intro (cg g1) (have hcg (= (cfn xs fs zs bw p a g) (some cg)) (exact (And.left g1)))
@@ -359,16 +360,16 @@
               (have h0 (= (fn_at (cons g r) 0) (some g)) rfl)
               (have hg0 (= (fn_at p (List.length fs)) (some g)) (exact (hsuf 0 g h0)))
               (have hreal
-                (wrealizes tbl clo chi a (+ (fneed xs fs zs bw p g) (* bw dp)) rs
-                  (wfn_ans p wx rs dp g))
+                (wrealizes tbl clo chi a (+ (fneed xs fs zs bw p g) (* bw dp)) ds
+                  (fun ((rs (List Seg))) (wfn_ans p wx rs dp g)))
                 (exact
-                  (cfn_ok p wx rs dp tbl clo chi xs fs zs bw a g cg hall hchi
-                    (env_of p wx rs dp tbl clo chi xs fs zs bw hx hfs hzs)
+                  (cfn_ok p wx ds dp tbl clo chi xs fs zs bw a g cg hall hchi
+                    (env_of p wx ds dp tbl clo chi xs fs zs bw hx hfs hzs)
                     hg0
                     hcg
                     p1)))
               (have hfs2
-                (fs_ok p wx rs dp tbl clo chi
+                (fs_ok p wx ds dp tbl clo chi
                   (List.append fs (cons (Prod.mk a (fneed xs fs zs bw p g)) nil))
                   bw)
                 (intro i g2x en hf hpa)
@@ -413,7 +414,7 @@
 (theorem mod_all
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -426,17 +427,17 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
-   (hzs (zs_ok p wx rs dp tbl clo chi zs bw))
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans wx j)))))
+   (hzs (zs_ok p wx ds dp tbl clo chi zs bw))
    (gs (List IFn)))
-  (mod_fact p wx rs dp tbl clo chi xs zs bw gs)
+  (mod_fact p wx ds dp tbl clo chi xs zs bw gs)
   (by
     (induction gs
       ((nil () (intro fs a code fo h hp hsuf hfs) (rw (cmod_nil xs fs zs bw p a code fo h))
          (exact hfs))
        (cons (g r ih) (intro fs a code fo h hp hsuf hfs)
          (exact
-           (mod_step p wx rs dp tbl clo chi xs zs bw g r fs a code fo hall hchi hx hzs ih h hp hsuf
+           (mod_step p wx ds dp tbl clo chi xs zs bw g r fs a code fo hall hchi hx hzs ih h hp hsuf
              hfs)))))))
 ;; THE MODULE AT EVERY DEPTH. A program p compiled from the address base with a table zs and
 ;; bw words a level, given each external's entry and need (xs): where the pass answers a
@@ -449,7 +450,7 @@
 (theorem mod_deep
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -464,14 +465,14 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans wx j)))))
    (hc (= (cmod xs nil zs bw p base p) (some (Prod.mk listing fo))))
    (hzf
      (forall ((i Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at zs i) (some en)) (= (pair_at fo i) (some en)))))
    (hpl (placed tbl base listing))
    (dp Nat))
-  (fs_ok p wx rs dp tbl clo chi fo bw)
+  (fs_ok p wx ds dp tbl clo chi fo bw)
   (by
     (have hsuf (suffix_at p (List.length (@List.nil (Prod Nat Nat))) p)
       (intro i g h)
@@ -480,29 +481,29 @@
       (exact h))
     (induction dp
       ((zero ()
-         (have hzs (zs_ok p wx rs 0 tbl clo chi zs bw)
+         (have hzs (zs_ok p wx ds 0 tbl clo chi zs bw)
            (intro i g en hz)
            (exact (absurd (Eq.refl 0) hz)))
-         (have hfs0 (fs_ok p wx rs 0 tbl clo chi nil bw)
+         (have hfs0 (fs_ok p wx ds 0 tbl clo chi nil bw)
            (intro i g en hf hpa)
            (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact hpa))
            (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
          (exact
-           (mod_all p wx rs 0 tbl clo chi xs zs bw hall hchi hx hzs p nil base listing fo hc hpl
+           (mod_all p wx ds 0 tbl clo chi xs zs bw hall hchi hx hzs p nil base listing fo hc hpl
              hsuf hfs0)))
        (succ (d1 ih)
-         (have hzs (zs_ok p wx rs (Nat.succ d1) tbl clo chi zs bw)
+         (have hzs (zs_ok p wx ds (Nat.succ d1) tbl clo chi zs bw)
            (intro i g en hz hf hp)
            (show
-             (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw d1)) rs
-               (wfn_ans p wx rs d1 g)))
+             (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* bw d1)) ds
+               (fun ((rs (List Seg))) (wfn_ans p wx rs d1 g))))
            (exact (ih i g en hf (hzf i en hp))))
-         (have hfs0 (fs_ok p wx rs (Nat.succ d1) tbl clo chi nil bw)
+         (have hfs0 (fs_ok p wx ds (Nat.succ d1) tbl clo chi nil bw)
            (intro i g en hf hpa)
            (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact hpa))
            (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
          (exact
-           (mod_all p wx rs (Nat.succ d1) tbl clo chi xs zs bw hall hchi hx hzs p nil base listing
+           (mod_all p wx ds (Nat.succ d1) tbl clo chi xs zs bw hall hchi hx hzs p nil base listing
              fo
              hc
              hpl
@@ -609,7 +610,7 @@
 (theorem wmodule_deep
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -622,16 +623,16 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans wx j)))))
    (hc (= (compile xs p base) (some (Prod.mk listing fo))))
    (hpl (placed tbl base listing))
    (dp Nat))
   (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
     (-> (= (fn_at p i) (some g)) (= (pair_at fo i) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* (compile_bw xs p base) dp)) rs
-        (wfn_ans p wx rs dp g))))
+      (wrealizes tbl clo chi (Prod.fst en) (+ (Prod.snd en) (* (compile_bw xs p base) dp)) ds
+        (fun ((rs (List Seg))) (wfn_ans p wx rs dp g)))))
   (exact
-    (mod_deep p wx rs tbl clo chi xs (compile_zs xs p base) (compile_bw xs p base) base listing fo
+    (mod_deep p wx ds tbl clo chi xs (compile_zs xs p base) (compile_bw xs p base) base listing fo
       hall
       hchi
       hx
@@ -644,7 +645,7 @@
 (theorem wmodule_realizes
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -657,13 +658,14 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans wx j)))))
    (hc (= (compile xs p base) (some (Prod.mk listing fo))))
    (hpl (placed tbl base listing)))
   (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
     (-> (= (fn_at p i) (some g)) (= (pair_at fo i) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wfn_ans p wx rs 0 g))))
-  (exact (wmodule_deep p wx rs tbl clo chi xs base listing fo hall hchi hx hc hpl 0)))
+      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds
+        (fun ((rs (List Seg))) (wfn_ans p wx rs 0 g)))))
+  (exact (wmodule_deep p wx ds tbl clo chi xs base listing fo hall hchi hx hc hpl 0)))
 
 
 ;; ---- one function alone: its callees are externals -----------------------------------------------
@@ -673,7 +675,7 @@
 (theorem wfn_realizes_ext
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -686,23 +688,23 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans wx j)))))
+         (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans wx j)))))
    (hself (= (fn_at p 0) (some g)))
    (hc (= (cfn xs nil nil 0 p a g) (some code)))
    (hpl (placed tbl a code)))
-  (wrealizes tbl clo chi a (fneed xs nil nil 0 p g) rs (wfn_ans p wx rs 0 g))
+  (wrealizes tbl clo chi a (fneed xs nil nil 0 p g) ds (fun ((rs (List Seg))) (wfn_ans p wx rs 0 g)))
   (by
-    (have hfs0 (fs_ok p wx rs 0 tbl clo chi nil 0)
+    (have hfs0 (fs_ok p wx ds 0 tbl clo chi nil 0)
       (intro i g0 en hf hpa)
       (have hn (= (@Option.none (Prod Nat Nat)) (some en)) (exact hpa))
       (exact (absurd (Eq.symm hn) (Option.some_ne_none en))))
-    (have hzs (zs_ok p wx rs 0 tbl clo chi nil 0)
+    (have hzs (zs_ok p wx ds 0 tbl clo chi nil 0)
       (intro i g0 en hz)
       (exact (absurd (Eq.refl 0) hz)))
     (have hs (= (fn_at p (List.length (@List.nil (Prod Nat Nat)))) (some g)) (exact hself))
     (exact
-      (cfn_ok p wx rs 0 tbl clo chi xs nil nil 0 a g code hall hchi
-        (env_of p wx rs 0 tbl clo chi xs nil nil 0 hx hfs0 hzs)
+      (cfn_ok p wx ds 0 tbl clo chi xs nil nil 0 a g code hall hchi
+        (env_of p wx ds 0 tbl clo chi xs nil nil 0 hx hfs0 hzs)
         hs
         hc
         hpl))))
@@ -714,32 +716,32 @@
 ;; answers name nothing outside are the ones above.
 (theorem lift_ext
   ((ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (e Nat)
    (k Nat)
    (j Nat)
-   (hr (realizes tbl clo chi e k rs (ext_ans ext j))))
-  (wrealizes tbl clo chi e k rs (wext_ans (wlift ext) j))
+   (hr (realizes tbl clo chi e k ds (ext_ans ext j))))
+  (wrealizes tbl clo chi e k ds (wext_ans (wlift ext) j))
   (by
-    (intro c vs m f o out hcode hargs hroom hdo hag)
-    (show (-> (= (wlift ext j vs m o) (some out)) (arrives rs f k c (at_pc c (w64 e)) o out)))
+    (intro c rs vs m f o out hcode hargs hroom hdo hra hag)
+    (show (-> (= (wlift ext j rs vs m o) (some out)) (arrives ds f k c (at_pc c (w64 e)) o out)))
     (unfold wlift)
     (reduce)
     (cases (ext j vs m) hq
       ((none () (reduce) (intro h0) (exact (absurd (Eq.symm h0) (Option.some_ne_none out))))
        (some (q) (reduce) (intro h0)
-         (have ha (ext_ans ext j vs m (Prod.fst q) (Prod.snd q))
+         (have ha (ext_ans ext j rs vs m (Prod.fst q) (Prod.snd q))
            (show (= (ext j vs m) (some (Prod.mk (Prod.fst q) (Prod.snd q)))))
            (exact hq))
          (rw (<- (Option.some.inj h0)))
-         (show (rets rs f k c (at_pc c (w64 e)) o (Prod.fst q) (Prod.snd q) o))
-         (exact (hr c vs (Prod.fst q) m (Prod.snd q) f o hcode hargs hroom hdo hag ha)))))))
+         (show (rets ds f k c (at_pc c (w64 e)) o (Prod.fst q) (Prod.snd q) rs o))
+         (exact (hr c rs vs (Prod.fst q) m (Prod.snd q) f o hcode hargs hroom hdo hra hag ha)))))))
 (theorem lift_exts
   ((ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -747,35 +749,36 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (realizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (ext_ans ext j))))))
+         (realizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (ext_ans ext j))))))
   (forall ((j Nat) (en (Prod Nat Nat)))
     (-> (= (pair_at xs j) (some en))
-      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (wext_ans (wlift ext) j))))
+      (wrealizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (wext_ans (wlift ext) j))))
   (by
     (intro j en h)
-    (exact (lift_ext ext rs tbl clo chi (Prod.fst en) (Prod.snd en) j (hx j en h)))))
+    (exact (lift_ext ext ds tbl clo chi (Prod.fst en) (Prod.snd en) j (hx j en h)))))
 (theorem unlift_fn
   ((p (List IFn))
    (ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
    (e Nat)
    (k Nat)
    (g IFn)
-   (hr (wrealizes tbl clo chi e k rs (wfn_ans p (wlift ext) rs 0 g))))
-  (realizes tbl clo chi e k rs (fn_ans p ext rs g))
+   (hr (wrealizes tbl clo chi e k ds (fun ((rs (List Seg))) (wfn_ans p (wlift ext) rs 0 g)))))
+  (realizes tbl clo chi e k ds (fun ((rs (List Seg))) (fn_ans p ext rs g)))
   (by
-    (intro c vs v m m2 f o hcode hargs hroom hdo hag hans)
-    (have hw (wfn_ans p (wlift ext) rs 0 g vs m o (ORet v m2 o))
+    (intro c rs vs v m m2 f o hcode hargs hroom hdo hra hag hans0)
+    (have hans (fn_ans p ext rs g vs m v m2) (exact hans0))
+    (have hw (wfn_ans p (wlift ext) rs 0 g vs m o (ORet v m2 rs o))
       (exact (And.intro (And.left hans) ((And.right hans) o))))
-    (exact (hr c vs m f o (ORet v m2 o) hcode hargs hroom hdo hag hw))))
+    (exact (hr c rs vs m f o (ORet v m2 rs o) hcode hargs hroom hdo hra hag hw))))
 ;; THE MODULE'S THEOREM for answers that name nothing outside the process
 (theorem module_realizes
   ((p (List IFn))
    (ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -788,18 +791,19 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (realizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (ext_ans ext j)))))
+         (realizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (ext_ans ext j)))))
    (hc (= (compile xs p base) (some (Prod.mk listing fo))))
    (hpl (placed tbl base listing)))
   (forall ((i Nat) (g IFn) (en (Prod Nat Nat)))
     (-> (= (fn_at p i) (some g)) (= (pair_at fo i) (some en))
-      (realizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (fn_ans p ext rs g))))
+      (realizes tbl clo chi (Prod.fst en) (Prod.snd en) ds
+        (fun ((rs (List Seg))) (fn_ans p ext rs g)))))
   (by
     (intro i g en hf hp)
     (exact
-      (unlift_fn p ext rs tbl clo chi (Prod.fst en) (Prod.snd en) g
-        (wmodule_realizes p (wlift ext) rs tbl clo chi xs base listing fo hall hchi
-          (lift_exts ext rs tbl clo chi xs hx)
+      (unlift_fn p ext ds tbl clo chi (Prod.fst en) (Prod.snd en) g
+        (wmodule_realizes p (wlift ext) ds tbl clo chi xs base listing fo hall hchi
+          (lift_exts ext ds tbl clo chi xs hx)
           hc
           hpl
           i
@@ -811,7 +815,7 @@
 (theorem fn_realizes_ext
   ((p (List IFn))
    (ext (-> Nat (List (BitVec 64)) Mem (Option (Prod (BitVec 64) Mem))))
-   (rs (List Seg))
+   (ds (List Seg))
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
    (chi Nat)
@@ -824,15 +828,15 @@
    (hx
      (forall ((j Nat) (en (Prod Nat Nat)))
        (-> (= (pair_at xs j) (some en))
-         (realizes tbl clo chi (Prod.fst en) (Prod.snd en) rs (ext_ans ext j)))))
+         (realizes tbl clo chi (Prod.fst en) (Prod.snd en) ds (ext_ans ext j)))))
    (hself (= (fn_at p 0) (some g)))
    (hc (= (cfn xs nil nil 0 p a g) (some code)))
    (hpl (placed tbl a code)))
-  (realizes tbl clo chi a (fneed xs nil nil 0 p g) rs (fn_ans p ext rs g))
+  (realizes tbl clo chi a (fneed xs nil nil 0 p g) ds (fun ((rs (List Seg))) (fn_ans p ext rs g)))
   (exact
-    (unlift_fn p ext rs tbl clo chi a (fneed xs nil nil 0 p g) g
-      (wfn_realizes_ext p (wlift ext) rs tbl clo chi xs a g code hall hchi
-        (lift_exts ext rs tbl clo chi xs hx)
+    (unlift_fn p ext ds tbl clo chi a (fneed xs nil nil 0 p g) g
+      (wfn_realizes_ext p (wlift ext) ds tbl clo chi xs a g code hall hchi
+        (lift_exts ext ds tbl clo chi xs hx)
         hself
         hc
         hpl))))

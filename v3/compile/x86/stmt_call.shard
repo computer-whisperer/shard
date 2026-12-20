@@ -9,6 +9,7 @@
 (use std.mem)
 (use compile.x86.code)
 (use compile.x86.inv)
+(use compile.x86.mem)
 (use compile.ir)
 (use compile.ir_laws)
 (use models.x86.linux)
@@ -41,6 +42,7 @@
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -71,7 +73,7 @@
    (m1 Mem)
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hrk (= (wrun n1 p wx rs dp k (upd ls x v1) m1 o) (some out)))
    (hx (< x nl))
    (hck
@@ -91,9 +93,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag6 (agree rs m1 (Cpu.mem c6)))
-   (hkm6 (kept_mem rs f (+ d 6) (Cpu.mem c0) (Cpu.mem c6)))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c6 o out)
+   (hkm6 (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) (Cpu.mem c6)))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c6 ds rs)))
+  (arrives ds f (+ d 6) c0 c6 o out)
   (by
     (have w6b (framed c0 tbl clo chi f (+ d 6) (Cpu.mem c6) c6 j (app sl (saved c0)))
       (exact
@@ -108,7 +111,7 @@
         (+ a (+ (isize ca) (+ 5 (List.length (encode (st_loc x)))))))
       (arith))
     (exact
-      (store_k p wx rs dp tbl clo chi xs fs ts zs bw n1 x k ls m1 o out c6 (+ (+ a (isize ca)) 5)
+      (store_k p wx rs ds dp tbl clo chi xs fs ts zs bw n1 x k ls m1 o out c6 (+ (+ a (isize ca)) 5)
         (+ a (+ (isize ca) (+ 5 (List.length (encode (st_loc x))))))
         ck
         c0
@@ -137,12 +140,14 @@
         hj
         hag6
         hkm6
-        hdo))))
+        hdo
+        hra))))
 ;; the machine's part of a call: the arguments, the law of a call, the way on
 (theorem call_core
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -175,14 +180,14 @@
    (kc Nat)
    (ca (List Instr))
    (ck (List Instr))
-   (A (-> (List (BitVec 64)) Mem Os Outcome Prop))
+   (A (-> (List Seg) (List (BitVec 64)) Mem Os Outcome Prop))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
-   (hreal (wrealizes tbl clo chi ea kc rs A))
-   (hans (A vs mi o q))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
+   (hreal (wrealizes tbl clo chi ea kc ds A))
+   (hans (A rs vs mi o q))
    (hvs (= (ievals rs ls mi es) (some vs)))
-   (hrk (= (wnext n1 p wx rs dp x k ls q) (some out)))
+   (hrk (= (wnext n1 p wx dp x k ls q) (some out)))
    (hx (< x nl))
    (hca (= (cargs es 0 nl) (some ca)))
    (hck
@@ -199,9 +204,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (have p1 (placed tbl a ca)
       (exact
@@ -282,9 +288,10 @@
                          w1
                          (Eq.symm hd))))
                    (have hcl
-                     (called c0 tbl clo chi f (+ d 6) c1 (- j 1) w5 ws5 rs (+ a (isize ca)) 5 o q)
+                     (called c0 tbl clo chi f (+ d 6) c1 (- j 1) w5 ws5 ds (+ a (isize ca)) 5 o q)
                      (exact
-                       (call_law c0 tbl clo chi f (+ d 6) m0 c1 (- j 1) w5 ws5 rs mi vs o q ea kc A
+                       (call_law c0 tbl clo chi f (+ d 6) m0 c1 (- j 1) w5 ws5 rs ds mi vs o q ea kc
+                         A
                          (+ a (isize ca))
                          (rel ea (+ a (+ (isize ca) 5)))
                          5
@@ -292,6 +299,7 @@
                          hchi
                          wfr
                          hdo
+                         (ranges_framed hra r1 w w1)
                          hag
                          hkm
                          hreal
@@ -303,22 +311,23 @@
                          htgt)))
                    (have fin
                      (->
-                       (called c0 tbl clo chi f (+ d 6) c1 (- j 1) w5 ws5 rs (+ a (isize ca)) 5 o q)
-                       (-> (= (wnext n1 p wx rs dp x k ls q) (some out))
-                         (arrives rs f (+ d 6) c0 c o out)))
+                       (called c0 tbl clo chi f (+ d 6) c1 (- j 1) w5 ws5 ds (+ a (isize ca)) 5 o q)
+                       (-> (= (wnext n1 p wx dp x k ls q) (some out))
+                         (arrives ds f (+ d 6) c0 c o out)))
                      (cases q
-                       ((ORet (v1 m1 o1)
+                       ((ORet (v1 m1 s1 o1)
                           (show
                             (->
-                              (call_ret c0 tbl clo chi f (+ d 6) c1 (- j 1) w5 ws5 rs
+                              (call_ret c0 tbl clo chi f (+ d 6) c1 (- j 1) w5 ws5 ds
                                 (+ a (isize ca))
                                 5
                                 o
                                 v1
                                 m1
+                                s1
                                 o1)
-                              (-> (= (wrun n1 p wx rs dp k (upd ls x v1) m1 o1) (some out))
-                                (arrives rs f (+ d 6) c0 c o out))))
+                              (-> (= (wrun n1 p wx s1 dp k (upd ls x v1) m1 o1) (some out))
+                                (arrives ds f (+ d 6) c0 c o out))))
                           (intro gg hrk1)
                           (cases gg
                             ((intro (c6 g6)
@@ -329,10 +338,11 @@
                                  (exact
                                    (And.left (And.right (And.right (And.right (And.right g6)))))))
                                (exact
-                                 (arrives_comes rs f (+ d 6) c0 c o c6 o1 out
+                                 (arrives_comes ds f (+ d 6) c0 c o c6 o1 out
                                    (comes_trans c o c1 o c6 o1 (comes_of_reaches c c1 o r1)
                                      (And.left g6))
-                                   (call_out p wx rs dp tbl clo chi xs fs ts zs bw n1 x k ls o1 out
+                                   (call_out p wx s1 ds dp tbl clo chi xs fs ts zs bw n1 x k ls o1
+                                     out
                                      c1
                                      c6
                                      a
@@ -365,13 +375,19 @@
                                      hj
                                      (And.left
                                        (And.right (And.right (And.right (And.right (And.right g6))))))
+                                     (And.left
+                                       (And.right
+                                         (And.right
+                                           (And.right (And.right (And.right (And.right g6)))))))
+                                     hdo
                                      (And.right
-                                       (And.right (And.right (And.right (And.right (And.right g6))))))
-                                     hdo)))))))
+                                       (And.right
+                                         (And.right
+                                           (And.right (And.right (And.right (And.right g6))))))))))))))
                         (OEnd (r)
                           (show
                             (-> (ends_at c1 o r)
-                              (-> (= (some (OEnd r)) (some out)) (arrives rs f (+ d 6) c0 c o out))))
+                              (-> (= (some (OEnd r)) (some out)) (arrives ds f (+ d 6) c0 c o out))))
                           (intro gg he)
                           (rw (<- (Option.some.inj he)))
                           (show (ends_at c o r))
@@ -382,6 +398,7 @@
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
    (rs (List Seg))
+   (ds (List Seg))
    (dp Nat)
    (tbl (List (Prod Nat (Prod Instr Nat))))
    (clo Nat)
@@ -412,8 +429,8 @@
    (sl (List (BitVec 64)))
    (hall (= (all_within tbl clo chi) true))
    (hchi (<= (+ chi 15) 18446744073709551616))
-   (henv (env_ok p wx rs dp tbl clo chi xs fs zs bw))
-   (ih (sim p wx rs dp tbl clo chi xs fs ts zs bw n1))
+   (henv (env_ok p wx ds dp tbl clo chi xs fs zs bw))
+   (ih (sim p wx ds dp tbl clo chi xs fs ts zs bw n1))
    (hrun (= (wrun (FS n1) p wx rs dp (SCall x cal es k) ls mi o) (some out)))
    (hcs (= (cstm xs fs ts zs p nl a (SCall x cal es k)) (some code)))
    (hpl (placed tbl a code))
@@ -424,9 +441,10 @@
    (hsl (= (List.length sl) (nsl nl)))
    (hj (= (+ j (List.length sl)) d))
    (hag (agree rs mi m0))
-   (hkm (kept_mem rs f (+ d 6) (Cpu.mem c0) m0))
-   (hdo (data_ok c0 rs clo chi f (+ d 6))))
-  (arrives rs f (+ d 6) c0 c o out)
+   (hkm (kept_mem ds (Cpu.segs c0) f (+ d 6) (Cpu.mem c0) m0))
+   (hdo (data_ok c0 ds clo chi f (+ d 6)))
+   (hra (ranges_at c ds rs)))
+  (arrives ds f (+ d 6) c0 c o out)
   (by
     (have hx (< x nl) (exact (And.left (cstm_call_inv xs fs ts zs p nl a x cal es k code hcs))))
     (cases (wrun_call_inv p wx rs dp n1 x cal es k ls mi o out hrun)
@@ -434,7 +452,7 @@
          (cases (And.right g0)
            ((intro (q g1)
               (have hq (= (wcal_run n1 p wx rs dp cal vs mi o) (some q)) (exact (And.left g1)))
-              (have hrk (= (wnext n1 p wx rs dp x k ls q) (some out)) (exact (And.right g1)))
+              (have hrk (= (wnext n1 p wx dp x k ls q) (some out)) (exact (And.right g1)))
               (cases (And.right (cstm_call_inv xs fs ts zs p nl a x cal es k code hcs))
                 ((intro (en g2)
                    (cases en
@@ -469,7 +487,7 @@
                                     (exact hpl))
                                   (have hlen (= (List.length vs) (List.length es))
                                     (exact (ievals_len rs ls mi es vs hvs)))
-                                  (have hans (cal_ans p wx rs dp cal (List.length es) vs mi o q)
+                                  (have hans (cal_ans p wx dp cal (List.length es) rs vs mi o q)
                                     (show
                                       (and (= (List.length vs) (List.length es))
                                         (exists ((n0 Fuel))
@@ -477,8 +495,8 @@
                                     (apply And.intro ((exact hlen))
                                       ((apply (Exists.intro n1) ((exact hq))))))
                                   (have hreal
-                                    (wrealizes tbl clo chi ea (call_room bw dp cal kc) rs
-                                      (cal_ans p wx rs dp cal (List.length es)))
+                                    (wrealizes tbl clo chi ea (call_room bw dp cal kc) ds
+                                      (cal_ans p wx dp cal (List.length es)))
                                     (exact (henv cal (List.length es) (Prod.mk ea kc) hcal)))
                                   (have hkc (<= (+ (call_room bw dp cal kc) 1) j)
                                     (exact
@@ -497,7 +515,8 @@
                                           hcal
                                           hsn))))
                                   (exact
-                                    (call_core p wx rs dp tbl clo chi xs fs ts zs bw n1 x es k ls mi
+                                    (call_core p wx rs ds dp tbl clo chi xs fs ts zs bw n1 x es k ls
+                                      mi
                                       o
                                       out
                                       c
@@ -515,7 +534,7 @@
                                       (call_room bw dp cal kc)
                                       ca
                                       ck
-                                      (cal_ans p wx rs dp cal (List.length es))
+                                      (cal_ans p wx dp cal (List.length es))
                                       hall
                                       hchi
                                       ih
@@ -536,4 +555,5 @@
                                       hj
                                       hag
                                       hkm
-                                      hdo))))))))))))))))))))))
+                                      hdo
+                                      hra))))))))))))))))))))))
