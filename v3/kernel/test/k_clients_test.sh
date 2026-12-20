@@ -21,6 +21,14 @@ for t in v3/kernel/test/hostile_test.shard v3/kernel/test/k_client_test.shard v3
     failed=$((failed+1)); echo "k_clients_test: $t: exit $rc"; echo "$out" | grep -vE '^(PASS|RUNNABLE|ACCEPT|MODULE|INIT|PARAM|DISCHARGE|IMPL)' | tail -8
   fi
 done
+# What K can be written over: a file of the trust core — every file of v3/kernel and v3/kernel/k
+# that is no test — imports files of v3/kernel and of the library (v3/std) and no other. The
+# public data (v3/ast) and the facilities (v3/meta) are above it; so the symbol of bytes a
+# printer built (ast/sexpr.shard `sym_of_chars`), which refuses nothing, is no function K's
+# sources can call: a name K reads is made by the one that refuses (kernel/sym.shard).
+up=$(grep -HnE '^\(import "' v3/kernel/*.shard v3/kernel/k/*.shard | grep -vE '\(import "(\.\./)*((std|k)/)?[A-Za-z0-9_.]+"\)')
+if [ -n "$up" ]; then failed=$((failed+1)); echo "k_clients_test: a file of the trust core imports outside v3/kernel and v3/std:"; echo "$up"
+else echo "k_clients_test: the trust core's files import v3/kernel and v3/std alone"; fi
 e=$(date +%s)
 echo "k_clients_test: $n tests through the V3 loader, $failed failed, in $((e-s)) s"
 exit $failed
