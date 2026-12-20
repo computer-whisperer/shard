@@ -1,0 +1,53 @@
+;;; v3/compile/plat/mem_ir.shard — THE PLATFORM'S MEMORY MODULE, its code (docs/LAW.md §6
+;;; rulings 49 and 53): memory asked of the kernel and given back, ONE MODULE OF TWO FUNCTIONS
+;;; over the system call, its one outside function — 0 `get`, 1 `put` —, and where it stands
+;;; in a file (`mem_lnk`). A meaning never asks for memory: these two have nothing in a
+;;; program's source to be stated against, and what the module publishes is what a call does
+;;; to the mapped ranges and the memory (ma.shard `mem_gave`, `mem_gone`; the view, mem/).
+(import "../ir.shard")
+(import "../lnk.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.lnk)
+(use compile.lnk.Lnk)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; outside function 0: the kernel's call
+;; 0: `get n` — n BYTES ASKED OF THE KERNEL. Where n is 0 or above 2^47 (one comparison: n
+;;    less one, as a word, not below 2^47) the answer is 0. Else n is rounded up to whole
+;;    pages — n and 4095, less what of that is no whole page — and asked for (`mmap`: 9, where
+;;    the kernel chooses, to read and write); an error's word is answered as 0, an address as
+;;    it is
+(fn mem_code0 () IFn
+  (MkIFn 1 4
+    (SLet 1 (EOp OSub (EVar 0) (ENum (w64 1)))
+      (SIf (EVar 1) CLtu (ENum (w64 140737488355328))
+        (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 4095)))
+          (SLet 3 (EOp OSub (EVar 2) (EOp OAnd (EVar 2) (ENum (w64 4095))))
+            (SCall 4 (CExt 0) (list (ENum (w64 9)) (ENum (w64 0)) (EVar 3) (ENum (w64 3)))
+              (SIf (ENum (w64 18446744073709547520)) CLtu (EVar 4) (SRet (ENum (w64 0)))
+                (SRet (EVar 4))))))
+        (SRet (ENum (w64 0)))))))
+;; 1: `put a n` — THE RANGE AT a THAT A `get n` ANSWERED, GIVEN BACK (`munmap`: 11, of the
+;;    same count of whole pages). 0 where the kernel took it back; 1 where it did not, or n
+;;    is no count a `get` grants
+(fn mem_code1 () IFn
+  (MkIFn 2 4
+    (SLet 2 (EOp OSub (EVar 1) (ENum (w64 1)))
+      (SIf (EVar 2) CLtu (ENum (w64 140737488355328))
+        (SLet 3 (EOp OAdd (EVar 1) (ENum (w64 4095)))
+          (SLet 4 (EOp OSub (EVar 3) (EOp OAnd (EVar 3) (ENum (w64 4095))))
+            (SCall 5 (CExt 0) (list (ENum (w64 11)) (EVar 0) (EVar 4) (ENum (w64 0)))
+              (SIf (EVar 5) CNe (ENum (w64 0)) (SRet (ENum (w64 1))) (SRet (ENum (w64 0)))))))
+        (SRet (ENum (w64 1)))))))
+(fn mem_prog () (List IFn) (list mem_code0 mem_code1))
+;; the module in a file, on the system call alone (../lnk.shard): the stub is position 0, this
+;; module position 1 — a program that stands on it imports `get` as `(Prod.mk 1 0)` and `put`
+;; as `(Prod.mk 1 1)`
+(fn mem_lnk () Lnk (LThen LStub mem_prog (list (Prod.mk 0 0))))

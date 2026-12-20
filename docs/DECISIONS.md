@@ -3685,6 +3685,42 @@ entries are explained under "Measured" at the end.
   theorem linked on no parameter, the file 22 bytes longer and run by the model and the
   processor as before.
 
+- **THE PLATFORM'S MEMORY MODULE: a compiled module behind a view, publishing what a call
+  does** (`LAW.md` §6, 49 and 53; `v3/compile/plat/mem_ir.shard`, `plat/ma.shard`, the view
+  `plat/mem`). The sentence is the owner's by assent (53): asked for n bytes at any ranges,
+  an address and one new range of whole pages there, zeros in it, before the ranges there
+  were — or 0 and nothing changed; a granted range given back and the ranges without it —
+  or a failure reported and nothing changed; either may find the process ended by the
+  kernel. A FAILURE IS ANSWERED and the module ends no process: a caller decides (turned
+  down: the module exits with a status of its own — it saves each caller a test and takes
+  the decision from every program). THE RANGES ARE NAMED EXACTLY (turned down by ruling 49:
+  "at least what you had"). The agent's choices inside the sentence, not put to the owner
+  one by one: `get` answers 0 for a count of 0 or above 2^47, by ONE comparison — n less
+  one, as a word, below 2^47; the count is rounded up to whole pages in the module, by the
+  low twelve bits (n and 4095, less what of that is no whole page), and `put` takes the
+  SAME count a `get` was asked for and rounds it the same way — the model's `munmap` has a
+  rule for the whole of a granted range and its exact length —; `put` answers 1, not the
+  kernel's error, where it is not done; the World is as it was after either. WHAT IS
+  PUBLISHED IS A RELATION, not a tie against a meaning (ruling 41's form): a meaning never
+  asks for memory (ruling 49), so the two functions have none to be stated against — the
+  laws tie the code to the relations `mem_gave` and `mem_gone`, of the word, the memory and
+  the ranges a call leaves, at a World on the way, under any status. FOR THAT a function's
+  tie that names the ranges it returns at (`v3/compile/tie_f.shard` `fn_ties_gin`), a
+  return's rule for any relation, and what a caller is given of an outside function tied so
+  (`v3/compile/ext_f.shard`) are the compile system's own: they name no way to allot, and
+  the test of the line names `ext_f` among its files — the agent's choice, as `tie_g` and
+  `x86/file_or` were (52). The walk's change is two rows of a table. A caller's facts about
+  the module are AT EVERY RANGES (`gets_at wx j`, `puts_at wx j`): its ranges are not what
+  they were after a call, where the older libraries' facts are stated at one. Met in
+  building it: the pass takes only a local or a numeral as a test's operand, so the
+  comparison's word is a local of its own — and a module the pass refuses is told so only
+  by its file's theorem left open (`OPEN.md` §1), here after every tie was proven.
+  Measured (2026-12-20, the dev box): the module's two laws filled by the walk at the first
+  run, 14 s; `scratch` on it — its first tie from the module's facts alone — five questions
+  filled at the first run that had the view imported, the link on no parameter, 34 s; the
+  file 1141 bytes where it was 701. A copy of the module whose `get` answers an error's
+  word as an address is left open by its own build at the relation of that return.
+
 - **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
   from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a
   module behind a view that published a low form, their files linked by hand —, their seven

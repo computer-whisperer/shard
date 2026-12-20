@@ -163,8 +163,8 @@ P=$1
 # name of the file's theorem; none for functions that are no program
 FILE=${P}_file_ends
 # VIEWS: the views a program's theorems rest on, where they are not the two below — `scratch`,
-# a file with no module but the system call's code; `ownf`, functions with no file that call
-# the platform's `write_all`
+# whose file has the platform's memory module and not its `write_all`; `ownf`, functions with
+# no file that call the platform's `write_all`
 VIEWS=
 case $P in
   greet) TIES="greet_at_tie"; FACTS="greet_status";;
@@ -193,7 +193,7 @@ case $P in
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
   own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
-  scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world";;
+  scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
   *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, fills, own, ownf, lex, tell)"; exit 1;;
 esac
@@ -216,8 +216,8 @@ RUN=("$MODEL")
 # the meaning runs on the model's World: the kernel's view is a root, its implementation linked
 SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard v3/os/world -- "$P")
 # THE VIEWS a program's theorems rest on, whose directories its run checks and links: the
-# kernel's, and the platform module's for a program that has a file — but one whose only
-# outside function is the system call (`scratch`)
+# kernel's, and the platform module's for a program that has a file — but one that says its
+# own (`scratch`: the kernel's and the platform's memory module's)
 [ -n "$VIEWS" ] || { VIEWS="v3/os/world v3/compile/plat/io"; [ -n "$FILE" ] || VIEWS="v3/os/world"; }
 THEOREMS="$TIES $FILE"
 n=$(echo $THEOREMS | wc -w)

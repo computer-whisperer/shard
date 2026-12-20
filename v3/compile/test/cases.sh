@@ -822,8 +822,9 @@ case $P in
       fails a bc
     };;
   scratch)
-    # a function that asks the kernel for a page, stores a word in it, reads it back and gives
-    # the page back, under an entry that hands it 21: no argument read, nothing written. The
+    # a function that asks the platform's memory module for a page (plat/mem_ir.shard: `get`,
+    # the kernel's `mmap` under it), stores a word in it, reads it back and gives the page
+    # back (`put`), under an entry that hands it 21: no argument read, nothing written. The
     # meaning's status is 42. Beside it the file's theorem allows the declared status 75 —
     # the kernel had no memory, or failed the return of it — and the process ended by the
     # kernel (x86/file_or.shard). WHICH of the three a run ends in is by the kernel's answers
@@ -832,7 +833,7 @@ case $P in
     # model's rules of the two calls say (models/x86/linux.shard `map_to`, `on_munmap`) — each
     # one of the three. A kernel's memory answers stand after the `:` of a case
     # (models/x86/run_main.shard `kern_of`)
-    SIZE=701; STEPS=100000
+    SIZE=1141; STEPS=100000
     mm() { # WANT SPEC WHAT: the model's run of the file on the kernel SPEC
       local got; got=$("${RUN[@]}" cases $STEPS "$F" "$2" scratch 2>&1 | tail -1)
       checks=$((checks+1)); [ "$got" = "$1" ] || bad "the model's run where $3 is: $got — expected: $1"

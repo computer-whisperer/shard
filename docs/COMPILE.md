@@ -182,11 +182,13 @@ meaning's own types and stand as a C program lays them out — the state the loo
 words, an open token a stretch of the input, the tokens an array of records —, and what
 builds is tied by a tie whose answer is a relation — some word, and a memory in
 which the value stands — where every other's answers a word
-(`v3/compile/tie_r.shard`, `v3/compile/lib/recs.shard`). And one asks the kernel for
-memory, uses it and gives it back, `scratch`: its functions are tied in a form that may end
-early in a failure the code declares, a caller's tie proven from its callee's alone, and its
-file's theorem says the declared status beside the meaning's (`v3/compile/tie_f.shard`,
-`v3/compile/map.shard`, `v3/compile/x86/file_or.shard`). The tree does not hold:
+(`v3/compile/tie_r.shard`, `v3/compile/lib/recs.shard`). And one asks the platform for
+memory, uses it and gives it back, `scratch`: the platform's memory module is a compiled
+module behind a view that publishes what a call does to the mapped ranges and the memory
+(`v3/compile/plat/mem`; `LAW.md` §6, 53), the program's functions are tied from that in a
+form that may end early in a failure the code declares, a caller's tie proven from its
+callee's alone, and its file's theorem says the declared status beside the meaning's
+(`v3/compile/tie_f.shard`, `v3/compile/plat/ma.shard`, `v3/compile/x86/file_or.shard`). The tree does not hold:
 hand-written code at a seam — but the system call's nine instructions —, a library's
 function whose run opens a call that may nest, and a module that keeps a low form (below):
 the six modules first written in this form, each publishing a low form, are retired
@@ -376,7 +378,7 @@ on it, and what it reads is stated by representations that say where a value sta
 (`v3/compile/README.md`, "A program whose code stores"). The statement's last clause — "or
 it stops early with a declared failure and a reserved exit code" — has an instance beside a
 failed write's in `scratch` (`v3/compile/examples/scratch`), whose meaning's status is 42 and
-whose code asks the kernel for a page: its file is proven to end with 42, or with the
+whose code asks the platform's memory module for a page: its file is proven to end with 42, or with the
 declared status 75 where the kernel has no memory or fails the return of it, or ended by the
 kernel — which of them by the kernel's answers to requests for memory, an input of a run
 that a World does not show (`LAW.md` §6, 49). The host call there is the
@@ -447,7 +449,7 @@ Open in §5's form, each found by the trial or by the review before it:
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of
-  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the kernel for a page and gives it back, `scratch`, and none allots over memory so asked for or asks for a size it computed); a World a program
+  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the platform's memory module for a page and gives it back, `scratch`, and none keeps memory so asked for, allots over it or asks for a size it computed); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,
