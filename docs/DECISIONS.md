@@ -1614,6 +1614,17 @@ entries are explained under "Measured" at the end.
   by `Subsingleton.elim` — any two decisions of one proposition are equal —, so
   `String.decEq`'s body is the library's comparison of two byte lists and no transcription of
   Init's instance of a list's equality.
+- The program of a test of two texts calls nothing for a byte: the realization of
+  `String.decEq` is the `dif` itself over the two texts' bytes written as the projections
+  they are, and `Text.bytesEq` compares two bytes as the projections of a byte's three
+  rows; not through `Text.decEq`, `Text.bytes` and `UInt8.toNat`, as it was first written
+  — each a function with a program, so a test was four calls and five more a byte
+  compared, where the byte lists' own test had made one and one. Found by a consumer: a
+  build program of the compile step made 4.4 % more function calls after the facilities'
+  text became `String`, 14.5 million such tests among them, most of them the elaborator's
+  reading of a class's name against its table (`spelling.shard` `sp_class_op`); with this
+  0.9 % more (Measured). A proof that splits on that decision writes the goal's own
+  spelling of it, `(@Fin.val (Nat.pow 2 8) …)`.
 - A recursion of Init's that is not structural on a value with cells is an own function by a
   measure with its descent proven, the `realize`'s body a call of it and the equation an
   induction (`Text.digitsCore` for `Nat.toDigitsCore`, whose fuel is a number); not the measure
@@ -6236,7 +6247,15 @@ measurements; measure again before building on one.
   checked, Init's theorems taken by statement: 1,970.50 → 1,972.25 ×10⁹, a thousandth
   more — and 1,970.50 again one landing later, with a field more in the elaborator's
   state (the mark of a quiet refusal): two runs of one binary agree to a millionth, and a
-  thousandth between two binaries is within what the timing of collections moves. The
+  thousandth between two binaries is within what the timing of collections moves. A
+  build program of the compile step, which had not been measured (`own`'s, its run:
+  function entries by the runtime's count, `SHARD_STATS=1`): 3,117.2 million before the
+  facilities' text, 3,253.7 after it — 4.4 % more, the search's session's finding —, and
+  3,145.2 with the test of two texts calling nothing for a byte; 140.37 → 140.27 ×10⁹
+  instructions for that last step, the printed lines the same. By samples of that run's
+  call stacks, what is left of text: Init's validator where a symbol is made of input
+  bytes, a hundredth of the instructions; the test of two texts, under a hundredth;
+  copies of a text to bytes, a third of a hundredth, most at a dotted name split. The
   runner's seconds do not measure the landing: on pipelines 982 and 983 the 32
   roots' checked load took 3,396 and 4,024 s and the claim builds 4,439 and 5,350 s, and
   the second pipeline's job had two or three other jobs beside it for its whole length,

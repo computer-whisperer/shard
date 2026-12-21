@@ -242,7 +242,8 @@
   (equations int_repr_eq))
 
 ;; ---- the equality of two texts ---------------------------------------------------------------
-;; two lists of bytes compared a byte at a time, each as its number
+;; two lists of bytes compared a byte at a time, each as its number — the projections of a
+;; byte's three rows, so a byte compared costs its test and no call
 (fn Text.bytesEq ((a (List UInt8)) (b (List UInt8))) Bool
   (measure (struct a))
   (match a
@@ -253,12 +254,18 @@
     ((List.cons x t)
      (match b
        (List.nil Bool.false)
-       ((List.cons y u) (if (= (UInt8.toNat x) (UInt8.toNat y)) (Text.bytesEq t u) Bool.false))))))
+       ((List.cons y u)
+        (if
+          (= (Fin.val (BitVec.toFin (UInt8.toBitVec x))) (Fin.val (BitVec.toFin (UInt8.toBitVec y))))
+          (Text.bytesEq t u)
+          Bool.false))))))
 (theorem bytesEq_refl ((a (List UInt8))) (= (Text.bytesEq a a) Bool.true)
   (by
     (induction a
       ((nil () rfl)
-       (cons (x t ih) (rw Text.bytesEq.eq_4) (rw (if_pos (Eq.refl (UInt8.toNat x)))) (exact ih))))))
+       (cons (x t ih) (rw Text.bytesEq.eq_4)
+         (rw (if_pos (Eq.refl (Fin.val (BitVec.toFin (UInt8.toBitVec x))))))
+         (exact ih))))))
 (theorem bytesEq_sound ((a (List UInt8)))
   (forall ((b (List UInt8))) (-> (= (Text.bytesEq a b) Bool.true) (= a b)))
   (by
@@ -269,14 +276,23 @@
          (cases b
            ((nil () (intro h) (exact (Bool.noConfusion h)))
             (cons (y u) (rw Text.bytesEq.eq_4)
-              (cases (Nat.decEq (UInt8.toNat x) (UInt8.toNat y))
+              (cases
+                (Nat.decEq (@Fin.val (Nat.pow 2 8) (BitVec.toFin (UInt8.toBitVec x)))
+                  (@Fin.val (Nat.pow 2 8) (BitVec.toFin (UInt8.toBitVec y))))
                 ((isFalse (e) (intro h) (exact (Bool.noConfusion h)))
                  (isTrue (e) (intro h) (rw (Iff.mp (@UInt8.toNat_inj x y) e)) (rw (ih u h)) rfl)))))))))))
 ;; a text's bytes as a list: the projections of three rows, no code
 (fn Text.bytes ((s String)) (List UInt8) (Array.toList (ByteArray.data (String.toByteArray s))))
-;; two texts are one where their bytes are, and only there
+;; two texts are one where their bytes are, and only there. The bytes are written as the
+;; projections they are, so that the decision below calls nothing for them
 (theorem text_eq_of
-  ((s String) (t String) (h (= (Text.bytesEq (Text.bytes s) (Text.bytes t)) Bool.true)))
+  ((s String)
+   (t String)
+   (h
+     (=
+       (Text.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+         (Array.toList (ByteArray.data (String.toByteArray t))))
+       Bool.true)))
   (= s t)
   (by
     (have e (= (Text.bytes s) (Text.bytes t))
@@ -286,18 +302,38 @@
       rfl)
     (exact (Iff.mp (@String.toByteArray_inj s t) e2))))
 (theorem text_ne_of
-  ((s String) (t String) (h (Not (= (Text.bytesEq (Text.bytes s) (Text.bytes t)) Bool.true))))
+  ((s String)
+   (t String)
+   (h
+     (Not
+       (=
+         (Text.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+           (Array.toList (ByteArray.data (String.toByteArray t))))
+         Bool.true))))
   (Not (= s t))
   (by (intro e) (apply h ((rw e) (exact (bytesEq_refl (Text.bytes t)))))))
 ;; the decision of two texts' equality. Init's compares the two lists by the instance of a
-;; list's equality over a byte's; any two decisions of one proposition are equal
-(fn Text.decEq ((s String) (t String)) (Decidable (= s t))
-  (dif h (Text.bytesEq (Text.bytes s) (Text.bytes t)) (Decidable.isTrue (text_eq_of s t h))
-    (Decidable.isFalse (text_ne_of s t h))))
-(theorem string_decEq_eq ((s String) (t String)) (= (String.decEq s t) (Text.decEq s t))
+;; list's equality over a byte's; any two decisions of one proposition are equal. The
+;; decision is the realization's body itself: a test of two texts is one call and then a
+;; call a byte compared
+(theorem string_decEq_eq ((s String) (t String))
+  (= (String.decEq s t)
+    (dif h
+      (Text.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+        (Array.toList (ByteArray.data (String.toByteArray t))))
+      (Decidable.isTrue (text_eq_of s t h))
+      (Decidable.isFalse (text_ne_of s t h))))
   (exact
     (@Subsingleton.elim (Decidable (= s t)) (instSubsingletonDecidable (= s t)) (String.decEq s t)
-      (Text.decEq s t))))
+      (dif h
+        (Text.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+          (Array.toList (ByteArray.data (String.toByteArray t))))
+        (Decidable.isTrue (text_eq_of s t h))
+        (Decidable.isFalse (text_ne_of s t h))))))
 (realize String.decEq ((s String) (t String)) (Decidable (= s t))
-  (Text.decEq s t)
+  (dif h
+    (Text.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+      (Array.toList (ByteArray.data (String.toByteArray t))))
+    (Decidable.isTrue (text_eq_of s t h))
+    (Decidable.isFalse (text_ne_of s t h)))
   (equations string_decEq_eq))
