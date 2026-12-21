@@ -990,10 +990,13 @@
        none))
     (_ none)))
 ;; a term over the step's locals, rendered as the goal would show it: the term alone, its
-;; locals by their names (closed over the context, the binders walked for the names)
+;; locals by their names (closed over the context, the binders walked for the names). It is
+;; what a refusal says of a term that did not fit, and nothing else: under the state's mark
+;; (el_quiet) a refusal is its symbol alone and no term is rendered
 (fn tc_show_closed ((e El) (ctx (List Expr)) (t Expr)) (List Int)
+  (if (el_quiet e) nil
   (match (el_pis e ctx (el_zonk e t))
-    ((Prod.mk _ c) (show_body_go c (List.length ctx) nil))))
+    ((Prod.mk _ c) (show_body_go c (List.length ctx) nil)))))
 (fn show_body_go ((t Expr) (k Int) (names (List (List Int)))) (List Int)
   (measure (Int.natAbs k))
   (if (< k 1) (tc_show t names)
@@ -2580,10 +2583,11 @@
        d))
     (_ d)))
 (fn waits_note ((e El) (ctx (List Expr)) (t Expr)) (List Int)
+  (if (el_quiet e) nil
   (match (waits_leaf e (rev (tc_subterms t nil)))
     (none (utf8 ""))
     ((some d)
-     (append (utf8 " — a case analysis waits at ") (List.take 600 (tc_show_closed e ctx d))))))
+     (append (utf8 " — a case analysis waits at ") (List.take 600 (tc_show_closed e ctx d)))))))
 ;; the first redex among the subterms (pre-order): a `fn` by its equations only, a stuck
 ;; eliminator never, a case analysis at a decided scrutinee by its alternative, anything else by
 ;; K's whnf or one delta step where it progresses — on a CLOSED subterm only: on an open term
@@ -3298,11 +3302,14 @@
     ((cons _ r) (blocks_of r acc))))
 
 (type TacRes (TacOk El (List Goal)) (TacErr Symbol (List Int)))
-(fn tac_fail ((g Goal) (idx Int) (x Symbol) (m (List Int))) TacRes
+;; a step of a block refused: which step, why, and the goal it stood at — under the state's
+;; mark the symbol alone (the goal is not rendered)
+(fn tac_fail ((e El) (g Goal) (idx Int) (x Symbol) (m (List Int))) TacRes
+  (if (el_quiet e) (TacErr x nil)
   (TacErr x
     (append (utf8 "step ")
       (append (show_nat idx)
-        (append (utf8 ": ") (append m (append (utf8 " — the goal: ") (goal_of g))))))))
+        (append (utf8 ": ") (append m (append (utf8 " — the goal: ") (goal_of g)))))))))
 ;; a block on one goal: each node a step, its children's blocks run, the continuation the rest
 (fn tac_block ((e El) (g Goal) (nodes (List Node)) (idx Int) (sorried (List Goal)) (fuel Int))
   TacRes
@@ -3313,7 +3320,7 @@
       (TacErr (sym "goal_open") (append (utf8 "the block ends with the goal open: ") (goal_of g))))
     ((cons nd rest)
      (match (tac_step e g nd)
-       ((StepErr x m) (tac_fail g idx x m))
+       ((StepErr x m) (tac_fail e g idx x m))
        ((StepOk e1 filling children blocks cont)
         (let ((e2 (el_set_mc e1 (mc_set (el_mc e1) (goal_id g) filling))))
           (match nd
@@ -3324,7 +3331,7 @@
                 ((TacOk e3 sorried1)
                  (match (witness_open e3 filling)
                    ((some nm)
-                    (tac_fail g idx (sym "witness_open")
+                    (tac_fail e3 g idx (sym "witness_open")
                       (utf8
                         (String.append "the argument "
                           (String.append nm
