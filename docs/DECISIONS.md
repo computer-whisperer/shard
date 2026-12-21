@@ -3936,15 +3936,11 @@ entries are explained under "Measured" at the end.
   the lexer's lemmas of that count were refused before any unifier saw them — a change of
   two rules every caller of the module is walked by. THE FILE IS THE FIRST OF MORE THAN
   EIGHT THOUSAND BYTES, and K's evaluation of a list nests as deep as the list is long,
-  to a depth of 8192 that is Lean's own. Its theorem was left open at the premise that the
-  image ends within the code's range, a comparison of the image's length: the file's step
-  is handed a count K can make (`x86/file.shard` `count_by`, `image_fits`) by a kit's piece
-  (`start_kit.shard` `start_long`), and with it the theorem is proven and linked. THE
-  EXECUTABLE IS NOT WRITTEN: the executable's header holds the code's length
-  (`models/x86/elf.shard` `elf_exec`), so the build's reduction of the file's term to bytes
-  stops at the header; how a file that long is written is not decided (`OPEN.md` §1), and
-  the lexer's runs on the processor wait on it — it had an executable of 6,954 bytes and
-  169 checks before this step, and has neither now.
+  to a depth of 8192, the default of Lean's kernel. THE EXECUTABLE IS NOT WRITTEN: the
+  build's reduction of what the file function answers gives out before an answer, and the
+  engine's run that is to compute such a file's bytes is not built (the entry below;
+  `OPEN.md` §1). The lexer's runs on the processor wait on it — it had an executable of
+  6,954 bytes and 169 checks before this step, and has neither now.
   HOW THE ENTRY WAS ITERATED: the lexer's loop takes a build twenty minutes, and the entry's
   four ties come after it; they were tried in a minute a run against a view made for the
   purpose, of the three ties below them as laws — files that were not kept.
@@ -3956,6 +3952,71 @@ entries are explained under "Measured" at the end.
   theorems, 28 minutes in all and 43.7 GB at its peak (20 GB before: the three modules'
   proofs are made again in the link). The entry's four ties alone, against the view made
   for the purpose: under a minute a run, three runs.
+
+- **A FILE'S THEOREM IS OF WHAT THE FILE FUNCTION ANSWERS; a long file's bytes are an
+  engine's** (2026-12-20; `LAW.md` §6, 55: the owner's "Agreed with option 1, and restate
+  the theorem right after"). A file's theorem was of the term `(pf_file …)`, and its proof
+  took fourteen closed facts of the assembled file as premises K evaluated — the pass
+  answers, the assembler answers, the table of the loaded instructions is the table of the
+  parts and the listing, every row in the code's range, every listing in the table, the
+  image inside the range —; the build then read the term's bytes by K's reduction and
+  asked K that the term is that list. Each of those walks the output, and K's evaluation of
+  a list nests as deep as the list is long, to a depth of 8192: the lexer's file, 8,481
+  bytes, was the first past it. BUILT OF THE RULING, the second part first (the first
+  waits on a call of the toolchain's view, below): the fourteen facts are ONE CHECK THE
+  FILE FUNCTION MAKES (`x86/file.shard` `pf_ok`, a list of fourteen computations that must
+  all be true), `pf_out` answers the file's bytes where it passes and nothing otherwise,
+  and the five statements (`file_ends_deep`, `_as`, `_plain`; `x86/file_or.shard`
+  `file_ends_plain_or`, `_as_or`) are redefined: for whatever bytes `pf_out` answers, a
+  process started from them ends as the meaning says. The theorems a build applies take
+  which function the entry is and the entry's tie, and nothing else; that an answer gives
+  the facts is proven once (`pf_out_some`, `pf_ok_facts`), and the theorems from the facts
+  stand under them as they were (`file_runs_*_facts`). No claim changed: a statement's
+  head and arguments are what they were. The agent's choices, none put to the owner one
+  by one: THE STATEMENT QUANTIFIES THE BYTES AND KEEPS THE NUMBERS AS FUNCTIONS — "for all
+  bs, if `pf_out` answers `some bs`, then …" with the code's end and the entry's stack need
+  still `pf_chi` and `pf_need` of the code, where the answer could have carried them: one
+  thing is then read off an answer, the bytes, and a reader who wants the stack's words
+  asks the same engine. THE CHECK IS THE PREMISES AS THEY STOOD, one computation each, and
+  the stages that answer are tested by whether they answer (`is_some`) with a lemma that
+  what they answered is what the file's functions take from them; two tables are compared
+  row by row (`rows_eq`, over the equality the model derives for an instruction), where K
+  had compared them by `rfl`. A THEOREM OF A CODE THE FUNCTION ANSWERS NOTHING FOR SAYS
+  NOTHING, and is accepted: what refuses such a program is the build, which reads the
+  answer and writes no file (`claim_build.shard` `cb_answer`), where the file's step had
+  left the theorem open at the failed fact — held by a test of the check on a small
+  program, bytes for its file as claimed and nothing with a seventh argument word
+  (`test/file_check.shard`). K'S OWN WORD ON A SMALL FILE IS KEPT: the build asks K that
+  `pf_out`'s term is `some` of the bytes read, for which K now runs the check as well.
+  THE COUNT K COULD MAKE IS GONE with the premise it met (`count_by`, `image_fits`, the
+  kit's piece `start_long`). *Why this and not K alone*: every place that walks the
+  output would need a restatement in a shape K's evaluation can follow, in the model's and
+  the pass's own definitions — the limit forcing a shape that ruling 46 says to lift —;
+  K's work was 42 seconds on a file an engine computes in 8 milliseconds; and Lean's own
+  kernel has the same limit and no answer to it inside. Turned down with it, as put to
+  the owner: K only, patched place by place; K only, each module's bytes checked by K
+  and the file assembled by proven lemmas — no new belief and a cost that grows with the
+  size alone, but large proof work in the assembler's and the link's theory, hours of K
+  for a megabyte, and results kept between builds, which is open —; a deeper K, which is
+  sound and moves the limit without touching the time. NOT BUILT, the first part: the
+  bytes of a file K cannot read are to be the toolchain's evaluator's value of the same
+  term, the build saying whose word they are, and K's and the evaluator's compared on
+  every file K can read. The view has no call that hands a function's value back to the
+  program that asks — `program_run` is a command's run, its effects performed and
+  nothing returned (`META.md` §4.6) —, so an entry that wrote the file itself would give
+  the build no bytes to compare and no count; the main session is adding the call
+  `META.md` sketches there. WHAT IS THEN BELIEVED of a long file and is not of a short
+  one: that the evaluator computed the file function — the step from a definition to its
+  program, and the engine —, both on `LAW.md` §4's list for today's binaries and in
+  `COMPILE.md` §7, ending when the compile system compiles the file function itself.
+  Measured (2026-12-20, the dev box): the restated library accepted by K at its first
+  whole load, the lemmas of the check among them; `up` end to end — its theorem, K's
+  check that the function answers its 1,347 bytes (9 s, 3 s while the theorem held the
+  facts), the file the same bytes as before; the same term run as a program, by a native
+  binary and by the loader's evaluator, gives K's bytes of `up` and of `show` and the
+  lexer's 8,481, which pass the lexer's 54 cases on the processor — of three single-bit
+  faults planted in that file the cases caught one, so a run of a file does not stand in
+  for the equality of its bytes.
 
 - **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
   from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a

@@ -637,12 +637,18 @@
 ;; A module whose accepted theorem states a file — a statement of one of the forms the build
 ;; knows (file_walk.shard `FwForm`: x86/file.shard's `file_ends_as`, `file_ends_plain` and
 ;; `file_ends_deep`, of `(pf_file DATA ROOM ARGD LNK PROG IMPORTS I)`; a kit's own) — has that file written
-;; where the command line asks for one. The term is taken from the accepted statement, as source; its bytes are
-;; read off its head-normal form a list cell at a time (the view's `head_normal`: the
-;; elaborator's reduction, which nothing trusts); and K IS ASKED that the term is the list
-;; read — a theorem by `rfl` in a module made in memory, `MODULE_file`, that imports the claim.
-;; The file is written after K's ACCEPT and not otherwise: the bytes on the disk are the list
-;; K holds the theorem's file to be.
+;; where the command line asks for one. A file's theorem is of whatever bytes the file
+;; function answers for the code (x86/file.shard `pf_out`: the bytes where its check of the
+;; assembled file passes, nothing otherwise; docs/LAW.md §6 ruling 55), so the build has that
+;; function's answer to find. The term is taken from the accepted statement, as source; its
+;; answer is read off its head-normal form, the bytes a list cell at a time (the view's
+;; `head_normal`: the elaborator's reduction, which nothing trusts); and K IS ASKED that the
+;; term is `some` of the list read — a theorem by `rfl` in a module made in memory,
+;; `MODULE_file`, that imports the claim. The file is written after K's ACCEPT and not
+;; otherwise: the bytes on the disk are the list K holds the file function to answer. Where
+;; the reduction gives out before an answer — a list nests as deep as it is long, and K's
+;; depth is 8192: a file of more than some eight thousand bytes — NO FILE IS WRITTEN YET:
+;; the bytes are then an engine's to compute, and the build's to say so (ruling 55).
 ;; the accepted theorems of the module `mine` that state a file, each with its statement's
 ;; arguments
 (fn cb_stated ((st Proof) (mine Name) (rs (List Rec)) (forms (List FwForm)))
@@ -660,7 +666,7 @@
        (cb_stated st mine r forms)))
     ((cons _ r) (cb_stated st mine r forms))))
 ;; the file's term as source: the form's file function on the statement's first arguments, as
-;; many as the form says (`pf_file` on seven, of x86/file.shard's forms)
+;; many as the form says (`pf_out` on seven, of x86/file.shard's forms)
 (fn cb_srcs ((st Proof) (ts (List Expr)) (n Int)) (Option (List SExpr))
   (if (= n 0) (some nil)
   (match ts
@@ -694,6 +700,21 @@
           ((Prod.mk st2 (some n)) (cb_bytes st2 t (- left 1) (cons n acc)))
           ((Prod.mk _ none) none)))
        (_ none))))))
+;; WHAT THE FILE FUNCTION ANSWERS, as the reduction reads it: the bytes; nothing — its check
+;; of the assembled file does not pass —; or no reading, the reduction having given out
+(type CbRead (CbBytes (List Int)) (CbNone) (CbOut))
+(fn cb_answer ((st Proof) (e Expr)) CbRead
+  (match (head_normal st e)
+    ((Prod.mk st1 h)
+     (match (get_app_args h)
+       ((cons _ (cons x nil))
+        (if (tw_is h (sym "some"))
+          (match (cb_bytes st1 x 16777216 nil)
+            (none CbOut)
+            ((some bs) (CbBytes bs)))
+          CbOut))
+       ((cons _ nil) (if (tw_is h (sym "none")) CbNone CbOut))
+       (_ CbOut)))))
 (fn cb_nums ((bs (List Int))) (List SExpr)
   (match bs
     (nil nil)
@@ -730,7 +751,10 @@
                (SList
                  (list (SSym (sym "theorem")) (SSym (sym "written")) (SList nil)
                    (SList
-                     (list (SSym (sym "=")) src (SList (cons (SSym (sym "list")) (cb_nums bs)))))
+                     (list (SSym (sym "=")) src
+                       (SList
+                         (list (SSym (sym "Option.some"))
+                           (SList (cons (SSym (sym "list")) (cb_nums bs)))))))
                    (SList (list (SSym (sym "by")) (SSym (sym "rfl")))))))
              w1))
          ((Prod.mk (Wants _ _ _) w2)
@@ -756,7 +780,7 @@
               (Prod.mk none
                 (write_line
                   (utf8
-                    "K did not accept that the file's term is the bytes read: nothing is written")
+                    "K did not accept that the file function answers the bytes read: nothing is written")
                   w3))))))))))
 (fn cb_written
   ((s Session)
@@ -778,10 +802,20 @@
             (append (utf8 "the file's term is not read: ") (append (chars_of_sym x) (cons 32 why)))
             w)))
        ((Done (Prod.mk st1 (Prod.mk t _)))
-        (match (cb_bytes st1 t 16777216 nil)
-          (none
-            (Prod.mk none (write_line (utf8 "the file's term does not reduce to a list of bytes") w)))
-          ((some bs)
+        (match (cb_answer st1 t)
+          (CbNone
+            (Prod.mk none
+              (write_line
+                (utf8
+                  "no file: the file function answers nothing for this code — its check of the assembled file does not pass")
+                w)))
+          (CbOut
+            (Prod.mk none
+              (write_line
+                (utf8
+                  "no file written: K's reduction does not reach what the file function answers, as of a file of more than some eight thousand bytes — the bytes are an engine's to compute")
+                w)))
+          ((CbBytes bs)
            (cb_asked s md src bs path
              (write_line
                (append (utf8 "file of ")

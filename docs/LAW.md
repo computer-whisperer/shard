@@ -1306,7 +1306,12 @@ admitted that the logic does not derive.
     grow with the size of a file. Not ruled by it, the agent's to choose and to report: by
     which call of the toolchain the term is run and what is done where the run gives out;
     that the engine's bytes are taken where K's reading gives out and not by a flag; the form
-    of the restated statement. Nothing of it is built when this is written.
+    of the restated statement. Built of it: the restatement — a file's theorem is of whatever
+    bytes `pf_out` answers, the facts of the assembled file that function's own check
+    (`v3/compile/x86/file.shard`; `DECISIONS.md`, "A FILE'S THEOREM IS OF WHAT THE FILE
+    FUNCTION ANSWERS"). Not built: the engine's bytes, which wait on a call of the
+    toolchain's view that hands a function's value back; until then a build writes no
+    file past the size K reads, and the lexer has none.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

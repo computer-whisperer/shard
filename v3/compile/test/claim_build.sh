@@ -35,9 +35,9 @@
 # lines pushed a byte at a time at the mark:
 # twelve ties, the loop's ONE, split on the input, the state, a string's flag and an atom's
 # bytes, and its file's theorem linked on no parameter. NO EXECUTABLE IS WRITTEN OF IT: a
-# build turns a file's term into bytes by K's evaluation, which gives out on a list of more
-# than some eight thousand elements, and this file of four modules is the first that long
-# (docs/OPEN.md §1). Its cases (cases.sh: the processor's runs, what each writes held to THE
+# build reads what the file function answers by K's evaluation, which gives out on a list of
+# more than some eight thousand elements, and this file of four modules is the first that
+# long; its bytes are to be an engine's (docs/LAW.md §6 ruling 55, docs/OPEN.md §1: not built). Its cases (cases.sh: the processor's runs, what each writes held to THE
 # MEANING RUN BY AN ENGINE on the same file, test/lex_ref.shard) wait on the file — and `show`, by hand, the first that OPENS A FILE AND READS IT, ALL OF
 # IT WHATEVER ITS SIZE: it calls the kernel's `open` itself and the platform's reader of a
 # whole file across its view (v3/compile/plat/whole: memory asked of the platform that
@@ -171,6 +171,8 @@ P=$1
 # the order it states them — a function's after those of the functions it calls. FILE: the
 # name of the file's theorem; none for functions that are no program
 FILE=${P}_file_ends
+# LONG: set for a program whose file K cannot read the answer of (the lexer: no executable yet)
+LONG=
 # VIEWS: the views a program's theorems rest on, where they are not the two below — `scratch`,
 # whose file has the platform's memory module and not its `write_all`; `ownf`, functions with
 # no file that call the platform's `write_all`
@@ -204,7 +206,7 @@ case $P in
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
-  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
+  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; LONG=1; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
   *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, hop, fills, own, ownf, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
@@ -274,7 +276,13 @@ s=$(date +%s)
 WRITE=(); [ -z "$FILE" ] || WRITE=(--write "$F")
 "$PROG" v3 "$EXPORT" "$INDEX" $E/${P}_claim.shard $VIEWS "${WRITE[@]}" > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
-checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
+if [ -n "${LONG:-}" ]; then
+  # a file K cannot read the answer of: every theorem is proven and linked, and the run, asked
+  # for the file, writes none and fails (below)
+  checks=$((checks+1)); [ "$rc" != 0 ] || bad "the program's run, asked for a file K cannot read, did not fail"
+else
+  checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
+fi
 # the facts of the meaning are the first questions, in the order they are stated
 checks=$((checks+1)); [ "$(grep -c '^fact: ' "$OUT/run.txt")" = "$(echo $FACTS | wc -w)" ] || { bad "the facts stated are not $FACTS"; grep '^fact: ' "$OUT/run.txt" | cut -c1-120; }
 for f in $FACTS; do
@@ -293,6 +301,18 @@ checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/run.txt" | grep -vc ' params=$')"
 if [ -z "$FILE" ]; then
   # functions with no file: nothing is written, and nothing is said of one
   checks=$((checks+1)); [ "$(grep -c -E '^file of |^written: ' "$OUT/run.txt")" = 0 ] || bad "a file is spoken of, and the claim states none"
+  echo "   ($NAME: built in $b s, run in $r s)"
+  echo "$NAME: $checks checks, $fail failed"
+  exit $fail
+fi
+if [ -n "${LONG:-}" ]; then
+  # A FILE OF MORE THAN SOME EIGHT THOUSAND BYTES: K's reduction does not reach what the file
+  # function answers, the build says so once and writes nothing — the bytes are to be an
+  # engine's (docs/LAW.md §6 ruling 55), which is not built. The program's cases (cases.sh)
+  # wait on the file
+  checks=$((checks+1)); [ "$(grep -c "^no file written: K's reduction does not reach what the file function answers" "$OUT/run.txt")" = 1 ] || { bad "the run does not say, once, that K's reduction does not reach the file function's answer"; grep -E '^no file|^file of|^written' "$OUT/run.txt" | head -3 | cut -c1-200; }
+  checks=$((checks+1)); [ "$(grep -c -E '^file of |^written: ' "$OUT/run.txt")" = 0 ] || bad "a file is read or written, of a term K cannot read the answer of"
+  checks=$((checks+1)); [ ! -e "$F" ] || bad "a file stands at the path, written of a term K cannot read the answer of"
   echo "   ($NAME: built in $b s, run in $r s)"
   echo "$NAME: $checks checks, $fail failed"
   exit $fail
