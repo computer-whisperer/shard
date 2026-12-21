@@ -55,7 +55,7 @@ the first export, and about 30 GB of memory for the full replay only.
 
 ```sh
 cargo build --release --manifest-path rust_bootstrap/Cargo.toml   # the Rust evaluator; again when
-                                   # v3/kernel/init.facts changes (a merge): it holds that table
+                                   # a merge changes rust_bootstrap/: an old one fails the build
 v3/export.sh                       # Lean's Init, exported once into .shard-cache/ (installs Lean)
 v3/build.sh v3/meta/prog/initindex.shard v3/bin/initindex            # the index builder, compiled
 v3/kernel/test/init_index.sh       # the Init index, into v3/.cache/
