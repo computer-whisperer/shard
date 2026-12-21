@@ -1,0 +1,10 @@
+# `duo`
+
+- KIND OF TASK: two functions that call each other and go on.
+- WHAT IT DOES: counts the bytes of its first argument in turns — a byte of the one function is worth 1, a byte of the other 2 — and exits with the count. Nothing is written. With a text of a thousand bytes or more it exits with 75: its file's theorem is stated within a depth, which the entry checks once.
+- WHAT A CLIENT WROTE: the meaning (`duo_src.shard`: the two functions are one definition by a measure, the text's length, with a line for each descent); its code in the intermediate language (`duo_ir.shard`: the call of the LATER function is one that may nest, `CRec`; the call back is an ordinary one); the claim (`duo_claim.shard`: 7 statements — the tie of each function's code, then the theorem of the program's file — each proof `auto walk`); and the build program with its kit of lemma names (`duo_build.shard`).
+- HOW THE CYCLE IS TIED: both functions are tied WITHIN A DEPTH `D`, for every text no longer than `D`. The second's tie takes the first's AS A HYPOTHESIS (`duo_b_of`); the first's is by induction on `D` (`duo_a_tie`), its call of the second closed by `duo_b_of` at the depth below, whose hypothesis is the induction's. The induction's case of a text with a byte, no longer than 0, cannot be: the kit names a lemma that concludes `False` of it (`../../num.shard` `len_none`), and the walk closes the case with it and does not walk the code (`../../walk.shard`, "a case that cannot be").
+- PROOF WRITTEN: none. The build makes every proof and K checks each; the same run checks the views the program rests on — the kernel's, the platform module's — and links, and the executable is written after the link left the file's theorem on no parameter and K accepted that its file is the bytes written.
+- WRITTEN BY HAND.
+- LIBRARIES: `../../lib/len.shard`, `../../lib/rep.shard`.
+- CHECKED BY: `../../test/claim_build.sh duo` (the gate, native only): the seven theorems filled and linked, the file's 1,538 bytes, eight cases on the model, and on the processor a text of 999 bytes — 500 levels of the call on the stack — and one of a thousand.

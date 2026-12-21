@@ -4109,6 +4109,42 @@ entries are explained under "Measured" at the end.
   and the sweep's row for it holds 183 checks, its cases on the processor among them
   (169 while its file was K's and stopped at 118,000 bytes of input).
 
+- **FUNCTIONS THAT CALL EACH OTHER ARE TIED BY AN INDUCTION ON A BOUND, the one's tie from
+  the other's as a hypothesis; a case that cannot be is closed by a lemma of `False`**
+  (2026-12-21; the first step of the slice of `LAW.md` §6, 56). The pass compiled a cycle
+  already, where the call of the later function is one that may nest (ruling 38's build:
+  `x86/pass.shard`'s table of all a module's functions, `x86/module.shard` `wmodule_deep`).
+  What no program had was a cycle's TIES: a walk's induction hands a function its own tie
+  for the smaller value and nobody else's. BUILT (`examples/duo`, two functions by a measure
+  in the meaning): each is tied WITHIN A DEPTH D FOR EVERY VALUE NO DEEPER THAN D; the one
+  called at no cost of depth is tied from the other's tie AS A HYPOTHESIS of its theorem;
+  the other by induction on D, its call that may nest closed by the first theorem at the
+  depth below, that theorem's hypothesis the induction's. A kill-test before any change:
+  the walk as it stood filled both but for ONE case, the induction's zero case of a value
+  with a part — a list with an element, no longer than 0 —, which no walk of the code
+  closes (the call has no run at the depth 0). So ONE CHANGE OF THE WALK, which names no
+  library (`walk.shard` `tw_cannot_be`): at the last case of a claim's splits, where the
+  kit holds a lemma that concludes `False`, the case's goal is taken by a lemma that gives
+  any tie from `False` — one for each form a function's tie is stated in — and `False`
+  handed to the one door; a kit with no lemma of `False` is asked nothing, so no program
+  that stood takes the path. `num.shard` has the lemmas such a kit names. *Chosen because*
+  it is the least that ties a cycle: no new form of a claim, no theorem a build makes that
+  an author did not state, and the two ways a callee's tie was already found — a
+  hypothesis, a cited theorem with premises — carry it. *Its reach, and what was not
+  chosen*: the scheme asks for ONE function that every cycle of the group passes through;
+  a group with no such function wants its ties proven by one induction together — the
+  nested recursor's motive for each type, or a strong induction on the meaning's own
+  measure, the callee's tie at a smaller measure closed by the meaning's descent facts —,
+  a build that proves several of a claim's theorems at once: not built, not designed
+  (`OPEN.md` §3). Two things of the toolchain shaped it, both in `OPEN.md` §1: an `apply`
+  of `False.elim` is refused where the target is a `forall`, as a tie is under its
+  definition, hence a lemma at each head a tie has; and the unifier does not find the `n` of `(Nat.succ n)` in a numeral, hence the
+  depth an entry's call is within is the term `(- 1000 1)` (`num.shard` `below_pred`).
+  MEASURED: `duo`'s seven theorems filled and linked in 69 s, its file 1,538 bytes, K's
+  word; on the processor a text of 999 bytes, 500 levels of the call, and a thousand
+  refused with 75; a wrong constant planted in the second function leaves its tie open and
+  no file is written. The agent's choices, none put to the owner: the form of the
+  induction, the lemma of `False` as the way a case is dismissed, the names.
 - **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
   from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a
   module behind a view that published a low form, their files linked by hand —, their seven

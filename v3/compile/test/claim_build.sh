@@ -12,7 +12,9 @@
 # pool's memory said as pieces that lie apart (v3/compile/lib/blocks.shard,
 # blocks_reg.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
 # AND GOES ON, its file's theorem within a stated depth (v3/compile/x86/file.shard
-# `file_ends_deep`), `mirror`, a producer's program with such a function, and `tree`, by hand,
+# `file_ends_deep`), `mirror`, a producer's program with such a function, `duo`, by hand, the
+# first with TWO FUNCTIONS THAT CALL EACH OTHER, each tied within a depth by an induction on a
+# bound whose case that cannot be a lemma of `False` closes, and `tree`, by hand,
 # the first whose data is A TREE: a text read into blocks in a region by a function that calls
 # itself twice, and shown by one that calls itself and goes round (v3/compile/lib/grow.shard,
 # scan.shard, tree.shard), `mend`, a producer's program on such a tree — and `fills`, a
@@ -118,7 +120,7 @@ peak() {
 }
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend scratch hop fills own ownf lex tell
+  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror duo tree mend scratch hop fills own ownf lex tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -203,6 +205,7 @@ case $P in
   thrice) TIES="thrice_at_tie0 thrice_at_tie1 thrice_at_tie2 thrice_at_tie3 thrice_at_tie4 thrice_at_tie5 thrice_at_tie6 thrice_at_tie7 thrice_at_tie8 thrice_at_tie9 thrice_at_tie10 thrice_at_tie11 thrice_at_tie12"; FACTS="thrice_line_stops thrice_status thrice_each_stops";;
   nest)  TIES="nest_at_tie0 nest_at_tie1 nest_at_tie2 nest_at_tie3"; FACTS="nest_line_stops nest_status nest_each_stops";;
   mirror) TIES="mirror_at_tie0 mirror_at_tie1 mirror_at_tie2 mirror_at_tie3"; FACTS="mirror_line_stops mirror_status mirror_each_stops";;
+  duo)   TIES="duo_b_of duo_a_tie duo_at_tie2 duo_at_tie3 duo_at_tie4 duo_at_tie5"; FACTS=;;
   tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
@@ -211,7 +214,7 @@ case $P in
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
   lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
-  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, hop, fills, own, ownf, lex, tell)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }

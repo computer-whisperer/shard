@@ -1,0 +1,69 @@
+;;; v3/compile/examples/duo/duo_ir.shard — the code of `duo`, by hand. 0 and 1 are the two
+;;; functions that call each other: each takes the address of a string's next byte; at the 0
+;;; that ends it the answer is 0; else the other function's answer for the bytes after, and
+;;; its own byte's worth more. 0 calls 1, a function AFTER it, by a call that may nest
+;;; (`CRec`, ir.shard); 1 calls 0, a function before it, by a call that costs no depth. So a
+;;; run opens a level of the stack for every two bytes, and the entry lets through a text of
+;;; fewer than a thousand.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+(fn duo_code0 () IFn
+  (MkIFn 1 2
+    (SLet 1 (ELoad8 (EVar 0))
+      (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SCall 2 (CRec 1) (list (EVar 0)) (SRet (EOp OAdd (EVar 2) (ENum (w64 1))))))))))
+(fn duo_code1 () IFn
+  (MkIFn 1 2
+    (SLet 1 (ELoad8 (EVar 0))
+      (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SCall 2 (CFn 0) (list (EVar 0)) (SRet (EOp OAdd (EVar 2) (ENum (w64 2))))))))))
+;; 2: a string's bytes counted onto a word, a loop
+(fn duo_code2 () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 2) (list (EVar 0) (EVar 1)))))))))
+;; 3: a text — its address; its length. A TEXT OF A THOUSAND BYTES OR MORE — more levels of
+;;    the call that may nest than the stack the file is assumed has room for — is not
+;;    counted: the status is 75
+(fn duo_code3 () IFn
+  (MkIFn 1 1
+    (SCall 1 (CFn 2) (list (EVar 0) (ENum (w64 0)))
+      (SIf (EVar 1) CLtu (ENum (w64 1000)) (STail (CFn 0) (list (EVar 0))) (SRet (ENum (w64 75)))))))
+;; 4: the arguments after the name — the address of the first's address, how many; the text's
+;;    address. None: 0
+(fn duo_code4 () IFn
+  (MkIFn 2 1
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 2 (ELoad (EVar 0)) (STail (CFn 3) (list (EVar 2)))))))
+;; 5: the entry — the address the kernel left the stack pointer at; the count. The name is
+;;    passed over
+(fn duo_code5 () IFn
+  (MkIFn 1 1
+    (SLet 1 (ELoad (EVar 0))
+      (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1))) (STail (CFn 4) (list (EVar 0) (EVar 1)))))))))
+;; what this code needs of its arguments: a level of calls for each byte of the text. The
+;; file does what `duo` says where that is under a thousand (duo_claim.shard `duo_file_ends`)
+(fn duo_text_need ((ss (List (List Nat)))) Nat
+  (match ss
+    (nil 0)
+    ((cons s r) (List.length s))))
+(fn duo_need ((args (List (List Nat)))) Nat
+  (match args
+    (nil 0)
+    ((cons name r) (duo_text_need r))))
+(fn duo_prog () (List IFn) (list duo_code0 duo_code1 duo_code2 duo_code3 duo_code4 duo_code5))

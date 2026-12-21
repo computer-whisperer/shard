@@ -916,6 +916,51 @@ No instruction tests the stack at a call.
   call's; a depth the walk cannot show to fall by arithmetic; a stack of the program's own
   (the stack is the process's, its size an assumption the theorem states).
 
+### Functions that call each other: an induction on a bound
+
+`duo` (`examples/duo/`) counts a text's bytes in turns with TWO FUNCTIONS THAT CALL EACH OTHER
+and go on, a byte of the one's worth 1 and a byte of the other's 2; the count is its exit
+status. The intermediate language and the pass had what it needs (the section above): the
+call of the LATER function is one that may nest (`CRec`), the call back an ordinary one, and
+a run opens a level of the stack for every two bytes. What no program had is how the two are
+TIED: a walk's induction hands a function its own tie for the smaller value, and nobody
+else's.
+
+- BOTH ARE TIED WITHIN A DEPTH D, FOR EVERY TEXT NO LONGER THAN D
+  (`duo_claim.shard`): `(-> (str_rep sp hi m q s) (<= (List.length s) D) (fn_ties_in … D))`.
+- THE SECOND FROM THE FIRST'S TIE AS A HYPOTHESIS (`duo_b_of`, by `(cases s)`): its theorem
+  takes the first function's tie within D as a premise, and the walk closes the call back
+  — a call that costs no depth — by that hypothesis, as it closes a function's call of
+  itself by an induction's.
+- THE FIRST BY INDUCTION ON D (`duo_a_tie`, by `(induct D) (cases s) (uses duo_b_of)`): its
+  call that may nest is closed by `duo_b_of` at the depth below, whose premise is the
+  induction's hypothesis. A text without its first byte is within the bound, and within the
+  bound below, by two lemmas the kit names (`num.shard` `len_tail_le`, `len_tail_below`).
+- A CASE THAT CANNOT BE (`walk.shard`, `tw_cannot_be`). The induction's zero case of a text
+  with a byte has a hypothesis that cannot hold, `(<= (List.length (cons c r)) Nat.zero)`,
+  and no walk of the code closes it: the call that may nest has no run at the depth 0. So
+  at the last case of a claim's splits, WHERE THE KIT HOLDS A LEMMA THAT CONCLUDES `False`
+  (`num.shard` `len_none`), the case's goal is taken by a lemma that gives any tie from
+  `False` — one for each form a function's tie is stated in (`tie_at.shard` `in_never`,
+  `at_never`; `tie_r.shard` `rin_never`; `tie_f.shard` `fin_never`, `gin_never`) — and
+  `False` is handed to the one door: the kit's lemma, then the hypothesis it asks. The
+  build says so on a line (`note: a case that cannot be: closed by a lemma of False`). A
+  kit with no lemma of `False` is asked nothing: no program that stood takes the path.
+- THE ENTRY TESTS THE TEXT'S LENGTH against a thousand and calls the first function within
+  the depth 999, the file's theorem within that depth (`file_ends_deep … 999`). The walk
+  must find the depth from the test's `(< (List.length s) 1000)`: `num.shard` `below_pred`
+  gives `(<= a (- n 1))`, so the depth is the term `(- 1000 1)`, which a comparison computes
+  — the unifier does not find the `n` of `(Nat.succ n)` in a numeral (`docs/OPEN.md` §1).
+- PROVEN with no proof written: seven theorems, the file's linked on no parameter, its
+  1,538 bytes K's word. On the processor a text of 999 bytes — 500 levels of the call —
+  ends with the low byte of 1,498, and one of a thousand with 75. A wrong constant planted
+  in the second function leaves its tie open, and no file is written.
+- NOT HERE: A GROUP IN WHICH NO ONE FUNCTION STANDS ON EVERY CYCLE. The scheme ties the
+  others from one function's tie as a hypothesis; a group with two such functions wants
+  its ties proven together, by one induction with a statement for each — a build that
+  proves several of a claim's theorems at once, not built (`docs/DECISIONS.md`). And a
+  TAIL call of a later function, which the pass refuses (the section above).
+
 ### A tree: a split on any type of the meaning
 
 A meaning may have a type of its own. `sx.shard` has the first: `Sx`, a list of items, an item
@@ -1633,6 +1678,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `examples/tree/`: `tree_src.shard`, `tree_ir.shard`, `tree_claim.shard`, `tree_build.shard` | a program whose data is A TREE READ FROM ITS INPUT: the items of a text of a small bracket language, a word a line, each indented by its depth of brackets — the meaning (a reader on a fuel as two functions, the tree and the text left, written with the text's first byte and the text after; an indent; the tree shown; none of which names where anything is kept), the code by hand (nine functions: a length, an indent, the tree shown by a call that may nest and a tail call, the reader by two calls that may nest with its blocks stored after them, and five of the entry — the name passed over, the first argument, its length tested, the region made, the text read and shown), the claim (nine ties and the file's theorem within the depth 15, each `auto walk`) and the build program with its kit. A text of sixteen bytes or more: the status 75, nothing written |
 | `examples/mend/`: `mend_src.shard`; `mend_ir.shard`, `mend_claim.shard`, `mend_build.shard` | a PRODUCER'S program on a tree read from its input, HELD OUT: the meaning it was handed — a text of a small bracket language written back on one line, what parts two items dropped and each list closed —; the code, the claim and the build program a small model wrote from the brief and `tree`'s four files: eight functions (a length, the tree written by a write, a call that may nest, a write and a tail call, the reader with one more byte passed over, and five of the entry), a region of 47 words for a text under twelve bytes, the ties and `file_ends_deep … 11 …`; proven at its third run of the check, no proof written and no lemma added |
 | `examples/mirror/`: `mirror_src.shard`; `mirror_ir.shard`, `mirror_claim.shard`, `mirror_build.shard` | a PRODUCER'S program with a function that calls itself and goes on, HELD OUT: the meaning it was handed — each argument's line, the rest there and back, its line again —; the code, the claim and the build program a small model wrote from the brief and `nest`'s four files: four functions, the recursion's tie within the depth `(List.length ss)`, the entry's within 499, `file_ends_deep … 499 …`; proven at its second run of the check, no proof written |
+| `examples/duo/`: `duo_src.shard`, `duo_ir.shard`, `duo_claim.shard`, `duo_build.shard` | a program with TWO FUNCTIONS THAT CALL EACH OTHER and go on, by hand: a text's bytes counted in turns, the count its exit status, nothing written. Six functions; the two are one definition by a measure in the meaning, and in the code the call of the later one is a call that may nest. Each is tied within a depth for every text no longer than it — the second from the first's tie as a hypothesis, the first by induction on the depth —, and the induction's case that cannot be is closed by the kit's lemma of `False` ("Functions that call each other" above) |
 | `examples/nest/`: `nest_src.shard`, `nest_ir.shard`, `nest_claim.shard`, `nest_build.shard` | a program with A FUNCTION THAT CALLS ITSELF AND GOES ON: the arguments the last first, a line each, by recursion on the stack — the meaning (three functions, none of which names where anything is kept), the code by hand (four functions: a string's length, a line, the function that calls itself by a call that may nest and then writes its own line, the entry that lets through fewer than a thousand arguments and answers 75 else), the claim (the recursion's tie within the depth `(List.length ss)`, the entry's within 999, the file's theorem `file_ends_deep … 999 …`) and the build program; proven at the first run of the check, no proof written, no lemma added |
 | `examples/rev/`: `rev_src.shard`, `rev_ir.shard`, `rev_claim.shard`, `rev_build.shard` | a program that BUILDS A VALUE OF LINKED PARTS: the arguments the last first, a line each, turned over by a chain of cells built in a region of 31 words of the file's data and then followed; with sixteen arguments or more the status is 75 and nothing is written — said by the file's theorem, of the meaning wrapped (`short.shard`, `rev_need`), not by the source. Seven functions — a length, a line, the follower, the builder, the two joined, the region made of the buffer, the entry —, seven ties and the file's theorem, by hand; no proof |
 | `examples/tell/`: `tell_ir.shard`, `tell_claim.shard`, `tell_build.shard`; `strlen/`, `strlen_ir.shard`, `strlen_build.shard`; `tell_link.shard` | A PROGRAM AND A LIBRARY BEHIND A VIEW, each built on its own with no proof written, and linked: `say`'s meaning with no code for a string's length — three functions, the length a call of a second outside function —; the string-length library, a directory whose view states what a caller is given (`count_at`, `count_at_use`), the law of its code (`count_tied`, its proof `auto`) and what its code linked is (`count_linked`), with its code as data beside it and a build program of its own; the program's claim, three ties each with one hypothesis about the library and the theorem of the linked file, and its build program; and a program that holds both in one session, links them in the logic and WRITES THE FILE — which the program's own build, its theorem resting on the library's law, is refused. The file is `say`'s, byte for byte |
@@ -1728,10 +1774,10 @@ the function answers the bytes a build read.
 
 ## Not here
 
-- the step from a definition to intermediate code by rule, and, for all but thirty programs, the
+- the step from a definition to intermediate code by rule, and, for all but thirty-one programs, the
   proofs above the pass made by a tool: the intermediate code and the ties of `calls` and
   `argsum` are by hand, but for the ties and the files of `greet`, `say`, `show`, `up`, `skip`,
-  `tally`, `under`, `rev`, `thrice`, `nest`, `tree`, `lex`, `tell`, `scratch`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mirror` and `mend`, which each program's build
+  `tally`, `under`, `rev`, `thrice`, `nest`, `duo`, `tree`, `lex`, `tell`, `scratch`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mirror` and `mend`, which each program's build
   proves and writes — and the ties of `fills`, of `own`, of `ownf` and of `hop`, functions with no file —, and the code and claims of the last twelve and of `fills`, which a producer wrote; and no fact is made of a function of a meaning that matches on more than
   one argument or on one whose type is not a type by name, or whose measure counts on two arguments
   (`stop_walk.shard`): a lemma the kit names stands in;

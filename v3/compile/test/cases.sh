@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, show, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch), its scratch
+# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, duo), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -636,6 +636,41 @@ case $P in
       got=$(ran $(seq 1 8))
       checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with eight arguments is: $got"
       fails a bc
+    };;
+  duo)
+    # the first argument's bytes counted in turns by TWO FUNCTIONS THAT CALL EACH OTHER and go
+    # on, a byte of the one's worth 1 and a byte of the other's 2: the count is the status and
+    # nothing is written; a level of calls for every two bytes, on the process's own stack;
+    # with a text of a thousand bytes or more the status is 75
+    SIZE=1538; STEPS=100000
+    # a text of three bytes; of one; of two; of eleven; an empty text; no argument; no name;
+    # a second argument, which is not read
+    add "exit 4" 0 duo abc
+    add "exit 1" 0 duo a
+    add "exit 3" 0 duo ab
+    add "exit 16" 0 duo "hello world"
+    add "exit 0" 0 duo ""
+    add "exit 0" 0 duo
+    add "exit 0" 0
+    add "exit 4" 0 duo abc xyz
+    # on the processor: the same, and with the output closed (nothing is written); 999 bytes,
+    # the longest text the entry lets through — 500 levels of the call that may nest on the
+    # stack, 500 bytes of the one and 499 of the other: 1498, the status its low byte — and
+    # a thousand, the shortest it does not
+    chip_runs() {
+      local got m rc
+      got=$(ran "hello world")
+      checks=$((checks+1)); [ "$got" = "exit 16" ] || bad "the processor's run of a text of eleven bytes is: $got"
+      m=$("${RUN[@]}" cases $STEPS "$F" 0 "$F" "hello world" 2>&1 | tail -1)
+      checks=$((checks+1)); [ "$m" = "$got" ] || bad "the model's run of the text of eleven bytes is: $m — the processor's: $got"
+      got=$(ran)
+      checks=$((checks+1)); [ "$got" = "exit 0" ] || bad "the processor's run with no argument is: $got"
+      "$F" abc >&- 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 4 ] || bad "with its output closed the file's status is $rc: it writes nothing, and the theorem says 4"
+      got=$(ran "$(head -c 999 /dev/zero | tr '\0' 'q')")
+      checks=$((checks+1)); [ "$got" = "exit 218" ] || bad "the processor's run of a text of 999 bytes is: $got"
+      got=$(ran "$(head -c 1000 /dev/zero | tr '\0' 'q')")
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run of a text of a thousand bytes is: $got"
     };;
   nest)
     # the arguments the last first, each on a line of its own, by a function that calls itself

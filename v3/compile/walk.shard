@@ -3013,9 +3013,50 @@
     ((cons g r)
      (match (tw_splits_at st g cx sps d)
        ((TwOut st1 opens ns) (tw_splits_each st1 r cx sps d (append acc opens) (append notes ns)))))))
+;; A CASE THAT CANNOT BE. A tie by induction on a bound — functions that call each other, each
+;; within a depth D for every value no deeper than D — has a case its hypotheses rule out: a
+;; list with an element, no longer than 0. Its code is not walked (the call that may nest has
+;; no run at the depth 0): where the kit holds a lemma that concludes `False`, the case's goal
+;; is taken by the lemma that gives any tie from `False` — one for each form a function's
+;; tie is stated in (`tie_nevers`) — and `False` given to the one door: a lemma of the kit
+;; and the hypothesis it asks. A kit with no such lemma is asked nothing; a case `False` is
+;; not shown of is walked as every case is.
+(fn tie_nevers () (List Symbol)
+  (list (sym "compile.tie_at.in_never") (sym "compile.tie_at.at_never")
+    (sym "compile.tie_r.rin_never")
+    (sym "compile.tie_f.fin_never")
+    (sym "compile.tie_f.gin_never")))
+(fn tw_has_false ((kit (List TwL))) Bool
+  (match kit
+    (nil false)
+    ((cons (TwL _ (TwKey h _) _ _ _) r)
+     (match h
+       ((some x) (if (sym_eq x (sym "False")) true (tw_has_false r)))
+       (none (tw_has_false r))))))
+(fn tw_never ((st Proof) (g Goal) (cx TwCx) (ls (List Symbol))) (Option Proof)
+  (match ls
+    (nil none)
+    ((cons l r)
+     (match (goal_step st g (NApply (SSym l) nil))
+       ((Done (Prod.mk st1 ps))
+        (match (tw_solve st1 (tw_push ps 2 nil) cx (tw_cx_kit cx) (tw_budget))
+          ((TwR _ (some st2)) (some st2))
+          ((TwR _ none) none)))
+       (_ (tw_never st g cx r))))))
+(fn tw_cannot_be ((st Proof) (g Goal) (cx TwCx)) (Option Proof)
+  (if (tw_has_false (tw_cx_kit cx))
+    (match (tw_intro st g)
+      ((Prod.mk st1 g1) (tw_never st1 g1 cx (tw_known st1 (tie_nevers)))))
+    none))
 (fn tw_splits_at ((st Proof) (g Goal) (cx TwCx) (sps (List TwSp)) (d Int)) TwOut
   (match sps
-    (nil (tie_walk st g cx))
+    (nil
+      (if (< 0 d)
+        (match (tw_cannot_be st g cx)
+          ((some st1)
+           (TwOut st1 nil (list (utf8 "a case that cannot be: closed by a lemma of False"))))
+          (none (tie_walk st g cx)))
+        (tie_walk st g cx)))
     ((cons (TwSp ind x ns) r)
      (match (tw_intro_to st g x)
        ((Prod.mk st0 g0)

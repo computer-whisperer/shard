@@ -1335,6 +1335,37 @@ admitted that the logic does not derive.
     FUNCTION ANSWERS"). The lexer's file is the first written so. What is then believed
     is §4's.
 
+56. *The next slice toward the formatter: read, lex, parse, print flat — the parser a second
+    module over the lexer.* With ruling 55 built, the owner: "What do you think is the next
+    reasonable chunk for getting shardfmt compiled?" The agent answered with where the work
+    stands — the lexer 8 of roughly 100 functions of the formatter, its 105 lines of source
+    about 3,000 lines of statements, layout lemmas and lemma lists in its own directory on
+    libraries written once, its build 20 minutes and 44 GB at its peak — and recommended "a
+    thin end-to-end slice next: read a file, lex it, parse it into the formatter's tree,
+    print the tree with the formatter's own flat printer, and write it out", the parser "a
+    second compiled module on top of the lexer, not more functions added to the lexer's
+    build": about 15 of the formatter's functions, source unchanged. Its reasons as put: the
+    slice forces the limits the later parts share — a type that holds a list of itself, and
+    functions that call each other in a cycle, which the pass refuses —; it tests
+    composition, the lexer's tokens crossing a module's boundary as a value of the program's
+    own type, which no module of the tree does; and it keeps each module's lemma list small,
+    proof time growing with the list. Named as decisions inside it, the owner's, each to be
+    put when it is come to: memory for the tree and the text — one request sized by a
+    hand-proven bound, as the lexer's, or memory that asks for more as it fills and may end
+    with status 75, the agent's lean the second —; and what a module publishes of a value of
+    the program's own type. Named as not next: a tool that reads a definition and writes
+    the intermediate code and the statements; the gate's reader, whose source the
+    toolchain's text work is about to change; and the driver's kernel interface — a second
+    implementation of the kernel's view, which ruling 42 left unruled, the owner's and the
+    main session's. The owner: "Agreed, let's proceed with this slice." (A bare assent to a
+    recommendation: a checkpoint, cheap to reopen. Neither decision named inside it is ruled
+    by it, and neither is the agent's lean on the first. One of the reasons was put wrongly,
+    found on the first day of the work: the pass does compile functions that call each
+    other in a cycle, where the call of the later function is marked as one that may nest
+    and is no tail call (`v3/compile/x86/pass.shard`, ruling 38's build); what it refuses is
+    a TAIL call of a later function, and what was not built for a cycle is the proof of its
+    ties.)
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording

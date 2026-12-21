@@ -169,7 +169,7 @@ of word operations and loads of a word and of a byte, stores,
 command-line arguments, proven to its file's exit status for every list of them; and six
 functions over words with calls, a test and a loop, proven to the exit status of their file.
 Of these two programs the intermediate code and the proofs above the pass are written by hand
-(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty
+(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty-one
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them
@@ -483,8 +483,12 @@ Open in §5's form, each found by the trial or by the review before it:
   function before the caller, or of the caller itself, last, and a call's arguments are
   locals and numerals (`v3/compile/x86/pass.shard`). A walk splits a tie on its locals —
   several, one after another — and never on what a call answered: a function that matches
-  on a call's result is cut where it tests, and pieces that call each other in a cycle
-  have their ties and no file. The lexer's loop is one function, `lex_bytes` whole, its
+  on a call's result is cut where it tests. Functions that call each other in a cycle are
+  compiled where the call of the later one is a call that may nest, and tied by an
+  induction on a bound, the one's tie from the other's as a hypothesis (`duo`,
+  `v3/compile/README.md`, "Functions that call each other"); not a cycle through a TAIL
+  call of a later function, and not a group in which no one function stands on every
+  cycle. The lexer's loop is one function, `lex_bytes` whole, its
   state its locals (`v3/compile/README.md`); a function still answers one word and takes
   six; and a module's code meets the pass only at its file's theorem, after every tie;
 - a stack need that depends on the arguments, beyond what is built: a function that calls
