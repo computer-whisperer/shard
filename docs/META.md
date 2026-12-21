@@ -365,6 +365,7 @@ shown. A step takes a proof state and a goal and gives the next state and the go
 ```
 (sig type Proof)                                                               ; over `El`
 (sig fn proof_start ((s Session) (opens (List Name))) Proof)                   ; over all the session holds
+(sig fn proof_quiet ((st Proof) (quiet Bool)) Proof)                           ; the mark: a refused step says its symbol alone
 (sig type Goal)                                                                ; `Goal`
 (sig fn goal_new ((st Proof) (hyps (List Expr)) (target Expr)) (Prod Proof Goal))        ; `tac_goal`
 (sig fn goal_open ((st Proof) (g Goal)) (Prod Proof (Prod (List Expr) Expr)))            ; `tac_open`
@@ -386,6 +387,15 @@ names of the earlier openings are not carried into the later ones' steps.
 A call that can refuse answers a `Tried`: what it did, or a reason — a symbol a program tests —
 with a message for a person. A refusal is an ordinary answer, so "try this lemma, and if it does
 not fit try the next" is a loop over calls, each from the state the program kept.
+
+A program that tries many steps and reads only the symbol sets a mark on its state
+(`proof_quiet st true`): from a marked state a step that is refused — by `goal_step`,
+`run_script` or one of the four steps given a checked term — answers its symbol with an empty
+text, and the terms that did not fit are not rendered, which is most of what such a refusal
+costs. The states that follow a marked state are marked; `proof_quiet st false` takes the
+mark off, for the one call whose text a person is to read. The steps taken, the goals left
+and the symbols are the same with the mark and without. Its consumer is the compile step's
+proof search, which throws the text of every refused lemma away (`v3/compile/walk.shard`).
 
 A step is a value of the type scripts are read into (`Node`, `v3/ast/script.shard`):
 `(intro NAME…)`, `(exact TERM)`, `(apply TERM)` and the rest, its terms source trees.
