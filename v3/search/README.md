@@ -358,44 +358,34 @@ does not see through. Asked for the smallest path first, the chains of 2, 4 and 
 with 17, 219 and 734 ways applied: every way of every state on the way to the path.
 
 **In a build.** A build program run with `--search` (`v3/compile/claim_build.shard`,
-`lib_build.shard`) gives the side goals of each tie's walk to the search in the solver's
-place: every premise of a rule that is no statement's tie, all of one rule's together.
+`lib_build.shard`) gives every goal its walks do not walk to the search in the solver's
+place, through one door (`walk.shard` `tw_solve`): the premises of a rule that are no
+statement's tie, all of one rule's together; the premises of what settles a meaning's test;
+a fact to carry; the file's facts; the cases of a fact of the meaning.
 
 | the build | the solver | the search |
 |---|---|---|
-| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 65.9 s | 11 filled, K accepts 13; 65.9 s |
-| `lex` (`examples/lex`: 43 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 43 filled, K accepts 47; 12 min 33 s | 43 filled, K accepts 47; 12 min 9 s |
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 10.5 thousand million function entries | 11 filled, K accepts 13; 10.6 |
+| `lex` (`examples/lex`: 22 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 22 filled, K accepts 26; 169.2; 1,145 s of processor time | 22 filled, K accepts 26; 198.7; 1,170 s |
+| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled | 1 filled, 6 left open |
+| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 7 filled, 10 left open |
 
-`up`'s two ran one after the other and `lex`'s two side by side, on a machine with other
-work on it: alone, `lex` by the solver is 8 min 14 s. What a build prints is the same either
-way, but for the outline's module in the counts and each question's line saying whose its
-side goals were.
+The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
+had other work on it, and its seconds are of no one load. What a build prints is the same
+either way where both fill it, but for the outline's module in the counts and each
+question's line saying whose its side goals were.
 
-The switch does not reach every search of a walk: a meaning's tests are settled by the
-solver's own functions (`walk.shard` `tw_settle`), and the file's and the stops' walks call
-the solver as before. And the judge is the solver's ways, not its control: the solver closes
-a goal with no unknown alone and does not search it again where it failed (`walk.shard`, "a
-goal that stands alone"), which the search asked for a path does not. `lex`'s build with the
-search on, every application timed by a probe outside the tree, 483 s:
-
-| where | seconds |
-|---|---|
-| the searches: ways applied | 186 |
-| a meaning's tests settled, the solver's own | 149 |
-| the file's theorem | 42 |
-| the link | 35 |
-| the claim's imports loaded and checked | 29 |
-| filled questions closed by K, and the reading between them | 27 |
-| the search's machine, the judge, a goal made ready | 8 |
-| the rest: a statement's rule applied, the probe's own | 7 |
-
-In the searches the time is what a refusal costs, not how many there are or how often one is
-repeated: 171 of the 186 s are applications refused — the hypotheses' 96 s, five
-milliseconds each —, and the slowest one in a hundred are three quarters of the time; one
-lemma that concludes a comparison with a numeral is 44 s in 151 refusals. What a control that
-repeats nothing would spare there is 15 s: a goal met again after it failed, a goal proved
-again after the goals behind it failed, a premise searched again at the next depth
-(`docs/OPEN.md` §1).
+The judge is the solver's ways, not its control. What is tried on a goal — the hypotheses
+and the lemmas whose key fits, no lemma that must leave a premise where no level is left, no
+lemma with a premise only a fact closes where nothing has that premise's key, no fact on an
+equation of two different numerals — the two read from the same functions (`walk.shard`
+`tw_refuted`, `tw_fit_hyps`, `tw_fit_kit`). Two things are the solver's alone. It closes a
+goal with no unknown alone and does not search it again where it failed ("a goal that
+stands alone"), which the search asked for a path does not: a sixth more work on `lex`, in
+the same time. And it reads a fact said as pieces where a kit hands over a library's names
+("facts said as pieces"), which the judge searches as any goal: a program on such a library
+(`own`, `thrice`) is left open with the switch on. In either, the time is what a refused
+application costs (`docs/OPEN.md` §1).
 
 ## What is not here yet
 
