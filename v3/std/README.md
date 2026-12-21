@@ -1,9 +1,12 @@
 # `v3/std` — the library
 
 Init — Lean's base library, read from the pinned export — is the library. A statement Init has is
-cited by Init's name. This directory holds two things: what Init lacks, and the programs that Init's
+cited by Init's name. This directory holds three things: what Init lacks; the programs that Init's
 functions run as (a `realize` attaches a program to one of Init's functions and proves the two
-equal). Everything here is in Init's vocabulary: a size, an address or a length is a `Nat`; a
+equal); and functions of the library's own where Init's shape is not followed — today the cuts
+of a text (`text.shard`). The library is to own the definitions the system runs, with Init a
+reference it is proven against (`docs/LAW.md` §6, 58); of that, `text.shard` is what is built.
+Everything here is in Init's vocabulary: a size, an address or a length is a `Nat`; a
 comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
 
 ## The files
@@ -14,6 +17,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `bytes.shard` | `std.bytes` | bytes, byte arrays and text | `define_test.sh` |
 | `string.shard` | `std.string` | programs for Init's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations | `std_test.sh`, `plain_test.sh` |
 | `utf8.shard` | `std.utf8` | programs for Init's text functions that decode — a text from bytes, a text's characters, its length —, their equations | `std_test.sh`, `plain_test.sh` |
+| `text.shard` | `std.text` | the library's own functions that cut a text — a prefix and a suffix tested and dropped, a cut at a byte offset, a split at a separator —, and the theorems that make a piece a text | `std_test.sh`, `plain_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
 | `host.shard` | `std.host` | the `World` and the host calls | `define_test.sh`, `bin_test.sh` |
@@ -24,9 +28,9 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `migration.shard` | `std.migration` | what each operator and constructor spelling means; small arithmetic lemmas | `std_test.sh` |
 
 `kernel/test/std_test.sh` loads every file of the directory in one process, holds the theorems of
-`facts`, `bits`, `migration`, `list` and `string` by name, each accepted on no axiom but Lean's
-`propext`, `Quot.sound` and `Classical.choice`, and runs the text example
-(`v3/examples/text/text_main.shard`) against what it should write.
+`facts`, `bits`, `migration`, `list`, `string`, `utf8` and `text` by name, each accepted on no
+axiom but Lean's `propext`, `Quot.sound` and `Classical.choice`, and runs the three text examples
+(`v3/examples/text`) against what they should write.
 
 The checker's own sources call this library: K (`v3/kernel/k`) imports `list.shard`; its
 `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
@@ -166,6 +170,45 @@ run: Init's loops go by an index, and on today's engines a byte array is a list 
 an index costs the index, the array's size its length, each asked again at every character —
 so `String.fromUTF8?`, `String.toList` and `String.length` cost the square of a text's length.
 They are for the pieces a scanner cuts out of an input, not for a whole file.
+
+## `text.shard`
+
+A text cut. These are the library's own functions: each is a definition over the text's bytes
+and its own program — no `realize`, and no equation to a function of Init's —, named by Lean's
+word for the idea under `Text.`. Init cuts a text through validated positions, slices and
+instances of a pattern class; none of that is followed here (`docs/DECISIONS.md`, Programs and
+the back end).
+
+| name | binders, result | what it is |
+|---|---|---|
+| `Text.startsWith`, `Text.endsWith` | `((s String) (p String)) Bool` | whether `p`'s bytes begin, or end, `s`'s |
+| `Text.take?`, `Text.drop?` | `((s String) (i Nat)) (Option String)` | the text before byte `i`, and from it on; `none` where `i` is past the end or inside a character |
+| `Text.dropPrefix?`, `Text.dropSuffix?` | `((s String) (p String)) (Option String)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
+| `Text.splitOn` | `((s String) (sep String)) (List String)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
+| `Text.prefixOf`, `Text.findGo` | over lists of bytes | a prefix tested, a byte as its number (no call a byte); the offset of the first place a list of bytes stands |
+| `Text.isFirst`, `Text.isBoundary` | `((c UInt8)) Bool`, `((b (List UInt8)) (i Nat)) Bool` | a byte that begins a character, by its top bits; an offset that is the bytes' end or holds such a byte |
+
+**Where a text may be cut.** A piece of a text is a `String` only with the proof that its bytes
+are UTF-8. `Text.take?` and `Text.drop?` test the offset at run time (`Text.isBoundary`) and
+hand the test's evidence, in place under a `dif`, to two theorems: `Text.valid_take` and
+`Text.valid_drop`. Those are made from Init's theorems — a tested boundary is a position Init
+holds valid (`Text.boundary_valid`, by `String.Pos.Raw.isValid_iff_isUTF8FirstByte`), and the
+bytes before and after a valid position are valid UTF-8
+(`String.Pos.Raw.IsValid.isValidUTF8_extract_zero`, `…_extract_utf8ByteSize`), Init's range of a
+byte array being a list's `take` and `drop` (`Text.extract_take`, `Text.extract_drop`). Every
+other function is written over those two and carries no proof; none takes evidence.
+
+`Text.splitOn` goes on with the text after a separator and is a function by a measure, the
+count of the text's bytes; its descent is `Text.drop?_lt`, with `Text.boundary_le`.
+
+Not stated, nobody needing it: that `Text.dropPrefix?` answers a text wherever
+`Text.startsWith` holds (a prefix's end is always a boundary), and that `Text.splitOn` cuts at
+every place a separator stands.
+
+What it costs. To run: an offset costs its distance, the bytes being a list. To check: as
+`utf8.shard`, a load that checks every proof of Init it names checks the UTF-8 theory the two
+theorems rest on — four gigabytes on the loader's binary —, and a load by statement or a
+build's read does not.
 
 ## `derive.shard`
 

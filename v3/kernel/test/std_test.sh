@@ -6,7 +6,8 @@
 # and bitwise facts, std/migration.shard's one per spelling rule and its small arithmetic
 # lemmas, std/bits.shard's, std/list.shard's realizations' equations, its list lemmas and
 # the sorted list, std/string.shard's and std/utf8.shard's realizations and the theorems that
-# tie them to Init; and the two text examples run (v3/examples/text). Exit code = the number of
+# tie them to Init, std/text.shard's own functions and the theorems that make a cut a text; and
+# the three text examples run (v3/examples/text). Exit code = the number of
 # checks that failed. The load checks Init's UTF-8 theory, which utf8.shard's proofs name: on the
 # bootstrap it is five minutes, and the decoding example's run nearly as long again.
 set -u
@@ -113,6 +114,16 @@ done
 for t in Text.validGo Text.decodeGo; do
   checks=$((checks+1)); grep -q "^DISCHARGE std.utf8.$t.dec_1 proved" "$OUT/load.txt" || bad "std/utf8.shard: the descent of $t is not proved"
 done
+# std/text.shard: a text cut, the library's own functions. Each a definition; the theorems
+# that a tested boundary is a position Init holds valid and that the bytes on either side of
+# it are valid UTF-8; and the split's descent proven
+for t in prefixOf startsWith endsWith isFirst isBoundary 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' findGo splitOn; do
+  checks=$((checks+1)); grep -qF "DEFINE std.text.Text.$t equations=" "$OUT/load.txt" || bad "std/text.shard: Text.$t is not a definition"
+done
+for t in isFirst_ok byte_first boundary_valid extract_take extract_drop valid_take valid_drop boundary_le 'drop?_lt'; do
+  checks=$((checks+1)); held "std.text.Text.$t" || bad "std/text.shard: Text.$t not accepted under Lean's axioms alone"
+done
+checks=$((checks+1)); grep -q "^DISCHARGE std.text.Text.splitOn.dec_1 proved" "$OUT/load.txt" || bad "std/text.shard: the descent of Text.splitOn is not proved"
 # and run (v3/examples/text): a number's text, texts appended and compared, characters of one,
 # two and four bytes — what is written, byte for byte
 TEXT=v3/examples/text/text_main.shard
@@ -127,6 +138,13 @@ UTF8=v3/examples/text/utf8_main.shard
 printf '0:\n5: 97 955 8364 128512 122\nh\xc3\xa9llo, w\xc3\xb6rld \xe2\x80\x94 \xe2\x9c\x93\nhi\n\xce\xbb\xe2\x82\xac\xf0\x9f\x98\x80\n1: 1114111\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\n' > "$OUT/utf8.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.utf8_main.main "$UTF8" > "$OUT/utf8.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/utf8.want" "$OUT/utf8.got" || { bad "the decoding example does not write what it should (exit $rc)"; head -8 "$OUT/utf8.got" | cut -c1-200; }
+# a text cut: a prefix and a suffix tested and dropped; a text with a character of two bytes
+# cut inside it, at a boundary and past its end; a split at a separator of one byte, of two
+# bytes, at an empty one and of an empty text
+CUT=v3/examples/text/cut_main.shard
+printf 'yes no\nno yes\nno no\nyes no\nyes yes\n[name] -\n- [a]\n-\n[h\xc3\xa9]\n[llo]\n-\nkernel|k|tc\n|a||b|\na||b|c\nabc\n\n' > "$OUT/cut.want"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.cut_main.main "$CUT" > "$OUT/cut.got" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/cut.want" "$OUT/cut.got" || { bad "the cutting example does not write what it should (exit $rc)"; head -8 "$OUT/cut.got" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")
 echo "std_test: the std root — $n files, $decls declarations accepted — loaded in one process in $((e-s)) s"
 echo "std_test: $checks checks, $fail failed"
