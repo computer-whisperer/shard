@@ -382,7 +382,11 @@ walk's own solver, the loop the judge's ways and control were read from.
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 had other work on it, and its seconds are of no one load. What a build prints is the same
 either way, but for the outline's module in the counts and, under `--solver`, each filled
-question's line saying its side goals were the solver's.
+question's line saying its side goals were the solver's. The table's figures are from before
+a refused step behind the walk's door answered its symbol alone (the view's `proof_quiet`):
+with that, the lexer's build on the search is 113.73, 15 min 40 s beside an unmarked run's
+23 min 7 s, and `own`, `thrice` and `up` are 3.25, 19.72 and 10.86, the solver's less by
+the same.
 
 The judge is the solver's ways and the solver's control. What is tried on a goal the two
 read from the same functions: the hypotheses and the lemmas whose key fits, no lemma that

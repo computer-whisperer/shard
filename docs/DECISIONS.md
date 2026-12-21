@@ -6110,6 +6110,20 @@ measurements; measure again before building on one.
   tree, every build on the search: stop facts 40, tie shapes 97, the file test 172, the
   claim builds of `up`, `thrice`, `own`, `ownf`, `rev`, `tell` with its library, `scratch`,
   `show`, `nest`, `greet` and `fills` 971 checks, none failed.
+- A refusal its symbol behind the walk's door (2026-12-21; the toolchain as a library,
+  `proof_quiet`. Build programs built from the tree with `main` 87a3a0f2 merged in, with
+  the mark set in `v3/compile/walk.shard` `tw_solve_on` and `tw_settle` and without, each
+  run on its claim; function entries, thousand millions). The lexer, the two side by side:
+  172.41 without the mark, 113.73 with it — a third less —, 1,387 s and 940 s, 14.3 and
+  11.8 GB, the same 711 lines. `own`: 3.284 and 3.247; `thrice`: 19.92 and 19.72; `up`:
+  10.94 and 10.86 — a hundredth less, a small program's work being its load and K's
+  checks —; with `--solver` the same fall, the same lines. A wrong claim of `own` (the
+  first tie's word 1 made 2): its question left open either way, the 46 lines the same —
+  what is shown of an open goal is written from a state with the mark off —, 3.055 and
+  3.018. The search's sixteen theorems by the search and by the solver: the same lines.
+  Gates with the mark: stop facts 40, tie shapes 97, the file test 172, the claim builds of
+  `up`, `thrice`, `own`, `tell` with its library, `scratch` and `rev` 633 checks, none
+  failed, each at the count it had.
 - A list's length the library's, and the signatures a file's bodies are read by (2026-12-15;
   user-space instructions, binaries built from `9e80c9c1`, from the commit of the signatures
   and from the one after it; outputs identical). The checked load of the loader's closure:
