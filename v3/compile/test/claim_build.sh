@@ -125,8 +125,7 @@ peak() {
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
-    parse) echo 9;;
-    fills|own|ownf|flat|scratch|hop) echo 5;;
+    fills|own|ownf|flat|parse|scratch|hop) echo 5;;
     *) echo 7;;
   esac
 }

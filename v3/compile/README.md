@@ -1561,7 +1561,8 @@ by hand, that the tree so left is the tree the flat printer is tied on (`cst_sta
   (`test/claim_build.sh parse`). THE PROOFS THAT ONLY REARRANGE PIECES — a piece brought to
   the front from the ninth place to the twentieth (`lib/own.shard`), a block's words, a
   frame's six, a node made of each kind — were written out from a pattern by a script in
-  the session that made them, which is no part of the tree (`docs/OPEN.md` §3).
+  the session that made them, which is no part of the tree (`docs/OPEN.md` §1; a note stands
+  at each such proof).
 - NOT HERE: a file — the lexer and the parser as modules behind views, and the program
   over them; `toks_at` proven of the lexer's records; memory given back (a closed frame's
   block and a dropped blank line's are left); a depth of the parser's own run (its loops
