@@ -75,7 +75,7 @@ export OUT
 tests=(v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard $(ls v3/kernel/test/*_test.sh | grep -v native_tie_test.sh) v3/compile/test/*_test.sh v3/tools/*/test/*_test.sh v3/search/test/*_test.sh)
 [ "${V3_NATIVE:-0}" = 1 ] && tests+=(v3/kernel/test/native_tie_test.sh v3/compile/test/claim_build.sh v3/compile/test/stop_facts.sh v3/compile/test/tie_shapes.sh)
 heavy() { case $1 in v3/compile/test/claim_build.sh|v3/compile/test/stop_facts.sh|v3/compile/test/tie_shapes.sh) return 0;; esac; return 1; }   # a lane of their own, one at a time
-first=(v3/meta/test/loader_pins_test.shard v3/kernel/test/x86_write_test.sh v3/compile/test/compile_argsum_file_test.sh v3/compile/test/compile_calls_test.sh v3/compile/test/compile_up_test.sh v3/kernel/test/tactic_lib_test.sh v3/kernel/test/x86_trial_test.sh v3/compile/test/compile_argsum_test.sh)
+first=(v3/meta/test/loader_pins_test.shard v3/compile/test/compile_file_test.sh v3/compile/test/compile_argsum_file_test.sh v3/compile/test/compile_calls_test.sh v3/compile/test/compile_up_test.sh v3/kernel/test/tactic_lib_test.sh v3/kernel/test/x86_trial_test.sh v3/compile/test/compile_argsum_test.sh)
 starts() {   # the pool's lines "ENTRYPOINT INDEX": those of `first` in its order, then the others in the list's
   local i f
   for f in "${first[@]}"; do for i in "${!tests[@]}"; do [ "${tests[$i]}" != "$f" ] || printf '%s %s\n' "$f" "$i"; done; done

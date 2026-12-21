@@ -53,13 +53,15 @@ where the literal stands:
 source tests `(= c 40)` for `(` — and text is a `String` or a list of bytes.
 
 **Symbols.** There is no quote form and no built-in type of symbols. The toolchain's `Symbol` is
-an ordinary type, the bytes of a text (`v3/kernel/sym.shard`): `(sym "x")` is the symbol of a
+an ordinary type, a text (`v3/kernel/sym.shard`): `(sym "x")` is the symbol of a
 literal, `sym_eq` compares two, `chars_of_sym` gives a symbol's bytes, `sym_append` is two
 joined and `sym_nat` a number's digits — ordinary functions over
-`(type Symbol (MkSym (List Int)))`. A symbol of bytes that come from outside — a source
-file's, the export's — is made by `sym_of_chars?`, which answers none where they are no
-UTF-8: the reader refuses such a symbol (`bad_symbol`). `sym_of_chars` makes one of bytes
-the toolchain built itself. `(quote x)` is refused `no_quote`
+`(type Symbol (MkSym String))`, the text Init's `String`. A symbol of bytes that come from
+outside — a source file's, the export's — is made by `sym_of_chars?`, Init's validator of a
+text, which answers none where they are no UTF-8: the reader refuses such a symbol
+(`bad_symbol`). `sym_of_chars` (`v3/ast/sexpr.shard`) makes one of bytes the toolchain's own
+printers built, where nothing can refuse: the text they spell, or, were they no UTF-8, a
+mark (U+FFFD) and each byte's number, so that no two byte lists make one symbol. `(quote x)` is refused `no_quote`
 with the spelling to write (pin `quote_refused`), and so is the mark `'x` by the reader
 (`sexpr_test.shard`).
 
@@ -249,8 +251,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 115 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,158
-  functions — 4,792 of them the rows of a generated table —, it holds 10,043 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,246
+  functions — 4,792 of them the rows of a generated table —, it holds 10,131 as definitions. The
   other 115, the search's library and three calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -394,7 +396,7 @@ file; two things about how they are written set them apart.
   function the checker reads is refused `type_mismatch: expected (List Int), found String`.
   The sources convert every such literal, also in a function that is a program only, where
   nothing checks the types and the literal would run as it stands. A symbol is
-  `(sym "…")` (`kernel/sym.shard`).
+  `(sym "…")` (`kernel/sym.shard`), and it alone holds its text as a `String`.
 - **A value the position gives no type to states it.** A `match`, a list literal, a
   comparison meant as a `Bool` or a negative numeral bound by a `let` takes its type from the
   binding: `(let ((x TYPE e)) …)`. A constructor that has its type's name is written

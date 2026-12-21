@@ -36,6 +36,45 @@
 ;; a whole file: every top-level tree, or the first error and its byte offset
 (type RAll (RAOk (List SExpr)) (RAErr Symbol Int))
 
+;; ---- a symbol of bytes a printer built --------------------------------------------------
+;; `sym_of_chars bs`: the symbol whose text is the bytes bs, for bytes one of the toolchain's
+;; own printers built — a term's rendering, a mangled type, a message — in code that has no
+;; way to refuse. Such bytes are UTF-8 unless the printer is wrong. So that no two byte lists
+;; are ever one symbol, what is no UTF-8, and a text that begins with the mark U+FFFD, is
+;; spelled out: the mark, then each byte's number. Bytes from OUTSIDE never come here: they
+;; are refused where they enter (`sym_of_chars?`, kernel/sym.shard). K calls this nowhere.
+;; The bytes are validated a piece at a time — Init's validator walks a byte array by index,
+;; which on a list costs the square of its length: a piece ends at the first ASCII byte from
+;; the 64th on — and the pieces are joined from the right, so a long text costs its length.
+(fn sym_of_chars ((bs (List Int))) Symbol
+  (if (sym_marked bs) (sym_spelled bs)
+  (match (sym_pieces bs nil 0)
+    ((some s) s)
+    (none (sym_spelled bs)))))
+(fn sym_pieces ((bs (List Int)) (piece (List Int)) (n Int)) (Option Symbol)
+  (measure (struct bs))
+  (match bs
+    (nil (sym_of_chars? (rev piece)))
+    ((cons b r)
+     (if (bool_and (<= 63 n) (bool_and (<= 0 b) (< b 128)))
+       (match (sym_of_chars? (rev (cons b piece)))
+         ((some s)
+          (match (sym_pieces r nil 0)
+            ((some t) (some (sym_append s t)))
+            (none none)))
+         (none none))
+       (sym_pieces r (cons b piece) (+ n 1))))))
+(fn sym_marked ((bs (List Int))) Bool
+  (match bs
+    ((cons a (cons b (cons c _))) (bool_and (= a 239) (bool_and (= b 191) (= c 189))))
+    (_ false)))
+(fn sym_spelled ((bs (List Int))) Symbol (sym_append (sym "�") (sym_numbers bs)))
+(fn sym_numbers ((bs (List Int))) Symbol
+  (measure (struct bs))
+  (match bs
+    (nil (sym ""))
+    ((cons b r) (sym_append (sym " ") (sym_append (sym_int b) (sym_numbers r))))))
+
 ;; ---- characters (is_ws, is_digit: util.shard) -----------------------------------------
 ;; a delimiter ends an atom: whitespace, parens, the string quote, the comment
 ;; mark, and both braces (`{` after `.` opens a level list, `}` closes one; a
@@ -445,9 +484,9 @@
 ;; ---- writing a tree back ----------------------------------------------------------------
 ;; A tree as one line of text that reads back as that tree, or none where no text does: a
 ;; symbol that holds a space, a paren, a quote or a brace, that is empty, that ends in a dot
-;; or that the reader takes for a numeral; a string or a symbol holding a number that is no
-;; byte. The line is the printer's (`show_sexpr`), which writes any tree without complaint;
-;; this is the printer with the check: what is handed on or kept as text goes through here.
+;; or that the reader takes for a numeral; a string holding a number that is no byte. The
+;; line is the printer's (`show_sexpr`), which writes any tree without complaint; this is
+;; the printer with the check: what is handed on or kept as text goes through here.
 (fn source_text ((t SExpr)) (Option (List Int))
   (let ((bs (show_sexpr t)))
     (if (all_bytes bs)

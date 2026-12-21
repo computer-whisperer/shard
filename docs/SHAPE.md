@@ -56,8 +56,9 @@ proof is not checked again; with no record every declaration is checked in every
 which passes proofs over, takes every theorem by its statement. `v3/std/` holds only
 what Init lacks, and the programs Init's own functions run as; K's own sources call it
 (`List.append`, `List.reverse`, `List.map`, `List.length`, `List.take`, `List.drop`,
-`List.get?Internal`): the helper file imports its list
-file, which is so in every toolchain program's closure.
+`List.get?Internal`; and for a name's text, which is Init's `String`,
+`String.fromUTF8?`, `String.append`, `Nat.repr`): the helper file imports its list
+file and the symbol file its text files, which are so in every toolchain program's closure.
 
 **The loader** (`v3/meta/loader.shard`, driven by `load.shard`). It reads a root file and what it
 imports, one module per file, and prints one record per declaration: `ACCEPT` for a checked
@@ -92,15 +93,15 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,158 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,246 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,043 are definitions in the logic — 4,792 of them the rows of one generated table, 5,251
+10,131 are definitions in the logic — 4,792 of them the rows of one generated table, 5,339
 written, all of K's among them —, and the other 115
 are type-checked and run as programs, all of the search's library and the three calls of the
 view that start a search and go on with one: six
 functions call themselves with no measure, 30 call each other with none, and the rest call
-those. What is proven about a toolchain function is that its recursion ends, for 814 of
-them (2,056 proofs
+those. What is proven about a toolchain function is that its recursion ends, for 817 of
+them (2,059 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the
 toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a build and every
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
@@ -116,9 +117,9 @@ the development machine.
 
 | where | size | what |
 |---|---|---|
-| `v3/kernel/` | 17,100 lines | the trust core: K (`k/`, 12,800 lines behind a view) and the data it is written over |
-| `v3/ast/` | 1,000 lines | the public data: the source tree and its reader, the program trees and the registry of operators, the base definitions |
-| `v3/meta/` | 44,900 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; the four programs in `prog/` |
+| `v3/kernel/` | 17,200 lines | the trust core: K (`k/`, 12,800 lines behind a view) and the data it is written over |
+| `v3/ast/` | 1,300 lines | the public data: the source tree and its reader, the program trees and the registry of operators, the base definitions |
+| `v3/meta/` | 51,000 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; the four programs in `prog/` |
 | `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 70 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
 | `v3/pins/` | 611 files | small sources, each stating the outcome it expects; 395 cases for the loader |
 | `v3/std/` | 2,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls, and the programs Init's text functions run as — a text of two, of characters, of a number, the equality of two; and a text from bytes by Init's validator, a text's characters and its length, each equal to Init's definition; and a program's World with the platform's `write_all` as an ordinary function on it |

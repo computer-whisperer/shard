@@ -131,15 +131,18 @@ The detail, file by file, is in `KERNEL.md`.
 
 - Lean 4's type theory, and the consistency of the axioms the result lists.
 - K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
-  of the library's functions it calls, `v3/std/list.shard` — `List.append`, `List.reverse`,
+  of the library's functions it calls: `v3/std/list.shard` — `List.append`, `List.reverse`,
   `List.length`, `List.take`, `List.drop`, `List.get?Internal`, and `List.map` at two
-  accessors: ruling 43). It is reviewed
+  accessors —, and for a name's text, which is Init's `String`, Init's validator of a text
+  from bytes, `String.fromUTF8?` (`v3/std/utf8.shard`, handed its bytes by two functions
+  of `v3/std/bytes.shard`), where a name of the export is read, and `String.append` and
+  `Nat.repr` (`v3/std/string.shard`) for the names K composes itself: ruling 43). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
 - The engine that runs K: the Rust bootstrap (about 6,300 lines and the Rust compiler; 4,700
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
-  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 72 lines, printed by
+  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 178 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
   compared with the bootstrap, not proven equal to it.
@@ -926,14 +929,26 @@ admitted that the logic does not derive.
     with them; and a name whose bytes are no UTF-8 is a read error in a source file and a
     malformed record in Lean's export, with nothing standing in for it —: "Your leans on
     those three points look good, let's proceed." (An assent to stated leans:
-    checkpoints.) Built of it so far, a symbol still the bytes of its text: a symbol is
-    made of other symbols' texts, and of bytes from outside by a function that answers
-    none, at which the reader and K's import refuse (`v3/kernel/sym.shard`).
+    checkpoints.) Found in building, and put to the owner before a symbol's field was
+    changed: 27 places hand the maker of a symbol bytes that one of the toolchain's own
+    printers built — the source a `derive` writes, a printed name cut or joined, a
+    search's message —, in code that has no way to fail, so that "nothing standing in"
+    cannot hold there until those printers give text. Three options: a spelling that
+    reads back — bytes that are UTF-8 are the text they spell, any others a mark and
+    their numbers, so that no two byte lists make one symbol —, kept until the printers
+    are converted, the agent's lean; every printer converted in the same landing; or a
+    way to fail threaded through each of the places. The owner: "This works -- land with
+    the reversible spelling." (An assent to a stated lean: a checkpoint.) Built of it: a
+    symbol is its text, a `String` (`v3/kernel/sym.shard`), made of other symbols' texts
+    and, of bytes from outside, by Init's validator, at which the reader and K's import
+    refuse; the names K's pinned references carry are literals; and the spelling for
+    bytes a printer built is a function of the public data (`v3/ast/sexpr.shard`
+    `sym_of_chars`), in a file that no file of K's imports.
     Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;
-    any toolchain source on `String` (`OPEN.md` §3). Said to the owner with
+    any toolchain source but the symbol file on `String` (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 
@@ -1256,8 +1271,8 @@ Rule 10's sentence on a compiled binary's World is written from rulings 29 and 4
 after ruling 42 is the agent's and has not been read by the owner.
 
 §4's clauses on Init's proofs — in a build's read, and in a load that checks by statement —
-are written from ruling 43's last parts; their wording is the agent's and has not been read
-by the owner.
+and its list of the library's programs K calls are written from ruling 43; their wording is
+the agent's and has not been read by the owner.
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
 21" on reading the rule; its second slow check is written from their go-ahead for the ordinary
