@@ -349,7 +349,7 @@ lemmas applied to lemmas, stated again with the proof left out (`test/proofs/lib
 | `lib/scan.shard` `txt_sub_free` | 40 | 16 | 7 | found, 7 |
 | `lib/shape.shard` `sh_keep` | 38 | 17 | 3 | none, 3 |
 | `x86/seam.shard` `arrives_from` | 25 | 10 | 4 | found, 4 |
-| `x86/seam_laws.shard` `agree_le64` | 49 | 21 | 6 | found, 6 |
+| `x86/seam_laws.shard` `agree_le64` | 56 | 24 | 7 | found, 7 |
 | `start_rep.shard` `start_args_readable` | 95 | 42 | 10 | found, 10 |
 
 The search takes the solver's steps, one for one, and K accepts each proof found. The lemma
