@@ -931,8 +931,9 @@ admitted that the logic does not derive.
     malformed record in Lean's export, with nothing standing in for it —: "Your leans on
     those three points look good, let's proceed." (An assent to stated leans:
     checkpoints.) Found in building, and put to the owner before a symbol's field was
-    changed: 27 places hand the maker of a symbol bytes that one of the toolchain's own
-    printers built — the source a `derive` writes, a printed name cut or joined, a
+    changed: 27 places (25 by a later count) hand the maker of a symbol bytes that one
+    of the toolchain's own printers built — the source a `derive` writes, a printed name
+    cut or joined, a
     search's message —, in code that has no way to fail, so that "nothing standing in"
     cannot hold there until those printers give text. Three options: a spelling that
     reads back — bytes that are UTF-8 are the text they spell, any others a mark and
@@ -949,7 +950,9 @@ admitted that the logic does not derive.
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;
-    any toolchain source but the symbol file on `String` (`OPEN.md` §3). Said to the owner with
+    any toolchain source on `String` but the symbol file and one printer, the canonical
+    text of a program (`v3/meta/dump.shard`), converted first as a pilot in the order the
+    agent said with those points, its text byte for byte what it was (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 
