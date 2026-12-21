@@ -1607,9 +1607,11 @@ entries are explained under "Measured" at the end.
   program over the list proven equal to the loop — a proof that serves the list engines
   alone —, and not a buffer in the engines (`SHAPE.md` §5). Assent: "Agreed with your lean on
   the choice -- proceed with stage 1 on that basis."
-- A body of the library that makes a `String` gives its constructor the proof Init's own
-  definition gives, by the name Init has for it (`String.ofList._proof_1`,
-  `ByteArray.IsValidUTF8.append`); not a proof of the library's. Where Init builds the same
+- A body the library writes for a function of INIT's that makes a `String` gives its
+  constructor the proof Init's own definition gives, by the name Init has for it
+  (`String.ofList._proof_1`, `ByteArray.IsValidUTF8.append`); not a proof of the library's
+  (a function of the library's own gives one made from Init's theorems: below, "A text is
+  cut by functions of the library's own"). Where Init builds the same
   value another way the tie is Init's lemma (`List.utf8Encode_cons`), and a decision is tied
   by `Subsingleton.elim` — any two decisions of one proposition are equal —, so
   `String.decEq`'s body is the library's comparison of two byte lists and no transcription of
@@ -1667,6 +1669,57 @@ entries are explained under "Measured" at the end.
   Not the value built by its constructors with a proof that the numeral is in range, which
   runs as the numeral alone and is three lines where this is one; what would make it free is
   a numeral at those types in the elaborator's table, which no one has asked for.
+- ★ A text is cut by functions of the library's own, defined on the text's bytes
+  (`v3/std/text.shard`: `Text.startsWith`, `Text.endsWith`, `Text.take?`, `Text.drop?`,
+  `Text.dropPrefix?`, `Text.dropSuffix?`, `Text.splitOn`); not by Init's functions under
+  Init's names (`LAW.md` §6, 58, which sets aside 43's "Also Init's pattern functions").
+  Each is a definition and its own program — one object, no `realize` and no equation to a
+  definition of Init's —, named by Lean's word for the idea under the library's prefix.
+  Turned down, the first after it was built whole as a trial outside the tree: (1) Init's
+  `String.startsWith` and `String.endsWith` by their names. They take their pattern at any
+  type with an instance of a pattern class, so neither has a program: the trial gave one to
+  the CALL at two texts — rows for the two classes at `String` and `Char` in the fixed
+  table of instances; a form `(realize (F x…) BINDERS RET BODY)`, read as a definition of
+  the call and an ordinary `realize` of it; one more rule of reading, that a call of a
+  function with no program takes the program realized for the types its arguments state,
+  held in the load that checks, the reading of programs alone and the Rust reader (60 lines
+  there, which is trusted); a rule that a type's parameter which is a value is erased for
+  every inductive, so that Init's positions and slices were types of a program, two lines
+  of the table of Init's facts changing with it; and 322 lines of library following Init's
+  positions, slices and its byte loop by well-founded recursion, which is a PRIVATE name
+  of Init's (`_private.Init.Data.String.Pattern.Basic.0.…memcmpStr.go`). It worked — the
+  three readings gave one program — and bought two tests. Init's `split` answers an
+  iterator, a structure that holds a function, and is no value of a running program
+  (`LAW.md` rule 8); its list-answering `splitOn` is marked legacy in the pinned version.
+  (2) Init's functions of a plain signature over validated positions and slices (`drop`,
+  `take` with `Slice.copy`): the same positions and slices, and they count characters where
+  the toolchain's cuts count bytes. (3) No function at all: a text decoded to characters,
+  cut as a list and encoded again at every cut. What the trial's proofs of equality with
+  Init's two functions would serve — a consumer that wants Lean's theory of them — has no
+  consumer; none is in the tree.
+- The proof that a cut of a text is a text is the library's, made from Init's THEOREMS, and
+  two functions carry all of it: `Text.take?` and `Text.drop?` cut at a byte offset and
+  answer nothing where the offset is past the end or inside a character. They test that at
+  run time — the offset is the length, or the byte there begins a character by its top
+  bits (`Text.isBoundary`, `Text.isFirst`) — and the test's evidence, in place under a
+  `dif`, is what the `String`'s constructor is given (`Text.valid_take`, `Text.valid_drop`:
+  a tested boundary is a position Init holds valid, `Pos.Raw.isValid_iff_isUTF8FirstByte`,
+  and the bytes on either side of a valid position are valid UTF-8,
+  `Pos.Raw.IsValid.isValidUTF8_extract_zero` and `…_extract_utf8ByteSize`, Init's range of a
+  byte array being a list's `take` and `drop`). Every other cut is a plain function over
+  those two with no proof in it. Not a function that takes the evidence of a boundary: a
+  build's read does not read a call that hands evidence to a function of the load
+  (`OPEN.md` §1). Not a panic at a bad offset, as Init's `pos!` is, and not the offset
+  rounded to a boundary: a cut inside a character is no text and the answer says so. Not
+  each piece made by Init's validator (`String.fromUTF8?`): a walk of the piece at every
+  cut, and a `none` that cannot occur. So `Text.dropPrefix?` tests a boundary that a
+  prefix's end always is — one byte's bits —; that it never answers nothing where the
+  prefix stands is not stated, nobody needing it.
+- `Text.splitOn` goes on with the text after a separator and descends by a measure, the
+  count of the text's bytes, proven (`Text.drop?_lt`: what a cut from an offset past the
+  start leaves is shorter); not by a fuel, which is a body's own claim that it does not run
+  out (`OPEN.md` §4). An empty separator splits nothing. A prefix is tested as a text's
+  equality is, a byte as the projections of its rows (`Text.prefixOf`): no call a byte.
 - A load that reads programs alone takes a theorem of Init BY ITS STATEMENT: K is handed the
   axiom of the theorem's name and type, and what the proof alone rests on is not fetched
   (`initload.shard` `od_stated`, `loader.shard` `init_fetch`; `LAW.md` §6, 43: "Skip Lean's
@@ -6486,3 +6539,28 @@ measurements; measure again before building on one.
   roots' checked load took 3,396 and 4,024 s and the claim builds 4,439 and 5,350 s, and
   the second pipeline's job had two or three other jobs beside it for its whole length,
   the first's none for its last fifty minutes.
+- What a load pays for Init, and what the tree takes of it (2026-12-21, the loader's binary,
+  one run each; instructions by `perf stat`). THE FLOOR: a file that declares one type of
+  two constructors and nothing else loads checked in 0.9 s, 9.26 ×10⁹ instructions, 229
+  MB; as a build reads it, 8.37; with every proof of Init it names checked (`--init-whole`),
+  18.45 and 587 MB. `v3/examples/calc/calc.shard`, 67 declarations: 10.32 — nine tenths of
+  it the floor. Of the floor's 225 million function entries most are the loader's own search
+  of the index of all 57,977 records (`meta.ix_starts` 33 million, `meta.ix_find_key` 14
+  million three times, and `bool_and` and `List.length` under them), not K and not what is
+  fetched. THE EXPORT, by the index's rows: 347.7 MB — 41,896 theorems 304.9 MB (87.7 %),
+  15,189 definitions 39.4, 615 inductive blocks 3.2. WHAT IS TAKEN, by a loader that
+  printed each record it fetched (a copy of the sources outside the tree): the kit every
+  load fetches, 831 records, 1.77 MB; a build's read of the loader's closure 1,026
+  records; its checked load, Init's theorems by statement, 1,100; the library's twelve
+  files 1,145; the x86 model's trial and one program's claim 950 each; the compile pass's
+  theorem 958; `calc` 837 and the formatter's contract 856. Their union: 1,193 records,
+  1,402 constants — 699 definitions (1.29 MB), 90 inductive blocks, 140 theorems taken
+  whole (the definer's kit and what K's pinned constants cite), the axioms and the
+  quotient's four, and 253 theorems by statement —, 1.92 MB taken whole, two hundredths of
+  the export's records and half a hundredth of its bytes. By the first component of a name:
+  `Nat` 247 constants, `List` 142, `Lean` 126, `Int` 105, `ByteArray` 78, private names of
+  Init's 61, `BitVec` 33, `String` 33. A LIBRARY IN SOURCE costs more to load than that
+  kit: `v3/std/string.shard` 14.55 ×10⁹ instructions checked, `v3/std/utf8.shard` 20.00,
+  and `v3/std/text.shard` over the first 16.60 (11.11 as a build reads it; 225.7 and 4.4
+  GB with every proof of Init checked, the UTF-8 theory its two theorems rest on). The
+  figures are what `LAW.md` §6, 58 was ruled on and what `OPEN.md` §3 asks a design for.

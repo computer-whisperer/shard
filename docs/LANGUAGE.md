@@ -251,8 +251,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,251
-  functions — 4,792 of them the rows of a generated table —, it holds 10,135 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,257
+  functions — 4,792 of them the rows of a generated table —, it holds 10,141 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -1339,7 +1339,7 @@ may cite one freely:
 a measure is never run. A function body that calls one in a runtime position cannot be erased:
 `no_realization: NAME: no realization attached — realize it first, or import the file that does`. The body is then read
 as a program, where the constant has no program either, and the record states the one refusal.
-`v3/std/list.shard` realizes the list functions, `v3/std/string.shard` the text functions that build a text and `v3/std/utf8.shard` those that decode one: import it. `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
+`v3/std/list.shard` realizes the list functions, `v3/std/string.shard` the text functions that build a text and `v3/std/utf8.shard` those that decode one: import it. Init's functions that cut a text (`String.startsWith`, `drop`, `split`) are realized nowhere: `v3/std/text.shard` has the library's own (`Text.startsWith`, `Text.drop?`, `Text.splitOn`). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
 position are `noncomputable`; a recursor, `T.brecOn` or `T.below` of an inductive type, or
 `WellFounded.fix`, written in a body is `recursion_structure` — the generated constants, never a
 function that only bears such a name (pin `fn_named_below`); a type or a proof in a runtime

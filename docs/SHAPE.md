@@ -53,8 +53,9 @@ only the part of Init the file cites. Where the full replay of Init has left its
 beside the export — on a development machine once it has run the replay, in a CI job from
 an earlier job's replay of the same export — a theorem enters by its statement and its
 proof is not checked again; with no record every declaration is checked in every load. A build's read,
-which passes proofs over, takes every theorem by its statement. `v3/std/` holds only
-what Init lacks, and the programs Init's own functions run as; K's own sources call it
+which passes proofs over, takes every theorem by its statement. `v3/std/` holds
+what Init lacks, the programs Init's own functions run as, and the library's own functions
+that cut a text; K's own sources call it
 (`List.append`, `List.reverse`, `List.map`, `List.length`, `List.take`, `List.drop`,
 `List.get?Internal`; and for a name's text, which is Init's `String`,
 `String.fromUTF8?`, `String.append`, `Nat.repr`): the helper file imports its list
@@ -93,16 +94,16 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,251 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,257 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,135 are definitions in the logic — 4,792 of them the rows of one generated table, 5,343
+10,141 are definitions in the logic — 4,792 of them the rows of one generated table, 5,349
 written, all of K's among them —, and the other 116
 are type-checked and run as programs, all of the search's library and four calls of the
 view over it — the three that start a search and go on with one, and the one that gives a
 function's value over what it reaches —: six
 functions call themselves with no measure, 30 call each other with none, and the rest call
-those. What is proven about a toolchain function is that its recursion ends, for 817 of
-them (2,059 proofs
+those. What is proven about a toolchain function is that its recursion ends, for 818 of
+them (2,060 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the
 toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a build and every
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
@@ -123,7 +124,7 @@ the development machine.
 | `v3/meta/` | 51,000 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; the four programs in `prog/` |
 | `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 70 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
 | `v3/pins/` | 614 files | small sources, each stating the outcome it expects; 397 cases for the loader |
-| `v3/std/` | 2,100 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls, and the programs Init's text functions run as — a text of two, of characters, of a number, the equality of two; and a text from bytes by Init's validator, a text's characters and its length, each equal to Init's definition; and a program's World with the platform's `write_all` as an ordinary function on it |
+| `v3/std/` | 2,500 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls, and the programs Init's text functions run as — a text of two, of characters, of a number, the equality of two; and a text from bytes by Init's validator, a text's characters and its length, each equal to Init's definition; a text cut by functions of the library's own — a prefix and a suffix tested and dropped, a cut at a byte offset that answers nothing inside a character, a split at a separator —; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,300 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; the ranges of memory a process may touch are its state, and the kernel's `mmap` and `munmap` change them; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
 | `v3/compile/` | 62,300 lines | the compile system (its top level, 14,100 lines, and its pass to x86-64 with the proof, `x86/`, 17,600), libraries of how values stand in memory (`lib/`, 12,800), the platform's module (`plat/`), one directory a program (`examples/`, 29 programs, 14,000) and its tests (`test/`). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, a program of six functions over words and one of its command-line arguments, each proven by hand from its definition to the exit status of its file, and twenty-seven programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file and writes its tokens; and one that asks the kernel for memory, uses it and gives it back —, each proven to end as its value on a World says, and each but one set of functions with its file made by that build; and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library |
 | `v3/examples/` | 3,600 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
@@ -190,6 +191,13 @@ host calls.
 - A library's own proofs are checked again by every load that reads it: four fifths of the
   load of a program's claim, whose libraries are files behind no view. Only Init's proofs
   and the directories behind a view are spared (`OPEN.md` §3).
+- Every load reads Init. A file that declares one type loads in a second on the loader's
+  binary — nine tenths of what a small program's load takes, most of it the loader's own
+  search of an index of all 57,977 records —, and all the tree's loads together take about
+  1,200 of those records, 2 MB of the export's 348, which is seven eighths proofs
+  (`DECISIONS.md`, Measured). The library is to own the definitions the system runs, and
+  Init to stand as a reference it is proven against (`LAW.md` §6, 58): of that only the cuts
+  of a text are built (`OPEN.md` §3).
 - The full gate is two hours in CI. A change to
   the toolchain is pushed after the checks it can move, minutes on the development machine, and
   the pipeline's verdict on the whole follows it.
@@ -207,6 +215,10 @@ area, is `DECISIONS.md`.
   its argument on unchanged, which most of the formatter's renderers do.
 - **Type classes and instance search.** Refused. Instances come from a fixed table, and an interface
   with laws is a structure passed explicitly.
+- **Init's functions that cut a text, under Init's names** (`String.startsWith`, `drop`,
+  `split`). They take an instance of a pattern class or answer an iterator, and their loops
+  are private names of Init's: built once as a trial and set aside. A text is cut by the
+  library's own functions (`v3/std/text.shard`; `LAW.md` §6, 58).
 - **`sorry` as an axiom.** A theorem with `sorry` is not admitted at all, so nothing can depend on it.
 - **`simp` with a lemma database, `omega`.** Rewriting takes its lemmas by name, and arithmetic is a
   certificate, so that a proof replays the same way forever.

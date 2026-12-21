@@ -33,6 +33,9 @@
 #               value built by its constructors with the evidence in place, a decision's
 #               rows, a function of Init called with the evidence it takes; each read both
 #               ways too
+#             — v3/examples/text/cut_main.shard, on the library's own functions that cut a
+#               text (std/text.shard): a `String` made by its constructor under a `dif`, the
+#               proof a theorem of the library's at the test's evidence; read both ways too
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
@@ -108,6 +111,11 @@ UNCHECKED=--unchecked complete v3 v3/examples/text/text_main.shard
 # and realized without it, a `let` whose value a proof names, a match in a function by a measure
 complete v3 v3/examples/text/utf8_main.shard
 UNCHECKED=--unchecked complete v3 v3/examples/text/utf8_main.shard
+# a text cut (std/text.shard): the library's own functions — a text made by its constructor
+# under a `dif`, its proof a theorem at the test's evidence; a function by a measure that
+# matches on what three others answered
+complete v3 v3/examples/text/cut_main.shard
+UNCHECKED=--unchecked complete v3 v3/examples/text/cut_main.shard
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration

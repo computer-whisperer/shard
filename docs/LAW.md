@@ -960,7 +960,8 @@ admitted that the logic does not derive.
     toolchain code calls Init's pattern functions by their names is the owner's; how such
     a function comes to have a program, and what the trusted reader learns for it, is the
     agent's design and is put to the owner before it lands. The other two assents to
-    stated leans: checkpoints.) None of the three is built.
+    stated leans: checkpoints.) The first was set aside when its design was put: a text
+    is cut by functions of the library's own (ruling 58). The other two are not built.
     Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
@@ -970,7 +971,8 @@ admitted that the logic does not derive.
     text of a program, `v3/meta/dump.shard`), in the order the agent said with those
     points, then every place found by following values (`DECISIONS.md`, Programs and the
     back end); K's own files, the public data, the two views' signatures and whatever
-    input bytes reach are on bytes, and no text is cut by Init's functions yet (`OPEN.md` §3). Said to the owner with
+    input bytes reach are on bytes, and no toolchain source cuts a text by the library's
+    functions yet (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 
@@ -1231,6 +1233,75 @@ admitted that the logic does not derive.
     reopen.) The agent's reading of the assent to (2), which had put a question and no
     option: that the section stands as it is written now; whether a program of that shape
     is built again is not ruled.
+
+58. *Lean's Init is a reference the library is proven against; the definitions the system
+    runs are the library's own.* (Rulings 53 to 57 are the compile system's and stand on its
+    branch.) Under ruling 43's "Also Init's pattern functions" the agent had built, as a
+    trial outside the tree's history, Init's `String.startsWith` and `String.endsWith` as
+    programs called by Init's names — a form of `realize` for a call of a function that takes
+    an instance, one more rule of reading in the three readers of programs, the Rust reader
+    among them, a general rule for a type's parameters that are values, and 322 lines of
+    library that follow Init's positions, slices and byte loop and cite private names of
+    Init's; Init's `split` answers an iterator and cannot run at all —, and put it to the
+    owner before landing. The owner: "The problem you identified and worked around in the
+    last session is pushing me further into the belief that Lean's Init may be the wrong
+    shape for us in the long run. We can't change its material, can't add module surfaces to
+    it, can't use its definitions as programs, and now we start to see where the shape of its
+    definitions don't fit as scaffolding for the implementations we write in shard. What are
+    your thoughts?" The agent: Init is the right base for the logic and the wrong source for
+    a programming library, and the library's own function should be primary where Lean's
+    shape is Lean's compiler's and runtime's. The owner: "One of the interesting points in
+    shard in my view is how standards can be established formally." … "In C projects trying
+    to do this, I was always frustrated with the waste, where any attempt to centralize a
+    definition like the header layout would irreducably encode with it implementation
+    details that would force any user into a certain shape." … "Shard allows a different
+    shape, where a given shape of library that coherently defines "this is what an HTTP 1
+    header must look like" doesn't force its standards on the final implementation
+    execution. So long as the libraries own use of shard remains valid, it can be used as a
+    central, durable reference that implementation libraries can be proven against. I
+    suspect this will be such a common pattern that we may even decide to build language
+    features to make it cleaner, but I don't know what those might be at this point. I see
+    the correct role of Lean's init here similarly -- we may want to offer a "Lean v4.33.1"
+    library as a suite of definitions that any shard code may reference to establish complex
+    behavior requirements. We don't have to privelage it in our kernel or standard library to
+    do that (outside of machinery necessary to load definitions from it without going through
+    .shard files). We could then grow our own stdlib to take over the load of all definitions
+    that we currently pull from Init directly, and establish stdlib's correctness by
+    requirements and theorems against Init." And of what a load pays: "One additional wart to
+    our current Init usage that I am interested in improving here is how we must load
+    significant parts of Init (that we cannot rework for efficiency or organization gains)
+    for most shard operations. If we refactor things such that our toolchain fully relies on
+    stdlib instead, and the Lean Init only enters as part of checking our own toolchain and
+    stdlib, we have a path to remove that pain entirely. We still would want to pull Init in
+    our CI for proving correctness, but an end consumer of shard that doesn't have steep
+    trust requirements may simply use the distributed shard assets and stdlib." The agent
+    put an order — the cuts of a text as the library's own; a measurement of what the tree
+    needs of Init once proofs are left out; then a design, to be put to the owner, of a
+    library distributed already checked; later Init behind a prefix, names moved area by
+    area — and asked whether numbers and lists are to be taken over too, its lean only
+    where Lean's shape is wrong. The owner: "I am happy to keep lean definitions mirrored
+    into the stdlib and the core assumptions and design of the toolchain, but as definitions
+    we own and are able to organize and rework as needed. I expect many of the definitions in
+    stdlib will be fine as fairly 1:1 ports of Lean Init with appropriate attribution. Let's
+    proceed with steps 1 and 2 as you outlined." (Given with its reasons; against the
+    agent's lean on what is taken over.) What it settles: the standard library is to own
+    the definitions the toolchain and a program run — a port of Lean's where Lean's shape
+    serves, with attribution, the library's own where it does not —, and Lean's Init is to
+    be a reference that the library is proven against and that a consumer of distributed
+    assets need not load; a text is cut by functions of the library's own
+    (`v3/std/text.shard`), which sets aside the first choice of ruling 43's last passage,
+    and the trial is not in the tree; and the measurement is released. Not ruled, the
+    agent's and said to the owner in that exchange: that what Lean's kernel rules name —
+    the types of number and text literals, the constants K computes on, quotients, the
+    three axioms — is the logic and stays Lean's by identity (rule 1); that a type a caller
+    takes apart is shared vocabulary and cannot stand behind a view; that a library in
+    source form loads slower than Init's export does, so a form of a library distributed
+    already checked is owed before a load can leave Init out, and is not designed; how a
+    port is held to be Lean's — by identity, or by a theorem —, and in what order areas
+    move; whether Init stands behind a prefix; and what feature of the language, if any,
+    serves a library proven against a reference. Rule 17's "Lean's name wherever Lean has
+    one" stands as written and is read so: the library's function takes Lean's word for the
+    same idea (`startsWith`, `dropPrefix?`, `splitOn`) under the library's prefix.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

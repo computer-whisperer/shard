@@ -432,6 +432,20 @@ as the list of its UTF-8 bytes.
 
 `v3/examples/text/text_main.shard` uses these.
 
+**`v3/std/text.shard`**: a text cut. These are the library's own functions, under
+`(use std.text)`; none is Init's, and Init's own ways to cut a text (`String.startsWith`,
+`drop`, `split`, positions and slices) have no program. An offset counts BYTES, and a cut
+answers nothing where the offset is past the end or inside a character.
+
+| name | binders, result | does |
+|---|---|---|
+| `Text.startsWith`, `Text.endsWith` | `((s String) (p String)) Bool` | whether `s` begins, or ends, with `p` |
+| `Text.dropPrefix?`, `Text.dropSuffix?` | `((s String) (p String)) (Option String)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
+| `Text.take?`, `Text.drop?` | `((s String) (i Nat)) (Option String)` | the text before byte `i`, the text from it on; `none` past the end or inside a character |
+| `Text.splitOn` | `((s String) (sep String)) (List String)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
+
+`v3/examples/text/cut_main.shard` uses these.
+
 **`v3/std/utf8.shard`**: the programs of Init's text functions that decode. They keep Init's
 names too. A load that checks and names one checks the part of Init's UTF-8 theory they rest
 on: about twenty seconds and three gigabytes on the loader's binary, so import this file only
