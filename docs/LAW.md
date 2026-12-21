@@ -712,7 +712,8 @@ admitted that the logic does not derive.
     view's parameter writes none and fails; the session that links a program and its library
     writes the file, after the link left no parameter — `v3/compile/claim_build.shard`,
     `lib_build.shard`, `DECISIONS.md`. Not settled: what spares a large library's proofs in
-    each dependent's link, which makes them again.)
+    each dependent's link, which makes them again. Whose word a written file's BYTES are,
+    where K cannot evaluate the file's term, is ruling 55's.)
 41. *A low form is a module's own; what crosses a seam is stated against the meaning.* The
     agent had published, of a library's function, one fact — where a string stands in
     memory, the call answers the count the meaning gives — with no low form, against the
@@ -1264,6 +1265,48 @@ admitted that the logic does not derive.
     may end early, is counted among the compile system's own files — the test edited once
     more —, that the status 75 is fixed in what a caller of the reader is given, and that
     `show` was converted to the reader, its room of a mebibyte and its status 3 gone.
+
+55. *Where K cannot evaluate a file's term, an engine computes the bytes and the build says so;
+    the file's theorem is restated so that no step of K grows with the output.* The lexer on the
+    reader had its file's theorem proven and linked on no parameter and no executable, the
+    first file past some eight thousand bytes. The owner: "Let's focus on that 8000 bytes
+    issue. I want to understand exactly what is happening there and what the best long-term
+    solution is." The agent reported what happens — a file's theorem is about a term, the
+    bytes that the pass, the assembler and the wrapper of an executable give for the code;
+    for its proof K evaluates some fifteen closed facts of that term, then the build reads
+    the term's value through K and asks K that the term is the list of bytes read; K's
+    evaluation of a list nests as deep as the list is long, its depth is 8,192, the default
+    of Lean's kernel, and a list of that many bytes cannot be written out to it either; K's
+    work on the lexer's file took 42 seconds, where the same functions run as a program give
+    its 8,481 bytes in 8 milliseconds, the bytes K had written of two smaller programs among
+    them — and put four options. (1) Its recommendation, in three parts: "An engine computes
+    the file. Every function in the file's expression is already an ordinary runnable
+    function. The build takes the expression from the accepted theorem, as it does now, has
+    the toolchain's evaluator run it, writes the bytes, and says in its output that they are
+    an engine's value of that expression."; "The theorem stops needing K to evaluate the
+    output. The fifteen facts become checks the file function makes itself, answering "no
+    file" where one fails. The theorem, proven once for every program, becomes: "whatever
+    bytes the file function answers for this code, a process started from them ends as the
+    meaning says"." — K holding it on no assumption still —; and "K's own check stays where
+    it can be made", compared with the engine's bytes on every run. (2) K only, patched place
+    by place. (3) K only, each module's bytes checked by K and the file assembled by proven
+    lemmas. (4) A deeper K. Said with the first: what would be believed of a long file that
+    is not believed today — "that the engine computed the file function correctly. That is
+    the step from a definition to its program, and the engine itself", both on §4's list for
+    today's binaries and in `COMPILE.md` §7 —; that ruling 40's sentence holds as worded,
+    the theorem resting on no assumption, while the tool that writes a long file no longer
+    checks its bytes end to end; and a measurement: of three single-bit faults planted in the
+    lexer's file, its 54 cases on the processor caught one. Asked whether to build the first,
+    "with ruling 40 in `docs/LAW.md` amended in your words", and whether the restated theorem
+    follows at once or waits for a program that needs it: "Agreed with option 1, and restate
+    the theorem right after". (An assent to a recommendation, with no reason given: a
+    checkpoint, cheap to reopen. The order is the owner's.) What it settles: a build may
+    write an executable whose bytes K did not evaluate, of a theorem K holds on no parameter
+    and of no other (ruling 40), and it says whose word the bytes are; and no step of K is to
+    grow with the size of a file. Not ruled by it, the agent's to choose and to report: by
+    which call of the toolchain the term is run and what is done where the run gives out;
+    that the engine's bytes are taken where K's reading gives out and not by a flag; the form
+    of the restated statement. Nothing of it is built when this is written.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
