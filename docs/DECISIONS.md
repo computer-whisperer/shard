@@ -3864,10 +3864,9 @@ entries are explained under "Measured" at the end.
   left open by it where the solver, which takes the first way that goes through, filled it
   (six of the eighteen questions the lexer's build then had). So a search has a FIRST size
   bound beside its last (`Ask.first`, `--first`, the view's `search_start`). Not the solver
-  replaced: on the two builds measured (`up`, `lex`) the search fills what the solver fills,
-  in the same time, and betters it nowhere — and a program on a library's pieces it leaves
-  open (the entry after the next) —; which of the two a build uses by default is the
-  owner's to say. (Built 2026-12-13 on "start on the outline search with the compiled judge"
+  replaced: on the builds measured the search fills what the solver fills and betters it
+  nowhere (`v3/search/README.md`, "In a build"); which of the two a build uses by default
+  is the owner's to say. (Built 2026-12-13 on "start on the outline search with the compiled judge"
   and, the switch, on "commit and add the switch on this branch"; the view's calls on the main
   session's word that neither file was in hand; every choice in this entry is the builder's
   and none was put to the owner one by one: checkpoints.)
@@ -3938,19 +3937,51 @@ entries are explained under "Measured" at the end.
   hypothesis, which lemma that reads a comparison back — is the walk's choice, the first
   whose premises close, as a rule of a form is; its premises go through the door with one
   count of steps for all of them and the goals that failed alone kept from one to the
-  next (`tw_solve_on`), so the solver takes the steps it took. Not through the door: the
-  goals the solver makes for itself — a fact said as pieces read, a piece made. Not built:
-  the solver's two controls — a goal that stands alone, a fact that is read — on the
-  search's side. Without the first the search does a sixth more work than the solver on
-  the lexer's build, in the same time; without the second a program whose kit hands over a
-  library's pieces is left open by a build run with `--search`, as it was before the door
-  (`v3/search/README.md`). Which of the two a build uses by default is the owner's to say. (2026-12-20, on "Good, let's proceed with steps 1
+  next (`tw_solve_on`), so the solver takes the steps it took. Not built:
+  the solver's control — a goal that stands alone — on the search's side: without it the
+  search does a sixth more work than the solver on the lexer's build, a quarter more time
+  side by side (`v3/search/README.md`; Measured). Which of the two a build uses by default is the owner's to
+  say. (2026-12-20, on "Good, let's proceed with steps 1
   and 2", the steps as put to the owner: "Both prunings go into the shared list of what may
   be tried, not the solver's loop" and "Route the three bypasses through the one door".
   The second pruning was put as "a lemma is not applied where nothing in the tie could
   ever supply one of its premises" and is built narrower, as said above; that the first is
   applied where a test is settled too, and the door's form, are the builder's:
   checkpoints. Measured in "Measured".)
+- A fact said as pieces is WAYS A SEARCH TAKES, the solver's and the judge's the same
+  (`v3/compile/walk.shard` `tw_piece_ways`, `tw_way_step`, `tw_way_left`): the fact READ
+  where a hypothesis describes the same range of the same memory; a piece MADE by a lemma
+  of the kit where the goal wants one piece and any rest; else the goal CUT at the first
+  piece it wants that no fact has — a cut's two goals at the goal's own level, eight of a
+  search's count of steps. Not the solver's own functions, each of which searched on from
+  what it did (`tw_own_way`, `tw_own_make`, gone): the judge had no such way, a goal of
+  the fact's head was searched there as any goal, and a build run with `--search` left a
+  program on such a library open — `own` six of seven questions, `thrice` ten of nineteen
+  —, where it now fills what the solver fills and prints the solver's lines. The solver
+  takes the steps it took. Not the reader handed to the walk BY THE LIBRARY, as a function
+  of the library's own — what the owner's default asks of such a mechanism (`LAW.md` §6,
+  47: "should not be built as an assumption in the compiler when it can be reworked to be
+  one of many libraries that do the same") —: tried and not possible as the toolchain
+  stands. A function passed down makes every function it passes through a template — 72
+  stand between a build program's entry and a goal's ways, in five files —, and the load
+  that checks a build program's types refuses a template that calls itself with no
+  measure, and templates that call each other with one; the reading that takes them
+  checks no types (`LANGUAGE.md`, "Functions as arguments: templates"). And the walk
+  cannot hand the goal back to its caller instead (`META.md` §3, rule 3), below a rule's
+  premise: it is a recursion, not a value held at a call. So the library's are the names,
+  a row of a kit, and the procedure is the walk's, as ruling 47 records it. What would
+  lift it is the toolchain's and not asked for: a template that is a program alone under
+  the load that checks types, or a view whose implementation the linking program chooses
+  (ruling 42 leaves a second open). Not built: the solver's one control the search lacks,
+  a goal that stands alone (above). (2026-12-20, on "Agreed with the recommendation --
+  let's proceed with that.", the recommendation as put to the owner: commit steps 1 and
+  2; "Test first whether a library can hand the walk a procedure at all"; "Otherwise,
+  re-express the reader as three ordinary moves in the shared list: read the fact, make a
+  missing piece, split the goal in two. Nothing calls into the solver's loop."; and, at
+  the step that deletes the solver's loop, the prover moved out of the compile system
+  into a library of its own — "yours to decide then". A bare assent: checkpoints. The
+  ways' form — a way's cost and the level of what it leaves read from the way — is the
+  builder's.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -5889,6 +5920,24 @@ measurements; measure again before building on one.
   whose kits hand over a library's pieces, run with `--search`: `own` one question filled and
   six left open, `thrice` seven filled and ten left open, the same lines before the change and
   after — the search's judge reads no fact.
+- A fact said as pieces as ways a search takes (2026-12-20; Proofs and automation. Build
+  programs built from the tree with `main` a07d37fb merged in — a symbol a `String` —, each
+  run on its claim with the solver and with `--search`; function entries, thousand
+  millions). `own`: 3.12 and 3.23, seven questions filled either way where the search left
+  six open; `ownf`: 3.60 and 3.71, five; `thrice`: 19.2 and 20.0, nineteen where the search
+  left ten open; `up`: 10.7 and 10.8. What each prints is the same lines either way, but for
+  the outline's module in the counts and whose a question's side goals were, and the
+  solver's runs print the bytes they printed before. The lexer, the two side by side:
+  170.0 and 199.6 — 17 min 34 s and 22 min 33 s, 13.0 and 13.5 GB —, each the 711 lines it
+  printed before. So the search's sixth more entries there is a quarter more time: the
+  entry above set 1,170 s of processor time against 1,145 from two runs that were not side
+  by side, and understated it. It is the work of the one control the search lacks, a goal
+  that stands alone. Two wrong claims of `own` (a word made two more where the code makes
+  it one more; a pool's count left as it was): each leaves its one question open either
+  way, the same lines, 2.89 and 3.00, 3.85 and 3.92. The search's sixteen theorems: the
+  same steps as before, line for line. Gates on that tree: stop facts 40, tie shapes 97,
+  the file test 172, the claim builds of `up`, `thrice`, `own`, `ownf` and `rev` 472
+  checks, none failed.
 - A list's length the library's, and the signatures a file's bodies are read by (2026-12-15;
   user-space instructions, binaries built from `9e80c9c1`, from the commit of the signatures
   and from the one after it; outputs identical). The checked load of the loader's closure:

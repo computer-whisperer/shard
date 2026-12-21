@@ -365,27 +365,30 @@ a fact to carry; the file's facts; the cases of a fact of the meaning.
 
 | the build | the solver | the search |
 |---|---|---|
-| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 10.5 thousand million function entries | 11 filled, K accepts 13; 10.6 |
-| `lex` (`examples/lex`: 22 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 22 filled, K accepts 26; 169.2; 1,145 s of processor time | 22 filled, K accepts 26; 198.7; 1,170 s |
-| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled | 1 filled, 6 left open |
-| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 7 filled, 10 left open |
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 10.7 thousand million function entries | 11 filled, K accepts 13; 10.8 |
+| `lex` (`examples/lex`: 22 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 22 filled, K accepts 26; 170.0; 17 min 34 s, the two side by side | 22 filled, K accepts 26; 199.6; 22 min 33 s |
+| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7; 3.12 | 7 filled, K accepts 7; 3.23 |
+| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21; 19.2 | 19 filled, K accepts 21; 20.0 |
 
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 had other work on it, and its seconds are of no one load. What a build prints is the same
-either way where both fill it, but for the outline's module in the counts and each
-question's line saying whose its side goals were.
+either way, but for the outline's module in the counts and each question's line saying
+whose its side goals were.
 
-The judge is the solver's ways, not its control. What is tried on a goal — the hypotheses
-and the lemmas whose key fits, no lemma that must leave a premise where no level is left, no
-lemma with a premise only a fact closes where nothing has that premise's key, no fact on an
-equation of two different numerals — the two read from the same functions (`walk.shard`
-`tw_refuted`, `tw_fit_hyps`, `tw_fit_kit`). Two things are the solver's alone. It closes a
-goal with no unknown alone and does not search it again where it failed ("a goal that
-stands alone"), which the search asked for a path does not: a sixth more work on `lex`, in
-the same time. And it reads a fact said as pieces where a kit hands over a library's names
-("facts said as pieces"), which the judge searches as any goal: a program on such a library
-(`own`, `thrice`) is left open with the switch on. In either, the time is what a refused
-application costs (`docs/OPEN.md` §1).
+The judge is the solver's ways, not its control. What is tried on a goal the two read from
+the same functions: the hypotheses and the lemmas whose key fits, no lemma that must leave a
+premise where no level is left, no lemma with a premise only a fact closes where nothing has
+that premise's key, no fact on an equation of two different numerals (`walk.shard`
+`tw_refuted`, `tw_fit_hyps`, `tw_fit_kit`); and, where a kit hands over the names of a
+library that says memory as pieces, the ways of such a fact — the fact read, a piece made by
+a lemma, the goal cut at the first piece missing (`tw_piece_ways`, `tw_way_step`), a cut's
+two goals at the goal's own level (`tw_way_left`). One thing is the solver's alone: it closes
+a goal with no unknown alone and does not search it again where it failed ("a goal that
+stands alone"), which the search asked for a path does not. That is the more work above — a
+sixth on `lex`, a quarter more time; a twentieth and less on the others —, and a wrong claim is
+left open by either with the same lines printed (two faults planted in `own`: a fiftieth and
+a twenty-fifth more work). In either, the time is what a refused application costs
+(`docs/OPEN.md` §1).
 
 ## What is not here yet
 
