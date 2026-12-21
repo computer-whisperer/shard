@@ -28,7 +28,7 @@
 ;; ---- a delegation --------------------------------------------------------------------------------
 ;; the producer a delegation names: `(tactic M.FN)` among the hints, once;
 ;; the hints after it are the library's
-(type TacticHint (TacticNamed Name (List SExpr)) (TacticNone) (TacticErr (List Int)))
+(type TacticHint (TacticNamed Name (List SExpr)) (TacticNone) (TacticErr String))
 (fn tactic_hint ((hints (List SExpr))) TacticHint (tactic_hint_go hints none nil))
 (fn tactic_hint_go ((hints (List SExpr)) (found (Option Name)) (acc (List SExpr))) TacticHint
   (measure (struct hints))
@@ -42,16 +42,14 @@
        (match found
          ((some _)
           (TacticErr
-            (utf8
-              "tactic: several tactics in one delegation — name one; a library composes its own")))
+            "tactic: several tactics in one delegation — name one; a library composes its own"))
          (none
            (match args
              ((cons (SSym f) nil)
               (match (name_of_sym f)
                 ((some fn) (tactic_hint_go r (some fn) acc))
-                (none (TacticErr (append (utf8 "tactic: not a name: ") (chars_of_sym f))))))
-             (_
-               (TacticErr (utf8 "tactic: (tactic M.FN) names one fn of the load, module-qualified"))))))
+                (none (TacticErr (String.append "tactic: not a name: " (sym_str f))))))
+             (_ (TacticErr "tactic: (tactic M.FN) names one fn of the load, module-qualified")))))
        (tactic_hint_go r found (cons (SList (cons (SSym h) args)) acc))))
     ((cons o r) (tactic_hint_go r found (cons o acc)))))
 ;; the tactic run: M.FN a fn of the loaded programs taking the goal and the hints as text and
@@ -67,8 +65,8 @@
          (bool_not
            (bool_and (= ntp 0) (bool_and (text_type gt) (bool_and (text_type ht) (text_type rt)))))
          (TacNo
-           (append (show_name tfn)
-             (utf8
+           (utf8
+             (String.append (sym_str (name_sym tfn))
                " is not (fn NAME ((goal TEXT) (hints TEXT)) TEXT), TEXT a byte type of the entry codec ((List Nat) or (List Int), ByteArray)")))
          (match (val_of_text gt (goal_sx e1 g))
            (none (TacNo (utf8 "the goal's text has no value of the parameter's type")))
@@ -94,20 +92,22 @@
                         (TacNo (append (utf8 "the answer is not one block (STEP…): ") bs)))))))
                  ((EvStuck r f)
                   (TacNo
-                    (append (utf8 "ev: stuck ")
-                      (append (chars_of_sym r) (append (utf8 " in ") (show_name f))))))
+                    (utf8
+                      (String.append "ev: stuck "
+                        (String.append (sym_str r) (String.append " in " (sym_str (name_sym f))))))))
                  ((EvExhausted r f)
                   (TacNo
-                    (append (utf8 "ev: exhausted ")
-                      (append (chars_of_sym r) (append (utf8 " in ") (show_name f))))))
+                    (utf8
+                      (String.append "ev: exhausted "
+                        (String.append (sym_str r) (String.append " in " (sym_str (name_sym f))))))))
                  (EvOut (TacNo (utf8 "ev: the tactic performed an effect"))))))))))
       ((some _)
        (TacNo
-         (append (show_name tfn)
-           (utf8
+         (utf8
+           (String.append (sym_str (name_sym tfn))
              " is not (fn NAME ((goal TEXT) (hints TEXT)) TEXT): a fn of two parameters, no type parameter"))))
       (none
         (TacNo
-          (append (show_name tfn)
-            (utf8
+          (utf8
+            (String.append (sym_str (name_sym tfn))
               " is not a fn of the load (the library is imported as any module; the name is module-qualified)")))))))

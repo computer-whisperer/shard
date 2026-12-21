@@ -614,7 +614,8 @@
                 (match (json_parse line)
                   (JErr
                     (Prod.mk
-                      (ix_fail st (append (utf8 "a record is not JSON at byte ") (show_nat pos)))
+                      (ix_fail st
+                        (utf8 (String.append "a record is not JSON at byte " (Int.repr pos))))
                       w))
                   ((JRes j _) (ix_record st j pos n w))))))))))))
 ;; the id under KEY — `"in":N` at the line's start or after a comma — read without parsing
@@ -650,10 +651,10 @@
 ;; a name line: the name entered, the block's first name id
 (fn ix_name ((st IxSt) (line (List Int)) (i Int)) IxSt
   (match (json_parse line)
-    (JErr (ix_fail st (append (utf8 "a name line is not JSON: id ") (show_nat i))))
+    (JErr (ix_fail st (utf8 (String.append "a name line is not JSON: id " (Int.repr i)))))
     ((JRes j _)
      (match (ix_name_of st j)
-       (none (ix_fail st (append (utf8 "a malformed name line: id ") (show_nat i))))
+       (none (ix_fail st (utf8 (String.append "a malformed name line: id " (Int.repr i)))))
        ((some nm) (ixs_name_in st i nm))))))
 (fn ix_name_of ((st IxSt) (j Json)) (Option Name)
   (match (jget j (utf8 "str"))
@@ -697,11 +698,14 @@
 ;; block closed
 (fn ix_record ((st IxSt) (j Json) (pos Int) (n Int) (w World)) (Prod IxSt World)
   (match (jkind_of_record j)
-    (none (Prod.mk (ix_fail st (append (utf8 "a record without a kind at byte ") (show_nat pos))) w))
+    (none
+      (Prod.mk (ix_fail st (utf8 (String.append "a record without a kind at byte " (Int.repr pos))))
+        w))
     ((some kind)
      (match (ix_record_names st j kind)
        (none
-         (Prod.mk (ix_fail st (append (utf8 "a record without its names at byte ") (show_nat pos)))
+         (Prod.mk
+           (ix_fail st (utf8 (String.append "a record without its names at byte " (Int.repr pos))))
            w))
        ((some ns)
         (let ((o (ixs_ord st)))
@@ -732,7 +736,7 @@
   (match (ix_name_rows ns (ix_row_ord row) nil)
     (none
       (ix_fail st
-        (append (utf8 "a name past the row's width at ordinal ") (show_nat (ix_row_ord row)))))
+        (utf8 (String.append "a name past the row's width at ordinal " (Int.repr (ix_row_ord row))))))
     ((some nrs)
      (match row
        ((IxRow o k off n a b c ax)
@@ -757,7 +761,8 @@
 (fn ix_record_check ((st IxSt) (row IxRow) (ns (List (Prod Int Name))) (w World)) (Prod IxSt World)
   (match (ix_read_row (ixs_vindex st) (ixs_vhdr st) (ix_row_ord row) w)
     ((Prod.mk none w1)
-     (Prod.mk (ix_fail st (append (utf8 "no row at ordinal ") (show_nat (ix_row_ord row)))) w1))
+     (Prod.mk (ix_fail st (utf8 (String.append "no row at ordinal " (Int.repr (ix_row_ord row)))))
+       w1))
     ((Prod.mk (some have) w1)
      (if (bool_not (ix_row_eq have row))
        (Prod.mk
@@ -791,24 +796,31 @@
         (if (bool_not (= found o))
           (Prod.mk
             (ix_fail st
-              (append (show_name nm)
-                (append (utf8 " is at ordinal ")
-                  (append (show_nat found) (append (utf8 ", the export says ") (show_nat o))))))
+              (utf8
+                (String.append (sym_str (name_sym nm))
+                  (String.append " is at ordinal "
+                    (String.append (Int.repr found)
+                      (String.append ", the export says " (Int.repr o)))))))
             w1)
           (match (ix_decl_of (ixs_vindex st) (ixs_vhdr st) i w1)
             ((Prod.mk (some d) w2)
              (if (= d o) (ix_names_check (ixs_checked_one st) r o w2)
              (Prod.mk
                (ix_fail st
-                 (append (show_name nm)
-                   (append (utf8 " declares ordinal ")
-                     (append (show_nat d)
-                       (append (utf8 " by its name id, the export says ") (show_nat o))))))
+                 (utf8
+                   (String.append (sym_str (name_sym nm))
+                     (String.append " declares ordinal "
+                       (String.append (Int.repr d)
+                         (String.append " by its name id, the export says " (Int.repr o)))))))
                w2)))
             ((Prod.mk none w2)
-             (Prod.mk (ix_fail st (append (show_name nm) (utf8 " has no declaration row"))) w2)))))
+             (Prod.mk
+               (ix_fail st (utf8 (String.append (sym_str (name_sym nm)) " has no declaration row")))
+               w2)))))
        ((Prod.mk none w1)
-        (Prod.mk (ix_fail st (append (show_name nm) (utf8 " is not in the name table"))) w1))))))
+        (Prod.mk
+          (ix_fail st (utf8 (String.append (sym_str (name_sym nm)) " is not in the name table")))
+          w1))))))
 
 ;; the names a record declares, with their ids: an inductive block's types, constructors
 ;; and recursors; every other record its one name
@@ -1038,7 +1050,7 @@
           (Prod.mk
             (some
               (append (utf8 "the oracle is not ")
-                (append (show_nat (ix_hdr_axioms h)) (utf8 " bytes"))))
+                (utf8 (String.append (Int.repr (ix_hdr_axioms h)) " bytes"))))
             w2)
           (ix_verify_tables export index h om w2)))))))
 (fn ix_verify_tables
@@ -1052,13 +1064,16 @@
     ((Prod.mk false w2)
      (Prod.mk
        (some
-         (append (utf8 "the export is not ") (append (show_nat (ix_hdr_bytes h)) (utf8 " bytes"))))
+         (append (utf8 "the export is not ")
+           (utf8 (String.append (Int.repr (ix_hdr_bytes h)) " bytes"))))
        w2))
     ((Prod.mk true w2)
      (match (ix_verify_size index (ix_total h) w2)
        ((Prod.mk false w3)
         (Prod.mk
-          (some (append (utf8 "the index is not ") (append (show_nat (ix_total h)) (utf8 " bytes"))))
+          (some
+            (append (utf8 "the index is not ")
+              (utf8 (String.append (Int.repr (ix_total h)) " bytes"))))
           w3))
        ((Prod.mk true w3)
         (match (ix_scan export 0 nil (ix_st0 1 index h om) 100000000 w3)
@@ -1070,8 +1085,9 @@
                  (Prod.mk
                    (some
                      (append (utf8 "the export has ")
-                       (append (show_nat (ixs_ord st))
-                         (append (utf8 " records, the table ") (show_nat (ix_hdr_records h))))))
+                       (utf8
+                         (String.append (Int.repr (ixs_ord st))
+                           (String.append " records, the table " (Int.repr (ix_hdr_records h)))))))
                    w4)
                (if (bool_not (= (ixs_meta st) (ix_hdr_meta h)))
                  (Prod.mk (some (utf8 "the meta line's length differs")) w4)
@@ -1079,16 +1095,18 @@
                  (Prod.mk
                    (some
                      (append (utf8 "the export declares ")
-                       (append (show_nat (ixs_checked st))
-                         (append (utf8 " names, the table holds ") (show_nat (ix_hdr_names h))))))
+                       (utf8
+                         (String.append (Int.repr (ixs_checked st))
+                           (String.append " names, the table holds " (Int.repr (ix_hdr_names h)))))))
                    w4)
                (if (bool_not (= (+ (ixs_lin st) 1) (ix_hdr_decls h)))
                  (Prod.mk
                    (some
                      (append (utf8 "the export assigns ")
-                       (append (show_nat (+ (ixs_lin st) 1))
-                         (append (utf8 " name ids, the declaration table has ")
-                           (show_nat (ix_hdr_decls h))))))
+                       (utf8
+                         (String.append (Int.repr (+ (ixs_lin st) 1))
+                           (String.append " name ids, the declaration table has "
+                             (Int.repr (ix_hdr_decls h)))))))
                    w4)
                  (ix_verify_sorted index h 0 nil w4))))))))))))))
 ;; the file is exactly `bytes` long: a byte at bytes - 1, none at bytes

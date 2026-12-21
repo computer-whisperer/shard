@@ -297,7 +297,7 @@
     ((cons (Prod.mk a _) r) (ar_atom_terms r (cons a acc)))))
 
 ;; ---- t = l.eval v ---------------------------------------------------------------------------
-(type ArLin (ArLinOk Lin Expr) (ArLinErr Symbol (List Int)))
+(type ArLin (ArLinOk Lin Expr) (ArLinErr Symbol String))
 ;; Lean.Omega.Int.NM {a b c d} (h₁ : a = b) (h₂ : c = d) : a op c = b op d
 (fn ar_congr2 ((nm Symbol) (a Expr) (ea Expr) (b Expr) (eb Expr) (pa Expr) (pb Expr)) Expr
   (mk_app_n (ar_c (ar_om2 (sym "Int") nm)) (list a ea b eb pa pb)))
@@ -319,7 +319,7 @@
             (list (ar_int) (mk_bvar 1))))))))
 (fn ar_lin ((atoms (List (Prod Expr Symbol))) (v Expr) (t Expr) (fuel Int)) ArLin
   (measure (+ (* 2 (Int.natAbs fuel)) 1))
-  (if (< fuel 1) (ArLinErr (sym "arith_depth") (utf8 "the term is deeper than 4000 nodes"))
+  (if (< fuel 1) (ArLinErr (sym "arith_depth") "the term is deeper than 4000 nodes")
   (match (ar_shape t)
     ((AsNum c) (ArLinOk (Lin c nil) (ar_refl t)))
     ((AsAdd a b) (ar_lin_bin atoms v t a b (sym "add") (- fuel 1)))
@@ -358,7 +358,7 @@
 ;; an atom: (coordinate i).eval v = v.get i, K converting v.get i to the atom
 (fn ar_lin_atom ((atoms (List (Prod Expr Symbol))) (v Expr) (t Expr)) ArLin
   (match (ar_atom_index t atoms 0)
-    (none (ArLinErr (sym "arith_internal") (utf8 "an atom is missing from the table")))
+    (none (ArLinErr (sym "arith_internal") "an atom is missing from the table"))
     ((some i)
      (let ((l (lin_coord i)))
        (ArLinOk l
@@ -506,7 +506,7 @@
     (mk_app_n (ar_c (ar_om2 (sym "Int") (sym "ofNat_lt_of_lt"))) (list a b h))))
 ;; the rows of the hypotheses: a context hypothesis that is no comparison is skipped, a fact
 ;; that is none is the refusal
-(type ArRaws (ArRawsOk (List ArRaw)) (ArRawsErr Symbol (List Int)))
+(type ArRaws (ArRawsOk (List ArRaw)) (ArRawsErr Symbol String))
 (fn ar_hyp_rows ((hs (List (Prod Expr Expr))) (strict Bool) (acc (List ArRaw))) ArRaws
   (measure (struct hs))
   (match hs
@@ -517,8 +517,7 @@
        (none
          (if strict
            (ArRawsErr (sym "arith_fact")
-             (utf8
-               "a fact's statement is not a linear comparison over Int or Nat (≤, <, = and the negations of ≤ and <; a ≠ is no row)"))
+             "a fact's statement is not a linear comparison over Int or Nat (≤, <, = and the negations of ≤ and <; a ≠ is no row)")
            (ar_hyp_rows r strict acc)))))))
 (fn ar_collect_raws ((raws (List ArRaw)) (atoms (List (Prod Expr Symbol))))
   (List (Prod Expr Symbol))
@@ -568,7 +567,7 @@
 ;; a row in normal form: an equation or an inequality, its combination, and the proof that its
 ;; constraint holds of its coefficients at v
 (type ArRow (ArRow Bool Lin Expr))
-(type ArRows (ArRowsOk (List ArRow)) (ArRowsErr Symbol (List Int)))
+(type ArRows (ArRowsOk (List ArRow)) (ArRowsErr Symbol String))
 (fn ar_rows ((atoms (List (Prod Expr Symbol))) (v Expr) (raws (List ArRaw)) (acc (List ArRow)))
   ArRows
   (measure (struct raws))
@@ -893,8 +892,8 @@
 ;; runner's)
 (type ARes
   (AROk El Expr (List (List Int)))
-  (ARErr Symbol (List Int) (List Expr) (List (Prod Bool Lin))))
-(fn ar_err ((x Symbol) (m (List Int))) ARes (ARErr x m nil nil))
+  (ARErr Symbol String (List Expr) (List (Prod Bool Lin))))
+(fn ar_err ((x Symbol) (m String)) ARes (ARErr x m nil nil))
 (fn ar_show_rows ((rows (List ArRow)) (acc (List (Prod Bool Lin)))) (List (Prod Bool Lin))
   (measure (struct rows))
   (match rows
@@ -1180,19 +1179,18 @@
     ((some ks)
      (if (< (List.length rows) (List.length ks))
        (ARErr (sym "arith_certificate")
-         (append (utf8 "the certificate has ")
-           (append (show_nat (List.length ks))
-             (append (utf8 " weights and the goal has ")
-               (append (show_nat (List.length rows)) (utf8 " rows")))))
+         (String.append "the certificate has "
+           (String.append (Nat.repr (List.length ks))
+             (String.append " weights and the goal has "
+               (String.append (Nat.repr (List.length rows)) " rows"))))
          (ar_atom_terms atoms nil)
          (ar_show_rows rows nil))
      (if (ar_refutes (ar_sum rows ks (ArSum 0 nil false true 0)))
        (match (ar_false v rows ks)
          ((some f) (AROk e f (list ks)))
-         (none (ar_err (sym "arith_internal") (utf8 "no weighted row"))))
+         (none (ar_err (sym "arith_internal") "no weighted row")))
        (ARErr (sym "arith_certificate")
-         (utf8
-           "the weights do not refute the rows: the coefficients must cancel and the constant be negative, no inequality's weight negative (a zero leaves its row out)")
+         "the weights do not refute the rows: the coefficients must cancel and the constant be negative, no inequality's weight negative (a zero leaves its row out)"
          (ar_atom_terms atoms nil)
          (ar_show_rows rows nil)))))
     (none
@@ -1201,18 +1199,16 @@
          (if (ar_refutes (ar_sum rows ks (ArSum 0 nil false true 0)))
            (match (ar_false v rows ks)
              ((some f) (AROk e f (list ks)))
-             (none (ar_err (sym "arith_internal") (utf8 "no weighted row"))))
-           (ar_err (sym "arith_internal") (utf8 "the elimination's weights do not refute the rows"))))
+             (none (ar_err (sym "arith_internal") "no weighted row")))
+           (ar_err (sym "arith_internal") "the elimination's weights do not refute the rows")))
         ((FmBudget)
          (ARErr (sym "arith_budget")
-           (utf8
-             "the elimination passed 512 derived rows: give the certificate — (arith … (farkas K…)), a weight per row in the order shown")
+           "the elimination passed 512 derived rows: give the certificate — (arith … (farkas K…)), a weight per row in the order shown"
            (ar_atom_terms atoms nil)
            (ar_show_rows rows nil)))
         ((FmNone)
          (ARErr (sym "arith_failed")
-           (utf8
-             "no weighting of the rows refutes them (linear arithmetic over the rationals with integer-tight strictness: no cut, no case split, a ≠ hypothesis is no row) — a fact is missing, or the goal is not linear in these atoms")
+           "no weighting of the rows refutes them (linear arithmetic over the rationals with integer-tight strictness: no cut, no case split, a ≠ hypothesis is no row) — a fact is missing, or the goal is not linear in these atoms"
            (ar_atom_terms atoms nil)
            (ar_show_rows rows nil)))))))
 ;; the rows were not refuted for want of more rows: the elimination found nothing or ran out, or
@@ -1295,7 +1291,7 @@
       (match (el_local e (n1 (sym "h")) negp BDefault)
         ((Prod.mk e1 hn)
          (match (ar_raw_of (ARel neg_op car false b a) hn)
-           (none (ar_err (sym "arith_internal") (utf8 "the negated goal is no row")))
+           (none (ar_err (sym "arith_internal") "the negated goal is no row"))
            ((some r0)
             (match (ar_refute e1 (some r0) raws cert)
               ((ARErr x m as rs) (ARErr x m as rs))
@@ -1330,15 +1326,14 @@
             ((ARFalse) (ar_refute e none raws (ar_cert certs 0)))
             ((ARNone)
              (ar_err (sym "arith_goal")
-               (utf8
-                 "the target is not a linear comparison over Int or Nat (≤, <, =, a negation of one, or False)")))
+               "the target is not a linear comparison over Int or Nat (≤, <, =, a negation of one, or False)"))
             ((ARel op car true a b)
              ;; ¬ P: P's row and the refutation
              (let ((p (ar_rel_term op car a b)))
                (match (el_local e (n1 (sym "h")) p BDefault)
                  ((Prod.mk e1 hp)
                   (match (ar_raw_of (ARel op car false a b) hp)
-                    (none (ar_err (sym "arith_internal") (utf8 "the goal's statement is no row")))
+                    (none (ar_err (sym "arith_internal") "the goal's statement is no row"))
                     ((some r0)
                      (match (ar_refute e1 (some r0) raws (ar_cert certs 0))
                        ((ARErr x m as rs) (ARErr x m as rs))

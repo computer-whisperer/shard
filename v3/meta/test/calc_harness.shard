@@ -81,48 +81,50 @@
     ((cons b r) (if (bool_and (<= 48 b) (<= b 57)) (some b) (first_digit r)))))
 
 ;; ---- the reference's value syntax -------------------------------------------------
-(fn r_val ((v Val)) (List Int)
+(fn r_val ((v Val)) String
   (measure (struct v))
   (match v
-    ((VInt n) (show_int n))
+    ((VInt n) (Int.repr n))
     ((VCtor c args)
      (match args
        (nil (r_ctor c))
-       (_ (append (utf8 "(") (append (r_ctor c) (append (r_args args) (utf8 ")")))))))))
-(fn r_args ((vs (List Val))) (List Int)
+       (_ (String.append "(" (String.append (r_ctor c) (String.append (r_args args) ")"))))))))
+(fn r_args ((vs (List Val))) String
   (measure (struct vs))
   (match vs
-    (nil nil)
-    ((cons v r) (append (utf8 " ") (append (r_val v) (r_args r))))))
+    (nil "")
+    ((cons v r) (String.append " " (String.append (r_val v) (r_args r))))))
 ;; Init's constructors under the reference's names; the port's by their last component
-(fn r_ctor ((c Name)) (List Int)
+(fn r_ctor ((c Name)) String
   (let
     ((s
-       (chars_of_sym
+       (sym_str
          (match c
            ((Str _ x) x)
            (_ (sym "anon"))))))
-    (if (int_list_eq s (utf8 "some")) (utf8 "Some")
-    (if (int_list_eq s (utf8 "none")) (utf8 "None")
-    (if (int_list_eq s (utf8 "cons")) (utf8 "Cons")
-    (if (int_list_eq s (utf8 "nil")) (utf8 "Nil")
-    (if (int_list_eq s (utf8 "true")) (utf8 "True")
-    (if (int_list_eq s (utf8 "false")) (utf8 "False")
+    (if (= s "some") "Some"
+    (if (= s "none") "None"
+    (if (= s "cons") "Cons"
+    (if (= s "nil") "Nil"
+    (if (= s "true") "True"
+    (if (= s "false") "False"
     s))))))))
-(fn r_opt ((o (Option (List Int)))) (List Int)
+(fn r_opt ((o (Option String))) String
   (match o
-    (none (utf8 "None"))
-    ((some s) (append (utf8 "(Some ") (append s (utf8 ")"))))))
+    (none "None")
+    ((some s) (String.append "(Some " (String.append s ")")))))
 
 ;; ---- calling the program ----------------------------------------------------------------
-(fn call ((p Prog) (f Symbol) (args (List Val))) (List Int)
+(fn call ((p Prog) (f Symbol) (args (List Val))) String
   (match (ev p (nm f) args (fuel))
     ((EvOk v) (r_val v))
-    (EvOut (utf8 "out-of-fuel"))
+    (EvOut "out-of-fuel")
     ((EvExhausted r n)
-     (append (utf8 "exhausted ") (append (chars_of_sym r) (append (utf8 " in ") (show_name n)))))
+     (String.append "exhausted "
+       (String.append (sym_str r) (String.append " in " (sym_str (name_sym n))))))
     ((EvStuck r n)
-     (append (utf8 "stuck ") (append (chars_of_sym r) (append (utf8 " in ") (show_name n)))))))
+     (String.append "stuck "
+       (String.append (sym_str r) (String.append " in " (sym_str (name_sym n))))))))
 (fn call_v ((p Prog) (f Symbol) (args (List Val))) (Option Val)
   (match (ev p (nm f) args (fuel))
     ((EvOk v) (some v))
@@ -134,13 +136,14 @@
     (_ none)))
 (fn abs_int ((n Int)) Int (if (< n 0) (- 0 n) n))
 
-(fn out ((i Int) (name (List Int)) (v (List Int)) (w World)) World
+(fn out ((i Int) (name String) (v String) (w World)) World
   (write_line
-    (append (utf8 "[")
-      (append (show_int i) (append (utf8 "] ") (append name (append (utf8 ": ") v)))))
+    (utf8
+      (String.append "["
+        (String.append (Int.repr i) (String.append "] " (String.append name (String.append ": " v))))))
     w))
-(fn out_g ((name (List Int)) (v (List Int)) (w World)) World
-  (write_line (append (utf8 "* ") (append name (append (utf8 ": ") v))) w))
+(fn out_g ((name String) (v String) (w World)) World
+  (write_line (utf8 (String.append "* " (String.append name (String.append ": " v)))) w))
 
 (fn fc ((s Symbol)) Symbol (sym_append (sym "examples.calc.calc.") s))
 (fn fcs ((s Symbol)) Symbol (sym_append (sym "examples.calc.calc_spec.") s))
@@ -156,70 +159,65 @@
 ;; the cases over one line, in the reference's order (the innermost call prints first:
 ;; the World is threaded by nesting); prev = the lines before it
 (fn pl_a ((p Prog) (i Int) (L Val) (tv Val) (pnv Val) (tdv Val) (ptv Val) (w World)) World
-  (out i (utf8 "numr_rest") (call p (fcs (sym "numr_rest")) (list tdv))
-    (out i (utf8 "numr_val") (call p (fcs (sym "numr_val")) (list tdv))
-      (out i (utf8 "pn_rest") (call p (fcs (sym "pn_rest")) (list pnv))
-        (out i (utf8 "pn_some") (call p (fcs (sym "pn_some")) (list pnv))
-          (out i (utf8 "head_is_ws") (call p (fce (sym "head_is_ws")) (list L))
-            (out i (utf8 "strip") (call p (fce (sym "strip")) (list ptv))
-              (out i (utf8 "parse_tail") (r_val ptv)
-                (out i (utf8 "parse_num") (r_val pnv)
-                  (out i (utf8 "take_digits") (r_val tdv)
-                    (out i (utf8 "skip_ws") (call p (fcs (sym "skip_ws")) (list L))
-                      (out i (utf8 "parse_expr") (call p (fcs (sym "parse_expr")) (list L))
-                        (out i (utf8 "spec_run") (call p (fcs (sym "spec_run")) (list L))
-                          (out i (utf8 "run") (call p (fc (sym "run")) (list L))
-                            (out i (utf8 "parse") (call p (fc (sym "parse")) (list tv))
-                              (out i (utf8 "lex") (r_val tv) w))))))))))))))))
+  (out i "numr_rest" (call p (fcs (sym "numr_rest")) (list tdv))
+    (out i "numr_val" (call p (fcs (sym "numr_val")) (list tdv))
+      (out i "pn_rest" (call p (fcs (sym "pn_rest")) (list pnv))
+        (out i "pn_some" (call p (fcs (sym "pn_some")) (list pnv))
+          (out i "head_is_ws" (call p (fce (sym "head_is_ws")) (list L))
+            (out i "strip" (call p (fce (sym "strip")) (list ptv))
+              (out i "parse_tail" (r_val ptv)
+                (out i "parse_num" (r_val pnv)
+                  (out i "take_digits" (r_val tdv)
+                    (out i "skip_ws" (call p (fcs (sym "skip_ws")) (list L))
+                      (out i "parse_expr" (call p (fcs (sym "parse_expr")) (list L))
+                        (out i "spec_run" (call p (fcs (sym "spec_run")) (list L))
+                          (out i "run" (call p (fc (sym "run")) (list L))
+                            (out i "parse" (call p (fc (sym "parse")) (list tv))
+                              (out i "lex" (r_val tv) w))))))))))))))))
 (fn pl_b ((p Prog) (i Int) (L Val) (sv Val) (s2v Val) (w World)) World
-  (out i (utf8 "emitted_spec") (call p (fct (sym "emitted_spec")) (list s2v L))
-    (out i (utf8 "next_state_spec") (call p (fct (sym "next_state_spec")) (list s2v L))
-      (out i (utf8 "emitted") (call p (fct (sym "emitted")) (list sv L))
-        (out i (utf8 "next_state") (call p (fct (sym "next_state")) (list sv L))
-          (out i (utf8 "step_spec") (call p (fcas (sym "step_spec")) (list s2v L))
-            (out i (utf8 "step") (call p (fca (sym "step")) (list sv L)) w)))))))
+  (out i "emitted_spec" (call p (fct (sym "emitted_spec")) (list s2v L))
+    (out i "next_state_spec" (call p (fct (sym "next_state_spec")) (list s2v L))
+      (out i "emitted" (call p (fct (sym "emitted")) (list sv L))
+        (out i "next_state" (call p (fct (sym "next_state")) (list sv L))
+          (out i "step_spec" (call p (fcas (sym "step_spec")) (list s2v L))
+            (out i "step" (call p (fca (sym "step")) (list sv L)) w)))))))
 ;; over the run result, when some: show_ascii of it, show/show_nat/valI/codes of its magnitude
 (fn pl_c ((p Prog) (i Int) (m (Option Int)) (w World)) World
   (match m
     (none
-      (out i (utf8 "codes") (utf8 "None")
-        (out i (utf8 "valI") (utf8 "None")
-          (out i (utf8 "show_nat") (utf8 "None")
-            (out i (utf8 "show") (utf8 "None") (out i (utf8 "show_ascii") (utf8 "None") w))))))
+      (out i "codes" "None"
+        (out i "valI" "None"
+          (out i "show_nat" "None" (out i "show" "None" (out i "show_ascii" "None" w))))))
     ((some mv)
      (let ((a (VInt (abs_int mv))))
        (match (call_v p (fcsh (sym "show")) (list a))
-         (none (out i (utf8 "show_ascii") (utf8 "stuck") w))
+         (none (out i "show_ascii" "stuck" w))
          ((some shown)
-          (out i (utf8 "codes") (r_opt (some (call p (fcsr (sym "codes")) (list shown))))
-            (out i (utf8 "valI") (r_opt (some (call p (fcsh (sym "valI")) (list shown))))
-              (out i (utf8 "show_nat") (r_opt (some (call p (fca (sym "show_nat")) (list a))))
-                (out i (utf8 "show") (r_opt (some (r_val shown)))
-                  (out i (utf8 "show_ascii")
+          (out i "codes" (r_opt (some (call p (fcsr (sym "codes")) (list shown))))
+            (out i "valI" (r_opt (some (call p (fcsh (sym "valI")) (list shown))))
+              (out i "show_nat" (r_opt (some (call p (fca (sym "show_nat")) (list a))))
+                (out i "show" (r_opt (some (r_val shown)))
+                  (out i "show_ascii"
                     (r_opt (some (call p (fca (sym "show_ascii")) (list (VInt mv)))))
                     w)))))))))))
 ;; the line's digits as Digit values; dval and code over the first, when any
 (fn pl_d ((p Prog) (i Int) (line (List Int)) (ds Val) (w World)) World
   (match (first_digit line)
-    (none (out i (utf8 "code") (utf8 "None") (out i (utf8 "dval") (utf8 "None") (pl_d0 p i ds w))))
+    (none (out i "code" "None" (out i "dval" "None" (pl_d0 p i ds w))))
     ((some b)
-     (out i (utf8 "code") (r_opt (some (call p (fcn (sym "code")) (list (v_digit b)))))
-       (out i (utf8 "dval") (r_opt (some (call p (fcn (sym "dval")) (list (v_digit b)))))
-         (pl_d0 p i ds w))))))
+     (out i "code" (r_opt (some (call p (fcn (sym "code")) (list (v_digit b)))))
+       (out i "dval" (r_opt (some (call p (fcn (sym "dval")) (list (v_digit b))))) (pl_d0 p i ds w))))))
 (fn pl_d0 ((p Prog) (i Int) (ds Val) (w World)) World
-  (out i (utf8 "value_go") (call p (fcn (sym "value_go")) (list ds (VInt 7)))
-    (out i (utf8 "value") (call p (fcn (sym "value")) (list ds))
-      (out i (utf8 "digits") (r_val ds) w))))
+  (out i "value_go" (call p (fcn (sym "value_go")) (list ds (VInt 7)))
+    (out i "value" (call p (fcn (sym "value")) (list ds)) (out i "digits" (r_val ds) w))))
 ;; over the first byte, when any
 (fn pl_e ((p Prog) (i Int) (line (List Int)) (w World)) World
   (match line
-    (nil
-      (out i (utf8 "digit_val") (utf8 "None")
-        (out i (utf8 "is_ws") (utf8 "None") (out i (utf8 "is_digit") (utf8 "None") w))))
+    (nil (out i "digit_val" "None" (out i "is_ws" "None" (out i "is_digit" "None" w))))
     ((cons b _)
-     (out i (utf8 "digit_val") (r_opt (some (call p (fc (sym "digit_val")) (list (VInt b)))))
-       (out i (utf8 "is_ws") (r_opt (some (call p (fc (sym "is_ws")) (list (VInt b)))))
-         (out i (utf8 "is_digit") (r_opt (some (call p (fc (sym "is_digit")) (list (VInt b))))) w))))))
+     (out i "digit_val" (r_opt (some (call p (fc (sym "digit_val")) (list (VInt b)))))
+       (out i "is_ws" (r_opt (some (call p (fc (sym "is_ws")) (list (VInt b)))))
+         (out i "is_digit" (r_opt (some (call p (fc (sym "is_digit")) (list (VInt b))))) w))))))
 (fn per_line ((p Prog) (i Int) (line (List Int)) (prev (List (List Int))) (w World)) World
   (let
     ((s (call_v p (fct (sym "run_state")) (list (v_state0) (v_lines prev))))
@@ -235,7 +233,7 @@
          (pl_d p i line (v_digits line)
            (pl_c p i (run_int p (v_bytes line))
              (pl_b p i (v_bytes line) sv s2v (pl_a p i (v_bytes line) tv pnv tdv ptv w))))))
-      (_ (out i (utf8 "harness") (utf8 "a derived input got stuck") w)))))
+      (_ (out i "harness" "a derived input got stuck" w)))))
 
 (fn lines_loop ((p Prog) (i Int) (lines (List (List Int))) (prev (List (List Int))) (w World)) World
   (measure (struct lines))
@@ -248,28 +246,23 @@
 (fn folds ((p Prog) (lines (List (List Int))) (tr Bool) (w World)) World
   (let ((E (v_lines lines)) (s0 (v_state0)) (w0 (v_world0)))
     (trace_out p E tr
-      (out_g (utf8 "eval")
-        (call p (fc (sym "eval")) (list (v_add (v_num 1) (v_sub (v_num 2) (v_num 3)))))
-        (out_g (utf8 "combine")
+      (out_g "eval" (call p (fc (sym "eval")) (list (v_add (v_num 1) (v_sub (v_num 2) (v_num 3)))))
+        (out_g "combine"
           (match (call_v p (fcs (sym "combine")) (list (v_true) (v_num 1) (v_num 2)))
             ((some inner) (call p (fcs (sym "combine")) (list (v_false) inner (v_num 3))))
-            (none (utf8 "stuck")))
-          (out_g (utf8 "apply_action_nop") (call p (fcw (sym "apply_action")) (list w0 (v_nop)))
-            (out_g (utf8 "apply_action_exit")
-              (call p (fcw (sym "apply_action")) (list w0 (v_exit 3)))
-              (out_g (utf8 "apply_action_print")
+            (none "stuck"))
+          (out_g "apply_action_nop" (call p (fcw (sym "apply_action")) (list w0 (v_nop)))
+            (out_g "apply_action_exit" (call p (fcw (sym "apply_action")) (list w0 (v_exit 3)))
+              (out_g "apply_action_print"
                 (call p (fcw (sym "apply_action")) (list w0 (v_print (list 49))))
-                (out_g (utf8 "run_world_spec") (call p (fcw (sym "run_world_spec")) (list w0 s0 E))
-                  (out_g (utf8 "run_world") (call p (fcw (sym "run_world")) (list w0 s0 E))
-                    (out_g (utf8 "drive_spec") (call p (fct (sym "drive_spec")) (list s0 E))
-                      (out_g (utf8 "run_trace_spec")
-                        (call p (fct (sym "run_trace_spec")) (list s0 E))
-                        (out_g (utf8 "run_state_spec")
-                          (call p (fct (sym "run_state_spec")) (list s0 E))
-                          (out_g (utf8 "drive") (call p (fct (sym "drive")) (list s0 E))
-                            (out_g (utf8 "run_trace") (call p (fct (sym "run_trace")) (list s0 E))
-                              (out_g (utf8 "run_state") (call p (fct (sym "run_state")) (list s0 E))
-                                w))))))))))))))))
+                (out_g "run_world_spec" (call p (fcw (sym "run_world_spec")) (list w0 s0 E))
+                  (out_g "run_world" (call p (fcw (sym "run_world")) (list w0 s0 E))
+                    (out_g "drive_spec" (call p (fct (sym "drive_spec")) (list s0 E))
+                      (out_g "run_trace_spec" (call p (fct (sym "run_trace_spec")) (list s0 E))
+                        (out_g "run_state_spec" (call p (fct (sym "run_state_spec")) (list s0 E))
+                          (out_g "drive" (call p (fct (sym "drive")) (list s0 E))
+                            (out_g "run_trace" (call p (fct (sym "run_trace")) (list s0 E))
+                              (out_g "run_state" (call p (fct (sym "run_state")) (list s0 E)) w))))))))))))))))
 ;; the model's trace, on request (the fourth argument `trace`; calc_test's
 ;; tie to the reference reads the output without it): `trace_of` over the lines, each call rendered
 ;; as the driver renders the host's (ev.shard tr_quote, tr_args) — `* trace: get_args "1+2" …`,
@@ -277,7 +270,7 @@
 (fn trace_out ((p Prog) (E Val) (tr Bool) (w World)) World
   (if (bool_not tr) w
   (match (call_v p (fcw (sym "trace_of")) (list E))
-    (none (out 0 (utf8 "harness") (utf8 "trace_of got stuck") w))
+    (none (out 0 "harness" "trace_of got stuck" w))
     ((some v) (trace_lines (val_list v) w)))))
 (fn trace_lines ((cs (List Val)) (w World)) World
   (measure (struct cs))
@@ -292,10 +285,11 @@
      (if (name_eq n (nm (sym "examples.calc.calc_app_world.Call.CWrite")))
        (append (utf8 "write_line ") (tr_quote (val_bytes a)))
      (if (name_eq n (nm (sym "examples.calc.calc_app_world.Call.CExit")))
-       (append (utf8 "exit ")
-         (match a
-           ((VInt k) (show_int k))
-           (_ (utf8 "?"))))
+       (utf8
+         (String.append "exit "
+           (match a
+             ((VInt k) (Int.repr k))
+             (_ "?"))))
        (utf8 "?")))))
     (_ (utf8 "?"))))
 ;; Init's List cells as a list of values, a byte list, a list of byte lists
@@ -330,12 +324,11 @@
     ((cons b r)
      (if (= b 10) (split_lines r nil (cons (rev cur) acc)) (split_lines r (cons b cur) acc)))))
 
-(fn roots () (List (List Int))
-  (utf8_all
-    (list "v3/examples/calc/calc_app_world.shard" "v3/examples/calc/calc_show_run.shard"
-      "v3/examples/calc/calc_ndigit.shard"
-      "v3/examples/calc/calc_reconcile_tests.shard"
-      "v3/examples/calc/calc_spec_tests.shard")))
+(fn roots () (List String)
+  (list "v3/examples/calc/calc_app_world.shard" "v3/examples/calc/calc_show_run.shard"
+    "v3/examples/calc/calc_ndigit.shard"
+    "v3/examples/calc/calc_reconcile_tests.shard"
+    "v3/examples/calc/calc_spec_tests.shard"))
 (fn print_failures ((rs (List Rec)) (w World)) World
   (measure (struct rs))
   (match rs
@@ -343,7 +336,9 @@
     ((cons (RRefuse n r) t)
      (print_failures t
        (write_line
-         (append (utf8 "REFUSE ") (append (show_name n) (append (utf8 " ") (chars_of_sym r))))
+         (utf8
+           (String.append "REFUSE "
+             (String.append (sym_str (name_sym n)) (String.append " " (sym_str r)))))
          w)))
     ((cons (RClassify n r m) t)
      (print_failures t
@@ -372,14 +367,16 @@
      (match (parts_of (utf8 "v3"))
        (none (exit 2 w1))
        ((some rootp)
-        (match (load_all (ld_with_init (load0 rootp) (InitPaths export index)) (roots) w1)
+        (match
+          (load_all (ld_with_init (load0 rootp) (InitPaths export index)) (utf8_all (roots)) w1)
           ((Prod.mk l w2)
            (let ((fails (load_failures (rec_counts (ld_recs l) (zero_counts)))))
              (if (< 0 fails)
                (exit 2
                  (write_line
-                   (append (utf8 "calc_harness: the port did not load: ")
-                     (show_counts_load (rec_counts (ld_recs l) (zero_counts))))
+                   (utf8
+                     (String.append "calc_harness: the port did not load: "
+                       (show_counts_load (rec_counts (ld_recs l) (zero_counts)))))
                    (print_failures (ld_recs l) w2)))
                (match (read_file inputs w2)
                  ((Prod.mk none w3)
