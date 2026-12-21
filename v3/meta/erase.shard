@@ -503,26 +503,27 @@
 (type BRole (BType) (BErased) (BData EType) (BStatic Int))
 (type TBind (TBind Name BRole Expr))  ; the binder's name, role, local
 (type Tele (Tele (List Level) (List TBind) EType Expr))  ; levels, binders in order, the result's E type and L type
-(type TeleRes (TeleOk W ESt Tele) (TeleErr Symbol (List Int)))
+(type TeleRes (TeleOk W ESt Tele) (TeleErr Symbol String))
 ;; the telescope of a constant at its solved levels, its binders opened as locals (kept in W)
 (fn tele_of ((w W) (es ESt) (sc Scope) (info ConstantInfo)) TeleRes
   (match (type_at_levels w info)
     ((Prod.mk w1 none)
      (TeleErr (sym "realize_signature")
-       (append (show_name (ci_name info)) (utf8 ": its universe parameters do not solve to Type"))))
+       (String.append (sym_str (name_sym (ci_name info)))
+         ": its universe parameters do not solve to Type")))
     ((Prod.mk w1 (some (Prod.mk ls ty))) (tele_walk w1 es sc ty nil ls (budget_depth)))))
 (fn tele_walk ((w W) (es ESt) (sc Scope) (ty Expr) (acc (List TBind)) (ls (List Level)) (fuel Int))
   TeleRes
   (measure (Int.natAbs (+ fuel 1)))
-  (if (< fuel 0) (TeleErr (sym "realize_signature") (utf8 "the telescope is too deep"))
+  (if (< fuel 0) (TeleErr (sym "realize_signature") "the telescope is too deep")
   (match (w_whnf w ty)
-    ((Prod.mk w1 none) (TeleErr (sym "realize_signature") (utf8 "K could not read the type")))
+    ((Prod.mk w1 none) (TeleErr (sym "realize_signature") "K could not read the type"))
     ((Prod.mk w1 (some (Pi _ n bi dom body)))
      (match (binder_role w1 es sc dom (tparams_of acc) (budget_depth))
        ((Prod.mk (Prod.mk w2 es2) none)
         (TeleErr (sym "realize_signature")
-          (append (show_name n)
-            (utf8 ": a binder that is neither a type parameter, a proposition nor an E type"))))
+          (String.append (sym_str (name_sym n))
+            ": a binder that is neither a type parameter, a proposition nor an E type")))
        ((Prod.mk (Prod.mk w2 es2) (some role))
         (match (w_local w2 n dom)
           ((Prod.mk w3 fv)
@@ -534,7 +535,7 @@
        ((Prod.mk (Prod.mk w2 es2) (some (BData rt))) (TeleOk w2 es2 (Tele ls (rev acc) rt r)))
        ((Prod.mk (Prod.mk w2 es2) _)
         (TeleErr (sym "realize_signature")
-          (utf8 "the result is not an E type (a proposition, a type, a function)"))))))))
+          "the result is not an E type (a proposition, a type, a function)")))))))
 ;; a constructor's telescope with its first k binders — the inductive's parameters — opened
 ;; unclassified: a Sort-typed one a type parameter, any other erased (Subtype's predicate is
 ;; neither a type, a proposition nor data; the fields after it are what a row needs)
@@ -542,7 +543,8 @@
   (match (type_at_levels w info)
     ((Prod.mk w1 none)
      (TeleErr (sym "realize_signature")
-       (append (show_name (ci_name info)) (utf8 ": its universe parameters do not solve to Type"))))
+       (String.append (sym_str (name_sym (ci_name info)))
+         ": its universe parameters do not solve to Type")))
     ((Prod.mk w1 (some (Prod.mk ls ty))) (tele_params w1 es sc ty nil ls k (budget_depth)))))
 (fn tele_params
   ((w W) (es ESt) (sc Scope) (ty Expr) (acc (List TBind)) (ls (List Level)) (k Int) (fuel Int))
@@ -565,7 +567,7 @@
                 (tele_params w4 es sc body1 (cons (TBind n role fv) acc) ls (- k 1) fuel)))))))))
     ((Prod.mk w1 _)
      (TeleErr (sym "realize_signature")
-       (utf8 "a constructor with fewer binders than its inductive has parameters"))))))
+       "a constructor with fewer binders than its inductive has parameters")))))
 ;; the type parameters' locals in order, from the reversed binders
 (fn tparams_of ((acc (List TBind))) (List Expr) (rev (tparams_rev acc)))
 (fn tparams_rev ((acc (List TBind))) (List Expr)

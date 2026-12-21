@@ -949,9 +949,12 @@ admitted that the logic does not derive.
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
     of its own, not ruled); the rest of the helper file's functions in the library;
-    any toolchain source on `String` but the symbol file and one printer, the canonical
-    text of a program (`v3/meta/dump.shard`), converted first as a pilot in the order the
-    agent said with those points, its text byte for byte what it was (`OPEN.md` §3). Said to the owner with
+    any toolchain source on `String` but the symbol file and, of the facilities
+    (`v3/meta`), the text that no bytes reach — one printer first as a pilot (the canonical
+    text of a program, `v3/meta/dump.shard`), in the order the agent said with those
+    points, then every place found by following values (`DECISIONS.md`, Programs and the
+    back end); K's own files, the public data, the two views' signatures and whatever
+    input bytes reach are on bytes, and how a text is cut is not ruled (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 

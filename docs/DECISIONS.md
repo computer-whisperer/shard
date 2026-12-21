@@ -1672,13 +1672,15 @@ entries are explained under "Measured" at the end.
   reads a file by its module path; not a byte list under `kernel…`. The owner: "We need a
   path to dropping this, but we can defer the cutover if that makes more sense for
   ordering.", and then "Let's continue with the string-literal cutover."
-- The toolchain's text stays a list of bytes, `(List Int)`, and a literal used as bytes is
-  converted — `(utf8 "…")`, a definition in `kernel/util.shard` that copies the list a
-  `String` is represented by — at every such literal, 3,600 of them; not only in a function
-  the checker reads, as it was while the checker read 131: it now reads the types of five
-  functions in six, and "convert where checked" would follow each function's status as it
-  changes. The copies cost a fifth of the loader's emit on the bootstrap (Measured). Not the
-  toolchain's text made `String`: every function over text would change.
+- Text that is still a list of bytes, `(List Int)`, takes a literal by a conversion —
+  `(utf8 "…")`, a definition in `kernel/util.shard` that copies the list a `String` is
+  represented by — at every such literal; not only in a function the checker reads, as it
+  was while the checker read 131: "convert where checked" would follow each function's
+  status as it changes. What is still so: K's own files and the data it is written over,
+  the public data, the two views' signatures, the readers of input and whatever bytes from
+  input reach (below, "The facilities' text is `String` wherever no bytes reach it"). That
+  the toolchain's text is not made `String`, "every function over text would change", was
+  the decision here until the owner's ruling (`LAW.md` §6, 43).
 - The table of Init's facts names the structure of every projection function it lists
   (`facts.shard`); not the projection's line alone — the Rust reader could not read
   `Array.toList` or `ByteArray.data` without the structure's line, the conversion's own body
@@ -1811,12 +1813,47 @@ entries are explained under "Measured" at the end.
   the text's contract is the bytewise order the Rust reader's twin sorts by. What takes the
   text keeps bytes for now and copies at its edge: the view's `program_text` (its
   signature is the facilities' view's, to change with the compile session), a record's
-  message (`loader.shard` `both_cmp`); the table of Init's facts keeps byte lines and the
-  byte sort, moved to its file (`facts.shard` `facts_sort`), until its printer is converted
-  — a second merge sort for that time, not one sort that takes the order as a function.
+  message (`loader.shard` `both_cmp`); the table of Init's facts, whose printer went with
+  the rest of the facilities' text (below), is sorted by this sort.
   The accessor of a symbol's text is a function of the symbol file; not `MkSym` matched in
   the printer, which no file outside the symbol file does. The agent's choices, reported
   with the pilot; the pilot itself is the owner's order (`LAW.md` §6, 43).
+- The facilities' text is `String` wherever no bytes reach it, and the places are found
+  by following values, not chosen file by file (`v3/meta`, all but its view). A place
+  that states a byte list — a parameter, a result, a field — is converted where every
+  value that flows into it is text by origin: a literal, a symbol's text, a printed number
+  or name, a join of such. A known character put in front of a text, `(cons 46 f)`, is
+  such a join — of a literal, `(String.append "." f)` —, and a list of known characters is
+  the literal; not left a list because it was written as one: the lines of a load's records
+  were bytes for the commas between their names. It stays bytes where a value born or used
+  as a list reaches it: bytes from the host (the arguments, a file), a piece a reader cut
+  from input, text built of a character that is computed — a digit of a number in hex, a
+  byte of the input —, a text taken apart — a prefix tested, a suffix dropped, a length
+  asked, a sort's comparison —, and whatever is declared outside the landing (`v3/kernel`,
+  `v3/ast`, the two views, their clients). Where a value that is text on those grounds has
+  its size asked beside its other uses — a module's prefix, compared with a name's bytes —
+  the size is Init's `String.utf8ByteSize`, the count the list's length gave; not a copy
+  made to be counted. The file of the Init index (`index.shard`) keeps its rows and its
+  keys on bytes, the paddings and the quoted keys it builds among them: they are
+  compared with the bytes of the export at every lookup, and built as text they were
+  copied there each time (Measured). Where text flows into such a place it is copied
+  (`utf8`; `utf8_all` for a list of lines): no conversion runs from bytes to text, so
+  nothing stands in for bytes that are no UTF-8 (`LAW.md` §6, 43). Not converted file by
+  file with a bridge in both directions — a total function from bytes to text is what that
+  ruling refuses —; not held back until cutting a text has a form (`OPEN.md` §3): the
+  copies at the edge go as the bytes' side shrinks. The forms are the pilot's (above); a
+  number is `Nat.repr` where its type is `Nat` and `Int.repr` otherwise — a negative then
+  prints as itself, where `show_nat` printed one wrong byte —;
+  an equality used as a `Bool` is `(if (= a b) true false)`; an order of two texts is the
+  order of their bytes as they stand (`dump.shard` `dm_bytes_lt`, the pilot's). A function
+  that takes its text apart keeps a byte parameter, and so does one that hands its
+  parameter on to code that reads bytes: the copy is made once, where the text is made.
+  Not every parameter that only text reaches converted — a parameter so converted was
+  copied at every round of the searches of the Init index, and a build's read of the
+  toolchain cost half as much again (Measured). The table of Init's facts is sorted by the
+  program text's sort (`dm_sort`), its own merge sort gone. The places were found by a
+  flow analysis the agent ran outside the tree, and every one is checked by the load that
+  type-checks the toolchain's sources; the choices are the agent's, the order the owner's.
 - A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.
   Assent: "(sym "x") sounds reasonable". `(quote x)` and the mark `'x` are refused with the
@@ -6246,3 +6283,37 @@ measurements; measure again before building on one.
   functions, 10,137 definitions, 116 programs — the call itself a program, its worker a
   definition; parity's declarations 191,854 for 191,837. Its cost on a function the size a
   build asks of it was not measured here.
+- The facilities' text as `String` (2026-12-21, the dev box; `perf stat -e instructions:u`,
+  the loader's root with K's directory and the facilities', read as programs alone): the
+  read 100.15 → 100.20 ×10⁹ on the binary and 2,029.4 → 2,030.8 ×10⁹ on the bootstrap; with
+  `--dump` 110.36 → 110.36 ×10⁹; with `--emit` 113.77 → 114.67 ×10⁹, a hundred-and-
+  twentieth more. A first conversion, which made `String` of every parameter that only
+  text reaches, cost 147.45, 156.49 and 158.97 ×10⁹ for the three — half as much again:
+  more than half the samples in the allocator, half of those under the copy of a text to
+  bytes, at every probe of the searches of the Init index, whose rows are bytes. Converted:
+  296 parameters, results and fields, 1,635 literals, 954 joins, 634 printed numbers and
+  names, 127 texts of a symbol, 144 equalities and 2 orders, in 47 files; copies where
+  text goes to bytes, 412 and 72 of a list of lines. Outside the tests 1,624 literals are
+  still converted where used (2,770), 1,157 of them the facilities'. Held by: the checked
+  load of the 19 roots that hold an edited file; the program of every one of the 32
+  closures the Rust reader's, byte for byte, on the bootstrap (191,846 declarations — 8
+  fewer, the facts table's own sort gone from four closures); the 75 entrypoints of the
+  native suite, their outputs those of the landing before but for times and those two
+  counts; the Init index built from the edited sources on the bootstrap, byte for byte the
+  one built from the sources before. The census: 10,251 functions, 10,135 definitions, 116
+  programs; 2,059 obligations of 817 functions.
+  Text built by a known character in front, as a join of a literal (2026-12-21, measured
+  the same way): the read 100.20 → 100.25 ×10⁹, with `--dump` 110.36 → 110.38, with
+  `--emit` 114.67 → 114.67; the Init index's own build 385.92 → 385.92 ×10⁹, its index
+  the same bytes. Converted: 26 parameters, results and fields, 92 literals, 24 such
+  joins and 72 others, in 19 files — the lines of a load's records among them —; 37
+  copies where the text goes to bytes. With the file of the Init index converted too the
+  read was 101.20 ×10⁹, a hundredth more, and the index's build 400.19, a twenty-seventh
+  more: a quoted key and a padding, built as text and copied to bytes at each line read
+  and each lookup. Held as the landing before it was: the 19 roots' checked load, the 32
+  closures' programs on the bootstrap, the native suite's outputs. The same root loaded
+  checked, Init's theorems taken by statement: 1,970.50 → 1,972.25 ×10⁹, a thousandth
+  more. The runner's seconds do not measure the landing: on pipelines 982 and 983 the 32
+  roots' checked load took 3,396 and 4,024 s and the claim builds 4,439 and 5,350 s, and
+  the second pipeline's job had two or three other jobs beside it for its whole length,
+  the first's none for its last fifty minutes.
