@@ -2,7 +2,8 @@
 ;;; (parse_ir.shard) to the formatter's parser (cst_src.shard), with NO proof — each `auto
 ;;; walk`. The tree a parser is building is memory it still writes: it is said as pieces
 ;;; that lie apart (cst_own.shard, on lib/own.shard), each tie for any rest R of the range.
-;;; So far ONE function: `rev_nodes`, a list turned round where it stands.
+;;; A function that takes a block may end the process with the status 75, and a tie says so
+;;; (../../tie_f.shard): no tie has a hypothesis of room.
 ;;; Not a program: no `(file)` theorem here, and no start-up lines.
 (import "../../tie_f.shard")
 (import "../../sys.shard")
@@ -20,6 +21,8 @@
 (use compile.lib.own_at)
 (use compile.examples.flat.cst_src)
 (use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.cst_src.Frame)
+(use compile.examples.flat.cst_ht)
 (use compile.examples.flat.cst_at)
 (use compile.examples.flat.cst_own)
 (use compile.examples.flat.parse_ir)
@@ -34,8 +37,15 @@
 (use models.x86.linux.Outcome)
 (use models.x86.word)
 (use models.x86.x86)
+(use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
+
+;; what `in_levels` answers, as the word the code returns
+(fn lv_w ((b Bool)) (BitVec 64)
+  (match b
+    (true (w64 1))
+    (false (w64 0))))
 
 ;; A BLOCK TAKEN, of five words and of six: at the mark, the mark moved past it, where the
 ;; block ends at or under the handle — or the exit. The function is entered with the mark's
@@ -127,7 +137,215 @@
     0
     75)
   (auto walk (uses ps_new5_tie)))
-
+;; HOW MANY FRAMES ARE OPEN: the sixth word of the innermost, 0 of none. It writes nothing
+(theorem ps_count_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (f2 (= (fn_at p 2) (some ps_count)))
+   (hr (readable rs lo hi))
+   (hlo (< 0 lo))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (mS Mem)
+   (st (List Frame))
+   (sw (BitVec 64))
+   (m Mem)
+   (w0 World))
+  (-> (own lo hi m (star (oframes slo shi mS st sw) R))
+    (fn_ties_at p wx rs ps_count (cons sw nil) m w0 (w64 (fdepth st)) (unchanged m) w0))
+  (auto walk (cases st)))
+;; A FRAME OPENED, of each kind, on the frames given: where that makes no more than a
+;; thousand and there is room for its block — or the exit. The count is the code's own test
+(theorem ps_frame_list_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (f0 (= (fn_at p 0) (some ps_new)))
+   (f2 (= (fn_at p 2) (some ps_count)))
+   (f3 (= (fn_at p 3) (some ps_frame)))
+   (hx
+     (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 rs vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hr (readable rs lo hi))
+   (hw (writable rs lo hi))
+   (hlo (< 0 lo))
+   (hhi (<= hi 140737488355328))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (mS Mem)
+   (h (BitVec 64))
+   (st (List Frame))
+   (s (BitVec 64))
+   (n (BitVec 64))
+   (un (BitVec 64))
+   (m Mem)
+   (w0 World)
+   (k (own lo hi m (star (arena h) (star (oframes slo shi mS st un) R)))))
+  (fn_ties_fin p wx rs ps_frame (cons h (cons (w64 0) (cons s (cons n (cons un nil))))) m w0
+    (owned lo hi m (oframes slo shi mS (cons (FList nil) st)) (star (arena h) R))
+    w0
+    0
+    75)
+  (auto walk (uses ps_count_tie ps_new6_tie)))
+(theorem ps_frame_levels_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (f0 (= (fn_at p 0) (some ps_new)))
+   (f2 (= (fn_at p 2) (some ps_count)))
+   (f3 (= (fn_at p 3) (some ps_frame)))
+   (hx
+     (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 rs vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hr (readable rs lo hi))
+   (hw (writable rs lo hi))
+   (hlo (< 0 lo))
+   (hhi (<= hi 140737488355328))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (mS Mem)
+   (h (BitVec 64))
+   (st (List Frame))
+   (bs (List Nat))
+   (s (BitVec 64))
+   (n (BitVec 64))
+   (un (BitVec 64))
+   (m Mem)
+   (w0 World)
+   (ht (txt_in slo shi mS true bs s n))
+   (k (own lo hi m (star (arena h) (star (oframes slo shi mS st un) R)))))
+  (fn_ties_fin p wx rs ps_frame (cons h (cons (w64 1) (cons s (cons n (cons un nil))))) m w0
+    (owned lo hi m (oframes slo shi mS (cons (FLevels bs nil) st)) (star (arena h) R))
+    w0
+    0
+    75)
+  (auto walk (uses ps_count_tie ps_new6_tie)))
+(theorem ps_frame_quote_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (f0 (= (fn_at p 0) (some ps_new)))
+   (f2 (= (fn_at p 2) (some ps_count)))
+   (f3 (= (fn_at p 3) (some ps_frame)))
+   (hx
+     (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 rs vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hr (readable rs lo hi))
+   (hw (writable rs lo hi))
+   (hlo (< 0 lo))
+   (hhi (<= hi 140737488355328))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (mS Mem)
+   (h (BitVec 64))
+   (st (List Frame))
+   (s (BitVec 64))
+   (n (BitVec 64))
+   (un (BitVec 64))
+   (m Mem)
+   (w0 World)
+   (k (own lo hi m (star (arena h) (star (oframes slo shi mS st un) R)))))
+  (fn_ties_fin p wx rs ps_frame (cons h (cons (w64 2) (cons s (cons n (cons un nil))))) m w0
+    (owned lo hi m (oframes slo shi mS (cons FQuote st)) (star (arena h) R))
+    w0
+    0
+    75)
+  (auto walk (uses ps_count_tie ps_new6_tie)))
+;; `push_node`: a node — a list of it alone — into the innermost frame: by two stores into a
+;; list or levels; through a quote that waits as the quote's node, a block taken for it,
+;; into the frames under. The node fits the frames' depth (cst_ht.shard `fit1`). By
+;; induction on the frames
+(theorem ps_push_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (f0 (= (fn_at p 0) (some ps_new)))
+   (f1 (= (fn_at p 1) (some ps_node)))
+   (f4 (= (fn_at p 4) (some ps_push)))
+   (hx
+     (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 rs vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hr (readable rs lo hi))
+   (hw (writable rs lo hi))
+   (hlo (< 0 lo))
+   (hhi (<= hi 140737488355328))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (mS Mem)
+   (h (BitVec 64))
+   (st (List Frame)))
+  (forall ((n CNode) (pw (BitVec 64)) (sw (BitVec 64)) (m Mem) (w0 World))
+    (-> (fit1 (fdepth st) n)
+      (own lo hi m
+        (star (arena h)
+          (star (onodes slo shi mS (cons n nil) pw) (star (oframes slo shi mS st sw) R))))
+      (fn_ties_fin p wx rs ps_push (cons h (cons pw (cons sw nil))) m w0
+        (owned lo hi m (oframes slo shi mS (push_node n st)) (star (arena h) R))
+        w0
+        0
+        75)))
+  (auto walk (induct st (cons f r)) (cases f) (uses ps_node_tie)))
+;; `drop_blanks`: the list from its first node that is no blank line — the blocks of the
+;; blank lines before it are left
+(theorem ps_drop_blanks_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (f9 (= (fn_at p 9) (some ps_drop_blanks)))
+   (hr (readable rs lo hi))
+   (hw (writable rs lo hi))
+   (hlo (< 0 lo))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (mS Mem)
+   (ns (List CNode)))
+  (forall ((x (BitVec 64)) (m Mem) (w0 World))
+    (-> (own lo hi m (star (onodes slo shi mS ns x) R))
+      (fn_ties_fin p wx rs ps_drop_blanks (cons x nil) m w0
+        (owned lo hi m (onodes slo shi mS (drop_blanks ns)) R)
+        w0
+        0
+        75)))
+  (auto walk (induct ns (cons c t)) (cases c)))
+;; `in_levels`, as a word: 1 where the innermost frame that is no quote is levels. It writes
+;; nothing
+(theorem ps_in_levels_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (f8 (= (fn_at p 8) (some ps_in_levels)))
+   (hr (readable rs lo hi))
+   (hlo (< 0 lo))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (mS Mem)
+   (st (List Frame)))
+  (forall ((sw (BitVec 64)) (m Mem) (w0 World))
+    (-> (own lo hi m (star (oframes slo shi mS st sw) R))
+      (fn_ties_at p wx rs ps_in_levels (cons sw nil) m w0 (lv_w (in_levels st)) (unchanged m) w0)))
+  (auto walk (induct st (cons f r)) (cases f)))
 ;; `rev_nodes`: a list turned round where it stands, onto another — every node's word for
 ;; the node after it overwritten, no block moved. The two lists are pieces apart; the answer
 ;; is SOME address with the turned list there, and the rest R as it was. By induction on
@@ -149,8 +367,9 @@
    (ns (List CNode)))
   (forall ((acc (List CNode)) (x (BitVec 64)) (a (BitVec 64)) (m Mem) (w0 World))
     (-> (own lo hi m (star (onodes slo shi mS ns x) (star (onodes slo shi mS acc a) R)))
-      (fn_ties_rin p wx rs ps_rev (cons x (cons a nil)) m w0
+      (fn_ties_fin p wx rs ps_rev (cons x (cons a nil)) m w0
         (owned lo hi m (onodes slo shi mS (rev_nodes ns acc)) R)
         w0
-        0)))
+        0
+        75)))
   (auto walk (induct ns)))

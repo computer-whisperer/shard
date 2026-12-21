@@ -75,3 +75,94 @@
   ((s (List Nat)) (items (List CNode)) (h (<= (ht (CLevels s items)) Nat.zero)))
   False
   (by (have h2 (<= (+ 1 (hts items)) 0) (rw (<- (ht.eq_5 s items))) (exact h)) (arith)))
+
+;; ---- within a limit: a tree no deeper than a parser's limit on its open frames ----------------------
+;; A parser that holds k frames open lets a node into the innermost only where the node's
+;; depth and k are within the limit together: a frame closed is a node one deeper, into a
+;; frame one further out. So what it leaves is no deeper than the limit
+(def fit1 ((k Nat) (n CNode)) Prop (<= (+ (ht n) k) 1000))
+(def fits ((k Nat) (ns (List CNode))) Prop (<= (+ (hts ns) k) 1000))
+(theorem deeper_fit ((a Nat) (b Nat) (k Nat) (c Nat) (ha (<= (+ a k) c)) (hb (<= (+ b k) c)))
+  (<= (+ (deeper a b) k) c)
+  (by
+    (unfold deeper)
+    (cases (Nat.decLt a b) ((isTrue (h) (reduce) (exact hb)) (isFalse (h) (reduce) (exact ha))))))
+(theorem fits_nil ((k Nat) (h (<= k 1000))) (fits k nil)
+  (by (show (<= (+ (hts nil) k) 1000)) (rw hts.eq_1) (arith h)))
+(theorem fits_cons ((k Nat) (n CNode) (ns (List CNode)) (h1 (fit1 k n)) (h2 (fits k ns)))
+  (fits k (cons n ns))
+  (by
+    (show (<= (+ (hts (cons n ns)) k) 1000))
+    (rw (hts.eq_2 n ns))
+    (exact (deeper_fit (ht n) (hts ns) k 1000 h1 h2))))
+(theorem fits_head ((k Nat) (n CNode) (ns (List CNode)) (h (fits k (cons n ns)))) (fit1 k n)
+  (by
+    (have h2 (<= (+ (deeper (ht n) (hts ns)) k) 1000) (rw (<- (hts.eq_2 n ns))) (exact h))
+    (show (<= (+ (ht n) k) 1000))
+    (arith h2 (deeper_left (ht n) (hts ns)))))
+(theorem fits_rest ((k Nat) (n CNode) (ns (List CNode)) (h (fits k (cons n ns)))) (fits k ns)
+  (by
+    (have h2 (<= (+ (deeper (ht n) (hts ns)) k) 1000) (rw (<- (hts.eq_2 n ns))) (exact h))
+    (show (<= (+ (hts ns) k) 1000))
+    (arith h2 (deeper_right (ht n) (hts ns)))))
+;; a node of no parts fits wherever a frame is open within the limit
+(theorem fit1_atom ((k Nat) (a (List Nat)) (h (<= k 1000))) (fit1 k (CAtom a))
+  (by (show (<= (+ (ht (CAtom a)) k) 1000)) (rw (ht.eq_1 a)) (arith h)))
+(theorem fit1_str ((k Nat) (a (List Nat)) (h (<= k 1000))) (fit1 k (CStr a))
+  (by (show (<= (+ (ht (CStr a)) k) 1000)) (rw (ht.eq_2 a)) (arith h)))
+(theorem fit1_comment ((k Nat) (a (List Nat)) (h (<= k 1000))) (fit1 k (CComment a))
+  (by (show (<= (+ (ht (CComment a)) k) 1000)) (rw (ht.eq_6 a)) (arith h)))
+(theorem fit1_trail ((k Nat) (a (List Nat)) (h (<= k 1000))) (fit1 k (CTrail a))
+  (by (show (<= (+ (ht (CTrail a)) k) 1000)) (rw (ht.eq_7 a)) (arith h)))
+(theorem fit1_blank ((k Nat) (h (<= k 1000))) (fit1 k CBlank)
+  (by (show (<= (+ (ht CBlank) k) 1000)) (rw ht.eq_8) (arith h)))
+;; a node with parts fits one frame further out than its parts do
+(theorem fit1_quote ((k Nat) (n CNode) (h (fit1 (Nat.succ k) n))) (fit1 k (CQuote n))
+  (by
+    (have h2 (<= (+ (ht n) (+ k 1)) 1000) (exact h))
+    (show (<= (+ (ht (CQuote n)) k) 1000))
+    (rw (ht.eq_3 n))
+    (arith h2)))
+(theorem fit1_list ((k Nat) (ns (List CNode)) (h (fits (Nat.succ k) ns))) (fit1 k (CList ns))
+  (by
+    (have h2 (<= (+ (hts ns) (+ k 1)) 1000) (exact h))
+    (show (<= (+ (ht (CList ns)) k) 1000))
+    (rw (ht.eq_4 ns))
+    (arith h2)))
+(theorem fit1_levels ((k Nat) (s (List Nat)) (ns (List CNode)) (h (fits (Nat.succ k) ns)))
+  (fit1 k (CLevels s ns))
+  (by
+    (have h2 (<= (+ (hts ns) (+ k 1)) 1000) (exact h))
+    (show (<= (+ (ht (CLevels s ns)) k) 1000))
+    (rw (ht.eq_5 s ns))
+    (arith h2)))
+;; a list turned round, and one without its first blank lines
+(theorem fits_rev ((k Nat) (ns (List CNode)))
+  (forall ((acc (List CNode))) (-> (fits k ns) (fits k acc) (fits k (rev_nodes ns acc))))
+  (by
+    (induction ns
+      ((nil () (intro acc h1 h2) (exact h2))
+       (cons (h t ih) (intro acc h1 h2)
+         (exact (ih (cons h acc) (fits_rest k h t h1) (fits_cons k h acc (fits_head k h t h1) h2))))))))
+(theorem fits_turned ((k Nat) (ns (List CNode)) (h (fits k ns)) (hk (<= k 1000)))
+  (fits k (rev_nodes ns nil))
+  (by (exact (fits_rev k ns nil h (fits_nil k hk)))))
+(theorem fits_drop ((k Nat) (ns (List CNode))) (-> (fits k ns) (fits k (drop_blanks ns)))
+  (by
+    (induction ns
+      ((nil () (intro h) (exact h))
+       (cons (x t ih)
+         (cases x
+           ((CAtom (a) (intro h) (exact h))
+            (CStr (a) (intro h) (exact h))
+            (CQuote (q) (intro h) (exact h))
+            (CList (xs) (intro h) (exact h))
+            (CLevels (a xs) (intro h) (exact h))
+            (CComment (a) (intro h) (exact h))
+            (CTrail (a) (intro h) (exact h))
+            (CBlank () (intro h) (exact (ih (fits_rest k CBlank t h)))))))))))
+;; what is left within the limit is no deeper than it
+(theorem fits_bound ((k Nat) (ns (List CNode)) (h (fits k ns))) (<= (hts ns) 1000)
+  (by (have h2 (<= (+ (hts ns) k) 1000) (exact h)) (arith h2)))
+(theorem fits_dropped ((k Nat) (ns (List CNode)) (h (fits k ns))) (fits k (drop_blanks ns))
+  (by (exact (fits_drop k ns h))))
