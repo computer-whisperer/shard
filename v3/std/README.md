@@ -107,14 +107,14 @@ body, and K checks that Init's definition equals it.
 | `Nat.digitChar`, `Nat.toDigits`, `Nat.repr` | Init's value written out | by computation |
 | `Nat.toDigitsCore` | `Text.digitsCore`, a function by a measure (the fuel), its descent proven | induction on the fuel |
 | `Int.repr` | a test of the sign, the digits of the absolute value | cases |
-| `String.decEq` | `Text.decEq`: the two texts' bytes compared a byte at a time (`Text.bytesEq`) | any two decisions of one proposition are equal (`Subsingleton.elim`) |
+| `String.decEq` | the decision itself, over the two texts' bytes compared a byte at a time (`Text.bytesEq`, a byte by the projections of its rows: no call a byte) | any two decisions of one proposition are equal (`Subsingleton.elim`) |
 | `ByteArray.get` | the element of the array's list at the index, by `List.getD`; it takes no evidence | Init's `List.getElem_eq_getD` |
 | `Array.push` | the append of a list of one | Init's `List.concat_eq_append` |
 | `Char.utf8Size` | Init's tests of the 32-bit value, on its number | by computation |
 | `UInt8.land`, `UInt8.toUInt32`, `UInt32.ofNat`, `UInt32.lor`, `UInt32.shiftLeft` | the operation on the numbers, the result built by its constructors with Init's own evidence that it is in range | by computation |
 
 Its own names: `Text.bytes` (a text's bytes as a list — the projections of three rows, no code),
-`Text.bytesEq` with `bytesEq_refl` and `bytesEq_sound`, `Text.decEq`, `Text.digitsCore`.
+`Text.bytesEq` with `bytesEq_refl` and `bytesEq_sound`, `Text.digitsCore`.
 
 Two rules a body here follows. A `realize`'s signature names no evidence. A function of Init
 that needs its own to build its value (`Char.ofNatAux`, `BitVec.ofNatLT`, `Option.get`) has no

@@ -732,6 +732,20 @@
              ((Prod.mk w4 b2i) (unify_go w4 mc1 b1i b2i (- d 1)))))))))
     (other other)))
 
+;; a numeral that stands against `Nat.succ x` is written as the successor of the numeral
+;; before it, so that x meets that numeral (`Nat.succ ?n` against 1000 gives ?n its 999, as
+;; Lean's unifier does): K holds the two spellings one, and its whnf leaves a numeral as it is
+(fn lit_as_succ ((a Expr) (other Expr)) Expr
+  (match a
+    ((Lit _ (LitNat k))
+     (if (bool_and (< 0 k) (is_succ_app other))
+       (mk_app (mk_const (n2 (sym "Nat") (sym "succ")) nil) (mk_lit (LitNat (- k 1))))
+       a))
+    (_ a)))
+(fn is_succ_app ((t Expr)) Bool
+  (match t
+    ((App _ (Const _ n _) _) (name_eq n (n2 (sym "Nat") (sym "succ"))))
+    (_ false)))
 ;; closed on both sides: K decides — its refusal or `false` is UNo (never inequality),
 ;; its exhaustion UExhausted; else the one spelling first (a class method
 ;; under Init's instance read as its function on either side, so `0 &&& ?n` meets `Nat.land 0
@@ -757,13 +771,21 @@
              ((Prod.mk w2 s1o)
               (let
                 ((t1 Expr
-                   (match t1o
-                     ((some x) x)
-                     (none t)))
+                   (lit_as_succ
+                     (match t1o
+                       ((some x) x)
+                       (none t))
+                     (match s1o
+                       ((some x) x)
+                       (none s))))
                  (s1 Expr
-                   (match s1o
-                     ((some x) x)
-                     (none s))))
+                   (lit_as_succ
+                     (match s1o
+                       ((some x) x)
+                       (none s))
+                     (match t1o
+                       ((some x) x)
+                       (none t)))))
                 (if (bool_and (expr_eq t1 t) (expr_eq s1 s)) UNo
                 (unify_after_whnf w2 mc t1 s1 (- d 1))))))))))))
 ;; after whnf: only the structural cases, never the fallback again on the same shapes
