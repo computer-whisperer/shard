@@ -159,7 +159,7 @@ that: the answer is `ev`'s given the same answers, and what gave them is the ask
 vouch for. A program outside the toolchain asks through its view (`v3/meta/mod.req.shard`:
 `search_ground`, `search_start`, `search_asks`, `search_told`, `search_found`, `search_lines`
 — a program linked once, a search as a value, by names). The asker is the compile step's
-walk (`v3/compile/walk.shard`, "the solver's ways under the search's control"): the unknown
+walk (`v3/compile/judge.shard`, "the solver's ways under the search's control"): the unknown
 is a proof's path, the judge is the elaborator, and K checks what is found. A build of
 the compile step gives its walks' side goals to it, and `findproof`
 (`v3/search/findproof.shard`) gives it a file's theorems.
@@ -306,7 +306,7 @@ $F --size 40 --budget 300000000 --goal $T.kjudge4.lt12 v3/search/test/tasks/kjud
 
 The compile step's walk asks the search for a path of `v3/compile/outline.shard` — at each
 state of a proof a way taken, or skipped for the next — and answers the outline's three told
-functions with the elaborator, compiled (`v3/compile/walk.shard`, "the solver's ways under the
+functions with the elaborator, compiled (`v3/compile/judge.shard`, "the solver's ways under the
 search's control"): a state is a proof state with its open goals, each with the depth the
 walk's solver would still go to; a way is what that solver tries on a goal, by its own
 functions and in its order (the words read, a computation, a hypothesis whose key fits, a
@@ -392,7 +392,7 @@ The judge is the solver's ways and the solver's control. What is tried on a goal
 read from the same functions: the hypotheses and the lemmas whose key fits, no lemma that
 must leave a premise where no level is left, no lemma with a premise only a fact closes where
 nothing has that premise's key, no fact on an equation of two different numerals
-(`walk.shard` `tw_refuted`, `tw_fit_hyps`, `tw_fit_kit`); and, where a kit hands over the
+(`judge.shard` `tw_refuted`, `keys.shard` `tw_fit_hyps`, `tw_fit_kit`); and, where a kit hands over the
 names of a library that says memory as pieces, the ways of such a fact — the fact read, a
 piece made by a lemma, the goal cut at the first piece missing (`tw_piece_ways`,
 `tw_way_step`), a cut's two goals at the goal's own level (`tw_way_left`). And a goal with no

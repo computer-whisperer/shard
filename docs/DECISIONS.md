@@ -3975,7 +3975,7 @@ entries are explained under "Measured" at the end.
   (`search_ground`, `search_start`, `search_told`: the search's library has no definitions), so
   nothing of a client is proved through those. The compile step's walk asks it in every
   build (below, "THE SEARCH IS A BUILD'S DEFAULT") — the judge is the solver's own ways and
-  depth (`walk.shard`, "the solver's ways under the search's control"), and the walk asks
+  depth (`judge.shard`, "the solver's ways under the search's control"), and the walk asks
   for one round, depth first, over an outline that takes a way or skips to the next: the
   solver's order. Not the smallest
   path first, which the search does by default: asked so, it applied every way of every state
@@ -3986,8 +3986,8 @@ entries are explained under "Measured" at the end.
   and, the switch, on "commit and add the switch on this branch"; the view's calls on the main
   session's word that neither file was in hand; every choice in this entry is the builder's
   and none was put to the owner one by one: checkpoints.)
-- A walk's solver leaves out two kinds of work, and finds what it found (`v3/compile/walk.shard`,
-  "a premise no application settles", "a goal that stands alone"). WHERE NO LEVEL IS LEFT for
+- A walk's solver leaves out two kinds of work, and finds what it found (`v3/compile/keys.shard`,
+  "a premise no application settles"; `judge.shard`, "a goal that stands alone"). WHERE NO LEVEL IS LEFT for
   a premise, a lemma that must leave one is not applied: an application there is thrown away
   whatever it leaves, and it was made all the same — unified, and often refused only after
   the unifier had computed both sides. A lemma must leave a premise where it has a binder
@@ -4021,8 +4021,9 @@ entries are explained under "Measured" at the end.
   into it, which the second needs to know a failure for the goal's own, is the builder's and
   was not put to the owner: a checkpoint. Measured in "Measured".)
 - Two more kinds of work a walk's solver leaves out, read where the search's judge reads
-  them too, and one door for every goal a walk does not walk (`v3/compile/walk.shard`, "a
-  goal computation refutes", "a premise no fact closes", "the one door"). NO FACT IS TRIED
+  them too, and one door for every goal a walk does not walk (`v3/compile/judge.shard`, "a
+  goal computation refutes"; `keys.shard`, "a premise no fact closes"; `walk.shard`, "the
+  one door"). NO FACT IS TRIED
   ON AN EQUATION OF TWO DIFFERENT NUMERALS: a goal with no local and no unknown in it whose
   two sides compute to different natural-number numerals. Every lemma that concludes of a
   word's number was applied to such a goal, and the premises of each that went through
@@ -4060,7 +4061,7 @@ entries are explained under "Measured" at the end.
   applied where a test is settled too, and the door's form, are the builder's:
   checkpoints. Measured in "Measured".)
 - A fact said as pieces is WAYS A SEARCH TAKES, the solver's and the judge's the same
-  (`v3/compile/walk.shard` `tw_piece_ways`, `tw_way_step`, `tw_way_left`): the fact READ
+  (`v3/compile/judge.shard` `tw_piece_ways`, `tw_way_step`, `tw_way_left`): the fact READ
   where a hypothesis describes the same range of the same memory; a piece MADE by a lemma
   of the kit where the goal wants one piece and any rest; else the goal CUT at the first
   piece it wants that no fact has — a cut's two goals at the goal's own level, eight of a
@@ -4092,7 +4093,7 @@ entries are explained under "Measured" at the end.
   into a library of its own — "yours to decide then". A bare assent: checkpoints. The
   ways' form — a way's cost and the level of what it leaves read from the way — is the
   builder's.)
-- A goal that stands alone is ONE WAY OF A STATE under the search (`v3/compile/walk.shard`
+- A goal that stands alone is ONE WAY OF A STATE under the search (`v3/compile/judge.shard`
   `tw_j_alone`, `tw_judge_at`, `tw_hunt_from`). Where a state's first goal has no unknown in
   its target or in a hypothesis's type, the judge answers the outline that the state has one
   way, and that way's step is a search of the goal's own: the same outline asked of a judge
@@ -4148,6 +4149,44 @@ entries are explained under "Measured" at the end.
   system into a library of its own under `v3/search/`." A bare assent to a recommendation:
   a checkpoint. The switch's name, that a library's own build takes it, what a question's
   line says and the refusal of an unknown switch are the builder's.)
+- THE WALK'S PROVER IS THREE FILES OF ITS OWN INSIDE THE COMPILE SYSTEM, each importing the
+  one before: `v3/compile/keys.shard` (a fact's key, a kit's lemmas keyed, what is tried on
+  a goal), `pieces.shard` (what a search does with a fact said as pieces) and `judge.shard`
+  (the ways, and the judge the toolchain's search asks); `walk.shard` is the walk over them,
+  with the rules' tables, the one door and what a walk itself does with such a fact. A move
+  of text: no name changed, and a build prints what it printed at the count of function
+  entries it had (Measured). Not a library under `v3/search/`, as the step that deletes the
+  solver's loop was first put: three of the prover's ways know the compile step — the words
+  of an intermediate-language expression read off the environment (`judge.shard`
+  `tw_words`), a machine word's range handed to arithmetic (`tw_sums`), a memory's stores
+  matched as written (`keys.shard` `tw_may`) —, and the first is taken at every level of a
+  search: a kit's lemma of a load asks what the address's expression is (`lib/rep.shard`
+  `str_load`, `lib/heap.shard` `heap_load`), so it is no step a walk could take before the
+  door. A library is handed no procedure by its caller (above, "A fact said as pieces is
+  WAYS A SEARCH TAKES"), so a prover outside the compile system would carry those ways, or
+  take them as data — two of the three can be rows of a kit, the reader of an expression
+  cannot —, or ask its caller for a goal's further ways by a protocol that rewrites the
+  judge; and the one client that would use a prover without them is `findproof`, a test of
+  the search. No design without a consumer (`LAW.md` §5). What the files give now: who
+  works on the search reads 1,700 lines where the file was 3,450, and the compile session's
+  edits — the rules' tables, the splits — stand in a file the search's do not. Not
+  `prove.shard` for the third: `v3/tools/prove.shard` is the toolchain's. The three stand
+  among the compile system's own files in the test that holds ruling 37's line
+  (`compile/test/compile_file_test.sh`), and among the steps of a build that name no
+  library. The walk's own solver is still in `walk.shard`, and goes when the sweep has
+  passed on the search. (2026-12-21, on "Go ahead with the commit. Option 1 looks
+  reasonable for the next piece -- let's continue.", option 1 as put to the owner: "Files
+  of its own inside `v3/compile/` (recommended). After the solver's loop is deleted (about
+  240 lines), split `walk.shard` (3,450 lines) into the walk (about 1,550), the prover with
+  its kit (about 1,100) and the pieces reader (about 700). No behaviour change; the test is
+  identical output and work counts. `findproof` keeps importing the prover from the compile
+  system." An assent to a recommendation: a checkpoint. The builder's departures from it as
+  put, reported with the build: the split was made BEFORE the loop was deleted and before
+  `compiler` was next merged into `main` — the loop stays in the walk's file, and of that
+  branch's edits one function, `tw_fresh`, stands in a file that moved —; a piece opened and
+  a fact carried over a store stay in the walk's file, their one caller's, so the pieces'
+  file is 475 lines and the walk's 1,948; and the prover is three files, its kit one of
+  them, where two were named.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -6152,6 +6191,18 @@ measurements; measure again before building on one.
   Gates with the mark: stop facts 40, tie shapes 97, the file test 172, the claim builds of
   `up`, `thrice`, `own`, `tell` with its library, `scratch` and `rev` 633 checks, none
   failed, each at the count it had.
+- The walk's prover in three files of its own (2026-12-21; Proofs and automation. Build
+  programs built from the tree with `main` 4824d0e7 merged in, before the split and after,
+  each run on its claim; function entries). The same to the digit: `own` 3,138,306,507 with
+  no switch and 3,108,464,726 with `--solver`; `thrice` 19,147,909,179 and 19,083,868,891;
+  `up` 10,670,623,954 and 10,619,074,692; a wrong claim of `own`, its question left open,
+  2,911,467,368; the lexer, 22 questions filled and K accepting 26, 111,847,391,775 — 17
+  min 2 s beside other work and 10 min 57 s with less of it, 15.6 and 15.2 GB. Every line
+  of every run the same, the lexer's 711 and the search's sixteen theorems by the search
+  and by the solver among them. Gates on the split tree: stop facts 40, tie shapes 97, the
+  claim builds of `up`, `thrice`, `own`, `tell` with its library, `scratch` and `rev` 633
+  checks, each at the count it had; the file test 178, six more than it made, the three
+  files in its two lists.
 - A list's length the library's, and the signatures a file's bodies are read by (2026-12-15;
   user-space instructions, binaries built from `9e80c9c1`, from the commit of the signatures
   and from the one after it; outputs identical). The checked load of the loader's closure:
