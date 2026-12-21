@@ -3931,7 +3931,8 @@ entries are explained under "Measured" at the end.
   What is found is the first path the search found before, by the same steps; a search
   takes fewer on the way, so one that ran out of its count may now end, and none that ended
   now runs out. The judge a build run with `--search` hands the toolchain's search has the
-  first — its ways are the solver's — and not the second, which is the solver's control.
+  first — its ways are the solver's — and the second in a form of its own (below, "ONE WAY
+  OF A STATE").
   Not built beside them, each put to the owner as an option that CHANGES what is tried: a
   lemma or a hypothesis refused as it is written, before the unifier runs — it would refuse
   one that fits only after a definition is unfolded (`OPEN.md` §1) —; a test of a meaning
@@ -3940,9 +3941,8 @@ entries are explained under "Measured" at the end.
   option A from walk.shard", option A as put to the owner: "Two exact prunings in the
   solver's steps: at the last depth, skip a lemma that must leave premises; within one
   attempt, do not search a failed goal twice". That a goal is closed alone with no way back
-  into it, which the second needs to know a failure for the goal's own, and that the judge
-  has the first alone, are the builder's and were not put to the owner: checkpoints.
-  Measured in "Measured".)
+  into it, which the second needs to know a failure for the goal's own, is the builder's and
+  was not put to the owner: a checkpoint. Measured in "Measured".)
 - Two more kinds of work a walk's solver leaves out, read where the search's judge reads
   them too, and one door for every goal a walk does not walk (`v3/compile/walk.shard`, "a
   goal computation refutes", "a premise no fact closes", "the one door"). NO FACT IS TRIED
@@ -3969,18 +3969,14 @@ entries are explained under "Measured" at the end.
   statement unfolds to, which is known at the goal and not at the lemma. Both are of WHAT
   IS TRIED ON A GOAL, and the solver and the search's judge read that from the same
   functions (`tw_refuted`, `tw_fit_hyps`, `tw_fit_kit`), so the judge has them; not in the
-  solver's own loop, where the second of the two above stands and the search does not
-  come. THE ONE DOOR: the premises of what settles a meaning's test, the file's facts and
+  solver's own loop, where the second of the two above stands. THE ONE DOOR: the premises of what settles a meaning's test, the file's facts and
   the cases of a fact of the meaning go to `tw_solve` as a rule's premises do — the solver,
   or the search where a build is run with `--search`. What settles a test — which
   hypothesis, which lemma that reads a comparison back — is the walk's choice, the first
   whose premises close, as a rule of a form is; its premises go through the door with one
   count of steps for all of them and the goals that failed alone kept from one to the
-  next (`tw_solve_on`), so the solver takes the steps it took. Not built:
-  the solver's control — a goal that stands alone — on the search's side: without it the
-  search does a sixth more work than the solver on the lexer's build, a quarter more time
-  side by side (`v3/search/README.md`; Measured). Which of the two a build uses by default is the owner's to
-  say. (2026-12-20, on "Good, let's proceed with steps 1
+  next (`tw_solve_on`), so the solver takes the steps it took. Which of the two a build
+  uses by default is the owner's to say. (2026-12-20, on "Good, let's proceed with steps 1
   and 2", the steps as put to the owner: "Both prunings go into the shared list of what may
   be tried, not the solver's loop" and "Route the three bypasses through the one door".
   The second pruning was put as "a lemma is not applied where nothing in the tie could
@@ -4011,8 +4007,7 @@ entries are explained under "Measured" at the end.
   a row of a kit, and the procedure is the walk's, as ruling 47 records it. What would
   lift it is the toolchain's and not asked for: a template that is a program alone under
   the load that checks types, or a view whose implementation the linking program chooses
-  (ruling 42 leaves a second open). Not built: the solver's one control the search lacks,
-  a goal that stands alone (above). (2026-12-20, on "Agreed with the recommendation --
+  (ruling 42 leaves a second open). (2026-12-20, on "Agreed with the recommendation --
   let's proceed with that.", the recommendation as put to the owner: commit steps 1 and
   2; "Test first whether a library can hand the walk a procedure at all"; "Otherwise,
   re-express the reader as three ordinary moves in the shared list: read the fact, make a
@@ -4021,6 +4016,36 @@ entries are explained under "Measured" at the end.
   into a library of its own — "yours to decide then". A bare assent: checkpoints. The
   ways' form — a way's cost and the level of what it leaves read from the way — is the
   builder's.)
+- A goal that stands alone is ONE WAY OF A STATE under the search (`v3/compile/walk.shard`
+  `tw_j_alone`, `tw_judge_at`, `tw_hunt_from`). Where a state's first goal has no unknown in
+  its target or in a hypothesis's type, the judge answers the outline that the state has one
+  way, and that way's step is a search of the goal's own: the same outline asked of a judge
+  whose one state is that goal, its ways the goal's own, on the count of steps and the
+  failed goals of the judge that asked; begun and run to its end before the search that
+  asked is answered, the state after being the goals left, on from the first proof found.
+  So the search has no way back into such a goal; where none is found the goal is kept with
+  its depth, unless the count ran out, and one kept is not searched again — in that search
+  or in the next of the same question (`tw_solve_on`), as the solver's are. The search then
+  takes the solver's steps: what a build prints is as it was, and its work is the solver's
+  within a hundredth, where it was a sixth more on the lexer's build (Measured). Not a
+  fourth function the outline asks, nor a mark in a path: the outline is as it was
+  (`outline.shard`) — that a goal is closed alone is what a judge's step does, and no shape
+  of what is unknown. Not the solver called from the judge: nothing of the judge calls into
+  the solver's loop. Not the judge telling from the order it is asked in that a goal's ways
+  are spent: the search inside says so, a path or none and the count left. A search begun
+  and ended while another is held at a call is what a search as a value gives (`META.md`
+  §3, rules 3 and 4); the view is as it was. What `findproof` prints of a search changed
+  with it: a theorem's statement has no unknown, so its path is one step and the paths of
+  the searches inside it are not printed; the judge's counts are its own with theirs — the
+  ways applied and those that went through the numbers they were, the calls answered more
+  (`v3/search/README.md`). Which of the two a build uses by default is the owner's to say.
+  (2026-12-21, on "agreed on all three -- proceed", the second of the three as put to the
+  owner: "the search's side closes such a goal by a small search of its own, as a single
+  move, and keeps the failures", with its test, "every output stays identical, and the
+  lexer's extra work falls from 17.5 % to within 3 %. If it does not, I drop it and tell
+  you." A bare assent: a checkpoint. That `findproof`'s printed path loses its steps was
+  not put: a departure from "every output stays identical" for that program's own records
+  of a search, reported with the build.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -5977,6 +6002,26 @@ measurements; measure again before building on one.
   same steps as before, line for line. Gates on that tree: stop facts 40, tie shapes 97,
   the file test 172, the claim builds of `up`, `thrice`, `own`, `ownf` and `rev` 472
   checks, none failed.
+- A goal that stands alone as one way of a state under the search (2026-12-21; Proofs and
+  automation. Build programs built from the tree with `main` 24b8acc7 merged in, each run on
+  its claim with the solver and with `--search`; function entries, thousand millions).
+  `own`: 3.117 and 3.147; `ownf`: 3.597 and 3.627; `thrice`: 19.15 and 19.22; `up`: 10.65
+  and 10.70 — the search's more work 0.9 %, 0.8 %, 0.3 % and 0.5 %, where it was 3.5 %,
+  3.1 %, 4.5 % and 1.0 %. The lexer, the two side by side: 169.96 and 169.33 — the search
+  0.4 % under the solver, where it was 17.5 % over —, 24 min 46 s and 23 min 49 s, 11.9 and
+  13.0 GB. Each run prints the lines it printed before the change, the solver's and the
+  search's (711 for the lexer), and the solver's counts are the numbers they were to the
+  digit. Why the search's count is under the solver's on the lexer was not looked into. Two
+  wrong claims of `own` (the entry above): each leaves its one question open either way,
+  the same lines, 2.893 and 2.922, 3.854 and 3.884. The search's sixteen theorems: by the
+  solver the same lines; by the search the same ways applied and the same that went
+  through, theorem for theorem, and 3 to 37 more calls answered each, a search for each
+  goal that stands alone; asked for the smallest path first, the chains of 2, 4 and 6 take
+  15, 56 and 335 ways where they took 17, 219 and 734. Gates on that tree: stop facts 40,
+  tie shapes 97, the file test 172, the claim builds of `up`, `thrice`, `own`, `ownf` and
+  `rev` 472 checks, none failed. On the compile session's `show`, whose link checks the
+  reader's loop, the solver of the two kinds of work before this one moved nothing: 44.62
+  and 44.61, the same 599 lines (that session's pair).
 - A list's length the library's, and the signatures a file's bodies are read by (2026-12-15;
   user-space instructions, binaries built from `9e80c9c1`, from the commit of the signatures
   and from the one after it; outputs identical). The checked load of the loader's closure:

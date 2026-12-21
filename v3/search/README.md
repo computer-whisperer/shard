@@ -310,7 +310,10 @@ functions with the elaborator, compiled (`v3/compile/walk.shard`, "the solver's 
 search's control"): a state is a proof state with its open goals, each with the depth the
 walk's solver would still go to; a way is what that solver tries on a goal, by its own
 functions and in its order (the words read, a computation, a hypothesis whose key fits, a
-lemma whose key fits, arithmetic); a step applies the way, and is taken once. The walk asks
+lemma whose key fits, arithmetic); a step applies the way, and is taken once. A goal with no
+unknown in it has ONE way, whatever its own ways are: it is closed by a search of its own,
+begun and ended inside that step (`tw_j_alone`), so a path has one step for it and the search
+has no way back into it. The walk asks
 for one round, depth first: a way is applied only where the path through the ways before it
 failed, which is the solver's own order, walked by the search. `findproof`, a program on the
 toolchain's view, gives a file's theorems to it — the lemmas of a theorem's hint
@@ -322,11 +325,15 @@ depth and budget), `--first 1` asks the search for the smallest path first.
 v3/build.sh v3/search/findproof.shard v3/bin/findproof --native
 v3/bin/findproof --root v3 --init $EXPORT --init-index $INDEX v3/search/test/proofs/chain.shard
 #  FOUND size=1000000
-#    ARG 0 compile.outline.Path = (Step (Skip (Skip … Take)) (Step (Skip Take) …))
-#  JUDGE asked=102 steps=47 passed=7 states=8
+#    ARG 0 compile.outline.Path = (Step Take Done)
+#  JUDGE asked=118 steps=47 passed=7 states=16
 #  …
 #  FINDPROOF: modules 1  accepted 4  …  pending 1  …
 ```
+
+A theorem's statement holds no unknown, so the path printed for it is that one step; the
+paths of the searches made inside it are not printed, and the judge's counts are its own
+with theirs.
 
 Held against the solver: chains over a relation with a hypothesis that it is transitive
 (`test/proofs/chain.shard`: the middle term of each use is the elaborator's unknown until a
@@ -335,27 +342,28 @@ lemmas applied to lemmas, stated again with the proof left out (`test/proofs/lib
 
 | the theorem | calls answered | ways applied | went through | the solver: steps that went through |
 |---|---|---|---|---|
-| a chain of 2 facts | 28 | 12 | 3 | found, 3 |
-| a chain of 4 | 102 | 47 | 7 | found, 7 |
-| a chain of 6 | 645 | 310 | 24 | found, 24 |
-| three `<=` in a row | 54 | 24 | 5 | found, 5 |
-| a relation's converse, which does not hold | 11 | 5 | 0 | none |
-| `num.shard` `test_ltu_false_le` | 36 | 15 | 5 | found, 5 |
-| `num.shard` `pred_falls` | 27 | 11 | 4 | found, 4 |
-| `num.shard` `pred_falls_lt` | 24 | 10 | 3 | found, 3 |
-| `lib/region.shard` `put_frame` | 35 | 15 | 4 | found, 4 |
-| `lib/blocks_reg.shard` `le64_put_other` | 20 | 8 | 3 | found, 3 |
-| `lib/heap.shard` `put_skip` | 55 | 24 | 6 | found, 6 |
-| `lib/scan.shard` `txt_sub_free` | 40 | 16 | 7 | found, 7 |
-| `lib/shape.shard` `sh_keep` | 38 | 17 | 3 | none, 3 |
-| `x86/seam.shard` `arrives_from` | 25 | 10 | 4 | found, 4 |
-| `x86/seam_laws.shard` `agree_le64` | 56 | 24 | 7 | found, 7 |
-| `start_rep.shard` `start_args_readable` | 95 | 42 | 10 | found, 10 |
+| a chain of 2 facts | 36 | 12 | 3 | found, 3 |
+| a chain of 4 | 118 | 47 | 7 | found, 7 |
+| a chain of 6 | 682 | 310 | 24 | found, 24 |
+| three `<=` in a row | 66 | 24 | 5 | found, 5 |
+| a relation's converse, which does not hold | 14 | 5 | 0 | none |
+| `num.shard` `test_ltu_false_le` | 52 | 15 | 5 | found, 5 |
+| `num.shard` `pred_falls` | 43 | 11 | 4 | found, 4 |
+| `num.shard` `pred_falls_lt` | 36 | 10 | 3 | found, 3 |
+| `lib/region.shard` `put_frame` | 51 | 15 | 4 | found, 4 |
+| `lib/blocks_reg.shard` `le64_put_other` | 28 | 8 | 3 | found, 3 |
+| `lib/heap.shard` `put_skip` | 75 | 24 | 6 | found, 6 |
+| `lib/scan.shard` `txt_sub_free` | 56 | 16 | 7 | found, 7 |
+| `lib/shape.shard` `sh_keep` | 41 | 17 | 3 | none, 3 |
+| `x86/seam.shard` `arrives_from` | 37 | 10 | 4 | found, 4 |
+| `x86/seam_laws.shard` `agree_le64` | 72 | 24 | 7 | found, 7 |
+| `start_rep.shard` `start_args_readable` | 111 | 42 | 10 | found, 10 |
 
 The search takes the solver's steps, one for one, and K accepts each proof found. The lemma
 neither proves is stated at a definition its lemma's conclusion stands under, which a key
 does not see through. Asked for the smallest path first, the chains of 2, 4 and 6 are found
-with 17, 219 and 734 ways applied: every way of every state on the way to the path.
+with 15, 56 and 335 ways applied: every way of every state on the way to a path, in the
+search of each goal that stands alone.
 
 **In a build.** A build program run with `--search` (`v3/compile/claim_build.shard`,
 `lib_build.shard`) gives every goal its walks do not walk to the search in the solver's
@@ -365,29 +373,31 @@ a fact to carry; the file's facts; the cases of a fact of the meaning.
 
 | the build | the solver | the search |
 |---|---|---|
-| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 10.7 thousand million function entries | 11 filled, K accepts 13; 10.8 |
-| `lex` (`examples/lex`: 22 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 22 filled, K accepts 26; 170.0; 17 min 34 s, the two side by side | 22 filled, K accepts 26; 199.6; 22 min 33 s |
-| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7; 3.12 | 7 filled, K accepts 7; 3.23 |
-| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21; 19.2 | 19 filled, K accepts 21; 20.0 |
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 10.65 thousand million function entries | 11 filled, K accepts 13; 10.70 |
+| `lex` (`examples/lex`: 22 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 22 filled, K accepts 26; 169.96; 24 min 46 s, the two side by side | 22 filled, K accepts 26; 169.33; 23 min 49 s |
+| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7; 3.12 | 7 filled, K accepts 7; 3.15 |
+| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21; 19.15 | 19 filled, K accepts 21; 19.22 |
 
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 had other work on it, and its seconds are of no one load. What a build prints is the same
 either way, but for the outline's module in the counts and each question's line saying
 whose its side goals were.
 
-The judge is the solver's ways, not its control. What is tried on a goal the two read from
-the same functions: the hypotheses and the lemmas whose key fits, no lemma that must leave a
-premise where no level is left, no lemma with a premise only a fact closes where nothing has
-that premise's key, no fact on an equation of two different numerals (`walk.shard`
-`tw_refuted`, `tw_fit_hyps`, `tw_fit_kit`); and, where a kit hands over the names of a
-library that says memory as pieces, the ways of such a fact — the fact read, a piece made by
-a lemma, the goal cut at the first piece missing (`tw_piece_ways`, `tw_way_step`), a cut's
-two goals at the goal's own level (`tw_way_left`). One thing is the solver's alone: it closes
-a goal with no unknown alone and does not search it again where it failed ("a goal that
-stands alone"), which the search asked for a path does not. That is the more work above — a
-sixth on `lex`, a quarter more time; a twentieth and less on the others —, and a wrong claim is
-left open by either with the same lines printed (two faults planted in `own`: a fiftieth and
-a twenty-fifth more work). In either, the time is what a refused application costs
+The judge is the solver's ways and the solver's control. What is tried on a goal the two
+read from the same functions: the hypotheses and the lemmas whose key fits, no lemma that
+must leave a premise where no level is left, no lemma with a premise only a fact closes where
+nothing has that premise's key, no fact on an equation of two different numerals
+(`walk.shard` `tw_refuted`, `tw_fit_hyps`, `tw_fit_kit`); and, where a kit hands over the
+names of a library that says memory as pieces, the ways of such a fact — the fact read, a
+piece made by a lemma, the goal cut at the first piece missing (`tw_piece_ways`,
+`tw_way_step`), a cut's two goals at the goal's own level (`tw_way_left`). And a goal with no
+unknown, which the solver closes alone and does not search again where it failed ("a goal
+that stands alone"), is ONE WAY of a state under the judge: a search of the goal's own, begun
+and ended inside that step, the failures kept from one search of a question to the next
+(`tw_j_alone`, `tw_solve_on`). So the search takes the solver's steps, and the work is the
+solver's within a hundredth: a little less on `lex`, under a hundredth more on the others. A
+wrong claim is left open by either with the same lines printed (two faults planted in `own`: a
+hundredth more work each). In either, the time is what a refused application costs
 (`docs/OPEN.md` §1).
 
 ## What is not here yet
