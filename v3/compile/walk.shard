@@ -15,15 +15,16 @@
 ;;; THE PROVER it gives those goals to is three files beside this one: keys.shard (a fact's
 ;;; key, a kit's lemmas keyed, what is tried on a goal), pieces.shard (what a search does with
 ;;; a fact said as pieces) and judge.shard (the ways, and the judge the toolchain's search
-;;; asks). Here: the walk, the rules' tables, the one door, the walk's own solver, and what a
-;;; walk itself does with a fact said as pieces.
+;;; asks). Here: the walk, the rules' tables, the one door, and what a walk itself does with a
+;;; fact said as pieces.
 ;;;
 ;;; HOW. One rule a statement form, applied by name with nothing written: the rule's words are
 ;;; unknowns its premises settle. A premise that is a statement's tie is walked; every other
-;;; goes through ONE door (`tw_solve`) to one solver (`tw_dfs`) — or, where the context says
-;;; so, to the toolchain's search over the same ways: computation; a hypothesis applied; a
-;;; lemma of the kit applied by name — the premises of whatever was applied solved the same
-;;; way, the last first, every choice tried from the state before it (a state is a value).
+;;; goes through ONE door (`tw_solve`) to the toolchain's search (the view's `search_start`),
+;;; which a context holds (`TwHunt`) and judge.shard answers. Its ways: computation; a
+;;; hypothesis applied; a lemma of the kit applied by name — the premises of whatever was
+;;; applied solved the same way, the last first, every choice tried from the state before it
+;;; (a state is a value).
 ;;; The premises of what settles a meaning's test, the file's facts (file_walk.shard) and the
 ;;; cases of a fact of the meaning (stop_walk.shard) go through the same door. A hypothesis or a
 ;;; lemma is tried on a goal only where the two conclude the same thing by their KEYS (`TwKey`:
@@ -68,7 +69,7 @@
 ;;;
 ;;; FACTS SAID AS PIECES: where a kit hands the names of a library that says memory as pieces
 ;;; apart (`tie_pieces`), a goal of that library's fact is closed by reading the fact — a
-;;; way a search takes, the solver's or the toolchain's, beside a piece made and a goal cut
+;;; way the search takes, beside a piece made and a goal cut
 ;;; (`tw_piece_ways`) —, a piece is opened before a statement is walked and the fact goes
 ;;; over a store by the library's one lemma; and a fact that the memory is an earlier one but for a range is
 ;;; carried to the memory now, over any number of changes ("facts said as pieces" below).
@@ -126,14 +127,14 @@
 ;; the rules of each form, by the form's key; the heads whose goals are walked; the forms
 ;; whose next statement runs on another memory; the kit; the keeps; the meaning's equations;
 ;; the lemmas a meaning's test is settled by; the meaning's functions that call themselves
-;; under a measure, each with its one equation; and the search its side goals are given to —
-;; none: the walk's own solver (`tw_dfs`)
+;; under a measure, each with its one equation; and the search its side goals are given to
+;; (judge.shard `TwHunt`)
 (type TwCx
   (TwCx (List (Prod Symbol (List Symbol))) (List Symbol) (List Symbol) (List TwL) (List TwL)
     (List Symbol)
     (List TwL)
     (List (Prod Symbol Symbol))
-    (Option TwHunt)))
+    TwHunt))
 (fn tw_cx_rules ((cx TwCx)) (List (Prod Symbol (List Symbol)))
   (match cx
     ((TwCx r _ _ _ _ _ _ _ _) r)))
@@ -158,13 +159,9 @@
 (fn tw_cx_counted ((cx TwCx)) (List (Prod Symbol Symbol))
   (match cx
     ((TwCx _ _ _ _ _ _ _ c _) c)))
-(fn tw_cx_hunt ((cx TwCx)) (Option TwHunt)
+(fn tw_cx_hunt ((cx TwCx)) TwHunt
   (match cx
     ((TwCx _ _ _ _ _ _ _ _ h) h)))
-;; the context with its side goals the search's
-(fn tw_cx_hunting ((cx TwCx) (h TwHunt)) TwCx
-  (match cx
-    ((TwCx r c m k kp e t cn _) (TwCx r c m k kp e t cn (some h)))))
 ;; the rules of the intermediate language's forms (v3/compile/tie_at.shard); `ext` is the
 ;; project's rule for a call of an outside function. A call of the program's own function has
 ;; three: of a callee that leaves the memory and the outside as they were, of one that leaves
@@ -174,7 +171,7 @@
 ;; nest), tried first, and of one tied within a depth of its own (`fn_ties_in`), no more than
 ;; the caller's; a call that may nest (`CRec`) has the three of a callee tied within a depth
 ;; BELOW the caller's. The comparison of the two depths is a premise like any other: the
-;; solver closes it, by arithmetic where nothing else does.
+;; search closes it, by arithmetic where nothing else does.
 ;; A form's key with `.both` after it names the rule applied where none of the form's rules
 ;; closed at any depth: a test nothing settled is walked both ways
 ;; A project whose module calls more than one kind of outside function hands the rule of each
@@ -326,7 +323,7 @@
     ((cons f r) (append (tw_plain st f (tw_eqs_of st f 1 64)) (tw_eqs st r)))))
 
 ;; ---- terms ------------------------------------------------------------------------------------------
-;; the heads of the facts a context reads and does not search (`tw_at_fact`)
+;; the heads of the facts a context reads and does not search
 (fn tw_read_heads ((cx TwCx)) (List Symbol) (tw_pc_heads (tw_pc cx)))
 ;; a goal whose statement is walked: its head, under its binders, is one of the project's
 (fn tw_walked ((t Expr) (cx TwCx)) Bool
@@ -345,195 +342,13 @@
     (tw_nth (get_app_args t) 5)
     none))
 
-;; ---- the walk's own solver --------------------------------------------------------------------------
-;; every goal of the list closed, or none: the first way that closes the first goal AND
-;; leaves the rest closable. `kit`: the lemmas this search may apply; `b`: the steps it may
-;; still take — a step is an application or a computation that went through
-(fn tw_dfs ((st Proof) (gs (List TwG)) (cx TwCx) (kit (List TwL)) (b Int)) TwR
-  (match (tw_dfs_in st gs cx kit b nil)
-    ((TwA b1 r _) (TwR b1 r))))
-;; the same inside a search: `m` the goals that failed alone so far
-(fn tw_dfs_in ((st Proof) (gs (List TwG)) (cx TwCx) (kit (List TwL)) (b Int) (m (List TwF))) TwA
-  (if (< b 1) (TwA 0 none m)
-  (match gs
-    (nil (TwA b (some st) m))
-    ((cons (TwG g0 d) rest)
-     (match (tw_ready st g0)
-       ((TwIn st3 g hyps t0)
-        (match (tw_alone st3 hyps (resolved st3 t0))
-          (none (tw_dfs_one st3 g d hyps t0 rest cx kit b m))
-          ((some tys)
-           (if (tw_failed m hyps tys (resolved st3 t0) d) (TwA b none m)
-           (match (tw_dfs_one st3 g d hyps t0 nil cx kit b m)
-             ((TwA b1 (some st5) m1) (tw_dfs_in st5 rest cx kit b1 m1))
-             ((TwA b1 none m1)
-              (TwA b1 none (if (< b1 1) m1 (cons (TwF hyps tys (resolved st3 t0) d) m1))))))))))))))
-;; a goal made ready, and the goals after it: the words read first, then the ways
-(fn tw_dfs_one
-  ((st3 Proof)
-   (g Goal)
-   (d Int)
-   (hyps (List Expr))
-   (t0 Expr)
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (let
-    ((first TwA
-       (match (tw_words st3 (resolved st3 t0))
-         ((some st4) (tw_by_step st4 g (list (NRfl)) rest cx kit b m))
-         (none (TwA b none m)))))
-    (match first
-      ((TwA b0 (some r) m0) (TwA b0 (some r) m0))
-      ((TwA b0 none m0) (tw_dfs_go st3 g d hyps t0 rest cx kit b0 m0)))))
-;; the goal by the ways a search has: computation, the facts, arithmetic
-(fn tw_dfs_go
-  ((st3 Proof)
-   (g Goal)
-   (d Int)
-   (hyps (List Expr))
-   (t0 Expr)
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (if (< b 1) (TwA 0 none m)
-  (if (tw_unknown (resolved st3 t0)) (TwA b none m)
-  (if (tw_at_fact cx (resolved st3 t0)) (tw_own_cx st3 g d hyps (resolved st3 t0) rest cx kit b m)
-  (if (tw_asks (resolved st3 t0))
-    (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b m)
-      ((TwA b1 (some r) m1) (TwA b1 (some r) m1))
-      ((TwA b1 none m1) (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b1 m1)))
-    (match (tw_by_step st3 g (tw_steps (resolved st3 t0)) rest cx kit b m)
-      ((TwA b1 (some r) m1) (TwA b1 (some r) m1))
-      ((TwA b1 none m1)
-       (match (tw_by_facts st3 g d hyps (resolved st3 t0) rest cx kit b1 m1)
-         ((TwA b2 (some r) m2) (TwA b2 (some r) m2))
-         ((TwA b2 none m2)
-          (tw_by_step st3 g (tw_sums st3 hyps (resolved st3 t0)) rest cx kit b2 m2))))))))))
-;; the hypotheses whose key fits, the latest first; then the kit's lemmas tried on the goal
-;; (`tw_fit_kit`); none of either on a goal computation refutes
-(fn tw_by_facts
-  ((st Proof)
-   (g Goal)
-   (d Int)
-   (hyps (List Expr))
-   (t Expr)
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (if (tw_refuted st t) (TwA b none m)
-  (tw_by_keyed st g d hyps (tw_hyp_keys st (rev hyps)) t rest cx kit b m)))
-;; the same with the hypotheses' keys read, the latest first
-(fn tw_by_keyed
-  ((st Proof)
-   (g Goal)
-   (d Int)
-   (hyps (List Expr))
-   (hks (List TwKey))
-   (t Expr)
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (match (tw_by_hyps st g d hyps (tw_fit_hyps (rev hyps) hks (tw_key_of t)) rest cx kit b m)
-    ((TwA b2 (some r) m2) (TwA b2 (some r) m2))
-    ((TwA b2 none m2)
-     (tw_by_kit st g d
-       (tw_fit_kit kit (tw_key_of t) t (tw_sup st (tw_read_heads cx) kit kit hks t d))
-       rest
-       cx
-       kit
-       b2
-       m2))))
-(fn tw_by_step
-  ((st Proof)
-   (g Goal)
-   (nds (List Node))
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (match nds
-    (nil (TwA b none m))
-    ((cons nd r)
-     (match (goal_step st g nd)
-       ((Done (Prod.mk st1 nil))
-        (match (tw_dfs_in st1 rest cx kit (- b 1) m)
-          ((TwA b1 (some x) m1) (TwA b1 (some x) m1))
-          ((TwA b1 none m1) (tw_by_step st g r rest cx kit b1 m1))))
-       (_ (tw_by_step st g r rest cx kit b m))))))
-;; what an application left: its premises before the goals left, one level less to go
-(fn tw_after
-  ((res (Tried (Prod Proof (List Goal))))
-   (d Int)
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (match res
-    ((Refused _ _) (TwA b none m))
-    ((Done (Prod.mk st1 nil)) (tw_dfs_in st1 rest cx kit (- b 1) m))
-    ((Done (Prod.mk st1 prems))
-     (if (< d 1) (TwA b none m) (tw_dfs_in st1 (tw_push prems (- d 1) rest) cx kit (- b 1) m)))))
-(fn tw_by_hyps
-  ((st Proof)
-   (g Goal)
-   (d Int)
-   (hyps (List Expr))
-   (hs (List Expr))
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (match hs
-    (nil (TwA b none m))
-    ((cons h r)
-     (if (< b 1) (TwA 0 none m)
-     (match (tw_after (apply_term st g hyps h) d rest cx kit b m)
-       ((TwA b1 (some x) m1) (TwA b1 (some x) m1))
-       ((TwA b1 none m1) (tw_by_hyps st g d hyps r rest cx kit b1 m1)))))))
-(fn tw_by_kit
-  ((st Proof)
-   (g Goal)
-   (d Int)
-   (ls (List Symbol))
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (match ls
-    (nil (TwA b none m))
-    ((cons l r)
-     (if (< b 1) (TwA 0 none m)
-     (match (tw_after (goal_step st g (NApply (SSym l) nil)) d rest cx kit b m)
-       ((TwA b1 (some x) m1) (TwA b1 (some x) m1))
-       ((TwA b1 none m1) (tw_by_kit st g d r rest cx kit b1 m1)))))))
-
 ;; ---- the one door -----------------------------------------------------------------------------------
 ;; THE ONE DOOR. Every goal a walk does not walk — a rule's premises, the premises of what
 ;; settles a meaning's test, a fact to carry, the file's facts, a case of a fact of the
-;; meaning — is given here: to the walk's own solver, or — where the context says so — to
-;; the search. `m`: the goals that failed alone in the searches a caller makes one after
-;; another for one question (the ways to settle one test), which neither searches again.
+;; meaning — is given here, to the search the context holds (judge.shard `tw_hunted`): every
+;; goal of the list closed by a path it finds, or none. `b`: the steps it may still take.
+;; `m`: the goals that failed alone in the searches a caller makes one after another for one
+;; question (the ways to settle one test), which is not searched again.
 ;; BEHIND THE DOOR A REFUSAL IS ITS SYMBOL: a search reads of a refused step that it was
 ;; refused and nothing else, and the text of one — both terms written out — was a fifth of a
 ;; tie's time (measured, the lexer's loop). So the state goes in under the view's mark
@@ -547,15 +362,12 @@
   (match (tw_behind (proof_quiet st true) gs cx kit b m)
     ((TwA b1 r m1) (TwA b1 (tw_loud r) m1))))
 (fn tw_behind ((st Proof) (gs (List TwG)) (cx TwCx) (kit (List TwL)) (b Int) (m (List TwF))) TwA
-  (match (tw_cx_hunt cx)
-    (none (tw_dfs_in st gs cx kit b m))
-    ((some h)
-     (if (< b 1) (TwA 0 none m)
-     (match gs
-       (nil (TwA b (some st) m))
-       (_
-         (match (tw_hunted h (tw_pc cx) st gs kit b m)
-           ((TwFound (TwR b1 r) j _) (TwA b1 r (TwJ.failed j))))))))))
+  (if (< b 1) (TwA 0 none m)
+  (match gs
+    (nil (TwA b (some st) m))
+    (_
+      (match (tw_hunted (tw_cx_hunt cx) (tw_pc cx) st gs kit b m)
+        ((TwFound (TwR b1 r) j _) (TwA b1 r (TwJ.failed j))))))))
 (fn tw_solve ((st Proof) (gs (List TwG)) (cx TwCx) (kit (List TwL)) (b Int)) TwR
   (match (tw_solve_on st gs cx kit b nil)
     ((TwA b1 r _) (TwR b1 r))))
@@ -584,65 +396,6 @@
     ((cons f (cons j (cons w (cons o (cons r (cons s (cons d (cons c (cons e ps)))))))))
      (some (TwPc f j w o r s d c e ps)))
     (_ none)))
-;; a goal of the fact's head, where a kit handed the names
-(fn tw_at_fact ((cx TwCx) (t Expr)) Bool
-  (match (tw_pc cx)
-    (none false)
-    ((some nm) (tw_is t (tw_pc_fact nm)))))
-(fn tw_own_cx
-  ((st Proof)
-   (g Goal)
-   (d Int)
-   (hyps (List Expr))
-   (t Expr)
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (match (tw_pc cx)
-    (none (TwA b none m))
-    ((some nm) (tw_by_ways st g d hyps t (tw_piece_ways nm kit t) (some nm) rest cx kit b m))))
-;; a goal by ways in turn, the next where the path through the one before it failed: the way
-;; applied (`tw_way_step`), what it leaves before the goals left (`tw_way_left`)
-(fn tw_by_ways
-  ((st Proof)
-   (g Goal)
-   (d Int)
-   (hyps (List Expr))
-   (t Expr)
-   (ways (List TwWay))
-   (pc (Option TwPc))
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (match ways
-    (nil (TwA b none m))
-    ((cons wy r)
-     (if (< b 1) (TwA 0 none m)
-     (match (tw_way_after wy (tw_way_step pc st g hyps t wy) d rest cx kit b m)
-       ((TwA b1 (some x) m1) (TwA b1 (some x) m1))
-       ((TwA b1 none m1) (tw_by_ways st g d hyps t r pc rest cx kit b1 m1)))))))
-(fn tw_way_after
-  ((wy TwWay)
-   (res (Tried (Prod Proof (List Goal))))
-   (d Int)
-   (rest (List TwG))
-   (cx TwCx)
-   (kit (List TwL))
-   (b Int)
-   (m (List TwF)))
-  TwA
-  (match res
-    ((Refused _ _) (TwA b none m))
-    ((Done (Prod.mk st1 prems))
-     (match (tw_way_left wy prems d rest)
-       ((some gs) (tw_dfs_in st1 gs cx kit (- b (tw_way_cost wy)) m))
-       (none (TwA b none m))))))
 ;; AT A STORE: the fact at the place j, `(own lo hi M0 BIG)`, where the memory now is M0 with
 ;; the word w stored at the word q and BIG has a word at q — the same description of the
 ;; memory now, that piece holding w. None where the memory now is not that store on M0, or
@@ -1014,7 +767,7 @@
 ;; ---- a meaning's test, settled --------------------------------------------------------------------------
 ;; In a branch of a test of the code that nothing settled beforehand (`at_if`), the goal holds
 ;; what the comparison answered, and the meaning — the goal's World, or its word — may hold a
-;; test of its own: an `if` over a proposition C. C or its denial is proven by the one solver
+;; test of its own: an `if` over a proposition C. C or its denial is proven through the one door
 ;; from the answer — the lemmas that read a comparison back (`tie_tests`), whose premises the
 ;; hypotheses and the kit close — and the `if` is rewritten to the side it takes. The proof
 ;; stays among the goal's hypotheses: what follows — a count's descent, a sum's bound — reads
@@ -1183,7 +936,7 @@
 ;; meaning may go on by a fact that holds only there: an equation of one of its functions with
 ;; premises, which no normal form can use (`World.step` in the rules' table: the project's,
 ;; tried in the order given). Each is tried as a rewriting of the goal: where its left side
-;; stands in the goal and the one solver closes its premises — from the branch's hypotheses
+;; stands in the goal and the search closes its premises — from the branch's hypotheses
 ;; and the kit, the last premise first, so that the one that names what the branch assumed
 ;; settles the lemma's unknowns —, the goal is the rewritten one. A step is a rewriting step:
 ;; its goals are the lemma's premises, then the goal after.
@@ -1454,19 +1207,21 @@
     (nil nil)
     ((cons f r) (append (tw_counted_of st f (tw_eqs_of st f 1 64)) (tw_counted st r)))))
 ;; the context of one goal's walk: the lemmas' keys and the source functions' equations are
-;; read from the state the goal is in
+;; read from the state the goal is in; `hunt`: the search its side goals are given to
+;; (judge.shard `tw_hunt_of`)
 (fn tie_cx
   ((st Proof)
    (rules (List (Prod Symbol (List Symbol))))
    (kit (List Symbol))
    (keeps (List Symbol))
-   (fns (List Symbol)))
+   (fns (List Symbol))
+   (hunt TwHunt))
   TwCx
   (TwCx rules (tie_conts) (tie_moves) (tw_keyed st kit) (tw_keyed st keeps)
     (append (tw_eqs st fns) (tie_eqs))
     (tw_keyed st (tw_known st (tie_tests)))
     (tw_counted st fns)
-    none))
+    hunt))
 (fn tw_rules_sx ((es (List Symbol))) (List (Prod Bool SExpr))
   (match es
     (nil nil)
@@ -1484,13 +1239,6 @@
     ((Prod.mk st1 g1)
      (match (tw_norm st1 g1 cx)
        ((Prod.mk st2 g2) (tw_walk st2 g2 cx false false nil))))))
-(fn tw_each ((st Proof) (gs (List Goal)) (cx TwCx) (acc (List TwOpen)) (notes (List (List Int))))
-  TwOut
-  (match gs
-    (nil (TwOut st acc notes))
-    ((cons g r)
-     (match (tie_walk st g cx)
-       ((TwOut st1 opens ns) (tw_each st1 r cx (append acc opens) (append notes ns)))))))
 
 ;; ---- a split on a local: its type's cases -----------------------------------------------------------
 ;; A goal is split on a local of its context by induction or by cases. THE ARMS ARE READ FROM
@@ -1857,7 +1605,7 @@
     ((Done (Prod.mk st1 gs)) (tw_each_once st1 gs cx nil nil))))
 
 ;; ---- an open goal explained -----------------------------------------------------------------------------
-;; what the solver's first moves make of a goal, for a person: what `rfl` answers, and which
+;; what the search's first moves make of a goal, for a person: what `rfl` answers, and which
 ;; hypotheses and lemmas of the kit apply, with the premises each leaves
 (fn tw_why ((x Symbol) (why (List Int))) (List Int)
   (append (chars_of_sym x) (append (utf8 " — ") why)))

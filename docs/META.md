@@ -536,8 +536,8 @@ code. `Ask` names its goal and functions as text, as a command line gives them; 
 view takes names.
 
 **A search with a judge the program holds.** In the view, for the two programs that ask for
-it: the compile step's walk, in every build not run with `--solver` (`v3/compile/walk.shard`
-`tw_solve`), and `v3/search/findproof.shard` over the walk's judge:
+it: the compile step's walk, in every build (`v3/compile/walk.shard` `tw_solve`), and
+`v3/search/findproof.shard` over the walk's judge:
 
 ```
 (sig type Ground)                                  ; what a goal reaches of a session's program, linked

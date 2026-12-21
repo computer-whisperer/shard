@@ -377,30 +377,28 @@
      (if (tw_alike_all hs tys hs2 tys2) true
      (tw_failed r hs tys t d)))))))
 
-;; ---- the solver's ways under the search's control ------------------------------------------------------
-;; The same goals by the toolchain's search (the view's `search_start`; v3/search/README.md):
-;; the search is asked for a PATH of the outline (outline.shard) — which way at each state —
-;; and this file answers the outline's three told functions, compiled. A STATE is a proof state
-;; and the goals open in it, each with the depth it may still be solved to, the next first. A
-;; WAY is what `tw_dfs` tries on a goal made ready (`tw_ready`), in its order: the words read
-;; (`tw_words`, then `rfl`); then, unless the target is an unknown, the computations
-;; (`tw_steps`), the hypotheses and the lemmas whose key fits (`tw_fit_hyps`, `tw_fit_kit`) and
-;; arithmetic (`tw_sums`) — the facts before the computations where the target asks what
-;; something is —; and of a fact said as pieces, where a kit handed a library's names, the
-;; fact read and a piece made, and no other (`tw_piece_ways`). A STEP applies a way
-;; (`tw_way_step`): a computation must leave nothing; a fact's premises go before the goals
-;; left, one level less to go, and are refused where no level is left; a cut's two goals
-;; stay at the goal's level (`tw_way_left`). So a path is found only where `tw_dfs` could go.
+;; ---- the ways under the search's control ---------------------------------------------------------------
+;; The toolchain's search (the view's `search_start`; v3/search/README.md) is asked for a PATH
+;; of the outline (outline.shard) — which way at each state — and this file answers the
+;; outline's three told functions, compiled. A STATE is a proof state and the goals open in
+;; it, each with the depth it may still be solved to, the next first. A WAY is what is tried
+;; on a goal made ready (`tw_ready`), in this order: the words read (`tw_words`, then `rfl`);
+;; then, unless the target is an unknown, the computations (`tw_steps`), the hypotheses and
+;; the lemmas whose key fits (`tw_fit_hyps`, `tw_fit_kit`) and arithmetic (`tw_sums`) — the
+;; facts before the computations where the target asks what something is —; and of a fact
+;; said as pieces, where a kit handed a library's names, the fact read and a piece made, and
+;; no other (`tw_piece_ways`). A STEP applies a way (`tw_way_step`): a computation must leave
+;; nothing; a fact's premises go before the goals left, one level less to go, and are refused
+;; where no level is left; a cut's two goals stay at the goal's level (`tw_way_left`).
 ;; The outline picks a way by taking it or skipping to the next, and the search walks depth
 ;; first to its bound in one round (`tw_hunt_size` its first bound and its last): the ways of
-;; a goal are applied in turn, the next only where the path through the one before it failed
-;; — `tw_dfs`'s own order, walked by the search. A search asked from a smaller first bound
-;; (`tw_hunt_with`) finds a short path first, and applies every way of every state it meets
-;; on the way to it. A step is taken once: the state it led to is kept by state and way.
+;; a goal are applied in turn, the next only where the path through the one before it
+;; failed. A search asked from a smaller first bound (`tw_hunt_with`) finds a short path
+;; first, and applies every way of every state it meets on the way to it. A step is taken
+;; once: the state it led to is kept by state and way.
 ;; A GOAL THAT STANDS ALONE has one way, whatever its own ways are: it is closed by a search
 ;; of its own, begun and ended inside that step (`tw_j_alone`), so that a path has one step
-;; for it and the search has no way back into it — the solver's control ("a goal that stands
-;; alone"), by which the search takes the solver's steps and no more.
+;; for it and the search has no way back into it ("a goal that stands alone", above).
 ;; a state
 (type TwSt (TwSt Proof (List TwG)))
 (type TwWay (TwWords) (TwStep Node) (TwHyp Expr) (TwLem Symbol) (TwRead) (TwCut))
@@ -423,27 +421,35 @@
   (steps Int)
   (passed Int)
   (states Int))
-;; what a search left: the solver's answer, the judge, and the search where one was begun
+;; what a search left: its answer (`TwR`), the judge, and the search where one was begun
 (type TwFound (TwFound TwR TwJ (Tried Search)))
 (fn tw_hunt_size () Int 1000000)
 (fn tw_way_cap () Int 4096)
-;; the outline's names (outline.shard), and the search over a session that holds its program
+;; the outline's names (outline.shard), and the search over a session that holds its program.
+;; None over a session that does not hold it, said so here: the view links what a goal
+;; reaches of a session's program whether or not the goal is in it (`search_ground`), and a
+;; search of such a ground is refused only when it is begun, question by question
 (fn tw_hunt_goal () (Option Name) (name_read (utf8 "compile.outline.proved")))
 (fn tw_hunt_of ((s Session)) (Tried TwHunt)
   (match (tw_hunt_goal)
     ((some goal)
-     (match (name_read (utf8 "compile.outline.j_left"))
-       ((some left)
-        (match (name_read (utf8 "compile.outline.j_ways"))
-          ((some ways)
-           (match (name_read (utf8 "compile.outline.j_step"))
-             ((some step)
-              (match (search_ground s goal)
-                ((Done g) (Done (TwHunt g goal left ways step (tw_hunt_size) (tw_hunt_size))))
-                ((Refused x msg) (Refused x msg))))
+     (match (statement_of (proof_start s nil) goal)
+       (none
+         (Refused (sym "outline_absent")
+           (utf8 "the session does not hold the outline's program (compile/outline.shard)")))
+       ((some _)
+        (match (name_read (utf8 "compile.outline.j_left"))
+          ((some left)
+           (match (name_read (utf8 "compile.outline.j_ways"))
+             ((some ways)
+              (match (name_read (utf8 "compile.outline.j_step"))
+                ((some step)
+                 (match (search_ground s goal)
+                   ((Done g) (Done (TwHunt g goal left ways step (tw_hunt_size) (tw_hunt_size))))
+                   ((Refused x msg) (Refused x msg))))
+                (none (Refused (sym "outline_name") nil))))
              (none (Refused (sym "outline_name") nil))))
-          (none (Refused (sym "outline_name") nil))))
-       (none (Refused (sym "outline_name") nil))))
+          (none (Refused (sym "outline_name") nil))))))
     (none (Refused (sym "outline_name") nil))))
 ;; the same search between other size bounds
 (fn tw_hunt_with ((h TwHunt) (first Int) (size Int)) TwHunt
@@ -462,8 +468,8 @@
     (nil nil)
     ((cons l r) (cons (TwLem l) (tw_lem_ways r)))))
 ;; the facts among a goal's ways: the hypotheses whose key fits, the latest first, then the
-;; kit's lemmas tried on it — what `tw_by_facts` tries, by the same functions; none on a
-;; goal computation refutes. `own`: the heads of the facts that are read
+;; kit's lemmas tried on it; none on a goal computation refutes. `own`: the heads of the
+;; facts that are read
 (fn tw_fact_ways
   ((own (List Symbol)) (kit (List TwL)) (st Proof) (hyps (List Expr)) (t Expr) (d Int))
   (List TwWay)
@@ -493,7 +499,7 @@
   (match pc
     (none nil)
     ((some nm) (list (tw_pc_fact nm)))))
-;; a goal's ways, in `tw_dfs`'s order; `d` the depth its premises may be solved to
+;; a goal's ways, in the order they are tried; `d` the depth its premises may be solved to
 (fn tw_ways ((pc (Option TwPc)) (kit (List TwL)) (st Proof) (hyps (List Expr)) (t Expr) (d Int))
   (List TwWay)
   (cons TwWords
@@ -627,16 +633,16 @@
         (left (- (TwJ.left j) cost))
         (states (+ (TwJ.states j) 1)))
       to)))
-;; A GOAL THAT STANDS ALONE, UNDER THE SEARCH ("a goal that stands alone", above: the solver's
-;; control, here the judge's). A state whose first goal has no unknown in it has ONE way: the
-;; goal closed by a search of its own — a judge whose one state is that goal, its ways the
-;; goal's own, on the count of steps and the failures this judge has —, begun here and run
-;; to its end before the search that asked is answered: a search is a value held at a call,
+;; A GOAL THAT STANDS ALONE, UNDER THE SEARCH ("a goal that stands alone", above). A state
+;; whose first goal has no unknown in it has ONE way: the goal closed by a search of its own
+;; — a judge whose one state is that goal, its ways the goal's own, on the count of steps and
+;; the failures this judge has —, begun here and run to its end before the search that asked
+;; is answered: a search is a value held at a call,
 ;; and the caller drives. The state after is the goals left, on from the first proof found;
 ;; the search that asked has no second way into the goal, so no other proof of it is looked
 ;; for where they fail. Where none is found the goal is kept with its depth, unless the
 ;; count ran out; a goal kept at that depth or a greater is not searched: the way does not
-;; go through, and nothing is counted. So the search takes the solver's steps and no more.
+;; go through, and nothing is counted.
 ;; the judge of a search of one goal made ready, inside the search of `j`: the goal's ways
 ;; stand ready for its one state, and it is not opened a second time
 (fn tw_judge_at ((j TwJ) (st Proof) (g Goal) (d Int) (hyps (List Expr)) (t Expr)) TwJ
@@ -755,8 +761,8 @@
                  (_ none)))
              j
              (Done x)))))))))
-;; every goal of the list closed by a path the search finds, or none: `tw_dfs_in`'s question,
-;; with what the search did. `pc`: the names of a library that says memory as pieces, where
+;; every goal of the list closed by a path the search finds, or none, with what the search
+;; did. `pc`: the names of a library that says memory as pieces, where
 ;; a kit handed them; `m`: the goals that failed alone so far — the judge left has them and
 ;; those of this search (`TwJ.failed`)
 (fn tw_hunted
