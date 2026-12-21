@@ -2,9 +2,10 @@
 ;;; of a function whose relation is `built` (heap.shard) from code tied in the form that may
 ;;; end early in a failure it declares (../tie_f.shard). What the builder gives is handed on
 ;;; as facts of their own, as heap.shard `at_call_built` hands them to a caller of the older
-;;; form: a walk's continuation holds a folded relation to no use. The builder itself cannot
-;;; fail; what follows it may, and where the process stopped the caller's World grows from
-;;; the one it was called at.
+;;; form: a walk's continuation holds a folded relation to no use. The builder of the first
+;;; rule cannot fail; what follows it may, and where the process stopped the caller's World
+;;; grows from the one it was called at. The two after it are of a builder that may end early
+;;; itself.
 (import "heap.shard")
 (import "../tie_f.shard")
 (use std.mem)
@@ -70,6 +71,102 @@
   (by
     (apply (fat_call_same gf vs (built X lo hi g (Was m) n P y) dc) ((exact hes)) ((exact hg))
       ((exact (fin_of_rin st hc)))
+      ((exact hd))
+      ((exact hgrow))
+      ((intro v1 m1 hb)
+       (exact
+         (hlive v1 m1 (And.left (And.left hb)) (And.left (And.right hb)) (And.left hb)
+           (grown_changed lo hi g m m1 (And.left hb))
+           (And.right (And.right hb))))))))
+;; A BUILDER THAT MAY ITSELF END EARLY — one that checks its room and exits where there is
+;; none —, called at no cost of depth and by a call that may nest: what it gives is handed
+;; on as the same facts
+(theorem fat_call_built_f
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (gf IFn)
+   (vs (List (BitVec 64)))
+   (X Type)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (n Nat)
+   (P (-> Nat Nat (BitVec 64) Mem (BitVec 64) X Prop))
+   (y X)
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some gf)))
+   (hc (fn_ties_fin p wx rs gf vs m wc (built X lo hi g (Was m) n P y) wc dc st))
+   (hd (<= dc dp))
+   (hgrow (grows wc w))
+   (hlive
+     (forall ((v1 (BitVec 64)) (m1 Mem))
+       (-> (heap lo hi g m1) (P lo hi g m1 v1 y) (grown lo hi g (Was m) m1) (changed_in m lo hi m1)
+         (<= (used lo hi g m1) (+ (used lo hi g m) n))
+         (ties_fat p wx rs k (upd ls x v1) m1 wc G w dp st)))))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc G w dp st)
+  (by
+    (apply (fat_call_same gf vs (built X lo hi g (Was m) n P y) dc) ((exact hes)) ((exact hg))
+      ((exact hc))
+      ((exact hd))
+      ((exact hgrow))
+      ((intro v1 m1 hb)
+       (exact
+         (hlive v1 m1 (And.left (And.left hb)) (And.left (And.right hb)) (And.left hb)
+           (grown_changed lo hi g m m1 (And.left hb))
+           (And.right (And.right hb))))))))
+
+(theorem fat_rec_built_f
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (gf IFn)
+   (vs (List (BitVec 64)))
+   (X Type)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (n Nat)
+   (P (-> Nat Nat (BitVec 64) Mem (BitVec 64) X Prop))
+   (y X)
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some gf)))
+   (hc (fn_ties_fin p wx rs gf vs m wc (built X lo hi g (Was m) n P y) wc dc st))
+   (hd (< dc dp))
+   (hgrow (grows wc w))
+   (hlive
+     (forall ((v1 (BitVec 64)) (m1 Mem))
+       (-> (heap lo hi g m1) (P lo hi g m1 v1 y) (grown lo hi g (Was m) m1) (changed_in m lo hi m1)
+         (<= (used lo hi g m1) (+ (used lo hi g m) n))
+         (ties_fat p wx rs k (upd ls x v1) m1 wc G w dp st)))))
+  (ties_fat p wx rs (SCall x (CRec i) es k) ls m wc G w dp st)
+  (by
+    (apply (fat_rec_same gf vs (built X lo hi g (Was m) n P y) dc) ((exact hes)) ((exact hg))
+      ((exact hc))
       ((exact hd))
       ((exact hgrow))
       ((intro v1 m1 hb)

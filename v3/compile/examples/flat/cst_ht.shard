@@ -1,0 +1,77 @@
+;;; v3/compile/examples/flat/cst_ht.shard — HOW DEEP A TREE IS: the levels of calls a walk of it
+;;; opens. A quote, a list and a universe list are a level above what they hold; a list of
+;;; nodes is as deep as its deepest. The formatter's printers are tied WITHIN A DEPTH, for
+;;; every node no deeper than it (docs/LAW.md §6 ruling 38); the parser's code counts its open
+;;; frames and leaves a tree no deeper than its limit. Definitions with their descents, and
+;;; the lemmas a walk closes a depth's comparison with: a part of a node within the bound
+;;; below, a list's head and its rest within the list's bound, and — the case that cannot be
+;;; (walk.shard) — that a node with a part is not of depth 0.
+(import "cst_src.shard")
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use Init.List cons nil)
+
+(fn deeper ((a Nat) (b Nat)) Nat (if (< a b) b a))
+(theorem deeper_left ((a Nat) (b Nat)) (<= a (deeper a b))
+  (by
+    (unfold deeper)
+    (cases (Nat.decLt a b)
+      ((isTrue (h) (reduce) (exact (Nat.le_of_lt h)))
+       (isFalse (h) (reduce) (exact (Nat.le_refl a)))))))
+(theorem deeper_right ((a Nat) (b Nat)) (<= b (deeper a b))
+  (by
+    (unfold deeper)
+    (cases (Nat.decLt a b)
+      ((isTrue (h) (reduce) (exact (Nat.le_refl b)))
+       (isFalse (h) (reduce) (exact (Nat.le_of_not_lt h)))))))
+
+(fn ht ((n CNode)) Nat
+  (measure (CNode.size n))
+  (match n
+    ((CAtom a) 0)
+    ((CStr s) 0)
+    ((CQuote m) (+ 1 (ht m)))
+    ((CList items) (+ 1 (hts items)))
+    ((CLevels s items) (+ 1 (hts items)))
+    ((CComment t) 0)
+    ((CTrail t) 0)
+    (CBlank 0)))
+(fn hts ((ns (List CNode))) Nat
+  (measure (List_CNode.size ns))
+  (match ns
+    (nil 0)
+    ((cons h t) (deeper (ht h) (hts t)))))
+(fulfills ht.dec_1 (by (intro n m h) (rw h) (rw CNode.size.eq_3) (arith)))
+(fulfills ht.dec_2 (by (intro n items h) (rw h) (rw CNode.size.eq_4) (arith)))
+(fulfills ht.dec_3 (by (intro n s items h) (rw h) (rw CNode.size.eq_5) (arith)))
+(fulfills hts.dec_1 (by (intro ns h t e) (rw e) (rw List_CNode.size.eq_2) (arith)))
+(fulfills hts.dec_2 (by (intro ns h t e) (rw e) (rw List_CNode.size.eq_2) (arith)))
+
+;; ---- a part within the bound below ---------------------------------------------------------------
+(theorem ht_quote_below ((m CNode) (c Nat) (h (<= (ht (CQuote m)) (Nat.succ c)))) (<= (ht m) c)
+  (by (have h2 (<= (+ 1 (ht m)) (+ c 1)) (rw (<- (ht.eq_3 m))) (exact h)) (arith)))
+(theorem ht_list_below ((items (List CNode)) (c Nat) (h (<= (ht (CList items)) (Nat.succ c))))
+  (<= (hts items) c)
+  (by (have h2 (<= (+ 1 (hts items)) (+ c 1)) (rw (<- (ht.eq_4 items))) (exact h)) (arith)))
+(theorem ht_levels_below
+  ((s (List Nat)) (items (List CNode)) (c Nat) (h (<= (ht (CLevels s items)) (Nat.succ c))))
+  (<= (hts items) c)
+  (by (have h2 (<= (+ 1 (hts items)) (+ c 1)) (rw (<- (ht.eq_5 s items))) (exact h)) (arith)))
+;; ---- a list's head and its rest within the list's bound ---------------------------------------------
+(theorem hts_head ((x CNode) (r (List CNode)) (d Nat) (h (<= (hts (cons x r)) d))) (<= (ht x) d)
+  (by
+    (have h2 (<= (deeper (ht x) (hts r)) d) (rw (<- (hts.eq_2 x r))) (exact h))
+    (exact (Nat.le_trans (deeper_left (ht x) (hts r)) h2))))
+(theorem hts_rest ((x CNode) (r (List CNode)) (d Nat) (h (<= (hts (cons x r)) d))) (<= (hts r) d)
+  (by
+    (have h2 (<= (deeper (ht x) (hts r)) d) (rw (<- (hts.eq_2 x r))) (exact h))
+    (exact (Nat.le_trans (deeper_right (ht x) (hts r)) h2))))
+;; ---- the case that cannot be: a node with a part is not of depth 0 ------------------------------------
+(theorem ht_quote_none ((m CNode) (h (<= (ht (CQuote m)) Nat.zero))) False
+  (by (have h2 (<= (+ 1 (ht m)) 0) (rw (<- (ht.eq_3 m))) (exact h)) (arith)))
+(theorem ht_list_none ((items (List CNode)) (h (<= (ht (CList items)) Nat.zero))) False
+  (by (have h2 (<= (+ 1 (hts items)) 0) (rw (<- (ht.eq_4 items))) (exact h)) (arith)))
+(theorem ht_levels_none
+  ((s (List Nat)) (items (List CNode)) (h (<= (ht (CLevels s items)) Nat.zero)))
+  False
+  (by (have h2 (<= (+ 1 (hts items)) 0) (rw (<- (ht.eq_5 s items))) (exact h)) (arith)))
