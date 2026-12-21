@@ -54,20 +54,20 @@
 ;; the first form, (sidecar N) or (sidecar N RECON), and the forms after it: the schema the
 ;; entries are written in (no form = schema 1) and the reconstruction version they were last
 ;; replayed under (-1: none stated)
-(fn sidecar_split ((es (List SExpr))) (Prod (Option (Prod (Prod Int Int) (List SExpr))) (List Int))
+(fn sidecar_split ((es (List SExpr))) (Prod (Option (Prod (Prod Int Int) (List SExpr))) String)
   (match es
     ((cons (SList (cons (SSym h) more)) r)
      (if (sym_eq h (sym "sidecar"))
        (match more
          ((cons (SNum n) nil)
-          (if (< n 1) (Prod.mk none (utf8 "(sidecar N): N counts from 1"))
-          (Prod.mk (some (Prod.mk (Prod.mk n -1) r)) nil)))
+          (if (< n 1) (Prod.mk none "(sidecar N): N counts from 1")
+          (Prod.mk (some (Prod.mk (Prod.mk n -1) r)) "")))
          ((cons (SNum n) (cons (SNum v) nil))
-          (if (< n 1) (Prod.mk none (utf8 "(sidecar N RECON): N counts from 1"))
-          (Prod.mk (some (Prod.mk (Prod.mk n v) r)) nil)))
-         (_ (Prod.mk none (utf8 "the schema form is (sidecar N) or (sidecar N RECON)"))))
-       (Prod.mk (some (Prod.mk (Prod.mk 1 -1) es)) nil)))
-    (_ (Prod.mk (some (Prod.mk (Prod.mk 1 -1) es)) nil))))
+          (if (< n 1) (Prod.mk none "(sidecar N RECON): N counts from 1")
+          (Prod.mk (some (Prod.mk (Prod.mk n v) r)) "")))
+         (_ (Prod.mk none "the schema form is (sidecar N) or (sidecar N RECON)")))
+       (Prod.mk (some (Prod.mk (Prod.mk 1 -1) es)) "")))
+    (_ (Prod.mk (some (Prod.mk (Prod.mk 1 -1) es)) ""))))
 ;; FILE.shard → FILE (the sidecar is FILE.auto.shard); another suffix is kept
 (fn drop_shard_suffix ((path (List Int))) (List Int)
   (let ((n (List.length path)))
@@ -76,34 +76,33 @@
       path)))
 ;; the entries, in the file's order; a form of another shape is the reason
 (fn sidecar_entries ((es (List SExpr)) (as (List Auto)) (fs (List Fill)))
-  (Prod (Option Side) (List Int))
+  (Prod (Option Side) String)
   (measure (struct es))
   (match es
-    (nil (Prod.mk (some (Side (rev as) (rev fs))) nil))
+    (nil (Prod.mk (some (Side (rev as) (rev fs))) ""))
     ((cons (SList (cons (SSym h) args)) r)
      (if (sym_eq h (sym "fill-for"))
        (match (sidecar_fill args)
          ((some f) (sidecar_entries r as (cons f fs)))
          (none
            (Prod.mk none
-             (utf8
-               "a fn's code is (fill-for FN (fn FINGERPRINT) ((HOLE CODE)…)), a (measure …) after it where the code calls FN"))))
+             "a fn's code is (fill-for FN (fn FINGERPRINT) ((HOLE CODE)…)), a (measure …) after it where the code calls FN")))
        (match (sidecar_proof h args)
          ((Prod.mk (some a) _) (sidecar_entries r (cons a as) fs))
          ((Prod.mk none why) (Prod.mk none why)))))
-    ((cons _ r) (Prod.mk none (utf8 "an entry is (proof-for NAME (req S D P E) (by STEP…))")))))
-(fn sidecar_proof ((h Symbol) (args (List SExpr))) (Prod (Option Auto) (List Int))
+    ((cons _ r) (Prod.mk none "an entry is (proof-for NAME (req S D P E) (by STEP…))"))))
+(fn sidecar_proof ((h Symbol) (args (List SExpr))) (Prod (Option Auto) String)
   (match args
     ((cons (SSym nm) (cons key (cons (SList (cons (SSym by) steps)) nil)))
      (if (bool_and (sym_eq h (sym "proof-for")) (sym_eq by (sym "by")))
        (match (name_of_sym nm)
          ((some n)
           (match (sidecar_key key)
-            ((some k) (Prod.mk (some (Auto n k steps)) nil))
-            (none (Prod.mk none (utf8 "an entry's key is (req S D P E) or a FINGERPRINT")))))
-         (none (Prod.mk none (append (utf8 "not a name: ") (chars_of_sym nm)))))
-       (Prod.mk none (utf8 "an entry is (proof-for NAME (req S D P E) (by STEP…))"))))
-    (_ (Prod.mk none (utf8 "an entry is (proof-for NAME (req S D P E) (by STEP…))")))))
+            ((some k) (Prod.mk (some (Auto n k steps)) ""))
+            (none (Prod.mk none "an entry's key is (req S D P E) or a FINGERPRINT"))))
+         (none (Prod.mk none (String.append "not a name: " (sym_str nm)))))
+       (Prod.mk none "an entry is (proof-for NAME (req S D P E) (by STEP…))")))
+    (_ (Prod.mk none "an entry is (proof-for NAME (req S D P E) (by STEP…))"))))
 ;; an entry's key: (req S D P E), or a bare fingerprint (the statement's; schemas 1 and 2)
 (fn sidecar_key ((s SExpr)) (Option Req)
   (match s
@@ -162,10 +161,10 @@
              (utf8
                "); one entry per theorem, keyed by the resolved requirement it proves (req STATEMENT DEPS POLICY ENV)")
              (append
-               (match (side_fills s)
-                 (nil nil)
-                 (_
-                   (utf8
+               (utf8
+                 (match (side_fills s)
+                   (nil "")
+                   (_
                      "; and by v3/meta/prog/find.shard, one entry per fn for the code of its holes, keyed by the fn's form as written")))
                (append (utf8 "\n(sidecar ")
                  (append (show_nat schema)

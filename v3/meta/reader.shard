@@ -73,20 +73,20 @@
 
 ;; ---- the declared name and its universe parameters ------------------------------------
 (type Head (Head Name (List Name)))
-(fn read_head ((sc Scope) (s SExpr)) (Prod (Option Head) (List Int))
+(fn read_head ((sc Scope) (s SExpr)) (Prod (Option Head) String)
   (match s
     ((SSym x)
      (match (name_of_sym x)
-       ((some n) (Prod.mk (some (Head (qualify sc n) nil)) nil))
-       (none (Prod.mk none (chars_of_sym x)))))
+       ((some n) (Prod.mk (some (Head (qualify sc n) nil)) ""))
+       (none (Prod.mk none (sym_str x)))))
     ((SSymU x ls)
      (match (name_of_sym x)
-       (none (Prod.mk none (chars_of_sym x)))
+       (none (Prod.mk none (sym_str x)))
        ((some n)
         (match (univ_params ls nil)
-          ((some ps) (Prod.mk (some (Head (qualify sc n) ps)) nil))
-          (none (Prod.mk none (utf8 "universe parameters are names: NAME.{u v}")))))))
-    (_ (Prod.mk none (utf8 "a declared name is NAME or NAME.{u…}")))))
+          ((some ps) (Prod.mk (some (Head (qualify sc n) ps)) ""))
+          (none (Prod.mk none "universe parameters are names: NAME.{u v}"))))))
+    (_ (Prod.mk none "a declared name is NAME or NAME.{u…}"))))
 
 ;; ---- closing over the binders ------------------------------------------------------------
 ;; the Pi over the declaration's binders, finished (no metavariable survives)
@@ -284,41 +284,37 @@
          (RDLater h)
          (match (reserved_why h)
            ((some ph)
-            (RDErr (sym "reserved_form") (append (chars_of_sym h) (append (utf8 ": ") ph))))
+            (RDErr (sym "reserved_form") (utf8 (String.append (sym_str h) (String.append ": " ph)))))
            (none
              (match (lean_form h)
                ((some p)
-                (RDErr (sym "lean_form") (append (chars_of_sym h) (append (utf8 " — ") p))))
+                (RDErr (sym "lean_form")
+                  (utf8 (String.append (sym_str h) (String.append " — " p)))))
                (none (RDErr (sym "unknown_form") (chars_of_sym h)))))))))))))))))))
     (_ (RDErr (sym "unknown_form") (utf8 "a top-level form is (KEYWORD …)")))))
-(fn reserved_why ((h Symbol)) (Option (List Int))
+(fn reserved_why ((h Symbol)) (Option String)
   (if (bool_or (sym_eq h (sym "instance")) (sym_eq h (sym "class")))
     (some
-      (utf8
-        "there are no user classes and no instance declarations: an instance argument at Nat, Int, Bool or List is filled from a fixed table of Init's instances — pass a structure of functions as an argument, and for equality, ordering and printing write (derive TYPE CAPABILITY…)"))
+      "there are no user classes and no instance declarations: an instance argument at Nat, Int, Bool or List is filled from a fixed table of Init's instances — pass a structure of functions as an argument, and for equality, ordering and printing write (derive TYPE CAPABILITY…)")
   (if (sym_eq h (sym "requires"))
     (some
-      (utf8
-        "a clause of the bin form, not a form of its own: write (bin NAME (entry F) (externs E…) (trusts A…) (requires R…))"))
+      "a clause of the bin form, not a form of its own: write (bin NAME (entry F) (externs E…) (trusts A…) (requires R…))")
   (if (sym_eq h (sym "app"))
     (some
-      (utf8
-        "there is no app form: write the loop in the entry function of a bin — (bin NAME (entry F) (externs E…) (trusts A…) (requires R…))"))
+      "there is no app form: write the loop in the entry function of a bin — (bin NAME (entry F) (externs E…) (trusts A…) (requires R…))")
   (if
     (bool_or (sym_eq h (sym "namespace"))
       (bool_or (sym_eq h (sym "section")) (sym_eq h (sym "variable"))))
-    (some
-      (utf8 "there is no such block: declare the dotted name, with its binders on each declaration"))
+    (some "there is no such block: declare the dotted name, with its binders on each declaration")
     none)))))
 ;; a Lean keyword with no form here is refused `lean_form` with what to write or the reason
 ;; (docs/LEAN.md lists the rows) — `unknown_form` is for the rest
-(fn lean_form ((h Symbol)) (Option (List Int))
+(fn lean_form ((h Symbol)) (Option String)
   (if (sym_eq h (sym "partial"))
     (some
-      (utf8
-        "there are no partial definitions: write (fn NAME BINDERS RET (measure M) BODY) — the measure is the totality obligation"))
+      "there are no partial definitions: write (fn NAME BINDERS RET (measure M) BODY) — the measure is the totality obligation")
   (if (sym_eq h (sym "unsafe"))
-    (some (utf8 "there is no unsafe modifier: every declaration is checked by K"))
+    (some "there is no unsafe modifier: every declaration is checked by K")
   (if
     (bool_or (sym_eq h (sym "notation"))
       (bool_or (sym_eq h (sym "infix"))
@@ -332,36 +328,31 @@
                       (bool_or (sym_eq h (sym "elab"))
                         (bool_or (sym_eq h (sym "elab_rules")) (sym_eq h (sym "declare_syntax_cat")))))))))))))
     (some
-      (utf8
-        "there are no user-defined notation, macros or syntax extensions: define a fn or a def under an ordinary name; a proof procedure is a fn from the goal's text to a block of steps, named by (auto (tactic M.FN)) — the surface is fixed with the elaborator"))
+      "there are no user-defined notation, macros or syntax extensions: define a fn or a def under an ordinary name; a proof procedure is a fn from the goal's text to a block of steps, named by (auto (tactic M.FN)) — the surface is fixed with the elaborator")
     (if (sym_eq h (sym "open"))
-      (some (utf8 "Lean's open is (use PREFIX) or (use PREFIX NAME…); import opens nothing"))
+      (some "Lean's open is (use PREFIX) or (use PREFIX NAME…); import opens nothing")
     (if (bool_or (sym_eq h (sym "lemma")) (sym_eq h (sym "example")))
-      (some (utf8 "write (theorem NAME BINDERS PROP PROOF): every theorem is named"))
+      (some "write (theorem NAME BINDERS PROP PROOF): every theorem is named")
     (if (sym_eq h (sym "mutual"))
       (some
-        (utf8
-          "there is no mutual block: write each fn on its own, with its (measure …) — functions that call each other are found and defined together as one group"))
+        "there is no mutual block: write each fn on its own, with its (measure …) — functions that call each other are found and defined together as one group")
     (if (bool_or (sym_eq h (sym "termination_by")) (sym_eq h (sym "decreasing_by")))
       (some
-        (utf8
-          "the measure is written in the fn: (fn NAME BINDERS RET (measure M) BODY); a descent it leaves to prove is (fulfills NAME.dec_N PROOF)"))
+        "the measure is written in the fn: (fn NAME BINDERS RET (measure M) BODY); a descent it leaves to prove is (fulfills NAME.dec_N PROOF)")
     (if (sym_eq h (sym "noncomputable"))
-      (some
-        (utf8 "no modifier: a def is logical and never runs; a fn is a def with its realization"))
+      (some "no modifier: a def is logical and never runs; a fn is a def with its realization")
     (if (bool_or (sym_eq h (sym "private")) (sym_eq h (sym "protected")))
-      (some (utf8 "no modifier: a directory module's public surface is its view, DIR/mod.req.shard"))
+      (some "no modifier: a directory module's public surface is its view, DIR/mod.req.shard")
     (if (sym_eq h (sym "universe"))
-      (some (utf8 "universe parameters are declared on the name: (def NAME.{u} …)"))
-    (if (sym_eq h (sym "deriving")) (some (utf8 "write (derive TYPE CAPABILITY…) after the type"))
+      (some "universe parameters are declared on the name: (def NAME.{u} …)")
+    (if (sym_eq h (sym "deriving")) (some "write (derive TYPE CAPABILITY…) after the type")
     (if (sym_eq h (sym "implemented_by"))
       (some
-        (utf8
-          "write (realize NAME BINDERS RET BODY): it attaches the executable body to a declared constant"))
+        "write (realize NAME BINDERS RET BODY): it attaches the executable body to a declared constant")
     (if (sym_eq h (sym "attribute"))
-      (some (utf8 "there are no attributes: simp_only and rw take their lemmas by name"))
+      (some "there are no attributes: simp_only and rw take their lemmas by name")
     (if (sym_eq h (sym "set_option"))
-      (some (utf8 "there are no options: the elaborator has one behavior, versioned with it"))
+      (some "there are no options: the elaborator has one behavior, versioned with it")
       none)))))))))))))))
 
 ;; (def NAME.{u…} BINDERS TYPE VALUE); abbrev, opaque; (theorem … PROP PROOF)
@@ -371,7 +362,7 @@
   (match args
     ((cons hd (cons (SList bs) (cons ty (cons val nil))))
      (match (read_head sc hd)
-       ((Prod.mk none m) (RDErr (sym "bad_name") m))
+       ((Prod.mk none m) (RDErr (sym "bad_name") (utf8 m)))
        ((Prod.mk (some (Head n lps)) _)
         (match (read_binders (el0 sc env lps nil n) bs nil)
           ((Prod.mk none m) (RDErr (sym "bad_binder") m))
@@ -384,10 +375,10 @@
                 ((EErr r m) (RDErr r m))
                 ((EOk e3 v _)
                  (match (close_pis e3 fvars t)
-                   ((Prod.mk _ (FinErr r m)) (RDErr r m))
+                   ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
                    ((Prod.mk e4 (FinOk T))
                     (match (close_lams e4 fvars v)
-                      ((Prod.mk _ (FinErr r m)) (RDErr r m))
+                      ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
                       ((Prod.mk e5 (FinOk value))
                        (let ((cv (ConstantVal.ConstantVal n lps T)))
                          (if (sym_eq kind (sym "opaque"))
@@ -401,7 +392,7 @@
                                  (list n))))))))))))))))))))
     (_
       (RDErr (sym "bad_shape")
-        (append (utf8 "(") (append (chars_of_sym kind) (utf8 " NAME ((x TYPE)…) TYPE VALUE)")))))))
+        (utf8 (String.append "(" (String.append (sym_str kind) " NAME ((x TYPE)…) TYPE VALUE)")))))))
 
 ;; (extern NAME BINDERS RET): in L an opaque constant of the declared type. K's opaque kind
 ;; checks a value and never unfolds it, so the value is the type's default witness
@@ -414,7 +405,7 @@
   (match args
     ((cons hd (cons (SList bs) (cons ty nil)))
      (match (read_head sc hd)
-       ((Prod.mk none m) (RDErr (sym "bad_name") m))
+       ((Prod.mk none m) (RDErr (sym "bad_name") (utf8 m)))
        ((Prod.mk (some (Head n lps)) _)
         (match (read_binders (el0 sc env lps nil n) bs nil)
           ((Prod.mk none m) (RDErr (sym "bad_binder") m))
@@ -425,15 +416,15 @@
               (match (inhabit (el_w e2) t 32)
                 ((Prod.mk _ none)
                  (RDErr (sym "extern_uninhabited")
-                   (append (show_name n)
-                     (utf8
+                   (utf8
+                     (String.append (sym_str (name_sym n))
                        ": no default value of the declared result type can be built (a sort, a proposition, or a type without a closing constructor)"))))
                 ((Prod.mk w (some v))
                  (match (close_pis (el_set_w e2 w) fvars t)
-                   ((Prod.mk _ (FinErr r m)) (RDErr r m))
+                   ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
                    ((Prod.mk e4 (FinOk T))
                     (match (close_lams e4 fvars v)
-                      ((Prod.mk _ (FinErr r m)) (RDErr r m))
+                      ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
                       ((Prod.mk e5 (FinOk value))
                        (rd_ok e5 (list (OpaqueDecl (ConstantVal n lps T) value false (list n)))))))))))))))))
     (_ (RDErr (sym "bad_shape") (utf8 "(extern NAME ((x TYPE)…) TYPE)")))))
@@ -492,15 +483,15 @@
          ((EErr r m) (RDErr r m))
          ((EOk e1 v _)
           (match (close_pis e1 fvars t)
-            ((Prod.mk _ (FinErr r m)) (RDErr r m))
+            ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
             ((Prod.mk e2 (FinOk T))
              (match (close_lams e2 fvars v)
-               ((Prod.mk _ (FinErr r m)) (RDErr r m))
+               ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
                ((Prod.mk e3 (FinOk value))
                 (rd_ok e3 (list (ThmDecl (ConstantVal n lps T) value (list n))))))))))
      (if (sym_eq x (sym "by"))
        (match (close_pis e fvars t)
-         ((Prod.mk _ (FinErr r m)) (RDErr r m))
+         ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
          ((Prod.mk e1 (FinOk T))
           (rd_block (tac_prove e1 T (List.length fvars) (cons pt rest)) n lps T mode)))
        (RDErr (sym "bad_proof") (utf8 "a proof is (exact TERM), (by STEP…), auto or sorry"))))))
@@ -519,7 +510,7 @@
   ((e El) (n Name) (lps (List Name)) (fvars (List Expr)) (t Expr) (hints (List SExpr)) (rc ReqCtx))
   RDecl
   (match (close_pis e fvars t)
-    ((Prod.mk _ (FinErr r m)) (RDErr r m))
+    ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
     ((Prod.mk e1 (FinOk T))
      (match (el_fresh e1 (n1 (sym "goal")) T (sym "goal"))
        ((Prod.mk e2 (MVar _ i))
@@ -536,12 +527,12 @@
      (match (mc_assigned (el_mc e) (goal_id g))
        (none
          (RDErr (sym "goal_open")
-           (append (show_name n)
-             (utf8
+           (utf8
+             (String.append (sym_str (name_sym n))
                ": the proof state answered with is one in which the goal is not filled — a prover that has no proof leaves the question"))))
        ((some _)
         (match (el_finish e (mk_mvar (goal_id g)))
-          ((FinErr r m) (RDErr r m))
+          ((FinErr r m) (RDErr r (utf8 m)))
           ((FinOk v) (rd_proved e n lps T v (sym "off")))))))))
 ;; the question left: pending, as an `auto` no entry answers is in a build — a statement
 ;; shown keeps its written proof
@@ -617,7 +608,7 @@
        (match rest
          ((cons hd nil)
           (match (type_head sc hd)
-            ((Prod.mk none m) (RDErr (sym "bad_name") m))
+            ((Prod.mk none m) (RDErr (sym "bad_name") (utf8 m)))
             ((Prod.mk (some (Prod.mk n params)) _)
              (RDParam (AxiomDecl (ConstantVal n nil (type_former_type (List.length params))) false)
                (sym "type")
@@ -653,7 +644,7 @@
              ((EOk e2 t _)
               (match (close_pis e2 fvars t)
                 ((Prod.mk _ (FinErr r m))
-                 (Prod.mk none (append (chars_of_sym r) (append (utf8 ": ") m))))
+                 (Prod.mk none (append (chars_of_sym r) (utf8 (String.append ": " m)))))
                 ((Prod.mk _ (FinOk T)) (Prod.mk (some (Prod.mk (qualify sc short) T)) nil))))))))))
     (_ (Prod.mk none (utf8 "NAME ((x TYPE)…) RET")))))
 ;; (requirement NAME BINDERS PROP): the parameter NAME : ∀ BINDERS, PROP (L terms)
@@ -674,7 +665,7 @@
   (match args
     ((cons hd (cons (SList bs) (cons prop nil)))
      (match (read_head sc hd)
-       ((Prod.mk none m) (RSErr m))
+       ((Prod.mk none m) (RSErr (utf8 m)))
        ((Prod.mk (some (Head n lps)) _)
         (match (read_binders (el0 sc env lps nil n) bs nil)
           ((Prod.mk none m) (RSErr (append (utf8 "bad binder: ") m)))
@@ -683,7 +674,8 @@
              ((EErr r m) (RSErr (append (chars_of_sym r) (append (utf8 ": ") m))))
              ((EOk e2 t _)
               (match (close_pis e2 fvars t)
-                ((Prod.mk _ (FinErr r m)) (RSErr (append (chars_of_sym r) (append (utf8 ": ") m))))
+                ((Prod.mk _ (FinErr r m))
+                 (RSErr (utf8 (String.append (sym_str r) (String.append ": " m)))))
                 ((Prod.mk e3 (FinOk T)) (RSOk e3 n lps fvars t T))))))))))
     (_ (RSErr (utf8 "(requirement NAME ((x TYPE)…) PROP)")))))
 ;; (fulfills NAME PROOF) against the view's (requirement NAME BINDERS PROP), the
@@ -707,7 +699,7 @@
   (match args
     ((cons hd (cons (SList bs) (cons ty nil)))
      (match (read_head sc hd)
-       ((Prod.mk none m) (RDErr (sym "bad_name") m))
+       ((Prod.mk none m) (RDErr (sym "bad_name") (utf8 m)))
        ((Prod.mk (some (Head n lps)) _)
         (match (read_binders (el0 sc env lps nil n) bs nil)
           ((Prod.mk none m) (RDErr (sym "bad_binder") m))
@@ -716,7 +708,7 @@
              ((EErr r m) (RDErr r m))
              ((EOk e2 t _)
               (match (close_pis e2 fvars t)
-                ((Prod.mk _ (FinErr r m)) (RDErr r m))
+                ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
                 ((Prod.mk e3 (FinOk T)) (rd_ok e3 (list (AxiomDecl (ConstantVal n lps T) false))))))))))))
     (_ (RDErr (sym "bad_shape") (utf8 "(axiom NAME ((x TYPE)…) TYPE)")))))
 
@@ -726,7 +718,7 @@
   (match args
     ((cons hd (cons (SList bs) (cons ty ctors)))
      (match (read_head sc hd)
-       ((Prod.mk none m) (RDErr (sym "bad_name") m))
+       ((Prod.mk none m) (RDErr (sym "bad_name") (utf8 m)))
        ((Prod.mk (some (Head n lps)) _)
         (match (read_binders (el0 sc env lps nil n) bs nil)
           ((Prod.mk none m) (RDErr (sym "bad_binder") m))
@@ -735,7 +727,7 @@
              ((EErr r m) (RDErr r m))
              ((EOk e2 t _)
               (match (close_pis e2 fvars t)
-                ((Prod.mk _ (FinErr r m)) (RDErr r m))
+                ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
                 ((Prod.mk e3 (FinOk IT))
                  (match
                    (read_ctors (el_with_defining e3 (list (Defd n (List.length lps) IT))) n fvars
@@ -762,7 +754,7 @@
           ((EOk e1 t _)
            (match (close_pis e1 fvars t)
              ((Prod.mk _ (FinErr r2 m))
-              (Prod.mk none (append (chars_of_sym r2) (append (utf8 ": ") m))))
+              (Prod.mk none (append (chars_of_sym r2) (utf8 (String.append ": " m)))))
              ((Prod.mk e2 (FinOk CT))
               (read_ctors e2 ind fvars r (cons (Constructor (name_append ind short) CT) acc)))))))))
     (_ (Prod.mk none (utf8 "a constructor is (CTOR TYPE)")))))
@@ -779,7 +771,7 @@
 ;; (a block's types share their parameters). One form is a block of one
 (fn read_types ((sc Scope) (env CheckedEnv) (forms (List (List SExpr)))) RDecl
   (match (type_heads sc forms nil)
-    ((Prod.mk none (Prod.mk r m)) (RDErr r m))
+    ((Prod.mk none (Prod.mk r m)) (RDErr r (utf8 m)))
     ((Prod.mk (some hs) _)
      (match hs
        (nil (RDErr (sym "bad_shape") (utf8 "(type (NAME T…) (CTOR FIELD-TYPE…)…)")))
@@ -791,17 +783,17 @@
             ((Prod.mk none m) (RDErr (sym "bad_constructor") m))
             ((Prod.mk (some ts) _) (RDOk (list (InductDecl nil (List.length ps0) ts false)))))))))))
 (fn type_heads ((sc Scope) (forms (List (List SExpr))) (acc (List TypeHead)))
-  (Prod (Option (List TypeHead)) (Prod Symbol (List Int)))
+  (Prod (Option (List TypeHead)) (Prod Symbol String))
   (measure (struct forms))
   (match forms
-    (nil (Prod.mk (some (rev acc)) (Prod.mk (sym "none") nil)))
+    (nil (Prod.mk (some (rev acc)) (Prod.mk (sym "none") "")))
     ((cons (cons hd ctors) r)
      (match (type_head sc hd)
        ((Prod.mk none m) (Prod.mk none (Prod.mk (sym "bad_name") m)))
        ((Prod.mk (some (Prod.mk n params)) _)
         (type_heads sc r (cons (TypeHead n params ctors) acc)))))
     ((cons nil _)
-     (Prod.mk none (Prod.mk (sym "bad_shape") (utf8 "(type (NAME T…) (CTOR FIELD-TYPE…)…)"))))))
+     (Prod.mk none (Prod.mk (sym "bad_shape") "(type (NAME T…) (CTOR FIELD-TYPE…)…)")))))
 (fn heads_take ((hs (List TypeHead)) (k Int)) Bool
   (measure (struct hs))
   (match hs
@@ -855,7 +847,7 @@
           ((Prod.mk (some (Prod.mk e1 flocals)) _)
            (match (close_pis e1 (append fvars flocals) result)
              ((Prod.mk _ (FinErr r2 m))
-              (Prod.mk none (append (chars_of_sym r2) (append (utf8 ": ") m))))
+              (Prod.mk none (append (chars_of_sym r2) (utf8 (String.append ": " m)))))
              ((Prod.mk e2 (FinOk CT))
               (read_fields_ctors (el_restore e2 e) ind fvars result r
                 (cons (Constructor (name_append ind short) CT) acc)))))))))
@@ -882,13 +874,13 @@
   (match args
     ((cons hd (cons (SList bs) fields))
      (match (read_head sc hd)
-       ((Prod.mk none m) (RDErr (sym "bad_name") m))
+       ((Prod.mk none m) (RDErr (sym "bad_name") (utf8 m)))
        ((Prod.mk (some (Head n lps)) _)
         (match (read_binders (el0 sc env lps nil n) bs nil)
           ((Prod.mk none m) (RDErr (sym "bad_binder") m))
           ((Prod.mk (some (Prod.mk e1 params)) _)
            (match (close_pis e1 params (mk_sort (LSucc LZero)))
-             ((Prod.mk _ (FinErr r m)) (RDErr r m))
+             ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
              ((Prod.mk e2 (FinOk IT))
               (let ((e3 (el_with_defining e2 (list (Defd n (List.length lps) IT)))))
                 (match (w_apps (el_w e3) (mk_const n (lparam_levels lps)) params)
@@ -897,7 +889,7 @@
                      ((Prod.mk none m) (RDErr (sym "bad_field") m))
                      ((Prod.mk (some (Prod.mk e5 fs)) _)
                       (match (close_pis e5 (append params fs) self_ty)
-                        ((Prod.mk _ (FinErr r m)) (RDErr r m))
+                        ((Prod.mk _ (FinErr r m)) (RDErr r (utf8 m)))
                         ((Prod.mk e6 (FinOk CT))
                          (let
                            ((ctor
@@ -945,11 +937,11 @@
           ((EOk e2 t _)
            (match (close_pis e2 (append params (list self)) t)
              ((Prod.mk _ (FinErr r2 m))
-              (Prod.mk none (append (chars_of_sym r2) (append (utf8 ": ") m))))
+              (Prod.mk none (append (chars_of_sym r2) (utf8 (String.append ": " m)))))
              ((Prod.mk e3 (FinOk PT))
               (match (close_lams e3 (append params (list self)) (mk_proj n i self))
                 ((Prod.mk _ (FinErr r2 m))
-                 (Prod.mk none (append (chars_of_sym r2) (append (utf8 ": ") m))))
+                 (Prod.mk none (append (chars_of_sym r2) (utf8 (String.append ": " m)))))
                 ((Prod.mk e4 (FinOk value))
                  (projections (el_restore e4 e) n lps params self r (+ i 1)
                    (cons (Prod.mk f (Prod.mk i (el_zonk e4 t))) aliases)

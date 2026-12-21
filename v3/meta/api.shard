@@ -121,7 +121,7 @@
 (fn record_line ((r Rec)) (List Int) (show_rec r))
 (fn counts_line ((s Session)) (List Int)
   (match s
-    ((MkSession l) (show_counts_load (rec_counts (ld_recs l) (zero_counts))))))
+    ((MkSession l) (utf8 (show_counts_load (rec_counts (ld_recs l) (zero_counts)))))))
 ;; the root as the session reads it; empty where the path given names none
 (fn session_root ((s Session)) (List Int)
   (match s
@@ -201,8 +201,8 @@
 ;; as the text of their table — the main line's and each linked implementation's as one
 (fn facts_text ((s Session)) (List Int)
   (match s
-    ((MkSession l) (join_lines (facts_of (ld_cited l) nil)))))
-(fn facts_of ((cs (List Cited)) (acc (List (List Int)))) (List (List Int))
+    ((MkSession l) (join_lines (utf8_all (facts_of (ld_cited l) nil))))))
+(fn facts_of ((cs (List Cited)) (acc (List String))) (List String)
   (measure (struct cs))
   (match cs
     (nil acc)
@@ -221,14 +221,14 @@
      (match
        (emit_prog (Load.etab l) (es_prog (Load.etab l)) (root_module l file)
          (module_files (ld_recs l)))
-       ((EmitFail msg) (Refused (sym "not_emitted") msg))
+       ((EmitFail msg) (Refused (sym "not_emitted") (utf8 msg)))
        ((EmitOk fs mp entry nmod)
         (Done
           (Emitted
             (append fs
               (list (Prod.mk (utf8 "map") (join_lines mp))
                 (Prod.mk (utf8 "sources") (join_lines (source_lines (ld_recs l))))))
-            entry
+            (utf8 entry)
             nmod
             (List.length mp))))))))
 ;; the module of a file under the root: the one whose `main` a binary starts from
@@ -257,7 +257,9 @@
     (nil nil)
     ((cons (RModule m file h _) r)
      (if (name_eq m (base_module)) (source_lines r)
-     (cons (append (show_name m) (append (utf8 " ") (append file (append (utf8 " ") (show_nat h)))))
+     (cons
+       (append (show_name m)
+         (append (utf8 " ") (append file (utf8 (String.append " " (Int.repr h))))))
        (source_lines r))))
     ((cons _ r) (source_lines r))))
 ;; a name read from its text, `a.b.c`: a component of digits is a number; none where a
@@ -283,7 +285,7 @@
           (Prod.mk
             (RunLink (sym "lowering")
               (match errs
-                ((cons msg _) msg)
+                ((cons msg _) (utf8 msg))
                 (nil (utf8 "refused"))))
             w))
          ((LwProg rs) (run_load_as l rs entry argv fuel trace w)))
@@ -636,14 +638,14 @@
 (fn script_read ((steps (List SExpr))) (Tried (List Node))
   (match (read_block steps)
     ((BROk nodes) (Done nodes))
-    ((BRErr x msg) (Refused x msg))))
+    ((BRErr x msg) (Refused x (utf8 msg)))))
 ;; the tactic library a delegation names among the hints, `(tactic M.FN)`, with the hints that
 ;; are the library's; none where the hints name none
 (fn tactic_named ((hints (List SExpr))) (Tried (Option (Prod Name (List SExpr))))
   (match (tactic_hint hints)
     ((TacticNamed f rest) (Done (some (Prod.mk f rest))))
     (TacticNone (Done none))
-    ((TacticErr msg) (Refused (sym "bad_delegation") msg))))
+    ((TacticErr msg) (Refused (sym "bad_delegation") (utf8 msg)))))
 ;; the library's function run on the goal, of the programs the session holds: the script it
 ;; answers, as source
 (fn tactic_run ((s Session) (st Proof) (g Goal) (tfn Name) (hints (List SExpr)) (fuel Int))
@@ -672,14 +674,14 @@
 ;; a sidecar's text as its entries
 (fn sidecar_read ((text (List Int))) (Tried Side)
   (match (read_all text)
-    ((RAErr x off) (Refused x (append (utf8 "at byte ") (show_nat off))))
+    ((RAErr x off) (Refused x (utf8 (String.append "at byte " (Int.repr off)))))
     ((RAOk es)
      (match (sidecar_split es)
-       ((Prod.mk none why) (Refused (sym "bad_schema") why))
+       ((Prod.mk none why) (Refused (sym "bad_schema") (utf8 why)))
        ((Prod.mk (some (Prod.mk _ rest)) _)
         (match (sidecar_entries rest nil nil)
           ((Prod.mk (some side) _) (Done side))
-          ((Prod.mk none why) (Refused (sym "bad_entry") why))))))))
+          ((Prod.mk none why) (Refused (sym "bad_entry") (utf8 why)))))))))
 ;; the entries as the file's text, in the schema this toolchain writes and under the
 ;; reconstruction version its proofs are replayed by; refused where an entry has no text that
 ;; reads back as it
@@ -717,7 +719,7 @@
     ((MkProof e)
      (match (el_finish e (mk_mvar (goal_id g)))
        ((FinOk v) (Done v))
-       ((FinErr x m) (Refused x m))))))
+       ((FinErr x m) (Refused x (utf8 m)))))))
 
 ;; ---- steps --------------------------------------------------------------------------------------
 ;; one step of a script on a goal: the goal is filled, the blocks the step carries are run on
@@ -798,7 +800,7 @@
     ((Prod.mk e1 none)
      (match (infer_light (el_w e1) (el_mc e1) (el_zonk e1 t))
        ((Prod.mk w1 r) (Prod.mk (el_set_w e1 w1) r))))))
-(fn no_type ((what (List Int))) (List Int) (append what (utf8 " has no type")))
+(fn no_type ((what String)) String (String.append what " has no type"))
 ;; the term closes the goal: its type is the target
 (fn exact_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Tried (Prod Proof (List Goal)))
   (match st
@@ -806,7 +808,7 @@
      (match (target_of e g hyps)
        ((Prod.mk e1 target)
         (match (typed e1 t)
-          ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type (utf8 "the term"))))
+          ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the term"))))
           ((Prod.mk e2 (some ty))
            (match (el_unify_r e2 ty target)
              ((EUOk e3) (stepped g (exact_checked e3 hyps t)))
@@ -822,7 +824,7 @@
      (match (target_of e g hyps)
        ((Prod.mk e1 target)
         (match (typed e1 t)
-          ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type (utf8 "the term"))))
+          ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the term"))))
           ((Prod.mk e2 (some ty)) (stepped g (apply_checked e2 hyps target t ty nil true)))))))))
 ;; a statement proved first and then at hand under a name: its goal, then the goal that continues
 (fn have_term ((st Proof) (g Goal) (hyps (List Expr)) (n Name) (prop Expr))
@@ -832,7 +834,7 @@
      (match (target_of e g hyps)
        ((Prod.mk e1 target)
         (match (typed e1 prop)
-          ((Prod.mk _ none) (Refused (sym "ill_typed") (no_type (utf8 "the statement"))))
+          ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the statement"))))
           ((Prod.mk e2 (some _)) (stepped g (have_checked e2 hyps target n prop nil)))))))))
 ;; the target rewritten by a proof of an equation, left to right or — `back` — right to left,
 ;; at every occurrence: the goal rewritten, then the equation's premises
@@ -844,7 +846,7 @@
        ((Prod.mk e1 target)
         (match (typed e1 eq_proof)
           ((Prod.mk _ none)
-           (Refused (sym "ill_typed") (no_type (utf8 "the proof of the equation"))))
+           (Refused (sym "ill_typed") (utf8 (no_type "the proof of the equation"))))
           ((Prod.mk e2 (some ty))
            (stepped g (rw_checked e2 hyps target back eq_proof ty 0 none nil true)))))))))
 

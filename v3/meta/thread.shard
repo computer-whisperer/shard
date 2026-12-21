@@ -139,36 +139,36 @@
 (type Abs (ANone) (ATok Int) (ABox Int))
 ;; the next identity; the identities used, each with its first use; each identity's th_origin; the
 ;; first fault
-(record Th (next Int) (used (List (Prod Int (List Int)))) (orig (List (Prod Int (List Int))))
-  (bad (Option (Prod Symbol (List Int))))
+(record Th (next Int) (used (List (Prod Int String))) (orig (List (Prod Int String)))
+  (bad (Option (Prod Symbol String)))
   (prim Bool)
   (handed Bool))  ; prim: the state itself opened or built; handed: a state passed on to a callee that advances it (the state's check alone sets them)
 (fn th0 () Th (make Th (next 0) (used nil) (orig nil) (bad none) (prim false) (handed false)))
-(fn th_fresh ((st Th) (label (List Int))) (Prod Int Th)
+(fn th_fresh ((st Th) (label String)) (Prod Int Th)
   (Prod.mk (Th.next st)
     (with Th st (next (+ (Th.next st) 1)) (orig (cons (Prod.mk (Th.next st) label) (Th.orig st))))))
-(fn th_bad ((st Th) (r Symbol) (m (List Int))) Th
+(fn th_bad ((st Th) (r Symbol) (m String)) Th
   (match (Th.bad st)
     ((some _) st)
     (none (with Th st (bad (some (Prod.mk r m)))))))
-(fn th_assoc ((xs (List (Prod Int (List Int)))) (k Int)) (Option (List Int))
+(fn th_assoc ((xs (List (Prod Int String))) (k Int)) (Option String)
   (measure (struct xs))
   (match xs
     (nil none)
     ((cons (Prod.mk i v) r) (if (= i k) (some v) (th_assoc r k)))))
-(fn th_origin ((st Th) (id Int)) (List Int)
+(fn th_origin ((st Th) (id Int)) String
   (match (th_assoc (Th.orig st) id)
     ((some o) o)
-    (none (utf8 "a token"))))
+    (none "a token")))
 ;; a use of a token or a box: the second is the fault, naming the th_origin and both uses
-(fn th_use ((st Th) (id Int) (label (List Int))) Th
+(fn th_use ((st Th) (id Int) (label String)) Th
   (match (th_assoc (Th.used st) id)
     ((some first)
      (th_bad st (sym "world_twice")
-       (append (th_origin st id)
-         (append (utf8 " used twice: ") (append first (append (utf8 ", ") label))))))
+       (String.append (th_origin st id)
+         (String.append " used twice: " (String.append first (String.append ", " label))))))
     (none (with Th st (used (cons (Prod.mk id label) (Th.used st)))))))
-(fn th_consume ((st Th) (a Abs) (label (List Int))) Th
+(fn th_consume ((st Th) (a Abs) (label String)) Th
   (match a
     (ANone st)
     ((ATok i) (th_use st i label))
@@ -182,13 +182,13 @@
   (match as
     (nil false)
     ((cons a r) (if (is_tok a) true (any_tok r)))))
-(fn consume_all ((st Th) (as (List Abs)) (label (List Int))) Th
+(fn consume_all ((st Th) (as (List Abs)) (label String)) Th
   (measure (struct as))
   (match as
     (nil st)
     ((cons a r) (consume_all (th_consume st a label) r label))))
 ;; a fresh value of a type: a token for a World, a box for a carrier, nothing otherwise
-(fn abs_of_type ((es ESt) (wk Wk) (t (Option EType)) (st Th) (label (List Int))) (Prod Abs Th)
+(fn abs_of_type ((es ESt) (wk Wk) (t (Option EType)) (st Th) (label String)) (Prod Abs Th)
   (match t
     (none (Prod.mk ANone st))
     ((some ty)
@@ -210,8 +210,8 @@
         (none (Th.bad b))))
     (prim (if (Th.prim a) true (Th.prim b)))
     (handed (if (Th.handed a) true (Th.handed b)))))
-(fn assoc_union ((xs (List (Prod Int (List Int)))) (acc (List (Prod Int (List Int)))))
-  (List (Prod Int (List Int)))
+(fn assoc_union ((xs (List (Prod Int String))) (acc (List (Prod Int String))))
+  (List (Prod Int String))
   (measure (struct xs))
   (match xs
     (nil acc)
@@ -233,12 +233,12 @@
   (match k
     (ANone (abs_kind b))
     (_ k)))
-(fn th_yield ((a Abs) (st Th)) Th (th_consume st a (utf8 "yielded by a branch")))
+(fn th_yield ((a Abs) (st Th)) Th (th_consume st a "yielded by a branch"))
 (fn th_result ((k Abs) (st Th)) (Prod Abs Th)
   (match k
     (ANone (Prod.mk ANone st))
     (_
-      (match (th_fresh st (utf8 "a value of the branches"))
+      (match (th_fresh st "a value of the branches")
         ((Prod.mk i st1) (Prod.mk (abs_like k i) st1))))))
 
 ;; ---- the walk --------------------------------------------------------------------------------
@@ -263,11 +263,12 @@
      (match (es_info es c)
        ((some (EICtor ind _ _))
         (if (mem_name ind (wk_worlds wk))
-          (match (th_fresh st (utf8 "a World built by its constructor"))
+          (match (th_fresh st "a World built by its constructor")
             ((Prod.mk i st1)
              (Prod.mk (ATok i)
                (th_bad st1 (sym "world_forged")
-                 (append (show_name c) (utf8 " builds a World: the token comes from the entry"))))))
+                 (String.append (sym_str (name_sym c))
+                   " builds a World: the token comes from the entry")))))
           (th_ctor es wk env c args st)))
        (_ (th_ctor es wk env c args st))))
     ((ECall f args)
@@ -280,8 +281,8 @@
             (Prod.mk ANone
               (if (any_tok as)
                 (th_bad st1 (sym "world_unsupported")
-                  (append (utf8 "a token passed to ")
-                    (append (show_name f) (utf8 ", which the table lacks"))))
+                  (String.append "a token passed to "
+                    (String.append (sym_str (name_sym f)) ", which the table lacks")))
                 st1)))))))
     ((EExt f args)
      (match (th_args es wk env args st nil)
@@ -291,22 +292,21 @@
           (_
             (Prod.mk ANone
               (th_bad st1 (sym "world_unsupported")
-                (append (utf8 "the extern ") (append (show_name f) (utf8 " is not in the table"))))))))))
+                (String.append "the extern "
+                  (String.append (sym_str (name_sym f)) " is not in the table")))))))))
     ((EPrim n args)
      (match (th_args es wk env args st nil)
        ((Prod.mk as st1)
         (Prod.mk ANone
           (if (any_tok as)
             (th_bad st1 (sym "world_unsupported")
-              (append (utf8 "a token at the primitive ") (show_name n)))
+              (String.append "a token at the primitive " (sym_str (name_sym n))))
             st1)))))
     ((EIf a b c)
      (match (th_term es wk env a st)
        ((Prod.mk aa st1)
         (let
-          ((st2
-             (if (is_tok aa) (th_bad st1 (sym "world_unsupported") (utf8 "a token as a condition"))
-             st1)))
+          ((st2 (if (is_tok aa) (th_bad st1 (sym "world_unsupported") "a token as a condition") st1)))
           (match (th_term es wk env b st2)
             ((Prod.mk ab stb)
              (let ((stb2 (th_yield ab stb)))
@@ -339,8 +339,8 @@
     ((Prod.mk as st1)
      (if (any_tok as)
        (match
-         (th_fresh (consume_all st1 as (append (utf8 "boxed in ") (show_name c)))
-           (append (utf8 "a ") (show_name c)))
+         (th_fresh (consume_all st1 as (String.append "boxed in " (sym_str (name_sym c))))
+           (String.append "a " (sym_str (name_sym c))))
          ((Prod.mk i st2) (Prod.mk (ABox i) st2)))
        (Prod.mk ANone st1)))))
 ;; a call or an extern: each argument against the callee's declared parameter type, the result
@@ -356,7 +356,7 @@
    (st Th))
   (Prod Abs Th)
   (abs_of_type es wk (c_type es (env_tys env) t) (th_params es wk f ps as st)
-    (append (utf8 "the result of ") (show_name f))))
+    (String.append "the result of " (sym_str (name_sym f)))))
 (fn th_params ((es ESt) (wk Wk) (f Name) (ps (List EType)) (as (List Abs)) (st Th)) Th
   (measure (struct as))
   (match as
@@ -367,24 +367,26 @@
          (th_params es wk f nil ar
            (if (is_tok a)
              (th_bad st (sym "world_unsupported")
-               (append (utf8 "a token past the parameters of ") (show_name f)))
+               (String.append "a token past the parameters of " (sym_str (name_sym f))))
              st)))
        ((cons p pr)
         (th_params es wk f pr ar
           (if (is_world wk p)
             (match a
-              ((ATok i) (th_use st i (show_name f)))
+              ((ATok i) (th_use st i (sym_str (name_sym f))))
               ((ABox _)
                (th_bad st (sym "world_unsupported")
-                 (append (utf8 "a box where ") (append (show_name f) (utf8 " takes the World")))))
+                 (String.append "a box where "
+                   (String.append (sym_str (name_sym f)) " takes the World"))))
               (ANone
                 (th_bad st (sym "world_unsupported")
-                  (append (utf8 "no token where ") (append (show_name f) (utf8 " takes the World"))))))
-          (if (carries wk p) (th_consume st a (show_name f))
+                  (String.append "no token where "
+                    (String.append (sym_str (name_sym f)) " takes the World")))))
+          (if (carries wk p) (th_consume st a (sym_str (name_sym f)))
           (if (is_tok a)
             (th_bad st (sym "world_unsupported")
-              (append (utf8 "a token passed to ")
-                (append (show_name f) (utf8 " at a parameter that is not a World"))))
+              (String.append "a token passed to "
+                (String.append (sym_str (name_sym f)) " at a parameter that is not a World")))
             st)))))))))
 ;; a match: the scrutinee's box consumed once, its fields fresh in every arm; a match whose
 ;; every arm is a variable is an alias; the World itself matched is unsupported
@@ -401,8 +403,8 @@
               (if alias st1
               (match sa
                 (ANone st1)
-                ((ATok _) (th_bad st1 (sym "world_unsupported") (utf8 "the World itself matched")))
-                ((ABox i) (th_use st1 i (utf8 "matched")))))))
+                ((ATok _) (th_bad st1 (sym "world_unsupported") "the World itself matched"))
+                ((ABox i) (th_use st1 i "matched"))))))
            (th_arms es wk env sty sa alias arms st2 none)))))))
 (fn all_pvar ((arms (List EArm))) Bool
   (measure (struct arms))
@@ -465,7 +467,7 @@
      (match alias
        ((some a) (th_bind es wk r none st (cons (Prod.mk t a) acc)))
        (none
-         (match (abs_of_type es wk t st (utf8 "a field of the match"))
+         (match (abs_of_type es wk t st "a field of the match")
            ((Prod.mk a st1) (th_bind es wk r none st1 (cons (Prod.mk t a) acc)))))))))
 ;; a let: each binding in order, a variable an alias of what it names
 (fn th_let
@@ -602,11 +604,11 @@
   (match ps
     (nil (Prod.mk acc st))
     ((cons p r)
-     (match (abs_of_type es wk (some p) st (append (utf8 "parameter ") (show_nat i)))
+     (match (abs_of_type es wk (some p) st (String.append "parameter " (Int.repr i)))
        ((Prod.mk a st1) (th_params_abs es wk r (+ i 1) st1 (cons (Prod.mk (some p) a) acc)))))))
 ;; a function's verdict: None when it handles no token (no World in its signature, no extern in
 ;; its body); else ok, or the fault and its detail
-(fn th_fn ((es ESt) (wk Wk) (d EDecl)) (Option (Prod Symbol (List Int)))
+(fn th_fn ((es ESt) (wk Wk) (d EDecl)) (Option (Prod Symbol String))
   (match d
     ((EFn _ _ ps rt _ body)
      (if (bool_or (tys_carry wk ps) (bool_or (carries wk rt) (has_ext body)))
@@ -614,9 +616,9 @@
          ((Prod.mk env st)
           (match (th_term es wk env body st)
             ((Prod.mk a st1)
-             (match (Th.bad (th_consume st1 a (utf8 "returned")))
+             (match (Th.bad (th_consume st1 a "returned"))
                ((some (Prod.mk r m)) (some (Prod.mk r m)))
-               (none (some (Prod.mk (sym "ok") nil))))))))
+               (none (some (Prod.mk (sym "ok") ""))))))))
        none))
     (_ none)))
 
@@ -653,19 +655,19 @@
     (ANone -1)
     ((ATok i) i)
     ((ABox i) i)))
-(fn sv_use ((st Th) (id Int) (label (List Int))) Th
+(fn sv_use ((st Th) (id Int) (label String)) Th
   (match (th_assoc (Th.used st) id)
     ((some first)
      (th_bad st (sym "reused")
-       (append (th_origin st id)
-         (append (utf8 " used twice: ") (append first (append (utf8 ", ") label))))))
+       (String.append (th_origin st id)
+         (String.append " used twice: " (String.append first (String.append ", " label))))))
     (none (with Th st (used (cons (Prod.mk id label) (Th.used st)))))))
-(fn sv_consume ((st Th) (a Abs) (label (List Int))) Th
+(fn sv_consume ((st Th) (a Abs) (label String)) Th
   (match a
     (ANone st)
     ((ATok i) (sv_use st i label))
     ((ABox i) (sv_use st i label))))
-(fn sv_consume_all ((st Th) (as (List Abs)) (label (List Int))) Th
+(fn sv_consume_all ((st Th) (as (List Abs)) (label String)) Th
   (measure (struct as))
   (match as
     (nil st)
@@ -685,8 +687,8 @@
 (fn sv_join ((ab Abs) (stb Th) (ac Abs) (stc Th)) (Prod Abs Th)
   (if (sv_same ab ac) (Prod.mk (sv_pick ab ac) (th_merge stb stc))
   (th_result (kind_join (abs_kind ab) ac)
-    (th_merge (sv_consume stb ab (utf8 "joined with another version"))
-      (sv_consume stc ac (utf8 "joined with another version"))))))
+    (th_merge (sv_consume stb ab "joined with another version")
+      (sv_consume stc ac "joined with another version")))))
 ;; the versions among a constructor's arguments: -1 none, i the one, -2 more than one
 (fn sv_common ((as (List Abs)) (cur Int)) Int
   (measure (struct as))
@@ -706,8 +708,9 @@
     (if (< cm 0)
       (match
         (th_fresh
-          (sv_consume_all st as (append (utf8 "boxed with another version in ") (show_name c)))
-          (append (utf8 "a ") (show_name c)))
+          (sv_consume_all st as
+            (String.append "boxed with another version in " (sym_str (name_sym c))))
+          (String.append "a " (sym_str (name_sym c))))
         ((Prod.mk i st2) (Prod.mk (ABox i) st2)))
       (Prod.mk (ABox cm) st)))))
 (fn sv_retag ((wk Wk) (rt (Option EType)) (id Int)) Abs
@@ -742,7 +745,7 @@
         (match (es_info es c)
           ((some (EICtor ind _ _))
            (if (mem_name ind (wk_worlds wk))
-             (match (th_fresh (with Th st1 (prim true)) (utf8 "a state built"))
+             (match (th_fresh (with Th st1 (prim true)) "a state built")
                ((Prod.mk i st2) (Prod.mk (ATok i) st2)))
              (sv_box c as st1)))
           (_ (sv_box c as st1))))))
@@ -756,8 +759,8 @@
             (Prod.mk ANone
               (if (any_tok as)
                 (th_bad st1 (sym "unsupported")
-                  (append (utf8 "a state passed to ")
-                    (append (show_name f) (utf8 ", which the table lacks"))))
+                  (String.append "a state passed to "
+                    (String.append (sym_str (name_sym f)) ", which the table lacks")))
                 st1)))))))
     ((EExt f args)
      (match (sv_args es wk md env args st nil)
@@ -765,7 +768,7 @@
         (Prod.mk ANone
           (if (any_tok as)
             (th_bad st1 (sym "unsupported")
-              (append (utf8 "a state passed to the extern ") (show_name f)))
+              (String.append "a state passed to the extern " (sym_str (name_sym f))))
             st1)))))
     ((EPrim n args)
      (match (sv_args es wk md env args st nil)
@@ -773,14 +776,12 @@
         (Prod.mk ANone
           (if (any_tok as)
             (th_bad st1 (sym "unsupported")
-              (append (utf8 "a state at the primitive ") (show_name n)))
+              (String.append "a state at the primitive " (sym_str (name_sym n))))
             st1)))))
     ((EIf a b c)
      (match (sv_term es wk md env a st)
        ((Prod.mk aa st1)
-        (let
-          ((st2
-             (if (is_tok aa) (th_bad st1 (sym "unsupported") (utf8 "a state as a condition")) st1)))
+        (let ((st2 (if (is_tok aa) (th_bad st1 (sym "unsupported") "a state as a condition") st1)))
           (match (sv_term es wk md env b st2)
             ((Prod.mk ab stb)
              (match (sv_term es wk md env c (with Th st2 (next (Th.next stb))))
@@ -816,24 +817,25 @@
    (st Th))
   (Prod Abs Th)
   (let ((rt (sv_ty es (env_tys env) t)))
-    (if (name_eq f (sv_resume_name)) (abs_of_type es wk rt st (utf8 "a run resumed"))
+    (if (name_eq f (sv_resume_name)) (abs_of_type es wk rt st "a run resumed")
     (match (ords_find md f)
       (none
         (abs_of_type es wk rt
           (if (any_tok as)
             (th_bad st (sym "unsupported")
-              (append (utf8 "a state passed to ")
-                (append (show_name f) (utf8 ", not judged in this load"))))
+              (String.append "a state passed to "
+                (String.append (sym_str (name_sym f)) ", not judged in this load")))
             st)
-          (append (utf8 "the result of ") (show_name f))))
+          (String.append "the result of " (sym_str (name_sym f)))))
       ((some m)
        (let ((st1 (sv_params wk f m 1 ps as st)))
          (match (sv_nth_abs as (sv_ret m))
            ((some a)
             (match a
-              (ANone (abs_of_type es wk rt st1 (append (utf8 "the result of ") (show_name f))))
+              (ANone
+                (abs_of_type es wk rt st1 (String.append "the result of " (sym_str (name_sym f)))))
               (_ (Prod.mk (sv_retag wk rt (sv_id a)) st1))))
-           (none (abs_of_type es wk rt st1 (append (utf8 "the result of ") (show_name f)))))))))))
+           (none (abs_of_type es wk rt st1 (String.append "the result of " (sym_str (name_sym f))))))))))))
 (fn sv_params ((wk Wk) (f Name) (m Int) (k Int) (ps (List EType)) (as (List Abs)) (st Th)) Th
   (measure (struct as))
   (match as
@@ -844,21 +846,21 @@
          (sv_params wk f m (+ k 1) nil ar
            (if (is_tok a)
              (th_bad st (sym "unsupported")
-               (append (utf8 "a state past the parameters of ") (show_name f)))
+               (String.append "a state past the parameters of " (sym_str (name_sym f))))
              st)))
        ((cons p pr)
         (sv_params wk f m (+ k 1) pr ar
           (if (carries wk p)
             (if (if (is_world wk p) (bool_not (is_tok a)) false)
               (th_bad st (sym "unsupported")
-                (append (utf8 "a value the walk holds no state for, where ")
-                  (append (show_name f) (utf8 " takes the state"))))
-            (if (sv_adv m k) (sv_hand (sv_consume st a (show_name f)) a)
+                (String.append "a value the walk holds no state for, where "
+                  (String.append (sym_str (name_sym f)) " takes the state")))
+            (if (sv_adv m k) (sv_hand (sv_consume st a (sym_str (name_sym f))) a)
             st))
           (if (is_tok a)
             (th_bad st (sym "unsupported")
-              (append (utf8 "a state passed to ")
-                (append (show_name f) (utf8 " at a parameter that names none"))))
+              (String.append "a state passed to "
+                (String.append (sym_str (name_sym f)) " at a parameter that names none")))
             st))))))))
 (fn sv_hand ((st Th) (a Abs)) Th (if (is_tok a) (with Th st (handed true)) st))
 ;; a match: a box looked into is no use, the one state inside it the box's version; the state
@@ -951,13 +953,12 @@
                (match acc
                  (none
                    (Prod.mk ab
-                     (Prod.mk true
-                       (Prod.mk stb (sv_consume stb ab (utf8 "joined with another version"))))))
+                     (Prod.mk true (Prod.mk stb (sv_consume stb ab "joined with another version")))))
                  ((some (Prod.mk cv (Prod.mk u (Prod.mk mn my))))
                   (Prod.mk (sv_pick cv ab)
                     (Prod.mk (if u (sv_same cv ab) false)
                       (Prod.mk (th_merge mn stb)
-                        (th_merge my (sv_consume stb ab (utf8 "joined with another version")))))))))))))))))
+                        (th_merge my (sv_consume stb ab "joined with another version"))))))))))))))))
 (fn sv_bind_in ((wk Wk) (tys (List (Option EType))) (i Int) (acc (List (Prod (Option EType) Abs))))
   (List (Prod (Option EType) Abs))
   (measure (struct tys))
@@ -974,8 +975,7 @@
     ((ABox i)
      (Prod.mk (sv_bind_in wk tys i nil)
        (if (sv_loose_any tys)
-         (th_bad st (sym "unsupported")
-           (utf8 "a box matched where a field's type is not determined"))
+         (th_bad st (sym "unsupported") "a box matched where a field's type is not determined")
          st)))
     (_ (th_bind es wk tys none st nil)))))
 ;; a type the declarations do not determine: none, or one that names a type variable
@@ -1228,10 +1228,11 @@
 (fulfills sv_sources_arms.dec_2
   (by (intro es wk arms p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
 ;; a verdict's note: the resumptions and the sources its body writes
-(fn sv_note ((res Int) (src Int)) (List Int)
-  (let ((a (if (< 0 res) (append (utf8 "resumes ") (show_nat res)) nil)))
+(fn sv_note ((res Int) (src Int)) String
+  (let ((a (if (< 0 res) (String.append "resumes " (Int.repr res)) "")))
     (if (< 0 src)
-      (append (if (< 0 res) (append a (utf8 ", ")) a) (append (utf8 "sources ") (show_nat src)))
+      (String.append (if (< 0 res) (String.append a ", ") a)
+        (String.append "sources " (Int.repr src)))
       a)))
 ;; the mode's parts from a function's end: the parameters whose version was used (the stack
 ;; holds the last parameter first), and the parameter whose own unused version the result is
@@ -1289,20 +1290,20 @@
                        (utf8 "a primitive that passes a state on to a function that advances it")
                        (sv_all_adv wk ps 1 0)))
                    (some
-                     (SvV (sym "primitive") (sv_note 0 ns)
+                     (SvV (sym "primitive") (utf8 (sv_note 0 ns))
                        (if (carries wk rt) (sv_all_adv wk ps 1 0) 0))))
                  (let
                    ((st1
                       (if (if (is_world wk rt) (bool_not (is_tok a)) false)
                         (th_bad st0 (sym "unsupported")
-                          (utf8 "the result is the state, and the walk holds none for it"))
+                          "the result is the state, and the walk holds none for it")
                         st0)))
                    (let ((p (sv_returned env (List.length env) a st1)))
-                     (let ((fin (if (< 0 p) st1 (sv_consume st1 a (utf8 "returned")))))
+                     (let ((fin (if (< 0 p) st1 (sv_consume st1 a "returned"))))
                        (let ((m (+ (sv_cmask env (List.length env) fin 0) (* 1099511627776 p))))
                          (match (Th.bad fin)
-                           ((some (Prod.mk r msg)) (some (SvV r msg m)))
-                           (none (some (SvV (sym "ok") (sv_note (sv_resumes body) ns) m))))))))))))))))
+                           ((some (Prod.mk r msg)) (some (SvV r (utf8 msg) m)))
+                           (none (some (SvV (sym "ok") (utf8 (sv_note (sv_resumes body) ns)) m))))))))))))))))
     (_ none)))
 ;; a file's functions (in the order written) with the modes of the files before: each judged
 ;; under the modes so far until a pass changes none — a callee is in this file or an earlier

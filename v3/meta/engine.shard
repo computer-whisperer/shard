@@ -61,7 +61,7 @@
   (match h
     ((Hints _ _ b) b)))
 (fn default_budget () Int 400)
-(type HintsRes (HintsOk Hints) (HintsErr (List Int)))
+(type HintsRes (HintsOk Hints) (HintsErr String))
 (fn read_hints ((ss (List SExpr)) (h Hints)) HintsRes
   (measure (struct ss))
   (match ss
@@ -70,16 +70,16 @@
      (if (sym_eq k (sym "induct"))
        (match args
          ((cons x nil) (read_hints r (Hints (some x) (hints_lemmas h) (hints_budget h))))
-         (_ (HintsErr (utf8 "(induct X)"))))
+         (_ (HintsErr "(induct X)")))
      (if (sym_eq k (sym "lemmas"))
        (read_hints r (Hints (hints_induct h) (append (hints_lemmas h) args) (hints_budget h)))
      (if (sym_eq k (sym "budget"))
        (match args
          ((cons (SNum n) nil) (read_hints r (Hints (hints_induct h) (hints_lemmas h) n)))
-         (_ (HintsErr (utf8 "(budget N)"))))
+         (_ (HintsErr "(budget N)")))
        (HintsErr
-         (append (chars_of_sym k) (utf8 ": a hint is (induct X), (lemmas NAME…) or (budget N)")))))))
-    ((cons _ _) (HintsErr (utf8 "a hint is (induct X), (lemmas NAME…) or (budget N)")))))
+         (String.append (sym_str k) ": a hint is (induct X), (lemmas NAME…) or (budget N)"))))))
+    ((cons _ _) (HintsErr "a hint is (induct X), (lemmas NAME…) or (budget N)"))))
 
 ;; ---- the result --------------------------------------------------------------------------------
 ;; solved: the state and the block; or not, with the budget left and the last goal tried
@@ -90,7 +90,7 @@
 (type Produced (Produced (List Node)) (NotProduced (List Int)))
 (fn engine_goal ((e El) (g Goal) (hints (List SExpr))) Produced
   (match (read_hints hints (Hints none nil (default_budget)))
-    ((HintsErr m) (NotProduced m))
+    ((HintsErr m) (NotProduced (utf8 m)))
     ((HintsOk h)
      (match (eng_solve e g h (hints_budget h) 5)
        ((EngOk _ nodes _) (Produced nodes))
@@ -195,7 +195,7 @@
            ((FactsErr _ m) (EngNo (- budget 1) m))
            ((FactsOk e2 fs)
             (match (ar_prove e2 (el_zonk e2 target) nil fs nil)
-              ((ARErr _ m _ _) (EngNo (- budget 1) m))
+              ((ARErr _ m _ _) (EngNo (- budget 1) (utf8 m)))
               ((AROk _ _ certs) (eng_try_close e g (NArith true facts certs) (- budget 1)))))))))))))
 ;; a local's type under a test: a comparison, an equation, an inductive type. A comparison is
 ;; one arithmetic can weigh: an equation denied (`x ≠ k`) is none, and given as a fact it
@@ -317,11 +317,13 @@
     ((cons n r) (cite_all e r (cons (SSym (sym_of_chars (cite e n))) acc)))))
 ;; a constant's citation: its name without the module's prefix where the module's is one
 (fn cite ((e El) (n Name)) (List Int)
-  (let ((full (show_name n)) (pre (append (show_name (sc_module (cx_scope (el_cx e)))) (utf8 "."))))
+  (let
+    ((full (show_name n))
+     (pre (String.append (sym_str (name_sym (sc_module (cx_scope (el_cx e))))) ".")))
     (if
-      (bool_and (< (List.length pre) (+ (List.length full) 1))
-        (int_list_eq (List.take (List.length pre) full) pre))
-      (List.drop (List.length pre) full)
+      (bool_and (< (List.length (utf8 pre)) (+ (List.length full) 1))
+        (int_list_eq (List.take (List.length (utf8 pre)) full) (utf8 pre)))
+      (List.drop (List.length (utf8 pre)) full)
       full)))
 
 ;; ---- the engine's lemmas of Init --------------------------------------------------------------

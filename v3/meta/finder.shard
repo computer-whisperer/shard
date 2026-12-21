@@ -103,7 +103,7 @@
   (eager Bool)
   (tests Int)
   (test_size Int)
-  (tells (List (List Int)))
+  (tells (List String))
   (first Int))
 ;; a goal, or a property, with every other part at its default
 (fn ask_for ((goal (List Int)) (spec Bool)) Ask
@@ -117,7 +117,7 @@
     (tells nil)
     (first 1)))
 ;; the problem with these functions the asker's to answer; with these integers to try
-(fn ask_telling ((k Ask) (fs (List (List Int)))) Ask (with Ask k (tells fs)))
+(fn ask_telling ((k Ask) (fs (List String))) Ask (with Ask k (tells fs)))
 (fn ask_ints ((k Ask) (ks (List Int))) Ask (with Ask k (ints ks)))
 ;; a problem as a program on the view states one (api.shard `search_start`), by names: the
 ;; goal, the told functions, the integers, the first and the last size bound and the work
@@ -137,11 +137,11 @@
       (fuel b)
       (fuel_min b)
       (budget b))))
-(fn names_text ((ns (List Name))) (List (List Int))
+(fn names_text ((ns (List Name))) (List String)
   (measure (struct ns))
   (match ns
     (nil nil)
-    ((cons n r) (cons (show_name n) (names_text r)))))
+    ((cons n r) (cons (sym_str (name_sym n)) (names_text r)))))
 ;; the last bound tried: `size`, or by default 12 units for a goal and 28 rounds for a property
 (fn size_of ((a Ask)) Int (if (= (Ask.size a) 0) (if (Ask.spec a) 28 12) (Ask.size a)))
 
@@ -197,7 +197,7 @@
 (fn ground_of ((l Load)) GroundRes
   (let ((p (es_prog (Load.etab l))))
     (match (link p)
-      ((LkErr e m) (GroundNo (append (utf8 "link: ") (append (chars_of_sym e) (cons 32 m)))))
+      ((LkErr e m) (GroundNo (append (utf8 "link: ") (append (chars_of_sym e) (cons 32 (utf8 m))))))
       ((LkOk lk) (GroundOk (Ground p lk (es_holes (Load.etab l)) l))))))
 ;; the same of what a goal can reach, and no more: the functions its body names, and theirs,
 ;; with every type of the load. What a search of that goal runs — and all that is linked, so
@@ -208,7 +208,8 @@
     ((Prog.Prog ds)
      (let ((p (Prog.Prog (reach_decls ds (goal_reach ds (list goal) nil)))))
        (match (link p)
-         ((LkErr e m) (GroundNo (append (utf8 "link: ") (append (chars_of_sym e) (cons 32 m)))))
+         ((LkErr e m)
+          (GroundNo (append (utf8 "link: ") (append (chars_of_sym e) (cons 32 (utf8 m))))))
          ((LkOk lk) (GroundOk (Ground p lk (es_holes (Load.etab l)) l))))))))
 ;; the functions within reach of those to do: each one's body read for the names it calls
 (fn goal_reach ((ds (List EDecl)) (todo (List Name)) (seen (List Name))) (List Name)
@@ -312,7 +313,7 @@
 ;; parameters (0 where the hole's first parameters are not the owner's in order: a parameter
 ;; hidden there by a later name)
 (type Place1 (Place1 Int (List Name) Int Int))
-(type Placed (PlacedOk (IntMap Hole) (List (Prod Int Name)) (List Place1)) (PlacedNo (List Int)))
+(type Placed (PlacedOk (IntMap Hole) (List (Prod Int Name)) (List Place1)) (PlacedNo String))
 (fn placed_holes
   ((lk Linked) (p Prog) (th (List (Prod Name (List Name)))) (reach (List Int)) (acc Placed))
   Placed
@@ -335,9 +336,8 @@
                ((some (EExtern _ k ps rt))
                 (if (bool_not (= k 0))
                   (Placed.PlacedNo
-                    (append (show_name n)
-                      (utf8
-                        ": its function has type parameters — a search fills a hole of plain types")))
+                    (String.append (sym_str (name_sym n))
+                      ": its function has type parameters — a search fills a hole of plain types"))
                   (match (site_of lk n id)
                     ((Site.Site oid oar matched smaller)
                      (placed_holes lk p r reach
@@ -535,7 +535,7 @@
   (measures (List (Prod Name Name))))
 ;; the problem as read (the record `FIND goal=…`), the verdict, the bound the last round
 ;; reached as the records word it, the tally's counts (drive.shard tally_counts), the answers
-(record Result (asked (List Int)) (verdict Symbol) (bound (List Int)) (tally (List Int))
+(record Result (asked (List Int)) (verdict Symbol) (bound String) (tally (List Int))
   (answers (List Answer)))
 ;; a search held at a told function's call: what the result is made of, and the search
 (type Paused (Paused Load Ask Problem (List Place1) Held Round))
@@ -554,12 +554,12 @@
              (match
                (placed_holes lk p th (reach_fns lk (list gid) nil)
                  (Placed.PlacedOk hs0 (rev named0) nil))
-               ((Placed.PlacedNo m) (FindNo (append (utf8 "hole ") m)))
+               ((Placed.PlacedNo m) (FindNo (utf8 (String.append "hole " m))))
                ((Placed.PlacedOk hs named places)
                 (match (vocs_of lk p (Ask.uses a) nil)
                   ((VocsNo m) (FindNo (append (utf8 "--use ") m)))
                   ((VocsOk voc)
-                   (match (tells_of lk p (Ask.tells a) nil)
+                   (match (tells_of lk p (utf8_all (Ask.tells a)) nil)
                      ((TellsNo m) (FindNo (append (utf8 "a told function: ") m)))
                      ((TellsOk told)
                       (match p
@@ -600,7 +600,8 @@
   (match o
     ((Ending.Ending verdict size sols y)
      (FindOk
-       (make Result (asked (asked_line a pb)) (verdict verdict) (bound (bound_text a pb size))
+       (make Result (asked (utf8 (asked_line a pb))) (verdict verdict)
+         (bound (bound_text a pb size))
          (tally (tally_counts y))
          (answers (answers_of l pb places sols)))))
     ((Ending.EAsk hd rd)
@@ -661,15 +662,15 @@
   (match (es_module (Load.etab l) decl)
     (none
       (Refused (sym "no_place")
-        (append (show_name decl) (utf8 ": the program's table has no module for it"))))
+        (utf8 (String.append (sym_str (name_sym decl)) ": the program's table has no module for it"))))
     ((some md)
      (match (ld_find_mod (Load.mods l) md)
        (none
          (Refused (sym "no_place")
-           (append (show_name decl)
-             (append (utf8 ": its module, ")
-               (append (show_name md)
-                 (utf8
+           (utf8
+             (String.append (sym_str (name_sym decl))
+               (String.append ": its module, "
+                 (String.append (sym_str (name_sym md))
                    ", is not among the load's — a module made in memory is one once it is closed"))))))
        ((some lm) (Done (loaded_scope l lm)))))))
 ;; a hole's filling as the expression for its place: over the names the hole is handed, each
@@ -774,11 +775,12 @@
 ;; (for a property `depth=E matches=D` in the place of `size=N`)
 (fn found_lines ((f Result)) (List (List Int))
   (cons (Result.asked f)
-    (append (answers_lines (Result.answers f) (Result.bound f))
-      (list
-        (append (utf8 "FIND: ")
-          (append (chars_of_sym (Result.verdict f))
-            (append (Result.bound f) (show_tally (Result.tally f)))))))))
+    (append (answers_lines (Result.answers f) (utf8 (Result.bound f)))
+      (utf8_all
+        (list
+          (String.append "FIND: "
+            (String.append (sym_str (Result.verdict f))
+              (String.append (Result.bound f) (show_tally (Result.tally f))))))))))
 (fn answers_lines ((ans (List Answer)) (bound (List Int))) (List (List Int))
   (measure (struct ans))
   (match ans
@@ -787,7 +789,7 @@
      (cons (append (utf8 "FOUND") bound)
        (append (arg_lines (Answer.args an) 0)
          (append (item_lines (Answer.items an))
-           (append (measure_lines (Answer.measures an)) (answers_lines r bound))))))))
+           (append (utf8_all (measure_lines (Answer.measures an))) (answers_lines r bound))))))))
 (fn arg_lines ((xs (List (Prod EType (Option Val)))) (i Int)) (List (List Int))
   (measure (struct xs))
   (match xs
@@ -824,60 +826,62 @@
        (item_lines r)))))
 (fn no_source_text ((e Symbol) (why (List Int))) (List Int)
   (append (utf8 " has no source: ") (append (chars_of_sym e) (append (utf8 ": ") why))))
-(fn measure_lines ((xs (List (Prod Name Name)))) (List (List Int))
+(fn measure_lines ((xs (List (Prod Name Name)))) (List String)
   (measure (struct xs))
   (match xs
     (nil nil)
     ((cons (Prod.mk o nm) r)
      (cons
-       (append (utf8 "  MEASURE ")
-         (append (show_name o)
-           (append (utf8 " (struct ") (append (chars_of_sym (code_last nm)) (utf8 ")")))))
+       (String.append "  MEASURE "
+         (String.append (sym_str (name_sym o))
+           (String.append " (struct " (String.append (sym_str (code_last nm)) ")"))))
        (measure_lines r)))))
-(fn asked_line ((a Ask) (pb Problem)) (List Int)
-  (append (utf8 "FIND goal=")
-    (append (show_name (Problem.goal pb))
-      (append (utf8 " holes=")
-        (append (show_nat (List.length (Problem.holes pb)))
-          (append (utf8 " use=")
-            (append (show_nat (List.length (Problem.voc pb)))
-              (append (utf8 " size<=")
-                (append (show_nat (size_of a))
-                  (append (utf8 " fuel<=")
-                    (append (show_nat (Ask.fuel a))
-                      (append (utf8 " budget=")
-                        (append (show_nat (Ask.budget a))
-                          (append
+(fn asked_line ((a Ask) (pb Problem)) String
+  (String.append "FIND goal="
+    (String.append (sym_str (name_sym (Problem.goal pb)))
+      (String.append " holes="
+        (String.append (Nat.repr (List.length (Problem.holes pb)))
+          (String.append " use="
+            (String.append (Nat.repr (List.length (Problem.voc pb)))
+              (String.append " size<="
+                (String.append (Int.repr (size_of a))
+                  (String.append " fuel<="
+                    (String.append (Int.repr (Ask.fuel a))
+                      (String.append " budget="
+                        (String.append (Int.repr (Ask.budget a))
+                          (String.append
                             (if (< 0 (List.length (Problem.tests pb)))
-                              (append (utf8 " tests=") (show_nat (List.length (Problem.tests pb))))
-                              nil)
-                            (if (Ask.eager a) (utf8 " enum") nil)))))))))))))))
+                              (String.append " tests=" (Nat.repr (List.length (Problem.tests pb))))
+                              "")
+                            (if (Ask.eager a) " enum" "")))))))))))))))
 ;; what the round reached was bounded by: the size of what is decided; for a property walked
 ;; lazily, the depth of a row's expression and the matches above a row (drive.shard `round_of`)
-(fn bound_text ((a Ask) (pb Problem) (b Int)) (List Int)
+(fn bound_text ((a Ask) (pb Problem) (b Int)) String
   (if (bool_and (< 0 (List.length (Problem.tests pb))) (bool_not (Ask.eager a)))
     (match (round_of b 1)
       ((Prod.mk d e)
-       (append (utf8 " depth=") (append (show_nat e) (append (utf8 " matches=") (show_nat d))))))
-    (append (utf8 " size=") (show_nat b))))
-(fn show_tally ((cs (List Int))) (List Int)
+       (String.append " depth="
+         (String.append (Int.repr e) (String.append " matches=" (Int.repr d))))))
+    (String.append " size=" (Int.repr b))))
+(fn show_tally ((cs (List Int))) String
   (match cs
     ((cons wk (cons e (cons f (cons o (cons s (cons c (cons n (cons u nil))))))))
-     (append (utf8 " work=")
-       (append (show_nat wk)
-         (append (utf8 " settled=")
-           (append (show_nat e)
-             (append (utf8 " no=")
-               (append (show_nat f)
-                 (append (utf8 " out=")
-                   (append (show_nat o)
-                     (append (utf8 " stuck=")
-                       (append (show_nat s)
-                         (append (utf8 " cut=")
-                           (append (show_nat c)
-                             (append (utf8 " dead=")
-                               (append (show_nat n) (append (utf8 " unverified=") (show_nat u)))))))))))))))))
-    (_ nil)))
+     (String.append " work="
+       (String.append (Int.repr wk)
+         (String.append " settled="
+           (String.append (Int.repr e)
+             (String.append " no="
+               (String.append (Int.repr f)
+                 (String.append " out="
+                   (String.append (Int.repr o)
+                     (String.append " stuck="
+                       (String.append (Int.repr s)
+                         (String.append " cut="
+                           (String.append (Int.repr c)
+                             (String.append " dead="
+                               (String.append (Int.repr n)
+                                 (String.append " unverified=" (Int.repr u)))))))))))))))))
+    (_ "")))
 
 ;; ---- an answer's code into the sidecars -------------------------------------------------------
 ;; What was found for the holes of a function's body goes to the sidecar of the file the

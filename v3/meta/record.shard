@@ -55,10 +55,10 @@
   (match r
     ((RecDef _ _ _ _ k) k)))
 
-(type RxRes (RxOk (List SExpr)) (RxErr Symbol (List Int)))
-(type RdRes (RdOk (List RecDef)) (RdErr Symbol (List Int)))
-(type RwRes (RwOk SExpr) (RwErr Symbol (List Int)))
-(type RlRes (RlOk (List SExpr)) (RlErr Symbol (List Int)))
+(type RxRes (RxOk (List SExpr)) (RxErr Symbol String))
+(type RdRes (RdOk (List RecDef)) (RdErr Symbol String))
+(type RwRes (RwOk SExpr) (RwErr Symbol String))
+(type RlRes (RlOk (List SExpr)) (RlErr Symbol String))
 
 ;; the file's forms with every record expanded and every make / with rewritten
 (fn expand_records ((forms (List SExpr))) RxRes
@@ -124,14 +124,14 @@
      (match (record_head hd)
        (none
          (RdErr (sym "record_form")
-           (utf8 "(record NAME (ctor CTOR)? (FIELD TYPE)…) — NAME a symbol or (NAME P…)")))
+           "(record NAME (ctor CTOR)? (FIELD TYPE)…) — NAME a symbol or (NAME P…)"))
        ((some (Prod.mk n ps))
         (match entries
           ((cons (SList (cons (SSym c) (cons (SSym ctor) nil))) rest)
            (if (sym_eq c (sym "ctor")) (record_fields n ps ctor rest)
            (record_fields n ps (mk_ctor n) entries)))
           (_ (record_fields n ps (mk_ctor n) entries))))))
-    (_ (RdErr (sym "record_form") (utf8 "(record NAME (ctor CTOR)? (FIELD TYPE)…)")))))
+    (_ (RdErr (sym "record_form") "(record NAME (ctor CTOR)? (FIELD TYPE)…)"))))
 (fn record_head ((hd SExpr)) (Option (Prod Symbol (List Symbol)))
   (match hd
     ((SSym n) (some (Prod.mk n nil)))
@@ -151,12 +151,11 @@
   (match (rec_entries entries nil)
     (none
       (RdErr (sym "record_form")
-        (append (chars_of_sym n)
-          (utf8 ": a field is (FIELD TYPE), FIELD a symbol other than ctor, at least one"))))
+        (String.append (sym_str n)
+          ": a field is (FIELD TYPE), FIELD a symbol other than ctor, at least one")))
     ((some fs)
-     (if (dup_field fs)
-       (RdErr (sym "record_form") (append (chars_of_sym n) (utf8 ": a field twice")))
-       (RdOk (list (RecDef n ps ctor fs KRecord)))))))
+     (if (dup_field fs) (RdErr (sym "record_form") (String.append (sym_str n) ": a field twice"))
+     (RdOk (list (RecDef n ps ctor fs KRecord)))))))
 (fn rec_entries ((entries (List SExpr)) (acc (List (Prod Symbol SExpr))))
   (Option (List (Prod Symbol SExpr)))
   (measure (struct entries))
@@ -298,26 +297,22 @@
   (match items
     ((cons _ (cons (SSym n) entries))
      (match (find_record recs n)
-       (none
-         (RwErr (sym "record_make") (append (chars_of_sym n) (utf8 ": no such record in this file"))))
+       (none (RwErr (sym "record_make") (String.append (sym_str n) ": no such record in this file")))
        ((some (RecDef _ _ _ _ (KStruct true)))
         (RwErr (sym "record_make")
-          (append (chars_of_sym n)
-            (utf8 ": a structure with parameters — apply its constructor to them and the fields"))))
+          (String.append (sym_str n)
+            ": a structure with parameters — apply its constructor to them and the fields")))
        ((some rc)
         (match (entry_pairs entries nil)
-          (none
-            (RwErr (sym "record_make") (append (chars_of_sym n) (utf8 ": an entry is (FIELD V)"))))
+          (none (RwErr (sym "record_make") (String.append (sym_str n) ": an entry is (FIELD V)")))
           ((some es)
            (if (bool_not (= (List.length es) (List.length (rec_fields rc))))
-             (RwErr (sym "record_make")
-               (append (chars_of_sym n) (utf8 ": every field exactly once")))
+             (RwErr (sym "record_make") (String.append (sym_str n) ": every field exactly once"))
              (match (ordered (rec_fields rc) es nil)
                (none
-                 (RwErr (sym "record_make")
-                   (append (chars_of_sym n) (utf8 ": every field exactly once"))))
+                 (RwErr (sym "record_make") (String.append (sym_str n) ": every field exactly once")))
                ((some vs) (RwOk (SList (cons (SSym (rec_ctor rc)) vs)))))))))))
-    (_ (RwErr (sym "record_make") (utf8 "(make NAME (FIELD V)…)")))))
+    (_ (RwErr (sym "record_make") "(make NAME (FIELD V)…)"))))
 (fn entry_pairs ((es (List SExpr)) (acc (List (Prod Symbol SExpr))))
   (Option (List (Prod Symbol SExpr)))
   (measure (struct es))
@@ -348,38 +343,37 @@
   (match items
     ((cons _ (cons (SSym n) (cons e entries)))
      (match (find_record recs n)
-       (none
-         (RwErr (sym "record_with") (append (chars_of_sym n) (utf8 ": no such record in this file"))))
+       (none (RwErr (sym "record_with") (String.append (sym_str n) ": no such record in this file")))
        ((some (RecDef _ _ _ _ (KStruct true)))
         (RwErr (sym "record_with")
-          (append (chars_of_sym n)
-            (utf8 ": a structure with parameters — apply its constructor to them and the fields"))))
+          (String.append (sym_str n)
+            ": a structure with parameters — apply its constructor to them and the fields")))
        ((some rc)
         (match (entry_pairs entries nil)
-          (none (RwErr (sym "record_with") (utf8 "(with NAME E (FIELD V)…)")))
+          (none (RwErr (sym "record_with") "(with NAME E (FIELD V)…)"))
           ((some es)
            (if (bool_not (all_fields rc es))
-             (RwErr (sym "record_with") (append (chars_of_sym n) (utf8 ": no such field")))
+             (RwErr (sym "record_with") (String.append (sym_str n) ": no such field"))
              (match (rec_kind rc)
                (KRecord (RwOk (chain rc es e)))
                ((KStruct _) (struct_with rc e es)))))))))
-    (_ (RwErr (sym "record_with") (utf8 "(with NAME E (FIELD V)…)")))))
+    (_ (RwErr (sym "record_with") "(with NAME E (FIELD V)…)"))))
 ;; (with NAME E (FIELD V)…) over a structure → (NAME.mk A…): a field's entry, else its
 ;; projection of E — E bound once when it is not a name. A field kept whose type mentions an
 ;; updated one would need a cast, which the sugar never inserts: dependent_update
 (fn struct_with ((rc RecDef) (e SExpr) (es (List (Prod Symbol SExpr)))) RwRes
   (if (dup_field es)
-    (RwErr (sym "record_with") (append (chars_of_sym (rec_name rc)) (utf8 ": a field twice")))
+    (RwErr (sym "record_with") (String.append (sym_str (rec_name rc)) ": a field twice"))
     (match (stale_field (rec_fields rc) es)
       ((some (Prod.mk g f))
        (RwErr (sym "dependent_update")
-         (append (chars_of_sym (rec_name rc))
-           (append (utf8 ": the type of ")
-             (append (chars_of_sym g)
-               (append (utf8 " mentions the updated ")
-                 (append (chars_of_sym f)
-                   (append (utf8 " — supply ")
-                     (append (chars_of_sym g) (utf8 " too: no cast is inserted"))))))))))
+         (String.append (sym_str (rec_name rc))
+           (String.append ": the type of "
+             (String.append (sym_str g)
+               (String.append " mentions the updated "
+                 (String.append (sym_str f)
+                   (String.append " — supply "
+                     (String.append (sym_str g) " too: no cast is inserted")))))))))
       (none
         (match e
           ((SSym _)

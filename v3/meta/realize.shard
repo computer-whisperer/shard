@@ -119,17 +119,17 @@
 ;; flags per variable (innermost first): 2 the structural parameter, 1 a proper subterm of it, 0 other
 ;; a realization cannot wait for a callee (the loader parks a fn's definition, never a realize):
 ;; the pending callee is the obstacle no_l_meaning here
-(fn pending_as_runnable ((r (Option (Prod Symbol (List Int))))) (Option (Prod Symbol (List Int)))
+(fn pending_as_runnable ((r (Option (Prod Symbol String)))) (Option (Prod Symbol String))
   (match r
     ((some (Prod.mk e m))
      (if (sym_eq e (sym "callee_pending"))
        (some
          (Prod.mk (sym "no_l_meaning")
-           (append m (utf8 ": a fn without a definition has no L meaning (RUNNABLE)"))))
+           (String.append m ": a fn without a definition has no L meaning (RUNNABLE)")))
        r))
     (none none)))
 (fn check_calls ((es ESt) (env CheckedEnv) (id Name) (rec ERec) (flags (List Int)) (e ETerm))
-  (Option (Prod Symbol (List Int)))
+  (Option (Prod Symbol String))
   (measure (ETerm.size e))
   (match e
     ((EBVar _) none)
@@ -138,7 +138,8 @@
     ((EPrim _ as) (check_all es env id rec flags as))
     ((EExt f _)
      (some
-       (Prod.mk (sym "no_l_meaning") (append (show_name f) (utf8 ": an extern has no L meaning")))))
+       (Prod.mk (sym "no_l_meaning")
+         (String.append (sym_str (name_sym f)) ": an extern has no L meaning"))))
     ((ECall f as)
      (match (check_all es env id rec flags as)
        ((some x) (some x))
@@ -148,44 +149,43 @@
              (RecNone
                (some
                  (Prod.mk (sym "realize_recursion")
-                   (append (show_name id) (utf8 " calls itself without a measure")))))
+                   (String.append (sym_str (name_sym id)) " calls itself without a measure"))))
              ((RecStruct i)
               (match (List.get?Internal as i)
                 ((some (EBVar j))
                  (if (= (flag_at flags j) 1) none
                  (some
                    (Prod.mk (sym "realize_descent")
-                     (append (show_name id)
-                       (utf8
-                         ": a recursive call does not pass a proper subterm of the structural parameter"))))))
+                     (String.append (sym_str (name_sym id))
+                       ": a recursive call does not pass a proper subterm of the structural parameter")))))
                 (_
                   (some
                     (Prod.mk (sym "realize_descent")
-                      (append (show_name id)
-                        (utf8
-                          ": a recursive call does not pass a proper subterm of the structural parameter")))))))
+                      (String.append (sym_str (name_sym id))
+                        ": a recursive call does not pass a proper subterm of the structural parameter"))))))
              (_  ; a measure: the program's own term, or K's alone (RecLogical)
                (if (args_are_params as (List.length flags) 0)
                  (some
                    (Prod.mk (sym "realize_descent")
-                     (append (show_name id)
-                       (utf8 " calls itself on its own parameters — no measure decreases"))))
+                     (String.append (sym_str (name_sym id))
+                       " calls itself on its own parameters — no measure decreases")))
                  none)))
            (match (es_find_decl es f)
              ((some (EFn _ _ _ _ _ _))
               (match (env_find env f)
                 ((some _) none)
                 ;; a fn K holds no constant for: pending_as_runnable makes it no_l_meaning
-                (none (some (Prod.mk (sym "callee_pending") (show_name f))))))
+                (none (some (Prod.mk (sym "callee_pending") (sym_str (name_sym f)))))))
              ((some (ESig _ _ _ _)) none)
              ((some (EExtern _ _ _ _))
               (some
                 (Prod.mk (sym "no_l_meaning")
-                  (append (show_name f) (utf8 ": an extern has no L meaning")))))
+                  (String.append (sym_str (name_sym f)) ": an extern has no L meaning"))))
              (_
                (some
                  (Prod.mk (sym "realize_order")
-                   (append (show_name f) (utf8 ": cited before its realization is attached"))))))))))
+                   (String.append (sym_str (name_sym f))
+                     ": cited before its realization is attached")))))))))
     ((EMatch s arms)
      (match (check_calls es env id rec flags s)
        ((some x) (some x))
@@ -206,7 +206,7 @@
     ((ELam _ _ _) none)
     (EAbsurd none)))
 (fn check_all ((es ESt) (env CheckedEnv) (id Name) (rec ERec) (flags (List Int)) (ts (List ETerm)))
-  (Option (Prod Symbol (List Int)))
+  (Option (Prod Symbol String))
   (measure (List_ETerm.size ts))
   (match ts
     (nil none)
@@ -216,7 +216,7 @@
        (none (check_all es env id rec flags r))))))
 (fn check_arms
   ((es ESt) (env CheckedEnv) (id Name) (rec ERec) (flags (List Int)) (sflag Int) (arms (List EArm)))
-  (Option (Prod Symbol (List Int)))
+  (Option (Prod Symbol String))
   (measure (List_EArm.size arms))
   (match arms
     (nil none)
@@ -245,7 +245,7 @@
 (fulfills sub_flags.dec_4 (by (intro p w subs r h) (rw h) (rw List_EPat.size.eq_2) (arith)))
 (fn check_let
   ((es ESt) (env CheckedEnv) (id Name) (rec ERec) (flags (List Int)) (rs (List ETerm)) (b ETerm))
-  (Option (Prod Symbol (List Int)))
+  (Option (Prod Symbol String))
   (measure (+ (List_ETerm.size rs) (ETerm.size b)))
   (match rs
     (nil (check_calls es env id rec flags b))
@@ -328,12 +328,12 @@
     Bool)
   (RzErr Symbol (List Int)))
 ;; NAME's identity resolved through the scope: a definition of the environment
-(type RtRes (RtOk Name ConstantInfo) (RtErr Symbol (List Int)))
+(type RtRes (RtOk Name ConstantInfo) (RtErr Symbol String))
 (fn realize_target ((sc Scope) (env CheckedEnv) (n Name)) RtRes
   (match (resolve (cx0 sc env nil nil) n)
-    (RNone (RtErr (sym "unknown_constant") (show_name n)))
+    (RNone (RtErr (sym "unknown_constant") (sym_str (name_sym n))))
     ((RAmbiguous a b) (RtErr (sym "ambiguous_name") (ambiguous_msg n a b)))
-    ((RPend k) (RtErr (sym "pending_obligation") (show_name k)))
+    ((RPend k) (RtErr (sym "pending_obligation") (sym_str (name_sym k))))
     ((RName k _) (realize_info env k))))
 ;; the constant of identity k as a realization's target: a definition, no primitive
 (fn realize_info ((env CheckedEnv) (k Name)) RtRes
@@ -344,16 +344,14 @@
         (match (prim_l_identity k)
           ((some _)
            (RtErr (sym "realize_primitive")
-             (append (show_name k)
-               (utf8
-                 " is an entry of the primitive table: K's own rule realizes it, and a body cites it as a primitive"))))
+             (String.append (sym_str (name_sym k))
+               " is an entry of the primitive table: K's own rule realizes it, and a body cites it as a primitive")))
           (none (RtOk k info))))
        (_
          (RtErr (sym "realize_kind")
-           (append (show_name k)
-             (utf8
-               " is not a definition (an axiom, a theorem, a constructor or a type has no realization)"))))))
-    (none (RtErr (sym "unknown_constant") (show_name k)))))
+           (String.append (sym_str (name_sym k))
+             " is not a definition (an axiom, a theorem, a constructor or a type has no realization)")))))
+    (none (RtErr (sym "unknown_constant") (sym_str (name_sym k))))))
 ;; the E signature read from BINDERS RET, compared with the erasure of the L type
 (fn signature_matches
   ((es ESt)
@@ -363,41 +361,40 @@
    (rt EType)
    (bs (List SExpr))
    (ret SExpr))
-  (Option (List Int))
+  (Option String)
   (match (read_params es sc env false nil bs nil nil nil nil)
-    ((PmErr e m) (some (append (chars_of_sym e) (append (utf8 ": ") m))))
+    ((PmErr e m) (some (String.append (sym_str e) (String.append ": " m))))
     ((PmOk _ ptypes tps _ _)
      (match (read_ety es sc env tps ret)
-       ((TyErr e m) (some (append (chars_of_sym e) (append (utf8 ": ") m))))
+       ((TyErr e m) (some (String.append (sym_str e) (String.append ": " m))))
        ((TyOk ert _)
         (if (bool_not (= (count_types binds) (List.length tps)))
           (some
-            (append (utf8 "the L type has ")
-              (append (show_nat (count_types binds))
-                (append (utf8 " type parameters, the E signature ") (show_nat (List.length tps))))))
+            (String.append "the L type has "
+              (String.append (Nat.repr (count_types binds))
+                (String.append " type parameters, the E signature " (Nat.repr (List.length tps))))))
           (match (data_mismatch binds ptypes 0)
             ((some m) (some m))
             (none
-              (if (etype_eq ert rt) none
-              (some (utf8 "the result type differs from the L type's erasure")))))))))))
-(fn data_mismatch ((binds (List TBind)) (ptypes (List EType)) (i Int)) (Option (List Int))
+              (if (etype_eq ert rt) none (some "the result type differs from the L type's erasure"))))))))))
+(fn data_mismatch ((binds (List TBind)) (ptypes (List EType)) (i Int)) (Option String)
   (measure (struct binds))
   (match binds
     (nil
       (match ptypes
         (nil none)
-        (_ (some (utf8 "the E signature has more binders than the L type's erasure")))))
+        (_ (some "the E signature has more binders than the L type's erasure"))))
     ((cons (TBind n (BData ety) _) r)
      (match ptypes
-       (nil (some (append (utf8 "the E signature lacks the binder ") (show_name n))))
+       (nil (some (String.append "the E signature lacks the binder " (sym_str (name_sym n)))))
        ((cons p pr)
         (if (etype_eq p ety) (data_mismatch r pr (+ i 1))
         (some
-          (append (utf8 "the binder ")
-            (append (show_name n) (utf8 " has another type than the L type's erasure"))))))))
+          (String.append "the binder "
+            (String.append (sym_str (name_sym n)) " has another type than the L type's erasure")))))))
     ((cons _ r) (data_mismatch r ptypes i))))
 ;; the forms after RET without a trailing (equations THM…), and the clause's theorems
-(type Either4 (Left4 Symbol (List Int)) (Right4 (List Name)))
+(type Either4 (Left4 Symbol String) (Right4 (List Name)))
 (fn split_equations ((sc Scope) (env CheckedEnv) (rest (List SExpr))) (Prod (List SExpr) Either4)
   (match (rev rest)
     ((cons (SList (cons (SSym e) thms)) r)
@@ -410,15 +407,16 @@
     (nil (Right4 (rev acc)))
     ((cons (SSym x) r)
      (match (name_of_sym x)
-       (none (Left4 (sym "bad_name") (chars_of_sym x)))
+       (none (Left4 (sym "bad_name") (sym_str x)))
        ((some n)
         (match (resolve (cx0 sc env nil nil) n)
           ((RName k _) (thm_names sc env r (cons k acc)))
           ((RAmbiguous a b) (Left4 (sym "ambiguous_name") (ambiguous_msg n a b)))
-          ((RPend k) (Left4 (sym "pending_obligation") (show_name k)))
+          ((RPend k) (Left4 (sym "pending_obligation") (sym_str (name_sym k))))
           (RNone
-            (Left4 (sym "unknown_constant") (append (show_name n) (utf8 " (the equations clause)"))))))))
-    (_ (Left4 (sym "bad_shape") (utf8 "(equations THM…) names theorems")))))
+            (Left4 (sym "unknown_constant")
+              (String.append (sym_str (name_sym n)) " (the equations clause)")))))))
+    (_ (Left4 (sym "bad_shape") "(equations THM…) names theorems"))))
 ;; the theorem's identity for equation k: NAME.realize_k in the realizing module — a native
 ;; NAME already carries its module, an imported one is prefixed
 (fn eq_name ((sc Scope) (k Name) (i Int)) Name
@@ -437,22 +435,23 @@
        (none (RzErr (sym "bad_name") (chars_of_sym x)))
        ((some n)
         (match (realize_target sc env n)
-          ((RtErr e m) (RzErr e m))
+          ((RtErr e m) (RzErr e (utf8 m)))
           ((RtOk k info)
            (match (split_equations sc env rest0)
-             ((Prod.mk _ (Left4 e m)) (RzErr e m))
+             ((Prod.mk _ (Left4 e m)) (RzErr e (utf8 m)))
              ((Prod.mk rest (Right4 thms))
               (match (tele_of (w0 env) es sc info)
-                ((TeleErr e m) (RzErr e m))
+                ((TeleErr e m) (RzErr e (utf8 m)))
                 ((TeleOk w1 es1 (Tele ls binds rt rl))
                  (match (signature_matches es1 sc env binds rt (static_free binds bs) ret)
                    ((some m)
-                    (RzErr (sym "realize_signature") (append (show_name k) (append (utf8 ": ") m))))
+                    (RzErr (sym "realize_signature")
+                      (utf8 (String.append (sym_str (name_sym k)) (String.append ": " m)))))
                    (none
                      (match (static_signature w1 es1 sc env binds bs)
                        ((Prod.mk (Prod.mk w2 es2) (some m))
                         (RzErr (sym "realize_signature")
-                          (append (show_name k) (append (utf8 ": ") m))))
+                          (utf8 (String.append (sym_str (name_sym k)) (String.append ": " m)))))
                        ((Prod.mk (Prod.mk w2 es2) none)
                         (if (has_static binds)
                           (realize_template es2 sc env k w2 ls binds rt rl bs rest thms)
@@ -485,7 +484,7 @@
 ;; each static binder's written type `(-> D… R)` against the L type's domains and result as E types
 (fn static_signature
   ((w W) (es ESt) (sc Scope) (env CheckedEnv) (binds (List TBind)) (bs (List SExpr)))
-  (Prod (Prod W ESt) (Option (List Int)))
+  (Prod (Prod W ESt) (Option String))
   (match (read_params es sc env false nil (static_free binds bs) nil nil nil nil)
     ((PmErr _ _) (Prod.mk (Prod.mk w es) none))  ; signature_matches reported it
     ((PmOk _ _ tps _ _) (static_signature_go w es sc env tps (tbind_types binds) binds bs))))
@@ -498,7 +497,7 @@
    (tpl (List Expr))
    (binds (List TBind))
    (bs (List SExpr)))
-  (Prod (Prod W ESt) (Option (List Int)))
+  (Prod (Prod W ESt) (Option String))
   (measure (struct binds))
   (match binds
     (nil (Prod.mk (Prod.mk w es) none))
@@ -509,33 +508,36 @@
         (if (bool_not (sym_eq arrow (sym "->")))
           (Prod.mk (Prod.mk w es)
             (some
-              (append (utf8 "the binder ")
-                (append (show_name n) (utf8 " is a function in the L type: write (-> D… R)")))))
+              (String.append "the binder "
+                (String.append (sym_str (name_sym n))
+                  " is a function in the L type: write (-> D… R)"))))
           (match (read_etys es sc env tps wtys nil)
             ((Prod.mk (TyErr e m) _)
-             (Prod.mk (Prod.mk w es) (some (append (chars_of_sym e) (append (utf8 ": ") m)))))
+             (Prod.mk (Prod.mk w es) (some (String.append (sym_str e) (String.append ": " m)))))
             ((Prod.mk (TyOk _ _) written)
              (match (w_local_type w (fvar_id_of fv))
-               (none (Prod.mk (Prod.mk w es) (some (utf8 "a bound variable without a local"))))
+               (none (Prod.mk (Prod.mk w es) (some "a bound variable without a local")))
                ((some lty)
                 (match (static_etypes w es sc lty tpl nil (budget_depth))
                   ((Prod.mk (Prod.mk w1 es1) none)
                    (Prod.mk (Prod.mk w1 es1)
                      (some
-                       (append (utf8 "the binder ")
-                         (append (show_name n)
-                           (utf8 " has no function type over E types in the L type"))))))
+                       (String.append "the binder "
+                         (String.append (sym_str (name_sym n))
+                           " has no function type over E types in the L type")))))
                   ((Prod.mk (Prod.mk w1 es1) (some ltys))
                    (if (etypes_same written ltys) (static_signature_go w1 es1 sc env tps tpl r br)
                    (Prod.mk (Prod.mk w1 es1)
                      (some
-                       (append (utf8 "the binder ")
-                         (append (show_name n) (utf8 " has another type than the L type's erasure"))))))))))))))
+                       (String.append "the binder "
+                         (String.append (sym_str (name_sym n))
+                           " has another type than the L type's erasure")))))))))))))
        (_
          (Prod.mk (Prod.mk w es)
            (some
-             (append (utf8 "the binder ")
-               (append (show_name n) (utf8 " is a function in the L type: write (-> D… R)"))))))))
+             (String.append "the binder "
+               (String.append (sym_str (name_sym n))
+                 " is a function in the L type: write (-> D… R)")))))))
     ((cons _ r)
      (match bs
        ((cons _ br) (static_signature_go w es sc env tps tpl r br))
@@ -588,7 +590,7 @@
              (if (sym_eq r (sym "unknown_constant")) (unknown_in_body es sc m) (RzErr r m)))
             ((EOk e2 v _)
              (match (el_finish e2 v)
-               ((FinErr r m) (RzErr r m))
+               ((FinErr r m) (RzErr r (utf8 m)))
                ((FinOk b)
                 (match
                   (pj_equations (tr_new (el_w e2) es sc k (tbind_types binds)) (mk_const k ls) -1
@@ -598,7 +600,7 @@
                     thms
                     false
                     none)
-                  ((Prod.mk _ (Left3 r m)) (RzErr r m))
+                  ((Prod.mk _ (Left3 r m)) (RzErr r (utf8 m)))
                   ((Prod.mk _ (Right3 decls))
                    (RzTemplate k e2 b prec binds rt rl ls (el_aux e2) decls
                      (match prec
@@ -641,26 +643,26 @@
              (if (sym_eq r (sym "unknown_constant")) (unknown_in_body es sc m) (RzErr r m)))
             ((EOk e2 v _)
              (match (el_finish e2 v)
-               ((FinErr r m) (RzErr r m))
+               ((FinErr r m) (RzErr r (utf8 m)))
                ((FinOk b)
                 (let ((t (tr_new (el_w e2) es sc k (tbind_types binds))) (ents (binder_ents binds)))
                   (match (predef_rec t ents prec binds)
-                    ((Prod.mk _ (Left5r r m)) (RzErr r m))
+                    ((Prod.mk _ (Left5r r m)) (RzErr r (utf8 m)))
                     ((Prod.mk t0 (Right5r rec))
                      (match (erase t0 ents b (budget_depth))
-                       ((ErErr r m) (RzErr r m))
+                       ((ErErr r m) (RzErr r (utf8 m)))
                        ((ErOk t1 ebody)
                         (match
                           (pending_as_runnable
                             (check_calls (Tr.es t1) env k rec (param_flags (count_data binds) rec)
                               ebody))
-                          ((some (Prod.mk r m)) (RzErr r m))
+                          ((some (Prod.mk r m)) (RzErr r (utf8 m)))
                           (none
                             (match
                               (pj_equations t1 (mk_const k ls) -1 (tbind_fvars binds) rl b thms
                                 false
                                 none)
-                              ((Prod.mk _ (Left3 r m)) (RzErr r m))
+                              ((Prod.mk _ (Left3 r m)) (RzErr r (utf8 m)))
                               ((Prod.mk t2 (Right3 decls))
                                (RzOk (Tr.es t2)
                                  (EFn k (count_types binds) (bind_ptypes binds) rt rec ebody)
@@ -685,8 +687,8 @@
      (match (only_values (eresolve es sc n))
        ((cons (EHit id _ _) _)
         (RzErr (sym "no_l_meaning")
-          (append (show_name id)
-            (utf8
+          (utf8
+            (String.append (sym_str (name_sym id))
               ": a fn without a definition has no L meaning (RUNNABLE) — realize it, or make it a def"))))
        (nil (RzErr (sym "unknown_constant") m))))))
 (fn bind_tele ((e El) (binds (List TBind)) (bs (List SExpr))) El
@@ -711,7 +713,7 @@
     (none (es_register es k (sc_tag sc) (EIFn arity)))))
 
 ;; ---- the equations ----------------------------------------------
-(type Either3 (Left3 Symbol (List Int)) (Right3 (List Declaration)))
+(type Either3 (Left3 Symbol String) (Right3 (List Declaration)))
 ;; Eq.refl, or the clause's theorem applied to the binders — at the constant's solved levels
 ;; when it has as many universe parameters, at none when it has none
 ;; an equation's proof: the fixpoint's unfolding, or the cited theorem at the head's levels
@@ -773,15 +775,14 @@
    (wfv (Option Expr)))
   (Prod Tr Either3)
   (match (pj_leaves t binders binders rl body 256 nil)
-    ((Prod.mk t1 none)
-     (Prod.mk t1 (Left3 (sym "equation_form") (utf8 "a constructor no row covers"))))
+    ((Prod.mk t1 none) (Prod.mk t1 (Left3 (sym "equation_form") "a constructor no row covers")))
     ((Prod.mk t1 (some lvs))
      (if (bool_and (< 0 (List.length thms)) (bool_not (= (List.length thms) (List.length lvs))))
        (Prod.mk t1
          (Left3 (sym "equations_count")
-           (append (utf8 "the body has ")
-             (append (show_nat (List.length lvs))
-               (append (utf8 " equations, the clause names ") (show_nat (List.length thms)))))))
+           (String.append "the body has "
+             (String.append (Nat.repr (List.length lvs))
+               (String.append " equations, the clause names " (Nat.repr (List.length thms)))))))
        (pj_equation_decls t1 head selfid (rev lvs) thms dm wfv 1 nil)))))
 (fn pj_leaves
   ((t Tr) (lhs (List Expr)) (kept (List Expr)) (rl Expr) (body Expr) (fuel Int) (acc (List PjLeaf)))
@@ -1071,8 +1072,7 @@
                       ((Prod.mk t5 none)
                        (Prod.mk t5
                          (Left3 (sym "universe_arity")
-                           (utf8
-                             "a theorem of the equations clause takes neither no universe arguments nor the constant's"))))
+                           "a theorem of the equations clause takes neither no universe arguments nor the constant's")))
                       ((Prod.mk t5 (some proof))
                        (match (tr_lams t5 kept proof)
                          ((Prod.mk t6 value)
@@ -1119,21 +1119,22 @@
        (none (RzErr (sym "bad_name") (chars_of_sym x)))
        ((some n)
         (match (realize_target sc env n)
-          ((RtErr e m) (RzErr e m))
+          ((RtErr e m) (RzErr e (utf8 m)))
           ((RtOk k info) (view_of es sc env k info))))))
     (_ (RzErr (sym "bad_shape") (utf8 "(realize NAME (view))")))))
 ;; the program of the definition k: its value erased under its binders' roles
 (fn view_of ((es ESt) (sc Scope) (env CheckedEnv) (k Name) (info ConstantInfo)) RzRes
   (match (tele_of (w0 env) es sc info)
-    ((TeleErr e m) (RzErr e m))
+    ((TeleErr e m) (RzErr e (utf8 m)))
     ((TeleOk w1 es1 (Tele ls binds rt _))
      (if (has_static binds)
        (RzErr (sym "realize_signature")
-         (append (show_name k)
-           (utf8
+         (utf8
+           (String.append (sym_str (name_sym k))
              ": a function-typed binder — a realize template is supplied, never a view: write (realize NAME BINDERS RET BODY)")))
        (match (ci_value info)
-         (none (RzErr (sym "realize_kind") (append (show_name k) (utf8 " has no value"))))
+         (none
+           (RzErr (sym "realize_kind") (utf8 (String.append (sym_str (name_sym k)) " has no value"))))
          ((some v0)
           (match (w_inst_lparams w1 v0 (ci_lparams info) ls)
             ((Prod.mk w2 v)
@@ -1141,16 +1142,16 @@
                (match (peel_binders t v binds)
                  ((Prod.mk t1 body)
                   (match (erase t1 (binder_ents binds) body (budget_depth))
-                    ((ErErr e m) (RzErr e m))
+                    ((ErErr e m) (RzErr e (utf8 m)))
                     ((ErOk t2 ebody)
                      (if (takes_instances t2)
                        (RzErr (sym "function_value")
-                         (append (show_name k)
-                           (utf8
+                         (utf8
+                           (String.append (sym_str (name_sym k))
                              ": a derived view lifting a lambda or taking an instance — supply the body")))
                        (let ((ptypes (bind_ptypes binds)))
                          (match (classify_both (Tr.es t2) k (some_all (rev ptypes)) ebody RecNone)
-                           ((some (Prod.mk e m)) (RzErr e m))
+                           ((some (Prod.mk e m)) (RzErr e (utf8 m)))
                            (none
                              (RzOk (Tr.es t2) (EFn k (count_types binds) ptypes rt RecNone ebody)
                                nil

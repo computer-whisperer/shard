@@ -122,18 +122,19 @@
                       (if (dv_only_size (cons c1 caps)) (dv_size sc env w2 ty ind all ls params)
                       (if (bool_not (= (List.length all) 1))
                         (DvErr (sym "derive_shape")
-                          (append (show_name ind)
-                            (utf8
+                          (utf8
+                            (String.append (sym_str (name_sym ind))
                               ": a mutual type — one of several types that name each other: the one derivation that reads their block is its size, (derive TYPE size)")))
                       (if (< 0 nnested)
                         (DvErr (sym "derive_shape")
-                          (append (show_name ind)
-                            (utf8
+                          (utf8
+                            (String.append (sym_str (name_sym ind))
                               ": a type nested through another (a field whose type applies another type to it)")))
                       (if (< (List.length ctors) 1)
                         (DvErr (sym "derive_shape")
-                          (append (show_name ind)
-                            (utf8 ": a type without constructors has no value to compare or render")))
+                          (utf8
+                            (String.append (sym_str (name_sym ind))
+                              ": a type without constructors has no value to compare or render")))
                       (if (< 0 (List.length (expr_fvars ty nil)))
                         (DvErr (sym "derive_type") (append (show_expr ty) (utf8 " is not closed")))
                         (match (dv_type_args w2 params)
@@ -146,7 +147,9 @@
                            (match (dv_raw_ctors w3 ty ctors ls params nil)
                              ((Prod.mk _ none)
                               (DvErr (sym "derive_shape")
-                                (append (show_name ind) (utf8 ": K could not open a constructor"))))
+                                (utf8
+                                  (String.append (sym_str (name_sym ind))
+                                    ": K could not open a constructor"))))
                              ((Prod.mk _ (some raws))
                               (dv_caps
                                 (make DvCx (sc sc) (env env) (tys (dv_ty_s sc ty))
@@ -310,7 +313,7 @@
 ;; a minor read: the source of the minor, the motive its constructor's type belongs to, the
 ;; equation's binders, the constructor applied, the equation's right side
 (type DvMinor (DvMinor SExpr Int (List SExpr) SExpr SExpr))
-(type DvMins (DvMinsOk (List DvMinor)) (DvMinsErr Symbol (List Int)))
+(type DvMins (DvMinsOk (List DvMinor)) (DvMinsErr Symbol String))
 (fn dv_level_nat ((l Level)) (Option Int)
   (measure (struct l))
   (match l
@@ -332,9 +335,9 @@
         (match (dv_level_nums r)
           (none none)
           ((some t) (some (cons (SNum k) t)))))))))
-(fn dv_cite_text ((sc Scope) (n Name)) (List Int)
-  (if (native_decl sc n) (show_name n) (append (utf8 "Init.") (show_name n))))
-(fn dv_nat_s ((sc Scope)) SExpr (dv_s (dv_cite_text sc (n1 (sym "Nat")))))
+(fn dv_cite_text ((sc Scope) (n Name)) String
+  (if (native_decl sc n) (sym_str (name_sym n)) (String.append "Init." (sym_str (name_sym n)))))
+(fn dv_nat_s ((sc Scope)) SExpr (dv_s (utf8 (dv_cite_text sc (n1 (sym "Nat"))))))
 (fn dv_size_name ((a Expr)) (List Int) (append (dv_mangle a) (utf8 ".size")))
 (fn dv_size
   ((sc Scope)
@@ -358,23 +361,26 @@
           (match rinfo
             ((RecInfo _ _ _ ni nmot nmin _ _ _)
              (if (< 0 ni)
-               (DvErr (sym "derive_shape") (append (show_name ind) (utf8 ": an indexed family")))
+               (DvErr (sym "derive_shape")
+                 (utf8 (String.append (sym_str (name_sym ind)) ": an indexed family")))
                (match (w_inst_lparams w (ci_type rinfo) (ci_lparams rinfo) (cons (LSucc LZero) ls))
                  ((Prod.mk w1 rty)
                   (match (dv_inst_params w1 rty params)
                     ((Prod.mk _ none)
                      (DvErr (sym "derive_shape")
-                       (append (show_name ind)
-                         (utf8 ": the recursor does not take the type's arguments"))))
+                       (utf8
+                         (String.append (sym_str (name_sym ind))
+                           ": the recursor does not take the type's arguments"))))
                     ((Prod.mk w2 (some rty1))
                      (match (dv_open_motives w2 rty1 nmot nil)
                        ((Prod.mk _ none)
                         (DvErr (sym "derive_shape")
-                          (append (show_name ind)
-                            (utf8 ": the recursor's motives could not be opened"))))
+                          (utf8
+                            (String.append (sym_str (name_sym ind))
+                              ": the recursor's motives could not be opened"))))
                        ((Prod.mk w3 (some (Prod.mk rty2 mots)))
                         (match (dv_minors sc env w3 rty2 nmin mots 1 nil)
-                          ((DvMinsErr e m) (DvErr e m))
+                          ((DvMinsErr e m) (DvErr e (utf8 m)))
                           ((DvMinsOk mins)
                            (DvOk
                              (list
@@ -384,8 +390,12 @@
                                  (append
                                    (dv_size_defs sc all lstext (dv_tys_s sc params) mots mots mins 0)
                                    (dv_size_eqns sc mots mots mins 0)))))))))))))))
-            (_ (DvErr (sym "derive_shape") (append (show_name ind) (utf8 " has no recursor"))))))
-         (none (DvErr (sym "derive_shape") (append (show_name ind) (utf8 " has no recursor")))))))))
+            (_
+              (DvErr (sym "derive_shape")
+                (utf8 (String.append (sym_str (name_sym ind)) " has no recursor"))))))
+         (none
+           (DvErr (sym "derive_shape")
+             (utf8 (String.append (sym_str (name_sym ind)) " has no recursor")))))))))
 ;; where the type stands in its block, which is where its motive stands among the motives
 (fn dv_block_pos ((all (List Name)) (ind Name) (j Nat)) Nat
   (measure (struct all))
@@ -487,15 +497,14 @@
         (match (get_app_fn cod)
           ((FVar _ mid)
            (match (dv_mot_index mots mid 0)
-             (none (DvMinsErr (sym "derive_shape") (utf8 "a minor premise that ends in no motive")))
+             (none (DvMinsErr (sym "derive_shape") "a minor premise that ends in no motive"))
              ((some (Prod.mk j nm))
               (match (get_app_args cod)
                 ((cons capp nil)
                  (match (dv_minor_binders sc w1 mots fvs fvs 1 nil nil nil)
                    ((Prod.mk (Prod.mk fbs ihbs) (Prod.mk (some terms) _))
                     (match (dv_ctor_app sc env capp fvs)
-                      (none
-                        (DvMinsErr (sym "derive_shape") (utf8 "a minor premise over no constructor")))
+                      (none (DvMinsErr (sym "derive_shape") "a minor premise over no constructor"))
                       ((some cs)
                        (let ((rhs (dv_size_sum terms)) (ihsum (dv_size_sum (dv_ih_vars ihbs))))
                          (match (w_inst1 w1 body (mk_const (n1 (sym "Nat")) nil))  ; the minor's own binder is not cited after it
@@ -512,9 +521,9 @@
                                   rhs)
                                 acc))))))))
                    ((Prod.mk _ (Prod.mk none (Prod.mk e m))) (DvMinsErr e m))))
-                (_ (DvMinsErr (sym "derive_shape") (utf8 "a motive applied to more than its value")))))))
-          (_ (DvMinsErr (sym "derive_shape") (utf8 "a minor premise that ends in no motive")))))))
-    (_ (DvMinsErr (sym "derive_shape") (utf8 "the recursor has fewer minor premises than it says"))))))
+                (_ (DvMinsErr (sym "derive_shape") "a motive applied to more than its value"))))))
+          (_ (DvMinsErr (sym "derive_shape") "a minor premise that ends in no motive"))))))
+    (_ (DvMinsErr (sym "derive_shape") "the recursor has fewer minor premises than it says")))))
 ;; a minor's binders: a field `(v K TYPE)` — its type closed, no earlier field in it — or an
 ;; induction hypothesis `(h K Nat)`, which adds `(SIZE v)` of the field it is about to the sum
 (fn dv_minor_binders
@@ -527,17 +536,16 @@
    (fbs (List SExpr))
    (ihbs (List SExpr))
    (terms (List SExpr)))
-  (Prod (Prod (List SExpr) (List SExpr)) (Prod (Option (List SExpr)) (Prod Symbol (List Int))))
+  (Prod (Prod (List SExpr) (List SExpr)) (Prod (Option (List SExpr)) (Prod Symbol String)))
   (measure (struct fvs))
   (match fvs
     (nil
-      (Prod.mk (Prod.mk (rev fbs) (rev ihbs))
-        (Prod.mk (some (rev terms)) (Prod.mk (sym "none") nil))))
+      (Prod.mk (Prod.mk (rev fbs) (rev ihbs)) (Prod.mk (some (rev terms)) (Prod.mk (sym "none") ""))))
     ((cons fv r)
      (match (w_local_type w (fvar_id_of fv))
        (none
          (Prod.mk (Prod.mk nil nil)
-           (Prod.mk none (Prod.mk (sym "derive_shape") (utf8 "a binder without a type")))))
+           (Prod.mk none (Prod.mk (sym "derive_shape") "a binder without a type"))))
        ((some fty)
         (match (get_app_fn fty)
           ((FVar _ hid)
@@ -554,22 +562,20 @@
                      (Prod.mk (Prod.mk nil nil)
                        (Prod.mk none
                          (Prod.mk (sym "derive_field")
-                           (utf8 "an induction hypothesis about a term that is no field")))))))
+                           "an induction hypothesis about a term that is no field"))))))
                 (_
                   (Prod.mk (Prod.mk nil nil)
                     (Prod.mk none
-                      (Prod.mk (sym "derive_shape") (utf8 "a motive applied to more than its value")))))))
+                      (Prod.mk (sym "derive_shape") "a motive applied to more than its value"))))))
              (none
                (Prod.mk (Prod.mk nil nil)
-                 (Prod.mk none
-                   (Prod.mk (sym "derive_field") (utf8 "a field whose type is a variable")))))))
+                 (Prod.mk none (Prod.mk (sym "derive_field") "a field whose type is a variable"))))))
           (_
             (if (< 0 (List.length (expr_fvars fty nil)))
               (Prod.mk (Prod.mk nil nil)
                 (Prod.mk none
                   (Prod.mk (sym "derive_field")
-                    (utf8
-                      "a field whose type is over an earlier field, or a recursive field under a function: no size is derived"))))
+                    "a field whose type is over an earlier field, or a recursive field under a function: no size is derived")))
               (dv_minor_binders sc w mots all r (+ i 1)
                 (cons (dv_bind (dv_vname (utf8 "v") i) (dv_ty_s sc fty)) fbs)
                 ihbs
@@ -610,10 +616,10 @@
             ((some fs)
              (if (= np 0)
                (match fs
-                 (nil (some (dv_s (dv_cite_text sc c))))
-                 (_ (some (dv_ap (dv_s (dv_cite_text sc c)) fs))))
+                 (nil (some (dv_s (utf8 (dv_cite_text sc c)))))
+                 (_ (some (dv_ap (dv_s (utf8 (dv_cite_text sc c))) fs))))
                (some
-                 (dv_ap (dv_s (append (utf8 "@") (dv_cite_text sc c)))
+                 (dv_ap (dv_s (utf8 (String.append "@" (dv_cite_text sc c))))
                    (append (dv_tys_s sc (List.take np args)) fs))))))))
        (_ none)))
     (_ none)))
@@ -692,12 +698,13 @@
      (let ((lhs (dv_ap (dv_s nm) (list cs))))
        (cons
          (SList
-           (list (dv_s (utf8 "theorem")) (dv_s (append nm (append (utf8 ".eq_") (show_nat k))))
+           (list (dv_s (utf8 "theorem"))
+             (dv_s (append nm (utf8 (String.append ".eq_" (Int.repr k)))))
              (SList fbs)
              (dv_eqn lhs rhs)
              (SList
                (list (dv_s (utf8 "exact"))
-                 (dv_ap (dv_s (dv_cite_text sc (n2 (sym "Eq") (sym "refl")))) (list lhs))))))
+                 (dv_ap (dv_s (utf8 (dv_cite_text sc (n2 (sym "Eq") (sym "refl"))))) (list lhs))))))
          (dv_size_eqns_of sc nm r j (+ k 1))))))))
 
 ;; ---- the capabilities of one form ------------------------------------------------------------
@@ -735,8 +742,8 @@
      (if (sym_eq k (sym "ord"))
        (if (sym_eq p (sym "structural")) (dv_fresh cx k idx done)
        (DvCapErr (sym "derive_policy")
-         (append (chars_of_sym p)
-           (utf8
+         (utf8
+           (String.append (sym_str p)
              ": structural is the one policy — constructors in declaration order, fields left to right"))))
        (dv_bad_cap c)))
     ((SList (cons (SSym k) (cons (SSym by) (cons (SSym nm) nil))))
@@ -754,7 +761,8 @@
      (some
        (append (chars_of_sym k)
          (append (utf8 " at ")
-           (append (dv_show_ty (DvCx.ty cx)) (append (utf8 " is already derived: ") (show_name p)))))))
+           (append (dv_show_ty (DvCx.ty cx))
+             (utf8 (String.append " is already derived: " (sym_str (name_sym p)))))))))
     (nil none))))
 (fn dv_fresh ((cx DvCx) (k Symbol) (idx Bool) (done (List Symbol))) DvCap
   (match (dv_dup cx k done)
@@ -769,11 +777,11 @@
   (let ((t (DvCx.tys cx)))
     (if (sym_eq k (sym "eq"))
       (dv_l3 (dv_s (utf8 "forall")) (SList (list (dv_bind (utf8 "a") t) (dv_bind (utf8 "b") t)))
-        (dv_ap (dv_init (utf8 "Decidable"))
+        (dv_ap (dv_init "Decidable")
           (list (dv_l3 (dv_s (utf8 "=")) (dv_s (utf8 "a")) (dv_s (utf8 "b"))))))
     (if (sym_eq k (sym "ord"))
       (dv_l3 (dv_s (utf8 "forall")) (SList (list (dv_bind (utf8 "a") t) (dv_bind (utf8 "b") t)))
-        (dv_init (utf8 "Ordering")))
+        (dv_init "Ordering"))
       (dv_l3 (dv_s (utf8 "forall"))
         (SList (list (dv_bind (utf8 "a") t) (dv_bind (utf8 "rest") (dv_codes_ty))))
         (dv_codes_ty))))))
@@ -802,18 +810,21 @@
                    (nil (DvCapOk (list (DvGen (DvCx.ty cx) k p (sym "by") nil nil)) idx))
                    (_
                      (DvCapErr (sym "derive_by")
-                       (append (show_name p)
-                         (utf8 " has universe parameters: a procedure is cited at none"))))))
+                       (utf8
+                         (String.append (sym_str (name_sym p))
+                           " has universe parameters: a procedure is cited at none"))))))
                 (_
                   (DvCapErr (sym "derive_by")
                     (append (show_name p)
                       (append (utf8 " : ")
                         (append (show_expr (ci_type info))
                           (append (utf8 " — the capability's type is ") (show_expr want)))))))))))
-          (none (DvCapErr (sym "derive_by") (append (show_name p) (utf8 " is not a constant"))))))
+          (none
+            (DvCapErr (sym "derive_by")
+              (utf8 (String.append (sym_str (name_sym p)) " is not a constant"))))))
        (_
          (DvCapErr (sym "derive_by")
-           (append (chars_of_sym nm) (utf8 " names no one visible constant"))))))))
+           (utf8 (String.append (sym_str nm) " names no one visible constant"))))))))
 
 ;; ---- source, written ---------------------------------------------------------------------------
 (fn dv_s ((cs (List Int))) SExpr (SSym (sym_of_chars cs)))
@@ -822,9 +833,9 @@
 (fn dv_bind ((x (List Int)) (t SExpr)) SExpr (SList (list (dv_s x) t)))
 ;; an imported constant is cited under Init, a native one by its identity: neither spelling
 ;; depends on what the file opened
-(fn dv_init ((cs (List Int))) SExpr (dv_s (append (utf8 "Init.") cs)))
+(fn dv_init ((cs String)) SExpr (dv_s (utf8 (String.append "Init." cs))))
 (fn dv_cite_in ((sc Scope) (n Name)) SExpr
-  (if (native_decl sc n) (dv_s (show_name n)) (dv_init (show_name n))))
+  (if (native_decl sc n) (dv_s (show_name n)) (dv_init (sym_str (name_sym n)))))
 (fulfills dv_ty_s.dec_1 (by (intro sc t w1 w2 w3 h) (rw h) (exact (get_app_fn_lt w1 w2 w3))))
 (fulfills dv_ty_s.dec_2 (by (intro sc t w1 w2 w3 h) (exact (get_app_args_lt t))))
 (fulfills dv_tys_s.dec_1 (by (intro sc ts t r h) (rw h) (rw exprs_weight.eq_2) (arith)))
@@ -832,8 +843,10 @@
 (fn dv_cite ((cx DvCx) (n Name)) SExpr (dv_cite_in (DvCx.sc cx) n))
 (fn dv_at_cite ((cx DvCx) (n Name)) SExpr
   (dv_s
-    (append (utf8 "@")
-      (if (native_decl (DvCx.sc cx) n) (show_name n) (append (utf8 "Init.") (show_name n))))))
+    (utf8
+      (String.append "@"
+        (if (native_decl (DvCx.sc cx) n) (sym_str (name_sym n))
+        (String.append "Init." (sym_str (name_sym n))))))))
 ;; a generated variable: `x 1` — a space, which no source symbol holds, so no constructor of a
 ;; field's type bears its name (a pattern's bare symbol is a constructor where one exists)
 (fn dv_vname ((p (List Int)) (i Int)) (List Int) (append p (cons 32 (show_nat i))))
@@ -906,8 +919,8 @@
         (match (dv_inj cx cap c fields)
           (none
             (DvCsErr (sym "derive_needs")
-              (append (show_name c)
-                (utf8
+              (utf8
+                (String.append (sym_str (name_sym c))
                   ".inj is not in the environment — no constructor-structure bundle is generated for a type with parameters: register a procedure with (eq by NAME)"))))
           ((some inj) (dv_ctors cx cap r (cons (DvCtor c fields inj) acc)))))))))
 ;; a constructor's injectivity as the generated source uses it: the theorem `C.inj`, or the
@@ -967,8 +980,10 @@
                 (append (chars_of_sym cap)
                   (append (utf8 " at ")
                     (append (dv_show_ty t)
-                      (append (utf8 " are visible: ")
-                        (append (show_name q) (append (utf8 " and ") (show_name p))))))))))
+                      (utf8
+                        (String.append " are visible: "
+                          (String.append (sym_str (name_sym q))
+                            (String.append " and " (sym_str (name_sym p))))))))))))
            (nil
              (if (bool_and render (bool_not (dv_inductive cx t))) (dv_field_ok DvBlank)
              (dv_field_err (sym "derive_field") c
@@ -978,9 +993,9 @@
                      (append (dv_show_ty t)
                        (append (utf8 ": derive it first — (derive ")
                          (append (dv_show_ty t)
-                           (append (utf8 " ") (append (dv_cap_text cap) (utf8 ")"))))))))))))))))))))
-(fn dv_cap_text ((cap Symbol)) (List Int)
-  (if (sym_eq cap (sym "ord")) (utf8 "(ord structural)") (chars_of_sym cap)))
+                           (utf8 (String.append " " (String.append (dv_cap_text cap) ")"))))))))))))))))))))
+(fn dv_cap_text ((cap Symbol)) String
+  (if (sym_eq cap (sym "ord")) "(ord structural)" (sym_str cap)))
 (fn dv_inductive ((cx DvCx) (t Expr)) Bool
   (match (get_app_fn t)
     ((Const _ n _)
@@ -1000,8 +1015,8 @@
     ((cons n r) (if (dv_has cx n) (dv_first_missing cx r) (some n)))))
 (fn dv_needs ((n Name)) DvCap
   (DvCapErr (sym "derive_needs")
-    (append (show_name n)
-      (utf8
+    (utf8
+      (String.append (sym_str (name_sym n))
         " is not visible here, and the generated source cites it: import the library file that declares it (std/derive.shard for a rendering)"))))
 (fn dv_recursive ((cs (List DvCtor))) Bool
   (measure (struct cs))
@@ -1055,8 +1070,7 @@
       (list
         (DvGen (DvCx.ty cx) (sym "idx") (dv_ident cx (utf8 "ctorIdx")) (sym "structural") nil
           (list
-            (dv_fn cx (utf8 "ctorIdx") (list (dv_bind (utf8 "a") (DvCx.tys cx)))
-              (dv_init (utf8 "Nat"))
+            (dv_fn cx (utf8 "ctorIdx") (list (dv_bind (utf8 "a") (DvCx.tys cx))) (dv_init "Nat")
               false
               (dv_match (dv_s (utf8 "a")) (dv_idx_rows cx (DvCx.raws cx) 0))))))))))
 (fn dv_idx_rows ((cx DvCx) (raws (List (Prod Name (List DvRaw)))) (i Int)) (List SExpr)
@@ -1093,7 +1107,7 @@
                    (list
                      (dv_fn cx (utf8 "decEq")
                        (list (dv_bind (utf8 "a") (DvCx.tys cx)) (dv_bind (utf8 "b") (DvCx.tys cx)))
-                       (dv_ap (dv_init (utf8 "Decidable"))
+                       (dv_ap (dv_init "Decidable")
                          (list (dv_eqn (dv_s (utf8 "a")) (dv_s (utf8 "b")))))
                        (dv_recursive cs)
                        (dv_match (dv_s (utf8 "a")) (dv_eq_rows cx cs cs)))))))
@@ -1123,52 +1137,49 @@
          (dv_eq_inner cx c fs inj r))))))
 ;; two constructors: their indices differ, and the index is a function
 (fn dv_eq_differ ((cx DvCx) (tx SExpr) (ty SExpr)) SExpr
-  (dv_ap (dv_init (utf8 "Decidable.isFalse"))
+  (dv_ap (dv_init "Decidable.isFalse")
     (list
       (dv_l3 (dv_s (utf8 "fun")) (SList (list (dv_bind (utf8 "h") (dv_eqn tx ty))))
         (dv_ap (dv_s (utf8 "@Init.Nat.ne_of_beq_eq_false"))
           (list (dv_idx_of cx tx) (dv_idx_of cx ty)
-            (dv_ap (dv_init (utf8 "Eq.refl")) (list (dv_init (utf8 "Bool.false"))))
-            (dv_ap (dv_init (utf8 "congrArg"))
-              (list (dv_cite cx (dv_idx_name cx)) (dv_s (utf8 "h"))))))))))
+            (dv_ap (dv_init "Eq.refl") (list (dv_init "Bool.false")))
+            (dv_ap (dv_init "congrArg") (list (dv_cite cx (dv_idx_name cx)) (dv_s (utf8 "h"))))))))))
 ;; one constructor: field m decides, the rest under its equation; `goal` is the row's equation
 (fn dv_eq_same
   ((cx DvCx) (c Name) (fs (List DvField)) (inj DvInj) (goal SExpr) (m Int) (rest (List DvField)))
   SExpr
   (measure (struct rest))
   (match rest
-    (nil (dv_ap (dv_init (utf8 "Decidable.isTrue")) (list (dv_eq_cong cx c (List.length fs)))))
+    (nil (dv_ap (dv_init "Decidable.isTrue") (list (dv_eq_cong cx c (List.length fs)))))
     ((cons f r)
      (let ((x (dv_var (utf8 "x") m)) (y (dv_var (utf8 "y") m)))
        (dv_ap (dv_s (utf8 "@Init.dite"))
-         (list (dv_ap (dv_init (utf8 "Decidable")) (list goal)) (dv_eqn x y) (dv_eq_dec cx f x y)
+         (list (dv_ap (dv_init "Decidable") (list goal)) (dv_eqn x y) (dv_eq_dec cx f x y)
            (dv_l3 (dv_s (utf8 "fun")) (SList (list (dv_bind (dv_vname (utf8 "e") m) (dv_eqn x y))))
              (dv_eq_same cx c fs inj goal (+ m 1) r))
            (dv_l3 (dv_s (utf8 "fun"))
              (SList
-               (list
-                 (dv_bind (dv_vname (utf8 "n") m) (dv_ap (dv_init (utf8 "Not")) (list (dv_eqn x y))))))
-             (dv_ap (dv_init (utf8 "Decidable.isFalse"))
+               (list (dv_bind (dv_vname (utf8 "n") m) (dv_ap (dv_init "Not") (list (dv_eqn x y))))))
+             (dv_ap (dv_init "Decidable.isFalse")
                (list
                  (dv_l3 (dv_s (utf8 "fun")) (SList (list (dv_bind (utf8 "h") goal)))
                    (dv_ap (dv_var (utf8 "n") m) (list (dv_eq_inj cx c inj (List.length fs) m)))))))))))))
 (fn dv_eq_dec ((cx DvCx) (f DvField) (x SExpr) (y SExpr)) SExpr
   (match f
     (DvSelf (dv_ap (dv_s (dv_short cx (utf8 "decEq"))) (list x y)))
-    (DvNat (dv_ap (dv_init (utf8 "Nat.decEq")) (list x y)))
-    (DvInt (dv_ap (dv_init (utf8 "Int.decEq")) (list x y)))
-    (DvBool (dv_ap (dv_init (utf8 "instDecidableEqBool")) (list x y)))
+    (DvNat (dv_ap (dv_init "Nat.decEq") (list x y)))
+    (DvInt (dv_ap (dv_init "Int.decEq") (list x y)))
+    (DvBool (dv_ap (dv_init "instDecidableEqBool") (list x y)))
     ((DvProc p) (dv_ap (dv_cite cx p) (list x y)))
     (DvBlank (dv_s (utf8 "_")))))
 ;; C x… = C y… from e1 … ek: congrArg on the first, congr on each further one
 (fn dv_eq_cong ((cx DvCx) (c Name) (k Int)) SExpr
-  (if (< k 1) (dv_init (utf8 "rfl"))
-  (dv_eq_cong_go 2 k
-    (dv_ap (dv_init (utf8 "congrArg")) (list (dv_ctor_fn cx c) (dv_var (utf8 "e") 1))))))
+  (if (< k 1) (dv_init "rfl")
+  (dv_eq_cong_go 2 k (dv_ap (dv_init "congrArg") (list (dv_ctor_fn cx c) (dv_var (utf8 "e") 1))))))
 (fn dv_eq_cong_go ((m Int) (k Int) (acc SExpr)) SExpr
   (measure (Int.natAbs (- (+ k 1) m)))
   (if (< k m) acc
-  (dv_eq_cong_go (+ m 1) k (dv_ap (dv_init (utf8 "congr")) (list acc (dv_var (utf8 "e") m))))))
+  (dv_eq_cong_go (+ m 1) k (dv_ap (dv_init "congr") (list acc (dv_var (utf8 "e") m))))))
 (fulfills dv_eq_cong_go.dec_1 (by (intro p h) (apply natAbs_lt (arith) (arith))))
 ;; x_m = y_m from h : C x… = C y…
 (fn dv_eq_inj ((cx DvCx) (c Name) (inj DvInj) (k Int) (m Int)) SExpr
@@ -1176,10 +1187,10 @@
     ((DvInjThm thm)
      (let ((base (dv_ap (dv_cite cx thm) (list (dv_s (utf8 "h"))))))
        (if (= k 1) base
-       (if (< m k) (dv_ap (dv_init (utf8 "And.left")) (list (dv_rights base (- m 1))))
+       (if (< m k) (dv_ap (dv_init "And.left") (list (dv_rights base (- m 1))))
        (dv_rights base (- k 1))))))
     (_
-      (dv_ap (dv_init (utf8 "congrArg"))
+      (dv_ap (dv_init "congrArg")
         (list
           (dv_l3 (dv_s (utf8 "fun")) (SList (list (dv_bind (utf8 "t") (DvCx.tys cx))))
             (SList
@@ -1187,7 +1198,7 @@
           (dv_s (utf8 "h")))))))
 (fn dv_rights ((base SExpr) (k Int)) SExpr
   (measure (Int.natAbs k))
-  (if (< k 1) base (dv_rights (dv_ap (dv_init (utf8 "And.right")) (list base)) (- k 1))))
+  (if (< k 1) base (dv_rights (dv_ap (dv_init "And.right") (list base)) (- k 1))))
 (fulfills dv_rights.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
 
 ;; ---- ord ---------------------------------------------------------------------------------------
@@ -1210,11 +1221,11 @@
                    (list
                      (dv_fn cx (utf8 "compare")
                        (list (dv_bind (utf8 "a") (DvCx.tys cx)) (dv_bind (utf8 "b") (DvCx.tys cx)))
-                       (dv_init (utf8 "Ordering"))
+                       (dv_init "Ordering")
                        (dv_recursive cs)
                        (dv_match (dv_s (utf8 "a")) (dv_ord_rows cx cs n 0)))))))
              (bool_or idx (< 2 n)))))))))
-(fn dv_ordering ((k (List Int))) SExpr (dv_init (append (utf8 "Ordering.") k)))
+(fn dv_ordering ((k String)) SExpr (dv_init (String.append "Ordering." k)))
 (fn dv_ord_rows ((cx DvCx) (cs (List DvCtor)) (n Int) (i Int)) (List SExpr)
   (measure (struct cs))
   (match cs
@@ -1232,35 +1243,33 @@
   (if (< n 2) nil
   (list
     (dv_row (dv_s (utf8 "_"))
-      (if (< i 1) (dv_ordering (utf8 "lt"))
-      (if (= i (- n 1)) (dv_ordering (utf8 "gt"))
+      (if (< i 1) (dv_ordering "lt")
+      (if (= i (- n 1)) (dv_ordering "gt")
       (SList
         (list (dv_s (utf8 "if")) (dv_l3 (dv_s (utf8 "<")) (dv_idx_of cx (dv_s (utf8 "b"))) (SNum i))
-          (dv_ordering (utf8 "gt"))
-          (dv_ordering (utf8 "lt"))))))))))
+          (dv_ordering "gt")
+          (dv_ordering "lt")))))))))
 (fn dv_ord_chain ((cx DvCx) (m Int) (fs (List DvField))) SExpr
   (measure (struct fs))
   (match fs
-    (nil (dv_ordering (utf8 "eq")))
+    (nil (dv_ordering "eq"))
     ((cons f nil) (dv_ord_cmp cx f (dv_var (utf8 "x") m) (dv_var (utf8 "y") m)))
     ((cons f r)
      (dv_match (dv_ord_cmp cx f (dv_var (utf8 "x") m) (dv_var (utf8 "y") m))
-       (list (dv_row (dv_ordering (utf8 "lt")) (dv_ordering (utf8 "lt")))
-         (dv_row (dv_ordering (utf8 "eq")) (dv_ord_chain cx (+ m 1) r))
-         (dv_row (dv_ordering (utf8 "gt")) (dv_ordering (utf8 "gt"))))))))
+       (list (dv_row (dv_ordering "lt") (dv_ordering "lt"))
+         (dv_row (dv_ordering "eq") (dv_ord_chain cx (+ m 1) r))
+         (dv_row (dv_ordering "gt") (dv_ordering "gt")))))))
 (fn dv_ord_cmp ((cx DvCx) (f DvField) (x SExpr) (y SExpr)) SExpr
   (match f
     (DvSelf (dv_ap (dv_s (dv_short cx (utf8 "compare"))) (list x y)))
     ((DvProc p) (dv_ap (dv_cite cx p) (list x y)))
     (_
       (SList
-        (list (dv_s (utf8 "if")) (dv_l3 (dv_s (utf8 "<")) x y) (dv_ordering (utf8 "lt"))
-          (SList
-            (list (dv_s (utf8 "if")) (dv_eqn x y) (dv_ordering (utf8 "eq"))
-              (dv_ordering (utf8 "gt")))))))))
+        (list (dv_s (utf8 "if")) (dv_l3 (dv_s (utf8 "<")) x y) (dv_ordering "lt")
+          (SList (list (dv_s (utf8 "if")) (dv_eqn x y) (dv_ordering "eq") (dv_ordering "gt"))))))))
 
 ;; ---- render ------------------------------------------------------------------------------------
-(fn dv_codes_ty () SExpr (dv_ap (dv_init (utf8 "List")) (list (dv_init (utf8 "Nat")))))
+(fn dv_codes_ty () SExpr (dv_ap (dv_init "List") (list (dv_init "Nat"))))
 (fn dv_bytes_of_nats () Name
   (Str (Str (Str (Str Anon (sym "std")) (sym "bytes")) (sym "Bytes")) (sym "ofNats")))
 (fn dv_render ((cx DvCx) (idx Bool)) DvCap
@@ -1284,12 +1293,12 @@
                    (dv_recursive cs)
                    (dv_match (dv_s (utf8 "a")) (dv_render_rows cx cs)))
                  (dv_fn cx (utf8 "render") (list (dv_bind (utf8 "a") (DvCx.tys cx)))
-                   (dv_init (utf8 "ByteArray"))
+                   (dv_init "ByteArray")
                    false
                    (dv_ap (dv_s (show_name (dv_bytes_of_nats)))
                      (list
                        (dv_ap (dv_s (show_name (dv_ident cx (utf8 "renderOnto"))))
-                         (list (dv_s (utf8 "a")) (dv_init (utf8 "List.nil"))))))))))
+                         (list (dv_s (utf8 "a")) (dv_init "List.nil")))))))))
            idx))))))
 ;; `NAME` for a constructor without fields, `(NAME F…)` with: the name's bytes, a space before
 ;; each field, the fields left to right, each before what follows it
@@ -1322,7 +1331,7 @@
              (dv_ap (dv_s (dv_short cx (utf8 "renderOnto"))) (list (dv_var (utf8 "x") m) next)))
            ((DvProc p) (dv_ap (dv_cite cx p) (list (dv_var (utf8 "x") m) next)))
            (_ (dv_code 95 next))))))))
-(fn dv_code ((c Int) (tail SExpr)) SExpr (dv_l3 (dv_init (utf8 "List.cons")) (SNum c) tail))
+(fn dv_code ((c Int) (tail SExpr)) SExpr (dv_l3 (dv_init "List.cons") (SNum c) tail))
 (fn dv_codes ((bs (List Int)) (tail SExpr)) SExpr
   (measure (struct bs))
   (match bs
