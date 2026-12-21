@@ -1551,7 +1551,7 @@ by hand, that the tree so left is the tree the flat printer is tied on (`cst_sta
   where the memory is mS but for the range and the range lies apart from the input's
   bytes, a list held as pieces at a word is `nds_at` at that word, and the parse's answer
   is no deeper than a thousand. By hand, by induction on a bound of the list's size.
-- PROVEN with no proof written: twenty theorems in five and a half minutes, each linked on
+- PROVEN with no proof written: twenty theorems in under five minutes, each linked on
   no parameter. The limit of a thousand made a thousand and one leaves the three ties of
   a frame opened open; a list's node made with the number of levels leaves the closing
   function's.
