@@ -93,12 +93,13 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,251 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,253 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,136 are definitions in the logic — 4,792 of them the rows of one generated table, 5,344
-written, all of K's among them —, and the other 115
-are type-checked and run as programs, all of the search's library and the three calls of the
-view that start a search and go on with one: six
+10,137 are definitions in the logic — 4,792 of them the rows of one generated table, 5,345
+written, all of K's among them —, and the other 116
+are type-checked and run as programs, all of the search's library and four calls of the
+view over it — the three that start a search and go on with one, and the one that gives a
+function's value over what it reaches —: six
 functions call themselves with no measure, 30 call each other with none, and the rest call
 those. What is proven about a toolchain function is that its recursion ends, for 819 of
 them (2,063 proofs

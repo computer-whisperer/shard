@@ -369,7 +369,24 @@ entries are explained under "Measured" at the end.
   one call that takes the command line: the command line, its defaults and its exit codes
   are the program's, and what it prints is built from values. These calls have one consumer
   and are shaped for it — `program_run` is a command's run with effects, not the evaluation
-  of a function; a program that wants that asks for `run` (`META.md` §4.6).
+  of a function; a program that wants that asks for `program_value` (the next entry).
+- A function's value is one call of the view, `program_value`, built when a program first
+  asked for it — a build of the compile step, which has the evaluator compute an
+  executable's bytes where K's own evaluation gives out (the owner's ruling on that is the
+  compile step's to record). It is `META.md` §4.6's sketch `run` under another name: a
+  client opens the view whole, and a bare `run` there would be refused beside any function
+  of the client's own of that name (`LAW.md` §6, 11). It goes through the door `load --run`
+  goes through, without the World (`run.shard` `value_load`): arguments checked against the
+  function's parameter types, a function that takes evidence refused; not the evaluator's
+  assumed door, where the caller answers for the arguments — its first use decides what
+  bytes a file holds. It answers `(Tried EvRes)`: how a run ended, or a refusal with its
+  text where nothing ran; not `EvRes` alone, which has no place for the text of a link
+  error or of a wrong argument. It links what the function reaches and nothing else, as a
+  search's ground does (`finder.shard` `goal_reach`): a session's whole program holds
+  views' signatures and thousands of functions the call never runs. For that walk, the
+  search library's, which has no measure, it is a program and no definition — the fourth
+  such call of the view. The choices are the agent's, told to the asking session; not put
+  to the owner one by one.
 - A program's run with effects is a definition. The loop over its host calls (`ev.shard`
   `run_loop`) goes on from the halt the machine returned at an extern; it counts the calls the
   run may still make and descends by that count, and a run starts at 10^18
@@ -6131,3 +6148,7 @@ measurements; measure again before building on one.
   reader's on all 32 closures (191,837 declarations) on the bootstrap, and the checked load
   of the loader's root gives it too. The census: 10,251 functions, 10,136 definitions, 115
   programs; 2,063 obligations of 819 functions — the five new functions all definitions.
+- The view's call for a function's value (2026-12-21; `program_value`): the census 10,253
+  functions, 10,137 definitions, 116 programs — the call itself a program, its worker a
+  definition; parity's declarations 191,854 for 191,837. Its cost on a function the size a
+  build asks of it was not measured here.

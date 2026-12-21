@@ -483,18 +483,32 @@ writes the term as source (§4.7) and builds the tree around it.
 (sig fn program_c ((s Session) (file (List Int))) (Tried Emitted))    ; `emit_prog`: the C text of a binary
 (sig fn program_run ((s Session) (entry Name) (argv (List (List Int))) (fuel Int)
                      (trace (List Int)) (lowered Bool) (w World)) (Prod RunRes World))  ; `run_load`
+(sig fn program_value ((s Session) (f Name) (args (List Val)) (fuel Int)) (Tried EvRes))  ; `value_load`
 (sig fn name_read ((text (List Int))) (Option Name))
 (fn program ((s Session) (f Name)) (Option EDecl))                    ; today: `prog_find` on the session's programs
-(fn run ((s Session) (f Name) (args (List Val)) (fuel Int)) EvRes)    ; today: `ev` on the session's programs
 (fn search ((s Session) (ask Ask)) FindRes)                           ; today: `find_in` (`v3/meta/finder.shard`)
 ```
 
-The first five are built: what the loader's command does with the program a session's files
-yielded — its canonical text, the table of what its reading takes from K about Init, its C text
-(`Emitted`, `v3/ast/prog.shard`: the files, the one that holds `main`, the counts), and its run
-from an entry with effects, the entry's arguments given as text and checked before anything
-runs (`RunRes`, `v3/ast/prog.shard`). `load` is their caller, and they are shaped for it: a
-program that wants a function's value, not a command's run, waits for `run` below.
+The first six are built. Four are what the loader's command does with the program a session's
+files yielded — its canonical text, the table of what its reading takes from K about Init, its
+C text (`Emitted`, `v3/ast/prog.shard`: the files, the one that holds `main`, the counts), and
+its run from an entry with effects, the entry's arguments given as text and checked before
+anything runs (`RunRes`, `v3/ast/prog.shard`). `load` is their caller, and they are shaped for
+it.
+
+`program_value` is for a program that wants a function's VALUE, not a command's run: the
+function `f` of the session's program on arguments it hands over as values (`Val`), run by the
+evaluator with no effects. What `f` reaches of the program is linked and nothing else of it,
+so a session that holds views' signatures, or programs the evaluator does not link, answers
+all the same, and a large session costs the call only what `f` reaches. The arguments are
+held to the types `f`'s binders state, and a function that takes evidence its program does
+not carry is refused, both before anything runs — the door `load --run` goes through, without
+the World. The answer is how the run ended (`EvRes`: a value; out of fuel; a resource
+exhausted; stuck at a function, one within reach that has no program among them, an extern),
+or a refusal where nothing ran. Its first caller is a build of the compile step, which has
+the evaluator compute the bytes of an executable where K's own evaluation gives out
+(`v3/compile`). It is a program with no definition in the logic, as the three calls of a
+search below are: nothing is proved through it.
 
 `program` is what a compile step reads: the function as it runs. `search` answers with source
 trees: the code for a hole, or a function's form.
@@ -507,7 +521,7 @@ parameter a function recurs on where its code makes it call itself. The tree was
 the scope of the module it is to stand in, as the program the search replayed (§4.7). An
 answer whose code has no source is an answer still — the search found it and `ev` confirmed it
 — and holds the refusal where the tree would be. The command prints a tree by the one writer of
-text. Not in the view: `program`, `run`, and `search` as sketched above — an answer with
+text. Not in the view: `program`, and `search` as sketched above — an answer with
 code. `Ask` names its goal and functions as text, as a command line gives them; a call of the
 view takes names.
 
@@ -829,7 +843,8 @@ because it is a source tree.
 | a step given a checked term | each `step_…` elaborates, then works | a second entry after the elaboration, for the steps a consumer needs |
 | `engine_prove`, `script_source`, `script_read`, §4.5 | exist (`engine_goal`, `nodes_sx`, `read_block`) | none |
 | `program_text`, `facts_text`, `program_c`, `program_run` | `dump_prog`, `facts_lines`, `emit_prog`, `run_load` | none: in the view, for `load` |
-| `program`, `run` | `prog_find`, `ev` | none; not in the view |
+| `program_value` | `value_load` (`run.shard`): `ev`'s checked door on what the function reaches | none: in the view |
+| `program` | `prog_find` | none; not in the view |
 | `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. In the view: a search of a goal's values whose told functions the program answers (`search_ground`, `search_start` and four more, §4.6); the answer with code is not |
 | writing back (§4.7) | seven printers, each to bytes, in seven files | one writer of text; one function from each tree to a source tree, exact or shown; four of the seven deleted as their callers move. Done: a source tree to text, a checked term, a program's term as a search finds it; the search's printer is deleted |
 | keeping | `sidecar.shard`; the writers are `v3/tools/prove.shard`, through the view, and `finder.shard` | none needed |
