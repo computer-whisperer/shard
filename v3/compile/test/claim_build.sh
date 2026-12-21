@@ -47,7 +47,14 @@
 # doubles), on four parts — the system call, the platform's input and output, its memory
 # module, the reader —, and of its file the processor's runs are held, under limits on its
 # address space among them, and no case on the model (the runner gives a kernel
-# no file) — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
+# no file) — and `flat`, by hand, functions with no file: THE FORMATTER'S FLAT PRINTER, its
+# text unchanged, two functions that call each other over the formatter's tree — a type that
+# holds a list of itself, standing as blocks of five words (examples/flat/cst_at.shard) —,
+# tied within a depth in the form that may end early, a byte of the text pushed only where
+# the push's own test found room (v3/compile/lib/heap_f.shard `made`); with its ties are
+# held the copies of the formatter's parser and printer, line for line, and A RUN OF THE
+# CODE AGAINST THE MEANING BY AN ENGINE (test/flat_code.shard), the parser's code, which no
+# tie holds yet, among it — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
 # A VIEW, built on its own and linked: a script of its own (seam_link.sh), run here as a
 # program of the sweep. Each is a
 # project's own program: it links the toolchain's view (v3/meta) and the library that builds a
@@ -114,13 +121,13 @@ peak() {
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
-    fills|own|ownf|scratch|hop) echo 5;;
+    fills|own|ownf|flat|scratch|hop) echo 5;;
     *) echo 7;;
   esac
 }
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror duo tree mend scratch hop fills own ownf lex tell
+  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror duo tree mend scratch hop fills own ownf flat lex tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -211,10 +218,11 @@ case $P in
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
   own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
+  flat)  TIES="heap_alloc_tie byte_push_tie fl_push_tie fl_copy_tie fl_items_of fl_node_tie"; FACTS=; FILE=;;
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
   lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
-  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, lex, tell)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, flat, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -252,6 +260,29 @@ done
 if [ "$P" = lex ]; then
   trim() { awk '{ l[NR] = $0 } END { n = NR; while (n > 0 && l[n] == "") n--; for (i = 1; i <= n; i++) print l[i] }'; }
   checks=$((checks+1)); diff <(sed -n '/^;; ---- bytes/,$p' $E/lex_src.shard | trim) <(sed -n '/^;; ---- bytes/,/^;; ---- the parser/p' v3/tools/shardfmt/print/cst.shard | sed '$d' | trim) > "$OUT/copy.txt" 2>&1 && [ -s $E/lex_src.shard ] || { bad "lex_src.shard is not the lexer of v3/tools/shardfmt/print/cst.shard, line for line"; head -6 "$OUT/copy.txt" | cut -c1-200; }
+fi
+# `flat`'s meanings are the formatter's parser and its flat printer, THEIR TEXT UNCHANGED: the
+# copies are the spans of the printer's two files, line for line. And THE CODE IS RUN AGAINST
+# THE MEANING by an engine (test/flat_code.shard): the lexer's loop, the parser's code — of
+# which no tie is proven yet — and the printer's, on sources that have every kind of node,
+# a blank line, both kinds of comment, and no reading: the tree read back from its blocks
+# and the text are what the formatter's own functions give
+if [ "$P" = flat ]; then
+  trim() { awk '{ l[NR] = $0 } END { n = NR; while (n > 0 && l[n] == "") n--; for (i = 1; i <= n; i++) print l[i] }'; }
+  F=v3/tools/shardfmt/print
+  checks=$((checks+1)); diff <(sed -n '/^(type CNode/,/^;; ---- the parser/p' $E/cst_src.shard | sed '$d' | trim) <(sed -n '/^(type CNode/,/^;; ---- bytes/p' $F/cst.shard | sed '$d' | trim) > "$OUT/copy.txt" 2>&1 && grep -q '^(type CNode' $E/cst_src.shard || { bad "cst_src.shard's tree is not the type of $F/cst.shard, line for line"; head -5 "$OUT/copy.txt" | cut -c1-200; }
+  checks=$((checks+1)); diff <(sed -n '/^;; ---- the parser/,$p' $E/cst_src.shard | trim) <(sed -n '/^;; ---- the parser/,$p' $F/cst.shard | trim) > "$OUT/copy.txt" 2>&1 && grep -q '^(fn parse ' $E/cst_src.shard || { bad "cst_src.shard is not the parser of $F/cst.shard, line for line"; head -5 "$OUT/copy.txt" | cut -c1-200; }
+  checks=$((checks+1)); diff <(sed -n '/^;; ---- flat emission/,$p' $E/flat_src.shard | trim) <(sed -n '/^;; ---- flat emission/,/^;; ---- the head line/p' $F/layout.shard | sed '$d' | trim) > "$OUT/copy.txt" 2>&1 && grep -q '^(fn em_flat ' $E/flat_src.shard || { bad "flat_src.shard is not the flat printer of $F/layout.shard, line for line"; head -5 "$OUT/copy.txt" | cut -c1-200; }
+  v3/build.sh $C/test/flat_code.shard "$OUT/flat_code" --native --root v3 v3/os/world > "$OUT/code_build.txt" 2>&1; rc=$?
+  checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$OUT/flat_code" ]; } || { bad "the program that runs the code did not build (exit $rc)"; tail -3 "$OUT/code_build.txt" | cut -c1-300; }
+  mkdir -p "$OUT/src"
+  printf 'a' > "$OUT/src/1"; printf "(fn f ((x Nat)) Nat\n  (+ x 1))\n" > "$OUT/src/2"
+  printf "'a '(b 'c) \"str\" x.{u v}\n" > "$OUT/src/3"; printf "; top comment\n(a ; trail\n  b)\n\n\n\n(c)\n" > "$OUT/src/4"
+  printf "(a\n\n b\n\n)\n\n" > "$OUT/src/5"; printf "((((a))))  (b (c (d 'e)))\n; c1\n; c2\n\n(z)" > "$OUT/src/6"
+  printf ')' > "$OUT/src/7"; printf '(a' > "$OUT/src/8"; printf "x.{a ; c\n}" > "$OUT/src/9"; printf "'" > "$OUT/src/10"; : > "$OUT/src/11"
+  ( ulimit -s unlimited; "$OUT/flat_code" "$OUT"/src/{1,2,3,4,5,6,7,8,9,10,11} $E/flat_src.shard $C/examples/duo/duo_src.shard v3/std/host.shard > "$OUT/code.txt" 2>&1 ); rc=$?
+  checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the code and the meaning differ on $rc sources"; grep -v '^same' "$OUT/code.txt" | head -4 | cut -c1-300; }
+  checks=$((checks+1)); [ "$(grep -c '^same [0-9]' "$OUT/code.txt")" = 10 ] && [ "$(grep -cx 'same none' "$OUT/code.txt")" = 4 ] || { bad "the code's run is not ten readings and four sources with none"; cut -c1-80 "$OUT/code.txt" | head -14; }
 fi
 # and the meaning's file proves nothing of what the build makes: the family has no instance
 # written by hand

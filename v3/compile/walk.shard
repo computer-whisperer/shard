@@ -3023,12 +3023,34 @@
   (match (get_app_fn (tw_end ty))
     ((BVar _ i) (= (Int.ofNat i) (- (- (+ d (tw_count_pis ty)) pm) 1)))
     (_ false)))
-;; a premise's binders counted: the fields, the hypotheses
-(fn tw_minor_count ((ty Expr) (d Int) (pm Int) (nf Int) (ni Int)) (Prod Int Int)
+;; A TYPE THAT HOLDS A TYPE OF ITSELF INSIDE ANOTHER — a node that holds a list of nodes — has
+;; a recursor of SEVERAL motives, one for each type its premises speak of, and a premise's
+;; hypothesis of a field is of that field's motive. The motives are the run of leading
+;; binders, each a function type that ends in a sort, in which the motive at pm stands
+(fn tw_motive_ty ((dom Expr)) Bool
+  (match dom
+    ((Pi _ _ _ _ _)
+     (match (tw_end dom)
+       ((Sort _ _) true)
+       (_ false)))
+    (_ false)))
+(fn tw_motives ((t Expr) (d Int) (pm Int) (acc (List Int))) (List Int)
+  (match t
+    ((Pi _ _ _ dom b)
+     (if (tw_motive_ty dom) (tw_motives b (+ d 1) pm (cons d acc))
+     (if (< pm d) acc
+     (tw_motives b (+ d 1) pm nil))))
+    (_ acc)))
+(fn tw_ends_in_any ((ty Expr) (d Int) (pms (List Int))) Bool
+  (match pms
+    (nil false)
+    ((cons q r) (if (tw_ends_in ty d q) true (tw_ends_in_any ty d r)))))
+;; a premise's binders counted: the fields, the hypotheses — of any motive
+(fn tw_minor_count ((ty Expr) (d Int) (pms (List Int)) (nf Int) (ni Int)) (Prod Int Int)
   (match ty
     ((Pi _ _ _ dom b)
-     (if (tw_ends_in dom d pm) (tw_minor_count b (+ d 1) pm nf (+ ni 1))
-     (tw_minor_count b (+ d 1) pm (+ nf 1) ni)))
+     (if (tw_ends_in_any dom d pms) (tw_minor_count b (+ d 1) pms nf (+ ni 1))
+     (tw_minor_count b (+ d 1) pms (+ nf 1) ni)))
     (_ (Prod.mk nf ni))))
 ;; the constructor a premise is of: the head of what its end applies the motive to
 (fn tw_minor_ctor ((ty Expr)) (Option Symbol)
@@ -3037,16 +3059,16 @@
     (nil none)))
 ;; a constructor's short name, the number of its fields, the number of its hypotheses
 (type TwArm (TwArm Symbol Int Int))
-(fn tw_arms_go ((t Expr) (d Int) (pm Int) (acc (List TwArm))) (List TwArm)
+(fn tw_arms_go ((t Expr) (d Int) (pm Int) (pms (List Int)) (acc (List TwArm))) (List TwArm)
   (match t
     ((Pi _ _ _ dom b)
      (if (bool_and (< pm d) (tw_ends_in dom d pm))
        (match (tw_minor_ctor dom)
          ((some k)
-          (match (tw_minor_count dom d pm 0 0)
-            ((Prod.mk nf ni) (tw_arms_go b (+ d 1) pm (cons (TwArm k nf ni) acc)))))
-         (none (tw_arms_go b (+ d 1) pm acc)))
-       (tw_arms_go b (+ d 1) pm acc)))
+          (match (tw_minor_count dom d pms 0 0)
+            ((Prod.mk nf ni) (tw_arms_go b (+ d 1) pm pms (cons (TwArm k nf ni) acc)))))
+         (none (tw_arms_go b (+ d 1) pm pms acc)))
+       (tw_arms_go b (+ d 1) pm pms acc)))
     (_ (rev acc))))
 ;; the names a case binds: the fields `c`, `r`, `c3`, …; the hypotheses `ih`, `ih2`, …
 (fn tw_field_names ((k Int) (n Int)) (List Name)
@@ -3117,7 +3139,8 @@
                 (none
                   (Refused (sym "split")
                     (utf8 "the recursor's statement does not end in its motive")))
-                ((some pm) (Done (tw_arm_nodes (tw_arms_go t 0 pm nil) ind d ns)))))))
+                ((some pm)
+                 (Done (tw_arm_nodes (tw_arms_go t 0 pm (tw_motives t 0 pm nil) nil) ind d ns)))))))
           (_ (Refused (sym "split") (utf8 "the local's type is not a type by name")))))))))
 (fn tw_split ((st Proof) (g Goal) (ind Bool) (x Symbol)) (Tried (Prod Proof (List Goal)))
   (match (tw_arms st g x ind 0 nil)
@@ -3180,15 +3203,9 @@
 ;; within a depth D for every value no deeper than D — has a case its hypotheses rule out: a
 ;; list with an element, no longer than 0. Its code is not walked (the call that may nest has
 ;; no run at the depth 0): where the kit holds a lemma that concludes `False`, the case's goal
-;; is taken by the lemma that gives any tie from `False` — one for each form a function's
-;; tie is stated in (`tie_nevers`) — and `False` given to the one door: a lemma of the kit
+;; is taken from `False` (`False.elim`) and `False` given to the one door: a lemma of the kit
 ;; and the hypothesis it asks. A kit with no such lemma is asked nothing; a case `False` is
 ;; not shown of is walked as every case is.
-(fn tie_nevers () (List Symbol)
-  (list (sym "compile.tie_at.in_never") (sym "compile.tie_at.at_never")
-    (sym "compile.tie_r.rin_never")
-    (sym "compile.tie_f.fin_never")
-    (sym "compile.tie_f.gin_never")))
 (fn tw_has_false ((kit (List TwL))) Bool
   (match kit
     (nil false)
@@ -3196,20 +3213,16 @@
      (match h
        ((some x) (if (sym_eq x (sym "False")) true (tw_has_false r)))
        (none (tw_has_false r))))))
-(fn tw_never ((st Proof) (g Goal) (cx TwCx) (ls (List Symbol))) (Option Proof)
-  (match ls
-    (nil none)
-    ((cons l r)
-     (match (goal_step st g (NApply (SSym l) nil))
-       ((Done (Prod.mk st1 ps))
-        (match (tw_solve st1 (tw_push ps 2 nil) cx (tw_cx_kit cx) (tw_budget))
-          ((TwR _ (some st2)) (some st2))
-          ((TwR _ none) none)))
-       (_ (tw_never st g cx r))))))
 (fn tw_cannot_be ((st Proof) (g Goal) (cx TwCx)) (Option Proof)
   (if (tw_has_false (tw_cx_kit cx))
     (match (tw_intro st g)
-      ((Prod.mk st1 g1) (tw_never st1 g1 cx (tw_known st1 (tie_nevers)))))
+      ((Prod.mk st1 g1)
+       (match (goal_step st1 g1 (NApply (SSym (sym "False.elim")) nil))
+         ((Done (Prod.mk st2 ps))
+          (match (tw_solve st2 (tw_push ps 2 nil) cx (tw_cx_kit cx) (tw_budget))
+            ((TwR _ (some st3)) (some st3))
+            ((TwR _ none) none)))
+         (_ none))))
     none))
 (fn tw_splits_at ((st Proof) (g Goal) (cx TwCx) (sps (List TwSp)) (d Int)) TwOut
   (match sps

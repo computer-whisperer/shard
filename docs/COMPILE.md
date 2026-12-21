@@ -169,7 +169,7 @@ of word operations and loads of a word and of a byte, stores,
 command-line arguments, proven to its file's exit status for every list of them; and six
 functions over words with calls, a test and a loop, proven to the exit status of their file.
 Of these two programs the intermediate code and the proofs above the pass are written by hand
-(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty-one
+(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty-two
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them
@@ -198,7 +198,12 @@ reader too: its input is a span of bytes in the reader's range, a region of its 
 the allotting library's (`v3/compile/lib/span.shard`), its tokens stand in a second range
 that its entry asks the memory module for by the count of bytes read, and it keeps both to
 the process's end — a file's theorem asks of an entry's tie only that it fixes the word
-returned (`v3/compile/x86/file_or.shard` `fn_gives_or`). The tree does not hold:
+returned (`v3/compile/x86/file_or.shard` `fn_gives_or`). And the formatter's flat printer
+is tied (`v3/compile/examples/flat`): two functions that call each other over the
+formatter's tree, a type that holds a list of itself, in the form that may end early — a
+byte of its text is pushed only where the push's own test found room (`LAW.md` §6, 57) —,
+with no file yet: the parser that builds the tree is code an engine runs against its
+meaning, its ties not proven. The tree does not hold:
 hand-written code at a seam — but the system call's nine instructions —, a library's
 function whose run opens a call that may nest, and a module that keeps a low form (below):
 the six modules first written in this form, each publishing a low form, are retired
@@ -503,9 +508,13 @@ Open in §5's form, each found by the trial or by the review before it:
   such a tree, built in a region by a function that calls itself twice, and show it or write
   it back, each proven to its file — the second a producer's, from the brief
   (`v3/compile/README.md`, "A tree: a split on any type of the meaning", "A tree
-  built, and read from a text") — not a nested type, not a word of more than a byte, not a
+  built, and read from a text") — not a word of more than a byte, not a
   reader whose meaning matches on its text, and the lemmas of how that type stands in
-  memory and is built are written by hand for it. For a type laid out by a DESCRIPTION — a
+  memory and is built are written by hand for it. A NESTED type — the formatter's tree, a
+  node that holds a list of nodes — is READ: its flat printer's two functions are tied
+  over it as it stands in blocks of five words, the lemmas by hand
+  (`v3/compile/README.md`, "A tree of a type that holds a list of itself"); no proven code
+  builds one yet. For a type laid out by a DESCRIPTION — a
   number, or a block of fields — the lemmas are proven once for every type, and a type
   brings one function from its values to descriptions (`v3/compile/lib/shape.shard`; no
   program of the tree stands on its blocks). And for LISTS AS LINEAR MEMORY the lemmas are
@@ -516,7 +525,7 @@ Open in §5's form, each found by the trial or by the review before it:
   each: its state is its loop's own words, nothing is allotted a byte read, a token is
   three words, and the input is a span in a region of its own — the reader's buffer —
   beside the allotting library's (`v3/compile/README.md`, "Types of a meaning's own").
-  Not built there: a type that holds a list of itself, memory given back — the buffer, the
+  Not built there: memory given back — the buffer, the
   records and the lines stay until the process ends —, an array that grows, a store of one
   byte and a value narrower than a word. And for CODE THAT WRITES IN
   PLACE there is a library that says a range of memory as pieces that lie apart, with one

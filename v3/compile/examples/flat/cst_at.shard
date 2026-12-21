@@ -12,6 +12,7 @@
 ;;; lemmas a walk wants are stated ONCE, of any node.
 (import "cst_src.shard")
 (import "../../lib/rep.shard")
+(import "../../lib/span.shard")
 (import "../../../models/x86/bytes.shard")
 (use std.mem)
 (use compile.ir)
@@ -19,6 +20,9 @@
 (use compile.ir.IExp)
 (use compile.ir_laws)
 (use compile.lib.rep)
+(use compile.lib.heap)
+(use compile.lib.heap.Was)
+(use compile.lib.span)
 (use compile.examples.flat.cst_src)
 (use compile.examples.flat.cst_src.CNode)
 (use models.x86.bytes)
@@ -430,6 +434,213 @@
     (rw (w64_val_small (mem_le64 m (+ (w64_val a) 32)) hp64))
     (exact p9)))
 
+;; ---- a node's bytes as A SPAN beside an allotting library's range (lib/span.shard) ----------------------
+;; what a loop over the bytes is tied on. The bytes are a variable and what they are an
+;; equation, the node's fact last: a search settles the node first, then the bytes
+(theorem nd_span
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (n CNode)
+   (bs (List Nat))
+   (hhi (<= hi 140737488355328))
+   (hb (beside slo shi glo ghi))
+   (he (= (cn_bytes n) bs))
+   (h (nd_rep lo hi slo shi m a n)))
+  (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
+    (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
+    bs)
+  (by
+    (have hr
+      (bytes_rep slo shi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
+        (mem_le64 m (w64_val (w64_add a (w64 16))))
+        (cn_bytes n))
+      (exact (nd_bytes lo hi slo shi m a n hhi h)))
+    (have r1 (<= slo (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))))
+      (exact (And.left hr)))
+    (have r2
+      (<=
+        (+ (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 8))))))
+          (mem_le64 m (w64_val (w64_add a (w64 16)))))
+        shi)
+      (exact (And.left (And.right hr))))
+    (have r3
+      (=
+        (mem_bytes m (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 8))))))
+          (mem_le64 m (w64_val (w64_add a (w64 16)))))
+        (cn_bytes n))
+      (exact (And.right (And.right hr))))
+    (have el (= (List.length (cn_bytes n)) (mem_le64 m (w64_val (w64_add a (w64 16)))))
+      (rw (<- r3))
+      (exact
+        (mem_bytes_length m (mem_le64 m (w64_val (w64_add a (w64 16))))
+          (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))))))
+    (have ek
+      (= (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))) (List.length (cn_bytes n)))
+      (rw el)
+      (exact
+        (w64_val_small (mem_le64 m (w64_val (w64_add a (w64 16))))
+          (le64_lt m (w64_val (w64_add a (w64 16)))))))
+    (have r2b
+      (<= (+ (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))) (List.length (cn_bytes n)))
+        shi)
+      (rw el)
+      (exact r2))
+    (have r3b
+      (=
+        (mem_bytes m (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 8))))))
+          (List.length (cn_bytes n)))
+        (cn_bytes n))
+      (rw el)
+      (exact r3))
+    (rw (<- he))
+    (exact
+      (span_of slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
+        (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
+        (cn_bytes n)
+        ek
+        r1
+        r2b
+        r3b
+        (And.left hb)
+        (And.right hb)))))
+;; of each kind of node that has bytes: the bytes are the node's own, as its match gives them
+(theorem nd_atom_span
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (bs (List Nat))
+   (hhi (<= hi 140737488355328))
+   (hb (beside slo shi glo ghi))
+   (h (nd_rep lo hi slo shi m a (CAtom bs))))
+  (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
+    (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
+    bs)
+  (by (exact (nd_span lo hi slo shi glo ghi m a (CAtom bs) bs hhi hb (Eq.refl bs) h))))
+(theorem nd_str_span
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (bs (List Nat))
+   (hhi (<= hi 140737488355328))
+   (hb (beside slo shi glo ghi))
+   (h (nd_rep lo hi slo shi m a (CStr bs))))
+  (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
+    (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
+    bs)
+  (by (exact (nd_span lo hi slo shi glo ghi m a (CStr bs) bs hhi hb (Eq.refl bs) h))))
+(theorem nd_comment_span
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (bs (List Nat))
+   (hhi (<= hi 140737488355328))
+   (hb (beside slo shi glo ghi))
+   (h (nd_rep lo hi slo shi m a (CComment bs))))
+  (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
+    (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
+    bs)
+  (by (exact (nd_span lo hi slo shi glo ghi m a (CComment bs) bs hhi hb (Eq.refl bs) h))))
+(theorem nd_trail_span
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (bs (List Nat))
+   (hhi (<= hi 140737488355328))
+   (hb (beside slo shi glo ghi))
+   (h (nd_rep lo hi slo shi m a (CTrail bs))))
+  (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
+    (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
+    bs)
+  (by (exact (nd_span lo hi slo shi glo ghi m a (CTrail bs) bs hhi hb (Eq.refl bs) h))))
+(theorem nd_levels_span
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (bs (List Nat))
+   (items (List CNode))
+   (hhi (<= hi 140737488355328))
+   (hb (beside slo shi glo ghi))
+   (h (nd_rep lo hi slo shi m a (CLevels bs items))))
+  (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
+    (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
+    bs)
+  (by (exact (nd_span lo hi slo shi glo ghi m a (CLevels bs items) bs hhi hb (Eq.refl bs) h))))
+
+;; ---- a node's parts, of each kind that has them -------------------------------------------------------
+;; a quote's one node, a list's nodes, the nodes of levels: at the fourth word
+(theorem nd_quote_kid
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (q CNode)
+   (hhi (<= hi 140737488355328))
+   (h (nd_rep lo hi slo shi m a (CQuote q))))
+  (nd_rep lo hi slo shi m (w64 (mem_le64 m (w64_val (w64_add a (w64 24))))) q)
+  (by
+    (exact
+      (nds_head lo hi slo shi m (w64 (mem_le64 m (w64_val (w64_add a (w64 24))))) q nil
+        (nd_kids lo hi slo shi m a (CQuote q) hhi h)))))
+(theorem nd_list_kids
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (items (List CNode))
+   (hhi (<= hi 140737488355328))
+   (h (nd_rep lo hi slo shi m a (CList items))))
+  (nds_rep lo hi slo shi m (w64 (mem_le64 m (w64_val (w64_add a (w64 24))))) items)
+  (by (exact (nd_kids lo hi slo shi m a (CList items) hhi h))))
+(theorem nd_levels_kids
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (bs (List Nat))
+   (items (List CNode))
+   (hhi (<= hi 140737488355328))
+   (h (nd_rep lo hi slo shi m a (CLevels bs items))))
+  (nds_rep lo hi slo shi m (w64 (mem_le64 m (w64_val (w64_add a (w64 24))))) items)
+  (by (exact (nd_kids lo hi slo shi m a (CLevels bs items) hhi h))))
+
+
 ;; ---- over a change of memory elsewhere ----------------------------------------------------------------------
 ;; a list stands in a memory that is the one it stood in but for a range apart from its blocks
 ;; and from its bytes: by the list's size, a node's parts and the rest of a list being smaller
@@ -656,3 +867,95 @@
    (hds (or (<= c slo) (<= shi x))))
   (nd_rep lo hi slo shi m2 a n)
   (by (exact (nd_at_keep m m2 lo hi slo shi x c hs hd hds (w64_val a) n h))))
+
+;; ---- over what an allotting library hands out beside them ---------------------------------------------
+;; a list and a node stand in a later memory of an allotting library whose range the tree's
+;; blocks and its bytes lie beside (lib/heap.shard `grown`; as lib/span.shard `span_keep`):
+;; one step over any number of allotments
+(theorem nds_keep_g
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (m2 Mem)
+   (a (BitVec 64))
+   (ns (List CNode))
+   (hbt (beside lo hi glo ghi))
+   (hbs (beside slo shi glo ghi))
+   (h (nds_rep lo hi slo shi m a ns))
+   (hg (grown glo ghi g (Was m) m2)))
+  (nds_rep lo hi slo shi m2 a ns)
+  (by
+    (have lu (<= glo (used glo ghi g m)) (exact (And.left (And.right hg))))
+    (have hs (same_outside m m2 (used glo ghi g m) ghi)
+      (exact (And.right (And.right (And.right hg)))))
+    (have hd (or (<= ghi lo) (<= hi (used glo ghi g m)))
+      (cases (And.right hbt) ((inl (x) (apply Or.inr ((arith)))) (inr (y) (exact (Or.inl y))))))
+    (have hds (or (<= ghi slo) (<= shi (used glo ghi g m)))
+      (cases (And.right hbs) ((inl (x) (apply Or.inr ((arith)))) (inr (y) (exact (Or.inl y))))))
+    (exact (nds_keep lo hi slo shi m m2 a ns (used glo ghi g m) ghi h hs hd hds))))
+(theorem nd_keep_g
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (m2 Mem)
+   (a (BitVec 64))
+   (n CNode)
+   (hbt (beside lo hi glo ghi))
+   (hbs (beside slo shi glo ghi))
+   (h (nd_rep lo hi slo shi m a n))
+   (hg (grown glo ghi g (Was m) m2)))
+  (nd_rep lo hi slo shi m2 a n)
+  (by
+    (have lu (<= glo (used glo ghi g m)) (exact (And.left (And.right hg))))
+    (have hs (same_outside m m2 (used glo ghi g m) ghi)
+      (exact (And.right (And.right (And.right hg)))))
+    (have hd (or (<= ghi lo) (<= hi (used glo ghi g m)))
+      (cases (And.right hbt) ((inl (x) (apply Or.inr ((arith)))) (inr (y) (exact (Or.inl y))))))
+    (have hds (or (<= ghi slo) (<= shi (used glo ghi g m)))
+      (cases (And.right hbs) ((inl (x) (apply Or.inr ((arith)))) (inr (y) (exact (Or.inl y))))))
+    (exact (nd_keep lo hi slo shi m m2 a n (used glo ghi g m) ghi h hs hd hds))))
+
+;; the rest of a list in a later memory, AT THE WORD LOADED BEFORE the allotments: what a
+;; loop that loaded the node after, then pushed, then goes on with it is tied by
+(theorem nds_next_g
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (glo Nat)
+   (ghi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (m2 Mem)
+   (a (BitVec 64))
+   (x CNode)
+   (r (List CNode))
+   (hhi (<= hi 140737488355328))
+   (hbt (beside lo hi glo ghi))
+   (hbs (beside slo shi glo ghi))
+   (h (nds_rep lo hi slo shi m a (cons x r)))
+   (hg (grown glo ghi g (Was m) m2)))
+  (nds_rep lo hi slo shi m2 (w64 (mem_le64 m (w64_val (w64_add a (w64 32))))) r)
+  (by
+    (exact
+      (nds_keep_g lo hi slo shi glo ghi g m m2 (w64 (mem_le64 m (w64_val (w64_add a (w64 32))))) r
+        hbt
+        hbs
+        (nds_next lo hi slo shi m a x r hhi h)
+        hg))))
+
+;; ---- a region beside an allotting library's range lies apart from it -----------------------------------
+;; the way round a keep's premise is said (`nds_keep`, `nd_keep`: the changed range first)
+(theorem beside_off ((slo Nat) (shi Nat) (lo Nat) (hi Nat) (h (beside slo shi lo hi)))
+  (or (<= hi slo) (<= shi lo))
+  (by (cases (And.right h) ((inl (x) (exact (Or.inr x))) (inr (y) (exact (Or.inl y)))))))

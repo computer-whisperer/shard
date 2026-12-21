@@ -4135,6 +4135,76 @@ entries are explained under "Measured" at the end.
   and the sweep's row for it holds 183 checks, its cases on the processor among them
   (169 while its file was K's and stopped at 118,000 bytes of input).
 
+- **THE SLICE'S MEMORY IS SIZED FROM THE INPUT AND EVERY ALLOTMENT IS CHECKED; a builder
+  that tests its room is tied by a relation with no count** (2026-12-21; `LAW.md` §6, 57:
+  the owner's choice among three). TURNED DOWN there: one request sized by a bound proven
+  by hand, as the lexer's (`built` with its count, a room a hypothesis of every tie, a
+  file of width lemmas for the program) — the program never fails for memory, and the
+  bound is a proof by hand for each program —; and memory that grows as it fills, for
+  this slice — the same theorem, each tie restated to let the mapped ranges change.
+  BUILT of the choice, for the text the flat printer makes: the push tests the mark
+  against the handle's address and ends the process with 75 where a store's eight bytes
+  do not fit, else ends in the allotting library's push; that push's room is read off the
+  test (`lib/heap_f.shard` `room8_tested`); and since nothing counts what was handed out,
+  the relation of a builder so made is `made`, `built` without the count, with its rules
+  of a call, of a call that may nest and of a tail call. No tie of the printer has a
+  hypothesis of room. The agent's choices inside it, said to the owner as made "unless
+  you object" and answered by no word: THE DEPTH — the printer's ties are within a depth,
+  for a tree no deeper (ruling 38: a proven bound), and the bound is made true where the
+  tree is BUILT: the parser's code opens a frame only under a limit of a thousand open at
+  once and ends with 75 past it, each frame holding how many stand from it down (a count
+  kept beside the loop would not do: a node pushed through quotes closes their frames
+  inside a callee); one status, 75, for no room for a block, no room for a byte and too
+  deep. *Why the limit is where the tree is built and not a test at each nesting call*:
+  ruling 38 turned the test at a call down, and the entry does not know a tree's depth
+  before it is parsed.
+- **A FILE'S FORM FOR A PROGRAM THAT MAY END EARLY TAKES A DEPTH, and the form of no depth
+  is its depth 0** (2026-12-21). The slice's program both ends early — memory, the limit
+  on open frames — and calls a function that calls itself and goes on, and
+  `x86/file_or.shard` had no form with both. *Chosen*: the one theorem generalized —
+  `fn_gives_or` takes the depth an entry's tie is within, `file_ends_deep_or` states the
+  stack as `x86/file.shard` `file_ends_deep` does, and `file_ends_as_or` is its depth 0,
+  as `file_ends_as` is of `file_ends_deep`. *Turned down*: a fourth form beside the three
+  with a proof of its own, 280 lines said twice. The two programs on the old form, `show`
+  and `lex`, went through with their claims as they stood (106 and 183 checks). No
+  program states the new form yet.
+- **CODE IS RUN AGAINST ITS MEANING BY AN ENGINE BEFORE ITS TIES ARE PROVEN**
+  (2026-12-21; `v3/compile/test/flat_code.shard`). The intermediate machine's run is a
+  function, so an ordinary program runs a module's code on a memory it lays out and
+  compares what is left with what the meaning's functions give. Built for the slice's
+  three modules — the lexer's loop, the parser, the flat printer —, the tree read back
+  from its blocks by the test's own reader, so that what the flat text does not show (a
+  blank line, a comment's kind) is compared too. *Why*: a wrong store in hand-written
+  code was found only by a tie left open, minutes into a build, with a goal to read; here
+  it is a line of two texts in seconds. The parser's sixteen functions and the printer's
+  four agreed with the formatter on 723 sources at the first run; two faults planted in
+  the parser were each shown. *What it is not*: a proof — nothing rests on it, and a file
+  is written of a theorem as before (`LAW.md` §6, 40) —, nor fast: the memory is a list
+  of stores, so it is run on small sources. The precedent is the first program's run of
+  the pass's code against the intermediate machine (`test/calls/calls_cases_main.shard`).
+- **THE FLAT PRINTER IS TIED OVER A TREE THAT STANDS; what the walk wanted for a type that
+  holds a list of itself** (2026-12-21; the second step of the slice of `LAW.md` §6, 56).
+  The layout is by hand for this one type (`examples/flat/cst_at.shard`), as the lexer's
+  records' first was: a node five words, a list linked through its nodes. *Chosen in it*:
+  ONE definition of "a list stands", by a measure, with the node's case inside it — a
+  `def` cannot call a `def` that calls it back —; the kinds' differences as three
+  functions of a node, so that a block's, a load's and a keep's lemmas are stated once;
+  and, for what a search reads, a lemma FOR EACH KIND beside the general one, whose bytes
+  are a variable with an equation as a premise — the unifier does not find the node of
+  `(cn_bytes ?n)` from its bytes, and the instances keep a walk's terms free of an
+  unreduced `(cn_bytes (CStr s))`. FOUND IN TYING IT, each a line a later tree will meet:
+  a keep stated with `same_outside` wants the lemma from `changed_in` among the keeps,
+  and one over the allotting library's `grown` wants nothing; a keep carries a hypothesis
+  and is NOT tried on a premise, so a word loaded before an allotment and used after
+  wants a lemma of its own (`nds_next_g`); `tie_rules_fail` has no place for a library's
+  rule of a call that may nest, and a kit puts a pair of that key in front of the table;
+  and — the one change of the walk — a split by cases of a type whose recursor has
+  several motives handed the `cases` step a name too many (`walk.shard` `tw_motives`).
+  *Not chosen*: a layout by description for nested types, proven once for every type
+  (`lib/shape.shard`'s way) — it waits for a second such tree —; the walk's own induction
+  on a nested type, which nothing here needs: the induction is on the depth. MEASURED:
+  six theorems filled in 80 s, each linked on no parameter; four of the six at the first
+  run; a wrong byte planted in the node's code leaves its tie open.
 - **FUNCTIONS THAT CALL EACH OTHER ARE TIED BY AN INDUCTION ON A BOUND, the one's tie from
   the other's as a hypothesis; a case that cannot be is closed by a lemma of `False`**
   (2026-12-21; the first step of the slice of `LAW.md` §6, 56). The pass compiled a cycle
@@ -4150,9 +4220,8 @@ entries are explained under "Measured" at the end.
   with a part — a list with an element, no longer than 0 —, which no walk of the code
   closes (the call has no run at the depth 0). So ONE CHANGE OF THE WALK, which names no
   library (`walk.shard` `tw_cannot_be`): at the last case of a claim's splits, where the
-  kit holds a lemma that concludes `False`, the case's goal is taken by a lemma that gives
-  any tie from `False` — one for each form a function's tie is stated in — and `False`
-  handed to the one door; a kit with no lemma of `False` is asked nothing, so no program
+  kit holds a lemma that concludes `False`, the case's goal is taken from `False`
+  (`False.elim`) and `False` handed to the one door; a kit with no lemma of `False` is asked nothing, so no program
   that stood takes the path. `num.shard` has the lemmas such a kit names. *Chosen because*
   it is the least that ties a cycle: no new form of a claim, no theorem a build makes that
   an author did not state, and the two ways a callee's tie was already found — a
@@ -4162,10 +4231,11 @@ entries are explained under "Measured" at the end.
   nested recursor's motive for each type, or a strong induction on the meaning's own
   measure, the callee's tie at a smaller measure closed by the meaning's descent facts —,
   a build that proves several of a claim's theorems at once: not built, not designed
-  (`OPEN.md` §3). Two things of the toolchain shaped it, both in `OPEN.md` §1: an `apply`
-  of `False.elim` is refused where the target is a `forall`, as a tie is under its
-  definition, hence a lemma at each head a tie has; and the unifier does not find the `n` of `(Nat.succ n)` in a numeral, hence the
-  depth an entry's call is within is the term `(- 1000 1)` (`num.shard` `below_pred`).
+  (`OPEN.md` §3). Two refusals of the toolchain shaped its first form and are mended — an
+  `apply` of `False.elim` where the target is a `forall`, as a tie is under its definition,
+  and the `n` of `(Nat.succ n)` not found in a numeral —: a lemma of `False` at each head a
+  tie has and a depth written `(- 1000 1)` stood in for them and are gone
+  (`num.shard` `below_succ`: the depth is the numeral).
   MEASURED: `duo`'s seven theorems filled and linked in 69 s, its file 1,538 bytes, K's
   word; on the processor a text of 999 bytes, 500 levels of the call, and a thousand
   refused with 75; a wrong constant planted in the second function leaves its tie open and
