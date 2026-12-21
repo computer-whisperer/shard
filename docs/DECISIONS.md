@@ -6109,8 +6109,14 @@ measurements; measure again before building on one.
   again on the bootstrap (`gen_pins.sh`: 206 rows, 988 names): the file differs from the
   one before in its date and in the eight names that are not ASCII, now literals. The
   census: 10,246 functions, 10,131 definitions, 115 programs; 2,059 obligations of 817
-  functions — 10,222, 10,107 and 2,056 of 814 at the landing before. Not measured: the
-  replay of Init before and after.
+  functions — 10,222, 10,107 and 2,056 of 814 at the landing before. On the runner
+  (pipeline 972 before; 973 and 976 after; each beside another pipeline for part of its
+  time): the replay of Init 1,813 s → 2,210 s and 2,224 s, its peak memory 26.3 → 24.6 GB;
+  the check of the toolchain's sources, where every load checks every proof of Init itself,
+  2,493 s → 3,687 s and 3,525 s — a root that holds a symbol checks Init's UTF-8 theory
+  there, as it does not where the replay's record stands. The `native` job is no longer
+  for it: the compile step's build programs, which run beside that check, are the longer
+  (6,737 s; 7,154 s and 6,142 s).
 - A printer on `String` (2026-12-21, the dev box; `perf stat -e instructions:u`, a load of
   the loader's root with K's directory and the facilities', read as programs alone, with
   `--dump` and without, the difference being the printing of the program's text: 10,740
