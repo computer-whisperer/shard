@@ -732,7 +732,7 @@ statement, the intermediate language and the pass name none).
   Beside it: the load (`own_load`), that a piece's word is inside the range (`own_in`), that
   the memory outside the range is as it was (`own_out`: what carries a fact of the older
   libraries, in another range), a description in a memory that differs elsewhere
-  (`own_keep`), pieces reordered and grouped (`own_pick2` … `own_pick8`, `own_join`,
+  (`own_keep`), pieces reordered and grouped (`own_pick2` … `own_pick20`, `own_join`,
   `own_split`), a piece let go (`own_drop`), a word a description does not say (`ex1`) and
   a fact it carries (`fact`). It rests on the model's laws of a stored word and on nothing
   new; it defines one piece, a word at an address (`pt`), and no layout.
@@ -798,8 +798,8 @@ statement, the intermediate language and the pass name none).
   `blocks.shard`, 31; of them 57 are for any layout), the code and the claim. Checked on
   both engines (`test/compile_rel_test.sh`); the ties where the build runs
   (`test/claim_build.sh own`).
-- NOT HERE: a store of one byte; a piece past the eighth place of a description brought to
-  the front; a piece that is opened only where a store asks for it — a pool held across a
+- NOT HERE: a store of one byte; a piece past the twentieth place of a description brought
+  to the front; a piece that is opened only where a store asks for it — a pool held across a
   call is opened and made again —; a second library handed to the walk by the same row; a
   view that states a function's tie in this form across a seam.
 
@@ -1404,11 +1404,14 @@ The formatter's flat printer (`v3/tools/shardfmt/print/layout.shard` `em_flat`,
 list of nodes, on one line. Its tree is the formatter's own — `CNode`, whose list holds a
 list of nodes —, the two functions call each other, and the text is made a byte at a time.
 Six ties, no proof written (`examples/flat/flat_claim.shard`). No file yet: the parser that
-builds the tree is code in the tree with no tie (`parse_ir.shard`).
+builds the tree is tied in the same directory (the section below), and nothing joins the
+two to a program.
 
 - HOW THE TREE STANDS (`cst_at.shard`, by hand): a node is a block of five words — its
   kind's number, its bytes' address and count, its parts, the node after it in a list —,
   and a list is the address of its first node, 0 for none: no cell is allotted for a list.
+  The two words of a node's bytes are said only of a kind that has bytes (`cn_text`,
+  `nd_text`): a list, a quote and a blank line have none, and a parser leaves 0 there.
   `nds_at` is ONE definition by a measure, the list's derived size, of a list and through
   it of each node's parts (a `def` cannot call a `def` that calls it back). What differs
   from kind to kind is said by three functions of the node (`cn_tag`, `cn_bytes`,
@@ -1459,10 +1462,109 @@ builds the tree is code in the tree with no tie (`parse_ir.shard`).
   memory it lays out, reads the tree back from its blocks and compares it and the text
   with what the formatter's own functions give. On 723 sources of the tree under 2,500
   bytes: the same. It proves nothing; it finds a wrong store in seconds, where a tie left
-  open is found in minutes and says less. The parser's sixteen functions have this and no
-  tie.
+  open is found in minutes and says less. It does not hold a DESCRIPTION to the code: the
+  printer's ties first stood on a tree whose every node's bytes lay in the input, which the
+  parser's nodes of no bytes do not meet, and the run was the same either way — the
+  parser's ties found it.
 - PROVEN with no proof written: six theorems in 80 s, each linked on no parameter. A wrong
   closing bracket planted in the node's code leaves its tie open.
+
+### A tree built in place by a loop over tokens: the parser, on memory said as pieces
+
+The formatter's parser (`v3/tools/shardfmt/print/cst.shard` from `;; ---- the parser`;
+`examples/flat/cst_src.shard`, its text unchanged) folds the lexer's tokens into the tree
+through a stack of open frames. Its code builds the tree WHERE IT WILL STAND
+(`examples/flat/parse_ir.shard`, seventeen functions): a node joins a frame by two stores,
+a closed frame's nodes are turned round where they stand, and a block is taken at a mark,
+each taking tested (`docs/LAW.md` §6, 57). Twenty ties, no proof written
+(`parse_claim.shard`, `parse_build.shard`), every one in the form that may end early; and
+by hand, that the tree so left is the tree the flat printer is tied on (`cst_stand.shard`).
+
+- HOW THE TREE IS HELD WHILE IT IS BUILT (`cst_own.shard`, by hand, on `lib/own.shard`). A
+  parser stores into blocks that are already part of a value, and that two lists lie apart
+  is what pieces say. `onodes slo shi mS ns a` is ONE description by the list's derived
+  size, as `nds_at` is — a recursive call under a `fun` is written applied to ALL its
+  arguments, or the definer refuses it —; a node's bytes stand in a memory the claim names,
+  mS, the one before the range was written (`txt_in`, only of a kind that has bytes). AN
+  OPEN FRAME is six words (`oframes`, by the list of frames): its kind, the levels' bytes,
+  its nodes, the frame under it, and HOW MANY FRAMES STAND FROM IT DOWN, with what holds of
+  it — the count within the limit, its nodes within the limit at that depth
+  (`cst_ht.shard` `fits`: a node's depth and the frames' count are within a thousand
+  together) —, which a frame opened shows IN FRONT AS PIECES THAT TAKE NO BYTES
+  (`(fact …)`; read by `low_held`, `fits_held`, `txt_held`): a walk finds a piece by how it
+  is written, and a fact's statement names no address to find the frame by. THE PLACE
+  BLOCKS ARE TAKEN (`arena h`) hides its mark: no tie states what a function leaves of it.
+  Its taker is entered with the mark's word and the memory above it as two pieces, which a
+  caller makes of its `arena` (`arena_parts`), and leaves a block and the `arena` again
+  (`arena_take5`, `arena_take6`: room read off the taker's own test). AN ANSWER THAT MAY BE
+  NONE is the word 1 (`ooframes`, `oonodes`), and the parse's answer carries that its nodes
+  are no deeper than the limit.
+- OPENED AND CLOSED BY KIND. A lemma that opens a piece fits it as written, and
+  `(fr_nodes (FList ns))` is not written `ns`: a frame has a lemma that opens it and one
+  that closes it for each kind (`oframes_open_list` …, `ooframes_close_list` …,
+  `ooframes_new_list` …), all instances of one pair proven once (`oframes_both`,
+  `oframes_close_gen`); a node made has one for each kind (`onodes_atom_one` …
+  `onodes_blank_on`, of `onodes_make`). A FRAME'S NODES ARE HELD UNDER A SECOND NAME
+  (`onodes_r`), which no lemma opens — a walk opens every piece an opener fits, before
+  each statement, and a frame opened is not to open its list —: a function that reads the
+  first node's kind, the node after it or that node's kind does so by a lemma of the
+  closed list (`onodes_r_tag_ld`, `onodes_r_next_ld`, `onodes_r_tag2_ld`, and the tests).
+- HOW THE TIES ARE STATED. For any rest R of the range, as `own`'s. A function that answers
+  frames answers them as an option, `(some …)` where it cannot answer none: the loop takes
+  its frames so and begins by testing them, and a function called last hands its answer on
+  as written. A NODE PUSHED fits the frames' depth (`push_ok n st a`: the frames' address
+  an argument nothing reads, for a walk to find the frames by). THE PARSE'S ANSWER IS A
+  VARIABLE of the loop's tie and what it is an equation — `(= res (parse_o ts ost nl))`,
+  `parse_o` the parse from frames that may be none (`parse_mean.shard`) —, and A STEP OF
+  THE MEANING IS A LEMMA of the token's kind (`parse_lp` … `parse_comment_1`: from the
+  equation of a token and the tokens after, the equation of the tokens after): `parse` is
+  never opened by a walk, and the tail call's relation is the caller's word for word.
+  Where the source TESTS what the code has in a word (`push_comment`'s "same line", its
+  `has_node`), the tie is stated of a function that matches instead, proven the source's
+  (`pc`, `pc_is`): a walk takes a meaning's `if` only in a branch of a test the code made.
+  THE TOKENS are the lexer's records read forward (`tok_at.shard` `toks_at`, over
+  `lib/recs.shard` `frecs` with no word of the library that allotted them), in a range of
+  their own, carried over the parser's stores by where they lie (`toks_keep`).
+- WHAT THE WALK ASKED OF THE LEMMAS, each found by a tie left open. Its search closes a
+  lemma's premises three levels deep, a cut taking none: from a return, one lemma to say
+  what was left, one to make a piece, ONE more under it — so a fact a description holds
+  is read inside the lemma that needs it (`fits_cons_held`, `push_ok_list_closed`), and
+  what a function leaves under a word is shown in one step (`lib/own_f.shard`
+  `at_left_intro`). A kit lemma's premises are settled the last first, a rule's in the
+  order written: the premise that fixes what the others need stands accordingly
+  (`arena_take5`: the test's answer last; `fat_tail_left_as`: the callee's tie before the
+  description it gives). A piece at an address the lemma's conclusion does not fix is
+  never found. A load at an offset of a piece that is not opened has the address a
+  variable and an equation (`oframes_count_ld`). A hint's later split is made in every
+  open case that has its variable, so the splits multiply: `push_blank`'s code is TWO
+  functions (`ps_blank2`: a blank line after a blank line), whose ties split 18 and 12
+  ways where the one function's split 144 and ran nine minutes.
+- COMMENTS THROUGH THE QUOTES (`ps_comment_at_tie`): the loop goes down the quotes' frames
+  to the first that is none and calls itself last; the meaning puts the quotes back over
+  what changed. Its tie is for any rest INSIDE the induction, so the frames passed are the
+  rest the hypothesis is used at, and the rule of the tail call asks that the callee's
+  description give the caller's in every memory (`fat_tail_left_as`) — a goal a walk
+  closes by reading the pieces and closing the quote's frame again over frames that are as
+  many (`oframes_requote`, `pc_depth`).
+- A TREE HELD AS PIECES STANDS (`cst_stand.shard` `onodes_stand_all`, `oonodes_stand`):
+  where the memory is mS but for the range and the range lies apart from the input's
+  bytes, a list held as pieces at a word is `nds_at` at that word, and the parse's answer
+  is no deeper than a thousand. By hand, by induction on a bound of the list's size.
+- PROVEN with no proof written: twenty theorems in five and a half minutes, each linked on
+  no parameter. The limit of a thousand made a thousand and one leaves the three ties of
+  a frame opened open; a list's node made with the number of levels leaves the closing
+  function's.
+- BY HAND: `cst_own.shard` (119 theorems), `cst_stand.shard` (5), `tok_at.shard` (16),
+  `parse_mean.shard` (23), 18 more in `cst_ht.shard`; the code and the claim. Checked on
+  both engines (`test/compile_rel_test.sh`); the ties where the build runs
+  (`test/claim_build.sh parse`). THE PROOFS THAT ONLY REARRANGE PIECES — a piece brought to
+  the front from the ninth place to the twentieth (`lib/own.shard`), a block's words, a
+  frame's six, a node made of each kind — were written out from a pattern by a script in
+  the session that made them, which is no part of the tree (`docs/OPEN.md` §3).
+- NOT HERE: a file — the lexer and the parser as modules behind views, and the program
+  over them; `toks_at` proven of the lexer's records; memory given back (a closed frame's
+  block and a dropped blank line's are left); a depth of the parser's own run (its loops
+  call themselves last).
 
 ## A library behind a view, built on its own and linked: `tell`
 
@@ -1719,10 +1821,11 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `lib/path.shard` | A PATH FOR AN `open`: a string whose counted length the code found below 4096 is the path the system call finds at its address, its bytes mapped to read (`str_open_path`, `str_open_map`); `show`'s and `lex`'s |
 | `lib/recs.shard` | LISTS AS LINEAR MEMORY, on the allotting library's shared names and a span of bytes in a region of its own, which each fact here names: the layouts a C program gives a list it reads or makes in order. `rsl` (a list that grows at its head as bytes are READ: the bytes from one word up to another, the last first — an open token; `rsl_nil`, `rsl_nil_next`, `rsl_one`, `rsl_one_as`, `rsl_snoc`, `rsl_span`, kept by `rsl_keep`); a RECORD, a number and a list of bytes as three words — the number, the bytes' address and count, bytes of the span's region (`rec_in`) —; `rtop` (the records, the last first, an array from an address up to the mark; pushed by `shape.shard`'s `blk_mk3` under a second tie, `rec_pushed`, `rtop_grow`; `rtop_nil`); the same read in order from one word up to another (`frecs`, `frecs_at`, `rrecs_fwd`, `rtop_fwd`; the loop's test `frecs_nil_test`, `frecs_cons_test`, the loads `frecs_load0` to `frecs_load2`, `frecs_kind`, `frecs_span`, `frecs_tail`, kept by `frecs_keep`); `rbtop` (a text being WRITTEN: the bytes from an address up to the mark, the last first; its code `byte_push` — a block of one byte and a word's store, eight bytes under the limit asked —, `byte_store`, `byte_pushed`, `rbtop_nil`, `rbtop_any`); what a write of such a text is handed (`rbtop_put_bytes`, `rbtop_put_map`, `rbtop_put_top`); `span_none`, `span_head_lt`, `mark_word`. 43 theorems, by hand; `lex`'s |
 | `lib/shape.shard` | A LAYOUT AS DATA, ITS LEMMAS PROVEN ONCE: a description of how a value stands (`Sh`: `SNum`, a number's word; `SBlk`, the address of a block, 256 or above, of the fields `SCons … SNil`), a word standing as a description says (`sh_in`, in a range and naming no library; `sh_at`, among the blocks an allotting library handed out), a value kept over a later memory (`sh_in_move`, `sh_keep`), a number's word (`sh_num_lit`, `sh_num_as`, `sh_num_val`), its test against a literal and against 256 (`sh_num_eq`, `sh_num_ne`, `sh_num_small`, `sh_blk_big`), a field's load and what stands at it, for a block's first three words (`sh_load0`, `sh_part0` … `sh_load2`, `sh_part2`), and a block built: the code of a builder of two words and of three (`blk_mk2`, `blk_mk3`) and what their stores leave (`sh_built2`, `sh_built3`). A type brings one function from its values to descriptions and no lemma; 17 theorems, by hand |
-| `lib/own.shard` | OWNED MEMORY, one way to say memory that code overwrites: addresses and memories that agree on them (`d_sub`, `d_off`, `m_on`), two parts apart (`cut`, `star`), the bytes of a range as a description says (`own`), a word at an address (`pt`); the load, the range and THE STORE for any rest (`own_load`, `own_in`, `own_store`), the memory outside the range (`own_out`), a description kept where another range changed (`own_keep`); the algebra (`star_comm`, `star_swap`, `star_assoc_r`, `star_assoc_l`, `star_mono_r`, `star_mono_l`), a piece brought to the front by its place (`own_pick2` … `own_pick8`, `own_last2`), let go (`own_drop`), grouped and said another way (`own_join`, `own_split`, `own_front`, `own_front_keep`, `own_weaken`); a word a description hides (`ex1`, `own_ex1`, `own_ex1_in`) and a fact it carries (`fact`, `own_fact_is`, `own_fact_in`); the fact's other name for a lemma that opens a piece (`opened`, `opened_own`) and the cut (`own_then`). 43 theorems, by hand; names no layout |
+| `lib/own.shard` | OWNED MEMORY, one way to say memory that code overwrites: addresses and memories that agree on them (`d_sub`, `d_off`, `m_on`), two parts apart (`cut`, `star`), the bytes of a range as a description says (`own`), a word at an address (`pt`); the load, the range and THE STORE for any rest (`own_load`, `own_in`, `own_store`), the memory outside the range (`own_out`), a description kept where another range changed (`own_keep`); the algebra (`star_comm`, `star_swap`, `star_assoc_r`, `star_assoc_l`, `star_mono_r`, `star_mono_l`), a piece brought to the front by its place (`own_pick2` … `own_pick20`, `own_last2`), let go (`own_drop`), grouped and said another way (`own_join`, `own_split`, `own_front`, `own_front_keep`, `own_weaken`); a word a description hides (`ex1`, `own_ex1`, `own_ex1_in`) and a fact it carries (`fact`, `own_fact_is`, `own_fact_in`); the fact's other name for a lemma that opens a piece (`opened`, `opened_own`) and the cut (`own_then`). 43 theorems, by hand; names no layout |
 | `lib/own_at.shard` | OWNED MEMORY IN A TIE: what a function that writes in place leaves, as a condition (`own_left`) and as a relation of the word answered (`owned`), with `own_left_intro`, `owned_intro`; a store into a piece changes the range alone (`own_changed_put`); a tail call's condition and relation (`own_left_gives`, `owned_gives`); the load of a piece's word and the store's permission (`own_ld`, `own_st`); the library's rules of a call — of a function that answers an address it made (`rat_call_owned`, `at_call_owned`) and of one tied with the library's condition, which may write and change the World (`at_call_left`) — and of a tail call, where the callee's relation or condition is said of the memory of the call and the caller's of its own (`rat_tail_owned`, `at_tail_left`); what a callee leaves, for a caller that says only that the memory is its own but for the range (`own_left_changed`); and one change after another (`changed_then`). 14 theorems, by hand |
 | `lib/blocks.shard` | BLOCKS OF OWNED MEMORY, a pool that gives blocks back: `blk` (two words, contents unsaid; `blk_parts`, `blk_open`, `blk_intro`, `blk_close`), `raw` (memory not yet handed out; `pt_of_mem`, `raw_carve`, `blk_carve`: a fresh block), `own_nz` (a word's address is not 0), `fcell` and `flist` (free blocks, a count of them; `flist_nil_test`, `flist_open`, `flist_close`), `pool` (`pool_open`, `pool_close`), the mark and the count after an allocation (`ptop`, `pn`), room for a block (`pool_room1`, `pool_room_fresh`) and for a list's (`pool_room`, `pool_room_head`, `pool_room_step`, `pool_room_rest`), a cell of two said words (`pair2`, `pair2_close`), A CHAIN OF CELLS whose strings stand outside the range in a memory it names (`schain`; `schain_nil_test`, `schain_parts`, `schain_open`, `schain_close`, `schain_nil`; `schain_elem_now`: a cell's string in the memory now; `argv_head_back`, over `changed_back`: an argument's string, the list said in the memory now, in the memory the chain names), what a pool is after a list's blocks are taken or a chain's given back (`ptop_n`, `pn_n`, `pfree_n`; `pfree_n_len`), ROOM AGAIN (`pool_room_done`, `pool_room_again`), and memory not handed out, from further up and from nothing (`raw_up`, `own_raw`). 31 theorems, by hand |
 | `lib/blocks_reg.shard` | A POOL MADE WHERE A REGION STANDS (`blocks.shard` on `region.shard`): a buffer whose first word is to be the pool's head and whose second is the region's mark — the second word a cell and the region made from it (`buf_cell1`, `reg_init_at`), THE POOL MADE (`pool_make`, over `pt_as` and `le64_put_other`: with 0 stored in the first word the buffer's range is owned as a pool with no free block, the memory above the region's mark its to hand out), and the room of both for a list from the buffer's length (`marked_val`, `pool_fits_region`, `pool_fits_pool`). 8 theorems, by hand |
+| `lib/own_f.shard` | OWNED MEMORY, FOR CODE THAT MAY END EARLY: the library's rules of a call and of a tail call in the tie that may fail (`tie_f.shard`) — of a function that answers a piece it made (`fat_call_owned`, `fat_tail_owned`), and of one that leaves a description under a word its meaning names (`fat_call_left`, `fat_tail_left`; `fat_tail_left_as`, where the callee's description gives the caller's in every memory; `at_left_intro`, what such a function is shown to leave at a return) —, and the pool's room read off the test its checked `alloc` makes (`room_tested`) |
 | `lib/own_kit.shard` | OWNED MEMORY, FOR A KIT: `own_pieces` — the row that hands a walk the library's names —, `own_lemmas`, `own_keeps`, `own_calls`, `own_tails`, the pool's and the chain's `blocks_lemmas`, `blocks_fns`, and `blocks_reg_lemmas` |
 | `lib/rep.shard` | representations: how a value stands in memory and words, as a relation with a region — a character as a word (`chr_rep`), a string (`str_rep`), n bytes (`bytes_rep`), a scratch word (`cell_rep`), a buffer of several words (`buf_rep`, whose first word is a scratch word: `buf_cell`), a list of strings (`argv_rep`), the kernel's argument block (`args_rep`) —, each with the lemmas a match on the value gives in the terms code computes, the number a word of it stands for (`str_cons_val`: the byte read, the first character; `argv_count`, `args_cons_count`: a count, the list's length) and a `_keep` lemma for a memory changed elsewhere; the facts a write asks of n bytes and of a scratch word, each also as a lemma of its own with the byte's value a variable under an equation (`bytes_put_*`, `cell_put1_*`); and what a run may read and write as facts of its range list (`readable`, `writable`); a word of a buffer as a scratch word (`buf_word`) |
 | `lib/fill.shard` | A LIST A FUNCTION MAKES, in a buffer its caller gives: the address after its bytes (`end_of`, by recursion on the list — a kit names it among the source's functions), the room a function that fills asks for (`room`, with the store's permission, the room after a byte and after an element that stores none, and that the buffer from the address on is apart from other regions), the condition it leaves (`wrote`: the memory given but for the buffer from that address, the list's bytes from it) with `wrote_nil`, `wrote_cons` — a stored word's lowest byte, then the rest —, `wrote_step` — the same of a function that stores and then answers —, what carries a fact over the call, the condition of a caller, and the three facts a write of the bytes asks for, their count the difference of the two words. And what a PROGRAM needs: room in a buffer of j words from a length tested (`room_fits`, `room_fits1`), that the buffer from its address on is apart from other regions (`buf_apart_on`), and the condition of a store in a scratch word of a region (`changed_put64_in`). Its lemmas are proven by hand; the ties that cite them are `test/tie_shapes.sh`'s |
@@ -1745,7 +1848,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `examples/mend/`: `mend_src.shard`; `mend_ir.shard`, `mend_claim.shard`, `mend_build.shard` | a PRODUCER'S program on a tree read from its input, HELD OUT: the meaning it was handed — a text of a small bracket language written back on one line, what parts two items dropped and each list closed —; the code, the claim and the build program a small model wrote from the brief and `tree`'s four files: eight functions (a length, the tree written by a write, a call that may nest, a write and a tail call, the reader with one more byte passed over, and five of the entry), a region of 47 words for a text under twelve bytes, the ties and `file_ends_deep … 11 …`; proven at its third run of the check, no proof written and no lemma added |
 | `examples/mirror/`: `mirror_src.shard`; `mirror_ir.shard`, `mirror_claim.shard`, `mirror_build.shard` | a PRODUCER'S program with a function that calls itself and goes on, HELD OUT: the meaning it was handed — each argument's line, the rest there and back, its line again —; the code, the claim and the build program a small model wrote from the brief and `nest`'s four files: four functions, the recursion's tie within the depth `(List.length ss)`, the entry's within 499, `file_ends_deep … 499 …`; proven at its second run of the check, no proof written |
 | `examples/duo/`: `duo_src.shard`, `duo_ir.shard`, `duo_claim.shard`, `duo_build.shard` | a program with TWO FUNCTIONS THAT CALL EACH OTHER and go on, by hand: a text's bytes counted in turns, the count its exit status, nothing written. Six functions; the two are one definition by a measure in the meaning, and in the code the call of the later one is a call that may nest. Each is tied within a depth for every text no longer than it — the second from the first's tie as a hypothesis, the first by induction on the depth —, and the induction's case that cannot be is closed by the kit's lemma of `False` ("Functions that call each other" above) |
-| `examples/flat/`: `cst_src.shard`, `flat_src.shard`, `cst_ht.shard`, `cst_at.shard`, `flat_ir.shard`, `flat_claim.shard`, `flat_build.shard`, `parse_ir.shard` | THE FORMATTER'S FLAT PRINTER TIED, and its parser as code; not a program yet — no file: the parser and the flat printer, their text unchanged (`cst_src.shard`, `flat_src.shard`: a tree of a type that holds a list of itself, and two functions that call each other over it); how such a tree stands in memory, by hand — a node a block of five words, a list the chain through its nodes — with the lemmas a walk wants (`cst_at.shard`), and a tree's depth (`cst_ht.shard`); THE PRINTER'S CODE, four functions over the allotting library's push of a byte, a byte pushed only where there is room (`flat_ir.shard`), its six ties claimed with no hypothesis of room, in the form that may end early (`flat_claim.shard`), and the build program that proves them (`flat_build.shard`); and THE PARSER'S CODE, sixteen functions, the tree built in place of blocks at a mark, a frame opened only under a limit of a thousand open at once (`parse_ir.shard`): the pass answers for it, an engine's run holds it to its meaning (`test/flat_code.shard`), and no tie of it is proven |
+| `examples/flat/`: `cst_src.shard`, `flat_src.shard`, `cst_ht.shard`, `cst_at.shard`, `flat_ir.shard`, `flat_claim.shard`, `flat_build.shard`; `parse_ir.shard`, `parse_mean.shard`, `tok_at.shard`, `cst_own.shard`, `cst_stand.shard`, `parse_claim.shard`, `parse_build.shard` | THE FORMATTER'S FLAT PRINTER AND ITS PARSER, EACH TIED; not a program yet — no file: the parser and the flat printer, their text unchanged (`cst_src.shard`, `flat_src.shard`: a tree of a type that holds a list of itself, and two functions that call each other over it); how such a tree stands in memory, by hand — a node a block of five words, a list the chain through its nodes — with the lemmas a walk wants (`cst_at.shard`), and a tree's depth (`cst_ht.shard`); THE PRINTER'S CODE, four functions over the allotting library's push of a byte, a byte pushed only where there is room (`flat_ir.shard`), its six ties claimed with no hypothesis of room, in the form that may end early (`flat_claim.shard`), and the build program that proves them (`flat_build.shard`); and THE PARSER'S CODE, seventeen functions, the tree built in place of blocks at a mark, a frame opened only under a limit of a thousand open at once (`parse_ir.shard`), its meaning as the ties state it — a function that matches where the source tests, the loop from frames that may be none, a step of the loop a lemma (`parse_mean.shard`) —, the lexer's tokens as it reads them (`tok_at.shard`), the tree and the open frames as pieces that lie apart while they are built (`cst_own.shard`), that a tree so held stands as the printer reads it (`cst_stand.shard`), its twenty ties claimed in the form that may end early (`parse_claim.shard`) and the build program that proves them (`parse_build.shard`); an engine's run holds both codes to their meanings beside the ties (`test/flat_code.shard`) |
 | `examples/nest/`: `nest_src.shard`, `nest_ir.shard`, `nest_claim.shard`, `nest_build.shard` | a program with A FUNCTION THAT CALLS ITSELF AND GOES ON: the arguments the last first, a line each, by recursion on the stack — the meaning (three functions, none of which names where anything is kept), the code by hand (four functions: a string's length, a line, the function that calls itself by a call that may nest and then writes its own line, the entry that lets through fewer than a thousand arguments and answers 75 else), the claim (the recursion's tie within the depth `(List.length ss)`, the entry's within 999, the file's theorem `file_ends_deep … 999 …`) and the build program; proven at the first run of the check, no proof written, no lemma added |
 | `examples/rev/`: `rev_src.shard`, `rev_ir.shard`, `rev_claim.shard`, `rev_build.shard` | a program that BUILDS A VALUE OF LINKED PARTS: the arguments the last first, a line each, turned over by a chain of cells built in a region of 31 words of the file's data and then followed; with sixteen arguments or more the status is 75 and nothing is written — said by the file's theorem, of the meaning wrapped (`short.shard`, `rev_need`), not by the source. Seven functions — a length, a line, the follower, the builder, the two joined, the region made of the buffer, the entry —, seven ties and the file's theorem, by hand; no proof |
 | `examples/tell/`: `tell_ir.shard`, `tell_claim.shard`, `tell_build.shard`; `strlen/`, `strlen_ir.shard`, `strlen_build.shard`; `tell_link.shard` | A PROGRAM AND A LIBRARY BEHIND A VIEW, each built on its own with no proof written, and linked: `say`'s meaning with no code for a string's length — three functions, the length a call of a second outside function —; the string-length library, a directory whose view states what a caller is given (`count_at`, `count_at_use`), the law of its code (`count_tied`, its proof `auto`) and what its code linked is (`count_linked`), with its code as data beside it and a build program of its own; the program's claim, three ties each with one hypothesis about the library and the theorem of the linked file, and its build program; and a program that holds both in one session, links them in the logic and WRITES THE FILE — which the program's own build, its theorem resting on the library's law, is refused. The file is `say`'s, byte for byte |
@@ -1768,7 +1871,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 |---|---|
 | `test/tie_shapes.sh`, `test/shapes_src.shard`, `test/shapes_ir.shard`, `test/shapes_claim.shard`, `test/shapes_build.shard` | the test of a walk's reach, native only: meanings that count and that test, code for them, their ties and a build program of their own; held: that the build ends, which facts are made and how each is stated, which ties are filled — five writes in a row, a count on a word, on a number down, up to a bound, a count down and a test of a number asked by `CEq` and `CNe`, a sum with its bound, a test the meaning does not make, three functions that fill a buffer and a caller that writes it out (`fill.shard`), a walk of a tree that calls itself for a sub-list and by a tail call for the items after (`tree.shard`), its fact by induction on the tree — and that the sum with no bound, the copy with no room and the copy of other bytes are left open |
 | `test/stop_facts.sh`, `test/stops_src.shard`, `test/stops_claim.shard`, `test/stops_build.shard` | the made facts' test, native only: functions of a World in shapes no program has, a file that ties no code and a build program of their own; held: which facts are stated and K accepts, which are not stated and why, which are stated and left — one that is not so —, the two ways round, and that the build goes on |
-| `test/claim_build.sh`, `test/cases.sh`, `test/says.shard`, `test/lex_ref.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie and the file's theorem, the two views' directories checked and THE LINK leaving each of them on Lean's axioms and no parameter, the equation of the file's bytes on no axiom, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument all twenty-nine — `tell` by `seam_link.sh` —, `V3_CLAIM_JOBS` at a time; of `fills`, `own` and `ownf`, functions with no file, the claim, the build, the ties and the link are held; of `scratch`, whose end is by the kernel's answers to requests for memory, the model's run on thirteen kernels that answer them (`cases.sh` `model_runs`) and the processor's under limits on its address space; of `lex` also that its meaning is the formatter's text, and that what its file writes of each reading is what the meaning gives run by an engine (`lex_ref.shard`: the lexer and the tokens' lines as an ordinary program on the host, built here) |
+| `test/claim_build.sh`, `test/cases.sh`, `test/says.shard`, `test/lex_ref.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie and the file's theorem, the two views' directories checked and THE LINK leaving each of them on Lean's axioms and no parameter, the equation of the file's bytes on no axiom, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument all thirty-three — `tell` by `seam_link.sh` —, `V3_CLAIM_JOBS` at a time; of `fills`, `own`, `ownf`, `flat` and `parse`, functions with no file, the claim, the build, the ties and the link are held; of `scratch`, whose end is by the kernel's answers to requests for memory, the model's run on thirteen kernels that answer them (`cases.sh` `model_runs`) and the processor's under limits on its address space; of `lex` also that its meaning is the formatter's text, and that what its file writes of each reading is what the meaning gives run by an engine (`lex_ref.shard`: the lexer and the tokens' lines as an ordinary program on the host, built here) |
 | `test/compile_rel_test.sh` | the test of the tie whose answer is a relation and of the libraries on it, on either engine: `tie_r.shard`, `lib/heap.shard`, `lib/shape.shard`, `lib/span.shard`, `lib/guard.shard`, `lib/recs.shard` and the lexer's own hand lemmas (`examples/lex/lex_show.shard`, `lex_rec.shard`, `lex_width.shard`, `lex_kit.shard`) load with nothing pending, the functions definitions with their equations, each of the 192 theorems accepted on Lean's axioms and the kernel's view alone |
 | `test/seam_link.sh`, `test/badlen_ir.shard`, `test/badlen/`, `test/badtell_claim.shard`, `test/badtell_link.shard` | the test of a program and a library behind a view, native only, run by `claim_build.sh` as its program `tell`: the claim and the library's directory alone pending, with no file of the program naming the library's code; the four programs built checked; the library's build discharging its law on no parameter; a library whose code is wrong under the same law (`badlen/`: two a byte) left open by its own build; the program's build alone — its ties on no parameter, its linked file's theorem on ONE, the library's law — asked for the file and REFUSED it, exit 1; the link in the logic, the file's theorem on no parameter and then the file written; `say`'s cases on the model and the processor; and `tell`'s claim word for word of a program that links the wrong library (`badtell_claim.shard`, its link program `badtell_link.shard`): K accepts its file theorem on the law, the library's check leaves the law open, and no file is written |
 | `test/calls/calls_lo.shard`, `test/calls/calls_ir.shard` | the first program: its six functions with the loop's two cases, and their intermediate code with a tie for each |
@@ -1842,7 +1945,7 @@ the function answers the bytes a build read.
 
 ## Not here
 
-- the step from a definition to intermediate code by rule, and, for all but thirty-two programs, the
+- the step from a definition to intermediate code by rule, and, for all but thirty-three build programs, the
   proofs above the pass made by a tool: the intermediate code and the ties of `calls` and
   `argsum` are by hand, but for the ties and the files of `greet`, `say`, `show`, `up`, `skip`,
   `tally`, `under`, `rev`, `thrice`, `nest`, `duo`, `tree`, `lex`, `tell`, `scratch`, `twice`, `echo`, `shout`, `wrap`, `digits`, `bars`, `flags`, `nums`, `back`, `sift`, `mirror` and `mend`, which each program's build
@@ -1945,7 +2048,7 @@ EVAL=v3/bin/eval v3/compile/test/compile_calls_test.sh
 Three more, native only. Two are entrypoints of the suite under `V3_NATIVE=1` and steps of
 CI's `native` job. `v3/compile/test/claim_build.sh`, the
 build programs of `greet`, `say`, `up`, `twice`, `echo`, `shout`, `wrap`, `skip`, `tally`,
-`digits`, `bars`, `flags`, `under`, `nums`, `rev`, `back`, `sift`, `thrice`, `nest`, `mirror`, `tree`, `mend`, `show`, `lex` and `scratch`, of `fills`, `own` and `ownf`, each a claim of functions with no file, and of `tell` with its library (`test/seam_link.sh`, run as a program of the sweep: the library's build, a wrong library's, the program's alone — refused a file —, the link, which writes it, and the link with the wrong library, which writes none) — where the facts
+`digits`, `bars`, `flags`, `under`, `nums`, `rev`, `back`, `sift`, `thrice`, `nest`, `mirror`, `tree`, `mend`, `duo`, `hop`, `show`, `lex` and `scratch`, of `fills`, `own`, `ownf`, `flat` and `parse`, each a claim of functions with no file, and of `tell` with its library (`test/seam_link.sh`, run as a program of the sweep: the library's build, a wrong library's, the program's alone — refused a file —, the link, which writes it, and the link with the wrong library, which writes none) — where the facts
 each build makes of its meaning, the ties of the twenty-five and their files' theorems are checked, the
 files written, and each file's cases and
 processor's runs made: the theorem's right side against what was expected and against the

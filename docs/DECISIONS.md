@@ -4135,6 +4135,50 @@ entries are explained under "Measured" at the end.
   and the sweep's row for it holds 183 checks, its cases on the processor among them
   (169 while its file was K's and stopped at 118,000 bytes of input).
 
+- **THE PARSER IS TIED ON MEMORY SAID AS PIECES; its answer is a variable of the loop's
+  tie, and a step of its meaning a lemma** (2026-12-21; the third step of the slice of
+  `LAW.md` §6, 56, on ruling 57). A kill-test first: the list turned round in place
+  (`ps_rev`), two lists that lie apart, was tied by the walk as it stood. Then the rest —
+  twenty ties, no proof written (`examples/flat/parse_claim.shard`). *Chosen in it*, each
+  the agent's: the tree and the open frames each ONE description by recursion, a node's
+  bytes in a memory the claim names (`cst_own.shard`); the place blocks are taken hides
+  its mark, so no tie states what a function leaves of it — where the pool's ties state
+  the mark and the count after (`lib/blocks.shard` `ptop`), which for a parser would be a
+  second copy of the parser counting blocks —; an open frame carries how many frames
+  stand from it down and that its nodes are within the limit at that depth, so the tree
+  left is no deeper than the limit BY THE TIES, the limit being the code's own test
+  (ruling 57's "not ruled": a thousand, the agent's number); a function that answers
+  frames answers an option; the parse's answer is A VARIABLE of the loop's tie with an
+  equation, and the loop's step a lemma of each kind of token
+  (`parse_mean.shard`) — the walk never opens `parse`, and a tail call's relation is the
+  caller's as written —; where the source tests what the code holds in a word the tie is
+  of a function that matches, proven the source's (`pc_is`). *Not chosen*: frames as a
+  fact of the whole memory with a keep a store (the lists turned and the lists built
+  share blocks, and that they lie apart would be shown pair by pair); a depth counted by
+  the meaning (the formatter's parser has no limit: the bound is the code's, and the
+  theorem says "or ends with 75"); the tie stated of `parse` itself with the walk opening
+  it (the hypothesis of the tokens after does not unify with a `match` on what a closing
+  function answered). THE CODE CHANGED for the ties, twice: an offset is written out
+  where a helper function stood inside an expression, which a walk does not read; and
+  `push_blank` is two functions, its case of a blank line after a blank line apart — a
+  hint's splits are made in every open case, and the one function's tie split 144 ways
+  and ran nine minutes where the two take a minute each. WHAT THE WALK ASKED is in
+  `v3/compile/README.md` ("A tree built in place…"): its search's depth of three, the
+  order a lemma's and a rule's premises are taken in, a piece found only by its address
+  as written. MEASURED: twenty theorems filled in five and a half minutes, linked on no
+  parameter; the loop and its entry at the first run; the limit made a thousand and one
+  leaves three ties open, a wrong kind of node one.
+- **A NODE OF NO BYTES SAYS NOTHING OF ITS TWO WORDS FOR THEM** (2026-12-21; found by the
+  parser's ties). The standing tree's description (`examples/flat/cst_at.shard` `nds_at`)
+  asked of EVERY node that its bytes' address lie in the input; a parser leaves 0 there
+  for a list, a quote and a blank line, so the printer's six ties were proven of a tree
+  no parser builds — and the engine's run of the code against the meaning
+  (`test/flat_code.shard`) was the same either way: it compares values, not a
+  description. Now the bounds and the bytes are said only of a kind that has bytes
+  (`cn_text`, `nd_text`); the printer's ties are proven on it again, unchanged. *Not
+  chosen*: the parser storing an address of the input for such a node (code shaped by a
+  description, and no C parser's); the bounds asked where the count is not 0 (an empty
+  string's address is in the input and the printer's copy loop is tied on that).
 - **THE SLICE'S MEMORY IS SIZED FROM THE INPUT AND EVERY ALLOTMENT IS CHECKED; a builder
   that tests its room is tied by a relation with no count** (2026-12-21; `LAW.md` §6, 57:
   the owner's choice among three). TURNED DOWN there: one request sized by a bound proven

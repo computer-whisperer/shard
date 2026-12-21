@@ -169,7 +169,7 @@ of word operations and loads of a word and of a byte, stores,
 command-line arguments, proven to its file's exit status for every list of them; and six
 functions over words with calls, a test and a loop, proven to the exit status of their file.
 Of these two programs the intermediate code and the proofs above the pass are written by hand
-(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty-two
+(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty-three
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them
@@ -202,8 +202,12 @@ returned (`v3/compile/x86/file_or.shard` `fn_gives_or`). And the formatter's fla
 is tied (`v3/compile/examples/flat`): two functions that call each other over the
 formatter's tree, a type that holds a list of itself, in the form that may end early — a
 byte of its text is pushed only where the push's own test found room (`LAW.md` §6, 57) —,
-with no file yet: the parser that builds the tree is code an engine runs against its
-meaning, its ties not proven. The tree does not hold:
+with no file yet. And its parser is tied beside it: code that builds the tree where it will
+stand, of blocks taken at a mark — each taking tested, a frame opened only under a limit
+of a thousand open at once —, on memory said as pieces that lie apart, its twenty ties in
+the form that may end early; and, by hand, a tree so left stands as the printer reads it,
+no deeper than the limit. Nothing joins the lexer, the parser and the printer to a program
+yet. The tree does not hold:
 hand-written code at a seam — but the system call's nine instructions —, a library's
 function whose run opens a call that may nest, and a module that keeps a low form (below):
 the six modules first written in this form, each publishing a low form, are retired
@@ -513,8 +517,10 @@ Open in §5's form, each found by the trial or by the review before it:
   memory and is built are written by hand for it. A NESTED type — the formatter's tree, a
   node that holds a list of nodes — is READ: its flat printer's two functions are tied
   over it as it stands in blocks of five words, the lemmas by hand
-  (`v3/compile/README.md`, "A tree of a type that holds a list of itself"); no proven code
-  builds one yet. For a type laid out by a DESCRIPTION — a
+  (`v3/compile/README.md`, "A tree of a type that holds a list of itself"); and BUILT: the
+  formatter's parser is tied as code that builds it in place, its nodes and its open frames
+  said as pieces that lie apart while they are written, the lemmas by hand
+  (`v3/compile/README.md`, "A tree built in place by a loop over tokens"). For a type laid out by a DESCRIPTION — a
   number, or a block of fields — the lemmas are proven once for every type, and a type
   brings one function from its values to descriptions (`v3/compile/lib/shape.shard`; no
   program of the tree stands on its blocks). And for LISTS AS LINEAR MEMORY the lemmas are

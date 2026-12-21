@@ -53,8 +53,12 @@
 # tied within a depth in the form that may end early, a byte of the text pushed only where
 # the push's own test found room (v3/compile/lib/heap_f.shard `made`); with its ties are
 # held the copies of the formatter's parser and printer, line for line, and A RUN OF THE
-# CODE AGAINST THE MEANING BY AN ENGINE (test/flat_code.shard), the parser's code, which no
-# tie holds yet, among it — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
+# CODE AGAINST THE MEANING BY AN ENGINE (test/flat_code.shard), the parser's code among it
+# — and `parse`, by hand, functions with no file, in `flat`'s directory: THE FORMATTER'S
+# PARSER, its text unchanged, as code that builds the tree in place — blocks taken at a mark,
+# each taking tested, a limit on the frames open at once — on memory said as pieces that lie
+# apart (examples/flat/cst_own.shard), its twenty ties in the form that may end early —
+# and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
 # A VIEW, built on its own and linked: a script of its own (seam_link.sh), run here as a
 # program of the sweep. Each is a
 # project's own program: it links the toolchain's view (v3/meta) and the library that builds a
@@ -121,13 +125,14 @@ peak() {
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
+    parse) echo 9;;
     fills|own|ownf|flat|scratch|hop) echo 5;;
     *) echo 7;;
   esac
 }
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror duo tree mend scratch hop fills own ownf flat lex tell
+  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror duo tree mend scratch hop fills own ownf flat parse lex tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -190,6 +195,8 @@ WORD=K
 # whose file has the platform's memory module and not its `write_all`; `ownf`, functions with
 # no file that call the platform's `write_all`
 VIEWS=
+# D: the directory of a program that stands in another program's
+D=
 case $P in
   greet) TIES="greet_at_tie"; FACTS="greet_status";;
   say)   TIES="say_at_tie0 say_at_tie1 say_at_tie2 say_at_tie3"; FACTS="say_line_stops say_status say_each_stops";;
@@ -219,10 +226,11 @@ case $P in
   own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
   flat)  TIES="heap_alloc_tie byte_push_tie fl_push_tie fl_copy_tie fl_items_of fl_node_tie"; FACTS=; FILE=;;
+  parse) D=flat; TIES="ps_new5_tie ps_new6_tie ps_node_tie ps_count_tie ps_frame_list_tie ps_frame_levels_tie ps_frame_quote_tie ps_push_tie ps_drop_blanks_tie ps_in_levels_tie ps_rev_tie ps_blank2_tie ps_blank_tie ps_comment_at_tie ps_comment_tie ps_close_tie ps_close_levels_tie ps_finish_tie ps_parse_tie ps_read_tie"; FACTS=; FILE=;;
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
   lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
-  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, flat, lex, tell)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, flat, parse, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -233,9 +241,10 @@ trap 'rm -rf "$OUT"' EXIT
 fail=0; checks=0
 bad() { echo "$NAME: $*"; fail=$((fail+1)); }
 C=v3/compile
-# the program's directory and the module prefix of its files
-E=$C/examples/$P
-M=compile.examples.$P
+# the program's directory and the module prefix of its files (D: a program that stands in
+# another's directory)
+E=$C/examples/${D:-$P}
+M=compile.examples.${D:-$P}
 LOAD=(v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX")
 # the model's runner, built in (4), and the theorem's right side evaluated
 MODEL="$OUT/${NAME}_model"
