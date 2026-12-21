@@ -54,7 +54,8 @@ Needs: Rust (`cargo`), a C compiler (`cc`, GCC), `git`, `curl`, `python3`, Linux
 the first export, and about 30 GB of memory for the full replay only.
 
 ```sh
-cargo build --release --manifest-path rust_bootstrap/Cargo.toml   # the Rust evaluator
+cargo build --release --manifest-path rust_bootstrap/Cargo.toml   # the Rust evaluator; again when
+                                   # a merge changes rust_bootstrap/: an old one fails the build
 v3/export.sh                       # Lean's Init, exported once into .shard-cache/ (installs Lean)
 v3/build.sh v3/meta/prog/initindex.shard v3/bin/initindex            # the index builder, compiled
 v3/kernel/test/init_index.sh       # the Init index, into v3/.cache/
@@ -73,4 +74,8 @@ v3/bin/load --root v3 --init $EXPORT --init-index $INDEX \
 ```
 
 After editing a `.shard` file under `v3/`: `v3/fmt.sh --fix FILE`, then the tests that cover it;
-before a push, both suite runs. A push of `.md` files alone is not gated by CI.
+before a push, both suite runs. Neither suite checks a toolchain source's own types and proofs
+(every run of one reads it `--unchecked`): that is `v3/kernel/test/toolchain_check.sh`, all 32 roots
+in forty minutes, or for one root `v3/bin/load --root v3 --init $EXPORT --init-index $INDEX
+--init-whole --dump ROOT.shard`, exit 0 — seconds for a test's root. A push of `.md` files alone is
+not gated by CI.
