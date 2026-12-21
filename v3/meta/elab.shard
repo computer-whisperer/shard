@@ -75,8 +75,11 @@
 ;; hole may stand — Some in the body of a fn (predef.shard): the locals there that are no
 ;; values, the function's own name and its callee-locals, which a hole is not handed —, and
 ;; whether what is read is a program's body, a fn's or a realize's (el_program): there a lambda
-;; that is a function at run time states its result (elab_binding)
-(type Gen (Gen Name Int (List Declaration) (Option (List Int)) Bool))
+;; that is a function at run time states its result (elab_binding); and whether a refused
+;; step of this state says its reason's symbol alone (el_quiet): a program that tries steps
+;; and reads only that symbol — a search — asks for it (api.shard proof_quiet), and the terms
+;; that did not fit are then not printed
+(type Gen (Gen Name Int (List Declaration) (Option (List Int)) Bool Bool))
 ;; the elaboration state: K's world (environment, locals, checker state), the
 ;; metavariable context, the scope context, the generated declarations
 (type El (El W MCtx Cx Gen))
@@ -103,40 +106,46 @@
     ((El w m _ g) (El w m c g))))
 (fn el_aux ((e El)) (List Declaration)
   (match (el_gen e)
-    ((Gen _ _ ds _ _) ds)))
+    ((Gen _ _ ds _ _ _) ds)))
 (fn el_owner ((e El)) Name
   (match (el_gen e)
-    ((Gen o _ _ _ _) o)))
+    ((Gen o _ _ _ _ _) o)))
 (fn el_next_matcher ((e El)) Int
   (match (el_gen e)
-    ((Gen _ k _ _ _) k)))
+    ((Gen _ k _ _ _ _) k)))
 (fn el_holes ((e El)) (Option (List Int))
   (match (el_gen e)
-    ((Gen _ _ _ h _) h)))
+    ((Gen _ _ _ h _ _) h)))
 (fn el_in_program ((e El)) Bool
   (match (el_gen e)
-    ((Gen _ _ _ _ p) p)))
+    ((Gen _ _ _ _ p _) p)))
+(fn el_quiet ((e El)) Bool
+  (match (el_gen e)
+    ((Gen _ _ _ _ _ q) q)))
+(fn el_set_quiet ((e El) (q Bool)) El
+  (match e
+    ((El w m c (Gen o k ds h p _)) (El w m c (Gen o k ds h p q)))))
 (fn el_add_aux ((e El) (d Declaration)) El
   (match e
-    ((El w m c (Gen o k ds h p)) (El w m c (Gen o (+ k 1) (append ds (list d)) h p)))))
+    ((El w m c (Gen o k ds h p q)) (El w m c (Gen o (+ k 1) (append ds (list d)) h p q)))))
 ;; a hole's constant among the generated declarations (the matchers' numbering is theirs)
 (fn el_add_hole ((e El) (d Declaration)) El
   (match e
-    ((El w m c (Gen o k ds h p)) (El w m c (Gen o k (append ds (list d)) h p)))))
+    ((El w m c (Gen o k ds h p q)) (El w m c (Gen o k (append ds (list d)) h p q)))))
 ;; from here a hole may stand — a fn's body —, with the locals no hole is handed
 (fn el_open_holes ((e El) (hidden (List Int))) El
   (match e
-    ((El w m c (Gen o k ds _ p)) (El w m c (Gen o k ds (some hidden) p)))))
+    ((El w m c (Gen o k ds _ p q)) (El w m c (Gen o k ds (some hidden) p q)))))
 ;; from here a program's body is read: a fn's, a realize's
 (fn el_program ((e El)) El
   (match e
-    ((El w m c (Gen o k ds h _)) (El w m c (Gen o k ds h true)))))
+    ((El w m c (Gen o k ds h _ q)) (El w m c (Gen o k ds h true q)))))
 ;; the state after a term read under another state's program mode, in the mode of `was`
 (fn el_program_as ((was El) (e El)) El
   (match e
-    ((El w m c (Gen o k ds h _)) (El w m c (Gen o k ds h (el_in_program was))))))
+    ((El w m c (Gen o k ds h _ q)) (El w m c (Gen o k ds h (el_in_program was) q)))))
 (fn el0 ((sc Scope) (env CheckedEnv) (lps (List Name)) (defining (List Defd)) (owner Name)) El
-  (El (w0 env) (mc0) (cx0 sc env lps defining) (Gen owner 1 nil none false)))
+  (El (w0 env) (mc0) (cx0 sc env lps defining) (Gen owner 1 nil none false false)))
 (fn el_env ((e El)) CheckedEnv (w_env (el_w e)))
 (fn el_with_etype ((e El) (t Bool)) El (el_set_cx e (cx_with_etype (el_cx e) t)))
 (fn el_with_defining ((e El) (d (List Defd))) El (el_set_cx e (cx_with_defining (el_cx e) d)))
@@ -1376,7 +1385,7 @@
   e))))
 (fn el_no_program ((e El)) El
   (match e
-    ((El w m c (Gen o k ds h _)) (El w m c (Gen o k ds h false)))))
+    ((El w m c (Gen o k ds h _ q)) (El w m c (Gen o k ds h false q)))))
 (fn el_res_as ((was El) (r ERes)) ERes
   (match r
     ((EOk e1 v vty) (EOk (el_program_as was e1) v vty))

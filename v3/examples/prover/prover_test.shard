@@ -251,6 +251,52 @@
           (_ false)))
        (_ false)))
     ((NotStated) false)))
+;; under the state's mark a refused step says its symbol and no text — in the states that
+;; follow a step taken under it too —; with the mark taken off the same step from the same
+;; state says its text again; and a step that fits is taken under the mark as without it
+(fn refusal_of ((r (Tried (Prod Proof (List Goal))))) (Option (Prod Symbol Nat))
+  (match r
+    ((Refused x m) (some (Prod.mk x (List.length m))))
+    ((Done _) none)))
+(fn quiet_case ((st0 Proof) (text (List Int))) Bool
+  (match (stated st0 text)
+    ((Stated st g _)
+     (match
+       (intro_names (proof_quiet st true) g (list (n1 (sym "n")) (n1 (sym "m")) (n1 (sym "h"))))
+       ((Done (Prod.mk q1 (cons g1 nil)))
+        (match (goal_open q1 g1)
+          ((Prod.mk q2 (Prod.mk (cons n (cons m (cons h nil))) _))
+           (let ((hyps (List Expr) (list n m h)))
+             (bool_and
+               (quiet_says (refusal_of (exact_term q2 g1 hyps h)) (sym "exact_mismatch") true)
+               (bool_and
+                 (quiet_says (refusal_of (apply_term q2 g1 hyps h)) (sym "apply_mismatch") true)
+                 (bool_and
+                   (quiet_says (refusal_of (goal_step q2 g1 (NRfl))) (sym "rfl_not_eq") true)
+                   (bool_and
+                     (quiet_says (refusal_of (exact_term (proof_quiet q2 false) g1 hyps h))
+                       (sym "exact_mismatch")
+                       false)
+                     (bool_and
+                       (quiet_says (refusal_of (goal_step (proof_quiet q2 false) g1 (NRfl)))
+                         (sym "rfl_not_eq")
+                         false)
+                       (quiet_goes_on q2 g1))))))))
+          (_ false)))
+       (_ false)))
+    ((NotStated) false)))
+(fn quiet_says ((r (Option (Prod Symbol Nat))) (x Symbol) (empty Bool)) Bool
+  (match r
+    ((some (Prod.mk y k)) (bool_and (sym_eq x y) (if empty (= k 0) (< 0 k))))
+    (none false)))
+;; `n ≤ n` closed by the library's lemma under the mark: no goal left, and the goal has its term
+(fn quiet_goes_on ((q Proof) (g Goal)) Bool
+  (match (goal_step q g (NApply (SSym (sym "Nat.le_refl")) nil))
+    ((Done (Prod.mk q1 nil))
+     (match (goal_term q1 g)
+       ((Done _) true)
+       ((Refused _ _) false)))
+    (_ false)))
 ;; a goal not closed has no term
 (fn open_goal ((st0 Proof) (text (List Int))) Bool
   (match (stated st0 text)
@@ -435,6 +481,8 @@
         (refused_then st0 (utf8 "(forall ((n Nat)) (<= (twice n) (twice n)))")))
       (Case (utf8 "a term of another type is refused: exact_mismatch")
         (wrong_term st0 (utf8 "(forall ((n Nat) (m Nat) (h (= n m))) (<= n n))")))
+      (Case (utf8 "under the mark a refused step says its symbol and no text; off, its text again")
+        (quiet_case st0 (utf8 "(forall ((n Nat) (m Nat) (h (= n m))) (<= n n))")))
       (Case (utf8 "a goal not closed has no term")
         (open_goal st0 (utf8 "(forall ((n Nat)) (= n n))")))
       (Case (utf8 "a constant's statement by name: the project's, the library's, none")

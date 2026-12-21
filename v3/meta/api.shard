@@ -693,6 +693,21 @@
     ((MkSession l)
      (MkProof
        (el0 (scope_of Anon Anon (opened_all opens) (VisAll)) (Load.env l) nil nil (n1 (sym "proof")))))))
+;; the state under the mark, or with it taken off: under it a step that is refused answers its
+;; reason's symbol with an empty text, and the terms that did not fit are not rendered
+;; (elab.shard el_quiet). The states that follow a marked state are marked
+(fn proof_quiet ((st Proof) (quiet Bool)) Proof
+  (match st
+    ((MkProof e) (MkProof (el_set_quiet e quiet)))))
+;; a step's answer as the state it was asked of says it: under the mark a refusal has no text
+(fn said ((a Type) (st Proof) (r (Tried a))) (Tried a)
+  (match st
+    ((MkProof e)
+     (if (el_quiet e)
+       (match r
+         ((Refused x _) (Refused x nil))
+         (_ r))
+       r))))
 (fn opened_all ((ps (List Name))) (List Open)
   (measure (struct ps))
   (match ps
@@ -728,19 +743,21 @@
 (fn goal_step ((st Proof) (g Goal) (nd Node)) (Tried (Prod Proof (List Goal)))
   (match st
     ((MkProof e)
-     (match nd
-       ((NSorry)
-        (Refused (sym "bad_step")
-          (utf8 "sorry is no step of a prover: a goal is left by not closing it")))
-       (_ (stepped g (tac_step_as e g nd true)))))))
+     (said st
+       (match nd
+         ((NSorry)
+          (Refused (sym "bad_step")
+            (utf8 "sorry is no step of a prover: a goal is left by not closing it")))
+         (_ (stepped g (tac_step_as e g nd true))))))))
 ;; a block of steps that closes a goal
 (fn run_script ((st Proof) (g Goal) (nodes (List Node))) (Tried Proof)
   (match st
     ((MkProof e)
-     (match (tac_block e g nodes 1 nil 100000)
-       ((TacOk e1 nil) (Done (MkProof e1)))
-       ((TacOk _ _) (Refused (sym "goal_open") (utf8 "the script leaves a goal to sorry")))
-       ((TacErr x m) (Refused x m))))))
+     (said st
+       (match (tac_block e g nodes 1 nil 100000)
+         ((TacOk e1 nil) (Done (MkProof e1)))
+         ((TacOk _ _) (Refused (sym "goal_open") (utf8 "the script leaves a goal to sorry")))
+         ((TacErr x m) (Refused x m)))))))
 ;; a step's answer taken into the state: the goal's unknown assigned its filling, the children
 ;; that came with a block run
 (fn stepped ((g Goal) (ts TStep)) (Tried (Prod Proof (List Goal)))
@@ -805,50 +822,54 @@
 (fn exact_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Tried (Prod Proof (List Goal)))
   (match st
     ((MkProof e)
-     (match (target_of e g hyps)
-       ((Prod.mk e1 target)
-        (match (typed e1 t)
-          ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the term"))))
-          ((Prod.mk e2 (some ty))
-           (match (el_unify_r e2 ty target)
-             ((EUOk e3) (stepped g (exact_checked e3 hyps t)))
-             (_
-               (Refused (sym "exact_mismatch")
-                 (append (utf8 "the term's type ")
-                   (append (tc_show_closed e2 hyps ty)
-                     (append (utf8 " is not the target ") (tc_show_closed e2 hyps target))))))))))))))
+     (said st
+       (match (target_of e g hyps)
+         ((Prod.mk e1 target)
+          (match (typed e1 t)
+            ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the term"))))
+            ((Prod.mk e2 (some ty))
+             (match (el_unify_r e2 ty target)
+               ((EUOk e3) (stepped g (exact_checked e3 hyps t)))
+               (_
+                 (Refused (sym "exact_mismatch")
+                   (append (utf8 "the term's type ")
+                     (append (tc_show_closed e2 hyps ty)
+                       (append (utf8 " is not the target ") (tc_show_closed e2 hyps target)))))))))))))))
 ;; the term's conclusion is the target: a goal for each premise unification did not settle
 (fn apply_term ((st Proof) (g Goal) (hyps (List Expr)) (t Expr)) (Tried (Prod Proof (List Goal)))
   (match st
     ((MkProof e)
-     (match (target_of e g hyps)
-       ((Prod.mk e1 target)
-        (match (typed e1 t)
-          ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the term"))))
-          ((Prod.mk e2 (some ty)) (stepped g (apply_checked e2 hyps target t ty nil true)))))))))
+     (said st
+       (match (target_of e g hyps)
+         ((Prod.mk e1 target)
+          (match (typed e1 t)
+            ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the term"))))
+            ((Prod.mk e2 (some ty)) (stepped g (apply_checked e2 hyps target t ty nil true))))))))))
 ;; a statement proved first and then at hand under a name: its goal, then the goal that continues
 (fn have_term ((st Proof) (g Goal) (hyps (List Expr)) (n Name) (prop Expr))
   (Tried (Prod Proof (List Goal)))
   (match st
     ((MkProof e)
-     (match (target_of e g hyps)
-       ((Prod.mk e1 target)
-        (match (typed e1 prop)
-          ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the statement"))))
-          ((Prod.mk e2 (some _)) (stepped g (have_checked e2 hyps target n prop nil)))))))))
+     (said st
+       (match (target_of e g hyps)
+         ((Prod.mk e1 target)
+          (match (typed e1 prop)
+            ((Prod.mk _ none) (Refused (sym "ill_typed") (utf8 (no_type "the statement"))))
+            ((Prod.mk e2 (some _)) (stepped g (have_checked e2 hyps target n prop nil))))))))))
 ;; the target rewritten by a proof of an equation, left to right or — `back` — right to left,
 ;; at every occurrence: the goal rewritten, then the equation's premises
 (fn rw_term ((st Proof) (g Goal) (hyps (List Expr)) (back Bool) (eq_proof Expr))
   (Tried (Prod Proof (List Goal)))
   (match st
     ((MkProof e)
-     (match (target_of e g hyps)
-       ((Prod.mk e1 target)
-        (match (typed e1 eq_proof)
-          ((Prod.mk _ none)
-           (Refused (sym "ill_typed") (utf8 (no_type "the proof of the equation"))))
-          ((Prod.mk e2 (some ty))
-           (stepped g (rw_checked e2 hyps target back eq_proof ty 0 none nil true)))))))))
+     (said st
+       (match (target_of e g hyps)
+         ((Prod.mk e1 target)
+          (match (typed e1 eq_proof)
+            ((Prod.mk _ none)
+             (Refused (sym "ill_typed") (utf8 (no_type "the proof of the equation"))))
+            ((Prod.mk e2 (some ty))
+             (stepped g (rw_checked e2 hyps target back eq_proof ty 0 none nil true))))))))))
 
 ;; ---- terms --------------------------------------------------------------------------------------
 ;; a source tree read as a term, at a type when one is expected: the term and its type

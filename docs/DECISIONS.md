@@ -558,6 +558,21 @@ entries are explained under "Measured" at the end.
 - A gap's mark is what it was (`?14`, `?f3`, `#0`, a constant's whole name); the list beside
   the tree gives each mark's kind, the symbol `term_source` refuses with. A program tests the
   list; a person reads the tree.
+- A program that reads only a refusal's symbol asks for refusals without text by a mark on its
+  proof state (`proof_quiet`; `elab.shard` `el_quiet`): from a marked state a refused step
+  answers its symbol and an empty text, and the terms that did not fit are not rendered
+  (`tactic.shard` `tc_show_closed`, `waits_note`, `tac_fail`). Not a second door for
+  `apply_term` and `exact_term` that answers the symbol alone: the compile step's search
+  applies a lemma by `goal_step`, and a hypothesis alone by `apply_term`, so the second door
+  reaches a fifth of what its refusals cost. And not a refusal that carries the terms, with
+  a call that renders them when asked: it changes `Tried`, which every client matches on.
+  The mark is a state's, not a session's, so that a program takes it off for the one call
+  whose text a person reads. Why at all: the back end is strict, a refusal's text is built
+  whether or not it is read, and the text of a refused `apply` was a fifth of the samples
+  of that search (measured by the search's session, 2026-12-20, on the lexer's loop).
+  Exact: the same steps are taken and the same symbols answered; only texts differ. The
+  owner, of the mark put to them with that figure: "agreed with your leans" (a bare assent:
+  a checkpoint).
 
 ## Definitions and recursion
 
@@ -6349,7 +6364,10 @@ measurements; measure again before building on one.
   and each lookup. Held as the landing before it was: the 19 roots' checked load, the 32
   closures' programs on the bootstrap, the native suite's outputs. The same root loaded
   checked, Init's theorems taken by statement: 1,970.50 → 1,972.25 ×10⁹, a thousandth
-  more. The runner's seconds do not measure the landing: on pipelines 982 and 983 the 32
+  more — and 1,970.50 again one landing later, with a field more in the elaborator's
+  state (the mark of a quiet refusal): two runs of one binary agree to a millionth, and a
+  thousandth between two binaries is within what the timing of collections moves. The
+  runner's seconds do not measure the landing: on pipelines 982 and 983 the 32
   roots' checked load took 3,396 and 4,024 s and the claim builds 4,439 and 5,350 s, and
   the second pipeline's job had two or three other jobs beside it for its whole length,
   the first's none for its last fifty minutes.
