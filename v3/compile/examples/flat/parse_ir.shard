@@ -1,0 +1,245 @@
+;;; v3/compile/examples/flat/parse_ir.shard — THE CODE of the formatter's parser (cst_src.shard),
+;;; by hand, as a C program has it: the tree is built in place, of blocks at a mark.
+;;; A NODE is five words — its kind (cst_at.shard `cn_tag`), its bytes' address and count,
+;;; its parts, the node after it in a list —, and a list of nodes is the address of its
+;;; first, 0 for none. AN OPEN FRAME is six words — its kind (0 a list, 1 levels, 2 a quote
+;;; that waits for its node), the levels' bytes' address and count, its nodes so far, the
+;;; last first, the frame under it, and HOW MANY FRAMES STAND FROM IT DOWN —, and the open
+;;; frames are the address of the innermost. A node joins a frame by two stores: its own
+;;; word for the node after it, and the frame's word for its nodes. A closed frame's nodes
+;;; are turned round where they stand. Nothing is given back: a closed frame's block and a
+;;; dropped blank line's are left.
+;;; A BLOCK IS TAKEN ONLY WHERE THERE IS ROOM FOR IT, and A FRAME IS OPENED ONLY UNDER A
+;;; LIMIT OF A THOUSAND open at once: where either fails the process ends with the status 75
+;;; (the kernel's call is the module's outside function 0). A tree read so stands no deeper
+;;; than the limit, which is what lets a function that follows it call itself.
+;;; WHAT A FUNCTION ANSWERS where the meaning's is an option: 1 for none — no block stands
+;;; at 1 —, else the value's word. The loop takes the open frames so: handed 1, it answers 1.
+;;; The functions: 0 a block taken, 1 a node made, 2 a frame's count, 3 a frame opened, 4
+;;; `push_node`, 5 `push_blank`, 6 and 7 `push_comment`, 8 `in_levels`, 9 `drop_blanks`, 10
+;;; `rev_nodes`, 11 `close_list`, 12 `close_levels`, 13 `finish`, 14 `parse`, 15 the parse
+;;; of a source's tokens from no frame but the top one. The tokens are the lexer's records,
+;;; three words each — the kind, the bytes' address and count (../lex/lex_rec.shard).
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; the word k bytes on from a local's address
+(fn ps_at ((x Nat) (k Nat)) IExp (EOp OAdd (EVar x) (ENum (w64 k))))
+;; an exit with the status 75, its return in the local x
+(fn ps_full ((x Nat)) IStm
+  (SCall x (CExt 0) (list (ENum (w64 60)) (ENum (w64 75)) (ENum (w64 0)) (ENum (w64 0)))
+    (SRet (ENum (w64 0)))))
+
+;; 0 new(h, n): a block of n bytes at the mark, the mark moved past it — where it ends at or
+;;   under the handle's address; else 75
+(fn ps_new () IFn
+  (MkIFn 2 2
+    (SLet 2 (ELoad (EVar 0))
+      (SLet 3 (EOp OAdd (EVar 2) (EVar 1))
+        (SIf (EVar 0) CLtu (EVar 3) (ps_full 2) (SStore (EVar 0) (EVar 3) (SRet (EVar 2))))))))
+;; 1 node(h, kind, s, n, parts, after): a node made, its five words stored
+(fn ps_node () IFn
+  (MkIFn 6 1
+    (SCall 6 (CFn 0) (list (EVar 0) (ENum (w64 40)))
+      (SStore (EVar 6) (EVar 1)
+        (SStore (ps_at 6 8) (EVar 2)
+          (SStore (ps_at 6 16) (EVar 3)
+            (SStore (ps_at 6 24) (EVar 4) (SStore (ps_at 6 32) (EVar 5) (SRet (EVar 6))))))))))
+;; 2 count(st): how many frames stand from st down
+(fn ps_count () IFn
+  (MkIFn 1 0 (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0))) (SRet (ELoad (ps_at 0 40))))))
+;; 3 frame(h, kind, s, n, under): a frame opened on those under it, with no node yet — where
+;;   that makes no more than a thousand; else 75
+(fn ps_frame () IFn
+  (MkIFn 5 2
+    (SCall 5 (CFn 2) (list (EVar 4))
+      (SLet 5 (EOp OAdd (EVar 5) (ENum (w64 1)))
+        (SIf (ENum (w64 1000)) CLtu (EVar 5) (ps_full 6)
+          (SCall 6 (CFn 0) (list (EVar 0) (ENum (w64 48)))
+            (SStore (EVar 6) (EVar 1)
+              (SStore (ps_at 6 8) (EVar 2)
+                (SStore (ps_at 6 16) (EVar 3)
+                  (SStore (ps_at 6 24) (ENum (w64 0))
+                    (SStore (ps_at 6 32) (EVar 4) (SStore (ps_at 6 40) (EVar 5) (SRet (EVar 6))))))))))))))
+;; 4 push(h, n, st): `push_node` — the node into the innermost frame: through a quote that
+;;   waits, as the quote's node (its one part) into the frames under it; into a list or
+;;   levels by two stores. No frame: none
+(fn ps_push () IFn
+  (MkIFn 3 2
+    (SIf (EVar 2) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
+      (SLet 3 (ELoad (EVar 2))
+        (SIf (EVar 3) CEq (ENum (w64 2))
+          (SLet 4 (ELoad (ps_at 2 32))
+            (SCall 3 (CFn 1)
+              (list (EVar 0) (ENum (w64 3)) (ENum (w64 0)) (ENum (w64 0)) (EVar 1) (ENum (w64 0)))
+              (STail (CFn 4) (list (EVar 0) (EVar 3) (EVar 4)))))
+          (SLet 3 (ELoad (ps_at 2 24))
+            (SStore (ps_at 1 32) (EVar 3) (SStore (ps_at 2 24) (EVar 1) (SRet (EVar 2))))))))))
+;; a blank line's node before the innermost frame's nodes (their first in the local 3)
+(fn ps_blank_in () IStm
+  (SCall 4 (CFn 1)
+    (list (EVar 0) (ENum (w64 8)) (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)) (EVar 3))
+    (SStore (ps_at 1 24) (EVar 4) (SRet (EVar 1)))))
+;; 5 blank(h, st): `push_blank` — a blank line into the innermost frame where it is a list
+;;   with a node: after a node that is no blank line; and after one blank line only between
+;;   the top's forms, where the node before that one is no blank line
+(fn ps_blank () IFn
+  (MkIFn 2 3
+    (SIf (EVar 1) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
+      (SLet 2 (ELoad (EVar 1))
+        (SIf (EVar 2) CNe (ENum (w64 0)) (SRet (EVar 1))
+          (SLet 3 (ELoad (ps_at 1 24))
+            (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (EVar 1))
+              (SLet 2 (ELoad (EVar 3))
+                (SIf (EVar 2) CEq (ENum (w64 8))
+                  (SLet 2 (ELoad (ps_at 1 32))
+                    (SIf (EVar 2) CNe (ENum (w64 0)) (SRet (EVar 1))
+                      (SLet 4 (ELoad (ps_at 3 32))
+                        (SIf (EVar 4) CEq (ENum (w64 0)) (SRet (EVar 1))
+                          (SLet 2 (ELoad (EVar 4))
+                            (SIf (EVar 2) CEq (ENum (w64 8)) (SRet (EVar 1)) ps_blank_in))))))
+                  ps_blank_in)))))))))
+;; a comment's node of the kind k before the frame's nodes (their first in the local 5)
+(fn ps_comment_in ((k Nat)) IStm
+  (SCall 6 (CFn 1) (list (EVar 0) (ENum (w64 k)) (EVar 1) (EVar 2) (ENum (w64 0)) (EVar 5))
+    (SStore (ps_at 4 24) (EVar 6) (SRet (ENum (w64 0))))))
+;; 6 comment_at(h, s, n, nl, f): the comment into the innermost frame from f down that is no
+;;   quote, where it is a list: a trailing one (7) where no line's end came since a node and
+;;   the list has a node, else one of its own line (6). Levels take none
+(fn ps_comment_at () IFn
+  (MkIFn 5 2
+    (SIf (EVar 4) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
+      (SLet 5 (ELoad (EVar 4))
+        (SIf (EVar 5) CEq (ENum (w64 2))
+          (SLet 4 (ELoad (ps_at 4 32))
+            (STail (CFn 6) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (EVar 4))))
+          (SIf (EVar 5) CEq (ENum (w64 1)) (SRet (ENum (w64 0)))
+            (SLet 5 (ELoad (ps_at 4 24))
+              (SIf (EVar 3) CEq (ENum (w64 0))
+                (SIf (EVar 5) CEq (ENum (w64 0)) (ps_comment_in 6) (ps_comment_in 7))
+                (ps_comment_in 6)))))))))
+;; 7 comment(h, s, n, nl, st): `push_comment` — the frames are the same blocks after
+(fn ps_comment () IFn
+  (MkIFn 5 1 (SCall 5 (CFn 6) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (EVar 4)) (SRet (EVar 4)))))
+;; 8 in_levels(st): 1 where the innermost frame that is no quote is levels, else 0
+(fn ps_in_levels () IFn
+  (MkIFn 1 1
+    (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
+      (SLet 1 (ELoad (EVar 0))
+        (SIf (EVar 1) CEq (ENum (w64 2))
+          (SLet 0 (ELoad (ps_at 0 32)) (STail (CFn 8) (list (EVar 0))))
+          (SRet (EVar 1)))))))
+;; 9 drop_blanks(ns): the list from its first node that is no blank line
+(fn ps_drop_blanks () IFn
+  (MkIFn 1 1
+    (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
+      (SLet 1 (ELoad (EVar 0))
+        (SIf (EVar 1) CEq (ENum (w64 8))
+          (SLet 0 (ELoad (ps_at 0 32)) (STail (CFn 9) (list (EVar 0))))
+          (SRet (EVar 0)))))))
+;; 10 rev(xs, acc): `rev_nodes` — the list turned round where it stands, onto acc
+(fn ps_rev () IFn
+  (MkIFn 2 1
+    (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (EVar 1))
+      (SLet 2 (ELoad (ps_at 0 32))
+        (SStore (ps_at 0 32) (EVar 1) (STail (CFn 10) (list (EVar 2) (EVar 0))))))))
+;; 11 close(h, st): `close_list` — the innermost frame a list with a frame under it: its
+;;   nodes without the blank lines last read, in order, as a list's node into the frames
+;;   under it. Else none
+(fn ps_close () IFn
+  (MkIFn 2 3
+    (SIf (EVar 1) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
+      (SLet 2 (ELoad (EVar 1))
+        (SIf (EVar 2) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
+          (SLet 3 (ELoad (ps_at 1 32))
+            (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
+              (SLet 2 (ELoad (ps_at 1 24))
+                (SCall 2 (CFn 9) (list (EVar 2))
+                  (SCall 2 (CFn 10) (list (EVar 2) (ENum (w64 0)))
+                    (SCall 4 (CFn 1)
+                      (list (EVar 0) (ENum (w64 4)) (ENum (w64 0)) (ENum (w64 0)) (EVar 2)
+                        (ENum (w64 0)))
+                      (STail (CFn 4) (list (EVar 0) (EVar 4) (EVar 3))))))))))))))
+;; 12 close_levels(h, st): the innermost frame levels: its nodes in order as a levels' node
+;;   into the frames under it. Else none
+(fn ps_close_levels () IFn
+  (MkIFn 2 5
+    (SIf (EVar 1) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
+      (SLet 2 (ELoad (EVar 1))
+        (SIf (EVar 2) CNe (ENum (w64 1)) (SRet (ENum (w64 1)))
+          (SLet 3 (ELoad (ps_at 1 32))
+            (SLet 4 (ELoad (ps_at 1 8))
+              (SLet 5 (ELoad (ps_at 1 16))
+                (SLet 2 (ELoad (ps_at 1 24))
+                  (SCall 2 (CFn 10) (list (EVar 2) (ENum (w64 0)))
+                    (SCall 6 (CFn 1)
+                      (list (EVar 0) (ENum (w64 5)) (EVar 4) (EVar 5) (EVar 2) (ENum (w64 0)))
+                      (STail (CFn 4) (list (EVar 0) (EVar 6) (EVar 3))))))))))))))
+;; 13 finish(st): the top frame alone open: its nodes without the blank lines last read, in
+;;   order. Else none
+(fn ps_finish () IFn
+  (MkIFn 1 1
+    (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
+      (SLet 1 (ELoad (EVar 0))
+        (SIf (EVar 1) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
+          (SLet 1 (ELoad (ps_at 0 32))
+            (SIf (EVar 1) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
+              (SLet 1 (ELoad (ps_at 0 24))
+                (SCall 1 (CFn 9) (list (EVar 1)) (STail (CFn 10) (list (EVar 1) (ENum (w64 0)))))))))))))
+;; the loop on the token after, with the frames in the local x and nl
+(fn ps_on ((x Nat) (nl IExp)) IStm (STail (CFn 14) (list (EVar 0) (EVar 1) (EVar 2) (EVar x) nl)))
+;; a node of the token's bytes made and pushed, then the loop
+(fn ps_leaf ((k Nat)) IStm
+  (SCall 8 (CFn 1) (list (EVar 0) (ENum (w64 k)) (EVar 6) (EVar 7) (ENum (w64 0)) (ENum (w64 0)))
+    (SCall 8 (CFn 4) (list (EVar 0) (EVar 8) (EVar 3)) (ps_on 8 (ENum (w64 0))))))
+;; a frame of the kind k opened, then the loop
+(fn ps_open ((k Nat) (s IExp) (n IExp) (nl IExp)) IStm
+  (SCall 8 (CFn 3) (list (EVar 0) (ENum (w64 k)) s n (EVar 3)) (ps_on 8 nl)))
+;; 14 parse(h, p, e, st, nl): `parse` over the records from p up to e. Locals: 5 the token's
+;;   kind, 6 its bytes' address, 7 their count, 8 what a call returned. No frames (1): none.
+;;   No token left: 13. Else by the token's kind, and on with the token after
+(fn ps_parse () IFn
+  (MkIFn 5 4
+    (SIf (EVar 3) CEq (ENum (w64 1)) (SRet (ENum (w64 1)))
+      (SIf (EVar 1) CEq (EVar 2) (STail (CFn 13) (list (EVar 3)))
+        (SLet 5 (ELoad (EVar 1))
+          (SLet 6 (ELoad (ps_at 1 8))
+            (SLet 7 (ELoad (ps_at 1 16))
+              (SLet 1 (ps_at 1 24)
+                (SIf (EVar 5) CEq (ENum (w64 0))
+                  (ps_open 0 (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)))
+                  (SIf (EVar 5) CEq (ENum (w64 1))
+                    (SCall 8 (CFn 11) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 0))))
+                    (SIf (EVar 5) CEq (ENum (w64 2))
+                      (SCall 8 (CFn 12) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 0))))
+                      (SIf (EVar 5) CEq (ENum (w64 3))
+                        (ps_open 2 (ENum (w64 0)) (ENum (w64 0)) (EVar 4))
+                        (SIf (EVar 5) CEq (ENum (w64 4))
+                          (SIf (EVar 4) CEq (ENum (w64 0)) (ps_on 3 (ENum (w64 1)))
+                            (SCall 8 (CFn 5) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 1)))))
+                          (SIf (EVar 5) CEq (ENum (w64 5)) (ps_leaf 1)
+                            (SIf (EVar 5) CEq (ENum (w64 6))
+                              (ps_open 1 (EVar 6) (EVar 7) (ENum (w64 0)))
+                              (SIf (EVar 5) CEq (ENum (w64 7)) (ps_leaf 2)
+                                (SCall 8 (CFn 8) (list (EVar 3))
+                                  (SIf (EVar 8) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
+                                    (SCall 8 (CFn 7)
+                                      (list (EVar 0) (EVar 6) (EVar 7) (EVar 4) (EVar 3))
+                                      (ps_on 8 (ENum (w64 0))))))))))))))))))))))
+;; 15 read(h, p, e): a source's tokens parsed from the top frame alone, one line's end
+;;   counted before the first
+(fn ps_read () IFn
+  (MkIFn 3 1
+    (SCall 3 (CFn 3) (list (EVar 0) (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)))
+      (STail (CFn 14) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (ENum (w64 1)))))))
+(fn ps_prog () (List IFn)
+  (list ps_new ps_node ps_count ps_frame ps_push ps_blank ps_comment_at ps_comment ps_in_levels
+    ps_drop_blanks ps_rev ps_close ps_close_levels ps_finish ps_parse ps_read))

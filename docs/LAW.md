@@ -1382,6 +1382,37 @@ admitted that the logic does not derive.
     a TAIL call of a later function, and what was not built for a cycle is the proof of its
     ties.)
 
+57. *Memory for the slice's tree and text: sized from the input, every allotment checked.*
+    With the first step of ruling 56 built — two functions that call each other, proven to
+    their file — the agent put the first decision ruling 56 names as three options. "1.
+    Hand-proven bound (what the lexer does). The program never fails for memory, but the
+    bound is a proof by hand per program; for the lexer it was about a tenth of its text. 2.
+    Sized from the input, every allocation checked (my recommendation for this slice). The
+    program asks for memory in proportion to the file and exits with 75 if an allocation
+    does not fit. No bound is proven; the theorem says "or ends with 75". 3. Grows as it
+    fills. Same theorem as 2, but the program asks the kernel for more instead of stopping."
+    Said with them: the third recommended for when the real printer comes; that moving from
+    the second to the third later means restating each affected function's statement to
+    allow memory ranges to change; that the owner had once turned down a fixed size as
+    "very temporary" (48); and that the third from the start would roughly double the
+    slice. The owner: "Sized from their input, every allocation checked looks like the
+    right approach. Proceed." (A choice among options put, with no reason given beyond
+    those words: a checkpoint, cheap to reopen.) What it settles: in this slice the tree's
+    blocks and the text's bytes are taken from ranges whose sizes the code computes from
+    the count of bytes read, each allotment a test, and the ties of what allots are in the
+    form that may end early with the declared status. Not ruled by it, the agent's
+    choices, said in the same report as made "unless you object" and answered by no word:
+    that the parser counts its open frames and ends with 75 past a limit — so that a tree
+    it leaves is no deeper than the depth the printer's ties are proven within, ruling
+    38's one check standing where the tree is built and not at the program's entry —;
+    and that a module publishes a value of the program's own type by naming the value and
+    how it stands, the agent's reading of ruling 41. The limit, a thousand frames open at
+    once, is the agent's. One reason the agent gave for the third option was put too
+    strongly: the real printer's text is not proportional to the input by a SMALL factor
+    — a line's indent grows with its depth —, but under the limit on depth it is bounded
+    by a multiple of it; whether that printer wants memory that grows is open, and the
+    owner's when it is come to.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording

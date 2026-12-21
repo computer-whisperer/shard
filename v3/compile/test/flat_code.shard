@@ -1,0 +1,225 @@
+;;; v3/compile/test/flat_code.shard — THE CODE OF `flat` RUN AGAINST ITS MEANING, by an engine and
+;;; with no proof: the lexer's loop (../examples/lex/lex_ir.shard), the parser
+;;; (../examples/flat/parse_ir.shard) and the flat printer (../examples/flat/flat_ir.shard),
+;;; each a module of intermediate code, run by the intermediate machine (ir.shard `wrun`) on a
+;;; memory this program lays out, and what they leave compared with what the formatter's own
+;;; functions give of the same bytes (cst_src.shard `cst_read`, flat_src.shard
+;;; `em_flat_items`). It is a test of code before its ties are proven: a difference here is
+;;; found in seconds, where a tie left open by a build is found in minutes and says less.
+;;; It proves nothing, and nothing rests on it.
+;;;
+;;;   flat_code FILE…     for each file a line: `same N` — the tree the code left, read back
+;;;                       from its blocks and written out with each node's kind, and the
+;;;                       text after it are the N bytes the meaning gives so written —,
+;;;                       `same none` — neither has a reading —, or `DIFFER`, `NO RUN` (a
+;;;                       run had no value) or `EXIT S` with what was found. Exit status:
+;;;                       how many files were not `same`.
+;;;
+;;; The memory is a list of stores (std/mem.shard), so a run's cost grows with the square of
+;;; what it stores: the files are small ones.
+(import "../../std/bytes.shard")
+(import "../../std/host.shard")
+(import "../../std/string.shard")
+(import "../lib/recs.shard")
+(import "../examples/lex/lex_ir.shard")
+(import "../examples/flat/parse_ir.shard")
+(import "../examples/flat/flat_ir.shard")
+(import "../examples/flat/flat_src.shard")
+(use std.bytes)
+(use std.host)
+(use std.mem)
+(use compile.ir)
+(use compile.ir.IFn)
+(use compile.lib.heap)
+(use compile.lib.shape)
+(use compile.lib.recs)
+(use compile.examples.lex.lex_ir)
+(use compile.examples.lex.lex_src)
+(use compile.examples.flat.parse_ir)
+(use compile.examples.flat.flat_ir)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.flat_src)
+(use models.x86.linux)
+(use models.x86.linux.Kern)
+(use models.x86.linux.Outcome)
+(use models.x86.linux.Res)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the memory ---------------------------------------------------------------------------------------
+;; one range to read and write. In it: the source's bytes; the lexer's records, at a mark
+;; whose word is the range's last; the tree's blocks, the same; the text, the same
+(fn fc_rs () (List Seg) (list (MkSeg 65536 16777216 6)))
+(fn fc_src () Nat 1048576)
+(fn fc_toks () Nat 2097152)
+(fn fc_toks_g () Nat 4194296)
+(fn fc_tree () Nat 4194304)
+(fn fc_tree_g () Nat 8388600)
+(fn fc_text () Nat 8388608)
+(fn fc_text_g () Nat 12582904)
+(fn fc_put ((m Mem) (a Nat) (bs (List Nat))) Mem
+  (measure (struct bs))
+  (match bs
+    (nil m)
+    ((cons b r) (fc_put (mem_set m a b) (+ a 1) r))))
+(fn fc_mem ((bs (List Nat))) Mem
+  (mem_put64
+    (mem_put64 (mem_put64 (fc_put mem_empty fc_src bs) fc_toks_g fc_toks) fc_tree_g fc_tree)
+    fc_text_g
+    fc_text))
+
+;; ---- a run --------------------------------------------------------------------------------------------
+;; the kernel's call, outside function 0 of each module: an exit ends the process with its
+;; status; nothing else answers
+(fn fc_wx ((j Nat) (rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os)) (Option Outcome)
+  (match vs
+    ((cons c (cons s _)) (if (= (w64_val c) 60) (some (OEnd (RExit (w64_val s) nil))) none))
+    (_ none)))
+;; function i of the module pg on the words vs, in the memory m
+(fn fc_run ((pg (List IFn)) (i Nat) (vs (List (BitVec 64))) (m Mem)) (Option Outcome)
+  (match (fn_at pg i)
+    (none none)
+    ((some g)
+     (wrun (fuel_of 3000000) pg fc_wx fc_rs 2000 (IFn.body g) (enter g vs) m
+       (os_start (MkKern nil nil nil))))))
+(fn fc_lex_prog () (List IFn) (list heap_alloc blk_mk3 lx_loop))
+(fn fc_flat_prog () (List IFn) (list heap_alloc byte_push fl_push fl_copy fl_node fl_items))
+
+;; ---- a tree, read back and written out with its kinds --------------------------------------------------
+;; the nodes of the list at p as the blocks in the memory say them (cst_at.shard's layout),
+;; no more than n of them on a path: this program's own reading, by no code under test
+(fn fc_nodes ((n Nat) (m Mem) (p Nat)) (List CNode)
+  (if (= n 0) nil
+  (if (= p 0) nil
+  (cons (fc_node (- n 1) m p) (fc_nodes (- n 1) m (mem_le64 m (+ p 32)))))))
+(fn fc_node ((n Nat) (m Mem) (p Nat)) CNode
+  (let ((k Nat (mem_le64 m p)))
+    (let ((bs (List Nat) (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16)))))
+      (let ((kids (List CNode) (fc_nodes n m (mem_le64 m (+ p 24)))))
+        (if (= k 1) (CAtom bs)
+        (if (= k 2) (CStr bs)
+        (if (= k 3)
+          (match kids
+            (nil CBlank)
+            ((cons q _) (CQuote q)))
+        (if (= k 4) (CList kids)
+        (if (= k 5) (CLevels bs kids)
+        (if (= k 6) (CComment bs)
+        (if (= k 7) (CTrail bs)
+        CBlank)))))))))))
+;; a node with its kind's letter — A an atom, S a string, Q a quote, L a list, V levels, C a
+;; comment, T a trailing one, B a blank line —, onto acc, the last byte first
+(fn fc_show ((x CNode) (acc (List Nat))) (List Nat)
+  (match x
+    ((CAtom a) (cons 93 (em a (cons 91 (cons 65 acc)))))
+    ((CStr t) (cons 93 (em t (cons 91 (cons 83 acc)))))
+    ((CQuote q) (fc_show q (cons 81 acc)))
+    ((CList items) (cons 41 (fc_shows items (cons 40 (cons 76 acc)))))
+    ((CLevels t items) (cons 125 (fc_shows items (cons 123 (em t (cons 86 acc))))))
+    ((CComment t) (cons 93 (em t (cons 91 (cons 67 acc)))))
+    ((CTrail t) (cons 93 (em t (cons 91 (cons 84 acc)))))
+    (CBlank (cons 66 acc))))
+(fn fc_shows ((xs (List CNode)) (acc (List Nat))) (List Nat)
+  (match xs
+    (nil acc)
+    ((cons h t) (fc_shows t (cons 32 (fc_show h acc))))))
+;; what is compared of a reading: its tree written out so, a line's end, its nodes on one line
+(fn fc_both ((ns (List CNode)) (text (List Nat))) (List Nat)
+  (List.append (List.reverse (fc_shows ns nil)) (cons 10 text)))
+
+;; what the code leaves of a source: nothing where a run has no value; an exit's status; no
+;; reading; or the tree and the text's bytes
+(type FcOut (FcStuck Nat) (FcExit Nat) (FcNone) (FcText (List Nat)))
+(use compile.test.flat_code.FcOut)
+(fn fc_stopped ((r Res)) FcOut
+  (match r
+    ((RExit s _) (FcExit s))
+    (_ (FcStuck 9))))
+;; the text: the nodes of the list at p on one line
+(fn fc_print ((p (BitVec 64)) (m Mem)) FcOut
+  (match (fc_run fc_flat_prog 5 (list (w64 fc_text_g) p) m)
+    (none (FcStuck 3))
+    ((some out)
+     (match out
+       ((ORet v m1 rs o)
+        (FcText
+          (fc_both (fc_nodes 1000000 m (w64_val p))
+            (mem_bytes m1 fc_text (- (mem_le64 m1 fc_text_g) fc_text)))))
+       ((OEnd r) (fc_stopped r))))))
+;; the tree: the records from the lexer's first to its mark parsed
+(fn fc_parse ((m Mem)) FcOut
+  (match (fc_run ps_prog 15 (list (w64 fc_tree_g) (w64 fc_toks) (w64 (mem_le64 m fc_toks_g))) m)
+    (none (FcStuck 2))
+    ((some out)
+     (match out
+       ((ORet v m1 rs o) (if (= (w64_val v) 1) FcNone (fc_print v m1)))
+       ((OEnd r) (fc_stopped r))))))
+(fn fc_code ((bs (List Nat))) FcOut
+  (match
+    (fc_run fc_lex_prog 2
+      (list (w64 fc_toks_g) (w64 fc_src) (w64 (List.length bs)) (w64 0) (w64 fc_src) (w64 0))
+      (fc_mem bs))
+    (none (FcStuck 1))
+    ((some out)
+     (match out
+       ((ORet v m1 rs o) (if (= (w64_val v) 1) FcNone (fc_parse m1)))
+       ((OEnd r) (fc_stopped r))))))
+;; what the meaning gives: no reading, or the tree and the top's nodes on one line
+(fn fc_mean ((bs (List Nat))) (Option (List Nat))
+  (match (cst_read bs)
+    (none none)
+    ((some ns) (some (fc_both ns (List.reverse (em_flat_items ns nil)))))))
+
+;; ---- the lines ------------------------------------------------------------------------------------------
+(fn fc_same ((a (List Nat)) (b (List Nat))) Bool
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil true)
+        (_ false)))
+    ((cons x r)
+     (match b
+       (nil false)
+       ((cons y s) (if (= x y) (fc_same r s) false))))))
+(fn fc_say ((s String) (w World)) World (write (Bytes.ofString s) w))
+;; a line: what it is of, and bytes
+(fn fc_line ((s String) (bs (List Nat)) (w World)) World
+  (fc_say "\n" (write (Bytes.ofNats bs) (fc_say s w))))
+;; one file: its line, and whether the two agree
+(fn fc_file ((bs (List Nat)) (w World)) (Prod Bool World)
+  (match (fc_code bs)
+    ((FcStuck k)
+     (Prod.mk false (fc_say (String.append "NO RUN, stage " (String.append (Nat.repr k) "\n")) w)))
+    ((FcExit s)
+     (Prod.mk false (fc_say (String.append "EXIT " (String.append (Nat.repr s) "\n")) w)))
+    (FcNone
+      (match (fc_mean bs)
+        (none (Prod.mk true (fc_say "same none\n" w)))
+        ((some t) (Prod.mk false (fc_line "DIFFER: the code has no reading; the meaning: " t w)))))
+    ((FcText c)
+     (match (fc_mean bs)
+       (none (Prod.mk false (fc_line "DIFFER: the meaning has no reading; the code: " c w)))
+       ((some t)
+        (if (fc_same c t)
+          (Prod.mk true
+            (fc_say (String.append "same " (String.append (Nat.repr (List.length c)) "\n")) w))
+          (Prod.mk false (fc_line "            the meaning: " t (fc_line "DIFFER: the code: " c w)))))))))
+(fn fc_files ((ps (List ByteArray)) (bad Nat) (w World)) World
+  (measure (struct ps))
+  (match ps
+    (nil (exit bad w))
+    ((cons p r)
+     (match (read_file p w)
+       ((Prod.mk (some b) w1)
+        (match (fc_file (Bytes.toNats b) w1)
+          ((Prod.mk ok w2) (fc_files r (if ok bad (+ bad 1)) w2))))
+       ((Prod.mk none w1) (fc_files r (+ bad 1) (fc_say "not read\n" w1)))))))
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk ps w1) (fc_files ps 0 w1))))
