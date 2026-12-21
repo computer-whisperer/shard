@@ -1,6 +1,8 @@
 ;;; v3/meta/run.shard — a load's program run from an entry: the command line's `--run`
 ;;; (load.shard). The entry is prepared once at ev.shard's checked door with effects and
-;;; invoked once on the arguments the text codec reads from the command line.
+;;; invoked once on the arguments the text codec reads from the command line. And a function's
+;;; value for a program that holds the load (`value_load`): the same door without effects, the
+;;; arguments handed over as values.
 ;;;
 ;;; THE CHECKED DOOR, CLOSED FROM THE ENVIRONMENT. A Prog states neither an evidence binder of
 ;;; an entry nor a constructor's proposition field: the erasure dropped both, so ev.shard's
@@ -17,7 +19,10 @@
 (use kernel.descent)
 (use meta.Door)
 (use meta.Prep)
+(use meta.InvRes)
 (use ast.prog.RunRes)
+(use ast.script)
+(use ast.script.Tried)
 (use meta.TextArgs)
 (use kernel.expr)
 (use kernel.expr.Expr)
@@ -60,6 +65,23 @@
          (match (text_args h argv)
            ((TextNo r) (Prod.mk r w))
            ((TextOk vs) (invoke_run h vs argv w))))))))
+
+;; ---- a function's value ---------------------------------------------------------------------
+;; the function f of the program p — the load's, or what f reaches of it — on arguments given
+;; as values, at the checked door without effects: the arguments held to the types f's binders
+;; state, the environment's part of the door as above. Done: how the run ended. Refused:
+;; nothing ran
+(fn value_load ((l Load) (p Prog) (f Name) (args (List Val)) (fuel Int)) (Tried EvRes)
+  (match (prepare p f (policy_of Checked false nil fuel))
+    ((PrepNo e m) (Refused e m))
+    ((PrepOk h)
+     (match (dropped_evidence (Load.env l) p f (Handle.params h))
+       ((cons m _) (Refused (sym "preconditioned") (append (show_name f) (append (utf8 ": ") m))))
+       (nil
+         (match (invoke h args)
+           ((InvRan r) (Done r))
+           ((InvArg _ e m) (Refused e m))
+           ((InvNo e m) (Refused e m))))))))
 
 ;; ---- what the environment shows of an entry that its program does not state ----------------
 ;; the evidence the erasure dropped, one text each: the entry's evidence binders, then the
