@@ -36,6 +36,21 @@
     (SEnd (utf8 "<end>"))
     ((SErr e _) (append (utf8 "ERR ") (chars_of_sym e)))))
 (fn same ((a (List Int)) (b (List Int))) Bool (int_list_eq a b))
+;; k copies of a text joined
+(fn copies ((k Int) (t (List Int))) (List Int)
+  (measure (Int.natAbs k))
+  (if (< k 1) nil (append t (copies (- k 1) t))))
+(fulfills copies.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
+;; 70 ASCII bytes, then 80 characters of two bytes each with no ASCII between them, then more
+(fn long_text () (List Int)
+  (append (copies 35 (utf8 "ab")) (append (copies 80 (utf8 "αβ")) (copies 40 (utf8 "c₁ ")))))
+;; the mark and then each number, as sym_of_chars spells bytes that are no text
+(fn spelled ((bs (List Int))) Symbol (sym_append (sym "�") (numbers bs)))
+(fn numbers ((bs (List Int))) Symbol
+  (measure (struct bs))
+  (match bs
+    (nil (sym ""))
+    ((cons b r) (sym_append (sym " ") (sym_append (sym_int b) (numbers r))))))
 (fn err_at ((src (List Int)) (e Symbol) (off Int)) Bool
   (match (read_all src)
     ((RAErr e2 k) (bool_and (sym_eq e e2) (= k off)))
@@ -83,6 +98,21 @@
     (Case (utf8 "and one cut short in a character, before a universe list too")
       (same (rt (list 97 206 46 123 48 125)) (utf8 "ERR bad_symbol")))
     (Case (utf8 "a symbol of characters past ASCII reads") (same (rt (utf8 "α₁")) (utf8 "α₁")))
+    ;; a symbol of bytes a printer built (sym_of_chars): the text, or the bytes spelled out
+    (Case (utf8 "built bytes that are UTF-8 are their own symbol")
+      (same (chars_of_sym (sym_of_chars (utf8 "x.α₁ y"))) (utf8 "x.α₁ y")))
+    (Case (utf8 "so is a text of several pieces, with characters past ASCII across where one ends")
+      (same (chars_of_sym (sym_of_chars (long_text))) (long_text)))
+    (Case (utf8 "built bytes that are no UTF-8 are spelled out after the mark")
+      (same (chars_of_sym (sym_of_chars (list 97 255))) (utf8 "� 97 255")))
+    (Case (utf8 "in a later piece too")
+      (same (chars_of_sym (sym_of_chars (append (long_text) (list 255))))
+        (chars_of_sym (spelled (append (long_text) (list 255))))))
+    (Case (utf8 "a number that is no byte is spelled as it is")
+      (same (chars_of_sym (sym_of_chars (list 300 -1))) (utf8 "� 300 -1")))
+    (Case
+      (utf8 "a text that begins with the mark is spelled out too: no two byte lists are one symbol")
+      (same (chars_of_sym (sym_of_chars (utf8 "�x"))) (utf8 "� 239 191 189 120")))
     (Case (utf8 "unexpected close") (same (rt (utf8 ")")) (utf8 "ERR unexpected_close")))
     (Case (utf8 "unterminated list") (same (rt (utf8 "(a (b c)")) (utf8 "ERR unterminated_list")))
     (Case (utf8 "unterminated string") (same (rt (utf8 "\"abc")) (utf8 "ERR unterminated_string")))

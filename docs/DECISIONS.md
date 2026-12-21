@@ -1718,23 +1718,34 @@ entries are explained under "Measured" at the end.
 - The reader keeps no handle across a file's tactic steps: five links saved are ~6.5 ms of a
   1.7 s run, against a handle stale after every definition.
 
-- ★ `Symbol` is an ordinary type, `(type Symbol (MkSym (List Int)))` in `kernel/sym.shard` —
-  the bytes of a text —, with ordinary operations (`sym`, `sym_eq`, `chars_of_sym`,
-  `sym_of_chars`), and no reader or engine knows it (`LAW.md` rule 26); not a built-in stored
+- ★ `Symbol` is an ordinary type, `(type Symbol (MkSym String))` in `kernel/sym.shard` —
+  its text, Init's `String` —, with ordinary operations (`sym`, `sym_eq`, `chars_of_sym`,
+  `sym_append`, `sym_of_chars?`), and no reader or engine knows it (`LAW.md` rule 26); not a built-in stored
   as an interned id, which it was: it had no type in the logic, and nine tenths of the
   toolchain's functions were out of the checker's reach for it. Not the interned id kept
   beside the declaration as an engine's shortcut — rule 26 allows one, but it saved nothing on
   a native load, 5% of the Init replay and 1 to 10% of a load on the bootstrap (Measured), and
   it would need a test that the two forms agree. Assent: "Agreed with removing the engine's
-  form of a symbol." Not a `String` for its field — a `String` made from bytes needs a proof
-  that they are UTF-8; not a `Name` literal in place of symbols — K's `Name` is built of them.
-  (The owner has since ruled text to be Init's `String`, symbols first: `LAW.md` §6, 43. The
-  field is still bytes; the entry below is the step towards it.)
+  form of a symbol." Its field is a `String` by the owner's ruling that the toolchain's text
+  be Init's (`LAW.md` §6, 43: "1: yes, we can use Init's String"; symbols first: "Symbols on
+  String first sounds fine."); not the list of its bytes, `(MkSym (List Int))`, which it was
+  until then, chosen because a `String` made from bytes needs a proof that they are UTF-8 —
+  that proof is Init's validator's (`String.fromUTF8?`), which answers none where there is
+  none, and what kept the field bytes after the ruling, Init's UTF-8 theory checked again by
+  every load that held a symbol, eighteen seconds, went when a load came to take Init's
+  theorems by statement: half a second. The symbol file calls the validator directly; not
+  behind a view of its own, which the owner found "a narrow patch over a more general
+  issue". It imports the library's file of the decoding functions whole (`std/utf8.shard`);
+  not that file split into the validator and the rest, which would spare the trusted table
+  of facts a few of its 178 lines. Two symbols are compared by the bytes of their texts as
+  they stand (`sym_text`, `text_eq`), with no copy; `chars_of_sym` is a copy, and its 282
+  calls outside the tests are what the rest of the port removes. Not a `Name` literal in place of symbols —
+  K's `Name` is built of them.
 - A symbol is made of other symbols' texts, or of bytes from outside by a function that
   answers none (`kernel/sym.shard`: `sym_append`, `sym_nat`, `sym_int`, `sym_of_chars?`;
-  `kernel/name.shard`: `name_sym`, a name's rendering as one symbol). Built while a symbol
-  is still the bytes of its text, so that every output is byte for byte what it was, and
-  for the day it is a `String`: a `String` of bytes needs Init's validator and an answer
+  `kernel/name.shard`: `name_sym`, a name's rendering as one symbol). Built a landing before
+  the field became a `String`, so that every output of that landing was byte for byte what
+  it had been: a `String` of bytes needs Init's validator and an answer
   where the validator says no, and a place that joins a literal, a symbol and a number has
   no such answer to give — and needs none where it never leaves text. Where bytes come from
   outside the answer is a refusal: the reader's (`bad_symbol`), K's import of a name in the
@@ -1743,13 +1754,31 @@ entries are explained under "Measured" at the end.
   bytes that are no UTF-8: two inputs would be one symbol (the owner's third point, `LAW.md`
   §6, 43). Converted by one structural rule — the bytes of two joined are the bytes of
   each, a literal's are its symbol's, a number's digits are `sym_nat`'s — in 88 places.
-  STILL ON `sym_of_chars`: bytes the toolchain's own printers built — the source `derive`
-  writes (mangled types, printed terms), an instance's flattened name, a citation cut off
-  a printed name, a bound variable's fresh name, a pending proof's goals, a search's
-  failure message, a `@` cut off a symbol —, 14 places in `v3/meta` and the two search
-  tools, and 23 in the compile step's files, 10 of them the structural kind. What such a
-  place does when a symbol is a `String` is not decided.
-  A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
+- Bytes a printer of the toolchain built become a symbol by a spelling that reads back
+  (`ast/sexpr.shard` `sym_of_chars`): bytes that are UTF-8 are the text they spell; any
+  others, and a text that begins with the mark, are the mark U+FFFD and then each byte's
+  number, so that no two byte lists make one symbol and a wrong printer shows in what it
+  made. For the places that hand a symbol's maker such bytes in code with no way to fail —
+  the source `derive` writes (mangled types, printed terms: one helper called in 73 places), an
+  instance's flattened name, a citation cut off a printed name, a bound variable's fresh
+  name, a pending proof's goals, a search's failure message, a `@` cut off a symbol —: 14
+  places in `v3/meta` and the two search tools, and 23 in the compile step's files, 10 of
+  them joins of the structural kind that need no such function. It stays until those
+  printers give text, which is the rest of the port. Not every printer converted in the
+  landing that made a symbol a `String` — no function to keep, but the checker's own message
+  printers would go onto `String` first and at once, the trust base growing more and sooner,
+  and nothing could land in stages; not a way to fail threaded through each place — pure
+  builders restructured for a failure that a right printer never produces; not some one
+  text standing in for bytes that are no UTF-8 — two inputs would be one symbol. The
+  owner, of the three options with the first as the lean: "This works -- land with the
+  reversible spelling." (`LAW.md` §6, 43.) It stands with the public data and not beside
+  `Symbol`: no file of the trust core imports that file, so K's sources cannot call a maker
+  that refuses nothing (`k_clients_test.sh`); the names of K's pinned references, eight of
+  them not ASCII, are written by the table's generator as literals for the same reason,
+  where it wrote a call of this function over their bytes. It validates a piece at a time
+  and joins the pieces from the right; not the whole text handed to Init's validator, which
+  walks a byte array by index and on a list costs the square of the length.
+- A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.
   Assent: "(sym "x") sounds reasonable". `(quote x)` and the mark `'x` are refused with the
   spelling to write. The whole change, its four steps put together: "Good. Proceed with the
@@ -6023,3 +6052,40 @@ measurements; measure again before building on one.
   roots, 189,306 declarations, none failed, in 1,136 s at six roots at a time beside
   another session's runs. On the bootstrap the reader's test, the hostile battery and the
   loader's test print what the binaries print, and the three readings agree on 145 checks.
+- A symbol as a `String` (2026-12-20, the dev box, beside other sessions' runs at a load of
+  30 to 40: instructions counted, `perf stat -e instructions:u`, and no time taken as a
+  measure; the binaries of the landing against those of the one before, each on its own
+  sources). A build's read of the loader's root, on the binary: 85.09 → 109.95 ×10⁹
+  (29 % more; the new binary against the old on the SAME sources, 89.63 → 109.95, 23 %:
+  the rest is the library's text files, now in every toolchain program's closure). The
+  loader's emit on the bootstrap, a bootstrap build of the loader: 1,862 → 2,232 ×10⁹
+  (20 % more). A checked load of a user's file (`examples/calc/calc_main.shard`): 14.32 →
+  14.85 ×10⁹ (4 % more). The checked load of the loader's root with K's directory and the
+  facilities', Init's theorems by statement: 1,699 → 1,966 ×10⁹ (16 % more; 44,653 → 44,863
+  declarations accepted). The checked load of `kernel/name.shard`: by statement 18.95 →
+  28.60 ×10⁹, with every proof of Init checked 29.79 → 173.03 ×10⁹ — the validator's
+  theory, which a load with no record of the replay pays in every closure that holds a
+  symbol, and CI's check of the toolchain's sources in every root. The loader's test on the
+  bootstrap: 3,256 → 3,237 ×10⁹, no change. A build program of the compile step, its
+  checked build and its run, the two views' kept checks standing (`claim_build.sh`): `up`
+  2,049 → 2,200 ×10⁹, `scratch` 1,870 → 2,009 ×10⁹, 7 % more each; at a load near ten `up`
+  was built in 34 s and run in 54 s before, 38 s and 59 s after. Where the 20 ×10⁹ of a build's read go, by
+  samples of the two binaries on one input (4,470 → 5,486): a third to allocation — the
+  copies `chars_of_sym` makes, the bytes handed to the validator, a reversal —; a sixth to
+  the validator's walk of a byte array by index, on a list (`List.length`,
+  `List.get?Internal`, `ByteArray.get`); a fifth to the runtime's small operations no
+  longer inlined by the C compiler in a unit that grew (`rt_add`, `rt_mod`, `rt_int_eq`,
+  `rt_truthy`: out-of-line copies in more units than before); the comparison of two
+  symbols itself is the same loop as before. The suite on the binaries: 75 entrypoints,
+  none failed once the one stored proof whose key the change moved was found again by its
+  tool (`examples/tactic/use_split.auto.shard`); against the landing before, the kept
+  outputs differ in counts alone — parity's declarations 191,767 for 189,306 and the table
+  of facts 178 lines for 72, the formatter's modules 15 for 13 and declarations 252 for
+  184, `fmt.shard`'s 231 for 163, the goals the loader pins' proofs meet 6,007 for 5,044, 28,901
+  forms written back for 28,882 — and in the cases added to `sexpr_test`. The check of the toolchain's sources: 32 roots,
+  191,767 declarations, none failed, nothing refused. The reference rows of K's pins made
+  again on the bootstrap (`gen_pins.sh`: 206 rows, 988 names): the file differs from the
+  one before in its date and in the eight names that are not ASCII, now literals. The
+  census: 10,246 functions, 10,131 definitions, 115 programs; 2,059 obligations of 817
+  functions — 10,222, 10,107 and 2,056 of 814 at the landing before. Not measured: the
+  replay of Init before and after.

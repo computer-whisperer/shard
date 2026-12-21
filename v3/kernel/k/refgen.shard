@@ -49,22 +49,20 @@
     (nil nil)
     ((cons b r) (List.append (utf8 " ") (List.append (nat_s b) (ints_go r))))))
 
-;; a symbol: `(sym "…")` when every byte is printable ASCII (`"` and `\` escaped), else
-;; `(sym_of_chars (list …))` over its bytes
-(fn sym_plain ((bs (List Int))) Bool
-  (measure (struct bs))
-  (match bs
-    (nil true)
-    ((cons b r) (if (bool_and (<= 32 b) (<= b 126)) (sym_plain r) false))))
+;; a symbol: `(sym "…")`, its text between the quotes — `"` and `\` escaped, a byte below 32
+;; and 127 as `\xHH`, every other byte as it stands (a name's text is UTF-8: import.shard)
+(fn hex_digit ((d Int)) Int (if (< d 10) (+ 48 d) (+ 87 d)))
 (fn esc ((bs (List Int))) (List Int)
   (measure (struct bs))
   (match bs
     (nil nil)
-    ((cons b r) (if (bool_or (= b 34) (= b 92)) (cons 92 (cons b (esc r))) (cons b (esc r))))))
+    ((cons b r)
+     (if (bool_or (= b 34) (= b 92)) (cons 92 (cons b (esc r)))
+     (if (bool_or (< b 32) (= b 127))
+       (cons 92 (cons 120 (cons (hex_digit (/ b 16)) (cons (hex_digit (mod b 16)) (esc r)))))
+       (cons b (esc r)))))))
 (fn wr_sym ((s Symbol) (w World)) World
-  (let ((bs (chars_of_sym s)))
-    (if (sym_plain bs) (wr (List.append (utf8 "(sym \"") (List.append (esc bs) (utf8 "\")"))) w)
-    (wr (List.append (utf8 "(sym_of_chars ") (List.append (ints_s bs) (utf8 ")"))) w))))
+  (wr (List.append (utf8 "(sym \"") (List.append (esc (chars_of_sym s)) (utf8 "\")"))) w))
 
 ;; a name by reference: `(rn_H)` with H = hash_name; Anon literally
 (fn wr_nref ((n Name) (w World)) World

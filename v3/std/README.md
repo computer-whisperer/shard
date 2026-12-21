@@ -32,10 +32,13 @@ The checker's own sources call this library: K (`v3/kernel/k`) imports `list.sha
 `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
 and two of its helpers are `List.map` at an accessor (`k/inductive.shard` `all_names`,
 `ctor_names`), each an instance read from the template's source by a build and by the Rust
-bootstrap. So
-the file is in the closure of every toolchain program: a build reads it as programs alone, as it
-reads K (`LANGUAGE.md`, `--unchecked`), the Rust bootstrap reads it by the table of Init's facts
-(`v3/kernel/init.facts`), and `toolchain_check.sh` checks it with K's sources.
+bootstrap. And a name's text is Init's `String`: the symbol file (`v3/kernel/sym.shard`) imports
+`utf8.shard`, and with it `string.shard` and `bytes.shard` — K reads a name of the export by
+`String.fromUTF8?`, handed its bytes by `Bytes.ofList` and `Byte.ofNat`, and joins the names it
+composes by `String.append` and `Nat.repr`. So
+these files are in the closure of every toolchain program: a build reads them as programs alone, as it
+reads K (`LANGUAGE.md`, `--unchecked`), the Rust bootstrap reads them by the table of Init's facts
+(`v3/kernel/init.facts`), and `toolchain_check.sh` checks them with K's sources.
 
 ## `list.shard`
 
@@ -152,11 +155,13 @@ Its own names: `Text.decodeFirst`, `Text.validFirst`, `Text.validGo`, `Text.deco
 the proofs alone `Text.bne`, `Text.beqIf`, `Text.eqIf` (Init's three forms of a test of two
 bytes, so that a statement can be restated in them) and `Text.optCase`.
 
-What it costs. To check: a load that checks and names one of these functions checks the part
-of Init's UTF-8 theory the proofs rest on — this file loads in about half a minute and three
-gigabytes on the loader's binary, six minutes on the bootstrap, where `string.shard` takes
-seconds. A build's read, which passes proofs over, takes a theorem of Init by its statement
-and loads the file in a second (`docs/KERNEL.md`, "How Init gets in"). To
+What it costs. To check: a load that checks every proof and names one of these functions
+checks the part of Init's UTF-8 theory the proofs rest on — this file loads in about half a
+minute and three gigabytes on the loader's binary, six minutes on the bootstrap, where
+`string.shard` takes seconds. That is a load with no record of the replay beside the export,
+and CI's check of the toolchain's sources; where the record stands a load that checks takes a
+theorem of Init by its statement, as a build's read does, and the theory is not checked again
+(`docs/KERNEL.md`, "How Init gets in"). To
 run: Init's loops go by an index, and on today's engines a byte array is a list — a byte at
 an index costs the index, the array's size its length, each asked again at every character —
 so `String.fromUTF8?`, `String.toList` and `String.length` cost the square of a text's length.

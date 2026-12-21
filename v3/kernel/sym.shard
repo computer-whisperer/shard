@@ -1,31 +1,75 @@
-;;; v3/kernel/sym.shard — symbols. A `Symbol` is the bytes of its text: an ordinary type with
-;;; ordinary operations, which no reader knows by name and no engine stores in a form of its
-;;; own. `(sym "x")` is the symbol of a literal; two symbols are the same when their bytes are
-;;; (`sym_eq`). A `Name` (name.shard) is built of them.
+;;; v3/kernel/sym.shard — symbols. A `Symbol` is its text, Init's `String`: an ordinary type
+;;; with ordinary operations, which no reader knows by name and no engine stores in a form of
+;;; its own. `(sym "x")` is the symbol of a literal; two symbols are the same when the bytes of
+;;; their texts are (`sym_eq`). A `Name` (name.shard) is built of them.
 ;;;
 ;;; A symbol is made of other symbols' texts — a literal, two joined (`sym_append`), a number's
 ;;; digits (`sym_nat`, `sym_int`) — and, where its bytes come from outside (a source file, the
-;;; export), by `sym_of_chars?`, which answers none for bytes that are no UTF-8: such a name
-;;; is refused where it enters and stands for nothing. `sym_of_chars` is for bytes a printer
-;;; of the toolchain's own built.
+;;; export), by `sym_of_chars?`: Init's validator of a text (`String.fromUTF8?`, run as
+;;; std/utf8.shard's program), which answers none for bytes that are no UTF-8. Such a name is
+;;; refused where it enters and stands for nothing; no function here makes a symbol of them.
 
 (import "util.shard")
+(import "../std/utf8.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
 (use Init.Option none some)
 (use kernel.util)
+(use std.bytes)
 
-(type Symbol (MkSym (List Int)))  ; the bytes of its text
+(type Symbol (MkSym String))  ; its text
 ;; the symbol of a literal
-(fn sym ((s String)) Symbol (MkSym (utf8 s)))
+(fn sym ((s String)) Symbol (MkSym s))
+;; the bytes of its text as they stand: the projections of three rows, no code and no copy
+(fn sym_text ((s Symbol)) (List UInt8)
+  (match s
+    ((MkSym t) (Array.toList (ByteArray.data (String.toByteArray t))))))
+;; the same bytes as numbers: a copy
 (fn chars_of_sym ((s Symbol)) (List Int)
   (match s
-    ((MkSym bs) bs)))
-(fn sym_of_chars ((bs (List Int))) Symbol (MkSym bs))
+    ((MkSym t) (utf8 t))))
+;; two texts' bytes compared, each as its number
+(fn text_eq ((a (List UInt8)) (b (List UInt8))) Bool
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil true)
+        ((cons _ _) false)))
+    ((cons x t)
+     (match b
+       (nil false)
+       ((cons y u)
+        (if
+          (= (Fin.val (BitVec.toFin (UInt8.toBitVec x))) (Fin.val (BitVec.toFin (UInt8.toBitVec y))))
+          (text_eq t u)
+          false))))))
+(fn sym_eq ((a Symbol) (b Symbol)) Bool (text_eq (sym_text a) (sym_text b)))
+;; numbers as Init's bytes, where each is one
+(fn sym_bytes ((bs (List Int))) (Option (List UInt8))
+  (measure (struct bs))
+  (match bs
+    (nil (some nil))
+    ((cons b r)
+     (if (bool_and (<= 0 b) (<= b 255))
+       (match (sym_bytes r)
+         ((some t) (some (cons (Byte.ofNat (Int.natAbs b)) t)))
+         (none none))
+       none))))
 ;; a symbol of bytes from outside: none where they are no UTF-8
-(fn sym_of_chars? ((bs (List Int))) (Option Symbol) (if (utf8_ok bs) (some (MkSym bs)) none))
+(fn sym_of_chars? ((bs (List Int))) (Option Symbol)
+  (match (sym_bytes bs)
+    ((some t)
+     (match (String.fromUTF8? (Bytes.ofList t))
+       ((some s) (some (MkSym s)))
+       (none none)))
+    (none none)))
 ;; the symbol of a's text followed by b's
 (fn sym_append ((a Symbol) (b Symbol)) Symbol
-  (MkSym (List.append (chars_of_sym a) (chars_of_sym b))))
+  (match a
+    ((MkSym s)
+     (match b
+       ((MkSym t) (MkSym (String.append s t)))))))
 ;; the symbol of a number's decimal digits (n at least 0), and of an integer's
-(fn sym_nat ((n Int)) Symbol (MkSym (show_nat n)))
-(fn sym_int ((n Int)) Symbol (MkSym (show_int n)))
-(fn sym_eq ((a Symbol) (b Symbol)) Bool (int_list_eq (chars_of_sym a) (chars_of_sym b)))
+(fn sym_nat ((n Int)) Symbol (MkSym (Nat.repr (Int.natAbs n))))
+(fn sym_int ((n Int)) Symbol (MkSym (Int.repr n)))
