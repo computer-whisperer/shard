@@ -16,9 +16,10 @@
 ;;; WHAT A FUNCTION ANSWERS where the meaning's is an option: 1 for none — no block stands
 ;;; at 1 —, else the value's word. The loop takes the open frames so: handed 1, it answers 1.
 ;;; The functions: 0 a block taken, 1 a node made, 2 a frame's count, 3 a frame opened, 4
-;;; `push_node`, 5 `push_blank`, 6 and 7 `push_comment`, 8 `in_levels`, 9 `drop_blanks`, 10
-;;; `rev_nodes`, 11 `close_list`, 12 `close_levels`, 13 `finish`, 14 `parse`, 15 the parse
-;;; of a source's tokens from no frame but the top one. The tokens are the lexer's records,
+;;; `push_node`, 5 and 6 `push_blank` (5 its case of a blank line after a blank line), 7 and
+;;; 8 `push_comment`, 9 `in_levels`, 10 `drop_blanks`, 11 `rev_nodes`, 12 `close_list`, 13
+;;; `close_levels`, 14 `finish`, 15 `parse`, 16 the parse of a source's tokens from no frame
+;;; but the top one. The tokens are the lexer's records,
 ;;; three words each — the kind, the bytes' address and count (../lex/lex_rec.shard).
 (import "../../ir.shard")
 (use compile.ir)
@@ -86,14 +87,25 @@
           (SLet 3 (ELoad (EOp OAdd (EVar 2) (ENum (w64 24))))
             (SStore (EOp OAdd (EVar 1) (ENum (w64 32))) (EVar 3)
               (SStore (EOp OAdd (EVar 2) (ENum (w64 24))) (EVar 1) (SRet (EVar 2))))))))))
-;; a blank line's node before the innermost frame's nodes (their first in the local 3)
-(fn ps_blank_in () IStm
-  (SCall 4 (CFn 1)
-    (list (EVar 0) (ENum (w64 8)) (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)) (EVar 3))
-    (SStore (EOp OAdd (EVar 1) (ENum (w64 24))) (EVar 4) (SRet (EVar 1)))))
-;; 5 blank(h, st): `push_blank` — a blank line into the innermost frame where it is a list
-;;   with a node: after a node that is no blank line; and after one blank line only between
-;;   the top's forms, where the node before that one is no blank line
+;; a blank line's node before the innermost frame's nodes (their first in the local `first`),
+;; its address in the local x
+(fn ps_blank_in ((first Nat) (x Nat)) IStm
+  (SCall x (CFn 1)
+    (list (EVar 0) (ENum (w64 8)) (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)) (EVar first))
+    (SStore (EOp OAdd (EVar 1) (ENum (w64 24))) (EVar x) (SRet (EVar 1)))))
+;; 5 blank2(h, st, first): a blank line after a blank line — the innermost frame a list whose
+;;   first node, at `first`, is one: only between the top's forms, where the node before that
+;;   one is no blank line
+(fn ps_blank2 () IFn
+  (MkIFn 3 3
+    (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 32))))
+      (SIf (EVar 3) CNe (ENum (w64 0)) (SRet (EVar 1))
+        (SLet 3 (ELoad (EOp OAdd (EVar 2) (ENum (w64 32))))
+          (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (EVar 1))
+            (SLet 4 (ELoad (EVar 3))
+              (SIf (EVar 4) CEq (ENum (w64 8)) (SRet (EVar 1)) (ps_blank_in 2 5)))))))))
+;; 6 blank(h, st): `push_blank` — a blank line into the innermost frame where it is a list
+;;   with a node: after a node that is no blank line; after a blank line by 5
 (fn ps_blank () IFn
   (MkIFn 2 3
     (SIf (EVar 1) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
@@ -102,19 +114,13 @@
           (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 24))))
             (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (EVar 1))
               (SLet 2 (ELoad (EVar 3))
-                (SIf (EVar 2) CEq (ENum (w64 8))
-                  (SLet 2 (ELoad (EOp OAdd (EVar 1) (ENum (w64 32))))
-                    (SIf (EVar 2) CNe (ENum (w64 0)) (SRet (EVar 1))
-                      (SLet 4 (ELoad (EOp OAdd (EVar 3) (ENum (w64 32))))
-                        (SIf (EVar 4) CEq (ENum (w64 0)) (SRet (EVar 1))
-                          (SLet 2 (ELoad (EVar 4))
-                            (SIf (EVar 2) CEq (ENum (w64 8)) (SRet (EVar 1)) ps_blank_in))))))
-                  ps_blank_in)))))))))
+                (SIf (EVar 2) CEq (ENum (w64 8)) (STail (CFn 5) (list (EVar 0) (EVar 1) (EVar 3)))
+                  (ps_blank_in 3 4))))))))))
 ;; a comment's node of the kind k before the frame's nodes (their first in the local 5)
 (fn ps_comment_in ((k Nat)) IStm
   (SCall 6 (CFn 1) (list (EVar 0) (ENum (w64 k)) (EVar 1) (EVar 2) (ENum (w64 0)) (EVar 5))
     (SStore (EOp OAdd (EVar 4) (ENum (w64 24))) (EVar 6) (SRet (ENum (w64 0))))))
-;; 6 comment_at(h, s, n, nl, f): the comment into the innermost frame from f down that is no
+;; 7 comment_at(h, s, n, nl, f): the comment into the innermost frame from f down that is no
 ;;   quote, where it is a list: a trailing one (7) where no line's end came since a node and
 ;;   the list has a node, else one of its own line (6). Levels take none
 (fn ps_comment_at () IFn
@@ -123,39 +129,39 @@
       (SLet 5 (ELoad (EVar 4))
         (SIf (EVar 5) CEq (ENum (w64 2))
           (SLet 4 (ELoad (EOp OAdd (EVar 4) (ENum (w64 32))))
-            (STail (CFn 6) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (EVar 4))))
+            (STail (CFn 7) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (EVar 4))))
           (SIf (EVar 5) CEq (ENum (w64 1)) (SRet (ENum (w64 0)))
             (SLet 5 (ELoad (EOp OAdd (EVar 4) (ENum (w64 24))))
               (SIf (EVar 3) CEq (ENum (w64 0))
                 (SIf (EVar 5) CEq (ENum (w64 0)) (ps_comment_in 6) (ps_comment_in 7))
                 (ps_comment_in 6)))))))))
-;; 7 comment(h, s, n, nl, st): `push_comment` — the frames are the same blocks after
+;; 8 comment(h, s, n, nl, st): `push_comment` — the frames are the same blocks after
 (fn ps_comment () IFn
-  (MkIFn 5 1 (SCall 5 (CFn 6) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (EVar 4)) (SRet (EVar 4)))))
-;; 8 in_levels(st): 1 where the innermost frame that is no quote is levels, else 0
+  (MkIFn 5 1 (SCall 5 (CFn 7) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (EVar 4)) (SRet (EVar 4)))))
+;; 9 in_levels(st): 1 where the innermost frame that is no quote is levels, else 0
 (fn ps_in_levels () IFn
   (MkIFn 1 1
     (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
       (SLet 1 (ELoad (EVar 0))
         (SIf (EVar 1) CEq (ENum (w64 2))
-          (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32)))) (STail (CFn 8) (list (EVar 0))))
+          (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32)))) (STail (CFn 9) (list (EVar 0))))
           (SRet (EVar 1)))))))
-;; 9 drop_blanks(ns): the list from its first node that is no blank line
+;; 10 drop_blanks(ns): the list from its first node that is no blank line
 (fn ps_drop_blanks () IFn
   (MkIFn 1 1
     (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
       (SLet 1 (ELoad (EVar 0))
         (SIf (EVar 1) CEq (ENum (w64 8))
-          (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32)))) (STail (CFn 9) (list (EVar 0))))
+          (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32)))) (STail (CFn 10) (list (EVar 0))))
           (SRet (EVar 0)))))))
-;; 10 rev(xs, acc): `rev_nodes` — the list turned round where it stands, onto acc
+;; 11 rev(xs, acc): `rev_nodes` — the list turned round where it stands, onto acc
 (fn ps_rev () IFn
   (MkIFn 2 1
     (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (EVar 1))
       (SLet 2 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32))))
         (SStore (EOp OAdd (EVar 0) (ENum (w64 32))) (EVar 1)
-          (STail (CFn 10) (list (EVar 2) (EVar 0))))))))
-;; 11 close(h, st): `close_list` — the innermost frame a list with a frame under it: its
+          (STail (CFn 11) (list (EVar 2) (EVar 0))))))))
+;; 12 close(h, st): `close_list` — the innermost frame a list with a frame under it: its
 ;;   nodes without the blank lines last read, in order, as a list's node into the frames
 ;;   under it. Else none
 (fn ps_close () IFn
@@ -166,13 +172,13 @@
           (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 32))))
             (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
               (SLet 2 (ELoad (EOp OAdd (EVar 1) (ENum (w64 24))))
-                (SCall 2 (CFn 9) (list (EVar 2))
-                  (SCall 2 (CFn 10) (list (EVar 2) (ENum (w64 0)))
+                (SCall 2 (CFn 10) (list (EVar 2))
+                  (SCall 2 (CFn 11) (list (EVar 2) (ENum (w64 0)))
                     (SCall 4 (CFn 1)
                       (list (EVar 0) (ENum (w64 4)) (ENum (w64 0)) (ENum (w64 0)) (EVar 2)
                         (ENum (w64 0)))
                       (STail (CFn 4) (list (EVar 0) (EVar 4) (EVar 3))))))))))))))
-;; 12 close_levels(h, st): the innermost frame levels: its nodes in order as a levels' node
+;; 13 close_levels(h, st): the innermost frame levels: its nodes in order as a levels' node
 ;;   into the frames under it. Else none
 (fn ps_close_levels () IFn
   (MkIFn 2 5
@@ -183,11 +189,11 @@
             (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
               (SLet 5 (ELoad (EOp OAdd (EVar 1) (ENum (w64 16))))
                 (SLet 2 (ELoad (EOp OAdd (EVar 1) (ENum (w64 24))))
-                  (SCall 2 (CFn 10) (list (EVar 2) (ENum (w64 0)))
+                  (SCall 2 (CFn 11) (list (EVar 2) (ENum (w64 0)))
                     (SCall 6 (CFn 1)
                       (list (EVar 0) (ENum (w64 5)) (EVar 4) (EVar 5) (EVar 2) (ENum (w64 0)))
                       (STail (CFn 4) (list (EVar 0) (EVar 6) (EVar 3))))))))))))))
-;; 13 finish(st): the top frame alone open: its nodes without the blank lines last read, in
+;; 14 finish(st): the top frame alone open: its nodes without the blank lines last read, in
 ;;   order. Else none
 (fn ps_finish () IFn
   (MkIFn 1 1
@@ -197,9 +203,9 @@
           (SLet 1 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32))))
             (SIf (EVar 1) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
               (SLet 1 (ELoad (EOp OAdd (EVar 0) (ENum (w64 24))))
-                (SCall 1 (CFn 9) (list (EVar 1)) (STail (CFn 10) (list (EVar 1) (ENum (w64 0)))))))))))))
+                (SCall 1 (CFn 10) (list (EVar 1)) (STail (CFn 11) (list (EVar 1) (ENum (w64 0)))))))))))))
 ;; the loop on the token after, with the frames in the local x and nl
-(fn ps_on ((x Nat) (nl IExp)) IStm (STail (CFn 14) (list (EVar 0) (EVar 1) (EVar 2) (EVar x) nl)))
+(fn ps_on ((x Nat) (nl IExp)) IStm (STail (CFn 15) (list (EVar 0) (EVar 1) (EVar 2) (EVar x) nl)))
 ;; a node of the token's bytes made and pushed, then the loop
 (fn ps_leaf ((k Nat)) IStm
   (SCall 8 (CFn 1) (list (EVar 0) (ENum (w64 k)) (EVar 6) (EVar 7) (ENum (w64 0)) (ENum (w64 0)))
@@ -207,13 +213,13 @@
 ;; a frame of the kind k opened, then the loop
 (fn ps_open ((k Nat) (s IExp) (n IExp) (nl IExp)) IStm
   (SCall 8 (CFn 3) (list (EVar 0) (ENum (w64 k)) s n (EVar 3)) (ps_on 8 nl)))
-;; 14 parse(h, p, e, st, nl): `parse` over the records from p up to e. Locals: 5 the token's
+;; 15 parse(h, p, e, st, nl): `parse` over the records from p up to e. Locals: 5 the token's
 ;;   kind, 6 its bytes' address, 7 their count, 8 what a call returned. No frames (1): none.
-;;   No token left: 13. Else by the token's kind, and on with the token after
+;;   No token left: 14. Else by the token's kind, and on with the token after
 (fn ps_parse () IFn
   (MkIFn 5 4
     (SIf (EVar 3) CEq (ENum (w64 1)) (SRet (ENum (w64 1)))
-      (SIf (EVar 1) CEq (EVar 2) (STail (CFn 13) (list (EVar 3)))
+      (SIf (EVar 1) CEq (EVar 2) (STail (CFn 14) (list (EVar 3)))
         (SLet 5 (ELoad (EVar 1))
           (SLet 6 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
             (SLet 7 (ELoad (EOp OAdd (EVar 1) (ENum (w64 16))))
@@ -221,29 +227,29 @@
                 (SIf (EVar 5) CEq (ENum (w64 0))
                   (ps_open 0 (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)))
                   (SIf (EVar 5) CEq (ENum (w64 1))
-                    (SCall 8 (CFn 11) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 0))))
+                    (SCall 8 (CFn 12) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 0))))
                     (SIf (EVar 5) CEq (ENum (w64 2))
-                      (SCall 8 (CFn 12) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 0))))
+                      (SCall 8 (CFn 13) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 0))))
                       (SIf (EVar 5) CEq (ENum (w64 3))
                         (ps_open 2 (ENum (w64 0)) (ENum (w64 0)) (EVar 4))
                         (SIf (EVar 5) CEq (ENum (w64 4))
                           (SIf (EVar 4) CEq (ENum (w64 0)) (ps_on 3 (ENum (w64 1)))
-                            (SCall 8 (CFn 5) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 1)))))
+                            (SCall 8 (CFn 6) (list (EVar 0) (EVar 3)) (ps_on 8 (ENum (w64 1)))))
                           (SIf (EVar 5) CEq (ENum (w64 5)) (ps_leaf 1)
                             (SIf (EVar 5) CEq (ENum (w64 6))
                               (ps_open 1 (EVar 6) (EVar 7) (ENum (w64 0)))
                               (SIf (EVar 5) CEq (ENum (w64 7)) (ps_leaf 2)
-                                (SCall 8 (CFn 8) (list (EVar 3))
+                                (SCall 8 (CFn 9) (list (EVar 3))
                                   (SIf (EVar 8) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
-                                    (SCall 8 (CFn 7)
+                                    (SCall 8 (CFn 8)
                                       (list (EVar 0) (EVar 6) (EVar 7) (EVar 4) (EVar 3))
                                       (ps_on 8 (ENum (w64 0))))))))))))))))))))))
-;; 15 read(h, p, e): a source's tokens parsed from the top frame alone, one line's end
+;; 16 read(h, p, e): a source's tokens parsed from the top frame alone, one line's end
 ;;   counted before the first
 (fn ps_read () IFn
   (MkIFn 3 1
     (SCall 3 (CFn 3) (list (EVar 0) (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)))
-      (STail (CFn 14) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (ENum (w64 1)))))))
+      (STail (CFn 15) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (ENum (w64 1)))))))
 (fn ps_prog () (List IFn)
-  (list ps_new ps_node ps_count ps_frame ps_push ps_blank ps_comment_at ps_comment ps_in_levels
-    ps_drop_blanks ps_rev ps_close ps_close_levels ps_finish ps_parse ps_read))
+  (list ps_new ps_node ps_count ps_frame ps_push ps_blank2 ps_blank ps_comment_at ps_comment
+    ps_in_levels ps_drop_blanks ps_rev ps_close ps_close_levels ps_finish ps_parse ps_read))

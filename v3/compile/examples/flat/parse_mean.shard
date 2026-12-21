@@ -1,0 +1,100 @@
+;;; v3/compile/examples/flat/parse_mean.shard — THE PARSER'S MEANING AS ITS CODE'S TIES STATE IT.
+;;; The parser is the formatter's source unchanged (cst_src.shard). A tie's walk puts a
+;;; meaning in normal form by its functions' equations, and takes a test of the meaning
+;;; (`if`) only in a branch of a test the code made: where the source tests what the code
+;;; has in a word, the tie is stated of a function that MATCHES instead, proven here to be
+;;; the source's.
+;;;   `pc`, `pc_node`   `push_comment`, its comment's kind by a match on "same line" and on
+;;;                     the frame's nodes
+;;;   `lv_w`, `nl_w`    `in_levels` and "no line's end since a node" as the words the code
+;;;                     holds for them
+;;;   `parse_o`         `parse` from frames that may be none — the loop's own shape: a
+;;;                     closing function's answer is handed on untested — with one equation
+;;;                     a kind of token (the loop's step, which a walk takes by a lemma)
+(import "cst_src.shard")
+(import "../../num.shard")
+(use compile.ir)
+(use compile.ir.ICmp)
+(use compile.num)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.cst_src.Frame)
+(use models.x86.word)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- a comment pushed ----------------------------------------------------------------------------------
+(fn pc_node ((txt (List Nat)) (sl Bool) (ns (List CNode))) CNode
+  (match sl
+    (false (CComment txt))
+    (true
+      (match ns
+        (nil (CComment txt))
+        ((cons h t) (CTrail txt))))))
+(fn pc ((txt (List Nat)) (sl Bool) (st (List Frame))) (List Frame)
+  (measure (struct st))
+  (match st
+    (nil nil)
+    ((cons f r)
+     (match f
+       ((FList ns) (cons (FList (cons (pc_node txt sl ns) ns)) r))
+       ((FLevels s ns) (cons (FLevels s ns) r))
+       (FQuote (cons FQuote (pc txt sl r)))))))
+(theorem pc_node_is ((txt (List Nat)) (sl Bool) (ns (List CNode)))
+  (= (pc_node txt sl ns) (if sl (if (has_node ns) (CTrail txt) (CComment txt)) (CComment txt)))
+  (by (cases sl ((false () rfl) (true () (cases ns ((nil () rfl) (cons (h t) rfl))))))))
+(theorem pc_is ((txt (List Nat)) (sl Bool) (st (List Frame)))
+  (= (pc txt sl st) (push_comment txt sl st))
+  (by
+    (induction st
+      ((nil () rfl)
+       (cons (f r ih)
+         (cases f
+           ((FList (ns)
+              (show
+                (= (cons (FList (cons (pc_node txt sl ns) ns)) r)
+                  (cons
+                    (FList
+                      (cons (if sl (if (has_node ns) (CTrail txt) (CComment txt)) (CComment txt)) ns))
+                    r)))
+              (rw (pc_node_is txt sl ns))
+              rfl)
+            (FLevels (s ns) rfl)
+            (FQuote () (show (= (cons FQuote (pc txt sl r)) (cons FQuote (push_comment txt sl r))))
+              (rw ih)
+              rfl))))))))
+
+;; ---- two of the meaning's answers as words -----------------------------------------------------------------
+;; `in_levels`: 1 for true
+(fn lv_w ((b Bool)) (BitVec 64)
+  (match b
+    (true (w64 1))
+    (false (w64 0))))
+;; "no line's end since a node": 0 for true — the count of line ends, which is 0 or 1
+(fn nl_w ((sl Bool)) (BitVec 64)
+  (match sl
+    (true (w64 0))
+    (false (w64 1))))
+(def nl_is ((sl Bool) (nw (BitVec 64))) Prop (= nw (nl_w sl)))
+(theorem nl_is_yes_test ((nw (BitVec 64)) (h (nl_is true nw))) (= (icmp CEq nw (w64 0)) true)
+  (by
+    (have e (= nw (w64 0)) (exact h))
+    (rw e)
+    (exact (icmp_eq_true (w64 0) (w64 0) (Eq.refl (w64_val (w64 0)))))))
+(theorem nl_is_no_test ((nw (BitVec 64)) (h (nl_is false nw))) (= (icmp CEq nw (w64 0)) false)
+  (by
+    (have e (= nw (w64 1)) (exact h))
+    (have z0 (< 0 18446744073709551616) (decide))
+    (have z1 (< 1 18446744073709551616) (decide))
+    (have v0 (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 z0)))
+    (have v1 (= (w64_val (w64 1)) 1) (exact (w64_val_small 1 z1)))
+    (have n (Not (= (w64_val (w64 1)) (w64_val (w64 0)))) (rw v0) (rw v1) (intro he) (arith he))
+    (rw e)
+    (exact (icmp_eq_false (w64 1) (w64 0) n))))
+;; the count's word, of a count that is 0 and of one that is not
+(theorem nl_is_zero () (nl_is true (w64 Nat.zero)) (by (exact (Eq.refl (w64 0)))))
+(theorem nl_is_succ ((k Nat) (h (<= (Nat.succ k) 1))) (nl_is false (w64 (Nat.succ k)))
+  (by (have e (= k 0) (arith h)) (rw e) (exact (Eq.refl (w64 1)))))
