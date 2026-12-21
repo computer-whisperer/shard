@@ -478,7 +478,7 @@ writes the term as source (§4.7) and builds the tree around it.
 ### 4.6 Running and searching
 
 ```
-(sig fn program_text ((s Session)) (List (List Int)))                 ; `dump_prog`: a line a declaration
+(sig fn program_text ((s Session)) (List (List Int)))                 ; `dump_prog`'s lines, each as its bytes
 (sig fn facts_text ((s Session)) (List Int))                          ; `facts_lines`: the table of Init's facts
 (sig fn program_c ((s Session) (file (List Int))) (Tried Emitted))    ; `emit_prog`: the C text of a binary
 (sig fn program_run ((s Session) (entry Name) (argv (List (List Int))) (fuel Int)

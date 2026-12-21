@@ -25,7 +25,6 @@
 ;;;   T: a type parameter by position (a numeral), NAME, or (NAME T…)
 
 (import "classify.shard")
-(import "dump.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -52,18 +51,41 @@
 (fn facts_lines ((es ESt) (env CheckedEnv) (names (List Name)) (stated (IntMap (List Name))))
   (List (List Int))
   (let ((sc (scope_of Anon Anon nil VisAll)))
-    (dm_sort
+    (facts_sort
       (facts_each es sc env stated (facts_closure es sc env names IMEmpty nil (facts_rounds))))))
 ;; two tables as one: sorted, a line both hold once (a linked implementation's fork fetched
 ;; what the main line did not, and both fetched what the view cites)
 (fn facts_join ((a (List (List Int))) (b (List (List Int)))) (List (List Int))
-  (facts_once (dm_sort (append a b))))
+  (facts_once (facts_sort (append a b))))
 (fn facts_once ((ls (List (List Int)))) (List (List Int))
   (measure (struct ls))
   (match ls
     ((cons x (cons y r))
      (if (int_list_eq x y) (facts_once (cons y r)) (cons x (facts_once (cons y r)))))
     (_ ls)))
+;; bytewise sort (merge) of the table's lines
+(fn facts_sort ((xs (List (List Int)))) (List (List Int))
+  (measure (List.length xs))
+  (match xs
+    (nil nil)
+    ((cons x nil) (list x))
+    ((cons _ (cons _ _))
+     (match (halves xs nil nil)
+       ((Prod.mk a b) (facts_merge (facts_sort a) (facts_sort b)))))))
+(fn facts_merge ((a (List (List Int))) (b (List (List Int)))) (List (List Int))
+  (measure (+ (List.length a) (List.length b)))
+  (match a
+    (nil b)
+    ((cons x ar)
+     (match b
+       (nil a)
+       ((cons y br) (if (int_list_lt y x) (cons y (facts_merge a br)) (cons x (facts_merge ar b))))))))
+(fulfills facts_merge.dec_1 (by (intro p x ar ha y br hb h) (rw ha) (rw List.length_cons) (arith)))
+(fulfills facts_merge.dec_2 (by (intro p x ar ha y br hb h) (rw hb) (rw List.length_cons) (arith)))
+(fulfills facts_sort.dec_1
+  (by (intro xs x y r hx a b h) (apply halves_fst_lt (exact hx) (exact h))))
+(fulfills facts_sort.dec_2
+  (by (intro xs x y r hx a b h) (apply halves_snd_lt (exact hx) (exact h))))
 (fn facts_rounds () Int 64)
 ;; the names with what a reader of them is led to: an inductive's constructors, a
 ;; constructor's inductive, the types an E inductive's fields are at, the structure a

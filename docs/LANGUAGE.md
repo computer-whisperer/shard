@@ -54,7 +54,7 @@ source tests `(= c 40)` for `(` — and text is a `String` or a list of bytes.
 
 **Symbols.** There is no quote form and no built-in type of symbols. The toolchain's `Symbol` is
 an ordinary type, a text (`v3/kernel/sym.shard`): `(sym "x")` is the symbol of a
-literal, `sym_eq` compares two, `chars_of_sym` gives a symbol's bytes, `sym_append` is two
+literal, `sym_str` a symbol's text, `sym_eq` compares two, `chars_of_sym` gives a symbol's bytes, `sym_append` is two
 joined and `sym_nat` a number's digits — ordinary functions over
 `(type Symbol (MkSym String))`, the text Init's `String`. A symbol of bytes that come from
 outside — a source file's, the export's — is made by `sym_of_chars?`, Init's validator of a
@@ -251,8 +251,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 115 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,246
-  functions — 4,792 of them the rows of a generated table —, it holds 10,131 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,251
+  functions — 4,792 of them the rows of a generated table —, it holds 10,136 as definitions. The
   other 115, the search's library and three calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
