@@ -10,6 +10,7 @@
 (import "../../lib/own_f.shard")
 (import "cst_own.shard")
 (import "parse_mean.shard")
+(import "tok_at.shard")
 (import "parse_ir.shard")
 (use std.mem)
 (use os.world)
@@ -27,6 +28,9 @@
 (use compile.examples.flat.cst_at)
 (use compile.examples.flat.cst_own)
 (use compile.examples.flat.parse_mean)
+(use compile.examples.flat.tok_at)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.Tok)
 (use compile.examples.flat.parse_ir)
 (use compile.tie)
 (use compile.tie_at)
@@ -262,7 +266,7 @@
   (auto walk (uses ps_count_tie ps_new6_tie)))
 ;; `push_node`: a node — a list of it alone — into the innermost frame: by two stores into a
 ;; list or levels; through a quote that waits as the quote's node, a block taken for it,
-;; into the frames under. The node fits the frames' depth (cst_ht.shard `fit1`). By
+;; into the frames under. The node fits the frames' depth (cst_own.shard `push_ok`). By
 ;; induction on the frames
 (theorem ps_push_tie
   ((p (List IFn))
@@ -287,7 +291,7 @@
    (h (BitVec 64))
    (st (List Frame)))
   (forall ((n CNode) (pw (BitVec 64)) (sw (BitVec 64)) (m Mem) (w0 World))
-    (-> (fit1 (fdepth st) n)
+    (-> (push_ok n st sw)
       (own lo hi m
         (star (arena h)
           (star (onodes slo shi mS (cons n nil) pw) (star (oframes slo shi mS st sw) R))))
@@ -611,7 +615,8 @@
   (auto walk (cases st (cons f r)) (cases f (FLevels s ns))
     (uses ps_rev_tie ps_node_tie ps_push_tie)))
 ;; `finish`: the top frame alone open — its nodes without the blank lines last read, turned
-;; round: the nodes a source reads as, no deeper than the limit; else none
+;; round: the nodes a source reads as, no deeper than the limit; else none. The answer is a
+;; variable and what it is an equation: the loop's answer is this function's, called last
 (theorem ps_finish_tie
   ((p (List IFn))
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
@@ -632,11 +637,136 @@
    (sw (BitVec 64))
    (m Mem)
    (w0 World))
-  (-> (own lo hi m (star (oframes slo shi mS st sw) R))
-    (fn_ties_fin p wx rs ps_finish (cons sw nil) m w0
-      (owned lo hi m (oonodes slo shi mS (finish st)) R)
-      w0
-      0
-      75))
+  (forall ((res (Option (List CNode))))
+    (-> (= res (finish st)) (own lo hi m (star (oframes slo shi mS st sw) R))
+      (fn_ties_fin p wx rs ps_finish (cons sw nil) m w0 (owned lo hi m (oonodes slo shi mS res) R)
+        w0
+        0
+        75)))
   (auto walk (cases st (cons f r)) (cases f (FList ns)) (cases r)
     (uses ps_drop_blanks_tie ps_rev_tie)))
+;; `parse`, THE LOOP over the lexer's records (tok_at.shard): from frames that may be none
+;; (parse_mean.shard `parse_o` — a closing function's answer is handed on untested, and
+;; the loop begins by testing it), by the token's kind, and on with the token after. The
+;; answer is a variable and what it is an equation; a step of the meaning is a lemma of the
+;; token's kind. The tokens and their bytes lie apart from the range the tree is built in,
+;; whose descriptions name the memory before it was written, mS. By induction on the tokens
+(theorem ps_parse_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (f0 (= (fn_at p 0) (some ps_new)))
+   (f1 (= (fn_at p 1) (some ps_node)))
+   (f2 (= (fn_at p 2) (some ps_count)))
+   (f3 (= (fn_at p 3) (some ps_frame)))
+   (f4 (= (fn_at p 4) (some ps_push)))
+   (f5 (= (fn_at p 5) (some ps_blank2)))
+   (f6 (= (fn_at p 6) (some ps_blank)))
+   (f7 (= (fn_at p 7) (some ps_comment_at)))
+   (f8 (= (fn_at p 8) (some ps_comment)))
+   (f9 (= (fn_at p 9) (some ps_in_levels)))
+   (f10 (= (fn_at p 10) (some ps_drop_blanks)))
+   (f11 (= (fn_at p 11) (some ps_rev)))
+   (f12 (= (fn_at p 12) (some ps_close)))
+   (f13 (= (fn_at p 13) (some ps_close_levels)))
+   (f14 (= (fn_at p 14) (some ps_finish)))
+   (f15 (= (fn_at p 15) (some ps_parse)))
+   (hx
+     (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 rs vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hr (readable rs lo hi))
+   (hw (writable rs lo hi))
+   (hlo (< 0 lo))
+   (hlo1 (< 1 lo))
+   (hhi (<= hi 140737488355328))
+   (hrt (readable rs tlo thi))
+   (hap (or (<= hi tlo) (<= thi lo)))
+   (haps (or (<= hi slo) (<= shi lo)))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (mS Mem)
+   (h (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok)))
+  (forall
+    ((res (Option (List CNode)))
+     (ost (Option (List Frame)))
+     (nl Nat)
+     (pw (BitVec 64))
+     (sw (BitVec 64))
+     (m Mem)
+     (w0 World))
+    (-> (= res (parse_o ts ost nl)) (<= nl 1) (changed_in mS lo hi m)
+      (toks_at slo shi tlo thi m pw e ts)
+      (own lo hi m (star (arena h) (star (ooframes slo shi mS ost sw) R)))
+      (fn_ties_fin p wx rs ps_parse (cons h (cons pw (cons e (cons sw (cons (w64 nl) nil))))) m w0
+        (owned lo hi m (oonodes slo shi mS res) (star (arena h) R))
+        w0
+        0
+        75)))
+  (auto walk (induct ts (cons t r)) (cases ost) (cases t) (cases nl)
+    (uses ps_frame_list_tie ps_frame_levels_tie ps_frame_quote_tie ps_node_tie ps_push_tie
+      ps_blank_tie ps_comment_tie ps_in_levels_tie ps_close_tie ps_close_levels_tie ps_finish_tie)))
+;; THE PARSE OF A SOURCE'S TOKENS: the top frame opened on no frame, then the loop with one
+;; line's end counted — the nodes the tokens read as, no deeper than the limit, or none; or
+;; the exit
+(theorem ps_read_tie
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (f0 (= (fn_at p 0) (some ps_new)))
+   (f1 (= (fn_at p 1) (some ps_node)))
+   (f2 (= (fn_at p 2) (some ps_count)))
+   (f3 (= (fn_at p 3) (some ps_frame)))
+   (f4 (= (fn_at p 4) (some ps_push)))
+   (f5 (= (fn_at p 5) (some ps_blank2)))
+   (f6 (= (fn_at p 6) (some ps_blank)))
+   (f7 (= (fn_at p 7) (some ps_comment_at)))
+   (f8 (= (fn_at p 8) (some ps_comment)))
+   (f9 (= (fn_at p 9) (some ps_in_levels)))
+   (f10 (= (fn_at p 10) (some ps_drop_blanks)))
+   (f11 (= (fn_at p 11) (some ps_rev)))
+   (f12 (= (fn_at p 12) (some ps_close)))
+   (f13 (= (fn_at p 13) (some ps_close_levels)))
+   (f14 (= (fn_at p 14) (some ps_finish)))
+   (f15 (= (fn_at p 15) (some ps_parse)))
+   (f16 (= (fn_at p 16) (some ps_read)))
+   (hx
+     (forall ((vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 rs vs m0 o0) (sys_ext rs vs m0 o0))))
+   (hr (readable rs lo hi))
+   (hw (writable rs lo hi))
+   (hlo (< 0 lo))
+   (hlo1 (< 1 lo))
+   (hhi (<= hi 140737488355328))
+   (hrt (readable rs tlo thi))
+   (hap (or (<= hi tlo) (<= thi lo)))
+   (haps (or (<= hi slo) (<= shi lo)))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (h (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (res (Option (List CNode)))
+   (pw (BitVec 64))
+   (m Mem)
+   (w0 World)
+   (hres (= res (parse ts (cons (FList nil) nil) 1)))
+   (ht (toks_at slo shi tlo thi m pw e ts))
+   (ho (own lo hi m (star (arena h) R))))
+  (fn_ties_fin p wx rs ps_read (cons h (cons pw (cons e nil))) m w0
+    (owned lo hi m (oonodes slo shi m res) (star (arena h) R))
+    w0
+    0
+    75)
+  (auto walk (uses ps_frame_list_tie ps_parse_tie)))

@@ -1,0 +1,537 @@
+;;; v3/compile/examples/flat/cst_stand.shard — FROM A TREE HELD AS PIECES TO A TREE THAT STANDS.
+;;; A parser leaves its tree as pieces of the range it built it in (cst_own.shard `onodes`,
+;;; and of the parse's answer `oonodes`); a printer is tied on a tree that stands, a fact of
+;;; the whole memory (cst_at.shard `nds_at`). The one is the other: where the memory is the
+;;; one the pieces name but for the range, and the range lies apart from the input's bytes,
+;;; a list held as pieces at a word stands at that word — every node's block in the range,
+;;; its bytes in the input's — and the parse's answer is no deeper than the limit. By
+;;; induction on a bound of the list's size, as the description is defined.
+(import "cst_own.shard")
+(use std.mem)
+(use compile.tie)
+(use compile.lib.own)
+(use compile.lib.rep)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.cst_at)
+(use compile.examples.flat.cst_ht)
+(use compile.examples.flat.cst_own)
+(use models.x86.bytes)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; a kind's number is a word's
+(theorem cn_tag_lt ((n CNode)) (< (cn_tag n) 18446744073709551616)
+  (by
+    (cases n
+      ((CAtom (a) (reduce) (arith))
+       (CStr (a) (reduce) (arith))
+       (CQuote (q) (reduce) (arith))
+       (CList (xs) (reduce) (arith))
+       (CLevels (a xs) (reduce) (arith))
+       (CComment (a) (reduce) (arith))
+       (CTrail (a) (reduce) (arith))
+       (CBlank () (reduce) (arith))))))
+;; a node's middle, for some three words: its text where its kind has one, and its three
+;; words and its parts in a row
+(theorem nbody_parts
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (h CNode)
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (k (own lo hi m (star (nbody slo shi mS h a) R))))
+  (exists ((sa (BitVec 64)))
+    (exists ((cnt (BitVec 64)))
+      (exists ((parts (BitVec 64)))
+        (and (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt)
+          (own lo hi m
+            (star (pt sa (w64_add a (w64 8)))
+              (star (pt cnt (w64_add a (w64 16)))
+                (star (pt parts (w64_add a (w64 24))) (star (onodes slo shi mS (cn_kids h) parts) R)))))))))
+  (by
+    (have k1
+      (own lo hi m
+        (star
+          (ex1
+            (fun ((s1 (BitVec 64)))
+              (ex1
+                (fun ((c2 (BitVec 64)))
+                  (ex1
+                    (fun ((p3 (BitVec 64)))
+                      (star (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) s1 c2))
+                        (star (pt s1 (w64_add a (w64 8)))
+                          (star (pt c2 (w64_add a (w64 16)))
+                            (star (pt p3 (w64_add a (w64 24))) (onodes slo shi mS (cn_kids h) p3)))))))))))
+          R))
+      (exact
+        (own_front lo hi m (nbody slo shi mS h a)
+          (ex1
+            (fun ((s1 (BitVec 64)))
+              (ex1
+                (fun ((c2 (BitVec 64)))
+                  (ex1
+                    (fun ((p3 (BitVec 64)))
+                      (star (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) s1 c2))
+                        (star (pt s1 (w64_add a (w64 8)))
+                          (star (pt c2 (w64_add a (w64 16)))
+                            (star (pt p3 (w64_add a (w64 24))) (onodes slo shi mS (cn_kids h) p3)))))))))))
+          R
+          (fun ((d (-> Nat Prop)) (mh Mem) (kk (nbody slo shi mS h a d mh))) kk)
+          k)))
+    (cases
+      (own_ex1 lo hi m
+        (fun ((s1 (BitVec 64)))
+          (ex1
+            (fun ((c2 (BitVec 64)))
+              (ex1
+                (fun ((p3 (BitVec 64)))
+                  (star (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) s1 c2))
+                    (star (pt s1 (w64_add a (w64 8)))
+                      (star (pt c2 (w64_add a (w64 16)))
+                        (star (pt p3 (w64_add a (w64 24))) (onodes slo shi mS (cn_kids h) p3))))))))))
+        R
+        k1)
+      ((intro (sa k2)
+         (cases
+           (own_ex1 lo hi m
+             (fun ((c2 (BitVec 64)))
+               (ex1
+                 (fun ((p3 (BitVec 64)))
+                   (star (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) sa c2))
+                     (star (pt sa (w64_add a (w64 8)))
+                       (star (pt c2 (w64_add a (w64 16)))
+                         (star (pt p3 (w64_add a (w64 24))) (onodes slo shi mS (cn_kids h) p3))))))))
+             R
+             k2)
+           ((intro (cnt k3)
+              (cases
+                (own_ex1 lo hi m
+                  (fun ((p3 (BitVec 64)))
+                    (star (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt))
+                      (star (pt sa (w64_add a (w64 8)))
+                        (star (pt cnt (w64_add a (w64 16)))
+                          (star (pt p3 (w64_add a (w64 24))) (onodes slo shi mS (cn_kids h) p3))))))
+                  R
+                  k3)
+                ((intro (parts k4)
+                   (have k5
+                     (own lo hi m
+                       (star (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt))
+                         (star
+                           (star (pt sa (w64_add a (w64 8)))
+                             (star (pt cnt (w64_add a (w64 16)))
+                               (star (pt parts (w64_add a (w64 24)))
+                                 (onodes slo shi mS (cn_kids h) parts))))
+                           R)))
+                     (exact
+                       (own_split lo hi m
+                         (star (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt))
+                           (star (pt sa (w64_add a (w64 8)))
+                             (star (pt cnt (w64_add a (w64 16)))
+                               (star (pt parts (w64_add a (w64 24)))
+                                 (onodes slo shi mS (cn_kids h) parts)))))
+                         (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt))
+                         (star (pt sa (w64_add a (w64 8)))
+                           (star (pt cnt (w64_add a (w64 16)))
+                             (star (pt parts (w64_add a (w64 24)))
+                               (onodes slo shi mS (cn_kids h) parts))))
+                         R
+                         (fun
+                           ((d (-> Nat Prop))
+                            (mh Mem)
+                            (kk
+                              (star (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt))
+                                (star (pt sa (w64_add a (w64 8)))
+                                  (star (pt cnt (w64_add a (w64 16)))
+                                    (star (pt parts (w64_add a (w64 24)))
+                                      (onodes slo shi mS (cn_kids h) parts))))
+                                d
+                                mh)))
+                           kk)
+                         k4)))
+                   (have ht (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt)
+                     (exact
+                       (own_fact_is lo hi m (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt)
+                         (star
+                           (star (pt sa (w64_add a (w64 8)))
+                             (star (pt cnt (w64_add a (w64 16)))
+                               (star (pt parts (w64_add a (w64 24)))
+                                 (onodes slo shi mS (cn_kids h) parts))))
+                           R)
+                         k5)))
+                   (have k6
+                     (own lo hi m
+                       (star
+                         (star (pt sa (w64_add a (w64 8)))
+                           (star (pt cnt (w64_add a (w64 16)))
+                             (star (pt parts (w64_add a (w64 24)))
+                               (onodes slo shi mS (cn_kids h) parts))))
+                         R))
+                     (exact
+                       (own_drop lo hi m (fact (txt_in slo shi mS (cn_text h) (cn_bytes h) sa cnt))
+                         (star
+                           (star (pt sa (w64_add a (w64 8)))
+                             (star (pt cnt (w64_add a (w64 16)))
+                               (star (pt parts (w64_add a (w64 24)))
+                                 (onodes slo shi mS (cn_kids h) parts))))
+                           R)
+                         k5)))
+                   (have k7
+                     (own lo hi m
+                       (star (pt sa (w64_add a (w64 8)))
+                         (star (pt cnt (w64_add a (w64 16)))
+                           (star (pt parts (w64_add a (w64 24)))
+                             (star (onodes slo shi mS (cn_kids h) parts) R)))))
+                     (exact
+                       (own_weaken lo hi m
+                         (star
+                           (star (pt sa (w64_add a (w64 8)))
+                             (star (pt cnt (w64_add a (w64 16)))
+                               (star (pt parts (w64_add a (w64 24)))
+                                 (onodes slo shi mS (cn_kids h) parts))))
+                           R)
+                         (star (pt sa (w64_add a (w64 8)))
+                           (star (pt cnt (w64_add a (w64 16)))
+                             (star (pt parts (w64_add a (w64 24)))
+                               (star (onodes slo shi mS (cn_kids h) parts) R))))
+                         (fun
+                           ((d (-> Nat Prop))
+                            (mh Mem)
+                            (kk
+                              (star
+                                (star (pt sa (w64_add a (w64 8)))
+                                  (star (pt cnt (w64_add a (w64 16)))
+                                    (star (pt parts (w64_add a (w64 24)))
+                                      (onodes slo shi mS (cn_kids h) parts))))
+                                R
+                                d
+                                mh)))
+                           (star_flat3 (pt sa (w64_add a (w64 8))) (pt cnt (w64_add a (w64 16)))
+                             (pt parts (w64_add a (w64 24)))
+                             (onodes slo shi mS (cn_kids h) parts)
+                             R
+                             d
+                             mh
+                             kk))
+                         k6)))
+                   (apply (Exists.intro sa)
+                     ((apply (Exists.intro cnt)
+                        ((apply (Exists.intro parts) ((exact (And.intro ht k7)))))))))))))))))))
+;; a word a piece holds, as the number the memory holds at the piece's address
+(theorem pt_le64
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (v (BitVec 64))
+   (b (BitVec 64))
+   (x Nat)
+   (R (-> (-> Nat Prop) Mem Prop))
+   (eb (= (w64_val b) x))
+   (k (own lo hi m (star (pt v b) R))))
+  (= (mem_le64 m x) (w64_val v))
+  (by
+    (have e (= (w64 (mem_le64 m (w64_val b))) v) (exact (own_load lo hi m b v R k)))
+    (rw (<- e))
+    (rw eb)
+    (exact (Eq.symm (w64_val_small (mem_le64 m x) (le64_lt m x))))))
+
+;; ---- a list held as pieces stands ---------------------------------------------------------------------
+(theorem onodes_stand_all
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (m Mem)
+   (hlo (< 0 lo))
+   (hhi (<= hi 140737488355328))
+   (hc (changed_in mS lo hi m))
+   (haps (or (<= hi slo) (<= shi lo)))
+   (k Nat))
+  (forall ((ns (List CNode)) (a (BitVec 64)) (R (-> (-> Nat Prop) Mem Prop)))
+    (-> (<= (List_CNode.size ns) k) (own lo hi m (star (onodes slo shi mS ns a) R))
+      (nds_at m lo hi slo shi (w64_val a) ns)))
+  (by
+    (induction k
+      ((zero () (intro ns a R hk h)
+         (have h1 (<= 1 (List_CNode.size ns)) (exact (nodes_size_pos ns)))
+         (have hk0 (<= (List_CNode.size ns) 0) (exact hk))
+         (have f False (arith h1 hk0))
+         (exact (False.elim f)))
+       (succ (j ih) (intro ns)
+         (cases ns
+           ((nil () (intro a R hk h)
+              (have h1 (own lo hi m (star (fact (= a (w64 0))) R))
+                (exact
+                  (own_front lo hi m (onodes slo shi mS nil a) (fact (= a (w64 0))) R
+                    (fun ((d (-> Nat Prop)) (mh Mem) (kk (onodes slo shi mS nil a d mh)))
+                      (onodes_nil_is slo shi mS a d mh kk))
+                    h)))
+              (have e (= a (w64 0)) (exact (own_fact_is lo hi m (= a (w64 0)) R h1)))
+              (have z (< 0 18446744073709551616) (decide))
+              (rw (nds_at.eq_1 m lo hi slo shi (w64_val a)))
+              (rw e)
+              (exact (w64_val_small 0 z)))
+            (cons (x t) (intro a R hk h)
+              (cases (onodes_parts lo hi m slo shi mS x t a R h)
+                ((intro (nxt k6)
+                   (have kin0 (and (<= lo (w64_val a)) (<= (+ (w64_val a) 8) hi))
+                     (exact
+                       (own_in lo hi m a (w64 (cn_tag x))
+                         (star (pt nxt (w64_add a (w64 32)))
+                           (star (nbody slo shi mS x a) (star (onodes slo shi mS t nxt) R)))
+                         k6)))
+                   (have q1 (<= lo (w64_val a)) (exact (And.left kin0)))
+                   (have q1b (<= (+ (w64_val a) 8) hi) (exact (And.right kin0)))
+                   (have q0 (< 0 (w64_val a)) (arith q1 hlo))
+                   (have l8 (< (+ (w64_val a) 8) 18446744073709551616) (arith q1b hhi))
+                   (have l16 (< (+ (w64_val a) 16) 18446744073709551616) (arith q1b hhi))
+                   (have l24 (< (+ (w64_val a) 24) 18446744073709551616) (arith q1b hhi))
+                   (have l32 (< (+ (w64_val a) 32) 18446744073709551616) (arith q1b hhi))
+                   (have e8 (= (w64_val (w64_add a (w64 8))) (+ (w64_val a) 8))
+                     (exact (w64_val_add a (w64_val a) 8 (Eq.refl (w64_val a)) l8)))
+                   (have e16 (= (w64_val (w64_add a (w64 16))) (+ (w64_val a) 16))
+                     (exact (w64_val_add a (w64_val a) 16 (Eq.refl (w64_val a)) l16)))
+                   (have e24 (= (w64_val (w64_add a (w64 24))) (+ (w64_val a) 24))
+                     (exact (w64_val_add a (w64_val a) 24 (Eq.refl (w64_val a)) l24)))
+                   (have e32 (= (w64_val (w64_add a (w64 32))) (+ (w64_val a) 32))
+                     (exact (w64_val_add a (w64_val a) 32 (Eq.refl (w64_val a)) l32)))
+                   (have v3 (= (mem_le64 m (w64_val a)) (w64_val (w64 (cn_tag x))))
+                     (exact
+                       (pt_le64 lo hi m (w64 (cn_tag x)) a (w64_val a)
+                         (star (pt nxt (w64_add a (w64 32)))
+                           (star (nbody slo shi mS x a) (star (onodes slo shi mS t nxt) R)))
+                         (Eq.refl (w64_val a))
+                         k6)))
+                   (have q3 (= (mem_le64 m (w64_val a)) (cn_tag x))
+                     (rw v3)
+                     (exact (w64_val_small (cn_tag x) (cn_tag_lt x))))
+                   (have k7
+                     (own lo hi m
+                       (star (pt nxt (w64_add a (w64 32)))
+                         (star (pt (w64 (cn_tag x)) a)
+                           (star (nbody slo shi mS x a) (star (onodes slo shi mS t nxt) R)))))
+                     (exact
+                       (own_pick2 lo hi m (pt nxt (w64_add a (w64 32))) (pt (w64 (cn_tag x)) a)
+                         (star (nbody slo shi mS x a) (star (onodes slo shi mS t nxt) R))
+                         k6)))
+                   (have kin32
+                     (and (<= lo (w64_val (w64_add a (w64 32))))
+                       (<= (+ (w64_val (w64_add a (w64 32))) 8) hi))
+                     (exact
+                       (own_in lo hi m (w64_add a (w64 32)) nxt
+                         (star (pt (w64 (cn_tag x)) a)
+                           (star (nbody slo shi mS x a) (star (onodes slo shi mS t nxt) R)))
+                         k7)))
+                   (have q2 (<= (+ (w64_val a) 40) hi)
+                     (have u (<= (+ (+ (w64_val a) 32) 8) hi)
+                       (rw (<- e32))
+                       (exact (And.right kin32)))
+                     (arith u))
+                   (have q9 (= (mem_le64 m (+ (w64_val a) 32)) (w64_val nxt))
+                     (exact
+                       (pt_le64 lo hi m nxt (w64_add a (w64 32)) (+ (w64_val a) 32)
+                         (star (pt (w64 (cn_tag x)) a)
+                           (star (nbody slo shi mS x a) (star (onodes slo shi mS t nxt) R)))
+                         e32
+                         k7)))
+                   (have k8
+                     (own lo hi m
+                       (star (nbody slo shi mS x a)
+                         (star (pt (w64 (cn_tag x)) a)
+                           (star (pt nxt (w64_add a (w64 32))) (star (onodes slo shi mS t nxt) R)))))
+                     (exact
+                       (own_pick3 lo hi m (nbody slo shi mS x a) (pt (w64 (cn_tag x)) a)
+                         (pt nxt (w64_add a (w64 32)))
+                         (star (onodes slo shi mS t nxt) R)
+                         k6)))
+                   (have kt
+                     (own lo hi m
+                       (star (onodes slo shi mS t nxt)
+                         (star (pt (w64 (cn_tag x)) a)
+                           (star (pt nxt (w64_add a (w64 32))) (star (nbody slo shi mS x a) R)))))
+                     (exact
+                       (own_pick4 lo hi m (onodes slo shi mS t nxt) (pt (w64 (cn_tag x)) a)
+                         (pt nxt (w64_add a (w64 32)))
+                         (nbody slo shi mS x a)
+                         R
+                         k6)))
+                   (have hsz
+                     (= (List_CNode.size (cons x t)) (+ 1 (+ (CNode.size x) (List_CNode.size t))))
+                     (exact (List_CNode.size.eq_2 x t)))
+                   (have hkk (<= (+ 1 (+ (CNode.size x) (List_CNode.size t))) (+ j 1))
+                     (rw (<- hsz))
+                     (exact hk))
+                   (have s1 (<= (List_CNode.size (cn_kids x)) j)
+                     (arith hkk (cn_kids_le x) (nodes_size_pos t)))
+                   (have s2 (<= (List_CNode.size t) j) (arith hkk))
+                   (have r8 (nds_at m lo hi slo shi (mem_le64 m (+ (w64_val a) 32)) t)
+                     (rw q9)
+                     (exact
+                       (ih t nxt
+                         (star (pt (w64 (cn_tag x)) a)
+                           (star (pt nxt (w64_add a (w64 32))) (star (nbody slo shi mS x a) R)))
+                         s2
+                         kt)))
+                   (cases
+                     (nbody_parts lo hi m slo shi mS x a
+                       (star (pt (w64 (cn_tag x)) a)
+                         (star (pt nxt (w64_add a (w64 32))) (star (onodes slo shi mS t nxt) R)))
+                       k8)
+                     ((intro (sa g1)
+                        (cases g1
+                          ((intro (cnt g2)
+                             (cases g2
+                               ((intro (parts g)
+                                  (have qsa (= (mem_le64 m (+ (w64_val a) 8)) (w64_val sa))
+                                    (exact
+                                      (pt_le64 lo hi m sa (w64_add a (w64 8)) (+ (w64_val a) 8)
+                                        (star (pt cnt (w64_add a (w64 16)))
+                                          (star (pt parts (w64_add a (w64 24)))
+                                            (star (onodes slo shi mS (cn_kids x) parts)
+                                              (star (pt (w64 (cn_tag x)) a)
+                                                (star (pt nxt (w64_add a (w64 32)))
+                                                  (star (onodes slo shi mS t nxt) R))))))
+                                        e8
+                                        (And.right g))))
+                                  (have qcn (= (mem_le64 m (+ (w64_val a) 16)) (w64_val cnt))
+                                    (exact
+                                      (pt_le64 lo hi m cnt (w64_add a (w64 16)) (+ (w64_val a) 16)
+                                        (star (pt sa (w64_add a (w64 8)))
+                                          (star (pt parts (w64_add a (w64 24)))
+                                            (star (onodes slo shi mS (cn_kids x) parts)
+                                              (star (pt (w64 (cn_tag x)) a)
+                                                (star (pt nxt (w64_add a (w64 32)))
+                                                  (star (onodes slo shi mS t nxt) R))))))
+                                        e16
+                                        (own_pick2 lo hi m (pt cnt (w64_add a (w64 16)))
+                                          (pt sa (w64_add a (w64 8)))
+                                          (star (pt parts (w64_add a (w64 24)))
+                                            (star (onodes slo shi mS (cn_kids x) parts)
+                                              (star (pt (w64 (cn_tag x)) a)
+                                                (star (pt nxt (w64_add a (w64 32)))
+                                                  (star (onodes slo shi mS t nxt) R)))))
+                                          (And.right g)))))
+                                  (have qpa (= (mem_le64 m (+ (w64_val a) 24)) (w64_val parts))
+                                    (exact
+                                      (pt_le64 lo hi m parts (w64_add a (w64 24)) (+ (w64_val a) 24)
+                                        (star (pt sa (w64_add a (w64 8)))
+                                          (star (pt cnt (w64_add a (w64 16)))
+                                            (star (onodes slo shi mS (cn_kids x) parts)
+                                              (star (pt (w64 (cn_tag x)) a)
+                                                (star (pt nxt (w64_add a (w64 32)))
+                                                  (star (onodes slo shi mS t nxt) R))))))
+                                        e24
+                                        (own_pick3 lo hi m (pt parts (w64_add a (w64 24)))
+                                          (pt sa (w64_add a (w64 8)))
+                                          (pt cnt (w64_add a (w64 16)))
+                                          (star (onodes slo shi mS (cn_kids x) parts)
+                                            (star (pt (w64 (cn_tag x)) a)
+                                              (star (pt nxt (w64_add a (w64 32)))
+                                                (star (onodes slo shi mS t nxt) R))))
+                                          (And.right g)))))
+                                  (have r7
+                                    (nds_at m lo hi slo shi (mem_le64 m (+ (w64_val a) 24))
+                                      (cn_kids x))
+                                    (rw qpa)
+                                    (exact
+                                      (ih (cn_kids x) parts
+                                        (star (pt sa (w64_add a (w64 8)))
+                                          (star (pt cnt (w64_add a (w64 16)))
+                                            (star (pt parts (w64_add a (w64 24)))
+                                              (star (pt (w64 (cn_tag x)) a)
+                                                (star (pt nxt (w64_add a (w64 32)))
+                                                  (star (onodes slo shi mS t nxt) R))))))
+                                        s1
+                                        (own_pick4 lo hi m (onodes slo shi mS (cn_kids x) parts)
+                                          (pt sa (w64_add a (w64 8)))
+                                          (pt cnt (w64_add a (w64 16)))
+                                          (pt parts (w64_add a (w64 24)))
+                                          (star (pt (w64 (cn_tag x)) a)
+                                            (star (pt nxt (w64_add a (w64 32)))
+                                              (star (onodes slo shi mS t nxt) R)))
+                                          (And.right g)))))
+                                  (have qt (nd_text m slo shi (w64_val a) x)
+                                    (show
+                                      (-> (= (cn_text x) true)
+                                        (and (<= slo (mem_le64 m (+ (w64_val a) 8)))
+                                          (and
+                                            (<=
+                                              (+ (mem_le64 m (+ (w64_val a) 8))
+                                                (mem_le64 m (+ (w64_val a) 16)))
+                                              shi)
+                                            (=
+                                              (mem_bytes m (mem_le64 m (+ (w64_val a) 8))
+                                                (mem_le64 m (+ (w64_val a) 16)))
+                                              (cn_bytes x))))))
+                                    (intro htx)
+                                    (have tt
+                                      (and (<= slo (w64_val sa))
+                                        (and (<= (+ (w64_val sa) (w64_val cnt)) shi)
+                                          (= (mem_bytes mS (w64_val sa) (w64_val cnt)) (cn_bytes x))))
+                                      (exact ((And.left g) htx)))
+                                    (have t1 (<= slo (w64_val sa)) (exact (And.left tt)))
+                                    (have t2 (<= (+ (w64_val sa) (w64_val cnt)) shi)
+                                      (exact (And.left (And.right tt))))
+                                    (have eb
+                                      (= (mem_bytes m (w64_val sa) (w64_val cnt))
+                                        (mem_bytes mS (w64_val sa) (w64_val cnt)))
+                                      (apply
+                                        (mem_bytes_keep mS m lo hi hc (w64_val cnt) (w64_val sa))
+                                        ((cases haps
+                                           ((inl (u) (apply Or.inl ((arith u t1))))
+                                            (inr (u) (apply Or.inr ((arith u t2)))))))))
+                                    (rw qsa)
+                                    (rw qcn)
+                                    (rw eb)
+                                    (exact tt))
+                                  (rw (nds_at.eq_2 m lo hi slo shi (w64_val a) x t))
+                                  (exact
+                                    (And.intro q0
+                                      (And.intro q1
+                                        (And.intro q2
+                                          (And.intro q3 (And.intro qt (And.intro r7 r8)))))))))))))))))))))))))))
+;; the parse's answer stands, no deeper than the limit: what a printer is tied on
+(theorem oonodes_stand
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (m Mem)
+   (ns (List CNode))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (hlo (< 0 lo))
+   (hhi (<= hi 140737488355328))
+   (hc (changed_in mS lo hi m))
+   (haps (or (<= hi slo) (<= shi lo)))
+   (k (own lo hi m (star (oonodes slo shi mS (some ns) a) R))))
+  (and (<= (hts ns) 1000) (nds_rep lo hi slo shi m a ns))
+  (by
+    (have k1 (own lo hi m (star (fact (<= (hts ns) 1000)) (star (onodes slo shi mS ns a) R)))
+      (exact
+        (own_split lo hi m (oonodes slo shi mS (some ns) a) (fact (<= (hts ns) 1000))
+          (onodes slo shi mS ns a)
+          R
+          (fun ((d (-> Nat Prop)) (mh Mem) (kk (oonodes slo shi mS (some ns) a d mh))) kk)
+          k)))
+    (have hb (<= (hts ns) 1000)
+      (exact (own_fact_is lo hi m (<= (hts ns) 1000) (star (onodes slo shi mS ns a) R) k1)))
+    (have k2 (own lo hi m (star (onodes slo shi mS ns a) R))
+      (exact (own_drop lo hi m (fact (<= (hts ns) 1000)) (star (onodes slo shi mS ns a) R) k1)))
+    (exact
+      (And.intro hb
+        (onodes_stand_all lo hi slo shi mS m hlo hhi hc haps (List_CNode.size ns) ns a R
+          (Nat.le_refl (List_CNode.size ns))
+          k2)))))

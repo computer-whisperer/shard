@@ -98,3 +98,185 @@
 (theorem nl_is_zero () (nl_is true (w64 Nat.zero)) (by (exact (Eq.refl (w64 0)))))
 (theorem nl_is_succ ((k Nat) (h (<= (Nat.succ k) 1))) (nl_is false (w64 (Nat.succ k)))
   (by (have e (= k 0) (arith h)) (rw e) (exact (Eq.refl (w64 1)))))
+
+;; ---- the loop: `parse` from frames that may be none ---------------------------------------------------
+(fn parse_o ((ts (List Tok)) (ost (Option (List Frame))) (nl Nat)) (Option (List CNode))
+  (match ost
+    (none none)
+    ((some st) (parse ts st nl))))
+;; what the meaning's two tests of `in_levels` are, read off the code's test of its word
+(theorem lv_yes ((b Bool)) (-> (= (icmp CNe (lv_w b) (w64 0)) true) (= b true))
+  (by
+    (cases b
+      ((false () (intro hc)
+         (exact
+           (absurd
+             (Eq.symm
+               (Eq.trans (Eq.symm hc) (icmp_ne_false (w64 0) (w64 0) (Eq.refl (w64_val (w64 0))))))
+             Bool.false_ne_true)))
+       (true () (intro hc) rfl)))))
+(theorem lv_no ((b Bool)) (-> (= (icmp CNe (lv_w b) (w64 0)) false) (= b false))
+  (by
+    (cases b
+      ((false () (intro hc) rfl)
+       (true () (intro hc) (have z0 (< 0 18446744073709551616) (decide))
+         (have z1 (< 1 18446744073709551616) (decide))
+         (have v0 (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 z0)))
+         (have v1 (= (w64_val (w64 1)) 1) (exact (w64_val_small 1 z1)))
+         (have n (Not (= (w64_val (w64 1)) (w64_val (w64 0))))
+           (rw v0)
+           (rw v1)
+           (intro he)
+           (arith he))
+         (exact (absurd (Eq.trans (Eq.symm hc) (icmp_ne_true (w64 1) (w64 0) n)) Bool.false_ne_true)))))))
+;; THE LOOP'S STEP, a kind of token each: what the parse is, as the parse of the tokens after
+;; from the frames the kind makes. A walk takes the step by these — the answer a variable of
+;; a tie and what it is an equation —, and never opens `parse`
+(theorem parse_start
+  ((res (Option (List CNode)))
+   (ts (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse ts st nl))))
+  (= res (parse_o ts (some st) nl))
+  (by (exact h)))
+(theorem parse_none
+  ((res (Option (List CNode))) (ts (List Tok)) (nl Nat) (h (= res (parse_o ts none nl))))
+  (= res none)
+  (by (exact h)))
+(theorem parse_end
+  ((res (Option (List CNode))) (st (List Frame)) (nl Nat) (h (= res (parse_o nil (some st) nl))))
+  (= res (finish st))
+  (by (exact h)))
+(theorem parse_lp
+  ((res (Option (List CNode)))
+   (r (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse_o (cons TLP r) (some st) nl))))
+  (= res (parse_o r (some (cons (FList nil) st)) 0))
+  (by (exact h)))
+(theorem parse_levels
+  ((res (Option (List CNode)))
+   (s (List Nat))
+   (r (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse_o (cons (TLevels s) r) (some st) nl))))
+  (= res (parse_o r (some (cons (FLevels s nil) st)) 0))
+  (by (exact h)))
+(theorem parse_quote
+  ((res (Option (List CNode)))
+   (r (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse_o (cons TQuote r) (some st) nl))))
+  (= res (parse_o r (some (cons FQuote st)) nl))
+  (by (exact h)))
+(theorem parse_rp
+  ((res (Option (List CNode)))
+   (r (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse_o (cons TRP r) (some st) nl))))
+  (= res (parse_o r (close_list st) 0))
+  (by (exact h)))
+(theorem parse_rb
+  ((res (Option (List CNode)))
+   (r (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse_o (cons TRB r) (some st) nl))))
+  (= res (parse_o r (close_levels st) 0))
+  (by (exact h)))
+(theorem parse_nl0
+  ((res (Option (List CNode)))
+   (r (List Tok))
+   (st (List Frame))
+   (h (= res (parse_o (cons TNL r) (some st) Nat.zero))))
+  (= res (parse_o r (some st) 1))
+  (by (exact h)))
+(theorem parse_nl1
+  ((res (Option (List CNode)))
+   (r (List Tok))
+   (st (List Frame))
+   (k Nat)
+   (h (= res (parse_o (cons TNL r) (some st) (Nat.succ k)))))
+  (= res (parse_o r (some (push_blank st)) 1))
+  (by (exact h)))
+(theorem parse_atom
+  ((res (Option (List CNode)))
+   (a (List Nat))
+   (r (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse_o (cons (TAtom a) r) (some st) nl))))
+  (= res (parse_o r (some (push_node (CAtom a) st)) 0))
+  (by (exact h)))
+(theorem parse_str
+  ((res (Option (List CNode)))
+   (a (List Nat))
+   (r (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse_o (cons (TStr a) r) (some st) nl))))
+  (= res (parse_o r (some (push_node (CStr a) st)) 0))
+  (by (exact h)))
+;; a comment: none where the innermost frame under the quotes is levels — the code's test of
+;; `in_levels`' word says which —, else the comment pushed
+(theorem parse_comment_none
+  ((res (Option (List CNode)))
+   (txt (List Nat))
+   (r (List Tok))
+   (st (List Frame))
+   (nl Nat)
+   (h (= res (parse_o (cons (TComment txt) r) (some st) nl)))
+   (hc (= (icmp CNe (lv_w (in_levels st)) (w64 0)) true)))
+  (= res none)
+  (by
+    (have hl (= (in_levels st) true) (exact (lv_yes (in_levels st) hc)))
+    (have e (= (parse_o (cons (TComment txt) r) (some st) nl) none)
+      (show (= (if (in_levels st) none (parse r (push_comment txt (is_zero nl) st) 0)) none))
+      (rw hl)
+      rfl)
+    (exact (Eq.trans h e))))
+(theorem parse_comment_0
+  ((res (Option (List CNode)))
+   (txt (List Nat))
+   (r (List Tok))
+   (st (List Frame))
+   (h (= res (parse_o (cons (TComment txt) r) (some st) Nat.zero)))
+   (hc (= (icmp CNe (lv_w (in_levels st)) (w64 0)) false)))
+  (= res (parse_o r (some (pc txt true st)) 0))
+  (by
+    (have hl (= (in_levels st) false) (exact (lv_no (in_levels st) hc)))
+    (have e
+      (= (parse_o (cons (TComment txt) r) (some st) Nat.zero) (parse_o r (some (pc txt true st)) 0))
+      (show
+        (= (if (in_levels st) none (parse r (push_comment txt (is_zero Nat.zero) st) 0))
+          (parse r (pc txt true st) 0)))
+      (rw hl)
+      (rw (pc_is txt true st))
+      rfl)
+    (exact (Eq.trans h e))))
+(theorem parse_comment_1
+  ((res (Option (List CNode)))
+   (txt (List Nat))
+   (r (List Tok))
+   (st (List Frame))
+   (k Nat)
+   (h (= res (parse_o (cons (TComment txt) r) (some st) (Nat.succ k))))
+   (hc (= (icmp CNe (lv_w (in_levels st)) (w64 0)) false)))
+  (= res (parse_o r (some (pc txt false st)) 0))
+  (by
+    (have hl (= (in_levels st) false) (exact (lv_no (in_levels st) hc)))
+    (have e
+      (= (parse_o (cons (TComment txt) r) (some st) (Nat.succ k))
+        (parse_o r (some (pc txt false st)) 0))
+      (show
+        (= (if (in_levels st) none (parse r (push_comment txt (is_zero (Nat.succ k)) st) 0))
+          (parse r (pc txt false st) 0)))
+      (rw hl)
+      (rw (pc_is txt false st))
+      rfl)
+    (exact (Eq.trans h e))))

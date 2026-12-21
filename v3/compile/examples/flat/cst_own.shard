@@ -4760,7 +4760,8 @@
             (own_fact_is lo hi m (fits (Nat.succ (fdepth nil)) ns) R2 h2))
           (own_fact_is lo hi m (<= (Nat.succ (fdepth nil)) 1000) R h1))))))
 ;; A RULE OF A TAIL CALL, this program's own: the function called last answers a list at
-;; some address; the caller's answer is that list as the parse's — no deeper than the limit
+;; some address; the caller's answer is that list as the parse's — no deeper than the limit.
+;; The answer is a variable of the caller's tie and what it is an equation
 (theorem fat_tail_res
   ((p (List IFn) implicit)
    (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
@@ -4779,23 +4780,26 @@
    (slo Nat implicit)
    (shi Nat implicit)
    (mS Mem implicit)
-   (ns (List CNode) implicit)
+   (res (Option (List CNode)) implicit)
    (R0 (-> (-> Nat Prop) Mem Prop) implicit)
    (gf IFn)
    (vs (List (BitVec 64)))
+   (ns (List CNode))
    (dc Nat)
-   (hb (<= (hts ns) 1000))
    (hes (= (ievals rs ls m es) (some vs)))
    (hg (= (fn_at p i) (some gf)))
    (hr (fn_ties_fin p wx rs gf vs m wc (owned lo hi m (onodes slo shi mS ns) R0) w dc st))
    (hd (<= dc dp))
-   (hch (changed_in m0 lo hi m)))
+   (hch (changed_in m0 lo hi m))
+   (he (= res (some ns)))
+   (hb (<= (hts ns) 1000)))
   (ties_fat p wx rs (STail (CFn i) es) ls m wc
-    (left rs (owned lo hi m0 (oonodes slo shi mS (some ns)) R0))
+    (left rs (owned lo hi m0 (oonodes slo shi mS res) R0))
     w
     dp
     st)
   (by
+    (rw he)
     (have gv
       (rel_gives (owned lo hi m (onodes slo shi mS ns) R0)
         (owned lo hi m0 (oonodes slo shi mS (some ns)) R0))
@@ -4819,17 +4823,104 @@
       (exact (And.intro (same_outside_trans m0 m m2 lo hi hch (And.left h)) h5)))
     (exact
       (fat_tail_in gf vs (owned lo hi m (onodes slo shi mS ns) R0) w dc hes hg (Eq.refl w) hr hd gv))))
-;; a count of line ends that is not 0, as its word tested against 0 (the count is 0 or 1)
-(theorem nl_succ_test ((k Nat) (h (<= (Nat.succ k) 1)))
-  (= (icmp CEq (w64 (Nat.succ k)) (w64 0)) false)
+
+;; ---- a node that may be pushed: it fits the frames' depth ---------------------------------------------
+;; The frames' address stands in the statement, and nothing else of it: a walk finds a piece
+;; by how it is written, and the lemmas below read the frames at that address
+(def push_ok ((n CNode) (st (List Frame)) (a (BitVec 64))) Prop (fit1 (fdepth st) n))
+(theorem fits_cons_pushed
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (n CNode)
+   (f Frame)
+   (r (List Frame))
+   (a (BitVec 64))
+   (ns (List CNode))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (h1 (push_ok n (cons f r) a))
+   (h2 (own lo hi m (star (fact (fits (Nat.succ (fdepth r)) ns)) R))))
+  (fits (Nat.succ (fdepth r)) (cons n ns))
   (by
-    (have hlt (< (Nat.succ k) 18446744073709551616) (arith h))
-    (have v (= (w64_val (w64 (Nat.succ k))) (Nat.succ k)) (exact (w64_val_small (Nat.succ k) hlt)))
-    (have z (< 0 18446744073709551616) (decide))
-    (have e0 (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 z)))
-    (have n (Not (= (w64_val (w64 (Nat.succ k))) (w64_val (w64 0))))
-      (rw v)
-      (rw e0)
-      (intro he)
-      (arith he))
-    (exact (icmp_eq_false (w64 (Nat.succ k)) (w64 0) n))))
+    (exact
+      (fits_cons (Nat.succ (fdepth r)) n ns h1
+        (own_fact_is lo hi m (fits (Nat.succ (fdepth r)) ns) R h2)))))
+(theorem push_ok_quote
+  ((n CNode) (r (List Frame)) (a (BitVec 64)) (b (BitVec 64)) (h (push_ok n (cons FQuote r) a)))
+  (push_ok (CQuote n) r b)
+  (by (exact (fit1_quote (fdepth r) n h))))
+(theorem push_ok_atom
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (bs (List Nat))
+   (st (List Frame))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (k (own lo hi m (star (ooframes slo shi mS (some st) a) R))))
+  (push_ok (CAtom bs) st a)
+  (by
+    (exact
+      (fit1_atom (fdepth st) bs
+        (oframes_depth_le lo hi m slo shi mS st a R (oframes_of_some lo hi m slo shi mS st a R k))))))
+(theorem push_ok_str
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (bs (List Nat))
+   (st (List Frame))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (k (own lo hi m (star (ooframes slo shi mS (some st) a) R))))
+  (push_ok (CStr bs) st a)
+  (by
+    (exact
+      (fit1_str (fdepth st) bs
+        (oframes_depth_le lo hi m slo shi mS st a R (oframes_of_some lo hi m slo shi mS st a R k))))))
+(theorem push_ok_list_closed
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (ns (List CNode))
+   (r (List Frame))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (R2 (-> (-> Nat Prop) Mem Prop))
+   (h1 (own lo hi m (star (fact (<= (Nat.succ (fdepth r)) 1000)) R)))
+   (h2 (own lo hi m (star (fact (fits (Nat.succ (fdepth r)) ns)) R2))))
+  (push_ok (CList (rev_nodes (drop_blanks ns) nil)) r a)
+  (by (exact (fit1_list_closed lo hi m (fdepth r) ns R R2 h1 h2))))
+(theorem push_ok_levels_closed
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (s (List Nat))
+   (ns (List CNode))
+   (r (List Frame))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (R2 (-> (-> Nat Prop) Mem Prop))
+   (h1 (own lo hi m (star (fact (<= (Nat.succ (fdepth r)) 1000)) R)))
+   (h2 (own lo hi m (star (fact (fits (Nat.succ (fdepth r)) ns)) R2))))
+  (push_ok (CLevels s (rev_nodes ns nil)) r a)
+  (by (exact (fit1_levels_closed lo hi m (fdepth r) s ns R R2 h1 h2))))
+;; the parse's answer where it is none: the word 1
+(theorem oonodes_res_none
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (res (Option (List CNode)))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (hres (= res none))
+   (k (own lo hi m R)))
+  (own lo hi m (star (oonodes slo shi mS res (w64 1)) R))
+  (by (rw hres) (exact (oonodes_none lo hi m slo shi mS R k))))
