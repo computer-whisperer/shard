@@ -62,7 +62,7 @@ done
 # steps of a build name no constant of v3/compile but a tie's rules, the numbers' lemmas and
 # the file's theorem, and no representation by its bare name. A file is added to CORE by
 # someone who means it to be part of how shard is compiled.
-CORE="stretch ir ir_laws tie tie_at tie_r tie_g tie_f ext_at sys lnk num outline walk file_walk stop_walk claim_build lib_build x86/pass x86/file x86/file_or x86/startup x86/code x86/module x86/link x86/sys x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
+CORE="stretch ir ir_laws tie tie_at tie_r tie_g tie_f ext_at sys lnk num outline keys pieces judge walk file_walk stop_walk claim_build lib_build x86/pass x86/file x86/file_or x86/startup x86/code x86/module x86/link x86/sys x86/lists x86/mem x86/regs x86/inv x86/expr x86/entry x86/stmt x86/stmt_store x86/call x86/stmt_call x86/stmt_if x86/tail x86/function x86/seam x86/seam_laws"
 names=" $(for c in $CORE; do basename "$c"; done | tr '\n' ' ')"
 for f in $CORE; do
   checks=$((checks+1))
@@ -77,7 +77,7 @@ for f in $CORE; do
     esac
   done
 done
-for f in walk file_walk stop_walk claim_build lib_build; do
+for f in keys pieces judge walk file_walk stop_walk claim_build lib_build; do
   checks=$((checks+1))
   other=$(sed 's/;.*//' "$C/$f.shard" | grep -o '(sym "[^"]*")' | sed 's/(sym "//; s/")//' | grep -E '^compile\.|_rep$' | grep -v -E '^compile\.(tie_at|tie_r|tie_f|num|x86\.file|x86\.file_or)\.' | sort -u | tr '\n' ' ')
   [ -z "${other// /}" ] || bad "the line: $f.shard names $other— a library's, which a kit hands over"
