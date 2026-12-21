@@ -17,10 +17,13 @@
 ;;; its depth and budget —, what the search is held against. `--by none`: every question
 ;;; left: the load alone.
 ;;; The records: for each question the search's own (`FIND …`, `FOUND …`, `ARG 0 … = PATH`)
-;;; and `JUDGE asked=A steps=S passed=P states=N` — the calls answered, the ways applied and
-;;; how many went through —, or `SOLVER found steps=N` / `SOLVER none steps=N`, the steps that
-;;; went through of the solver's budget; then the load's records and counts. Exit: the
-;;; theorems left.
+;;; and `JUDGE asked=A steps=S passed=P states=N` — the calls answered, the ways applied, how
+;;; many went through and the states made —, or `SOLVER found steps=N` / `SOLVER none
+;;; steps=N`, the steps that went through of the solver's budget; then the load's records
+;;; and counts. A goal with no unknown in it is ONE step of a path, closed by a search of its
+;;; own inside that step (walk.shard `tw_j_alone`): a theorem's statement is such a goal, so
+;;; the path printed for it is that step, the paths of the searches inside are not printed,
+;;; and the judge's counts are its own with theirs. Exit: the theorems left.
 
 (import "../meta")
 (import "../compile/walk.shard")
@@ -69,7 +72,12 @@
       (append (utf8 " steps=")
         (append (show_nat (TwJ.steps j))
           (append (utf8 " passed=")
-            (append (show_nat (TwJ.passed j)) (append (utf8 " states=") (show_nat (TwJ.next j))))))))))
+            (append (show_nat (TwJ.passed j)) (append (utf8 " states=") (show_nat (TwJ.states j))))))))))
+;; a search's own records, or why none was begun
+(fn ran_lines ((ran (Tried Search))) (List (List Int))
+  (match ran
+    ((Done x) (search_lines x))
+    ((Refused _ msg) (list msg))))
 (fn solver_line ((found Bool) (left Int)) (List Int)
   (append (if found (utf8 "SOLVER found steps=") (utf8 "SOLVER none steps="))
     (show_nat (- (tw_budget) left))))
@@ -94,9 +102,9 @@
       (match h
         (none (theorem_leave s m p w))
         ((some hunt)
-         (match (tw_hunted hunt st gs kit (tw_budget))
-           ((TwFound (TwR _ found) j lines)
-            (let ((w1 (write_line (judge_line j) (print_lines lines w))))
+         (match (tw_hunted hunt none st gs kit (tw_budget) nil)
+           ((TwFound (TwR _ found) j ran)
+            (let ((w1 (write_line (judge_line j) (print_lines (ran_lines ran) w))))
               (match found
                 ((some st1) (theorem_close s m p st1 w1))
                 (none (theorem_leave s m p w1)))))))))))
