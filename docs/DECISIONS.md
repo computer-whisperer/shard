@@ -6012,11 +6012,11 @@ measurements; measure again before building on one.
   symbols itself is the same loop as before. The suite on the binaries: 75 entrypoints,
   none failed once the one stored proof whose key the change moved was found again by its
   tool (`examples/tactic/use_split.auto.shard`); against the landing before, the kept
-  outputs differ in counts alone — parity's declarations 191,767 for 189,306 and the table
+  outputs differ in counts alone — parity's declarations 191,771 for 189,306 and the table
   of facts 178 lines for 72, the formatter's modules 15 for 13 and declarations 252 for
-  184, `fmt.shard`'s 231 for 163, the goals the loader pins' proofs meet 6,007 for 5,044, 28,901
+  184, `fmt.shard`'s 231 for 163, the goals the loader pins' proofs meet 6,007 for 5,044, 28,902
   forms written back for 28,882 — and in the cases added to `sexpr_test`. The check of the toolchain's sources: 32 roots,
-  191,767 declarations, none failed, nothing refused. The reference rows of K's pins made
+  191,771 declarations, none failed, nothing refused. The reference rows of K's pins made
   again on the bootstrap (`gen_pins.sh`: 206 rows, 988 names): the file differs from the
   one before in its date and in the eight names that are not ASCII, now literals. The
   census: 10,246 functions, 10,131 definitions, 115 programs; 2,059 obligations of 817
