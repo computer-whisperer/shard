@@ -3887,7 +3887,8 @@ entries are explained under "Measured" at the end.
   (six of the eighteen questions the lexer's build then had). So a search has a FIRST size
   bound beside its last (`Ask.first`, `--first`, the view's `search_start`). Not the solver
   replaced: on the two builds measured (`up`, `lex`) the search fills what the solver fills,
-  in the same time, and betters it nowhere; which of the two a build uses by default is the
+  in the same time, and betters it nowhere — and a program on a library's pieces it leaves
+  open (the entry after the next) —; which of the two a build uses by default is the
   owner's to say. (Built 2026-12-13 on "start on the outline search with the compiled judge"
   and, the switch, on "commit and add the switch on this branch"; the view's calls on the main
   session's word that neither file was in hand; every choice in this entry is the builder's
@@ -3926,6 +3927,52 @@ entries are explained under "Measured" at the end.
   into it, which the second needs to know a failure for the goal's own, and that the judge
   has the first alone, are the builder's and were not put to the owner: checkpoints.
   Measured in "Measured".)
+- Two more kinds of work a walk's solver leaves out, read where the search's judge reads
+  them too, and one door for every goal a walk does not walk (`v3/compile/walk.shard`, "a
+  goal computation refutes", "a premise no fact closes", "the one door"). NO FACT IS TRIED
+  ON AN EQUATION OF TWO DIFFERENT NUMERALS: a goal with no local and no unknown in it whose
+  two sides compute to different natural-number numerals. Every lemma that concludes of a
+  word's number was applied to such a goal, and the premises of each that went through
+  were searched. `rfl` is tried as before. Not exact as the two above are: where a goal's
+  hypotheses contradict each other such a goal has a proof by them, and no fact is tried
+  for it; no build of the tree is moved. A LEMMA WITH A PREMISE ONLY A FACT CLOSES is not
+  applied where no hypothesis of the goal and no lemma of the kit has that premise's key: a
+  sure premise (above) whose statement is a constant applied, and no equation, comparison
+  or denial — which a computation may close — and no fact that is read. Its goal has the
+  hypotheses of the goal the lemma was applied to and is closed by a fact whose key fits or
+  not at all, so the application is thrown away whatever else it leaves; nothing is found
+  or missed. The premise's key is read AS ITS GOAL WILL HAVE IT — the premise, closed over
+  the binders before it, made a goal and opened —, not off the lemma's statement: the
+  toolchain states a goal in its one spelling (`v3/meta/spelling.shard`: `Ne a b` is
+  `Not (= a b)`), and a key read off the statement left `Nat.pos_of_ne_zero` out where a
+  hypothesis `(Not (= n 0))` closes its premise (the search's sixteen theorems,
+  `v3/search/README.md`, lost one and showed it). Asked of a lemma's OWN premises alone.
+  Not: whether the lemmas that conclude a premise have premises that close — the lemma of a
+  program's entry whose premise another lemma of the entry concludes is tried as before —,
+  since which of a lemma's premises an application opens turns on the binders its goal's
+  statement unfolds to, which is known at the goal and not at the lemma. Both are of WHAT
+  IS TRIED ON A GOAL, and the solver and the search's judge read that from the same
+  functions (`tw_refuted`, `tw_fit_hyps`, `tw_fit_kit`), so the judge has them; not in the
+  solver's own loop, where the second of the two above stands and the search does not
+  come. THE ONE DOOR: the premises of what settles a meaning's test, the file's facts and
+  the cases of a fact of the meaning go to `tw_solve` as a rule's premises do — the solver,
+  or the search where a build is run with `--search`. What settles a test — which
+  hypothesis, which lemma that reads a comparison back — is the walk's choice, the first
+  whose premises close, as a rule of a form is; its premises go through the door with one
+  count of steps for all of them and the goals that failed alone kept from one to the
+  next (`tw_solve_on`), so the solver takes the steps it took. Not through the door: the
+  goals the solver makes for itself — a fact said as pieces read, a piece made. Not built:
+  the solver's two controls — a goal that stands alone, a fact that is read — on the
+  search's side. Without the first the search does a sixth more work than the solver on
+  the lexer's build, in the same time; without the second a program whose kit hands over a
+  library's pieces is left open by a build run with `--search`, as it was before the door
+  (`v3/search/README.md`). Which of the two a build uses by default is the owner's to say. (2026-12-20, on "Good, let's proceed with steps 1
+  and 2", the steps as put to the owner: "Both prunings go into the shared list of what may
+  be tried, not the solver's loop" and "Route the three bypasses through the one door".
+  The second pruning was put as "a lemma is not applied where nothing in the tie could
+  ever supply one of its premises" and is built narrower, as said above; that the first is
+  applied where a test is settled too, and the door's form, are the builder's:
+  checkpoints. Measured in "Measured".)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -5844,6 +5891,26 @@ measurements; measure again before building on one.
   a character —, side by side: 7 min 56 s → 3 min 12 s, the same two questions left open
   and the same bytes printed. What is left of the lexer's 483 s: hypotheses refused, 96 s
   in the searches and 56 s in the settlings, and that one lemma.
+- A walk's solver without the two further kinds of work it leaves out, and every goal through
+  one door (2026-12-20; Proofs and automation. The lexer's build program built from the tree
+  before and from the change, run on the lexer's claim and on a claim of its loop's tie alone
+  with the two ties it cites, the program's kit of 108 lemmas; function entries as the runtime
+  counts them, `SHARD_STATS=1`, since the machine's other work doubled the seconds of some runs
+  and not of others). The loop's tie alone: 232.2 thousand million entries → 149.9, the two side
+  by side 21 min 25 s → 13 min 58 s, the 593 lines printed the same bytes, twelve questions
+  filled; with no fact tried on an equation of two different numerals and every lemma's premises
+  left as they were, 174.5 — so that one is a quarter of the tie's work and the premise only a
+  fact closes a tenth more; memory at its most 7.6 GB → 5.4. The whole build: 255.7 → 169.2, the
+  711 lines the same bytes, 22 questions filled, K accepts 26; 16.2 GB → 15.7. The whole build
+  with `--search`, every goal the search's: 198.7 — a sixth more entries than the solver's,
+  1,170 s of processor time where the solver's run before it took 1,145 —, the same lines but
+  the counts' and each question's "by the search"; 16.9 GB. `up` beside itself, before and
+  after: 106.4 s and 106.8 s of processor time, the same bytes. The search's sixteen theorems:
+  the same steps by the search and by the solver as before, line for line. Five more builds by
+  the change (`thrice`, `scratch`, `rev`, `tell`, `own`): 521 checks, none failed. Two programs
+  whose kits hand over a library's pieces, run with `--search`: `own` one question filled and
+  six left open, `thrice` seven filled and ten left open, the same lines before the change and
+  after — the search's judge reads no fact.
 - A list's length the library's, and the signatures a file's bodies are read by (2026-12-15;
   user-space instructions, binaries built from `9e80c9c1`, from the commit of the signatures
   and from the one after it; outputs identical). The checked load of the loader's closure:
