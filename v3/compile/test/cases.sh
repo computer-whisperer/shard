@@ -981,10 +981,12 @@ case $P in
       lexed "500000 bytes of comments" 0 "$OUT/coms"
       lexed "200000 brackets, a token a byte" 0 "$OUT/parens"
       # sizes about a round's 65536 bytes, about what the reader's first buffer holds (131072
-      # less its two words), the count the lexer once stopped at, and past them
+      # less its two words), the count the lexer once stopped at, and past them. The status is
+      # the reference's: a count that cuts the text inside a string (118000 does) is a string
+      # not ended, 4 and nothing written
       for n in 65535 65536 65537 118000 131055 131056 131057 5000000; do
         yes '(ab "c d" ; e' | head -c $n > "$OUT/s$n"
-        lexed "$n bytes of source" 0 "$OUT/s$n"
+        "$REF" "$OUT/s$n" > /dev/null 2>&1; lexed "$n bytes of source" $? "$OUT/s$n"
       done
       lexed "a path of 5000 bytes" 2 "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
       lexed "a directory, whose read fails" 74 "$OUT"
