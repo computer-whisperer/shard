@@ -107,7 +107,7 @@ exits with, and the World after.
   kernel does. The answer's outcome is tied to the view's call at the World of what is
   outside, by the view's laws, and from that there is a rule for a call of each in a
   function's code (`at_sys_write_by`, `at_sys_read_by`, `at_sys_open_by`, `at_sys_exit`). Its
-  code is six instructions that serve every call (`x86/sys.shard`), the only code written by
+  code is nine instructions that serve every call (`x86/sys.shard`), the only code written by
   hand for a program's dealings with the kernel: it realizes the answer wherever it stands,
   with no word of stack (`sys_ans_realizes`).
 - `write_all` IS COMPILED: a loop in the intermediate language over the system call
