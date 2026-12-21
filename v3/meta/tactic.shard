@@ -1211,6 +1211,13 @@
     (nil (utf8 ""))
     ((cons g r) (append (utf8 "[") (append (goal_of g) (append (utf8 "] ") (goals_list r)))))))
 
+;; the blocks of apply's and rw's premises
+(fn blocks_of ((bs (List Node)) (acc (List (List Node)))) (List (List Node))
+  (measure (struct bs))
+  (match bs
+    (nil (rev acc))
+    ((cons (NBlock b) r) (blocks_of r (cons b acc)))
+    ((cons _ r) (blocks_of r acc))))
 ;; (apply TERM BLOCK…): TERM's conclusion after arity(TERM) - arity(target) binders unified with
 ;; the target; each premise left open a child goal in binder order
 (fn step_apply ((e El) (ctx (List Expr)) (target Expr) (t SExpr) (bs (List Node)) (leave Bool))
@@ -1226,32 +1233,63 @@
     ((Prod.mk e2 at)
      (match (tac_arity e2 target 64)
        ((Prod.mk e3 ag)
-        (match (open_mvars e3 v ty (max_int (- at ag) 0) nil)
-          ((OpenedM e4 v1 concl ms)
-           (match (el_unify_r e4 concl target)
-             ((EUOk e5)
-              (match (witness_close e5 ctx (mvar_terms (mvars_of (el_zonk e5 v1) nil)))  ; the implicit arguments the elaborator inserted are not among ms
-                ((PrErr x m) (StepErr x (utf8 m)))
-                ((PrOk e5w _)
-                 (match (premise_goals e5w ctx ms (sym "apply") nil)
-                   ((PrErr x m) (StepErr x (utf8 m)))
-                   ((PrOk e6 gs)
-                    (match (if leave none (blocks_match (sym "apply") gs (List.length bs)))
-                      ((some (Prod.mk x m)) (StepErr x m))
-                      (none
-                        (match (tac_unsolved e6 v1)
-                          ((some (Prod.mk x m)) (StepErr x (utf8 m)))
-                          (none (step_close e6 ctx (el_zonk e6 v1) gs (blocks_of bs nil)))))))))))
-             (EUNo
-               (StepErr (sym "apply_mismatch")
-                 (append (utf8 "the conclusion ")
-                   (append (tc_show_closed e4 ctx concl)
-                     (append (utf8 " does not unify with the target ")
-                       (tc_show_closed e4 ctx target))))))
-             (u
-               (match (eu_refusal e4 u (EErr (sym "apply_mismatch") (utf8 "")))
-                 ((EErr x m) (StepErr x m))
-                 (_ (StepErr (sym "apply_mismatch") (utf8 "")))))))))))))
+        (let ((k Int (max_int (- at ag) 0)))
+          (apply_opened e3 ctx target v ty bs leave k (if (open_conclusion ty) (- at k) 0))))))))
+;; a type whose conclusion, under its binders as they are written, has no fixed head: a
+;; variable the type binds, or an unknown — `False.elim`'s `C`
+(fn open_conclusion ((t Expr)) Bool
+  (measure (struct t))
+  (match t
+    ((Pi _ _ _ _ body) (open_conclusion body))
+    (_
+      (match (get_app_fn t)
+        ((BVar _ _) true)
+        ((MVar _ _) true)
+        (_ false)))))
+;; the term's type after k binders against the target. Such a lemma fits a target at more
+;; than one count of binders — the target a `forall`, the conclusion an unknown that takes
+;; it whole —, so where the count the two arities give does not unify, the counts after it
+;; are tried in order up to all the binders (`more` counts those left), as Lean's `apply`
+;; tries them; a lemma of a fixed head is tried at the one count
+(fn apply_opened
+  ((e3 El)
+   (ctx (List Expr))
+   (target Expr)
+   (v Expr)
+   (ty Expr)
+   (bs (List Node))
+   (leave Bool)
+   (k Int)
+   (more Int))
+  TStep
+  (measure (Int.natAbs more))
+  (match (open_mvars e3 v ty k nil)
+    ((OpenedM e4 v1 concl ms)
+     (match (el_unify_r e4 concl target)
+       ((EUOk e5)
+        (match (witness_close e5 ctx (mvar_terms (mvars_of (el_zonk e5 v1) nil)))  ; the implicit arguments the elaborator inserted are not among ms
+          ((PrErr x m) (StepErr x (utf8 m)))
+          ((PrOk e5w _)
+           (match (premise_goals e5w ctx ms (sym "apply") nil)
+             ((PrErr x m) (StepErr x (utf8 m)))
+             ((PrOk e6 gs)
+              (match (if leave none (blocks_match (sym "apply") gs (List.length bs)))
+                ((some (Prod.mk x m)) (StepErr x m))
+                (none
+                  (match (tac_unsolved e6 v1)
+                    ((some (Prod.mk x m)) (StepErr x (utf8 m)))
+                    (none (step_close e6 ctx (el_zonk e6 v1) gs (blocks_of bs nil)))))))))))
+       (EUNo
+         (if (< 0 more) (apply_opened e3 ctx target v ty bs leave (+ k 1) (- more 1))
+         (StepErr (sym "apply_mismatch")
+           (append (utf8 "the conclusion ")
+             (append (tc_show_closed e4 ctx concl)
+               (append (utf8 " does not unify with the target ") (tc_show_closed e4 ctx target)))))))
+       (u
+         (match (eu_refusal e4 u (EErr (sym "apply_mismatch") (utf8 "")))
+           ((EErr x m) (StepErr x m))
+           (_ (StepErr (sym "apply_mismatch") (utf8 "")))))))))
+(fulfills apply_opened.dec_1 (by (intro p e4 v1 concl ms h1 h2 h3) (apply natAbs_pred (arith))))
 
 ;; the inductive of a type: its name, levels, arguments, parameter and index counts, ctors
 (type IndOf (IndOf El Name (List Level) (List Expr) Nat Nat (List Name)) (IndNone El (List Int)))
@@ -3293,13 +3331,6 @@
 (fulfills simp_loop.dec_1 (by (intro p h1 e1 target1 eqn h2 h3) (apply natAbs_pred (arith))))
 
 ;; ---- the block runner and the entry -------------------------------------------------------
-;; the blocks of apply's and rw's premises
-(fn blocks_of ((bs (List Node)) (acc (List (List Node)))) (List (List Node))
-  (measure (struct bs))
-  (match bs
-    (nil (rev acc))
-    ((cons (NBlock b) r) (blocks_of r (cons b acc)))
-    ((cons _ r) (blocks_of r acc))))
 
 (type TacRes (TacOk El (List Goal)) (TacErr Symbol (List Int)))
 ;; a step of a block refused: which step, why, and the goal it stood at — under the state's

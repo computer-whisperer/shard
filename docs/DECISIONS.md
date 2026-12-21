@@ -3893,6 +3893,23 @@ entries are explained under "Measured" at the end.
   rightly depend on it — as a function of it. A step that closes what it leaves open over
   its context (`tactic.shard` `witness_close`) leaves a witness that is open already as it
   is; it closed an outer step's a second time.
+- `apply` of a lemma whose conclusion has no fixed head — a variable the lemma binds, an
+  unknown: `False.elim` — tries each count of binders from the one the two arities give up
+  to all of them, and takes the first at which the conclusion unifies with the target
+  (`tactic.shard` `apply_opened`; Lean's `apply` tries the same range); not that one count
+  alone, at which `False -> ?C` stood against a target that is a `forall`, or a `def` of
+  one, and was refused where the unknown takes the target whole (pin
+  `apply_open_conclusion`). A lemma of a fixed head is tried at the one count as before,
+  so nothing that was refused there costs a second try. Found by the compile step, which
+  had stated a lemma `False -> tie` at each head a tie has.
+- A numeral that stands against `Nat.succ x` in the unifier is the successor of the numeral
+  before it, so x meets that numeral — `Nat.succ ?n` against 1000 gives ?n its 999, as
+  Lean's unifier does (`unify.shard` `lit_as_succ`, where the two sides are taken to head
+  normal form: K's leaves a numeral as it is); not refused, which made a hypothesis at a
+  numeral bound unusable for a lemma stated at `(Nat.succ n)` unless the bound was known
+  before the step (pin `unify_succ_numeral`). K holds the two spellings of the number one,
+  and checks the term the step builds as it checks any. Found by the compile step, which
+  had written a depth as `(- 1000 1)`.
 - Whether a premise an `apply` or a `rw` leaves open is a proposition — a goal — or a value to
   be found is K's answer where K can type the premise's type, and where it cannot, because
   the type holds a metavariable K would have to look into (`(K m)` as a binder's type, K a
