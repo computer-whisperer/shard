@@ -6217,4 +6217,9 @@ measurements; measure again before building on one.
   read was 101.20 ×10⁹, a hundredth more, and the index's build 400.19, a twenty-seventh
   more: a quoted key and a padding, built as text and copied to bytes at each line read
   and each lookup. Held as the landing before it was: the 19 roots' checked load, the 32
-  closures' programs on the bootstrap, the native suite's outputs.
+  closures' programs on the bootstrap, the native suite's outputs. The same root loaded
+  checked, Init's theorems taken by statement: 1,970.50 → 1,972.25 ×10⁹, a thousandth
+  more. The runner's seconds do not measure the landing: on pipelines 982 and 983 the 32
+  roots' checked load took 3,396 and 4,024 s and the claim builds 4,439 and 5,350 s, and
+  the second pipeline's job had two or three other jobs beside it for its whole length,
+  the first's none for its last fifty minutes.
