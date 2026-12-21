@@ -1822,11 +1822,21 @@ entries are explained under "Measured" at the end.
   by following values, not chosen file by file (`v3/meta`, all but its view). A place
   that states a byte list — a parameter, a result, a field — is converted where every
   value that flows into it is text by origin: a literal, a symbol's text, a printed number
-  or name, a join of such. It stays bytes where a value born or used as a list reaches it:
-  bytes from the host (the arguments, a file), a piece a reader cut from input, text built
-  a character at a time, a text taken apart — a prefix tested, a suffix dropped, a length
+  or name, a join of such. A known character put in front of a text, `(cons 46 f)`, is
+  such a join — of a literal, `(String.append "." f)` —, and a list of known characters is
+  the literal; not left a list because it was written as one: the lines of a load's records
+  were bytes for the commas between their names. It stays bytes where a value born or used
+  as a list reaches it: bytes from the host (the arguments, a file), a piece a reader cut
+  from input, text built of a character that is computed — a digit of a number in hex, a
+  byte of the input —, a text taken apart — a prefix tested, a suffix dropped, a length
   asked, a sort's comparison —, and whatever is declared outside the landing (`v3/kernel`,
-  `v3/ast`, the two views, their clients). Where text flows into such a place it is copied
+  `v3/ast`, the two views, their clients). Where a value that is text on those grounds has
+  its size asked beside its other uses — a module's prefix, compared with a name's bytes —
+  the size is Init's `String.utf8ByteSize`, the count the list's length gave; not a copy
+  made to be counted. The file of the Init index (`index.shard`) keeps its rows and its
+  keys on bytes, the paddings and the quoted keys it builds among them: they are
+  compared with the bytes of the export at every lookup, and built as text they were
+  copied there each time (Measured). Where text flows into such a place it is copied
   (`utf8`; `utf8_all` for a list of lines): no conversion runs from bytes to text, so
   nothing stands in for bytes that are no UTF-8 (`LAW.md` §6, 43). Not converted file by
   file with a bridge in both directions — a total function from bytes to text is what that
@@ -6198,3 +6208,13 @@ measurements; measure again before building on one.
   counts; the Init index built from the edited sources on the bootstrap, byte for byte the
   one built from the sources before. The census: 10,251 functions, 10,135 definitions, 116
   programs; 2,059 obligations of 817 functions.
+  Text built by a known character in front, as a join of a literal (2026-12-21, measured
+  the same way): the read 100.20 → 100.25 ×10⁹, with `--dump` 110.36 → 110.38, with
+  `--emit` 114.67 → 114.67; the Init index's own build 385.92 → 385.92 ×10⁹, its index
+  the same bytes. Converted: 26 parameters, results and fields, 92 literals, 24 such
+  joins and 72 others, in 19 files — the lines of a load's records among them —; 37
+  copies where the text goes to bytes. With the file of the Init index converted too the
+  read was 101.20 ×10⁹, a hundredth more, and the index's build 400.19, a twenty-seventh
+  more: a quoted key and a padding, built as text and copied to bytes at each line read
+  and each lookup. Held as the landing before it was: the 19 roots' checked load, the 32
+  closures' programs on the bootstrap, the native suite's outputs.
