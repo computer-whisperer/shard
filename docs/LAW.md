@@ -945,6 +945,22 @@ admitted that the logic does not derive.
     refuse; the names K's pinned references carry are literals; and the spelling for
     bytes a printer built is a function of the public data (`v3/ast/sexpr.shard`
     `sym_of_chars`), in a file that no file of K's imports.
+    Of how a text is cut — a suffix dropped, a prefix tested, a name split —, which the
+    rest of the facilities' text waited on: the agent surveyed Init and put three options
+    — only Init's functions of a plain signature over positions and slices, each given a
+    program by the library, its lean; those and Init's functions over a pattern class
+    (`startsWith`, `endsWith`, `split`), by rows for the pattern classes in the fixed
+    table of instances and in both readers of programs, the Rust reader, which is trusted,
+    among them; or no function of Init's, a text decoded, cut as a list and encoded
+    again —, and with them two more, a lean each: digits read by a fold of the toolchain's
+    own and not by Init's `String.toNat?`, which takes `1_000`; and a command-line
+    argument as text, one that is no UTF-8 a usage error. The owner: "1: Also Init's
+    pattern functions. Otherwise: agreed with your leans. Let's continue." (The first a
+    choice among options put, against the agent's lean and with no reason given: that
+    toolchain code calls Init's pattern functions by their names is the owner's; how such
+    a function comes to have a program, and what the trusted reader learns for it, is the
+    agent's design and is put to the owner before it lands. The other two assents to
+    stated leans: checkpoints.) None of the three is built.
     Not ruled: what spares the libraries' own proofs, the four fifths (`OPEN.md` §3). Not
     built: a package, a structure of functions passed to a function; a literal's value
     as a `Nat` (no size, by the agent's reading of "sizes": put to the owner as a step
@@ -954,7 +970,7 @@ admitted that the logic does not derive.
     text of a program, `v3/meta/dump.shard`), in the order the agent said with those
     points, then every place found by following values (`DECISIONS.md`, Programs and the
     back end); K's own files, the public data, the two views' signatures and whatever
-    input bytes reach are on bytes, and how a text is cut is not ruled (`OPEN.md` §3). Said to the owner with
+    input bytes reach are on bytes, and no text is cut by Init's functions yet (`OPEN.md` §3). Said to the owner with
     the last answer and left as the trust it is: the check a build omits is run by the
     checker built from the same source (§4).
 
