@@ -34,16 +34,18 @@
 ;;; `(stops)`, and answered by stop_walk.shard's step ("the facts of the meaning, made"
 ;;; below). A fact that is not made does not fail the build; a tie left open does.
 ;;;
-;;; The program's command line is ROOT EXPORT INDEX FILE… [--search] [--write PATH], the files in the order
+;;; The program's command line is ROOT EXPORT INDEX FILE… [--solver] [--write PATH], the files in the order
 ;;; they are built. It prints a line for each question — under one left open each goal that
 ;;; stayed open, the facts the goal holds (`      : `) and what the first moves make of it —
 ;;; and K's record of each theorem of each
 ;;; module, a line for each fact it states of the meaning; its exit code is 0 where every
 ;;; module closed, no tie and no file's theorem was left, and the session holds no failure. That
 ;;; K accepted is the program's report: the level of verdict its project chose (ruling 35).
-;;; With `--search` the outline's program (outline.shard) is loaded into the session first, and
-;;; the side goals of each tie's walk are the toolchain's search's over the solver's own ways
-;;; (walk.shard `tw_solve`); without it, the solver's.
+;;; The outline's program (outline.shard) is loaded into the session first, and the side
+;;; goals of each walk are the toolchain's search's over the solver's own ways (walk.shard
+;;; `tw_solve`). With `--solver` it is not loaded and they are the walk's own solver's: the
+;;; two fill the same questions with the same steps, and a line of a filled question says
+;;; where the solver did.
 ;;; With `--write PATH` the executable an accepted theorem states is written to PATH, after K
 ;;; accepted that the theorem's file is the bytes written ("the file written" below) — where
 ;;; K HOLDS THE THEOREM ON NO PARAMETER. A theorem that rests on a library's law (a view's
@@ -105,10 +107,11 @@
 (fn cb_cx ((kit CbKit) (st Proof) (contracts (List Symbol))) TwCx
   (match kit
     ((CbKit rules lemmas keeps fns _) (tie_cx st rules (append contracts lemmas) keeps fns))))
-;; the same where the session holds the outline's program (the command line's `--search`): the
-;; walk's side goals are the toolchain's search's, what the outline reaches of the session's
-;; program linked once for the question. Where the search cannot start the solver stands in,
-;; and the question's line says why (`cb_filled_says`)
+;; the same where the session holds the outline's program — every session but one started
+;; with `--solver` (`cb_start`) —: the walk's side goals are the toolchain's search's, what
+;; the outline reaches of the session's program linked once for the question. Where the
+;; search cannot start the solver stands in, and the question's line says why
+;; (`cb_filled_says`)
 (type CbHunt (CbHuntOff) (CbHuntOn TwHunt) (CbHuntNo (List Int)))
 (fn cb_hunt ((s Session) (st Proof)) CbHunt
   (match (tw_hunt_goal)
@@ -515,11 +518,11 @@
                ((Prod.mk r1 w1) (cb_drive kit made md r1 left (+ n 1) w1)))))))))))
 
 ;; what a filled question's line says: by the walk, and where its side goals were the
-;; search's — or were to be, and why they were not
+;; solver's — asked for, or because the search could not start, and then why
 (fn cb_filled_says ((h CbHunt)) (List Int)
   (match h
-    (CbHuntOff (utf8 ": filled by the walk"))
-    ((CbHuntOn _) (utf8 ": filled by the walk, its side goals by the search"))
+    (CbHuntOff (utf8 ": filled by the walk, its side goals by the solver"))
+    ((CbHuntOn _) (utf8 ": filled by the walk"))
     ((CbHuntNo msg)
      (append (utf8 ": filled by the walk, its side goals by the solver — no search: ") msg))))
 
@@ -870,7 +873,8 @@
              ((Prod.mk (some (Prod.mk s2 out2)) w2) (cb_all kit s2 root r out2 w2))))))))))
 
 ;; ---- what a project's build program calls ----------------------------------------------------------------
-;; the command line's files, and the path after a last `--write`; `--search` is no file
+;; the command line's files, and the path after a last `--write`; `--solver` is no file, and
+;; any other word that begins `--` leaves no files: the line is refused with the usage
 (fn cb_args ((xs (List (List Int))) (acc (List (List Int))))
   (Prod (List (List Int)) (Option (List Int)))
   (match xs
@@ -880,23 +884,25 @@
        (match r
          ((cons path nil) (Prod.mk (rev acc) (some path)))
          (_ (Prod.mk nil none)))
-     (if (int_list_eq x (utf8 "--search")) (cb_args r acc)
-     (cb_args r (cons x acc)))))))
-(fn cb_searching ((xs (List (List Int)))) Bool
+     (if (int_list_eq x (utf8 "--solver")) (cb_args r acc)
+     (match (cb_drop (utf8 "--") x)
+       ((some _) (Prod.mk nil none))
+       (none (cb_args r (cons x acc)))))))))
+(fn cb_solving ((xs (List (List Int)))) Bool
   (match xs
     (nil false)
-    ((cons x r) (if (int_list_eq x (utf8 "--search")) true (cb_searching r)))))
-;; the session a build starts in: with `--search`, the outline's program loaded into it
-(fn cb_start ((root (List Int)) (export (List Int)) (index (List Int)) (searching Bool) (w World))
+    ((cons x r) (if (int_list_eq x (utf8 "--solver")) true (cb_solving r)))))
+;; the session a build starts in: the outline's program loaded into it, unless the command
+;; line says `--solver`
+(fn cb_start ((root (List Int)) (export (List Int)) (index (List Int)) (solving Bool) (w World))
   (Prod Session World)
-  (if searching
-    (load_file (session_start root export index) (append root (utf8 "/compile/outline.shard")) w)
-    (Prod.mk (session_start root export index) w)))
+  (if solving (Prod.mk (session_start root export index) w)
+  (load_file (session_start root export index) (append root (utf8 "/compile/outline.shard")) w)))
 (fn cb_usage ((name (List Int)) (w World)) World
   (exit 2
     (write_line
       (append (utf8 "usage: ")
-        (append name (utf8 " ROOT EXPORT INDEX FILE… [--search] [--write PATH]")))
+        (append name (utf8 " ROOT EXPORT INDEX FILE… [--solver] [--write PATH]")))
       w)))
 ;; the whole of its `main`: its command line read, each file built with the project's kit
 (fn claim_build ((name (List Int)) (kit CbKit) (w World)) World
@@ -904,7 +910,7 @@
     ((Prod.mk (cons root (cons export (cons index rest))) w1)
      (match (cb_args rest nil)
        ((Prod.mk (cons f files) out)
-        (match (cb_start root export index (cb_searching rest) w1)
+        (match (cb_start root export index (cb_solving rest) w1)
           ((Prod.mk s0 w2) (cb_all kit s0 root (cons f files) out w2))))
        ((Prod.mk nil _) (cb_usage name w1))))
     ((Prod.mk _ w1) (cb_usage name w1))))

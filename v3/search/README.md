@@ -160,9 +160,9 @@ vouch for. A program outside the toolchain asks through its view (`v3/meta/mod.r
 `search_ground`, `search_start`, `search_asks`, `search_told`, `search_found`, `search_lines`
 — a program linked once, a search as a value, by names). The asker is the compile step's
 walk (`v3/compile/walk.shard`, "the solver's ways under the search's control"): the unknown
-is a proof's path, the judge is the elaborator, and K checks what is found. A build run with
-`--search` gives its walks' side goals to it, and `findproof` (`v3/search/findproof.shard`)
-gives it a file's theorems.
+is a proof's path, the judge is the elaborator, and K checks what is found. A build of
+the compile step gives its walks' side goals to it, and `findproof`
+(`v3/search/findproof.shard`) gives it a file's theorems.
 
 ## How it works
 
@@ -365,13 +365,14 @@ does not see through. Asked for the smallest path first, the chains of 2, 4 and 
 with 15, 56 and 335 ways applied: every way of every state on the way to a path, in the
 search of each goal that stands alone.
 
-**In a build.** A build program run with `--search` (`v3/compile/claim_build.shard`,
-`lib_build.shard`) gives every goal its walks do not walk to the search in the solver's
-place, through one door (`walk.shard` `tw_solve`): the premises of a rule that are no
-statement's tie, all of one rule's together; the premises of what settles a meaning's test;
-a fact to carry; the file's facts; the cases of a fact of the meaning.
+**In a build.** A build program of the compile step (`v3/compile/claim_build.shard`,
+`lib_build.shard`) gives every goal its walks do not walk to the search, through one door
+(`walk.shard` `tw_solve`): the premises of a rule that are no statement's tie, all of one
+rule's together; the premises of what settles a meaning's test; a fact to carry; the
+file's facts; the cases of a fact of the meaning. Run with `--solver` it gives them to the
+walk's own solver, the loop the judge's ways and control were read from.
 
-| the build | the solver | the search |
+| the build | with `--solver` | the search |
 |---|---|---|
 | `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13; 10.65 thousand million function entries | 11 filled, K accepts 13; 10.70 |
 | `lex` (`examples/lex`: 22 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 22 filled, K accepts 26; 169.96; 24 min 46 s, the two side by side | 22 filled, K accepts 26; 169.33; 23 min 49 s |
@@ -380,8 +381,8 @@ a fact to carry; the file's facts; the cases of a fact of the meaning.
 
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 had other work on it, and its seconds are of no one load. What a build prints is the same
-either way, but for the outline's module in the counts and each question's line saying
-whose its side goals were.
+either way, but for the outline's module in the counts and, under `--solver`, each filled
+question's line saying its side goals were the solver's.
 
 The judge is the solver's ways and the solver's control. What is tried on a goal the two
 read from the same functions: the hypotheses and the lemmas whose key fits, no lemma that
