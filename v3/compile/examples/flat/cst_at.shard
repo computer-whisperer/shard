@@ -66,6 +66,25 @@
     ((CComment t) nil)
     ((CTrail t) nil)
     (CBlank nil)))
+;; the kinds whose bytes stand in the input: a quote, a list and a blank line have none
+(fn cn_text ((n CNode)) Bool
+  (match n
+    ((CAtom a) true)
+    ((CStr s) true)
+    ((CQuote m) false)
+    ((CList items) false)
+    ((CLevels s items) true)
+    ((CComment t) true)
+    ((CTrail t) true)
+    (CBlank false)))
+;; a node's bytes, of a kind that has them: in [slo, shi), where the block's second word says
+;; and as many as its third. Of a kind with none the two words say nothing — a parser
+;; leaves 0 there, which is no address of the input
+(def nd_text ((m Mem) (slo Nat) (shi Nat) (p Nat) (n CNode)) Prop
+  (-> (= (cn_text n) true)
+    (and (<= slo (mem_le64 m (+ p 8)))
+      (and (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
+        (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) (cn_bytes n))))))
 
 ;; ---- a list at an address, a node at an address -------------------------------------------------------
 ;; a node's parts are no larger than the node and one, and a list's size is at least one: what
@@ -96,11 +115,9 @@
        (and (<= lo p)
          (and (<= (+ p 40) hi)
            (and (= (mem_le64 m p) (cn_tag h))
-             (and (<= slo (mem_le64 m (+ p 8)))
-               (and (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
-                 (and (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) (cn_bytes h))
-                   (and (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids h))
-                     (nds_at m lo hi slo shi (mem_le64 m (+ p 32)) t))))))))))))
+             (and (nd_text m slo shi p h)
+               (and (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids h))
+                 (nds_at m lo hi slo shi (mem_le64 m (+ p 32)) t))))))))))
 (fulfills nds_at.dec_1
   (by
     (intro p h t e)
@@ -115,10 +132,7 @@
     (and (<= lo p)
       (and (<= (+ p 40) hi)
         (and (= (mem_le64 m p) (cn_tag n))
-          (and (<= slo (mem_le64 m (+ p 8)))
-            (and (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
-              (and (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) (cn_bytes n))
-                (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids n))))))))))
+          (and (nd_text m slo shi p n) (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids n))))))))
 ;; a list with a first node: that node, and the rest at its fifth word
 (theorem nds_cons
   ((m Mem)
@@ -137,11 +151,9 @@
         (and (<= lo p)
           (and (<= (+ p 40) hi)
             (and (= (mem_le64 m p) (cn_tag h))
-              (and (<= slo (mem_le64 m (+ p 8)))
-                (and (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
-                  (and (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) (cn_bytes h))
-                    (and (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids h))
-                      (nds_at m lo hi slo shi (mem_le64 m (+ p 32)) t)))))))))
+              (and (nd_text m slo shi p h)
+                (and (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids h))
+                  (nds_at m lo hi slo shi (mem_le64 m (+ p 32)) t)))))))
       (rw (<- (nds_at.eq_2 m lo hi slo shi p h t)))
       (exact k))
     (apply And.intro
@@ -151,17 +163,8 @@
              (And.intro (And.left (And.right (And.right k2)))
                (And.intro (And.left (And.right (And.right (And.right k2))))
                  (And.intro (And.left (And.right (And.right (And.right (And.right k2)))))
-                   (And.intro
-                     (And.left (And.right (And.right (And.right (And.right (And.right k2))))))
-                     (And.intro
-                       (And.left
-                         (And.right (And.right (And.right (And.right (And.right (And.right k2)))))))
-                       (And.left
-                         (And.right
-                           (And.right (And.right (And.right (And.right (And.right (And.right k2)))))))))))))))))
-      ((exact
-         (And.right
-           (And.right (And.right (And.right (And.right (And.right (And.right (And.right k2)))))))))))))
+                   (And.left (And.right (And.right (And.right (And.right (And.right k2)))))))))))))
+      ((exact (And.right (And.right (And.right (And.right (And.right (And.right k2)))))))))))
 
 ;; ---- as a function's argument: at a word -----------------------------------------------------------------
 (def nd_rep ((lo Nat) (hi Nat) (slo Nat) (shi Nat) (m Mem) (a (BitVec 64)) (n CNode)) Prop
@@ -341,6 +344,7 @@
    (a (BitVec 64))
    (n CNode)
    (hhi (<= hi 140737488355328))
+   (ht (= (cn_text n) true))
    (h (nd_rep lo hi slo shi m a n)))
   (bytes_rep slo shi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
     (mem_le64 m (w64_val (w64_add a (w64 16))))
@@ -348,13 +352,20 @@
   (by
     (have hb (and (<= lo (w64_val a)) (<= (+ (w64_val a) 40) hi))
       (exact (nd_block lo hi slo shi m a n h)))
-    (have p4 (<= slo (mem_le64 m (+ (w64_val a) 8)))
+    (have pt (nd_text m slo shi (w64_val a) n)
       (exact (And.left (And.right (And.right (And.right (And.right h)))))))
+    (have p456
+      (and (<= slo (mem_le64 m (+ (w64_val a) 8)))
+        (and (<= (+ (mem_le64 m (+ (w64_val a) 8)) (mem_le64 m (+ (w64_val a) 16))) shi)
+          (= (mem_bytes m (mem_le64 m (+ (w64_val a) 8)) (mem_le64 m (+ (w64_val a) 16)))
+            (cn_bytes n))))
+      (exact (pt ht)))
+    (have p4 (<= slo (mem_le64 m (+ (w64_val a) 8))) (exact (And.left p456)))
     (have p5 (<= (+ (mem_le64 m (+ (w64_val a) 8)) (mem_le64 m (+ (w64_val a) 16))) shi)
-      (exact (And.left (And.right (And.right (And.right (And.right (And.right h))))))))
+      (exact (And.left (And.right p456))))
     (have p6
       (= (mem_bytes m (mem_le64 m (+ (w64_val a) 8)) (mem_le64 m (+ (w64_val a) 16))) (cn_bytes n))
-      (exact (And.left (And.right (And.right (And.right (And.right (And.right (And.right h)))))))))
+      (exact (And.right (And.right p456))))
     (have h8 (<= 8 32) (decide))
     (have h16 (<= 16 32) (decide))
     (have e8 (= (w64_val (w64_add a (w64 8))) (+ (w64_val a) 8))
@@ -394,7 +405,7 @@
     (have hb (and (<= lo (w64_val a)) (<= (+ (w64_val a) 40) hi))
       (exact (nd_block lo hi slo shi m a n h)))
     (have p8 (nds_at m lo hi slo shi (mem_le64 m (+ (w64_val a) 24)) (cn_kids n))
-      (exact (And.right (And.right (And.right (And.right (And.right (And.right (And.right h)))))))))
+      (exact (And.right (And.right (And.right (And.right (And.right h)))))))
     (have h24 (<= 24 32) (decide))
     (have e24 (= (w64_val (w64_add a (w64 24))) (+ (w64_val a) 24))
       (exact (blk5_val lo hi a 24 hhi h24 hb)))
@@ -450,6 +461,7 @@
    (bs (List Nat))
    (hhi (<= hi 140737488355328))
    (hb (beside slo shi glo ghi))
+   (ht (= (cn_text n) true))
    (he (= (cn_bytes n) bs))
    (h (nd_rep lo hi slo shi m a n)))
   (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
@@ -460,7 +472,7 @@
       (bytes_rep slo shi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
         (mem_le64 m (w64_val (w64_add a (w64 16))))
         (cn_bytes n))
-      (exact (nd_bytes lo hi slo shi m a n hhi h)))
+      (exact (nd_bytes lo hi slo shi m a n hhi ht h)))
     (have r1 (<= slo (w64_val (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))))
       (exact (And.left hr)))
     (have r2
@@ -526,7 +538,8 @@
   (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
     (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
     bs)
-  (by (exact (nd_span lo hi slo shi glo ghi m a (CAtom bs) bs hhi hb (Eq.refl bs) h))))
+  (by
+    (exact (nd_span lo hi slo shi glo ghi m a (CAtom bs) bs hhi hb (Eq.refl true) (Eq.refl bs) h))))
 (theorem nd_str_span
   ((lo Nat)
    (hi Nat)
@@ -543,7 +556,7 @@
   (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
     (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
     bs)
-  (by (exact (nd_span lo hi slo shi glo ghi m a (CStr bs) bs hhi hb (Eq.refl bs) h))))
+  (by (exact (nd_span lo hi slo shi glo ghi m a (CStr bs) bs hhi hb (Eq.refl true) (Eq.refl bs) h))))
 (theorem nd_comment_span
   ((lo Nat)
    (hi Nat)
@@ -560,7 +573,8 @@
   (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
     (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
     bs)
-  (by (exact (nd_span lo hi slo shi glo ghi m a (CComment bs) bs hhi hb (Eq.refl bs) h))))
+  (by
+    (exact (nd_span lo hi slo shi glo ghi m a (CComment bs) bs hhi hb (Eq.refl true) (Eq.refl bs) h))))
 (theorem nd_trail_span
   ((lo Nat)
    (hi Nat)
@@ -577,7 +591,8 @@
   (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
     (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
     bs)
-  (by (exact (nd_span lo hi slo shi glo ghi m a (CTrail bs) bs hhi hb (Eq.refl bs) h))))
+  (by
+    (exact (nd_span lo hi slo shi glo ghi m a (CTrail bs) bs hhi hb (Eq.refl true) (Eq.refl bs) h))))
 (theorem nd_levels_span
   ((lo Nat)
    (hi Nat)
@@ -595,7 +610,9 @@
   (span_at slo shi glo ghi m (w64 (mem_le64 m (w64_val (w64_add a (w64 8)))))
     (w64 (mem_le64 m (w64_val (w64_add a (w64 16)))))
     bs)
-  (by (exact (nd_span lo hi slo shi glo ghi m a (CLevels bs items) bs hhi hb (Eq.refl bs) h))))
+  (by
+    (exact
+      (nd_span lo hi slo shi glo ghi m a (CLevels bs items) bs hhi hb (Eq.refl true) (Eq.refl bs) h))))
 
 ;; ---- a node's parts, of each kind that has them -------------------------------------------------------
 ;; a quote's one node, a list's nodes, the nodes of levels: at the fourth word
@@ -644,6 +661,47 @@
 ;; ---- over a change of memory elsewhere ----------------------------------------------------------------------
 ;; a list stands in a memory that is the one it stood in but for a range apart from its blocks
 ;; and from its bytes: by the list's size, a node's parts and the rest of a list being smaller
+(theorem nd_text_keep
+  ((m Mem)
+   (m2 Mem)
+   (slo Nat)
+   (shi Nat)
+   (x Nat)
+   (c Nat)
+   (p Nat)
+   (n CNode)
+   (hs (same_outside m m2 x c))
+   (hds (or (<= c slo) (<= shi x)))
+   (e8 (= (mem_le64 m2 (+ p 8)) (mem_le64 m (+ p 8))))
+   (e16 (= (mem_le64 m2 (+ p 16)) (mem_le64 m (+ p 16))))
+   (h (nd_text m slo shi p n)))
+  (nd_text m2 slo shi p n)
+  (by
+    (show
+      (-> (= (cn_text n) true)
+        (and (<= slo (mem_le64 m2 (+ p 8)))
+          (and (<= (+ (mem_le64 m2 (+ p 8)) (mem_le64 m2 (+ p 16))) shi)
+            (= (mem_bytes m2 (mem_le64 m2 (+ p 8)) (mem_le64 m2 (+ p 16))) (cn_bytes n))))))
+    (intro ht)
+    (have k
+      (and (<= slo (mem_le64 m (+ p 8)))
+        (and (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
+          (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) (cn_bytes n))))
+      (exact (h ht)))
+    (have q4 (<= slo (mem_le64 m (+ p 8))) (exact (And.left k)))
+    (have q5 (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
+      (exact (And.left (And.right k))))
+    (have q6 (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) (cn_bytes n))
+      (exact (And.right (And.right k))))
+    (have eb
+      (= (mem_bytes m2 (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16)))
+        (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))))
+      (apply (mem_bytes_keep m m2 x c hs (mem_le64 m (+ p 16)) (mem_le64 m (+ p 8)))
+        ((cases hds ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith)))))))))
+    (rw e8)
+    (rw e16)
+    (rw eb)
+    (exact (And.intro q4 (And.intro q5 q6)))))
 (theorem nds_at_keep
   ((m Mem)
    (m2 Mem)
@@ -676,13 +734,9 @@
                   (and (<= lo p)
                     (and (<= (+ p 40) hi)
                       (and (= (mem_le64 m p) (cn_tag x0))
-                        (and (<= slo (mem_le64 m (+ p 8)))
-                          (and (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
-                            (and
-                              (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16)))
-                                (cn_bytes x0))
-                              (and (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids x0))
-                                (nds_at m lo hi slo shi (mem_le64 m (+ p 32)) r)))))))))
+                        (and (nd_text m slo shi p x0)
+                          (and (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids x0))
+                            (nds_at m lo hi slo shi (mem_le64 m (+ p 32)) r)))))))
                 (rw (<- (nds_at.eq_2 m lo hi slo shi p x0 r)))
                 (exact h))
               (have q0 (< 0 p) (exact (And.left k2)))
@@ -690,24 +744,12 @@
               (have q2 (<= (+ p 40) hi) (exact (And.left (And.right (And.right k2)))))
               (have q3 (= (mem_le64 m p) (cn_tag x0))
                 (exact (And.left (And.right (And.right (And.right k2))))))
-              (have q4 (<= slo (mem_le64 m (+ p 8)))
+              (have q4 (nd_text m slo shi p x0)
                 (exact (And.left (And.right (And.right (And.right (And.right k2)))))))
-              (have q5 (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
-                (exact (And.left (And.right (And.right (And.right (And.right (And.right k2))))))))
-              (have q6 (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) (cn_bytes x0))
-                (exact
-                  (And.left
-                    (And.right (And.right (And.right (And.right (And.right (And.right k2)))))))))
               (have q7 (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids x0))
-                (exact
-                  (And.left
-                    (And.right
-                      (And.right (And.right (And.right (And.right (And.right (And.right k2))))))))))
+                (exact (And.left (And.right (And.right (And.right (And.right (And.right k2))))))))
               (have q8 (nds_at m lo hi slo shi (mem_le64 m (+ p 32)) r)
-                (exact
-                  (And.right
-                    (And.right
-                      (And.right (And.right (And.right (And.right (And.right (And.right k2))))))))))
+                (exact (And.right (And.right (And.right (And.right (And.right (And.right k2))))))))
               (have e0 (= (mem_le64 m2 p) (mem_le64 m p))
                 (apply (le64_same m m2 x c p hs)
                   ((cases hd
@@ -728,12 +770,8 @@
                 (apply (le64_same m m2 x c (+ p 32) hs)
                   ((cases hd
                      ((inl (hl) (apply Or.inr ((arith)))) (inr (hr) (apply Or.inl ((arith)))))))))
-              (have eb
-                (= (mem_bytes m2 (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16)))
-                  (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))))
-                (apply (mem_bytes_keep m m2 x c hs (mem_le64 m (+ p 16)) (mem_le64 m (+ p 8)))
-                  ((cases hds
-                     ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith)))))))))
+              (have r4 (nd_text m2 slo shi p x0)
+                (exact (nd_text_keep m m2 slo shi x c p x0 hs hds e8 e16 q4)))
               (have hsz
                 (= (List_CNode.size (cons x0 r)) (+ 1 (+ (CNode.size x0) (List_CNode.size r))))
                 (exact (List_CNode.size.eq_2 x0 r)))
@@ -749,16 +787,11 @@
                 (exact (ih r (mem_le64 m (+ p 32)) s2 q8)))
               (rw (nds_at.eq_2 m2 lo hi slo shi p x0 r))
               (rw e0)
-              (rw e8)
-              (rw e16)
               (rw e24)
               (rw e32)
-              (rw eb)
               (exact
                 (And.intro q0
-                  (And.intro q1
-                    (And.intro q2
-                      (And.intro q3 (And.intro q4 (And.intro q5 (And.intro q6 (And.intro r7 r8)))))))))))))))))
+                  (And.intro q1 (And.intro q2 (And.intro q3 (And.intro r4 (And.intro r7 r8)))))))))))))))
 ;; the two as a walk carries them (a kit's keeps): a list and a node at a word
 (theorem nds_keep
   ((lo Nat)
@@ -802,14 +835,10 @@
     (have q1 (<= lo p) (exact (And.left (And.right h))))
     (have q2 (<= (+ p 40) hi) (exact (And.left (And.right (And.right h)))))
     (have q3 (= (mem_le64 m p) (cn_tag n)) (exact (And.left (And.right (And.right (And.right h))))))
-    (have q4 (<= slo (mem_le64 m (+ p 8)))
+    (have q4 (nd_text m slo shi p n)
       (exact (And.left (And.right (And.right (And.right (And.right h)))))))
-    (have q5 (<= (+ (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) shi)
-      (exact (And.left (And.right (And.right (And.right (And.right (And.right h))))))))
-    (have q6 (= (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))) (cn_bytes n))
-      (exact (And.left (And.right (And.right (And.right (And.right (And.right (And.right h)))))))))
     (have q7 (nds_at m lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids n))
-      (exact (And.right (And.right (And.right (And.right (And.right (And.right (And.right h)))))))))
+      (exact (And.right (And.right (And.right (And.right (And.right h)))))))
     (have e0 (= (mem_le64 m2 p) (mem_le64 m p))
       (apply (le64_same m m2 x c p hs)
         ((cases hd ((inl (hl) (apply Or.inr ((arith)))) (inr (hr) (apply Or.inl ((arith)))))))))
@@ -822,11 +851,7 @@
     (have e24 (= (mem_le64 m2 (+ p 24)) (mem_le64 m (+ p 24)))
       (apply (le64_same m m2 x c (+ p 24) hs)
         ((cases hd ((inl (hl) (apply Or.inr ((arith)))) (inr (hr) (apply Or.inl ((arith)))))))))
-    (have eb
-      (= (mem_bytes m2 (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16)))
-        (mem_bytes m (mem_le64 m (+ p 8)) (mem_le64 m (+ p 16))))
-      (apply (mem_bytes_keep m m2 x c hs (mem_le64 m (+ p 16)) (mem_le64 m (+ p 8)))
-        ((cases hds ((inl (hl) (apply Or.inl ((arith)))) (inr (hr) (apply Or.inr ((arith)))))))))
+    (have r4 (nd_text m2 slo shi p n) (exact (nd_text_keep m m2 slo shi x c p n hs hds e8 e16 q4)))
     (have r7 (nds_at m2 lo hi slo shi (mem_le64 m (+ p 24)) (cn_kids n))
       (exact
         (nds_at_keep m m2 lo hi slo shi x c hs hd hds (List_CNode.size (cn_kids n)) (cn_kids n)
@@ -838,18 +863,11 @@
         (and (<= lo p)
           (and (<= (+ p 40) hi)
             (and (= (mem_le64 m2 p) (cn_tag n))
-              (and (<= slo (mem_le64 m2 (+ p 8)))
-                (and (<= (+ (mem_le64 m2 (+ p 8)) (mem_le64 m2 (+ p 16))) shi)
-                  (and (= (mem_bytes m2 (mem_le64 m2 (+ p 8)) (mem_le64 m2 (+ p 16))) (cn_bytes n))
-                    (nds_at m2 lo hi slo shi (mem_le64 m2 (+ p 24)) (cn_kids n))))))))))
+              (and (nd_text m2 slo shi p n)
+                (nds_at m2 lo hi slo shi (mem_le64 m2 (+ p 24)) (cn_kids n))))))))
     (rw e0)
-    (rw e8)
-    (rw e16)
     (rw e24)
-    (rw eb)
-    (exact
-      (And.intro q0
-        (And.intro q1 (And.intro q2 (And.intro q3 (And.intro q4 (And.intro q5 (And.intro q6 r7))))))))))
+    (exact (And.intro q0 (And.intro q1 (And.intro q2 (And.intro q3 (And.intro r4 r7))))))))
 (theorem nd_keep
   ((lo Nat)
    (hi Nat)

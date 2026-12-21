@@ -31,8 +31,6 @@
 (use models.x86.word)
 (use Init.List cons nil)
 
-;; the word k bytes on from a local's address
-(fn ps_at ((x Nat) (k Nat)) IExp (EOp OAdd (EVar x) (ENum (w64 k))))
 ;; an exit with the status 75, its return in the local x
 (fn ps_full ((x Nat)) IStm
   (SCall x (CExt 0) (list (ENum (w64 60)) (ENum (w64 75)) (ENum (w64 0)) (ENum (w64 0)))
@@ -50,12 +48,15 @@
   (MkIFn 6 1
     (SCall 6 (CFn 0) (list (EVar 0) (ENum (w64 40)))
       (SStore (EVar 6) (EVar 1)
-        (SStore (ps_at 6 8) (EVar 2)
-          (SStore (ps_at 6 16) (EVar 3)
-            (SStore (ps_at 6 24) (EVar 4) (SStore (ps_at 6 32) (EVar 5) (SRet (EVar 6))))))))))
+        (SStore (EOp OAdd (EVar 6) (ENum (w64 8))) (EVar 2)
+          (SStore (EOp OAdd (EVar 6) (ENum (w64 16))) (EVar 3)
+            (SStore (EOp OAdd (EVar 6) (ENum (w64 24))) (EVar 4)
+              (SStore (EOp OAdd (EVar 6) (ENum (w64 32))) (EVar 5) (SRet (EVar 6))))))))))
 ;; 2 count(st): how many frames stand from st down
 (fn ps_count () IFn
-  (MkIFn 1 0 (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0))) (SRet (ELoad (ps_at 0 40))))))
+  (MkIFn 1 0
+    (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
+      (SRet (ELoad (EOp OAdd (EVar 0) (ENum (w64 40))))))))
 ;; 3 frame(h, kind, s, n, under): a frame opened on those under it, with no node yet — where
 ;;   that makes no more than a thousand; else 75
 (fn ps_frame () IFn
@@ -65,10 +66,11 @@
         (SIf (ENum (w64 1000)) CLtu (EVar 5) (ps_full 6)
           (SCall 6 (CFn 0) (list (EVar 0) (ENum (w64 48)))
             (SStore (EVar 6) (EVar 1)
-              (SStore (ps_at 6 8) (EVar 2)
-                (SStore (ps_at 6 16) (EVar 3)
-                  (SStore (ps_at 6 24) (ENum (w64 0))
-                    (SStore (ps_at 6 32) (EVar 4) (SStore (ps_at 6 40) (EVar 5) (SRet (EVar 6))))))))))))))
+              (SStore (EOp OAdd (EVar 6) (ENum (w64 8))) (EVar 2)
+                (SStore (EOp OAdd (EVar 6) (ENum (w64 16))) (EVar 3)
+                  (SStore (EOp OAdd (EVar 6) (ENum (w64 24))) (ENum (w64 0))
+                    (SStore (EOp OAdd (EVar 6) (ENum (w64 32))) (EVar 4)
+                      (SStore (EOp OAdd (EVar 6) (ENum (w64 40))) (EVar 5) (SRet (EVar 6))))))))))))))
 ;; 4 push(h, n, st): `push_node` — the node into the innermost frame: through a quote that
 ;;   waits, as the quote's node (its one part) into the frames under it; into a list or
 ;;   levels by two stores. No frame: none
@@ -77,17 +79,18 @@
     (SIf (EVar 2) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
       (SLet 3 (ELoad (EVar 2))
         (SIf (EVar 3) CEq (ENum (w64 2))
-          (SLet 4 (ELoad (ps_at 2 32))
+          (SLet 4 (ELoad (EOp OAdd (EVar 2) (ENum (w64 32))))
             (SCall 3 (CFn 1)
               (list (EVar 0) (ENum (w64 3)) (ENum (w64 0)) (ENum (w64 0)) (EVar 1) (ENum (w64 0)))
               (STail (CFn 4) (list (EVar 0) (EVar 3) (EVar 4)))))
-          (SLet 3 (ELoad (ps_at 2 24))
-            (SStore (ps_at 1 32) (EVar 3) (SStore (ps_at 2 24) (EVar 1) (SRet (EVar 2))))))))))
+          (SLet 3 (ELoad (EOp OAdd (EVar 2) (ENum (w64 24))))
+            (SStore (EOp OAdd (EVar 1) (ENum (w64 32))) (EVar 3)
+              (SStore (EOp OAdd (EVar 2) (ENum (w64 24))) (EVar 1) (SRet (EVar 2))))))))))
 ;; a blank line's node before the innermost frame's nodes (their first in the local 3)
 (fn ps_blank_in () IStm
   (SCall 4 (CFn 1)
     (list (EVar 0) (ENum (w64 8)) (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)) (EVar 3))
-    (SStore (ps_at 1 24) (EVar 4) (SRet (EVar 1)))))
+    (SStore (EOp OAdd (EVar 1) (ENum (w64 24))) (EVar 4) (SRet (EVar 1)))))
 ;; 5 blank(h, st): `push_blank` — a blank line into the innermost frame where it is a list
 ;;   with a node: after a node that is no blank line; and after one blank line only between
 ;;   the top's forms, where the node before that one is no blank line
@@ -96,13 +99,13 @@
     (SIf (EVar 1) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
       (SLet 2 (ELoad (EVar 1))
         (SIf (EVar 2) CNe (ENum (w64 0)) (SRet (EVar 1))
-          (SLet 3 (ELoad (ps_at 1 24))
+          (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 24))))
             (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (EVar 1))
               (SLet 2 (ELoad (EVar 3))
                 (SIf (EVar 2) CEq (ENum (w64 8))
-                  (SLet 2 (ELoad (ps_at 1 32))
+                  (SLet 2 (ELoad (EOp OAdd (EVar 1) (ENum (w64 32))))
                     (SIf (EVar 2) CNe (ENum (w64 0)) (SRet (EVar 1))
-                      (SLet 4 (ELoad (ps_at 3 32))
+                      (SLet 4 (ELoad (EOp OAdd (EVar 3) (ENum (w64 32))))
                         (SIf (EVar 4) CEq (ENum (w64 0)) (SRet (EVar 1))
                           (SLet 2 (ELoad (EVar 4))
                             (SIf (EVar 2) CEq (ENum (w64 8)) (SRet (EVar 1)) ps_blank_in))))))
@@ -110,7 +113,7 @@
 ;; a comment's node of the kind k before the frame's nodes (their first in the local 5)
 (fn ps_comment_in ((k Nat)) IStm
   (SCall 6 (CFn 1) (list (EVar 0) (ENum (w64 k)) (EVar 1) (EVar 2) (ENum (w64 0)) (EVar 5))
-    (SStore (ps_at 4 24) (EVar 6) (SRet (ENum (w64 0))))))
+    (SStore (EOp OAdd (EVar 4) (ENum (w64 24))) (EVar 6) (SRet (ENum (w64 0))))))
 ;; 6 comment_at(h, s, n, nl, f): the comment into the innermost frame from f down that is no
 ;;   quote, where it is a list: a trailing one (7) where no line's end came since a node and
 ;;   the list has a node, else one of its own line (6). Levels take none
@@ -119,10 +122,10 @@
     (SIf (EVar 4) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
       (SLet 5 (ELoad (EVar 4))
         (SIf (EVar 5) CEq (ENum (w64 2))
-          (SLet 4 (ELoad (ps_at 4 32))
+          (SLet 4 (ELoad (EOp OAdd (EVar 4) (ENum (w64 32))))
             (STail (CFn 6) (list (EVar 0) (EVar 1) (EVar 2) (EVar 3) (EVar 4))))
           (SIf (EVar 5) CEq (ENum (w64 1)) (SRet (ENum (w64 0)))
-            (SLet 5 (ELoad (ps_at 4 24))
+            (SLet 5 (ELoad (EOp OAdd (EVar 4) (ENum (w64 24))))
               (SIf (EVar 3) CEq (ENum (w64 0))
                 (SIf (EVar 5) CEq (ENum (w64 0)) (ps_comment_in 6) (ps_comment_in 7))
                 (ps_comment_in 6)))))))))
@@ -135,7 +138,7 @@
     (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
       (SLet 1 (ELoad (EVar 0))
         (SIf (EVar 1) CEq (ENum (w64 2))
-          (SLet 0 (ELoad (ps_at 0 32)) (STail (CFn 8) (list (EVar 0))))
+          (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32)))) (STail (CFn 8) (list (EVar 0))))
           (SRet (EVar 1)))))))
 ;; 9 drop_blanks(ns): the list from its first node that is no blank line
 (fn ps_drop_blanks () IFn
@@ -143,14 +146,15 @@
     (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
       (SLet 1 (ELoad (EVar 0))
         (SIf (EVar 1) CEq (ENum (w64 8))
-          (SLet 0 (ELoad (ps_at 0 32)) (STail (CFn 9) (list (EVar 0))))
+          (SLet 0 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32)))) (STail (CFn 9) (list (EVar 0))))
           (SRet (EVar 0)))))))
 ;; 10 rev(xs, acc): `rev_nodes` — the list turned round where it stands, onto acc
 (fn ps_rev () IFn
   (MkIFn 2 1
     (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (EVar 1))
-      (SLet 2 (ELoad (ps_at 0 32))
-        (SStore (ps_at 0 32) (EVar 1) (STail (CFn 10) (list (EVar 2) (EVar 0))))))))
+      (SLet 2 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32))))
+        (SStore (EOp OAdd (EVar 0) (ENum (w64 32))) (EVar 1)
+          (STail (CFn 10) (list (EVar 2) (EVar 0))))))))
 ;; 11 close(h, st): `close_list` — the innermost frame a list with a frame under it: its
 ;;   nodes without the blank lines last read, in order, as a list's node into the frames
 ;;   under it. Else none
@@ -159,9 +163,9 @@
     (SIf (EVar 1) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
       (SLet 2 (ELoad (EVar 1))
         (SIf (EVar 2) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
-          (SLet 3 (ELoad (ps_at 1 32))
+          (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 32))))
             (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
-              (SLet 2 (ELoad (ps_at 1 24))
+              (SLet 2 (ELoad (EOp OAdd (EVar 1) (ENum (w64 24))))
                 (SCall 2 (CFn 9) (list (EVar 2))
                   (SCall 2 (CFn 10) (list (EVar 2) (ENum (w64 0)))
                     (SCall 4 (CFn 1)
@@ -175,10 +179,10 @@
     (SIf (EVar 1) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
       (SLet 2 (ELoad (EVar 1))
         (SIf (EVar 2) CNe (ENum (w64 1)) (SRet (ENum (w64 1)))
-          (SLet 3 (ELoad (ps_at 1 32))
-            (SLet 4 (ELoad (ps_at 1 8))
-              (SLet 5 (ELoad (ps_at 1 16))
-                (SLet 2 (ELoad (ps_at 1 24))
+          (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 32))))
+            (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+              (SLet 5 (ELoad (EOp OAdd (EVar 1) (ENum (w64 16))))
+                (SLet 2 (ELoad (EOp OAdd (EVar 1) (ENum (w64 24))))
                   (SCall 2 (CFn 10) (list (EVar 2) (ENum (w64 0)))
                     (SCall 6 (CFn 1)
                       (list (EVar 0) (ENum (w64 5)) (EVar 4) (EVar 5) (EVar 2) (ENum (w64 0)))
@@ -190,9 +194,9 @@
     (SIf (EVar 0) CEq (ENum (w64 0)) (SRet (ENum (w64 1)))
       (SLet 1 (ELoad (EVar 0))
         (SIf (EVar 1) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
-          (SLet 1 (ELoad (ps_at 0 32))
+          (SLet 1 (ELoad (EOp OAdd (EVar 0) (ENum (w64 32))))
             (SIf (EVar 1) CNe (ENum (w64 0)) (SRet (ENum (w64 1)))
-              (SLet 1 (ELoad (ps_at 0 24))
+              (SLet 1 (ELoad (EOp OAdd (EVar 0) (ENum (w64 24))))
                 (SCall 1 (CFn 9) (list (EVar 1)) (STail (CFn 10) (list (EVar 1) (ENum (w64 0)))))))))))))
 ;; the loop on the token after, with the frames in the local x and nl
 (fn ps_on ((x Nat) (nl IExp)) IStm (STail (CFn 14) (list (EVar 0) (EVar 1) (EVar 2) (EVar x) nl)))
@@ -211,9 +215,9 @@
     (SIf (EVar 3) CEq (ENum (w64 1)) (SRet (ENum (w64 1)))
       (SIf (EVar 1) CEq (EVar 2) (STail (CFn 13) (list (EVar 3)))
         (SLet 5 (ELoad (EVar 1))
-          (SLet 6 (ELoad (ps_at 1 8))
-            (SLet 7 (ELoad (ps_at 1 16))
-              (SLet 1 (ps_at 1 24)
+          (SLet 6 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+            (SLet 7 (ELoad (EOp OAdd (EVar 1) (ENum (w64 16))))
+              (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 24)))
                 (SIf (EVar 5) CEq (ENum (w64 0))
                   (ps_open 0 (ENum (w64 0)) (ENum (w64 0)) (ENum (w64 0)))
                   (SIf (EVar 5) CEq (ENum (w64 1))

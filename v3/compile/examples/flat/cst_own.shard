@@ -1,0 +1,509 @@
+;;; v3/compile/examples/flat/cst_own.shard — THE FORMATTER'S TREE AS THE PARSER HOLDS IT: blocks it
+;;; still writes, said as PIECES THAT LIE APART (lib/own.shard; docs/LAW.md §6 rulings 46 and
+;;; 47). cst_at.shard says a tree that STANDS, a fact of the whole memory, which is what a
+;;; printer reads; a parser stores into blocks that are already part of a value — a node's
+;;; word for the node after it, when the node joins a list or a list is turned round —, and
+;;; that two lists lie apart is what pieces say and a fact of the whole memory does not.
+;;; `onodes slo shi mS ns a`: the list ns as blocks of five words from the address a, the
+;;; layout cst_at.shard's — the kind's number, the bytes' address and count, the parts, the
+;;; node after —, 0 for no node. A node's bytes are not the range's: they stand in [slo, shi)
+;;; of a memory `mS` the claim names, as a chain's strings do (lib/blocks.shard `schain`).
+(import "cst_at.shard")
+(import "../../lib/blocks.shard")
+(use std.mem)
+(use compile.ir)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir_laws)
+(use compile.num)
+(use compile.lib.own)
+(use compile.lib.own_at)
+(use compile.lib.blocks)
+(use compile.lib.rep)
+(use compile.lib.span)
+(use compile.tie)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.cst_at)
+(use models.x86.bytes)
+(use models.x86.laws)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the description -------------------------------------------------------------------------------
+;; bytes that stand in [slo, shi) of a memory, from the word sa on
+(def bytes_in ((slo Nat) (shi Nat) (mS Mem) (sa (BitVec 64)) (bs (List Nat))) Prop
+  (and (<= slo (w64_val sa))
+    (and (<= (+ (w64_val sa) (List.length bs)) shi) (bytes_on mS (w64_val sa) bs))))
+;; a node's middle three words — its bytes' address, their count, its parts' address — and
+;; its parts, as K says them
+(def nbody_of
+  ((slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (bs (List Nat))
+   (K (-> (BitVec 64) (-> Nat Prop) Mem Prop))
+   (a (BitVec 64))
+   (d (-> Nat Prop))
+   (mh Mem))
+  Prop
+  (ex1
+    (fun ((sa (BitVec 64)))
+      (ex1
+        (fun ((parts (BitVec 64)))
+          (star (fact (bytes_in slo shi mS sa bs))
+            (star (pt sa (w64_add a (w64 8)))
+              (star (pt (w64 (List.length bs)) (w64_add a (w64 16)))
+                (star (pt parts (w64_add a (w64 24))) (K parts))))))))
+    d
+    mh))
+;; a node at a: its kind's word, the word for the node after it, its middle B, and what
+;; stands at the node after as T says
+(def onode_of
+  ((tag Nat)
+   (B (-> (-> Nat Prop) Mem Prop))
+   (T (-> (BitVec 64) (-> Nat Prop) Mem Prop))
+   (a (BitVec 64))
+   (d (-> Nat Prop))
+   (mh Mem))
+  Prop
+  (ex1
+    (fun ((nxt (BitVec 64)))
+      (star (pt (w64 tag) a) (star (pt nxt (w64_add a (w64 32))) (star B (T nxt)))))
+    d
+    mh))
+;; ONE description, of a list (a definition cannot call another that calls it back)
+(def onodes
+  ((slo Nat) (shi Nat) (mS Mem) (ns (List CNode)) (a (BitVec 64)) (d (-> Nat Prop)) (mh Mem))
+  Prop
+  (measure (List_CNode.size ns))
+  (match ns
+    (nil (fact (= a (w64 0)) d mh))
+    ((cons h t)
+     (onode_of (cn_tag h)
+       (nbody_of slo shi mS (cn_bytes h)
+         (fun ((parts (BitVec 64)) (d2 (-> Nat Prop)) (m2 Mem))
+           (onodes slo shi mS (cn_kids h) parts d2 m2))
+         a)
+       (fun ((nxt (BitVec 64)) (d2 (-> Nat Prop)) (m2 Mem)) (onodes slo shi mS t nxt d2 m2))
+       a
+       d
+       mh))))
+(fulfills onodes.dec_1
+  (by
+    (intro p h t e x1 x2 x3)
+    (rw e)
+    (rw (List_CNode.size.eq_2 h t))
+    (arith (cn_kids_le h) (nodes_size_pos t))))
+(fulfills onodes.dec_2 (by (intro p h t e x1 x2 x3) (rw e) (rw (List_CNode.size.eq_2 h t)) (arith)))
+;; a node's middle, of the node
+(def nbody ((slo Nat) (shi Nat) (mS Mem) (h CNode) (a (BitVec 64)) (d (-> Nat Prop)) (mh Mem)) Prop
+  (nbody_of slo shi mS (cn_bytes h)
+    (fun ((parts (BitVec 64)) (d2 (-> Nat Prop)) (m2 Mem))
+      (onodes slo shi mS (cn_kids h) parts d2 m2))
+    a
+    d
+    mh))
+
+;; ---- the description, read one way and the other -------------------------------------------------
+(theorem onodes_nil_is
+  ((slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (a (BitVec 64))
+   (d (-> Nat Prop))
+   (mh Mem)
+   (k (onodes slo shi mS nil a d mh)))
+  (fact (= a (w64 0)) d mh)
+  (by (rw (<- (onodes.eq_1 slo shi mS a d mh))) (exact k)))
+(theorem onodes_nil_of
+  ((slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (a (BitVec 64))
+   (d (-> Nat Prop))
+   (mh Mem)
+   (k (fact (= a (w64 0)) d mh)))
+  (onodes slo shi mS nil a d mh)
+  (by (rw (onodes.eq_1 slo shi mS a d mh)) (exact k)))
+(theorem onodes_cons_is
+  ((slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (h CNode)
+   (t (List CNode))
+   (a (BitVec 64))
+   (d (-> Nat Prop))
+   (mh Mem)
+   (k (onodes slo shi mS (cons h t) a d mh)))
+  (ex1
+    (fun ((nxt (BitVec 64)))
+      (star (pt (w64 (cn_tag h)) a)
+        (star (pt nxt (w64_add a (w64 32))) (star (nbody slo shi mS h a) (onodes slo shi mS t nxt)))))
+    d
+    mh)
+  (by (exact (Eq.mp (onodes.eq_2 slo shi mS a d mh h t) k))))
+(theorem onodes_cons_of
+  ((slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (h CNode)
+   (t (List CNode))
+   (a (BitVec 64))
+   (d (-> Nat Prop))
+   (mh Mem)
+   (k
+     (ex1
+       (fun ((nxt (BitVec 64)))
+         (star (pt (w64 (cn_tag h)) a)
+           (star (pt nxt (w64_add a (w64 32)))
+             (star (nbody slo shi mS h a) (onodes slo shi mS t nxt)))))
+       d
+       mh)))
+  (onodes slo shi mS (cons h t) a d mh)
+  (by (exact (Eq.mpr (onodes.eq_2 slo shi mS a d mh h t) k))))
+
+;; ---- four pieces under one, and in a row ---------------------------------------------------------
+(theorem star_flat3
+  ((A (-> (-> Nat Prop) Mem Prop))
+   (B (-> (-> Nat Prop) Mem Prop))
+   (C (-> (-> Nat Prop) Mem Prop))
+   (D (-> (-> Nat Prop) Mem Prop))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (d (-> Nat Prop))
+   (mh Mem)
+   (h (star (star A (star B (star C D))) R d mh)))
+  (star A (star B (star C (star D R))) d mh)
+  (by
+    (have s1 (star A (star (star B (star C D)) R) d mh)
+      (exact (star_assoc_r A (star B (star C D)) R d mh h)))
+    (have s2 (star A (star B (star (star C D) R)) d mh)
+      (exact
+        (star_mono_r A (star (star B (star C D)) R) (star B (star (star C D) R))
+          (fun ((d2 (-> Nat Prop)) (m2 Mem) (k (star (star B (star C D)) R d2 m2)))
+            (star_assoc_r B (star C D) R d2 m2 k))
+          d
+          mh
+          s1)))
+    (exact
+      (star_mono_r A (star B (star (star C D) R)) (star B (star C (star D R)))
+        (fun ((d2 (-> Nat Prop)) (m2 Mem) (k (star B (star (star C D) R) d2 m2)))
+          (star_mono_r B (star (star C D) R) (star C (star D R))
+            (fun ((d3 (-> Nat Prop)) (m3 Mem) (k3 (star (star C D) R d3 m3)))
+              (star_assoc_r C D R d3 m3 k3))
+            d2
+            m2
+            k))
+        d
+        mh
+        s2))))
+(theorem star_pack3
+  ((A (-> (-> Nat Prop) Mem Prop))
+   (B (-> (-> Nat Prop) Mem Prop))
+   (C (-> (-> Nat Prop) Mem Prop))
+   (D (-> (-> Nat Prop) Mem Prop))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (d (-> Nat Prop))
+   (mh Mem)
+   (h (star A (star B (star C (star D R))) d mh)))
+  (star (star A (star B (star C D))) R d mh)
+  (by
+    (have s1 (star A (star B (star (star C D) R)) d mh)
+      (exact
+        (star_mono_r A (star B (star C (star D R))) (star B (star (star C D) R))
+          (fun ((d2 (-> Nat Prop)) (m2 Mem) (k (star B (star C (star D R)) d2 m2)))
+            (star_mono_r B (star C (star D R)) (star (star C D) R)
+              (fun ((d3 (-> Nat Prop)) (m3 Mem) (k3 (star C (star D R) d3 m3)))
+                (star_assoc_l C D R d3 m3 k3))
+              d2
+              m2
+              k))
+          d
+          mh
+          h)))
+    (have s2 (star A (star (star B (star C D)) R) d mh)
+      (exact
+        (star_mono_r A (star B (star (star C D) R)) (star (star B (star C D)) R)
+          (fun ((d2 (-> Nat Prop)) (m2 Mem) (k (star B (star (star C D) R) d2 m2)))
+            (star_assoc_l B (star C D) R d2 m2 k))
+          d
+          mh
+          s1)))
+    (exact (star_assoc_l A (star B (star C D)) R d mh s2))))
+
+;; ---- a first node's parts, opened and closed ---------------------------------------------------------
+;; for some word, the node after it
+(theorem onodes_parts
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (h CNode)
+   (t (List CNode))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (k (own lo hi m (star (onodes slo shi mS (cons h t) a) R))))
+  (exists ((nxt (BitVec 64)))
+    (own lo hi m
+      (star (pt (w64 (cn_tag h)) a)
+        (star (pt nxt (w64_add a (w64 32)))
+          (star (nbody slo shi mS h a) (star (onodes slo shi mS t nxt) R))))))
+  (by
+    (have k1
+      (own lo hi m
+        (star
+          (ex1
+            (fun ((nxt (BitVec 64)))
+              (star (pt (w64 (cn_tag h)) a)
+                (star (pt nxt (w64_add a (w64 32)))
+                  (star (nbody slo shi mS h a) (onodes slo shi mS t nxt))))))
+          R))
+      (exact
+        (own_front lo hi m (onodes slo shi mS (cons h t) a)
+          (ex1
+            (fun ((nxt (BitVec 64)))
+              (star (pt (w64 (cn_tag h)) a)
+                (star (pt nxt (w64_add a (w64 32)))
+                  (star (nbody slo shi mS h a) (onodes slo shi mS t nxt))))))
+          R
+          (fun ((d (-> Nat Prop)) (mh Mem) (kk (onodes slo shi mS (cons h t) a d mh)))
+            (onodes_cons_is slo shi mS h t a d mh kk))
+          k)))
+    (cases
+      (own_ex1 lo hi m
+        (fun ((nxt (BitVec 64)))
+          (star (pt (w64 (cn_tag h)) a)
+            (star (pt nxt (w64_add a (w64 32)))
+              (star (nbody slo shi mS h a) (onodes slo shi mS t nxt)))))
+        R
+        k1)
+      ((intro (nxt k2)
+         (apply (Exists.intro nxt)
+           ((exact
+              (own_weaken lo hi m
+                (star
+                  (star (pt (w64 (cn_tag h)) a)
+                    (star (pt nxt (w64_add a (w64 32)))
+                      (star (nbody slo shi mS h a) (onodes slo shi mS t nxt))))
+                  R)
+                (star (pt (w64 (cn_tag h)) a)
+                  (star (pt nxt (w64_add a (w64 32)))
+                    (star (nbody slo shi mS h a) (star (onodes slo shi mS t nxt) R))))
+                (fun
+                  ((d (-> Nat Prop))
+                   (mh Mem)
+                   (kk
+                     (star
+                       (star (pt (w64 (cn_tag h)) a)
+                         (star (pt nxt (w64_add a (w64 32)))
+                           (star (nbody slo shi mS h a) (onodes slo shi mS t nxt))))
+                       R
+                       d
+                       mh)))
+                  (star_flat3 (pt (w64 (cn_tag h)) a) (pt nxt (w64_add a (w64 32)))
+                    (nbody slo shi mS h a)
+                    (onodes slo shi mS t nxt)
+                    R
+                    d
+                    mh
+                    kk))
+                k2)))))))))
+;; a first node OPENED: its kind's word, the word for the node after it — what the memory
+;; holds there —, its middle, then the nodes after it
+(theorem onodes_open
+  ((lo Nat implicit)
+   (hi Nat implicit)
+   (m Mem implicit)
+   (slo Nat implicit)
+   (shi Nat implicit)
+   (mS Mem implicit)
+   (h CNode implicit)
+   (t (List CNode) implicit)
+   (a (BitVec 64) implicit)
+   (R (-> (-> Nat Prop) Mem Prop) implicit)
+   (k (own lo hi m (star (onodes slo shi mS (cons h t) a) R))))
+  (opened lo hi m
+    (star (pt (w64 (cn_tag h)) a)
+      (star (pt (w64 (mem_le64 m (w64_val (w64_add a (w64 32))))) (w64_add a (w64 32)))
+        (star (nbody slo shi mS h a)
+          (star (onodes slo shi mS t (w64 (mem_le64 m (w64_val (w64_add a (w64 32)))))) R)))))
+  (by
+    (cases (onodes_parts lo hi m slo shi mS h t a R k)
+      ((intro (nxt k6)
+         (have k7
+           (own lo hi m
+             (star (pt nxt (w64_add a (w64 32)))
+               (star (pt (w64 (cn_tag h)) a)
+                 (star (nbody slo shi mS h a) (star (onodes slo shi mS t nxt) R)))))
+           (exact
+             (own_pick2 lo hi m (pt nxt (w64_add a (w64 32))) (pt (w64 (cn_tag h)) a)
+               (star (nbody slo shi mS h a) (star (onodes slo shi mS t nxt) R))
+               k6)))
+         (have e (= (w64 (mem_le64 m (w64_val (w64_add a (w64 32))))) nxt)
+           (exact
+             (own_load lo hi m (w64_add a (w64 32)) nxt
+               (star (pt (w64 (cn_tag h)) a)
+                 (star (nbody slo shi mS h a) (star (onodes slo shi mS t nxt) R)))
+               k7)))
+         (rw e)
+         (exact k6))))))
+;; a node made the list's first
+(theorem onodes_close
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (h CNode)
+   (t (List CNode))
+   (nxt (BitVec 64))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (k
+     (own lo hi m
+       (star (pt (w64 (cn_tag h)) a)
+         (star (pt nxt (w64_add a (w64 32)))
+           (star (nbody slo shi mS h a) (star (onodes slo shi mS t nxt) R)))))))
+  (own lo hi m (star (onodes slo shi mS (cons h t) a) R))
+  (by
+    (have k1
+      (own lo hi m
+        (star
+          (star (pt (w64 (cn_tag h)) a)
+            (star (pt nxt (w64_add a (w64 32)))
+              (star (nbody slo shi mS h a) (onodes slo shi mS t nxt))))
+          R))
+      (exact
+        (own_weaken lo hi m
+          (star (pt (w64 (cn_tag h)) a)
+            (star (pt nxt (w64_add a (w64 32)))
+              (star (nbody slo shi mS h a) (star (onodes slo shi mS t nxt) R))))
+          (star
+            (star (pt (w64 (cn_tag h)) a)
+              (star (pt nxt (w64_add a (w64 32)))
+                (star (nbody slo shi mS h a) (onodes slo shi mS t nxt))))
+            R)
+          (fun
+            ((d (-> Nat Prop))
+             (mh Mem)
+             (kk
+               (star (pt (w64 (cn_tag h)) a)
+                 (star (pt nxt (w64_add a (w64 32)))
+                   (star (nbody slo shi mS h a) (star (onodes slo shi mS t nxt) R)))
+                 d
+                 mh)))
+            (star_pack3 (pt (w64 (cn_tag h)) a) (pt nxt (w64_add a (w64 32))) (nbody slo shi mS h a)
+              (onodes slo shi mS t nxt)
+              R
+              d
+              mh
+              kk))
+          k)))
+    (have k2
+      (own lo hi m
+        (star
+          (ex1
+            (fun ((n2 (BitVec 64)))
+              (star (pt (w64 (cn_tag h)) a)
+                (star (pt n2 (w64_add a (w64 32)))
+                  (star (nbody slo shi mS h a) (onodes slo shi mS t n2))))))
+          R))
+      (exact
+        (own_ex1_in lo hi m
+          (fun ((n2 (BitVec 64)))
+            (star (pt (w64 (cn_tag h)) a)
+              (star (pt n2 (w64_add a (w64 32)))
+                (star (nbody slo shi mS h a) (onodes slo shi mS t n2)))))
+          nxt
+          R
+          k1)))
+    (exact
+      (own_front lo hi m
+        (ex1
+          (fun ((n2 (BitVec 64)))
+            (star (pt (w64 (cn_tag h)) a)
+              (star (pt n2 (w64_add a (w64 32)))
+                (star (nbody slo shi mS h a) (onodes slo shi mS t n2))))))
+        (onodes slo shi mS (cons h t) a)
+        R
+        (fun
+          ((d (-> Nat Prop))
+           (mh Mem)
+           (kk
+             (ex1
+               (fun ((n2 (BitVec 64)))
+                 (star (pt (w64 (cn_tag h)) a)
+                   (star (pt n2 (w64_add a (w64 32)))
+                     (star (nbody slo shi mS h a) (onodes slo shi mS t n2)))))
+               d
+               mh)))
+          (onodes_cons_of slo shi mS h t a d mh kk))
+        k2))))
+
+;; ---- the test of a list's address against 0 ----------------------------------------------------------
+;; no node: the address is 0
+(theorem onodes_nil_test
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (k (own lo hi m (star (onodes slo shi mS nil a) R))))
+  (= (icmp CEq a (w64 0)) true)
+  (by
+    (have h1 (own lo hi m (star (fact (= a (w64 0))) R))
+      (exact
+        (own_front lo hi m (onodes slo shi mS nil a) (fact (= a (w64 0))) R
+          (fun ((d (-> Nat Prop)) (mh Mem) (kk (onodes slo shi mS nil a d mh)))
+            (onodes_nil_is slo shi mS a d mh kk))
+          k)))
+    (have e (= a (w64 0)) (exact (own_fact_is lo hi m (= a (w64 0)) R h1)))
+    (rw e)
+    (exact (icmp_eq_true (w64 0) (w64 0) (Eq.refl (w64_val (w64 0)))))))
+;; a word of a range that begins above 0: its address is not 0
+(theorem own_ne0
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (v (BitVec 64))
+   (a (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (hlo (< 0 lo))
+   (k (own lo hi m (star (pt v a) R))))
+  (= (icmp CEq a (w64 0)) false)
+  (by
+    (have k0 (and (<= lo (w64_val a)) (<= (+ (w64_val a) 8) hi)) (exact (own_in lo hi m a v R k)))
+    (have k1 (<= lo (w64_val a)) (exact (And.left k0)))
+    (have z (< 0 18446744073709551616) (decide))
+    (have e1 (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 z)))
+    (have n (Not (= (w64_val a) (w64_val (w64 0)))) (rw e1) (intro he) (arith he k1 hlo))
+    (exact (icmp_eq_false a (w64 0) n))))
+;; no node stands anywhere: the address 0
+(theorem onodes_nil
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (R (-> (-> Nat Prop) Mem Prop))
+   (k (own lo hi m R)))
+  (own lo hi m (star (onodes slo shi mS nil (w64 0)) R))
+  (by
+    (have k1 (own lo hi m (star (fact (= (w64 0) (w64 0))) R))
+      (exact (own_fact_in lo hi m (= (w64 0) (w64 0)) R (Eq.refl (w64 0)) k)))
+    (exact
+      (own_front lo hi m (fact (= (w64 0) (w64 0))) (onodes slo shi mS nil (w64 0)) R
+        (fun ((d (-> Nat Prop)) (mh Mem) (kk (fact (= (w64 0) (w64 0)) d mh)))
+          (onodes_nil_of slo shi mS (w64 0) d mh kk))
+        k1))))
