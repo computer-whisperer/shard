@@ -34,11 +34,12 @@
 # the input a span of bytes in a region of its own, the reader's buffer (lib/span.shard), the
 # lines pushed a byte at a time at the mark:
 # twelve ties, the loop's ONE, split on the input, the state, a string's flag and an atom's
-# bytes, and its file's theorem linked on no parameter. NO EXECUTABLE IS WRITTEN OF IT: a
-# build reads what the file function answers by K's evaluation, which gives out on a list of
-# more than some eight thousand elements, and this file of four modules is the first that
-# long; its bytes are to be an engine's (docs/LAW.md §6 ruling 55, docs/OPEN.md §1: not built). Its cases (cases.sh: the processor's runs, what each writes held to THE
-# MEANING RUN BY AN ENGINE on the same file, test/lex_ref.shard) wait on the file — and `show`, by hand, the first that OPENS A FILE AND READS IT, ALL OF
+# bytes, and its file's theorem linked on no parameter. ITS FILE'S BYTES ARE THE EVALUATOR'S:
+# a build reads what the file function answers by K's evaluation, which gives out on a list
+# of more than some eight thousand elements, and this file of four modules is the first that
+# long — the toolchain's evaluator runs the same term, and the build says whose word the
+# bytes are (docs/LAW.md §6 ruling 55). Its cases are the processor's runs, what each writes held to THE
+# MEANING RUN BY AN ENGINE on the same file (cases.sh; test/lex_ref.shard) — and `show`, by hand, the first that OPENS A FILE AND READS IT, ALL OF
 # IT WHATEVER ITS SIZE: it calls the kernel's `open` itself and the platform's reader of a
 # whole file across its view (v3/compile/plat/whole: memory asked of the platform that
 # doubles), on four parts — the system call, the platform's input and output, its memory
@@ -171,8 +172,11 @@ P=$1
 # the order it states them — a function's after those of the functions it calls. FILE: the
 # name of the file's theorem; none for functions that are no program
 FILE=${P}_file_ends
-# LONG: set for a program whose file K cannot read the answer of (the lexer: no executable yet)
-LONG=
+# WORD: whose word the file's bytes are (docs/LAW.md §6 ruling 55). K: K accepted that the file
+# function answers them, and the evaluator's run of the same term gave the same. EV: a file of
+# more than some eight thousand bytes, which K's reduction does not reach — the evaluator's
+# run answers them, K was not asked, and the build says so (the lexer)
+WORD=K
 # VIEWS: the views a program's theorems rest on, where they are not the two below — `scratch`,
 # whose file has the platform's memory module and not its `write_all`; `ownf`, functions with
 # no file that call the platform's `write_all`
@@ -206,7 +210,7 @@ case $P in
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
-  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; LONG=1; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
+  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
   *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, hop, fills, own, ownf, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
@@ -276,13 +280,7 @@ s=$(date +%s)
 WRITE=(); [ -z "$FILE" ] || WRITE=(--write "$F")
 "$PROG" v3 "$EXPORT" "$INDEX" $E/${P}_claim.shard $VIEWS "${WRITE[@]}" > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
-if [ -n "${LONG:-}" ]; then
-  # a file K cannot read the answer of: every theorem is proven and linked, and the run, asked
-  # for the file, writes none and fails (below)
-  checks=$((checks+1)); [ "$rc" != 0 ] || bad "the program's run, asked for a file K cannot read, did not fail"
-else
-  checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
-fi
+checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
 # the facts of the meaning are the first questions, in the order they are stated
 checks=$((checks+1)); [ "$(grep -c '^fact: ' "$OUT/run.txt")" = "$(echo $FACTS | wc -w)" ] || { bad "the facts stated are not $FACTS"; grep '^fact: ' "$OUT/run.txt" | cut -c1-120; }
 for f in $FACTS; do
@@ -305,22 +303,19 @@ if [ -z "$FILE" ]; then
   echo "$NAME: $checks checks, $fail failed"
   exit $fail
 fi
-if [ -n "${LONG:-}" ]; then
-  # A FILE OF MORE THAN SOME EIGHT THOUSAND BYTES: K's reduction does not reach what the file
-  # function answers, the build says so once and writes nothing — the bytes are to be an
-  # engine's (docs/LAW.md §6 ruling 55), which is not built. The program's cases (cases.sh)
-  # wait on the file
-  checks=$((checks+1)); [ "$(grep -c "^no file written: K's reduction does not reach what the file function answers" "$OUT/run.txt")" = 1 ] || { bad "the run does not say, once, that K's reduction does not reach the file function's answer"; grep -E '^no file|^file of|^written' "$OUT/run.txt" | head -3 | cut -c1-200; }
-  checks=$((checks+1)); [ "$(grep -c -E '^file of |^written: ' "$OUT/run.txt")" = 0 ] || bad "a file is read or written, of a term K cannot read the answer of"
-  checks=$((checks+1)); [ ! -e "$F" ] || bad "a file stands at the path, written of a term K cannot read the answer of"
-  echo "   ($NAME: built in $b s, run in $r s)"
-  echo "$NAME: $checks checks, $fail failed"
-  exit $fail
-fi
 . $C/test/cases.sh
 checks=$((checks+1)); grep -qx "file of $M.${P}_claim.${P}_file_ends: $SIZE bytes" "$OUT/run.txt" || { bad "the file read off the theorem is not $SIZE bytes"; grep '^file of' "$OUT/run.txt"; }
-# K accepted that the file's term is the bytes read: on no axiom at all
-checks=$((checks+1)); grep "^K: ACCEPT $M.${P}_claim_file.written " "$OUT/run.txt" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
+# WHOSE WORD THE BYTES ARE, said once. K's: K accepted that the file function answers the bytes
+# read, on no axiom at all, and the evaluator's run of the same term gave the same bytes. The
+# evaluator's, of a file K's reduction does not reach: K was asked no such thing
+checks=$((checks+1)); [ "$(grep -c '^the bytes are ' "$OUT/run.txt")" = 1 ] || { bad "the run does not say, once, whose word the file's bytes are"; grep '^the bytes are ' "$OUT/run.txt" | cut -c1-160; }
+if [ "$WORD" = K ]; then
+  checks=$((checks+1)); grep "^K: ACCEPT $M.${P}_claim_file.written " "$OUT/run.txt" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
+  checks=$((checks+1)); grep -qx "the bytes are K's: it accepted that the file function answers them; the evaluator's run of the same term gives the same" "$OUT/run.txt" || { bad "the evaluator's run of the file function's term did not give K's bytes"; grep '^the bytes are \|DIFFER' "$OUT/run.txt" | cut -c1-240; }
+else
+  checks=$((checks+1)); grep -q "^the bytes are THE EVALUATOR'S: its run of the file function's term answers them; K's reduction does not reach them, and K was not asked what they are\$" "$OUT/run.txt" || { bad "the run does not say that the bytes are the evaluator's"; grep '^the bytes are ' "$OUT/run.txt" | cut -c1-240; }
+  checks=$((checks+1)); [ "$(grep -c "^K: ACCEPT $M.${P}_claim_file.written " "$OUT/run.txt")" = 0 ] || bad "K is recorded as accepting the bytes of a file it cannot read"
+fi
 checks=$((checks+1)); grep -qx "written: $F" "$OUT/run.txt" && [ "$(stat -c %s "$F" 2>/dev/null)" = "$SIZE" ] || bad "the file is not written at its $SIZE bytes"
 
 # ---- (4) the cases: what the theorem says of each is what was expected, and is the model's

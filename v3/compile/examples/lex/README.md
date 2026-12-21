@@ -78,14 +78,19 @@
   `../../tie_r.shard`, `../../tie_f.shard`; the platform's modules, each behind a view:
   `../../plat/io` (`write_all`), `../../plat/mem` (`get`), `../../plat/whole` (the reader);
   `../../lib/len.shard`, `../../lib/rep.shard`.
-- NO EXECUTABLE YET: the file's theorem is proven and linked on no parameter, and no file
-  is written of it. A build turns a file's term into bytes by the checker's evaluation,
-  which gives out on a list of more than some eight thousand elements; this file — the
-  system call's code, the platform's three modules and the lexer — is the first that long
-  (`../../../../docs/OPEN.md` §1).
+- ITS EXECUTABLE'S BYTES ARE THE EVALUATOR'S WORD: the file's theorem is proven and linked
+  on no parameter, of whatever bytes the file function answers. The checker's own
+  evaluation of that answer gives out on a list of more than some eight thousand elements,
+  and this file — the system call's code, the platform's three modules and the lexer,
+  8,481 bytes — is the first that long: the build writes the toolchain's evaluator's value
+  of the same term and says that the bytes are its word (`../../../../docs/LAW.md` §6
+  ruling 55).
 - CHECKED BY: `../../test/claim_build.sh lex` (the gate, native only: the ties and the link
   over the kernel's view and the three modules'); the libraries and the hand lemmas on
-  both engines by `../../test/compile_rel_test.sh`. ITS RUNS ON THE PROCESSOR WAIT ON THE
-  FILE (`../../test/cases.sh`: files past the 118,000 bytes it once stopped at, sizes about
-  the reader's rounds, every source of the tree, limits on the address space; what each
-  writes held, byte for byte, to the meaning run by an engine, `../../test/lex_ref.shard`).
+  both engines by `../../test/compile_rel_test.sh`. ITS RUNS ON THE PROCESSOR are that
+  gate's too (`../../test/cases.sh`: files past the 118,000 bytes it once stopped at, sizes
+  about the reader's rounds, every source of the tree, limits on the address space; what
+  each writes held, byte for byte, to the meaning run by an engine,
+  `../../test/lex_ref.shard`) — beside the evaluator's word they are what holds the file's
+  bytes to its theorem, and a run does not stand in for that word: of three single-bit
+  faults planted in the file these cases caught one.

@@ -342,7 +342,8 @@ at these addresses — is closed computation. For a file its build makes it is a
 file function runs, and the file's theorem is of whatever bytes that function answers
 (`v3/compile/x86/file.shard` `pf_out`; `LAW.md` §6, 55): K proves the theorem without
 evaluating the file, and runs the check only where a build asks it that the function
-answers the bytes read — which it can of a file of up to some eight thousand bytes. Hand-written code and compiled code
+answers the bytes read — which it can of a file of up to some eight thousand bytes; of a
+longer one the bytes are the evaluator's value of the same term, and the build says so. Hand-written code and compiled code
 meet through the seam's statement and through nothing else.
 
 **What a tool writes.** A compile step writes shard: intermediate code, the proofs of ties,
@@ -400,9 +401,11 @@ second: it reads the file its argument names, whatever its size, and writes it o
 file is proven so for every list of arguments and of answers — or stopped with 75 where the
 kernel had no memory for the file. `lex` (`v3/compile/examples/lex`) is the third: the
 formatter's lexer on a file of any size, which gives nothing back — its file's theorem
-proven and linked, its executable not written: K's evaluation of what the file function
-answers gives out past some eight thousand bytes, and the engine's run that is to compute
-such a file's bytes (§3; `LAW.md` §6, 55) is not built (`OPEN.md` §1). The host call there is the
+proven and linked, and ITS FILE'S BYTES THE EVALUATOR'S: K's evaluation of what the file
+function answers gives out past some eight thousand bytes, so the build has the
+toolchain's evaluator run the same term and says that the bytes are its word and not K's
+(§3 and §7's engine run; `LAW.md` §6, 55). Of every shorter file K accepts that the
+function answers the bytes, and the evaluator's value is compared with them. The host call there is the
 platform's `write_all`, an ordinary function over the system calls of the kernel's view
 (`v3/os/world`, `v3/os/write.shard`) and no extern (`LAW.md` §3, 10; §6, 42).
 How this section's fact, which names `main`'s program and the evaluator's host calls, is

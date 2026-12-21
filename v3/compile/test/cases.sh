@@ -940,10 +940,10 @@ case $P in
     # (x86/file_or.shard). NO CASE ON THE MODEL: the runner gives a kernel no file. The
     # processor's runs are these, and what each writes of a reading is held to THE MEANING RUN
     # BY AN ENGINE on the same file (test/lex_ref.shard, built here): the lexer and the lines
-    # of its tokens as an ordinary program. NOT RUN YET: no executable is written of `lex`
-    # (claim_build.sh has it as a program with no file; docs/OPEN.md §1), and SIZE is the
-    # count its file will have — to be set with the first file written
-    SIZE=0; STEPS=0
+    # of its tokens as an ordinary program. The file's bytes are the evaluator's word, not K's
+    # (claim_build.sh `WORD`; docs/LAW.md §6 ruling 55): these runs are what holds the file to
+    # its theorem beside that word
+    SIZE=8481; STEPS=0
     lexed() { # WHAT STATUS ARG…: the file run with ARG…; of a reading, what it wrote is the reference's
       local what=$1 want=$2 got; shift 2
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?

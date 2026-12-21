@@ -4037,14 +4037,26 @@ entries are explained under "Measured" at the end.
   and the file assembled by proven lemmas — no new belief and a cost that grows with the
   size alone, but large proof work in the assembler's and the link's theory, hours of K
   for a megabyte, and results kept between builds, which is open —; a deeper K, which is
-  sound and moves the limit without touching the time. NOT BUILT, the first part: the
-  bytes of a file K cannot read are to be the toolchain's evaluator's value of the same
-  term, the build saying whose word they are, and K's and the evaluator's compared on
-  every file K can read. The view has no call that hands a function's value back to the
-  program that asks — `program_run` is a command's run, its effects performed and
-  nothing returned (`META.md` §4.6) —, so an entry that wrote the file itself would give
-  the build no bytes to compare and no count; the main session is adding the call
-  `META.md` sketches there. WHAT IS THEN BELIEVED of a long file and is not of a short
+  sound and moves the limit without touching the time. THE FIRST PART, built on a call
+  the main session added to the toolchain's view for it (`program_value`: a function's
+  value by `ev`, what the function reaches linked and nothing else, no effect performed —
+  `program_run` is a command's run and returns nothing, so an entry that wrote the file
+  itself would have given the build no bytes to compare; `META.md` §4.6): the build adds
+  the file function's term to the module it makes in memory as `(fn the_file () (Option
+  (List Nat)) TERM)` and asks for its value, of every file. WHERE K READ THE BYTES AND
+  ACCEPTED THEM the two are compared: the same, and the file is written on K's word with a
+  line saying the evaluator agrees; a difference, and nothing is written — one of them is
+  wrong (`LAW.md` rule 21). WHERE K'S REDUCTION GAVE OUT the evaluator's bytes are
+  written and the build says, in a line of its own, that they are the evaluator's word and
+  that K was not asked. The agent's choices in it: WHOSE WORD IS TAKEN IS DECIDED BY
+  WHETHER K CAN READ THE ANSWER, and by no flag — a file is K's wherever it can be, and no
+  project chooses the weaker word for a file K reads; WHERE THE EVALUATOR GIVES NO VALUE
+  for a file K did read, the file is still written, on K's word, and the line says that
+  nothing was compared — a project's build is not stopped by the evaluator where K's word
+  stands, and the sweep, which asks for the comparison's line of every such program, is
+  what would show it; the run's fuel is the loader's own default; a value that is no
+  option of a list of numbers under 256 is no value. NOT SHOWN: the comparison failing —
+  no test plants a difference between K and the evaluator. WHAT IS THEN BELIEVED of a long file and is not of a short
   one: that the evaluator computed the file function — the step from a definition to its
   program, and the engine —, both on `LAW.md` §4's list for today's binaries and in
   `COMPILE.md` §7, ending when the compile system compiles the file function itself.
@@ -4055,7 +4067,10 @@ entries are explained under "Measured" at the end.
   binary and by the loader's evaluator, gives K's bytes of `up` and of `show` and the
   lexer's 8,481, which pass the lexer's 54 cases on the processor — of three single-bit
   faults planted in that file the cases caught one, so a run of a file does not stand in
-  for the equality of its bytes.
+  for the equality of its bytes. With the first part: `up`'s build compares and writes in
+  under a second after K's accept; the lexer's writes its file of the evaluator's bytes,
+  and the sweep's row for it holds 183 checks, its cases on the processor among them
+  (169 while its file was K's and stopped at 118,000 bytes of input).
 
 - **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
   from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a

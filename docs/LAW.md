@@ -197,6 +197,19 @@ The detail, file by file, is in `KERNEL.md`.
 
 The contract says nothing about memory or time.
 
+**For an executable a build of the compile system wrote to end as its file's theorem says**
+(`COMPILE.md` §6 and §7), all of the first list for that theorem, and:
+
+- the machine's model and the kernel's, which the theorem is stated on: believed, and held
+  to the processor by tests;
+- that the file on the disk holds the bytes the build's session held: the build program is
+  the project's own, and its report is its word (ruling 35);
+- where the build says the bytes are the evaluator's — a file of more than some eight
+  thousand bytes, which K's reduction does not reach — that the evaluator computed what the
+  file function answers: the step from that function's definitions to their programs (the
+  erasure) and the engine that ran them (ruling 55). Where the build says the bytes are
+  K's, K accepted that the function answers them, and nothing of this line is believed.
+
 **Not trusted**: the reader, the elaborator, the unifier, the proof steps, the automation and its
 stored proofs, and the code that turns functions into definitions. A mistake there can refuse good
 input, fail to prove, or prove a different statement than intended; it cannot get a declaration
@@ -1309,12 +1322,15 @@ admitted that the logic does not derive.
     grow with the size of a file. Not ruled by it, the agent's to choose and to report: by
     which call of the toolchain the term is run and what is done where the run gives out;
     that the engine's bytes are taken where K's reading gives out and not by a flag; the form
-    of the restated statement. Built of it: the restatement — a file's theorem is of whatever
-    bytes `pf_out` answers, the facts of the assembled file that function's own check
-    (`v3/compile/x86/file.shard`; `DECISIONS.md`, "A FILE'S THEOREM IS OF WHAT THE FILE
-    FUNCTION ANSWERS"). Not built: the engine's bytes, which wait on a call of the
-    toolchain's view that hands a function's value back; until then a build writes no
-    file past the size K reads, and the lexer has none.
+    of the restated statement. Built of it, both parts: a file's theorem is of whatever bytes
+    `pf_out` answers, the facts of the assembled file that function's own check
+    (`v3/compile/x86/file.shard`); and a build asks the toolchain's evaluator for the value
+    of that function's term (the view's `program_value`), compares it with the bytes K
+    accepted where K read them — a difference writes nothing —, writes it where K's
+    reduction gave out, and says in either case whose word the bytes are
+    (`v3/compile/claim_build.shard`; `DECISIONS.md`, "A FILE'S THEOREM IS OF WHAT THE FILE
+    FUNCTION ANSWERS"). The lexer's file is the first written so. What is then believed
+    is §4's.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
@@ -1324,6 +1340,9 @@ after ruling 42 is the agent's and has not been read by the owner.
 §4's clauses on Init's proofs — in a build's read, and in a load that checks by statement —
 and its list of the library's programs K calls are written from ruling 43; their wording is
 the agent's and has not been read by the owner.
+
+§4's list for an executable a build of the compile system wrote is written from rulings 35,
+40 and 55; its wording is the agent's and has not been read by the owner.
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
 21" on reading the rule; its second slow check is written from their go-ahead for the ordinary
