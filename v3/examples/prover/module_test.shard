@@ -15,7 +15,10 @@
 ;;; closed imports it by the path its name spells (after.shard); a file's own `auto`s are
 ;;; answered from its sidecar where it is loaded, the program asked for nothing; and a file
 ;;; the program opens as a reading of its own (opened.shard) stops at each import and at each
-;;; `auto`, which the program passes its own way or as a build does.
+;;; `auto`, which the program passes its own way or as a build does. And a function of a
+;;; module it built is run for its value (`program_value`, META.md §4.6): on values handed
+;;; over, checked against the function's parameters, with what the run ended in or why
+;;; nothing ran.
 
 (import "../../meta")
 (import "../../kernel/host.shard")
@@ -26,6 +29,7 @@
 (import "../../ast/sexpr.shard")
 (import "../../ast/script.shard")
 (import "../../ast/records.shard")
+(import "../../ast/prog.shard")
 (import "../../kernel/test/case_kit.shard")
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -34,6 +38,7 @@
 (use kernel.expr)
 (use kernel.host)
 (use kernel.name)
+(use ast.prog)
 (use ast.records)
 (use ast.script)
 (use ast.sexpr)
@@ -43,6 +48,8 @@
 (use kernel.expr.Expr)
 (use kernel.host.World)
 (use kernel.name.Name)
+(use ast.prog.EvRes)
+(use ast.prog.Val)
 (use ast.records.Added)
 (use ast.records.Rec)
 (use ast.records.Req)
@@ -648,6 +655,79 @@
        ((Prod.mk _ w2) (Tested (list (Case (utf8 "the second import is a need") false)) s0 w2))))
     ((Prod.mk _ w1) (Tested (list (Case (utf8 "the first import is a need") false)) s0 w1))))
 
+;; ---- a function's value ----------------------------------------------------------------------
+;; a module's functions run for their values by the view's `program_value`: a closed one, one
+;; on an argument through a function it calls; a run that does not end; and what is refused
+;; before anything runs — an argument of another type, one too many, a function that takes
+;; evidence, a name the program does not hold
+(fn valued ((x Symbol)) Name (in_mod (sym "valued") x))
+(fn is_cons ((c Name)) Bool (name_eq c (n2 (sym "List") (sym "cons"))))
+;; the value is the list 1, 2, 3 in Init's cells
+(fn is_one_two_three ((r (Tried EvRes))) Bool
+  (match r
+    ((Done
+       (EvOk
+         (VCtor a
+           (cons (VInt 1)
+             (cons
+               (VCtor b
+                 (cons (VInt 2) (cons (VCtor c (cons (VInt 3) (cons (VCtor d nil) nil))) nil)))
+               nil)))))
+     (bool_and (is_cons a)
+       (bool_and (is_cons b) (bool_and (is_cons c) (name_eq d (n2 (sym "List") (sym "nil")))))))
+    (_ false)))
+(fn is_number ((r (Tried EvRes)) (k Int)) Bool
+  (match r
+    ((Done (EvOk (VInt n))) (= n k))
+    (_ false)))
+(fn is_out ((r (Tried EvRes))) Bool
+  (match r
+    ((Done EvOut) true)
+    (_ false)))
+(fn is_refused ((r (Tried EvRes)) (why Symbol)) Bool
+  (match r
+    ((Refused e _) (sym_eq e why))
+    (_ false)))
+(fn is_refusal ((r (Tried EvRes))) Bool
+  (match r
+    ((Refused _ _) true)
+    (_ false)))
+(fn value_case ((s0 Session) (text (List Int)) (w World)) Tested
+  (match (opened s0 (scratch (sym "valued")) w)
+    ((NotBegun _ w1) (Tested (list (Case (utf8 "an eleventh module opens") false)) s0 w1))
+    ((Begun s m w1)
+     (match (built s m text w1)
+       ((Built s1 m1 _ w2)
+        (match (module_close s1 m1)
+          ((Done s2)
+           (Tested
+             (list
+               (Case (utf8 "a closed function's value is the list its body builds")
+                 (is_one_two_three (program_value s2 (valued (sym "three")) nil 1000)))
+               (Case (utf8 "a function on an argument, through a function it calls")
+                 (is_number (program_value s2 (valued (sym "again")) (list (VInt 5)) 1000) 20))
+               (Case (utf8 "a run that does not end is out of fuel, and no value")
+                 (is_out (program_value s2 (valued (sym "spin")) (list (VInt 1)) 1000)))
+               (Case (utf8 "an argument of another type is refused before anything runs")
+                 (is_refusal
+                   (program_value s2 (valued (sym "double"))
+                     (list (VCtor (n2 (sym "Bool") (sym "true")) nil))
+                     1000)))
+               (Case (utf8 "an argument too many is refused")
+                 (is_refused
+                   (program_value s2 (valued (sym "double")) (list (VInt 1) (VInt 2)) 1000)
+                   (sym "argument_count")))
+               (Case (utf8 "a function that takes evidence is refused")
+                 (is_refused (program_value s2 (valued (sym "guarded")) (list (VInt 3)) 1000)
+                   (sym "preconditioned")))
+               (Case (utf8 "a name the program does not hold is refused")
+                 (is_refused (program_value s2 (valued (sym "absent")) nil 1000)
+                   (sym "unknown_head"))))
+             s2
+             w2))
+          ((Refused _ _) (Tested (list (Case (utf8 "the module of functions closes") false)) s0 w2))))
+       ((NotBuilt w2) (Tested (list (Case (utf8 "the functions are read") false)) s0 w2))))))
+
 (fn ran_cases ((r Tested)) (List Case)
   (match r
     ((Tested cs _ _) cs)))
@@ -711,12 +791,20 @@
                                   ((Tested c9 _ w9)
                                    (match (opened_case s8 w9)
                                      ((Tested c10 _ w10)
-                                      (run_cases (utf8 "module_test")
-                                        (append c1
-                                          (append (append c2a (append c2b c2c))
-                                            (append c3
-                                              (append c4
-                                                (append c5
-                                                  (append c6 (append c7 (append c8 (append c9 c10)))))))))
-                                        0
-                                        w10))))))))))))))))))))))))))
+                                      (match
+                                        (value_case s8
+                                          (utf8
+                                            "(fn three () (List Nat) (List.cons 1 (List.cons 2 (List.cons 3 List.nil)))) (fn double ((n Nat)) Nat (+ n n)) (fn again ((n Nat)) Nat (double (double n))) (fn spin ((n Nat)) Nat (spin n)) (fn guarded ((n Nat) (h (< 0 n))) Nat (- n 1))")
+                                          w10)
+                                        ((Tested c11 _ w11)
+                                         (run_cases (utf8 "module_test")
+                                           (append c1
+                                             (append (append c2a (append c2b c2c))
+                                               (append c3
+                                                 (append c4
+                                                   (append c5
+                                                     (append c6
+                                                       (append c7
+                                                         (append c8 (append c9 (append c10 c11))))))))))
+                                           0
+                                           w11))))))))))))))))))))))))))))

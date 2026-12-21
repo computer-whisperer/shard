@@ -28,6 +28,10 @@
 ;;; recursion obligations are the definer's) and a literal's kind (LNat and LInt
 ;;; print alike; the bootstrap has one integer type and the profile's
 ;;; literals are Int in both loaders). Nothing reads this text back.
+;;;
+;;; A line is a `String`, built of literals, of symbols' texts as they stand and of numbers'
+;;; digits (Init's `String.append`, `Nat.repr`, `Int.repr`); the sort compares the bytes of two
+;;; lines where they stand.
 
 (import "../ast/prog.shard")
 (import "etable.shard")
@@ -38,6 +42,7 @@
 (use ast.prog)
 (use kernel.sym)
 (use kernel.util)
+(use std.string)
 (use kernel.name.Name)
 (use meta.ESt)
 (use ast.prog.EArm)
@@ -49,74 +54,75 @@
 (use ast.prog.EType)
 (use ast.prog.Prog)
 
-(fn dump_prog ((es ESt) (p Prog)) (List (List Int))
+(fn dump_prog ((es ESt) (p Prog)) (List String)
   (match p
     ((Prog ds) (dm_sort (dm_decls es ds)))))
-(fn dm_decls ((es ESt) (ds (List EDecl))) (List (List Int))
+(fn dm_decls ((es ESt) (ds (List EDecl))) (List String)
   (measure (struct ds))
   (match ds
     (nil nil)
     ((cons d r) (cons (dm_decl es d) (dm_decls es r)))))
 
-(fn dm_decl ((es ESt) (d EDecl)) (List Int)
+(fn dm_decl ((es ESt) (d EDecl)) String
   (match d
     ((EInd n np ctors)
-     (append (utf8 "type ")
-       (append (dm_short n) (append (utf8 " ") (append (show_int np) (dm_ctors ctors))))))
+     (String.append "type "
+       (String.append (dm_short n)
+         (String.append " " (String.append (Nat.repr np) (dm_ctors ctors))))))
     ((EFn n _ ps rt _ body)
      (let ((sig (dm_sig ps rt)))
-       (append (utf8 "fn ")
-         (append (dm_head es n)
-           (append (utf8 " ") (append sig (append (utf8 " ") (dm_term es body))))))))
+       (String.append "fn "
+         (String.append (dm_head es n)
+           (String.append " " (String.append sig (String.append " " (dm_term es body))))))))
     ((EExtern n _ ps rt)
-     (append (utf8 "extern ") (append (dm_head es n) (append (utf8 " ") (dm_sig ps rt)))))
+     (String.append "extern " (String.append (dm_head es n) (String.append " " (dm_sig ps rt)))))
     ((ESig n _ ps rt)
-     (append (utf8 "sig ") (append (dm_head es n) (append (utf8 " ") (dm_sig ps rt)))))
+     (String.append "sig " (String.append (dm_head es n) (String.append " " (dm_sig ps rt)))))
     ((ESigType n k)
-     (append (utf8 "sigtype ") (append (dm_short n) (append (utf8 " ") (show_int k)))))))
+     (String.append "sigtype " (String.append (dm_short n) (String.append " " (Nat.repr k)))))))
 ;; a head prints as its identity beyond the module it was declared in — the declared
 ;; spelling: `hex_val`, or `Load.env` for a record's accessor — the components
 ;; past the longest prefix the identity shares with the module tag (a sealed file's identity
 ;; prefix is the directory's, above its own tag), the last component always: `elab` of
 ;; meta/elab.shard is `elab`
-(fn dm_head ((es ESt) (n Name)) (List Int)
+(fn dm_head ((es ESt) (n Name)) String
   (match (es_module es n)
     (none (dm_short n))
     ((some m) (dm_join (dm_drop_common (dm_comps m) (dm_comps n))))))
-(fn dm_comps ((n Name)) (List (List Int))
+(fn dm_comps ((n Name)) (List String)
   (measure (struct n))
   (match n
     (Anon nil)
-    ((Str p s) (append (dm_comps p) (list (chars_of_sym s))))
-    ((Num p k) (append (dm_comps p) (list (show_int k))))))
-(fn dm_drop_common ((m (List (List Int))) (n (List (List Int)))) (List (List Int))
+    ((Str p s) (append (dm_comps p) (list (sym_str s))))
+    ((Num p k) (append (dm_comps p) (list (Int.repr k))))))
+(fn dm_drop_common ((m (List String)) (n (List String))) (List String)
   (measure (struct m))
   (match m
     (nil n)
     ((cons x r)
      (match n
        ((cons _ nil) n)
-       ((cons y s) (if (int_list_eq x y) (dm_drop_common r s) n))
+       ((cons y s) (if (= x y) (dm_drop_common r s) n))
        (nil nil)))))
-(fn dm_join ((cs (List (List Int)))) (List Int)
+(fn dm_join ((cs (List String))) String
   (measure (struct cs))
   (match cs
-    (nil (utf8 "anon"))
+    (nil "anon")
     ((cons c nil) c)
-    ((cons c r) (append c (append (utf8 ".") (dm_join r))))))
-(fn dm_ctors ((cs (List ECtorDef))) (List Int)
+    ((cons c r) (String.append c (String.append "." (dm_join r))))))
+(fn dm_ctors ((cs (List ECtorDef))) String
   (measure (struct cs))
   (match cs
-    (nil nil)
+    (nil "")
     ((cons (ECtorDef c fs) r)
-     (append (utf8 " (")
-       (append (dm_ctor c) (append (dm_types fs nil) (append (utf8 ")") (dm_ctors r))))))))
+     (String.append " ("
+       (String.append (dm_ctor c) (String.append (dm_types fs nil) (String.append ")" (dm_ctors r))))))))
 ;; the signature: `n (T…) T` with the type variables renumbered by first occurrence
-(fn dm_sig ((ps (List EType)) (rt EType)) (List Int)
+(fn dm_sig ((ps (List EType)) (rt EType)) String
   (let ((order (dm_vars_of rt (dm_vars_all ps nil))))
-    (append (show_int (List.length order))
-      (append (utf8 " (")
-        (append (dm_types_sp ps order true) (append (utf8 ") ") (dm_type rt order)))))))
+    (String.append (Nat.repr (List.length order))
+      (String.append " ("
+        (String.append (dm_types_sp ps order true) (String.append ") " (dm_type rt order)))))))
 ;; type variables in order of first occurrence
 (fn dm_vars_all ((ts (List EType)) (acc (List Nat))) (List Nat)
   (measure (List_EType.size ts))
@@ -131,113 +137,117 @@
 (fulfills dm_vars_all.dec_1 (by (intro ts acc t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
 (fulfills dm_vars_all.dec_2 (by (intro ts acc t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
 (fulfills dm_vars_of.dec_1 (by (intro t acc w args h) (rw h) (rw EType.size.eq_1) (arith)))
-(fn dm_type ((t EType) (order (List Nat))) (List Int)
+(fn dm_type ((t EType) (order (List Nat))) String
   (measure (EType.size t))
   (match t
-    ((ETVar i) (append (utf8 "?") (show_int (dm_index i order 0))))
+    ((ETVar i) (String.append "?" (Nat.repr (dm_index i order 0))))
     ((ETCon n nil) (dm_short n))
     ((ETCon n args)
-     (append (utf8 "(") (append (dm_short n) (append (dm_types args order) (utf8 ")")))))))
+     (String.append "(" (String.append (dm_short n) (String.append (dm_types args order) ")"))))))
 (fn dm_index ((i Nat) (order (List Nat)) (k Nat)) Nat
   (measure (struct order))
   (match order
     (nil i)
     ((cons x r) (if (= x i) k (dm_index i r (+ k 1))))))
 ;; " T T …" (each preceded by a space), and the same without the leading space
-(fn dm_types ((ts (List EType)) (order (List Nat))) (List Int)
+(fn dm_types ((ts (List EType)) (order (List Nat))) String
   (measure (List_EType.size ts))
   (match ts
-    (nil nil)
-    ((cons t r) (append (utf8 " ") (append (dm_type t order) (dm_types r order))))))
-(fn dm_types_sp ((ts (List EType)) (order (List Nat)) (first Bool)) (List Int)
+    (nil "")
+    ((cons t r) (String.append " " (String.append (dm_type t order) (dm_types r order))))))
+(fn dm_types_sp ((ts (List EType)) (order (List Nat)) (first Bool)) String
   (measure (struct ts))
   (match ts
-    (nil nil)
+    (nil "")
     ((cons t r)
-     (append (if first nil (utf8 " ")) (append (dm_type t order) (dm_types_sp r order false))))))
+     (String.append (if first "" " ") (String.append (dm_type t order) (dm_types_sp r order false))))))
 
-(fn dm_term ((es ESt) (t ETerm)) (List Int)
+(fn dm_term ((es ESt) (t ETerm)) String
   (measure (* 2 (ETerm.size t)))
   (match t
-    ((EBVar i) (append (utf8 "#") (show_int i)))
+    ((EBVar i) (String.append "#" (Nat.repr i)))
     ((ELit l) (dm_lit l))
     ((ECtor n args) (dm_app es (dm_ctor n) args))
     ((ECall n args) (dm_app es (dm_head es n) args))
-    ((EPrim n args) (dm_app es (show_name n) args))
+    ((EPrim n args) (dm_app es (sym_str (name_sym n)) args))
     ((EExt n args) (dm_app es (dm_head es n) args))
     ((EMatch s arms)
-     (append (utf8 "(match ") (append (dm_term es s) (append (dm_arms es arms) (utf8 ")")))))
+     (String.append "(match " (String.append (dm_term es s) (String.append (dm_arms es arms) ")"))))
     ((ELet rs body)
-     (append (utf8 "(let (")
-       (append (dm_terms_sp es rs true) (append (utf8 ") ") (append (dm_term es body) (utf8 ")"))))))
+     (String.append "(let ("
+       (String.append (dm_terms_sp es rs true)
+         (String.append ") " (String.append (dm_term es body) ")")))))
     ((EIf c a b)
-     (append (utf8 "(if ")
-       (append (dm_term es c)
-         (append (utf8 " ")
-           (append (dm_term es a) (append (utf8 " ") (append (dm_term es b) (utf8 ")"))))))))
+     (String.append "(if "
+       (String.append (dm_term es c)
+         (String.append " "
+           (String.append (dm_term es a) (String.append " " (String.append (dm_term es b) ")")))))))
     ((ELam ts _ b)
-     (append (utf8 "(fun (")
-       (append (dm_types_sp ts nil true) (append (utf8 ") ") (append (dm_term es b) (utf8 ")"))))))
-    (EAbsurd (utf8 "(absurd)"))))
-(fn dm_app ((es ESt) (head (List Int)) (args (List ETerm))) (List Int)
+     (String.append "(fun ("
+       (String.append (dm_types_sp ts nil true)
+         (String.append ") " (String.append (dm_term es b) ")")))))
+    (EAbsurd "(absurd)")))
+(fn dm_app ((es ESt) (head String) (args (List ETerm))) String
   (measure (+ (* 2 (List_ETerm.size args)) 1))
-  (append (utf8 "(") (append head (append (dm_terms es args) (utf8 ")")))))
-(fn dm_terms ((es ESt) (ts (List ETerm))) (List Int)
+  (String.append "(" (String.append head (String.append (dm_terms es args) ")"))))
+(fn dm_terms ((es ESt) (ts (List ETerm))) String
   (measure (* 2 (List_ETerm.size ts)))
   (match ts
-    (nil nil)
-    ((cons t r) (append (utf8 " ") (append (dm_term es t) (dm_terms es r))))))
-(fn dm_terms_sp ((es ESt) (ts (List ETerm)) (first Bool)) (List Int)
+    (nil "")
+    ((cons t r) (String.append " " (String.append (dm_term es t) (dm_terms es r))))))
+(fn dm_terms_sp ((es ESt) (ts (List ETerm)) (first Bool)) String
   (measure (* 2 (List_ETerm.size ts)))
   (match ts
-    (nil nil)
-    ((cons t r) (append (if first nil (utf8 " ")) (append (dm_term es t) (dm_terms_sp es r false))))))
-(fn dm_arms ((es ESt) (arms (List EArm))) (List Int)
+    (nil "")
+    ((cons t r)
+     (String.append (if first "" " ") (String.append (dm_term es t) (dm_terms_sp es r false))))))
+(fn dm_arms ((es ESt) (arms (List EArm))) String
   (measure (* 2 (List_EArm.size arms)))
   (match arms
-    (nil nil)
+    (nil "")
     ((cons (EArm p b) r)
-     (append (utf8 " (")
-       (append (dm_pat p)
-         (append (utf8 " ") (append (dm_term es b) (append (utf8 ")") (dm_arms es r)))))))))
-(fn dm_pat ((p EPat)) (List Int)
+     (String.append " ("
+       (String.append (dm_pat p)
+         (String.append " " (String.append (dm_term es b) (String.append ")" (dm_arms es r)))))))))
+(fn dm_pat ((p EPat)) String
   (measure (EPat.size p))
   (match p
-    (PVar (utf8 "_"))
+    (PVar "_")
     ((PCtor n nil) (dm_ctor n))
-    ((PCtor n subs) (append (utf8 "(") (append (dm_ctor n) (append (dm_pats subs) (utf8 ")")))))
+    ((PCtor n subs)
+     (String.append "(" (String.append (dm_ctor n) (String.append (dm_pats subs) ")"))))
     ((PLit l) (dm_lit l))))
-(fn dm_pats ((ps (List EPat))) (List Int)
+(fn dm_pats ((ps (List EPat))) String
   (measure (List_EPat.size ps))
   (match ps
-    (nil nil)
-    ((cons p r) (append (utf8 " ") (append (dm_pat p) (dm_pats r))))))
+    (nil "")
+    ((cons p r) (String.append " " (String.append (dm_pat p) (dm_pats r))))))
 ;; a literal: a string is the chain of Init's List cells over its bytes
-(fn dm_lit ((l ELit)) (List Int)
+(fn dm_lit ((l ELit)) String
   (match l
-    ((LNat k) (show_int k))
-    ((LInt k) (show_int k))
+    ((LNat k) (Int.repr k))
+    ((LInt k) (Int.repr k))
     ((LStr bs) (dm_bytes (dm_ctor (cell_nil)) (dm_ctor (cell_cons)) bs))))
-(fn dm_bytes ((nl (List Int)) (cs (List Int)) (bs (List Int))) (List Int)
+(fn dm_bytes ((nl String) (cs String) (bs (List Int))) String
   (measure (struct bs))
   (match bs
-    (nil (append (utf8 "(") (append nl (utf8 ")"))))
+    (nil (String.append "(" (String.append nl ")")))
     ((cons b r)
-     (append (utf8 "(")
-       (append cs
-         (append (utf8 " ")
-           (append (show_int b) (append (utf8 " ") (append (dm_bytes nl cs r) (utf8 ")"))))))))))
+     (String.append "("
+       (String.append cs
+         (String.append " "
+           (String.append (Int.repr b) (String.append " " (String.append (dm_bytes nl cs r) ")")))))))))
 
-(fn dm_short ((n Name)) (List Int)
+(fn dm_short ((n Name)) String
   (match n
-    ((Str _ s) (chars_of_sym s))
-    ((Num _ k) (show_int k))
-    (Anon (utf8 "anon"))))
+    ((Str _ s) (sym_str s))
+    ((Num _ k) (Int.repr k))
+    (Anon "anon")))
 ;; a constructor: its type's last component and its own — Init has several named `mk`
-(fn dm_ctor ((n Name)) (List Int)
+(fn dm_ctor ((n Name)) String
   (match n
     ((Str Anon _) (dm_short n))
-    ((Str p _) (append (dm_short p) (append (utf8 ".") (dm_short n))))
+    ((Str p _) (String.append (dm_short p) (String.append "." (dm_short n))))
     (_ (dm_short n))))
 ;; the descents of the walkers above that print through `dm_short` and `dm_ctor`
 (fulfills dm_type.dec_1 (by (intro t order n args h) (rw h) (rw EType.size.eq_1) (arith)))
@@ -268,8 +278,9 @@
   (by (intro es arms p b r h) (rw h) (rw List_EArm.size.eq_2) (rw EArm.size.eq_1) (arith)))
 (fulfills dm_arms.dec_2 (by (intro es arms p b r h) (rw h) (rw List_EArm.size.eq_2) (arith)))
 
-;; bytewise sort (merge)
-(fn dm_sort ((xs (List (List Int)))) (List (List Int))
+;; bytewise sort (merge): two lines by the bytes of their texts as they stand, each byte as
+;; its number
+(fn dm_sort ((xs (List String))) (List String)
   (measure (List.length xs))
   (match xs
     (nil nil)
@@ -277,14 +288,31 @@
     ((cons _ (cons _ _))
      (match (halves xs nil nil)
        ((Prod.mk a b) (dm_merge (dm_sort a) (dm_sort b)))))))
-(fn dm_merge ((a (List (List Int))) (b (List (List Int)))) (List (List Int))
+(fn dm_merge ((a (List String)) (b (List String))) (List String)
   (measure (+ (List.length a) (List.length b)))
   (match a
     (nil b)
     ((cons x ar)
      (match b
        (nil a)
-       ((cons y br) (if (int_list_lt y x) (cons y (dm_merge a br)) (cons x (dm_merge ar b))))))))
+       ((cons y br)
+        (if (dm_bytes_lt (Text.bytes y) (Text.bytes x)) (cons y (dm_merge a br))
+        (cons x (dm_merge ar b))))))))
+(fn dm_bytes_lt ((a (List UInt8)) (b (List UInt8))) Bool
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil false)
+        ((cons _ _) true)))
+    ((cons x ar)
+     (match b
+       (nil false)
+       ((cons y br)
+        (if (< (dm_byte x) (dm_byte y)) true
+        (if (< (dm_byte y) (dm_byte x)) false
+        (dm_bytes_lt ar br))))))))
+(fn dm_byte ((b UInt8)) Nat (Fin.val (BitVec.toFin (UInt8.toBitVec b))))
 (fulfills dm_merge.dec_1 (by (intro p x ar ha y br hb h) (rw ha) (rw List.length_cons) (arith)))
 (fulfills dm_merge.dec_2 (by (intro p x ar ha y br hb h) (rw hb) (rw List.length_cons) (arith)))
 (fulfills dm_sort.dec_1 (by (intro xs x y r hx a b h) (apply halves_fst_lt (exact hx) (exact h))))

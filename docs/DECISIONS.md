@@ -369,7 +369,24 @@ entries are explained under "Measured" at the end.
   one call that takes the command line: the command line, its defaults and its exit codes
   are the program's, and what it prints is built from values. These calls have one consumer
   and are shaped for it — `program_run` is a command's run with effects, not the evaluation
-  of a function; a program that wants that asks for `run` (`META.md` §4.6).
+  of a function; a program that wants that asks for `program_value` (the next entry).
+- A function's value is one call of the view, `program_value`, built when a program first
+  asked for it — a build of the compile step, which has the evaluator compute an
+  executable's bytes where K's own evaluation gives out (the owner's ruling on that is the
+  compile step's to record). It is `META.md` §4.6's sketch `run` under another name: a
+  client opens the view whole, and a bare `run` there would be refused beside any function
+  of the client's own of that name (`LAW.md` §6, 11). It goes through the door `load --run`
+  goes through, without the World (`run.shard` `value_load`): arguments checked against the
+  function's parameter types, a function that takes evidence refused; not the evaluator's
+  assumed door, where the caller answers for the arguments — its first use decides what
+  bytes a file holds. It answers `(Tried EvRes)`: how a run ended, or a refusal with its
+  text where nothing ran; not `EvRes` alone, which has no place for the text of a link
+  error or of a wrong argument. It links what the function reaches and nothing else, as a
+  search's ground does (`finder.shard` `goal_reach`): a session's whole program holds
+  views' signatures and thousands of functions the call never runs. For that walk, the
+  search library's, which has no measure, it is a program and no definition — the fourth
+  such call of the view. The choices are the agent's, told to the asking session; not put
+  to the owner one by one.
 - A program's run with effects is a definition. The loop over its host calls (`ev.shard`
   `run_loop`) goes on from the halt the machine returned at an extern; it counts the calls the
   run may still make and descends by that count, and a run starts at 10^18
@@ -1738,7 +1755,7 @@ entries are explained under "Measured" at the end.
   issue". It imports the library's file of the decoding functions whole (`std/utf8.shard`);
   not that file split into the validator and the rest, which would spare the trusted table
   of facts a few of its 178 lines. Two symbols are compared by the bytes of their texts as
-  they stand (`sym_text`, `text_eq`), with no copy; `chars_of_sym` is a copy, and its 282
+  they stand (`sym_text`, `text_eq`), with no copy; `chars_of_sym` is a copy, and its 279
   calls outside the tests are what the rest of the port removes. Not a `Name` literal in place of symbols —
   K's `Name` is built of them.
 - A symbol is made of other symbols' texts, or of bytes from outside by a function that
@@ -1761,8 +1778,8 @@ entries are explained under "Measured" at the end.
   made. For the places that hand a symbol's maker such bytes in code with no way to fail —
   the source `derive` writes (mangled types, printed terms: one helper called in 73 places), an
   instance's flattened name, a citation cut off a printed name, a bound variable's fresh
-  name, a pending proof's goals, a search's failure message, a `@` cut off a symbol —: 14
-  places in `v3/meta` and the two search tools, and 23 in the compile step's files, 10 of
+  name, a pending proof's goals, a search's failure message, a `@` cut off a symbol —: 12
+  calls in `v3/meta` and a search tool, and 23 in the compile step's files, 10 of
   them joins of the structural kind that need no such function. It stays until those
   printers give text, which is the rest of the port. Not every printer converted in the
   landing that made a symbol a `String` — no function to keep, but the checker's own message
@@ -1778,6 +1795,28 @@ entries are explained under "Measured" at the end.
   where it wrote a call of this function over their bytes. It validates a piece at a time
   and joins the pieces from the right; not the whole text handed to Init's validator, which
   walks a byte array by index and on a list costs the square of the length.
+- A printer of the toolchain on `String` is written form for form as it was on bytes
+  (`meta/dump.shard`, the first: the canonical text of a program): a literal is `"…"` where
+  it was `(utf8 "…")`, a join Init's `String.append` where it was the list's `append`, a
+  number's digits Init's `Nat.repr` and `Int.repr`, a symbol's text the symbol's own with no
+  copy (`kernel/sym.shard` `sym_str`), two texts compared by `=` (Init's decision). Not a
+  helper of the toolchain's own for a join of several or for a number (rule 17: Lean's name
+  where Lean has one); not a builder that collects pieces and joins them once — a `String`
+  is the list of its bytes on today's engines, a join costs its left operand as a list's
+  does, and the printers nest to the right as they did (Measured: the printing costs a
+  fortieth more natively, a twentieth on the bootstrap). The lines are sorted by their
+  bytes where they stand (`dm_bytes_lt` over the texts' byte lists, the order the bytes'
+  copies had); not Init's order of two texts, which is over their characters: equal to the
+  order of the bytes for UTF-8, but a program for it owes that fact of the encoding, and
+  the text's contract is the bytewise order the Rust reader's twin sorts by. What takes the
+  text keeps bytes for now and copies at its edge: the view's `program_text` (its
+  signature is the facilities' view's, to change with the compile session), a record's
+  message (`loader.shard` `both_cmp`); the table of Init's facts keeps byte lines and the
+  byte sort, moved to its file (`facts.shard` `facts_sort`), until its printer is converted
+  — a second merge sort for that time, not one sort that takes the order as a function.
+  The accessor of a symbol's text is a function of the symbol file; not `MkSym` matched in
+  the printer, which no file outside the symbol file does. The agent's choices, reported
+  with the pilot; the pilot itself is the owner's order (`LAW.md` §6, 43).
 - A symbol is written as an ordinary call, `(sym "x")`; not `(quote x)` kept as syntax — a
   form of the readers for one type is what rule 26 removes, and a call needs nothing of them.
   Assent: "(sym "x") sounds reasonable". `(quote x)` and the mark `'x` are refused with the
@@ -6136,5 +6175,29 @@ measurements; measure again before building on one.
   again on the bootstrap (`gen_pins.sh`: 206 rows, 988 names): the file differs from the
   one before in its date and in the eight names that are not ASCII, now literals. The
   census: 10,246 functions, 10,131 definitions, 115 programs; 2,059 obligations of 817
-  functions — 10,222, 10,107 and 2,056 of 814 at the landing before. Not measured: the
-  replay of Init before and after.
+  functions — 10,222, 10,107 and 2,056 of 814 at the landing before. On the runner
+  (pipeline 972 before; 973 and 976 after; each beside another pipeline for part of its
+  time): the replay of Init 1,813 s → 2,210 s and 2,224 s, its peak memory 26.3 → 24.6 GB;
+  the check of the toolchain's sources, where every load checks every proof of Init itself,
+  2,493 s → 3,687 s and 3,525 s — a root that holds a symbol checks Init's UTF-8 theory
+  there, as it does not where the replay's record stands. The `native` job is no longer
+  for it: the compile step's build programs, which run beside that check, are the longer
+  (6,737 s; 7,154 s and 6,142 s).
+- A printer on `String` (2026-12-21, the dev box; `perf stat -e instructions:u`, a load of
+  the loader's root with K's directory and the facilities', read as programs alone, with
+  `--dump` and without, the difference being the printing of the program's text: 10,740
+  lines, 3.8 MB — 10,735 before, the change's own five functions). On the binary: the
+  printing 10.38 → 10.64 ×10⁹, a fortieth more, in a run of 110 ×10⁹. On the bootstrap:
+  92.99 → 97.50 ×10⁹, a twentieth more, in a run of 2,121 ×10⁹; the printing of a test's
+  root whose lines are mostly the bytes of string literals, a number each (`sexpr_test`,
+  193 lines), 3.68 → 3.82 ×10⁹. What it changed, beside the type: a name's text is taken
+  as it stands where its bytes were copied, the lines are sorted by their bytes where they
+  stand, a number's digits go through Init's characters and their encoding, and each line
+  is copied once to bytes where the view hands it on. The text is byte for byte the Rust
+  reader's on all 32 closures (191,837 declarations) on the bootstrap, and the checked load
+  of the loader's root gives it too. The census: 10,251 functions, 10,136 definitions, 115
+  programs; 2,063 obligations of 819 functions — the five new functions all definitions.
+- The view's call for a function's value (2026-12-21; `program_value`): the census 10,253
+  functions, 10,137 definitions, 116 programs — the call itself a program, its worker a
+  definition; parity's declarations 191,854 for 191,837. Its cost on a function the size a
+  build asks of it was not measured here.
