@@ -1632,11 +1632,15 @@ admitted that the logic does not derive.
     `ByteArray.IsValidUTF8`; a text is a `String` and back; and each function but the cuts,
     which are the library's own (ruling 58), is Lean's. CI checks it with the library's
     files, and a test holds the module's own files to citing nothing of Lean's text. The
-    agent's, reported with it: that the tie is a plain file and a consumer of the module;
-    that it cites the equations `utf8.shard` and `string.shard` prove of Lean's functions
-    until those files go; and three requirements the view gained for it. Not built: the
-    literal; K's names and the toolchain's calls on it, so `string.shard` and `utf8.shard`
-    stand (`OPEN.md` §3).
+    agent's, reported with it as six choices: that the tie is a plain file and a consumer
+    of the module, where ruling 64 has the library's work in modules — no program's file
+    imports it —; that it cites the equations `utf8.shard` and `string.shard` prove of
+    Lean's functions until those files go; that the seven cuts have no tie; three
+    requirements the view gained for it; that the test of what the module fetches is a test
+    of what its files cite; and that a fact of a byte's bits is tried on every such number,
+    K running the test. The owner: "Those choices are fine, bring the literal design". (A
+    bare assent: checkpoints, each cheap to reopen.) Not built: the literal; K's names and
+    the toolchain's calls on it, so `string.shard` and `utf8.shard` stand (`OPEN.md` §3).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts
