@@ -110,12 +110,13 @@ test read them as programs alone and pass the proofs over. The files elsewhere c
 system.
 
 **Build and gates.** 77 test entrypoints run on both engines and their outputs are compared byte for
-byte. With the full replay of Init and the layout check, the whole gate takes about two hours
-in CI on an idle runner, its jobs side by side: the time of the longest, `native`, of which the
-compile step's build programs were 89 minutes while each searched for its proofs, the
-lexer's 67 of them. They replay kept proofs now (§6) — the lexer's run three minutes on the
-development machine, where it was eighteen —, and the pipeline's time with that is not
-measured yet. The gate is not run whole on the development machine.
+byte. With the full replay of Init and the layout check, the whole gate takes about an hour and
+a quarter in CI where no job waits for a place, its jobs side by side (pipeline 1001, other jobs
+beside them on the runner; not measured on an idle one): `v3` and `native` are each a little over
+seventy minutes. `native`'s longest chain is the check of the toolchain's sources, 57 minutes
+after an 11 minute build; the compile step's build programs, which replay the proofs kept for
+them (§6), are 37 minutes beside it, the lexer's run 9 of them — 81 to 89 while each searched
+for its proofs, the lexer's 55 to 67. The gate is not run whole on the development machine.
 
 ## 3. What is in the tree
 
