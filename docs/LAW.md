@@ -171,6 +171,17 @@ The detail, file by file, is in `KERNEL.md`.
   the two exports are held to be one by the byte counts and the sha256 the record names,
   and the cache is believed as it is for a pass on record. CI's check of the toolchain's
   own sources takes no theorem so.
+- Where a load takes a theorem of a FILE by its statement (`--proved`, `LANGUAGE.md` "A
+  file's proofs taken as checked"), for that theorem's proof: that the record under the
+  directory given is what this loader wrote when a load checked the file whole, on the files
+  the record names, and that nothing altered it since — the directory is believed as a
+  build's outputs are —; that a file of the size and the SHA-256 a record names is the bytes
+  that were checked: a digest stands for the bytes here, and no copy is kept or compared
+  (ruling 60); and the loader's bookkeeping for it — the comparison of what a record names
+  with what the load read, the statement read again from the source and held to the
+  record's key, and the axioms a record states in the theorem's place. K ran, in another
+  process. A load without the flag rests on none of this; no build and no gate of the tree
+  loads so but the test of it, and the link refuses a load that did (ruling 40).
 - That the check of the toolchain's own sources is the check of what was built. A build reads
   those sources as programs alone and passes every proof over (ruling 43) — Init's among
   them: a theorem of Init enters a build's environment by its statement, as an axiom K
@@ -1416,8 +1427,8 @@ admitted that the logic does not derive.
     owner's when it is come to.
 
 58. *Lean's Init is a reference the library is proven against; the definitions the system
-    runs are the library's own.* (Rulings 53 to 57 are the compile system's and stand on its
-    branch.) Under ruling 43's "Also Init's pattern functions" the agent had built, as a
+    runs are the library's own.* (Rulings 53 to 57, and 59, are the compile system's and
+    stand on its branch.) Under ruling 43's "Also Init's pattern functions" the agent had built, as a
     trial outside the tree's history, Init's `String.startsWith` and `String.endsWith` as
     programs called by Init's names — a form of `realize` for a call of a function that takes
     an instance, one more rule of reading in the three readers of programs, the Rust reader
@@ -1518,6 +1529,51 @@ admitted that the logic does not derive.
     their descriptions as implicit binders; and that the record as one piece and the
     prover of a claim's lemma are not built.
 
+60. *A file's proofs are taken as checked under a record of its check; the source is the one
+    artifact.* Ruling 58 left owed "a form of a library distributed already checked", and the
+    agent had sketched one: the library's terms and statements written out beside a record
+    of the check, the form Lean's export has. The owner: "My hesitation in "distribute the
+    library already checked" is that I would rather not maintain a duplicate copy of the
+    source, or worry yet about the burden of removing material from library elements
+    distributed to a user. The additional runtime tax of parsing a shard file that contains
+    proof work you are not interested in should not be a significant tax in the long run. I do
+    agree that libraries should be distributed with the expectation that they are checked with
+    CI and may optionally be checked at the point of use if the need requires that level of
+    paranoia. What are your thoughts, and was your concept something slightly different from
+    what I am pointing at?" (Given with its reasons.) The agent answered that its concept had
+    been a second artifact and that the owner's is the better one — the source the only
+    artifact, a load passing over proofs that a record says were checked, a flag that checks
+    everything —, that such a load still needs a small record beside the source: which bytes
+    were checked, and what each theorem rests on; and asked whether to build that as a trial
+    for `v3/std` and bring the design and its measurements before anything was pushed. The
+    owner: "Yes, build the trial for v3/std first". The trial was reported with what it
+    measured (`DECISIONS.md`, Measured) and four decisions, a lean each: a file named by its
+    size and SHA-256, with no copy kept, where a kept check compares bytes; the records in a
+    directory that any checking load fills, and not beside the source written by a release
+    step; the key of a statement left walking through proofs, a record carrying for it what
+    each proof cites; and plain files only, a file that sees a view to be designed
+    separately. The owner: "This looks good. Let's land the trial on main as built, merge
+    search, and push." (An assent to four stated leans with no reason given: checkpoints,
+    each cheap to reopen.) What it settles: a library is distributed as its source and
+    nothing else; a load given `--proved` takes a theorem of a plain file by its statement
+    where a record of the file's check names the bytes it read, and the load without the
+    flag checks every proof (`LANGUAGE.md`, "A file's proofs taken as checked"; §4); the
+    second artifact is set aside. Rule 19 and `SHAPE.md` §5 stand as written: a digest is no
+    identity of a declaration, and stands for a file's bytes in this record by the belief §4
+    states, as the replay's record does between two jobs of a pipeline (ruling 43). The
+    agent's, found in building and reported with the trial: a record names, for each theorem,
+    the load's own declarations its proof cites, since the key of a statement reaches
+    through proofs; the base every file sees is the loader's own text, named in a record by
+    the digest of that text; a load that failed in a file writes no record of it. The
+    agent's, added after the assent and not put to the owner: the link of a load that took a
+    theorem so is refused (`link_proved`), so that the file of an executable is still written
+    only where K checked, in that run, everything its theorem rests on (ruling 40), and a
+    session that keeps checks or is not a plain checking load takes no record. Not ruled:
+    records for a file that sees a view — a program's claim — and for a sealed directory;
+    whether records are ever written by CI or a release and carried with a library, and what
+    a consumer then believes; any build or gate that loads so; and what of ruling 40 a link
+    over records would keep.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
@@ -1529,6 +1585,9 @@ the agent's and has not been read by the owner.
 
 §4's list for an executable a build of the compile system wrote is written from rulings 35,
 40 and 55; its wording is the agent's and has not been read by the owner.
+
+§4's clause on a file's proofs taken as checked is written from ruling 60; its wording is the
+agent's and has not been read by the owner.
 
 Rule 21's text is written from ruling 15, which the owner gave as "One minor adjustment to Rule
 21" on reading the rule; its second slow check is written from their go-ahead for the ordinary

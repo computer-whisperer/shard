@@ -1,0 +1,129 @@
+;;; v3/meta/sha256.shard — the SHA-256 of a list of bytes (FIPS 180-4), by which a record of a
+;;; file's check names the bytes that were checked (proved.shard). A word is a number below
+;;; 2^32; the digest is its eight words, most significant byte first, as thirty-two bytes.
+;;; Held to `sha256sum` by v3/meta/test/sha256_test.shard, on fixed inputs, and by
+;;; v3/kernel/test/proved_test.sh, on the files a load reads.
+(import "../kernel/util.shard")
+(import "../kernel/descent.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use kernel.descent)
+(use kernel.util)
+
+;; ---- words ---------------------------------------------------------------------------------------
+(fn sha_w ((x Int)) Int (mod x 4294967296))
+;; a word turned right by n bits: m is 2^n, p is 2^(32-n)
+(fn sha_rot ((x Int) (n Nat) (m Int) (p Int)) Int (+ (bshr x n) (* (mod x m) p)))
+(fn sha_s0 ((x Int)) Int
+  (bxor (sha_rot x 7 128 33554432) (bxor (sha_rot x 18 262144 16384) (bshr x 3))))
+(fn sha_s1 ((x Int)) Int
+  (bxor (sha_rot x 17 131072 32768) (bxor (sha_rot x 19 524288 8192) (bshr x 10))))
+(fn sha_e0 ((x Int)) Int
+  (bxor (sha_rot x 2 4 1073741824) (bxor (sha_rot x 13 8192 524288) (sha_rot x 22 4194304 1024))))
+(fn sha_e1 ((x Int)) Int
+  (bxor (sha_rot x 6 64 67108864) (bxor (sha_rot x 11 2048 2097152) (sha_rot x 25 33554432 128))))
+(fn sha_ch ((e Int) (f Int) (g Int)) Int (bxor (band e f) (band (bxor e 4294967295) g)))
+(fn sha_maj ((a Int) (b Int) (c Int)) Int (bxor (band a b) (bxor (band a c) (band b c))))
+(fn sha_k () (List Int)
+  (list 1116352408 1899447441 3049323471 3921009573 961987163 1508970993 2453635748 2870763221
+    3624381080 310598401 607225278 1426881987 1925078388 2162078206 2614888103 3248222580 3835390401
+    4022224774 264347078 604807628 770255983 1249150122 1555081692 1996064986 2554220882 2821834349
+    2952996808 3210313671 3336571891 3584528711 113926993 338241895 666307205 773529912 1294757372
+    1396182291 1695183700 1986661051 2177026350 2456956037 2730485921 2820302411 3259730800
+    3345764771 3516065817 3600352804 4094571909 275423344 430227734 506948616 659060556 883997877
+    958139571 1322822218 1537002063 1747873779 1955562222 2024104815 2227730452 2361852424
+    2428436474 2756734187 3204031479 3329325298))
+
+;; ---- a block -------------------------------------------------------------------------------------
+;; the eight words of the state
+(type Sha8 (Sha8 Int Int Int Int Int Int Int Int))
+(fn sha_start () Sha8
+  (Sha8 1779033703 3144134277 1013904242 2773480762 1359893119 2600822924 528734635 1541459225))
+;; the k-th element of a list, 0 past its end
+(fn sha_at ((xs (List Int)) (k Int)) Int
+  (measure (struct xs))
+  (match xs
+    (nil 0)
+    ((cons x r) (if (< k 1) x (sha_at r (- k 1))))))
+;; the schedule extended by `n` words: `ws` holds the words so far, the newest first
+(fn sha_extend ((n (List Int)) (ws (List Int))) (List Int)
+  (measure (struct n))
+  (match n
+    (nil ws)
+    ((cons _ r)
+     (sha_extend r
+       (cons
+         (sha_w
+           (+ (+ (sha_s1 (sha_at ws 1)) (sha_at ws 6)) (+ (sha_s0 (sha_at ws 14)) (sha_at ws 15))))
+         ws)))))
+;; sixty-four rounds: the constants and the schedule's words side by side
+(fn sha_rounds
+  ((ks (List Int)) (ws (List Int)) (a Int) (b Int) (c Int) (d Int) (e Int) (f Int) (g Int) (h Int))
+  Sha8
+  (measure (struct ks))
+  (match ks
+    (nil (Sha8 a b c d e f g h))
+    ((cons k kr)
+     (match ws
+       (nil (Sha8 a b c d e f g h))
+       ((cons w wr)
+        (let ((t1 (+ (+ h (sha_e1 e)) (+ (sha_ch e f g) (+ k w)))))
+          (sha_rounds kr wr (sha_w (+ t1 (+ (sha_e0 a) (sha_maj a b c)))) a b c (sha_w (+ d t1)) e f
+            g)))))))
+;; a block of sixteen words, given oldest first, taken into the state
+(fn sha_block ((st Sha8) (ws (List Int))) Sha8
+  (match st
+    ((Sha8 a b c d e f g h)
+     (match (sha_rounds (sha_k) (rev (sha_extend (List.drop 16 (sha_k)) (rev ws))) a b c d e f g h)
+       ((Sha8 a2 b2 c2 d2 e2 f2 g2 h2)
+        (Sha8 (sha_w (+ a a2)) (sha_w (+ b b2)) (sha_w (+ c c2)) (sha_w (+ d d2)) (sha_w (+ e e2))
+          (sha_w (+ f f2))
+          (sha_w (+ g g2))
+          (sha_w (+ h h2))))))))
+
+;; ---- a message -----------------------------------------------------------------------------------
+;; bytes as words, four bytes a word, the most significant first
+(fn sha_words ((bs (List Int))) (List Int)
+  (measure (struct bs))
+  (match bs
+    ((cons a (cons b (cons c (cons d r))))
+     (cons (+ (* a 16777216) (+ (* b 65536) (+ (* c 256) d))) (sha_words r)))
+    (_ nil)))
+;; the words taken sixteen at a time: `cur` the block so far, newest first, `n` its count
+(fn sha_go ((ws (List Int)) (cur (List Int)) (n Int) (st Sha8)) Sha8
+  (measure (struct ws))
+  (match ws
+    (nil st)
+    ((cons w r)
+     (if (< n 15) (sha_go r (cons w cur) (+ n 1) st)
+     (sha_go r nil 0 (sha_block st (rev (cons w cur))))))))
+(fn sha_zeros ((k Int) (acc (List Int))) (List Int)
+  (measure (Int.natAbs k))
+  (if (< k 1) acc (sha_zeros (- k 1) (cons 0 acc))))
+(fulfills sha_zeros.dec_1 (by (intro p h) (exact (natAbs_pred (proj PProd 0 p) h))))
+;; a number as eight bytes, the most significant first
+(fn sha_be8 ((n Int)) (List Int)
+  (list (mod (bshr n 56) 256) (mod (bshr n 48) 256) (mod (bshr n 40) 256) (mod (bshr n 32) 256)
+    (mod (bshr n 24) 256)
+    (mod (bshr n 16) 256)
+    (mod (bshr n 8) 256)
+    (mod n 256)))
+(fn sha_be4 ((w Int) (acc (List Int))) (List Int)
+  (cons (bshr w 24) (cons (mod (bshr w 16) 256) (cons (mod (bshr w 8) 256) (cons (mod w 256) acc)))))
+;; the message padded: a byte 128, zeros to eight bytes short of a block, the count of bits
+(fn sha_padded ((bs (List Int))) (List Int)
+  (let ((n (List.length bs)))
+    (append bs (cons 128 (sha_zeros (mod (- 55 (Int.ofNat n)) 64) (sha_be8 (* 8 (Int.ofNat n))))))))
+;; the digest's thirty-two bytes
+(fn sha256 ((bs (List Int))) (List Int)
+  (match (sha_go (sha_words (sha_padded bs)) nil 0 (sha_start))
+    ((Sha8 a b c d e f g h)
+     (sha_be4 a
+       (sha_be4 b (sha_be4 c (sha_be4 d (sha_be4 e (sha_be4 f (sha_be4 g (sha_be4 h nil)))))))))))
+;; a list of bytes as lowercase hexadecimal
+(fn sha_hex_digit ((d Int)) Int (if (< d 10) (+ 48 d) (+ 87 d)))
+(fn sha_hex ((bs (List Int))) (List Int)
+  (measure (struct bs))
+  (match bs
+    (nil nil)
+    ((cons b r) (cons (sha_hex_digit (bshr b 4)) (cons (sha_hex_digit (mod b 16)) (sha_hex r))))))

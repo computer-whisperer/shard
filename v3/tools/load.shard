@@ -6,7 +6,7 @@
 ;;;   eval direct v3/tools/load.shard COMMON --run MODULE.FN [--fuel N] [--trace FILE]
 ;;;     [--lowered] FILE… [-- ARG…]
 ;;;   COMMON = --root DIR [--init EXPORT --init-index INDEX] [--instance-budget N] [--state]
-;;;            [--facts OUT] [--unchecked] [--link] [--kept DIR] [--init-whole]
+;;;            [--facts OUT] [--unchecked] [--link] [--kept DIR] [--proved DIR] [--init-whole]
 ;;; loads each FILE (under DIR, spelled from the same base) as a module with
 ;;; its imports (the view's `load_file`) and prints the records (docs/LANGUAGE.md "What
 ;;; the loader prints") — one line per module and declaration —
@@ -37,6 +37,18 @@
 ;;; used`, `checked`, `unkept` or `failed`, then the check's records. DIR must exist. Refused
 ;;; with --link, --state, --both, --unchecked and --facts, which ask for what a kept check does
 ;;; not hold.
+;;; `--proved DIR`: the load takes files' proofs as checked (`session_proved`; docs/LANGUAGE.md
+;;; "A file's proofs taken as checked"). Of each plain file it reads whole — no view, no
+;;; implementation, no file inside a sealed directory, and none that sees a view — it writes a
+;;; record under DIR: the files that reading read, each by its size and SHA-256, and the
+;;; theorems K accepted on Lean's three axioms alone. Where the record there names what this
+;;; load read, a theorem it names enters by its statement — K is handed the axiom of its name
+;;; and type, its proof is not checked again — and a record states the theorem's own axioms in
+;;; its place: the records are those of the load that checks every proof, and one line before
+;;; the counts says how much was taken so (`FILES: N theorems of M files by statement …`). DIR
+;;; must exist. Refused with --kept, --state, --both, --unchecked and --facts; and the link of
+;;; a load that took a theorem so is refused by the loader (`LOAD-ERROR DIR link_proved`): a
+;;; LINK record is K's check, in this load, of everything under a view's parameter.
 ;;; `--unchecked`: every `fn` is read as a program alone (`RUNNABLE fn F why=unchecked
 ;;; route=e_first`): nothing checks its types and it has no definition, so a type error is not
 ;;; refused. A `theorem` and a `fulfills` are passed over: the functions they speak of have no
@@ -118,6 +130,7 @@
   (unchecked Bool)  ; every fn a program alone
   (link Bool)  ; the link after the files
   (kept (List Int))  ; the directory of kept checks; empty: none
+  (proved (List Int))  ; the directory of the records of files' checks; empty: none
   (whole Bool))  ; Init's proofs checked by this load, the replay's record or none
 (fn parse_args ((args (List (List Int))) (a Args)) Args
   (measure (struct args))
@@ -147,7 +160,8 @@
             (bool_or (int_list_eq x (utf8 "--emit"))
               (bool_or (int_list_eq x (utf8 "--instance-budget"))
                 (bool_or (int_list_eq x (utf8 "--trace"))
-                  (bool_or (int_list_eq x (utf8 "--facts")) (int_list_eq x (utf8 "--kept"))))))))))))
+                  (bool_or (int_list_eq x (utf8 "--facts"))
+                    (bool_or (int_list_eq x (utf8 "--kept")) (int_list_eq x (utf8 "--proved")))))))))))))
 (fn flag_value ((a Args) (x (List Int)) (v (List Int))) Args
   (if (int_list_eq x (utf8 "--root")) (with Args a (root v))
   (if (int_list_eq x (utf8 "--init")) (with Args a (export v))
@@ -158,7 +172,8 @@
   (if (int_list_eq x (utf8 "--instance-budget")) (with Args a (budget (digits_val v 0)))
   (if (int_list_eq x (utf8 "--facts")) (with Args a (facts v))
   (if (int_list_eq x (utf8 "--kept")) (with Args a (kept v))
-  (with Args a (trace v))))))))))))
+  (if (int_list_eq x (utf8 "--proved")) (with Args a (proved v))
+  (with Args a (trace v)))))))))))))
 
 ;; the fuel of a run where the command line names none
 (fn default_fuel () Int 1000000000000)
@@ -196,6 +211,7 @@
               (unchecked false)
               (link false)
               (kept nil)
+              (proved nil)
               (whole false)))))
        (let ((s0 (load_flags a (session_start (Args.root a) (Args.export a) (Args.index a)))))
          (if (= (List.length (session_root s0)) 0)
@@ -206,6 +222,12 @@
                (utf8
                  "load: --kept is a plain checked load's: not with --link, --state, --both, --unchecked or --facts")
                w1))
+         (if (proved_misused a)
+           (exit 2
+             (write_line
+               (utf8
+                 "load: --proved is a plain checked load's: not with --kept, --state, --both, --unchecked or --facts")
+               w1))
          (if (Args.dump a) (main_dump s0 (Args.files a) (Args.facts a) w1)
          (if (< 0 (List.length (Args.emit a))) (main_emit s0 (Args.files a) (Args.emit a) w1)
          (match (Args.run a)
@@ -213,28 +235,48 @@
            ((some entry)
             (main_run s0 (Args.files a) entry (Args.argv a) (Args.fuel a) (Args.trace a)
               (Args.lowered a)
-              w1))))))))))))
+              w1)))))))))))))
 ;; the session under the command's --instance-budget, --state, --both, --unchecked,
-;; --init-whole and --kept
+;; --init-whole, --proved and --kept
 (fn load_flags ((a Args) (s Session)) Session
   (let
     ((s1 (if (< (Args.budget a) 0) s (session_budget s (Args.budget a))))
      (s2 (if (Args.state a) (session_states s1) s1))
      (s3 (if (Args.both a) (session_both s2) s2))
      (s4 (if (Args.unchecked a) (session_unchecked s3) s3))
-     (s5 (if (Args.whole a) (session_init_whole s4) s4)))
-    (if (< 0 (List.length (Args.kept a))) (session_kept s5 (Args.kept a)) s5)))
+     (s5 (if (Args.whole a) (session_init_whole s4) s4))
+     (s6 (if (< 0 (List.length (Args.proved a))) (session_proved s5 (Args.proved a)) s5)))
+    (if (< 0 (List.length (Args.kept a))) (session_kept s6 (Args.kept a)) s6)))
 ;; what a load that checks took of Init by statement, said once before the counts: how many
 ;; theorems, and the replay's record their proofs were checked under. Nothing where none was
 (fn print_init ((s Session) (w World)) World
-  (if (< 0 (init_stated s))
+  (print_proved s
+    (if (< 0 (init_stated s))
+      (write_line
+        (append (utf8 "INIT: ")
+          (append (show_nat (init_stated s))
+            (append (utf8 " theorems by statement, their proofs checked by the replay (")
+              (append (init_record s) (utf8 ")")))))
+        w)
+      w)))
+;; what a load took of its FILES by statement under the records of their checks (--proved),
+;; said once before the counts. Nothing where none was
+(fn print_proved ((s Session) (w World)) World
+  (if (< 0 (proved_files s))
     (write_line
-      (append (utf8 "INIT: ")
-        (append (show_nat (init_stated s))
-          (append (utf8 " theorems by statement, their proofs checked by the replay (")
-            (append (init_record s) (utf8 ")")))))
+      (append (utf8 "FILES: ")
+        (append (show_nat (proved_stated s))
+          (append (utf8 " theorems of ")
+            (append (show_nat (proved_files s))
+              (utf8 " files by statement, their proofs checked when the files' records were written")))))
       w)
     w))
+;; --proved beside a flag that asks for what a record of a file's check does not hold
+(fn proved_misused ((a Args)) Bool
+  (bool_and (< 0 (List.length (Args.proved a)))
+    (bool_or (< 0 (List.length (Args.kept a)))
+      (bool_or (Args.state a)
+        (bool_or (Args.both a) (bool_or (Args.unchecked a) (< 0 (List.length (Args.facts a)))))))))
 ;; --kept beside a flag that asks for what a kept check does not hold
 (fn kept_misused ((a Args)) Bool
   (bool_and (< 0 (List.length (Args.kept a)))

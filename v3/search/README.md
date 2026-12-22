@@ -173,7 +173,7 @@ the compile step gives its walks' side goals to it, and `findproof`
 | `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time, from the first bound asked for (`--first`; 1 unless given, and with the last bound for it one walk, depth first). For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
 | `finder.shard` | the search as a library: the problem as asked (`Ask`), the holes of the load (`placed_holes`: each hole a run of the goal reaches, with what its owner's body says of the names it is handed), the answer as a value (`find_in`; its code written as source trees by `filling_source` and `found_fn_source`, over `v3/meta/code.shard`), the records (`found_lines`), the code into the sidecars (`write_fills`) |
 | `find.shard` | the command over it: arguments, the load, `--batch`, `--closed`, `--write`, the exit code |
-| `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
+| `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `findproof.sh` (native only, under `V3_NATIVE=1` and in CI's `native` job): `findproof` over the theorems of `proofs/`, a line a theorem against `expected_proofs.txt`. `cost.sh`: what a build of the compile step costs, question by question — a measurement, no gate (below, "In a build"). `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
 
 ## What a verdict claims
 
@@ -302,7 +302,7 @@ $F --fuel-min 1000000 --fuel 4000000 --size 40 --goal $T.kjudge2.vs4 v3/search/t
 $F --size 40 --budget 300000000 --goal $T.kjudge4.lt12 v3/search/test/tasks/kjudge4.shard
 ```
 
-## A proof's path, the judge compiled (by hand: `findproof.shard`)
+## A proof's path, the judge compiled (`findproof.shard`; `test/findproof.sh`)
 
 The compile step's walk asks the search for a path of `v3/compile/outline.shard` — at each
 state of a proof a way taken, or skipped for the next — and answers the outline's three told
@@ -336,8 +336,14 @@ with theirs.
 
 Its test theorems: chains over a relation with a hypothesis that it is transitive
 (`test/proofs/chain.shard`: the middle term of each use is the elaborator's unknown until a
-fact settles it), and eleven lemmas of the compile system whose written proof is one term of
-lemmas applied to lemmas, stated again with the proof left out (`test/proofs/lib/`).
+fact settles it); the same kinds of work at hundreds and thousands of ways
+(`test/proofs/wide.shard`: the longest chain that three levels of a lemma's premises reach
+and one fact past it, a chain among facts that lead nowhere, rules that fail at their last
+premise, a statement nothing proves); and eleven lemmas of the compile system whose written
+proof is one term of lemmas applied to lemmas, stated again with the proof left out
+(`test/proofs/lib/`). `test/findproof.sh` holds each as a line of
+`test/expected_proofs.txt` — K's verdict, the search's, the judge's counts —, so a change
+of what a search tries, or of the order it tries it in, shows there.
 
 | the theorem | calls answered | ways applied | went through | a proof |
 |---|---|---|---|---|
@@ -346,6 +352,11 @@ lemmas applied to lemmas, stated again with the proof left out (`test/proofs/lib
 | a chain of 6 | 682 | 310 | 24 | found |
 | three `<=` in a row | 66 | 24 | 5 | found |
 | a relation's converse, which does not hold | 14 | 5 | 0 | none |
+| a chain of 8, the longest three levels reach | 2,338 | 1,097 | 61 | found |
+| a chain of 9 | 2,823 | 1,342 | 60 | none |
+| a chain of 6 among twelve facts that lead nowhere | 1,294 | 616 | 24 | found |
+| three rules deep, the first rule of each head failing at its last premise | 92 | 28 | 7 | found |
+| the same rules, a statement they do not prove | 170 | 75 | 4 | none |
 | `num.shard` `test_ltu_false_le` | 52 | 15 | 5 | found |
 | `num.shard` `pred_falls` | 43 | 11 | 4 | found |
 | `num.shard` `pred_falls_lt` | 36 | 10 | 3 | found |
@@ -360,7 +371,13 @@ lemmas applied to lemmas, stated again with the proof left out (`test/proofs/lib
 
 K accepts each proof found. The lemma of the compile system that is not proven, `sh_keep`,
 is stated at a definition its lemma's conclusion stands under, which a key does not see
-through. Asked for the smallest path first, the chains of 2, 4 and 6 are found
+through. A way applied to these statements is cheap — the 21 theorems are a second of
+search beside twenty of loads —, and a kit's size does not show on them: with the 63
+library lemmas of the lexer's kit set BEFORE the lemmas a proof needs, three of the
+compile system's lemmas above took one or two ways more each (26, 16 and 13 for 24, 15 and
+11), a lemma whose conclusion's key does not fit a goal not being tried on it. What a kit
+costs is what its lemmas that DO fit cost on a tie's goals, and that is measured on a
+build (below). Asked for the smallest path first, the chains of 2, 4 and 6 are found
 with 15, 56 and 335 ways applied: every way of every state on the way to a path, in the
 search of each goal that stands alone.
 
@@ -382,6 +399,22 @@ refusal that it was one, and its text is not built.
 
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 has other work on it, and its seconds are of no one load.
+
+Where a build's seconds go, by `test/cost.sh` — a build program's run with the moment each
+line was written, so each question has its seconds, and the whole beside an earlier run
+(`--against`): what a change of the prover costs or saves is read there, on real ties
+under real kits. One run each, the lexer's with other work on the machine (alone it is
+ten minutes):
+
+| the build | whole | the loads | the questions | the longest question | the file's theorem | the views' checks and the link |
+|---|---|---|---|---|---|---|
+| `own` | 15 s | 8 | 6 | 4 | none | 1 |
+| `up` | 77 s | 33 | 12, a view's own 3 | 10 | 8 | 21 |
+| `thrice` | 104 s | 42 | 34, a view's own 3 | 13 | 6 | 19 |
+| `lex` | 904 s | 43 | 791, a view's own 1 | 682 | 28 | 41 |
+
+A small program's build is its loads and K's checks, the search a seventh to a third of
+it; the lexer's is ONE question, its loop's tie, three quarters of the run.
 
 What is tried on a goal: the hypotheses and the lemmas whose key fits, no lemma that must
 leave a premise where no level is left, no lemma with a premise only a fact closes where
