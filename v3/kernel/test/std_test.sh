@@ -126,13 +126,13 @@ checks=$((checks+1)); grep -qxF "DISCHARGE std.text.Text type" "$OUT/load.txt" |
 for t in fromUTF8 toUTF8 'fromUTF8?' append utf8ByteSize beq ofNat ofInt startsWith endsWith 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.text.Text.$t defined" "$OUT/load.txt" || bad "std/text: Text.$t is not a definition of the implementation"
 done
-for t in utf8_ok_sound utf8_append Text.toUTF8_fromUTF8 Text.valid Text.ext 'Text.fromUTF8?_some' 'Text.fromUTF8?_isSome' Text.toUTF8_append Text.utf8ByteSize_is Text.eq_of_beq Text.beq_self Text.toUTF8_ofNat Text.toUTF8_ofInt Text.startsWith_is Text.endsWith_is 'Text.take?_is' 'Text.drop?_is' 'Text.dropPrefix?_is' 'Text.dropSuffix?_is' digits_go.dec_1 Text.splitOn.dec_1; do
+for t in utf8_ok_sound utf8_append utf8_ok_complete Text.toUTF8_fromUTF8 Text.valid Text.ext 'Text.fromUTF8?_some' 'Text.fromUTF8?_isSome' Text.toUTF8_append Text.utf8ByteSize_is Text.eq_of_beq Text.beq_self Text.toUTF8_ofNat Text.toUTF8_ofInt Text.startsWith_is Text.endsWith_is 'Text.take?_is' 'Text.drop?_is' 'Text.dropPrefix?_is' 'Text.dropSuffix?_is' digits_go.dec_1 Text.splitOn.dec_1; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.text.$t proved" "$OUT/load.txt" || bad "std/text: $t is not proved"
 done
-checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt")" = 37 ] || bad "std/text: $(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt") discharges, not the 37 held by name here: a parameter of the view is not held"
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt")" = 38 ] || bad "std/text: $(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt") discharges, not the 38 held by name here: a parameter of the view is not held"
 other=$(grep '^IMPL ACCEPT std\.text\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
 checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.text\.' "$OUT/load.txt")" -ge 100 ] || bad "std/text: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
-for t in hello_bytes number_size; do
+for t in hello_bytes number_size read_back; do
   checks=$((checks+1)); grep -qE "^LINK examples\.text\.module_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the text module's example: $t is not linked on no parameter"
 done
 left=$(grep '^LINK ' "$OUT/load.txt" | grep -vc ' params=$')

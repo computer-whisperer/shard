@@ -1623,10 +1623,10 @@ admitted that the logic does not derive.
     an invariant, a byte array carrying an assertion the checker vets: "On validity, agreed
     with the first wording." (An assent to a stated lean: a checkpoint.) Built of it: the
     text core, as the library's first module (`v3/std/text`; ruling 64) — the definition of
-    well-formed UTF-8, a decision for it proven sound, the opaque type and its functions,
-    the cuts among them, on bytes that are `Nat`s. The agent's, reported with it: that a
-    byte is a `Nat`; the functions' names; that a cut is the piece decided again; and what
-    the view's requirements state (`DECISIONS.md`, Files, modules and views). Not built:
+    well-formed UTF-8, a decision for it proven sound and complete, the opaque type and its
+    functions, the cuts among them, on bytes that are `Nat`s. The agent's, reported with it:
+    that a byte is a `Nat`; the functions' names; that a cut is the piece decided again; and
+    what the view's requirements state (`DECISIONS.md`, Files, modules and views). Not built:
     the file that ties the definition to Lean's, and the test of what the module fetches;
     the literal; K's names and the toolchain's calls on it, so `string.shard` and
     `utf8.shard` stand (`OPEN.md` §3).

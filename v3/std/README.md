@@ -214,7 +214,8 @@ take one apart.
 
 And of the definition: `utf8_ok_sound` — where the decision says yes the bytes are `Utf8`, so
 `(utf8_ok_sound BYTES (Eq.refl Bool.true))` is the evidence of bytes written out, K evaluating
-the decision — and `utf8_append`, valid bytes joined are valid.
+the decision —; `utf8_ok_complete` — the decision says yes on every list that is `Utf8`, so a
+text's own bytes are read back as a text —; and `utf8_append`, valid bytes joined are valid.
 
 **Inside.** Each definition of the view gets its program by a `realize` with the definition's
 own body; the digits' definition matches on its fuel, which a program cannot, so its program
@@ -223,9 +224,9 @@ in place. A cut is the piece decided again (`Text.fromUTF8?`); `Text.splitOn` go
 text after a separator and is a function by a measure, the count of the text's bytes, its
 descent `drop?_lt`. The lists' programs are `list.shard`'s.
 
-**Not here** (`docs/OPEN.md` §3): that `utf8_ok` says yes on every list `Utf8` holds; the file
-that proves `Utf8` to be Lean's `ByteArray.IsValidUTF8` and each function Lean's; what
-`Text.splitOn` answers, as a requirement; a string literal as this type — a literal is Init's
+**Not here** (`docs/OPEN.md` §3): the file that proves `Utf8` to be Lean's
+`ByteArray.IsValidUTF8` and each function Lean's; what `Text.splitOn` answers, as a
+requirement; a string literal as this type — a literal is Init's
 `String`, and `v3/examples/text/module_main.shard` takes one to a `Text` through its bytes —;
 and any toolchain source on it. `string.shard` and `utf8.shard` stand until those are built.
 

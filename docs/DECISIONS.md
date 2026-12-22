@@ -258,9 +258,10 @@ entries are explained under "Measured" at the end.
   - The definition is an inductive predicate on a list of bytes, `Utf8`, a rule for each
     length of a character, its premises the tests of Unicode's table 3-7 written as `Bool`
     functions K evaluates. The decision `utf8_ok` is a separate definition of the view,
-    proven sound in the implementation; a text's field is `Utf8 bytes` and not `utf8_ok
-    bytes = true` — the owner's "first wording". That the decision answers yes on every
-    list the definition holds is not proven yet (`OPEN.md` §3).
+    proven sound and complete in the implementation — its yes is the definition's, and it
+    says yes on every list the definition holds, a first byte passing one of its tests
+    alone —; a text's field is `Utf8 bytes` and not `utf8_ok bytes = true` — the owner's
+    "first wording".
   - A byte is a `Nat`. Not Lean's `UInt8` — a bit vector over `Fin`, which would bring
     Lean's byte and array types into the module's own files and into every proof about a
     byte —; not an `Int`. The definition's rules bound every byte of a text below 245, so
