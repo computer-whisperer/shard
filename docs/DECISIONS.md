@@ -4820,7 +4820,15 @@ entries are explained under "Measured" at the end.
   code it evaluates at runtime is interpreted in some form by that process. I don't think I
   ever described the subject code that we explore in a white-box manner as compiled." The
   builder's reading of that: the judge is to be subject code the search's machine runs,
-  and that machine's speed a cost to be paid down. What that judge is, is not ruled.
+  and that machine's speed a cost to be paid down. What that judge is, put to the owner as
+  two forms — A, "Proof actions written in shard for the search (apply a lemma, rewrite,
+  split a case), which the engine explores white-box. The real elaborator and checker then
+  replay whatever it finds."; B, the toolchain's own elaborator loaded as subject code,
+  which the machine cannot do today (it makes no host call, and a proof state the compiled
+  toolchain made cannot be handed into it) —: "A is the intent I have been trying to push
+  for the whole time. Go ahead with the proposal." (Given with its reason: the direction
+  stands until the owner reopens it. Nothing of it is built and no order of work is ruled;
+  the judge outside the machine is what every search for a proof runs until then.)
 - A walk's search leaves out two kinds of work, and finds what it found (`v3/compile/keys.shard`,
   "a premise no application settles"; `judge.shard`, "a goal that stands alone"). WHERE NO LEVEL IS LEFT for
   a premise, a lemma that must leave one is not applied: an application there is thrown away
