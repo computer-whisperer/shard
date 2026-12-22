@@ -36,6 +36,7 @@
 (import "thread.shard")
 (import "dump.shard")
 (import "kept.shard")
+(import "proved.shard")
 (import "../ast/base.shard")
 (import "../ast/records.shard")
 (use Init.Bool false true)
@@ -48,6 +49,8 @@
 (use kernel.descent)
 (use meta.EEnt)
 (use meta.EHit)
+(use meta.PvFile)
+(use meta.PvThm)
 (use meta.EInfo)
 (use kernel.expr)
 (use kernel.host)
@@ -411,6 +414,11 @@
   (keep (List Int))  ; the directory the load's kept checks are read from and written to (the view's `session_kept`, the driver's --kept); empty: the load keeps none and uses none
   (src KcSrc)  ; where the load's files are read from (ld_read): the host; the host with each read noted, in a check that may be kept; the files of a record
   (rested (List KcOf))  ; the kept checks the load rests on, newest first (kc_take)
+  (pdir (List Int))  ; the directory the records of files' checks are read from and written to (the view's `session_proved`, the driver's --proved); empty: the load takes no file's proofs as checked
+  (seen (List PvFile))  ; under --proved: every read the load made of the tree, the last first, each by its path, its size and SHA-256, or as absent (ld_read)
+  (ptaken (IntMap (List (Prod Name Int))))  ; the theorems of FILES the load took by their statements under such a record, each with the mask of the three axioms the record gives it (stated_out); a re-rooted load starts with none
+  (nproved Int)  ; how many `ptaken` holds
+  (pfiles Int)  ; how many files the load read so
   (start (Option Load)))  ; the fresh start the load's kept checks begin from, made at the first of them (kc_start)
 (fn load0 ((root (List (List Int)))) Load
   (make Load (root root) (env (env_empty)) (memo (memos_empty)) (mods nil) (init InitNone)
@@ -455,6 +463,11 @@
     (keep nil)
     (src KcHost)
     (rested nil)
+    (pdir nil)
+    (seen nil)
+    (ptaken IMEmpty)
+    (nproved 0)
+    (pfiles 0)
     (start none)))
 ;; a fresh root load from a load's Init state: the Init load carried — the
 ;; base's environment of Init alone, its records and ordinals, the export and index handle;
@@ -474,10 +487,14 @@
        (ntaken (Load.ntaken l))
        (whole (Load.whole l))
        (budget (Load.budget l))
-       (keep (Load.keep l))))
+       (keep (Load.keep l))
+       (pdir (Load.pdir l))
+       (seen (pv_seen0 (Load.pdir l)))))
     (i
       (with Load (load0 root) (init i) (whole (Load.whole l)) (budget (Load.budget l))
-        (keep (Load.keep l))))))
+        (keep (Load.keep l))
+        (pdir (Load.pdir l))
+        (seen (pv_seen0 (Load.pdir l)))))))
 ;; has the load declared nothing? Every admission of a native declaration enters the
 ;; declaration table (tbl) with the environment it extends
 (fn ld_undeclared ((l Load)) Bool
@@ -610,6 +627,34 @@
 ;; file (kc_plain refuses such a reading). Lean's export is not read here: it is the index's
 ;; to read by ranges, and a record names it by the index's header
 (fn ld_read ((l Load) (rel (List Int)) (w World)) (Prod (Prod Load (Option (List Int))) World)
+  (match (ld_read_src l rel w)
+    ((Prod.mk (Prod.mk l1 r) w1)
+     (Prod.mk
+       (Prod.mk (if (pv_on l1) (with Load l1 (seen (cons (pv_seen rel r) (Load.seen l1)))) l1) r)
+       w1))))
+;; whether the load takes files' proofs as checked: asked to (--proved), and a plain load that
+;; checks — no kept checks beside it, not the reading of programs alone, not both readings,
+;; not the state's check, no prover's session (as a kept check asks: kc_applies)
+(fn pv_on ((l Load)) Bool
+  (bool_and (< 0 (List.length (Load.pdir l)))
+    (bool_and (= (List.length (Load.keep l)) 0)
+      (bool_and (bool_not (Load.unchecked l))
+        (bool_and (bool_not (Load.both l))
+          (bool_and (sym_eq (Load.mode l) (sym "off"))
+            (bool_and (= (List.length (Load.kit l)) 0)
+              (match (Load.states l)
+                (none true)
+                ((some _) false)))))))))
+;; what such a load holds before it reads a file: the base every file sees is the loader's own
+;; text and no file of the tree (base_source), named by the path its records name, with no
+;; sidecar
+(fn pv_seen0 ((dir (List Int))) (List PvFile)
+  (match dir
+    (nil nil)
+    ((cons _ _)
+     (list (pv_seen (join_path (base_rel)) (some (base_source)))
+       (pv_seen (append (drop_shard_suffix (join_path (base_rel))) (utf8 ".auto.shard")) none)))))
+(fn ld_read_src ((l Load) (rel (List Int)) (w World)) (Prod (Prod Load (Option (List Int))) World)
   (match (Load.src l)
     (KcHost
       (match (read_file (root_path l rel) w)
@@ -974,7 +1019,9 @@
   (impl Bool)
   (taken (List (List Int)))
   (ecount Int)
-  (bins (List SExpr)))
+  (bins (List SExpr))
+  (proved (List PvThm))  ; the file is read BY STATEMENT under the record of its check (pv_try): the theorems the record names
+  (pok (List Name)))  ; under --proved, in a file read whole: its theorem forms that read as one theorem and nothing more — what a record of this reading may name (decl_done)
 ;; a file's context as its reading begins: nothing opened, itself alone visible
 (fn fx_start ((mp Name) (ip Name) (rel (List (List Int))) (view Bool) (autos (List Auto))) Fx
   (make Fx (module mp) (ident ip) (parts rel) (opened nil) (vis (list mp)) (trusts nil)
@@ -984,7 +1031,9 @@
     (impl false)
     (taken nil)
     (ecount 0)
-    (bins nil)))
+    (bins nil)
+    (proved nil)
+    (pok nil)))
 ;; a form's reading at the depth it was read at: a question among the forms a derivation
 ;; generated is nobody's to answer — no derivation writes an `auto` — and is left
 (fn rd_at ((depth Int) (rd RDecl)) RDecl
@@ -1118,7 +1167,9 @@
 ;; it in a load that holds none, and in a load that reads programs alone, whose records name
 ;; what it took by statement
 (fn ld_stated_out ((l Load) (axs (List Name))) (List Name)
-  (if (bool_or (Load.unchecked l) (= (Load.ntaken l) 0)) axs (stated_out (Load.taken l) axs)))
+  (if (Load.unchecked l) axs
+  (let ((a1 (if (= (Load.ntaken l) 0) axs (stated_out (Load.taken l) axs))))
+    (if (= (Load.nproved l) 0) a1 (stated_out (Load.ptaken l) a1)))))
 ;; the same over several loads: the main line and each fork, at the link — the linked
 ;; environment holds what each of them fetched
 (fn ld_stated_out_all ((ls (List Load)) (axs (List Name))) (List Name)
@@ -1567,10 +1618,7 @@
                       " is a fn or an extern of the program with no constant of K behind it: a declaration under its name would give the name a meaning its program does not have — declare another name"))))
               f)
           (if (bool_and (sym_eq h (sym "def")) (def_measured s)) (load_ldef l f s 2)  ; a def that recurses: the fn pipeline's K half
-          (match
-            (rd_plain l sc (fx_file f) Anon
-              (rd_at depth (read_decl_autos sc (Load.env l) s (req_ctx l f) (Load.mode l))))
-            ((Prod.mk l rd) (decl_done l f s rd)))))))))))))))))
+          (load_plain_or_proved l f s depth)))))))))))))))
 ;; a form the reader read: what it declares admitted, its refusal or its pending proof
 ;; recorded — or, where the reader asks for the proof, the question kept for whoever holds the
 ;; reading (Load.asked), whose answer comes back through here as the reading it stands for
@@ -1583,11 +1631,111 @@
     ((RDParam d kind arity)
      (match (admit_param l f d kind arity)
        ((Prod.mk l1 f1) (Prod.mk (add_e_twin l1 f1 s) f1))))
-    ((RDOk ds) (admit_read l f s ds))
+    ((RDOk ds) (admit_read l (pv_note l f s ds) s ds))
     ((RDWants a) (Prod.mk (ld_ask l (Asking AskTheorem a s (refetches))) f))
     (_
       (Prod.mk (ld_rec l (RLoadErr (fx_file f) (sym "bad_directive") (utf8 "an unhandled reading")))
         f))))
+;; ---- a file's proofs taken as checked (proved.shard) ------------------------------------------
+;; A load given a directory of records (--proved) reads a file whose record stands BY
+;; STATEMENT: each theorem form the record names reaches K as the axiom of its name and type,
+;; its proof passed over, and its acceptance is recorded with what the record's check gave it —
+;; K's identity hash of the theorem, and the axioms it rests on. So the load's records, and the
+;; module's hash made of them, are those of the load that checks every proof. The theorem's
+;; name joins the names such a load took (Load.ptaken), and gives its place in every closure
+;; that rests on it to those axioms (ld_stated_out), as a theorem of Init taken under the
+;; replay's record does. A theorem whose statement this loader keys otherwise than the record
+;; has it, or whose stated form does not read as one axiom, is read whole. Everything else of
+;; the file is read as ever: K admits every declaration, and nothing of K changes.
+;;
+;; a form as the reader is asked for it: a theorem form the record names as the axiom of its
+;; statement, any other as it stands
+(fn pv_drop_last ((xs (List SExpr))) (List SExpr)
+  (measure (struct xs))
+  (match xs
+    (nil nil)
+    ((cons x r)
+     (match r
+       (nil nil)
+       ((cons _ _) (cons x (pv_drop_last r)))))))
+(fn pv_stated_form ((s SExpr)) SExpr
+  (match s
+    ((SList (cons _ r)) (SList (cons (SSym (sym "axiom")) (pv_drop_last r))))
+    (_ s)))
+(fn pv_named ((f Fx) (sc Scope) (s SExpr)) (Option PvThm)
+  (match (Fx.proved f)
+    (nil none)
+    (ts (if (sym_eq (form_head s) (sym "theorem")) (pv_thm ts (form_name sc s)) none))))
+(fn pv_asked ((f Fx) (sc Scope) (forms (List SExpr))) (List SExpr)
+  (measure (struct forms))
+  (match forms
+    (nil nil)
+    ((cons s r)
+     (match (pv_named f sc s)
+       ((some _) (cons (pv_stated_form s) (pv_asked f sc r)))
+       (none (cons s (pv_asked f sc r)))))))
+;; a form read plainly: the reader's reading of it, admitted and recorded
+(fn load_plain ((l Load) (f Fx) (s SExpr) (depth Int)) (Prod Load Fx)
+  (match
+    (rd_plain l (fx_scope l f) (fx_file f) Anon
+      (rd_at depth (read_decl_autos (fx_scope l f) (Load.env l) s (req_ctx l f) (Load.mode l))))
+    ((Prod.mk l1 rd) (decl_done l1 f s rd))))
+(fn load_plain_or_proved ((l Load) (f Fx) (s SExpr) (depth Int)) (Prod Load Fx)
+  (match (pv_named f (fx_scope l f) s)
+    (none (load_plain l f s depth))
+    ((some t) (load_proved l f s t depth))))
+(fn load_proved ((l Load) (f Fx) (s SExpr) (t PvThm) (depth Int)) (Prod Load Fx)
+  (match
+    (rd_plain l (fx_scope l f) (fx_file f) Anon
+      (rd_at depth
+        (read_decl_autos (fx_scope l f) (Load.env l) (pv_stated_form s) (req_ctx l f) (Load.mode l))))
+    ((Prod.mk l1 rd)
+     (match rd
+       ((RDOk (cons (AxiomDecl (ConstantVal nm lps ty) u) nil))
+        (match t
+          ((PvThm _ h c key cites)
+           (match (Load.memo l1)
+             ((Memos ax rq)
+              (match (req_key (Load.env l1) (req_ctx l1 f) rq ty)
+                ((Prod.mk k rq1)
+                 (if (int_list_eq (utf8 (req_show k)) key)
+                   (admit_proved (ld_with_env l1 (Load.env l1) (Memos ax rq1)) f
+                     (AxiomDecl (ConstantVal nm lps ty) u)
+                     h
+                     c
+                     k
+                     cites)
+                   (load_plain l f s depth)))))))))
+       (_ (load_plain l f s depth))))))
+(fn admit_proved ((l Load) (f Fx) (d Declaration) (h Int) (c Int) (k Req) (cites (List Name)))
+  (Prod Load Fx)
+  (let ((n (decl_name d)))
+    (match (check (Load.env l) (st_init) d)
+      ((Accepted env1)
+       (let ((axs (names_sorted (stated_out (ords_add IMEmpty n c) (list n)))))
+         (Prod.mk
+           (recs_add
+             (with Load
+               (ld_with_tbl (ld_with_env l env1 (pv_seeded (Load.memo l) n h cites))
+                 (tbl_add (Load.tbl l) n (Fx.module f)))
+               (ptaken (ords_add (Load.ptaken l) n c))
+               (nproved (+ (Load.nproved l) 1)))
+             (list (RAccept n (Fx.module f) h axs (params_of (Load.pset l) axs) (some k))))
+           (fx_mix f h))))
+      ((Rejected reason subject) (Prod.mk (ld_rec l (RRefuse subject (reason_of reason))) f))
+      ((Exhausted res site) (Prod.mk (ld_rec l (RRefuse n (exhausted_sym res site))) f)))))
+;; the memos with the theorem's part of a statement's key as the record's check had it
+(fn pv_seeded ((m Memos) (n Name) (h Int) (cites (List Name))) Memos
+  (match m
+    ((Memos ax rq) (Memos ax (req_seed rq n h cites)))))
+;; under --proved, in a file read whole: a theorem form that read as one theorem and nothing
+;; more is one a record of this reading may name
+(fn pv_note ((l Load) (f Fx) (s SExpr) (ds (List Declaration))) Fx
+  (if (bool_not (pv_on l)) f
+  (if (bool_not (sym_eq (form_head s) (sym "theorem"))) f
+  (match ds
+    ((cons (ThmDecl _ _ _) nil) (with Fx f (pok (cons (form_name (fx_scope l f) s) (Fx.pok f)))))
+    (_ f)))))
 ;; a name the E table holds a program for — a fn, an extern — while K holds no constant of it:
 ;; a fn with no L meaning. The other direction is name_taken's: a fn or an extern may not take
 ;; an admitted constant's name. Were a `def` after such a fn to take its name, a typed fn
@@ -4573,17 +4721,161 @@
       (Prod.mk
         (Prod.mk l (with ModSt ms (stage (sym "base")) (need (some NeedBase)) (state (sym "needs"))))
         w)))))
+;; ---- the record of a file's check: where it stands, and where it is written -----------------------
+;; a module a record may stand for: a file's own, read plainly — no view, no implementation of
+;; one, no file inside a sealed directory
+(fn pv_file_ok ((l Load) (ms ModSt)) Bool
+  (let ((f (ModSt.fx ms)))
+    (bool_and (pv_on l)
+      (bool_and (ModSt.file ms)
+        (bool_and (bool_not (Fx.view f)) (bool_and (bool_not (Fx.impl f)) (bool_not (fx_private f))))))))
+(fn pv_path ((l Load) (m Name)) (List Int)
+  (append (Load.pdir l) (cons 47 (append (show_name m) (utf8 ".checked")))))
+(fn pv_export ((l Load)) (List Int)
+  (match (Load.init l)
+    ((InitSt x _ _)
+     (append (show_int (ix_hdr_records (odx_hdr x))) (cons 32 (show_int (ix_hdr_bytes (odx_hdr x))))))
+    (_ nil)))
+(fn pv_holds ((fs (List PvFile)) (p (List Int))) Bool
+  (match (pv_find fs p)
+    ((some (some _)) true)
+    (_ false)))
+;; does a record stand for this reading: it is this module's, of this export and budget, it
+;; names the module's own file, and every file it names is what this load read at that path
+(fn pv_stands ((l Load) (f Fx) (r PvRec)) Bool
+  (bool_and (int_list_eq (PvRec.module r) (show_name (Fx.module f)))
+    (bool_and (< 0 (List.length (PvRec.export r)))
+      (bool_and (int_list_eq (PvRec.export r) (pv_export l))
+        (bool_and (= (PvRec.budget r) (Load.budget l))
+          (bool_and (pv_holds (PvRec.files r) (fx_file f)) (pv_same (PvRec.files r) (Load.seen l))))))))
+;; before a file's first declaration: where its record stands, the file is read by statement
+;; (Fx.proved). Its imports and its sidecar were read on the way here, so the load holds what
+;; each is now (Load.seen)
+(fn pv_try ((l Load) (ms ModSt) (w World)) (Prod (Prod Load ModSt) World)
+  (if (bool_not (pv_file_ok l ms)) (Prod.mk (Prod.mk l ms) w)
+  (match (init_opened l w)
+    ((Prod.mk (Prod.mk l1 _) w1)
+     (match (read_file (pv_path l1 (Fx.module (ModSt.fx ms))) w1)
+       ((Prod.mk none w2) (Prod.mk (Prod.mk l1 ms) w2))
+       ((Prod.mk (some bs) w2)
+        (match (pv_parse bs)
+          (none (Prod.mk (Prod.mk l1 ms) w2))
+          ((some r)
+           (if (pv_stands l1 (ModSt.fx ms) r)
+             (Prod.mk
+               (Prod.mk (with Load l1 (pfiles (+ (Load.pfiles l1) 1)))
+                 (with ModSt ms (fx (with Fx (ModSt.fx ms) (proved (PvRec.thms r))))))
+               w2)
+             (Prod.mk (Prod.mk l1 ms) w2))))))))))
+;; which of the three standard axioms a closure names; nothing where it names anything else
+(fn pv_mask ((axs (List Name)) (acc Int)) (Option Int)
+  (measure (struct axs))
+  (match axs
+    (nil (some acc))
+    ((cons a r)
+     (if (name_eq a (n1 (sym "propext"))) (pv_mask r (bor acc 1))
+     (if (name_eq a (n2 (sym "Quot") (sym "sound"))) (pv_mask r (bor acc 2))
+     (if (name_eq a (n2 (sym "Classical") (sym "choice"))) (pv_mask r (bor acc 4))
+     none))))))
+;; the theorems a record of module `m` names: those of its theorem forms that read as one
+;; theorem (`ok`) and were accepted on the three axioms alone and no parameter
+;; the load's own declarations among the names, each once
+(fn pv_own ((tbl (IntMap (List (Prod Name Name)))) (ns (List Name)) (acc (List Name))) (List Name)
+  (measure (struct ns))
+  (match ns
+    (nil (rev acc))
+    ((cons n r)
+     (match (tbl_find tbl n)
+       ((some _) (pv_own tbl r (if (mem_name n acc) acc (cons n acc))))
+       (none (pv_own tbl r acc))))))
+(fn pv_cites ((l Load) (n Name)) (List Name)
+  (match (env_find (Load.env l) n)
+    ((some info) (pv_own (Load.tbl l) (ci_used info) nil))
+    (none nil)))
+(fn pv_thms ((l Load) (rs (List Rec)) (m Name) (ok (List Name)) (acc (List PvThm))) (List PvThm)
+  (measure (struct rs))
+  (match rs
+    (nil acc)
+    ((cons (RAccept n mm h axs ps q) r)
+     (if (bool_and (name_eq mm m) (mem_name n ok))
+       (match ps
+         (nil
+           (match q
+             ((some k)
+              (match (pv_mask axs 0)
+                ((some c)
+                 (pv_thms l r m ok (cons (PvThm n h c (utf8 (req_show k)) (pv_cites l n)) acc)))
+                (none (pv_thms l r m ok acc))))
+             (none (pv_thms l r m ok acc))))
+         ((cons _ _) (pv_thms l r m ok acc)))
+       (pv_thms l r m ok acc)))
+    ((cons _ r) (pv_thms l r m ok acc))))
+;; the files a reading that saw the modules `ms` read: each module's file and its sidecar, as
+;; the load read them. Nothing where one of the modules is a view's, did not load, or was not
+;; read from the tree by this load: no record is written of such a reading
+(fn pv_files ((l Load) (ms (List Name)) (acc (List PvFile))) (Option (List PvFile))
+  (measure (struct ms))
+  (match ms
+    (nil (some acc))
+    ((cons m r)
+     (match (ld_find_mod (Load.mods l) m)
+       (none none)
+       ((some ld)
+        (match (Loaded.fork ld)
+          ((some _) none)
+          (none
+            (if (bool_not (Loaded.ok ld)) none
+            (match (pv_find (Load.seen l) (Loaded.file ld))
+              ((some (some id))
+               (match
+                 (pv_find (Load.seen l)
+                   (append (drop_shard_suffix (Loaded.file ld)) (utf8 ".auto.shard")))
+                 ((some sid)
+                  (pv_files l r
+                    (cons (PvFile (Loaded.file ld) (some id))
+                      (cons
+                        (PvFile (append (drop_shard_suffix (Loaded.file ld)) (utf8 ".auto.shard"))
+                          sid)
+                        acc))))
+                 (none none)))
+              (_ none))))))))))
+;; a file's module read to its end, whole: the record of this reading written, where it names
+;; a theorem. A file read by statement keeps the record it was read by
+(fn pv_keep ((r (Prod Load ModSt)) (w World)) (Prod (Prod Load ModSt) World)
+  (match r
+    ((Prod.mk l ms)
+     (if (bool_not (pv_file_ok l ms)) (Prod.mk (Prod.mk l ms) w)
+     (match (Fx.proved (ModSt.fx ms))
+       ((cons _ _) (Prod.mk (Prod.mk l ms) w))
+       (nil
+         (match (pv_thms l (Load.recs l) (Fx.module (ModSt.fx ms)) (Fx.pok (ModSt.fx ms)) nil)
+           (nil (Prod.mk (Prod.mk l ms) w))
+           (ts
+             (match (pv_files l (Fx.vis (ModSt.fx ms)) nil)
+               (none (Prod.mk (Prod.mk l ms) w))
+               ((some fs)
+                (match
+                  (write_file (pv_path l (Fx.module (ModSt.fx ms)))
+                    (pv_text
+                      (pv_rec (show_name (Fx.module (ModSt.fx ms))) (pv_export l) (Load.budget l) fs
+                        ts))
+                    w)
+                  ((Prod.mk _ w1) (Prod.mk (Prod.mk l ms) w1)))))))))))))
+(fn ld_with_pdir ((l Load) (dir (List Int))) Load (with Load l (pdir dir) (seen (pv_seen0 dir))))
 ;; the list's demand of Init, its taken names, its realize heads. The E count is taken after
 ;; the imports and the base: the list's own declarations from here (rec_threads). A view's
 ;; fork point is the load as it stands now, outside the module's reading: the loader's state
 ;; after the view's leading directives, the file's context then, and the forms after them
-(fn mod_init ((l Load) (ms ModSt) (w World)) (Prod (Prod Load ModSt) World)
+(fn mod_init ((l0 Load) (ms0 ModSt) (w0 World)) (Prod (Prod Load ModSt) World)
+  (match (pv_try l0 ms0 w0)
+    ((Prod.mk (Prod.mk l ms) w) (mod_init_go l ms w))))
+(fn mod_init_go ((l Load) (ms ModSt) (w World)) (Prod (Prod Load ModSt) World)
   (let ((f (ModSt.fx ms)) (decls (ModSt.decls ms)))
     (match
       (init_prepare l
         (with Fx (if (mod_based l ms) (fx_see f (list (base_module))) f)
           (ecount (es_count (Load.etab l))))
-        decls
+        (pv_asked f (fx_scope l f) decls)
         w)
       ((Prod.mk (Prod.mk l1 none) w1) (Prod.mk (mod_failed l1 ms) w1))
       ((Prod.mk (Prod.mk l1 (some f1)) w1)
@@ -4613,7 +4905,7 @@
        (none
          (match (Load.asked l1)
            ((some _) (Prod.mk (mod_asks l1 ms f1) w1))
-           (none (Prod.mk (mod_rests l1 (with ModSt ms (fx f1) (rest nil) (parked nil))) w1))))))))
+           (none (pv_keep (mod_rests l1 (with ModSt ms (fx f1) (rest nil) (parked nil))) w1))))))))
 ;; the list is read to its end, in three parts. The functions read since the list's own began
 ;; (Fx.ecount) are judged: threads, states (module_judged). A module joins the load's modules,
 ;; importable from there on, with the `use` lines nothing needed (module_joined). Its bins are
@@ -7470,13 +7762,23 @@
     (match (Load.pre l)
       (none l)
       ((some pre)
+       (if (< 0 (Load.nproved l)) (pv_unlinked l)
        (link_targets l
          (make Lk (el pre) (main (Load.env l)) (forks (fork_envs (Load.linked l)))
            (impl (link_impls (Load.linked l) IMEmpty))
            (busy IMEmpty)
            (bad none))
          (ax_memo_empty)
-         (ld_recs l))))))
+         (ld_recs l)))))))
+;; the link of a load that took theorems of its files by their statements is not made. A LINK
+;; record is K's check, in this load, of a declaration and of everything under it with no
+;; parameter left (LAW.md §6, 40): a theorem held by its statement is under it unchecked here.
+;; An error of the load
+(fn pv_unlinked ((l Load)) Load
+  (ld_rec l
+    (RLoadErr (Load.pdir l) (sym "link_proved")
+      (utf8
+        "this load took theorems of its files by their statements, under the records of their checks, and the link is K's check here of everything under a view's parameter: link in a load that takes no file's proofs as checked"))))
 ;; the link of a load that rests on a kept check has no implementation of that directory to
 ;; enter: K holds none of its constants in this load. An error of the load, for each
 (fn kc_unlinked ((l Load) (ks (List KcOf))) Load

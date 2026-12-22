@@ -382,6 +382,18 @@ checked once and kept (`v3/build.sh --keep`; `v3/bin/kept/`): a client of `v3/me
 builds in about half a minute on the kept checks, and in about three minutes the one time
 they are made (`--native`, the dev box).
 
+**A library you are not editing need not be proven again by each load.** Give the loader a
+directory of your own, which must exist: `v3/bin/load … --proved DIR FILE`. The first load
+writes, of each plain file it checked, a record of that check under DIR; a later load takes
+the theorems of every file whose bytes — and the bytes of everything it imports — are the
+record's by their statements, checks the file you edited and whatever imports it, and says
+what it passed over (`FILES: N theorems of M files by statement …`). The records it prints
+are those of the load without the flag, which checks everything and is the one to trust
+where it matters: a record is believed, not checked (`LANGUAGE.md`, "A file's proofs taken
+as checked"). A file that sees a view is always read whole, and `v3/build.sh` gives no load
+the flag. Keep one directory for one loader binary: after `v3/build.sh --all`, start a new
+one.
+
 ## 14. The library
 
 `v3/std/README.md` describes every file of `v3/std`. What a program calls most, each with the
