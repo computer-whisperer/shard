@@ -1,0 +1,86 @@
+;;; v3/compile/examples/flat/flat_ir.shard — THE CODE of the formatter's flat printer
+;;; (flat_src.shard), by hand, as a C program has it: a node is a block of five words — its
+;;; kind, its bytes' address and count, its parts, the node after it in a list — and a list of
+;;; nodes is the address of its first, 0 for none (cst_at.shard). The text is made a byte at
+;;; a time at the allotting library's mark (lib/recs.shard `byte_push`), and A BYTE IS PUSHED
+;;; ONLY WHERE THERE IS ROOM FOR IT: where there is none the process ends with the status 75.
+;;; After the library's `alloc` (0) and its push of a byte (1): 2 the push that tests its
+;;; room, 3 a node's bytes copied, 4 a node on one line, 5 a list of nodes on one line.
+;;; THE TWO LAST CALL EACH OTHER. The node's function comes first: it calls the list's, a
+;;; function after it, by a call that may nest (`CRec`, ir.shard) — a level of the stack for
+;;; each bracket a node stands inside —; the list's function calls the node's at no cost of
+;;; depth, and ends in it for the last node of a list. A quote's node is printed by the
+;;; node's function calling itself last.
+(import "../../ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; 2 push_or(g, c): the byte c at the mark, where the eight bytes a store of it touches lie
+;;   under the library's limit; else the process ends with 75 (the kernel's call is the
+;;   module's outside function 0)
+(fn fl_push () IFn
+  (MkIFn 2 2
+    (SLet 2 (ELoad (EVar 0))
+      (SLet 3 (EOp OAdd (EVar 2) (ENum (w64 8)))
+        (SIf (EVar 0) CLtu (EVar 3)
+          (SCall 2 (CExt 0) (list (ENum (w64 60)) (ENum (w64 75)) (ENum (w64 0)) (ENum (w64 0)))
+            (SRet (ENum (w64 0))))
+          (STail (CFn 1) (list (EVar 0) (EVar 1))))))))
+;; 3 copy(g, s, n): the n bytes from s pushed, each a byte of the text: the lexer's `em`
+(fn fl_copy () IFn
+  (MkIFn 3 2
+    (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 3 (ELoad8 (EVar 1))
+        (SCall 4 (CFn 2) (list (EVar 0) (EVar 3))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1)))
+            (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
+              (STail (CFn 3) (list (EVar 0) (EVar 1) (EVar 2))))))))))
+;; a byte pushed, then k
+(fn fl_b ((c Nat) (k IStm)) IStm (SCall 5 (CFn 2) (list (EVar 0) (ENum (w64 c))) k))
+;; a byte pushed, last
+(fn fl_b_end ((c Nat)) IStm (STail (CFn 2) (list (EVar 0) (ENum (w64 c)))))
+;; the node's bytes: their address and their count
+(fn fl_bytes ((k IStm)) IStm
+  (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
+    (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 16)))) k)))
+;; the node's parts: a list's address
+(fn fl_kids ((k IStm)) IStm (SLet 3 (ELoad (EOp OAdd (EVar 1) (ENum (w64 24)))) k))
+;; 4 node(g, p): the node at p on one line, by its kind (cst_at.shard `cn_tag`). Locals: 2
+;;   the kind, 3 the bytes' address or the parts', 4 the bytes' count, 5 what a call returned.
+;;   An atom, a comment: its bytes. A string: its bytes between two `"`. A quote: a `'`, then
+;;   its one part by this function called last. A list: its parts between `(` and `)`.
+;;   Levels: their bytes, then the parts between `{` and `}`. A blank line: nothing
+(fn fl_node () IFn
+  (MkIFn 2 4
+    (SLet 2 (ELoad (EVar 1))
+      (SIf (EVar 2) CEq (ENum (w64 1)) (fl_bytes (STail (CFn 3) (list (EVar 0) (EVar 3) (EVar 4))))
+        (SIf (EVar 2) CEq (ENum (w64 2))
+          (fl_b 34 (fl_bytes (SCall 5 (CFn 3) (list (EVar 0) (EVar 3) (EVar 4)) (fl_b_end 34))))
+          (SIf (EVar 2) CEq (ENum (w64 3))
+            (fl_b 39 (fl_kids (STail (CFn 4) (list (EVar 0) (EVar 3)))))
+            (SIf (EVar 2) CEq (ENum (w64 4))
+              (fl_b 40 (fl_kids (SCall 5 (CRec 5) (list (EVar 0) (EVar 3)) (fl_b_end 41))))
+              (SIf (EVar 2) CEq (ENum (w64 5))
+                (fl_bytes
+                  (SCall 5 (CFn 3) (list (EVar 0) (EVar 3) (EVar 4))
+                    (fl_b 123 (fl_kids (SCall 5 (CRec 5) (list (EVar 0) (EVar 3)) (fl_b_end 125))))))
+                (SIf (EVar 2) CEq (ENum (w64 8)) (SRet (ENum (w64 0)))
+                  (fl_bytes (STail (CFn 3) (list (EVar 0) (EVar 3) (EVar 4)))))))))))))
+;; 5 items(g, p): the nodes of the list at p on one line, a space between two. Locals: 2 the
+;;   node after, 3 what a call returned. No node: nothing. The last node: the node's function,
+;;   called last. Else the node, a space, and the nodes after by this function called last
+(fn fl_items () IFn
+  (MkIFn 2 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 2 (ELoad (EOp OAdd (EVar 1) (ENum (w64 32))))
+        (SIf (EVar 2) CLtu (ENum (w64 1)) (STail (CFn 4) (list (EVar 0) (EVar 1)))
+          (SCall 3 (CFn 4) (list (EVar 0) (EVar 1))
+            (SCall 3 (CFn 2) (list (EVar 0) (ENum (w64 32)))
+              (STail (CFn 5) (list (EVar 0) (EVar 2))))))))))

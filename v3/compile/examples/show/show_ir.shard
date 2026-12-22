@@ -1,12 +1,13 @@
 ;;; v3/compile/examples/show/show_ir.shard — `show` (show_src.shard) in the intermediate language, by
 ;;; hand. Three functions: 0 the length of a string (as `say`'s); 1 the path's part — given
-;;; the address of the path's address, how many arguments are left and the room's address, it
-;;; takes the path's length, opens it by the system call (outside function 0), reads by the
-;;; platform's `read_all` (outside function 2) and writes by its `write_all` (outside function
-;;; 1) —; 2 the entry, which reads the count and passes over the name. The module holds no
-;;; code of the platform's: its file is linked with the platform's module
-;;; (../../plat/io.shard). That each function is tied to its meaning is CLAIMED in
-;;; show_claim.shard.
+;;; the address of the path's address and how many arguments are left, it takes the path's
+;;; length, opens it by the system call (outside function 0), has the whole file read into a
+;;; buffer by the reader (outside function 2: ../../plat/whole_ir.shard), writes the buffer's
+;;; bytes by the platform's `write_all` (outside function 1) and gives the buffer back to the
+;;; platform's memory module (outside function 3) — not taken back: `exit` with 75 —; 2 the
+;;; entry, which reads the count and passes over the name. The module holds no code of the
+;;; platform's: its file is linked with the platform's modules and the reader's. That each
+;;; function is tied to its meaning is CLAIMED in show_claim.shard.
 (import "../../ir.shard")
 (import "show_src.shard")
 (use os.world)
@@ -36,34 +37,36 @@
 (fn show_exit2 () IStm
   (SCall 7 (CExt 0) (list (ENum (w64 60)) (ENum (w64 2)) (ENum (w64 0)) (ENum (w64 0)))
     (SRet (ENum (w64 0)))))
-(fn show_exit3 () IStm
-  (SCall 7 (CExt 0) (list (ENum (w64 60)) (ENum (w64 3)) (ENum (w64 0)) (ENum (w64 0)))
+(fn show_exit75 () IStm
+  (SCall 7 (CExt 0) (list (ENum (w64 60)) (ENum (w64 75)) (ENum (w64 0)) (ENum (w64 0)))
     (SRet (ENum (w64 0)))))
-;; function 1. Locals: 0 the address of the path's address, 1 how many arguments are left, 2
-;; the room's address; 3 the path's address, 4 its length, 5 what the open returned, 6 the
-;; end of what was read and then its count, 7 what a call returns
+;; function 1. Locals: 0 the address of the path's address, 1 how many arguments are left; 2
+;; the buffer, 3 the path's address, 4 its length and then where the bytes stand, 5 what the
+;; open returned, 6 the count of bytes and then the buffer's count, 7 what a call returns
+(fn show_back () IStm
+  (SLet 6 (ELoad (EVar 2))
+    (SCall 7 (CExt 3) (list (EVar 2) (EVar 6))
+      (SIf (EVar 7) CEq (ENum (w64 0)) (SRet (ENum (w64 0))) show_exit75))))
 (fn show_write () IStm
-  (SLet 6 (EOp OSub (EVar 6) (EVar 2))
-    (SIf (EVar 6) CLtu (ENum (w64 1048576))
-      (SCall 7 (CExt 1) (list (EVar 2) (EVar 6)) (SRet (ENum (w64 0))))
-      show_exit3)))
-(fn show_read () IStm (SCall 6 (CExt 2) (list (EVar 5) (EVar 2) (ENum (w64 1048576))) show_write))
+  (SLet 6 (ELoad (EOp OAdd (EVar 2) (ENum (w64 8))))
+    (SLet 4 (EOp OAdd (EVar 2) (ENum (w64 16)))
+      (SCall 7 (CExt 1) (list (EVar 4) (EVar 6)) show_back))))
+(fn show_read () IStm (SCall 2 (CExt 2) (list (EVar 5)) show_write))
 (fn show_open () IStm
   (SCall 5 (CExt 0) (list (ENum (w64 2)) (EVar 3) (ENum (w64 0)) (ENum (w64 0)))
     (SIf (ENum (w64 4294967295)) CLtu (EVar 5) show_exit1 show_read)))
 (fn show_code1 () IFn
-  (MkIFn 3 5
+  (MkIFn 2 6
     (SIf (EVar 1) CLtu (ENum (w64 1)) show_exit2
       (SLet 3 (ELoad (EVar 0))
         (SCall 4 (CFn 0) (list (EVar 3) (ENum (w64 0)))
           (SIf (EVar 4) CLtu (ENum (w64 4096)) show_open show_exit2))))))
-;; function 2, the entry: the address the kernel left the stack pointer at, the room's
-;; address; a third local for the count. With no argument it exits with 2
+;; function 2, the entry: the address the kernel left the stack pointer at; a second local
+;; for the count. With no argument it exits with 2
 (fn show_code2 () IFn
-  (MkIFn 2 6
-    (SLet 2 (ELoad (EVar 0))
-      (SIf (EVar 2) CLtu (ENum (w64 1)) show_exit2
+  (MkIFn 1 7
+    (SLet 1 (ELoad (EVar 0))
+      (SIf (EVar 1) CLtu (ENum (w64 1)) show_exit2
         (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
-          (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
-            (STail (CFn 1) (list (EVar 0) (EVar 2) (EVar 1)))))))))
+          (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1))) (STail (CFn 1) (list (EVar 0) (EVar 1)))))))))
 (fn show_prog () (List IFn) (list show_code0 show_code1 show_code2))

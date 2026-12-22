@@ -67,6 +67,7 @@
 (import "../ast/sexpr.shard")
 (import "../ast/script.shard")
 (import "../ast/records.shard")
+(import "../ast/prog.shard")
 (import "walk.shard")
 (import "keys.shard")
 (import "judge.shard")
@@ -92,10 +93,11 @@
 (use kernel.expr.Expr)
 (use kernel.expr.Literal)
 (use kernel.host.World)
-(use kernel.name.Name)
 (use ast.records.Added)
 (use ast.records.Rec)
-(use ast.script.Node)
+(use ast.prog Val EvRes)
+(use ast.prog.Val)
+(use ast.prog.EvRes)
 (use ast.script.Tried)
 (use ast.sexpr.RAll)
 (use ast.sexpr.SExpr)
@@ -278,7 +280,7 @@
        (match (read_term st (SSym x) none)
          ((Done (Prod.mk _ (Prod.mk e _)))
           (match (get_app_fn e)
-            ((Const _ k _) (Prod.mk (sym_of_chars (show_name k)) true))
+            ((Const _ k _) (Prod.mk (name_sym k) true))
             (_ (Prod.mk x false))))
          ((Refused _ _) (Prod.mk x false)))
        (cb_open_names st r)))
@@ -755,12 +757,18 @@
 ;; A module whose accepted theorem states a file — a statement of one of the forms the build
 ;; knows (file_walk.shard `FwForm`: x86/file.shard's `file_ends_as`, `file_ends_plain` and
 ;; `file_ends_deep`, of `(pf_file DATA ROOM ARGD LNK PROG IMPORTS I)`; a kit's own) — has that file written
-;; where the command line asks for one. The term is taken from the accepted statement, as source; its bytes are
-;; read off its head-normal form a list cell at a time (the view's `head_normal`: the
-;; elaborator's reduction, which nothing trusts); and K IS ASKED that the term is the list
-;; read — a theorem by `rfl` in a module made in memory, `MODULE_file`, that imports the claim.
-;; The file is written after K's ACCEPT and not otherwise: the bytes on the disk are the list
-;; K holds the theorem's file to be.
+;; where the command line asks for one. A file's theorem is of whatever bytes the file
+;; function answers for the code (x86/file.shard `pf_out`: the bytes where its check of the
+;; assembled file passes, nothing otherwise; docs/LAW.md §6 ruling 55), so the build has that
+;; function's answer to find. The term is taken from the accepted statement, as source; its
+;; answer is read off its head-normal form, the bytes a list cell at a time (the view's
+;; `head_normal`: the elaborator's reduction, which nothing trusts); and K IS ASKED that the
+;; term is `some` of the list read — a theorem by `rfl` in a module made in memory,
+;; `MODULE_file`, that imports the claim. The file is written after K's ACCEPT and not
+;; otherwise: the bytes on the disk are the list K holds the file function to answer. Where
+;; the reduction gives out before an answer — a list nests as deep as it is long, and K's
+;; depth is 8192: a file of more than some eight thousand bytes — THE BYTES ARE THE
+;; EVALUATOR'S, and the build says whose word they are ("the evaluator's word" below).
 ;; the accepted theorems of the module `mine` that state a file, each with its statement's
 ;; arguments
 (fn cb_stated ((st Proof) (mine Name) (rs (List Rec)) (forms (List FwForm)))
@@ -778,7 +786,7 @@
        (cb_stated st mine r forms)))
     ((cons _ r) (cb_stated st mine r forms))))
 ;; the file's term as source: the form's file function on the statement's first arguments, as
-;; many as the form says (`pf_file` on seven, of x86/file.shard's forms)
+;; many as the form says (`pf_out` on seven, of x86/file.shard's forms)
 (fn cb_srcs ((st Proof) (ts (List Expr)) (n Int)) (Option (List SExpr))
   (if (= n 0) (some nil)
   (match ts
@@ -812,6 +820,21 @@
           ((Prod.mk st2 (some n)) (cb_bytes st2 t (- left 1) (cons n acc)))
           ((Prod.mk _ none) none)))
        (_ none))))))
+;; WHAT THE FILE FUNCTION ANSWERS, as the reduction reads it: the bytes; nothing — its check
+;; of the assembled file does not pass —; or no reading, the reduction having given out
+(type CbRead (CbBytes (List Int)) (CbNone) (CbOut))
+(fn cb_answer ((st Proof) (e Expr)) CbRead
+  (match (head_normal st e)
+    ((Prod.mk st1 h)
+     (match (get_app_args h)
+       ((cons _ (cons x nil))
+        (if (tw_is h (sym "some"))
+          (match (cb_bytes st1 x 16777216 nil)
+            (none CbOut)
+            ((some bs) (CbBytes bs)))
+          CbOut))
+       ((cons _ nil) (if (tw_is h (sym "none")) CbNone CbOut))
+       (_ CbOut)))))
 (fn cb_nums ((bs (List Int))) (List SExpr)
   (match bs
     (nil nil)
@@ -832,8 +855,151 @@
   (match rw
     ((Prod.mk (Needs s m _ _) w) (need_met s m w))
     (_ rw)))
-;; K asked, then the file written: the session after, or none
-(fn cb_asked ((s Session) (md (List Int)) (src SExpr) (bs (List Int)) (path (List Int)) (w World))
+;; ---- the evaluator's word ----------------------------------------------------------------------------
+;; The toolchain's evaluator runs the same term (the view's `program_value`: `ev` on what the
+;; function reaches of the session's program, no effect performed): the build adds
+;; `(fn the_file () (Option (List Nat)) TERM)` to the module it makes in memory and asks for
+;; its value. WHERE K READ THE BYTES the two are compared — a difference is a defect of one of
+;; them (docs/LAW.md rule 21) and nothing is written. WHERE K'S REDUCTION GAVE OUT THE BYTES
+;; ARE THE EVALUATOR'S, and the build says so: K holds the file's theorem, of whatever bytes
+;; the file function answers, and was not asked what they are; that the evaluator computed
+;; the function is then believed (docs/LAW.md §6 ruling 55).
+;; a value as bytes: a list of numbers under 256
+(fn cb_val_list ((v Val) (left Int) (acc (List Int))) (Option (List Int))
+  (if (= left 0) none
+  (match v
+    ((VCtor _ nil) (some (rev acc)))
+    ((VCtor _ (cons (VInt b) (cons t nil)))
+     (if (bool_and (<= 0 b) (< b 256)) (cb_val_list t (- left 1) (cons b acc)) none))
+    (_ none))))
+;; what the evaluator answers: the bytes; nothing; or no value, and why
+(type CbEv (CbEvBytes (List Int)) (CbEvNone) (CbEvNot (List Int)))
+(fn cb_val ((v Val)) CbEv
+  (match v
+    ((VCtor n (cons l nil))
+     (if (int_list_eq (show_name n) (utf8 "Option.some"))
+       (match (cb_val_list l 268435456 nil)
+         (none (CbEvNot (utf8 "its value is no list of bytes")))
+         ((some bs) (CbEvBytes bs)))
+       (CbEvNot (utf8 "its value is no option of bytes"))))
+    ((VCtor n nil)
+     (if (int_list_eq (show_name n) (utf8 "Option.none")) CbEvNone
+     (CbEvNot (utf8 "its value is no option of bytes"))))
+    (_ (CbEvNot (utf8 "its value is no option of bytes")))))
+(fn cb_ev ((s Session) (f Name)) CbEv
+  (match (program_value s f nil 1000000000000)
+    ((Done (EvOk v)) (cb_val v))
+    ((Done EvOut) (CbEvNot (utf8 "the run was out of fuel")))
+    ((Done (EvExhausted why g))
+     (CbEvNot
+       (append (utf8 "a resource was exhausted: ")
+         (append (chars_of_sym why) (cons 32 (show_name g))))))
+    ((Done (EvStuck why g))
+     (CbEvNot
+       (append (utf8 "the run was stuck: ") (append (chars_of_sym why) (cons 32 (show_name g))))))
+    ((Refused why text)
+     (CbEvNot (append (utf8 "nothing ran: ") (append (chars_of_sym why) (cons 32 text)))))))
+;; the forms of the module made in memory: the claim imported, the file function's term as a
+;; function of no argument, and — where K read the bytes — the theorem that the term is
+;; `some` of them
+(fn cb_file_forms ((md (List Int)) (src SExpr) (kb (Option (List Int)))) (List SExpr)
+  (cons (SList (list (SSym (sym "import")) (SStr (cb_leaf md nil))))
+    (cons
+      (SList
+        (list (SSym (sym "fn")) (SSym (sym "the_file")) (SList nil)
+          (SList (list (SSym (sym "Option")) (SList (list (SSym (sym "List")) (SSym (sym "Nat"))))))
+          src))
+      (match kb
+        (none nil)
+        ((some bs)
+         (list
+           (SList
+             (list (SSym (sym "theorem")) (SSym (sym "written")) (SList nil)
+               (SList
+                 (list (SSym (sym "=")) src
+                   (SList
+                     (list (SSym (sym "Option.some"))
+                       (SList (cons (SSym (sym "list")) (cb_nums bs)))))))
+               (SList (list (SSym (sym "by")) (SSym (sym "rfl"))))))))))))
+(fn cb_put ((s Session) (path (List Int)) (bs (List Int)) (w World)) (Prod (Option Session) World)
+  (match (write_file path bs w)
+    ((Prod.mk ok w1)
+     (if ok (Prod.mk (some s) (write_line (append (utf8 "written: ") path) w1))
+     (Prod.mk none (write_line (append (utf8 "not written: ") path) w1))))))
+(fn cb_file_line ((k Name) (bs (List Int)) (w World)) World
+  (write_line
+    (append (utf8 "file of ")
+      (append (show_name k)
+        (append (utf8 ": ") (append (show_int (List.length bs)) (utf8 " bytes")))))
+    w))
+;; whose word the bytes are, and the file written or not: `kb` the bytes K read and accepted,
+;; none where its reduction gave out; `ev` what the evaluator answers
+(fn cb_word ((s Session) (k Name) (kb (Option (List Int))) (ev CbEv) (path (List Int)) (w World))
+  (Prod (Option Session) World)
+  (match kb
+    ((some bs)
+     (match ev
+       ((CbEvBytes es)
+        (if (int_list_eq bs es)
+          (cb_put s path bs
+            (write_line
+              (utf8
+                "the bytes are K's: it accepted that the file function answers them; the evaluator's run of the same term gives the same")
+              w))
+          (Prod.mk none
+            (write_line
+              (append
+                (utf8
+                  "K AND THE EVALUATOR DIFFER on what the file function answers — a defect of one of them, and nothing is written: K's ")
+                (append (show_int (List.length bs))
+                  (append (utf8 " bytes, the evaluator's ") (show_int (List.length es)))))
+              w))))
+       (CbEvNone
+         (Prod.mk none
+           (write_line
+             (utf8
+               "K AND THE EVALUATOR DIFFER on what the file function answers — a defect of one of them, and nothing is written: K's bytes, the evaluator's nothing")
+             w)))
+       ((CbEvNot why)
+        (cb_put s path bs
+          (write_line
+            (append
+              (utf8
+                "the bytes are K's: it accepted that the file function answers them; the evaluator's run gave no value to compare — ")
+              why)
+            w)))))
+    (none
+      (match ev
+        ((CbEvBytes es)
+         (cb_put s path es
+           (write_line
+             (utf8
+               "the bytes are THE EVALUATOR'S: its run of the file function's term answers them; K's reduction does not reach them, and K was not asked what they are")
+             (cb_file_line k es w))))
+        (CbEvNone
+          (Prod.mk none
+            (write_line
+              (utf8
+                "no file: by the evaluator's run the file function answers nothing for this code — its check of the assembled file does not pass")
+              w)))
+        ((CbEvNot why)
+         (Prod.mk none
+           (write_line
+             (append
+               (utf8
+                 "no file written: K's reduction does not reach what the file function answers, and the evaluator's run gave no value — ")
+               why)
+             w)))))))
+;; the module made, K asked where it read the bytes, the evaluator asked, then the file written:
+;; the session after, or none
+(fn cb_asked
+  ((s Session)
+   (md (List Int))
+   (k Name)
+   (src SExpr)
+   (kb (Option (List Int)))
+   (path (List Int))
+   (w World))
   (Prod (Option Session) World)
   (let ((wr (List Int) (append md (utf8 "_file"))))
     (match (module_open s (tw_name (sym_of_chars wr)) w)
@@ -841,16 +1007,7 @@
        (Prod.mk none
          (write_line (append (utf8 "no module: ") (append (chars_of_sym x) (cons 32 why))) w1)))
       ((Prod.mk (Done (Prod.mk s1 m)) w1)
-       (match
-         (cb_met
-           (add s1 m
-             (list (SList (list (SSym (sym "import")) (SStr (cb_leaf md nil))))
-               (SList
-                 (list (SSym (sym "theorem")) (SSym (sym "written")) (SList nil)
-                   (SList
-                     (list (SSym (sym "=")) src (SList (cons (SSym (sym "list")) (cb_nums bs)))))
-                   (SList (list (SSym (sym "by")) (SSym (sym "rfl")))))))
-             w1))
+       (match (cb_met (add s1 m (cb_file_forms md src kb) w1))
          ((Prod.mk (Wants _ _ _) w2)
           (Prod.mk none (write_line (utf8 "the file's module asks a question") w2)))
          ((Prod.mk (Needs _ _ _ _) w2)
@@ -859,7 +1016,9 @@
           (let ((w3 World (cb_recs (tw_name (sym_of_chars wr)) rs w2)))
             (if
               (bool_and (= (cb_bad rs) 0)
-                (cb_has (tw_name (sym_of_chars (append wr (utf8 ".written")))) rs))
+                (match kb
+                  (none true)
+                  ((some _) (cb_has (tw_name (sym_of_chars (append wr (utf8 ".written")))) rs))))
               (match (module_close s2 m2)
                 ((Refused x why)
                  (Prod.mk none
@@ -867,14 +1026,16 @@
                      (append (utf8 "not closed: ") (append (chars_of_sym x) (cons 32 why)))
                      w3)))
                 ((Done s3)
-                 (match (write_file path bs w3)
-                   ((Prod.mk ok w4)
-                    (if ok (Prod.mk (some s3) (write_line (append (utf8 "written: ") path) w4))
-                    (Prod.mk none (write_line (append (utf8 "not written: ") path) w4)))))))
+                 (cb_word s3 k kb (cb_ev s3 (tw_name (sym_of_chars (append wr (utf8 ".the_file")))))
+                   path
+                   w3)))
               (Prod.mk none
                 (write_line
-                  (utf8
-                    "K did not accept that the file's term is the bytes read: nothing is written")
+                  (match kb
+                    (none (utf8 "the file's module is refused: nothing is written"))
+                    ((some _)
+                     (utf8
+                       "K did not accept that the file function answers the bytes read: nothing is written")))
                   w3))))))))))
 (fn cb_written
   ((s Session)
@@ -896,16 +1057,15 @@
             (append (utf8 "the file's term is not read: ") (append (chars_of_sym x) (cons 32 why)))
             w)))
        ((Done (Prod.mk st1 (Prod.mk t _)))
-        (match (cb_bytes st1 t 16777216 nil)
-          (none
-            (Prod.mk none (write_line (utf8 "the file's term does not reduce to a list of bytes") w)))
-          ((some bs)
-           (cb_asked s md src bs path
-             (write_line
-               (append (utf8 "file of ")
-                 (append (show_name k)
-                   (append (utf8 ": ") (append (show_int (List.length bs)) (utf8 " bytes")))))
-               w)))))))))
+        (match (cb_answer st1 t)
+          (CbNone
+            (Prod.mk none
+              (write_line
+                (utf8
+                  "no file: the file function answers nothing for this code — its check of the assembled file does not pass")
+                w)))
+          (CbOut (cb_asked s md k src none path w))
+          ((CbBytes bs) (cb_asked s md k src (some bs) path (cb_file_line k bs w)))))))))
 ;; A FILE IS WRITTEN OF A THEOREM K HOLDS ON NO PARAMETER, and of no other. The view
 ;; parameters K's accept of `k` rests on — a library's laws, where the proof used what the
 ;; library's view proves from them:

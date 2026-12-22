@@ -1,0 +1,130 @@
+;;; v3/os/whole.shard — A WHOLE FILE READ, WHATEVER ITS SIZE: a platform function over the
+;;; kernel's view (os/world) for a file whose size is not known ahead (docs/LAW.md §6 ruling
+;;; 53). An open descriptor is read in ROUNDS OF A FIXED COUNT — each `(read_all fd 65536 w)`
+;;; (read.shard): at most 65536 bytes, fewer only where the file ends, the kernel fails or
+;;; the process stops — until a round gives fewer than it asked for. No count in it turns on
+;;; where the bytes are kept: the code that realizes it keeps them in memory that doubles
+;;; (v3/compile/plat/whole_ir.shard). The bytes and the World after are two functions of the
+;;; same rounds, so that each is said without the other (`read_bytes`, `read_world`), and
+;;; `read_whole` is the pair. The rounds are bounded by a list, as `read_all`'s are: one more
+;;; round than it is long. Nothing here knows what a World is made of.
+(import "../std/list.shard")
+(import "how.shard")
+(import "world")
+(import "read.shard")
+(import "grows.shard")
+(use os.how)
+(use os.how.Life)
+(use std.list)
+(use os.world)
+(use os.read)
+(use os.grows)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; the bytes the rounds read
+(fn read_bytes ((f (List Nat)) (fd Nat) (w World)) (List Nat)
+  (measure (struct f))
+  (match f
+    (nil (Prod.fst (read_all fd 65536 w)))
+    ((cons _ fr)
+     (if (< (List.length (Prod.fst (read_all fd 65536 w))) 65536) (Prod.fst (read_all fd 65536 w))
+     (List.append (Prod.fst (read_all fd 65536 w))
+       (read_bytes fr fd (Prod.snd (read_all fd 65536 w))))))))
+;; and the World they leave
+(fn read_world ((f (List Nat)) (fd Nat) (w World)) World
+  (measure (struct f))
+  (match f
+    (nil (Prod.snd (read_all fd 65536 w)))
+    ((cons _ fr)
+     (if (< (List.length (Prod.fst (read_all fd 65536 w))) 65536) (Prod.snd (read_all fd 65536 w))
+     (read_world fr fd (Prod.snd (read_all fd 65536 w)))))))
+;; ALL THAT AN OPEN DESCRIPTOR HAS LEFT TO GIVE. The bound on the rounds is one no run
+;; reaches: a round that goes on has read 65536 bytes, and no process holds 2^47 of them
+(fn whole_bytes ((fd Nat) (w World)) (List Nat) (read_bytes (rounds 140737488355328) fd w))
+(fn whole_world ((fd Nat) (w World)) World (read_world (rounds 140737488355328) fd w))
+(fn read_whole ((fd Nat) (w World)) (Prod (List Nat) World)
+  (Prod.mk (whole_bytes fd w) (whole_world fd w)))
+
+;; ---- in a process that has stopped the rounds do nothing --------------------------------------------
+(theorem read_world_stopped ((f (List Nat)))
+  (forall ((fd Nat) (w World)) (-> (= (runs (life w)) false) (= (read_world f fd w) w)))
+  (by
+    (induction f
+      ((nil () (intro fd w h) (exact (read_go_stopped (rounds 65536) fd 65536 w h)))
+       (cons (x fr ih) (intro fd w h)
+         (have e (= (Prod.snd (read_all fd 65536 w)) w)
+           (exact (read_go_stopped (rounds 65536) fd 65536 w h)))
+         (rw read_world.eq_2)
+         (cases (Nat.decLt (List.length (Prod.fst (read_all fd 65536 w))) 65536)
+           ((isTrue (hc) (rw (if_pos hc)) (exact e))
+            (isFalse (hc) (rw (if_neg hc)) (rw e) (exact (ih fd w h))))))))))
+;; in the form a chain of calls after a stop is proven by
+(theorem read_world_dead
+  ((f (List Nat)) (fd Nat) (x World) (w World) (hx (= x w)) (h (= (runs (life w)) false)))
+  (= (read_world f fd x) w)
+  (by (rw hx) (exact (read_world_stopped f fd w h))))
+(theorem whole_world_dead ((fd Nat) (x World) (w World) (hx (= x w)) (h (= (runs (life w)) false)))
+  (= (whole_world fd x) w)
+  (exact (read_world_dead (rounds 140737488355328) fd x w hx h)))
+
+;; ---- the rounds write nothing ---------------------------------------------------------------------------
+;; of a descriptor that is open: the World after has written what the World before had
+(theorem read_world_grows ((f (List Nat)))
+  (forall ((fd Nat) (w World) (left (List Nat)))
+    (-> (= (unread fd w) (some left)) (grows w (read_world f fd w))))
+  (by
+    (induction f
+      ((nil () (intro fd w left hu) (exact (read_go_grows (rounds 65536) fd 65536 w left hu)))
+       (cons (x fr ih) (intro fd w left hu)
+         (cases (runs (life w)) hr
+           ((false () (rw (read_world_stopped (cons x fr) fd w hr)) (exact (grows_refl w)))
+            (true () (have hl (= (life w) Live) (exact (runs_live w hr)))
+              (have g1 (grows w (Prod.snd (read_all fd 65536 w)))
+                (exact (read_go_grows (rounds 65536) fd 65536 w left hu)))
+              (rw read_world.eq_2)
+              (cases (Nat.decLt (List.length (Prod.fst (read_all fd 65536 w))) 65536)
+                ((isTrue (hc) (rw (if_pos hc)) (exact g1))
+                 (isFalse (hc) (rw (if_neg hc))
+                   (cases (runs (life (Prod.snd (read_all fd 65536 w)))) hr1
+                     ((false () (rw (read_world_stopped fr fd (Prod.snd (read_all fd 65536 w)) hr1))
+                        (exact g1))
+                      (true ()
+                        (have hl1 (= (life (Prod.snd (read_all fd 65536 w))) Live)
+                          (exact (runs_live (Prod.snd (read_all fd 65536 w)) hr1)))
+                        (cases (read_all_open fd 65536 w left hl hu hl1)
+                          ((intro (left1 hu1)
+                             (exact
+                               (grows_trans w (Prod.snd (read_all fd 65536 w))
+                                 (read_world fr fd (Prod.snd (read_all fd 65536 w)))
+                                 g1
+                                 (ih fd (Prod.snd (read_all fd 65536 w)) left1 hu1))))))))))))))))))))
+;; in the form that composes
+(theorem read_world_grows_on
+  ((f (List Nat))
+   (fd Nat)
+   (w0 World)
+   (x World)
+   (left (List Nat))
+   (hu (= (unread fd x) (some left)))
+   (h (grows w0 x)))
+  (grows w0 (read_world f fd x))
+  (exact (grows_trans w0 x (read_world f fd x) h (read_world_grows f fd x left hu))))
+;; the same of the rounds with one opened — the form a proof by cases on the rounds' bound
+;; meets it in
+(theorem read_world_grows_cons
+  ((fr (List Nat))
+   (fd Nat)
+   (w0 World)
+   (w World)
+   (left (List Nat))
+   (hu (= (unread fd w) (some left)))
+   (h (grows w0 w)))
+  (grows w0
+    (if (< (List.length (Prod.fst (read_all fd 65536 w))) 65536) (Prod.snd (read_all fd 65536 w))
+    (read_world fr fd (Prod.snd (read_all fd 65536 w)))))
+  (by
+    (have t (grows w0 (read_world (cons 0 fr) fd w))
+      (exact (read_world_grows_on (cons 0 fr) fd w0 w left hu h)))
+    (exact t)))

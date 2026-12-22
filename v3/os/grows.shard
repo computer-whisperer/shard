@@ -9,14 +9,18 @@
 (import "how.shard")
 (import "world")
 (import "write.shard")
+(import "read.shard")
 (use os.how)
 (use os.how.Life)
 (use os.how.Wrote)
+(use os.how.Got)
 (use std.list)
 (use os.world)
 (use os.write)
+(use os.read)
 (use Init.Bool false true)
 (use Init.List cons nil)
+(use Init.Option none some)
 
 (def grows ((w1 World) (w World)) Prop
   (exists ((t (List Nat))) (= (output w) (List.append (output w1) t))))
@@ -95,3 +99,128 @@
 (theorem write_all_grows ((bs (List Nat)) (w0 World) (x World) (h (grows w0 x)))
   (grows w0 (write_all bs x))
   (by (unfold write_all) (exact (grows_trans w0 x (write_go bs bs x) h (write_go_grows bs bs x)))))
+;; ---- the platform's `read_all` ------------------------------------------------------------------------
+;; reading writes nothing: of a descriptor that is open — the kernel's promise of a `read` is
+;; of one — the rounds leave what was written as it was, or exit
+(theorem read_go_grows ((f (List Nat)))
+  (forall ((fd Nat) (n Nat) (w World) (left (List Nat)))
+    (-> (= (unread fd w) (some left)) (grows w (Prod.snd (read_go f fd n w)))))
+  (by
+    (induction f
+      ((nil () (intro fd n w left hu) (exact (grows_refl w)))
+       (cons (x fr ih) (intro fd n w left hu)
+         (cases (life w) hl
+           ((Live ()
+              (cases (Nat.decEq n 0)
+                ((isTrue (hz) (rw hz) (rw (read_go_none (cons x fr) fd w)) (exact (grows_refl w)))
+                 (isFalse (hne) (have hn1 (<= 1 n) (exact (Nat.pos_of_ne_zero hne)))
+                   (have hs
+                     (= (sys_read fd n w)
+                       (Prod.mk (Prod.fst (sys_read fd n w)) (Prod.snd (sys_read fd n w))))
+                     (exact (got_pair (sys_read fd n w))))
+                   (cases (sys_read_live fd n w left hl hu)
+                     ((inl (ht)
+                        (cases ht
+                          ((intro (k hk)
+                             (have he
+                               (= (sys_read fd n w)
+                                 (Prod.mk (GBytes (as_bytes (List.take k left)))
+                                   (Prod.snd (sys_read fd n w))))
+                               (rw (<- (And.left hk)))
+                               (exact hs))
+                             (have hkl (<= k (List.length left))
+                               (exact (And.left (And.right (And.right hk)))))
+                             (have hu1
+                               (= (unread fd (Prod.snd (sys_read fd n w))) (some (List.drop k left)))
+                               (exact (And.left (And.right (And.right (And.right (And.right hk)))))))
+                             (have ho1 (= (output (Prod.snd (sys_read fd n w))) (output w))
+                               (exact
+                                 (And.right
+                                   (And.right (And.right (And.right (And.right (And.right hk))))))))
+                             (have hlb (= (List.length (as_bytes (List.take k left))) k)
+                               (rw (as_bytes_length (List.take k left)))
+                               (exact (list_take_len Nat k left hkl)))
+                             (have g1 (grows w (Prod.snd (sys_read fd n w)))
+                               (exact (grows_same w (Prod.snd (sys_read fd n w)) ho1)))
+                             (cases (Nat.decEq k 0)
+                               ((isTrue (hk0)
+                                  (have hb0 (= (List.length (as_bytes (List.take k left))) 0)
+                                    (rw hlb)
+                                    (exact hk0))
+                                  (rw
+                                    (read_go_eof x fr fd n (as_bytes (List.take k left)) w
+                                      (Prod.snd (sys_read fd n w))
+                                      hn1
+                                      hb0
+                                      he))
+                                  (exact g1))
+                                (isFalse (hkn0)
+                                  (have hk1 (<= 1 k) (exact (Nat.pos_of_ne_zero hkn0)))
+                                  (have hb1 (<= 1 (List.length (as_bytes (List.take k left))))
+                                    (rw hlb)
+                                    (exact hk1))
+                                  (rw
+                                    (read_go_took x fr fd n (as_bytes (List.take k left)) w
+                                      (Prod.snd (sys_read fd n w))
+                                      hn1
+                                      hb1
+                                      he))
+                                  (exact
+                                    (grows_trans w (Prod.snd (sys_read fd n w))
+                                      (Prod.snd
+                                        (read_go fr fd
+                                          (- n (List.length (as_bytes (List.take k left))))
+                                          (Prod.snd (sys_read fd n w))))
+                                      g1
+                                      (ih fd (- n (List.length (as_bytes (List.take k left))))
+                                        (Prod.snd (sys_read fd n w))
+                                        (List.drop k left)
+                                        hu1))))))))))
+                      (inr (hrest)
+                        (cases hrest
+                          ((inl (herr)
+                             (cases herr
+                               ((intro (e0 hk)
+                                  (have he
+                                    (= (sys_read fd n w)
+                                      (Prod.mk (GErr e0) (Prod.snd (sys_read fd n w))))
+                                    (rw (<- (And.left hk)))
+                                    (exact hs))
+                                  (have g1 (grows w (Prod.snd (sys_read fd n w)))
+                                    (exact
+                                      (grows_same w (Prod.snd (sys_read fd n w))
+                                        (And.right (And.right hk)))))
+                                  (rw
+                                    (read_go_err x fr fd n e0 w (Prod.snd (sys_read fd n w)) hn1 he))
+                                  (exact
+                                    (grows_trans w (Prod.snd (sys_read fd n w))
+                                      (sys_exit status_io (Prod.snd (sys_read fd n w)))
+                                      g1
+                                      (sys_exit_grows status_io (Prod.snd (sys_read fd n w)))))))))
+                           (inr (hk2)
+                             (have hdead (= (runs (life (Prod.snd (sys_read fd n w)))) false)
+                               (rw (And.left hk2))
+                               rfl)
+                             (rw (read_go_ended x fr fd n w hn1 hdead))
+                             (exact (grows_same w (Prod.snd (sys_read fd n w)) (And.right hk2)))))))))))))
+            (Exited (s) (have hr (= (runs (life w)) false) (rw hl) rfl)
+              (rw (read_go_stopped (cons x fr) fd n w hr))
+              (exact (grows_refl w)))
+            (Killed () (have hr (= (runs (life w)) false) (rw hl) rfl)
+              (rw (read_go_stopped (cons x fr) fd n w hr))
+              (exact (grows_refl w))))))))))
+;; in the form that composes
+(theorem read_all_grows
+  ((fd Nat)
+   (n Nat)
+   (w0 World)
+   (x World)
+   (left (List Nat))
+   (hu (= (unread fd x) (some left)))
+   (h (grows w0 x)))
+  (grows w0 (Prod.snd (read_all fd n x)))
+  (by
+    (unfold read_all)
+    (exact
+      (grows_trans w0 x (Prod.snd (read_go (rounds n) fd n x)) h
+        (read_go_grows (rounds n) fd n x left hu)))))

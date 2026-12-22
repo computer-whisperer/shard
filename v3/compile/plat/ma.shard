@@ -1,0 +1,411 @@
+;;; v3/compile/plat/ma.shard — MEMORY FROM THE PLATFORM, AS A CALLER HAS IT (docs/LAW.md §6
+;;; rulings 49 and 53). The platform's memory module (mem_ir.shard) asks the kernel for memory
+;;; and gives it back; a meaning never asks for memory, so what its two functions publish is
+;;; what a call does to the mapped ranges and the memory:
+;;;   `mem_gave rs N m`   ASKING FOR n BYTES, N the count of whole pages n comes to (`pages`): the
+;;;        call answers an address a — the ranges are then ONE NEW RANGE of N bytes at a, to
+;;;        read and write, followed by the ranges it had; the new range holds zeros and may be
+;;;        granted where it is, so it shares no address with what was mapped; all other memory
+;;;        is as it was —, or it answers 0 and nothing has changed;
+;;;   `mem_gone rs rs1 m` GIVING BACK a range the module granted, the ranges without it `rs1`: the
+;;;        call answers 0 and the ranges are `rs1`, or it answers 1 and nothing has changed.
+;;; Either may find the process ended by the kernel: the fact of each is at a World on the way
+;;; (../tie_f.shard `way`), under any status. The World is as it was.
+;;;   `gets_at wx j`, `puts_at wx j`   what it is for outside function j of a run to be the
+;;;        module's `get`, its `put` — AT EVERY RANGES: a caller's are not what they were
+;;;        after a call. A caller's tie has these as its hypotheses about the module;
+;;;   `fat_get_by`, `fat_put_by`       the rules a call is tied by, taken by what it answered,
+;;;        in the shape of the kernel's own (../map.shard `fat_map_by`).
+;;; A failure is ANSWERED, to a caller that decides what to do of it. Names no code: that the
+;;; module's code is tied so is the law of its view (mem/).
+(import "../ext_f.shard")
+(import "../map.shard")
+(use std.mem)
+(use os.world)
+(use os.how)
+(use os.how.How)
+(use os.how.Life)
+(use os.grows)
+(use compile.ir)
+(use compile.ir_laws)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IStm)
+(use compile.num)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.tie_r)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.ext_at)
+(use compile.ext_f)
+(use compile.map)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.maps)
+(use models.x86.linux.Answer)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.linux.Res)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.world)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the count a request comes to ------------------------------------------------------------------
+;; n bytes rounded up to whole pages: n and 4095, less what of that is no whole page
+(def pages ((n Nat)) Nat (- (+ n 4095) (% (+ n 4095) 4096)))
+(theorem pages_ge ((n Nat)) (<= n (pages n))
+  (by
+    (have hp (< 0 4096) (decide))
+    (have hr (< (% (+ n 4095) 4096) 4096) (exact (Nat.mod_lt (+ n 4095) hp)))
+    (have h2 (<= (+ n (% (+ n 4095) 4096)) (+ n 4095)) (arith hr))
+    (unfold pages)
+    (exact (Nat.le_sub_of_add_le h2))))
+(theorem pages_page ((n Nat)) (= (% (pages n) 4096) 0)
+  (by
+    (have e1 (= (+ (* 4096 (/ (+ n 4095) 4096)) (% (+ n 4095) 4096)) (+ n 4095))
+      (exact (Nat.div_add_mod (+ n 4095) 4096)))
+    (have e2 (= (- (+ n 4095) (% (+ n 4095) 4096)) (* 4096 (/ (+ n 4095) 4096)))
+      (exact (Nat.sub_eq_of_eq_add (Eq.symm e1))))
+    (unfold pages)
+    (rw e2)
+    (exact (Nat.mul_mod_right 4096 (/ (+ n 4095) 4096)))))
+(theorem pages_pos ((n Nat) (h (<= 1 n))) (< 0 (pages n))
+  (by
+    (have hp (< 0 4096) (decide))
+    (have hr (< (% (+ n 4095) 4096) 4096) (exact (Nat.mod_lt (+ n 4095) hp)))
+    (have h2 (< (% (+ n 4095) 4096) (+ n 4095)) (arith hr h))
+    (unfold pages)
+    (exact (Nat.sub_pos_of_lt h2))))
+;; a count a caller needs fits in what it was granted
+(theorem pages_room ((k Nat) (n Nat) (h (<= k n))) (<= k (pages n))
+  (by (exact (Nat.le_trans h (pages_ge n)))))
+
+;; ---- the module's test of a count, and the word it asks the kernel for --------------------------------
+;; THE TEST: n less one, as a word, below 2^47 — n is neither 0 nor above 2^47
+(theorem get_guard
+  ((n (BitVec 64)) (hg (= (icmp CLtu (w64_sub n (w64 1)) (w64 140737488355328)) true)))
+  (and (<= 1 (w64_val n)) (<= (w64_val n) 140737488355328))
+  (by
+    (have hlt (< (w64_val (w64_sub n (w64 1))) (w64_val (w64 140737488355328)))
+      (exact (ltu_says (w64_sub n (w64 1)) (w64 140737488355328) hg)))
+    (have e1 (= (w64_val (w64 140737488355328)) 140737488355328) rfl)
+    (cases (Nat.decEq (w64_val n) 0)
+      ((isTrue (h0) (have en (= n (w64 0)) (exact (w64_eq_of_val n 0 h0)))
+         (have ez (= (w64_val (w64_sub (w64 0) (w64 1))) 18446744073709551615) rfl)
+         (have hbad (< 18446744073709551615 140737488355328)
+           (rw (<- ez))
+           (rw (<- en))
+           (rw (<- e1))
+           (exact hlt))
+         (have hno (<= 140737488355328 18446744073709551615) (decide))
+         (exact (absurd hbad (Nat.not_lt_of_le hno))))
+       (isFalse (h0) (have h1 (<= 1 (w64_val n)) (exact (Nat.pos_of_ne_zero h0)))
+         (have hp (= (w64_val n) (+ (- (w64_val n) 1) 1)) (exact (Eq.symm (Nat.sub_add_cancel h1))))
+         (have hk1 (< 1 18446744073709551616) (decide))
+         (have es (= (w64_val (w64_sub n (w64 1))) (- (w64_val n) 1))
+           (exact (w64_val_sub n (- (w64_val n) 1) 1 hp hk1)))
+         (have hlt2 (< (- (w64_val n) 1) 140737488355328) (rw (<- es)) (rw (<- e1)) (exact hlt))
+         (apply And.intro ((exact h1)) ((arith hp hlt2))))))))
+;; THE WORD ASKED FOR — n and 4095, less the low twelve bits of that — is the count of whole
+;; pages n comes to
+(theorem pages_word
+  ((n (BitVec 64)) (hg (= (icmp CLtu (w64_sub n (w64 1)) (w64 140737488355328)) true)))
+  (= (w64_val (w64_sub (w64_add n (w64 4095)) (w64_and (w64_add n (w64 4095)) (w64 4095))))
+    (pages (w64_val n)))
+  (by
+    (have hb (and (<= 1 (w64_val n)) (<= (w64_val n) 140737488355328)) (exact (get_guard n hg)))
+    (have hk (< (+ (w64_val n) 4095) 18446744073709551616) (arith (And.right hb)))
+    (have ht (= (w64_val (w64_add n (w64 4095))) (+ (w64_val n) 4095))
+      (exact (w64_val_add n (w64_val n) 4095 (Eq.refl (w64_val n)) hk)))
+    (have e4 (= (w64_val (w64 4095)) 4095) rfl)
+    (have hmask (= (band (+ (w64_val n) 4095) 4095) (% (+ (w64_val n) 4095) 4096))
+      (exact (Nat.and_two_pow_sub_one_eq_mod (+ (w64_val n) 4095) 12)))
+    (have hp (< 0 4096) (decide))
+    (have hr (< (% (+ (w64_val n) 4095) 4096) 4096) (exact (Nat.mod_lt (+ (w64_val n) 4095) hp)))
+    (have hsm (< (% (+ (w64_val n) 4095) 4096) 18446744073709551616) (arith hr))
+    (have hdef
+      (= (w64_val (w64_and (w64_add n (w64 4095)) (w64 4095)))
+        (Nat.mod (band (w64_val (w64_add n (w64 4095))) (w64_val (w64 4095))) 18446744073709551616))
+      rfl)
+    (have hand
+      (= (w64_val (w64_and (w64_add n (w64 4095)) (w64 4095))) (% (+ (w64_val n) 4095) 4096))
+      (rw hdef)
+      (rw ht)
+      (rw e4)
+      (rw hmask)
+      (exact (Nat.mod_eq_of_lt hsm)))
+    (have hle (<= (% (+ (w64_val n) 4095) 4096) (+ (w64_val n) 4095)) (arith hr (And.left hb)))
+    (unfold pages)
+    (exact (num_sub hle ht hand))))
+;; it is a positive count of whole pages: what the kernel's rule asks of a request
+(theorem pages_word_pos
+  ((n (BitVec 64)) (hg (= (icmp CLtu (w64_sub n (w64 1)) (w64 140737488355328)) true)))
+  (< 0 (w64_val (w64_sub (w64_add n (w64 4095)) (w64_and (w64_add n (w64 4095)) (w64 4095)))))
+  (by (rw (pages_word n hg)) (exact (pages_pos (w64_val n) (And.left (get_guard n hg))))))
+(theorem pages_word_page
+  ((n (BitVec 64)) (hg (= (icmp CLtu (w64_sub n (w64 1)) (w64 140737488355328)) true)))
+  (= (% (w64_val (w64_sub (w64_add n (w64 4095)) (w64_and (w64_add n (w64 4095)) (w64 4095)))) 4096)
+    0)
+  (by (rw (pages_word n hg)) (exact (pages_page (w64_val n)))))
+;; a range that is one of those granted, at the count of the word
+(theorem seg_out_word
+  ((rs (List Seg))
+   (A Nat)
+   (n (BitVec 64))
+   (rs1 (List Seg))
+   (hg (= (icmp CLtu (w64_sub n (w64 1)) (w64 140737488355328)) true))
+   (h (= (seg_out rs A (pages (w64_val n))) (some rs1))))
+  (=
+    (seg_out rs A
+      (w64_val (w64_sub (w64_add n (w64 4095)) (w64_and (w64_add n (w64 4095)) (w64 4095)))))
+    (some rs1))
+  (by (rw (pages_word n hg)) (exact h)))
+
+;; THE TEST A CALLER MAKES of the word a request answered: an address granted is not 0
+(theorem get_got_test ((rs (List Seg)) (a Nat) (n Nat) (hf (= (grantable rs a n) true)))
+  (= (icmp CEq (w64 a) (w64 0)) false)
+  (by
+    (have h1 (<= 65536 a) (exact (And.left (And.right (grantable_inv rs a n hf)))))
+    (have e0 (= (w64_val (w64 0)) 0) rfl)
+    (have hne (Not (= (w64_val (w64 a)) (w64_val (w64 0))))
+      (rw (granted_val rs a n hf))
+      (rw e0)
+      (intro h0)
+      (arith h0 h1))
+    (exact (icmp_eq_false (w64 a) (w64 0) hne))))
+
+;; ---- what a call does: the two relations ----------------------------------------------------------------
+(def mem_gave ((rs (List Seg)) (N Nat) (m Mem) (v (BitVec 64)) (m2 Mem) (s (List Seg))) Prop
+  (or (and (= v (w64 0)) (and (= m2 m) (= s rs)))
+    (exists ((a Nat))
+      (and (= (grantable rs a N) true)
+        (and (= v (w64 a)) (and (= m2 (mem_zero m a N)) (= s (cons (MkSeg a (+ a N) 14) rs))))))))
+(theorem mem_gave_none ((rs (List Seg)) (N Nat) (m Mem)) (mem_gave rs N m (w64 0) m rs)
+  (by
+    (unfold mem_gave)
+    (exact (Or.inl (And.intro (Eq.refl (w64 0)) (And.intro (Eq.refl m) (Eq.refl rs)))))))
+;; a range granted, its count said as the word's: the count is N
+(theorem mem_gave_some
+  ((rs (List Seg)) (N Nat) (m Mem) (a Nat) (k Nat) (hk (= k N)) (hf (= (grantable rs a k) true)))
+  (mem_gave rs N m (w64 a) (mem_zero m a k) (cons (MkSeg a (+ a k) 14) rs))
+  (by
+    (have hf2 (= (grantable rs a N) true) (rw (<- hk)) (exact hf))
+    (rw hk)
+    (unfold mem_gave)
+    (apply Or.inr
+      ((apply (Exists.intro a)
+         ((exact
+            (And.intro hf2
+              (And.intro (Eq.refl (w64 a))
+                (And.intro (Eq.refl (mem_zero m a N)) (Eq.refl (cons (MkSeg a (+ a N) 14) rs))))))))))))
+(def mem_gone ((rs (List Seg)) (rs1 (List Seg)) (m Mem) (v (BitVec 64)) (m2 Mem) (s (List Seg)))
+  Prop
+  (or (and (= v (w64 0)) (and (= m2 m) (= s rs1))) (and (= v (w64 1)) (and (= m2 m) (= s rs)))))
+(theorem mem_gone_took ((rs (List Seg)) (rs1 (List Seg)) (m Mem)) (mem_gone rs rs1 m (w64 0) m rs1)
+  (by
+    (unfold mem_gone)
+    (exact (Or.inl (And.intro (Eq.refl (w64 0)) (And.intro (Eq.refl m) (Eq.refl rs1)))))))
+(theorem mem_gone_not ((rs (List Seg)) (rs1 (List Seg)) (m Mem)) (mem_gone rs rs1 m (w64 1) m rs)
+  (by
+    (unfold mem_gone)
+    (exact (Or.inr (And.intro (Eq.refl (w64 1)) (And.intro (Eq.refl m) (Eq.refl rs)))))))
+
+;; ---- a granted range beside another: what code that takes a new range and gives the old back knows ----
+;; a range that may be granted beside more ranges may be granted beside fewer
+(theorem grantable_under
+  ((s Seg) (r (List Seg)) (b Nat) (n Nat) (h (= (grantable (cons s r) b n) true)))
+  (= (grantable r b n) true)
+  (by
+    (have g
+      (and (= (% b 4096) 0)
+        (and (<= 65536 b) (and (<= (+ b n) 140737488355328) (= (clear (cons s r) b n) true))))
+      (exact (grantable_inv (cons s r) b n h)))
+    (have hc (= (clear r b n) true)
+      (exact (clear_tail s r b n (And.right (And.right (And.right g))))))
+    (rw grantable.eq_1)
+    (rw (if_pos (And.left g)))
+    (rw (if_pos (And.left (And.right g))))
+    (rw (if_pos (And.left (And.right (And.right g)))))
+    (exact hc)))
+;; THE OLDER OF TWO GRANTED RANGES GIVEN BACK: the newer stands before what the older was
+;; granted beside
+(theorem seg_out_second
+  ((r (List Seg))
+   (a Nat)
+   (n Nat)
+   (b Nat)
+   (k Nat)
+   (hn (< 0 n))
+   (hk (< 0 k))
+   (hfa (= (grantable r a n) true))
+   (hfb (= (grantable (cons (MkSeg a (+ a n) 14) r) b k) true)))
+  (= (seg_out (cons (MkSeg b (+ b k) 14) (cons (MkSeg a (+ a n) 14) r)) (w64_val (w64 a)) n)
+    (some (cons (MkSeg b (+ b k) 14) r)))
+  (by
+    (have gb
+      (and (= (% b 4096) 0)
+        (and (<= 65536 b)
+          (and (<= (+ b k) 140737488355328) (= (clear (cons (MkSeg a (+ a n) 14) r) b k) true))))
+      (exact (grantable_inv (cons (MkSeg a (+ a n) 14) r) b k hfb)))
+    (have hsc (= (seg_clear (MkSeg a (+ a n) 14) b k) true)
+      (exact (clear_head (MkSeg a (+ a n) 14) r b k (And.right (And.right (And.right gb))))))
+    (have hb1 (<= b b) (exact (Nat.le_refl b)))
+    (have hb2 (< b (+ b k)) (arith hk))
+    (have hno (= (seg_has (MkSeg a (+ a n) 14) b) false)
+      (exact (seg_clear_not_has (MkSeg a (+ a n) 14) b k b hsc hb1 hb2)))
+    (have g1 (= (Seg.lo (MkSeg a (+ a n) 14)) a) rfl)
+    (have g2 (= (Seg.hi (MkSeg a (+ a n) 14)) (+ a n)) rfl)
+    (have hne (Not (= b a))
+      (intro e)
+      (have hin (= (seg_has (MkSeg a (+ a n) 14) b) true)
+        (rw seg_has.eq_1)
+        (rw g1)
+        (rw g2)
+        (rw e)
+        (rw (if_pos (Nat.le_refl a)))
+        (have ha2 (< a (+ a n)) (arith hn))
+        (rw (if_pos ha2))
+        rfl)
+      (exact (absurd (Eq.trans (Eq.symm hno) hin) Bool.false_ne_true)))
+    (have l1 (= (Seg.lo (MkSeg b (+ b k) 14)) b) rfl)
+    (have hsg (= (seg_given (MkSeg b (+ b k) 14) (w64_val (w64 a)) n) false)
+      (rw (granted_val r a n hfa))
+      (rw seg_given.eq_1)
+      (rw l1)
+      (rw (if_neg hne))
+      rfl)
+    (have hin2 (= (seg_out (cons (MkSeg a (+ a n) 14) r) (w64_val (w64 a)) n) (some r))
+      (exact (seg_out_granted r a n hfa)))
+    (rw seg_out.eq_2)
+    (rw hsg)
+    (rw hin2)
+    rfl))
+;; the memory given is kept through a second change that keeps it
+(theorem kept_trans
+  ((rs (List Seg)) (m Mem) (m1 Mem) (m2 Mem) (h1 (kept_on rs m m1)) (h2 (kept_on rs m1 m2)))
+  (kept_on rs m m2)
+  (by (intro x hx) (rw (h2 x hx)) (exact (h1 x hx))))
+;; zeros in a range granted beside more ranges keep the memory on the fewer
+(theorem kept_zero_under
+  ((s Seg) (r (List Seg)) (m Mem) (b Nat) (n Nat) (h (= (grantable (cons s r) b n) true)))
+  (kept_on r m (mem_zero m b n))
+  (by (exact (kept_zero r m b n (grantable_under s r b n h)))))
+
+;; ---- WHAT A CALLER IS GIVEN ---------------------------------------------------------------------------
+(def gets_at ((wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat)) Prop
+  (forall ((rs (List Seg)) (n (BitVec 64)) (m Mem) (w0 World) (st Nat))
+    (ext_ties_gat wx j rs (cons n nil) m w0 (mem_gave rs (pages (w64_val n)) m) w0 st)))
+(def puts_at ((wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat)) Prop
+  (forall
+    ((rs (List Seg)) (rs1 (List Seg)) (a (BitVec 64)) (n (BitVec 64)) (m Mem) (w0 World) (st Nat))
+    (-> (= (seg_out rs (w64_val a) (pages (w64_val n))) (some rs1))
+      (ext_ties_gat wx j rs (cons a (cons n nil)) m w0 (mem_gone rs rs1 m) w0 st))))
+
+;; A REQUEST FOR n BYTES, taken by what the module answered. An address a: what follows is
+;; tied AT THE RANGES WITH THE NEW ONE, the local holding a, on the memory with zeros there —
+;; and a is such that the range may be granted. 0: at the ranges as they were, the memory as
+;; it was. The process ended: so the function's World grows from this one.
+;; THE CALL'S WORDS ARE ONE PREMISE AND WHAT THEY ARE A SECOND: a walk reads a call's words
+;; off its locals where the first stands so, and the count is then the word as the code
+;; computed it — in the ranges, the memory and the grant what follows is handed — and not a
+;; lookup left unreduced, which no lemma written of that word would fit (docs/OPEN.md §1)
+(theorem fat_get_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (vs (List (BitVec 64)))
+   (n (BitVec 64))
+   (hat (gets_at wx j))
+   (hvs (= (ievals rs ls m es) (some vs)))
+   (hv (= vs (cons n nil)))
+   (hg (grows wc w))
+   (hgot
+     (forall ((a Nat))
+       (-> (= (grantable rs a (pages (w64_val n))) true)
+         (ties_fat p wx (cons (MkSeg a (+ a (pages (w64_val n))) 14) rs) k (upd ls x (w64 a))
+           (mem_zero m a (pages (w64_val n)))
+           wc
+           G
+           w
+           dp
+           st))))
+   (hnone (ties_fat p wx rs k (upd ls x (w64 0)) m wc G w dp st)))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+  (by
+    (have hes (= (ievals rs ls m es) (some (cons n nil))) (rw (<- hv)) (exact hvs))
+    (apply (fat_ext_g (cons n nil) (mem_gave rs (pages (w64_val n)) m)) ((exact hes))
+      ((exact (hat rs n m wc st)))
+      ((exact hg))
+      ((intro v1 m1 s1 hv)
+       (cases hv
+         ((inl (h0) (rw (And.left h0)) (rw (And.left (And.right h0)))
+            (rw (And.right (And.right h0)))
+            (exact hnone))
+          (inr (h1)
+            (cases h1
+              ((intro (a ga) (rw (And.left (And.right ga)))
+                 (rw (And.left (And.right (And.right ga))))
+                 (rw (And.right (And.right (And.right ga))))
+                 (exact (hgot a (And.left ga)))))))))))))
+;; A RETURN OF A RANGE the module granted — the ranges without it are `rs1` —, taken by what
+;; the module answered. 0: what follows is tied AT THE RANGES WITHOUT IT. 1: at the ranges as
+;; they were. The process ended: so the function's World grows from this one.
+(theorem fat_put_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (vs (List (BitVec 64)))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (rs1 (List Seg))
+   (hat (puts_at wx j))
+   (hvs (= (ievals rs ls m es) (some vs)))
+   (hv (= vs (cons a (cons n nil))))
+   (hs (= (seg_out rs (w64_val a) (pages (w64_val n))) (some rs1)))
+   (hg (grows wc w))
+   (hgone (ties_fat p wx rs1 k (upd ls x (w64 0)) m wc G w dp st))
+   (hnot (ties_fat p wx rs k (upd ls x (w64 1)) m wc G w dp st)))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+  (by
+    (have hes (= (ievals rs ls m es) (some (cons a (cons n nil)))) (rw (<- hv)) (exact hvs))
+    (apply (fat_ext_g (cons a (cons n nil)) (mem_gone rs rs1 m)) ((exact hes))
+      ((exact (hat rs rs1 a n m wc st hs)))
+      ((exact hg))
+      ((intro v1 m1 s1 hv)
+       (cases hv
+         ((inl (h0) (rw (And.left h0)) (rw (And.left (And.right h0)))
+            (rw (And.right (And.right h0)))
+            (exact hgone))
+          (inr (h1) (rw (And.left h1)) (rw (And.left (And.right h1)))
+            (rw (And.right (And.right h1)))
+            (exact hnot))))))))

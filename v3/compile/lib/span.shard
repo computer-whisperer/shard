@@ -1,12 +1,16 @@
-;;; compile/lib/span.shard — A SPAN OF BYTES IN MEMORY HANDED OUT, ITS COUNT A WORD: what a
-;;; file read into a buffer is to code that reads it a byte at a time. shape.shard's
-;;; descriptions say words and blocks of words; this is the layout they do not say — bytes
-;;; one after another from an address, as many as a count word says —, a library of its own:
-;;;   (span_at lo hi g m q k bs)   the bytes bs stand from the word q on, k is their count,
-;;;                                and they lie in memory the allotting library has handed
-;;;                                out (heap.shard's shared names: below `used`)
-;;; A span stands below the mark, so it is kept over a later memory as a block is
-;;; (`span_keep`, of `grown`): no fact that two ranges lie apart is asked. The lemmas a walk
+;;; compile/lib/span.shard — A SPAN OF BYTES IN A REGION OF ITS OWN, ITS COUNT A WORD: what a
+;;; file read into a buffer is to code that reads it a byte at a time, beside the memory of
+;;; an allotting library (heap.shard's shared names). shape.shard's descriptions say words and
+;;; blocks of words; this is the layout they do not say — bytes one after another from an
+;;; address, as many as a count word says —, a library of its own:
+;;;   (span_at slo shi lo hi m q k bs)   the bytes bs stand from the word q on, k is their
+;;;                                count; they lie in [slo, shi), a region that shares no
+;;;                                address with [lo, hi), all the allotting library may touch
+;;; THE BYTES ARE NOT THE LIBRARY'S: whoever read them keeps them where they are — a buffer
+;;; another module handed over, a range the kernel granted — and the library allots
+;;; elsewhere. A span is kept over a later memory of the library (`span_keep`, of `grown`)
+;;; by where it lies: the fact that the two regions lie apart is part of the span (`beside`),
+;;; stated once where the span is made, and no lemma here asks it again. The lemmas a walk
 ;;; wants of a loop over a span: the test of the count, the byte's load, the byte's word as a
 ;;; number (shape.shard `SNum`), and the span after it.
 (import "shape.shard")
@@ -37,14 +41,20 @@
   (match bs
     (nil True)
     ((cons b r) (and (= (mem_get m a) b) (bytes_on m (+ a 1) r)))))
+;; a region [slo, shi) beside the allotting library's [lo, hi): no address of the one is an
+;; address of the other, and it ends where a process's addresses do
+(def beside ((slo Nat) (shi Nat) (lo Nat) (hi Nat)) Prop
+  (and (<= shi 140737488355328) (or (<= shi lo) (<= hi slo))))
 (def span_at
-  ((lo Nat) (hi Nat) (g (BitVec 64)) (m Mem) (q (BitVec 64)) (k (BitVec 64)) (bs (List Nat)))
+  ((slo Nat) (shi Nat) (lo Nat) (hi Nat) (m Mem) (q (BitVec 64)) (k (BitVec 64)) (bs (List Nat)))
   Prop
   (and (= (w64_val k) (List.length bs))
-    (and (<= lo (w64_val q))
-      (and (<= (+ (w64_val q) (List.length bs)) (used lo hi g m)) (bytes_on m (w64_val q) bs)))))
+    (and (<= slo (w64_val q))
+      (and (<= (+ (w64_val q) (List.length bs)) shi)
+        (and (bytes_on m (w64_val q) bs) (beside slo shi lo hi))))))
 
-;; ---- kept: in a memory that differs from a up only -------------------------------------------------
+;; ---- kept: in a memory that differs between two addresses only -----------------------------------
+;; below the first
 (theorem bytes_on_keep
   ((m Mem) (m2 Mem) (a Nat) (c Nat) (hs (same_outside m m2 a c)) (bs (List Nat)))
   (forall ((q Nat)) (-> (<= (+ q (List.length bs)) a) (bytes_on m q bs) (bytes_on m2 q bs)))
@@ -58,8 +68,129 @@
          (have g1 (= (mem_get m2 q) b) (rw (hs q hx)) (exact e1))
          (have k2 (<= (+ (+ q 1) (List.length r)) a) (arith))
          (exact (And.intro g1 (ih (+ q 1) k2 e3))))))))
+;; below the first, or from the second on
+(theorem bytes_on_kept
+  ((m Mem) (m2 Mem) (a Nat) (c Nat) (hs (same_outside m m2 a c)) (bs (List Nat)))
+  (forall ((q Nat))
+    (-> (or (<= (+ q (List.length bs)) a) (<= c q)) (bytes_on m q bs) (bytes_on m2 q bs)))
+  (by
+    (induction bs
+      ((nil () (intro q h1 h3) (show True) (exact True.intro))
+       (cons (b r ih) (intro q h1 h3)
+         (have hlen (or (<= (+ q (+ (List.length r) 1)) a) (<= c q)) (exact h1))
+         (have e1 (= (mem_get m q) b) (exact (And.left h3)))
+         (have e3 (bytes_on m (+ q 1) r) (exact (And.right h3)))
+         (cases hlen
+           ((inl (u) (have hx (or (< q a) (<= c q)) (apply Or.inl ((arith))))
+              (have g1 (= (mem_get m2 q) b) (rw (hs q hx)) (exact e1))
+              (have k2 (or (<= (+ (+ q 1) (List.length r)) a) (<= c (+ q 1)))
+                (apply Or.inl ((arith))))
+              (exact (And.intro g1 (ih (+ q 1) k2 e3))))
+            (inr (u) (have hx (or (< q a) (<= c q)) (apply Or.inr ((exact u))))
+              (have g1 (= (mem_get m2 q) b) (rw (hs q hx)) (exact e1))
+              (have k2 (or (<= (+ (+ q 1) (List.length r)) a) (<= c (+ q 1)))
+                (apply Or.inr ((arith))))
+              (exact (And.intro g1 (ih (+ q 1) k2 e3)))))))))))
+;; bytes of a region beside the library's lie outside what the library may still change:
+;; from any address t of its own up to hi
+(theorem beside_out
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (t Nat)
+   (q Nat)
+   (n Nat)
+   (hb (beside slo shi lo hi))
+   (h1 (<= slo q))
+   (h2 (<= (+ q n) shi))
+   (ht (<= lo t)))
+  (or (<= (+ q n) t) (<= hi q))
+  (by
+    (cases (And.right hb) ((inl (u) (apply Or.inl ((arith)))) (inr (u) (apply Or.inr ((arith))))))))
+;; the parts of a span, each by name
+(theorem span_len
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (bs (List Nat))
+   (h (span_at slo shi lo hi m q k bs)))
+  (= (w64_val k) (List.length bs))
+  (by (exact (And.left h))))
+(theorem span_lo
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (bs (List Nat))
+   (h (span_at slo shi lo hi m q k bs)))
+  (<= slo (w64_val q))
+  (by (exact (And.left (And.right h)))))
+(theorem span_hi
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (bs (List Nat))
+   (h (span_at slo shi lo hi m q k bs)))
+  (<= (+ (w64_val q) (List.length bs)) shi)
+  (by (exact (And.left (And.right (And.right h))))))
+(theorem span_bytes
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (bs (List Nat))
+   (h (span_at slo shi lo hi m q k bs)))
+  (bytes_on m (w64_val q) bs)
+  (by (exact (And.left (And.right (And.right (And.right h)))))))
+(theorem span_beside
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (bs (List Nat))
+   (h (span_at slo shi lo hi m q k bs)))
+  (beside slo shi lo hi)
+  (by (exact (And.right (And.right (And.right (And.right h)))))))
+;; a span ends where a process's addresses do: no address of it wraps
+(theorem span_top
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (bs (List Nat))
+   (h (span_at slo shi lo hi m q k bs)))
+  (<= (+ (w64_val q) (List.length bs)) 140737488355328)
+  (by
+    (have h3 (<= (+ (w64_val q) (List.length bs)) shi) (exact (span_hi slo shi lo hi m q k bs h)))
+    (have hb (beside slo shi lo hi) (exact (span_beside slo shi lo hi m q k bs h)))
+    (have tp (<= shi 140737488355328) (exact (And.left hb)))
+    (arith)))
+;; over a later memory of the library
 (theorem span_keep
-  ((lo Nat)
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
    (hi Nat)
    (g (BitVec 64))
    (m Mem)
@@ -67,21 +198,22 @@
    (q (BitVec 64))
    (k (BitVec 64))
    (bs (List Nat))
-   (h (span_at lo hi g m q k bs))
+   (h (span_at slo shi lo hi m q k bs))
    (hg (grown lo hi g (Was m) m2)))
-  (span_at lo hi g m2 q k bs)
+  (span_at slo shi lo hi m2 q k bs)
   (by
-    (have h1 (= (w64_val k) (List.length bs)) (exact (And.left h)))
-    (have h2 (<= lo (w64_val q)) (exact (And.left (And.right h))))
-    (have h3 (<= (+ (w64_val q) (List.length bs)) (used lo hi g m))
-      (exact (And.left (And.right (And.right h)))))
-    (have h4 (bytes_on m (w64_val q) bs) (exact (And.right (And.right (And.right h)))))
-    (have le (<= (used lo hi g m) (used lo hi g m2)) (exact (grown_le lo hi g m m2 hg)))
-    (have g3 (<= (+ (w64_val q) (List.length bs)) (used lo hi g m2)) (arith))
+    (have h1 (= (w64_val k) (List.length bs)) (exact (span_len slo shi lo hi m q k bs h)))
+    (have h2 (<= slo (w64_val q)) (exact (span_lo slo shi lo hi m q k bs h)))
+    (have h3 (<= (+ (w64_val q) (List.length bs)) shi) (exact (span_hi slo shi lo hi m q k bs h)))
+    (have h4 (bytes_on m (w64_val q) bs) (exact (span_bytes slo shi lo hi m q k bs h)))
+    (have hb (beside slo shi lo hi) (exact (span_beside slo shi lo hi m q k bs h)))
+    (have lu (<= lo (used lo hi g m)) (exact (And.left (And.right hg))))
+    (have out (or (<= (+ (w64_val q) (List.length bs)) (used lo hi g m)) (<= hi (w64_val q)))
+      (exact (beside_out slo shi lo hi (used lo hi g m) (w64_val q) (List.length bs) hb h2 h3 lu)))
     (have g4 (bytes_on m2 (w64_val q) bs)
       (exact
-        (bytes_on_keep m m2 (used lo hi g m) hi (grown_frame lo hi g m m2 hg) bs (w64_val q) h3 h4)))
-    (exact (And.intro h1 (And.intro h2 (And.intro g3 g4))))))
+        (bytes_on_kept m m2 (used lo hi g m) hi (grown_frame lo hi g m m2 hg) bs (w64_val q) out h4)))
+    (exact (And.intro h1 (And.intro h2 (And.intro h3 (And.intro g4 hb)))))))
 
 ;; ---- the test of the count ---------------------------------------------------------------------------
 ;; THE LITERAL IS A VARIABLE, its number the LAST premise, at a head of its own
@@ -89,14 +221,15 @@
 ;; literal — every test of a tag, of a byte — these are refused there, before a span is
 ;; sought (docs/OPEN.md §1)
 (theorem span_nil_test
-  ((lo Nat)
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
    (hi Nat)
-   (g (BitVec 64))
    (m Mem)
    (q (BitVec 64))
    (k (BitVec 64))
    (j Nat)
-   (h (span_at lo hi g m q k nil))
+   (h (span_at slo shi lo hi m q k nil))
    (hj (num_is j 1)))
   (= (icmp CLtu k (w64 j)) true)
   (by
@@ -106,16 +239,17 @@
     (have hl (< (w64_val k) 1) (arith))
     (exact (icmp_ltu_true k (w64 1) hl))))
 (theorem span_cons_test
-  ((lo Nat)
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
    (hi Nat)
-   (g (BitVec 64))
    (m Mem)
    (q (BitVec 64))
    (k (BitVec 64))
    (c Nat)
    (r (List Nat))
    (j Nat)
-   (h (span_at lo hi g m q k (cons c r)))
+   (h (span_at slo shi lo hi m q k (cons c r)))
    (hj (num_is j 1)))
   (= (icmp CLtu k (w64 j)) false)
   (by
@@ -126,11 +260,14 @@
     (exact (icmp_ltu_false k (w64 1) hn))))
 
 ;; ---- the first byte: its load, and its word as a number --------------------------------------------
+;; the region is one the run may read: a tie that reads a span states it of the span's own
+;; region, beside what it states of the library's
 (theorem span_load8
   ((rs (List Seg) implicit)
+   (slo Nat implicit)
+   (shi Nat implicit)
    (lo Nat implicit)
    (hi Nat implicit)
-   (g (BitVec 64) implicit)
    (m Mem implicit)
    (q (BitVec 64) implicit)
    (k (BitVec 64) implicit)
@@ -138,25 +275,28 @@
    (r (List Nat) implicit)
    (ls (List (BitVec 64)) implicit)
    (e IExp implicit)
-   (hr (readable rs lo hi))
+   (hr (readable rs slo shi))
    (he (= (ieval rs ls m e) (some q)))
-   (hh (heap lo hi g m))
-   (h (span_at lo hi g m q k (cons c r))))
+   (h (span_at slo shi lo hi m q k (cons c r))))
   (= (ieval rs ls m (ELoad8 e)) (some (w64 (mem_get m (w64_val q)))))
   (by
-    (have h2 (<= lo (w64_val q)) (exact (And.left (And.right h))))
-    (have h3 (<= (+ (w64_val q) (+ (List.length r) 1)) (used lo hi g m))
-      (exact (And.left (And.right (And.right h)))))
-    (have tt (<= (used lo hi g m) hi) (exact (heap_top lo hi g m hh)))
-    (have c2 (<= (+ (w64_val q) 1) hi) (arith))
+    (have h2 (<= slo (w64_val q)) (exact (span_lo slo shi lo hi m q k (cons c r) h)))
+    (have h3 (<= (+ (w64_val q) (+ (List.length r) 1)) shi)
+      (exact (span_hi slo shi lo hi m q k (cons c r) h)))
+    (have c2 (<= (+ (w64_val q) 1) shi) (arith))
     (exact (ieval_load8 rs ls m e q he (hr (w64_val q) 1 h2 c2)))))
 ;; THE WORD'S PREMISE IS THE LAST, and so the first met, at a head of its own (guard.shard):
 ;; the conclusion is of any word and any number, and a word that is no byte loaded — a
 ;; literal, an argument, a field — is refused there, before a span is sought. A span is what other lemmas here conclude, so a
 ;; search for one goes on through them (measured: a walk with no span in it made 7,510
 ;; applications of this lemma as first stated, each a search; docs/OPEN.md §1)
+;; THE LIBRARY'S FACT NAMES ITS HANDLE: a span names none, and a lemma that concluded of any
+;; handle would leave one no premise determines where the goal's own is unknown — a number's
+;; test asks "some word stands as a number" of any library (docs/OPEN.md §1)
 (theorem span_head
-  ((lo Nat)
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
    (hi Nat)
    (g (BitVec 64))
    (m Mem)
@@ -165,13 +305,15 @@
    (c Nat)
    (r (List Nat))
    (w (BitVec 64))
-   (h (span_at lo hi g m q k (cons c r)))
+   (hh (heap lo hi g m))
+   (h (span_at slo shi lo hi m q k (cons c r)))
    (hw (word_is w (w64 (mem_get m (w64_val q))))))
   (sh_at lo hi g m w (SNum c))
   (by
     (have ew (= w (w64 (mem_get m (w64_val q)))) (exact hw))
     (rw ew)
-    (have h4 (bytes_on m (w64_val q) (cons c r)) (exact (And.right (And.right (And.right h)))))
+    (have h4 (bytes_on m (w64_val q) (cons c r))
+      (exact (span_bytes slo shi lo hi m q k (cons c r) h)))
     (have e (= (mem_get m (w64_val q)) c) (exact (And.left h4)))
     (have hc (< (mem_get m (w64_val q)) 256) (exact (mem_get_lt m (w64_val q))))
     (have hp (< (mem_get m (w64_val q)) 18446744073709551616) (arith))
@@ -180,49 +322,61 @@
     (exact e)))
 
 ;; ---- the span after the first byte: the next address, one fewer --------------------------------------
-(theorem span_tail
-  ((lo Nat)
+;; the next address is one more: no address of a span wraps
+(theorem span_step
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
    (hi Nat)
-   (g (BitVec 64))
    (m Mem)
    (q (BitVec 64))
    (k (BitVec 64))
    (c Nat)
    (r (List Nat))
-   (hh (heap lo hi g m))
-   (h (span_at lo hi g m q k (cons c r))))
-  (span_at lo hi g m (w64_add q (w64 1)) (w64_sub k (w64 1)) r)
+   (h (span_at slo shi lo hi m q k (cons c r))))
+  (= (w64_val (w64_add q (w64 1))) (+ (w64_val q) 1))
+  (by
+    (have tp (<= (+ (w64_val q) (+ (List.length r) 1)) 140737488355328)
+      (exact (span_top slo shi lo hi m q k (cons c r) h)))
+    (have hb (< (+ (w64_val q) 1) 18446744073709551616) (arith))
+    (exact (w64_val_add q (w64_val q) 1 (Eq.refl (w64_val q)) hb))))
+(theorem span_tail
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (c Nat)
+   (r (List Nat))
+   (h (span_at slo shi lo hi m q k (cons c r))))
+  (span_at slo shi lo hi m (w64_add q (w64 1)) (w64_sub k (w64 1)) r)
   (by
     (have h1 (= (w64_val k) (+ (List.length r) 1)) (exact (And.left h)))
-    (have h2 (<= lo (w64_val q)) (exact (And.left (And.right h))))
-    (have h3 (<= (+ (w64_val q) (+ (List.length r) 1)) (used lo hi g m))
-      (exact (And.left (And.right (And.right h)))))
-    (have h4 (bytes_on m (w64_val q) (cons c r)) (exact (And.right (And.right (And.right h)))))
-    (have tf (< (used lo hi g m) 18446744073709551616) (exact (heap_fits lo hi g m hh)))
-    (have hb (< (+ (w64_val q) 1) 18446744073709551616) (arith))
+    (have h2 (<= slo (w64_val q)) (exact (span_lo slo shi lo hi m q k (cons c r) h)))
+    (have h3 (<= (+ (w64_val q) (+ (List.length r) 1)) shi)
+      (exact (span_hi slo shi lo hi m q k (cons c r) h)))
+    (have h4 (bytes_on m (w64_val q) (cons c r))
+      (exact (span_bytes slo shi lo hi m q k (cons c r) h)))
+    (have hb (beside slo shi lo hi) (exact (span_beside slo shi lo hi m q k (cons c r) h)))
     (have eq (= (w64_val (w64_add q (w64 1))) (+ (w64_val q) 1))
-      (exact (w64_val_add q (w64_val q) 1 (Eq.refl (w64_val q)) hb)))
+      (exact (span_step slo shi lo hi m q k c r h)))
     (have one (< 1 18446744073709551616) (decide))
     (have ek (= (w64_val (w64_sub k (w64 1))) (List.length r))
       (exact (w64_val_sub k (List.length r) 1 h1 one)))
-    (have g2 (<= lo (+ (w64_val q) 1)) (arith))
-    (have g3 (<= (+ (+ (w64_val q) 1) (List.length r)) (used lo hi g m)) (arith))
+    (have g2 (<= slo (+ (w64_val q) 1)) (arith))
+    (have g3 (<= (+ (+ (w64_val q) 1) (List.length r)) shi) (arith))
     (have g4 (bytes_on m (+ (w64_val q) 1) r) (exact (And.right h4)))
     (show
       (and (= (w64_val (w64_sub k (w64 1))) (List.length r))
-        (and (<= lo (w64_val (w64_add q (w64 1))))
-          (and (<= (+ (w64_val (w64_add q (w64 1))) (List.length r)) (used lo hi g m))
-            (bytes_on m (w64_val (w64_add q (w64 1))) r)))))
+        (and (<= slo (w64_val (w64_add q (w64 1))))
+          (and (<= (+ (w64_val (w64_add q (w64 1))) (List.length r)) shi)
+            (and (bytes_on m (w64_val (w64_add q (w64 1))) r) (beside slo shi lo hi))))))
     (rw eq)
-    (exact (And.intro ek (And.intro g2 (And.intro g3 g4))))))
+    (exact (And.intro ek (And.intro g2 (And.intro g3 (And.intro g4 hb)))))))
 
-;; ---- a span before the library's start: bytes read into a buffer ----------------------------------
-;; the bytes bs from the word q on, k their count, in [lo, hi): what a read into a buffer
-;; leaves, before any mark is stored
-(def span_in ((lo Nat) (hi Nat) (m Mem) (q (BitVec 64)) (k (BitVec 64)) (bs (List Nat))) Prop
-  (and (= (w64_val k) (List.length bs))
-    (and (<= lo (w64_val q))
-      (and (<= (+ (w64_val q) (List.length bs)) hi) (bytes_on m (w64_val q) bs)))))
+;; ---- a span made: bytes that stand in a region ----------------------------------------------------
 ;; the bytes of a range stand from its address on
 (theorem bytes_on_mem ((m Mem) (n Nat)) (forall ((a Nat)) (bytes_on m a (mem_bytes m a n)))
   (by
@@ -236,93 +390,25 @@
 (theorem bytes_on_of ((m Mem) (a Nat) (bs (List Nat)) (h (= (mem_bytes m a (List.length bs)) bs)))
   (bytes_on m a bs)
   (by (rw (<- h)) (exact (bytes_on_mem m (List.length bs) a))))
-;; the mark stored above a span read into the buffer the library starts in (heap.shard
-;; `heap_made`): the span is memory handed out
-(theorem span_made
-  ((lo Nat)
+;; a span from its parts: what whoever holds the bytes states of them, once
+(theorem span_of
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
    (hi Nat)
    (m Mem)
-   (b (BitVec 64))
-   (j Nat)
-   (k Nat)
-   (u Nat)
-   (kw (BitVec 64))
+   (q (BitVec 64))
+   (k (BitVec 64))
    (bs (List Nat))
-   (hhi (<= hi 140737488355328))
-   (huk (<= u k))
-   (hk (<= (+ k 8) (* 8 j)))
-   (h (buf_rep lo hi b j))
-   (hn (< (List.length bs) u))
-   (hs (span_in lo hi m b kw bs)))
-  (span_at lo hi (w64_add b (w64 k))
-    (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u))))
-    b
-    kw
-    bs)
-  (by
-    (have h1 (= (w64_val kw) (List.length bs)) (exact (And.left hs)))
-    (have h2 (<= lo (w64_val b)) (exact (And.left (And.right hs))))
-    (have h4 (bytes_on m (w64_val b) bs) (exact (And.right (And.right (And.right hs)))))
-    (have eu
-      (=
-        (used lo hi (w64_add b (w64 k))
-          (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u)))))
-        (+ (w64_val b) u))
-      (exact (used_made lo hi m b j k u hhi huk hk h)))
-    (have ek (= (w64_val (w64_add b (w64 k))) (+ (w64_val b) k))
-      (exact (cap_made lo hi b j k hhi hk h)))
-    (have hle (<= (+ (w64_val b) (List.length bs)) (w64_val (w64_add b (w64 k)))) (rw ek) (arith))
-    (have g3
-      (<= (+ (w64_val b) (List.length bs))
-        (used lo hi (w64_add b (w64 k))
-          (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u))))))
-      (rw eu)
-      (arith))
-    (have g4
-      (bytes_on (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u))))
-        (w64_val b)
-        bs)
-      (exact
-        (bytes_on_keep m (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u))))
-          (w64_val (w64_add b (w64 k)))
-          (+ (w64_val (w64_add b (w64 k))) 8)
-          (cell_frame m (w64_add b (w64 k)) (w64_val (w64_add b (w64 u))))
-          bs
-          (w64_val b)
-          hle
-          h4)))
-    (exact (And.intro h1 (And.intro h2 (And.intro g3 g4))))))
-;; the same after the library has gone on from there (`grown`): one lemma, for a search that
-;; goes a level deep — the later memory's fact is the last premise, the first met
-(theorem span_made_on
-  ((lo Nat)
-   (hi Nat)
-   (m Mem)
-   (b (BitVec 64))
-   (j Nat)
-   (k Nat)
-   (u Nat)
-   (kw (BitVec 64))
-   (bs (List Nat))
-   (m2 Mem)
-   (hhi (<= hi 140737488355328))
-   (huk (<= u k))
-   (hk (<= (+ k 8) (* 8 j)))
-   (h (buf_rep lo hi b j))
-   (hn (< (List.length bs) u))
-   (hs (span_in lo hi m b kw bs))
-   (hg
-     (grown lo hi (w64_add b (w64 k))
-       (Was (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u)))))
-       m2)))
-  (span_at lo hi (w64_add b (w64 k)) m2 b kw bs)
+   (h1 (= (w64_val k) (List.length bs)))
+   (h2 (<= slo (w64_val q)))
+   (h3 (<= (+ (w64_val q) (List.length bs)) shi))
+   (h4 (= (mem_bytes m (w64_val q) (List.length bs)) bs))
+   (htop (<= shi 140737488355328))
+   (hoff (or (<= shi lo) (<= hi slo))))
+  (span_at slo shi lo hi m q k bs)
   (by
     (exact
-      (span_keep lo hi (w64_add b (w64 k))
-        (mem_put64 m (w64_val (w64_add b (w64 k))) (w64_val (w64_add b (w64 u))))
-        m2
-        b
-        kw
-        bs
-        (span_made lo hi m b j k u kw bs hhi huk hk h hn hs)
-        hg))))
+      (And.intro h1
+        (And.intro h2
+          (And.intro h3 (And.intro (bytes_on_of m (w64_val q) bs h4) (And.intro htop hoff))))))))

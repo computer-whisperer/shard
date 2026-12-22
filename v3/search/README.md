@@ -392,10 +392,10 @@ refusal that it was one, and its text is not built.
 
 | the build | what it fills | function entries, thousand millions |
 |---|---|---|
-| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13 | 10.67 |
-| `lex` (`examples/lex`: 22 questions, the formatter's lexer as a program that reads a file and writes its tokens) | 22 filled, K accepts 26 | 84.09; 7 min 26 s beside another build |
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13 | 8.84 |
+| `lex` (`examples/lex`: 27 questions, the formatter's lexer as a program that reads a file of any size and writes its tokens, linked with four views) | 27 filled, K accepts 25 | 121.28; 12 min 35 s beside other builds |
 | `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7 | 3.14 |
-| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 19.15 |
+| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 16.24 |
 
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 has other work on it, and its seconds are of no one load.
@@ -403,22 +403,24 @@ has other work on it, and its seconds are of no one load.
 Where a build's seconds go, by `test/cost.sh` — a build program's run with the moment each
 line was written, so each question has its seconds, and the whole beside an earlier run
 (`--against`): what a change of the prover costs or saves is read there, on real ties
-under real kits. One run each, the lexer's beside another lexer's build:
+under real kits. One run each, beside other builds:
 
-| the build | whole | the loads | the questions | the longest question | the file's theorem | the views' checks and the link |
-|---|---|---|---|---|---|---|
-| `own` | 15 s | 8 | 6 | 4 | none | 1 |
-| `up` | 77 s | 33 | 12, a view's own 3 | 10 | 8 | 21 |
-| `thrice` | 104 s | 42 | 34, a view's own 3 | 13 | 6 | 19 |
-| `lex` | 446 s | 34 | 364, a view's own 1 | 302 | 15 | 31 |
+| the build | whole | the loads | the questions | the longest question | the views' checks and the link |
+|---|---|---|---|---|---|
+| `own` | 15 s | 8 | 6 | 4 | 1 |
+| `up` | 42 s | 30 | 1, a view's own 1 | under 1 | 10 |
+| `thrice` | 72 s | 34 | 26, a view's own 1 | 12 | 11 |
+| `lex` | 755 s | 50 | 447, the views' own 239 | 389, and a view's own 181 | 18 |
 
-A small program's build is its loads and K's checks, the search a seventh to a third of
-it; the lexer's is ONE question, its loop's tie, two thirds of the run. A third of that
-tie's work was lemmas of other functions' proofs — of the code that writes the tokens out,
-of the entry —, each tried on every goal of the loop its key fits: the lexer's build
-program now gives those lemmas to the ties they serve and keeps them from the loop's
-(`v3/compile/claim_build.shard` `kit_serves`), and its build went from 111.85 thousand
-million function entries to the 84.09 above, printing the same lines.
+A small program's build is its loads and K's checks, the search a fortieth to two fifths
+of it; the lexer's is TWO questions: its loop's tie, half the run, and the loop of the reader
+it is linked with (`v3/compile/plat/whole`), a quarter, searched again in every program
+linked with that view. Lemmas of other functions' proofs — of the code that writes the
+tokens out, of the entry's path and arguments —, were each tried on every goal of the
+lexer's loop its key fits: the lexer's build program now gives those lemmas to the ties
+they serve and keeps them from the loop's (`v3/compile/claim_build.shard` `kit_serves`),
+and its build went from 152.14 thousand million function entries to the 121.28 above,
+printing the same lines.
 
 What is tried on a goal: the hypotheses and the lemmas whose key fits, no lemma that must
 leave a premise where no level is left, no lemma with a premise only a fact closes where
