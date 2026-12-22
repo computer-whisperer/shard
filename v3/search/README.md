@@ -390,12 +390,17 @@ it: a question whose search cannot start is left, and its line says why. Behind 
 refused step answers its symbol alone (the view's `proof_quiet`): a search reads of a
 refusal that it was one, and its text is not built.
 
-| the build | what it fills | function entries, thousand millions |
+A build with nothing said REPLAYS the proofs kept beside its claim and searches for none
+(`v3/compile/README.md`, "The proofs a build keeps"); the figures below are of builds asked
+to FIND (`--find`), which is what a fill of a claim costs and what CI runs where the walk,
+its prover or the toolchain changed (`bin/ci_record.sh`, the pass `finds`).
+
+| the build, asked to find | what it fills | function entries, thousand millions |
 |---|---|---|
-| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13 | 8.84 |
-| `lex` (`examples/lex`: 27 questions, the formatter's lexer as a program that reads a file of any size and writes its tokens, linked with four views) | 27 filled, K accepts 25 | 121.28; 12 min 35 s beside other builds |
-| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7 | 3.14 |
-| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 16.24 |
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13 | 8.64 |
+| `lex` (`examples/lex`: 27 questions, the formatter's lexer as a program that reads a file of any size and writes its tokens, linked with four views) | 27 filled, K accepts 25 | 107.82; 16 min 17 s beside other builds |
+| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7 | 3.10 |
+| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 15.99 |
 
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 has other work on it, and its seconds are of no one load.
@@ -407,20 +412,22 @@ under real kits. One run each, beside other builds:
 
 | the build | whole | the loads | the questions | the longest question | the views' checks and the link |
 |---|---|---|---|---|---|
-| `own` | 15 s | 8 | 6 | 4 | 1 |
-| `up` | 42 s | 30 | 1, a view's own 1 | under 1 | 10 |
-| `thrice` | 72 s | 34 | 26, a view's own 1 | 12 | 11 |
-| `lex` | 755 s | 50 | 447, the views' own 239 | 389, and a view's own 181 | 18 |
+| `own` | 14 s | 7 | 5 | 4 | 2 |
+| `up` | 50 s | 34 | 2, a view's own 2 | under 1 | 12 |
+| `thrice` | 74 s | 34 | 27, a view's own 1 | 13 | 11 |
+| `lex` | 977 s | 88 | 598, the views' own 271 | 544, and a view's own 201 | 20 |
 
 A small program's build is its loads and K's checks, the search a fortieth to two fifths
 of it; the lexer's is TWO questions: its loop's tie, half the run, and the loop of the reader
-it is linked with (`v3/compile/plat/whole`), a quarter, searched again in every program
-linked with that view. Lemmas of other functions' proofs — of the code that writes the
+it is linked with (`v3/compile/plat/whole`), a fifth to a third — the machine's load moves
+a question's seconds by as much from one run to the next —, which a run asked to find
+searches again in every program linked with that view. Lemmas of other functions' proofs — of the code that writes the
 tokens out, of the entry's path and arguments —, were each tried on every goal of the
 lexer's loop its key fits: the lexer's build program now gives those lemmas to the ties
 they serve and keeps them from the loop's (`v3/compile/claim_build.shard` `kit_serves`),
-and its build went from 152.14 thousand million function entries to the 121.28 above,
-printing the same lines.
+and its build went from 152.14 thousand million function entries to 121.28, printing the
+same lines (107.82 since the toolchain's elaborator walks only the open unknowns of a
+state).
 
 What is tried on a goal: the hypotheses and the lemmas whose key fits, no lemma that must
 leave a premise where no level is left, no lemma with a premise only a fact closes where
