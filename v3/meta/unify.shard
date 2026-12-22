@@ -68,60 +68,80 @@
 
 ;; the state: next term id, next level id, the assignments, the level
 ;; assignments, the declarations, the ids in creation order, the tentatively
-;; assigned ids
-(type MCtx (MCtx Int Int (IntMap Expr) (IntMap Level) (IntMap MDecl) (List Int) (List Int)))
-(fn mc0 () MCtx (MCtx 1 1 IMEmpty IMEmpty IMEmpty nil nil))
+;; assigned ids, and the OPEN ids — newest first, every unassigned id among them. An
+;; assignment is never taken back, so an id that is assigned has left the open ones for
+;; good, and a pass over them drops it as it meets it: the two passes that ask every
+;; unassigned metavariable something (mc_drop_fvars, elab.shard's el_solve_instances) walk
+;; what is open and not everything a state ever made
+(type MCtx
+  (MCtx Int Int (IntMap Expr) (IntMap Level) (IntMap MDecl) (List Int) (List Int) (List Int)))
+(fn mc0 () MCtx (MCtx 1 1 IMEmpty IMEmpty IMEmpty nil nil nil))
 (fn mc_assigned ((mc MCtx) (i Int)) (Option Expr)
   (match mc
-    ((MCtx _ _ a _ _ _ _) (im_find a i))))
+    ((MCtx _ _ a _ _ _ _ _) (im_find a i))))
 (fn mc_lassigned ((mc MCtx) (i Int)) (Option Level)
   (match mc
-    ((MCtx _ _ _ la _ _ _) (im_find la i))))
+    ((MCtx _ _ _ la _ _ _ _) (im_find la i))))
 (fn mc_decl ((mc MCtx) (i Int)) (Option MDecl)
   (match mc
-    ((MCtx _ _ _ _ ds _ _) (im_find ds i))))
+    ((MCtx _ _ _ _ ds _ _ _) (im_find ds i))))
 (fn mc_ids ((mc MCtx)) (List Int)
   (match mc
-    ((MCtx _ _ _ _ _ ids _) ids)))
+    ((MCtx _ _ _ _ _ ids _ _) ids)))
+(fn mc_open ((mc MCtx)) (List Int)
+  (match mc
+    ((MCtx _ _ _ _ _ _ _ open) open)))
+(fn mc_set_open ((mc MCtx) (open (List Int))) MCtx
+  (match mc
+    ((MCtx k lk a la ds ids tn _) (MCtx k lk a la ds ids tn open))))
 (fn mc_fresh ((mc MCtx) (n Name) (ty Expr) (lctx (List Int)) (kind Symbol)) (Prod MCtx Expr)
   (match mc
-    ((MCtx k lk a la ds ids tn)
-     (Prod.mk (MCtx (+ k 1) lk a la (im_insert ds k (MDecl n ty lctx kind)) (cons k ids) tn)
+    ((MCtx k lk a la ds ids tn open)
+     (Prod.mk
+       (MCtx (+ k 1) lk a la (im_insert ds k (MDecl n ty lctx kind)) (cons k ids) tn (cons k open))
        (mk_mvar k)))))
 (fn mc_fresh_level ((mc MCtx)) (Prod MCtx Level)
   (match mc
-    ((MCtx k lk a la ds ids tn) (Prod.mk (MCtx k (+ lk 1) a la ds ids tn) (LMVar lk)))))
+    ((MCtx k lk a la ds ids tn open) (Prod.mk (MCtx k (+ lk 1) a la ds ids tn open) (LMVar lk)))))
 (fn mc_set ((mc MCtx) (i Int) (v Expr)) MCtx
   (match mc
-    ((MCtx k lk a la ds ids tn) (MCtx k lk (im_insert a i v) la ds ids tn))))
+    ((MCtx k lk a la ds ids tn open) (MCtx k lk (im_insert a i v) la ds ids tn open))))
 (fn mc_lset ((mc MCtx) (i Int) (l Level)) MCtx
   (match mc
-    ((MCtx k lk a la ds ids tn) (MCtx k lk a (im_insert la i l) ds ids tn))))
+    ((MCtx k lk a la ds ids tn open) (MCtx k lk a (im_insert la i l) ds ids tn open))))
 (fn mc_tentative ((mc MCtx)) (List Int)
   (match mc
-    ((MCtx _ _ _ _ _ _ tn) tn)))
+    ((MCtx _ _ _ _ _ _ tn _) tn)))
 (fn mc_set_tentative ((mc MCtx) (i Int) (v Expr)) MCtx
   (match mc
-    ((MCtx k lk a la ds ids tn) (MCtx k lk (im_insert a i v) la ds ids (cons i tn)))))
+    ((MCtx k lk a la ds ids tn open) (MCtx k lk (im_insert a i v) la ds ids (cons i tn) open))))
 (fn mc_set_decl ((mc MCtx) (i Int) (d MDecl)) MCtx
   (match mc
-    ((MCtx k lk a la ds ids tn) (MCtx k lk a la (im_insert ds i d) ids tn))))
+    ((MCtx k lk a la ds ids tn open) (MCtx k lk a la (im_insert ds i d) ids tn open))))
+;; the open ids without those assigned since they were last gone through, in their order
+(fn open_left ((mc MCtx) (ms (List Int)) (kept (List Int))) (List Int)
+  (measure (struct ms))
+  (match ms
+    (nil (rev kept))
+    ((cons m r)
+     (match (mc_assigned mc m)
+       ((some _) (open_left mc r kept))
+       (none (open_left mc r (cons m kept)))))))
+(fn mc_settle_open ((mc MCtx)) MCtx (mc_set_open mc (open_left mc (mc_open mc) nil)))
 ;; closing binders over the fvars `ids`: every unassigned metavariable loses
 ;; them from its telescope, so a later assignment cannot capture a variable
 ;; that is no longer in scope (Lean's delayed assignment, refused instead)
-(fn mc_drop_fvars ((mc MCtx) (ids (List Int))) MCtx (drop_fvars_go mc (mc_ids mc) ids))
+(fn mc_drop_fvars ((mc MCtx) (ids (List Int))) MCtx
+  (let ((mc1 (mc_settle_open mc))) (drop_fvars_go mc1 (mc_open mc1) ids)))
 (fn drop_fvars_go ((mc MCtx) (ms (List Int)) (ids (List Int))) MCtx
   (measure (struct ms))
   (match ms
     (nil mc)
     ((cons m r)
      (drop_fvars_go
-       (match (mc_assigned mc m)
-         ((some _) mc)
-         (none
-           (match (mc_decl mc m)
-             ((some (MDecl n t l k)) (mc_set_decl mc m (MDecl n t (remove_ints l ids) k)))
-             (none mc))))
+       (match (mc_decl mc m)
+         ((some (MDecl n t l k)) (mc_set_decl mc m (MDecl n t (remove_ints l ids) k)))
+         (none mc))
        r
        ids))))
 (fn remove_ints ((xs (List Int)) (ids (List Int))) (List Int)

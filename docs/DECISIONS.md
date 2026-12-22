@@ -4451,6 +4451,27 @@ entries are explained under "Measured" at the end.
   rightly depend on it — as a function of it. A step that closes what it leaves open over
   its context (`tactic.shard` `witness_close`) leaves a witness that is open already as it
   is; it closed an outer step's a second time.
+- The metavariables still open are listed apart in the unifier's state, newest first, and
+  the two passes that ask every UNASSIGNED one something walk that list: a binder that
+  closes, which takes its locals from their telescopes (`unify.shard` `mc_drop_fvars`,
+  at each `el_close`), and a term's end, which gives an instance its table's term
+  (`elab.shard` `el_solve_instances`, at each `el_finish`). An assignment is never taken
+  back, so each pass first drops from the list what was assigned since it was last gone
+  through (`mc_settle_open`); what a pass does to an unassigned one is as it was. Not a
+  walk over every metavariable the state ever made (`mc_ids`), as both were: reading a
+  term of M unknowns then cost M lookups at each of its binders and types, the square of
+  its size, and a proof written out as text — what `term_source` gives and a sidecar
+  keeps — replayed in 20 s where K accepts the term in 0.2 (Measured; found by the compile
+  session's profile of a tie's text). Not a walk that stops at the first metavariable older
+  than the scope a binder closes: a local's id and a metavariable's are of two counters,
+  so the state would hold, for each local, the count it was opened at; and an outer binder
+  would still meet every unknown made under it, assigned or not. And not the locals left in
+  the telescopes with the test made where a telescope is read: the same locals are closed
+  more than once and stay in use between — a function's value and then its type
+  (`elab.shard`), a goal's context while its hypotheses are still open (`tactic.shard`) —,
+  so whether a local is out of scope turns on which metavariable asks and when it was
+  made. `mc_ids` stays for the one reader
+  that wants every goal made, assigned or not (`source.shard` `src_goals`).
 - `apply` of a lemma whose conclusion has no fixed head — a variable the lemma binds, an
   unknown: `False.elim` — tries each count of binders from the one the two arities give up
   to all of them, and takes the first at which the conclusion unifies with the target
@@ -7286,3 +7307,19 @@ measurements; measure again before building on one.
   16,235,338,687, each the same lines. In that build the reader's own check is 239 s of
   755, its loop 181: the second search of the lexer's build, under the libraries' joined
   kit, and made again in every program linked with that view.
+- The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
+  entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
+  binary before and after, one run each). The case is the compile session's: the parser's
+  claim (`v3/compile/examples/flat/parse_claim.shard`) with its first eight proofs written
+  out as `(by (exact TEXT))`, TEXT what `term_source` gave for the term a walk had filled,
+  1.42 MB of proof text, one proof 701,621 bytes of it; loaded by the stock command under
+  the file's own name. With the text: 7,602,163,816 function entries → 4,851,388,997,
+  390.3 thousand million instructions → 202.0, the same 3,690 lines. The same file with no
+  proof written: 3,645,703,106 → 3,593,469,798, 160.0 → 156.3, the same lines. So the
+  text's own reading is 230 thousand million instructions → 46, a fifth, and about 32 a
+  megabyte where it went with the square of a proof's size; K accepts the largest of the
+  eight terms in 0.2 s. By the compile session's profile before (15 s of that replay):
+  `im_find` 64 %, `el_solve_ids` and `el_solve_one` 11, `drop_fvars_go` 6. `own`'s build
+  program: 3,136,307,892 → 3,103,772,601 function entries, the same 293 lines. Not
+  measured: a long script of steps, where a state holds few unknowns at once; the writing
+  of a proof's text (`term_source` reads its text back, and pays the same passes).

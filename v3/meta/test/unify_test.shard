@@ -1,7 +1,9 @@
 ;;; v3/meta/test/unify_test.shard — the unifier's outcomes:
 ;;; exhaustion, blocking, a tentative assignment and a
 ;;; refusal are distinguishable, a larger budget resumes what a smaller one exhausted, and
-;;; a failure leaves the context it was given.
+;;; a failure leaves the context it was given. And the open metavariables: every one that is
+;;; unassigned and, once a pass has gone through them, no other; closing a local takes it
+;;; from their telescopes alone.
 ;;; Run: ./rust_bootstrap/target/release/eval direct v3/meta/test/unify_test.shard
 ;;; Exit code = number of failures.
 
@@ -93,6 +95,17 @@
        (none false)))
     (_ false)))
 
+;; three metavariables made under the locals 7 and 8 (ids 1, 2, 3), the second then assigned
+(fn made ((mc MCtx) (n Symbol)) MCtx
+  (match (mc_fresh mc (n1 n) (ty0) (list 7 8) (sym "implicit"))
+    ((Prod.mk after _) after)))
+(fn three () MCtx (made (made (made (mc0) (sym "a")) (sym "b")) (sym "c")))
+(fn three_set () MCtx (mc_set (three) 2 (c1)))
+(fn scope_of ((mc MCtx) (i Int)) (List Int)
+  (match (mc_decl mc i)
+    ((some d) (md_lctx d))
+    (none nil)))
+
 (fn cases () (List Case)
   (list (Case (utf8 "depth 1 exhausts") (is_exhausted (unify_depth (wz) (the_mc) (lhs) (rhs) 1)))
     (Case (utf8 "the same problem at depth 64 succeeds: exhaustion was never a refusal")
@@ -116,6 +129,22 @@
       (utf8 "Init's HAdd.hAdd under instAddNat against V3's Nat.add: the one spelling, ?m := c2")
       (assigned_to (unify (wz) (the_mc) (init_lhs) (v3_rhs)) (mvar_id (the_m)) (c2)))
     (Case (utf8 "the reverse order likewise")
-      (assigned_to (unify (wz) (the_mc) (v3_rhs) (init_lhs)) (mvar_id (the_m)) (c2)))))
+      (assigned_to (unify (wz) (the_mc) (v3_rhs) (init_lhs)) (mvar_id (the_m)) (c2)))
+    (Case (utf8 "a metavariable is open from its making, the newest first")
+      (int_list_eq (mc_open (three)) (list 3 2 1)))
+    (Case (utf8 "gone through, the open ones are the unassigned ones and no other")
+      (int_list_eq (mc_open (mc_settle_open (three_set))) (list 3 1)))
+    (Case (utf8 "every metavariable made is still listed in its order")
+      (int_list_eq (mc_ids (mc_settle_open (three_set))) (list 3 2 1)))
+    (Case (utf8 "closing the local 7 leaves the unassigned ones open")
+      (int_list_eq (mc_open (mc_drop_fvars (three_set) (list 7))) (list 3 1)))
+    (Case (utf8 "and takes 7 from the telescope of each of them")
+      (bool_and (int_list_eq (scope_of (mc_drop_fvars (three_set) (list 7)) 1) (list 8))
+        (int_list_eq (scope_of (mc_drop_fvars (three_set) (list 7)) 3) (list 8))))
+    (Case (utf8 "the assigned one keeps the telescope it was made with")
+      (int_list_eq (scope_of (mc_drop_fvars (three_set) (list 7)) 2) (list 7 8)))
+    (Case (utf8 "a second closing meets the same two")
+      (int_list_eq (mc_open (mc_drop_fvars (mc_drop_fvars (three_set) (list 7)) (list 8)))
+        (list 3 1)))))
 
 (fn main ((w World)) World (run_cases (utf8 "unify_test") (cases) 0 w))
