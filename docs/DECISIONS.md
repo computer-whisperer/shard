@@ -357,6 +357,40 @@ entries are explained under "Measured" at the end.
   checked (`--init-whole`) 202.5 before its last three theorems. On the bootstrap the tie's
   load is about a minute and a half, and `std_test.sh`'s one load of the library with it
   116 s.
+- A VIEW REGISTERS WHAT `=` CALLS AT ITS OWN TYPE (2026-12-22; `v3/meta/loader.shard`
+  `load_decl_go`, `view_derived`, `ck_decl`; `LAW.md` §6, 61). Asked why `(= s t)` at two
+  texts needs a row by name in the readers of programs, the agent answered that it needs
+  none: a test of two values is the call of a decision, found by a row at `Nat`, `Int`,
+  `Bool` and `String` and at any other type by an entry of the derivation table, which a
+  consumer could already make for a view's `sig type` (`derive_sig`); text had its row
+  because the Rust reader reads no entry and a view could hold none. Ruled: "B is the
+  direction that looks most reasonable, and if the view cannot hold the registration then
+  that is one of the things to be fixed first." So a view holds `(derive TYPE (CAPABILITY by
+  NAME)…)`, and every consumer has the entry with the view. Not the row renamed to the
+  library's text: a type special by its name in the trusted reader (rule 26). Not `=`
+  refused at two texts, `Text.beq` written out at some 130 places of the toolchain: `=`
+  would then decide numbers and an author's own types and not text. The agent's choices:
+  - Only a derivation that GENERATES NOTHING stands in a view, every capability a
+    procedure the view names; `(derive T eq)` there is `view_form` as before — a view holds
+    no body, and a `sig type` has no constructor to generate from.
+  - For a type the view itself DECLARES and no other (`view_derive`): an entry is visible
+    wherever its module is, so one for another module's type would reach every consumer of
+    this view and meet that type's own entry there (`ambiguous_decision`). A consumer
+    registers for any other type itself, as before.
+  - In the check of the implementation the registration is read where the view states it,
+    the procedure by then the implementation's function, so `=` at the type is that function
+    below it inside the module too. Where the implementation made an entry of its own for
+    that type and capability — the natural `(type H …) (derive H eq) (fn H.same … (H.decEq
+    a b))` — the view's is PASSED OVER there: the implementation's stands inside it and the
+    view's for its consumers. Not refused as `derive_duplicate`, which would forbid an
+    implementation the generated decision of the very type it exports; and not the view's
+    in place of the implementation's, an entry taken back. Any two decisions of one
+    proposition are equal, so which of the two a test calls changes no value.
+  - Not a rule of names (`=` at `T` calls `T.decEq`): a second way beside the table, and a
+    procedure registered `by` has any name.
+  Not built with it: the Rust reader's reading of an entry, and the row for `String` out of
+  the three readers — the first with the literal's change to that reader, the second when
+  the literal changes (`OPEN.md` §3).
 
 ## The toolchain as a library
 
@@ -439,7 +473,7 @@ entries are explained under "Measured" at the end.
   is (`measure`): every goal a block's proof met, written back and read again, counted on a
   record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
   own, which would be a second copy of the engine's.
-- That gate counts what it met and fails under a floor (`goals_floor`, 4,500 of the 6,028 the
+- That gate counts what it met and fails under a floor (`goals_floor`, 4,500 of the 6,039 the
   pins' blocks meet); not the refusals alone. A proof read under a mode that writes nothing
   back refuses nothing, so a reading that leaves the mode out passes a gate of refusals with
   nothing checked.

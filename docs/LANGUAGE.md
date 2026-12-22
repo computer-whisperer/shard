@@ -352,8 +352,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,374
-  functions — 4,792 of them the rows of a generated table —, it holds 10,258 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,378
+  functions — 4,792 of them the rows of a generated table —, it holds 10,262 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -523,10 +523,15 @@ DIR's. The **implementation** is `DIR/BASE.shard`, BASE being DIR's last compone
 | `(requirement NAME BINDERS PROP)` | a law the implementation must prove | `PARAM DIR.NAME requirement`; cited like a theorem |
 | `(theorem NAME BINDERS PROP PROOF)` | a public lemma, proved from what the view declares | an accepted theorem |
 | `type`, `def`, `abbrev`, `opaque`, `structure`, `inductive`, a trusted `axiom` | themselves, in full | as declared: a consumer's function matches on the `type`'s constructors, and its definitions and theorems over the others are accepted |
+| `(derive TYPE (CAPABILITY by NAME)…)` | a registration: at a type the view declares, the capability is the procedure the view names — `(derive Handle (eq by Handle.same))` under `(sig fn Handle.same ((a Handle) (b Handle)) (Decidable (= a b)))` | the entry, with the view: `(if (= a b) …)` at the type calls the procedure, and a type of the consumer's over it derives through it (`v3/pins/loader/view_derive`) |
 
-A view holds no `fn`, `extern`, `realize`, `derive`, `fulfills` or `bin` (`LOAD-ERROR … view_form`),
+A view holds no `fn`, `extern`, `realize`, `fulfills` or `bin`, and no `derive` that generates
+functions (`LOAD-ERROR … view_form`),
 nor a `record`, which is refused as the functions it expands to (`view_form: fn: a view holds
-declarations and parameters, never bodies`). `sig` and `requirement` stand nowhere but in a view
+declarations and parameters, never bodies`). A registration for a type the view does not
+declare is `REFUSE DIR.derive view_derive` (`v3/pins/loader/view_derive_foreign`): an entry is
+visible wherever its module is, and a consumer registers for any other type itself. `sig` and
+`requirement` stand nowhere but in a view
 (`sig_outside_view`). A view may import
 directory modules and files outside its own directory; importing a file of its own directory
 is `req_scope`. Example (`v3/pins/loader/view_basic/lib/mod.req.shard`):
@@ -571,6 +576,7 @@ the rest follow.
 | `sig fn` | `(fn NAME …)` | the program signatures: type parameters, parameter types, result type; by K, the definition's type | `DISCHARGE NAME defined` when the fn has a definition, which takes the parameter's place in the fork; `DISCHARGE NAME fn` when it is a program only — linked, nothing proved through it |
 | `requirement` | `(fulfills NAME PROOF)` | PROOF against the statement, re-read in the fork where the sig types are the implementation's; by K, the statement proved | `DISCHARGE NAME proved`; or `IMPL PENDING NAME …` and `DISCHARGE NAME pending` |
 | `theorem` | — | not checked again | — |
+| a registration | — | read in the fork where the view states it, the procedure it names by then the implementation's; passed over where the implementation made an entry of its own for that type and capability (`(derive T eq)` above the function the view names), which stands inside the implementation as the view's does for its consumers | `IMPL DERIVE PROC …`, or none |
 
 **A type a view keeps opaque may hold an invariant.** A `type`'s fields are data alone; a
 `structure` holds a proof beside its data, and as the implementation of a `sig type` it gives the
@@ -1229,7 +1235,10 @@ another type of the group, generates names the first declared (`name_taken`).
 Its functions are `def`s: they have no program. For the others, a field's procedure is the
 built-in one at `Nat` and `Int` (and `Bool` for `eq`), the function itself at a recursive field,
 else the one derivation visible at the field's type — so derive the field types first. A
-derivation is visible wherever its module is. Refusals are `REFUSE MODULE.derive REASON: …`:
+derivation is visible wherever its module is. A view's `sig type` has no constructor to
+generate from: its module states the procedure as a `sig fn` and registers it in the view,
+`(derive T (eq by F))`, so that every consumer has the entry ("What a view holds"). Refusals
+are `REFUSE MODULE.derive REASON: …`:
 
 | reason | cause |
 |---|---|
@@ -1239,6 +1248,7 @@ derivation is visible wherever its module is. Refusals are `REFUSE MODULE.derive
 | `derive_needs` | the generated source cites a constant the file cannot see: import the library file that declares it; for `eq` on a program's `type` with parameters, `C.inj` is not generated |
 | `derive_policy` | bare `ord`, or a policy other than `structural` |
 | `derive_duplicate`, `derive_by`, `bad_shape` | derived already; `F` has another type or universe parameters; an unknown capability, or `size` beside others |
+| `view_derive` | in a view, a registration for a type the view does not declare |
 
 A generated name that is already declared is `REFUSE NAME name_taken`; a generated function that
 was not defined ends the form with `derive_failed`.
