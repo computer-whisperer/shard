@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, show, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch), its scratch
+# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, duo), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -637,6 +637,41 @@ case $P in
       checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run with eight arguments is: $got"
       fails a bc
     };;
+  duo)
+    # the first argument's bytes counted in turns by TWO FUNCTIONS THAT CALL EACH OTHER and go
+    # on, a byte of the one's worth 1 and a byte of the other's 2: the count is the status and
+    # nothing is written; a level of calls for every two bytes, on the process's own stack;
+    # with a text of a thousand bytes or more the status is 75
+    SIZE=1538; STEPS=100000
+    # a text of three bytes; of one; of two; of eleven; an empty text; no argument; no name;
+    # a second argument, which is not read
+    add "exit 4" 0 duo abc
+    add "exit 1" 0 duo a
+    add "exit 3" 0 duo ab
+    add "exit 16" 0 duo "hello world"
+    add "exit 0" 0 duo ""
+    add "exit 0" 0 duo
+    add "exit 0" 0
+    add "exit 4" 0 duo abc xyz
+    # on the processor: the same, and with the output closed (nothing is written); 999 bytes,
+    # the longest text the entry lets through — 500 levels of the call that may nest on the
+    # stack, 500 bytes of the one and 499 of the other: 1498, the status its low byte — and
+    # a thousand, the shortest it does not
+    chip_runs() {
+      local got m rc
+      got=$(ran "hello world")
+      checks=$((checks+1)); [ "$got" = "exit 16" ] || bad "the processor's run of a text of eleven bytes is: $got"
+      m=$("${RUN[@]}" cases $STEPS "$F" 0 "$F" "hello world" 2>&1 | tail -1)
+      checks=$((checks+1)); [ "$m" = "$got" ] || bad "the model's run of the text of eleven bytes is: $m — the processor's: $got"
+      got=$(ran)
+      checks=$((checks+1)); [ "$got" = "exit 0" ] || bad "the processor's run with no argument is: $got"
+      "$F" abc >&- 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 4 ] || bad "with its output closed the file's status is $rc: it writes nothing, and the theorem says 4"
+      got=$(ran "$(head -c 999 /dev/zero | tr '\0' 'q')")
+      checks=$((checks+1)); [ "$got" = "exit 218" ] || bad "the processor's run of a text of 999 bytes is: $got"
+      got=$(ran "$(head -c 1000 /dev/zero | tr '\0' 'q')")
+      checks=$((checks+1)); [ "$got" = "exit 75" ] || bad "the processor's run of a text of a thousand bytes is: $got"
+    };;
   nest)
     # the arguments the last first, each on a line of its own, by a function that calls itself
     # and goes on: a level of calls an argument, on the process's own stack; with a thousand
@@ -822,8 +857,9 @@ case $P in
       fails a bc
     };;
   scratch)
-    # a function that asks the kernel for a page, stores a word in it, reads it back and gives
-    # the page back, under an entry that hands it 21: no argument read, nothing written. The
+    # a function that asks the platform's memory module for a page (plat/mem_ir.shard: `get`,
+    # the kernel's `mmap` under it), stores a word in it, reads it back and gives the page
+    # back (`put`), under an entry that hands it 21: no argument read, nothing written. The
     # meaning's status is 42. Beside it the file's theorem allows the declared status 75 —
     # the kernel had no memory, or failed the return of it — and the process ended by the
     # kernel (x86/file_or.shard). WHICH of the three a run ends in is by the kernel's answers
@@ -832,7 +868,7 @@ case $P in
     # model's rules of the two calls say (models/x86/linux.shard `map_to`, `on_munmap`) — each
     # one of the three. A kernel's memory answers stand after the `:` of a case
     # (models/x86/run_main.shard `kern_of`)
-    SIZE=701; STEPS=100000
+    SIZE=1141; STEPS=100000
     mm() { # WANT SPEC WHAT: the model's run of the file on the kernel SPEC
       local got; got=$("${RUN[@]}" cases $STEPS "$F" "$2" scratch 2>&1 | tail -1)
       checks=$((checks+1)); [ "$got" = "$1" ] || bad "the model's run where $3 is: $got — expected: $1"
@@ -876,11 +912,13 @@ case $P in
     }
     ;;
   show)
-    # the file named by the argument after the name, written out: opened, read into a room of
-    # 1048576 bytes — which the start leaves under the stack pointer and pushes no word of
-    # (x86/startup.shard) —, written. NO CASE ON THE MODEL: the runner gives a kernel no file;
-    # the processor's runs are these
-    SIZE=1674; STEPS=0
+    # the file named by the argument after the name, written out: opened, ALL OF IT read into
+    # memory the reader asks the platform for — a buffer of 131072 bytes that doubles
+    # (plat/whole_ir.shard) —, written, the buffer given back. Its theorem leaves to the
+    # kernel's answers to requests for memory whether a run ends as the meaning says or with
+    # 75 (x86/file_or.shard). NO CASE ON THE MODEL: the runner gives a kernel no file; the
+    # processor's runs are these
+    SIZE=3143; STEPS=0
     shown() { # WHAT STATUS EXPECTED-OUTPUT|- ARG…: the file run with ARG…
       local what=$1 want=$2 exp=$3 got; shift 3
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
@@ -888,18 +926,18 @@ case $P in
       checks=$((checks+1)); if [ "$exp" = - ]; then [ ! -s "$OUT/chip.out" ]; else cmp -s "$exp" "$OUT/chip.out"; fi || bad "$what: the output is not what was expected"
     }
     chip_runs() {
-      local rc
+      local rc n v first= n0=0 n75=0 late= order=
       printf 'hello, file\nsecond line\n' > "$OUT/small"; : > "$OUT/empty"
-      head -c 5000 /dev/urandom > "$OUT/b5000"; head -c 100000 /dev/urandom > "$OUT/b100k"
-      head -c 1048575 /dev/urandom > "$OUT/bmax"; head -c 1048576 /dev/urandom > "$OUT/bfull"
       shown "a small file" 0 "$OUT/small" "$OUT/small"
       shown "no argument" 2 -
       shown "a path that is not there" 1 - "$OUT/absent"
       shown "an empty file" 0 - "$OUT/empty"
-      shown "5000 bytes" 0 "$OUT/b5000" "$OUT/b5000"
-      shown "100000 bytes" 0 "$OUT/b100k" "$OUT/b100k"
-      shown "1048575 bytes, the room less one" 0 "$OUT/bmax" "$OUT/bmax"
-      shown "1048576 bytes, which leave no byte of the room free" 3 - "$OUT/bfull"
+      # sizes about a round's 65536 bytes, about what the first buffer holds (131072 less its
+      # two words), and past it: the buffer doubles once, three times, six times
+      for n in 5000 65535 65536 65537 131055 131056 131057 262144 1048576 5000000; do
+        head -c $n /dev/urandom > "$OUT/b$n"
+        shown "$n bytes" 0 "$OUT/b$n" "$OUT/b$n"
+      done
       shown "a path of 5000 bytes" 2 - "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
       shown "a directory, whose read fails" 74 - "$OUT"
       if [ -c /dev/full ]; then
@@ -910,15 +948,37 @@ case $P in
       printf 'one\ntwo\nthree\n' > "$OUT/three"
       { printf 'one\n'; sleep 0.2; printf 'two\n'; sleep 0.2; printf 'three\n'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
       checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/three" "$OUT/chip.out" || bad "a file given in three pieces is not written whole (status $rc)"
+      # THE KERNEL REFUSES A REQUEST: under a limit on the process's address space (in
+      # kilobytes), on a file of 1048576 bytes — four buffers asked for. A process that starts
+      # ends with the declared status 75, nothing written, where the limit leaves no room for
+      # a buffer, and with 0 and the whole file above that; nothing else, and the refusals
+      # below the grants
+      for v in $(seq 64 64 4096) 8192 16384; do
+        rc=$( (ulimit -v $v; "$F" "$OUT/b1048576" > "$OUT/lim.out" 2>/dev/null) 2> /dev/null; echo $? )
+        case $rc in
+          0) n0=$((n0+1)); first=${first:-$v}; cmp -s "$OUT/b1048576" "$OUT/lim.out" || late="$late $v:0-but-not-the-file";;
+          75) n75=$((n75+1)); first=${first:-$v}; [ $n0 = 0 ] || order="$order $v"; [ ! -s "$OUT/lim.out" ] || late="$late $v:75-but-wrote";;
+          *) [ -z "$first" ] || late="$late $v:$rc";;
+        esac
+      done
+      checks=$((checks+1)); [ $n75 -gt 0 ] || bad "under no limit on its address space did the file end with 75: the kernel's refusal of memory is not shown"
+      checks=$((checks+1)); [ $n0 -gt 0 ] || bad "under no limit on its address space did the file end with 0"
+      checks=$((checks+1)); [ -z "$late" ] || bad "a process that started under a limit ended otherwise than with 0 and the file, or with 75 and nothing:$late"
+      checks=$((checks+1)); [ -z "$order" ] || bad "the file ended with 75 under a limit above one it ended with 0 under:$order"
     };;
   lex)
-    # the file named by the argument after the name, read into the first 118000 bytes of a room
-    # of 786432 words and lexed by the formatter's lexer; a reading is WRITTEN, a line a
-    # token, and the status says how it went. NO CASE ON THE MODEL: the runner gives a kernel
-    # no file. The processor's runs are these, and what each writes of a reading is held to
-    # THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard, built here): the
-    # lexer and the lines of its tokens as an ordinary program
-    SIZE=6976; STEPS=0
+    # the file named by the argument after the name, READ WHOLE by the platform's reader into
+    # memory that doubles, and lexed by the formatter's lexer with its tokens in a range the
+    # entry asks the platform for, sized by the bytes read; a reading is WRITTEN, a line a
+    # token, and the status says how it went. Its theorem leaves to the kernel's answers to
+    # requests for memory whether a run ends as the meaning says or with 75
+    # (x86/file_or.shard). NO CASE ON THE MODEL: the runner gives a kernel no file. The
+    # processor's runs are these, and what each writes of a reading is held to THE MEANING RUN
+    # BY AN ENGINE on the same file (test/lex_ref.shard, built here): the lexer and the lines
+    # of its tokens as an ordinary program. The file's bytes are the evaluator's word, not K's
+    # (claim_build.sh `WORD`; docs/LAW.md §6 ruling 55): these runs are what holds the file to
+    # its theorem beside that word
+    SIZE=8481; STEPS=0
     lexed() { # WHAT STATUS ARG…: the file run with ARG…; of a reading, what it wrote is the reference's
       local what=$1 want=$2 got; shift 2
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
@@ -931,17 +991,16 @@ case $P in
       fi
     }
     chip_runs() {
-      local rc
+      local rc n v first= n0=0 n75=0 late= order=
       REF="$OUT/lex_ref"
       v3/build.sh $C/test/lex_ref.shard "$REF" --native --root v3 > "$OUT/ref.txt" 2>&1; rc=$?
       checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$REF" ]; } || { bad "the reference did not build (exit $rc)"; tail -5 "$OUT/ref.txt" | cut -c1-300; }
       printf '(fn f ((x Nat)) Nat  ; one\n  (g x "a \\" b" name.{u} %sq))\n' "'" > "$OUT/small"; : > "$OUT/empty"
       printf '(a "not ended' > "$OUT/open"; printf 'a {b}' > "$OUT/brace"
-      head -c 117999 /dev/zero | tr '\0' 'a' > "$OUT/atom"       # one atom, the room less one
-      yes 'a' | tr '\n' ' ' | head -c 117999 > "$OUT/atoms"      # an atom every second byte
-      yes '; c' | head -c 117999 > "$OUT/coms"                    # comments, two tokens a line's end
-      yes '(' | tr -d '\n' | head -c 117999 > "$OUT/parens"      # a token a byte
-      head -c 118000 /dev/zero | tr '\0' 'a' > "$OUT/full"
+      head -c 300000 /dev/zero | tr '\0' 'a' > "$OUT/atom"       # one atom
+      yes 'a' | tr '\n' ' ' | head -c 1048576 > "$OUT/atoms"     # an atom every second byte
+      yes '; c' | head -c 500000 > "$OUT/coms"                    # comments, two tokens a line's end
+      yes '(' | tr -d '\n' | head -c 200000 > "$OUT/parens"      # a token a byte
       lexed "a small source" 0 "$OUT/small"
       # the reference itself, held to the lines written out here: a line a token
       printf '%s\n' '(' 'a fn' 'a f' '(' '(' 'a x' 'a Nat' ')' ')' 'a Nat' 'c ; one' 'n' '(' 'a g' 'a x' 's a \" b' 'l name.' 'a u' '}' "'" 'a q' ')' ')' 'n' > "$OUT/small.want"
@@ -952,11 +1011,18 @@ case $P in
       lexed "a string that is not ended" 4 "$OUT/open"
       lexed "a brace no name opens" 4 "$OUT/brace"
       lexed "the lexer's own source" 0 v3/compile/examples/lex/lex_src.shard
-      lexed "one atom of 117999 bytes, the room less one" 0 "$OUT/atom"
-      lexed "117999 bytes, an atom every second" 0 "$OUT/atoms"
-      lexed "117999 bytes of comments" 0 "$OUT/coms"
-      lexed "117999 brackets" 0 "$OUT/parens"
-      lexed "118000 bytes, which leave no byte of the room free" 75 "$OUT/full"
+      lexed "one atom of 300000 bytes" 0 "$OUT/atom"
+      lexed "1048576 bytes, an atom every second" 0 "$OUT/atoms"
+      lexed "500000 bytes of comments" 0 "$OUT/coms"
+      lexed "200000 brackets, a token a byte" 0 "$OUT/parens"
+      # sizes about a round's 65536 bytes, about what the reader's first buffer holds (131072
+      # less its two words), the count the lexer once stopped at, and past them. The status is
+      # the reference's: a count that cuts the text inside a string (118000 does) is a string
+      # not ended, 4 and nothing written
+      for n in 65535 65536 65537 118000 131055 131056 131057 5000000; do
+        yes '(ab "c d" ; e' | head -c $n > "$OUT/s$n"
+        "$REF" "$OUT/s$n" > /dev/null 2>&1; lexed "$n bytes of source" $? "$OUT/s$n"
+      done
       lexed "a path of 5000 bytes" 2 "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
       lexed "a directory, whose read fails" 74 "$OUT"
       # a pipe that gives the file in three pieces: every piece is read, and the lines are
@@ -968,22 +1034,40 @@ case $P in
       # and one whose string is ended only by the last piece's missing byte
       { printf '(one\n'; sleep 0.2; printf ' "two'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
       checks=$((checks+1)); [ "$rc" = 4 ] || bad "a file whose string is not ended is given the status $rc, not 4"
-      # EVERY SOURCE FILE OF THE TREE that leaves a byte of the room free: what the file writes
-      # of it is what the meaning gives; and one that does not is refused with 75
-      local n=0 d=0 big=0 f a b
+      # EVERY SOURCE FILE OF THE TREE, whatever its size: what the file writes of it is what
+      # the meaning gives — those of 118000 bytes and more among them, which the lexer once
+      # refused for a room fixed in its file
+      local d=0 big=0 f a b
+      n=0
       while IFS= read -r f; do
-        if [ "$(stat -c %s "$f")" -ge 118000 ]; then
-          "$F" "$f" > "$OUT/chip.out" 2>/dev/null; [ $? = 75 ] && [ ! -s "$OUT/chip.out" ] || d=$((d+1)); big=$((big+1)); continue
-        fi
+        [ "$(stat -c %s "$f")" -lt 118000 ] || big=$((big+1))
         n=$((n+1)); "$F" "$f" > "$OUT/chip.out" 2>/dev/null; a=$?; "$REF" "$f" > "$OUT/ref.out" 2>/dev/null; b=$?
         { [ "$a" = "$b" ] && cmp -s "$OUT/chip.out" "$OUT/ref.out"; } || { d=$((d+1)); [ $d -gt 3 ] || echo "   ($NAME: $f: status $a, the reference's $b)"; }
       done < <(find v3 -name '*.shard' -not -path 'v3/.cache/*' | sort)
-      checks=$((checks+1)); { [ "$d" = 0 ] && [ "$n" -gt 900 ] && [ "$big" -gt 3 ]; } || bad "of the tree's sources — $n below 118000 bytes, $big not — $d are not lexed as the meaning says"
-      echo "   ($NAME: the tree's sources: $n written as the meaning gives, $big refused for their size)"
+      checks=$((checks+1)); { [ "$d" = 0 ] && [ "$n" -gt 900 ] && [ "$big" -gt 3 ]; } || bad "of the tree's $n sources — $big of 118000 bytes and more — $d are not lexed as the meaning says"
+      echo "   ($NAME: the tree's sources: $n written as the meaning gives, $big of them of 118000 bytes and more)"
       # a write that fails: to a full device, and with the output closed
       "$F" "$OUT/small" > /dev/full 2>/dev/null; rc=$?
       checks=$((checks+1)); [ "$rc" = 74 ] || bad "to a full device the status is $rc, not 74"
       "$F" "$OUT/small" >&- 2>/dev/null; rc=$?
       checks=$((checks+1)); [ "$rc" = 74 ] || bad "with the output closed the status is $rc, not 74"
+      # THE KERNEL REFUSES A REQUEST: under a limit on the process's address space (in
+      # kilobytes), on the source of 1048576 bytes — the reader's four buffers, then a range
+      # of fifty-six bytes a byte read for the tokens. A process that starts ends with the
+      # declared status 75, nothing written, where the limit leaves no room for one of them,
+      # and with 0 and the reading above that; nothing else, and the refusals below the grants
+      "$REF" "$OUT/atoms" > "$OUT/lim.want" 2>/dev/null
+      for v in $(seq 64 64 2048) 4096 8192 16384 32768 49152 57344 61440 65536 81920 131072 262144; do
+        rc=$( (ulimit -v $v; "$F" "$OUT/atoms" > "$OUT/lim.out" 2>/dev/null) 2> /dev/null; echo $? )
+        case $rc in
+          0) n0=$((n0+1)); first=${first:-$v}; cmp -s "$OUT/lim.want" "$OUT/lim.out" || late="$late $v:0-but-not-the-reading";;
+          75) n75=$((n75+1)); first=${first:-$v}; [ $n0 = 0 ] || order="$order $v"; [ ! -s "$OUT/lim.out" ] || late="$late $v:75-but-wrote";;
+          *) [ -z "$first" ] || late="$late $v:$rc";;
+        esac
+      done
+      checks=$((checks+1)); [ $n75 -gt 0 ] || bad "under no limit on its address space did the file end with 75: the kernel's refusal of memory is not shown"
+      checks=$((checks+1)); [ $n0 -gt 0 ] || bad "under no limit on its address space did the file end with 0"
+      checks=$((checks+1)); [ -z "$late" ] || bad "a process that started under a limit ended otherwise than with 0 and the reading, or with 75 and nothing:$late"
+      checks=$((checks+1)); [ -z "$order" ] || bad "the file ended with 75 under a limit above one it ended with 0 under:$order"
     };;
 esac

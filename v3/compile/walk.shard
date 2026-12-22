@@ -241,7 +241,10 @@
 ;; the same with the rules of a tie that MAY END EARLY IN A FAILURE IT DECLARES (tie_f.shard)
 ;; beside each form's. A project hands the rule of the failure itself among `exts` — the
 ;; `exit` with the status (`fat_exit`) —, and a library's rules of a call of a function tied
-;; so among `calls`
+;; so among `calls`. A function is tied as leaving the ranges it was entered with
+;; (`fn_ties_fin`) or by a relation of the ranges it returns at (`fn_ties_gin`); a return has
+;; the rule of each, the first tried first. A call that may nest of a function tied so has one
+;; rule, of a callee within a depth below the caller's (`fat_rec_same`)
 (fn tw_add ((key Symbol) (more (List Symbol)) (tb (List (Prod Symbol (List Symbol)))))
   (List (Prod Symbol (List Symbol)))
   (match tb
@@ -252,19 +255,22 @@
 (fn tie_rules_fail ((exts (List Symbol)) (calls (List Symbol)) (tails (List Symbol)))
   (List (Prod Symbol (List Symbol)))
   (cons (Prod.mk (sym "fn_ties_fin") (list (sym "compile.tie_f.fin_fn")))
-    (tw_add (sym "SRet") (list (sym "compile.tie_f.fat_ret"))
-      (tw_add (sym "SLet") (list (sym "compile.tie_f.fat_let"))
-        (tw_add (sym "SStore") (list (sym "compile.tie_f.fat_store"))
-          (tw_add (sym "SIf")
-            (list (sym "compile.tie_f.fat_if_true") (sym "compile.tie_f.fat_if_false"))
-            (tw_add (sym "SIf.both") (list (sym "compile.tie_f.fat_if"))
-              (tw_add (sym "STail.CFn") (list (sym "compile.tie_f.fat_tail_in"))
-                (tw_add (sym "SCall.CFn")
-                  (list (sym "compile.tie_f.fat_call_kept") (sym "compile.tie_f.fat_call")
-                    (sym "compile.tie_f.fat_call_in_kept")
-                    (sym "compile.tie_f.fat_call_in")
-                    (sym "compile.tie_f.fat_call_same"))
-                  (tie_rules_rel exts calls tails))))))))))
+    (cons (Prod.mk (sym "fn_ties_gin") (list (sym "compile.tie_f.gin_fn")))
+      (tw_add (sym "SRet") (list (sym "compile.tie_f.fat_ret") (sym "compile.tie_f.fat_ret_g"))
+        (tw_add (sym "SLet") (list (sym "compile.tie_f.fat_let"))
+          (tw_add (sym "SStore") (list (sym "compile.tie_f.fat_store"))
+            (tw_add (sym "SIf")
+              (list (sym "compile.tie_f.fat_if_true") (sym "compile.tie_f.fat_if_false"))
+              (tw_add (sym "SIf.both") (list (sym "compile.tie_f.fat_if"))
+                (tw_add (sym "STail.CFn")
+                  (list (sym "compile.tie_f.fat_tail_in") (sym "compile.tie_f.fat_tail_g"))
+                  (tw_add (sym "SCall.CFn")
+                    (list (sym "compile.tie_f.fat_call_kept") (sym "compile.tie_f.fat_call")
+                      (sym "compile.tie_f.fat_call_in_kept")
+                      (sym "compile.tie_f.fat_call_in")
+                      (sym "compile.tie_f.fat_call_same"))
+                    (tw_add (sym "SCall.CRec") (list (sym "compile.tie_f.fat_rec_same"))
+                      (tie_rules_rel exts calls tails))))))))))))
 (fn tie_conts () (List Symbol) (list (sym "ties_at") (sym "ties_rat") (sym "ties_fat")))
 ;; a store's next statement runs on the memory with the word; what follows a call, on the
 ;; memory the callee left
@@ -278,7 +284,7 @@
 ;; the equations `F.eq_1`, `F.eq_2`, … the session holds for each function
 (fn tw_eqs_of ((st Proof) (f Symbol) (k Int) (left Int)) (List Symbol)
   (if (= left 0) nil
-  (let ((e Symbol (sym_of_chars (append (chars_of_sym f) (append (utf8 ".eq_") (show_nat k))))))
+  (let ((e Symbol (sym_append f (sym_append (sym ".eq_") (sym_nat k)))))
     (match (statement_of st (tw_name e))
       (none nil)
       ((some _) (cons e (tw_eqs_of st f (+ k 1) (- left 1))))))))
@@ -336,7 +342,8 @@
   (if
     (bool_or
       (bool_or (bool_or (tw_is t (sym "ties_at")) (tw_is t (sym "ties_rat")))
-        (bool_or (tw_is t (sym "ties_fat")) (tw_is t (sym "fn_ties_fin"))))
+        (bool_or (tw_is t (sym "ties_fat"))
+          (bool_or (tw_is t (sym "fn_ties_fin")) (tw_is t (sym "fn_ties_gin")))))
       (bool_or (tw_is t (sym "fn_ties_rin"))
         (bool_or (tw_is t (sym "fn_ties_at")) (tw_is t (sym "fn_ties_in")))))
     (tw_nth (get_app_args t) 5)
@@ -384,17 +391,18 @@
    (drop Symbol)
    (cut Symbol)
    (since Symbol)
-   (picks (List Symbol)))
+   (pick Symbol))
   (Prod Symbol (List Symbol))
   (Prod.mk (sym "pieces")
     (cons fact
       (cons join
         (cons word
-          (cons opened (cons restate (cons store (cons drop (cons cut (cons since picks)))))))))))
+          (cons opened
+            (cons restate (cons store (cons drop (cons cut (cons since (cons pick nil))))))))))))
 (fn tw_pc ((cx TwCx)) (Option TwPc)
   (match (tw_lookup (sym "pieces") (tw_cx_rules cx))
-    ((cons f (cons j (cons w (cons o (cons r (cons s (cons d (cons c (cons e ps)))))))))
-     (some (TwPc f j w o r s d c e ps)))
+    ((cons f (cons j (cons w (cons o (cons r (cons s (cons d (cons c (cons e (cons k nil))))))))))
+     (some (TwPc f j w o r s d c e k)))
     (_ none)))
 ;; AT A STORE: the fact at the place j, `(own lo hi M0 BIG)`, where the memory now is M0 with
 ;; the word w stored at the word q and BIG has a word at q — the same description of the
@@ -785,9 +793,11 @@
     ((App _ f a) (tw_tests_in a (tw_tests_in f (tw_test_at e acc))))
     ((Lam _ _ _ _ b) (tw_tests_in b acc))
     (_ acc)))
-;; those of a tie's word and World: the eighth and the tenth argument of `ties_at`
+;; those of a tie's word and World: the eighth and the tenth argument of `ties_at`; of a tie
+;; whose answer is a relation (`ties_rat`, `ties_fat`), those of the relation and the World,
+;; its eighth and its ninth
 (fn tw_goal_tests ((t Expr)) (List Expr)
-  (match (tw_nth (get_app_args t) 9)
+  (match (tw_nth (get_app_args t) (if (tw_is t (sym "ties_at")) 9 8))
     (none nil)
     ((some w)
      (tw_tests_in w
@@ -867,7 +877,7 @@
        ((some r) (some r))
        (none (some (Prod.mk st1 g1)))))
     (none (tw_side st g (if yes (sym "dif_pos") (sym "dif_neg")) h))))
-(fn tw_hyp_sym ((k Int)) Symbol (sym_of_chars (append (utf8 "tw") (show_nat k))))
+(fn tw_hyp_sym ((k Int)) Symbol (sym_append (sym "tw") (sym_nat k)))
 ;; A TEST THE CODE DID NOT MAKE. Where a branch has learned WHICH number a local is — a test
 ;; of the code's against a literal came out true, and the meaning's own with it —, the meaning
 ;; may test that local against other literals: the arm of a C `switch` does not test again.
@@ -987,7 +997,7 @@
     ((some e)
      (match (tw_ctor st e)
        ((Prod.mk st1 (some (Prod.mk k _)))
-        (Prod.mk st1 (some (sym_of_chars (append (chars_of_sym c) (cons 46 (chars_of_sym k)))))))
+        (Prod.mk st1 (some (sym_append c (sym_append (sym ".") k)))))
        ((Prod.mk st1 none) (Prod.mk st1 none))))))
 ;; the key of a target: for `ties_at` its statement's constructor, with the callee's for a call;
 ;; else its head
@@ -1117,7 +1127,7 @@
 ;; where no rule of a form closed at any depth: the rule that takes the form every way it
 ;; can go (`KEY.both` in the table), each way walked under what it assumes; with none, or its
 ;; own premises open, the statement itself is what is open
-(fn tw_key_both ((key Symbol)) Symbol (sym_of_chars (append (chars_of_sym key) (utf8 ".both"))))
+(fn tw_key_both ((key Symbol)) Symbol (sym_append key (sym ".both")))
 (fn tw_both ((st Proof) (g Goal) (cx TwCx) (path (List Symbol)) (key Symbol) (rules (List Symbol)))
   TwOut
   (match rules
@@ -1256,12 +1266,34 @@
   (match (get_app_fn (tw_end ty))
     ((BVar _ i) (= (Int.ofNat i) (- (- (+ d (tw_count_pis ty)) pm) 1)))
     (_ false)))
-;; a premise's binders counted: the fields, the hypotheses
-(fn tw_minor_count ((ty Expr) (d Int) (pm Int) (nf Int) (ni Int)) (Prod Int Int)
+;; A TYPE THAT HOLDS A TYPE OF ITSELF INSIDE ANOTHER — a node that holds a list of nodes — has
+;; a recursor of SEVERAL motives, one for each type its premises speak of, and a premise's
+;; hypothesis of a field is of that field's motive. The motives are the run of leading
+;; binders, each a function type that ends in a sort, in which the motive at pm stands
+(fn tw_motive_ty ((dom Expr)) Bool
+  (match dom
+    ((Pi _ _ _ _ _)
+     (match (tw_end dom)
+       ((Sort _ _) true)
+       (_ false)))
+    (_ false)))
+(fn tw_motives ((t Expr) (d Int) (pm Int) (acc (List Int))) (List Int)
+  (match t
+    ((Pi _ _ _ dom b)
+     (if (tw_motive_ty dom) (tw_motives b (+ d 1) pm (cons d acc))
+     (if (< pm d) acc
+     (tw_motives b (+ d 1) pm nil))))
+    (_ acc)))
+(fn tw_ends_in_any ((ty Expr) (d Int) (pms (List Int))) Bool
+  (match pms
+    (nil false)
+    ((cons q r) (if (tw_ends_in ty d q) true (tw_ends_in_any ty d r)))))
+;; a premise's binders counted: the fields, the hypotheses — of any motive
+(fn tw_minor_count ((ty Expr) (d Int) (pms (List Int)) (nf Int) (ni Int)) (Prod Int Int)
   (match ty
     ((Pi _ _ _ dom b)
-     (if (tw_ends_in dom d pm) (tw_minor_count b (+ d 1) pm nf (+ ni 1))
-     (tw_minor_count b (+ d 1) pm (+ nf 1) ni)))
+     (if (tw_ends_in_any dom d pms) (tw_minor_count b (+ d 1) pms nf (+ ni 1))
+     (tw_minor_count b (+ d 1) pms (+ nf 1) ni)))
     (_ (Prod.mk nf ni))))
 ;; the constructor a premise is of: the head of what its end applies the motive to
 (fn tw_minor_ctor ((ty Expr)) (Option Symbol)
@@ -1270,16 +1302,16 @@
     (nil none)))
 ;; a constructor's short name, the number of its fields, the number of its hypotheses
 (type TwArm (TwArm Symbol Int Int))
-(fn tw_arms_go ((t Expr) (d Int) (pm Int) (acc (List TwArm))) (List TwArm)
+(fn tw_arms_go ((t Expr) (d Int) (pm Int) (pms (List Int)) (acc (List TwArm))) (List TwArm)
   (match t
     ((Pi _ _ _ dom b)
      (if (bool_and (< pm d) (tw_ends_in dom d pm))
        (match (tw_minor_ctor dom)
          ((some k)
-          (match (tw_minor_count dom d pm 0 0)
-            ((Prod.mk nf ni) (tw_arms_go b (+ d 1) pm (cons (TwArm k nf ni) acc)))))
-         (none (tw_arms_go b (+ d 1) pm acc)))
-       (tw_arms_go b (+ d 1) pm acc)))
+          (match (tw_minor_count dom d pms 0 0)
+            ((Prod.mk nf ni) (tw_arms_go b (+ d 1) pm pms (cons (TwArm k nf ni) acc)))))
+         (none (tw_arms_go b (+ d 1) pm pms acc)))
+       (tw_arms_go b (+ d 1) pm pms acc)))
     (_ (rev acc))))
 ;; the names a case binds: the fields `c`, `r`, `c3`, …; the hypotheses `ih`, `ih2`, …
 (fn tw_field_names ((k Int) (n Int)) (List Name)
@@ -1288,11 +1320,11 @@
     (n1
       (if (= k 0) (sym "c")
       (if (= k 1) (sym "r")
-      (sym_of_chars (append (utf8 "c") (show_nat (+ k 1)))))))
+      (sym_append (sym "c") (sym_nat (+ k 1))))))
     (tw_field_names (+ k 1) (- n 1)))))
 (fn tw_ih_names ((k Int) (n Int)) (List Name)
   (if (= n 0) nil
-  (cons (n1 (if (= k 0) (sym "ih") (sym_of_chars (append (utf8 "ih") (show_nat (+ k 1))))))
+  (cons (n1 (if (= k 0) (sym "ih") (sym_append (sym "ih") (sym_nat (+ k 1)))))
     (tw_ih_names (+ k 1) (- n 1)))))
 ;; A SPLIT A CLAIM NAMES (`TwSp`): by induction or by cases, the local, and the names the hint
 ;; gives an arm's fields — `(cases st (LStr s esc))` —, so that a later split names one.
@@ -1350,7 +1382,8 @@
                 (none
                   (Refused (sym "split")
                     (utf8 "the recursor's statement does not end in its motive")))
-                ((some pm) (Done (tw_arm_nodes (tw_arms_go t 0 pm nil) ind d ns)))))))
+                ((some pm)
+                 (Done (tw_arm_nodes (tw_arms_go t 0 pm (tw_motives t 0 pm nil) nil) ind d ns)))))))
           (_ (Refused (sym "split") (utf8 "the local's type is not a type by name")))))))))
 (fn tw_split ((st Proof) (g Goal) (ind Bool) (x Symbol)) (Tried (Prod Proof (List Goal)))
   (match (tw_arms st g x ind 0 nil)
@@ -1410,9 +1443,40 @@
     ((cons g r)
      (match (tw_splits_at st g cx sps d)
        ((TwOut st1 opens ns) (tw_splits_each st1 r cx sps d (append acc opens) (append notes ns)))))))
+;; A CASE THAT CANNOT BE. A tie by induction on a bound — functions that call each other, each
+;; within a depth D for every value no deeper than D — has a case its hypotheses rule out: a
+;; list with an element, no longer than 0. Its code is not walked (the call that may nest has
+;; no run at the depth 0): where the kit holds a lemma that concludes `False`, the case's goal
+;; is taken from `False` (`False.elim`) and `False` given to the one door: a lemma of the kit
+;; and the hypothesis it asks. A kit with no such lemma is asked nothing; a case `False` is
+;; not shown of is walked as every case is.
+(fn tw_has_false ((kit (List TwL))) Bool
+  (match kit
+    (nil false)
+    ((cons (TwL _ (TwKey h _) _ _ _) r)
+     (match h
+       ((some x) (if (sym_eq x (sym "False")) true (tw_has_false r)))
+       (none (tw_has_false r))))))
+(fn tw_cannot_be ((st Proof) (g Goal) (cx TwCx)) (Option Proof)
+  (if (tw_has_false (tw_cx_kit cx))
+    (match (tw_intro st g)
+      ((Prod.mk st1 g1)
+       (match (goal_step st1 g1 (NApply (SSym (sym "False.elim")) nil))
+         ((Done (Prod.mk st2 ps))
+          (match (tw_solve st2 (tw_push ps 2 nil) cx (tw_cx_kit cx) (tw_budget))
+            ((TwR _ (some st3)) (some st3))
+            ((TwR _ none) none)))
+         (_ none))))
+    none))
 (fn tw_splits_at ((st Proof) (g Goal) (cx TwCx) (sps (List TwSp)) (d Int)) TwOut
   (match sps
-    (nil (tie_walk st g cx))
+    (nil
+      (if (< 0 d)
+        (match (tw_cannot_be st g cx)
+          ((some st1)
+           (TwOut st1 nil (list (utf8 "a case that cannot be: closed by a lemma of False"))))
+          (none (tie_walk st g cx)))
+        (tie_walk st g cx)))
     ((cons (TwSp ind x ns) r)
      (match (tw_intro_to st g x)
        ((Prod.mk st0 g0)
@@ -1504,7 +1568,7 @@
       (match e
         ((App _ f a) (mk_app (tw_unpack f p args) (tw_unpack a p args)))
         (_ e)))))
-(fn tw_dec_name ((f Symbol)) Symbol (sym_of_chars (append (chars_of_sym f) (utf8 ".dec_1"))))
+(fn tw_dec_name ((f Symbol)) Symbol (sym_append f (sym ".dec_1")))
 ;; the measure of a function at arguments: none where the obligation does not end in one
 ;; number below another, or the measure speaks of what the arguments do not give
 (fn tw_measure ((st Proof) (f Symbol) (args (List Expr))) (Option Expr)

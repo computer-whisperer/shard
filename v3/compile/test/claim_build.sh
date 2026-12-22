@@ -12,7 +12,9 @@
 # pool's memory said as pieces that lie apart (v3/compile/lib/blocks.shard,
 # blocks_reg.shard), `nest`, by hand, the first with A FUNCTION THAT CALLS ITSELF
 # AND GOES ON, its file's theorem within a stated depth (v3/compile/x86/file.shard
-# `file_ends_deep`), `mirror`, a producer's program with such a function, and `tree`, by hand,
+# `file_ends_deep`), `mirror`, a producer's program with such a function, `duo`, by hand, the
+# first with TWO FUNCTIONS THAT CALL EACH OTHER, each tied within a depth by an induction on a
+# bound whose case that cannot be a lemma of `False` closes, and `tree`, by hand,
 # the first whose data is A TREE: a text read into blocks in a region by a function that calls
 # itself twice, and shown by one that calls itself and goes round (v3/compile/lib/grow.shard,
 # scan.shard, tree.shard), `mend`, a producer's program on such a tree — and `fills`, a
@@ -23,20 +25,40 @@
 # PLACE, on memory said as pieces that lie apart (v3/compile/lib/own.shard, blocks.shard) — a
 # block taken from a pool and given back, a chain of cells built and given back —, the walk
 # handed the library's names by the kit — and `lex`, by hand, the lexer of the formatter (v3/tools/shardfmt), its
-# source unchanged, as a PROGRAM: the file named by its argument read into a room and lexed,
-# the tokens written a line each and the status saying how it went. The first whose values
+# source unchanged, as a PROGRAM: the file named by its argument READ WHOLE by the platform's
+# reader (v3/compile/plat/whole) and lexed, its tokens in a range it asks the platform's
+# memory module for and keeps to its process's end, the tokens written a line each and the
+# status saying how it went. The first whose values
 # are of TYPES OF THE MEANING'S OWN, and they stand AS A C LEXER HAS THEM (v3/compile/lib/
 # recs.shard): the state the loop's own words, the open token a stretch of the input, a token
 # a record of three words in an array open at the allotting library's mark (lib/heap.shard;
 # ties whose answer is a relation, v3/compile/tie_r.shard) — nothing allotted a byte read —,
-# the input a span of bytes (lib/span.shard), the lines pushed a byte at a time at the mark:
+# the input a span of bytes in a region of its own, the reader's buffer (lib/span.shard), the
+# lines pushed a byte at a time at the mark:
 # twelve ties, the loop's ONE, split on the input, the state, a string's flag and an atom's
-# bytes; of its file the processor's runs are held — what each writes to
-# THE MEANING RUN BY AN ENGINE on the same file (test/lex_ref.shard) — and no case on the
-# model, as of `show`'s — and `show`, by hand, the first that OPENS A FILE AND READS IT: it calls
-# the kernel's `open` itself and the platform's `read_all` across the module's view, and of
-# its file the processor's runs are held and no case on the model (the runner gives a kernel
-# no file) — and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
+# bytes, and its file's theorem linked on no parameter. ITS FILE'S BYTES ARE THE EVALUATOR'S:
+# a build reads what the file function answers by K's evaluation, which gives out on a list
+# of more than some eight thousand elements, and this file of four modules is the first that
+# long — the toolchain's evaluator runs the same term, and the build says whose word the
+# bytes are (docs/LAW.md §6 ruling 55). Its cases are the processor's runs, what each writes held to THE
+# MEANING RUN BY AN ENGINE on the same file (cases.sh; test/lex_ref.shard) — and `show`, by hand, the first that OPENS A FILE AND READS IT, ALL OF
+# IT WHATEVER ITS SIZE: it calls the kernel's `open` itself and the platform's reader of a
+# whole file across its view (v3/compile/plat/whole: memory asked of the platform that
+# doubles), on four parts — the system call, the platform's input and output, its memory
+# module, the reader —, and of its file the processor's runs are held, under limits on its
+# address space among them, and no case on the model (the runner gives a kernel
+# no file) — and `flat`, by hand, functions with no file: THE FORMATTER'S FLAT PRINTER, its
+# text unchanged, two functions that call each other over the formatter's tree — a type that
+# holds a list of itself, standing as blocks of five words (examples/flat/cst_at.shard) —,
+# tied within a depth in the form that may end early, a byte of the text pushed only where
+# the push's own test found room (v3/compile/lib/heap_f.shard `made`); with its ties are
+# held the copies of the formatter's parser and printer, line for line, and A RUN OF THE
+# CODE AGAINST THE MEANING BY AN ENGINE (test/flat_code.shard), the parser's code among it
+# — and `parse`, by hand, functions with no file, in `flat`'s directory: THE FORMATTER'S
+# PARSER, its text unchanged, as code that builds the tree in place — blocks taken at a mark,
+# each taking tested, a limit on the frames open at once — on memory said as pieces that lie
+# apart (examples/flat/cst_own.shard), its twenty ties in the form that may end early —
+# and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
 # A VIEW, built on its own and linked: a script of its own (seam_link.sh), run here as a
 # program of the sweep. Each is a
 # project's own program: it links the toolchain's view (v3/meta) and the library that builds a
@@ -98,17 +120,18 @@ ME=v3/compile/test/claim_build.sh
 # the most a program's run holds, in GB (docs/OPEN.md §1), for the sweep's lanes
 peak() {
   case $1 in
-    lex) echo 22;;
+    show) echo 36;;
+    lex) echo 46;;
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
-    fills|own|ownf|scratch) echo 5;;
+    fills|own|ownf|flat|parse|scratch|hop) echo 5;;
     *) echo 7;;
   esac
 }
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror tree mend scratch fills own ownf lex tell
+  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror duo tree mend scratch hop fills own ownf flat parse lex tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -162,14 +185,21 @@ P=$1
 # the order it states them — a function's after those of the functions it calls. FILE: the
 # name of the file's theorem; none for functions that are no program
 FILE=${P}_file_ends
+# WORD: whose word the file's bytes are (docs/LAW.md §6 ruling 55). K: K accepted that the file
+# function answers them, and the evaluator's run of the same term gave the same. EV: a file of
+# more than some eight thousand bytes, which K's reduction does not reach — the evaluator's
+# run answers them, K was not asked, and the build says so (the lexer)
+WORD=K
 # VIEWS: the views a program's theorems rest on, where they are not the two below — `scratch`,
-# a file with no module but the system call's code; `ownf`, functions with no file that call
-# the platform's `write_all`
+# whose file has the platform's memory module and not its `write_all`; `ownf`, functions with
+# no file that call the platform's `write_all`
 VIEWS=
+# D: the directory of a program that stands in another program's
+D=
 case $P in
   greet) TIES="greet_at_tie"; FACTS="greet_status";;
   say)   TIES="say_at_tie0 say_at_tie1 say_at_tie2 say_at_tie3"; FACTS="say_line_stops say_status say_each_stops";;
-  show)  TIES="show_at_tie0 show_at_tie1 show_at_tie2"; FACTS="show_out_stops show_status show_file_stops show_opened_stops show_path_stops show_rest_stops";;
+  show)  TIES="show_at_tie0 show_at_tie1 show_at_tie2"; FACTS="show_status show_file_stops show_opened_stops show_path_stops show_rest_stops"; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
   up)    TIES="up_at_tie0 up_at_tie1 up_at_tie2 up_at_tie3"; FACTS="up_each_stops up_status up_line_stops up_all_stops";;
   twice) TIES="twice_at_tie0 twice_at_tie1 twice_at_tie2 twice_at_tie3"; FACTS="twice_line_stops twice_status twice_each_stops";;
   echo)  TIES="echo_at_tie0 echo_at_tie1 echo_at_tie2 echo_at_tie3 echo_at_tie4 echo_at_tie5 echo_at_tie6"; FACTS="echo_more_stops echo_status echo_first_stops";;
@@ -188,14 +218,18 @@ case $P in
   thrice) TIES="thrice_at_tie0 thrice_at_tie1 thrice_at_tie2 thrice_at_tie3 thrice_at_tie4 thrice_at_tie5 thrice_at_tie6 thrice_at_tie7 thrice_at_tie8 thrice_at_tie9 thrice_at_tie10 thrice_at_tie11 thrice_at_tie12"; FACTS="thrice_line_stops thrice_status thrice_each_stops";;
   nest)  TIES="nest_at_tie0 nest_at_tie1 nest_at_tie2 nest_at_tie3"; FACTS="nest_line_stops nest_status nest_each_stops";;
   mirror) TIES="mirror_at_tie0 mirror_at_tie1 mirror_at_tie2 mirror_at_tie3"; FACTS="mirror_line_stops mirror_status mirror_each_stops";;
+  duo)   TIES="duo_b_of duo_a_tie duo_at_tie2 duo_at_tie3 duo_at_tie4 duo_at_tie5"; FACTS=;;
   tree)  TIES="tree_at_tie0 tree_at_tie1 tree_at_tie2 tree_at_tie3 tree_at_tie4 tree_at_tie5 tree_at_tie6 tree_at_tie7 tree_at_tie8"; FACTS="pad_stops tree_status show_stops tree_first_stops";;
   mend)  TIES="mend_at_tie0 mend_at_tie1 mend_at_tie2 mend_at_tie3 mend_at_tie4 mend_at_tie5 mend_at_tie6 mend_at_tie7"; FACTS="wr_stops mend_status mend_first_stops";;
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
   own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
-  scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world";;
-  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_out_stops lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops";;
-  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, fills, own, ownf, lex, tell)"; exit 1;;
+  flat)  TIES="heap_alloc_tie byte_push_tie fl_push_tie fl_copy_tie fl_items_of fl_node_tie"; FACTS=; FILE=;;
+  parse) D=flat; TIES="ps_new5_tie ps_new6_tie ps_node_tie ps_count_tie ps_frame_list_tie ps_frame_levels_tie ps_frame_quote_tie ps_push_tie ps_drop_blanks_tie ps_in_levels_tie ps_rev_tie ps_blank2_tie ps_blank_tie ps_comment_at_tie ps_comment_tie ps_close_tie ps_close_levels_tie ps_finish_tie ps_parse_tie ps_read_tie"; FACTS=; FILE=;;
+  scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
+  hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
+  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
+  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, flat, parse, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -206,9 +240,10 @@ trap 'rm -rf "$OUT"' EXIT
 fail=0; checks=0
 bad() { echo "$NAME: $*"; fail=$((fail+1)); }
 C=v3/compile
-# the program's directory and the module prefix of its files
-E=$C/examples/$P
-M=compile.examples.$P
+# the program's directory and the module prefix of its files (D: a program that stands in
+# another's directory)
+E=$C/examples/${D:-$P}
+M=compile.examples.${D:-$P}
 LOAD=(v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX")
 # the model's runner, built in (4), and the theorem's right side evaluated
 MODEL="$OUT/${NAME}_model"
@@ -216,8 +251,8 @@ RUN=("$MODEL")
 # the meaning runs on the model's World: the kernel's view is a root, its implementation linked
 SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard v3/os/world -- "$P")
 # THE VIEWS a program's theorems rest on, whose directories its run checks and links: the
-# kernel's, and the platform module's for a program that has a file — but one whose only
-# outside function is the system call (`scratch`)
+# kernel's, and the platform module's for a program that has a file — but one that says its
+# own (`scratch`: the kernel's and the platform's memory module's)
 [ -n "$VIEWS" ] || { VIEWS="v3/os/world v3/compile/plat/io"; [ -n "$FILE" ] || VIEWS="v3/os/world"; }
 THEOREMS="$TIES $FILE"
 n=$(echo $THEOREMS | wc -w)
@@ -233,6 +268,29 @@ done
 if [ "$P" = lex ]; then
   trim() { awk '{ l[NR] = $0 } END { n = NR; while (n > 0 && l[n] == "") n--; for (i = 1; i <= n; i++) print l[i] }'; }
   checks=$((checks+1)); diff <(sed -n '/^;; ---- bytes/,$p' $E/lex_src.shard | trim) <(sed -n '/^;; ---- bytes/,/^;; ---- the parser/p' v3/tools/shardfmt/print/cst.shard | sed '$d' | trim) > "$OUT/copy.txt" 2>&1 && [ -s $E/lex_src.shard ] || { bad "lex_src.shard is not the lexer of v3/tools/shardfmt/print/cst.shard, line for line"; head -6 "$OUT/copy.txt" | cut -c1-200; }
+fi
+# `flat`'s meanings are the formatter's parser and its flat printer, THEIR TEXT UNCHANGED: the
+# copies are the spans of the printer's two files, line for line. And THE CODE IS RUN AGAINST
+# THE MEANING by an engine (test/flat_code.shard): the lexer's loop, the parser's code — of
+# which no tie is proven yet — and the printer's, on sources that have every kind of node,
+# a blank line, both kinds of comment, and no reading: the tree read back from its blocks
+# and the text are what the formatter's own functions give
+if [ "$P" = flat ]; then
+  trim() { awk '{ l[NR] = $0 } END { n = NR; while (n > 0 && l[n] == "") n--; for (i = 1; i <= n; i++) print l[i] }'; }
+  F=v3/tools/shardfmt/print
+  checks=$((checks+1)); diff <(sed -n '/^(type CNode/,/^;; ---- the parser/p' $E/cst_src.shard | sed '$d' | trim) <(sed -n '/^(type CNode/,/^;; ---- bytes/p' $F/cst.shard | sed '$d' | trim) > "$OUT/copy.txt" 2>&1 && grep -q '^(type CNode' $E/cst_src.shard || { bad "cst_src.shard's tree is not the type of $F/cst.shard, line for line"; head -5 "$OUT/copy.txt" | cut -c1-200; }
+  checks=$((checks+1)); diff <(sed -n '/^;; ---- the parser/,$p' $E/cst_src.shard | trim) <(sed -n '/^;; ---- the parser/,$p' $F/cst.shard | trim) > "$OUT/copy.txt" 2>&1 && grep -q '^(fn parse ' $E/cst_src.shard || { bad "cst_src.shard is not the parser of $F/cst.shard, line for line"; head -5 "$OUT/copy.txt" | cut -c1-200; }
+  checks=$((checks+1)); diff <(sed -n '/^;; ---- flat emission/,$p' $E/flat_src.shard | trim) <(sed -n '/^;; ---- flat emission/,/^;; ---- the head line/p' $F/layout.shard | sed '$d' | trim) > "$OUT/copy.txt" 2>&1 && grep -q '^(fn em_flat ' $E/flat_src.shard || { bad "flat_src.shard is not the flat printer of $F/layout.shard, line for line"; head -5 "$OUT/copy.txt" | cut -c1-200; }
+  v3/build.sh $C/test/flat_code.shard "$OUT/flat_code" --native --root v3 v3/os/world > "$OUT/code_build.txt" 2>&1; rc=$?
+  checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$OUT/flat_code" ]; } || { bad "the program that runs the code did not build (exit $rc)"; tail -3 "$OUT/code_build.txt" | cut -c1-300; }
+  mkdir -p "$OUT/src"
+  printf 'a' > "$OUT/src/1"; printf "(fn f ((x Nat)) Nat\n  (+ x 1))\n" > "$OUT/src/2"
+  printf "'a '(b 'c) \"str\" x.{u v}\n" > "$OUT/src/3"; printf "; top comment\n(a ; trail\n  b)\n\n\n\n(c)\n" > "$OUT/src/4"
+  printf "(a\n\n b\n\n)\n\n" > "$OUT/src/5"; printf "((((a))))  (b (c (d 'e)))\n; c1\n; c2\n\n(z)" > "$OUT/src/6"
+  printf ')' > "$OUT/src/7"; printf '(a' > "$OUT/src/8"; printf "x.{a ; c\n}" > "$OUT/src/9"; printf "'" > "$OUT/src/10"; : > "$OUT/src/11"
+  ( ulimit -s unlimited; "$OUT/flat_code" "$OUT"/src/{1,2,3,4,5,6,7,8,9,10,11} $E/flat_src.shard $C/examples/duo/duo_src.shard v3/std/host.shard > "$OUT/code.txt" 2>&1 ); rc=$?
+  checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the code and the meaning differ on $rc sources"; grep -v '^same' "$OUT/code.txt" | head -4 | cut -c1-300; }
+  checks=$((checks+1)); [ "$(grep -c '^same [0-9]' "$OUT/code.txt")" = 10 ] && [ "$(grep -cx 'same none' "$OUT/code.txt")" = 4 ] || { bad "the code's run is not ten readings and four sources with none"; cut -c1-80 "$OUT/code.txt" | head -14; }
 fi
 # and the meaning's file proves nothing of what the build makes: the family has no instance
 # written by hand
@@ -289,8 +347,17 @@ if [ -z "$FILE" ]; then
 fi
 . $C/test/cases.sh
 checks=$((checks+1)); grep -qx "file of $M.${P}_claim.${P}_file_ends: $SIZE bytes" "$OUT/run.txt" || { bad "the file read off the theorem is not $SIZE bytes"; grep '^file of' "$OUT/run.txt"; }
-# K accepted that the file's term is the bytes read: on no axiom at all
-checks=$((checks+1)); grep "^K: ACCEPT $M.${P}_claim_file.written " "$OUT/run.txt" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
+# WHOSE WORD THE BYTES ARE, said once. K's: K accepted that the file function answers the bytes
+# read, on no axiom at all, and the evaluator's run of the same term gave the same bytes. The
+# evaluator's, of a file K's reduction does not reach: K was asked no such thing
+checks=$((checks+1)); [ "$(grep -c '^the bytes are ' "$OUT/run.txt")" = 1 ] || { bad "the run does not say, once, whose word the file's bytes are"; grep '^the bytes are ' "$OUT/run.txt" | cut -c1-160; }
+if [ "$WORD" = K ]; then
+  checks=$((checks+1)); grep "^K: ACCEPT $M.${P}_claim_file.written " "$OUT/run.txt" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
+  checks=$((checks+1)); grep -qx "the bytes are K's: it accepted that the file function answers them; the evaluator's run of the same term gives the same" "$OUT/run.txt" || { bad "the evaluator's run of the file function's term did not give K's bytes"; grep '^the bytes are \|DIFFER' "$OUT/run.txt" | cut -c1-240; }
+else
+  checks=$((checks+1)); grep -q "^the bytes are THE EVALUATOR'S: its run of the file function's term answers them; K's reduction does not reach them, and K was not asked what they are\$" "$OUT/run.txt" || { bad "the run does not say that the bytes are the evaluator's"; grep '^the bytes are ' "$OUT/run.txt" | cut -c1-240; }
+  checks=$((checks+1)); [ "$(grep -c "^K: ACCEPT $M.${P}_claim_file.written " "$OUT/run.txt")" = 0 ] || bad "K is recorded as accepting the bytes of a file it cannot read"
+fi
 checks=$((checks+1)); grep -qx "written: $F" "$OUT/run.txt" && [ "$(stat -c %s "$F" 2>/dev/null)" = "$SIZE" ] || bad "the file is not written at its $SIZE bytes"
 
 # ---- (4) the cases: what the theorem says of each is what was expected, and is the model's

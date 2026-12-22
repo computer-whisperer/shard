@@ -1,8 +1,9 @@
 # `lex`
 
 - KIND OF TASK: a program on values of the meaning's own types, laid out as a C program has
-  them, with nothing made or proven for a type; it opens a file, reads it, and writes what
-  it made of it.
+  them, with nothing made or proven for a type; it opens a file, reads it WHOLE whatever
+  its size, and writes what it made of it, on memory it asks the platform for and keeps to
+  its end.
 - WHAT IT DOES: `lex FILE` reads the file named by the argument after its name, runs the
   lexer of the formatter on it (`../../../tools/shardfmt/print/cst.shard`, its source
   unchanged: a list of bytes to a list of tokens, or nothing where a string is left open or
@@ -10,24 +11,32 @@
   for those four, `n` for a line's end, and for a token with bytes a letter — `a` an atom,
   `l` a `NAME.{`, `s` a string, `c` a comment —, a space and the bytes. Its status says how
   it went — 0 a reading, 4 no reading, 2 no argument or a path of 4096 bytes or more, 1 a
-  path that cannot be opened, 75 a file of 118000 bytes or more, 74 a read or a write that
-  fails. The room is 786432 words the file's start leaves under the stack pointer the
-  kernel left (`../../x86/startup.shard`): the file is read into its first 118000 bytes,
-  the allotting library's memory is the rest, and the file's theorem assumes that many
-  words more of the kernel's stack.
-- HOW ITS VALUES STAND (`lex_rec.shard`, `../../lib/recs.shard`): NOTHING IS ALLOTTED A BYTE
-  READ. The lexer's state is three words of the loop — a tag, the address of the open
+  path that cannot be opened, 74 a read or a write that fails; and 75, which is no status
+  of the meaning's, where the kernel had no memory for the file or for its tokens: the
+  file's theorem says the meaning's end, or stopped on the way with 75, or ended by the
+  kernel (`../../x86/file_or.shard`). The file has no data and no room.
+- WHERE ITS MEMORY COMES FROM: the file is read by the platform's reader of a whole file
+  (`../../plat/whole`), which hands back a buffer with all of it — a range of the memory
+  module's that doubled as the file was read. The tokens and the lines stand in A SECOND
+  RANGE the entry asks the memory module for (`../../plat/mem`), sized by the bytes read:
+  56 bytes a byte and 64. The allotting library starts in that range. Neither range is
+  given back: they are the process's to its end.
+- HOW ITS VALUES STAND (`lex_rec.shard`, `../../lib/recs.shard`, `../../lib/span.shard`):
+  NOTHING IS ALLOTTED A BYTE READ. The input is a span of bytes in a region of its own —
+  the reader's buffer —, beside the allotting library's. The lexer's state is three words
+  of the loop — a tag, the address of the open
   token's first byte, the byte before —; the open token is the input's bytes from that
   address up to the byte being read; a token is a record of three words — its kind's
   number, the address and the count of its bytes in the input —; the tokens are an array
   of records open at the allotting library's mark, the order the lexer's source turns them
   into at the end being the order they are made in.
-- WHY 118000 BYTES: nothing is given back, and the room is asked of the input's length. A
-  byte read makes two records at most and the input's end one — 48 bytes a byte and 24
-  (`lex_rec.shard` `lx_room`; a run makes one a byte at most, a bound not taken) —, and what
-  is written is at most four bytes a byte read (`lex_width.shard` `lex_w_le`, by hand)
-  with the eight a byte's store wants: 53 a byte and 32 in all. The one comparison of the
-  entry is of the bytes read with what the room affords (`docs/LAW.md` §6 ruling 24).
+- WHY 56 BYTES A BYTE READ: nothing is given back, and the range is asked of the input's
+  length, once. A byte read makes two records at most and the input's end one — 48 bytes a
+  byte and 24 (`lex_rec.shard` `lx_room`; a run makes one a byte at most, a bound not
+  taken) —, and what is written is at most four bytes a byte read (`lex_width.shard`
+  `lex_w_le`, by hand) with the eight a byte's store wants; the library's handle is the
+  last word. The entry makes no comparison: the range is granted, or the status is 75. It
+  is the proven bound and not what a run touches — some six bytes a byte read.
 - WHAT A CLIENT WROTE: the lexer's meaning (`lex_src.shard`, the formatter's text line for
   line), what is written of a reading (`lex_show.shard`: a token's line, the tokens') and
   the program's (`lex_main.shard`: functions over `sys_open`, `read_all` and `write_all`,
@@ -35,8 +44,9 @@
   the lexer gave, a line cut where the code tests, and the rooms (`lex_rec.shard`); the
   bound of what is written (`lex_width.shard`); the code in the intermediate language
   (`lex_ir.shard`: nine functions after the libraries' three — the loop is one); the
-  lemmas of the kit that are the program's own (`lex_kit.shard`: its room, the bytes read
-  as a span, the room a file has); the claim (`lex_claim.shard`: 13 statements — the tie of
+  lemmas of the kit that are the program's own (`lex_kit.shard`: what the entry's words
+  come to, the tokens' range mapped and apart from the reader's buffer, the library's
+  start in it, the buffer's bytes as a span, the rooms); the claim (`lex_claim.shard`: 13 statements — the tie of
   each function's code, the libraries' among them, and the file's theorem — each proof
   `auto walk`); and the build program with its kit of lemma names (`lex_build.shard`).
 - PROOF WRITTEN: of the ties and of the file's theorem, none — the build makes every proof
@@ -56,17 +66,31 @@
   after the records: a token's bytes by the lexer's own `em`, a record's line by its kind
   (`rec_line`, by hand the meaning's `tok_out`), the lines in order; then one `write_all`.
   A function that splits on what the lexer GAVE is a function of its own (`lx_done`): a
-  tie is split on its locals, never on what a call answered.
+  tie is split on its locals, never on what a call answered. THE ENTRY (8 to 11) is tied
+  in the form that may end early, by the word it returns alone: it keeps what it was
+  granted.
 - WHAT IS WRITTEN IS THE LINES' NUMBERS AS BYTES (`../../../os/how.shard` `as_bytes`), and
   so the meaning says. The kernel's view appends what a write is handed, as given.
 - WRITTEN BY HAND.
-- LIBRARIES: `../../lib/recs.shard` over `../../lib/heap.shard`, `../../lib/span.shard` and
+- LIBRARIES: `../../lib/recs.shard` over `../../lib/heap.shard` (with `../../lib/heap_f.shard`,
+  its rule for a caller that may end early), `../../lib/span.shard` and
   `../../lib/shape.shard` (its numbers, and its block of three as a record's push),
-  `../../tie_r.shard`; `../../plat/io` (the platform's module: `read_all`, `write_all`),
+  `../../tie_r.shard`, `../../tie_f.shard`; the platform's modules, each behind a view:
+  `../../plat/io` (`write_all`), `../../plat/mem` (`get`), `../../plat/whole` (the reader);
   `../../lib/len.shard`, `../../lib/rep.shard`.
-- CHECKED BY: `../../test/claim_build.sh lex` (the gate, native only: the ties, the link over
-  the kernel's view and the platform module's, the file's bytes, and its runs on the
-  processor, inputs of the room less one among them — what each writes of a reading held,
-  byte for byte, to the meaning run by an engine on the same file,
-  `../../test/lex_ref.shard`; no case on the model — its runner gives a kernel no file);
-  the libraries and the hand lemmas on both engines by `../../test/compile_rel_test.sh`.
+- ITS EXECUTABLE'S BYTES ARE THE EVALUATOR'S WORD: the file's theorem is proven and linked
+  on no parameter, of whatever bytes the file function answers. The checker's own
+  evaluation of that answer gives out on a list of more than some eight thousand elements,
+  and this file — the system call's code, the platform's three modules and the lexer,
+  8,481 bytes — is the first that long: the build writes the toolchain's evaluator's value
+  of the same term and says that the bytes are its word (`../../../../docs/LAW.md` §6
+  ruling 55).
+- CHECKED BY: `../../test/claim_build.sh lex` (the gate, native only: the ties and the link
+  over the kernel's view and the three modules'); the libraries and the hand lemmas on
+  both engines by `../../test/compile_rel_test.sh`. ITS RUNS ON THE PROCESSOR are that
+  gate's too (`../../test/cases.sh`: files past the 118,000 bytes it once stopped at, sizes
+  about the reader's rounds, every source of the tree, limits on the address space; what
+  each writes held, byte for byte, to the meaning run by an engine,
+  `../../test/lex_ref.shard`) — beside the evaluator's word they are what holds the file's
+  bytes to its theorem, and a run does not stand in for that word: of three single-bit
+  faults planted in the file these cases caught one.

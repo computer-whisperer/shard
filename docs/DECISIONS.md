@@ -3459,7 +3459,7 @@ entries are explained under "Measured" at the end.
   below the data and move every data word's address in the lemmas that hand them over.
   NOTHING NEW IS ASKED OF THE KERNEL IN KIND: a file's theorem already states how many
   words of stack it assumes under the stack pointer (`stack_ok`), and that number grows by
-  the room. It is asked in amount: `show`'s theorem assumes a mebibyte, and under a stack
+  the room. It is asked in amount: the lexer's theorem assumes six mebibytes, and under a stack
   limit below that the kernel ends the process at the room's first touch — a segmentation
   fault, of which the theorem says nothing because its assumption is not met.
   NOTHING IS SAID OF WHAT A ROOM HOLDS: a buffer's and a region's ties asked only where it
@@ -3890,6 +3890,511 @@ entries are explained under "Measured" at the end.
   theorem linked on no parameter, the file 22 bytes longer and run by the model and the
   processor as before.
 
+- **THE PLATFORM'S MEMORY MODULE: a compiled module behind a view, publishing what a call
+  does** (`LAW.md` §6, 49 and 53; `v3/compile/plat/mem_ir.shard`, `plat/ma.shard`, the view
+  `plat/mem`). The sentence is the owner's by assent (53): asked for n bytes at any ranges,
+  an address and one new range of whole pages there, zeros in it, before the ranges there
+  were — or 0 and nothing changed; a granted range given back and the ranges without it —
+  or a failure reported and nothing changed; either may find the process ended by the
+  kernel. A FAILURE IS ANSWERED and the module ends no process: a caller decides (turned
+  down: the module exits with a status of its own — it saves each caller a test and takes
+  the decision from every program). THE RANGES ARE NAMED EXACTLY (turned down by ruling 49:
+  "at least what you had"). The agent's choices inside the sentence, not put to the owner
+  one by one: `get` answers 0 for a count of 0 or above 2^47, by ONE comparison — n less
+  one, as a word, below 2^47; the count is rounded up to whole pages in the module, by the
+  low twelve bits (n and 4095, less what of that is no whole page), and `put` takes the
+  SAME count a `get` was asked for and rounds it the same way — the model's `munmap` has a
+  rule for the whole of a granted range and its exact length —; `put` answers 1, not the
+  kernel's error, where it is not done; the World is as it was after either. WHAT IS
+  PUBLISHED IS A RELATION, not a tie against a meaning (ruling 41's form): a meaning never
+  asks for memory (ruling 49), so the two functions have none to be stated against — the
+  laws tie the code to the relations `mem_gave` and `mem_gone`, of the word, the memory and
+  the ranges a call leaves, at a World on the way, under any status. FOR THAT a function's
+  tie that names the ranges it returns at (`v3/compile/tie_f.shard` `fn_ties_gin`), a
+  return's rule for any relation, and what a caller is given of an outside function tied so
+  (`v3/compile/ext_f.shard`) are the compile system's own: they name no way to allot, and
+  the test of the line names `ext_f` among its files — the agent's choice, as `tie_g` and
+  `x86/file_or` were (52). The walk's change is two rows of a table. A caller's facts about
+  the module are AT EVERY RANGES (`gets_at wx j`, `puts_at wx j`): its ranges are not what
+  they were after a call, where the older libraries' facts are stated at one. Met in
+  building it: the pass takes only a local or a numeral as a test's operand, so the
+  comparison's word is a local of its own — and a module the pass refuses is told so only
+  by its file's theorem left open (`OPEN.md` §1), here after every tie was proven.
+  Measured (2026-12-20, the dev box): the module's two laws filled by the walk at the first
+  run, 14 s; `scratch` on it — its first tie from the module's facts alone — five questions
+  filled at the first run that had the view imported, the link on no parameter, 34 s; the
+  file 1141 bytes where it was 701. A copy of the module whose `get` answers an error's
+  word as an address is left open by its own build at the relation of that return.
+  A LOOP WHOSE RANGES CHANGE FROM ROUND TO ROUND (`v3/compile/examples/hop`: a page held,
+  a new one asked for, the held one given back, n times) was tied before the reader of
+  ruling 53 was begun, as the test of the form the reader's loop needs. What it settled:
+  the hypothesis of a round is "the range held may be granted beside the rest `R0`", with
+  the function entered at that range and then `R0` — a new range granted beside both may be
+  beside `R0` alone, and the held one given back is the second of the ranges
+  (`plat/ma.shard` `grantable_under`, `seg_out_second`), so the next round's hypothesis is
+  this one's at another range; the call of itself is a tail call of a function tied by a
+  relation of the ranges, with a rule of its own (`tie_f.shard` `fat_tail_g`: the callee's
+  relation gives the caller's, `gives_g`). FOUND BY IT, a limit of the walk nothing had
+  met: the meaning's tests were read off "the eighth and the tenth argument" of a tie's
+  goal whatever its head, and in a tie whose answer is a relation the tenth is the depth
+  and the World the ninth — a test in such a tie's World was never settled
+  (`walk.shard` `tw_goal_tests`, now by the head). And of a claim's hint: `(count n)` asks
+  that the statement apply a function of the meaning that calls itself under a measure, so
+  a loop with nothing to say of the World still has a meaning that counts
+  (`hop_src.shard` `idle`). Measured: the tie filled in 13 s; 21 checks in the sweep.
+
+- **A WHOLE FILE READ INTO MEMORY THAT DOUBLES: the reader's module behind a view, and `show`
+  on it** (`LAW.md` §6, 53 and 54; `v3/os/whole.shard`, `v3/compile/plat/whole_ir.shard`,
+  `plat/wh.shard`, the view `plat/whole`). THE MEANING is rounds of a fixed count:
+  `(read_all fd 65536 w)` until a round gives fewer bytes than it asked for (ruling 53's
+  option 1; no count in it turns on where the bytes are kept). The agent's choices, not put
+  to the owner one by one:
+  THE BYTES AND THE WORLD ARE TWO FUNCTIONS of the same rounds (`read_bytes`, `read_world`;
+  `read_whole` is the pair): a tie's World and its relation then normalise to a test each,
+  and what the rounds do after a stop is one fact. THE ROUNDS ARE BOUNDED BY A LIST, as
+  `read_all`'s are, of 2^47 for the whole file — one no run reaches, since a round that goes
+  on has read 65536 bytes and no granted range ends above 2^47; so a caller is asked
+  nothing of the file's size. With no round left the meaning reads ONE LAST ROUND, so that
+  the code's read is the meaning's in that case too, and the case itself is closed by a
+  lemma that settles the code's test there (`wh_spent`: the bound says the bytes read are
+  2^47, and a buffer's range says they are not) — the form `plat/wl.shard` `wl_done_nil` has
+  for a loop whose bound is its count. Turned down: a count as the bound (`(count n)`): the
+  proof step denies a test of the meaning that the code did not make only where an equation
+  was learned in the branch, so a bound the code never tests is never settled; a bound by
+  what the descriptor has left to give (it needs the file to be shorter than the bound,
+  which a caller would have to show of every file). As written the meaning is NOT RUNNABLE
+  BY AN ENGINE — a list of 2^47 —, as `read_all`'s is in the small; a count with a lemma
+  that the two agree is the mend when a host implements the World (`OPEN.md` §2).
+  THE CODE is four functions over four outside functions (the kernel's call for the exit,
+  the memory module's two, the platform's `read_all`): a copy of words, the buffer made
+  roomy, the rounds, the entry. THE BUFFER: the count asked for in its first word, the
+  count of bytes in its second — stored at the return —, the bytes from its seventeenth
+  byte; the first is 131072 bytes; where fewer than 65536 are free a range of TWICE the
+  count is asked for, the WHOLE old count copied a word at a time (the buffer is within a
+  round of full when it grows; the intermediate language has no store of one byte, so a
+  byte's copy was never to be had: `LAW.md` §6, 54), the old range given back. THE READER
+  EXITS WITH 75 ITSELF where the kernel has no memory or does not take a range back (ruling
+  49's default for a module above the memory module): what a caller is given has that
+  status in it, so a program that calls the reader declares 75 as its own failure too —
+  turned down for now: a status the caller names, which the code would have to be handed.
+  WHAT IS PUBLISHED (`wholes_at`, at every ranges): on a descriptor that is open, the
+  address of a buffer — one new range before the ranges it was called at, which may be
+  granted beside them — that holds all the descriptor had left to give, their count in its
+  second word, the memory as it was on all that was mapped, at the World the rounds leave;
+  or the process stopped on the way. ONE LAW, the entry's tie; the ties of the three
+  functions under it are the implementation's own theorems, proven by the same build and
+  stated by no view — where the platform's two older modules publish their loops' ties.
+  WHAT THE COMPILE SYSTEM GAINED, each general and none naming the reader: a call of a
+  module's own function tied by a relation of the ranges (`tie_f.shard` `fat_call_g`); a
+  call of an outside function so tied that leaves another World (`ext_f.shard`
+  `fat_ext_gw`); the kernel's `open` taken by what it answered, and an exit the meaning
+  makes, in a tie that may end early (`sys_f.shard`, counted among the compile system's own
+  files as `sys.shard` is: the agent's choice, the test of the line edited for it); the
+  file's form for a program of its arguments that may end early (`x86/file_or.shard`
+  `file_ends_as_or`, a row of the file step's forms). And of the platform: that an open
+  descriptor is still open after the rounds where the process still runs
+  (`os/read.shard` `read_go_open`), that reading writes nothing (`os/grows.shard`), the two
+  functions' facts at every ranges and the rules of a call of each in a tie that may end
+  early (`plat/io_ir.shard` `reads_any`, `writes_any`; `plat/io_f.shard`).
+  MET IN BUILDING IT, each a limit of the proof step that shaped a rule and none worked
+  around in the program: a fact of a LIVE World — the descriptor is still open after a
+  read; an `open` answered a descriptor below 2^31 — cannot be a premise a build solves,
+  since a tie's continuation is stated at a World and its liveness is known only inside
+  the rule; so such a fact is proven inside a caller's rule and handed to what follows
+  (`fat_read_by`, `fat_sys_open_by`). A rule whose premise names a call's words with
+  structure gets an unreduced lookup in the environment for a word it leaves unknown, and
+  a lemma's conclusion then fails to match what follows; the rules here state the words as
+  one premise and what they are as another. A folded relation after a call is useless to a
+  walk, so the buffer made roomy and the reader each have a caller's rule that hands the
+  relation's parts on as hypotheses (`fat_ensure_by`, `fat_whole_by`), as the memory
+  module has. A session that links a program with several libraries is handed ONE kit for
+  them, since two kits joined give the first one's rules where both name a form
+  (`plat/whole_kit.shard` `whole_link_kit`).
+  `show` WAS CONVERTED, not twinned: it reads a file of any size where it read at most a
+  mebibyte into a room its start left, and its status 3 for a file too large is gone. It
+  GIVES ITS BUFFER BACK before it returns — the count loaded from the buffer's first word
+  —, since the file's form asks that the entry leave the ranges it was entered with; a
+  form for an entry that keeps memory to its end is not built (`OPEN.md` §2).
+  Measured (2026-12-20, the dev box): the module's pass probed before any tie; its four
+  ties filled by the walk — the copy and the buffer made roomy at the first run, the
+  rounds and the entry at the third, after one fact of growth and the two rules restated
+  — in 9, 12, 110 and 14 s, the law discharged; about 1,700 lines of lemmas by hand
+  (`plat/wh.shard`), every one accepted at its first or second checked load. `show` on it:
+  nine questions filled at the first run, 99 s; its link with the four views on no
+  parameter, 6 min; the file 3,143 bytes where it was 1,674. On the processor: files of 0
+  to 40,000,000 bytes written out byte for byte, among them 65535, 65536, 65537 and the
+  three about the first buffer's 131056; 1 and 2 as before; under a limit on the address
+  space, 75 and nothing written, or 0 and the whole file, nothing else once a process
+  starts.
+
+- **THE LEXER ON THE READER: an input in a region of its own, an entry that keeps its memory**
+  (`LAW.md` §6, 46 and 53; `v3/compile/examples/lex`, `v3/compile/lib/span.shard`,
+  `lib/recs.shard`, `lib/heap_f.shard`, `v3/compile/x86/file_or.shard`). The lexer reads a
+  file of any size: its meaning reads the file whole (`os/whole.shard`), its code calls the
+  platform's reader, and its tokens and lines stand in a range its entry asks the memory
+  module for. The agent's choices, none put to the owner one by one:
+  THE INPUT STANDS WHERE THE READER LEFT IT, and the libraries were restated for it. A span
+  of bytes had been memory the allotting library handed out — below its mark, so that it was
+  kept over a later memory with no fact that two ranges lie apart, and a program read its
+  file into the library's own room. With the reader the bytes stand in the reader's range
+  and the tokens in another, in an order the kernel chooses. So a span has A REGION OF ITS
+  OWN beside the library's (`span_at slo shi lo hi m q k bs`; `beside`: no address of the one
+  is the other's, and it ends where a process's addresses do): the fact that the regions lie
+  apart is part of the span, stated once where it is made, a keep lemma asks nothing beyond
+  the library's later memory, and a tie that reads input bytes states one hypothesis more —
+  the span's region is readable. An open token, a record's bytes, the array and the records
+  read in order carry the region (`rsl`, `rec_in`, `rtop`, `frecs_at`, the lexer's `lexed`).
+  Turned down: ONE RANGE BY A COPY — the entry asks a range for the file's bytes and the
+  tokens together, copies the bytes into it and gives the reader's buffer back: no library
+  changes, and a copy a C program does not make; the limit "an input stands in the
+  allotting library's memory" would stay for every program that reads from two places
+  (ruling 46: a limit that forces a program's shape is lifted, not worked round in the
+  program).
+  THE TOKENS' RANGE IS ONE REQUEST, SIZED BY THE BYTES READ: 56 bytes a byte and 64 — the
+  records' proven room, two a byte at most and one (48 n + 24), the lines' four bytes a
+  byte with the eight a byte's store wants, and the library's handle, its last word. No
+  comparison is made at the entry: the range is granted or the status is 75. It is the
+  proven bound, not what a run uses — a run touches some six bytes a byte read —, and a
+  kernel that counts address space refuses a large file sooner than a C lexer with a vector
+  that grows would be refused; an allocator that grows is left to the parser, which needs
+  one (ruling 53's scoping, answered by no word).
+  NOTHING IS GIVEN BACK: the reader's buffer and the tokens' range are the process's to its
+  end, as a C program's are at its exit. FOR THAT the file's form takes an entry tied by a
+  relation of the ranges: what a file ends by reads the WORD an entry returns, so
+  `fn_gives_or` is "tied by SOME relation of the memory and the ranges left that fixes the
+  word" (`x86/file_or.shard`), met as before by a tie that leaves the ranges as entered, and
+  by a tie stated with the word alone (`tie_f.shard` `word_only`; `fn_gives_or_kept`). The
+  sentence of a file's theorem is unchanged (`file_ends_as_or`). A build is told that its
+  entry keeps memory by a form of its kit (`start_kit.shard` `start_keeps`), which stands
+  before the file step's own of the same head: no line of `file_walk.shard` changed.
+  Turned down: the entry gives both ranges back before it returns, as `show` does — two
+  system calls and a failure more, for a statement nobody reads.
+  THE ENTRY IS TIED IN THE FORM THAT MAY END EARLY, the status 75 its declared failure —
+  the reader's (no memory for the file) and the entry's own (none for the tokens); the
+  lexer's first eight functions are tied as they were. A call of the lexer's loop from the
+  entry is the allotting library's rule for a caller that may end early
+  (`lib/heap_f.shard` `fat_call_built`).
+  THE STATUS 75 CHANGED ITS MEANING for `lex`: it was "the file does not leave a byte of the
+  room free" (118,000 bytes), a comparison of the meaning's; it is the kernel's refusal of
+  memory, which the meaning does not have and the theorem leaves to the run.
+  MET IN BUILDING IT: a kit lemma of the entry that concluded a comparison of a computed
+  count was tried on every comparison of the lexer's loop, each refusal a computation, and
+  the loop's tie — sixteen minutes — had not ended after twenty-eight; restated with the
+  count a variable and the grant its last premise (`lex_kit.shard` `lx_room_hi`; `OPEN.md`
+  §1, lemmas stated for the search).
+  A span that names no handle left the handle of a number's fact undetermined: the loop was
+  reported filled and refused at the close (`OPEN.md` §1); the span's lemma of its first
+  byte takes the library's fact as a premise. THE MEMORY MODULE'S TWO RULES OF A CALL were
+  restated with the call's words as one premise and what they are as a second
+  (`plat/ma.shard` `fat_get_by`, `fat_put_by`), as the reader's were: the count asked for
+  is then the word as the code computed it, where it stood as a lookup left unreduced and
+  the lexer's lemmas of that count were refused before any unifier saw them — a change of
+  two rules every caller of the module is walked by. THE FILE IS THE FIRST OF MORE THAN
+  EIGHT THOUSAND BYTES, and K's evaluation of a list nests as deep as the list is long,
+  to a depth of 8192, the default of Lean's kernel. THE EXECUTABLE IS NOT WRITTEN: the
+  build's reduction of what the file function answers gives out before an answer, and the
+  engine's run that is to compute such a file's bytes is not built (the entry below;
+  `OPEN.md` §1). The lexer's runs on the processor wait on it — it had an executable of
+  6,954 bytes and 169 checks before this step, and has neither now.
+  HOW THE ENTRY WAS ITERATED: the lexer's loop takes a build twenty minutes, and the entry's
+  four ties come after it; they were tried in a minute a run against a view made for the
+  purpose, of the three ties below them as laws — files that were not kept.
+  Measured (2026-12-20, the dev box, beside other sessions' builds): the pass probed on the
+  module before any tie; the hand files accepted at their first or second checked load;
+  the claim's nineteen questions — six facts of the meaning, twelve ties, the file's
+  theorem — filled at the fourth run, the loop's tie in 21 to 25 minutes where it took 16
+  on a quiet box the day before; the link with the four views on no parameter, 348
+  theorems, 28 minutes in all and 43.7 GB at its peak (20 GB before: the three modules'
+  proofs are made again in the link). The entry's four ties alone, against the view made
+  for the purpose: under a minute a run, three runs.
+
+- **A FILE'S THEOREM IS OF WHAT THE FILE FUNCTION ANSWERS; a long file's bytes are an
+  engine's** (2026-12-20; `LAW.md` §6, 55: the owner's "Agreed with option 1, and restate
+  the theorem right after"). A file's theorem was of the term `(pf_file …)`, and its proof
+  took fourteen closed facts of the assembled file as premises K evaluated — the pass
+  answers, the assembler answers, the table of the loaded instructions is the table of the
+  parts and the listing, every row in the code's range, every listing in the table, the
+  image inside the range —; the build then read the term's bytes by K's reduction and
+  asked K that the term is that list. Each of those walks the output, and K's evaluation of
+  a list nests as deep as the list is long, to a depth of 8192: the lexer's file, 8,481
+  bytes, was the first past it. BUILT OF THE RULING, the second part first (the first
+  waits on a call of the toolchain's view, below): the fourteen facts are ONE CHECK THE
+  FILE FUNCTION MAKES (`x86/file.shard` `pf_ok`, a list of fourteen computations that must
+  all be true), `pf_out` answers the file's bytes where it passes and nothing otherwise,
+  and the five statements (`file_ends_deep`, `_as`, `_plain`; `x86/file_or.shard`
+  `file_ends_plain_or`, `_as_or`) are redefined: for whatever bytes `pf_out` answers, a
+  process started from them ends as the meaning says. The theorems a build applies take
+  which function the entry is and the entry's tie, and nothing else; that an answer gives
+  the facts is proven once (`pf_out_some`, `pf_ok_facts`), and the theorems from the facts
+  stand under them as they were (`file_runs_*_facts`). No claim changed: a statement's
+  head and arguments are what they were. The agent's choices, none put to the owner one
+  by one: THE STATEMENT QUANTIFIES THE BYTES AND KEEPS THE NUMBERS AS FUNCTIONS — "for all
+  bs, if `pf_out` answers `some bs`, then …" with the code's end and the entry's stack need
+  still `pf_chi` and `pf_need` of the code, where the answer could have carried them: one
+  thing is then read off an answer, the bytes, and a reader who wants the stack's words
+  asks the same engine. THE CHECK IS THE PREMISES AS THEY STOOD, one computation each, and
+  the stages that answer are tested by whether they answer (`is_some`) with a lemma that
+  what they answered is what the file's functions take from them; two tables are compared
+  row by row (`rows_eq`, over the equality the model derives for an instruction), where K
+  had compared them by `rfl`. A THEOREM OF A CODE THE FUNCTION ANSWERS NOTHING FOR SAYS
+  NOTHING, and is accepted: what refuses such a program is the build, which reads the
+  answer and writes no file (`claim_build.shard` `cb_answer`), where the file's step had
+  left the theorem open at the failed fact — held by a test of the check on a small
+  program, bytes for its file as claimed and nothing with a seventh argument word
+  (`test/file_check.shard`). K'S OWN WORD ON A SMALL FILE IS KEPT: the build asks K that
+  `pf_out`'s term is `some` of the bytes read, for which K now runs the check as well.
+  THE COUNT K COULD MAKE IS GONE with the premise it met (`count_by`, `image_fits`, the
+  kit's piece `start_long`). *Why this and not K alone*: every place that walks the
+  output would need a restatement in a shape K's evaluation can follow, in the model's and
+  the pass's own definitions — the limit forcing a shape that ruling 46 says to lift —;
+  K's work was 42 seconds on a file an engine computes in 8 milliseconds; and Lean's own
+  kernel has the same limit and no answer to it inside. Turned down with it, as put to
+  the owner: K only, patched place by place; K only, each module's bytes checked by K
+  and the file assembled by proven lemmas — no new belief and a cost that grows with the
+  size alone, but large proof work in the assembler's and the link's theory, hours of K
+  for a megabyte, and results kept between builds, which is open —; a deeper K, which is
+  sound and moves the limit without touching the time. THE FIRST PART, built on a call
+  the main session added to the toolchain's view for it (`program_value`: a function's
+  value by `ev`, what the function reaches linked and nothing else, no effect performed —
+  `program_run` is a command's run and returns nothing, so an entry that wrote the file
+  itself would have given the build no bytes to compare; `META.md` §4.6): the build adds
+  the file function's term to the module it makes in memory as `(fn the_file () (Option
+  (List Nat)) TERM)` and asks for its value, of every file. WHERE K READ THE BYTES AND
+  ACCEPTED THEM the two are compared: the same, and the file is written on K's word with a
+  line saying the evaluator agrees; a difference, and nothing is written — one of them is
+  wrong (`LAW.md` rule 21). WHERE K'S REDUCTION GAVE OUT the evaluator's bytes are
+  written and the build says, in a line of its own, that they are the evaluator's word and
+  that K was not asked. The agent's choices in it: WHOSE WORD IS TAKEN IS DECIDED BY
+  WHETHER K CAN READ THE ANSWER, and by no flag — a file is K's wherever it can be, and no
+  project chooses the weaker word for a file K reads; WHERE THE EVALUATOR GIVES NO VALUE
+  for a file K did read, the file is still written, on K's word, and the line says that
+  nothing was compared — a project's build is not stopped by the evaluator where K's word
+  stands, and the sweep, which asks for the comparison's line of every such program, is
+  what would show it; the run's fuel is the loader's own default; a value that is no
+  option of a list of numbers under 256 is no value. NOT SHOWN: the comparison failing —
+  no test plants a difference between K and the evaluator. WHAT IS THEN BELIEVED of a long file and is not of a short
+  one: that the evaluator computed the file function — the step from a definition to its
+  program, and the engine —, both on `LAW.md` §4's list for today's binaries and in
+  `COMPILE.md` §7, ending when the compile system compiles the file function itself.
+  Measured (2026-12-20, the dev box): the restated library accepted by K at its first
+  whole load, the lemmas of the check among them; `up` end to end — its theorem, K's
+  check that the function answers its 1,347 bytes (9 s, 3 s while the theorem held the
+  facts), the file the same bytes as before; the same term run as a program, by a native
+  binary and by the loader's evaluator, gives K's bytes of `up` and of `show` and the
+  lexer's 8,481, which pass the lexer's 54 cases on the processor — of three single-bit
+  faults planted in that file the cases caught one, so a run of a file does not stand in
+  for the equality of its bytes. With the first part: `up`'s build compares and writes in
+  under a second after K's accept; the lexer's writes its file of the evaluator's bytes,
+  and the sweep's row for it holds 183 checks, its cases on the processor among them
+  (169 while its file was K's and stopped at 118,000 bytes of input).
+
+- **THE PARSER IS TIED ON MEMORY SAID AS PIECES; its answer is a variable of the loop's
+  tie, and a step of its meaning a lemma** (2026-12-21; the third step of the slice of
+  `LAW.md` §6, 56, on ruling 57). A kill-test first: the list turned round in place
+  (`ps_rev`), two lists that lie apart, was tied by the walk as it stood. Then the rest —
+  twenty ties, no proof written (`examples/flat/parse_claim.shard`). *Chosen in it*, each
+  the agent's: the tree and the open frames each ONE description by recursion, a node's
+  bytes in a memory the claim names (`cst_own.shard`); the place blocks are taken hides
+  its mark, so no tie states what a function leaves of it — where the pool's ties state
+  the mark and the count after (`lib/blocks.shard` `ptop`), which for a parser would be a
+  second copy of the parser counting blocks —; an open frame carries how many frames
+  stand from it down and that its nodes are within the limit at that depth, so the tree
+  left is no deeper than the limit BY THE TIES, the limit being the code's own test
+  (ruling 57's "not ruled": a thousand, the agent's number); a function that answers
+  frames answers an option; the parse's answer is A VARIABLE of the loop's tie with an
+  equation, and the loop's step a lemma of each kind of token
+  (`parse_mean.shard`) — the walk never opens `parse`, and a tail call's relation is the
+  caller's as written —; where the source tests what the code holds in a word the tie is
+  of a function that matches, proven the source's (`pc_is`). *Not chosen*: frames as a
+  fact of the whole memory with a keep a store (the lists turned and the lists built
+  share blocks, and that they lie apart would be shown pair by pair); a depth counted by
+  the meaning (the formatter's parser has no limit: the bound is the code's, and the
+  theorem says "or ends with 75"); the tie stated of `parse` itself with the walk opening
+  it (the hypothesis of the tokens after does not unify with a `match` on what a closing
+  function answered). THE CODE CHANGED for the ties, twice: an offset is written out
+  where a helper function stood inside an expression, which a walk does not read; and
+  `push_blank` is two functions, its case of a blank line after a blank line apart — a
+  hint's splits are made in every open case, and the one function's tie split 144 ways
+  and ran nine minutes where the two take a minute each. WHAT THE WALK ASKED is in
+  `v3/compile/README.md` ("A tree built in place…"): its search's depth of three, the
+  order a lemma's and a rule's premises are taken in, a piece found only by its address
+  as written. MEASURED: twenty theorems filled in five and a half minutes, linked on no
+  parameter; the loop and its entry at the first run; the limit made a thousand and one
+  leaves three ties open, a wrong kind of node one.
+- **A NODE OF NO BYTES SAYS NOTHING OF ITS TWO WORDS FOR THEM** (2026-12-21; found by the
+  parser's ties). The standing tree's description (`examples/flat/cst_at.shard` `nds_at`)
+  asked of EVERY node that its bytes' address lie in the input; a parser leaves 0 there
+  for a list, a quote and a blank line, so the printer's six ties were proven of a tree
+  no parser builds — and the engine's run of the code against the meaning
+  (`test/flat_code.shard`) was the same either way: it compares values, not a
+  description. Now the bounds and the bytes are said only of a kind that has bytes
+  (`cn_text`, `nd_text`); the printer's ties are proven on it again, unchanged. *Not
+  chosen*: the parser storing an address of the input for such a node (code shaped by a
+  description, and no C parser's); the bounds asked where the count is not 0 (an empty
+  string's address is in the input and the printer's copy loop is tied on that).
+- **A PIECE AT ANY PLACE IS BROUGHT TO THE FRONT BY ONE LEMMA, and a proof that
+  rearranges a description is a composition with nothing written out** (2026-12-21;
+  `LAW.md` §6, 59). The parser's descriptions have up to fifteen pieces, and the library
+  had a lemma for each place a piece can stand at, two to twenty, a walk picking the one
+  of the place; the proofs of those, and of the frames' and nodes' lemmas in
+  `examples/flat/cst_own.shard`, had been expanded from a pattern by a script in the
+  session that made them — 4,281 lines, against the owner's word on such scripts — and
+  were put to the owner as a missing means. A trial before any building showed what was
+  missing and what was not.
+  - CHOSEN, for the walk: ONE lemma, `own_pick_at lo hi m xs p R`, from
+    `(own lo hi m (stars xs (star p R)))` to `(own lo hi m (star p (stars xs R)))`, where
+    `stars xs R` is the pieces of a LIST in a row before R, a definition by the list that
+    the checker unfolds to the stars a claim writes (`v3/compile/lib/own.shard`, 25 lines
+    with its proof by induction on the list). A kit's row names that one lemma where it
+    named a list of them, and the walk states the same fact as before and proves it by the
+    lemma applied to the pieces before the place, built as a list term
+    (`v3/compile/pieces.shard` `tw_pick_by`). No place is past reach. Measured on the two
+    build programs that move the most pieces, a lemma a place against the one lemma, the
+    same binaries otherwise: `own` 2.92 → 2.89 thousand million function entries, the
+    parser's twenty ties 62.84 → 62.02 (1.3 % less), every tie filled and what each build
+    prints the same but the count of declarations.
+  - CHOSEN, for a proof by hand: the library's lemmas that such a proof composes take
+    their descriptions as IMPLICIT binders, a lemma that takes a function has a form with
+    the FACT FIRST (`own_map`, `own_as`: a script's blocks run in order, and a function's
+    block before the fact's leaves the description unknown — `witness_open`), and the
+    lemmas of a grouping are stated of a range's description as well as under it
+    (`own_flat3` …). So written, `oframes_parts` is 16 lines of proof where it was 206,
+    and the twenty-seven proofs a script had expanded are rewritten by hand, 1,782 lines
+    of proof to 214 on some 220 lines of lemmas added once; a definition in a piece's place — a frame's six words, a node's
+    five, a list's first node — unfolds under an implicit lemma and wants no lemma of its
+    own. The lemmas by place that proofs by hand still call, the second to the seventh,
+    stay.
+  - Three things the rewriting met, each the elaborator's: a term whose implicit argument
+    only the GOAL fixes is given by `apply`, which meets the goal first, where `exact`
+    reads the arguments first and leaves it unknown; a `rw` inside a block of an `apply`
+    that still holds an unknown is refused (`rw_motive`: `OPEN.md` §1), so the rewritten
+    fact is stated by a `have` before the lemma is applied; and an existing call that
+    writes every argument of a lemma whose binders became implicit is marked `@`.
+  - Not chosen: the walk composing the move from two lemmas a place (`star_swap` under
+    `star_mono_r`), which takes the lemmas by place away and pays some four steps for each
+    place passed; the one lemma costs what a lemma by place did.
+  - Not chosen: A RECORD OF SEVERAL WORDS HELD AS ONE PIECE through its stores, a frame's
+    six words `(frame6 … a)` never opened. Tried on a record of two words with the three
+    lemmas a store into its second word asks for in the kit — the word mapped, the memory
+    changed inside the range only, the record with the word stored —: the store is
+    walked, and the fact is not carried over it, since a store finds a word's piece by
+    its address as written and the record stands at another; the tie is left open at one
+    store. It would take the store's carry applying a kit's lemma forward, as a lemma
+    that opens a piece is applied, and three lemmas a field for each record. What it
+    would buy is fewer pieces a description, a matter of a walk's cost and not of what
+    can be proven: not measured, not built.
+  - Not chosen: a build that proves a claim's lemma about pieces which is no tie. A walk
+    has no rule for such a statement and leaves it at once; reading two flat descriptions
+    against each other would be a few lines, and the lemmas in question unfold a
+    definition and take hidden words and facts apart, which is a prover of its own. With
+    such a proof six to sixteen lines by hand, nothing asks for it.
+
+- **THE SLICE'S MEMORY IS SIZED FROM THE INPUT AND EVERY ALLOTMENT IS CHECKED; a builder
+  that tests its room is tied by a relation with no count** (2026-12-21; `LAW.md` §6, 57:
+  the owner's choice among three). TURNED DOWN there: one request sized by a bound proven
+  by hand, as the lexer's (`built` with its count, a room a hypothesis of every tie, a
+  file of width lemmas for the program) — the program never fails for memory, and the
+  bound is a proof by hand for each program —; and memory that grows as it fills, for
+  this slice — the same theorem, each tie restated to let the mapped ranges change.
+  BUILT of the choice, for the text the flat printer makes: the push tests the mark
+  against the handle's address and ends the process with 75 where a store's eight bytes
+  do not fit, else ends in the allotting library's push; that push's room is read off the
+  test (`lib/heap_f.shard` `room8_tested`); and since nothing counts what was handed out,
+  the relation of a builder so made is `made`, `built` without the count, with its rules
+  of a call, of a call that may nest and of a tail call. No tie of the printer has a
+  hypothesis of room. The agent's choices inside it, said to the owner as made "unless
+  you object" and answered by no word: THE DEPTH — the printer's ties are within a depth,
+  for a tree no deeper (ruling 38: a proven bound), and the bound is made true where the
+  tree is BUILT: the parser's code opens a frame only under a limit of a thousand open at
+  once and ends with 75 past it, each frame holding how many stand from it down (a count
+  kept beside the loop would not do: a node pushed through quotes closes their frames
+  inside a callee); one status, 75, for no room for a block, no room for a byte and too
+  deep. *Why the limit is where the tree is built and not a test at each nesting call*:
+  ruling 38 turned the test at a call down, and the entry does not know a tree's depth
+  before it is parsed.
+- **A FILE'S FORM FOR A PROGRAM THAT MAY END EARLY TAKES A DEPTH, and the form of no depth
+  is its depth 0** (2026-12-21). The slice's program both ends early — memory, the limit
+  on open frames — and calls a function that calls itself and goes on, and
+  `x86/file_or.shard` had no form with both. *Chosen*: the one theorem generalized —
+  `fn_gives_or` takes the depth an entry's tie is within, `file_ends_deep_or` states the
+  stack as `x86/file.shard` `file_ends_deep` does, and `file_ends_as_or` is its depth 0,
+  as `file_ends_as` is of `file_ends_deep`. *Turned down*: a fourth form beside the three
+  with a proof of its own, 280 lines said twice. The two programs on the old form, `show`
+  and `lex`, went through with their claims as they stood (106 and 183 checks). No
+  program states the new form yet.
+- **CODE IS RUN AGAINST ITS MEANING BY AN ENGINE BEFORE ITS TIES ARE PROVEN**
+  (2026-12-21; `v3/compile/test/flat_code.shard`). The intermediate machine's run is a
+  function, so an ordinary program runs a module's code on a memory it lays out and
+  compares what is left with what the meaning's functions give. Built for the slice's
+  three modules — the lexer's loop, the parser, the flat printer —, the tree read back
+  from its blocks by the test's own reader, so that what the flat text does not show (a
+  blank line, a comment's kind) is compared too. *Why*: a wrong store in hand-written
+  code was found only by a tie left open, minutes into a build, with a goal to read; here
+  it is a line of two texts in seconds. The parser's sixteen functions and the printer's
+  four agreed with the formatter on 723 sources at the first run; two faults planted in
+  the parser were each shown. *What it is not*: a proof — nothing rests on it, and a file
+  is written of a theorem as before (`LAW.md` §6, 40) —, nor fast: the memory is a list
+  of stores, so it is run on small sources. The precedent is the first program's run of
+  the pass's code against the intermediate machine (`test/calls/calls_cases_main.shard`).
+- **THE FLAT PRINTER IS TIED OVER A TREE THAT STANDS; what the walk wanted for a type that
+  holds a list of itself** (2026-12-21; the second step of the slice of `LAW.md` §6, 56).
+  The layout is by hand for this one type (`examples/flat/cst_at.shard`), as the lexer's
+  records' first was: a node five words, a list linked through its nodes. *Chosen in it*:
+  ONE definition of "a list stands", by a measure, with the node's case inside it — a
+  `def` cannot call a `def` that calls it back —; the kinds' differences as three
+  functions of a node, so that a block's, a load's and a keep's lemmas are stated once;
+  and, for what a search reads, a lemma FOR EACH KIND beside the general one, whose bytes
+  are a variable with an equation as a premise — the unifier does not find the node of
+  `(cn_bytes ?n)` from its bytes, and the instances keep a walk's terms free of an
+  unreduced `(cn_bytes (CStr s))`. FOUND IN TYING IT, each a line a later tree will meet:
+  a keep stated with `same_outside` wants the lemma from `changed_in` among the keeps,
+  and one over the allotting library's `grown` wants nothing; a keep carries a hypothesis
+  and is NOT tried on a premise, so a word loaded before an allotment and used after
+  wants a lemma of its own (`nds_next_g`); `tie_rules_fail` has no place for a library's
+  rule of a call that may nest, and a kit puts a pair of that key in front of the table;
+  and — the one change of the walk — a split by cases of a type whose recursor has
+  several motives handed the `cases` step a name too many (`walk.shard` `tw_motives`).
+  *Not chosen*: a layout by description for nested types, proven once for every type
+  (`lib/shape.shard`'s way) — it waits for a second such tree —; the walk's own induction
+  on a nested type, which nothing here needs: the induction is on the depth. MEASURED:
+  six theorems filled in 80 s, each linked on no parameter; four of the six at the first
+  run; a wrong byte planted in the node's code leaves its tie open.
+- **FUNCTIONS THAT CALL EACH OTHER ARE TIED BY AN INDUCTION ON A BOUND, the one's tie from
+  the other's as a hypothesis; a case that cannot be is closed by a lemma of `False`**
+  (2026-12-21; the first step of the slice of `LAW.md` §6, 56). The pass compiled a cycle
+  already, where the call of the later function is one that may nest (ruling 38's build:
+  `x86/pass.shard`'s table of all a module's functions, `x86/module.shard` `wmodule_deep`).
+  What no program had was a cycle's TIES: a walk's induction hands a function its own tie
+  for the smaller value and nobody else's. BUILT (`examples/duo`, two functions by a measure
+  in the meaning): each is tied WITHIN A DEPTH D FOR EVERY VALUE NO DEEPER THAN D; the one
+  called at no cost of depth is tied from the other's tie AS A HYPOTHESIS of its theorem;
+  the other by induction on D, its call that may nest closed by the first theorem at the
+  depth below, that theorem's hypothesis the induction's. A kill-test before any change:
+  the walk as it stood filled both but for ONE case, the induction's zero case of a value
+  with a part — a list with an element, no longer than 0 —, which no walk of the code
+  closes (the call has no run at the depth 0). So ONE CHANGE OF THE WALK, which names no
+  library (`walk.shard` `tw_cannot_be`): at the last case of a claim's splits, where the
+  kit holds a lemma that concludes `False`, the case's goal is taken from `False`
+  (`False.elim`) and `False` handed to the one door; a kit with no lemma of `False` is asked nothing, so no program
+  that stood takes the path. `num.shard` has the lemmas such a kit names. *Chosen because*
+  it is the least that ties a cycle: no new form of a claim, no theorem a build makes that
+  an author did not state, and the two ways a callee's tie was already found — a
+  hypothesis, a cited theorem with premises — carry it. *Its reach, and what was not
+  chosen*: the scheme asks for ONE function that every cycle of the group passes through;
+  a group with no such function wants its ties proven by one induction together — the
+  nested recursor's motive for each type, or a strong induction on the meaning's own
+  measure, the callee's tie at a smaller measure closed by the meaning's descent facts —,
+  a build that proves several of a claim's theorems at once: not built, not designed
+  (`OPEN.md` §3). Two refusals of the toolchain shaped its first form and are mended — an
+  `apply` of `False.elim` where the target is a `forall`, as a tie is under its definition,
+  and the `n` of `(Nat.succ n)` not found in a numeral —: a lemma of `False` at each head a
+  tie has and a depth written `(- 1000 1)` stood in for them and are gone
+  (`num.shard` `below_succ`: the depth is the numeral).
+  MEASURED: `duo`'s seven theorems filled and linked in 69 s, its file 1,538 bytes, K's
+  word; on the processor a text of 999 bytes, 500 levels of the call, and a thousand
+  refused with 75; a wrong constant planted in the second function leaves its tie open and
+  no file is written. The agent's choices, none put to the owner: the form of the
+  induction, the lemma of `False` as the way a case is dismissed, the names.
 - **THE SIX MODULES OF THE EARLIER FORM ARE RETIRED** (2026-12-20; `LAW.md` §6, 51). Gone
   from the tree: `examples/dot`, `sqdiff`, `gap`, `addto`, `both` and `total` — each a
   module behind a view that published a low form, their files linked by hand —, their seven

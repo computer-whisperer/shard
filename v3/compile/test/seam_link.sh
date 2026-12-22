@@ -182,6 +182,9 @@ checks=$((checks+1)); [ "$(grep '^LINK ' "$REC" | grep -vc ' params=$')" = 0 ] |
 checks=$((checks+1)); grep -qx "file of $T: $SIZE bytes" "$REC" || { bad "the file read off the theorem is not $SIZE bytes, the bytes of say's"; grep '^file of' "$REC"; }
 checks=$((checks+1)); grep "^K: ACCEPT $M.tell_claim_file.written " "$REC" | grep -q ' axioms= params=$' || bad "the equation of the file's bytes rests on an axiom"
 checks=$((checks+1)); grep -qx "written: $F" "$REC" && [ "$(stat -c %s "$F" 2>/dev/null)" = "$SIZE" ] || bad "the file is not written at its $SIZE bytes"
+# whose word the bytes are: K's, and the evaluator's run of the same term gave the same
+# (claim_build.shard "the evaluator's word"; docs/LAW.md §6 ruling 55)
+checks=$((checks+1)); grep -qx "the bytes are K's: it accepted that the file function answers them; the evaluator's run of the same term gives the same" "$REC" || { bad "the link does not say that the file's bytes are K's and the evaluator's the same"; grep '^the bytes are \|DIFFER' "$REC" | cut -c1-240; }
 # the file is written AFTER the record that closes its theorem
 checks=$((checks+1)); [ "$(grep -n -E "^LINK $T .* params=\$|^written: " "$REC" | sed -n '1p' | grep -c "LINK $T ")" = 1 ] || bad "the file is not written after the link's record of its theorem"
 

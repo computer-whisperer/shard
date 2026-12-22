@@ -1,8 +1,9 @@
 ;;; v3/compile/lib/own_f.shard — OWNED MEMORY, FOR CODE THAT MAY FAIL: the rules of a call and
 ;;; of a tail call of a function tied with this library's relation in the tie that may end
 ;;; early in a declared failure (../tie_f.shard) — what follows a call has what the callee
-;;; left as facts a walk reads, as own_at.shard's rules give them —; and the pool's room read
-;;; off the test its checked `alloc` makes.
+;;; left as facts a walk reads, as own_at.shard's rules give them —, of one tied with the
+;;; library's condition under a word its meaning names (`fat_call_left`, `fat_tail_left`,
+;;; `fat_tail_left_as`); and the pool's room read off the test its checked `alloc` makes.
 (import "../tie_f.shard")
 (import "own_at.shard")
 (import "blocks.shard")
@@ -108,6 +109,133 @@
     (exact
       (fat_tail_in gf vs (owned lo hi m P R0) w dc hes hg (Eq.refl w) hr hd
         (owned_gives lo hi m0 m P R0 hch)))))
+
+;; A FUNCTION THAT MAY FAIL AND LEAVES A DESCRIPTION, its answer a word its meaning names
+;; (../tie_f.shard `at_word` over own_at.shard `own_left`): what follows a call of it has the
+;; memory as the callee left it but for the range, and the range as the callee says
+(theorem fat_call_left
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (R (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (gf IFn)
+   (vs (List (BitVec 64)))
+   (V (BitVec 64))
+   (lo Nat)
+   (hi Nat)
+   (A (-> (-> Nat Prop) Mem Prop))
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some gf)))
+   (hc (fn_ties_fin p wx rs gf vs m wc (at_word V (own_left lo hi m A)) wc dc st))
+   (hd (<= dc dp))
+   (hgrow (grows wc w))
+   (hlive
+     (forall ((m1 Mem))
+       (-> (changed_in m lo hi m1) (own lo hi m1 A)
+         (ties_fat p wx rs k (upd ls x V) m1 wc R w dp st)))))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc R w dp st)
+  (by
+    (apply (fat_call_word gf vs V (own_left lo hi m A) dc) ((exact hes)) ((exact hg)) ((exact hc))
+      ((exact hd))
+      ((exact hgrow))
+      ((intro m1 hb) (exact (hlive m1 (And.left hb) (And.right hb)))))))
+;; what such a function is shown to leave at a return, in one step
+(theorem at_left_intro
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (A (-> (-> Nat Prop) Mem Prop))
+   (V (BitVec 64))
+   (m2 Mem)
+   (hc (changed_in m lo hi m2))
+   (ho (own lo hi m2 A)))
+  (at_word V (own_left lo hi m A) V m2)
+  (by (exact (And.intro (Eq.refl V) (And.intro hc ho)))))
+;; a tail call of one: the caller's description is the callee's — or one the callee's gives,
+;; in every memory (`fat_tail_left_as`: a frame closed again over what the callee changed
+;; under it; that premise stands last — a walk takes a rule's premises in the order written,
+;; and the callee's tie says which description gives)
+(theorem fat_tail_left
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (m0 Mem implicit)
+   (V (BitVec 64) implicit)
+   (A (-> (-> Nat Prop) Mem Prop) implicit)
+   (gf IFn)
+   (vs (List (BitVec 64)))
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some gf)))
+   (hr (fn_ties_fin p wx rs gf vs m wc (at_word V (own_left lo hi m A)) w dc st))
+   (hd (<= dc dp))
+   (hch (changed_in m0 lo hi m)))
+  (ties_fat p wx rs (STail (CFn i) es) ls m wc (left rs (at_word V (own_left lo hi m0 A))) w dp st)
+  (by
+    (have gv (rel_gives (at_word V (own_left lo hi m A)) (at_word V (own_left lo hi m0 A)))
+      (intro v m2 h)
+      (exact
+        (And.intro (And.left h)
+          (And.intro (same_outside_trans m0 m m2 lo hi hch (And.left (And.right h)))
+            (And.right (And.right h))))))
+    (exact (fat_tail_in gf vs (at_word V (own_left lo hi m A)) w dc hes hg (Eq.refl w) hr hd gv))))
+(theorem fat_tail_left_as
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (lo Nat implicit)
+   (hi Nat implicit)
+   (m0 Mem implicit)
+   (V (BitVec 64) implicit)
+   (A2 (-> (-> Nat Prop) Mem Prop) implicit)
+   (gf IFn)
+   (vs (List (BitVec 64)))
+   (A1 (-> (-> Nat Prop) Mem Prop))
+   (dc Nat)
+   (hes (= (ievals rs ls m es) (some vs)))
+   (hg (= (fn_at p i) (some gf)))
+   (hr (fn_ties_fin p wx rs gf vs m wc (at_word V (own_left lo hi m A1)) w dc st))
+   (hd (<= dc dp))
+   (hch (changed_in m0 lo hi m))
+   (hgo (forall ((m2 Mem)) (-> (own lo hi m2 A1) (own lo hi m2 A2)))))
+  (ties_fat p wx rs (STail (CFn i) es) ls m wc (left rs (at_word V (own_left lo hi m0 A2))) w dp st)
+  (by
+    (have gv (rel_gives (at_word V (own_left lo hi m A1)) (at_word V (own_left lo hi m0 A2)))
+      (intro v m2 h)
+      (exact
+        (And.intro (And.left h)
+          (And.intro (same_outside_trans m0 m m2 lo hi hch (And.left (And.right h)))
+            (hgo m2 (And.right (And.right h)))))))
+    (exact (fat_tail_in gf vs (at_word V (own_left lo hi m A1)) w dc hes hg (Eq.refl w) hr hd gv))))
 
 ;; THE POOL'S ROOM, READ OFF THE TEST: the checked `alloc` is handed the last address a block
 ;; may begin at, `lim`, 16 under the pool's end, and goes on where that is not below the mark

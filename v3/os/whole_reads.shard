@@ -1,0 +1,440 @@
+;;; v3/os/whole_reads.shard — WHAT THE ROUNDS READ, from the kernel's laws alone (os/world, the
+;;; program's part): the platform's `read_all` takes a BEGINNING of what an open descriptor
+;;; has left to give and leaves the rest to give (`read_go_takes`), and the rounds of a whole
+;;; file (whole.shard) read ALL that was left, where the process still runs after them and
+;;; the file is shorter than the rounds' bound lets them read (`read_rounds_reads`). What a
+;;; theorem of a program's OUTPUT is made with; no tie of code needs it, so it stands in a
+;;; file of its own and a claim's load does not pay for it.
+(import "../std/list.shard")
+(import "how.shard")
+(import "world")
+(import "read.shard")
+(import "grows.shard")
+(import "whole.shard")
+(use os.how)
+(use os.how.Life)
+(use os.how.Got)
+(use std.list)
+(use os.world)
+(use os.read)
+(use os.grows)
+(use os.whole)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; no byte taken of what is left: the bytes read are none, and all is still to give
+(theorem takes_zero ((fd Nat) (x World) (left (List Nat)) (hu (= (unread fd x) (some left))))
+  (and (= (@List.nil Nat) (as_bytes (List.take 0 left))) (= (unread fd x) (some (List.drop 0 left))))
+  (by
+    (have t0 (= (List.take 0 left) (@List.nil Nat)) (apply List.take_zero))
+    (have d0 (= (List.drop 0 left) left) (apply List.drop_zero))
+    (apply And.intro ((rw t0) rfl) ((rw d0) (exact hu)))))
+;; THE ROUNDS TAKE A BEGINNING OF WHAT IS LEFT: of an open descriptor with `left` to give, in
+;; a process that runs and still runs after them, what was read is the first k bytes of it,
+;; the descriptor has the rest to give, nothing is written — and k is all that was left, or
+;; the room asked for
+(theorem read_go_takes ((f (List Nat)))
+  (forall ((fd Nat) (n Nat) (w World) (left (List Nat)))
+    (-> (= (life w) Live) (= (unread fd w) (some left)) (<= n (List.length f))
+      (= (life (Prod.snd (read_go f fd n w))) Live)
+      (exists ((k Nat))
+        (and (<= k (List.length left))
+          (and (= (Prod.fst (read_go f fd n w)) (as_bytes (List.take k left)))
+            (and (= (unread fd (Prod.snd (read_go f fd n w))) (some (List.drop k left)))
+              (and (= (output (Prod.snd (read_go f fd n w))) (output w))
+                (or (= k (List.length left)) (= k n)))))))))
+  (by
+    (induction f
+      ((nil () (intro fd n w left hl hu hn hlive) (have hn0 (<= n 0) (exact hn))
+         (have e0 (= n 0) (arith hn0))
+         (apply (Exists.intro 0)
+           ((exact
+              (And.intro (Nat.zero_le (List.length left))
+                (And.intro (And.left (takes_zero fd w left hu))
+                  (And.intro (And.right (takes_zero fd w left hu))
+                    (And.intro (Eq.refl (output w)) (Or.inr (Eq.symm e0))))))))))
+       (cons (x fr ih) (intro fd n w left hl hu hn hlive)
+         (cases (Nat.decEq n 0)
+           ((isTrue (hz)
+              (have e (= (read_go (cons x fr) fd n w) (Prod.mk nil w))
+                (rw hz)
+                (exact (read_go_none (cons x fr) fd w)))
+              (rw e)
+              (apply (Exists.intro 0)
+                ((exact
+                   (And.intro (Nat.zero_le (List.length left))
+                     (And.intro (And.left (takes_zero fd w left hu))
+                       (And.intro (And.right (takes_zero fd w left hu))
+                         (And.intro (Eq.refl (output w)) (Or.inr (Eq.symm hz))))))))))
+            (isFalse (hne) (have hn1 (<= 1 n) (exact (Nat.pos_of_ne_zero hne)))
+              (have hs
+                (= (sys_read fd n w)
+                  (Prod.mk (Prod.fst (sys_read fd n w)) (Prod.snd (sys_read fd n w))))
+                (exact (got_pair (sys_read fd n w))))
+              (cases (sys_read_live fd n w left hl hu)
+                ((inl (ht)
+                   (cases ht
+                     ((intro (k hk)
+                        (have he
+                          (= (sys_read fd n w)
+                            (Prod.mk (GBytes (as_bytes (List.take k left)))
+                              (Prod.snd (sys_read fd n w))))
+                          (rw (<- (And.left hk)))
+                          (exact hs))
+                        (have hkn (<= k n) (exact (And.left (And.right hk))))
+                        (have hkl (<= k (List.length left))
+                          (exact (And.left (And.right (And.right hk)))))
+                        (have himp (-> (<= 1 n) (<= 1 (List.length left)) (<= 1 k))
+                          (exact (And.left (And.right (And.right (And.right hk))))))
+                        (have hu1
+                          (= (unread fd (Prod.snd (sys_read fd n w))) (some (List.drop k left)))
+                          (exact (And.left (And.right (And.right (And.right (And.right hk)))))))
+                        (have hl1 (= (life (Prod.snd (sys_read fd n w))) Live)
+                          (exact
+                            (And.left (And.right (And.right (And.right (And.right (And.right hk))))))))
+                        (have ho1 (= (output (Prod.snd (sys_read fd n w))) (output w))
+                          (exact
+                            (And.right
+                              (And.right (And.right (And.right (And.right (And.right hk))))))))
+                        (have hlb (= (List.length (as_bytes (List.take k left))) k)
+                          (rw (as_bytes_length (List.take k left)))
+                          (exact (list_take_len Nat k left hkl)))
+                        (cases (Nat.decEq k 0)
+                          ((isTrue (hk0)
+                             (have hb0 (= (List.length (as_bytes (List.take k left))) 0)
+                               (rw hlb)
+                               (exact hk0))
+                             (have e
+                               (= (read_go (cons x fr) fd n w)
+                                 (Prod.mk nil (Prod.snd (sys_read fd n w))))
+                               (exact
+                                 (read_go_eof x fr fd n (as_bytes (List.take k left)) w
+                                   (Prod.snd (sys_read fd n w))
+                                   hn1
+                                   hb0
+                                   he)))
+                             (have hu0 (= (unread fd (Prod.snd (sys_read fd n w))) (some left))
+                               (have t (= (List.drop k left) left) (rw hk0) (apply List.drop_zero))
+                               (rw (<- t))
+                               (exact hu1))
+                             (have hz0 (= 0 (List.length left))
+                               (cases (nil_or_some left)
+                                 ((inl (en) (rw en) rfl)
+                                  (inr (hp1) (have h1k (<= 1 k) (exact (himp hn1 hp1)))
+                                    (have hf False (arith h1k hk0))
+                                    (exact (False.elim hf))))))
+                             (rw e)
+                             (apply (Exists.intro 0)
+                               ((exact
+                                  (And.intro (Nat.zero_le (List.length left))
+                                    (And.intro
+                                      (And.left
+                                        (takes_zero fd (Prod.snd (sys_read fd n w)) left hu0))
+                                      (And.intro
+                                        (And.right
+                                          (takes_zero fd (Prod.snd (sys_read fd n w)) left hu0))
+                                        (And.intro ho1 (Or.inl hz0)))))))))
+                           (isFalse (hkn0) (have hk1 (<= 1 k) (exact (Nat.pos_of_ne_zero hkn0)))
+                             (have hb1 (<= 1 (List.length (as_bytes (List.take k left))))
+                               (rw hlb)
+                               (exact hk1))
+                             (have e
+                               (= (read_go (cons x fr) fd n w)
+                                 (Prod.mk
+                                   (List.append (as_bytes (List.take k left))
+                                     (Prod.fst
+                                       (read_go fr fd
+                                         (- n (List.length (as_bytes (List.take k left))))
+                                         (Prod.snd (sys_read fd n w)))))
+                                   (Prod.snd
+                                     (read_go fr fd
+                                       (- n (List.length (as_bytes (List.take k left))))
+                                       (Prod.snd (sys_read fd n w))))))
+                               (exact
+                                 (read_go_took x fr fd n (as_bytes (List.take k left)) w
+                                   (Prod.snd (sys_read fd n w))
+                                   hn1
+                                   hb1
+                                   he)))
+                             (have hlive1
+                               (=
+                                 (life
+                                   (Prod.snd
+                                     (read_go fr fd
+                                       (- n (List.length (as_bytes (List.take k left))))
+                                       (Prod.snd (sys_read fd n w)))))
+                                 Live)
+                               (have t0
+                                 (=
+                                   (life
+                                     (Prod.snd
+                                       (Prod.mk
+                                         (List.append (as_bytes (List.take k left))
+                                           (Prod.fst
+                                             (read_go fr fd
+                                               (- n (List.length (as_bytes (List.take k left))))
+                                               (Prod.snd (sys_read fd n w)))))
+                                         (Prod.snd
+                                           (read_go fr fd
+                                             (- n (List.length (as_bytes (List.take k left))))
+                                             (Prod.snd (sys_read fd n w)))))))
+                                   Live)
+                                 (rw (<- e))
+                                 (exact hlive))
+                               (exact t0))
+                             (have hn2 (<= n (+ (List.length fr) 1)) (exact hn))
+                             (have hfit
+                               (<= (- n (List.length (as_bytes (List.take k left))))
+                                 (List.length fr))
+                               (rw hlb)
+                               (exact
+                                 (Nat.sub_le_of_le_add
+                                   (Nat.le_trans hn2 (Nat.add_le_add_left hk1 (List.length fr))))))
+                             (have hdl (= (List.length (List.drop k left)) (- (List.length left) k))
+                               (exact (list_drop_len Nat k left)))
+                             (cases
+                               (ih fd (- n (List.length (as_bytes (List.take k left))))
+                                 (Prod.snd (sys_read fd n w))
+                                 (List.drop k left)
+                                 hl1
+                                 hu1
+                                 hfit
+                                 hlive1)
+                               ((intro (k2 g)
+                                  (have c1 (<= (+ k k2) (List.length left))
+                                    (arith (And.left g) hdl hkl))
+                                  (have ta
+                                    (= (List.take (+ k k2) left)
+                                      (List.append (List.take k left)
+                                        (List.take k2 (List.drop k left))))
+                                    (apply List.take_add))
+                                  (have c2
+                                    (=
+                                      (List.append (as_bytes (List.take k left))
+                                        (Prod.fst
+                                          (read_go fr fd
+                                            (- n (List.length (as_bytes (List.take k left))))
+                                            (Prod.snd (sys_read fd n w)))))
+                                      (as_bytes (List.take (+ k k2) left)))
+                                    (rw (And.left (And.right g)))
+                                    (rw ta)
+                                    (rw
+                                      (as_bytes_append (List.take k left)
+                                        (List.take k2 (List.drop k left))))
+                                    rfl)
+                                  (have dd
+                                    (= (List.drop k2 (List.drop k left)) (List.drop (+ k k2) left))
+                                    (apply List.drop_drop))
+                                  (have c3
+                                    (=
+                                      (unread fd
+                                        (Prod.snd
+                                          (read_go fr fd
+                                            (- n (List.length (as_bytes (List.take k left))))
+                                            (Prod.snd (sys_read fd n w)))))
+                                      (some (List.drop (+ k k2) left)))
+                                    (rw (<- dd))
+                                    (exact (And.left (And.right (And.right g)))))
+                                  (have c4
+                                    (=
+                                      (output
+                                        (Prod.snd
+                                          (read_go fr fd
+                                            (- n (List.length (as_bytes (List.take k left))))
+                                            (Prod.snd (sys_read fd n w)))))
+                                      (output w))
+                                    (rw (And.left (And.right (And.right (And.right g)))))
+                                    (exact ho1))
+                                  (have c5 (or (= (+ k k2) (List.length left)) (= (+ k k2) n))
+                                    (cases (And.right (And.right (And.right (And.right g))))
+                                      ((inl (h) (apply Or.inl ((arith h hdl hkl))))
+                                       (inr (h) (have h2 (= k2 (- n k)) (rw (<- hlb)) (exact h))
+                                         (apply Or.inr ((arith h2 hkn)))))))
+                                  (rw e)
+                                  (apply (Exists.intro (+ k k2))
+                                    ((exact
+                                       (And.intro c1 (And.intro c2 (And.intro c3 (And.intro c4 c5)))))))))))))))))
+                 (inr (hrest)
+                   (cases hrest
+                     ((inl (herr)
+                        (cases herr
+                          ((intro (e0 hk)
+                             (have he
+                               (= (sys_read fd n w) (Prod.mk (GErr e0) (Prod.snd (sys_read fd n w))))
+                               (rw (<- (And.left hk)))
+                               (exact hs))
+                             (have e
+                               (= (read_go (cons x fr) fd n w)
+                                 (Prod.mk nil (sys_exit status_io (Prod.snd (sys_read fd n w)))))
+                               (exact
+                                 (read_go_err x fr fd n e0 w (Prod.snd (sys_read fd n w)) hn1 he)))
+                             (have hlv
+                               (= (life (sys_exit status_io (Prod.snd (sys_read fd n w)))) Live)
+                               (have t0
+                                 (=
+                                   (life
+                                     (Prod.snd
+                                       (Prod.mk (@List.nil Nat)
+                                         (sys_exit status_io (Prod.snd (sys_read fd n w))))))
+                                   Live)
+                                 (rw (<- e))
+                                 (exact hlive))
+                               (exact t0))
+                             (exact
+                               (False.elim
+                                 (live_runs (sys_exit status_io (Prod.snd (sys_read fd n w))) hlv
+                                   (exit_stops status_io (Prod.snd (sys_read fd n w))))))))))
+                      (inr (hk2)
+                        (have hdead (= (runs (life (Prod.snd (sys_read fd n w)))) false)
+                          (rw (And.left hk2))
+                          rfl)
+                        (have e3
+                          (= (Prod.snd (read_go (cons x fr) fd n w)) (Prod.snd (sys_read fd n w)))
+                          (exact (read_go_ended x fr fd n w hn1 hdead)))
+                        (have hlv (= (life (Prod.snd (sys_read fd n w))) Live)
+                          (rw (<- e3))
+                          (exact hlive))
+                        (exact (False.elim (live_runs (Prod.snd (sys_read fd n w)) hlv hdead)))))))))))))))))
+(theorem read_all_takes
+  ((fd Nat)
+   (n Nat)
+   (w World)
+   (left (List Nat))
+   (hl (= (life w) Live))
+   (hu (= (unread fd w) (some left)))
+   (hlive (= (life (Prod.snd (read_all fd n w))) Live)))
+  (exists ((k Nat))
+    (and (<= k (List.length left))
+      (and (= (Prod.fst (read_all fd n w)) (as_bytes (List.take k left)))
+        (and (= (unread fd (Prod.snd (read_all fd n w))) (some (List.drop k left)))
+          (and (= (output (Prod.snd (read_all fd n w))) (output w))
+            (or (= k (List.length left)) (= k n)))))))
+  (exact
+    (read_go_takes (rounds n) fd n w left hl hu (Nat.le_of_eq (Eq.symm (rounds_length n))) hlive)))
+
+;; THE ROUNDS READ THE FILE: of an open descriptor with `left` to give — fewer bytes than the
+;; rounds' bound lets them read —, in a process that runs and still runs after them, nothing
+;; is written and what was read is ALL THAT WAS LEFT
+(theorem read_rounds_reads ((f (List Nat)))
+  (forall ((fd Nat) (w World) (left (List Nat)))
+    (-> (= (life w) Live) (= (unread fd w) (some left))
+      (< (List.length left) (* 65536 (+ (List.length f) 1)))
+      (= (life (read_world f fd w)) Live)
+      (and (= (output (read_world f fd w)) (output w)) (= (read_bytes f fd w) (as_bytes left)))))
+  (by
+    (induction f
+      ((nil () (intro fd w left hl hu hsz hlive)
+         (have hlive1 (= (life (Prod.snd (read_all fd 65536 w))) Live) (exact hlive))
+         (cases (read_all_takes fd 65536 w left hl hu hlive1)
+           ((intro (k g) (have hk (<= k (List.length left)) (exact (And.left g)))
+              (have e0 (= (List.length (@List.nil Nat)) 0) rfl)
+              (have hsz1 (< (List.length left) 65536) (arith hsz e0))
+              (have ek (= k (List.length left))
+                (cases (And.right (And.right (And.right (And.right g))))
+                  ((inl (h) (exact h))
+                   (inr (h) (have hF False (arith h hk hsz1)) (exact (False.elim hF))))))
+              (have et (= (List.take k left) left) (rw ek) (apply List.take_length))
+              (apply And.intro ((exact (And.left (And.right (And.right (And.right g))))))
+                ((show (= (Prod.fst (read_all fd 65536 w)) (as_bytes left)))
+                 (rw (And.left (And.right g)))
+                 (rw et)
+                 rfl))))))
+       (cons (x fr ih) (intro fd w left hl hu hsz hlive)
+         (have e1 (= (List.length (cons x fr)) (+ (List.length fr) 1)) rfl)
+         (have hsz2 (< (List.length left) (* 65536 (+ (+ (List.length fr) 1) 1)))
+           (rw (<- e1))
+           (exact hsz))
+         (cases (Nat.decLt (List.length (Prod.fst (read_all fd 65536 w))) 65536)
+           ((isTrue (hc)
+              (have ew (= (read_world (cons x fr) fd w) (Prod.snd (read_all fd 65536 w)))
+                (rw read_world.eq_2)
+                (rw (if_pos hc))
+                rfl)
+              (have eb (= (read_bytes (cons x fr) fd w) (Prod.fst (read_all fd 65536 w)))
+                (rw read_bytes.eq_2)
+                (rw (if_pos hc))
+                rfl)
+              (have hlive1 (= (life (Prod.snd (read_all fd 65536 w))) Live)
+                (rw (<- ew))
+                (exact hlive))
+              (cases (read_all_takes fd 65536 w left hl hu hlive1)
+                ((intro (k g) (have hk (<= k (List.length left)) (exact (And.left g)))
+                   (have hlen (= (List.length (Prod.fst (read_all fd 65536 w))) k)
+                     (rw (And.left (And.right g)))
+                     (rw (as_bytes_length (List.take k left)))
+                     (exact (list_take_len Nat k left hk)))
+                   (have hk65 (< k 65536) (rw (<- hlen)) (exact hc))
+                   (have ek (= k (List.length left))
+                     (cases (And.right (And.right (And.right (And.right g))))
+                       ((inl (h) (exact h))
+                        (inr (h) (have hF False (arith h hk65)) (exact (False.elim hF))))))
+                   (have et (= (List.take k left) left) (rw ek) (apply List.take_length))
+                   (rw ew)
+                   (rw eb)
+                   (apply And.intro ((exact (And.left (And.right (And.right (And.right g))))))
+                     ((rw (And.left (And.right g))) (rw et) rfl))))))
+            (isFalse (hc)
+              (have ew
+                (= (read_world (cons x fr) fd w) (read_world fr fd (Prod.snd (read_all fd 65536 w))))
+                (rw read_world.eq_2)
+                (rw (if_neg hc))
+                rfl)
+              (have eb
+                (= (read_bytes (cons x fr) fd w)
+                  (List.append (Prod.fst (read_all fd 65536 w))
+                    (read_bytes fr fd (Prod.snd (read_all fd 65536 w)))))
+                (rw read_bytes.eq_2)
+                (rw (if_neg hc))
+                rfl)
+              (have hlive2 (= (life (read_world fr fd (Prod.snd (read_all fd 65536 w)))) Live)
+                (rw (<- ew))
+                (exact hlive))
+              (have hlive1 (= (life (Prod.snd (read_all fd 65536 w))) Live)
+                (cases (runs (life (Prod.snd (read_all fd 65536 w)))) hr1
+                  ((false ()
+                     (have e
+                       (= (read_world fr fd (Prod.snd (read_all fd 65536 w)))
+                         (Prod.snd (read_all fd 65536 w)))
+                       (exact (read_world_stopped fr fd (Prod.snd (read_all fd 65536 w)) hr1)))
+                     (have hl2 (= (life (Prod.snd (read_all fd 65536 w))) Live)
+                       (rw (<- e))
+                       (exact hlive2))
+                     (exact (False.elim (live_runs (Prod.snd (read_all fd 65536 w)) hl2 hr1))))
+                   (true () (exact (runs_live (Prod.snd (read_all fd 65536 w)) hr1))))))
+              (cases (read_all_takes fd 65536 w left hl hu hlive1)
+                ((intro (k g) (have hk (<= k (List.length left)) (exact (And.left g)))
+                   (have hlen (= (List.length (Prod.fst (read_all fd 65536 w))) k)
+                     (rw (And.left (And.right g)))
+                     (rw (as_bytes_length (List.take k left)))
+                     (exact (list_take_len Nat k left hk)))
+                   (have hk1 (Not (< k 65536)) (rw (<- hlen)) (exact hc))
+                   (have hk2 (<= k 65536) (rw (<- hlen)) (exact (read_all_most fd 65536 w)))
+                   (have ek (= k 65536) (arith hk1 hk2))
+                   (have hu1
+                     (= (unread fd (Prod.snd (read_all fd 65536 w))) (some (List.drop k left)))
+                     (exact (And.left (And.right (And.right g)))))
+                   (have hdl (= (List.length (List.drop k left)) (- (List.length left) k))
+                     (exact (list_drop_len Nat k left)))
+                   (have hsz3 (< (List.length (List.drop k left)) (* 65536 (+ (List.length fr) 1)))
+                     (arith hsz2 hdl ek hk))
+                   (have hi
+                     (and
+                       (= (output (read_world fr fd (Prod.snd (read_all fd 65536 w))))
+                         (output (Prod.snd (read_all fd 65536 w))))
+                       (= (read_bytes fr fd (Prod.snd (read_all fd 65536 w)))
+                         (as_bytes (List.drop k left))))
+                     (exact
+                       (ih fd (Prod.snd (read_all fd 65536 w)) (List.drop k left) hlive1 hu1 hsz3
+                         hlive2)))
+                   (have etd (= (List.append (List.take k left) (List.drop k left)) left)
+                     (exact (@List.take_append_drop Nat k left)))
+                   (rw ew)
+                   (rw eb)
+                   (apply And.intro
+                     ((rw (And.left hi)) (exact (And.left (And.right (And.right (And.right g))))))
+                     ((rw (And.left (And.right g)))
+                      (rw (And.right hi))
+                      (rw (<- (as_bytes_append (List.take k left) (List.drop k left))))
+                      (rw etd)
+                      rfl)))))))))))))

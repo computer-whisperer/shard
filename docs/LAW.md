@@ -208,6 +208,19 @@ The detail, file by file, is in `KERNEL.md`.
 
 The contract says nothing about memory or time.
 
+**For an executable a build of the compile system wrote to end as its file's theorem says**
+(`COMPILE.md` §6 and §7), all of the first list for that theorem, and:
+
+- the machine's model and the kernel's, which the theorem is stated on: believed, and held
+  to the processor by tests;
+- that the file on the disk holds the bytes the build's session held: the build program is
+  the project's own, and its report is its word (ruling 35);
+- where the build says the bytes are the evaluator's — a file of more than some eight
+  thousand bytes, which K's reduction does not reach — that the evaluator computed what the
+  file function answers: the step from that function's definitions to their programs (the
+  erasure) and the engine that ran them (ruling 55). Where the build says the bytes are
+  K's, K accepted that the function answers them, and nothing of this line is believed.
+
 **Not trusted**: the reader, the elaborator, the unifier, the proof steps, the automation and its
 stored proofs, and the code that turns functions into definitions. A mistake there can refuse good
 input, fail to prove, or prove a different statement than intended; it cannot get a declaration
@@ -723,7 +736,8 @@ admitted that the logic does not derive.
     view's parameter writes none and fails; the session that links a program and its library
     writes the file, after the link left no parameter — `v3/compile/claim_build.shard`,
     `lib_build.shard`, `DECISIONS.md`. Not settled: what spares a large library's proofs in
-    each dependent's link, which makes them again.)
+    each dependent's link, which makes them again. Whose word a written file's BYTES are,
+    where K cannot evaluate the file's term, is ruling 55's.)
 41. *A low form is a module's own; what crosses a seam is stated against the meaning.* The
     agent had published, of a library's function, one fact — where a string stands in
     memory, the call answers the count the meaning gives — with no low form, against the
@@ -1245,10 +1259,176 @@ admitted that the logic does not derive.
     option: that the section stands as it is written now; whether a program of that shape
     is built again is not ruled.
 
+53. *A file of unknown size is read by fixed requests into memory that doubles; what the
+    platform's memory module publishes.* The step after ruling 51's was put as "kernel
+    memory's first real user": the formatter's lexer reading a file of any size, where its
+    meaning had read at most 118,000 bytes into a room fixed in its file. The agent
+    reported that how a file is read is part of a program's meaning — a meaning is a
+    function over the system calls, and each `read`'s count is in it, so the code makes the
+    calls the meaning makes — and put two decisions. A, how a file is read whose size is
+    not known ahead: (1) a fixed count a request until the file ends, into a buffer that
+    doubles — a new range asked of the kernel, the bytes copied, the old range given back
+    —, its recommendation: no new promise of the kernel, a byte copied about once more at
+    most, good later for standard input and pipes; (2) the size asked of the kernel first
+    — a new promise in the model, by `fstat`, which writes a record of 144 bytes into
+    memory, or by a seek to the end and back, for which the model's open file would
+    remember its place — and wrong for a pipe; (3) both, in that order. B, the sentence of
+    what the platform's memory module publishes, ruling 49 having said that memory from
+    the platform is a library behind a view and a meaning never asking for memory:
+    "Asking for n bytes, at any ranges, one of three: the call returns an address. The
+    process's ranges are then one new range at that address (n rounded up to whole pages,
+    to read and write), followed by the ranges it had. The new range holds zeros and
+    shares no address with what was mapped. All other memory and the World are as they
+    were; it returns 0 and nothing has changed; the kernel has ended the process. Giving
+    back a range the module granted, one of three: the ranges are then without it and
+    everything else is as it was; the call reports failure and nothing has changed; the
+    kernel has ended the process." — with two choices named inside it: a failure is
+    returned to the caller, which decides to exit, where the module could exit itself;
+    and the ranges are named exactly, where "at least what you had" is the form ruling 49
+    turned down. The owner: "A: agreed with option 1, B: that looks fine -- Let's
+    proceed." (Assents to a recommendation and to a wording, with no reason given:
+    checkpoints.) Said with it as the agent's scoping and answered by no word: the
+    lexer's tokens and lines in one request of the size its proven bound gives, a growing
+    allocator left until the parser needs one; a form of a tie for a function that leaves
+    other ranges than it was entered with; and a fact a build makes of each function of a
+    meaning, that it only adds to what is written.
+
+54. *The agent's choices in the memory module stand, and the reader is built on them.* With
+    the report that the memory module and a test of the reader's loop had landed, the agent
+    listed its choices — `ext_f.shard`, what a caller is given of another module's function
+    that changes the mapped ranges, counted among the compile system's own files, the test
+    that holds ruling 37's line edited for it; inside ruling 53's sentence, that "ask" answers
+    0 for a count of 0 or above 2^47, that "give back" takes the count the "ask" was given,
+    and that it answers 1 where it is not done; `scratch` converted to the module, not
+    duplicated; `hop`, the loop's test, a thirtieth program of the sweep; a fix of the proof
+    step in one function beyond its tables — and three things it intended for the reader:
+    each round a call of the platform's read loop for 65536 bytes, a short round the last;
+    the reader exits with 75 itself where memory is refused; and "the first copy on growth
+    is a byte at a time, using lemmas the tree already has". The owner: "Good. Let's
+    continue with the reader." (A bare assent: checkpoints.) Built otherwise than said, and
+    reported so: the copy is a WORD at a time — the intermediate language has no store of
+    one byte, and the agent's sentence was wrong. What the agent chose in building the
+    reader was not put to the owner one by one (`DECISIONS.md`, "A WHOLE FILE READ INTO
+    MEMORY THAT DOUBLES"): among them that `sys_f.shard`, the kernel's `open` in a tie that
+    may end early, is counted among the compile system's own files — the test edited once
+    more —, that the status 75 is fixed in what a caller of the reader is given, and that
+    `show` was converted to the reader, its room of a mebibyte and its status 3 gone.
+
+55. *Where K cannot evaluate a file's term, an engine computes the bytes and the build says so;
+    the file's theorem is restated so that no step of K grows with the output.* The lexer on the
+    reader had its file's theorem proven and linked on no parameter and no executable, the
+    first file past some eight thousand bytes. The owner: "Let's focus on that 8000 bytes
+    issue. I want to understand exactly what is happening there and what the best long-term
+    solution is." The agent reported what happens — a file's theorem is about a term, the
+    bytes that the pass, the assembler and the wrapper of an executable give for the code;
+    for its proof K evaluates some fifteen closed facts of that term, then the build reads
+    the term's value through K and asks K that the term is the list of bytes read; K's
+    evaluation of a list nests as deep as the list is long, its depth is 8,192, the default
+    of Lean's kernel, and a list of that many bytes cannot be written out to it either; K's
+    work on the lexer's file took 42 seconds, where the same functions run as a program give
+    its 8,481 bytes in 8 milliseconds, the bytes K had written of two smaller programs among
+    them — and put four options. (1) Its recommendation, in three parts: "An engine computes
+    the file. Every function in the file's expression is already an ordinary runnable
+    function. The build takes the expression from the accepted theorem, as it does now, has
+    the toolchain's evaluator run it, writes the bytes, and says in its output that they are
+    an engine's value of that expression."; "The theorem stops needing K to evaluate the
+    output. The fifteen facts become checks the file function makes itself, answering "no
+    file" where one fails. The theorem, proven once for every program, becomes: "whatever
+    bytes the file function answers for this code, a process started from them ends as the
+    meaning says"." — K holding it on no assumption still —; and "K's own check stays where
+    it can be made", compared with the engine's bytes on every run. (2) K only, patched place
+    by place. (3) K only, each module's bytes checked by K and the file assembled by proven
+    lemmas. (4) A deeper K. Said with the first: what would be believed of a long file that
+    is not believed today — "that the engine computed the file function correctly. That is
+    the step from a definition to its program, and the engine itself", both on §4's list for
+    today's binaries and in `COMPILE.md` §7 —; that ruling 40's sentence holds as worded,
+    the theorem resting on no assumption, while the tool that writes a long file no longer
+    checks its bytes end to end; and a measurement: of three single-bit faults planted in the
+    lexer's file, its 54 cases on the processor caught one. Asked whether to build the first,
+    "with ruling 40 in `docs/LAW.md` amended in your words", and whether the restated theorem
+    follows at once or waits for a program that needs it: "Agreed with option 1, and restate
+    the theorem right after". (An assent to a recommendation, with no reason given: a
+    checkpoint, cheap to reopen. The order is the owner's.) What it settles: a build may
+    write an executable whose bytes K did not evaluate, of a theorem K holds on no parameter
+    and of no other (ruling 40), and it says whose word the bytes are; and no step of K is to
+    grow with the size of a file. Not ruled by it, the agent's to choose and to report: by
+    which call of the toolchain the term is run and what is done where the run gives out;
+    that the engine's bytes are taken where K's reading gives out and not by a flag; the form
+    of the restated statement. Built of it, both parts: a file's theorem is of whatever bytes
+    `pf_out` answers, the facts of the assembled file that function's own check
+    (`v3/compile/x86/file.shard`); and a build asks the toolchain's evaluator for the value
+    of that function's term (the view's `program_value`), compares it with the bytes K
+    accepted where K read them — a difference writes nothing —, writes it where K's
+    reduction gave out, and says in either case whose word the bytes are
+    (`v3/compile/claim_build.shard`; `DECISIONS.md`, "A FILE'S THEOREM IS OF WHAT THE FILE
+    FUNCTION ANSWERS"). The lexer's file is the first written so. What is then believed
+    is §4's.
+
+56. *The next slice toward the formatter: read, lex, parse, print flat — the parser a second
+    module over the lexer.* With ruling 55 built, the owner: "What do you think is the next
+    reasonable chunk for getting shardfmt compiled?" The agent answered with where the work
+    stands — the lexer 8 of roughly 100 functions of the formatter, its 105 lines of source
+    about 3,000 lines of statements, layout lemmas and lemma lists in its own directory on
+    libraries written once, its build 20 minutes and 44 GB at its peak — and recommended "a
+    thin end-to-end slice next: read a file, lex it, parse it into the formatter's tree,
+    print the tree with the formatter's own flat printer, and write it out", the parser "a
+    second compiled module on top of the lexer, not more functions added to the lexer's
+    build": about 15 of the formatter's functions, source unchanged. Its reasons as put: the
+    slice forces the limits the later parts share — a type that holds a list of itself, and
+    functions that call each other in a cycle, which the pass refuses —; it tests
+    composition, the lexer's tokens crossing a module's boundary as a value of the program's
+    own type, which no module of the tree does; and it keeps each module's lemma list small,
+    proof time growing with the list. Named as decisions inside it, the owner's, each to be
+    put when it is come to: memory for the tree and the text — one request sized by a
+    hand-proven bound, as the lexer's, or memory that asks for more as it fills and may end
+    with status 75, the agent's lean the second —; and what a module publishes of a value of
+    the program's own type. Named as not next: a tool that reads a definition and writes
+    the intermediate code and the statements; the gate's reader, whose source the
+    toolchain's text work is about to change; and the driver's kernel interface — a second
+    implementation of the kernel's view, which ruling 42 left unruled, the owner's and the
+    main session's. The owner: "Agreed, let's proceed with this slice." (A bare assent to a
+    recommendation: a checkpoint, cheap to reopen. Neither decision named inside it is ruled
+    by it, and neither is the agent's lean on the first. One of the reasons was put wrongly,
+    found on the first day of the work: the pass does compile functions that call each
+    other in a cycle, where the call of the later function is marked as one that may nest
+    and is no tail call (`v3/compile/x86/pass.shard`, ruling 38's build); what it refuses is
+    a TAIL call of a later function, and what was not built for a cycle is the proof of its
+    ties.)
+
+57. *Memory for the slice's tree and text: sized from the input, every allotment checked.*
+    With the first step of ruling 56 built — two functions that call each other, proven to
+    their file — the agent put the first decision ruling 56 names as three options. "1.
+    Hand-proven bound (what the lexer does). The program never fails for memory, but the
+    bound is a proof by hand per program; for the lexer it was about a tenth of its text. 2.
+    Sized from the input, every allocation checked (my recommendation for this slice). The
+    program asks for memory in proportion to the file and exits with 75 if an allocation
+    does not fit. No bound is proven; the theorem says "or ends with 75". 3. Grows as it
+    fills. Same theorem as 2, but the program asks the kernel for more instead of stopping."
+    Said with them: the third recommended for when the real printer comes; that moving from
+    the second to the third later means restating each affected function's statement to
+    allow memory ranges to change; that the owner had once turned down a fixed size as
+    "very temporary" (48); and that the third from the start would roughly double the
+    slice. The owner: "Sized from their input, every allocation checked looks like the
+    right approach. Proceed." (A choice among options put, with no reason given beyond
+    those words: a checkpoint, cheap to reopen.) What it settles: in this slice the tree's
+    blocks and the text's bytes are taken from ranges whose sizes the code computes from
+    the count of bytes read, each allotment a test, and the ties of what allots are in the
+    form that may end early with the declared status. Not ruled by it, the agent's
+    choices, said in the same report as made "unless you object" and answered by no word:
+    that the parser counts its open frames and ends with 75 past a limit — so that a tree
+    it leaves is no deeper than the depth the printer's ties are proven within, ruling
+    38's one check standing where the tree is built and not at the program's entry —;
+    and that a module publishes a value of the program's own type by naming the value and
+    how it stands, the agent's reading of ruling 41. The limit, a thousand frames open at
+    once, is the agent's. One reason the agent gave for the third option was put too
+    strongly: the real printer's text is not proportional to the input by a SMALL factor
+    — a line's indent grows with its depth —, but under the limit on depth it is bounded
+    by a multiple of it; whether that printer wants memory that grows is open, and the
+    owner's when it is come to.
+
 58. *Lean's Init is a reference the library is proven against; the definitions the system
-    runs are the library's own.* (Rulings 53 to 57, and 59, are the compile system's and
-    stand on its branch.) Under ruling 43's "Also Init's pattern functions" the agent had built, as a
-    trial outside the tree's history, Init's `String.startsWith` and `String.endsWith` as
+    runs are the library's own.* Under ruling 43's "Also Init's pattern functions" the agent
+    had built, as a trial outside the tree's history, Init's `String.startsWith` and `String.endsWith` as
     programs called by Init's names — a form of `realize` for a call of a function that takes
     an instance, one more rule of reading in the three readers of programs, the Rust reader
     among them, a general rule for a type's parameters that are values, and 322 lines of
@@ -1314,6 +1494,40 @@ admitted that the logic does not derive.
     one" stands as written and is read so: the library's function takes Lean's word for the
     same idea (`startsWith`, `dropPrefix?`, `splitOn`) under the library's prefix.
 
+59. *The pieces of a description are moved by one lemma for any place, and proof text a
+    script expanded is rewritten by hand.* With the parser's ties built (ruling 56's third
+    step) the agent reported, as a departure of its own, that it had expanded 4,281 lines
+    of proofs from a pattern by scripts in its session — a lemma for each place a piece of
+    a description can stand at, the ninth to the twentieth, and the lemmas of the parser's
+    frames and nodes —, against the owner's word of 2026-07-12, given for the tree before
+    this one, on proof text made by one-off scripts; it said that the means in the tree
+    was missing, and put two options: keep the text, marked, or lift the limit before the
+    next step, by a small trial first of each of two candidate means — a record of
+    several words said as one piece; the build proving such lemmas itself —, its
+    recommendation. The owner: "Agreed, trial both ways of lifting the limit first". (An
+    assent to a recommendation: a checkpoint.) The trial was reported the same day, with
+    what the agent had departed in — a test added that was not asked for, one long proof
+    restated tersely; and one candidate tried in another form than it had described —:
+    the proofs were long by how they were written, the library's lemmas taking each
+    description as an argument written out, and by no missing means (206 lines of proof
+    to 16, the checker accepting it, nothing of the system changed); a lemma for each
+    place is one lemma over a list of the pieces that stand before the place, 25 lines,
+    on which the walk does 1.3 % less work; a record held as one piece through its stores
+    is left open by the walk at one store, and would buy speed alone; a claim's lemma
+    that is no tie is left open at once, and nothing asks for a prover of such. Three
+    options put: the walk on the one lemma, the lemmas by place that it alone used
+    deleted, and the twenty-seven proofs rewritten by hand — the agent's recommendation
+    —; the walk's change alone; or everything left as marked. The owner: "Proceed with
+    option 1". (A choice among options put, with no reason given: a checkpoint.) What it
+    settles: a kit's row for memory said as pieces names ONE lemma that brings a piece at
+    any place to the front (`v3/compile/lib/own.shard` `own_pick_at`,
+    `v3/compile/pieces.shard`), and no place of a description is past a walk's reach; the
+    text a script expanded is gone from the tree, written again by hand. Not ruled by
+    it, the agent's choices in the rewriting (`DECISIONS.md`, "A PIECE AT ANY PLACE IS
+    BROUGHT TO THE FRONT BY ONE LEMMA"): that the library's lemmas a proof composes take
+    their descriptions as implicit binders; and that the record as one piece and the
+    prover of a claim's lemma are not built.
+
 60. *A file's proofs are taken as checked under a record of its check; the source is the one
     artifact.* Ruling 58 left owed "a form of a library distributed already checked", and the
     agent had sketched one: the library's terms and statements written out beside a record
@@ -1367,6 +1581,9 @@ after ruling 42 is the agent's and has not been read by the owner.
 §4's clauses on Init's proofs — in a build's read, and in a load that checks by statement —
 and its list of the library's programs K calls are written from ruling 43; their wording is
 the agent's and has not been read by the owner.
+
+§4's list for an executable a build of the compile system wrote is written from rulings 35,
+40 and 55; its wording is the agent's and has not been read by the owner.
 
 §4's clause on a file's proofs taken as checked is written from ruling 60; its wording is the
 agent's and has not been read by the owner.

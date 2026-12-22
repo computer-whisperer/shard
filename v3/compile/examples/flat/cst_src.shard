@@ -1,0 +1,189 @@
+;;; v3/compile/examples/flat/cst_src.shard — THE FORMATTER'S PARSER, ITS TEXT UNCHANGED: the tree
+;;; a source is read into (`CNode`) and the fold over the lexer's tokens that builds it, as
+;;; they stand in v3/tools/shardfmt/print/cst.shard — the type with its derived size from
+;;; that file's head, and the file from ";; ---- the parser" to its end. The lexer is
+;;; ../lex/lex_src.shard, the same file's span before it. A test holds both copies to the
+;;; formatter's file, line for line (test/claim_build.sh).
+(import "../lex/lex_src.shard")
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.lex.lex_src.LexSt)
+(use Init.Bool)
+(use Init.List)
+(use Init.Option)
+
+(type CNode
+  (CAtom (List Nat))  ; an atom, its bytes as written
+  (CStr (List Nat))  ; a string, the bytes between its quotes as written
+  (CQuote CNode)  ; 'X
+  (CList (List CNode))  ; ( … ), the layout nodes below among its items
+  (CLevels (List Nat) (List CNode))  ; NAME.{ … }: the symbol with its dot, the level terms
+  (CComment (List Nat))  ; a comment on its own line, the `;`s included
+  (CTrail (List Nat))  ; a comment after a node on the node's line
+  (CBlank))  ; one blank line
+;; the size of a node and of a list of nodes — `CNode.size`, `List_CNode.size` —, what the
+;; printer's functions are measured by (layout.shard); definitions with no program
+(derive CNode size)
+;; a list known to be a cons, by an equation: its size — the fact a descent takes from a match
+(theorem size_of_cons ((x CNode) (xs (List CNode)) (ys (List CNode)))
+  (-> (= ys (cons x xs)) (= (List_CNode.size ys) (+ 1 (+ (CNode.size x) (List_CNode.size xs)))))
+  (by (intro h) (rw h) (exact (List_CNode.size.eq_2 x xs))))
+
+;; ---- the parser ---------------------------------------------------------------------------------
+;; an open frame, its nodes so far reversed; a quote waits for the one node it wraps
+(type Frame (FList (List CNode)) (FLevels (List Nat) (List CNode)) (FQuote))
+
+(fn rev_nodes ((xs (List CNode)) (acc (List CNode))) (List CNode)
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons h t) (rev_nodes t (cons h acc)))))
+(fn drop_blanks ((ns (List CNode))) (List CNode)
+  (measure (struct ns))
+  (match ns
+    (nil nil)
+    ((cons h t)
+     (match h
+       (CBlank (drop_blanks t))
+       (_ ns)))))
+;; it returns no more than it was given (the printer's descents: layout.shard)
+(theorem drop_blanks_le ((ns (List CNode)))
+  (<= (List_CNode.size (drop_blanks ns)) (List_CNode.size ns))
+  (by
+    (induction ns
+      ((nil () (reduce) (arith))
+       (cons (h t ih)
+         (cases h
+           ((CAtom (a) (reduce) (arith))
+            (CStr (a) (reduce) (arith))
+            (CQuote (m) (reduce) (arith))
+            (CList (xs) (reduce) (arith))
+            (CLevels (a xs) (reduce) (arith))
+            (CComment (a) (reduce) (arith))
+            (CTrail (a) (reduce) (arith))
+            (CBlank () (reduce) (arith ih)))))))))
+(fn has_node ((ns (List CNode))) Bool
+  (match ns
+    (nil false)
+    (_ true)))
+
+;; a node into the innermost open list, through the quotes waiting for it
+(fn push_node ((n CNode) (st (List Frame))) (List Frame)
+  (measure (struct st))
+  (match st
+    (nil nil)
+    ((cons f r)
+     (match f
+       ((FList ns) (cons (FList (cons n ns)) r))
+       ((FLevels s ns) (cons (FLevels s (cons n ns)) r))
+       (FQuote (push_node (CQuote n) r))))))
+;; a blank line where one may stand (the normalization of this file's header)
+(fn push_blank ((st (List Frame))) (List Frame)
+  (match st
+    (nil nil)
+    ((cons f r)
+     (match f
+       ((FList ns)
+        (match ns
+          (nil st)
+          ((cons h ns1)
+           (match h
+             (CBlank
+               (match r
+                 (nil  ; between top-level forms: a second blank, never a third
+                   (match ns1
+                     (nil st)
+                     ((cons h2 _)
+                      (match h2
+                        (CBlank st)
+                        (_ (cons (FList (cons CBlank ns)) r))))))
+                 (_ st)))
+             (_ (cons (FList (cons CBlank ns)) r))))))
+       (_ st)))))
+;; a comment into the innermost open list, below the quotes: trailing when it stands on the
+;; line of the node before it
+(fn push_comment ((txt (List Nat)) (same_line Bool) (st (List Frame))) (List Frame)
+  (measure (struct st))
+  (match st
+    (nil nil)
+    ((cons f r)
+     (match f
+       ((FList ns)
+        (cons
+          (FList
+            (cons (if same_line (if (has_node ns) (CTrail txt) (CComment txt)) (CComment txt)) ns))
+          r))
+       ((FLevels _ _) st)
+       (FQuote (cons FQuote (push_comment txt same_line r)))))))
+;; the innermost open frame below the quotes is a universe list (no comment may stand there)
+(fn in_levels ((st (List Frame))) Bool
+  (measure (struct st))
+  (match st
+    (nil false)
+    ((cons f r)
+     (match f
+       ((FList _) false)
+       ((FLevels _ _) true)
+       (FQuote (in_levels r))))))
+;; `)`: the innermost frame is a list with a parent; none on a stray `)`, a quote left
+;; waiting, or a universe list left open
+(fn close_list ((st (List Frame))) (Option (List Frame))
+  (match st
+    (nil none)
+    ((cons f r)
+     (match f
+       ((FList ns)
+        (match r
+          (nil none)
+          (_ (some (push_node (CList (rev_nodes (drop_blanks ns) nil)) r)))))
+       (_ none)))))
+;; `}`
+(fn close_levels ((st (List Frame))) (Option (List Frame))
+  (match st
+    (nil none)
+    ((cons f r)
+     (match f
+       ((FLevels s ns) (some (push_node (CLevels s (rev_nodes ns nil)) r)))
+       (_ none)))))
+;; the end: exactly the top-level frame is open
+(fn finish ((st (List Frame))) (Option (List CNode))
+  (match st
+    (nil none)
+    ((cons f r)
+     (match f
+       ((FList ns)
+        (match r
+          (nil (some (rev_nodes (drop_blanks ns) nil)))
+          (_ none)))
+       (_ none)))))
+(fn is_zero ((n Nat)) Bool (if (= n 0) true false))
+
+;; nl: the newlines since the last node — 0 on the node's own line, so a comment there trails
+;; it and the first newline after it is no blank line
+(fn parse ((ts (List Tok)) (st (List Frame)) (nl Nat)) (Option (List CNode))
+  (measure (struct ts))
+  (match ts
+    (nil (finish st))
+    ((cons t r)
+     (match t
+       (TLP (parse r (cons (FList nil) st) 0))
+       ((TLevels s) (parse r (cons (FLevels s nil) st) 0))
+       (TRP
+         (match (close_list st)
+           (none none)
+           ((some st1) (parse r st1 0))))
+       (TRB
+         (match (close_levels st)
+           (none none)
+           ((some st1) (parse r st1 0))))
+       (TQuote (parse r (cons FQuote st) nl))
+       (TNL (parse r (if (is_zero nl) st (push_blank st)) 1))
+       ((TAtom a) (parse r (push_node (CAtom a) st) 0))
+       ((TStr s) (parse r (push_node (CStr s) st) 0))
+       ((TComment txt) (if (in_levels st) none (parse r (push_comment txt (is_zero nl) st) 0)))))))
+
+;; a source's top-level nodes; none where this reading has none
+(fn cst_read ((src (List Nat))) (Option (List CNode))
+  (match (lex_bytes src LNone nil)
+    (none none)
+    ((some ts) (parse ts (cons (FList nil) nil) 1))))

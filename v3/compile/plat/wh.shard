@@ -1,0 +1,1691 @@
+;;; v3/compile/plat/wh.shard — A WHOLE FILE IN MEMORY THAT DOUBLES, AS ITS PROOFS HAVE IT
+;;; (docs/LAW.md §6 ruling 53): what the build of the reader's module (whole_ir.shard) is
+;;; handed, and what a caller of it is given.
+;;;   `cp m d s n`   THE COPY, as the code makes it: a word a round while eight bytes are
+;;;        left — the module's own form of it, over the code's words, so that a round of the
+;;;        code is a round of it by matching; what it comes to is proven of it here.
+;;; Names no code but in the rules of a call of the module's own functions.
+(import "../ext_f.shard")
+(import "../map.shard")
+(import "ma.shard")
+(import "io_ir.shard")
+(import "whole_ir.shard")
+(import "../../os/whole.shard")
+(import "../../models/x86/bytes.shard")
+(use std.mem)
+(use std.list)
+(use os.world)
+(use os.how)
+(use os.how.Life)
+(use os.grows)
+(use os.read)
+(use os.whole)
+(use compile.ir)
+(use compile.ir_laws)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IStm)
+(use compile.num)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.tie_r)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.ext_at)
+(use compile.ext_f)
+(use compile.map)
+(use compile.plat.ma)
+(use compile.plat.rl)
+(use compile.plat.io_ir)
+(use compile.plat.whole_ir)
+(use models.x86.bytes)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.maps)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.read)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.world)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the copy ---------------------------------------------------------------------------------------
+(fn cp ((m Mem) (d (BitVec 64)) (s (BitVec 64)) (n Nat)) Mem
+  (measure n)
+  (if (< n 8) m
+  (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s))))) (w64_add d (w64 8))
+    (w64_add s (w64 8))
+    (- n 8))))
+(fulfills cp.dec_1
+  (by
+    (intro p h)
+    (exact
+      (Nat.sub_lt (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 7) (Nat.le_of_not_lt h))
+        (Nat.zero_lt_succ 7)))))
+;; a round's word: the first eight of the bytes left are mapped as the n are
+(theorem cp_first
+  ((rs (List Seg))
+   (d (BitVec 64))
+   (N Nat)
+   (need Nat)
+   (h8 (<= 8 N))
+   (hm (= (mapped rs (w64_val d) N need) true)))
+  (= (mapped rs (w64_val d) 8 need) true)
+  (by
+    (have h2 (<= (+ (w64_val d) 8) (+ (w64_val d) N)) (arith h8))
+    (exact (mapped_part rs (w64_val d) N (w64_val d) 8 need (Nat.le_refl (w64_val d)) h2 hm))))
+;; and the bytes after them, from the address eight further
+(theorem cp_rest
+  ((rs (List Seg))
+   (d (BitVec 64))
+   (N Nat)
+   (need Nat)
+   (h8 (<= 8 N))
+   (hb (<= (+ (w64_val d) N) 140737488355328))
+   (hm (= (mapped rs (w64_val d) N need) true)))
+  (= (mapped rs (w64_val (w64_add d (w64 8))) (- N 8) need) true)
+  (by
+    (have h64 (< (+ (w64_val d) 8) 18446744073709551616) (arith h8 hb))
+    (have ea (= (w64_val (w64_add d (w64 8))) (+ (w64_val d) 8))
+      (exact (w64_val_add d (w64_val d) 8 (Eq.refl (w64_val d)) h64)))
+    (have h2 (<= (+ (+ (w64_val d) 8) (- N 8)) (+ (w64_val d) N)) (arith h8))
+    (rw ea)
+    (exact
+      (mapped_part rs (w64_val d) N (+ (w64_val d) 8) (- N 8) need (Nat.le_add_right (w64_val d) 8)
+        h2
+        hm))))
+(theorem cp_rest_top
+  ((d (BitVec 64)) (N Nat) (h8 (<= 8 N)) (hb (<= (+ (w64_val d) N) 140737488355328)))
+  (<= (+ (w64_val (w64_add d (w64 8))) (- N 8)) 140737488355328)
+  (by
+    (have h64 (< (+ (w64_val d) 8) 18446744073709551616) (arith h8 hb))
+    (have ea (= (w64_val (w64_add d (w64 8))) (+ (w64_val d) 8))
+      (exact (w64_val_add d (w64_val d) 8 (Eq.refl (w64_val d)) h64)))
+    (rw ea)
+    (arith h8 hb)))
+
+;; ---- what the copy comes to ------------------------------------------------------------------------
+;; (of a count that is whole words, 8·k)
+(theorem cp_zero ((m Mem) (d (BitVec 64)) (s (BitVec 64))) (= (cp m d s 0) m)
+  (by (rw cp.eq_1) (have h (< 0 8) (decide)) (rw (if_pos h)) rfl))
+(theorem cp_step ((m Mem) (d (BitVec 64)) (s (BitVec 64)) (k Nat))
+  (= (cp m d s (* 8 (+ k 1)))
+    (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s))))) (w64_add d (w64 8))
+      (w64_add s (w64 8))
+      (* 8 k)))
+  (by
+    (rw cp.eq_1)
+    (have hn (Not (< (* 8 (+ k 1)) 8)) (arith))
+    (rw (if_neg hn))
+    (have e (= (- (* 8 (+ k 1)) 8) (* 8 k)) (arith))
+    (rw e)
+    rfl))
+;; it writes the words at d and nothing else
+(theorem cp_outside ((k Nat))
+  (forall ((m Mem) (d (BitVec 64)) (s (BitVec 64)))
+    (-> (< (+ (w64_val d) (* 8 k)) 18446744073709551616)
+      (same_outside m (cp m d s (* 8 k)) (w64_val d) (+ (w64_val d) (* 8 k)))))
+  (by
+    (induction k
+      ((zero () (intro m d s hf)
+         (show (same_outside m (cp m d s (* 8 0)) (w64_val d) (+ (w64_val d) (* 8 0))))
+         (have e0 (= (* 8 0) 0) rfl)
+         (rw e0)
+         (rw (cp_zero m d s))
+         (exact (same_outside_refl m (w64_val d) (+ (w64_val d) 0))))
+       (succ (k ih) (intro m d s hf)
+         (show (same_outside m (cp m d s (* 8 (+ k 1))) (w64_val d) (+ (w64_val d) (* 8 (+ k 1)))))
+         (have h64 (< (+ (w64_val d) 8) 18446744073709551616) (arith hf))
+         (have ea (= (w64_val (w64_add d (w64 8))) (+ (w64_val d) 8))
+           (exact (w64_val_add d (w64_val d) 8 (Eq.refl (w64_val d)) h64)))
+         (have hf2 (< (+ (w64_val (w64_add d (w64 8))) (* 8 k)) 18446744073709551616)
+           (rw ea)
+           (arith hf))
+         (rw (cp_step m d s k))
+         (unfold same_outside)
+         (intro x hx)
+         (have hx1 (or (< x (w64_val d)) (<= (+ (w64_val d) 8) x))
+           (cases hx ((inl (h) (apply Or.inl ((exact h)))) (inr (h) (apply Or.inr ((arith h)))))))
+         (have hx2
+           (or (< x (w64_val (w64_add d (w64 8)))) (<= (+ (w64_val (w64_add d (w64 8))) (* 8 k)) x))
+           (rw ea)
+           (cases hx ((inl (h) (apply Or.inl ((arith h)))) (inr (h) (apply Or.inr ((arith h)))))))
+         (have h1
+           (=
+             (mem_get
+               (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_add d (w64 8))
+                 (w64_add s (w64 8))
+                 (* 8 k))
+               x)
+             (mem_get (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s))))) x))
+           (exact
+             (ih (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+               (w64_add d (w64 8))
+               (w64_add s (w64 8))
+               hf2
+               x
+               hx2)))
+         (rw h1)
+         (exact (mem_put64_other m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))) x hx1)))))))
+;; and the bytes at d are then those that stood at s, where the two stretches lie apart
+(theorem cp_bytes ((k Nat))
+  (forall ((m Mem) (d (BitVec 64)) (s (BitVec 64)))
+    (-> (< (+ (w64_val d) (* 8 k)) 18446744073709551616)
+      (< (+ (w64_val s) (* 8 k)) 18446744073709551616)
+      (or (<= (+ (w64_val d) (* 8 k)) (w64_val s)) (<= (+ (w64_val s) (* 8 k)) (w64_val d)))
+      (= (mem_bytes (cp m d s (* 8 k)) (w64_val d) (* 8 k)) (mem_bytes m (w64_val s) (* 8 k)))))
+  (by
+    (induction k
+      ((zero () (intro m d s hd hs hap)
+         (show
+           (= (mem_bytes (cp m d s (* 8 0)) (w64_val d) (* 8 0)) (mem_bytes m (w64_val s) (* 8 0))))
+         (have e0 (= (* 8 0) 0) rfl)
+         (rw e0)
+         (rw (mem_bytes_zero (cp m d s 0) (w64_val d)))
+         (rw (mem_bytes_zero m (w64_val s)))
+         rfl)
+       (succ (k ih) (intro m d s hd hs hap)
+         (show
+           (= (mem_bytes (cp m d s (* 8 (+ k 1))) (w64_val d) (* 8 (+ k 1)))
+             (mem_bytes m (w64_val s) (* 8 (+ k 1)))))
+         (have hd64 (< (+ (w64_val d) 8) 18446744073709551616) (arith hd))
+         (have hs64 (< (+ (w64_val s) 8) 18446744073709551616) (arith hs))
+         (have ea (= (w64_val (w64_add d (w64 8))) (+ (w64_val d) 8))
+           (exact (w64_val_add d (w64_val d) 8 (Eq.refl (w64_val d)) hd64)))
+         (have es (= (w64_val (w64_add s (w64 8))) (+ (w64_val s) 8))
+           (exact (w64_val_add s (w64_val s) 8 (Eq.refl (w64_val s)) hs64)))
+         (have hd2 (< (+ (w64_val (w64_add d (w64 8))) (* 8 k)) 18446744073709551616)
+           (rw ea)
+           (arith hd))
+         (have hs2 (< (+ (w64_val (w64_add s (w64 8))) (* 8 k)) 18446744073709551616)
+           (rw es)
+           (arith hs))
+         (have hap2
+           (or (<= (+ (w64_val (w64_add d (w64 8))) (* 8 k)) (w64_val (w64_add s (w64 8))))
+             (<= (+ (w64_val (w64_add s (w64 8))) (* 8 k)) (w64_val (w64_add d (w64 8)))))
+           (rw ea)
+           (rw es)
+           (cases hap ((inl (h) (apply Or.inl ((arith h)))) (inr (h) (apply Or.inr ((arith h)))))))
+         (have h8 (<= 8 (* 8 (+ k 1))) (arith))
+         (have e8 (= (- (* 8 (+ k 1)) 8) (* 8 k)) (arith))
+         (have hso
+           (same_outside m (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+             (w64_val d)
+             (+ (w64_val d) 8))
+           (exact
+             (same_outside_put64 m m (w64_val d) (+ (w64_val d) 8) (w64_val d)
+               (w64_val (w64 (mem_le64 m (w64_val s))))
+               (same_outside_refl m (w64_val d) (+ (w64_val d) 8))
+               (Nat.le_refl (w64_val d))
+               (Nat.le_refl (+ (w64_val d) 8)))))
+         (have hso2
+           (same_outside (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+             (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+               (w64_add d (w64 8))
+               (w64_add s (w64 8))
+               (* 8 k))
+             (w64_val (w64_add d (w64 8)))
+             (+ (w64_val (w64_add d (w64 8))) (* 8 k)))
+           (exact
+             (cp_outside k (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+               (w64_add d (w64 8))
+               (w64_add s (w64 8))
+               hd2)))
+         ;; the words after the first: the hypothesis, on the memory with the first word stored
+         (have p2
+           (=
+             (mem_bytes
+               (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_add d (w64 8))
+                 (w64_add s (w64 8))
+                 (* 8 k))
+               (+ (w64_val d) 8)
+               (* 8 k))
+             (mem_bytes m (+ (w64_val s) 8) (* 8 k)))
+           (have q1
+             (=
+               (mem_bytes
+                 (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                   (w64_add d (w64 8))
+                   (w64_add s (w64 8))
+                   (* 8 k))
+                 (w64_val (w64_add d (w64 8)))
+                 (* 8 k))
+               (mem_bytes (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_val (w64_add s (w64 8)))
+                 (* 8 k)))
+             (exact
+               (ih (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_add d (w64 8))
+                 (w64_add s (w64 8))
+                 hd2
+                 hs2
+                 hap2)))
+           (have q2
+             (=
+               (mem_bytes (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (+ (w64_val s) 8)
+                 (* 8 k))
+               (mem_bytes m (+ (w64_val s) 8) (* 8 k)))
+             (have ho
+               (or (<= (+ (+ (w64_val s) 8) (* 8 k)) (w64_val d))
+                 (<= (+ (w64_val d) 8) (+ (w64_val s) 8)))
+               (cases hap
+                 ((inl (h) (apply Or.inr ((arith h)))) (inr (h) (apply Or.inl ((arith h)))))))
+             (exact
+               (mem_bytes_outside m
+                 (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_val d)
+                 (+ (w64_val d) 8)
+                 hso
+                 (* 8 k)
+                 (+ (w64_val s) 8)
+                 ho)))
+           (rw (<- ea))
+           (rw q1)
+           (rw es)
+           (exact q2))
+         ;; the first word: what was stored, the word that stood at s
+         (have p1
+           (=
+             (mem_bytes
+               (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_add d (w64 8))
+                 (w64_add s (w64 8))
+                 (* 8 k))
+               (w64_val d)
+               8)
+             (mem_bytes m (w64_val s) 8))
+           (have ho
+             (or (<= (+ (w64_val d) 8) (w64_val (w64_add d (w64 8))))
+               (<= (+ (w64_val (w64_add d (w64 8))) (* 8 k)) (w64_val d)))
+             (apply Or.inl ((rw ea) (exact (Nat.le_refl (+ (w64_val d) 8))))))
+           (have r1
+             (=
+               (mem_bytes
+                 (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                   (w64_add d (w64 8))
+                   (w64_add s (w64 8))
+                   (* 8 k))
+                 (w64_val d)
+                 8)
+               (mem_bytes (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_val d)
+                 8))
+             (exact
+               (mem_bytes_outside (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                   (w64_add d (w64 8))
+                   (w64_add s (w64 8))
+                   (* 8 k))
+                 (w64_val (w64_add d (w64 8)))
+                 (+ (w64_val (w64_add d (w64 8))) (* 8 k))
+                 hso2
+                 8
+                 (w64_val d)
+                 ho)))
+           (have hv (= (w64_val (w64 (mem_le64 m (w64_val s)))) (mem_le64 m (w64_val s)))
+             (exact (w64_val_small (mem_le64 m (w64_val s)) (le64_lt m (w64_val s)))))
+           (have r2
+             (=
+               (mem_le64 (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_val d))
+               (mem_le64 m (w64_val s)))
+             (rw (le64_put64_same m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s))))))
+             (rw hv)
+             (exact (Nat.mod_eq_of_lt (le64_lt m (w64_val s)))))
+           (rw r1)
+           (rw
+             (le64_bytes (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+               (w64_val d)))
+           (rw r2)
+           (exact (Eq.symm (le64_bytes m (w64_val s)))))
+         (rw (cp_step m d s k))
+         (rw
+           (<-
+             (mem_bytes_split
+               (cp (mem_put64 m (w64_val d) (w64_val (w64 (mem_le64 m (w64_val s)))))
+                 (w64_add d (w64 8))
+                 (w64_add s (w64 8))
+                 (* 8 k))
+               (w64_val d)
+               (* 8 (+ k 1))
+               8
+               h8)))
+         (rw (<- (mem_bytes_split m (w64_val s) (* 8 (+ k 1)) 8 h8)))
+         (rw e8)
+         (rw p1)
+         (rw p2)
+         rfl)))))
+
+;; ---- THE BUFFER ------------------------------------------------------------------------------------
+;; A range the memory module granted beside `R0` for the count C — C in its first word, the
+;; bytes `bs` from its seventeenth byte, within the count —, C whole words and a round's size
+;; at least
+(def whole_at ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat))) Prop
+  (and (= (grantable R0 a (pages C)) true)
+    (and (= (mem_le64 m a) C)
+      (and (= (mem_bytes m (+ a 16) (List.length bs)) bs)
+        (and (<= (+ 16 (List.length bs)) C) (and (= (% C 8) 0) (<= 65536 C)))))))
+;; such a buffer with room for a round after its bytes, the memory as it was on all `R0` holds:
+;; what `ensure` leaves
+(def roomy ((R0 (List Seg)) (m Mem) (bs (List Nat)) (v (BitVec 64)) (m2 Mem) (s (List Seg))) Prop
+  (exists ((a2 Nat))
+    (exists ((C2 Nat))
+      (and (= v (w64 a2))
+        (and (= s (cons (MkSeg a2 (+ a2 (pages C2)) 14) R0))
+          (and (whole_at R0 m2 a2 C2 bs)
+            (and (<= (+ (+ 16 (List.length bs)) 65536) C2) (kept_on R0 m m2))))))))
+;; and one that holds a whole file, the count of its bytes in its second word: what the
+;; rounds leave
+(def whole_got ((R0 (List Seg)) (m Mem) (bs (List Nat)) (v (BitVec 64)) (m2 Mem) (s (List Seg)))
+  Prop
+  (exists ((a2 Nat))
+    (exists ((C2 Nat))
+      (and (= v (w64 a2))
+        (and (= s (cons (MkSeg a2 (+ a2 (pages C2)) 14) R0))
+          (and (whole_at R0 m2 a2 C2 bs)
+            (and (= (mem_le64 m2 (+ a2 8)) (List.length bs)) (kept_on R0 m m2))))))))
+
+;; what a buffer's facts give of its numbers
+(theorem wa_top
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (<= (+ a (pages C)) 140737488355328)
+  (exact (And.left (And.right (And.right (grantable_inv R0 a (pages C) (And.left hw)))))))
+(theorem wa_fit
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (<= (+ 16 (List.length bs)) C)
+  (exact (And.left (And.right (And.right (And.right hw))))))
+(theorem wa_big
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (<= 65536 C)
+  (exact (And.right (And.right (And.right (And.right (And.right hw)))))))
+;; the count, as a word's number
+(theorem wh_cap_val
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (= (w64_val (w64 C)) C)
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h64 (< C 18446744073709551616) (arith ht hp))
+    (exact (w64_val_small C h64))))
+(theorem wh_two_val
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (= (w64_val (w64_add (w64 C) (w64 C))) (+ C C))
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h64 (< (+ C C) 18446744073709551616) (arith ht hp))
+    (exact (num_add h64 (wh_cap_val R0 m a C bs hw) (wh_cap_val R0 m a C bs hw)))))
+;; THE COUNT LOADED from the buffer's first word
+(theorem wh_cap_ld
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (ls (List (BitVec 64)))
+   (e IExp)
+   (hw (whole_at R0 m a C bs))
+   (he (= (ieval (cons (MkSeg a (+ a (pages C)) 14) R0) ls m e) (some (w64 a)))))
+  (= (ieval (cons (MkSeg a (+ a (pages C)) 14) R0) ls m (ELoad e)) (some (w64 C)))
+  (by
+    (have hf (= (grantable R0 a (pages C)) true) (exact (And.left hw)))
+    (have hc (= (mem_le64 m a) C) (exact (And.left (And.right hw))))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have h8 (<= 8 C) (arith h16))
+    (have hn (<= 8 (pages C)) (exact (pages_room 8 C h8)))
+    (rw
+      (ieval_load (cons (MkSeg a (+ a (pages C)) 14) R0) ls m e (w64 a) he
+        (granted_rd0 R0 a (pages C) hf hn)))
+    (rw (granted_val R0 a (pages C) hf))
+    (rw hc)
+    rfl))
+;; the room after the bytes, as the code computes it
+(theorem wh_room_val
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (hw (whole_at R0 m a C bs))
+   (hl (= (w64_val l) (List.length bs))))
+  (= (w64_val (w64_sub (w64_sub (w64 C) l) (w64 16))) (- (- C (List.length bs)) 16))
+  (by
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have h1 (<= (List.length bs) C) (arith h16))
+    (have h2 (<= 16 (- C (List.length bs))) (arith h16))
+    (have e1 (= (w64_val (w64_sub (w64 C) l)) (- C (List.length bs)))
+      (exact (num_sub h1 (wh_cap_val R0 m a C bs hw) hl)))
+    (exact (num_sub_lit h2 e1))))
+;; THE BUFFER GIVEN IS ROOMY where the test of its room says so
+(theorem roomy_same
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (hw (whole_at R0 m a C bs))
+   (hl (= (w64_val l) (List.length bs)))
+   (hc (= (icmp CLtu (w64_sub (w64_sub (w64 C) l) (w64 16)) (w64 65536)) false)))
+  (roomy R0 m bs (w64 a) m (cons (MkSeg a (+ a (pages C)) 14) R0))
+  (by
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have hnl (Not (< (w64_val (w64_sub (w64_sub (w64 C) l) (w64 16))) (w64_val (w64 65536))))
+      (exact (ltu_denies (w64_sub (w64_sub (w64 C) l) (w64 16)) (w64 65536) hc)))
+    (have hnl1 (Not (< (w64_val (w64_sub (w64_sub (w64 C) l) (w64 16))) 65536)) (exact hnl))
+    (have hnl2 (Not (< (- (- C (List.length bs)) 16) 65536))
+      (rw (<- (wh_room_val R0 m a C bs l hw hl)))
+      (exact hnl1))
+    (have hroom (<= (+ (+ 16 (List.length bs)) 65536) C) (arith hnl2 h16))
+    (unfold roomy)
+    (apply (Exists.intro a)
+      ((apply (Exists.intro C)
+         ((exact
+            (And.intro (Eq.refl (w64 a))
+              (And.intro (Eq.refl (cons (MkSeg a (+ a (pages C)) 14) R0))
+                (And.intro hw (And.intro hroom (kept_refl R0 m))))))))))))
+
+;; ---- the new range, of twice the count, beside the old one -----------------------------------------
+;; (its count as the request states it: K is the pages of the word of twice the count)
+(theorem wh_two_room
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (<= (+ C C) (pages (w64_val (w64_add (w64 C) (w64 C)))))
+  (by (rw (wh_two_val R0 m a C bs hw)) (exact (pages_ge (+ C C)))))
+;; the copy's destination: the first C bytes of the new range, to write
+(theorem wh_new_mapped
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (a2 Nat)
+   (hw (whole_at R0 m a C bs))
+   (hf
+     (=
+       (grantable (cons (MkSeg a (+ a (pages C)) 14) R0) a2
+         (pages (w64_val (w64_add (w64 C) (w64 C)))))
+       true)))
+  (=
+    (mapped
+      (cons (MkSeg a2 (+ a2 (pages (w64_val (w64_add (w64 C) (w64 C))))) 14)
+        (cons (MkSeg a (+ a (pages C)) 14) R0))
+      (w64_val (w64 a2))
+      C
+      2)
+    true)
+  (by
+    (have b2 (= (band 14 2) 2) (decide))
+    (have hk (<= (+ C C) (pages (w64_val (w64_add (w64 C) (w64 C)))))
+      (exact (wh_two_room R0 m a C bs hw)))
+    (have h2 (<= (+ a2 C) (+ a2 (pages (w64_val (w64_add (w64 C) (w64 C)))))) (arith hk))
+    (rw
+      (granted_val (cons (MkSeg a (+ a (pages C)) 14) R0) a2
+        (pages (w64_val (w64_add (w64 C) (w64 C))))
+        hf))
+    (exact
+      (mapped_head (MkSeg a2 (+ a2 (pages (w64_val (w64_add (w64 C) (w64 C))))) 14)
+        (cons (MkSeg a (+ a (pages C)) 14) R0)
+        a2
+        C
+        2
+        (seg_holds_in a2 (+ a2 (pages (w64_val (w64_add (w64 C) (w64 C))))) 14 a2 C 2
+          (Nat.le_refl a2)
+          h2
+          b2)))))
+(theorem wh_new_top
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (a2 Nat)
+   (hw (whole_at R0 m a C bs))
+   (hf
+     (=
+       (grantable (cons (MkSeg a (+ a (pages C)) 14) R0) a2
+         (pages (w64_val (w64_add (w64 C) (w64 C)))))
+       true)))
+  (<= (+ (w64_val (w64 a2)) C) 140737488355328)
+  (by
+    (have hk (<= (+ C C) (pages (w64_val (w64_add (w64 C) (w64 C)))))
+      (exact (wh_two_room R0 m a C bs hw)))
+    (have ht (<= (+ a2 (pages (w64_val (w64_add (w64 C) (w64 C))))) 140737488355328)
+      (exact
+        (And.left
+          (And.right
+            (And.right
+              (grantable_inv (cons (MkSeg a (+ a (pages C)) 14) R0) a2
+                (pages (w64_val (w64_add (w64 C) (w64 C))))
+                hf))))))
+    (rw
+      (granted_val (cons (MkSeg a (+ a (pages C)) 14) R0) a2
+        (pages (w64_val (w64_add (w64 C) (w64 C))))
+        hf))
+    (arith hk ht)))
+;; the copy's source: the old range's first C bytes, to read, under any range before it
+(theorem wh_old_mapped
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (s Seg) (hw (whole_at R0 m a C bs)))
+  (= (mapped (cons s (cons (MkSeg a (+ a (pages C)) 14) R0)) (w64_val (w64 a)) C 4) true)
+  (by
+    (have b4 (= (band 14 4) 4) (decide))
+    (have hf (= (grantable R0 a (pages C)) true) (exact (And.left hw)))
+    (have h2 (<= (+ a C) (+ a (pages C))) (exact (Nat.add_le_add_left (pages_ge C) a)))
+    (have h0 (= (mapped (cons (MkSeg a (+ a (pages C)) 14) R0) a C 4) true)
+      (exact
+        (mapped_head (MkSeg a (+ a (pages C)) 14) R0 a C 4
+          (seg_holds_in a (+ a (pages C)) 14 a C 4 (Nat.le_refl a) h2 b4))))
+    (rw (granted_val R0 a (pages C) hf))
+    (exact (mapped_app_right (cons s nil) (cons (MkSeg a (+ a (pages C)) 14) R0) a C 4 h0))))
+(theorem wh_old_top
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (<= (+ (w64_val (w64 a)) C) 140737488355328)
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (rw (granted_val R0 a (pages C) (And.left hw)))
+    (arith ht hp)))
+;; the new range's first word, where the new count is stored
+(theorem wh_new_room8
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (<= 8 (pages (w64_val (w64_add (w64 C) (w64 C)))))
+  (by
+    (have hk (<= (+ C C) (pages (w64_val (w64_add (w64 C) (w64 C)))))
+      (exact (wh_two_room R0 m a C bs hw)))
+    (have hb (<= 65536 C) (exact (wa_big R0 m a C bs hw)))
+    (arith hk hb)))
+;; THE OLD RANGE GIVEN BACK: it is the second of the ranges, and the count the module is
+;; handed is the count it was asked for
+(theorem wh_seg_out
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (a2 Nat)
+   (hw (whole_at R0 m a C bs))
+   (hf
+     (=
+       (grantable (cons (MkSeg a (+ a (pages C)) 14) R0) a2
+         (pages (w64_val (w64_add (w64 C) (w64 C)))))
+       true)))
+  (=
+    (seg_out
+      (cons (MkSeg a2 (+ a2 (pages (w64_val (w64_add (w64 C) (w64 C))))) 14)
+        (cons (MkSeg a (+ a (pages C)) 14) R0))
+      (w64_val (w64 a))
+      (pages (w64_val (w64 C))))
+    (some (cons (MkSeg a2 (+ a2 (pages (w64_val (w64_add (w64 C) (w64 C))))) 14) R0)))
+  (by
+    (have hb (<= 65536 C) (exact (wa_big R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have hn (< 0 (pages C)) (arith hb hp))
+    (have h8 (<= 8 (pages (w64_val (w64_add (w64 C) (w64 C)))))
+      (exact (wh_new_room8 R0 m a C bs hw)))
+    (have hk (< 0 (pages (w64_val (w64_add (w64 C) (w64 C))))) (arith h8))
+    (rw (wh_cap_val R0 m a C bs hw))
+    (exact
+      (seg_out_second R0 a (pages C) a2 (pages (w64_val (w64_add (w64 C) (w64 C)))) hn hk
+        (And.left hw)
+        hf))))
+
+;; ---- the grown buffer ------------------------------------------------------------------------------
+;; a range that lies clear of another lies before it or after it
+(theorem seg_clear_apart ((s Seg) (a Nat) (n Nat) (h (= (seg_clear s a n) true)))
+  (or (<= (+ a n) (Seg.lo s)) (<= (Seg.hi s) a))
+  (by
+    (cases (Nat.decLe (+ a n) (Seg.lo s))
+      ((isTrue (g) (exact (Or.inl g)))
+       (isFalse (g)
+         (cases (Nat.decLe (Seg.hi s) a)
+           ((isTrue (g3) (exact (Or.inr g3)))
+            (isFalse (g3)
+              (have hx (= (seg_clear s a n) false)
+                (rw seg_clear.eq_1)
+                (rw (if_neg g))
+                (rw (if_neg g3))
+                rfl)
+              (exact (absurd (Eq.trans (Eq.symm hx) h) Bool.false_ne_true))))))))))
+;; the copy of a count of whole words between two stretches that lie apart, at addresses that
+;; are numbers: the bytes arrive, and nothing outside where they go is written
+(theorem cp_whole
+  ((Z Mem)
+   (a2 Nat)
+   (a Nat)
+   (C Nat)
+   (h8 (= (% C 8) 0))
+   (h2 (<= (+ a2 C) 140737488355328))
+   (h1 (<= (+ a C) 140737488355328))
+   (hap (or (<= (+ a2 C) a) (<= (+ a C) a2))))
+  (and (= (mem_bytes (cp Z (w64 a2) (w64 a) C) a2 C) (mem_bytes Z a C))
+    (same_outside Z (cp Z (w64 a2) (w64 a) C) a2 (+ a2 C)))
+  (by
+    (have ha2 (< a2 18446744073709551616) (arith h2))
+    (have ha (< a 18446744073709551616) (arith h1))
+    (have ea2 (= (w64_val (w64 a2)) a2) (exact (w64_val_small a2 ha2)))
+    (have ea (= (w64_val (w64 a)) a) (exact (w64_val_small a ha)))
+    (have d (= (+ (* 8 (/ C 8)) (% C 8)) C) (exact (Nat.div_add_mod C 8)))
+    (have eC (= (* 8 (/ C 8)) C) (arith d h8))
+    (have hd (< (+ (w64_val (w64 a2)) (* 8 (/ C 8))) 18446744073709551616)
+      (rw ea2)
+      (rw eC)
+      (arith h2))
+    (have hs (< (+ (w64_val (w64 a)) (* 8 (/ C 8))) 18446744073709551616)
+      (rw ea)
+      (rw eC)
+      (arith h1))
+    (have hapw
+      (or (<= (+ (w64_val (w64 a2)) (* 8 (/ C 8))) (w64_val (w64 a)))
+        (<= (+ (w64_val (w64 a)) (* 8 (/ C 8))) (w64_val (w64 a2))))
+      (rw ea2)
+      (rw ea)
+      (rw eC)
+      (exact hap))
+    (have cbg
+      (forall ((A2 Nat) (A Nat) (N Nat))
+        (-> (= (w64_val (w64 a2)) A2) (= (w64_val (w64 a)) A) (= (* 8 (/ C 8)) N)
+          (= (mem_bytes (cp Z (w64 a2) (w64 a) N) A2 N) (mem_bytes Z A N))))
+      (intro A2 A N e1 e2 e3)
+      (rw (<- e1))
+      (rw (<- e2))
+      (rw (<- e3))
+      (exact (cp_bytes (/ C 8) Z (w64 a2) (w64 a) hd hs hapw)))
+    (have cog
+      (forall ((A2 Nat) (N Nat))
+        (-> (= (w64_val (w64 a2)) A2) (= (* 8 (/ C 8)) N)
+          (same_outside Z (cp Z (w64 a2) (w64 a) N) A2 (+ A2 N))))
+      (intro A2 N e1 e3)
+      (rw (<- e1))
+      (rw (<- e3))
+      (exact (cp_outside (/ C 8) Z (w64 a2) (w64 a) hd)))
+    (exact (And.intro (cbg a2 a C ea2 ea eC) (cog a2 C ea2 eC)))))
+;; THE BUFFER AFTER IT GREW: a range of the count T, twice the old one, granted beside `R0`
+;; and clear of the old range; its memory P, into which the old range's first C bytes were
+;; copied from a memory Z that is m but in the new range; T stored in its first word. It
+;; holds the bytes the old one held, and what `R0` holds is as it was
+(theorem grown_at
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (a2 Nat)
+   (Z Mem)
+   (P Mem)
+   (T Nat)
+   (hw (whole_at R0 m a C bs))
+   (hf0 (= (grantable R0 a2 (pages T)) true))
+   (hT (= T (+ C C)))
+   (hZ (same_outside m Z a2 (+ a2 (pages T))))
+   (hPb (= (mem_bytes P a2 C) (mem_bytes Z a C)))
+   (hPo (same_outside Z P a2 (+ a2 C)))
+   (hap (or (<= (+ a2 (pages T)) a) (<= (+ a (pages C)) a2))))
+  (and (whole_at R0 (mem_put64 P a2 T) a2 T bs) (kept_on R0 m (mem_put64 P a2 T)))
+  (by
+    (have gi
+      (and (= (% a2 4096) 0)
+        (and (<= 65536 a2)
+          (and (<= (+ a2 (pages T)) 140737488355328) (= (clear R0 a2 (pages T)) true))))
+      (exact (grantable_inv R0 a2 (pages T) hf0)))
+    (have ht2 (<= (+ a2 (pages T)) 140737488355328) (exact (And.left (And.right (And.right gi)))))
+    (have hcl0 (= (clear R0 a2 (pages T)) true) (exact (And.right (And.right (And.right gi)))))
+    (have hK (<= T (pages T)) (exact (pages_ge T)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have hbig (<= 65536 C) (exact (wa_big R0 m a C bs hw)))
+    (have hC8 (= (% C 8) 0) (exact (And.left (And.right (And.right (And.right (And.right hw)))))))
+    (have hbs (= (mem_bytes m (+ a 16) (List.length bs)) bs)
+      (exact (And.left (And.right (And.right hw)))))
+    (have hT64 (< T 18446744073709551616) (arith ht2 hK))
+    ;; the count in the first word
+    (have c2 (= (mem_le64 (mem_put64 P a2 T) a2) T)
+      (rw (le64_put64_same P a2 T))
+      (exact (Nat.mod_eq_of_lt hT64)))
+    ;; the bytes: under the word stored, the copy's, the old memory's
+    (have s1
+      (= (mem_bytes (mem_put64 P a2 T) (+ a2 16) (List.length bs))
+        (mem_bytes P (+ a2 16) (List.length bs)))
+      (have ho (or (<= (+ (+ a2 16) (List.length bs)) a2) (<= (+ a2 8) (+ a2 16)))
+        (apply Or.inr ((arith))))
+      (exact
+        (mem_bytes_outside P (mem_put64 P a2 T) a2 (+ a2 8)
+          (same_outside_put64 P P a2 (+ a2 8) a2 T (same_outside_refl P a2 (+ a2 8))
+            (Nat.le_refl a2)
+            (Nat.le_refl (+ a2 8)))
+          (List.length bs)
+          (+ a2 16)
+          ho)))
+    (have h16C (<= 16 C) (arith h16))
+    (have hLC (<= (List.length bs) (- C 16)) (arith h16))
+    (have s2 (= (mem_bytes P (+ a2 16) (List.length bs)) (mem_bytes Z (+ a 16) (List.length bs)))
+      (rw (<- (mem_bytes_take P (List.length bs) (+ a2 16) (- C 16) hLC)))
+      (rw (<- (mem_bytes_drop P 16 a2 C h16C)))
+      (rw hPb)
+      (rw (mem_bytes_drop Z 16 a C h16C))
+      (exact (mem_bytes_take Z (List.length bs) (+ a 16) (- C 16) hLC)))
+    (have s3 (= (mem_bytes Z (+ a 16) (List.length bs)) (mem_bytes m (+ a 16) (List.length bs)))
+      (have ho (or (<= (+ (+ a 16) (List.length bs)) a2) (<= (+ a2 (pages T)) (+ a 16)))
+        (cases hap
+          ((inl (h) (apply Or.inr ((arith h)))) (inr (h) (apply Or.inl ((arith h h16 hp)))))))
+      (exact (mem_bytes_outside m Z a2 (+ a2 (pages T)) hZ (List.length bs) (+ a 16) ho)))
+    (have c3 (= (mem_bytes (mem_put64 P a2 T) (+ a2 16) (List.length bs)) bs)
+      (rw s1)
+      (rw s2)
+      (rw s3)
+      (exact hbs))
+    (have c4 (<= (+ 16 (List.length bs)) T) (arith h16 hT))
+    (have c5 (= (% T 8) 0) (rw hT) (rw (Nat.add_mod C C 8)) (rw hC8) rfl)
+    (have c6 (<= 65536 T) (arith hbig hT))
+    (have hwa (whole_at R0 (mem_put64 P a2 T) a2 T bs)
+      (exact (And.intro hf0 (And.intro c2 (And.intro c3 (And.intro c4 (And.intro c5 c6)))))))
+    (have hk (kept_on R0 m (mem_put64 P a2 T))
+      (unfold kept_on)
+      (intro x hx)
+      (have ox (or (< x a2) (<= (+ a2 (pages T)) x))
+        (exact (held_outside R0 a2 (pages T) x hcl0 hx)))
+      (have o8 (or (< x a2) (<= (+ a2 8) x))
+        (cases ox
+          ((inl (h) (apply Or.inl ((exact h)))) (inr (h) (apply Or.inr ((arith h hK hbig hT)))))))
+      (have oC (or (< x a2) (<= (+ a2 C) x))
+        (cases ox ((inl (h) (apply Or.inl ((exact h)))) (inr (h) (apply Or.inr ((arith h hK hT)))))))
+      (have g1 (= (mem_get (mem_put64 P a2 T) x) (mem_get P x))
+        (exact (mem_put64_other P a2 T x o8)))
+      (have g2 (= (mem_get P x) (mem_get Z x)) (exact (hPo x oC)))
+      (have g3 (= (mem_get Z x) (mem_get m x)) (exact (hZ x ox)))
+      (rw g1)
+      (rw g2)
+      (exact g3))
+    (exact (And.intro hwa hk))))
+;; THE GROW BRANCH'S RETURN: the new range granted beside the old one and `R0`, the old
+;; range's words copied into its zeros, twice the count stored — a roomy buffer
+(theorem roomy_grown
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (a2 Nat)
+   (m1 Mem)
+   (hw (whole_at R0 m a C bs))
+   (hf
+     (=
+       (grantable (cons (MkSeg a (+ a (pages C)) 14) R0) a2
+         (pages (w64_val (w64_add (w64 C) (w64 C)))))
+       true))
+   (hm
+     (unchanged (cp (mem_zero m a2 (pages (w64_val (w64_add (w64 C) (w64 C))))) (w64 a2) (w64 a) C)
+       m1)))
+  (roomy R0 m bs (w64 a2) (mem_put64 m1 (w64_val (w64 a2)) (w64_val (w64_add (w64 C) (w64 C))))
+    (cons (MkSeg a2 (+ a2 (pages (w64_val (w64_add (w64 C) (w64 C))))) 14) R0))
+  (by
+    (have e2 (= (w64_val (w64_add (w64 C) (w64 C))) (+ C C)) (exact (wh_two_val R0 m a C bs hw)))
+    (have key
+      (forall ((T Nat))
+        (-> (= T (+ C C)) (= (grantable (cons (MkSeg a (+ a (pages C)) 14) R0) a2 (pages T)) true)
+          (unchanged (cp (mem_zero m a2 (pages T)) (w64 a2) (w64 a) C) m1)
+          (roomy R0 m bs (w64 a2) (mem_put64 m1 (w64_val (w64 a2)) T)
+            (cons (MkSeg a2 (+ a2 (pages T)) 14) R0))))
+      (intro T hT hf2 hm2)
+      (have em (= m1 (cp (mem_zero m a2 (pages T)) (w64 a2) (w64 a) C)) (exact hm2))
+      (have gi
+        (and (= (% a2 4096) 0)
+          (and (<= 65536 a2)
+            (and (<= (+ a2 (pages T)) 140737488355328)
+              (= (clear (cons (MkSeg a (+ a (pages C)) 14) R0) a2 (pages T)) true))))
+        (exact (grantable_inv (cons (MkSeg a (+ a (pages C)) 14) R0) a2 (pages T) hf2)))
+      (have ht2 (<= (+ a2 (pages T)) 140737488355328) (exact (And.left (And.right (And.right gi)))))
+      (have hcl (= (clear (cons (MkSeg a (+ a (pages C)) 14) R0) a2 (pages T)) true)
+        (exact (And.right (And.right (And.right gi)))))
+      (have hap (or (<= (+ a2 (pages T)) a) (<= (+ a (pages C)) a2))
+        (exact
+          (seg_clear_apart (MkSeg a (+ a (pages C)) 14) a2 (pages T)
+            (clear_head (MkSeg a (+ a (pages C)) 14) R0 a2 (pages T) hcl))))
+      (have hf0 (= (grantable R0 a2 (pages T)) true)
+        (exact (grantable_under (MkSeg a (+ a (pages C)) 14) R0 a2 (pages T) hf2)))
+      (have hK (<= T (pages T)) (exact (pages_ge T)))
+      (have hp (<= C (pages C)) (exact (pages_ge C)))
+      (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+      (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+      (have hbig (<= 65536 C) (exact (wa_big R0 m a C bs hw)))
+      (have hC8 (= (% C 8) 0) (exact (And.left (And.right (And.right (And.right (And.right hw)))))))
+      (have ea2 (= (w64_val (w64 a2)) a2)
+        (exact (granted_val (cons (MkSeg a (+ a (pages C)) 14) R0) a2 (pages T) hf2)))
+      (have h2 (<= (+ a2 C) 140737488355328) (arith ht2 hK hT))
+      (have h1 (<= (+ a C) 140737488355328) (arith ht hp))
+      (have hapC (or (<= (+ a2 C) a) (<= (+ a C) a2))
+        (cases hap
+          ((inl (h) (apply Or.inl ((arith h hK hT)))) (inr (h) (apply Or.inr ((arith h hp)))))))
+      (have cw
+        (and
+          (= (mem_bytes (cp (mem_zero m a2 (pages T)) (w64 a2) (w64 a) C) a2 C)
+            (mem_bytes (mem_zero m a2 (pages T)) a C))
+          (same_outside (mem_zero m a2 (pages T)) (cp (mem_zero m a2 (pages T)) (w64 a2) (w64 a) C)
+            a2
+            (+ a2 C)))
+        (exact (cp_whole (mem_zero m a2 (pages T)) a2 a C hC8 h2 h1 hapC)))
+      (have hZ (same_outside m (mem_zero m a2 (pages T)) a2 (+ a2 (pages T)))
+        (unfold same_outside)
+        (intro x hx)
+        (exact (mem_zero_out (pages T) m a2 x hx)))
+      (have g
+        (and
+          (whole_at R0 (mem_put64 (cp (mem_zero m a2 (pages T)) (w64 a2) (w64 a) C) a2 T) a2 T bs)
+          (kept_on R0 m (mem_put64 (cp (mem_zero m a2 (pages T)) (w64 a2) (w64 a) C) a2 T)))
+        (exact
+          (grown_at R0 m a C bs a2 (mem_zero m a2 (pages T))
+            (cp (mem_zero m a2 (pages T)) (w64 a2) (w64 a) C)
+            T
+            hw
+            hf0
+            hT
+            hZ
+            (And.left cw)
+            (And.right cw)
+            hap)))
+      (have hroom (<= (+ (+ 16 (List.length bs)) 65536) T) (arith h16 hbig hT))
+      (rw em)
+      (rw ea2)
+      (unfold roomy)
+      (apply (Exists.intro a2)
+        ((apply (Exists.intro T)
+           ((exact
+              (And.intro (Eq.refl (w64 a2))
+                (And.intro (Eq.refl (cons (MkSeg a2 (+ a2 (pages T)) 14) R0))
+                  (And.intro (And.left g) (And.intro hroom (And.right g)))))))))))
+    (exact (key (w64_val (w64_add (w64 C) (w64 C))) e2 hf hm))))
+
+;; ---- a call of `ensure`, taken by what it leaves ----------------------------------------------------
+;; What follows is tied AT THE RANGES WITH THE ROOMY BUFFER FIRST, the local holding its
+;; address, with the buffer's facts as hypotheses of their own (a relation handed on whole
+;; would stand folded in what follows)
+(theorem fat_ensure_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (i Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (vs (List (BitVec 64)))
+   (R0 (List Seg))
+   (a Nat)
+   (l (BitVec 64))
+   (bs (List Nat))
+   (dc Nat)
+   (hvs (= (ievals rs ls m es) (some vs)))
+   (hv (= vs (cons (w64 a) (cons l nil))))
+   (hg (= (fn_at p i) (some wh_code1)))
+   (hc (fn_ties_gin p wx rs wh_code1 (cons (w64 a) (cons l nil)) m wc (roomy R0 m bs) wc dc st))
+   (hd (<= dc dp))
+   (hgrow (grows wc w))
+   (hlive
+     (forall ((a2 Nat) (C2 Nat) (m1 Mem))
+       (-> (kept_on R0 m m1) (<= (+ (+ 16 (List.length bs)) 65536) C2) (whole_at R0 m1 a2 C2 bs)
+         (ties_fat p wx (cons (MkSeg a2 (+ a2 (pages C2)) 14) R0) k (upd ls x (w64 a2)) m1 wc G w dp
+           st)))))
+  (ties_fat p wx rs (SCall x (CFn i) es k) ls m wc G w dp st)
+  (by
+    (have hes (= (ievals rs ls m es) (some (cons (w64 a) (cons l nil)))) (rw (<- hv)) (exact hvs))
+    (apply (fat_call_g wh_code1 (cons (w64 a) (cons l nil)) (roomy R0 m bs) dc) ((exact hes))
+      ((exact hg))
+      ((exact hc))
+      ((exact hd))
+      ((exact hgrow))
+      ((intro v1 m1 s1 h)
+       (cases h
+         ((intro (a2 h2)
+            (cases h2
+              ((intro (C2 g) (rw (And.left g)) (rw (And.left (And.right g)))
+                 (exact
+                   (hlive a2 C2 m1 (And.right (And.right (And.right (And.right g))))
+                     (And.left (And.right (And.right (And.right g))))
+                     (And.left (And.right (And.right g)))))))))))))))
+
+;; ---- a round ---------------------------------------------------------------------------------------
+;; where a round reads to: the address after the bytes read so far
+(theorem wh_dst_val
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (hw (whole_at R0 m a C bs))
+   (hl (= (w64_val l) (List.length bs))))
+  (= (w64_val (w64_add (w64_add (w64 a) (w64 16)) l)) (+ (+ a 16) (List.length bs)))
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have k1 (< (+ a 16) 18446744073709551616) (arith ht hp h16))
+    (have k2 (< (+ (+ a 16) (List.length bs)) 18446744073709551616) (arith ht hp h16))
+    (have e1 (= (w64_val (w64_add (w64 a) (w64 16))) (+ a 16))
+      (exact (num_add_lit k1 (granted_val R0 a (pages C) (And.left hw)))))
+    (exact (num_add k2 e1 hl))))
+;; a round's room: 65536 bytes there, to write, below the top
+(theorem wh_round_mapped
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (hw (whole_at R0 m a C bs))
+   (hr (<= (+ (+ 16 (List.length bs)) 65536) C))
+   (hl (= (w64_val l) (List.length bs))))
+  (=
+    (mapped (cons (MkSeg a (+ a (pages C)) 14) R0) (w64_val (w64_add (w64_add (w64 a) (w64 16)) l))
+      65536
+      2)
+    true)
+  (by
+    (have b2 (= (band 14 2) 2) (decide))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h1 (<= a (+ (+ a 16) (List.length bs))) (arith))
+    (have h2 (<= (+ (+ (+ a 16) (List.length bs)) 65536) (+ a (pages C))) (arith hr hp))
+    (rw (wh_dst_val R0 m a C bs l hw hl))
+    (exact
+      (mapped_head (MkSeg a (+ a (pages C)) 14) R0 (+ (+ a 16) (List.length bs)) 65536 2
+        (seg_holds_in a (+ a (pages C)) 14 (+ (+ a 16) (List.length bs)) 65536 2 h1 h2 b2)))))
+(theorem wh_round_top
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (hw (whole_at R0 m a C bs))
+   (hr (<= (+ (+ 16 (List.length bs)) 65536) C))
+   (hl (= (w64_val l) (List.length bs))))
+  (<= (+ (w64_val (w64_add (w64_add (w64 a) (w64 16)) l)) 65536) 140737488355328)
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (rw (wh_dst_val R0 m a C bs l hw hl))
+    (arith ht hp hr)))
+;; NO ROUND IS LEFT ONLY WHERE NO BUFFER COULD BE: the rounds' bound says the bytes read are
+;; 2^47 by then, and a buffer's range ends at or below 2^47. So a test of the code is settled
+;; in the case of no round left, as a loop's is whose bound is its count (wl.shard
+;; `wl_done_nil`) — here by there being no such case
+(theorem wh_spent
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (x (BitVec 64))
+   (y (BitVec 64))
+   (hw (whole_at R0 m a C bs))
+   (hf (<= 140737488355328 (+ (List.length bs) (List.length (@List.nil Nat))))))
+  (= (icmp CLtu x y) true)
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have e0 (= (List.length (@List.nil Nat)) 0) rfl)
+    (have hF False (arith ht hp h16 hf e0))
+    (exact (False.elim hF))))
+;; the count a round read, as the code has it: the end less the start
+(theorem wh_count_val
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (fd Nat)
+   (w World)
+   (hw (whole_at R0 m a C bs))
+   (hr (<= (+ (+ 16 (List.length bs)) 65536) C))
+   (hl (= (w64_val l) (List.length bs))))
+  (=
+    (w64_val
+      (w64_sub (end_word (w64_add (w64_add (w64 a) (w64 16)) l) (Prod.fst (read_all fd 65536 w)))
+        (w64_add (w64_add (w64 a) (w64 16)) l)))
+    (List.length (Prod.fst (read_all fd 65536 w))))
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have hm (<= (List.length (Prod.fst (read_all fd 65536 w))) 65536)
+      (exact (read_all_most fd 65536 w)))
+    (have hfit
+      (<
+        (+ (w64_val (w64_add (w64_add (w64 a) (w64 16)) l))
+          (List.length (Prod.fst (read_all fd 65536 w))))
+        18446744073709551616)
+      (rw (wh_dst_val R0 m a C bs l hw hl))
+      (arith ht hp hr hm))
+    (exact (end_count (w64_add (w64_add (w64 a) (w64 16)) l) (Prod.fst (read_all fd 65536 w)) hfit))))
+;; the count of bytes read after a round, as the code has it
+(theorem wh_len_val
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (fd Nat)
+   (w World)
+   (hw (whole_at R0 m a C bs))
+   (hr (<= (+ (+ 16 (List.length bs)) 65536) C))
+   (hl (= (w64_val l) (List.length bs))))
+  (=
+    (w64_val
+      (w64_add l
+        (w64_sub (end_word (w64_add (w64_add (w64 a) (w64 16)) l) (Prod.fst (read_all fd 65536 w)))
+          (w64_add (w64_add (w64 a) (w64 16)) l))))
+    (List.length (List.append bs (Prod.fst (read_all fd 65536 w)))))
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have hm (<= (List.length (Prod.fst (read_all fd 65536 w))) 65536)
+      (exact (read_all_most fd 65536 w)))
+    (have k
+      (< (+ (List.length bs) (List.length (Prod.fst (read_all fd 65536 w)))) 18446744073709551616)
+      (arith ht hp hr hm))
+    (rw (list_len_append Nat bs (Prod.fst (read_all fd 65536 w))))
+    (exact (num_add k hl (wh_count_val R0 m a C bs l fd w hw hr hl)))))
+;; the rounds' bound after a round that was full
+(theorem wh_fuel_next
+  ((K Nat)
+   (bs (List Nat))
+   (r (List Nat))
+   (x Nat)
+   (fr (List Nat))
+   (h1 (Not (< (List.length r) 65536)))
+   (h2 (<= K (+ (List.length bs) (List.length (cons x fr))))))
+  (<= K (+ (List.length (List.append bs r)) (List.length fr)))
+  (by
+    (have e (= (List.length (cons x fr)) (+ (List.length fr) 1)) rfl)
+    (rw (list_len_append Nat bs r))
+    (arith h1 h2 e)))
+;; where the count of bytes is stored: the buffer's second word
+(theorem wh_len_mapped
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (= (mapped (cons (MkSeg a (+ a (pages C)) 14) R0) (w64_val (w64_add (w64 a) (w64 8))) 8 2) true)
+  (by
+    (have b2 (= (band 14 2) 2) (decide))
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have k1 (< (+ a 8) 18446744073709551616) (arith ht hp h16))
+    (have e1 (= (w64_val (w64_add (w64 a) (w64 8))) (+ a 8))
+      (exact (num_add_lit k1 (granted_val R0 a (pages C) (And.left hw)))))
+    (have h1 (<= a (+ a 8)) (arith))
+    (have h2 (<= (+ (+ a 8) 8) (+ a (pages C))) (arith hp h16))
+    (rw e1)
+    (exact
+      (mapped_head (MkSeg a (+ a (pages C)) 14) R0 (+ a 8) 8 2
+        (seg_holds_in a (+ a (pages C)) 14 (+ a 8) 8 2 h1 h2 b2)))))
+
+;; ---- the memory after a round, and at the return ----------------------------------------------------
+;; a memory that differs from m in the buffer's range alone is m on all that `R0` holds
+(theorem wa_kept
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (m2 Mem)
+   (hw (whole_at R0 m a C bs))
+   (hs (same_outside m m2 a (+ a (pages C)))))
+  (kept_on R0 m m2)
+  (by
+    (have hcl (= (clear R0 a (pages C)) true)
+      (exact (And.right (And.right (And.right (grantable_inv R0 a (pages C) (And.left hw)))))))
+    (unfold kept_on)
+    (intro x hx)
+    (exact (hs x (held_outside R0 a (pages C) x hcl hx)))))
+;; the bytes of a round stored after those read: outside the buffer's range nothing is written
+(theorem wa_round_outside
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (r (List Nat))
+   (hw (whole_at R0 m a C bs))
+   (hfit (<= (+ (+ 16 (List.length bs)) (List.length r)) C)))
+  (same_outside m (put_all m (+ (+ a 16) (List.length bs)) r) a (+ a (pages C)))
+  (by
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (unfold same_outside)
+    (intro x hx)
+    (have ho
+      (or (< x (+ (+ a 16) (List.length bs)))
+        (<= (+ (+ (+ a 16) (List.length bs)) (List.length r)) x))
+      (cases hx ((inl (h) (apply Or.inl ((arith h)))) (inr (h) (apply Or.inr ((arith h hp hfit)))))))
+    (exact (put_all_other r m (+ (+ a 16) (List.length bs)) x ho))))
+;; THE BUFFER AFTER A ROUND: the bytes read stand after those it held
+(theorem whole_at_more
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (fd Nat)
+   (w World)
+   (hw (whole_at R0 m a C bs))
+   (hr (<= (+ (+ 16 (List.length bs)) 65536) C))
+   (hl (= (w64_val l) (List.length bs))))
+  (whole_at R0
+    (put_all m (w64_val (w64_add (w64_add (w64 a) (w64 16)) l)) (Prod.fst (read_all fd 65536 w)))
+    a
+    C
+    (List.append bs (Prod.fst (read_all fd 65536 w))))
+  (by
+    (have hm (<= (List.length (Prod.fst (read_all fd 65536 w))) 65536)
+      (exact (read_all_most fd 65536 w)))
+    (have hby (= (as_bytes (Prod.fst (read_all fd 65536 w))) (Prod.fst (read_all fd 65536 w)))
+      (exact (read_all_bytes fd 65536 w)))
+    (have hfit (<= (+ (+ 16 (List.length bs)) (List.length (Prod.fst (read_all fd 65536 w)))) C)
+      (arith hr hm))
+    (have hbs (= (mem_bytes m (+ a 16) (List.length bs)) bs)
+      (exact (And.left (And.right (And.right hw)))))
+    (have hso
+      (same_outside m (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+        (+ (+ a 16) (List.length bs))
+        (+ (+ (+ a 16) (List.length bs)) (List.length (Prod.fst (read_all fd 65536 w)))))
+      (unfold same_outside)
+      (intro x hx)
+      (exact (put_all_other (Prod.fst (read_all fd 65536 w)) m (+ (+ a 16) (List.length bs)) x hx)))
+    ;; the count in the first word: under the round's bytes
+    (have c2
+      (= (mem_le64 (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w))) a) C)
+      (have ho
+        (or (<= (+ a 8) (+ (+ a 16) (List.length bs)))
+          (<= (+ (+ (+ a 16) (List.length bs)) (List.length (Prod.fst (read_all fd 65536 w)))) a))
+        (apply Or.inl ((arith))))
+      (rw
+        (le64_same m (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+          (+ (+ a 16) (List.length bs))
+          (+ (+ (+ a 16) (List.length bs)) (List.length (Prod.fst (read_all fd 65536 w))))
+          a
+          hso
+          ho))
+      (exact (And.left (And.right hw))))
+    ;; the bytes: those it held, then the round's
+    (have p1
+      (=
+        (mem_bytes (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+          (+ a 16)
+          (List.length bs))
+        bs)
+      (have ho
+        (or (<= (+ (+ a 16) (List.length bs)) (+ (+ a 16) (List.length bs)))
+          (<= (+ (+ (+ a 16) (List.length bs)) (List.length (Prod.fst (read_all fd 65536 w))))
+            (+ a 16)))
+        (apply Or.inl ((exact (Nat.le_refl (+ (+ a 16) (List.length bs)))))))
+      (rw
+        (mem_bytes_outside m
+          (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+          (+ (+ a 16) (List.length bs))
+          (+ (+ (+ a 16) (List.length bs)) (List.length (Prod.fst (read_all fd 65536 w))))
+          hso
+          (List.length bs)
+          (+ a 16)
+          ho))
+      (exact hbs))
+    (have p2
+      (=
+        (mem_bytes (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+          (+ (+ a 16) (List.length bs))
+          (List.length (Prod.fst (read_all fd 65536 w))))
+        (Prod.fst (read_all fd 65536 w)))
+      (rw (mem_bytes_put_all (Prod.fst (read_all fd 65536 w)) m (+ (+ a 16) (List.length bs))))
+      (exact hby))
+    (have hle
+      (<= (List.length bs) (+ (List.length bs) (List.length (Prod.fst (read_all fd 65536 w)))))
+      (arith))
+    (have esub
+      (= (- (+ (List.length bs) (List.length (Prod.fst (read_all fd 65536 w)))) (List.length bs))
+        (List.length (Prod.fst (read_all fd 65536 w))))
+      (arith))
+    (have c3
+      (=
+        (mem_bytes (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+          (+ a 16)
+          (List.length (List.append bs (Prod.fst (read_all fd 65536 w)))))
+        (List.append bs (Prod.fst (read_all fd 65536 w))))
+      (rw (list_len_append Nat bs (Prod.fst (read_all fd 65536 w))))
+      (rw
+        (<-
+          (mem_bytes_split
+            (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+            (+ a 16)
+            (+ (List.length bs) (List.length (Prod.fst (read_all fd 65536 w))))
+            (List.length bs)
+            hle)))
+      (rw esub)
+      (rw p1)
+      (rw p2)
+      rfl)
+    (have c4 (<= (+ 16 (List.length (List.append bs (Prod.fst (read_all fd 65536 w))))) C)
+      (rw (list_len_append Nat bs (Prod.fst (read_all fd 65536 w))))
+      (arith hfit))
+    (rw (wh_dst_val R0 m a C bs l hw hl))
+    (exact
+      (And.intro (And.left hw)
+        (And.intro c2
+          (And.intro c3 (And.intro c4 (And.right (And.right (And.right (And.right hw)))))))))))
+;; and what `R0` holds is as it was
+(theorem wh_kept_more
+  ((R0 (List Seg))
+   (m0 Mem)
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (fd Nat)
+   (w World)
+   (hk (kept_on R0 m0 m))
+   (hw (whole_at R0 m a C bs))
+   (hr (<= (+ (+ 16 (List.length bs)) 65536) C))
+   (hl (= (w64_val l) (List.length bs))))
+  (kept_on R0 m0
+    (put_all m (w64_val (w64_add (w64_add (w64 a) (w64 16)) l)) (Prod.fst (read_all fd 65536 w))))
+  (by
+    (have hm (<= (List.length (Prod.fst (read_all fd 65536 w))) 65536)
+      (exact (read_all_most fd 65536 w)))
+    (have hfit (<= (+ (+ 16 (List.length bs)) (List.length (Prod.fst (read_all fd 65536 w)))) C)
+      (arith hr hm))
+    (rw (wh_dst_val R0 m a C bs l hw hl))
+    (exact
+      (kept_trans R0 m0 m (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+        hk
+        (wa_kept R0 m a C bs
+          (put_all m (+ (+ a 16) (List.length bs)) (Prod.fst (read_all fd 65536 w)))
+          hw
+          (wa_round_outside R0 m a C bs (Prod.fst (read_all fd 65536 w)) hw hfit))))))
+;; THE COUNT OF BYTES STORED in the buffer's second word: the buffer the rounds leave
+(theorem wa_count_put
+  ((R0 (List Seg))
+   (m0 Mem)
+   (M Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (hk (kept_on R0 m0 M))
+   (hw (whole_at R0 M a C bs)))
+  (whole_got R0 m0 bs (w64 a) (mem_put64 M (+ a 8) (List.length bs))
+    (cons (MkSeg a (+ a (pages C)) 14) R0))
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 M a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 M a C bs hw)))
+    (have hbs (= (mem_bytes M (+ a 16) (List.length bs)) bs)
+      (exact (And.left (And.right (And.right hw)))))
+    (have h88 (<= (+ (+ a 8) 8) (+ a 16)) (arith))
+    (have hso (same_outside M (mem_put64 M (+ a 8) (List.length bs)) (+ a 8) (+ a 16))
+      (exact
+        (same_outside_put64 M M (+ a 8) (+ a 16) (+ a 8) (List.length bs)
+          (same_outside_refl M (+ a 8) (+ a 16))
+          (Nat.le_refl (+ a 8))
+          h88)))
+    (have c2 (= (mem_le64 (mem_put64 M (+ a 8) (List.length bs)) a) C)
+      (have ho (or (<= (+ a 8) (+ a 8)) (<= (+ a 16) a))
+        (apply Or.inl ((exact (Nat.le_refl (+ a 8))))))
+      (rw (le64_same M (mem_put64 M (+ a 8) (List.length bs)) (+ a 8) (+ a 16) a hso ho))
+      (exact (And.left (And.right hw))))
+    (have c3 (= (mem_bytes (mem_put64 M (+ a 8) (List.length bs)) (+ a 16) (List.length bs)) bs)
+      (have ho (or (<= (+ (+ a 16) (List.length bs)) (+ a 8)) (<= (+ a 16) (+ a 16)))
+        (apply Or.inr ((exact (Nat.le_refl (+ a 16))))))
+      (rw
+        (mem_bytes_outside M (mem_put64 M (+ a 8) (List.length bs)) (+ a 8) (+ a 16) hso
+          (List.length bs)
+          (+ a 16)
+          ho))
+      (exact hbs))
+    (have hL64 (< (List.length bs) 18446744073709551616) (arith ht hp h16))
+    (have c7 (= (mem_le64 (mem_put64 M (+ a 8) (List.length bs)) (+ a 8)) (List.length bs))
+      (rw (le64_put64_same M (+ a 8) (List.length bs)))
+      (exact (Nat.mod_eq_of_lt hL64)))
+    (have h1 (<= a (+ a 8)) (arith))
+    (have h2 (<= (+ (+ a 8) 8) (+ a (pages C))) (arith hp h16))
+    (have hsw (same_outside M (mem_put64 M (+ a 8) (List.length bs)) a (+ a (pages C)))
+      (exact
+        (same_outside_put64 M M a (+ a (pages C)) (+ a 8) (List.length bs)
+          (same_outside_refl M a (+ a (pages C)))
+          h1
+          h2)))
+    (have hk2 (kept_on R0 m0 (mem_put64 M (+ a 8) (List.length bs)))
+      (exact
+        (kept_trans R0 m0 M (mem_put64 M (+ a 8) (List.length bs)) hk
+          (wa_kept R0 M a C bs (mem_put64 M (+ a 8) (List.length bs)) hw hsw))))
+    (unfold whole_got)
+    (apply (Exists.intro a)
+      ((apply (Exists.intro C)
+         ((exact
+            (And.intro (Eq.refl (w64 a))
+              (And.intro (Eq.refl (cons (MkSeg a (+ a (pages C)) 14) R0))
+                (And.intro
+                  (And.intro (And.left hw)
+                    (And.intro c2 (And.intro c3 (And.right (And.right (And.right hw))))))
+                  (And.intro c7 hk2)))))))))))
+;; THE RETURN after the last round, as the code leaves the memory
+(theorem whole_got_last
+  ((R0 (List Seg))
+   (m0 Mem)
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (l (BitVec 64))
+   (fd Nat)
+   (w World)
+   (hk (kept_on R0 m0 m))
+   (hw (whole_at R0 m a C bs))
+   (hr (<= (+ (+ 16 (List.length bs)) 65536) C))
+   (hl (= (w64_val l) (List.length bs))))
+  (whole_got R0 m0 (List.append bs (Prod.fst (read_all fd 65536 w))) (w64 a)
+    (mem_put64
+      (put_all m (w64_val (w64_add (w64_add (w64 a) (w64 16)) l)) (Prod.fst (read_all fd 65536 w)))
+      (w64_val (w64_add (w64 a) (w64 8)))
+      (w64_val
+        (w64_add l
+          (w64_sub
+            (end_word (w64_add (w64_add (w64 a) (w64 16)) l) (Prod.fst (read_all fd 65536 w)))
+            (w64_add (w64_add (w64 a) (w64 16)) l)))))
+    (cons (MkSeg a (+ a (pages C)) 14) R0))
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have k1 (< (+ a 8) 18446744073709551616) (arith ht hp h16))
+    (have e8 (= (w64_val (w64_add (w64 a) (w64 8))) (+ a 8))
+      (exact (num_add_lit k1 (granted_val R0 a (pages C) (And.left hw)))))
+    (rw e8)
+    (rw (wh_len_val R0 m a C bs l fd w hw hr hl))
+    (exact
+      (wa_count_put R0 m0
+        (put_all m (w64_val (w64_add (w64_add (w64 a) (w64 16)) l)) (Prod.fst (read_all fd 65536 w)))
+        a
+        C
+        (List.append bs (Prod.fst (read_all fd 65536 w)))
+        (wh_kept_more R0 m0 m a C bs l fd w hk hw hr hl)
+        (whole_at_more R0 m a C bs l fd w hw hr hl)))))
+;; what the rounds after a full one leave gives what this one does
+(theorem whole_got_gives
+  ((R0 (List Seg))
+   (m Mem)
+   (m1 Mem)
+   (bs (List Nat))
+   (r (List Nat))
+   (t (List Nat))
+   (hk (kept_on R0 m m1)))
+  (gives_g (whole_got R0 m1 (List.append (List.append bs r) t))
+    (whole_got R0 m (List.append bs (List.append r t))))
+  (by
+    (intro v m2 s h)
+    (have e (= (List.append (List.append bs r) t) (List.append bs (List.append r t)))
+      (exact (List.append_assoc bs r t)))
+    (rw (<- e))
+    (cases h
+      ((intro (a2 h2)
+         (cases h2
+           ((intro (C2 g)
+              (apply (Exists.intro a2)
+                ((apply (Exists.intro C2)
+                   ((exact
+                      (And.intro (And.left g)
+                        (And.intro (And.left (And.right g))
+                          (And.intro (And.left (And.right (And.right g)))
+                            (And.intro (And.left (And.right (And.right (And.right g))))
+                              (kept_trans R0 m m1 m2 hk
+                                (And.right (And.right (And.right (And.right g))))))))))))))))))))))
+
+;; ---- the first buffer ---------------------------------------------------------------------------------
+;; a range granted for 131072 bytes, that count stored in its first word: a buffer of no byte
+(theorem whole_at_first
+  ((R0 (List Seg)) (m Mem) (a Nat) (hf (= (grantable R0 a (pages (w64_val (w64 131072)))) true)))
+  (whole_at R0
+    (mem_put64 (mem_zero m a (pages (w64_val (w64 131072)))) (w64_val (w64 a))
+      (w64_val (w64 131072)))
+    a
+    (w64_val (w64 131072))
+    (@List.nil Nat))
+  (by
+    (have key
+      (forall ((T Nat))
+        (-> (= T 131072) (= (grantable R0 a (pages T)) true)
+          (whole_at R0 (mem_put64 (mem_zero m a (pages T)) (w64_val (w64 a)) T) a T (@List.nil Nat))))
+      (intro T hT hf2)
+      (have ea (= (w64_val (w64 a)) a) (exact (granted_val R0 a (pages T) hf2)))
+      (have h64 (< T 18446744073709551616) (arith hT))
+      (have c2 (= (mem_le64 (mem_put64 (mem_zero m a (pages T)) a T) a) T)
+        (rw (le64_put64_same (mem_zero m a (pages T)) a T))
+        (exact (Nat.mod_eq_of_lt h64)))
+      (have c3
+        (=
+          (mem_bytes (mem_put64 (mem_zero m a (pages T)) a T) (+ a 16) (List.length (@List.nil Nat)))
+          (@List.nil Nat))
+        (exact (mem_bytes_zero (mem_put64 (mem_zero m a (pages T)) a T) (+ a 16))))
+      (have e0 (= (List.length (@List.nil Nat)) 0) rfl)
+      (have c4 (<= (+ 16 (List.length (@List.nil Nat))) T) (arith hT e0))
+      (have c5 (= (% T 8) 0) (rw hT) rfl)
+      (have c6 (<= 65536 T) (arith hT))
+      (rw ea)
+      (exact (And.intro hf2 (And.intro c2 (And.intro c3 (And.intro c4 (And.intro c5 c6)))))))
+    (exact (key (w64_val (w64 131072)) rfl hf))))
+(theorem wh_kept_first
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (v Nat)
+   (hf (= (grantable R0 a (pages (w64_val (w64 131072)))) true)))
+  (kept_on R0 m (mem_put64 (mem_zero m a (pages (w64_val (w64 131072)))) (w64_val (w64 a)) v))
+  (by
+    (have h8 (<= 8 (w64_val (w64 131072))) (decide))
+    (have hn (<= 8 (pages (w64_val (w64 131072)))) (exact (pages_room 8 (w64_val (w64 131072)) h8)))
+    (exact
+      (kept_put64 R0 m (mem_zero m a (pages (w64_val (w64 131072)))) (w64_val (w64 a)) v
+        (kept_zero R0 m a (pages (w64_val (w64 131072))) hf)
+        (granted_clear0 R0 a (pages (w64_val (w64 131072))) hn hf)))))
+;; the rounds' bound at the start: no byte read, and rounds enough
+(theorem wh_fuel_first ()
+  (<= 140737488355328 (+ (List.length (@List.nil Nat)) (List.length (rounds 140737488355328))))
+  (by
+    (have e0 (= (List.length (@List.nil Nat)) 0) rfl)
+    (rw (rounds_length 140737488355328))
+    (arith e0)))
+;; what the rounds leave from no byte read is what the entry leaves
+(theorem whole_got_first ((R0 (List Seg)) (m Mem) (M Mem) (X (List Nat)) (hk (kept_on R0 m M)))
+  (gives_g (whole_got R0 M (List.append (@List.nil Nat) X)) (whole_got R0 m X))
+  (by
+    (intro v m2 s h)
+    (have h1 (whole_got R0 M X v m2 s) (exact h))
+    (cases h1
+      ((intro (a2 h2)
+         (cases h2
+           ((intro (C2 g)
+              (apply (Exists.intro a2)
+                ((apply (Exists.intro C2)
+                   ((exact
+                      (And.intro (And.left g)
+                        (And.intro (And.left (And.right g))
+                          (And.intro (And.left (And.right (And.right g)))
+                            (And.intro (And.left (And.right (And.right (And.right g))))
+                              (kept_trans R0 m M m2 hk
+                                (And.right (And.right (And.right (And.right g))))))))))))))))))))))
+
+;; ---- WHAT A CALLER IS GIVEN -----------------------------------------------------------------------
+;; what it is for outside function j of a run to be the reader, AT EVERY RANGES: on a
+;; descriptor that is open it answers the address of a buffer — one new range before the
+;; ranges it was called at, which may be granted beside them — that holds all the descriptor
+;; had left to give (os/whole.shard `whole_bytes`), their count in its second word, the
+;; memory as it was on all that was mapped, at the World the rounds leave (`whole_world`);
+;; or the process stopped on the way, exited with 75 where the kernel had no memory or did
+;; not take a range back, or ended by the kernel
+(def wholes_at ((wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat)) Prop
+  (forall ((rs (List Seg)) (fd Nat) (m Mem) (w0 World) (left (List Nat)))
+    (-> (< fd 2147483648) (= (unread fd w0) (some left))
+      (ext_ties_gat wx j rs (cons (w64 fd) nil) m w0 (whole_got rs m (whole_bytes fd w0))
+        (whole_world fd w0)
+        75))))
+;; A CALL OF THE READER, taken by what it leaves: what follows is tied AT THE RANGES WITH THE
+;; BUFFER FIRST, the local holding its address, at the World the rounds leave, with the
+;; buffer's facts as hypotheses of their own. Where the process stopped in it the function's
+;; World is the rounds', or grows from it
+(theorem fat_whole_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (vs (List (BitVec 64)))
+   (fd Nat)
+   (left (List Nat))
+   (hat (wholes_at wx j))
+   (hvs (= (ievals rs ls m es) (some vs)))
+   (hv (= vs (cons (w64 fd) nil)))
+   (hfd (< fd 2147483648))
+   (hu (= (unread fd wc) (some left)))
+   (hdead (-> (= (runs (life (whole_world fd wc))) false) (= w (whole_world fd wc))))
+   (hgrow (grows (whole_world fd wc) w))
+   (hlive
+     (forall ((a2 Nat) (C2 Nat) (m1 Mem))
+       (-> (kept_on rs m m1) (= (mem_le64 m1 (+ a2 8)) (List.length (whole_bytes fd wc)))
+         (whole_at rs m1 a2 C2 (whole_bytes fd wc))
+         (ties_fat p wx (cons (MkSeg a2 (+ a2 (pages C2)) 14) rs) k (upd ls x (w64 a2)) m1
+           (whole_world fd wc)
+           G
+           w
+           dp
+           75)))))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp 75)
+  (by
+    (have hes (= (ievals rs ls m es) (some (cons (w64 fd) nil))) (rw (<- hv)) (exact hvs))
+    (apply (fat_ext_gw (cons (w64 fd) nil) (whole_got rs m (whole_bytes fd wc)) (whole_world fd wc))
+      ((exact hes))
+      ((exact (hat rs fd m wc left hfd hu)))
+      ((exact hdead))
+      ((exact hgrow))
+      ((intro v1 m1 s1 h)
+       (cases h
+         ((intro (a2 h2)
+            (cases h2
+              ((intro (C2 g) (rw (And.left g)) (rw (And.left (And.right g)))
+                 (exact
+                   (hlive a2 C2 m1 (And.right (And.right (And.right (And.right g))))
+                     (And.left (And.right (And.right (And.right g))))
+                     (And.left (And.right (And.right g)))))))))))))))
+
+;; ---- the buffer a caller holds: its bytes read, written, given back -----------------------------------
+;; the count of bytes, loaded from the buffer's second word
+(theorem wh_len_ld
+  ((R0 (List Seg))
+   (m Mem)
+   (a Nat)
+   (C Nat)
+   (bs (List Nat))
+   (ls (List (BitVec 64)))
+   (e IExp)
+   (hw (whole_at R0 m a C bs))
+   (hn (= (mem_le64 m (+ a 8)) (List.length bs)))
+   (he (= (ieval (cons (MkSeg a (+ a (pages C)) 14) R0) ls m e) (some (w64_add (w64 a) (w64 8))))))
+  (= (ieval (cons (MkSeg a (+ a (pages C)) 14) R0) ls m (ELoad e)) (some (w64 (List.length bs))))
+  (by
+    (have b4 (= (band 14 4) 4) (decide))
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have k1 (< (+ a 8) 18446744073709551616) (arith ht hp h16))
+    (have e1 (= (w64_val (w64_add (w64 a) (w64 8))) (+ a 8))
+      (exact (num_add_lit k1 (granted_val R0 a (pages C) (And.left hw)))))
+    (have h1 (<= a (+ a 8)) (arith))
+    (have h2 (<= (+ (+ a 8) 8) (+ a (pages C))) (arith hp h16))
+    (have hm
+      (= (mapped (cons (MkSeg a (+ a (pages C)) 14) R0) (w64_val (w64_add (w64 a) (w64 8))) 8 4)
+        true)
+      (rw e1)
+      (exact
+        (mapped_head (MkSeg a (+ a (pages C)) 14) R0 (+ a 8) 8 4
+          (seg_holds_in a (+ a (pages C)) 14 (+ a 8) 8 4 h1 h2 b4))))
+    (rw (ieval_load (cons (MkSeg a (+ a (pages C)) 14) R0) ls m e (w64_add (w64 a) (w64 8)) he hm))
+    (rw e1)
+    (rw hn)
+    rfl))
+;; the bytes, as a call that writes them asks: mapped to read, below the top, and what they are
+(theorem wh_data_val
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (and (= (w64_val (w64_add (w64 a) (w64 16))) (+ a 16))
+    (= (w64_val (w64 (List.length bs))) (List.length bs)))
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have k1 (< (+ a 16) 18446744073709551616) (arith ht hp h16))
+    (have k2 (< (List.length bs) 18446744073709551616) (arith ht hp h16))
+    (exact
+      (And.intro (num_add_lit k1 (granted_val R0 a (pages C) (And.left hw)))
+        (w64_val_small (List.length bs) k2)))))
+(theorem wh_data_mapped
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (=
+    (mapped (cons (MkSeg a (+ a (pages C)) 14) R0) (w64_val (w64_add (w64 a) (w64 16)))
+      (w64_val (w64 (List.length bs)))
+      4)
+    true)
+  (by
+    (have b4 (= (band 14 4) 4) (decide))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (have h1 (<= a (+ a 16)) (arith))
+    (have h2 (<= (+ (+ a 16) (List.length bs)) (+ a (pages C))) (arith hp h16))
+    (rw (And.left (wh_data_val R0 m a C bs hw)))
+    (rw (And.right (wh_data_val R0 m a C bs hw)))
+    (exact
+      (mapped_head (MkSeg a (+ a (pages C)) 14) R0 (+ a 16) (List.length bs) 4
+        (seg_holds_in a (+ a (pages C)) 14 (+ a 16) (List.length bs) 4 h1 h2 b4)))))
+(theorem wh_data_top
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (<= (+ (w64_val (w64_add (w64 a) (w64 16))) (w64_val (w64 (List.length bs)))) 140737488355328)
+  (by
+    (have ht (<= (+ a (pages C)) 140737488355328) (exact (wa_top R0 m a C bs hw)))
+    (have hp (<= C (pages C)) (exact (pages_ge C)))
+    (have h16 (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m a C bs hw)))
+    (rw (And.left (wh_data_val R0 m a C bs hw)))
+    (rw (And.right (wh_data_val R0 m a C bs hw)))
+    (arith ht hp h16)))
+(theorem wh_data_bytes
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (= (mem_bytes m (w64_val (w64_add (w64 a) (w64 16))) (w64_val (w64 (List.length bs)))) bs)
+  (by
+    (rw (And.left (wh_data_val R0 m a C bs hw)))
+    (rw (And.right (wh_data_val R0 m a C bs hw)))
+    (exact (And.left (And.right (And.right hw))))))
+;; THE BUFFER GIVEN BACK: it is the first of the ranges, and the count the memory module is
+;; handed is the count in the buffer's first word
+(theorem wh_seg_back
+  ((R0 (List Seg)) (m Mem) (a Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m a C bs)))
+  (= (seg_out (cons (MkSeg a (+ a (pages C)) 14) R0) (w64_val (w64 a)) (pages (w64_val (w64 C))))
+    (some R0))
+  (by (rw (wh_cap_val R0 m a C bs hw)) (exact (seg_out_granted R0 a (pages C) (And.left hw)))))

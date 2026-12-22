@@ -1,0 +1,171 @@
+;;; v3/compile/plat/io_f.shard — THE PLATFORM'S `read_all` AND `write_all`, AS A CALLER THAT MAY
+;;; END EARLY AND WHOSE RANGES CHANGE HAS THEM: a function that reads in rounds of its own into memory it asks
+;;; the platform for (whole_ir.shard). io_ir.shard states what a caller is given of
+;;; `read_all` at ONE ranges and one call; here
+;;; AT EVERY RANGES (io_ir.shard `reads_any`, `writes_any`: a caller's are not what they were
+;;; after it asked for memory); here
+;;;   `fat_write_by`     the rule a call of `write_all` is tied by inside a tie that may end
+;;;        early (../tie_f.shard);
+;;;   `fat_read_by`      the same of `read_all`, with what a NEXT call needs: where the process still runs after
+;;;        the call, THE DESCRIPTOR IS STILL OPEN (os/read.shard `read_all_open`). That is a
+;;;        fact of a live World, which no premise a build solves can state: the rule has it
+;;;        from the World of what is outside a process, and hands it to what follows.
+;;; Names no code.
+(import "io_ir.shard")
+(import "../ext_f.shard")
+(import "../../os/read.shard")
+(use std.mem)
+(use os.world)
+(use os.how)
+(use os.how.Life)
+(use os.read)
+(use os.write)
+(use compile.plat.wa)
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.IExp)
+(use compile.ir.IStm)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.ext_at)
+(use compile.ext_f)
+(use compile.plat.rl)
+(use compile.plat.io_ir)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.world)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+
+;; A CALL OF `read_all`: on a descriptor that is open, a room of cap bytes mapped to write.
+;; What follows is tied in the memory with the bytes stored, the local holding the address
+;; after the last of them, at the World the library's function gives — and the descriptor is
+;; open there. Where the process stopped in the call, the function's World is the call's.
+;; (The call's words are a premise of their own and what they are another: a build reads the
+;; first off the environment whole, walk.shard `tw_words`, and the second is then a match.)
+(theorem fat_read_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (vs (List (BitVec 64)))
+   (fd Nat)
+   (d (BitVec 64))
+   (cap Nat)
+   (left (List Nat))
+   (hat (reads_any wx j))
+   (hvs (= (ievals rs ls m es) (some vs)))
+   (hv (= vs (cons (w64 fd) (cons d (cons (w64 cap) nil)))))
+   (hfd (< fd 2147483648))
+   (hcap (< cap 18446744073709551616))
+   (hm (= (mapped rs (w64_val d) cap 2) true))
+   (hb (<= (+ (w64_val d) cap) 140737488355328))
+   (hu (= (unread fd wc) (some left)))
+   (hdead
+     (-> (= (runs (life (Prod.snd (read_all fd cap wc)))) false)
+       (= w (Prod.snd (read_all fd cap wc)))))
+   (hlive
+     (forall ((left1 (List Nat)))
+       (-> (= (unread fd (Prod.snd (read_all fd cap wc))) (some left1))
+         (ties_fat p wx rs k (upd ls x (end_word d (Prod.fst (read_all fd cap wc))))
+           (put_all m (w64_val d) (Prod.fst (read_all fd cap wc)))
+           (Prod.snd (read_all fd cap wc))
+           G
+           w
+           dp
+           st)))))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+  (by
+    (have hes (= (ievals rs ls m es) (some (cons (w64 fd) (cons d (cons (w64 cap) nil)))))
+      (rw (<- hv))
+      (exact hvs))
+    (have h1 (reads_at wx j rs) (exact (hat rs)))
+    (have hc
+      (ext_ties_at wx j rs (cons (w64 fd) (cons d (cons (w64 cap) nil))) m wc
+        (end_word d (Prod.fst (read_all fd cap wc)))
+        (unchanged (put_all m (w64_val d) (Prod.fst (read_all fd cap wc))))
+        (Prod.snd (read_all fd cap wc)))
+      (exact (reads_use fd d cap m wc left h1 hfd hcap hm hb hu)))
+    (unfold ties_fat)
+    (intro o ho)
+    (have hl (= (life wc) Live) (rw (<- ho)) (exact (os_live o)))
+    (have t (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+      (apply
+        (fat_ext_at (cons (w64 fd) (cons d (cons (w64 cap) nil)))
+          (end_word d (Prod.fst (read_all fd cap wc)))
+          (unchanged (put_all m (w64_val d) (Prod.fst (read_all fd cap wc))))
+          (Prod.snd (read_all fd cap wc)))
+        ((exact hes))
+        ((exact hc))
+        ((exact hdead))
+        ((intro m1 hk1)
+         (have e (= m1 (put_all m (w64_val d) (Prod.fst (read_all fd cap wc)))) (exact hk1))
+         (rw e)
+         (unfold ties_fat)
+         (intro o1 ho1)
+         (have hl1 (= (life (Prod.snd (read_all fd cap wc))) Live)
+           (rw (<- ho1))
+           (exact (os_live o1)))
+         (cases (read_all_open fd cap wc left hl hu hl1)
+           ((intro (left1 hu1) (exact (hlive left1 hu1 o1 ho1))))))))
+    (exact (t o ho))))
+
+;; ---- `write_all` -----------------------------------------------------------------------------------
+;; A CALL OF `write_all`: of bytes that stand in memory mapped to read. What follows is tied in
+;; the memory as it was, at the World the library's function gives. Where the process stopped
+;; in the call, the function's World is the call's.
+(theorem fat_write_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (vs (List (BitVec 64)))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (bs (List Nat))
+   (hat (writes_any wx j))
+   (hvs (= (ievals rs ls m es) (some vs)))
+   (hv (= vs (cons a (cons n nil))))
+   (hm (= (mapped rs (w64_val a) (w64_val n) 4) true))
+   (hb (<= (+ (w64_val a) (w64_val n)) 140737488355328))
+   (hbs (= (mem_bytes m (w64_val a) (w64_val n)) bs))
+   (hdead (-> (= (runs (life (write_all bs wc))) false) (= w (write_all bs wc))))
+   (hlive (ties_fat p wx rs k (upd ls x (w64 1)) m (write_all bs wc) G w dp st)))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+  (by
+    (have hes (= (ievals rs ls m es) (some (cons a (cons n nil)))) (rw (<- hv)) (exact hvs))
+    (have h1 (writes_at wx j rs) (exact (hat rs)))
+    (apply (fat_ext_at (cons a (cons n nil)) (w64 1) (unchanged m) (write_all bs wc)) ((exact hes))
+      ((exact (h1 a n bs m wc hm hb hbs)))
+      ((exact hdead))
+      ((intro m1 hk1) (have e (= m1 m) (exact hk1)) (rw e) (exact hlive)))))

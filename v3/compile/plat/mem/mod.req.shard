@@ -1,0 +1,120 @@
+;;; v3/compile/plat/mem — THE PLATFORM'S MEMORY MODULE BEHIND A VIEW (docs/LAW.md §6 rulings 49
+;;; and 53): what a program that asks the platform for memory, or gives it back, rests on. The
+;;; module's code is public data (../mem_ir.shard `mem_prog`); here are THE LAWS — each of its
+;;; two functions' code is tied by the relation of what a call does to the mapped ranges and
+;;; the memory (../ma.shard `mem_gave`, `mem_gone`), in any program that has the code at its
+;;; index and the system call as its outside function 0, at any ranges, under any status —
+;;; and THE LINK of each: an outside function that answers as the module's function runs is
+;;; what a caller is given (`gets_linked`, `puts_linked`; ../ma.shard `gets_at`, `puts_at`).
+;;; The laws' proofs are the module's own build's (../mem_build.shard): a dependent's theorem
+;;; rests on them as parameters, and the session that links a program checks this directory
+;;; and closes them.
+(import "../mem_ir.shard")
+(import "../ma.shard")
+(use std.mem)
+(use os.how)
+(use os.world)
+(use compile.ir)
+(use compile.ir.IFn)
+(use compile.ext_at)
+(use compile.ext_f)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.map)
+(use compile.plat.ma)
+(use compile.plat.mem_ir)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.maps)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.x86)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- THE LAW of `get`, function 0 -------------------------------------------------------------------
+;; asked for n bytes at the ranges `rs`: it answers as `mem_gave` says of the count of whole
+;; pages n comes to, the World as it was — or the kernel ended the process
+(requirement get_tied
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (f0 (= (fn_at p 0) (some mem_code0)))
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (rs (List Seg))
+   (n (BitVec 64))
+   (m Mem)
+   (w0 World)
+   (st Nat))
+  (fn_ties_gin p wx rs mem_code0 (cons n nil) m w0 (mem_gave rs (pages (w64_val n)) m) w0 0 st))
+;; ---- THE LAW of `put`, function 1 -------------------------------------------------------------------
+;; handed the address and the count of a range that is one of those granted, the ranges
+;; without it `rs1`: it answers as `mem_gone` says
+(requirement put_tied
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (f1 (= (fn_at p 1) (some mem_code1)))
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (rs (List Seg))
+   (rs1 (List Seg))
+   (a (BitVec 64))
+   (n (BitVec 64))
+   (m Mem)
+   (w0 World)
+   (st Nat)
+   (hs (= (seg_out rs (w64_val a) (pages (w64_val n))) (some rs1))))
+  (fn_ties_gin p wx rs mem_code1 (cons a (cons n nil)) m w0 (mem_gone rs rs1 m) w0 0 st))
+
+;; ---- the links -----------------------------------------------------------------------------------------
+;; where outside function j of a run answers, at every ranges, as the module's function runs
+;; — the system call the module's own outside function 0 —, it is the module's `get`, `put`
+(theorem gets_linked
+  ((wx2 (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (j Nat implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hj
+     (forall ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j rs vs m o) (run_ext mem_prog wx rs 0 mem_code0 vs m o)))))
+  (gets_at wx2 j)
+  (by
+    (unfold gets_at)
+    (intro rs n m w0 st)
+    (have f0 (= (fn_at mem_prog 0) (some mem_code0)) rfl)
+    (exact
+      (ext_of_tie_g mem_prog wx rs 0 mem_code0 wx2 j (hj rs) (cons n nil) m w0
+        (mem_gave rs (pages (w64_val n)) m)
+        w0
+        st
+        (get_tied mem_prog wx f0 hx rs n m w0 st)))))
+(theorem puts_linked
+  ((wx2 (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (j Nat implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hj
+     (forall ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j rs vs m o) (run_ext mem_prog wx rs 0 mem_code1 vs m o)))))
+  (puts_at wx2 j)
+  (by
+    (unfold puts_at)
+    (intro rs rs1 a n m w0 st hs)
+    (have f1 (= (fn_at mem_prog 1) (some mem_code1)) rfl)
+    (exact
+      (ext_of_tie_g mem_prog wx rs 0 mem_code1 wx2 j (hj rs) (cons a (cons n nil)) m w0
+        (mem_gone rs rs1 m)
+        w0
+        st
+        (put_tied mem_prog wx f1 hx rs rs1 a n m w0 st hs)))))

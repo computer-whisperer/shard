@@ -10,13 +10,19 @@
 ;;;   `pf_file`            THE FILE, a function of what the program says of its start — the
 ;;;       data words the start pushes, the addresses it hands the entry (startup.shard) —, of
 ;;;       what stands before the program, its module, its imports and the entry's index
-;;;   `file_ends_as`       what it is for that file to end as the program's meaning says, a
-;;;       program of its arguments; `file_ends_deep`, the same of a run within a depth D;
-;;;       `file_ends_plain`, of a program of no argument
-;;;   `file_ends_intro`, `file_ends_deep_intro`, `file_ends_plain_intro`, from `file_ends_core`:
-;;;       THE THEOREMS that give it from the facts of the assembled file — each closed by
-;;;       computation at a program — and the entry's tie in any memory the start leaves, its
-;;;       outside functions `lk_wx`.
+;;;   `pf_ok`, `pf_out`    THE FACTS OF THE ASSEMBLED FILE AS ONE CHECK the file function
+;;;       makes, and what it ANSWERS: the file's bytes where the check passes, nothing
+;;;       otherwise (docs/LAW.md §6 ruling 55)
+;;;   `file_ends_as`       THE STATEMENT A CLAIM MAKES: whatever bytes the file function
+;;;       answers are a file that ends as the program's meaning says, a program of its
+;;;       arguments (`file_runs_deep`: that of given bytes); `file_ends_deep`, the same of a
+;;;       run within a depth D; `file_ends_plain`, of a program of no argument
+;;;   `file_ends_intro`, `file_ends_deep_intro`, `file_ends_plain_intro`:
+;;;       THE THEOREMS A BUILD APPLIES, from which function the entry is and the entry's tie
+;;;       in any memory the start leaves, its outside functions `lk_wx` — and from no fact
+;;;       of the assembled file: an answer gives those (`pf_out_some`, `pf_ok_facts`), and
+;;;       `file_ends_core` with `file_runs_deep_facts`, `file_runs_plain_facts` gives the
+;;;       file's run from them. K evaluates nothing of a file to prove its theorem.
 ;;; Proven once, by induction on what stands before the program (`lk_parts_realize`): every
 ;;; function of every part realizes its answer at its entry — the system call's code by its
 ;;; own theorem (sys.shard `sys_ans_realizes`), a module by the module's theorem
@@ -721,15 +727,454 @@
   (List Nat)
   (elf_exec (pf_image data nroom argd f p imps i)))
 
+;; ---- the file's facts as ONE CHECK, made by whoever runs the file function ---------------------------
+;; What a file's theorem needs of the assembled file is closed computation on the code: that
+;; each stage answers, that the table of the loaded instructions is the table of the parts
+;; and the listing, that every row lies in the code's range and every listing stands in the
+;; table, that the image ends inside the range. K IS NOT ASKED TO MAKE IT (docs/LAW.md §6
+;; ruling 55): `pf_ok` is that computation as a function, `pf_out` answers the file's bytes
+;; where it says yes and nothing otherwise, and a file's theorem is of whatever bytes
+;; `pf_out` answers. So no step of K grows with a file's size, and whoever runs `pf_out` —
+;; an engine, or K where the file is small — makes the checks.
+(fn is_some ((T Type) (o (Option T))) Bool
+  (match o
+    (none false)
+    ((some _) true)))
+(fn nat_eqb ((a Nat) (b Nat)) Bool (if (= a b) true false))
+(fn nat_leb ((a Nat) (b Nat)) Bool (if (<= a b) true false))
+(fn all_true ((bs (List Bool))) Bool
+  (measure (struct bs))
+  (match bs
+    (nil true)
+    ((cons b r) (if b (all_true r) false))))
+;; two tables are one, row by row
+(fn rows_eq ((a (List (Prod Nat (Prod Instr Nat)))) (b (List (Prod Nat (Prod Instr Nat))))) Bool
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil true)
+        ((cons y s) false)))
+    ((cons (Prod.mk x (Prod.mk i m)) r)
+     (match b
+       (nil false)
+       ((cons (Prod.mk y (Prod.mk j n)) s)
+        (if (= x y) (if (= i j) (if (= m n) (rows_eq r s) false) false) false))))))
+;; THE CHECK: the fourteen facts, each as a computation
+(fn pf_ok
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  Bool
+  (all_true
+    (list (is_some (lk_place (start_end data nroom argd) f))
+      (is_some (lk_outs (pf_parts data nroom argd f) imps))
+      (is_some (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f)))
+      (is_some (pair_at (pf_entries data nroom argd f p imps) i))
+      (is_some (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))))
+      (is_some
+        (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+          (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+          0))
+      (rows_eq (layout (pf_instrs data nroom argd f p imps i) 4194424)
+        (pf_tbl data nroom argd f p imps i))
+      (nat_eqb
+        (w64_val (w64_add (w64 (start_ret data nroom argd)) (w64 (pf_d data nroom argd f p imps i))))
+        (w64_val (w64 (pf_at data nroom argd f p imps i))))
+      (all_within (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps))
+      (nat_leb (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
+        (pf_chi data nroom argd f p imps))
+      (nat_leb (+ (pf_chi data nroom argd f p imps) 15) 140737488355328)
+      (nat_leb (List.length argd) 6)
+      (placedw (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
+        (pf_listing data nroom argd f p imps))
+      (lk_placedb (pf_tbl data nroom argd f p imps i) (pf_parts data nroom argd f)))))
+;; WHAT THE FILE FUNCTION ANSWERS: the bytes of the executable where the check passes, and
+;; nothing where it does not
+(fn pf_out
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (Option (List Nat))
+  (if (pf_ok data nroom argd f p imps i) (some (pf_file data nroom argd f p imps i)) none))
+
+;; a test that came out true: its condition holds, and so does what it answered
+(theorem if_true_and ((c Prop implicit) (d (Decidable c) implicit) (b Bool implicit))
+  (-> (= (@ite Bool c d b false) true) (and c (= b true)))
+  (by
+    (cases d
+      ((isFalse (hn) (reduce) (intro h) (exact (absurd h Bool.false_ne_true)))
+       (isTrue (hy) (reduce) (intro h) (exact (And.intro hy h)))))))
+(theorem all_true_cons ((b Bool implicit) (r (List Bool) implicit))
+  (-> (= (all_true (cons b r)) true) (and (= b true) (= (all_true r) true)))
+  (by
+    (intro h)
+    (have hx (= (all_true (cons b r)) (if b (all_true r) false)) rfl)
+    (exact (if_true_and (Eq.trans (Eq.symm hx) h)))))
+(theorem nat_eqb_true ((a Nat implicit) (b Nat implicit)) (-> (= (nat_eqb a b) true) (= a b))
+  (by (unfold nat_eqb) (intro h) (exact (And.left (if_true_and h)))))
+(theorem nat_leb_true ((a Nat implicit) (b Nat implicit)) (-> (= (nat_leb a b) true) (<= a b))
+  (by (unfold nat_leb) (intro h) (exact (And.left (if_true_and h)))))
+(theorem w64_val_eq ((x (BitVec 64) implicit) (y (BitVec 64) implicit))
+  (-> (= (w64_val x) (w64_val y)) (= x y))
+  (by (intro h) (apply BitVec.eq_of_toNat_eq (exact h))))
+(theorem rows_eq_true ((a (List (Prod Nat (Prod Instr Nat)))))
+  (forall ((b (List (Prod Nat (Prod Instr Nat))))) (-> (= (rows_eq a b) true) (= a b)))
+  (by
+    (induction a
+      ((nil () (intro b)
+         (cases b
+           ((nil () (intro h) rfl) (cons (y s) (intro h) (exact (absurd h Bool.false_ne_true))))))
+       (cons (e r ih) (intro b)
+         (cases e
+           ((mk (x il)
+              (cases il
+                ((mk (i m)
+                   (cases b
+                     ((nil () (intro h) (exact (absurd h Bool.false_ne_true)))
+                      (cons (e2 s)
+                        (cases e2
+                          ((mk (y jl)
+                             (cases jl
+                               ((mk (j n) (intro h)
+                                  (have hx
+                                    (=
+                                      (rows_eq (cons (Prod.mk x (Prod.mk i m)) r)
+                                        (cons (Prod.mk y (Prod.mk j n)) s))
+                                      (if (= x y)
+                                        (if (= i j) (if (= m n) (rows_eq r s) false) false)
+                                        false))
+                                    rfl)
+                                  (cases (if_true_and (Eq.trans (Eq.symm hx) h))
+                                    ((intro (hxy q1)
+                                       (cases (if_true_and q1)
+                                         ((intro (hij q2)
+                                            (cases (if_true_and q2)
+                                              ((intro (hmn q3) (have hrs (= r s) (exact (ih s q3)))
+                                                 (rw hxy)
+                                                 (rw hij)
+                                                 (rw hmn)
+                                                 (rw hrs)
+                                                 rfl)))))))))))))))))))))))))))))
+
+;; a stage that answered: what it answered is what the file's functions take from it
+(theorem pf_parts_some ((data (List (BitVec 64))) (nroom Nat) (argd (List Arg)) (f Lnk))
+  (-> (= (is_some (lk_place (start_end data nroom argd) f)) true)
+    (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
+  (by
+    (unfold pf_parts)
+    (cases (lk_place (start_end data nroom argd) f) hd
+      ((none () (reduce) (intro h) (exact (absurd h Bool.false_ne_true)))
+       (some (ps) (reduce) (intro h) rfl)))))
+(theorem pf_xs_some
+  ((data (List (BitVec 64))) (nroom Nat) (argd (List Arg)) (f Lnk) (imps (List (Prod Nat Nat))))
+  (-> (= (is_some (lk_outs (pf_parts data nroom argd f) imps)) true)
+    (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
+  (by
+    (unfold pf_xs)
+    (cases (lk_outs (pf_parts data nroom argd f) imps) hd
+      ((none () (reduce) (intro h) (exact (absurd h Bool.false_ne_true)))
+       (some (xs) (reduce) (intro h) rfl)))))
+(theorem pf_listing_some
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat))))
+  (-> (= (is_some (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))) true)
+    (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+      (some (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps)))))
+  (by
+    (unfold pf_listing)
+    (unfold pf_entries)
+    (cases (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f)) hd
+      ((none () (reduce) (intro h) (exact (absurd h Bool.false_ne_true)))
+       (some (q) (cases q ((mk (x e) (reduce) (intro h) rfl))))))))
+(theorem pf_at_some
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (-> (= (is_some (pair_at (pf_entries data nroom argd f p imps) i)) true)
+    (= (pair_at (pf_entries data nroom argd f p imps) i)
+      (some (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i)))))
+  (by
+    (unfold pf_at)
+    (unfold pf_need)
+    (cases (pair_at (pf_entries data nroom argd f p imps) i) hd
+      ((none () (reduce) (intro h) (exact (absurd h Bool.false_ne_true)))
+       (some (en) (cases en ((mk (a b) (reduce) (intro h) rfl))))))))
+(theorem pf_image_some
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (->
+    (= (is_some (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))))
+      true)
+    (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
+      (some (pf_image data nroom argd f p imps i))))
+  (by
+    (unfold pf_image)
+    (cases (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))) hd
+      ((none () (reduce) (intro h) (exact (absurd h Bool.false_ne_true)))
+       (some (code) (reduce) (intro h) rfl)))))
+(theorem pf_instrs_some
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (->
+    (=
+      (is_some
+        (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+          (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+          0))
+      true)
+    (=
+      (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+        (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+        0)
+      (some (pf_instrs data nroom argd f p imps i))))
+  (by
+    (unfold pf_instrs)
+    (cases
+      (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+        (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+        0)
+      hd
+      ((none () (reduce) (intro h) (exact (absurd h Bool.false_ne_true)))
+       (some (is) (reduce) (intro h) rfl)))))
+;; THE CHECK PASSED: the fourteen facts, in the order the file's theorems take them
+(theorem pf_ok_facts
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat))
+  (-> (= (pf_ok data nroom argd f p imps i) true)
+    (and (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f)))
+      (and (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps)))
+        (and
+          (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
+            (some
+              (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps))))
+          (and
+            (= (pair_at (pf_entries data nroom argd f p imps) i)
+              (some
+                (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i))))
+            (and
+              (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
+                (some (pf_image data nroom argd f p imps i)))
+              (and
+                (=
+                  (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+                    (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
+                    0)
+                  (some (pf_instrs data nroom argd f p imps i)))
+                (and
+                  (= (layout (pf_instrs data nroom argd f p imps i) 4194424)
+                    (pf_tbl data nroom argd f p imps i))
+                  (and
+                    (=
+                      (w64_add (w64 (start_ret data nroom argd))
+                        (w64 (pf_d data nroom argd f p imps i)))
+                      (w64 (pf_at data nroom argd f p imps i)))
+                    (and
+                      (=
+                        (all_within (pf_tbl data nroom argd f p imps i) 4194424
+                          (pf_chi data nroom argd f p imps))
+                        true)
+                      (and
+                        (<= (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
+                          (pf_chi data nroom argd f p imps))
+                        (and (<= (+ (pf_chi data nroom argd f p imps) 15) 140737488355328)
+                          (and (<= (List.length argd) 6)
+                            (and
+                              (=
+                                (placedw (pf_tbl data nroom argd f p imps i)
+                                  (pf_base data nroom argd f)
+                                  (pf_listing data nroom argd f p imps))
+                                true)
+                              (=
+                                (lk_placedb (pf_tbl data nroom argd f p imps i)
+                                  (pf_parts data nroom argd f))
+                                true)))))))))))))))
+  (by
+    (unfold pf_ok)
+    (intro h)
+    (cases (all_true_cons h)
+      ((intro (c1 q1)
+         (cases (all_true_cons q1)
+           ((intro (c2 q2)
+              (cases (all_true_cons q2)
+                ((intro (c3 q3)
+                   (cases (all_true_cons q3)
+                     ((intro (c4 q4)
+                        (cases (all_true_cons q4)
+                          ((intro (c5 q5)
+                             (cases (all_true_cons q5)
+                               ((intro (c6 q6)
+                                  (cases (all_true_cons q6)
+                                    ((intro (c7 q7)
+                                       (cases (all_true_cons q7)
+                                         ((intro (c8 q8)
+                                            (cases (all_true_cons q8)
+                                              ((intro (c9 q9)
+                                                 (cases (all_true_cons q9)
+                                                   ((intro (c10 q10)
+                                                      (cases (all_true_cons q10)
+                                                        ((intro (c11 q11)
+                                                           (cases (all_true_cons q11)
+                                                             ((intro (c12 q12)
+                                                                (cases (all_true_cons q12)
+                                                                  ((intro (c13 q13)
+                                                                     (cases (all_true_cons q13)
+                                                                       ((intro (c14 q14)
+                                                                          (exact
+                                                                            (And.intro
+                                                                              (pf_parts_some data
+                                                                                nroom argd f c1)
+                                                                              (And.intro
+                                                                                (pf_xs_some data
+                                                                                  nroom argd f imps
+                                                                                  c2)
+                                                                                (And.intro
+                                                                                  (pf_listing_some
+                                                                                    data nroom argd
+                                                                                    f p imps c3)
+                                                                                  (And.intro
+                                                                                    (pf_at_some data
+                                                                                      nroom argd f p
+                                                                                      imps i c4)
+                                                                                    (And.intro
+                                                                                      (pf_image_some
+                                                                                        data nroom
+                                                                                        argd f p
+                                                                                        imps i c5)
+                                                                                      (And.intro
+                                                                                        (pf_instrs_some
+                                                                                          data nroom
+                                                                                          argd f p
+                                                                                          imps i c6)
+                                                                                        (And.intro
+                                                                                          (rows_eq_true
+                                                                                            (layout
+                                                                                              (pf_instrs
+                                                                                                data
+                                                                                                nroom
+                                                                                                argd
+                                                                                                f p
+                                                                                                imps
+                                                                                                i)
+                                                                                              4194424)
+                                                                                            (pf_tbl
+                                                                                              data
+                                                                                              nroom
+                                                                                              argd f
+                                                                                              p imps
+                                                                                              i)
+                                                                                            c7)
+                                                                                          (And.intro
+                                                                                            (w64_val_eq
+                                                                                              (nat_eqb_true
+                                                                                                c8))
+                                                                                            (And.intro
+                                                                                              c9
+                                                                                              (And.intro
+                                                                                                (nat_leb_true
+                                                                                                  c10)
+                                                                                                (And.intro
+                                                                                                  (nat_leb_true
+                                                                                                    c11)
+                                                                                                  (And.intro
+                                                                                                    (nat_leb_true
+                                                                                                      c12)
+                                                                                                    (And.intro
+                                                                                                      c13
+                                                                                                      c14))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+;; the file function answered: the check passed, and the bytes are the file's
+(theorem pf_out_some
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat)
+   (bs (List Nat)))
+  (-> (= (pf_out data nroom argd f p imps i) (some bs))
+    (and (= (pf_ok data nroom argd f p imps i) true) (= bs (pf_file data nroom argd f p imps i))))
+  (by
+    (unfold pf_out)
+    (cases (pf_ok data nroom argd f p imps i) hd
+      ((false () (intro h)
+         (have hx
+           (= (if false (some (pf_file data nroom argd f p imps i)) (@none (List Nat)))
+             (@none (List Nat)))
+           rfl)
+         (exact (absurd (Eq.trans (Eq.symm h) hx) (Option.some_ne_none bs))))
+       (true () (intro h)
+         (have hx
+           (= (if true (some (pf_file data nroom argd f p imps i)) (@none (List Nat)))
+             (some (pf_file data nroom argd f p imps i)))
+           rfl)
+         (exact (And.intro rfl (Eq.symm (Option.some.inj (Eq.trans (Eq.symm hx) h))))))))))
+
 ;; ---- what the file is to do --------------------------------------------------------------------------
 ;; (how a process ends whose program is a function on a World: models/x86/world.shard
 ;; `prog_res`, `plain_res`)
-;; THE FILE ENDS AS THE PROGRAM SAYS, ITS RUN WITHIN THE DEPTH D: started with its stack
+;; THE BYTES `bs` ARE A FILE THAT ENDS AS THE PROGRAM SAYS, ITS RUN WITHIN THE DEPTH D: started with its stack
 ;; anywhere `stack_ok` allows, with any arguments the kernel left at the stack pointer, on any
 ;; list of the kernel's answers. The words of stack the start is assumed are the data's, the
 ;; entry's static need, and the words a level for each of the D levels a run of the entry may
 ;; open (calls that may nest, ir.shard `CRec`): what the file's theorem says of its stack is
 ;; this number
+(def file_runs_deep
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat)
+   (D Nat)
+   (mean (-> (List (List Nat)) World (Prod (BitVec 64) World)))
+   (bs (List Nat)))
+  Prop
+  (forall
+    ((lo Nat) (sp Nat) (hi Nat) (r Regs) (fl Flags) (m Mem) (args (List (List Nat))) (as Kern))
+    (->
+      (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
+        (+
+          (+ (+ (List.length data) nroom)
+            (+ (pf_need data nroom argd f p imps i) (* (pf_bw data nroom argd f p imps) D)))
+          1))
+      (args_at m sp hi args)
+      (ends bs (start_at lo sp hi r fl m) as (prog_res mean args as)))))
+;; THE FILE'S THEOREM: of WHATEVER BYTES THE FILE FUNCTION ANSWERS for this code (`pf_out`:
+;; the bytes where its check of the assembled file passes), a process started from them
+;; ends so. Nothing is said of a code for which it answers nothing
 (def file_ends_deep
   ((data (List (BitVec 64)))
    (nroom Nat)
@@ -741,17 +1186,10 @@
    (D Nat)
    (mean (-> (List (List Nat)) World (Prod (BitVec 64) World))))
   Prop
-  (forall
-    ((lo Nat) (sp Nat) (hi Nat) (r Regs) (fl Flags) (m Mem) (args (List (List Nat))) (as Kern))
-    (->
-      (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
-        (+
-          (+ (+ (List.length data) nroom)
-            (+ (pf_need data nroom argd f p imps i) (* (pf_bw data nroom argd f p imps) D)))
-          1))
-      (args_at m sp hi args)
-      (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as
-        (prog_res mean args as)))))
+  (forall ((bs (List Nat)))
+    (-> (= (pf_out data nroom argd f p imps i) (some bs))
+      (file_runs_deep data nroom argd f p imps i D mean bs))))
+
 ;; the same of a program whose run opens no call that may nest: the depth 0, the static need
 (def file_ends_as
   ((data (List (BitVec 64)))
@@ -767,6 +1205,25 @@
 
 ;; the same of a program that is given no argument and looks at none: nothing is asked of what
 ;; the kernel left at the stack pointer
+(def file_runs_plain
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat)
+   (mean (-> World (Prod (BitVec 64) World)))
+   (bs (List Nat)))
+  Prop
+  (forall ((lo Nat) (sp Nat) (hi Nat) (r Regs) (fl Flags) (m Mem) (as Kern))
+    (->
+      (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
+        (+ (+ (+ (List.length data) nroom) (pf_need data nroom argd f p imps i)) 1))
+      (ends bs (start_at lo sp hi r fl m) as (plain_res mean as)))))
+;; THE FILE'S THEOREM: of WHATEVER BYTES THE FILE FUNCTION ANSWERS for this code (`pf_out`:
+;; the bytes where its check of the assembled file passes), a process started from them
+;; ends so. Nothing is said of a code for which it answers nothing
 (def file_ends_plain
   ((data (List (BitVec 64)))
    (nroom Nat)
@@ -777,11 +1234,10 @@
    (i Nat)
    (mean (-> World (Prod (BitVec 64) World))))
   Prop
-  (forall ((lo Nat) (sp Nat) (hi Nat) (r Regs) (fl Flags) (m Mem) (as Kern))
-    (->
-      (stack_ok lo sp hi (+ (pf_chi data nroom argd f p imps) 15)
-        (+ (+ (+ (List.length data) nroom) (pf_need data nroom argd f p imps i)) 1))
-      (ends (pf_file data nroom argd f p imps i) (start_at lo sp hi r fl m) as (plain_res mean as)))))
+  (forall ((bs (List Nat)))
+    (-> (= (pf_out data nroom argd f p imps i) (some bs))
+      (file_runs_plain data nroom argd f p imps i mean bs))))
+
 
 ;; a function's tie at a World under SOME condition on the memory it leaves
 (def fn_gives_at
@@ -1223,11 +1679,11 @@
         hst
         hg2)
       ((intro (r2 gg) (rw (<- (And.left gg))) (exact (And.right gg)))))))
-;; A PROGRAM OF ITS ARGUMENTS: the facts of the file, and the entry's tie from what the start
+;; A PROGRAM OF ITS ARGUMENTS, FROM THE FACTS OF ITS FILE: the facts, and the entry's tie from what the start
 ;; leaves — to the status and the World the meaning gives on those arguments and that World:
 ;; a status may be one of every start or differ with what the program is handed. The tie is
 ;; within the depth D the statement names
-(theorem file_ends_deep_intro
+(theorem file_runs_deep_facts
   ((data (List (BitVec 64)))
    (nroom Nat)
    (argd (List Arg))
@@ -1291,9 +1747,9 @@
            (Prod.fst (mean args w0))
            (Prod.snd (mean args w0))
            D)))))
-  (file_ends_deep data nroom argd f p imps i D mean)
+  (file_runs_deep data nroom argd f p imps i D mean (pf_file data nroom argd f p imps i))
   (by
-    (unfold file_ends_deep)
+    (unfold file_runs_deep)
     (intro lo sp hi r fl m args as hst ha0)
     (have hgive
       (forall ((m0 Mem))
@@ -1359,6 +1815,76 @@
         (Prod.snd (mean args (os_world (os_start as))))
         hst
         hgive))))
+;; THE THEOREM A BUILD APPLIES: the entry's index and its tie, and nothing of the assembled
+;; file — whatever bytes `pf_out` answers passed its check, and the check gives the facts
+(theorem file_ends_deep_intro
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat)
+   (D Nat)
+   (mean (-> (List (List Nat)) World (Prod (BitVec 64) World)))
+   (g IFn implicit)
+   (hg (= (fn_at p i) (some g)))
+   (htie
+     (forall ((sp Nat) (hi Nat) (z (List Seg)) (m0 Mem) (w0 World) (args (List (List Nat))))
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+         (<= (start_base sp data nroom) sp)
+         (<= sp hi)
+         (<= hi 140737488355328)
+         (holds m0 (start_base sp data nroom) data)
+         (args_at m0 sp hi args)
+         (fn_gives_in p (lk_wx f imps) (args_rs (start_base sp data nroom) hi z) g
+           (arg_words (w64 (start_base sp data nroom)) argd)
+           m0
+           w0
+           (Prod.fst (mean args w0))
+           (Prod.snd (mean args w0))
+           D)))))
+  (file_ends_deep data nroom argd f p imps i D mean)
+  (by
+    (unfold file_ends_deep)
+    (intro bs hb)
+    (cases (pf_out_some data nroom argd f p imps i bs hb)
+      ((intro (hok hbs) (rw hbs)
+         (cases (pf_ok_facts data nroom argd f p imps i hok)
+           ((intro (hlp q1)
+              (cases q1
+                ((intro (hxs q2)
+                   (cases q2
+                     ((intro (hc q3)
+                        (cases q3
+                          ((intro (he q4)
+                             (cases q4
+                               ((intro (ha q5)
+                                  (cases q5
+                                    ((intro (hr q6)
+                                       (cases q6
+                                         ((intro (hl q7)
+                                            (cases q7
+                                              ((intro (ht q8)
+                                                 (cases q8
+                                                   ((intro (hw q9)
+                                                      (cases q9
+                                                        ((intro (hce q10)
+                                                           (cases q10
+                                                             ((intro (htop q11)
+                                                                (cases q11
+                                                                  ((intro (hn q12)
+                                                                     (cases q12
+                                                                       ((intro (hp hps)
+                                                                          (exact
+                                                                            (file_runs_deep_facts
+                                                                              data nroom argd f p
+                                                                              imps i D mean hlp hxs
+                                                                              hc he ha hr hl ht hw
+                                                                              hce htop hn hp hps hg
+                                                                              htie))))))))))))))))))))))))))))))))))))))))))))))
+
 ;; the same of a program whose run opens no call that may nest: the depth 0, and the entry's
 ;; tie as a claim states one (`fn_ties_at`)
 (theorem file_ends_intro
@@ -1371,42 +1897,6 @@
    (i Nat)
    (mean (-> (List (List Nat)) World (Prod (BitVec 64) World)))
    (g IFn implicit)
-   (hlp (= (lk_place (start_end data nroom argd) f) (some (pf_parts data nroom argd f))))
-   (hxs (= (lk_outs (pf_parts data nroom argd f) imps) (some (pf_xs data nroom argd f imps))))
-   (hc
-     (= (compile (pf_xs data nroom argd f imps) p (pf_base data nroom argd f))
-       (some (Prod.mk (pf_listing data nroom argd f p imps) (pf_entries data nroom argd f p imps)))))
-   (he
-     (= (pair_at (pf_entries data nroom argd f p imps) i)
-       (some (Prod.mk (pf_at data nroom argd f p imps i) (pf_need data nroom argd f p imps i)))))
-   (ha
-     (= (assemble (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i)))
-       (some (pf_image data nroom argd f p imps i))))
-   (hr
-     (=
-       (resolve (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
-         (start_listing data nroom argd 1 (pf_lines data nroom argd f p imps i))
-         0)
-       (some (pf_instrs data nroom argd f p imps i))))
-   (hl
-     (= (layout (pf_instrs data nroom argd f p imps i) 4194424) (pf_tbl data nroom argd f p imps i)))
-   (ht
-     (= (w64_add (w64 (start_ret data nroom argd)) (w64 (pf_d data nroom argd f p imps i)))
-       (w64 (pf_at data nroom argd f p imps i))))
-   (hw
-     (= (all_within (pf_tbl data nroom argd f p imps i) 4194424 (pf_chi data nroom argd f p imps))
-       true))
-   (hce
-     (<= (+ 4194424 (List.length (pf_image data nroom argd f p imps i)))
-       (pf_chi data nroom argd f p imps)))
-   (htop (<= (+ (pf_chi data nroom argd f p imps) 15) 140737488355328))
-   (hn (<= (List.length argd) 6))
-   (hp
-     (=
-       (placedw (pf_tbl data nroom argd f p imps i) (pf_base data nroom argd f)
-         (pf_listing data nroom argd f p imps))
-       true))
-   (hps (= (lk_placedb (pf_tbl data nroom argd f p imps i) (pf_parts data nroom argd f)) true))
    (hg (= (fn_at p i) (some g)))
    (htie
      (forall ((sp Nat) (hi Nat) (z (List Seg)) (m0 Mem) (w0 World) (args (List (List Nat))))
@@ -1444,11 +1934,9 @@
             0)))
       (intro sp hi z m0 w0 args h1 h2 h3 h4 h5 hh ha0)
       (exact (htie sp hi z m0 w0 args h1 h2 h3 h4 h5 hh ha0)))
-    (exact
-      (file_ends_deep_intro data nroom argd f p imps i 0 mean hlp hxs hc he ha hr hl ht hw hce htop
-        hn hp hps hg htie2))))
+    (exact (file_ends_deep_intro data nroom argd f p imps i 0 mean hg htie2))))
 ;; A PROGRAM OF NO ARGUMENT: the same with nothing asked of the stack above the pointer
-(theorem file_ends_plain_intro
+(theorem file_runs_plain_facts
   ((data (List (BitVec 64)))
    (nroom Nat)
    (argd (List Arg))
@@ -1509,9 +1997,9 @@
            w0
            (Prod.fst (mean w0))
            (Prod.snd (mean w0)))))))
-  (file_ends_plain data nroom argd f p imps i mean)
+  (file_runs_plain data nroom argd f p imps i mean (pf_file data nroom argd f p imps i))
   (by
-    (unfold file_ends_plain)
+    (unfold file_runs_plain)
     (intro lo sp hi r fl m as hst)
     (have hgive
       (forall ((m0 Mem))
@@ -1594,3 +2082,68 @@
         (Prod.snd (mean (os_world (os_start as))))
         hst
         hgive2))))
+;; THE THEOREM A BUILD APPLIES: the entry's index and its tie, and nothing of the assembled
+;; file — whatever bytes `pf_out` answers passed its check, and the check gives the facts
+(theorem file_ends_plain_intro
+  ((data (List (BitVec 64)))
+   (nroom Nat)
+   (argd (List Arg))
+   (f Lnk)
+   (p (List IFn))
+   (imps (List (Prod Nat Nat)))
+   (i Nat)
+   (mean (-> World (Prod (BitVec 64) World)))
+   (g IFn implicit)
+   (hg (= (fn_at p i) (some g)))
+   (htie
+     (forall ((sp Nat) (hi Nat) (z (List Seg)) (m0 Mem) (w0 World))
+       (-> (<= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) 140737488355328)
+         (= (+ (start_base sp data nroom) (* 8 (+ (List.length data) nroom))) sp)
+         (<= (start_base sp data nroom) sp)
+         (<= sp hi)
+         (<= hi 140737488355328)
+         (holds m0 (start_base sp data nroom) data)
+         (fn_gives_at p (lk_wx f imps) (args_rs (start_base sp data nroom) hi z) g
+           (arg_words (w64 (start_base sp data nroom)) argd)
+           m0
+           w0
+           (Prod.fst (mean w0))
+           (Prod.snd (mean w0)))))))
+  (file_ends_plain data nroom argd f p imps i mean)
+  (by
+    (unfold file_ends_plain)
+    (intro bs hb)
+    (cases (pf_out_some data nroom argd f p imps i bs hb)
+      ((intro (hok hbs) (rw hbs)
+         (cases (pf_ok_facts data nroom argd f p imps i hok)
+           ((intro (hlp q1)
+              (cases q1
+                ((intro (hxs q2)
+                   (cases q2
+                     ((intro (hc q3)
+                        (cases q3
+                          ((intro (he q4)
+                             (cases q4
+                               ((intro (ha q5)
+                                  (cases q5
+                                    ((intro (hr q6)
+                                       (cases q6
+                                         ((intro (hl q7)
+                                            (cases q7
+                                              ((intro (ht q8)
+                                                 (cases q8
+                                                   ((intro (hw q9)
+                                                      (cases q9
+                                                        ((intro (hce q10)
+                                                           (cases q10
+                                                             ((intro (htop q11)
+                                                                (cases q11
+                                                                  ((intro (hn q12)
+                                                                     (cases q12
+                                                                       ((intro (hp hps)
+                                                                          (exact
+                                                                            (file_runs_plain_facts
+                                                                              data nroom argd f p
+                                                                              imps i mean hlp hxs hc
+                                                                              he ha hr hl ht hw hce
+                                                                              htop hn hp hps hg htie))))))))))))))))))))))))))))))))))))))))))))))

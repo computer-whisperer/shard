@@ -1,0 +1,120 @@
+;;; v3/compile/plat/whole/whole.shard — the implementation of the view: no proof is WRITTEN.
+;;; The ties of the module's three functions under its entry — the copy, the buffer made
+;;; roomy, the rounds — are its own, stated here; the entry's is the view's law. Each is a
+;;; question the module's own build answers (../whole_build.shard): the walk fills the goal —
+;;; the copy by induction on its count, the rounds by induction on their bound, a call of the
+;;; memory module, of `read_all` and of the module's own functions taken by what it leaves
+;;; (../ma.shard, ../io_f.shard, ../wh.shard) —, K decides, in the fork that checks this file
+;;; against the view.
+(import "../whole_ir.shard")
+(import "../wh.shard")
+(import "../io_f.shard")
+(use std.mem)
+(use os.how)
+(use os.world)
+(use os.whole)
+(use compile.ir)
+(use compile.ir.IFn)
+(use compile.ext_at)
+(use compile.ext_f)
+(use compile.sys)
+(use compile.tie)
+(use compile.tie_at)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.map)
+(use compile.plat.ma)
+(use compile.plat.wh)
+(use compile.plat.io_ir)
+(use compile.plat.io_f)
+(use compile.plat.whole_ir)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.maps)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; the copy: the words of N bytes, both ranges mapped, to the memory `cp` gives
+(theorem wh_tie0
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (rs (List Seg))
+   (f0 (= (fn_at p 0) (some wh_code0)))
+   (w0 World)
+   (st Nat)
+   (N Nat))
+  (forall ((d (BitVec 64)) (s (BitVec 64)) (n (BitVec 64)) (m Mem))
+    (-> (= (w64_val n) N) (= (mapped rs (w64_val d) N 2) true) (= (mapped rs (w64_val s) N 4) true)
+      (<= (+ (w64_val d) N) 140737488355328)
+      (<= (+ (w64_val s) N) 140737488355328)
+      (fn_ties_fin p wx rs wh_code0 (cons d (cons s (cons n nil))) m w0
+        (at_word (w64 0) (unchanged (cp m d s N)))
+        w0
+        0
+        st)))
+  (auto walk (count N)))
+;; the buffer made roomy: entered holding a buffer beside `R0`, it returns holding one with
+;; room for a round — the same, or one of twice the count with the old one given back
+(theorem wh_tie1
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (f0 (= (fn_at p 0) (some wh_code0)))
+   (f1 (= (fn_at p 1) (some wh_code1)))
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hget (gets_at wx 1))
+   (hput (puts_at wx 2))
+   (R0 (List Seg))
+   (w0 World))
+  (forall ((a Nat) (C Nat) (bs (List Nat)) (l (BitVec 64)) (m Mem))
+    (-> (= (w64_val l) (List.length bs)) (whole_at R0 m a C bs)
+      (fn_ties_gin p wx (cons (MkSeg a (+ a (pages C)) 14) R0) wh_code1 (cons (w64 a) (cons l nil))
+        m
+        w0
+        (roomy R0 m bs)
+        w0
+        0
+        75)))
+  (auto walk (uses wh_tie0)))
+;; the rounds: entered holding a buffer beside `R0` with the bytes read so far, on an open
+;; descriptor, it returns holding a buffer with those bytes and all the rounds read after
+;; them, their count in its second word, at the World the rounds leave
+(theorem wh_tie2
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (f0 (= (fn_at p 0) (some wh_code0)))
+   (f1 (= (fn_at p 1) (some wh_code1)))
+   (f2 (= (fn_at p 2) (some wh_code2)))
+   (hx
+     (forall ((r0 (List Seg)) (vs (List (BitVec 64))) (m0 Mem) (o0 Os))
+       (= (wx 0 r0 vs m0 o0) (sys_ext r0 vs m0 o0))))
+   (hget (gets_at wx 1))
+   (hput (puts_at wx 2))
+   (hread (reads_any wx 3))
+   (R0 (List Seg))
+   (f (List Nat)))
+  (forall
+    ((fd Nat) (a Nat) (C Nat) (bs (List Nat)) (l (BitVec 64)) (m Mem) (w0 World) (left (List Nat)))
+    (-> (< fd 2147483648) (= (unread fd w0) (some left))
+      (<= 140737488355328 (+ (List.length bs) (List.length f)))
+      (= (w64_val l) (List.length bs))
+      (whole_at R0 m a C bs)
+      (fn_ties_gin p wx (cons (MkSeg a (+ a (pages C)) 14) R0) wh_code2
+        (cons (w64 fd) (cons (w64 a) (cons l nil)))
+        m
+        w0
+        (whole_got R0 m (List.append bs (read_bytes f fd w0)))
+        (read_world f fd w0)
+        0
+        75)))
+  (auto walk (induct f) (uses wh_tie1)))
+;; THE LAW: the entry — the first buffer asked for, its count stored, and the rounds from no
+;; byte read
+(fulfills whole_tied (auto walk (uses wh_tie2)))

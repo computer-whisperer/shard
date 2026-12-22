@@ -169,7 +169,7 @@ of word operations and loads of a word and of a byte, stores,
 command-line arguments, proven to its file's exit status for every list of them; and six
 functions over words with calls, a test and a loop, proven to the exit status of their file.
 Of these two programs the intermediate code and the proofs above the pass are written by hand
-(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (twenty-nine
+(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty-three
 build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them
@@ -182,11 +182,32 @@ meaning's own types and stand as a C program lays them out — the state the loo
 words, an open token a stretch of the input, the tokens an array of records —, and what
 builds is tied by a tie whose answer is a relation — some word, and a memory in
 which the value stands — where every other's answers a word
-(`v3/compile/tie_r.shard`, `v3/compile/lib/recs.shard`). And one asks the kernel for
-memory, uses it and gives it back, `scratch`: its functions are tied in a form that may end
-early in a failure the code declares, a caller's tie proven from its callee's alone, and its
-file's theorem says the declared status beside the meaning's (`v3/compile/tie_f.shard`,
-`v3/compile/map.shard`, `v3/compile/x86/file_or.shard`). The tree does not hold:
+(`v3/compile/tie_r.shard`, `v3/compile/lib/recs.shard`). And one asks the platform for
+memory, uses it and gives it back, `scratch`: the platform's memory module is a compiled
+module behind a view that publishes what a call does to the mapped ranges and the memory
+(`v3/compile/plat/mem`; `LAW.md` §6, 53), the program's functions are tied from that in a
+form that may end early in a failure the code declares, a caller's tie proven from its
+callee's alone, and its file's theorem says the declared status beside the meaning's
+(`v3/compile/tie_f.shard`, `v3/compile/plat/ma.shard`, `v3/compile/x86/file_or.shard`). And
+one reads a file of any size, `show`: a module above the memory module reads an open
+descriptor in rounds of a fixed count into a buffer that doubles — a range of twice the
+count asked for, the words copied, the old range given back — and publishes the buffer it
+leaves, a new range before the ranges it was called at, with all the file in it
+(`v3/os/whole.shard`, `v3/compile/plat/whole`; `LAW.md` §6, 53). The lexer stands on that
+reader too: its input is a span of bytes in the reader's range, a region of its own beside
+the allotting library's (`v3/compile/lib/span.shard`), its tokens stand in a second range
+that its entry asks the memory module for by the count of bytes read, and it keeps both to
+the process's end — a file's theorem asks of an entry's tie only that it fixes the word
+returned (`v3/compile/x86/file_or.shard` `fn_gives_or`). And the formatter's flat printer
+is tied (`v3/compile/examples/flat`): two functions that call each other over the
+formatter's tree, a type that holds a list of itself, in the form that may end early — a
+byte of its text is pushed only where the push's own test found room (`LAW.md` §6, 57) —,
+with no file yet. And its parser is tied beside it: code that builds the tree where it will
+stand, of blocks taken at a mark — each taking tested, a frame opened only under a limit
+of a thousand open at once —, on memory said as pieces that lie apart, its twenty ties in
+the form that may end early; and, by hand, a tree so left stands as the printer reads it,
+no deeper than the limit. Nothing joins the lexer, the parser and the printer to a program
+yet. The tree does not hold:
 hand-written code at a seam — but the system call's nine instructions —, a library's
 function whose run opens a call that may nest, and a module that keeps a low form (below):
 the six modules first written in this form, each publishing a low form, are retired
@@ -326,7 +347,12 @@ what its kernel left — its arguments — is linked by the same theorem with th
 range reaching above the data: the memory the function is entered with is the start's from the
 stack pointer up, and the model states what stands there (`args_at`). What is particular
 to one file — that the pass answers this listing, that the listing lies
-at these addresses — is closed computation, which K runs. Hand-written code and compiled code
+at these addresses — is closed computation. For a file its build makes it is a check the
+file function runs, and the file's theorem is of whatever bytes that function answers
+(`v3/compile/x86/file.shard` `pf_out`; `LAW.md` §6, 55): K proves the theorem without
+evaluating the file, and runs the check only where a build asks it that the function
+answers the bytes read — which it can of a file of up to some eight thousand bytes; of a
+longer one the bytes are the evaluator's value of the same term, and the build says so. Hand-written code and compiled code
 meet through the seam's statement and through nothing else.
 
 **What a tool writes.** A compile step writes shard: intermediate code, the proofs of ties,
@@ -376,10 +402,19 @@ on it, and what it reads is stated by representations that say where a value sta
 (`v3/compile/README.md`, "A program whose code stores"). The statement's last clause — "or
 it stops early with a declared failure and a reserved exit code" — has an instance beside a
 failed write's in `scratch` (`v3/compile/examples/scratch`), whose meaning's status is 42 and
-whose code asks the kernel for a page: its file is proven to end with 42, or with the
+whose code asks the platform's memory module for a page: its file is proven to end with 42, or with the
 declared status 75 where the kernel has no memory or fails the return of it, or ended by the
 kernel — which of them by the kernel's answers to requests for memory, an input of a run
-that a World does not show (`LAW.md` §6, 49). The host call there is the
+that a World does not show (`LAW.md` §6, 49). `show` (`v3/compile/examples/show`) is the
+second: it reads the file its argument names, whatever its size, and writes it out, and its
+file is proven so for every list of arguments and of answers — or stopped with 75 where the
+kernel had no memory for the file. `lex` (`v3/compile/examples/lex`) is the third: the
+formatter's lexer on a file of any size, which gives nothing back — its file's theorem
+proven and linked, and ITS FILE'S BYTES THE EVALUATOR'S: K's evaluation of what the file
+function answers gives out past some eight thousand bytes, so the build has the
+toolchain's evaluator run the same term and says that the bytes are its word and not K's
+(§3 and §7's engine run; `LAW.md` §6, 55). Of every shorter file K accepts that the
+function answers the bytes, and the evaluator's value is compared with them. The host call there is the
 platform's `write_all`, an ordinary function over the system calls of the kernel's view
 (`v3/os/world`, `v3/os/write.shard`) and no extern (`LAW.md` §3, 10; §6, 42).
 How this section's fact, which names `main`'s program and the evaluator's host calls, is
@@ -443,11 +478,11 @@ Open in §5's form, each found by the trial or by the review before it:
   answer on the outside that is written by hand; `write_all` and `read_all` are compiled over
   it, and one program opens a file and reads it (`v3/compile/README.md`, "A program that
   writes", "A file of several modules"). Not in the form: a file written other than the
-  standard output; `close`; a room whose size the input decides — a room is a count of words fixed in the file, which the start leaves under the stack pointer (`v3/compile/x86/startup.shard`) —; a program that fills a buffer
+  standard output; `close`; a room of a file's own whose size the input decides — a room is a count of words fixed in the file, which the start leaves under the stack pointer (`v3/compile/x86/startup.shard`); memory whose size the input decides is asked of the platform, by the reader of a whole file and by the lexer's entry —; a program that fills a buffer
   and writes it in one call (one that writes a computed character a call is in the tree, and
   a World has how each write went: the two are different functions of it; two programs fill
   a buffer of their file's data and write it, `under` and `nums`, showing the buffer's room by a test of
-  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the kernel for a page and gives it back, `scratch`, and none allots over memory so asked for or asks for a size it computed); a World a program
+  a length — `v3/compile/lib/fill.shard` —, three build a chain of cells at a mark in a region of that data and follow it, `rev` and two producers' programs, `back` and `sift` — `v3/compile/lib/region.shard` —, one frees cells one at a time and uses them again, `thrice`, on a pool of blocks beside a region — `v3/compile/lib/blocks.shard` —, one asks the platform's memory module for a page and gives it back, `scratch`, one reads a whole file into memory that doubles, `show` — the reader under it asks for a size it computed and keeps what it was granted from round to round —, and the lexer's tokens stand in a range so asked for, an allotting library started in it, which its entry keeps to the process's end; no library asks for more as it fills, and none gives a block back to the platform); a World a program
   splits or
   hands to a second thread of control; an outcome at a seam of a function behind a view —
   the views state answers that name nothing outside; and how a definition's World parameter,
@@ -457,8 +492,12 @@ Open in §5's form, each found by the trial or by the review before it:
   function before the caller, or of the caller itself, last, and a call's arguments are
   locals and numerals (`v3/compile/x86/pass.shard`). A walk splits a tie on its locals —
   several, one after another — and never on what a call answered: a function that matches
-  on a call's result is cut where it tests, and pieces that call each other in a cycle
-  have their ties and no file. The lexer's loop is one function, `lex_bytes` whole, its
+  on a call's result is cut where it tests. Functions that call each other in a cycle are
+  compiled where the call of the later one is a call that may nest, and tied by an
+  induction on a bound, the one's tie from the other's as a hypothesis (`duo`,
+  `v3/compile/README.md`, "Functions that call each other"); not a cycle through a TAIL
+  call of a later function, and not a group in which no one function stands on every
+  cycle. The lexer's loop is one function, `lex_bytes` whole, its
   state its locals (`v3/compile/README.md`); a function still answers one word and takes
   six; and a module's code meets the pass only at its file's theorem, after every tie;
 - a stack need that depends on the arguments, beyond what is built: a function that calls
@@ -473,20 +512,28 @@ Open in §5's form, each found by the trial or by the review before it:
   such a tree, built in a region by a function that calls itself twice, and show it or write
   it back, each proven to its file — the second a producer's, from the brief
   (`v3/compile/README.md`, "A tree: a split on any type of the meaning", "A tree
-  built, and read from a text") — not a nested type, not a word of more than a byte, not a
+  built, and read from a text") — not a word of more than a byte, not a
   reader whose meaning matches on its text, and the lemmas of how that type stands in
-  memory and is built are written by hand for it. For a type laid out by a DESCRIPTION — a
+  memory and is built are written by hand for it. A NESTED type — the formatter's tree, a
+  node that holds a list of nodes — is READ: its flat printer's two functions are tied
+  over it as it stands in blocks of five words, the lemmas by hand
+  (`v3/compile/README.md`, "A tree of a type that holds a list of itself"); and BUILT: the
+  formatter's parser is tied as code that builds it in place, its nodes and its open frames
+  said as pieces that lie apart while they are written, the lemmas by hand
+  (`v3/compile/README.md`, "A tree built in place by a loop over tokens"). For a type laid out by a DESCRIPTION — a
   number, or a block of fields — the lemmas are proven once for every type, and a type
   brings one function from its values to descriptions (`v3/compile/lib/shape.shard`; no
   program of the tree stands on its blocks). And for LISTS AS LINEAR MEMORY the lemmas are
   proven once too (`v3/compile/lib/recs.shard`): a list that grows as bytes are read is a
   stretch of the input, one that grows as records are made an array open at the allotting
   library's mark. The formatter's lexer is tied so, seven types and no lemma of any, and
-  stands as a program that reads a file, lexes it and writes the tokens a line each: its
-  state is its loop's own words, nothing is allotted a byte read, a token is three words
-  (`v3/compile/README.md`, "Types of a meaning's own"). Not built there: a type that holds
-  a list of itself, memory given back — the records and the lines stay until the process
-  ends —, a store of one byte and a value narrower than a word. And for CODE THAT WRITES IN
+  stands as a program that reads a file of any size, lexes it and writes the tokens a line
+  each: its state is its loop's own words, nothing is allotted a byte read, a token is
+  three words, and the input is a span in a region of its own — the reader's buffer —
+  beside the allotting library's (`v3/compile/README.md`, "Types of a meaning's own").
+  Not built there: memory given back — the buffer, the
+  records and the lines stay until the process ends —, an array that grows, a store of one
+  byte and a value narrower than a word. And for CODE THAT WRITES IN
   PLACE there is a library that says a range of memory as pieces that lie apart, with one
   lemma for a store whatever the rest is (`v3/compile/lib/own.shard`; `LAW.md` §6 rulings
   46 and 47): a function's tie is stated for any rest of the range, a callee's tie is met
