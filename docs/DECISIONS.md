@@ -4814,9 +4814,13 @@ entries are explained under "Measured" at the end.
   have misunderstood the proposal. That evaluation being originally slow is part of the
   general shard execution tax we pay everywhere right now, and is something that we can
   expect to get better." The words assented to, "the outline search with the compiled
-  judge", were the builder's: "compiled" was read as the whole search run at a binary's
-  speed, where it meant a judge OUTSIDE the search's machine, which the search cannot see
-  into and asks by numbers. What replaces it is not ruled.
+  judge", were the builder's, and meant a judge OUTSIDE the search's machine, which the
+  search cannot see into and asks by numbers. What the owner had taken them for, in their
+  words: "The program that runs the search process should be compiled, but obviously the
+  code it evaluates at runtime is interpreted in some form by that process. I don't think I
+  ever described the subject code that we explore in a white-box manner as compiled." The
+  builder's reading of that: the judge is to be subject code the search's machine runs,
+  and that machine's speed a cost to be paid down. What that judge is, is not ruled.
 - A walk's search leaves out two kinds of work, and finds what it found (`v3/compile/keys.shard`,
   "a premise no application settles"; `judge.shard`, "a goal that stands alone"). WHERE NO LEVEL IS LEFT for
   a premise, a lemma that must leave one is not applied: an application there is thrown away
