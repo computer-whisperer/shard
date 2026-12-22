@@ -1,0 +1,252 @@
+;;; v3/compile/plat/carve.shard — ONE RANGE ASKED OF THE PLATFORM, CARVED INTO PARTS: what a
+;;; caller of the memory module (ma.shard `gets_at`) that hands parts of the range it was
+;;; granted to other code shows of each part, from the grant alone. A program asks once, for
+;;; all it needs, and its parts lie one after another from the range's first address: a part
+;;; is [a + i·u, a + j·u) for a unit u its code computed.
+;;;   THE WORD OF A PART'S END, `a + c·u` as code computes it (`num_mul_lit`, `carve_at`);
+;;;   A PART OF A RANGE a run may read or write is one it may read or write (`readable_in`,
+;;;   `writable_in`), a region apart from the whole is apart from the part (`apart_in`,
+;;;   `beside_in`), a part that ends where another begins lies beside it (`beside_under`,
+;;;   `le_or_r`), and a span of bytes beside the whole is one beside the part (`span_in`);
+;;;   WHAT THE GRANT GIVES of the granted range's first n bytes, n at most the count granted:
+;;;   to read and to write (`carve_r`, `carve_w`), under the top of a process's addresses
+;;;   (`carve_top`), above the lowest a kernel grants (`carve_low`), apart from a range that
+;;;   was mapped (`carve_apart`), and a span of bytes that stood in such a range still a
+;;;   span, beside the part, in the memory with the new range's zeros (`carve_span`).
+;;; Each lemma's last premise, the first a search meets, is the fact that says which range.
+(import "ma.shard")
+(import "wh.shard")
+(import "../lib/span.shard")
+(import "../lib/guard.shard")
+(use std.mem)
+(use compile.num)
+(use compile.map)
+(use compile.plat.ma)
+(use compile.plat.wh)
+(use compile.lib.guard)
+(use compile.lib.rep)
+(use compile.lib.span)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.maps)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; ---- the word of a part's end ------------------------------------------------------------------
+(theorem num_mul_lit
+  ((x (BitVec 64))
+   (a Nat)
+   (c Nat)
+   (hc (< c 18446744073709551616))
+   (hk (< (* c a) 18446744073709551616))
+   (hx (= (w64_val x) a)))
+  (= (w64_val (w64_mul x (w64 c))) (* c a))
+  (by
+    (have ec (= (w64_val (w64 c)) c) (exact (w64_val_small c hc)))
+    (show (= (w64_val (w64 (* (w64_val x) (w64_val (w64 c))))) (* c a)))
+    (rw hx)
+    (rw ec)
+    (rw (Nat.mul_comm a c))
+    (exact (w64_val_small (* c a) hk))))
+;; the address c units on from a word: the unit's and the word's numbers the last premises
+(theorem carve_at
+  ((x (BitVec 64) implicit)
+   (y (BitVec 64) implicit)
+   (a Nat implicit)
+   (b Nat implicit)
+   (c Nat)
+   (hc (< c 18446744073709551616))
+   (hk (< (+ a (* c b)) 18446744073709551616))
+   (ha (= (w64_val x) a))
+   (hb (= (w64_val y) b)))
+  (= (w64_val (w64_add x (w64_mul y (w64 c)))) (+ a (* c b)))
+  (by
+    (have hk2 (< (* c b) 18446744073709551616)
+      (exact (Nat.lt_of_le_of_lt (Nat.le_add_left (* c b) a) hk)))
+    (exact (num_add hk ha (num_mul_lit y b c hc hk2 hb)))))
+
+;; ---- a part of a range -----------------------------------------------------------------------------
+(theorem readable_in
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (h1 (<= lo lo2))
+   (h2 (<= hi2 hi))
+   (h (readable rs lo hi)))
+  (readable rs lo2 hi2)
+  (by
+    (intro x n p1 p2)
+    (have q1 (<= lo x) (arith))
+    (have q2 (<= (+ x n) hi) (arith))
+    (exact (h x n q1 q2))))
+(theorem writable_in
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (h1 (<= lo lo2))
+   (h2 (<= hi2 hi))
+   (h (writable rs lo hi)))
+  (writable rs lo2 hi2)
+  (by
+    (intro x n p1 p2)
+    (have q1 (<= lo x) (arith))
+    (have q2 (<= (+ x n) hi) (arith))
+    (exact (h x n q1 q2))))
+;; a region apart from the whole is apart from the part
+(theorem apart_in
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (h1 (<= lo lo2))
+   (h2 (<= hi2 hi))
+   (h (or (<= hi slo) (<= shi lo))))
+  (or (<= hi2 slo) (<= shi lo2))
+  (by (cases h ((inl (u) (apply Or.inl ((arith)))) (inr (u) (apply Or.inr ((arith))))))))
+(theorem beside_in
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (ht (<= shi 140737488355328))
+   (h1 (<= lo lo2))
+   (h2 (<= hi2 hi))
+   (h (or (<= hi slo) (<= shi lo))))
+  (beside slo shi lo2 hi2)
+  (by
+    (have g (or (<= shi lo2) (<= hi2 slo))
+      (cases h ((inl (u) (apply Or.inr ((arith)))) (inr (u) (apply Or.inl ((arith)))))))
+    (exact (And.intro ht g))))
+;; a part that ends where another begins
+(theorem beside_under
+  ((tlo Nat) (thi Nat) (lo Nat) (hi Nat) (ht (<= thi 140737488355328)) (h (<= thi lo)))
+  (beside tlo thi lo hi)
+  (by (exact (And.intro ht (Or.inl h)))))
+(theorem le_or_r ((p Prop) (x Nat) (y Nat) (h (<= x y))) (or p (<= x y)) (by (exact (Or.inr h))))
+;; a span of bytes beside the whole, beside the part
+(theorem span_in
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (lo2 Nat)
+   (hi2 Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (bs (List Nat))
+   (h1 (<= lo lo2))
+   (h2 (<= hi2 hi))
+   (h (span_at slo shi lo hi m q k bs)))
+  (span_at slo shi lo2 hi2 m q k bs)
+  (by
+    (have s1 (= (w64_val k) (List.length bs)) (exact (And.left h)))
+    (have s2 (<= slo (w64_val q)) (exact (And.left (And.right h))))
+    (have s3 (<= (+ (w64_val q) (List.length bs)) shi) (exact (And.left (And.right (And.right h)))))
+    (have s4 (bytes_on m (w64_val q) bs) (exact (And.left (And.right (And.right (And.right h))))))
+    (have s5 (beside slo shi lo hi) (exact (And.right (And.right (And.right (And.right h))))))
+    (have st (<= shi 140737488355328) (exact (And.left s5)))
+    (have sb (or (<= shi lo) (<= hi slo)) (exact (And.right s5)))
+    (have g (or (<= shi lo2) (<= hi2 slo))
+      (cases sb ((inl (u) (apply Or.inl ((arith)))) (inr (u) (apply Or.inr ((arith)))))))
+    (exact (And.intro s1 (And.intro s2 (And.intro s3 (And.intro s4 (And.intro st g))))))))
+
+;; ---- what the grant gives of the range's first n bytes --------------------------------------------
+(theorem carve_r ((rs (List Seg)) (a Nat) (P Nat) (n Nat) (hn (<= n P)))
+  (readable (cons (MkSeg a (+ a P) 14) rs) a (+ a n))
+  (by
+    (intro x k h1 h2)
+    (have b4 (= (band 14 4) 4) (decide))
+    (have h3 (<= (+ x k) (+ a P)) (arith))
+    (exact (mapped_head (MkSeg a (+ a P) 14) rs x k 4 (seg_holds_in a (+ a P) 14 x k 4 h1 h3 b4)))))
+(theorem carve_w ((rs (List Seg)) (a Nat) (P Nat) (n Nat) (hn (<= n P)))
+  (writable (cons (MkSeg a (+ a P) 14) rs) a (+ a n))
+  (by
+    (intro x k h1 h2)
+    (have b2 (= (band 14 2) 2) (decide))
+    (have h3 (<= (+ x k) (+ a P)) (arith))
+    (exact (mapped_head (MkSeg a (+ a P) 14) rs x k 2 (seg_holds_in a (+ a P) 14 x k 2 h1 h3 b2)))))
+;; under the top: of any number that is the part's end (guard.shard), the grant last
+(theorem carve_top
+  ((rs (List Seg))
+   (a Nat)
+   (P Nat)
+   (n Nat)
+   (hi Nat)
+   (hn (<= n P))
+   (he (num_is hi (+ a n)))
+   (hf (= (grantable rs a P) true)))
+  (<= hi 140737488355328)
+  (by
+    (have e (= hi (+ a n)) (exact he))
+    (have t (<= (+ a P) 140737488355328)
+      (exact (And.left (And.right (And.right (grantable_inv rs a P hf))))))
+    (arith)))
+(theorem carve_low ((rs (List Seg)) (a Nat) (P Nat) (hf (= (grantable rs a P) true))) (<= 65536 a)
+  (by (exact (And.left (And.right (grantable_inv rs a P hf))))))
+;; apart from a range that was mapped when the grant was made
+(theorem carve_apart
+  ((R0 (List Seg))
+   (slo Nat)
+   (shi Nat)
+   (a Nat)
+   (P Nat)
+   (n Nat)
+   (hn (<= n P))
+   (hf (= (grantable (cons (MkSeg slo shi 14) R0) a P) true)))
+  (or (<= (+ a n) slo) (<= shi a))
+  (by
+    (have hc (= (clear (cons (MkSeg slo shi 14) R0) a P) true)
+      (exact (And.right (And.right (And.right (grantable_inv (cons (MkSeg slo shi 14) R0) a P hf))))))
+    (have hs (= (seg_clear (MkSeg slo shi 14) a P) true)
+      (exact (clear_head (MkSeg slo shi 14) R0 a P hc)))
+    (have ap (or (<= (+ a P) slo) (<= shi a)) (exact (seg_clear_apart (MkSeg slo shi 14) a P hs)))
+    (cases ap ((inl (u) (apply Or.inl ((arith)))) (inr (u) (apply Or.inr ((exact u))))))))
+;; a span of bytes that stood in that range: a span still, beside the part, in the memory
+;; with the new range's zeros
+(theorem carve_span
+  ((R0 (List Seg))
+   (slo Nat)
+   (shi Nat)
+   (a Nat)
+   (P Nat)
+   (n Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (bs (List Nat))
+   (hn (<= n P))
+   (hs (span_at slo shi 0 0 m q k bs))
+   (hf (= (grantable (cons (MkSeg slo shi 14) R0) a P) true)))
+  (span_at slo shi a (+ a n) (mem_zero m a P) q k bs)
+  (by
+    (have s1 (= (w64_val k) (List.length bs)) (exact (And.left hs)))
+    (have s2 (<= slo (w64_val q)) (exact (And.left (And.right hs))))
+    (have s3 (<= (+ (w64_val q) (List.length bs)) shi)
+      (exact (And.left (And.right (And.right hs)))))
+    (have s4 (bytes_on m (w64_val q) bs) (exact (And.left (And.right (And.right (And.right hs))))))
+    (have s5 (beside slo shi 0 0) (exact (And.right (And.right (And.right (And.right hs))))))
+    (have st (<= shi 140737488355328) (exact (And.left s5)))
+    (have ap (or (<= (+ a P) slo) (<= shi a))
+      (exact (carve_apart R0 slo shi a P P (Nat.le_refl P) hf)))
+    (have so (same_outside m (mem_zero m a P) a (+ a P))
+      (intro x hx)
+      (exact (mem_zero_out P m a x hx)))
+    (have hout (or (<= (+ (w64_val q) (List.length bs)) a) (<= (+ a P) (w64_val q)))
+      (cases ap ((inl (u) (apply Or.inr ((arith)))) (inr (u) (apply Or.inl ((arith)))))))
+    (have b1 (bytes_on (mem_zero m a P) (w64_val q) bs)
+      (exact (bytes_on_kept m (mem_zero m a P) a (+ a P) so bs (w64_val q) hout s4)))
+    (have g (or (<= shi a) (<= (+ a n) slo))
+      (cases ap ((inl (u) (apply Or.inr ((arith)))) (inr (u) (apply Or.inl ((exact u)))))))
+    (exact (And.intro s1 (And.intro s2 (And.intro s3 (And.intro b1 (And.intro st g))))))))

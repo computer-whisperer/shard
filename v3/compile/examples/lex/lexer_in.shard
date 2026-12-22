@@ -1,0 +1,325 @@
+;;; v3/compile/examples/lex/lexer_in.shard — THE LEXER'S MODULE, the lemmas of its own two
+;;; functions (lexer_ir.shard), by hand; a caller sees none of them. The entry starts the
+;;; allotting library in the range it was handed, [lo, hi) — the handle the last word, hi - 8,
+;;; the mark stored there the range's first address — and calls the loop: what the loop is
+;;; first called with, in the memory after that one store (`lxm_heap_made`, `lxm_room_made`,
+;;; `lxm_span_made`, `lxm_start_recs`), with the store's permission (`lxm_mark_map`) — the
+;;; library's start by ../../lib/heap_at.shard, at this module's room. The end
+;;; answers by what the loop gave (`toks_end`: the memory as it was, and the word): 0, or the
+;;; mark, at which the records the loop left are the tokens a reader is handed
+;;; (`toks_end_some`). And what the entry leaves is what the view states (`toks_got_intro`).
+;;; The words the code computes stand in each lemma as the walk has them; each lemma's last
+;;; premise, the first met, is a fact only the entry's tie holds.
+(import "../../lib/heap.shard")
+(import "../../lib/heap_at.shard")
+(import "../../lib/recs.shard")
+(import "../../lib/guard.shard")
+(import "lex_rec.shard")
+(import "lexer_at.shard")
+(use std.mem)
+(use compile.num)
+(use compile.tie)
+(use compile.lib.guard)
+(use compile.lib.rep)
+(use compile.lib.heap)
+(use compile.lib.heap_at)
+(use compile.lib.span)
+(use compile.lib.recs)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.lex.toks)
+(use compile.examples.lex.lex_rec)
+(use compile.examples.lex.lexer_at)
+(use models.x86.laws)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the handle: the range's last word ---------------------------------------------------------
+;; it lies in the range
+(theorem lxm_g_in
+  ((lo Nat)
+   (hi Nat)
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo (lx_need bs)) hi)))
+  (and (<= (+ lo (+ (* 48 (List.length bs)) 24)) (w64_val (w64_sub hw (w64 8))))
+    (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi))
+  (by
+    (have hr (<= (+ lo (+ (* 48 (List.length bs)) 32)) hi) (exact hroom))
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (have c1 (<= (+ lo (+ (* 48 (List.length bs)) 24)) (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have c2 (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (arith))
+    (exact (And.intro c1 c2))))
+;; the store of the mark: where a run may write
+(theorem lxm_mark_map
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (hws (writable rs lo hi))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo (lx_need bs)) hi)))
+  (= (mapped rs (w64_val (w64_sub hw (w64 8))) 8 2) true)
+  (by
+    (have hr (<= (+ lo (+ (* 48 (List.length bs)) 32)) hi) (exact hroom))
+    (have h16 (<= (+ lo 16) hi) (arith))
+    (exact (heap_at_map rs lo hi hw hws hhw h16))))
+;; the library in order
+(theorem lxm_heap_made
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (hlo (<= 256 lo))
+   (hlw (= (w64_val lw) lo))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo (lx_need bs)) hi)))
+  (heap lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+  (by
+    (have hr (<= (+ lo (+ (* 48 (List.length bs)) 32)) hi) (exact hroom))
+    (have h16 (<= (+ lo 16) hi) (arith))
+    (exact (heap_at_made lo hi m lw hw hlo hlw hhw h16))))
+;; its room, for the bytes the loop is to read
+(theorem lxm_room_made
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (hlw (= (w64_val lw) lo))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo (lx_need bs)) hi)))
+  (lx_room
+    (used lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+    (cap lo hi (w64_sub hw (w64 8)))
+    bs)
+  (by
+    (have gi
+      (and (<= (+ lo (+ (* 48 (List.length bs)) 24)) (w64_val (w64_sub hw (w64 8))))
+        (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi))
+      (exact (lxm_g_in lo hi hw bs hhw hroom)))
+    (rw (heap_at_used lo hi m lw hw hlw))
+    (show (<= (+ lo (+ (* 48 (List.length bs)) 24)) (w64_val (w64_sub hw (w64 8)))))
+    (exact (And.left gi))))
+;; the bytes, after the store: they lie in a region beside the range
+(theorem lxm_span_made
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo (lx_need bs)) hi))
+   (hs (span_at slo shi lo hi m q k bs)))
+  (span_at slo shi lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) q k bs)
+  (by
+    (have gi
+      (and (<= (+ lo (+ (* 48 (List.length bs)) 24)) (w64_val (w64_sub hw (w64 8))))
+        (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi))
+      (exact (lxm_g_in lo hi hw bs hhw hroom)))
+    (have c0 (<= (+ lo (+ (* 48 (List.length bs)) 24)) (w64_val (w64_sub hw (w64 8))))
+      (exact (And.left gi)))
+    (have c1 (<= lo (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have c2 (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (And.right gi)))
+    (have s1 (= (w64_val k) (List.length bs)) (exact (And.left hs)))
+    (have s2 (<= slo (w64_val q)) (exact (And.left (And.right hs))))
+    (have s3 (<= (+ (w64_val q) (List.length bs)) shi)
+      (exact (And.left (And.right (And.right hs)))))
+    (have s4 (bytes_on m (w64_val q) bs) (exact (And.left (And.right (And.right (And.right hs))))))
+    (have s5 (beside slo shi lo hi) (exact (And.right (And.right (And.right (And.right hs))))))
+    (have sb (or (<= shi lo) (<= hi slo)) (exact (And.right s5)))
+    (have so
+      (same_outside m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+        (w64_val (w64_sub hw (w64 8)))
+        (+ (w64_val (w64_sub hw (w64 8))) 8))
+      (exact
+        (same_outside_put64 m m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8)
+          (w64_val (w64_sub hw (w64 8)))
+          (w64_val lw)
+          (same_outside_refl m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8))
+          (Nat.le_refl (w64_val (w64_sub hw (w64 8))))
+          (Nat.le_refl (+ (w64_val (w64_sub hw (w64 8))) 8)))))
+    (have hout
+      (or (<= (+ (w64_val q) (List.length bs)) (w64_val (w64_sub hw (w64 8))))
+        (<= (+ (w64_val (w64_sub hw (w64 8))) 8) (w64_val q)))
+      (cases sb ((inl (u) (apply Or.inl ((arith)))) (inr (u) (apply Or.inr ((arith)))))))
+    (exact
+      (And.intro s1
+        (And.intro s2
+          (And.intro s3
+            (And.intro
+              (bytes_on_kept m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+                (w64_val (w64_sub hw (w64 8)))
+                (+ (w64_val (w64_sub hw (w64 8))) 8)
+                so
+                bs
+                (w64_val q)
+                hout
+                s4)
+              s5)))))))
+;; no record yet: the array open at the mark, from the range's first address
+(theorem lxm_start_recs
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (hlw (= (w64_val lw) lo))
+   (hs (span_at slo shi lo hi m q k bs)))
+  (rtop slo shi lo lo hi (w64_sub hw (w64 8))
+    (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+    (w64 0)
+    (recs_of nil))
+  (by
+    (have eu
+      (= (used lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+        lo)
+      (exact (heap_at_used lo hi m lw hw hlw)))
+    (have s5 (beside slo shi lo hi) (exact (And.right (And.right (And.right (And.right hs))))))
+    (have e0 (= lo (+ lo (* 24 0))) (arith))
+    (show
+      (and
+        (=
+          (used lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+          (+ lo (* 24 0)))
+        (and (<= lo lo) (and True (beside slo shi lo hi)))))
+    (rw eu)
+    (exact (And.intro e0 (And.intro (Nat.le_refl lo) (And.intro True.intro s5))))))
+
+;; ---- the end: by what the loop gave -------------------------------------------------------------
+;; the memory as it was, and the word by the reading
+(def toks_end
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (p (BitVec 64))
+   (o (Option (List Tok)))
+   (e (BitVec 64))
+   (m2 Mem))
+  Prop
+  (and (= m2 m) (toks_or slo shi tlo thi m p e o)))
+(theorem toks_end_none ((slo Nat) (shi Nat) (tlo Nat) (thi Nat) (m Mem) (p (BitVec 64)))
+  (toks_end slo shi tlo thi m p none (w64 0) m)
+  (by
+    (have k0 (< 0 18446744073709551616) (decide))
+    (have z (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 k0)))
+    (show (and (= m m) (= (w64_val (w64 0)) 0)))
+    (exact (And.intro (Eq.refl m) z))))
+;; a reading: the mark is the address after the records, which are the tokens from the
+;; range's first address. The word's premise is the last, at a head of its own
+(theorem toks_end_some
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (rw (BitVec 64))
+   (lw (BitVec 64))
+   (ts (List Tok))
+   (e (BitVec 64))
+   (hhi (<= hi 140737488355328))
+   (hlw (= (w64_val lw) lo))
+   (hh (heap lo hi g m))
+   (h (lexed slo shi lo lo hi g m rw (some ts)))
+   (he (word_is e (w64 (used lo hi g m)))))
+  (toks_end slo shi lo hi m lw (some ts) e m)
+  (by
+    (have ee (= e (w64 (used lo hi g m))) (exact he))
+    (have tf (< (used lo hi g m) 18446744073709551616) (exact (heap_fits lo hi g m hh)))
+    (have we (= (w64_val e) (used lo hi g m)) (rw ee) (exact (w64_val_small (used lo hi g m) tf)))
+    (have t1 (= (used lo hi g m) (+ lo (* 24 (List.length (recs_of ts)))))
+      (exact (And.left (And.right h))))
+    (have t3 (frecs slo shi lo (used lo hi g m) m lo (recs_of ts))
+      (exact (And.left (And.right (And.right h)))))
+    (have hb (beside slo shi lo hi) (exact (And.right (And.right (And.right h)))))
+    (have u256 (<= 256 (used lo hi g m)) (exact (And.left hh)))
+    (have top (<= (used lo hi g m) hi) (exact (heap_top lo hi g m hh)))
+    (have t1b (= (used lo hi g m) (+ lo (* 24 (List.length ts))))
+      (rw (<- (recs_of_len ts)))
+      (exact t1))
+    (have g0 (< 0 (w64_val e)) (arith))
+    (have g1 (= (w64_val e) (+ (w64_val lw) (* 24 (List.length ts)))) (arith))
+    (have g3 (frecs slo shi lo hi m (w64_val lw) (recs_of ts))
+      (rw hlw)
+      (exact
+        (frecs_move slo shi lo (used lo hi g m) hi hi m m (same_outside_refl m (used lo hi g m) hi)
+          top
+          hb
+          (recs_of ts)
+          lo
+          t3)))
+    (show
+      (and (= m m)
+        (and (< 0 (w64_val e))
+          (and (= (w64_val e) (+ (w64_val lw) (* 24 (List.length ts))))
+            (and (<= hi 140737488355328) (frecs slo shi lo hi m (w64_val lw) (recs_of ts)))))))
+    (exact (And.intro (Eq.refl m) (And.intro g0 (And.intro g1 (And.intro hhi g3)))))))
+
+;; ---- what the entry leaves ----------------------------------------------------------------------------
+;; the memory is the one it was called at but for the range: the mark's store and what the
+;; loop wrote lie in it
+(theorem toks_got_intro
+  ((slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (m2 Mem)
+   (m3 Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (o (Option (List Tok)))
+   (e (BitVec 64))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo (lx_need bs)) hi))
+   (hc (changed_in (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) lo hi m2))
+   (h (toks_end slo shi lo hi m2 lw o e m3)))
+  (toks_got slo shi lo hi m lw o e m3)
+  (by
+    (have gi
+      (and (<= (+ lo (+ (* 48 (List.length bs)) 24)) (w64_val (w64_sub hw (w64 8))))
+        (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi))
+      (exact (lxm_g_in lo hi hw bs hhw hroom)))
+    (have c0 (<= (+ lo (+ (* 48 (List.length bs)) 24)) (w64_val (w64_sub hw (w64 8))))
+      (exact (And.left gi)))
+    (have c1 (<= lo (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have e3 (= m3 m2) (exact (And.left h)))
+    (have t (toks_or slo shi lo hi m2 lw e o) (exact (And.right h)))
+    (have so (same_outside m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) lo hi)
+      (exact
+        (same_outside_put64 m m lo hi (w64_val (w64_sub hw (w64 8))) (w64_val lw)
+          (same_outside_refl m lo hi)
+          c1
+          (And.right gi))))
+    (have s2 (same_outside (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) m2 lo hi)
+      (exact hc))
+    (have s3 (same_outside m m2 lo hi)
+      (exact
+        (same_outside_trans m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) m2 lo hi so
+          s2)))
+    (rw e3)
+    (exact (And.intro s3 t))))

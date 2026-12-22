@@ -169,8 +169,8 @@ of word operations and loads of a word and of a byte, stores,
 command-line arguments, proven to its file's exit status for every list of them; and six
 functions over words with calls, a test and a loop, proven to the exit status of their file.
 Of these two programs the intermediate code and the proofs above the pass are written by hand
-(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty-three
-build programs, `v3/compile/README.md`): each function's code is tied to its meaning with no
+(`v3/compile/test/calls`, `v3/compile/test/argsum`). Beside them stand the programs whose proofs a build makes (thirty-two
+build programs and two modules behind views, `v3/compile/README.md`): each function's code is tied to its meaning with no
 low form between and no proof written (`LAW.md` §6, 33 and 34), and one of them calls a
 library behind a view that publishes its function as the form now has it. Every one of them
 calls the platform's functions across a seam: `write_all` and `read_all` are a compiled
@@ -198,16 +198,23 @@ reader too: its input is a span of bytes in the reader's range, a region of its 
 the allotting library's (`v3/compile/lib/span.shard`), its tokens stand in a second range
 that its entry asks the memory module for by the count of bytes read, and it keeps both to
 the process's end — a file's theorem asks of an entry's tie only that it fixes the word
-returned (`v3/compile/x86/file_or.shard` `fn_gives_or`). And the formatter's flat printer
-is tied (`v3/compile/examples/flat`): two functions that call each other over the
-formatter's tree, a type that holds a list of itself, in the form that may end early — a
-byte of its text is pushed only where the push's own test found room (`LAW.md` §6, 57) —,
-with no file yet. And its parser is tied beside it: code that builds the tree where it will
-stand, of blocks taken at a mark — each taking tested, a frame opened only under a limit
-of a thousand open at once —, on memory said as pieces that lie apart, its twenty ties in
-the form that may end early; and, by hand, a tree so left stands as the printer reads it,
-no deeper than the limit. Nothing joins the lexer, the parser and the printer to a program
-yet. The tree does not hold:
+returned (`v3/compile/x86/file_or.shard` `fn_gives_or`). And one is the formatter's lexer,
+parser and flat printer joined, `flat` (`v3/compile/examples/flat`): A PROGRAM OF THREE
+MODULES OF COMPILED CODE, two of them behind views of their own. The lexer's module and the
+parser's each publish what they leave WITH ITS LAYOUT — the tokens as records of three
+words, the tree as blocks of five (`LAW.md` §6, 63: the owner's ruling for the tokens, "as
+the pathfinder") —, are each handed the range they write by their caller, and are each
+proven by a build of their own; the parser's code builds the tree where it will stand, of
+blocks taken at a mark — each taking tested, a frame opened only under a limit of a
+thousand open at once —, on memory said as pieces that lie apart, and by hand a tree so
+left stands as the printer reads it, no deeper than the limit. The printer is the
+program's own module: two functions that call each other over the formatter's tree, a
+type that holds a list of itself, in the form that may end early — a byte of its text is
+pushed only where the push's own test found room (`LAW.md` §6, 57). Its entry reads a file
+whole, asks the platform once for memory sized by the bytes read and carves it for the
+three, and its file's theorem, of a run within a depth that may end early, is linked on
+no parameter over six views (`v3/compile/README.md`, "Three modules, one program"). The
+tree does not hold:
 hand-written code at a seam — but the system call's nine instructions —, a library's
 function whose run opens a call that may nest, and a module that keeps a low form (below):
 the six modules first written in this form, each publishing a low form, are retired
@@ -237,13 +244,17 @@ view states and no more: how the values that cross stand in memory; the stack ne
 a function, which the pass adds; and — for a function that writes — what it leaves of memory.
 
 **A function that writes.** A view of a function that writes memory states what stands there
-after and what was left alone. The tree has one, the platform's `read_all`
+after and what was left alone. The platform's `read_all` is one
 (`v3/compile/plat/io`): on a descriptor that is open and a room mapped to write, the call
 answers the address after the last byte read, the memory with the bytes stored and nothing
 else changed, and the World the library's function gives. A program's own library behind a
-view is called by the rule of a callee that leaves the memory and the World as they were
-(`v3/compile/ext_at.shard`); what such a view states of a value its function builds is open
-(§8).
+view that leaves the memory as it was is called by the rule of such a callee
+(`v3/compile/ext_at.shard`). And a view states A VALUE ITS FUNCTION BUILDS, in a range its
+caller names: the lexer's module and the parser's, each handed a range as two words, answer
+a word and leave a memory that is the call's but for that range, in which the value
+stands as a definition both sides of the seam import says — the tokens' records
+(`v3/compile/examples/lex/toks.shard`), the tree's blocks
+(`v3/compile/examples/flat/cst_at.shard`) —; the layout is so part of the view (§8).
 
 **A meaning and its code; a low form where a module keeps one.** Each function a module
 exports has:
@@ -421,7 +432,12 @@ proven and linked, and ITS FILE'S BYTES THE EVALUATOR'S: K's evaluation of what 
 function answers gives out past some eight thousand bytes, so the build has the
 toolchain's evaluator run the same term and says that the bytes are its word and not K's
 (§3 and §7's engine run; `LAW.md` §6, 55). Of every shorter file K accepts that the
-function answers the bytes, and the evaluator's value is compared with them. The host call there is the
+function answers the bytes, and the evaluator's value is compared with them. `flat`
+(`v3/compile/examples/flat`) is the fourth, the formatter's lexer, parser and flat printer
+as one program of three modules, and it has the clause three ways: the kernel had no
+memory, a part of the one range it asked for does not hold the tree or the text, or the
+tree would stand more than a thousand frames deep — where its meaning, which has no
+limit, goes on. The host call there is the
 platform's `write_all`, an ordinary function over the system calls of the kernel's view
 (`v3/os/world`, `v3/os/write.shard`) and no extern (`LAW.md` §3, 10; §6, 42).
 How this section's fact, which names `main`'s program and the evaluator's host calls, is
@@ -551,17 +567,20 @@ Open in §5's form, each found by the trial or by the review before it:
 - what crosses a seam for a type: how memory holds a value of it, its size, the ranges it stands
   in. A view's statement names the value and its representation (`LAW.md` §6, 41), so the layout
   of a value that crosses is part of the interface, and a library that changes it changes its
-  view; a view that hides the layout is not designed (`LIBRARIES.md` §5). One library's function
-  is so published, of a string of bytes; no view states a value of a type the meaning declares;
+  view; a view that hides the layout is not designed (`LIBRARIES.md` §5). Three functions are so
+  published: one of a string of bytes, and two of values of types the meaning declares — the
+  lexer's tokens and the parser's tree, each layout a file both modules import (`LAW.md` §6,
+  63: the owner's ruling for the tokens, as the pathfinder; the tree's by the same reading);
 - placement: a module has no place for constants; the one piece of hand-written code, the
   system call's, is proven for any address a table has its rows at;
 - an answer at a seam that a program can compute: the outcome of a compiled callee's run is
   taken by choice, so a caller's intermediate code is not run against it by evaluation;
 - what a view states of a function that writes memory: the tree has it for the platform's
-  `read_all` alone (§5, "A function that writes"). Not tried: a library's function that
-  writes a buffer its caller names, with what a caller above it must then state of itself;
-  two functions of a chain that write different buffers; a function that writes what no
-  argument names; a second implementation of such a view;
+  `read_all` and for two modules that build a value in a range their caller names (§5, "A
+  function that writes"), their caller the program's entry, which states nothing of itself
+  but the word it returns. Not tried: a caller above such a function that is itself called
+  across a seam, with what it must then state of the buffer; a function that writes what
+  no argument names; a second implementation of such a view;
 - hand-written code at a seam other than the system call's: a function over buffers that an
   author proved against a contract of its own, met through the statement, and one that
   writes memory or keeps a frame;

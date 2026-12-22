@@ -47,17 +47,19 @@
 # doubles), on four parts — the system call, the platform's input and output, its memory
 # module, the reader —, and of its file the processor's runs are held, under limits on its
 # address space among them, and no case on the model (the runner gives a kernel
-# no file) — and `flat`, by hand, functions with no file: THE FORMATTER'S FLAT PRINTER, its
-# text unchanged, two functions that call each other over the formatter's tree — a type that
-# holds a list of itself, standing as blocks of five words (examples/flat/cst_at.shard) —,
-# tied within a depth in the form that may end early, a byte of the text pushed only where
-# the push's own test found room (v3/compile/lib/heap_f.shard `made`); with its ties are
-# held the copies of the formatter's parser and printer, line for line, and A RUN OF THE
-# CODE AGAINST THE MEANING BY AN ENGINE (test/flat_code.shard), the parser's code among it
-# — and `parse`, by hand, functions with no file, in `flat`'s directory: THE FORMATTER'S
-# PARSER, its text unchanged, as code that builds the tree in place — blocks taken at a mark,
-# each taking tested, a limit on the frames open at once — on memory said as pieces that lie
-# apart (examples/flat/cst_own.shard), its twenty ties in the form that may end early —
+# no file) — and `flat`, by hand, THE FORMATTER'S LEXER, PARSER AND FLAT PRINTER, their text
+# unchanged, AS ONE PROGRAM OF THREE MODULES: the lexer's module and the parser's, each a
+# directory behind a view with its own build and its own kept proofs
+# (examples/lex/lexer, examples/flat/parser; the tokens' layout and the tree's published:
+# docs/LAW.md §6, 63), and the program's own, the printer — two functions that call each
+# other over the formatter's tree, a type that holds a list of itself, tied within a depth
+# in the form that may end early — with an entry that reads a file whole, asks the platform
+# ONCE for memory sized by the bytes read, carves it for the tokens, the tree and the text,
+# calls the lexer and the parser across their views and writes each node at the top on a
+# line. Its run checks and links SIX directories; with its ties are held the copies of the
+# formatter's parser and printer, line for line, A RUN OF THE CODE AGAINST THE MEANING BY AN
+# ENGINE (test/flat_code.shard), and of its file the processor's runs, each held to the
+# meaning run by an engine (cases.sh; test/flat_ref.shard) —
 # and `tell`, which is `say` with its string-length loop in A LIBRARY BEHIND
 # A VIEW, built on its own and linked: a script of its own (seam_link.sh), run here as a
 # program of the sweep. Each is a
@@ -139,16 +141,17 @@ peak() {
   case $1 in
     show) echo 36;;
     lex) echo 46;;
+    flat) echo 24;;
     tell) echo 18;;
     tree|mend) echo 15;;
     rev|echo|sift|nest|nums|digits|up|flags) echo 9;;
-    fills|own|ownf|flat|parse|scratch|hop) echo 5;;
+    fills|own|ownf|scratch|hop) echo 5;;
     *) echo 7;;
   esac
 }
 if [ $# != 1 ]; then
   # each program by a run of this script, V3_CLAIM_JOBS at a time; their lines in the order given
-  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror duo tree mend scratch hop fills own ownf flat parse lex tell
+  [ $# = 0 ] && set -- greet say show up twice echo shout wrap skip tally digits bars flags under nums rev back sift thrice nest mirror duo tree mend scratch hop fills own ownf flat lex tell
   mkdir -p v3/.cache
   ALL=$(mktemp -d "v3/.cache/claim_build.XXXXXX")
   trap 'rm -rf "$ALL"' EXIT
@@ -241,12 +244,11 @@ case $P in
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
   own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
-  flat)  TIES="heap_alloc_tie byte_push_tie fl_push_tie fl_copy_tie fl_items_of fl_node_tie"; FACTS=; FILE=;;
-  parse) D=flat; TIES="ps_new5_tie ps_new6_tie ps_node_tie ps_count_tie ps_frame_list_tie ps_frame_levels_tie ps_frame_quote_tie ps_push_tie ps_drop_blanks_tie ps_in_levels_tie ps_rev_tie ps_blank2_tie ps_blank_tie ps_comment_at_tie ps_comment_tie ps_close_tie ps_close_levels_tie ps_finish_tie ps_parse_tie ps_read_tie"; FACTS=; FILE=;;
+  flat)  TIES="heap_alloc_tie byte_push_tie fl_push_tie fl_copy_tie fl_items_of fl_node_tie fl_tops_tie fx_print_tie fx_parsed_tie fx_lexed_tie fx_carve_tie fx_ask_tie fx_run_tie fx_strlen_tie fx_path_tie fx_entry_tie"; FACTS="flat_parsed_stops flat_status flat_lexed_stops flat_file_stops flat_opened_stops flat_path_stops flat_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole v3/compile/examples/lex/lexer v3/compile/examples/flat/parser";;
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
   lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
-  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, flat, parse, lex, tell)"; exit 1;;
+  *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, flat, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -288,8 +290,8 @@ if [ "$P" = lex ]; then
 fi
 # `flat`'s meanings are the formatter's parser and its flat printer, THEIR TEXT UNCHANGED: the
 # copies are the spans of the printer's two files, line for line. And THE CODE IS RUN AGAINST
-# THE MEANING by an engine (test/flat_code.shard): the lexer's loop, the parser's code — of
-# which no tie is proven yet — and the printer's, on sources that have every kind of node,
+# THE MEANING by an engine (test/flat_code.shard): the lexer's loop, the parser's code and
+# the printer's, each a module run by the intermediate machine, on sources that have every kind of node,
 # a blank line, both kinds of comment, and no reading: the tree read back from its blocks
 # and the text are what the formatter's own functions give
 if [ "$P" = flat ]; then
@@ -382,6 +384,13 @@ case $WAY in
 esac
 checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|^IMPL-ERROR|^LINK-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated| pending$' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal, an error, a question left or a fact not made"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "module $M.${P}_claim: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module $M.${P}_claim did not close in a session with no failure"
+# `flat`'s run checks the lexer's module and the parser's: each law's proof is K's in this
+# session, run from the proofs that module's own build kept, or found under its own kit
+if [ "$P" = flat ]; then
+  for l in compile.examples.lex.lexer.lexer_tied compile.examples.flat.parser.parser_tied; do
+    checks=$((checks+1)); grep -qx "DISCHARGE $l proved" "$OUT/run.txt" || bad "the law $l is not proved in the session that links"
+  done
+fi
 # the link left nothing on a parameter
 checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/run.txt" | grep -vc ' params=$')" = 0 ] || { bad "the link left a theorem on a parameter"; grep '^LINK ' "$OUT/run.txt" | grep -v ' params=$' | head -3 | cut -c1-200; }
 # ---- (3b) WHAT A RUN DOES WITH KEPT PROOFS THAT ARE NOT THERE OR NOT RIGHT, on one program

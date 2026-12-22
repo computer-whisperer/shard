@@ -1,0 +1,358 @@
+;;; v3/compile/examples/flat/parser_in.shard — THE PARSER'S MODULE, the lemmas of its entry
+;;; (parse_ir.shard `ps_tree`), by hand; a caller sees none of them. The entry makes the place
+;;; blocks are taken (cst_own.shard `arena`) in the range it was handed, [lo, hi) — the handle
+;;; the last word, hi - 8, the mark stored there the range's first address — and calls the
+;;; parse: the store's permission (`psm_mark_map`), the range as pieces after that one store
+;;; (`arena_make`: the mark's word, and the memory under it not handed out), and the tokens
+;;; in that memory (`psm_toks_made`: they lie apart from the range). And what the entry
+;;; leaves is what the view states (`tree_got_intro`): the tree the parse left as pieces
+;;; STANDS (cst_stand.shard `oonodes_stand`), no deeper than the limit, in a memory that is
+;;; the call's but for the range.
+(import "../../lib/guard.shard")
+(import "../lex/toks.shard")
+(import "cst_own.shard")
+(import "cst_stand.shard")
+(import "parser_at.shard")
+(use std.mem)
+(use compile.num)
+(use compile.tie)
+(use compile.lib.own)
+(use compile.lib.own_at)
+(use compile.lib.blocks)
+(use compile.lib.rep)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.lex.toks)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.cst_at)
+(use compile.examples.flat.cst_ht)
+(use compile.examples.flat.cst_own)
+(use compile.examples.flat.cst_stand)
+(use compile.examples.flat.parser_at)
+(use models.x86.laws)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- the handle: the range's last word ---------------------------------------------------------
+;; the store of the mark: where a run may write
+(theorem psm_mark_map
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (hw (BitVec 64))
+   (hws (writable rs lo hi))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 8) hi)))
+  (= (mapped rs (w64_val (w64_sub hw (w64 8))) 8 2) true)
+  (by
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (have c1 (<= lo (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have c2 (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (arith))
+    (exact (hws (w64_val (w64_sub hw (w64 8))) 8 c1 c2))))
+
+;; ---- the range as pieces, after the mark's store ------------------------------------------------
+;; the bytes from a word's address on are that word
+(theorem psm_wd
+  ((g (BitVec 64))
+   (hi Nat)
+   (d (-> Nat Prop))
+   (mh Mem)
+   (ea (= (+ (w64_val g) 8) hi))
+   (h (rng (w64_val g) hi d mh)))
+  (wd g d mh)
+  (by
+    (have h2 (rng (w64_val g) (+ (w64_val g) 8) d mh) (rw ea) (exact h))
+    (exact (rng_wd g d mh h2))))
+;; memory not handed out up to hi, cut at its last word
+(theorem psm_cut
+  ((a (BitVec 64))
+   (g (BitVec 64))
+   (hi Nat)
+   (d (-> Nat Prop))
+   (mh Mem)
+   (c1 (<= (w64_val a) (w64_val g)))
+   (ea (= (+ (w64_val g) 8) hi))
+   (h (raw hi a d mh)))
+  (star (raw (w64_val g) a) (wd g) d mh)
+  (by
+    (have c2 (<= (w64_val g) hi) (arith))
+    (have h0 (rng (w64_val a) hi d mh) (exact h))
+    (have s1 (star (rng (w64_val a) (w64_val g)) (rng (w64_val g) hi) d mh)
+      (exact (rng_split (w64_val a) (w64_val g) hi d mh c1 c2 h0)))
+    (have s2 (star (rng (w64_val a) (w64_val g)) (wd g) d mh)
+      (exact
+        (star_mono_r (rng (w64_val a) (w64_val g)) (rng (w64_val g) hi) (wd g)
+          (fun ((d2 (-> Nat Prop)) (m2 Mem) (kk (rng (w64_val g) hi d2 m2)))
+            (psm_wd g hi d2 m2 ea kk))
+          d
+          mh
+          s1)))
+    (exact
+      (star_mono_l (rng (w64_val a) (w64_val g)) (raw (w64_val g) a) (wd g)
+        (fun ((d2 (-> Nat Prop)) (m2 Mem) (kk (rng (w64_val a) (w64_val g) d2 m2))) kk)
+        d
+        mh
+        s2))))
+;; a word's piece, its value said another way
+(theorem psm_pt_as
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (a (BitVec 64))
+   (v (BitVec 64))
+   (v2 (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (e (= v v2))
+   (k (own lo hi m (star (pt v a) R))))
+  (own lo hi m (star (pt v2 a) R))
+  (by (rw (<- e)) (exact k)))
+;; THE PLACE BLOCKS ARE TAKEN, MADE: with the range's first address stored in its last word,
+;; the range is that word — the mark — and the memory under it, none of it handed out
+(theorem arena_make
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (hlw (= (w64_val lw) lo))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 8) hi)))
+  (own lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+    (star (arena (w64_sub hw (w64 8))) (fact True)))
+  (by
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (have c1 (<= (w64_val lw) (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have la (<= lo (w64_val lw)) (arith))
+    (have k0
+      (own lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+        (star (raw hi lw) (fact True)))
+      (exact
+        (own_raw lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) hi lw la
+          (Nat.le_refl hi))))
+    (have k1
+      (own lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+        (star (raw (w64_val (w64_sub hw (w64 8))) lw) (star (wd (w64_sub hw (w64 8))) (fact True))))
+      (exact
+        (own_split lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) (raw hi lw)
+          (raw (w64_val (w64_sub hw (w64 8))) lw)
+          (wd (w64_sub hw (w64 8)))
+          (fact True)
+          (fun ((d (-> Nat Prop)) (mh Mem) (kk (raw hi lw d mh)))
+            (psm_cut lw (w64_sub hw (w64 8)) hi d mh c1 ea kk))
+          k0)))
+    (have k2
+      (own lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+        (star (wd (w64_sub hw (w64 8))) (star (raw (w64_val (w64_sub hw (w64 8))) lw) (fact True))))
+      (exact
+        (@own_pick2 lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+          (wd (w64_sub hw (w64 8)))
+          (raw (w64_val (w64_sub hw (w64 8))) lw)
+          (fact True)
+          k1)))
+    (have k2w
+      (own lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+        (star (ex1 (fun ((x (BitVec 64))) (pt x (w64_sub hw (w64 8)))))
+          (star (raw (w64_val (w64_sub hw (w64 8))) lw) (fact True))))
+      (exact
+        (own_front lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+          (wd (w64_sub hw (w64 8)))
+          (ex1 (fun ((x (BitVec 64))) (pt x (w64_sub hw (w64 8)))))
+          (star (raw (w64_val (w64_sub hw (w64 8))) lw) (fact True))
+          (fun ((d (-> Nat Prop)) (mh Mem) (kk (wd (w64_sub hw (w64 8)) d mh))) kk)
+          k2)))
+    (cases
+      (@own_ex1 lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+        (fun ((x (BitVec 64))) (pt x (w64_sub hw (w64 8))))
+        (star (raw (w64_val (w64_sub hw (w64 8))) lw) (fact True))
+        k2w)
+      ((intro (top k3)
+         (have e1
+           (=
+             (w64
+               (mem_le64 (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+                 (w64_val (w64_sub hw (w64 8)))))
+             top)
+           (exact
+             (@own_load lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+               (w64_sub hw (w64 8))
+               top
+               (star (raw (w64_val (w64_sub hw (w64 8))) lw) (fact True))
+               k3)))
+         (have e2
+           (=
+             (w64
+               (mem_le64 (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+                 (w64_val (w64_sub hw (w64 8)))))
+             lw)
+           (exact (le64_put64_word m (w64_val (w64_sub hw (w64 8))) lw)))
+         (have et (= top lw) (rw (<- e1)) (exact e2))
+         (exact
+           (arena_close lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) lw
+             (w64_sub hw (w64 8))
+             (fact True)
+             c1
+             (psm_pt_as lo hi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+               (w64_sub hw (w64 8))
+               top
+               lw
+               (star (raw (w64_val (w64_sub hw (w64 8))) lw) (fact True))
+               et
+               k3))))))))
+;; the tokens, after the store: their range and their bytes' lie apart from the range
+(theorem psm_toks_made
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (pw (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 8) hi))
+   (hap (or (<= hi tlo) (<= thi lo)))
+   (haps (or (<= hi slo) (<= shi lo)))
+   (ht (toks_at slo shi tlo thi m pw e ts)))
+  (toks_at slo shi tlo thi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) pw e ts)
+  (by
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (have c1 (<= lo (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have so
+      (same_outside m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+        (w64_val (w64_sub hw (w64 8)))
+        (+ (w64_val (w64_sub hw (w64 8))) 8))
+      (exact
+        (same_outside_put64 m m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8)
+          (w64_val (w64_sub hw (w64 8)))
+          (w64_val lw)
+          (same_outside_refl m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8))
+          (Nat.le_refl (w64_val (w64_sub hw (w64 8))))
+          (Nat.le_refl (+ (w64_val (w64_sub hw (w64 8))) 8)))))
+    (have hd
+      (or (<= (+ (w64_val (w64_sub hw (w64 8))) 8) tlo) (<= thi (w64_val (w64_sub hw (w64 8)))))
+      (cases hap ((inl (u) (apply Or.inl ((arith)))) (inr (u) (apply Or.inr ((arith)))))))
+    (have hds
+      (or (<= (+ (w64_val (w64_sub hw (w64 8))) 8) slo) (<= shi (w64_val (w64_sub hw (w64 8)))))
+      (cases haps ((inl (u) (apply Or.inl ((arith)))) (inr (u) (apply Or.inr ((arith)))))))
+    (exact
+      (toks_keep slo shi tlo thi m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) pw e ts
+        (w64_val (w64_sub hw (w64 8)))
+        (+ (w64_val (w64_sub hw (w64 8))) 8)
+        ht
+        so
+        hd
+        hds))))
+
+;; ---- what the entry leaves ----------------------------------------------------------------------------
+;; a list that stands at an address: the address is not 1
+(theorem nds_rep_ne1
+  ((lo Nat) (hi Nat) (slo Nat) (shi Nat) (m Mem) (a (BitVec 64)) (hlo1 (< 1 lo)) (ns (List CNode)))
+  (-> (nds_rep lo hi slo shi m a ns) (Not (= (w64_val a) 1)))
+  (by
+    (cases ns
+      ((nil () (intro h)
+         (have h0 (= (w64_val a) 0) (rw (<- (nds_at.eq_1 m lo hi slo shi (w64_val a)))) (exact h))
+         (intro he)
+         (arith he h0))
+       (cons (x r) (intro h)
+         (have hn (nd_rep lo hi slo shi m a x) (exact (nds_head lo hi slo shi m a x r h)))
+         (have p1 (<= lo (w64_val a)) (exact (And.left (And.right hn))))
+         (intro he)
+         (arith he p1 hlo1))))))
+;; the parse's answer held as pieces, as the word and the tree a caller is given
+(theorem tree_or_stand
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (m2 Mem)
+   (v (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (hlo1 (< 1 lo))
+   (hhi (<= hi 140737488355328))
+   (haps (or (<= hi slo) (<= shi lo)))
+   (hc (changed_in mS lo hi m2))
+   (res (Option (List CNode))))
+  (-> (own lo hi m2 (star (oonodes slo shi mS res v) R)) (tree_or lo hi slo shi m2 v res))
+  (by
+    (cases res
+      ((none () (intro k)
+         (have h1 (own lo hi m2 (star (fact (= v (w64 1))) R))
+           (exact
+             (own_front lo hi m2 (oonodes slo shi mS none v) (fact (= v (w64 1))) R
+               (fun ((d (-> Nat Prop)) (mh Mem) (kk (oonodes slo shi mS none v d mh))) kk)
+               k)))
+         (show (= v (w64 1)))
+         (exact (@own_fact_is lo hi m2 (= v (w64 1)) R h1)))
+       (some (ns) (intro k) (have hlo (< 0 lo) (arith))
+         (have st (and (<= (hts ns) 1000) (nds_rep lo hi slo shi m2 v ns))
+           (exact (oonodes_stand lo hi slo shi mS m2 ns v R hlo hhi hc haps k)))
+         (have ne (Not (= (w64_val v) 1))
+           (exact (nds_rep_ne1 lo hi slo shi m2 v hlo1 ns (And.right st))))
+         (show
+           (and (Not (= (w64_val v) 1)) (and (<= (hts ns) 1000) (nds_rep lo hi slo shi m2 v ns))))
+         (exact (And.intro ne st)))))))
+;; the memory is the one the entry was called at but for the range: the mark's store and
+;; what the parse wrote lie in it
+(theorem tree_got_intro
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (m2 Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (res (Option (List CNode)))
+   (v (BitVec 64))
+   (R (-> (-> Nat Prop) Mem Prop))
+   (hlo1 (< 1 lo))
+   (hhi (<= hi 140737488355328))
+   (haps (or (<= hi slo) (<= shi lo)))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 8) hi))
+   (hc (changed_in (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) lo hi m2))
+   (k
+     (own lo hi m2
+       (star (oonodes slo shi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) res v) R))))
+  (tree_got lo hi slo shi m res v m2)
+  (by
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (have c1 (<= lo (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have c2 (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (arith))
+    (have so (same_outside m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) lo hi)
+      (exact
+        (same_outside_put64 m m lo hi (w64_val (w64_sub hw (w64 8))) (w64_val lw)
+          (same_outside_refl m lo hi)
+          c1
+          c2)))
+    (have s2 (same_outside (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) m2 lo hi)
+      (exact hc))
+    (have s3 (same_outside m m2 lo hi)
+      (exact
+        (same_outside_trans m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) m2 lo hi so
+          s2)))
+    (exact
+      (And.intro s3
+        (tree_or_stand lo hi slo shi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) m2 v
+          R
+          hlo1
+          hhi
+          haps
+          hc
+          res
+          k)))))

@@ -129,7 +129,7 @@ for its proofs, the lexer's 55 to 67. The gate is not run whole on the developme
 | `v3/pins/` | 621 files | small sources, each stating the outcome it expects; 397 cases for the loader |
 | `v3/std/` | 2,500 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls, and the programs Init's text functions run as — a text of two, of characters, of a number, the equality of two; and a text from bytes by Init's validator, a text's characters and its length, each equal to Init's definition; a text cut by functions of the library's own — a prefix and a suffix tested and dropped, a cut at a byte offset that answers nothing inside a character, a split at a separator —; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,300 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; the ranges of memory a process may touch are its state, and the kernel's `mmap` and `munmap` change them; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
-| `v3/compile/` | 78,300 lines | the compile system (its top level, 15,900 lines, and its pass to x86-64 with the proof, `x86/`, 18,600), libraries of how values stand in memory (`lib/`, 13,600), the platform's modules — input and output, memory, and a whole file read into memory that doubles — (`plat/`, 4,200), one directory a program (`examples/`, 33 build programs, 23,100) and its tests (`test/`); beside each claim and each view's implementation the proofs its build found, kept as text (37 files, 231 proofs, 28 MB, a line a proof). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, a program of six functions over words and one of its command-line arguments, each proven by hand from its definition to the exit status of its file, and twenty-seven programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file of any size and writes its tokens, on memory it asks the platform for and keeps to its end; one that asks the kernel for memory, uses it and gives it back; and one that reads a file of any size into memory that doubles and writes it out —, each proven to end as its value on a World says, and each with its file made by that build but one set of functions — the lexer's of bytes that are the evaluator's word, its file longer than K reads (§6); and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library; and the formatter's flat printer — two functions that call each other over a tree of a type that holds a list of itself, a byte of the text pushed only where there is room —, its six ties proven, and its parser beside it, code that builds that tree in place on memory said as pieces, its twenty ties proven; no file of the two yet |
+| `v3/compile/` | 82,300 lines | the compile system (its top level, 16,500 lines, and its pass to x86-64 with the proof, `x86/`, 18,600), libraries of how values stand in memory (`lib/`, 13,700), the platform's modules — input and output, memory, a whole file read into memory that doubles, and one range carved into parts — (`plat/`, 4,500), one directory a program (`examples/`, 32 build programs of programs and 3 of modules behind views, 26,100) and its tests (`test/`); beside each claim and each view's implementation the proofs its build found, kept as text (38 files, 248 proofs, 36 MB, a line a proof). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, a program of six functions over words and one of its command-line arguments, each proven by hand from its definition to the exit status of its file, and twenty-eight programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file of any size and writes its tokens, on memory it asks the platform for and keeps to its end; one that asks the kernel for memory, uses it and gives it back; and one that reads a file of any size into memory that doubles and writes it out —, each proven to end as its value on a World says, and each with its file made by that build but one set of functions — the lexer's of bytes that are the evaluator's word, its file longer than K reads (§6); and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library; and the formatter's lexer, parser and flat printer joined in ONE PROGRAM OF THREE MODULES, `flat`: the lexer's code and the parser's each a module behind a view that publishes what it leaves with its layout, each handed its memory by its caller and proven by its own build; the printer — two functions that call each other over a tree of a type that holds a list of itself, a byte of the text pushed only where there is room — the program's own, with an entry that reads a file whole and carves one range asked of the platform; its file's theorem, of a run within a depth that may end early, linked on no parameter over six views, and its file run on the processor |
 | `v3/examples/` | 3,600 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
 | `v3/tools/shardfmt/` | 1,300 lines | the source formatter, with a proven contract and a gate over every source file |
 | `v3/search/` | a README and a test | search over programs with unknowns, begun (its 2,800 lines are in `v3/meta/`): `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
@@ -407,25 +407,33 @@ be built to is `COMPILE.md`.
   written of the EVALUATOR's value of the file function's term, the build saying that the
   bytes are that engine's word and not K's (`LAW.md` §4 and §6, 55). On the processor it
   lexes every source of the tree as its meaning says, and a file of five megabytes;
-- the formatter's flat printer tied over its tree (`v3/compile/examples/flat`): the tree is
-  the formatter's own type, a node that holds a list of nodes, standing as blocks of five
-  words, a list linked through its nodes; the printer's two functions call each other and
-  are tied within a depth, the one from the other's tie as a hypothesis; and the text is
-  made a byte at a time with NO hypothesis of room — a byte is pushed where the push's own
-  test found room, and the process ends with 75 where it did not (`LAW.md` §6, 57;
-  `v3/compile/lib/heap_f.shard` `made`). Six ties a build proves with no proof written.
-  No file yet;
-- the formatter's parser tied beside it (`v3/compile/examples/flat/parse_claim.shard`): the
-  fold over the lexer's tokens through a stack of open frames, its text unchanged, as
-  seventeen functions that build the tree where it will stand — a block taken at a mark,
-  each taking tested, a frame opened only under a limit of a thousand open at once, the
-  process ended with 75 where either fails —; the tree and the frames are said as pieces
-  that lie apart while they are written (`cst_own.shard`, on `v3/compile/lib/own.shard`),
-  twenty ties a build proves with no proof written, and by hand that the tree so left is
-  the one the printer is tied on, no deeper than the limit (`cst_stand.shard`). An engine
-  runs both codes against the formatter's own functions beside the ties
-  (`v3/compile/test/flat_code.shard`). Nothing joins lexer, parser and printer to a
-  program;
+- the formatter's lexer, parser and flat printer as ONE PROGRAM OF THREE MODULES
+  (`v3/compile/examples/flat`; `LAW.md` §6, 56, 57 and 63): `flat FILE` reads a file whole,
+  lexes it, parses the tokens into the formatter's tree and writes each node at the top on
+  a line, the three functions' text unchanged. THE LEXER'S CODE AND THE PARSER'S ARE EACH A
+  MODULE BEHIND A VIEW (`examples/lex/lexer`, `examples/flat/parser`), proven by a build of
+  its own. What crosses a seam is published WITH ITS LAYOUT: the tokens, records of three
+  words, by a file both modules import (`examples/lex/toks.shard`), the tree, a node a
+  block of five words and a list linked through its nodes, by the file the printer is tied
+  on (`cst_at.shard`). A module is handed the range it writes by its caller and leaves
+  the rest of memory as it was: the lexer starts its allotting library there and cannot
+  fail; the parser builds the tree where it will stand — a block taken at a mark, each
+  taking tested, a frame opened only under a limit of a thousand open at once, the
+  process ended with 75 where either fails —, the tree and the frames said as pieces that
+  lie apart while they are written (`cst_own.shard`, on `v3/compile/lib/own.shard`), and
+  by hand the tree so left is the one the printer is tied on, no deeper than the limit
+  (`cst_stand.shard`). The printer is the program's own module: its two functions call
+  each other and are tied within a depth, the one from the other's tie as a hypothesis,
+  and the text is made a byte at a time with NO hypothesis of room (`LAW.md` §6, 57;
+  `v3/compile/lib/heap_f.shard` `made`). The entry asks the platform ONCE for memory sized
+  by the bytes read and carves it for the tokens, the tree and the text
+  (`v3/compile/plat/carve.shard`). Sixteen ties and the file's theorem with no proof
+  written; the session that links checks six directories and holds the file's theorem on
+  no parameter; the file's 14,568 bytes are the evaluator's word. On the processor what
+  it writes of every source of the tree is what the meaning gives run by an engine
+  (`v3/compile/test/flat_ref.shard`), and it ends with 75 at a thousand brackets open at
+  once. The lexer's loop stands in two modules, this one's and the program `lex`'s, its
+  tie proven in each (`OPEN.md` §3);
 - a file's theorem that asks K to evaluate nothing of the file (`v3/compile/x86/file.shard`
   `pf_ok`, `pf_out`; `LAW.md` §6, 55): the facts of the assembled file — the pass answers,
   the assembler answers, every listing stands in the table of the loaded instructions —
@@ -460,7 +468,8 @@ be built to is `COMPILE.md`.
 **Does not exist:**
 - the step from a definition to intermediate code: no tool reads a definition; intermediate
   code is written by hand or by a producer, and the proofs above the pass are found by a
-  program's own build for thirty-three build programs — kept beside each claim, as an
+  program's own build for thirty-two programs and two modules behind views — kept beside
+  each claim and each view's implementation, as an
   `auto`'s are, and run again by every build (`v3/compile/README.md`, "The proofs a build
   keeps"; `LAW.md` §6, 62) — and written by hand, a function at a time, for `calls` and
   `argsum`;

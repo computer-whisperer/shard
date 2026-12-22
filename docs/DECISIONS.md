@@ -4218,11 +4218,64 @@ entries are explained under "Measured" at the end.
   and the sweep's row for it holds 183 checks, its cases on the processor among them
   (169 while its file was K's and stopped at 118,000 bytes of input).
 
+- **THREE MODULES, ONE PROGRAM: the lexer and the parser each behind a view, the layout of
+  what crosses published, and a module handed its memory by its caller** (2026-12-22;
+  `LAW.md` §6, 56, 57 and 63; `v3/compile/README.md`, "Three modules, one program"). The
+  owner ruled the layout of the lexer's tokens public, "as the pathfinder"; everything
+  else here is the agent's, reported with the build, and each cheap to reopen.
+  - CHOSEN: THE TREE IS PUBLISHED AS THE TOKENS ARE. The parser's view states that the tree
+    it leaves stands as a printer in another module reads it (`examples/flat/cst_at.shard`
+    `nds_rep`, no deeper than a thousand), by the reading the owner assented to for the
+    tokens. Not put to the owner as a question of its own.
+  - CHOSEN: A MODULE IS HANDED ITS MEMORY. Each entry takes a range as two words and does
+    what it likes inside it — the lexer starts its allotting library there, the parser the
+    place it takes blocks —, and its view states the room it needs as a premise of its
+    caller's (`lexer_at.shard` `lx_need`: 48 bytes a byte and 32; the parser: a word, every
+    block after it tested). So the lexer's module calls nothing outside itself and cannot
+    fail, and the parser's calls only `exit`. This is ruling 24's first answer, which
+    ruling 37 made the first library's and not the compile system's. Not chosen: each
+    module asking the platform's memory module itself and publishing the range it leaves,
+    as the reader of a whole file does — a view whose ranges change, a second import a
+    module, and the policy of how much to ask hidden where a caller cannot size it.
+  - CHOSEN: ONE REQUEST, CARVED. The program asks the platform once, for ten units of
+    sixteen bytes a byte read and 4096, and hands on its parts: three units to the tokens
+    (the lexer's proven need and more), six to the tree, one to the text
+    (`v3/compile/plat/carve.shard`). One grant's facts and one list of ranges for all that
+    follows. Not chosen: a request a part, each its own range — three grants to keep apart,
+    a list of ranges that grows under every later tie, and each earlier fact carried over
+    the zeros of each new range. The sizes are the agent's: no bound is proven of the tree
+    or the text, each allotment is tested, and the file's theorem says "or 75".
+  - CHOSEN: THE LEXER'S MODULE IS A SECOND HOLDER OF THE LEXER'S CODE. The program `lex`
+    keeps the loop in its own module with its own ties, as it stood; the module
+    `examples/lex/lexer` has the same three functions and states their ties again, word
+    for word, with two functions of its own. So the loop's tie is proven twice and its
+    kept proof, six megabytes, stands twice. Not chosen, for the size of it and not on
+    its merits: `lex` rewritten over the module, its lines written from `toks_at` into a
+    range of their own — the form the two would have had if the module had come first.
+  - CHOSEN: A LINE A NODE AT THE TOP (`flat_main.shard` `flat_tops`). The formatter's flat
+    printer prints a node, and a list of nodes on one line; what `flat` writes of a whole
+    source is each top node by that printer and a line's end, which is no function of the
+    formatter's. A comment inside a list is printed where it stands, as that printer does.
+  - CHOSEN: A LAW'S RELATION NAMES ITS VALUE BY THE TERM. The parser's law first named the
+    parse's answer by a variable with an equation, as the loop's tie under it does; its
+    callee's fact spells the term, a walk rewrites by no equation, and the law was left
+    open at its return. Stated with `(parse ts …)` itself it closes.
+  - CHOSEN, in the build's library: A DIRECTORY CHECKED UNDER ITS OWN KIT
+    (`lib_build.shard` `link_build_by`). A session that links searched every directory's
+    laws under one joined kit; `flat` links six directories of three kinds, and its build
+    program names the lexer's kit and the parser's for theirs. A replay does not search and
+    is as it was.
+  - Found on the way: an entry's ties state the system call's hypothesis at every ranges,
+    and the printer's, which stated it at the ranges of the call, were restated so (the
+    exit's rule is then `map.shard` `fat_exit_any`); a tie's hypotheses are settled the
+    last first, so the numbers of the words a callee is handed stand last; and the rule of
+    a call of the lexer has the two words' numbers before the span, which then says which
+    part of the range (`plat/carve.shard` `span_in`).
 - **THE PARSER IS TIED ON MEMORY SAID AS PIECES; its answer is a variable of the loop's
   tie, and a step of its meaning a lemma** (2026-12-21; the third step of the slice of
   `LAW.md` §6, 56, on ruling 57). A kill-test first: the list turned round in place
   (`ps_rev`), two lists that lie apart, was tied by the walk as it stood. Then the rest —
-  twenty ties, no proof written (`examples/flat/parse_claim.shard`). *Chosen in it*, each
+  twenty ties, no proof written (`examples/flat/parser/parser.shard`, the implementation of the parser's module). *Chosen in it*, each
   the agent's: the tree and the open frames each ONE description by recursion, a node's
   bytes in a memory the claim names (`cst_own.shard`); the place blocks are taken hides
   its mark, so no tie states what a function leaves of it — where the pool's ties state

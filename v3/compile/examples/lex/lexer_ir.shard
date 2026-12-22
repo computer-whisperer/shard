@@ -1,0 +1,47 @@
+;;; v3/compile/examples/lex/lexer_ir.shard — THE LEXER AS A MODULE, its code (docs/LAW.md §6,
+;;; 56 and 63): the formatter's lexer (lex_src.shard) for a caller in ANOTHER module. ONE
+;;; MODULE OF FIVE FUNCTIONS — 0 the allotting library's `alloc`, 1 its block of three words,
+;;; 2 the loop (lex_ir.shard `lx_loop`: `lex_bytes` whole), 3 the end, 4 THE ENTRY — and no
+;;; outside function: it asks nobody for memory and cannot fail.
+;;;   toks(q, k, lo, hi) → e
+;;; The k bytes at q are lexed, and the tokens are left as records of three words
+;;; (toks.shard) IN THE RANGE THE CALLER HANDS IT, [lo, hi), from lo up: e is the address
+;;; after the last record, or 0 where the bytes have no reading. The range is the caller's
+;;; to find and to size — 48 bytes a byte read and 32 (lexer_at.shard `lx_need`) —, and what
+;;; the module does inside it beyond the records is its own: it starts the allotting library
+;;; there, the handle the range's last word. What the module publishes is the view's
+;;; (lexer/).
+(import "../../ir.shard")
+(import "../../lib/heap.shard")
+(import "../../lib/shape.shard")
+(import "lex_ir.shard")
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IExp)
+(use compile.ir.IFn)
+(use compile.ir.IOp)
+(use compile.ir.IStm)
+(use compile.lib.heap)
+(use compile.lib.shape)
+(use compile.examples.lex.lex_ir)
+(use models.x86.word)
+(use Init.List cons nil)
+
+;; 3 end(g, r): by what the loop gave — 1, no reading: 0; else the mark, the address after
+;;   the last record. Locals: 0 the library's handle, 1 what the loop gave; 2 the mark
+(fn lx_fin () IFn
+  (MkIFn 2 1
+    (SIf (EVar 1) CEq (ENum (w64 1)) (SRet (ENum (w64 0))) (SLet 2 (ELoad (EVar 0)) (SRet (EVar 2))))))
+;; 4 toks(q, k, lo, hi): the library started in [lo, hi) — its handle the last word, its
+;;   mark the first byte —, the loop from between tokens over the k bytes at q, and 3.
+;;   Locals: 0 the bytes' address, 1 their count, 2 the range's first address, 3 the address
+;;   after it; 4 the handle, 5 what the loop gave, 6 what 3 answered
+(fn lx_toks () IFn
+  (MkIFn 4 3
+    (SLet 4 (EOp OSub (EVar 3) (ENum (w64 8)))
+      (SStore (EVar 4) (EVar 2)
+        (SCall 5 (CFn 2) (list (EVar 4) (EVar 0) (EVar 1) (ENum (w64 0)) (EVar 0) (ENum (w64 0)))
+          (SCall 6 (CFn 3) (list (EVar 4) (EVar 5)) (SRet (EVar 6))))))))
+;; the module
+(fn lexer_prog () (List IFn) (list heap_alloc blk_mk3 lx_loop lx_fin lx_toks))

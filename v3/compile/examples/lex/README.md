@@ -71,6 +71,13 @@
   granted.
 - WHAT IS WRITTEN IS THE LINES' NUMBERS AS BYTES (`../../../os/how.shard` `as_bytes`), and
   so the meaning says. The kernel's view appends what a write is handed, as given.
+- THE SAME LEXER AS A MODULE BEHIND A VIEW (`lexer/`, `lexer_ir.shard`, `lexer_at.shard`,
+  `lexer_in.shard`, `lexer_kit.shard`, `lexer_build.shard`): for a program in another module
+  — `../flat` —, an entry that is handed the bytes and a range to write its tokens in, and
+  a view that publishes what it leaves with the tokens' layout (`toks.shard`, the file a
+  reader of the tokens imports: `tok_rec`, `recs_of`, `toks_at`). The module holds the loop
+  and the two library functions under it as this program does, and states their ties
+  again; this program does not call the module.
 - WRITTEN BY HAND.
 - LIBRARIES: `../../lib/recs.shard` over `../../lib/heap.shard` (with `../../lib/heap_f.shard`,
   its rule for a caller that may end early), `../../lib/span.shard` and

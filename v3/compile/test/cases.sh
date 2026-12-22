@@ -1,6 +1,6 @@
 # v3/compile/test/cases.sh — what the example programs' files are to do, for claim_build.sh,
 # which sources this with P a program's name (greet, say, show, up, twice, echo, shout, wrap, skip, tally,
-# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, duo), its scratch
+# digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, tree, mend, scratch, duo, lex, flat), its scratch
 # directory OUT, its counters and RUN, the model's runner. Not an entrypoint.
 # Set here: SIZE, the bytes of the program's file; STEPS, a bound for the model's run of a case;
 # CASES and WANT — the cases, each the kernel's answers and then the arguments a process is
@@ -1068,6 +1068,127 @@ case $P in
       checks=$((checks+1)); [ $n75 -gt 0 ] || bad "under no limit on its address space did the file end with 75: the kernel's refusal of memory is not shown"
       checks=$((checks+1)); [ $n0 -gt 0 ] || bad "under no limit on its address space did the file end with 0"
       checks=$((checks+1)); [ -z "$late" ] || bad "a process that started under a limit ended otherwise than with 0 and the reading, or with 75 and nothing:$late"
+      checks=$((checks+1)); [ -z "$order" ] || bad "the file ended with 75 under a limit above one it ended with 0 under:$order"
+    };;
+  flat)
+    # the file named by the argument after the name, READ WHOLE by the platform's reader,
+    # LEXED BY THE LEXER'S MODULE, PARSED BY THE PARSER'S and PRINTED, a line a node at the
+    # top, by the formatter's flat printer — three modules of code behind views in one file,
+    # their memory ONE range the entry asks the platform for, sized by the bytes read (ten
+    # units of sixteen bytes a byte and 4096: three for the tokens, six for the tree, one
+    # for the text); the status says how it went. Its theorem leaves to the kernel's answers
+    # to requests for memory whether a run ends as the meaning says or with 75, and 75 is
+    # also where the tree would stand more than a thousand frames deep, or a part of the
+    # range has no room (x86/file_or.shard; docs/LAW.md §6, 57). NO CASE ON THE MODEL: the
+    # runner gives a kernel no file. The processor's runs are these, and what each writes is
+    # held to THE MEANING RUN BY AN ENGINE on the same file (test/flat_ref.shard, built
+    # here): the formatter's lexer, parser and flat printer as an ordinary program. The
+    # file's bytes are the evaluator's word, not K's (claim_build.sh `WORD`; docs/LAW.md §6
+    # ruling 55): these runs are what holds the file to its theorem beside that word
+    SIZE=14568; STEPS=0
+    printed() { # WHAT STATUS ARG…: the file run with ARG…; of a tree printed, what it wrote is the reference's
+      local what=$1 want=$2 got; shift 2
+      "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
+      checks=$((checks+1)); [ "$got" = "$want" ] || bad "$what: the status is $got, not $want"
+      if [ "$want" = 0 ]; then
+        "$REF" "$@" > "$OUT/ref.out" 2>/dev/null
+        checks=$((checks+1)); cmp -s "$OUT/chip.out" "$OUT/ref.out" || bad "$what: what was written is not what the meaning gives ($(wc -c < "$OUT/chip.out") bytes written, $(wc -c < "$OUT/ref.out") by the reference)"
+      else
+        checks=$((checks+1)); [ ! -s "$OUT/chip.out" ] || bad "$what: something was written"
+      fi
+    }
+    nest() { local k=$1; { head -c $k /dev/zero | tr '\0' '('; printf a; head -c $k /dev/zero | tr '\0' ')'; } > "$OUT/nest$k"; }
+    chip_runs() {
+      local rc n v first= n0=0 n75=0 late= order=
+      REF="$OUT/flat_ref"
+      v3/build.sh $C/test/flat_ref.shard "$REF" --native --root v3 > "$OUT/ref.txt" 2>&1; rc=$?
+      checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$REF" ]; } || { bad "the reference did not build (exit $rc)"; tail -5 "$OUT/ref.txt" | cut -c1-300; }
+      printf '(fn f ((x Nat)) Nat  ; one\n  (g x "a \\" b" name.{u} %sq))\n\n\n; top\n(use  a   b)\n' "'" > "$OUT/small"; : > "$OUT/empty"
+      printf '(a "not ended' > "$OUT/open"; printf 'a {b}' > "$OUT/brace"
+      printf '(a (b c)' > "$OUT/unclosed"; printf '(a) b)' > "$OUT/closes"
+      head -c 300000 /dev/zero | tr '\0' 'a' > "$OUT/atom"                # one atom
+      yes 'a' | tr '\n' ' ' | head -c 1048576 > "$OUT/atoms"              # an atom every second byte
+      yes '; c' | head -c 500000 > "$OUT/coms"                             # comments, a line each
+      yes '(a (b "c d") e.{u v}) ; f' | head -n 200000 > "$OUT/five"      # 5200000 bytes of lists, a line each
+      head -c 5000000 "$OUT/five" > "$OUT/cut"                             # the same, ended inside a list
+      printed "a small source" 0 "$OUT/small"
+      # the reference itself, held to the lines written out here: a line a node at the top,
+      # a list on one line with one space between two of its nodes
+      printf '%s\n' "(fn f ((x Nat)) Nat ; one (g x \"a \\\" b\" name.{u} 'q))" '' '' '; top' '(use a b)' > "$OUT/small.want"
+      checks=$((checks+1)); cmp -s "$OUT/chip.out" "$OUT/small.want" || { bad "a small source: its lines are not the ones expected"; head -c 300 "$OUT/chip.out"; }
+      printed "no argument" 2
+      printed "a path that is not there" 1 "$OUT/absent"
+      printed "an empty file" 0 "$OUT/empty"
+      printed "a string that is not ended" 4 "$OUT/open"
+      printed "a brace no name opens" 4 "$OUT/brace"
+      printed "a bracket that is not closed" 5 "$OUT/unclosed"
+      printed "a bracket that closes nothing" 5 "$OUT/closes"
+      printed "the parser's own source" 0 v3/compile/examples/flat/cst_src.shard
+      printed "one atom of 300000 bytes" 0 "$OUT/atom"
+      printed "1048576 bytes, an atom every second" 0 "$OUT/atoms"
+      printed "500000 bytes of comments" 0 "$OUT/coms"
+      printed "5200000 bytes of lists" 0 "$OUT/five"
+      printed "5000000 bytes that end inside a list" 5 "$OUT/cut"
+      # THE LIMIT OF A THOUSAND FRAMES: 999 brackets open at once, with the frame at the top,
+      # are a thousand, and the tree is printed; one more is the declared status 75, where
+      # the meaning — which has no limit — would print it; and 200000 never closed are 75
+      # before the parser comes to their end, where the meaning has no tree
+      nest 999; nest 1000
+      printed "999 brackets open at once" 0 "$OUT/nest999"
+      printed "1000 brackets open at once, past the limit of frames" 75 "$OUT/nest1000"
+      "$REF" "$OUT/nest1000" > /dev/null 2>&1; rc=$?
+      checks=$((checks+1)); [ "$rc" = 0 ] || bad "the meaning does not print 1000 brackets open at once (status $rc): the limit is not the code's alone"
+      head -c 200000 /dev/zero | tr '\0' '(' > "$OUT/parens"
+      printed "200000 brackets never closed" 75 "$OUT/parens"
+      # sizes about a round's 65536 bytes and about what the reader's first buffer holds
+      # (131072 less its two words). The status is the reference's: a count that cuts the
+      # text inside a string is a string not ended, inside a list a bracket not closed
+      for n in 65535 65536 65537 131055 131056 131057; do
+        yes '(ab "c d") ; e' | head -c $n > "$OUT/s$n"
+        "$REF" "$OUT/s$n" > /dev/null 2>&1; printed "$n bytes of source" $? "$OUT/s$n"
+      done
+      printed "a path of 5000 bytes" 2 "$OUT/$(printf 'a%.0s' $(seq 1 5000))"
+      printed "a directory, whose read fails" 74 "$OUT"
+      # a pipe that gives the file in three pieces: every piece is read, and the lines are
+      # those of the pieces as one file
+      printf '(one\n "two" three)\n(four)\n' > "$OUT/pieces"; "$REF" "$OUT/pieces" > "$OUT/ref.out" 2>/dev/null
+      { printf '(one\n'; sleep 0.2; printf ' "two'; sleep 0.2; printf '" three)\n(four)\n'; } | "$F" /dev/stdin > "$OUT/chip.out" 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 0 ] || bad "a file given in three pieces is not printed whole (status $rc)"
+      checks=$((checks+1)); cmp -s "$OUT/chip.out" "$OUT/ref.out" || bad "a file given in three pieces: what was written is not its lines"
+      # EVERY SOURCE FILE OF THE TREE, whatever its size — the proofs kept as text among
+      # them, of megabytes a line —: what the file writes of it, and its status, are what the
+      # meaning gives
+      local d=0 big=0 f a b
+      n=0
+      while IFS= read -r f; do
+        [ "$(stat -c %s "$f")" -lt 118000 ] || big=$((big+1))
+        n=$((n+1)); "$F" "$f" > "$OUT/chip.out" 2>/dev/null; a=$?; "$REF" "$f" > "$OUT/ref.out" 2>/dev/null; b=$?
+        { [ "$a" = "$b" ] && cmp -s "$OUT/chip.out" "$OUT/ref.out"; } || { d=$((d+1)); [ $d -gt 3 ] || echo "   ($NAME: $f: status $a, the reference's $b)"; }
+      done < <(find v3 -name '*.shard' -not -path 'v3/.cache/*' | sort)
+      checks=$((checks+1)); { [ "$d" = 0 ] && [ "$n" -gt 900 ] && [ "$big" -gt 3 ]; } || bad "of the tree's $n sources — $big of 118000 bytes and more — $d are not printed as the meaning says"
+      echo "   ($NAME: the tree's sources: $n written as the meaning gives, $big of them of 118000 bytes and more)"
+      # a write that fails: to a full device, and with the output closed
+      "$F" "$OUT/small" > /dev/full 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 74 ] || bad "to a full device the status is $rc, not 74"
+      "$F" "$OUT/small" >&- 2>/dev/null; rc=$?
+      checks=$((checks+1)); [ "$rc" = 74 ] || bad "with the output closed the status is $rc, not 74"
+      # THE KERNEL REFUSES A REQUEST: under a limit on the process's address space (in
+      # kilobytes), on the source of 1048576 bytes — the reader's four buffers, then ONE
+      # range of a hundred and sixty bytes a byte read. A process that starts ends with the
+      # declared status 75, nothing written, where the limit leaves no room for one of them,
+      # and with 0 and the text above that; nothing else, and the refusals below the grants
+      "$REF" "$OUT/atoms" > "$OUT/lim.want" 2>/dev/null
+      for v in $(seq 64 64 2048) 4096 8192 16384 32768 65536 131072 163840 180224 196608 262144 524288; do
+        rc=$( (ulimit -v $v; "$F" "$OUT/atoms" > "$OUT/lim.out" 2>/dev/null) 2> /dev/null; echo $? )
+        case $rc in
+          0) n0=$((n0+1)); first=${first:-$v}; cmp -s "$OUT/lim.want" "$OUT/lim.out" || late="$late $v:0-but-not-the-text";;
+          75) n75=$((n75+1)); first=${first:-$v}; [ $n0 = 0 ] || order="$order $v"; [ ! -s "$OUT/lim.out" ] || late="$late $v:75-but-wrote";;
+          *) [ -z "$first" ] || late="$late $v:$rc";;
+        esac
+      done
+      checks=$((checks+1)); [ $n75 -gt 0 ] || bad "under no limit on its address space did the file end with 75: the kernel's refusal of memory is not shown"
+      checks=$((checks+1)); [ $n0 -gt 0 ] || bad "under no limit on its address space did the file end with 0"
+      checks=$((checks+1)); [ -z "$late" ] || bad "a process that started under a limit ended otherwise than with 0 and the text, or with 75 and nothing:$late"
       checks=$((checks+1)); [ -z "$order" ] || bad "the file ended with 75 under a limit above one it ended with 0 under:$order"
     };;
 esac

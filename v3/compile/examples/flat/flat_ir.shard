@@ -5,13 +5,16 @@
 ;;; a time at the allotting library's mark (lib/recs.shard `byte_push`), and A BYTE IS PUSHED
 ;;; ONLY WHERE THERE IS ROOM FOR IT: where there is none the process ends with the status 75.
 ;;; After the library's `alloc` (0) and its push of a byte (1): 2 the push that tests its
-;;; room, 3 a node's bytes copied, 4 a node on one line, 5 a list of nodes on one line.
+;;; room, 3 a node's bytes copied, 4 a node on one line, 5 a list of nodes on one line, 6 the
+;;; nodes at the top of a source, a line each (flat_main.shard `flat_tops`).
 ;;; THE TWO LAST CALL EACH OTHER. The node's function comes first: it calls the list's, a
 ;;; function after it, by a call that may nest (`CRec`, ir.shard) — a level of the stack for
 ;;; each bracket a node stands inside —; the list's function calls the node's at no cost of
 ;;; depth, and ends in it for the last node of a list. A quote's node is printed by the
 ;;; node's function calling itself last.
 (import "../../ir.shard")
+(import "../../lib/heap.shard")
+(import "../../lib/recs.shard")
 (use compile.ir)
 (use compile.ir.ICallee)
 (use compile.ir.ICmp)
@@ -19,6 +22,8 @@
 (use compile.ir.IFn)
 (use compile.ir.IOp)
 (use compile.ir.IStm)
+(use compile.lib.heap)
+(use compile.lib.recs)
 (use models.x86.word)
 (use Init.List cons nil)
 
@@ -84,3 +89,110 @@
           (SCall 3 (CFn 4) (list (EVar 0) (EVar 1))
             (SCall 3 (CFn 2) (list (EVar 0) (ENum (w64 32)))
               (STail (CFn 5) (list (EVar 0) (EVar 2))))))))))
+;; 6 tops(g, p): the nodes of the list at p, A LINE EACH: the node on one line (4, at no cost
+;;   of depth), a line's end, and the nodes after by this function called last. Locals: 2 the
+;;   node after, 3 what a call returned
+(fn fl_tops () IFn
+  (MkIFn 2 2
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
+      (SLet 2 (ELoad (EOp OAdd (EVar 1) (ENum (w64 32))))
+        (SCall 3 (CFn 4) (list (EVar 0) (EVar 1))
+          (SCall 3 (CFn 2) (list (EVar 0) (ENum (w64 10))) (STail (CFn 6) (list (EVar 0) (EVar 2)))))))))
+
+;; ---- the program (flat_main.shard) ---------------------------------------------------------------
+;; an exit with a status: the system call is the module's outside function 0
+(fn fx_exit ((s Nat)) IStm
+  (SCall 7 (CExt 0) (list (ENum (w64 60)) (ENum (w64 s)) (ENum (w64 0)) (ENum (w64 0)))
+    (SRet (ENum (w64 0)))))
+;; 7 print(g, v): the tree at v WRITTEN — its top nodes' lines pushed from the mark as it
+;;   stands to the mark after (6), and those bytes written in ONE call of the platform's
+;;   `write_all`, the module's outside function 1. Locals: 2 the mark before, 3 what 6
+;;   returned, 4 the mark after, 5 the count, 6 what the write returned
+(fn fx_print () IFn
+  (MkIFn 2 5
+    (SLet 2 (ELoad (EVar 0))
+      (SCall 3 (CFn 6) (list (EVar 0) (EVar 1))
+        (SLet 4 (ELoad (EVar 0))
+          (SLet 5 (EOp OSub (EVar 4) (EVar 2))
+            (SCall 6 (CExt 1) (list (EVar 2) (EVar 5)) (SRet (ENum (w64 0))))))))))
+;; 8 parsed(v, xlo, xhi): by what the parser gave — 1, no tree, is the status 5; else THE
+;;   TEXT'S LIBRARY IS STARTED in the range [xlo, xhi), its handle the range's last word, its
+;;   mark the first address, and 7. Locals: 3 the handle
+(fn fx_parsed () IFn
+  (MkIFn 3 5
+    (SIf (EVar 0) CEq (ENum (w64 1)) (fx_exit 5)
+      (SLet 3 (EOp OSub (EVar 2) (ENum (w64 8)))
+        (SStore (EVar 3) (EVar 1) (STail (CFn 7) (list (EVar 3) (EVar 0))))))))
+;; 9 lexed(e, tp, rlo, rhi, xlo, xhi): by what the lexer gave — 0, no tokens, is the status 4;
+;;   else THE PARSER, the module's outside function 5, is handed the tree's range and the
+;;   tokens from tp up to e, and 8 goes on with what it answered and the text's range.
+;;   Locals: 6 what the parser answered
+(fn fx_lexed () IFn
+  (MkIFn 6 2
+    (SIf (EVar 0) CEq (ENum (w64 0)) (fx_exit 4)
+      (SCall 6 (CExt 5) (list (EVar 2) (EVar 3) (EVar 1) (EVar 0))
+        (STail (CFn 8) (list (EVar 6) (EVar 4) (EVar 5)))))))
+;; 10 carve(q, k, a, u): THE RANGE AT a, ten units of u bytes, CARVED — three units for the
+;;   tokens, six for the tree, one for the text —; THE LEXER, the module's outside function
+;;   4, is handed the k bytes at q and the tokens' part, and 9 goes on with what it
+;;   answered. Locals: 4 the tokens' end, the tree's first address; 5 the tree's end, the
+;;   text's first; 6 the text's end; 7 what the lexer answered
+(fn fx_carve () IFn
+  (MkIFn 4 4
+    (SLet 4 (EOp OAdd (EVar 2) (EOp OMul (EVar 3) (ENum (w64 3))))
+      (SLet 5 (EOp OAdd (EVar 2) (EOp OMul (EVar 3) (ENum (w64 9))))
+        (SLet 6 (EOp OAdd (EVar 2) (EOp OMul (EVar 3) (ENum (w64 10))))
+          (SCall 7 (CExt 4) (list (EVar 0) (EVar 1) (EVar 2) (EVar 4))
+            (STail (CFn 9) (list (EVar 7) (EVar 2) (EVar 4) (EVar 5) (EVar 5) (EVar 6)))))))))
+;; 11 ask(q, k, u): THE MEMORY IS ASKED OF THE PLATFORM, ONCE — ten units, of the memory
+;;   module's `get`, outside function 3 —: where there is none the status is 75; else 10.
+;;   Locals: 3 the count asked for, 4 the range
+(fn fx_ask () IFn
+  (MkIFn 3 5
+    (SLet 3 (EOp OMul (EVar 2) (ENum (w64 10)))
+      (SCall 4 (CExt 3) (list (EVar 3))
+        (SIf (EVar 4) CEq (ENum (w64 0)) (fx_exit 75)
+          (STail (CFn 10) (list (EVar 0) (EVar 1) (EVar 4) (EVar 2))))))))
+;; 12 run(b): the reader's buffer b — the count of the file's bytes in its second word, the
+;;   bytes from its seventeenth byte (plat/whole). The unit is sized by the bytes read, 16 a
+;;   byte and 4096; then 11. Locals: 1 the count of bytes, 2 their address, 3 the unit
+(fn fx_run () IFn
+  (MkIFn 1 3
+    (SLet 1 (ELoad (EOp OAdd (EVar 0) (ENum (w64 8))))
+      (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 16)))
+        (SLet 3 (EOp OAdd (EOp OMul (EVar 1) (ENum (w64 16))) (ENum (w64 4096)))
+          (STail (CFn 11) (list (EVar 2) (EVar 1) (EVar 3))))))))
+;; 13 the length of a string: the address of the next byte, the count so far
+(fn fx_strlen () IFn
+  (MkIFn 2 1
+    (SLet 2 (ELoad8 (EVar 0))
+      (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 13) (list (EVar 0) (EVar 1)))))))))
+
+;; 14 the path's part. Locals: 0 the address of the path's address, 1 how many arguments are
+;; left; 2 the reader's buffer, 3 the path's address, 4 its length, 5 what the open returned,
+;; 7 what an exit returns. The file is read by the platform's reader of a whole file (outside
+;; function 2: plat/whole), which answers a buffer with all of it; then 12
+(fn fx_read () IStm (SCall 2 (CExt 2) (list (EVar 5)) (STail (CFn 12) (list (EVar 2)))))
+(fn fx_open () IStm
+  (SCall 5 (CExt 0) (list (ENum (w64 2)) (EVar 3) (ENum (w64 0)) (ENum (w64 0)))
+    (SIf (ENum (w64 4294967295)) CLtu (EVar 5) (fx_exit 1) fx_read)))
+(fn fx_path () IFn
+  (MkIFn 2 6
+    (SIf (EVar 1) CLtu (ENum (w64 1)) (fx_exit 2)
+      (SLet 3 (ELoad (EVar 0))
+        (SCall 4 (CFn 13) (list (EVar 3) (ENum (w64 0)))
+          (SIf (EVar 4) CLtu (ENum (w64 4096)) fx_open (fx_exit 2)))))))
+;; 15 the entry: the address the kernel left the stack pointer at; a second local for the
+;; count. With no argument it exits with 2
+(fn fx_entry () IFn
+  (MkIFn 1 7
+    (SLet 1 (ELoad (EVar 0))
+      (SIf (EVar 1) CLtu (ENum (w64 1)) (fx_exit 2)
+        (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
+          (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1))) (STail (CFn 14) (list (EVar 0) (EVar 1)))))))))
+;; the module: the allotting library's two functions, the printer's five, the entry's nine
+(fn flat_prog () (List IFn)
+  (list heap_alloc byte_push fl_push fl_copy fl_node fl_items fl_tops fx_print fx_parsed fx_lexed
+    fx_carve fx_ask fx_run fx_strlen fx_path fx_entry))
