@@ -5,7 +5,12 @@
 ;;; (claim_build.shard `cb_drive`), and K decides. The program's exit code is 0 where
 ;;; the check ended with no failure and no law left pending.
 ;;;
-;;;   (lib_build NAME KIT WORLD) → WORLD      command line: ROOT EXPORT INDEX DIR
+;;;   (lib_build NAME KIT WORLD) → WORLD      command line: ROOT EXPORT INDEX DIR [--find | --fill] [--kept FILE]
+;;;
+;;; THE WAY A RUN ANSWERS (claim_build.shard, "the proofs kept for a module"): with no flag each
+;;; question is answered from the directory's kept proofs, `DIR/DIR.kept.auto.shard`, and
+;;; nothing is searched; `--find` answers by the walk and keeps nothing; `--fill` replays what
+;;; fits, finds the rest and writes the directory's kept proofs.
 ;;;
 ;;; AND ONE SESSION THAT HOLDS A PROGRAM AND THE VIEWS IT RESTS ON (`link_build`): the
 ;;; program's claims built with its kit (claim_build.shard `cb_build`), each view's directory
@@ -13,8 +18,8 @@
 ;;; then THE LINK IN THE LOGIC (the toolchain's `session_linked`, docs/LANGUAGE.md "The
 ;;; link"): K checks once more each theorem of the program that rests on a law of a view,
 ;;; where the law is the proof this session found. Its `LINK` records are printed: one with
-;;; `params=` empty is the closed fact. A library's proof is made again here — nothing of its
-;;; own build is kept between the two. THIS IS THE SESSION THAT WRITES THE PROGRAM'S
+;;; `params=` empty is the closed fact. A library's proof is RUN again here from the proofs its
+;;; own build kept — K checks it in this session, and nothing is searched. THIS IS THE SESSION THAT WRITES THE PROGRAM'S
 ;;; EXECUTABLE (`--write PATH`): after the link, where no law is left pending, the session
 ;;; holds no failure, and K holds the file's theorem on no parameter (claim_build.shard
 ;;; `cb_write`, `cb_held`). With no directory named the claims are built and nothing is
@@ -22,7 +27,9 @@
 ;;; rests on one. It is the `main` of a program's build program.
 ;;;
 ;;;   (link_build NAME KIT LIBKIT WORLD) → WORLD
-;;;                         command line: ROOT EXPORT INDEX CLAIM… [DIR…] [--write PATH]
+;;;                 command line: ROOT EXPORT INDEX CLAIM… [DIR…] [--find | --fill] [--kept FILE] [--write PATH]
+;;; (the run's way is the LAST claim's: a run asked to fill writes that claim's kept proofs and
+;;; replays the claims before it and every directory, whose kept proofs are their own builds')
 ;;; (a claim is a .shard file, a directory anything else; the claims before the last are built
 ;;; first, in order: a claim the last one imports)
 (import "../meta")
@@ -47,6 +54,8 @@
 (use ast.records.Added)
 (use ast.sexpr.SExpr)
 (use compile.claim_build.CbKit)
+(use compile.claim_build.CbLine)
+(use compile.claim_build.CbMode)
 
 ;; two libraries' kits as one, for a session that checks both directories: the first's rules
 ;; stand before the second's, and are the ones found where both name a form
@@ -77,29 +86,46 @@
   (match rs
     (nil 0)
     ((cons r t) (+ (if (lb_has (utf8 " pending") (record_line r)) 1 0) (lb_pending t)))))
-(fn lb_check ((kit CbKit) (s Session) (md (List Int)) (dir (List Int)) (w World)) World
-  (match (file_open s dir w)
-    ((Prod.mk r w1)
-     (match (cb_drive kit nil md r (lb_turns) nil 0 w1)
-       ((Prod.mk (Added s1 _ rs1) w2)
-        (match (check_open s1 dir (lb_recs rs1 (write_line (utf8 "-- the view --") w2)))
-          ((Prod.mk r2 w3)
-           (match (cb_drive kit nil md r2 (lb_turns) nil 0 (write_line (utf8 "-- the check --") w3))
-             ((Prod.mk (Added s2 _ rs2) w4)
-              (let
-                ((w5 World
-                   (write_line
-                     (append (utf8 "library ")
-                       (append md
-                         (append (utf8 ": failures of the session: ")
-                           (append (show_int (failures s2))
-                             (append (utf8 "; laws left pending: ") (show_int (lb_pending rs2)))))))
-                     (lb_recs rs2 w4))))
-                (if (bool_and (= (failures s2) 0) (= (lb_pending rs2) 0)) w5 (exit 1 w5))))
-             ((Prod.mk _ w4)
-              (exit 1 (write_line (utf8 "the check stopped: a question or an import is open") w4)))))))
-       ((Prod.mk _ w2)
-        (exit 1 (write_line (utf8 "the view stopped: a question or an import is open") w2)))))))
+;; `mode`: the run's way (claim_build.shard, "the proofs kept for a module"); the directory's
+;; kept proofs stand beside its implementation, and a run asked to fill writes them
+(fn lb_check
+  ((kit CbKit)
+   (mode CbMode)
+   (kfile (List Int))
+   (s Session)
+   (md (List Int))
+   (dir (List Int))
+   (w World))
+  World
+  (match (cb_kept_read mode kfile w)
+    ((Prod.mk kp wk)
+     (match (file_open (cb_citing s kp) dir wk)
+       ((Prod.mk r w1)
+        (match (cb_drive kit nil md r (lb_turns) nil kp 0 w1)
+          ((Prod.mk (Added s1 _ rs1) w2)
+           (match (check_open s1 dir (lb_recs rs1 (write_line (utf8 "-- the view --") w2)))
+             ((Prod.mk r2 w3)
+              (match
+                (cb_drive kit nil md r2 (lb_turns) nil kp 0 (write_line (utf8 "-- the check --") w3))
+                ((Prod.mk (Added s2 _ rs2) w4)
+                 (match (cb_kept_write kp kfile md rs2 w4)
+                   ((Prod.mk wrote w45)
+                    (let
+                      ((w5 World
+                         (write_line
+                           (append (utf8 "library ")
+                             (append md
+                               (append (utf8 ": failures of the session: ")
+                                 (append (show_int (failures s2))
+                                   (append (utf8 "; laws left pending: ")
+                                     (show_int (lb_pending rs2)))))))
+                           (lb_recs rs2 w45))))
+                      (if (bool_and wrote (bool_and (= (failures s2) 0) (= (lb_pending rs2) 0))) w5
+                      (exit 1 w5))))))
+                ((Prod.mk _ w4)
+                 (exit 1 (write_line (utf8 "the check stopped: a question or an import is open") w4)))))))
+          ((Prod.mk _ w2)
+           (exit 1 (write_line (utf8 "the view stopped: a question or an import is open") w2)))))))))
 ;; the program's file, where a path is asked for: written of the claim's theorem that states
 ;; one, where K holds it on no parameter after the link
 (fn lb_file
@@ -120,9 +146,18 @@
          ((some _) (write_line (record_line r) w))
          (none w))))))
 ;; the views' directories, each checked in the session the one before left, its questions
-;; answered with the libraries' kit; the laws left pending are counted over all of them
+;; answered from the directory's own kept proofs — or, in a run asked to find, with the
+;; libraries' kit —; the laws left pending are counted over all of them. `mode`: the way of a
+;; module beside the one the run is given (`cb_mode_beside`): no link's session fills a
+;; library's kept proofs, which its own build's fill writes
 (fn lb_dirs
-  ((libkit CbKit) (s Session) (root (List Int)) (dirs (List (List Int))) (pend Int) (w World))
+  ((libkit CbKit)
+   (mode CbMode)
+   (s Session)
+   (root (List Int))
+   (dirs (List (List Int)))
+   (pend Int)
+   (w World))
   (Prod (Option (Prod Session Int)) World)
   (match dirs
     (nil (Prod.mk (some (Prod.mk s pend)) w))
@@ -130,18 +165,23 @@
      (match (cb_drop (append root (utf8 "/")) dir)
        (none (Prod.mk none (write_line (append (utf8 "not a directory under the root: ") dir) w)))
        ((some rel)
-        (match (check_open s dir (write_line (utf8 "-- the library's check --") w))
-          ((Prod.mk r2 w3)
-           (match (cb_drive libkit nil (cb_dots rel) r2 (lb_turns) nil 0 w3)
-             ((Prod.mk (Added s2 _ rs2) w4)
-              (lb_dirs libkit s2 root r (+ pend (lb_pending rs2)) (lb_recs rs2 w4)))
-             ((Prod.mk _ w4)
-              (Prod.mk none
-                (write_line (utf8 "the check stopped: a question or an import is open") w4)))))))))))
+        (match (cb_kept_read mode (cb_kept_dir_path dir) w)
+          ((Prod.mk kp wk)
+           (match
+             (check_open (cb_citing s kp) dir (write_line (utf8 "-- the library's check --") wk))
+             ((Prod.mk r2 w3)
+              (match (cb_drive libkit nil (cb_dots rel) r2 (lb_turns) nil kp 0 w3)
+                ((Prod.mk (Added s2 _ rs2) w4)
+                 (lb_dirs libkit mode s2 root r (+ pend (lb_pending rs2)) (lb_recs rs2 w4)))
+                ((Prod.mk _ w4)
+                 (Prod.mk none
+                   (write_line (utf8 "the check stopped: a question or an import is open") w4)))))))))))))
 ;; the last claim built, the directories checked, the link, and the file where one is asked for
 (fn lb_link
   ((kit CbKit)
    (libkit CbKit)
+   (mode CbMode)
+   (kfile (List Int))
    (s Session)
    (root (List Int))
    (md (List Int))
@@ -150,13 +190,13 @@
    (out (Option (List Int)))
    (w World))
   World
-  (match (cb_build kit s md file w)
+  (match (cb_build kit mode kfile s md file w)
     ((Prod.mk none w2) (exit 1 w2))
     ((Prod.mk (some (Prod.mk s1 rs)) w2)
      (match dirs
        (nil (lb_file kit s1 md rs out w2))
        ((cons _ _)
-        (match (lb_dirs libkit s1 root dirs 0 w2)
+        (match (lb_dirs libkit (cb_mode_beside mode) s1 root dirs 0 w2)
           ((Prod.mk none w4) (exit 1 w4))
           ((Prod.mk (some (Prod.mk s2 pend)) w4)
            (let ((s3 Session (session_linked s2)))
@@ -174,24 +214,31 @@
                         "no file written: a law of a library is left pending, or the session holds a failure")
                       w5))))))))))))))
 (fn lb_lib_usage ((name (List Int)) (w World)) World
-  (exit 2 (write_line (append (utf8 "usage: ") (append name (utf8 " ROOT EXPORT INDEX DIR"))) w)))
+  (exit 2
+    (write_line
+      (append (utf8 "usage: ")
+        (append name (utf8 " ROOT EXPORT INDEX DIR [--find | --fill] [--kept FILE]")))
+      w)))
 (fn lib_build ((name (List Int)) (kit CbKit) (w World)) World
   (match (get_args w)
     ((Prod.mk (cons root (cons export (cons index rest))) w1)
-     (match (cb_args rest nil)
-       ((Prod.mk (cons dir nil) none)
+     (match (cb_line rest nil none none)
+       ((CbLine (cons dir nil) none mode kfile)
         (match (cb_drop (append root (utf8 "/")) dir)
           (none (exit 2 (write_line (append (utf8 "not a directory under the root: ") dir) w1)))
           ((some rel)
            (match (cb_start root export index w1)
-             ((Prod.mk s0 w2) (lb_check kit s0 (cb_dots rel) dir w2))))))
+             ((Prod.mk s0 w2)
+              (lb_check kit mode (cb_kept_at kfile (cb_kept_dir_path dir)) s0 (cb_dots rel) dir w2))))))
        (_ (lb_lib_usage name w1))))
     ((Prod.mk _ w1) (lb_lib_usage name w1))))
 (fn lb_usage ((name (List Int)) (w World)) World
   (exit 2
     (write_line
       (append (utf8 "usage: ")
-        (append name (utf8 " ROOT EXPORT INDEX CLAIM… [DIR…] [--write PATH]")))
+        (append name
+          (utf8
+            " ROOT EXPORT INDEX CLAIM… [DIR…] [--find | --fill] [--kept FILE] [--write PATH]")))
       w)))
 ;; the command line's positionals: the claims — each a .shard file under the root —, then the
 ;; directories of the views the session checks and links
@@ -214,7 +261,8 @@
        (nil (some (Prod.mk (rev acc) x)))
        ((cons _ _) (lb_last r (cons x acc)))))))
 ;; the claims before the last, each built in the session the one before left
-(fn lb_before ((kit CbKit) (s Session) (root (List Int)) (files (List (List Int))) (w World))
+(fn lb_before
+  ((kit CbKit) (mode CbMode) (s Session) (root (List Int)) (files (List (List Int))) (w World))
   (Prod (Option Session) World)
   (match files
     (nil (Prod.mk (some s) w))
@@ -222,14 +270,14 @@
      (match (cb_module root f)
        (none (Prod.mk none (write_line (append (utf8 "not a .shard file under the root: ") f) w)))
        ((some md)
-        (match (cb_build kit s md f w)
+        (match (cb_build kit mode (cb_kept_path f) s md f w)
           ((Prod.mk none w1) (Prod.mk none w1))
-          ((Prod.mk (some (Prod.mk s1 _)) w1) (lb_before kit s1 root r w1))))))))
+          ((Prod.mk (some (Prod.mk s1 _)) w1) (lb_before kit mode s1 root r w1))))))))
 (fn link_build ((name (List Int)) (kit CbKit) (libkit CbKit) (w World)) World
   (match (get_args w)
     ((Prod.mk (cons root (cons export (cons index rest))) w1)
-     (match (cb_args rest nil)
-       ((Prod.mk pos out)
+     (match (cb_line rest nil none none)
+       ((CbLine pos out mode kfile)
         (match (lb_split root pos nil nil)
           ((Prod.mk files dirs)
            (match (lb_last files nil)
@@ -241,7 +289,12 @@
                 ((some md)
                  (match (cb_start root export index w1)
                    ((Prod.mk s0 w0)
-                    (match (lb_before kit s0 root before w0)
+                    (match (lb_before kit (cb_mode_beside mode) s0 root before w0)
                       ((Prod.mk none w2) (exit 1 w2))
-                      ((Prod.mk (some s1) w2) (lb_link kit libkit s1 root md file dirs out w2))))))))))))))
+                      ((Prod.mk (some s1) w2)
+                       (lb_link kit libkit mode (cb_kept_at kfile (cb_kept_path file)) s1 root md
+                         file
+                         dirs
+                         out
+                         w2))))))))))))))
     ((Prod.mk _ w1) (lb_usage name w1))))

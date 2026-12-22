@@ -40,6 +40,13 @@
 set -u
 cd "$(dirname "$0")/../../.."
 NAME=tell_build
+WAY=${V3_CLAIM_WAY:-replay}
+case $WAY in
+  replay) FLAG=();;
+  find) FLAG=(--find);;
+  fill) FLAG=(--fill);;
+  *) echo "$0: V3_CLAIM_WAY is replay (the default), find or fill, not $WAY"; exit 2;;
+esac
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
 [ -x v3/bin/load ] || { echo "$NAME: v3/bin/load is missing (v3/build.sh --all)"; exit 1; }
 mkdir -p v3/.cache
@@ -109,7 +116,7 @@ b=$(( $(date +%s) - s ))
 
 # ---- (3) the library's build
 s=$(date +%s)
-"$OUT/strlen_build_prog" v3 "$EXPORT" "$INDEX" $E/strlen > "$OUT/lib.txt" 2>&1; rc=$?
+"$OUT/strlen_build_prog" v3 "$EXPORT" "$INDEX" $E/strlen --find > "$OUT/lib.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the library's build failed (exit $rc)"; grep -E 'LEFT OPEN|PENDING|REFUSE|ERROR|^library|stopped' "$OUT/lib.txt" | head -8 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "question 0: filled by the walk" "$OUT/lib.txt" || bad "the law's proof is not filled by the walk"
 checks=$((checks+1)); grep -q "^IMPL ACCEPT $L.count_tied " "$OUT/lib.txt" || bad "K did not accept the library's law"
@@ -118,7 +125,7 @@ checks=$((checks+1)); grep -qx "DISCHARGE $L.count_tied proved" "$OUT/lib.txt" |
 checks=$((checks+1)); grep -qx "library $L: failures of the session: 0; laws left pending: 0" "$OUT/lib.txt" || bad "the library's build does not end with no failure and no law pending"
 
 # ---- (4) a library whose code is wrong, under the same law: its own build finds it
-"$OUT/strlen_build_prog" v3 "$EXPORT" "$INDEX" $C/test/badlen > "$OUT/badlib.txt" 2>&1; rc=$?
+"$OUT/strlen_build_prog" v3 "$EXPORT" "$INDEX" $C/test/badlen --find > "$OUT/badlib.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 1 ] || bad "the build of a library whose code is wrong exits $rc, not 1"
 checks=$((checks+1)); grep -qx "question 0: LEFT OPEN" "$OUT/badlib.txt" || bad "the wrong library's law is not left open"
 checks=$((checks+1)); grep -qx "DISCHARGE compile.test.badlen.count_tied pending" "$OUT/badlib.txt" || bad "the wrong library's law is not recorded pending"
@@ -141,7 +148,7 @@ clean() { # FILE WHAT: no refusal, error, question left or fact not made
 T=$M.tell_claim.tell_file_ends
 F="$OUT/tell"
 REC="$OUT/run.txt"
-"$OUT/tell_build_prog" v3 "$EXPORT" "$INDEX" $E/tell_claim.shard --write "$OUT/tell_alone" > "$REC" 2>&1; rc=$?
+"$OUT/tell_build_prog" v3 "$EXPORT" "$INDEX" $E/tell_claim.shard --find --write "$OUT/tell_alone" > "$REC" 2>&1; rc=$?
 checks=$((checks+1)); [ "$(grep -c '^fact: ' "$REC")" = "$(echo $FACTS | wc -w)" ] || { bad "the facts stated are not $FACTS"; grep '^fact: ' "$REC" | cut -c1-120; }
 k=0
 for t in $FACTS $TIES; do
@@ -167,9 +174,29 @@ r=$(( $(date +%s) - s ))
 # parameter, then the bytes
 s=$(date +%s)
 REC="$OUT/link.txt"
-"$OUT/tell_link_prog" v3 "$EXPORT" "$INDEX" $E/tell_claim.shard $VIEWS $E/strlen --write "$F" > "$REC" 2>&1; rc=$?
+# THE LINK'S WAY (claim_build.sh, V3_CLAIM_WAY): with nothing said it REPLAYS — the claim's kept
+# proofs, the platform module's and the library's, each beside its own source —; asked to find
+# it searches as the steps above do; asked to fill (v3/compile/fill.sh tell) it writes the
+# claim's kept proofs and no library's. The steps above and (9) are asked to find whatever
+# the way: they are the test of what a walk finds, and leaves, at a seam
+KEPT=$E/tell_claim.kept.auto.shard
+kept0=$(sha256sum $KEPT $E/strlen/strlen.kept.auto.shard $C/plat/io/io.kept.auto.shard 2>&1 | sha256sum)
+"$OUT/tell_link_prog" v3 "$EXPORT" "$INDEX" $E/tell_claim.shard $VIEWS $E/strlen ${FLAG[@]+"${FLAG[@]}"} --write "$F" > "$REC" 2>&1; rc=$?
 k=$(( $(date +%s) - s ))
-checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the link's session failed (exit $rc)"; grep -E 'LEFT OPEN|PENDING|REFUSE|ERROR|stopped|^no file' "$REC" | head -8 | cut -c1-300; }
+checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the link's session failed (exit $rc)"; grep -E 'LEFT OPEN|PENDING|REFUSE|ERROR|stopped|^no file|NO KEPT|REFUSED|NOT KEPT' "$REC" | head -8 | cut -c1-300; }
+kept1=$(sha256sum $KEPT $E/strlen/strlen.kept.auto.shard $C/plat/io/io.kept.auto.shard 2>&1 | sha256sum)
+case $WAY in
+  replay)
+    # the claim's four theorems and the three laws replayed, nothing searched but the facts
+    checks=$((checks+1)); [ "$(grep -c ': replayed from its kept proof$' "$REC")" = 7 ] || bad "the link did not replay the claim's four theorems and the three laws"
+    checks=$((checks+1)); [ "$(grep -c ': filled by the walk$' "$REC")" = "$(echo $FACTS | wc -w)" ] || bad "the link, replaying, searched for more than the facts of the meaning"
+    checks=$((checks+1)); [ "$(grep -c '^kept: ' "$REC")" = 0 ] && [ "$kept0" = "$kept1" ] || bad "the link, replaying, wrote kept proofs";;
+  find)
+    checks=$((checks+1)); [ "$(grep -c ': replayed from its kept proof$' "$REC")" = 0 ] || bad "the link, asked to find, replayed a kept proof"
+    checks=$((checks+1)); [ "$(grep -c '^kept: ' "$REC")" = 0 ] && [ "$kept0" = "$kept1" ] || bad "the link, asked to find, wrote kept proofs";;
+  fill)
+    checks=$((checks+1)); [ "$(grep -c '^kept: ' "$REC")" = 1 ] && grep -q "^kept: $KEPT: 4 proofs, " "$REC" || bad "the link, asked to fill, did not write the claim's four proofs and no library's";;
+esac
 clean "$REC" "the link's session"
 for law in $L.count_tied compile.plat.io.wl_at_tie0 compile.plat.io.rl_at_tie; do
   checks=$((checks+1)); grep -qx "DISCHARGE $law proved" "$REC" || bad "the law $law is not discharged in the link's session"
@@ -214,7 +241,7 @@ s=$(date +%s)
 BT=compile.test.badtell_claim.tell_file_ends
 BL=compile.test.badlen.count_tied
 REC="$OUT/badlink.txt"
-"$OUT/badtell_link_prog" v3 "$EXPORT" "$INDEX" $C/test/badtell_claim.shard $VIEWS $C/test/badlen --write "$OUT/badtell" > "$REC" 2>&1; rc=$?
+"$OUT/badtell_link_prog" v3 "$EXPORT" "$INDEX" $C/test/badtell_claim.shard $VIEWS $C/test/badlen --find --write "$OUT/badtell" > "$REC" 2>&1; rc=$?
 x=$(( $(date +%s) - s ))
 checks=$((checks+1)); [ "$rc" = 1 ] || bad "the link with the wrong library exits $rc, not 1"
 checks=$((checks+1)); views_only "$(grep "^K: ACCEPT $BT " "$REC")" "$BL" && on_param "$(grep "^K: ACCEPT $BT " "$REC")" "$BL" || { bad "K did not accept the wrong program's file theorem on the library's law: the case is not the one meant"; grep -E "tell_file_ends|REFUSE|ERROR" "$REC" | head -4 | cut -c1-300; }

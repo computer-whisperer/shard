@@ -64,7 +64,8 @@ checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$PROG" ]; } || { bad "the program
 # dev box (one process, 1.2 GB), seven minutes on CI's runner alone, and fifteen there beside
 # the other steps of the `native` job, which together are over the job's cores (v3/native.sh)
 s=$(date +%s)
-timeout 6000 "$PROG" v3 "$EXPORT" "$INDEX" $T/shapes_claim.shard > "$OUT/run.txt" 2>&1; rc=$?
+# asked to find: this is a test of what a walk ties, and its claim keeps no proof
+timeout 6000 "$PROG" v3 "$EXPORT" "$INDEX" $T/shapes_claim.shard --find > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
 checks=$((checks+1)); [ "$rc" != 124 ] || bad "the build did not finish in 6000 s"
 checks=$((checks+1)); [ "$rc" = 1 ] || { bad "the build's exit code is $rc, not 1: three ties are to be left, and nothing else is to fail"; grep -v -E '^question|^fact:|^K: ACCEPT|^  note' "$OUT/run.txt" | head -12 | cut -c1-300; }

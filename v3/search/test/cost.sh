@@ -24,6 +24,9 @@
 # not move with what else the machine runs; the seconds do — compare seconds only between
 # runs on a quiet machine. A change that is to find what was found prints the same lines:
 # read the digest before the cost.
+# Each run is asked to FIND (`--find`): a build with nothing said replays the proofs kept for its
+# claim and searches nothing (v3/compile/claim_build.shard, "the proofs kept for a module"), and
+# what is costed here is the search.
 # After `v3/build.sh --all`. Exit: the programs that did not build or did not run to their end.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -82,7 +85,7 @@ for spec in "${progs[@]}"; do
   v3/build.sh "$BUILD" "$PROG" --native --root v3 > "$TMP/$p.build" 2>&1 || { echo "== $what: its build program did not build"; tail -3 "$TMP/$p.build" | cut -c1-300; failed=$((failed+1)); continue; }
   b=$(( $(date +%s) - s ))
   t0=$EPOCHREALTIME
-  SHARD_STATS=1 "$PROG" v3 "$EXPORT" "$INDEX" "$CLAIM" $views 2> "$OUTD/$p.err" \
+  SHARD_STATS=1 "$PROG" v3 "$EXPORT" "$INDEX" "$CLAIM" $views --find 2> "$OUTD/$p.err" \
     | while IFS= read -r l; do printf '%s %s\n' "$EPOCHREALTIME" "$l"; done > "$OUTD/$p.times"
   rc=${PIPESTATUS[0]}
   t1=$EPOCHREALTIME

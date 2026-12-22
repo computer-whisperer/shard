@@ -50,7 +50,8 @@ b=$(( $(date +%s) - s ))
 checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$PROG" ]; } || { bad "the program did not build (exit $rc)"; tail -5 "$OUT/build.txt" | cut -c1-300; }
 
 # ---- the run
-"$PROG" v3 "$EXPORT" "$INDEX" $T/stops_claim.shard > "$OUT/run.txt" 2>&1; rc=$?
+# asked to find: this is a test of what a build states and proves, and its claim keeps no proof
+"$PROG" v3 "$EXPORT" "$INDEX" $T/stops_claim.shard --find > "$OUT/run.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the build did not go on (exit $rc)"; grep -v -E '^question|^fact:|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "module $M: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module did not close in a session with no failure"
 
