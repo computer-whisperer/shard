@@ -4981,6 +4981,30 @@ entries are explained under "Measured" at the end.
    that nothing else settles": "Agreed, let's take those in that order." A bare assent to a
    recommendation: checkpoints, the merge not built among them. The builder's, not put to
    the owner one by one: the order — a fact before arithmetic, the test before its denial.)
+- WHAT A SEARCH FINDS AGAIN OF WRITTEN PROOFS IS MEASURED, AND THE TWO FINDERS OF PROOFS STAY
+   TWO (`v3/search/findproof.shard`, `--measure`; `v3/search/test/refound.sh`). The measure:
+   a file read in the session that shows written proofs too (the view's `session_stating`),
+   each theorem's statement asked of the search with the theorems of the same file before
+   it as its lemmas, the latest first, at the walk's depth and count of steps; the question
+   then answered as a build answers it (`theorem_counted`, its flag saying here that the
+   SEARCH found a proof), so the written proof stands and nothing is closed by what was
+   found. A path counts where the state it ends in holds a term for the goal (`goal_term`);
+   K is not asked, which would take the search's proof in the written one's place. Not the
+   lemmas a written proof cites, as the eleven of `test/proofs/lib/` have them by hand: the
+   view shows a question's goal and hints and no script. Not every theorem in scope: a
+   search pays for each lemma a head lets it try. The script runs a process a file — a file
+   an earlier one imported is read as its import and asks nothing. WHAT IT SAYS: of the
+   compile system's written lemmas a chaining search finds one in sixteen again, `prove`'s
+   engine about as few, and the two mostly different ones (Measured). So ONE FINDER — the
+   engine's rungs as ways of the judge, or lemma chaining as a rung of the engine, the
+   fourth of the pieces first listed for the search — is not built: what it would be for,
+   a library's lemmas left to `auto`, is a tenth reached by both together, and a way added
+   to a search is tried on every goal its head fits (above, "A MEANING'S TEST NO FACT
+   SETTLES IS GIVEN TO ARITHMETIC"; `OPEN.md` §3). (2026-12-22, the third of three pieces
+   put to the owner in an order, "A measuring mode for the search's proof tool, as the
+   first step of item 4": "Agreed, let's take those in that order." A bare assent: a
+   checkpoint. That one finder is not built is the builder's reading of the measure, put
+   to the owner with it and not ruled.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -7520,6 +7544,18 @@ measurements; measure again before building on one.
   open by the walk as it stood (`tie_shapes.sh` against it: 9 of 118 checks failed) and
   filled, K accepting each. `own`, `up` and `thrice` have no test in their meanings:
   their counts say nothing of a change there, and they were the first three run.
+- Written proofs found again by the search (2026-12-22, the dev box, `main` `17d8b49e` with
+  the measure; `v3/search/test/refound.sh`, a process a file, four at a time). The compile
+  system's libraries and its own files of lemmas, 39 files, 732 written theorems: 46 found
+  again, each file in 2 to 51 s — `lib/own.shard` 18 of 47, `num.shard` 8 of 48,
+  `lib/tree.shard` 5 of 20, `sys.shard` 3 of 30, `lib/blocks.shard` and `start_rep.shard` 2
+  each, eight files 1, twenty-three of the thirty-seven that state a theorem none. `prove`'s
+  engine, unaided, on the closure of the search's test files (`prove --measure`, 873 written
+  theorems, `main` `2e39077a`): 81 — `std.list` 24 of 39, `models.x86.laws` 13 of 136, the
+  compile system's files about one in twenty. On the 506 theorems both were asked: the
+  engine 22, the search 40, both 8. The engine on the search's 21 test theorems, their
+  `(lemmas …)` its hints (`v3/bin/prove`): none proved, where the search proves 17 and
+  leaves the four it is to leave.
 - The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
   entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
   binary before and after, one run each). The case is the compile session's: the parser's
