@@ -26,7 +26,7 @@ ruling.
    source file states everything that is claimed, and nothing an author writes names what a
    tool made (rulings 21 and 44; `COMPILE.md` §5, "What a tool writes"). Tool-made shard
    has three places and no fourth: an answer to a blank the source states (`auto`, `hole`),
-   kept in the sidecar or made again by each build (rules 14 and 16, rulings 30 and 34); a
+   kept in the sidecar or made again by each build (rules 14 and 16, rulings 30, 34 and 62); a
    span a build makes whole in its own session, which no author's text names; a name from a
    source form of fixed shape, as a `fn`'s equations and a `derive`'s functions are. Before
    a build makes a definition, ask who names it.
@@ -39,7 +39,7 @@ ruling.
    `SHAPE.md` §5).
 4. **"Let the build find the proof."** A build never searches. A proof in source is a
    certificate; what a tool finds is stored and replayed, or made again by a project's own
-   build program (rule 14, ruling 34). `sorry` admits nothing (rule 15).
+   build program (rule 14, rulings 34 and 62). `sorry` admits nothing (rule 15).
 5. **"One compiler driver with a configuration file."** A project owns its build; the
    compile system is libraries its build program calls (ruling 32). Whose word a verdict
    is, is the project's choice (ruling 35).
