@@ -43,6 +43,11 @@
 #               `make` and `with`, a type and a proposition parameter, a structure of
 #               another file whose last field is a proof of that file's predicate; read
 #               both ways too
+#             — v3/pins/loader/view_evidence and view_invariant: a view's function that
+#               takes evidence, called with it written, its program passing none; and a type
+#               a view keeps opaque whose implementation is a structure with a proof field —
+#               read both ways too, where the load that reads programs alone is given the
+#               directory and passes the proofs of the view's requirements over
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
@@ -129,6 +134,11 @@ complete v3 v3/pins/readings/structure.shard
 cp "$d/facts" "$d/structure.facts"
 UNCHECKED=--unchecked complete v3 v3/pins/readings/structure.shard
 complete v3/pins/loader/struct_proj v3/pins/loader/struct_proj/main.shard
+# a view's function that takes evidence, and a view's opaque type that holds an invariant
+for p in view_evidence view_invariant; do
+  complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
+  UNCHECKED=--unchecked complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
+done
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
