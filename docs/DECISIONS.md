@@ -4218,15 +4218,54 @@ entries are explained under "Measured" at the end.
   and the sweep's row for it holds 183 checks, its cases on the processor among them
   (169 while its file was K's and stopped at 118,000 bytes of input).
 
+- **`lex` OVER THE LEXER'S MODULE: a program that reads another module's tokens by their
+  layout, and keeps the bound of what it writes** (2026-12-22; `LAW.md` §6, 63: the
+  owner, "Go ahead with converting lex to use the lexer module"; `v3/compile/README.md`,
+  "Types of a meaning's own"). The direction is the owner's; what is chosen inside it is
+  the agent's, reported with the build.
+  - CHOSEN: THE MEANING AND THE FILE'S THEOREM AS THEY STOOD. `lex`'s meaning
+    (`lex_main.shard`) is untouched and its file's theorem has the form it had: it ends
+    as `lex` says, or with 75 where the kernel had no memory.
+  - CHOSEN: THE TEXT KEEPS ITS PROVEN BOUND. A push of a byte has its room by a
+    hypothesis, met from the bound proven by hand of the lexer's meaning (four bytes a
+    byte read, `lex_width.shard`), and tests nothing. Not chosen: `flat`'s tested push
+    (`lib/heap_f.shard` `made`), which would have spared the bound and put "or 75 where
+    the text does not fit" into a theorem that does not say it today.
+  - CHOSEN: ONE REQUEST, CARVED, as `flat` has it: seven units of eight bytes a byte read
+    and 4096 — six for the tokens, the lexer's proven need and more, one for the text —,
+    the same fifty-six bytes a byte read the program asked for before. The text's
+    allotting library is started in its own part; the lexer's, inside the tokens' part,
+    is the module's matter and the program's proofs do not name it.
+  - CHOSEN: THE LINES' LOOP READS RECORDS IN A RANGE OF THEIR OWN (`lib/recs.shard`
+    `recs_at`, with the lemmas a walk had of records under an allotting library's mark,
+    in the same shapes). The view hands the tokens (`toks.shard` `toks_at`); the loop's
+    tie is by induction on records, so the tokens are handed it as their records
+    (`toks_recs`), and what the text's growth leaves of them is carried by where the two
+    ranges lie. Not chosen: an induction on the tokens themselves through the layout
+    file's own lemmas, which wants the meaning's `recs_of` opened at each step and was
+    not tried.
+  - CHOSEN: THE LEXER'S CODE STANDS IN THE MODULE'S FILE (`lexer_ir.shard`), and the
+    program's lemmas of what it writes in a file of the program's (`lex_out.shard`), out
+    of the file that says how the module's loop holds its values (`lex_rec.shard`). So
+    the loop's names moved and the module's kept proofs of the loop and the law were
+    found again.
+  - Mended on the way, each a lemma one program's kit had borrowed from another's files:
+    a path's length as the code counted it (now `lib/path.shard` `path_len_is`), a file's
+    bytes as a span in the reader's buffer, their count, and a range still readable under
+    one granted after it (now `plat/carve.shard` `whole_span0`, `whole_len_lt`,
+    `readable_under`), and the lexer's turning of bytes (now `examples/lex/lex_em.shard`).
+
 - **THREE MODULES, ONE PROGRAM: the lexer and the parser each behind a view, the layout of
   what crosses published, and a module handed its memory by its caller** (2026-12-22;
   `LAW.md` §6, 56, 57 and 63; `v3/compile/README.md`, "Three modules, one program"). The
-  owner ruled the layout of the lexer's tokens public, "as the pathfinder"; everything
-  else here is the agent's, reported with the build, and each cheap to reopen.
+  owner ruled the layout of the lexer's tokens public, "as the pathfinder", and, shown
+  the build, called the tree's "fine for now" and had `lex` converted; the rest here is
+  the agent's, reported with the build, and each cheap to reopen.
   - CHOSEN: THE TREE IS PUBLISHED AS THE TOKENS ARE. The parser's view states that the tree
     it leaves stands as a printer in another module reads it (`examples/flat/cst_at.shard`
     `nds_rep`, no deeper than a thousand), by the reading the owner assented to for the
-    tokens. Not put to the owner as a question of its own.
+    tokens. Built on the agent's reading alone, then put to the owner with the build:
+    "the tree publishing by its layout is fine for now" (a checkpoint).
   - CHOSEN: A MODULE IS HANDED ITS MEMORY. Each entry takes a range as two words and does
     what it likes inside it — the lexer starts its allotting library there, the parser the
     place it takes blocks —, and its view states the room it needs as a premise of its
@@ -4245,13 +4284,13 @@ entries are explained under "Measured" at the end.
     a list of ranges that grows under every later tie, and each earlier fact carried over
     the zeros of each new range. The sizes are the agent's: no bound is proven of the tree
     or the text, each allotment is tested, and the file's theorem says "or 75".
-  - CHOSEN: THE LEXER'S MODULE IS A SECOND HOLDER OF THE LEXER'S CODE. The program `lex`
-    keeps the loop in its own module with its own ties, as it stood; the module
-    `examples/lex/lexer` has the same three functions and states their ties again, word
-    for word, with two functions of its own. So the loop's tie is proven twice and its
-    kept proof, six megabytes, stands twice. Not chosen, for the size of it and not on
-    its merits: `lex` rewritten over the module, its lines written from `toks_at` into a
-    range of their own — the form the two would have had if the module had come first.
+  - CHOSEN: ONE HOLDER OF THE LEXER'S CODE. The module `examples/lex/lexer` holds the
+    loop and its ties, and the program `lex` calls it across its view as `flat` does (the
+    entry after this one). Set aside: the module as a SECOND holder, as it was first
+    built — `lex` keeping the loop in its own module with its own ties, the loop's tie
+    proven twice and its kept proof, six megabytes, standing twice —, which was chosen
+    for the size of the rewrite and not on its merits, and which the owner, shown it,
+    ended: "Go ahead with converting lex to use the lexer module".
   - CHOSEN: A LINE A NODE AT THE TOP (`flat_main.shard` `flat_tops`). The formatter's flat
     printer prints a node, and a list of nodes on one line; what `flat` writes of a whole
     source is each top node by that printer and a line's end, which is no function of the

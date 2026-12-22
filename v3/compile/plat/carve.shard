@@ -12,7 +12,11 @@
 ;;;   to read and to write (`carve_r`, `carve_w`), under the top of a process's addresses
 ;;;   (`carve_top`), above the lowest a kernel grants (`carve_low`), apart from a range that
 ;;;   was mapped (`carve_apart`), and a span of bytes that stood in such a range still a
-;;;   span, beside the part, in the memory with the new range's zeros (`carve_span`).
+;;;   span, beside the part, in the memory with the new range's zeros (`carve_span`); and THE
+;;;   BYTES OF A FILE READ WHOLE as such a span, in the reader's buffer and beside no range
+;;;   yet (`whole_span0`; wh.shard `whole_at`), fewer than a process has addresses
+;;;   (`whole_len_lt`), their buffer still the run's to read under the range granted after
+;;;   it (`readable_under`).
 ;;; Each lemma's last premise, the first a search meets, is the fact that says which range.
 (import "ma.shard")
 (import "wh.shard")
@@ -250,3 +254,48 @@
     (have g (or (<= shi a) (<= (+ a n) slo))
       (cases ap ((inl (u) (apply Or.inr ((arith)))) (inr (u) (apply Or.inl ((exact u)))))))
     (exact (And.intro s1 (And.intro s2 (And.intro s3 (And.intro b1 (And.intro st g))))))))
+;; ---- the reader's buffer ---------------------------------------------------------------------------------
+;; a file a buffer holds is shorter than a process's addresses are many
+(theorem whole_len_lt
+  ((R0 (List Seg)) (m Mem) (b Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m b C bs)))
+  (< (List.length bs) 140737488355328)
+  (by
+    (have f (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m b C bs hw)))
+    (have pg (<= C (pages C)) (exact (pages_ge C)))
+    (have tp (<= (+ b (pages C)) 140737488355328) (exact (wa_top R0 m b C bs hw)))
+    (arith f pg tp)))
+;; a range is the run's to read under one range more: the buffer, after a range was granted
+(theorem readable_under ((rs (List Seg)) (s Seg) (a Nat) (e Nat))
+  (readable (cons s (cons (MkSeg a e 14) rs)) a e)
+  (by
+    (intro x k h1 h2)
+    (have b4 (= (band 14 4) 4) (decide))
+    (have h0 (= (mapped (cons (MkSeg a e 14) rs) x k 4) true)
+      (exact (mapped_head (MkSeg a e 14) rs x k 4 (seg_holds_in a e 14 x k 4 h1 h2 b4))))
+    (exact (mapped_app_right (cons s nil) (cons (MkSeg a e 14) rs) x k 4 h0))))
+;; its bytes a span in the buffer's range, beside no range yet
+(theorem whole_span0
+  ((R0 (List Seg)) (m Mem) (b Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m b C bs)))
+  (span_at b (+ b (pages C)) 0 0 m (w64_add (w64 b) (w64 16)) (w64 (List.length bs)) bs)
+  (by
+    (have dv
+      (and (= (w64_val (w64_add (w64 b) (w64 16))) (+ b 16))
+        (= (w64_val (w64 (List.length bs))) (List.length bs)))
+      (exact (wh_data_val R0 m b C bs hw)))
+    (have f (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m b C bs hw)))
+    (have pg (<= C (pages C)) (exact (pages_ge C)))
+    (have tp (<= (+ b (pages C)) 140737488355328) (exact (wa_top R0 m b C bs hw)))
+    (have hbm (= (mem_bytes m (+ b 16) (List.length bs)) bs)
+      (exact (And.left (And.right (And.right hw)))))
+    (have b0 (bytes_on m (+ b 16) bs) (exact (bytes_on_of m (+ b 16) bs hbm)))
+    (have g2 (<= b (+ b 16)) (arith))
+    (have g3 (<= (+ (+ b 16) (List.length bs)) (+ b (pages C))) (arith))
+    (have g5 (or (<= (+ b (pages C)) 0) (<= 0 b)) (apply Or.inr ((arith))))
+    (show
+      (and (= (w64_val (w64 (List.length bs))) (List.length bs))
+        (and (<= b (w64_val (w64_add (w64 b) (w64 16))))
+          (and (<= (+ (w64_val (w64_add (w64 b) (w64 16))) (List.length bs)) (+ b (pages C)))
+            (and (bytes_on m (w64_val (w64_add (w64 b) (w64 16))) bs)
+              (and (<= (+ b (pages C)) 140737488355328) (or (<= (+ b (pages C)) 0) (<= 0 b))))))))
+    (rw (And.left dv))
+    (exact (And.intro (And.right dv) (And.intro g2 (And.intro g3 (And.intro b0 (And.intro tp g5))))))))

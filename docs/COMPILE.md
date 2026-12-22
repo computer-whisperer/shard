@@ -195,10 +195,13 @@ count asked for, the words copied, the old range given back — and publishes th
 leaves, a new range before the ranges it was called at, with all the file in it
 (`v3/os/whole.shard`, `v3/compile/plat/whole`; `LAW.md` §6, 53). The lexer stands on that
 reader too: its input is a span of bytes in the reader's range, a region of its own beside
-the allotting library's (`v3/compile/lib/span.shard`), its tokens stand in a second range
-that its entry asks the memory module for by the count of bytes read, and it keeps both to
-the process's end — a file's theorem asks of an entry's tie only that it fixes the word
-returned (`v3/compile/x86/file_or.shard` `fn_gives_or`). And one is the formatter's lexer,
+the allotting library's (`v3/compile/lib/span.shard`), its tokens and the text it writes
+stand in the parts of a second range that its entry asks the memory module for by the
+count of bytes read, and it keeps both ranges to the process's end — a file's theorem asks
+of an entry's tie only that it fixes the word returned (`v3/compile/x86/file_or.shard`
+`fn_gives_or`). Its lexing is the call of THE LEXER'S MODULE, behind a view: the program
+reads the tokens that call leaves by the layout the view publishes, and holds no code of
+the lexer's. And one is the formatter's lexer,
 parser and flat printer joined, `flat` (`v3/compile/examples/flat`): A PROGRAM OF THREE
 MODULES OF COMPILED CODE, two of them behind views of their own. The lexer's module and the
 parser's each publish what they leave WITH ITS LAYOUT — the tokens as records of three
@@ -570,7 +573,8 @@ Open in §5's form, each found by the trial or by the review before it:
   view; a view that hides the layout is not designed (`LIBRARIES.md` §5). Three functions are so
   published: one of a string of bytes, and two of values of types the meaning declares — the
   lexer's tokens and the parser's tree, each layout a file both modules import (`LAW.md` §6,
-  63: the owner's ruling for the tokens, as the pathfinder; the tree's by the same reading);
+  63: the owner's ruling for the tokens, as the pathfinder; the tree's by the same reading,
+  which the owner called fine for now);
 - placement: a module has no place for constants; the one piece of hand-written code, the
   system call's, is proven for any address a table has its rows at;
 - an answer at a seam that a program can compute: the outcome of a compiled callee's run is

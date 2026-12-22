@@ -1,14 +1,15 @@
-;;; v3/compile/examples/lex/lex_ir.shard — THE CODE, by hand: the lexer as a C program has it.
-;;; After the allotting library's `alloc` (0, lib/heap.shard) and the layout library's block
-;;; of three fields (1, lib/shape.shard — here a RECORD PUSHED, lib/recs.shard): 2 the loop,
-;;; `lex_bytes` whole, ONE function whose state is its locals — nothing is allotted a byte
-;;; read, a token is a record of three words. Then the program (lex_main.shard): 3 the
-;;; library's push of a byte (lib/recs.shard); what is written of a reading (lex_show.shard)
-;;; — 4 a token's bytes copied, 5 a record's line, 6 the records' lines —; 7 a string's
-;;; length; and 8 to 11, the entry: the file read whole by the platform's reader, the tokens'
-;;; memory asked of the platform's memory module. THE ORDER IS THE PASS'S (x86/pass.shard): a function
-;;; calls, and tail-calls, only functions before it, or itself; a call's arguments are locals
-;;; and numerals.
+;;; v3/compile/examples/lex/lex_ir.shard — THE CODE of the program `lex`, by hand. THE LEXER IS
+;;; NOT HERE: it is a module behind a view (lexer/, lexer_ir.shard), the module's outside
+;;; function 4, handed the bytes and the range its tokens are to stand in. Here, after the
+;;; allotting library's `alloc` (0, lib/heap.shard) and its push of a byte (1,
+;;; lib/recs.shard): what is written of a reading (lex_show.shard) — 2 a token's bytes
+;;; copied, 3 a record's line, 4 the records' lines, read from the tokens' range by the
+;;; layout the lexer's module publishes (toks.shard) —; 5 a string's length; and 6 to 12,
+;;; the program (lex_main.shard): the file read whole by the platform's reader, ONE range
+;;; asked of the platform's memory module and carved for the tokens and the text, the lexer
+;;; called, the text's library started in its part, the lines pushed and written. THE ORDER
+;;; IS THE PASS'S (x86/pass.shard): a function calls, and tail-calls, only functions before
+;;; it, or itself; a call's arguments are locals and numerals.
 (import "../../ir.shard")
 (use compile.ir)
 (use compile.ir.ICallee)
@@ -20,103 +21,25 @@
 (use models.x86.word)
 (use Init.List cons nil)
 
-;; Locals of the loop: 0 the allotting library's handle, 1 the address of the byte read, 2
-;; how many bytes are left — after the byte's load, one fewer —, 3 the state's tag (0 between
-;; tokens, 1 an atom, 2 a string, 3 a string after a backslash, 4 a comment), 4 the address
-;; of the open token's first byte, 5 the byte before, for an atom; 6 the byte, 7 the address
-;; after it, 8 the open token's count of bytes, 9 what a push returned.
-;; the loop on the byte after: the state's tag, the open token's first byte, the byte before
-(fn lx_on ((t Nat) (s IExp) (pc IExp)) IStm
-  (STail (CFn 2) (list (EVar 0) (EVar 7) (EVar 2) (ENum (w64 t)) s pc)))
-;; between tokens
-(fn lx_on0 () IStm (lx_on 0 (EVar 7) (ENum (w64 0))))
-;; a record pushed: its kind, its bytes' address and count; then k
-(fn lx_push ((kind Nat) (s IExp) (n IExp) (k IStm)) IStm
-  (SCall 9 (CFn 1) (list (EVar 0) (ENum (w64 kind)) s n) k))
-;; a token without bytes, named at the byte itself
-(fn lx_tok0 ((kind Nat) (k IStm)) IStm (lx_push kind (EVar 1) (ENum (w64 0)) k))
-;; the open token
-(fn lx_tok ((kind Nat) (k IStm)) IStm (lx_push kind (EVar 4) (EVar 8) k))
-;; a byte between tokens: the meaning's `step_none`, its tests in its order — its `is_ws` is
-;; its four compares, of which the line's end is settled already
-(fn lx_arm_none () IStm
-  (SIf (EVar 6) CEq (ENum (w64 40)) (lx_tok0 0 lx_on0)
-    (SIf (EVar 6) CEq (ENum (w64 41)) (lx_tok0 1 lx_on0)
-      (SIf (EVar 6) CEq (ENum (w64 125)) (lx_tok0 2 lx_on0)
-        (SIf (EVar 6) CEq (ENum (w64 39)) (lx_tok0 3 lx_on0)
-          (SIf (EVar 6) CEq (ENum (w64 10)) (lx_tok0 4 lx_on0)
-            (SIf (EVar 6) CEq (ENum (w64 32)) lx_on0
-              (SIf (EVar 6) CEq (ENum (w64 13)) lx_on0
-                (SIf (EVar 6) CEq (ENum (w64 9)) lx_on0
-                  (SIf (EVar 6) CEq (ENum (w64 34)) (lx_on 2 (EVar 7) (ENum (w64 0)))
-                    (SIf (EVar 6) CEq (ENum (w64 59)) (lx_on 4 (EVar 1) (ENum (w64 0)))
-                      (SIf (EVar 6) CEq (ENum (w64 123)) (SRet (ENum (w64 1)))
-                        (lx_on 1 (EVar 1) (EVar 6))))))))))))))
-;; a byte in an atom: a delimiter — the meaning's `is_delim`, its ten compares in its order —
-;; ends it, and each arm does what `step_none` does of THAT byte, with no test made again; a
-;; `{` ends it as NAME.{ where the byte before is a dot, and is no reading elsewhere
-(fn lx_arm_atom () IStm
-  (SLet 8 (EOp OSub (EVar 1) (EVar 4))
-    (SIf (EVar 6) CEq (ENum (w64 32)) (lx_tok 5 lx_on0)
-      (SIf (EVar 6) CEq (ENum (w64 10)) (lx_tok 5 (lx_tok0 4 lx_on0))
-        (SIf (EVar 6) CEq (ENum (w64 13)) (lx_tok 5 lx_on0)
-          (SIf (EVar 6) CEq (ENum (w64 9)) (lx_tok 5 lx_on0)
-            (SIf (EVar 6) CEq (ENum (w64 40)) (lx_tok 5 (lx_tok0 0 lx_on0))
-              (SIf (EVar 6) CEq (ENum (w64 41)) (lx_tok 5 (lx_tok0 1 lx_on0))
-                (SIf (EVar 6) CEq (ENum (w64 34)) (lx_tok 5 (lx_on 2 (EVar 7) (ENum (w64 0))))
-                  (SIf (EVar 6) CEq (ENum (w64 59)) (lx_tok 5 (lx_on 4 (EVar 1) (ENum (w64 0))))
-                    (SIf (EVar 6) CEq (ENum (w64 123))
-                      (SIf (EVar 5) CEq (ENum (w64 46)) (lx_tok 6 lx_on0) (SRet (ENum (w64 1))))
-                      (SIf (EVar 6) CEq (ENum (w64 125)) (lx_tok 5 (lx_tok0 2 lx_on0))
-                        (lx_on 1 (EVar 4) (EVar 6))))))))))))))
-;; a byte in a string; after a backslash; in a comment
-(fn lx_arm_str () IStm
-  (SLet 8 (EOp OSub (EVar 1) (EVar 4))
-    (SIf (EVar 6) CEq (ENum (w64 34)) (lx_tok 7 lx_on0)
-      (SIf (EVar 6) CEq (ENum (w64 92)) (lx_on 3 (EVar 4) (ENum (w64 0)))
-        (lx_on 2 (EVar 4) (ENum (w64 0)))))))
-(fn lx_arm_comment () IStm
-  (SLet 8 (EOp OSub (EVar 1) (EVar 4))
-    (SIf (EVar 6) CEq (ENum (w64 10)) (lx_tok 8 (lx_tok0 4 lx_on0))
-      (lx_on 4 (EVar 4) (ENum (w64 0))))))
-;; the input's end: an open atom or comment is a token, an open string no reading
-(fn lx_end () IStm
-  (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
-    (SLet 8 (EOp OSub (EVar 1) (EVar 4))
-      (SIf (EVar 3) CEq (ENum (w64 1)) (lx_tok 5 (SRet (ENum (w64 0))))
-        (SIf (EVar 3) CEq (ENum (w64 4)) (lx_tok 8 (SRet (ENum (w64 0)))) (SRet (ENum (w64 1))))))))
-;; 2 loop(g, q, k, t, s, pc): `lex_bytes` on the k bytes from q (lib/span.shard): 0 where
-;; they read — the tokens are the records allotted —, 1 where they do not
-(fn lx_loop () IFn
-  (MkIFn 6 4
-    (SIf (EVar 2) CLtu (ENum (w64 1)) lx_end
-      (SLet 6 (ELoad8 (EVar 1))
-        (SLet 7 (EOp OAdd (EVar 1) (ENum (w64 1)))
-          (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
-            (SIf (EVar 3) CEq (ENum (w64 0)) lx_arm_none
-              (SIf (EVar 3) CEq (ENum (w64 1)) lx_arm_atom
-                (SIf (EVar 3) CEq (ENum (w64 2)) lx_arm_str
-                  (SIf (EVar 3) CEq (ENum (w64 3)) (lx_on 2 (EVar 4) (ENum (w64 0))) lx_arm_comment))))))))))
-
-;; ---- what is written of a reading (lex_show.shard) -------------------------------------------------
-;; 4 copy(g, s, n): the n bytes from s pushed, each a byte of the text: the lexer's `em`
+;; ---- what is written of a reading (lex_show.shard, lex_out.shard) ------------------------------------
+;; 2 copy(g, s, n): the n bytes from s pushed, each a byte of the text: the lexer's `em`
 (fn lx_copy () IFn
   (MkIFn 3 2
     (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (ENum (w64 0)))
       (SLet 3 (ELoad8 (EVar 1))
-        (SCall 4 (CFn 3) (list (EVar 0) (EVar 3))
+        (SCall 4 (CFn 1) (list (EVar 0) (EVar 3))
           (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1)))
             (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
-              (STail (CFn 4) (list (EVar 0) (EVar 1) (EVar 2))))))))))
+              (STail (CFn 2) (list (EVar 0) (EVar 1) (EVar 2))))))))))
 ;; a byte pushed, then k
-(fn lx_b ((c Nat) (k IStm)) IStm (SCall 4 (CFn 3) (list (EVar 0) (ENum (w64 c))) k))
+(fn lx_b ((c Nat) (k IStm)) IStm (SCall 4 (CFn 1) (list (EVar 0) (ENum (w64 c))) k))
 ;; the line of a token without bytes: its character and the line's end
 (fn lx_line1 ((c Nat)) IStm (lx_b c (lx_b 10 (SRet (ENum (w64 0))))))
 ;; the line of a token with bytes: its kind's letter, a space, the bytes, the line's end
 (fn lx_line2 ((c Nat)) IStm
   (lx_b c
-    (lx_b 32 (SCall 4 (CFn 4) (list (EVar 0) (EVar 2) (EVar 3)) (lx_b 10 (SRet (ENum (w64 0))))))))
-;; 5 rec_out(g, k, s, n): a record's line onto the text, by its kind
+    (lx_b 32 (SCall 4 (CFn 2) (list (EVar 0) (EVar 2) (EVar 3)) (lx_b 10 (SRet (ENum (w64 0))))))))
+;; 3 rec_out(g, k, s, n): a record's line onto the text, by its kind
 (fn lx_rec_out () IFn
   (MkIFn 4 1
     (SIf (EVar 1) CEq (ENum (w64 0)) (lx_line1 40)
@@ -127,70 +50,84 @@
               (SIf (EVar 1) CEq (ENum (w64 5)) (lx_line2 97)
                 (SIf (EVar 1) CEq (ENum (w64 6)) (lx_line2 108)
                   (SIf (EVar 1) CEq (ENum (w64 7)) (lx_line2 115) (lx_line2 99)))))))))))
-;; 6 lines(g, p, e): the lines of the records from p up to e, in order
+;; 4 lines(g, p, e): the lines of the records from p up to e, in order
 (fn lx_lines () IFn
   (MkIFn 3 4
     (SIf (EVar 1) CEq (EVar 2) (SRet (ENum (w64 0)))
       (SLet 3 (ELoad (EVar 1))
         (SLet 4 (ELoad (EOp OAdd (EVar 1) (ENum (w64 8))))
           (SLet 5 (ELoad (EOp OAdd (EVar 1) (ENum (w64 16))))
-            (SCall 6 (CFn 5) (list (EVar 0) (EVar 3) (EVar 4) (EVar 5))
+            (SCall 6 (CFn 3) (list (EVar 0) (EVar 3) (EVar 4) (EVar 5))
               (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 24)))
-                (STail (CFn 6) (list (EVar 0) (EVar 1) (EVar 2)))))))))))
+                (STail (CFn 4) (list (EVar 0) (EVar 1) (EVar 2)))))))))))
 
 ;; ---- the program (lex_main.shard) -----------------------------------------------------------------
-;; 7 the length of a string: the address of the next byte, the count so far
+;; 5 the length of a string: the address of the next byte, the count so far
 (fn lx_strlen () IFn
   (MkIFn 2 1
     (SLet 2 (ELoad8 (EVar 0))
       (SIf (EVar 2) CLtu (ENum (w64 1)) (SRet (EVar 1))
         (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 1)))
-          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 7) (list (EVar 0) (EVar 1)))))))))
+          (SLet 1 (EOp OAdd (EVar 1) (ENum (w64 1))) (STail (CFn 5) (list (EVar 0) (EVar 1)))))))))
 ;; an exit with a status: the system call is the module's outside function 0
 (fn lex_exit ((s Nat)) IStm
   (SCall 7 (CExt 0) (list (ENum (w64 60)) (ENum (w64 s)) (ENum (w64 0)) (ENum (w64 0)))
     (SRet (ENum (w64 0)))))
-;; 8 done(g, r, tb): by what the lexer gave: 1, no reading, is the status 4; a reading's
-;; lines are pushed after its records, from the mark as it stands to the mark after, and
-;; written in ONE call of the platform's `write_all` — the module's outside function 1
-(fn lx_done () IFn
+;; 6 print(g, p, e): the tokens from p up to e WRITTEN — their lines pushed from the mark as
+;;   it stands to the mark after (4), and those bytes written in ONE call of the platform's
+;;   `write_all`, the module's outside function 1. Locals: 3 the mark before, 4 what 4
+;;   returned, 5 the mark after, 6 the count, 7 what the write returned
+(fn lx_print () IFn
   (MkIFn 3 5
-    (SIf (EVar 1) CEq (ENum (w64 1)) (lex_exit 4)
-      (SLet 3 (ELoad (EVar 0))
-        (SCall 4 (CFn 6) (list (EVar 0) (EVar 2) (EVar 3))
-          (SLet 5 (ELoad (EVar 0))
-            (SLet 6 (EOp OSub (EVar 5) (EVar 3))
-              (SCall 7 (CExt 1) (list (EVar 3) (EVar 6)) (SRet (ENum (w64 0)))))))))))
-;; 9 run(b): the reader's buffer b — the count of the file's bytes in its second word, the
-;; bytes from its seventeenth byte (plat/whole). THE TOKENS' MEMORY IS ASKED OF THE PLATFORM,
-;; sized by the bytes read — 56 bytes a byte and 64: two records a byte at most and one, a
-;; line's four bytes a byte and the eight a byte's store wants, and the allotting library's
-;; handle (lex_kit.shard) —, a range of its own: where there is none the status is 75. The
-;; library starts there, its handle the last word asked for, its mark the range's first
-;; byte; the records' first address is the mark as it starts. Then the loop from between
-;; tokens over the bytes WHERE THE READER LEFT THEM, and 8. Both ranges are the process's to
-;; its end: nothing is given back. Locals: 0 the buffer; 1 the count of bytes, 2 their
-;; address, 3 the handle's offset, 4 the count asked for, 5 the range, 6 the handle, 7 the
-;; records' first address (and what an exit returns), 8 what the lexer gave
+    (SLet 3 (ELoad (EVar 0))
+      (SCall 4 (CFn 4) (list (EVar 0) (EVar 1) (EVar 2))
+        (SLet 5 (ELoad (EVar 0))
+          (SLet 6 (EOp OSub (EVar 5) (EVar 3))
+            (SCall 7 (CExt 1) (list (EVar 3) (EVar 6)) (SRet (ENum (w64 0))))))))))
+;; 7 lexed(e, tp, xlo, xhi): by what the lexer gave — 0, no tokens, is the status 4; else THE
+;;   TEXT'S LIBRARY IS STARTED in the range [xlo, xhi), its handle the range's last word, its
+;;   mark the first address, and 6 on the tokens from tp up to e. Locals: 4 the handle
+(fn lx_lexed () IFn
+  (MkIFn 4 4
+    (SIf (EVar 0) CEq (ENum (w64 0)) (lex_exit 4)
+      (SLet 4 (EOp OSub (EVar 3) (ENum (w64 8)))
+        (SStore (EVar 4) (EVar 2) (STail (CFn 6) (list (EVar 4) (EVar 1) (EVar 0))))))))
+;; 8 carve(q, k, a, u): THE RANGE AT a, seven units of u bytes, CARVED — six units for the
+;;   tokens, one for the text —; THE LEXER, the module's outside function 4, is handed the k
+;;   bytes at q and the tokens' part, and 7 goes on with what it answered. Locals: 4 the
+;;   tokens' end, the text's first address; 5 the text's end; 6 what the lexer answered
+(fn lx_carve () IFn
+  (MkIFn 4 3
+    (SLet 4 (EOp OAdd (EVar 2) (EOp OMul (EVar 3) (ENum (w64 6))))
+      (SLet 5 (EOp OAdd (EVar 2) (EOp OMul (EVar 3) (ENum (w64 7))))
+        (SCall 6 (CExt 4) (list (EVar 0) (EVar 1) (EVar 2) (EVar 4))
+          (STail (CFn 7) (list (EVar 6) (EVar 2) (EVar 4) (EVar 5))))))))
+;; 9 ask(q, k, u): THE MEMORY IS ASKED OF THE PLATFORM, ONCE — seven units, of the memory
+;;   module's `get`, outside function 3 —: where there is none the status is 75; else 8.
+;;   Locals: 3 the count asked for, 4 the range
+(fn lx_ask () IFn
+  (MkIFn 3 5
+    (SLet 3 (EOp OMul (EVar 2) (ENum (w64 7)))
+      (SCall 4 (CExt 3) (list (EVar 3))
+        (SIf (EVar 4) CEq (ENum (w64 0)) (lex_exit 75)
+          (STail (CFn 8) (list (EVar 0) (EVar 1) (EVar 4) (EVar 2))))))))
+;; 10 run(b): the reader's buffer b — the count of the file's bytes in its second word, the
+;;   bytes from its seventeenth byte (plat/whole). The unit is sized by the bytes read, 8 a
+;;   byte and 4096: six of it hold the records — two a byte at most and one, 24 bytes each
+;;   —, one the lines, four bytes a byte at most (lex_kit.shard); then 9. BOTH RANGES ARE THE
+;;   PROCESS'S TO ITS END: nothing is given back. Locals: 1 the count of bytes, 2 their
+;;   address, 3 the unit
 (fn lx_run () IFn
-  (MkIFn 1 8
+  (MkIFn 1 3
     (SLet 1 (ELoad (EOp OAdd (EVar 0) (ENum (w64 8))))
       (SLet 2 (EOp OAdd (EVar 0) (ENum (w64 16)))
-        (SLet 3 (EOp OAdd (EOp OMul (EVar 1) (ENum (w64 56))) (ENum (w64 56)))
-          (SLet 4 (EOp OAdd (EVar 3) (ENum (w64 8)))
-            (SCall 5 (CExt 3) (list (EVar 4))
-              (SIf (EVar 5) CEq (ENum (w64 0)) (lex_exit 75)
-                (SLet 6 (EOp OAdd (EVar 5) (EVar 3))
-                  (SStore (EVar 6) (EVar 5)
-                    (SLet 7 (ELoad (EVar 6))
-                      (SCall 8 (CFn 2)
-                        (list (EVar 6) (EVar 2) (EVar 1) (ENum (w64 0)) (EVar 2) (ENum (w64 0)))
-                        (STail (CFn 8) (list (EVar 6) (EVar 8) (EVar 7)))))))))))))))
-;; 10 the path's part. Locals: 0 the address of the path's address, 1 how many arguments are
+        (SLet 3 (EOp OAdd (EOp OMul (EVar 1) (ENum (w64 8))) (ENum (w64 4096)))
+          (STail (CFn 9) (list (EVar 2) (EVar 1) (EVar 3))))))))
+;; 11 the path's part. Locals: 0 the address of the path's address, 1 how many arguments are
 ;; left; 2 the reader's buffer, 3 the path's address, 4 its length, 5 what the open returned,
 ;; 7 what an exit returns. The file is read by the platform's reader of a whole file (outside
-;; function 2: plat/whole), which answers a buffer with all of it; then 9
-(fn lex_read () IStm (SCall 2 (CExt 2) (list (EVar 5)) (STail (CFn 9) (list (EVar 2)))))
+;; function 2: plat/whole), which answers a buffer with all of it; then 10
+(fn lex_read () IStm (SCall 2 (CExt 2) (list (EVar 5)) (STail (CFn 10) (list (EVar 2)))))
 (fn lex_open () IStm
   (SCall 5 (CExt 0) (list (ENum (w64 2)) (EVar 3) (ENum (w64 0)) (ENum (w64 0)))
     (SIf (ENum (w64 4294967295)) CLtu (EVar 5) (lex_exit 1) lex_read)))
@@ -198,13 +135,13 @@
   (MkIFn 2 6
     (SIf (EVar 1) CLtu (ENum (w64 1)) (lex_exit 2)
       (SLet 3 (ELoad (EVar 0))
-        (SCall 4 (CFn 7) (list (EVar 3) (ENum (w64 0)))
+        (SCall 4 (CFn 5) (list (EVar 3) (ENum (w64 0)))
           (SIf (EVar 4) CLtu (ENum (w64 4096)) lex_open (lex_exit 2)))))))
-;; 11 the entry: the address the kernel left the stack pointer at; a second local for the
+;; 12 the entry: the address the kernel left the stack pointer at; a second local for the
 ;; count. With no argument it exits with 2
 (fn lx_entry () IFn
   (MkIFn 1 7
     (SLet 1 (ELoad (EVar 0))
       (SIf (EVar 1) CLtu (ENum (w64 1)) (lex_exit 2)
         (SLet 0 (EOp OAdd (EVar 0) (ENum (w64 16)))
-          (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1))) (STail (CFn 10) (list (EVar 0) (EVar 1)))))))))
+          (SLet 1 (EOp OSub (EVar 1) (ENum (w64 1))) (STail (CFn 11) (list (EVar 0) (EVar 1)))))))))

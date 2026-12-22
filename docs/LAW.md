@@ -1698,16 +1698,24 @@ admitted that the logic does not derive.
     `v3/compile/README.md`, "Three modules, one program"): the lexer's module and the
     parser's, each proven by its own build, and the program `flat` over them — a file read,
     lexed, parsed and printed a line a node —, its file's theorem linked on no parameter
-    and its executable run on the processor. Not ruled by it, the agent's choices in
-    building it, reported with the build (`DECISIONS.md`, "THREE MODULES, ONE PROGRAM"):
-    that THE TREE the parser's module leaves is published the same way, by the layout a
-    printer in another module reads — the same reading, for a second type, and no word of
-    the owner's on it —; that a module is handed its memory by its caller, a range it does
-    not ask for; that the program asks the platform once and carves the range; the sizes;
-    and the line a node at the top, which is no function of the formatter's. Not ruled by
-    it either: a view that hides a layout, which is not designed (`COMPILE.md` §8); and what
-    the same report put again and no word answered — the limit of a thousand open frames
-    (57), and of ruling 62 the kept file's name and the agent's additions to that build.
+    and its executable run on the processor. The report of that build put two questions:
+    "Do you accept the tree being published by its layout, as the tokens are? And should I
+    convert `lex` to use the lexer module next?" — the first because THE TREE the parser's
+    module leaves is published the same way, by the layout a printer in another module
+    reads, the same reading for a second type and until then the agent's alone; the second
+    because `lex` held a second copy of the lexer's code and of the proof of its loop. The
+    owner: "Go ahead with converting lex to use the lexer module, and the tree publishing
+    by its layout is fine for now." (An assent; "for now" is the owner's: a checkpoint,
+    cheap to reopen. Built of the first part: `lex` calls the module and holds no code of
+    the lexer's, `DECISIONS.md`, "`lex` OVER THE LEXER'S MODULE".) Not ruled, the agent's
+    choices in building it, reported with the
+    build (`DECISIONS.md`, "THREE MODULES, ONE PROGRAM"): that a module is handed its
+    memory by its caller, a range it does not ask for; that the program asks the platform
+    once and carves the range; the sizes; and the line a node at the top, which is no
+    function of the formatter's. Not ruled by it either: a view that hides a layout, which
+    is not designed (`COMPILE.md` §8); and what the same report put again and no word
+    answered — the limit of a thousand open frames (57), and of ruling 62 the kept file's
+    name and the agent's additions to that build.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

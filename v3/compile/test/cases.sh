@@ -968,9 +968,10 @@ case $P in
     };;
   lex)
     # the file named by the argument after the name, READ WHOLE by the platform's reader into
-    # memory that doubles, and lexed by the formatter's lexer with its tokens in a range the
-    # entry asks the platform for, sized by the bytes read; a reading is WRITTEN, a line a
-    # token, and the status says how it went. Its theorem leaves to the kernel's answers to
+    # memory that doubles, and lexed BY THE LEXER'S MODULE (examples/lex/lexer) in a part of
+    # ONE range the entry asks the platform for, sized by the bytes read; a reading is
+    # WRITTEN, a line a token, its text in the range's other part, and the status says how
+    # it went. Its theorem leaves to the kernel's answers to
     # requests for memory whether a run ends as the meaning says or with 75
     # (x86/file_or.shard). NO CASE ON THE MODEL: the runner gives a kernel no file. The
     # processor's runs are these, and what each writes of a reading is held to THE MEANING RUN
@@ -978,7 +979,7 @@ case $P in
     # of its tokens as an ordinary program. The file's bytes are the evaluator's word, not K's
     # (claim_build.sh `WORD`; docs/LAW.md §6 ruling 55): these runs are what holds the file to
     # its theorem beside that word
-    SIZE=8481; STEPS=0
+    SIZE=9030; STEPS=0
     lexed() { # WHAT STATUS ARG…: the file run with ARG…; of a reading, what it wrote is the reference's
       local what=$1 want=$2 got; shift 2
       "$F" "$@" > "$OUT/chip.out" 2>/dev/null; got=$?
@@ -1052,8 +1053,8 @@ case $P in
       "$F" "$OUT/small" >&- 2>/dev/null; rc=$?
       checks=$((checks+1)); [ "$rc" = 74 ] || bad "with the output closed the status is $rc, not 74"
       # THE KERNEL REFUSES A REQUEST: under a limit on the process's address space (in
-      # kilobytes), on the source of 1048576 bytes — the reader's four buffers, then a range
-      # of fifty-six bytes a byte read for the tokens. A process that starts ends with the
+      # kilobytes), on the source of 1048576 bytes — the reader's four buffers, then one range
+      # of fifty-six bytes a byte read for the tokens and the text. A process that starts ends with the
       # declared status 75, nothing written, where the limit leaves no room for one of them,
       # and with 0 and the reading above that; nothing else, and the refusals below the grants
       "$REF" "$OUT/atoms" > "$OUT/lim.want" 2>/dev/null

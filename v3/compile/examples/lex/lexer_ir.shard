@@ -1,7 +1,8 @@
 ;;; v3/compile/examples/lex/lexer_ir.shard — THE LEXER AS A MODULE, its code (docs/LAW.md §6,
 ;;; 56 and 63): the formatter's lexer (lex_src.shard) for a caller in ANOTHER module. ONE
 ;;; MODULE OF FIVE FUNCTIONS — 0 the allotting library's `alloc`, 1 its block of three words,
-;;; 2 the loop (lex_ir.shard `lx_loop`: `lex_bytes` whole), 3 the end, 4 THE ENTRY — and no
+;;; 2 the loop (`lx_loop`: `lex_bytes` whole, ONE function whose state is its locals — nothing
+;;; is allotted a byte read, a token is a record of three words), 3 the end, 4 THE ENTRY — and no
 ;;; outside function: it asks nobody for memory and cannot fail.
 ;;;   toks(q, k, lo, hi) → e
 ;;; The k bytes at q are lexed, and the tokens are left as records of three words
@@ -14,7 +15,6 @@
 (import "../../ir.shard")
 (import "../../lib/heap.shard")
 (import "../../lib/shape.shard")
-(import "lex_ir.shard")
 (use compile.ir)
 (use compile.ir.ICallee)
 (use compile.ir.ICmp)
@@ -24,9 +24,86 @@
 (use compile.ir.IStm)
 (use compile.lib.heap)
 (use compile.lib.shape)
-(use compile.examples.lex.lex_ir)
 (use models.x86.word)
 (use Init.List cons nil)
+
+;; Locals of the loop: 0 the allotting library's handle, 1 the address of the byte read, 2
+;; how many bytes are left — after the byte's load, one fewer —, 3 the state's tag (0 between
+;; tokens, 1 an atom, 2 a string, 3 a string after a backslash, 4 a comment), 4 the address
+;; of the open token's first byte, 5 the byte before, for an atom; 6 the byte, 7 the address
+;; after it, 8 the open token's count of bytes, 9 what a push returned.
+;; the loop on the byte after: the state's tag, the open token's first byte, the byte before
+(fn lx_on ((t Nat) (s IExp) (pc IExp)) IStm
+  (STail (CFn 2) (list (EVar 0) (EVar 7) (EVar 2) (ENum (w64 t)) s pc)))
+;; between tokens
+(fn lx_on0 () IStm (lx_on 0 (EVar 7) (ENum (w64 0))))
+;; a record pushed: its kind, its bytes' address and count; then k
+(fn lx_push ((kind Nat) (s IExp) (n IExp) (k IStm)) IStm
+  (SCall 9 (CFn 1) (list (EVar 0) (ENum (w64 kind)) s n) k))
+;; a token without bytes, named at the byte itself
+(fn lx_tok0 ((kind Nat) (k IStm)) IStm (lx_push kind (EVar 1) (ENum (w64 0)) k))
+;; the open token
+(fn lx_tok ((kind Nat) (k IStm)) IStm (lx_push kind (EVar 4) (EVar 8) k))
+;; a byte between tokens: the meaning's `step_none`, its tests in its order — its `is_ws` is
+;; its four compares, of which the line's end is settled already
+(fn lx_arm_none () IStm
+  (SIf (EVar 6) CEq (ENum (w64 40)) (lx_tok0 0 lx_on0)
+    (SIf (EVar 6) CEq (ENum (w64 41)) (lx_tok0 1 lx_on0)
+      (SIf (EVar 6) CEq (ENum (w64 125)) (lx_tok0 2 lx_on0)
+        (SIf (EVar 6) CEq (ENum (w64 39)) (lx_tok0 3 lx_on0)
+          (SIf (EVar 6) CEq (ENum (w64 10)) (lx_tok0 4 lx_on0)
+            (SIf (EVar 6) CEq (ENum (w64 32)) lx_on0
+              (SIf (EVar 6) CEq (ENum (w64 13)) lx_on0
+                (SIf (EVar 6) CEq (ENum (w64 9)) lx_on0
+                  (SIf (EVar 6) CEq (ENum (w64 34)) (lx_on 2 (EVar 7) (ENum (w64 0)))
+                    (SIf (EVar 6) CEq (ENum (w64 59)) (lx_on 4 (EVar 1) (ENum (w64 0)))
+                      (SIf (EVar 6) CEq (ENum (w64 123)) (SRet (ENum (w64 1)))
+                        (lx_on 1 (EVar 1) (EVar 6))))))))))))))
+;; a byte in an atom: a delimiter — the meaning's `is_delim`, its ten compares in its order —
+;; ends it, and each arm does what `step_none` does of THAT byte, with no test made again; a
+;; `{` ends it as NAME.{ where the byte before is a dot, and is no reading elsewhere
+(fn lx_arm_atom () IStm
+  (SLet 8 (EOp OSub (EVar 1) (EVar 4))
+    (SIf (EVar 6) CEq (ENum (w64 32)) (lx_tok 5 lx_on0)
+      (SIf (EVar 6) CEq (ENum (w64 10)) (lx_tok 5 (lx_tok0 4 lx_on0))
+        (SIf (EVar 6) CEq (ENum (w64 13)) (lx_tok 5 lx_on0)
+          (SIf (EVar 6) CEq (ENum (w64 9)) (lx_tok 5 lx_on0)
+            (SIf (EVar 6) CEq (ENum (w64 40)) (lx_tok 5 (lx_tok0 0 lx_on0))
+              (SIf (EVar 6) CEq (ENum (w64 41)) (lx_tok 5 (lx_tok0 1 lx_on0))
+                (SIf (EVar 6) CEq (ENum (w64 34)) (lx_tok 5 (lx_on 2 (EVar 7) (ENum (w64 0))))
+                  (SIf (EVar 6) CEq (ENum (w64 59)) (lx_tok 5 (lx_on 4 (EVar 1) (ENum (w64 0))))
+                    (SIf (EVar 6) CEq (ENum (w64 123))
+                      (SIf (EVar 5) CEq (ENum (w64 46)) (lx_tok 6 lx_on0) (SRet (ENum (w64 1))))
+                      (SIf (EVar 6) CEq (ENum (w64 125)) (lx_tok 5 (lx_tok0 2 lx_on0))
+                        (lx_on 1 (EVar 4) (EVar 6))))))))))))))
+;; a byte in a string; after a backslash; in a comment
+(fn lx_arm_str () IStm
+  (SLet 8 (EOp OSub (EVar 1) (EVar 4))
+    (SIf (EVar 6) CEq (ENum (w64 34)) (lx_tok 7 lx_on0)
+      (SIf (EVar 6) CEq (ENum (w64 92)) (lx_on 3 (EVar 4) (ENum (w64 0)))
+        (lx_on 2 (EVar 4) (ENum (w64 0)))))))
+(fn lx_arm_comment () IStm
+  (SLet 8 (EOp OSub (EVar 1) (EVar 4))
+    (SIf (EVar 6) CEq (ENum (w64 10)) (lx_tok 8 (lx_tok0 4 lx_on0))
+      (lx_on 4 (EVar 4) (ENum (w64 0))))))
+;; the input's end: an open atom or comment is a token, an open string no reading
+(fn lx_end () IStm
+  (SIf (EVar 3) CEq (ENum (w64 0)) (SRet (ENum (w64 0)))
+    (SLet 8 (EOp OSub (EVar 1) (EVar 4))
+      (SIf (EVar 3) CEq (ENum (w64 1)) (lx_tok 5 (SRet (ENum (w64 0))))
+        (SIf (EVar 3) CEq (ENum (w64 4)) (lx_tok 8 (SRet (ENum (w64 0)))) (SRet (ENum (w64 1))))))))
+;; 2 loop(g, q, k, t, s, pc): `lex_bytes` on the k bytes from q (lib/span.shard): 0 where
+;; they read — the tokens are the records allotted —, 1 where they do not
+(fn lx_loop () IFn
+  (MkIFn 6 4
+    (SIf (EVar 2) CLtu (ENum (w64 1)) lx_end
+      (SLet 6 (ELoad8 (EVar 1))
+        (SLet 7 (EOp OAdd (EVar 1) (ENum (w64 1)))
+          (SLet 2 (EOp OSub (EVar 2) (ENum (w64 1)))
+            (SIf (EVar 3) CEq (ENum (w64 0)) lx_arm_none
+              (SIf (EVar 3) CEq (ENum (w64 1)) lx_arm_atom
+                (SIf (EVar 3) CEq (ENum (w64 2)) lx_arm_str
+                  (SIf (EVar 3) CEq (ENum (w64 3)) (lx_on 2 (EVar 4) (ENum (w64 0))) lx_arm_comment))))))))))
 
 ;; 3 end(g, r): by what the loop gave — 1, no reading: 0; else the mark, the address after
 ;;   the last record. Locals: 0 the library's handle, 1 what the loop gave; 2 the mark

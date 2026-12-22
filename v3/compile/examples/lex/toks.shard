@@ -11,7 +11,8 @@
 ;;; `toks_at` says so of the whole memory and names no library that allotted the records. With
 ;;; it the lemmas a walk wants of a loop over them — the test of the two addresses, a
 ;;; record's three words loaded, the records after the first — and the one that carries them
-;;; over a change of memory elsewhere. What a token's bytes are to a reader's own values is
+;;; over a change of memory elsewhere; and the tokens AS THEIR RECORDS (`toks_recs`), for a
+;;; reader that goes by the records. What a token's bytes are to a reader's own values is
 ;;; that reader's (../flat/tok_at.shard: a node's text).
 (import "../../lib/recs.shard")
 (import "lex_src.shard")
@@ -66,6 +67,25 @@
   Prop
   (and (= (w64_val e) (+ (w64_val p) (* 24 (List.length ts))))
     (and (<= thi 140737488355328) (frecs slo shi tlo thi m (w64_val p) (recs_of ts)))))
+;; the tokens as their records (../../lib/recs.shard `recs_at`): what a reader that goes by
+;; the records, and not by the tokens, is handed
+(theorem toks_recs
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (p (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (h (toks_at slo shi tlo thi m p e ts)))
+  (recs_at slo shi tlo thi m p e (recs_of ts))
+  (by
+    (show
+      (and (= (w64_val e) (+ (w64_val p) (* 24 (List.length (recs_of ts)))))
+        (and (<= thi 140737488355328) (frecs slo shi tlo thi m (w64_val p) (recs_of ts)))))
+    (rw (recs_of_len ts))
+    (exact h)))
 
 ;; ---- the loop's test: none left where the two words are one ------------------------------------------
 (theorem toks_nil_test
@@ -262,86 +282,6 @@
     (exact (And.intro g1 (And.intro ht (And.right h3))))))
 
 ;; ---- over a change of memory elsewhere ------------------------------------------------------------------
-;; a record, then the records: in a memory that is the one they stood in but for a range
-;; apart from the records and from their bytes
-(theorem rec_in_kept
-  ((slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (m2 Mem)
-   (x Nat)
-   (c Nat)
-   (a Nat)
-   (y (Prod Nat (List Nat)))
-   (hs (same_outside m m2 x c))
-   (hd (or (<= c tlo) (<= thi x)))
-   (hds (or (<= c slo) (<= shi x)))
-   (h (rec_in slo shi tlo thi m a y)))
-  (rec_in slo shi tlo thi m2 a y)
-  (by
-    (have p0 (<= tlo a) (exact (And.left h)))
-    (have p1 (<= (+ a 24) thi) (exact (And.left (And.right h))))
-    (have p2 (= (mem_le64 m a) (Prod.fst y)) (exact (And.left (And.right (And.right h)))))
-    (have p3 (= (mem_le64 m (+ a 16)) (List.length (Prod.snd y)))
-      (exact (And.left (And.right (And.right (And.right h))))))
-    (have p4 (<= slo (mem_le64 m (+ a 8)))
-      (exact (And.left (And.right (And.right (And.right (And.right h)))))))
-    (have p5 (<= (+ (mem_le64 m (+ a 8)) (List.length (Prod.snd y))) shi)
-      (exact (And.left (And.right (And.right (And.right (And.right (And.right h))))))))
-    (have p6 (bytes_on m (mem_le64 m (+ a 8)) (Prod.snd y))
-      (exact (And.right (And.right (And.right (And.right (And.right (And.right h))))))))
-    (have e0 (= (mem_le64 m2 a) (mem_le64 m a))
-      (apply (le64_same m m2 x c a hs)
-        ((cases hd ((inl (u) (apply Or.inr ((arith u p0)))) (inr (u) (apply Or.inl ((arith u p1)))))))))
-    (have e8 (= (mem_le64 m2 (+ a 8)) (mem_le64 m (+ a 8)))
-      (apply (le64_same m m2 x c (+ a 8) hs)
-        ((cases hd ((inl (u) (apply Or.inr ((arith u p0)))) (inr (u) (apply Or.inl ((arith u p1)))))))))
-    (have e16 (= (mem_le64 m2 (+ a 16)) (mem_le64 m (+ a 16)))
-      (apply (le64_same m m2 x c (+ a 16) hs)
-        ((cases hd ((inl (u) (apply Or.inr ((arith u p0)))) (inr (u) (apply Or.inl ((arith u p1)))))))))
-    (have hout
-      (or (<= (+ (mem_le64 m (+ a 8)) (List.length (Prod.snd y))) x) (<= c (mem_le64 m (+ a 8))))
-      (cases hds ((inl (u) (apply Or.inr ((arith u p4)))) (inr (u) (apply Or.inl ((arith u p5)))))))
-    (have b2 (bytes_on m2 (mem_le64 m (+ a 8)) (Prod.snd y))
-      (exact (bytes_on_kept m m2 x c hs (Prod.snd y) (mem_le64 m (+ a 8)) hout p6)))
-    (show
-      (and (<= tlo a)
-        (and (<= (+ a 24) thi)
-          (and (= (mem_le64 m2 a) (Prod.fst y))
-            (and (= (mem_le64 m2 (+ a 16)) (List.length (Prod.snd y)))
-              (and (<= slo (mem_le64 m2 (+ a 8)))
-                (and (<= (+ (mem_le64 m2 (+ a 8)) (List.length (Prod.snd y))) shi)
-                  (bytes_on m2 (mem_le64 m2 (+ a 8)) (Prod.snd y)))))))))
-    (rw e0)
-    (rw e8)
-    (rw e16)
-    (exact
-      (And.intro p0 (And.intro p1 (And.intro p2 (And.intro p3 (And.intro p4 (And.intro p5 b2)))))))))
-(theorem frecs_kept
-  ((slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (m2 Mem)
-   (x Nat)
-   (c Nat)
-   (hs (same_outside m m2 x c))
-   (hd (or (<= c tlo) (<= thi x)))
-   (hds (or (<= c slo) (<= shi x)))
-   (ys (List (Prod Nat (List Nat)))))
-  (forall ((a Nat)) (-> (frecs slo shi tlo thi m a ys) (frecs slo shi tlo thi m2 a ys)))
-  (by
-    (induction ys
-      ((nil () (intro a h) (show True) (exact True.intro))
-       (cons (y r ih) (intro a h)
-         (have h2 (and (rec_in slo shi tlo thi m a y) (frecs slo shi tlo thi m (+ a 24) r))
-           (exact h))
-         (exact
-           (And.intro (rec_in_kept slo shi tlo thi m m2 x c a y hs hd hds (And.left h2))
-             (ih (+ a 24) (And.right h2)))))))))
 ;; the tokens, as a walk carries them (a kit's keeps)
 (theorem toks_keep
   ((slo Nat)

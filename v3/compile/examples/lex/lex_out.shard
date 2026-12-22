@@ -1,0 +1,216 @@
+;;; v3/compile/examples/lex/lex_out.shard — WHAT `lex` WRITES OF THE TOKENS, AS ITS CODE READS
+;;; THEM: by their records (toks.shard `tok_rec`, `recs_of`; ../../lib/recs.shard `recs_at`),
+;;; pushed a byte at a time at the mark of an allotting library of the text's own.
+;;;   A RECORD'S LINE (`rec_line`) is the meaning's line of a token (lex_show.shard `tok_out`)
+;;;   cut where the code tests — by the record's number —, and the records' lines in order
+;;;   (`recs_out`) are the tokens' (`toks_out_recs`); the text so pushed is the bytes the
+;;;   meaning writes (`lx_put_bytes`).
+;;;   THE ROOM: a record's line is at most its bytes and three (`rec_w`, `recs_w`), a byte
+;;;   pushed asks eight bytes under the limit (../../lib/recs.shard `byte_push`); what a
+;;;   loop of pushes is told (`ln_room`, `cp_room`) and what follows of it a step on; and
+;;;   what the text's range must hold for what the lexer gave (`text_room`).
+(import "../../lib/recs.shard")
+(import "../../lib/guard.shard")
+(import "lex_src.shard")
+(import "toks.shard")
+(import "lex_show.shard")
+(import "lex_em.shard")
+(use std.mem)
+(use std.list)
+(use compile.lib.guard)
+(use compile.lib.heap)
+(use compile.lib.recs)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.lex.toks)
+(use compile.examples.lex.lex_show)
+(use compile.examples.lex.lex_em)
+(use os.how)
+(use models.x86.linux)
+(use models.x86.word)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- a record's line: the meaning of what is written (lex_show.shard), cut where the code tests ---
+;; a token's line by its record's number: the tests the code makes
+(fn rec_line ((kn Nat) (bs (List Nat)) (acc (List Nat))) (List Nat)
+  (if (= kn 0) (cons 10 (cons 40 acc))
+  (if (= kn 1) (cons 10 (cons 41 acc))
+  (if (= kn 2) (cons 10 (cons 125 acc))
+  (if (= kn 3) (cons 10 (cons 39 acc))
+  (if (= kn 4) (cons 10 (cons 110 acc))
+  (if (= kn 5) (cons 10 (em bs (cons 32 (cons 97 acc))))
+  (if (= kn 6) (cons 10 (em bs (cons 32 (cons 108 acc))))
+  (if (= kn 7) (cons 10 (em bs (cons 32 (cons 115 acc))))
+  (cons 10 (em bs (cons 32 (cons 99 acc)))))))))))))
+(fn recs_out ((xs (List (Prod Nat (List Nat)))) (acc (List Nat))) (List Nat)
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons x r) (recs_out r (rec_line (Prod.fst x) (Prod.snd x) acc)))))
+(theorem tok_out_rec ((t Tok) (acc (List Nat)))
+  (= (tok_out t acc) (rec_line (Prod.fst (tok_rec t)) (Prod.snd (tok_rec t)) acc))
+  (by
+    (cases t
+      ((TLP () rfl)
+       (TRP () rfl)
+       (TRB () rfl)
+       (TQuote () rfl)
+       (TNL () rfl)
+       (TAtom (b) rfl)
+       (TLevels (b) rfl)
+       (TStr (b) rfl)
+       (TComment (b) rfl)))))
+(theorem toks_out_recs ((ts (List Tok)))
+  (forall ((acc (List Nat))) (= (toks_out ts acc) (recs_out (recs_of ts) acc)))
+  (by
+    (induction ts
+      ((nil () (intro acc) rfl)
+       (cons (t r ih) (intro acc)
+         (show
+           (= (toks_out r (tok_out t acc))
+             (recs_out (recs_of r) (rec_line (Prod.fst (tok_rec t)) (Prod.snd (tok_rec t)) acc))))
+         (rw (tok_out_rec t acc))
+         (exact (ih (rec_line (Prod.fst (tok_rec t)) (Prod.snd (tok_rec t)) acc))))))))
+;; the text as the write is handed it: the meaning's own bytes
+(theorem lx_put_bytes
+  ((ob Nat)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (v (BitVec 64))
+   (ts (List Tok))
+   (a (BitVec 64))
+   (e (BitVec 64))
+   (hh (heap lo hi g m))
+   (ha (word_is a (w64 ob)))
+   (he (word_is e (w64 (used lo hi g m))))
+   (h (rbtop ob lo hi g m v (recs_out (recs_of ts) nil))))
+  (= (mem_bytes m (w64_val a) (w64_val (w64_sub e a))) (as_bytes (em (toks_out ts nil) nil)))
+  (by
+    (rw (em_rev (toks_out ts nil)))
+    (rw (toks_out_recs ts nil))
+    (exact (rbtop_put_bytes ob lo hi g m v (recs_out (recs_of ts) nil) a e hh ha he h))))
+
+;; ---- the room of what is written ------------------------------------------------------------------
+;; a record's line is at most its bytes and three; a byte pushed asks eight bytes under the
+;; limit (lib/recs.shard `byte_push`)
+(fn rec_w ((x (Prod Nat (List Nat)))) Nat (+ (List.length (Prod.snd x)) 3))
+(fn recs_w ((xs (List (Prod Nat (List Nat))))) Nat
+  (measure (struct xs))
+  (match xs
+    (nil 0)
+    ((cons x r) (+ (rec_w x) (recs_w r)))))
+(def ln_room ((u Nat) (cap Nat) (xs (List (Prod Nat (List Nat))))) Prop
+  (<= (+ (+ u (recs_w xs)) 8) cap))
+(theorem ln_rec_fits
+  ((u Nat)
+   (cap Nat)
+   (x (Prod Nat (List Nat)))
+   (r (List (Prod Nat (List Nat))))
+   (z Nat)
+   (hz (num_is z (+ u (+ (List.length (Prod.snd x)) 11))))
+   (h (ln_room u cap (cons x r))))
+  (<= z cap)
+  (by
+    (have ez (= z (+ u (+ (List.length (Prod.snd x)) 11))) (exact hz))
+    (rw ez)
+    (have h1 (<= (+ (+ u (+ (+ (List.length (Prod.snd x)) 3) (recs_w r))) 8) cap) (exact h))
+    (arith)))
+(theorem ln_next
+  ((u Nat)
+   (u1 Nat)
+   (cap Nat)
+   (x (Prod Nat (List Nat)))
+   (r (List (Prod Nat (List Nat))))
+   (h1 (<= u1 (+ u (+ (List.length (Prod.snd x)) 3))))
+   (h (ln_room u cap (cons x r))))
+  (ln_room u1 cap r)
+  (by
+    (have h2 (<= (+ (+ u (+ (+ (List.length (Prod.snd x)) 3) (recs_w r))) 8) cap) (exact h))
+    (show (<= (+ (+ u1 (recs_w r)) 8) cap))
+    (arith)))
+(theorem ln_use
+  ((u Nat)
+   (u1 Nat)
+   (n1 Nat)
+   (n Nat)
+   (x (Prod Nat (List Nat)))
+   (r (List (Prod Nat (List Nat))))
+   (h1 (<= u1 (+ u (+ (List.length (Prod.snd x)) 3))))
+   (hn1 (num_is n1 (recs_w r)))
+   (hn (num_is n (recs_w (cons x r)))))
+  (<= (+ u1 n1) (+ u n))
+  (by
+    (have e1 (= n1 (recs_w r)) (exact hn1))
+    (have e2 (= n (+ (+ (List.length (Prod.snd x)) 3) (recs_w r))) (exact hn))
+    (arith)))
+;; a token's bytes copied
+(def cp_room ((u Nat) (cap Nat) (bs (List Nat))) Prop (<= (+ (+ u (List.length bs)) 8) cap))
+(theorem cp_of ((u Nat) (cap Nat) (bs (List Nat)) (h (<= (+ (+ u (List.length bs)) 8) cap)))
+  (cp_room u cap bs)
+  (by (exact h)))
+(theorem cp_push_fits
+  ((u Nat)
+   (cap Nat)
+   (c Nat)
+   (tl (List Nat))
+   (z Nat)
+   (hz (num_is z (+ u 8)))
+   (h (cp_room u cap (cons c tl))))
+  (<= z cap)
+  (by
+    (have ez (= z (+ u 8)) (exact hz))
+    (rw ez)
+    (have h1 (<= (+ (+ u (+ (List.length tl) 1)) 8) cap) (exact h))
+    (arith)))
+(theorem cp_push1_fits
+  ((u Nat)
+   (cap Nat)
+   (c Nat)
+   (tl (List Nat))
+   (z Nat)
+   (hz (num_is z (+ u 1)))
+   (h (cp_room u cap (cons c tl))))
+  (<= z cap)
+  (by
+    (have ez (= z (+ u 1)) (exact hz))
+    (rw ez)
+    (have h1 (<= (+ (+ u (+ (List.length tl) 1)) 8) cap) (exact h))
+    (arith)))
+(theorem cp_next
+  ((u Nat)
+   (u1 Nat)
+   (cap Nat)
+   (c Nat)
+   (tl (List Nat))
+   (h1 (<= u1 (+ u 1)))
+   (h (cp_room u cap (cons c tl))))
+  (cp_room u1 cap tl)
+  (by
+    (have h2 (<= (+ (+ u (+ (List.length tl) 1)) 8) cap) (exact h))
+    (show (<= (+ (+ u1 (List.length tl)) 8) cap))
+    (arith)))
+(theorem cp_use
+  ((u Nat)
+   (u1 Nat)
+   (n1 Nat)
+   (n Nat)
+   (c Nat)
+   (tl (List Nat))
+   (h1 (<= u1 (+ u 1)))
+   (hn1 (num_is n1 (List.length tl)))
+   (hn (num_is n (List.length (cons c tl)))))
+  (<= (+ u1 n1) (+ u n))
+  (by
+    (have e1 (= n1 (List.length tl)) (exact hn1))
+    (have e2 (= n (+ (List.length tl) 1)) (exact hn))
+    (arith)))
+;; what follows a reading: its lines, in a range [lo, hi) whose last word is the library's
+;; handle — the lines' bytes, the eight a byte's store wants, and the handle
+(def text_room ((lo Nat) (hi Nat) (o (Option (List Tok)))) Prop
+  (match o
+    (none True)
+    ((some ts) (<= (+ (+ lo (recs_w (recs_of ts))) 16) hi))))

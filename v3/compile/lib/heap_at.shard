@@ -2,9 +2,10 @@
 ;;; (heap.shard: `heap`, `used`, `cap`). Code that is handed a range [lo, hi) as two words, lw
 ;;; and hw, starts the library there by ONE store: the handle is the range's last word,
 ;;; hw - 8, and the mark stored in it the range's first address, lw. Here, with the words the
-;;; code computes as a walk has them: the store's permission (`heap_at_map`), the mark after
-;;; it (`heap_at_used`), the library in order (`heap_at_made`), and that the handle's word
-;;; lies in the range (`heap_at_in`). The range holds sixteen bytes at least,
+;;; code computes as a walk has them: the store's permission (`heap_at_map`), that it
+;;; changes the handle's word alone (`heap_at_same`), the mark after it (`heap_at_used`),
+;;; the library in order (`heap_at_made`), and that the handle's word lies in the range
+;;; (`heap_at_in`). The range holds sixteen bytes at least,
 ;;; and begins at or above 256, under which no block stands. Each lemma's last premise, the
 ;;; first a search meets, is the range's room.
 (import "heap.shard")
@@ -46,6 +47,30 @@
     (have c0 (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (exact (And.left gi)))
     (have c1 (<= lo (w64_val (w64_sub hw (w64 8)))) (arith))
     (exact (hws (w64_val (w64_sub hw (w64 8))) 8 c1 (And.right gi)))))
+;; that store changes the handle's word alone: the range's last eight bytes
+(theorem heap_at_same
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 8) hi)))
+  (and (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi)
+    (same_outside m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+      (w64_val (w64_sub hw (w64 8)))
+      (+ (w64_val (w64_sub hw (w64 8))) 8)))
+  (by
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (exact
+      (And.intro ea
+        (same_outside_put64 m m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8)
+          (w64_val (w64_sub hw (w64 8)))
+          (w64_val lw)
+          (same_outside_refl m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8))
+          (Nat.le_refl (w64_val (w64_sub hw (w64 8))))
+          (Nat.le_refl (+ (w64_val (w64_sub hw (w64 8))) 8)))))))
 ;; the mark after that store: the range's first address
 (theorem heap_at_used
   ((lo Nat) (hi Nat) (m Mem) (lw (BitVec 64)) (hw (BitVec 64)) (hlw (= (w64_val lw) lo)))

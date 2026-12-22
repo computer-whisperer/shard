@@ -26,19 +26,20 @@
 # block taken from a pool and given back, a chain of cells built and given back —, the walk
 # handed the library's names by the kit — and `lex`, by hand, the lexer of the formatter (v3/tools/shardfmt), its
 # source unchanged, as a PROGRAM: the file named by its argument READ WHOLE by the platform's
-# reader (v3/compile/plat/whole) and lexed, its tokens in a range it asks the platform's
-# memory module for and keeps to its process's end, the tokens written a line each and the
-# status saying how it went. The first whose values
-# are of TYPES OF THE MEANING'S OWN, and they stand AS A C LEXER HAS THEM (v3/compile/lib/
-# recs.shard): the state the loop's own words, the open token a stretch of the input, a token
-# a record of three words in an array open at the allotting library's mark (lib/heap.shard;
-# ties whose answer is a relation, v3/compile/tie_r.shard) — nothing allotted a byte read —,
-# the input a span of bytes in a region of its own, the reader's buffer (lib/span.shard), the
-# lines pushed a byte at a time at the mark:
-# twelve ties, the loop's ONE, split on the input, the state, a string's flag and an atom's
-# bytes, and its file's theorem linked on no parameter. ITS FILE'S BYTES ARE THE EVALUATOR'S:
+# reader (v3/compile/plat/whole) and lexed BY THE LEXER'S MODULE (examples/lex/lexer, a
+# directory behind a view with its own build and its own kept proofs: the loop's ONE tie is
+# there, split on the input, the state, a string's flag and an atom's bytes), in a part of
+# ONE range the program asks the platform's memory module for and keeps to its process's
+# end, the tokens written a line each and the status saying how it went. The program's own
+# code reads the tokens BY THE LAYOUT THE MODULE PUBLISHES (examples/lex/toks.shard; records
+# in a range of their own, v3/compile/lib/recs.shard `recs_at`; ties whose answer is a
+# relation, v3/compile/tie_r.shard), the input a span of bytes in a region of its own, the
+# reader's buffer (lib/span.shard), the lines pushed a byte at a time at the mark of an
+# allotting library of the text's own, their room by a bound proven by hand:
+# thirteen ties, and its file's theorem linked on no parameter over FIVE directories. ITS
+# FILE'S BYTES ARE THE EVALUATOR'S:
 # a build reads what the file function answers by K's evaluation, which gives out on a list
-# of more than some eight thousand elements, and this file of four modules is the first that
+# of more than some eight thousand elements, and this file of five modules was the first that
 # long — the toolchain's evaluator runs the same term, and the build says whose word the
 # bytes are (docs/LAW.md §6 ruling 55). Its cases are the processor's runs, what each writes held to THE
 # MEANING RUN BY AN ENGINE on the same file (cases.sh; test/lex_ref.shard) — and `show`, by hand, the first that OPENS A FILE AND READS IT, ALL OF
@@ -140,7 +141,7 @@ esac
 peak() {
   case $1 in
     show) echo 36;;
-    lex) echo 46;;
+    lex) echo 16;;
     flat) echo 24;;
     tell) echo 18;;
     tree|mend) echo 15;;
@@ -214,6 +215,7 @@ WORD=K
 # whose file has the platform's memory module and not its `write_all`; `ownf`, functions with
 # no file that call the platform's `write_all`
 VIEWS=
+LAWS=
 # D: the directory of a program that stands in another program's
 D=
 case $P in
@@ -244,10 +246,10 @@ case $P in
   fills) TIES="fills_at_tie0 fills_at_tie1 fills_at_tie2 fills_at_tie3 fills_at_tie4"; FACTS="digits_out_stops whole_line_stops"; FILE=;;
   own)   TIES="own_at_tie0 own_at_tie1 own_at_tie2 own_at_tie3 own_at_tie4 own_at_tie5 own_at_tie6"; FACTS=; FILE=;;
   ownf)  TIES="ownf_tie0 ownf_tie1 ownf_tie2 ownf_tie3 ownf_tie4"; FACTS=; FILE=; VIEWS="v3/os/world v3/compile/plat/io";;
-  flat)  TIES="heap_alloc_tie byte_push_tie fl_push_tie fl_copy_tie fl_items_of fl_node_tie fl_tops_tie fx_print_tie fx_parsed_tie fx_lexed_tie fx_carve_tie fx_ask_tie fx_run_tie fx_strlen_tie fx_path_tie fx_entry_tie"; FACTS="flat_parsed_stops flat_status flat_lexed_stops flat_file_stops flat_opened_stops flat_path_stops flat_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole v3/compile/examples/lex/lexer v3/compile/examples/flat/parser";;
+  flat)  TIES="heap_alloc_tie byte_push_tie fl_push_tie fl_copy_tie fl_items_of fl_node_tie fl_tops_tie fx_print_tie fx_parsed_tie fx_lexed_tie fx_carve_tie fx_ask_tie fx_run_tie fx_strlen_tie fx_path_tie fx_entry_tie"; FACTS="flat_parsed_stops flat_status flat_lexed_stops flat_file_stops flat_opened_stops flat_path_stops flat_rest_stops"; WORD=EV; LAWS="compile.examples.lex.lexer.lexer_tied compile.examples.flat.parser.parser_tied"; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole v3/compile/examples/lex/lexer v3/compile/examples/flat/parser";;
   scratch) TIES="scratch_tie0 scratch_tie1 scratch_tie2"; FACTS="scratch_status"; VIEWS="v3/os/world v3/compile/plat/mem";;
   hop) TIES="hop_tie0"; FACTS="idle_stops"; FILE=; VIEWS="v3/os/world v3/compile/plat/mem";;
-  lex)   TIES="heap_alloc_tie rec_push_tie lx_loop_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_done_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; WORD=EV; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole";;
+  lex)   TIES="heap_alloc_tie byte_push_tie lx_copy_tie lx_rec_out_tie lx_lines_tie lx_strlen_tie lx_print_tie lx_lexed_tie lx_carve_tie lx_ask_tie lx_run_tie lx_path_tie lx_entry_tie"; FACTS="lex_done_stops lex_status lex_file_stops lex_opened_stops lex_path_stops lex_rest_stops"; WORD=EV; LAWS="compile.examples.lex.lexer.lexer_tied"; VIEWS="v3/os/world v3/compile/plat/io v3/compile/plat/mem v3/compile/plat/whole v3/compile/examples/lex/lexer";;
   *) echo "$ME: no program $P (greet, say, show, up, twice, echo, shout, wrap, skip, tally, digits, bars, flags, under, nums, rev, back, sift, thrice, nest, mirror, duo, tree, mend, scratch, hop, fills, own, ownf, flat, lex, tell)"; exit 1;;
 esac
 NAME=${P}_build
@@ -384,13 +386,12 @@ case $WAY in
 esac
 checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|^IMPL-ERROR|^LINK-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated| pending$' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal, an error, a question left or a fact not made"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "module $M.${P}_claim: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module $M.${P}_claim did not close in a session with no failure"
-# `flat`'s run checks the lexer's module and the parser's: each law's proof is K's in this
-# session, run from the proofs that module's own build kept, or found under its own kit
-if [ "$P" = flat ]; then
-  for l in compile.examples.lex.lexer.lexer_tied compile.examples.flat.parser.parser_tied; do
-    checks=$((checks+1)); grep -qx "DISCHARGE $l proved" "$OUT/run.txt" || bad "the law $l is not proved in the session that links"
-  done
-fi
+# a run that links a module of the examples' own — `lex` the lexer's, `flat` the lexer's and
+# the parser's (LAWS) — checks it: each law's proof is K's in this session, run from the
+# proofs that module's own build kept, or found under its own kit
+for l in $LAWS; do
+  checks=$((checks+1)); grep -qx "DISCHARGE $l proved" "$OUT/run.txt" || bad "the law $l is not proved in the session that links"
+done
 # the link left nothing on a parameter
 checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/run.txt" | grep -vc ' params=$')" = 0 ] || { bad "the link left a theorem on a parameter"; grep '^LINK ' "$OUT/run.txt" | grep -v ' params=$' | head -3 | cut -c1-200; }
 # ---- (3b) WHAT A RUN DOES WITH KEPT PROOFS THAT ARE NOT THERE OR NOT RIGHT, on one program
