@@ -465,10 +465,17 @@ written theorems found again, each file in seconds — `lib/own.shard` 18 of 47,
 rewriting, arithmetic and induction, `v3/meta/engine.shard`), the engine closes 22, the
 search 40, and 8 are both's: the two finders reach different proofs, and together a tenth of
 these. The engine on the search's own 21 test theorems, their lemmas its hints, closes none.
-What the hand-written proofs of these libraries are made of is mostly neither: a rewrite
-under a case split, a function opened and computed, an induction with a lemma inside it.
-The search has no way that rewrites or inducts, and the engine none that chains lemmas
-through their premises.
+The search has no way that rewrites, splits a case or inducts, and the engine none that
+applies a lemma and proves its premises. By the steps the WRITTEN proofs use (a count of
+step heads, which says what a proof was written with and not what it needs): what the
+search alone finds again is a lemma applied, one step at the median; of the 452 neither
+finds, seven steps at the median, 253 apply a lemma AND rewrite or split a case — both
+finders' ways in one proof —, and 184 use only what the search has in kind, a lemma
+applied, arithmetic, a computation. Of those 184 all but 24 cite a fact the measure does
+not hand the search: 86 a theorem of another file, 138 a name of Init's, most often a
+conjunction taken apart or made (`And.left`, `And.right`, `And.intro`). So the figure
+above is a floor for the search under a list of one file's lemmas, and what a wider list
+costs is the breadth of `docs/OPEN.md` §1.
 
 ## What is not here yet
 

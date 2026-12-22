@@ -7675,7 +7675,15 @@ measurements; measure again before building on one.
   compile system's files about one in twenty. On the 506 theorems both were asked: the
   engine 22, the search 40, both 8. The engine on the search's 21 test theorems, their
   `(lemmas …)` its hints (`v3/bin/prove`): none proved, where the search proves 17 and
-  leaves the four it is to leave.
+  leaves the four it is to leave. By the heads of the steps in the written proofs of those
+  506 (counted by a script outside the tree; a proxy, a proof written with a rewrite may
+  have one without): the 32 the search alone finds are a lemma applied, one step at the
+  median, the 14 the engine alone finds five; the 452 neither finds, seven — 253 of them
+  apply a lemma and also rewrite, unfold or split a case, 184 use only a lemma applied,
+  arithmetic and computation, 12 only what the engine's ladder has. Of the 184, 86 cite a
+  theorem of another file and 138 a name of Init's (`And.left` 74, `And.right` 67,
+  `And.intro` 30), neither in the list the measure hands the search; 24 cite nothing
+  outside it.
 - The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
   entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
   binary before and after, one run each). The case is the compile session's: the parser's
