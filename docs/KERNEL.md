@@ -1134,7 +1134,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `route2_test.sh` | K under `ev` prints what K run directly prints, on 3,000 lines of the export |
 | `rt_heap_end_test.sh` | the runtime at the end of its region, compiled over one of 1 MiB (`test/rt_heap_end.c`): filled to the last byte it collects in full and goes on, the five cells it keeps and a kept list whole after 64 times the region's size in dropped lists; full of kept cells it ends as `heap exhausted` |
 | `state_test.sh` | K's sources never advance one version of the checker's state twice |
-| `std_test.sh` | every file of `v3/std` loaded in one process, its theorems held by name on Lean's axioms alone; the two text examples (`v3/examples/text`) run against the bytes they should write |
+| `std_test.sh` | every file of `v3/std` loaded in one process with the text module's directory, its example and the file that ties the module to Lean's text, and linked: the files' theorems held by name on Lean's axioms alone, the module's functions and requirements by name, the tie's theorems linked on no parameter; the module's directory loaded alone, citing nothing of Lean's text; the three text examples (`v3/examples/text`) run against the bytes they should write |
 | `t0_fixture_test.sh` | K on 3,000 lines of the export: all accepted, axiom closures equal the oracle's; one inductive record altered is `MISMATCH`, exit 1 |
 | `t0_gate_test.sh` | `t0_full.sh`'s tie under stub engines: agreeing on a failure does not pass |
 | `tactic_lib_test.sh` | a tactic library as an ordinary program: replay, regeneration, two producers; a block citing a lemma no file names, replayed after the lemma is fetched and proved once |

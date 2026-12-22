@@ -7,8 +7,9 @@
 ;;; evidence has no reading as a program alone (docs/OPEN.md §1). The proofs: the decision is
 ;;; sound; valid bytes joined are valid, by the definition's recursor — `cases` and
 ;;; `induction` do not take a predicate with an index —; the decision is complete, a first
-;;; byte passing one of its tests alone; a number's digits are valid; and a cut past the start
-;;; leaves less, by which the split ends.
+;;; byte passing one of its tests alone; where a first byte lies by the test it passes, and
+;;; that the byte after it goes on a character; a number's digits are valid; and a cut past
+;;; the start leaves less, by which the split ends.
 ;;; The lists' programs are std/list.shard's.
 
 (import "../list.shard")
@@ -403,6 +404,150 @@
         (go_four a b c d r h1 h2 h3 ih))
       bs
       h)))
+;; ---- where a first byte lies, and that the byte after it goes on a character ---------------
+(theorem or_elim
+  ((x Bool)
+   (y Bool)
+   (P Prop)
+   (h (= (Bool.or x y) true))
+   (hx (-> (= x true) P))
+   (hy (-> (= y true) P)))
+  P
+  (by (cases x ((false () (exact (hy h))) (true () (exact (hx (Eq.refl true))))))))
+(theorem cont_i ((b Nat) (h1 (<= 128 b)) (h2 (<= b 191))) (= (utf8_cont b) true)
+  (exact
+    (and_i (Nat.ble 128 b) (Nat.ble b 191) (Nat.ble_eq_true_of_le h1) (Nat.ble_eq_true_of_le h2))))
+(theorem three_cont ((a Nat) (b Nat) (h (= (utf8_three a b) true))) (= (utf8_cont b) true)
+  (exact
+    (or_elim (Bool.and (Nat.beq a 224) (Bool.and (Nat.ble 160 b) (Nat.ble b 191)))
+      (Bool.or (Bool.and (Bool.and (Nat.ble 225 a) (Nat.ble a 236)) (utf8_cont b))
+        (Bool.or (Bool.and (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)))
+          (Bool.and (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b))))
+      (= (utf8_cont b) true)
+      h
+      (fun ((h1 (= (Bool.and (Nat.beq a 224) (Bool.and (Nat.ble 160 b) (Nat.ble b 191))) true)))
+        (cont_i b
+          (@Nat.le_trans 128 160 b (@Nat.le_of_ble_eq_true 128 160 (Eq.refl true))
+            (Nat.le_of_ble_eq_true
+              (and_l (Nat.ble 160 b) (Nat.ble b 191)
+                (and_r (Nat.beq a 224) (Bool.and (Nat.ble 160 b) (Nat.ble b 191)) h1))))
+          (Nat.le_of_ble_eq_true
+            (and_r (Nat.ble 160 b) (Nat.ble b 191)
+              (and_r (Nat.beq a 224) (Bool.and (Nat.ble 160 b) (Nat.ble b 191)) h1)))))
+      (fun
+        ((h2
+           (=
+             (Bool.or (Bool.and (Bool.and (Nat.ble 225 a) (Nat.ble a 236)) (utf8_cont b))
+               (Bool.or (Bool.and (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)))
+                 (Bool.and (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b))))
+             true)))
+        (or_elim (Bool.and (Bool.and (Nat.ble 225 a) (Nat.ble a 236)) (utf8_cont b))
+          (Bool.or (Bool.and (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)))
+            (Bool.and (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b)))
+          (= (utf8_cont b) true)
+          h2
+          (fun ((h3 (= (Bool.and (Bool.and (Nat.ble 225 a) (Nat.ble a 236)) (utf8_cont b)) true)))
+            (and_r (Bool.and (Nat.ble 225 a) (Nat.ble a 236)) (utf8_cont b) h3))
+          (fun
+            ((h4
+               (=
+                 (Bool.or (Bool.and (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)))
+                   (Bool.and (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b)))
+                 true)))
+            (or_elim (Bool.and (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)))
+              (Bool.and (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b))
+              (= (utf8_cont b) true)
+              h4
+              (fun
+                ((h5 (= (Bool.and (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159))) true)))
+                (cont_i b
+                  (Nat.le_of_ble_eq_true
+                    (and_l (Nat.ble 128 b) (Nat.ble b 159)
+                      (and_r (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)) h5)))
+                  (@Nat.le_trans b 159 191
+                    (Nat.le_of_ble_eq_true
+                      (and_r (Nat.ble 128 b) (Nat.ble b 159)
+                        (and_r (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)) h5)))
+                    (@Nat.le_of_ble_eq_true 159 191 (Eq.refl true)))))
+              (fun
+                ((h6 (= (Bool.and (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b)) true)))
+                (and_r (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b) h6)))))))))
+(theorem four_cont ((a Nat) (b Nat) (h (= (utf8_four a b) true))) (= (utf8_cont b) true)
+  (exact
+    (or_elim (Bool.and (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191)))
+      (Bool.or (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b))
+        (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143))))
+      (= (utf8_cont b) true)
+      h
+      (fun ((h1 (= (Bool.and (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191))) true)))
+        (cont_i b
+          (@Nat.le_trans 128 144 b (@Nat.le_of_ble_eq_true 128 144 (Eq.refl true))
+            (Nat.le_of_ble_eq_true
+              (and_l (Nat.ble 144 b) (Nat.ble b 191)
+                (and_r (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191)) h1))))
+          (Nat.le_of_ble_eq_true
+            (and_r (Nat.ble 144 b) (Nat.ble b 191)
+              (and_r (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191)) h1)))))
+      (fun
+        ((h2
+           (=
+             (Bool.or (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b))
+               (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143))))
+             true)))
+        (or_elim (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b))
+          (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143)))
+          (= (utf8_cont b) true)
+          h2
+          (fun ((h3 (= (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b)) true)))
+            (and_r (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b) h3))
+          (fun ((h5 (= (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143))) true)))
+            (cont_i b
+              (Nat.le_of_ble_eq_true
+                (and_l (Nat.ble 128 b) (Nat.ble b 143)
+                  (and_r (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143)) h5)))
+              (@Nat.le_trans b 143 191
+                (Nat.le_of_ble_eq_true
+                  (and_r (Nat.ble 128 b) (Nat.ble b 143)
+                    (and_r (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143)) h5)))
+                (@Nat.le_of_ble_eq_true 143 191 (Eq.refl true))))))))))
+(theorem four_hi ((a Nat) (b Nat) (h (= (utf8_four a b) true))) (<= a 244)
+  (exact
+    (or_elim (Bool.and (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191)))
+      (Bool.or (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b))
+        (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143))))
+      (<= a 244)
+      h
+      (fun ((h1 (= (Bool.and (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191))) true)))
+        (@Nat.le_trans a 240 244
+          (Nat.le_of_eq
+            (@Nat.eq_of_beq_eq_true a 240
+              (and_l (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191)) h1)))
+          (@Nat.le_of_ble_eq_true 240 244 (Eq.refl true))))
+      (fun
+        ((h2
+           (=
+             (Bool.or (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b))
+               (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143))))
+             true)))
+        (or_elim (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b))
+          (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143)))
+          (<= a 244)
+          h2
+          (fun ((h3 (= (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b)) true)))
+            (@Nat.le_trans a 243 244
+              (Nat.le_of_ble_eq_true
+                (and_r (Nat.ble 241 a) (Nat.ble a 243)
+                  (and_l (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b) h3)))
+              (@Nat.le_of_ble_eq_true 243 244 (Eq.refl true))))
+          (fun ((h5 (= (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143))) true)))
+            (Nat.le_of_eq
+              (@Nat.eq_of_beq_eq_true a 244
+                (and_l (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143)) h5)))))))))
+(fulfills utf8_two_range (exact (And.intro (two_lo a h) (two_hi a h))))
+(fulfills utf8_three_range
+  (exact (And.intro (three_lo a b h) (And.intro (three_hi a b h) (three_cont a b h)))))
+(fulfills utf8_four_range
+  (exact (And.intro (four_lo a b h) (And.intro (four_hi a b h) (four_cont a b h)))))
 ;; ---- the type: the bytes and the proof that they are valid -------------------------------------
 (structure Text () (bytes (List Nat)) (ok (Utf8 bytes)))
 (fn Text.fromUTF8 ((bs (List Nat)) (h (Utf8 bs))) Text (Text.mk bs h))

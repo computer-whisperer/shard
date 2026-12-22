@@ -1,0 +1,1644 @@
+;;; v3/std/tie/text.shard — the library's text is Lean's: the file that ties v3/std/text to
+;;; Lean's `String` (docs/LAW.md §6, 58 and 61). No program is here and no file a program is
+;;; made of imports this one: a consumer of the text module loads none of Lean's theory of
+;;; text, and CI checks this file (v3/kernel/test/std_test.sh). It is a consumer of the module
+;;; too — it sees the view, cites its requirements, and the link leaves no parameter under a
+;;; theorem of it.
+;;;
+;;; What it proves, a byte array and the list of its bytes' numbers taken for one another by
+;;; `Bytes.toNats` and `Bytes.ofNats` (std/bytes.shard):
+;;;   validateUTF8_eq_utf8_ok   Lean's validator of a byte array is the library's decision of
+;;;                             its bytes
+;;;   utf8_iff_isValidUTF8      so a byte array's bytes are `Utf8`, the library's definition
+;;;                             of well-formed UTF-8, exactly where the array is Lean's
+;;;                             `ByteArray.IsValidUTF8`
+;;;   toNats_ofNats_of_utf8     a `Utf8` list goes to a byte array and back, each of its
+;;;                             numbers a byte; `ofNats_toNats` the other way round
+;;;   utf8_iff_isValidUTF8_ofNats   and of ANY list of numbers: it is `Utf8` exactly where it
+;;;                             goes to a byte array and back and that array is valid for Lean
+;;;   Text.toString, Text.ofString   the two types, each the other's: `Text.ofString_toString`,
+;;;                             `Text.toString_ofString`
+;;;   and each function but the cuts Lean's under them: `Text.toString_fromUTF8`
+;;;   (`String.fromUTF8`), `Text.toByteArray_toString` and `Text.toUTF8_ofString` (a text's
+;;;   bytes are its `String`'s), `Text.map_toString_fromUTF8?` (`String.fromUTF8?`),
+;;;   `Text.toString_append` (`String.append`), `Text.utf8ByteSize_toString`,
+;;;   `Text.beq_iff_toString_eq`, `Text.toString_ofNat` (`Nat.repr`), `Text.toString_ofInt`
+;;;   (`Int.repr`). The cuts are not tied: a text is cut by functions of the library's own,
+;;;   where Lean's of those names go by positions, slices and patterns (ruling 58).
+;;;
+;;; How. Lean's validator goes by an index into the byte array, tests a first byte's bits,
+;;; puts the bits of a character's bytes together as a 32-bit word and tests that value's
+;;; range; the library's decision walks a list and tests each byte's range. std/utf8.shard
+;;; has Lean's loop and its tests as equations over a byte's number (`validGo_eq`,
+;;; `validAt_eq`, `Text.validFirst`, `byteSize_eq`, the realized `verify`s), and this file
+;;; cites them, with a few of std/string.shard's that utf8.shard imports (a byte array
+;;; joined, a byte at an index, the bytes of a list of characters, `Int.repr` by cases) —
+;;; when those two files go (ruling 61's third step) the theorems cited move here. From
+;;; there: a word's operations are their numbers' (`w32_or`, `w32_shl`, `w8_and`), and bits
+;;; that lie apart are added, so an assembled value is arithmetic on its bytes' low bits; a
+;;; fact of one byte, and of a class's first byte and the six bits after it, is tried on
+;;; every such number, K running the test (`all_below`); the bits later bytes add cross none
+;;; of the bounds; so Lean's test of two, three and four bytes is the library's (`pc2`, `pc3`,
+;;; `pc4`). Then a byte array as the list from an index on (`bytes_at`), a step of the loop
+;;; for each class of first byte, and the loop by induction on the bytes left (`walk_all`).
+
+(import "../text")
+(import "../utf8.shard")
+(import "../bytes.shard")
+(use std.text)
+(use std.bytes)
+(use std.utf8)
+(use Init.ByteArray.utf8DecodeChar?)
+(use Init.List cons nil)
+(use Init.Bool true false)
+
+;; ---- words as numbers ---------------------------------------------------------------------------
+(theorem w32_or ((a UInt32) (b UInt32))
+  (= (UInt32.toNat (UInt32.lor a b)) (Nat.lor (UInt32.toNat a) (UInt32.toNat b)))
+  (exact (UInt32.toNat_or a b)))
+(theorem w32_shl ((a UInt32) (b UInt32))
+  (= (UInt32.toNat (UInt32.shiftLeft a b))
+    (Nat.mod (Nat.shiftLeft (UInt32.toNat a) (Nat.mod (UInt32.toNat b) 32)) 4294967296))
+  (exact (UInt32.toNat_shiftLeft a b)))
+(theorem w8_and ((a UInt8) (b UInt8))
+  (= (UInt8.toNat (UInt8.land a b)) (Nat.land (UInt8.toNat a) (UInt8.toNat b)))
+  (exact (UInt8.toNat_and a b)))
+;; bits that lie apart are added
+(theorem shl_or ((a Nat) (b Nat) (h (< b 64))) (= (Nat.lor (Nat.shiftLeft a 6) b) (+ (* a 64) b))
+  (by (rw (<- (@Nat.shiftLeft_add_eq_or_of_lt 6 b h a))) (rw (Nat.shiftLeft_eq a 6)) rfl))
+(theorem asm2_arith ((W Nat) (X Nat) (hw (<= W 31)) (hx (<= X 63)))
+  (= (Nat.lor (Nat.mod (Nat.shiftLeft W 6) 4294967296) X) (+ (* W 64) X))
+  (by
+    (have e (= (Nat.shiftLeft W 6) (* W 64)) (rw (Nat.shiftLeft_eq W 6)) rfl)
+    (have m (= (Nat.mod (Nat.shiftLeft W 6) 4294967296) (Nat.shiftLeft W 6))
+      (apply Nat.mod_eq_of_lt ((rw e) (arith hw))))
+    (rw m)
+    (exact (shl_or W X (Nat.lt_succ_of_le hx)))))
+(theorem land_le ((n Nat) (m Nat)) (<= (Nat.land n m) m) (exact (@Nat.and_le_right n m)))
+(theorem asm2_nat ((w UInt8) (x UInt8))
+  (= (UInt32.toNat (assemble₂Unchecked w x))
+    (+ (* (Nat.land (UInt8.toNat w) 31) 64) (Nat.land (UInt8.toNat x) 63)))
+  (by
+    (show
+      (=
+        (UInt32.toNat
+          (UInt32.lor
+            (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land w (UInt8.ofNat 31))) (UInt32.ofNat 6))
+            (UInt8.toUInt32 (UInt8.land x (UInt8.ofNat 63)))))
+        (+ (* (Nat.land (UInt8.toNat w) 31) 64) (Nat.land (UInt8.toNat x) 63))))
+    (simp_only w32_or w32_shl UInt8.toNat_toUInt32 w8_and)
+    (exact
+      (asm2_arith (Nat.land (UInt8.toNat w) 31) (Nat.land (UInt8.toNat x) 63)
+        (land_le (UInt8.toNat w) 31)
+        (land_le (UInt8.toNat x) 63)))))
+
+(theorem shl_or12 ((a Nat) (b Nat) (h (< b 4096)))
+  (= (Nat.lor (Nat.shiftLeft a 12) b) (+ (* a 4096) b))
+  (by (rw (<- (@Nat.shiftLeft_add_eq_or_of_lt 12 b h a))) (rw (Nat.shiftLeft_eq a 12)) rfl))
+(theorem shl_or18 ((a Nat) (b Nat) (h (< b 262144)))
+  (= (Nat.lor (Nat.shiftLeft a 18) b) (+ (* a 262144) b))
+  (by (rw (<- (@Nat.shiftLeft_add_eq_or_of_lt 18 b h a))) (rw (Nat.shiftLeft_eq a 18)) rfl))
+(theorem asm3_arith ((W Nat) (X Nat) (Y Nat) (hw (<= W 15)) (hx (<= X 63)) (hy (<= Y 63)))
+  (=
+    (Nat.lor
+      (Nat.lor (Nat.mod (Nat.shiftLeft W 12) 4294967296) (Nat.mod (Nat.shiftLeft X 6) 4294967296))
+      Y)
+    (+ (* (+ (* W 64) X) 64) Y))
+  (by
+    (have e1 (= (Nat.shiftLeft W 12) (* W 4096)) (rw (Nat.shiftLeft_eq W 12)) rfl)
+    (have e2 (= (Nat.shiftLeft X 6) (* X 64)) (rw (Nat.shiftLeft_eq X 6)) rfl)
+    (have m1 (= (Nat.mod (Nat.shiftLeft W 12) 4294967296) (Nat.shiftLeft W 12))
+      (apply Nat.mod_eq_of_lt ((rw e1) (arith hw))))
+    (have m2 (= (Nat.mod (Nat.shiftLeft X 6) 4294967296) (* X 64))
+      (rw e2)
+      (apply Nat.mod_eq_of_lt ((arith hx))))
+    (rw m1)
+    (rw m2)
+    (have s1 (= (Nat.lor (Nat.shiftLeft W 12) (* X 64)) (+ (* W 4096) (* X 64)))
+      (apply shl_or12 ((arith hx))))
+    (rw s1)
+    (have s2 (= (+ (* W 4096) (* X 64)) (Nat.shiftLeft (+ (* W 64) X) 6))
+      (rw (Nat.shiftLeft_eq (+ (* W 64) X) 6))
+      (show (= (+ (* W 4096) (* X 64)) (* (+ (* W 64) X) 64)))
+      (arith))
+    (rw s2)
+    (exact (shl_or (+ (* W 64) X) Y (Nat.lt_succ_of_le hy)))))
+(theorem asm3_nat ((w UInt8) (x UInt8) (y UInt8))
+  (= (UInt32.toNat (assemble₃Unchecked w x y))
+    (+ (* (+ (* (Nat.land (UInt8.toNat w) 15) 64) (Nat.land (UInt8.toNat x) 63)) 64)
+      (Nat.land (UInt8.toNat y) 63)))
+  (by
+    (show
+      (=
+        (UInt32.toNat
+          (UInt32.lor
+            (UInt32.lor
+              (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land w (UInt8.ofNat 15))) (UInt32.ofNat 12))
+              (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land x (UInt8.ofNat 63))) (UInt32.ofNat 6)))
+            (UInt8.toUInt32 (UInt8.land y (UInt8.ofNat 63)))))
+        (+ (* (+ (* (Nat.land (UInt8.toNat w) 15) 64) (Nat.land (UInt8.toNat x) 63)) 64)
+          (Nat.land (UInt8.toNat y) 63))))
+    (simp_only w32_or w32_shl UInt8.toNat_toUInt32 w8_and)
+    (exact
+      (asm3_arith (Nat.land (UInt8.toNat w) 15) (Nat.land (UInt8.toNat x) 63)
+        (Nat.land (UInt8.toNat y) 63)
+        (land_le (UInt8.toNat w) 15)
+        (land_le (UInt8.toNat x) 63)
+        (land_le (UInt8.toNat y) 63)))))
+(theorem asm4_arith
+  ((W Nat) (X Nat) (Y Nat) (Z Nat) (hw (<= W 7)) (hx (<= X 63)) (hy (<= Y 63)) (hz (<= Z 63)))
+  (=
+    (Nat.lor
+      (Nat.lor
+        (Nat.lor (Nat.mod (Nat.shiftLeft W 18) 4294967296) (Nat.mod (Nat.shiftLeft X 12) 4294967296))
+        (Nat.mod (Nat.shiftLeft Y 6) 4294967296))
+      Z)
+    (+ (* (+ (* (+ (* W 64) X) 64) Y) 64) Z))
+  (by
+    (have e1 (= (Nat.shiftLeft W 18) (* W 262144)) (rw (Nat.shiftLeft_eq W 18)) rfl)
+    (have e2 (= (Nat.shiftLeft X 12) (* X 4096)) (rw (Nat.shiftLeft_eq X 12)) rfl)
+    (have e3 (= (Nat.shiftLeft Y 6) (* Y 64)) (rw (Nat.shiftLeft_eq Y 6)) rfl)
+    (have m1 (= (Nat.mod (Nat.shiftLeft W 18) 4294967296) (Nat.shiftLeft W 18))
+      (apply Nat.mod_eq_of_lt ((rw e1) (arith hw))))
+    (have m2 (= (Nat.mod (Nat.shiftLeft X 12) 4294967296) (* X 4096))
+      (rw e2)
+      (apply Nat.mod_eq_of_lt ((arith hx))))
+    (have m3 (= (Nat.mod (Nat.shiftLeft Y 6) 4294967296) (* Y 64))
+      (rw e3)
+      (apply Nat.mod_eq_of_lt ((arith hy))))
+    (rw m1)
+    (rw m2)
+    (rw m3)
+    (have s1 (= (Nat.lor (Nat.shiftLeft W 18) (* X 4096)) (+ (* W 262144) (* X 4096)))
+      (apply shl_or18 ((arith hx))))
+    (rw s1)
+    (have s2 (= (+ (* W 262144) (* X 4096)) (Nat.shiftLeft (+ (* W 64) X) 12))
+      (rw (Nat.shiftLeft_eq (+ (* W 64) X) 12))
+      (show (= (+ (* W 262144) (* X 4096)) (* (+ (* W 64) X) 4096)))
+      (arith))
+    (rw s2)
+    (have s3
+      (= (Nat.lor (Nat.shiftLeft (+ (* W 64) X) 12) (* Y 64)) (+ (* (+ (* W 64) X) 4096) (* Y 64)))
+      (apply shl_or12 ((arith hy))))
+    (rw s3)
+    (have s4 (= (+ (* (+ (* W 64) X) 4096) (* Y 64)) (Nat.shiftLeft (+ (* (+ (* W 64) X) 64) Y) 6))
+      (rw (Nat.shiftLeft_eq (+ (* (+ (* W 64) X) 64) Y) 6))
+      (show (= (+ (* (+ (* W 64) X) 4096) (* Y 64)) (* (+ (* (+ (* W 64) X) 64) Y) 64)))
+      (arith))
+    (rw s4)
+    (exact (shl_or (+ (* (+ (* W 64) X) 64) Y) Z (Nat.lt_succ_of_le hz)))))
+(theorem asm4_nat ((w UInt8) (x UInt8) (y UInt8) (z UInt8))
+  (= (UInt32.toNat (assemble₄Unchecked w x y z))
+    (+
+      (*
+        (+ (* (+ (* (Nat.land (UInt8.toNat w) 7) 64) (Nat.land (UInt8.toNat x) 63)) 64)
+          (Nat.land (UInt8.toNat y) 63))
+        64)
+      (Nat.land (UInt8.toNat z) 63)))
+  (by
+    (show
+      (=
+        (UInt32.toNat
+          (UInt32.lor
+            (UInt32.lor
+              (UInt32.lor
+                (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land w (UInt8.ofNat 7))) (UInt32.ofNat 18))
+                (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land x (UInt8.ofNat 63))) (UInt32.ofNat 12)))
+              (UInt32.shiftLeft (UInt8.toUInt32 (UInt8.land y (UInt8.ofNat 63))) (UInt32.ofNat 6)))
+            (UInt8.toUInt32 (UInt8.land z (UInt8.ofNat 63)))))
+        (+
+          (*
+            (+ (* (+ (* (Nat.land (UInt8.toNat w) 7) 64) (Nat.land (UInt8.toNat x) 63)) 64)
+              (Nat.land (UInt8.toNat y) 63))
+            64)
+          (Nat.land (UInt8.toNat z) 63))))
+    (simp_only w32_or w32_shl UInt8.toNat_toUInt32 w8_and)
+    (exact
+      (asm4_arith (Nat.land (UInt8.toNat w) 7) (Nat.land (UInt8.toNat x) 63)
+        (Nat.land (UInt8.toNat y) 63)
+        (Nat.land (UInt8.toNat z) 63)
+        (land_le (UInt8.toNat w) 7)
+        (land_le (UInt8.toNat x) 63)
+        (land_le (UInt8.toNat y) 63)
+        (land_le (UInt8.toNat z) 63)))))
+
+;; ---- a test tried on every number below a bound: K runs it --------------------------------------
+(theorem band_l ((x Bool) (y Bool)) (-> (= (Bool.and x y) true) (= x true))
+  (by (cases x ((false () (intro h) (exact h)) (true () (intro h) rfl)))))
+(theorem band_r ((x Bool) (y Bool)) (-> (= (Bool.and x y) true) (= y true))
+  (by (cases x ((false () (intro h) (exact (Bool.noConfusion h))) (true () (intro h) (exact h))))))
+(def all_below ((p (-> Nat Bool)) (n Nat)) Bool
+  (measure (struct n))
+  (match n
+    (Nat.zero true)
+    ((Nat.succ k) (Bool.and (p k) (all_below p k)))))
+(theorem all_below_spec ((p (-> Nat Bool)) (n Nat))
+  (-> (= (all_below p n) true) (forall ((k Nat)) (-> (< k n) (= (p k) true))))
+  (by
+    (induction n
+      ((zero () (intro h k hk) (exact (absurd hk (Nat.not_lt_zero k))))
+       (succ (m ih) (intro h k hk)
+         (cases (@Nat.eq_or_lt_of_le k m (Nat.le_of_lt_succ hk))
+           ((inl (e) (rw e) (exact (band_l (p m) (all_below p m) h)))
+            (inr (lt) (exact (ih (band_r (p m) (all_below p m) h) k lt))))))))))
+(def all_below2 ((p (-> Nat Nat Bool)) (n Nat) (m Nat)) Bool
+  (all_below (fun ((i Nat)) (all_below (fun ((j Nat)) (p i j)) m)) n))
+(theorem all_below2_spec
+  ((p (-> Nat Nat Bool))
+   (n Nat)
+   (m Nat)
+   (h (= (all_below2 p n m) true))
+   (i Nat)
+   (j Nat)
+   (hi (< i n))
+   (hj (< j m)))
+  (= (p i j) true)
+  (exact
+    (all_below_spec (fun ((j Nat)) (p i j)) m
+      (all_below_spec (fun ((i Nat)) (all_below (fun ((j Nat)) (p i j)) m)) n h i hi)
+      j
+      hj)))
+;; two truth values that are one
+(def bsame ((x Bool) (y Bool)) Bool
+  (match x
+    (true y)
+    (false (Bool.not y))))
+(theorem bsame_eq ((x Bool) (y Bool)) (-> (= (bsame x y) true) (= x y))
+  (by
+    (cases x
+      ((false ()
+         (cases y ((false () (intro h) rfl) (true () (intro h) (exact (Bool.noConfusion h))))))
+       (true () (intro h) (exact (Eq.symm h)))))))
+(theorem beq_f ((n Nat) (m Nat) (h (Not (= n m)))) (= (Nat.beq n m) false)
+  (exact (eq_false_of_ne_true (fun ((e (= (Nat.beq n m) true))) (h (@Nat.eq_of_beq_eq_true n m e))))))
+(theorem beq_t ((n Nat) (m Nat) (h (= n m))) (= (Nat.beq n m) true)
+  (by (rw h) (exact (Nat.beq_refl m))))
+
+;; ---- a byte's bits and where it lies: each fact tried on the 256 bytes ---------------------------
+(def p128 ((n Nat)) Bool (bsame (Nat.beq (Nat.land n 128) 0) (utf8_one n)))
+(theorem p128_all () (= (all_below p128 256) true) (by rfl))
+(theorem e128 ((n Nat) (h (< n 256))) (= (Nat.beq (Nat.land n 128) 0) (utf8_one n))
+  (exact (bsame_eq (Nat.beq (Nat.land n 128) 0) (utf8_one n) (all_below_spec p128 256 p128_all n h))))
+(def p224 ((n Nat)) Bool
+  (bsame (Nat.beq (Nat.land n 224) 192) (Bool.and (Nat.ble 192 n) (Nat.ble n 223))))
+(theorem p224_all () (= (all_below p224 256) true) (by rfl))
+(theorem e224 ((n Nat) (h (< n 256)))
+  (= (Nat.beq (Nat.land n 224) 192) (Bool.and (Nat.ble 192 n) (Nat.ble n 223)))
+  (exact
+    (bsame_eq (Nat.beq (Nat.land n 224) 192) (Bool.and (Nat.ble 192 n) (Nat.ble n 223))
+      (all_below_spec p224 256 p224_all n h))))
+(def p240 ((n Nat)) Bool
+  (bsame (Nat.beq (Nat.land n 240) 224) (Bool.and (Nat.ble 224 n) (Nat.ble n 239))))
+(theorem p240_all () (= (all_below p240 256) true) (by rfl))
+(theorem e240 ((n Nat) (h (< n 256)))
+  (= (Nat.beq (Nat.land n 240) 224) (Bool.and (Nat.ble 224 n) (Nat.ble n 239)))
+  (exact
+    (bsame_eq (Nat.beq (Nat.land n 240) 224) (Bool.and (Nat.ble 224 n) (Nat.ble n 239))
+      (all_below_spec p240 256 p240_all n h))))
+(def p248 ((n Nat)) Bool
+  (bsame (Nat.beq (Nat.land n 248) 240) (Bool.and (Nat.ble 240 n) (Nat.ble n 247))))
+(theorem p248_all () (= (all_below p248 256) true) (by rfl))
+(theorem e248 ((n Nat) (h (< n 256)))
+  (= (Nat.beq (Nat.land n 248) 240) (Bool.and (Nat.ble 240 n) (Nat.ble n 247)))
+  (exact
+    (bsame_eq (Nat.beq (Nat.land n 248) 240) (Bool.and (Nat.ble 240 n) (Nat.ble n 247))
+      (all_below_spec p248 256 p248_all n h))))
+(def p192 ((n Nat)) Bool (bsame (Nat.beq (Nat.land n 192) 128) (utf8_cont n)))
+(theorem p192_all () (= (all_below p192 256) true) (by rfl))
+(theorem e192 ((n Nat) (h (< n 256))) (= (Nat.beq (Nat.land n 192) 128) (utf8_cont n))
+  (exact
+    (bsame_eq (Nat.beq (Nat.land n 192) 128) (utf8_cont n) (all_below_spec p192 256 p192_all n h))))
+;; and the bits below a class's mark are the byte less the mark
+(def pv31 ((n Nat)) Bool
+  (if (Nat.beq (Nat.land n 224) 192) (Nat.beq n (+ 192 (Nat.land n 31))) true))
+(theorem pv31_all () (= (all_below pv31 256) true) (by rfl))
+(theorem v31 ((n Nat) (h (< n 256)) (c (= (Nat.land n 224) 192))) (= n (+ 192 (Nat.land n 31)))
+  (by
+    (have t (= (pv31 n) true) (exact (all_below_spec pv31 256 pv31_all n h)))
+    (have t2 (= (Nat.beq n (+ 192 (Nat.land n 31))) true) (rw (<- t)) (unfold pv31) (rw c) rfl)
+    (exact (@Nat.eq_of_beq_eq_true n (+ 192 (Nat.land n 31)) t2))))
+(def pv15 ((n Nat)) Bool
+  (if (Nat.beq (Nat.land n 240) 224) (Nat.beq n (+ 224 (Nat.land n 15))) true))
+(theorem pv15_all () (= (all_below pv15 256) true) (by rfl))
+(theorem v15 ((n Nat) (h (< n 256)) (c (= (Nat.land n 240) 224))) (= n (+ 224 (Nat.land n 15)))
+  (by
+    (have t (= (pv15 n) true) (exact (all_below_spec pv15 256 pv15_all n h)))
+    (have t2 (= (Nat.beq n (+ 224 (Nat.land n 15))) true) (rw (<- t)) (unfold pv15) (rw c) rfl)
+    (exact (@Nat.eq_of_beq_eq_true n (+ 224 (Nat.land n 15)) t2))))
+(def pv7 ((n Nat)) Bool (if (Nat.beq (Nat.land n 248) 240) (Nat.beq n (+ 240 (Nat.land n 7))) true))
+(theorem pv7_all () (= (all_below pv7 256) true) (by rfl))
+(theorem v7 ((n Nat) (h (< n 256)) (c (= (Nat.land n 248) 240))) (= n (+ 240 (Nat.land n 7)))
+  (by
+    (have t (= (pv7 n) true) (exact (all_below_spec pv7 256 pv7_all n h)))
+    (have t2 (= (Nat.beq n (+ 240 (Nat.land n 7))) true) (rw (<- t)) (unfold pv7) (rw c) rfl)
+    (exact (@Nat.eq_of_beq_eq_true n (+ 240 (Nat.land n 7)) t2))))
+(def pv63 ((n Nat)) Bool
+  (if (Nat.beq (Nat.land n 192) 128) (Nat.beq n (+ 128 (Nat.land n 63))) true))
+(theorem pv63_all () (= (all_below pv63 256) true) (by rfl))
+(theorem v63 ((n Nat) (h (< n 256)) (c (= (Nat.land n 192) 128))) (= n (+ 128 (Nat.land n 63)))
+  (by
+    (have t (= (pv63 n) true) (exact (all_below_spec pv63 256 pv63_all n h)))
+    (have t2 (= (Nat.beq n (+ 128 (Nat.land n 63))) true) (rw (<- t)) (unfold pv63) (rw c) rfl)
+    (exact (@Nat.eq_of_beq_eq_true n (+ 128 (Nat.land n 63)) t2))))
+
+;; ---- a character's value in its range, by its first two bytes ------------------------------------
+;; Lean tests the value its bytes assemble to: not written too long, no surrogate, not past
+;; the last. Each test against the library's, tried on every first byte of the class and every
+;; six bits of the second
+(def rng2 ((r Nat)) Bool (if (<= 128 r) true false))
+(def rng3 ((r Nat)) Bool
+  (if (<= 2048 r)
+    (if (< r 55296) true
+    (if (< 57343 r) true
+    false))
+    false))
+(def rng4 ((r Nat)) Bool (if (<= 65536 r) (if (<= r 1114111) true false) false))
+(def px2 ((W Nat)) Bool (bsame (rng2 (* W 64)) (utf8_two (+ 192 W))))
+(theorem px2_all () (= (all_below px2 32) true) (by rfl))
+(theorem rng2_round ((k Nat) (X Nat) (hx (<= X 63))) (= (rng2 (+ (* k 64) X)) (rng2 (* k 64)))
+  (by
+    (unfold rng2)
+    (cases (Nat.decLe 2 k)
+      ((isFalse (n1) (have a (Not (<= 128 (+ (* k 64) X))) (arith n1 hx))
+         (have b (Not (<= 128 (* k 64))) (arith n1))
+         (rw (if_neg a))
+         (rw (if_neg b))
+         rfl)
+       (isTrue (h1) (have a (<= 128 (+ (* k 64) X)) (arith h1))
+         (have b (<= 128 (* k 64)) (arith h1))
+         (rw (if_pos a))
+         (rw (if_pos b))
+         rfl)))))
+(theorem x2 ((W Nat) (X Nat) (hw (< W 32)) (hx (<= X 63)))
+  (= (rng2 (+ (* W 64) X)) (utf8_two (+ 192 W)))
+  (by
+    (rw (rng2_round W X hx))
+    (exact (bsame_eq (rng2 (* W 64)) (utf8_two (+ 192 W)) (all_below_spec px2 32 px2_all W hw)))))
+(def px3 ((W Nat) (X Nat)) Bool
+  (bsame (rng3 (* (+ (* W 64) X) 64)) (utf8_three (+ 224 W) (+ 128 X))))
+(theorem px3_all () (= (all_below2 px3 16 64) true) (by rfl))
+(theorem x3 ((W Nat) (X Nat) (hw (< W 16)) (hx (< X 64)))
+  (= (rng3 (* (+ (* W 64) X) 64)) (utf8_three (+ 224 W) (+ 128 X)))
+  (exact
+    (bsame_eq (rng3 (* (+ (* W 64) X) 64)) (utf8_three (+ 224 W) (+ 128 X))
+      (all_below2_spec px3 16 64 px3_all W X hw hx))))
+(def px4 ((W Nat) (X Nat)) Bool
+  (bsame (rng4 (* (+ (* W 64) X) 4096)) (utf8_four (+ 240 W) (+ 128 X))))
+(theorem px4_all () (= (all_below2 px4 8 64) true) (by rfl))
+(theorem x4 ((W Nat) (X Nat) (hw (< W 8)) (hx (< X 64)))
+  (= (rng4 (* (+ (* W 64) X) 4096)) (utf8_four (+ 240 W) (+ 128 X)))
+  (exact
+    (bsame_eq (rng4 (* (+ (* W 64) X) 4096)) (utf8_four (+ 240 W) (+ 128 X))
+      (all_below2_spec px4 8 64 px4_all W X hw hx))))
+(theorem band_true ((x Bool)) (= (Bool.and x true) x) (by (cases x ((false () rfl) (true () rfl)))))
+(theorem band_false ((x Bool)) (= (Bool.and x false) false)
+  (by (cases x ((false () rfl) (true () rfl)))))
+;; the bits a later byte adds move a value across none of the bounds
+(theorem rng3_round ((k Nat) (Y Nat) (hy (<= Y 63))) (= (rng3 (+ (* k 64) Y)) (rng3 (* k 64)))
+  (by
+    (unfold rng3)
+    (cases (Nat.decLe 32 k)
+      ((isFalse (n1) (have a (Not (<= 2048 (+ (* k 64) Y))) (arith n1 hy))
+         (have b (Not (<= 2048 (* k 64))) (arith n1))
+         (rw (if_neg a))
+         (rw (if_neg b))
+         rfl)
+       (isTrue (h1) (have a (<= 2048 (+ (* k 64) Y)) (arith h1))
+         (have b (<= 2048 (* k 64)) (arith h1))
+         (rw (if_pos a))
+         (rw (if_pos b))
+         (cases (Nat.decLt k 864)
+           ((isTrue (h2) (have a2 (< (+ (* k 64) Y) 55296) (arith h2 hy))
+              (have b2 (< (* k 64) 55296) (arith h2))
+              (rw (if_pos a2))
+              (rw (if_pos b2))
+              rfl)
+            (isFalse (n2) (have a2 (Not (< (+ (* k 64) Y) 55296)) (arith n2))
+              (have b2 (Not (< (* k 64) 55296)) (arith n2))
+              (rw (if_neg a2))
+              (rw (if_neg b2))
+              (cases (Nat.decLe 896 k)
+                ((isTrue (h3) (have a3 (< 57343 (+ (* k 64) Y)) (arith h3))
+                   (have b3 (< 57343 (* k 64)) (arith h3))
+                   (rw (if_pos a3))
+                   (rw (if_pos b3))
+                   rfl)
+                 (isFalse (n3) (have a3 (Not (< 57343 (+ (* k 64) Y))) (arith n3 hy))
+                   (have b3 (Not (< 57343 (* k 64))) (arith n3))
+                   (rw (if_neg a3))
+                   (rw (if_neg b3))
+                   rfl)))))))))))
+(theorem rng4_round ((k Nat) (T Nat) (ht (<= T 4095))) (= (rng4 (+ (* k 4096) T)) (rng4 (* k 4096)))
+  (by
+    (unfold rng4)
+    (cases (Nat.decLe 16 k)
+      ((isFalse (n1) (have a (Not (<= 65536 (+ (* k 4096) T))) (arith n1 ht))
+         (have b (Not (<= 65536 (* k 4096))) (arith n1))
+         (rw (if_neg a))
+         (rw (if_neg b))
+         rfl)
+       (isTrue (h1) (have a (<= 65536 (+ (* k 4096) T)) (arith h1))
+         (have b (<= 65536 (* k 4096)) (arith h1))
+         (rw (if_pos a))
+         (rw (if_pos b))
+         (cases (Nat.decLe k 271)
+           ((isTrue (h2) (have a2 (<= (+ (* k 4096) T) 1114111) (arith h2 ht))
+              (have b2 (<= (* k 4096) 1114111) (arith h2))
+              (rw (if_pos a2))
+              (rw (if_pos b2))
+              rfl)
+            (isFalse (n2) (have a2 (Not (<= (+ (* k 4096) T) 1114111)) (arith n2))
+              (have b2 (Not (<= (* k 4096) 1114111)) (arith n2))
+              (rw (if_neg a2))
+              (rw (if_neg b2))
+              rfl))))))))
+
+;; ---- Lean's test of a character's bytes is the library's -----------------------------------------
+(theorem byte_lt ((x UInt8)) (< (UInt8.toNat x) 256) (exact (UInt8.toNat_lt x)))
+(theorem cont_of ((x UInt8) (c (= (Nat.land (UInt8.toNat x) 192) 128)))
+  (= (utf8_cont (UInt8.toNat x)) true)
+  (exact
+    (Eq.trans (Eq.symm (e192 (UInt8.toNat x) (byte_lt x)))
+      (beq_t (Nat.land (UInt8.toNat x) 192) 128 c))))
+(theorem not_cont_of ((x UInt8) (c (Not (= (Nat.land (UInt8.toNat x) 192) 128))))
+  (= (utf8_cont (UInt8.toNat x)) false)
+  (exact
+    (Eq.trans (Eq.symm (e192 (UInt8.toNat x) (byte_lt x)))
+      (beq_f (Nat.land (UInt8.toNat x) 192) 128 c))))
+(theorem pc2 ((w UInt8) (x UInt8) (c (= (Nat.land (UInt8.toNat w) 224) 192)))
+  (= (verify₂ w x) (Bool.and (utf8_two (UInt8.toNat w)) (utf8_cont (UInt8.toNat x))))
+  (by
+    (rw (std.utf8.ByteArray.utf8DecodeChar?.verify₂.realize_1 w x))
+    (show
+      (= (if (isInvalidContinuationByte x) false (rng2 (UInt32.toNat (assemble₂Unchecked w x))))
+        (Bool.and (utf8_two (UInt8.toNat w)) (utf8_cont (UInt8.toNat x)))))
+    (rw (icb_eq x))
+    (rw (asm2_nat w x))
+    (cases (Nat.decEq (Nat.land (UInt8.toNat x) 192) 128)
+      ((isFalse (nc) (rw (if_neg nc)) (rw (not_cont_of x nc))
+         (rw (band_false (utf8_two (UInt8.toNat w))))
+         rfl)
+       (isTrue (ct) (rw (if_pos ct)) (rw (cont_of x ct)) (rw (band_true (utf8_two (UInt8.toNat w))))
+         (show
+           (= (rng2 (+ (* (Nat.land (UInt8.toNat w) 31) 64) (Nat.land (UInt8.toNat x) 63)))
+             (utf8_two (UInt8.toNat w))))
+         (rw
+           (x2 (Nat.land (UInt8.toNat w) 31) (Nat.land (UInt8.toNat x) 63)
+             (Nat.lt_succ_of_le (land_le (UInt8.toNat w) 31))
+             (land_le (UInt8.toNat x) 63)))
+         (rw (<- (v31 (UInt8.toNat w) (byte_lt w) c)))
+         rfl)))))
+;; a character of three bytes, and of four
+(theorem rng3_at ((W Nat) (X Nat) (Y Nat) (hw (< W 16)) (hx (< X 64)) (hy (<= Y 63)))
+  (= (rng3 (+ (* (+ (* W 64) X) 64) Y)) (utf8_three (+ 224 W) (+ 128 X)))
+  (by (rw (rng3_round (+ (* W 64) X) Y hy)) (exact (x3 W X hw hx))))
+(theorem rng4_at
+  ((W Nat) (X Nat) (Y Nat) (Z Nat) (hw (< W 8)) (hx (< X 64)) (hy (<= Y 63)) (hz (<= Z 63)))
+  (= (rng4 (+ (* (+ (* (+ (* W 64) X) 64) Y) 64) Z)) (utf8_four (+ 240 W) (+ 128 X)))
+  (by
+    (have er (= (+ (* (+ (* (+ (* W 64) X) 64) Y) 64) Z) (+ (* (+ (* W 64) X) 4096) (+ (* Y 64) Z)))
+      (arith))
+    (rw er)
+    (have ht (<= (+ (* Y 64) Z) 4095) (arith hy hz))
+    (rw (rng4_round (+ (* W 64) X) (+ (* Y 64) Z) ht))
+    (exact (x4 W X hw hx))))
+;; a second byte that goes on no character fails the library's test of the two
+(theorem three_nc ((w UInt8) (x UInt8) (nx (Not (= (Nat.land (UInt8.toNat x) 192) 128))))
+  (= (utf8_three (UInt8.toNat w) (UInt8.toNat x)) false)
+  (by
+    (cases (utf8_three (UInt8.toNat w) (UInt8.toNat x)) e
+      ((false () rfl)
+       (true ()
+         (exact
+           (Bool.noConfusion
+             (Eq.trans (Eq.symm (not_cont_of x nx))
+               (And.right (And.right (utf8_three_range (UInt8.toNat w) (UInt8.toNat x) e)))))))))))
+(theorem four_nc ((w UInt8) (x UInt8) (nx (Not (= (Nat.land (UInt8.toNat x) 192) 128))))
+  (= (utf8_four (UInt8.toNat w) (UInt8.toNat x)) false)
+  (by
+    (cases (utf8_four (UInt8.toNat w) (UInt8.toNat x)) e
+      ((false () rfl)
+       (true ()
+         (exact
+           (Bool.noConfusion
+             (Eq.trans (Eq.symm (not_cont_of x nx))
+               (And.right (And.right (utf8_four_range (UInt8.toNat w) (UInt8.toNat x) e)))))))))))
+(theorem pc3 ((w UInt8) (x UInt8) (y UInt8) (c (= (Nat.land (UInt8.toNat w) 240) 224)))
+  (= (verify₃ w x y)
+    (Bool.and (utf8_three (UInt8.toNat w) (UInt8.toNat x)) (utf8_cont (UInt8.toNat y))))
+  (by
+    (rw (std.utf8.ByteArray.utf8DecodeChar?.verify₃.realize_1 w x y))
+    (show
+      (=
+        (if (or (isInvalidContinuationByte x) (isInvalidContinuationByte y)) false
+        (rng3 (UInt32.toNat (assemble₃Unchecked w x y))))
+        (Bool.and (utf8_three (UInt8.toNat w) (UInt8.toNat x)) (utf8_cont (UInt8.toNat y)))))
+    (rw (icb_eq x))
+    (rw (icb_eq y))
+    (rw (asm3_nat w x y))
+    (cases (Nat.decEq (Nat.land (UInt8.toNat x) 192) 128)
+      ((isFalse (nx) (rw (if_neg nx)) (rw (three_nc w x nx)) rfl)
+       (isTrue (cx) (rw (if_pos cx))
+         (cases (Nat.decEq (Nat.land (UInt8.toNat y) 192) 128)
+           ((isFalse (ny) (rw (if_neg ny)) (rw (not_cont_of y ny))
+              (rw (band_false (utf8_three (UInt8.toNat w) (UInt8.toNat x))))
+              rfl)
+            (isTrue (cy) (rw (if_pos cy)) (rw (cont_of y cy))
+              (rw (band_true (utf8_three (UInt8.toNat w) (UInt8.toNat x))))
+              (show
+                (=
+                  (rng3
+                    (+ (* (+ (* (Nat.land (UInt8.toNat w) 15) 64) (Nat.land (UInt8.toNat x) 63)) 64)
+                      (Nat.land (UInt8.toNat y) 63)))
+                  (utf8_three (UInt8.toNat w) (UInt8.toNat x))))
+              (rw
+                (rng3_at (Nat.land (UInt8.toNat w) 15) (Nat.land (UInt8.toNat x) 63)
+                  (Nat.land (UInt8.toNat y) 63)
+                  (Nat.lt_succ_of_le (land_le (UInt8.toNat w) 15))
+                  (Nat.lt_succ_of_le (land_le (UInt8.toNat x) 63))
+                  (land_le (UInt8.toNat y) 63)))
+              (rw (<- (v15 (UInt8.toNat w) (byte_lt w) c)))
+              (rw (<- (v63 (UInt8.toNat x) (byte_lt x) cx)))
+              rfl))))))))
+(theorem pc4 ((w UInt8) (x UInt8) (y UInt8) (z UInt8) (c (= (Nat.land (UInt8.toNat w) 248) 240)))
+  (= (verify₄ w x y z)
+    (Bool.and (utf8_four (UInt8.toNat w) (UInt8.toNat x))
+      (Bool.and (utf8_cont (UInt8.toNat y)) (utf8_cont (UInt8.toNat z)))))
+  (by
+    (rw (std.utf8.ByteArray.utf8DecodeChar?.verify₄.realize_1 w x y z))
+    (show
+      (=
+        (if
+          (or (or (isInvalidContinuationByte x) (isInvalidContinuationByte y))
+            (isInvalidContinuationByte z))
+          false
+          (rng4 (UInt32.toNat (assemble₄Unchecked w x y z))))
+        (Bool.and (utf8_four (UInt8.toNat w) (UInt8.toNat x))
+          (Bool.and (utf8_cont (UInt8.toNat y)) (utf8_cont (UInt8.toNat z))))))
+    (rw (icb_eq x))
+    (rw (icb_eq y))
+    (rw (icb_eq z))
+    (rw (asm4_nat w x y z))
+    (cases (Nat.decEq (Nat.land (UInt8.toNat x) 192) 128)
+      ((isFalse (nx) (rw (if_neg nx)) (rw (four_nc w x nx)) rfl)
+       (isTrue (cx) (rw (if_pos cx))
+         (cases (Nat.decEq (Nat.land (UInt8.toNat y) 192) 128)
+           ((isFalse (ny) (rw (if_neg ny)) (rw (not_cont_of y ny))
+              (show (= false (Bool.and (utf8_four (UInt8.toNat w) (UInt8.toNat x)) false)))
+              (rw (band_false (utf8_four (UInt8.toNat w) (UInt8.toNat x))))
+              rfl)
+            (isTrue (cy) (rw (if_pos cy)) (rw (cont_of y cy))
+              (cases (Nat.decEq (Nat.land (UInt8.toNat z) 192) 128)
+                ((isFalse (nz) (rw (if_neg nz)) (rw (not_cont_of z nz))
+                   (show (= false (Bool.and (utf8_four (UInt8.toNat w) (UInt8.toNat x)) false)))
+                   (rw (band_false (utf8_four (UInt8.toNat w) (UInt8.toNat x))))
+                   rfl)
+                 (isTrue (cz) (rw (if_pos cz)) (rw (cont_of z cz))
+                   (show
+                     (=
+                       (rng4
+                         (+
+                           (*
+                             (+
+                               (*
+                                 (+ (* (Nat.land (UInt8.toNat w) 7) 64)
+                                   (Nat.land (UInt8.toNat x) 63))
+                                 64)
+                               (Nat.land (UInt8.toNat y) 63))
+                             64)
+                           (Nat.land (UInt8.toNat z) 63)))
+                       (Bool.and (utf8_four (UInt8.toNat w) (UInt8.toNat x)) true)))
+                   (rw (band_true (utf8_four (UInt8.toNat w) (UInt8.toNat x))))
+                   (rw
+                     (rng4_at (Nat.land (UInt8.toNat w) 7) (Nat.land (UInt8.toNat x) 63)
+                       (Nat.land (UInt8.toNat y) 63)
+                       (Nat.land (UInt8.toNat z) 63)
+                       (Nat.lt_succ_of_le (land_le (UInt8.toNat w) 7))
+                       (Nat.lt_succ_of_le (land_le (UInt8.toNat x) 63))
+                       (land_le (UInt8.toNat y) 63)
+                       (land_le (UInt8.toNat z) 63)))
+                   (rw (<- (v7 (UInt8.toNat w) (byte_lt w) c)))
+                   (rw (<- (v63 (UInt8.toNat x) (byte_lt x) cx)))
+                   rfl)))))))))))
+;; ---- a byte array as the list the library walks ------------------------------------------------
+(def bytes_at ((b ByteArray) (i Nat)) (List Nat) (Bytes.listToNats (List.drop i (Bytes.toList b))))
+(theorem size_is ((b ByteArray)) (= (ByteArray.size b) (List.length (Bytes.toList b))) (by rfl))
+(theorem drop_getD ((l (List UInt8)))
+  (forall ((i Nat))
+    (-> (< i (List.length l))
+      (= (List.drop i l) (cons (List.getD l i (Byte.ofNat 0)) (List.drop (+ i 1) l)))))
+  (by
+    (induction l
+      ((nil () (intro i h) (exact (absurd h (Nat.not_lt_zero i))))
+       (cons (x r ih) (intro i)
+         (cases i
+           ((zero () (intro h) rfl)
+            (succ (j) (intro h)
+              (show (= (List.drop j r) (cons (List.getD r j (Byte.ofNat 0)) (List.drop (+ j 1) r))))
+              (exact (ih j (Nat.lt_of_succ_lt_succ h)))))))))))
+(theorem at_cons ((b ByteArray) (i Nat) (h (< i (ByteArray.size b))))
+  (= (bytes_at b i) (cons (UInt8.toNat (ByteArray.get b i h)) (bytes_at b (+ i 1))))
+  (by
+    (unfold bytes_at)
+    (rw (drop_getD (Bytes.toList b) i h))
+    (rw (std.string.ByteArray.get.realize_1 b i h))
+    rfl))
+(theorem at_nil ((b ByteArray) (i Nat) (h (Not (< i (ByteArray.size b))))) (= (bytes_at b i) nil)
+  (by
+    (unfold bytes_at)
+    (rw (@List.drop_eq_nil_of_le UInt8 (Bytes.toList b) i (Nat.le_of_not_lt h)))
+    rfl))
+;; ---- the library's decision at a first byte -----------------------------------------------------
+(theorem go_at ((a Nat) (t (List Nat)))
+  (= (utf8_go 0 (cons a t))
+    (if (utf8_one a) (utf8_go 0 t)
+    (if (utf8_lead2 a t) (utf8_go 1 t)
+    (if (utf8_lead3 a t) (utf8_go 2 t)
+    (if (utf8_lead4 a t) (utf8_go 3 t)
+    false)))))
+  (by (rw (utf8_go.eq_2 0 a t)) rfl))
+(theorem go_1 ((a Nat) (t (List Nat)) (e1 (= (utf8_one a) true)))
+  (= (utf8_go 0 (cons a t)) (utf8_go 0 t))
+  (by (rw (go_at a t)) (rw e1) rfl))
+(theorem go_l2 ((a Nat) (t (List Nat)) (n1 (= (utf8_one a) false)) (e2 (= (utf8_lead2 a t) true)))
+  (= (utf8_go 0 (cons a t)) (utf8_go 1 t))
+  (by (rw (go_at a t)) (rw n1) (rw e2) rfl))
+(theorem go_l3
+  ((a Nat)
+   (t (List Nat))
+   (n1 (= (utf8_one a) false))
+   (n2 (= (utf8_lead2 a t) false))
+   (e3 (= (utf8_lead3 a t) true)))
+  (= (utf8_go 0 (cons a t)) (utf8_go 2 t))
+  (by (rw (go_at a t)) (rw n1) (rw n2) (rw e3) rfl))
+(theorem go_l4
+  ((a Nat)
+   (t (List Nat))
+   (n1 (= (utf8_one a) false))
+   (n2 (= (utf8_lead2 a t) false))
+   (n3 (= (utf8_lead3 a t) false))
+   (e4 (= (utf8_lead4 a t) true)))
+  (= (utf8_go 0 (cons a t)) (utf8_go 3 t))
+  (by (rw (go_at a t)) (rw n1) (rw n2) (rw n3) (rw e4) rfl))
+(theorem go_none
+  ((a Nat)
+   (t (List Nat))
+   (n1 (= (utf8_one a) false))
+   (n2 (= (utf8_lead2 a t) false))
+   (n3 (= (utf8_lead3 a t) false))
+   (n4 (= (utf8_lead4 a t) false)))
+  (= (utf8_go 0 (cons a t)) false)
+  (by (rw (go_at a t)) (rw n1) (rw n2) (rw n3) (rw n4) rfl))
+;; a first byte outside a test's range fails it, and so does the look-ahead of that length
+(theorem two_f ((a Nat) (h (Not (And (<= 194 a) (<= a 223))))) (= (utf8_two a) false)
+  (by (cases (utf8_two a) e ((false () rfl) (true () (exact (absurd (utf8_two_range a e) h)))))))
+(theorem three_f ((a Nat) (h (Not (And (<= 224 a) (<= a 239)))) (b Nat)) (= (utf8_three a b) false)
+  (by
+    (cases (utf8_three a b) e
+      ((false () rfl)
+       (true ()
+         (exact
+           (absurd
+             (And.intro (And.left (utf8_three_range a b e))
+               (And.left (And.right (utf8_three_range a b e))))
+             h)))))))
+(theorem four_f ((a Nat) (h (Not (And (<= 240 a) (<= a 244)))) (b Nat)) (= (utf8_four a b) false)
+  (by
+    (cases (utf8_four a b) e
+      ((false () rfl)
+       (true ()
+         (exact
+           (absurd
+             (And.intro (And.left (utf8_four_range a b e))
+               (And.left (And.right (utf8_four_range a b e))))
+             h)))))))
+(theorem lead2_f ((a Nat) (t (List Nat)) (h (= (utf8_two a) false))) (= (utf8_lead2 a t) false)
+  (by
+    (cases t
+      ((nil () rfl) (cons (b r) (show (= (Bool.and (utf8_two a) (utf8_cont b)) false)) (rw h) rfl)))))
+(theorem lead3_f ((a Nat) (t (List Nat)) (h (forall ((b Nat)) (= (utf8_three a b) false))))
+  (= (utf8_lead3 a t) false)
+  (by
+    (cases t
+      ((nil () rfl)
+       (cons (b r)
+         (cases r
+           ((nil () rfl)
+            (cons (c r2) (show (= (Bool.and (utf8_three a b) (utf8_cont c)) false)) (rw (h b)) rfl))))))))
+(theorem lead4_f ((a Nat) (t (List Nat)) (h (forall ((b Nat)) (= (utf8_four a b) false))))
+  (= (utf8_lead4 a t) false)
+  (by
+    (cases t
+      ((nil () rfl)
+       (cons (b r)
+         (cases r
+           ((nil () rfl)
+            (cons (c r2)
+              (cases r2
+                ((nil () rfl)
+                 (cons (d r3)
+                   (show (= (Bool.and (utf8_four a b) (Bool.and (utf8_cont c) (utf8_cont d))) false))
+                   (rw (h b))
+                   rfl)))))))))))
+
+;; ---- a first byte's class, as Lean tests its bits, and where the byte lies -----------------------
+(theorem one_of ((w UInt8) (c (= (Nat.land (UInt8.toNat w) 128) 0)))
+  (= (utf8_one (UInt8.toNat w)) true)
+  (exact
+    (Eq.trans (Eq.symm (e128 (UInt8.toNat w) (byte_lt w)))
+      (beq_t (Nat.land (UInt8.toNat w) 128) 0 c))))
+(theorem not_one_of ((w UInt8) (n (Not (= (Nat.land (UInt8.toNat w) 128) 0))))
+  (= (utf8_one (UInt8.toNat w)) false)
+  (exact
+    (Eq.trans (Eq.symm (e128 (UInt8.toNat w) (byte_lt w)))
+      (beq_f (Nat.land (UInt8.toNat w) 128) 0 n))))
+(theorem rng_224 ((w UInt8) (c (= (Nat.land (UInt8.toNat w) 224) 192)))
+  (And (<= 192 (UInt8.toNat w)) (<= (UInt8.toNat w) 223))
+  (by
+    (have t (= (Bool.and (Nat.ble 192 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 223)) true)
+      (exact
+        (Eq.trans (Eq.symm (e224 (UInt8.toNat w) (byte_lt w)))
+          (beq_t (Nat.land (UInt8.toNat w) 224) 192 c))))
+    (exact
+      (And.intro
+        (Nat.le_of_ble_eq_true
+          (band_l (Nat.ble 192 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 223) t))
+        (Nat.le_of_ble_eq_true
+          (band_r (Nat.ble 192 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 223) t))))))
+(theorem rng_240 ((w UInt8) (c (= (Nat.land (UInt8.toNat w) 240) 224)))
+  (And (<= 224 (UInt8.toNat w)) (<= (UInt8.toNat w) 239))
+  (by
+    (have t (= (Bool.and (Nat.ble 224 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 239)) true)
+      (exact
+        (Eq.trans (Eq.symm (e240 (UInt8.toNat w) (byte_lt w)))
+          (beq_t (Nat.land (UInt8.toNat w) 240) 224 c))))
+    (exact
+      (And.intro
+        (Nat.le_of_ble_eq_true
+          (band_l (Nat.ble 224 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 239) t))
+        (Nat.le_of_ble_eq_true
+          (band_r (Nat.ble 224 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 239) t))))))
+(theorem rng_248 ((w UInt8) (c (= (Nat.land (UInt8.toNat w) 248) 240)))
+  (And (<= 240 (UInt8.toNat w)) (<= (UInt8.toNat w) 247))
+  (by
+    (have t (= (Bool.and (Nat.ble 240 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 247)) true)
+      (exact
+        (Eq.trans (Eq.symm (e248 (UInt8.toNat w) (byte_lt w)))
+          (beq_t (Nat.land (UInt8.toNat w) 248) 240 c))))
+    (exact
+      (And.intro
+        (Nat.le_of_ble_eq_true
+          (band_l (Nat.ble 240 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 247) t))
+        (Nat.le_of_ble_eq_true
+          (band_r (Nat.ble 240 (UInt8.toNat w)) (Nat.ble (UInt8.toNat w) 247) t))))))
+;; a byte of no class goes on a character, or is past every first byte
+(def pnone ((n Nat)) Bool
+  (if (Nat.beq (Nat.land n 128) 0) true
+  (if (Nat.beq (Nat.land n 224) 192) true
+  (if (Nat.beq (Nat.land n 240) 224) true
+  (if (Nat.beq (Nat.land n 248) 240) true
+  (Bool.or (Nat.ble n 191) (Nat.ble 248 n)))))))
+(theorem pnone_all () (= (all_below pnone 256) true) (by rfl))
+(theorem bor_elim
+  ((x Bool)
+   (y Bool)
+   (P Prop)
+   (h (= (Bool.or x y) true))
+   (hx (-> (= x true) P))
+   (hy (-> (= y true) P)))
+  P
+  (by (cases x ((false () (exact (hy h))) (true () (exact (hx (Eq.refl true))))))))
+(theorem rng_none
+  ((w UInt8)
+   (n0 (Not (= (Nat.land (UInt8.toNat w) 128) 0)))
+   (n1 (Not (= (Nat.land (UInt8.toNat w) 224) 192)))
+   (n2 (Not (= (Nat.land (UInt8.toNat w) 240) 224)))
+   (n3 (Not (= (Nat.land (UInt8.toNat w) 248) 240))))
+  (Or (<= (UInt8.toNat w) 191) (<= 248 (UInt8.toNat w)))
+  (by
+    (have t (= (pnone (UInt8.toNat w)) true)
+      (exact (all_below_spec pnone 256 pnone_all (UInt8.toNat w) (byte_lt w))))
+    (have t2 (= (Bool.or (Nat.ble (UInt8.toNat w) 191) (Nat.ble 248 (UInt8.toNat w))) true)
+      (rw (<- t))
+      (unfold pnone)
+      (rw (beq_f (Nat.land (UInt8.toNat w) 128) 0 n0))
+      (rw (beq_f (Nat.land (UInt8.toNat w) 224) 192 n1))
+      (rw (beq_f (Nat.land (UInt8.toNat w) 240) 224 n2))
+      (rw (beq_f (Nat.land (UInt8.toNat w) 248) 240 n3))
+      rfl)
+    (exact
+      (bor_elim (Nat.ble (UInt8.toNat w) 191) (Nat.ble 248 (UInt8.toNat w))
+        (Or (<= (UInt8.toNat w) 191) (<= 248 (UInt8.toNat w)))
+        t2
+        (fun ((e (= (Nat.ble (UInt8.toNat w) 191) true))) (Or.inl (Nat.le_of_ble_eq_true e)))
+        (fun ((e (= (Nat.ble 248 (UInt8.toNat w)) true))) (Or.inr (Nat.le_of_ble_eq_true e)))))))
+;; ---- one character of a byte array: Lean's test at an index against the library's decision -----
+(theorem step1
+  ((b ByteArray)
+   (i Nat)
+   (h (< i (ByteArray.size b)))
+   (c (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 128) 0)))
+  (= (utf8_go 0 (bytes_at b i))
+    (if (Text.validFirst b i (ByteArray.get b i h)) (utf8_go 0 (bytes_at b (+ i 1))) false))
+  (by
+    (rw (Text.validFirst.eq_1 b i (ByteArray.get b i h)))
+    (rw (if_pos c))
+    (rw (at_cons b i h))
+    (rw
+      (go_1 (UInt8.toNat (ByteArray.get b i h)) (bytes_at b (+ i 1))
+        (one_of (ByteArray.get b i h) c)))
+    rfl))
+(theorem step2
+  ((b ByteArray)
+   (i Nat)
+   (h (< i (ByteArray.size b)))
+   (n0 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 128) 0)))
+   (c (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 224) 192)))
+  (= (utf8_go 0 (bytes_at b i))
+    (if (Text.validFirst b i (ByteArray.get b i h)) (utf8_go 0 (bytes_at b (+ i 2))) false))
+  (by
+    (rw (Text.validFirst.eq_1 b i (ByteArray.get b i h)))
+    (rw (if_neg n0))
+    (rw (if_pos c))
+    (rw (at_cons b i h))
+    (have m1 (= (utf8_one (UInt8.toNat (ByteArray.get b i h))) false)
+      (exact (not_one_of (ByteArray.get b i h) n0)))
+    (have r
+      (And (<= 192 (UInt8.toNat (ByteArray.get b i h))) (<= (UInt8.toNat (ByteArray.get b i h)) 223))
+      (exact (rng_224 (ByteArray.get b i h) c)))
+    (have f3 (forall ((x Nat)) (= (utf8_three (UInt8.toNat (ByteArray.get b i h)) x) false))
+      (intro x)
+      (apply three_f ((intro q) (arith (And.left q) (And.right r)))))
+    (have f4 (forall ((x Nat)) (= (utf8_four (UInt8.toNat (ByteArray.get b i h)) x) false))
+      (intro x)
+      (apply four_f ((intro q) (arith (And.left q) (And.right r)))))
+    (cases (Nat.decLt (+ i 1) (ByteArray.size b))
+      ((isFalse (h1) (rw (at_nil b (+ i 1) h1))
+         (rw
+           (go_none (UInt8.toNat (ByteArray.get b i h)) nil m1 (Eq.refl false) (Eq.refl false)
+             (Eq.refl false)))
+         rfl)
+       (isTrue (h1) (rw (at_cons b (+ i 1) h1))
+         (show
+           (=
+             (utf8_go 0
+               (cons (UInt8.toNat (ByteArray.get b i h))
+                 (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) (bytes_at b (+ i 2)))))
+             (if (verify₂ (ByteArray.get b i h) (ByteArray.get b (+ i 1) h1))
+               (utf8_go 0 (bytes_at b (+ i 2)))
+               false)))
+         (rw (pc2 (ByteArray.get b i h) (ByteArray.get b (+ i 1) h1) c))
+         (cases
+           (Bool.and (utf8_two (UInt8.toNat (ByteArray.get b i h)))
+             (utf8_cont (UInt8.toNat (ByteArray.get b (+ i 1) h1))))
+           ev
+           ((false ()
+              (rw
+                (go_none (UInt8.toNat (ByteArray.get b i h))
+                  (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) (bytes_at b (+ i 2)))
+                  m1
+                  ev
+                  (lead3_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) (bytes_at b (+ i 2)))
+                    f3)
+                  (lead4_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) (bytes_at b (+ i 2)))
+                    f4)))
+              rfl)
+            (true ()
+              (rw
+                (go_l2 (UInt8.toNat (ByteArray.get b i h))
+                  (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) (bytes_at b (+ i 2)))
+                  m1
+                  ev))
+              rfl))))))))
+(theorem step3
+  ((b ByteArray)
+   (i Nat)
+   (h (< i (ByteArray.size b)))
+   (n0 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 128) 0)))
+   (n1 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 224) 192)))
+   (c (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 240) 224)))
+  (= (utf8_go 0 (bytes_at b i))
+    (if (Text.validFirst b i (ByteArray.get b i h)) (utf8_go 0 (bytes_at b (+ i 3))) false))
+  (by
+    (rw (Text.validFirst.eq_1 b i (ByteArray.get b i h)))
+    (rw (if_neg n0))
+    (rw (if_neg n1))
+    (rw (if_pos c))
+    (rw (at_cons b i h))
+    (have m1 (= (utf8_one (UInt8.toNat (ByteArray.get b i h))) false)
+      (exact (not_one_of (ByteArray.get b i h) n0)))
+    (have r
+      (And (<= 224 (UInt8.toNat (ByteArray.get b i h))) (<= (UInt8.toNat (ByteArray.get b i h)) 239))
+      (exact (rng_240 (ByteArray.get b i h) c)))
+    (have m2 (= (utf8_two (UInt8.toNat (ByteArray.get b i h))) false)
+      (apply two_f ((intro q) (arith (And.right q) (And.left r)))))
+    (have f4 (forall ((x Nat)) (= (utf8_four (UInt8.toNat (ByteArray.get b i h)) x) false))
+      (intro x)
+      (apply four_f ((intro q) (arith (And.left q) (And.right r)))))
+    (cases (Nat.decLt (+ i 2) (ByteArray.size b))
+      ((isFalse (h2)
+         (cases (Nat.decLt (+ i 1) (ByteArray.size b))
+           ((isFalse (h1) (rw (at_nil b (+ i 1) h1))
+              (rw
+                (go_none (UInt8.toNat (ByteArray.get b i h)) nil m1 (Eq.refl false) (Eq.refl false)
+                  (Eq.refl false)))
+              rfl)
+            (isTrue (h1) (rw (at_cons b (+ i 1) h1)) (rw (at_nil b (+ (+ i 1) 1) h2))
+              (rw
+                (go_none (UInt8.toNat (ByteArray.get b i h))
+                  (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) nil)
+                  m1
+                  (lead2_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) nil)
+                    m2)
+                  (Eq.refl false)
+                  (Eq.refl false)))
+              rfl))))
+       (isTrue (h2) (have h1 (< (+ i 1) (ByteArray.size b)) (arith h2)) (rw (at_cons b (+ i 1) h1))
+         (rw (at_cons b (+ (+ i 1) 1) h2))
+         (show
+           (=
+             (utf8_go 0
+               (cons (UInt8.toNat (ByteArray.get b i h))
+                 (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                   (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2)) (bytes_at b (+ i 3))))))
+             (if
+               (verify₃ (ByteArray.get b i h) (ByteArray.get b (+ i 1) h1)
+                 (ByteArray.get b (+ i 2) h2))
+               (utf8_go 0 (bytes_at b (+ i 3)))
+               false)))
+         (rw (pc3 (ByteArray.get b i h) (ByteArray.get b (+ i 1) h1) (ByteArray.get b (+ i 2) h2) c))
+         (cases
+           (Bool.and
+             (utf8_three (UInt8.toNat (ByteArray.get b i h))
+               (UInt8.toNat (ByteArray.get b (+ i 1) h1)))
+             (utf8_cont (UInt8.toNat (ByteArray.get b (+ i 2) h2))))
+           ev
+           ((false ()
+              (rw
+                (go_none (UInt8.toNat (ByteArray.get b i h))
+                  (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2)) (bytes_at b (+ i 3))))
+                  m1
+                  (lead2_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2)) (bytes_at b (+ i 3))))
+                    m2)
+                  ev
+                  (lead4_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2)) (bytes_at b (+ i 3))))
+                    f4)))
+              rfl)
+            (true ()
+              (rw
+                (go_l3 (UInt8.toNat (ByteArray.get b i h))
+                  (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2)) (bytes_at b (+ i 3))))
+                  m1
+                  (lead2_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2)) (bytes_at b (+ i 3))))
+                    m2)
+                  ev))
+              rfl))))))))
+(theorem step4
+  ((b ByteArray)
+   (i Nat)
+   (h (< i (ByteArray.size b)))
+   (n0 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 128) 0)))
+   (n1 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 224) 192)))
+   (n2 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 240) 224)))
+   (c (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 248) 240)))
+  (= (utf8_go 0 (bytes_at b i))
+    (if (Text.validFirst b i (ByteArray.get b i h)) (utf8_go 0 (bytes_at b (+ i 4))) false))
+  (by
+    (rw (Text.validFirst.eq_1 b i (ByteArray.get b i h)))
+    (rw (if_neg n0))
+    (rw (if_neg n1))
+    (rw (if_neg n2))
+    (rw (if_pos c))
+    (rw (at_cons b i h))
+    (have m1 (= (utf8_one (UInt8.toNat (ByteArray.get b i h))) false)
+      (exact (not_one_of (ByteArray.get b i h) n0)))
+    (have r
+      (And (<= 240 (UInt8.toNat (ByteArray.get b i h))) (<= (UInt8.toNat (ByteArray.get b i h)) 247))
+      (exact (rng_248 (ByteArray.get b i h) c)))
+    (have m2 (= (utf8_two (UInt8.toNat (ByteArray.get b i h))) false)
+      (apply two_f ((intro q) (arith (And.right q) (And.left r)))))
+    (have f3 (forall ((x Nat)) (= (utf8_three (UInt8.toNat (ByteArray.get b i h)) x) false))
+      (intro x)
+      (apply three_f ((intro q) (arith (And.right q) (And.left r)))))
+    (cases (Nat.decLt (+ i 3) (ByteArray.size b))
+      ((isFalse (h3)
+         (cases (Nat.decLt (+ i 1) (ByteArray.size b))
+           ((isFalse (h1) (rw (at_nil b (+ i 1) h1))
+              (rw
+                (go_none (UInt8.toNat (ByteArray.get b i h)) nil m1 (Eq.refl false) (Eq.refl false)
+                  (Eq.refl false)))
+              rfl)
+            (isTrue (h1) (rw (at_cons b (+ i 1) h1))
+              (cases (Nat.decLt (+ i 2) (ByteArray.size b))
+                ((isFalse (h2) (rw (at_nil b (+ (+ i 1) 1) h2))
+                   (rw
+                     (go_none (UInt8.toNat (ByteArray.get b i h))
+                       (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) nil)
+                       m1
+                       (lead2_f (UInt8.toNat (ByteArray.get b i h))
+                         (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) nil)
+                         m2)
+                       (lead3_f (UInt8.toNat (ByteArray.get b i h))
+                         (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1)) nil)
+                         f3)
+                       (Eq.refl false)))
+                   rfl)
+                 (isTrue (h2) (rw (at_cons b (+ (+ i 1) 1) h2))
+                   (rw (at_nil b (+ (+ (+ i 1) 1) 1) h3))
+                   (rw
+                     (go_none (UInt8.toNat (ByteArray.get b i h))
+                       (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                         (cons (UInt8.toNat (ByteArray.get b (+ (+ i 1) 1) h2)) nil))
+                       m1
+                       (lead2_f (UInt8.toNat (ByteArray.get b i h))
+                         (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                           (cons (UInt8.toNat (ByteArray.get b (+ (+ i 1) 1) h2)) nil))
+                         m2)
+                       (lead3_f (UInt8.toNat (ByteArray.get b i h))
+                         (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                           (cons (UInt8.toNat (ByteArray.get b (+ (+ i 1) 1) h2)) nil))
+                         f3)
+                       (Eq.refl false)))
+                   rfl)))))))
+       (isTrue (h3) (have h1 (< (+ i 1) (ByteArray.size b)) (arith h3))
+         (have h2 (< (+ i 2) (ByteArray.size b)) (arith h3))
+         (rw (at_cons b (+ i 1) h1))
+         (rw (at_cons b (+ (+ i 1) 1) h2))
+         (rw (at_cons b (+ (+ (+ i 1) 1) 1) h3))
+         (show
+           (=
+             (utf8_go 0
+               (cons (UInt8.toNat (ByteArray.get b i h))
+                 (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                   (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2))
+                     (cons (UInt8.toNat (ByteArray.get b (+ i 3) h3)) (bytes_at b (+ i 4)))))))
+             (if
+               (verify₄ (ByteArray.get b i h) (ByteArray.get b (+ i 1) h1)
+                 (ByteArray.get b (+ i 2) h2)
+                 (ByteArray.get b (+ i 3) h3))
+               (utf8_go 0 (bytes_at b (+ i 4)))
+               false)))
+         (rw
+           (pc4 (ByteArray.get b i h) (ByteArray.get b (+ i 1) h1) (ByteArray.get b (+ i 2) h2)
+             (ByteArray.get b (+ i 3) h3)
+             c))
+         (cases
+           (Bool.and
+             (utf8_four (UInt8.toNat (ByteArray.get b i h))
+               (UInt8.toNat (ByteArray.get b (+ i 1) h1)))
+             (Bool.and (utf8_cont (UInt8.toNat (ByteArray.get b (+ i 2) h2)))
+               (utf8_cont (UInt8.toNat (ByteArray.get b (+ i 3) h3)))))
+           ev
+           ((false ()
+              (rw
+                (go_none (UInt8.toNat (ByteArray.get b i h))
+                  (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 3) h3)) (bytes_at b (+ i 4)))))
+                  m1
+                  (lead2_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2))
+                        (cons (UInt8.toNat (ByteArray.get b (+ i 3) h3)) (bytes_at b (+ i 4)))))
+                    m2)
+                  (lead3_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2))
+                        (cons (UInt8.toNat (ByteArray.get b (+ i 3) h3)) (bytes_at b (+ i 4)))))
+                    f3)
+                  ev))
+              rfl)
+            (true ()
+              (rw
+                (go_l4 (UInt8.toNat (ByteArray.get b i h))
+                  (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 3) h3)) (bytes_at b (+ i 4)))))
+                  m1
+                  (lead2_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2))
+                        (cons (UInt8.toNat (ByteArray.get b (+ i 3) h3)) (bytes_at b (+ i 4)))))
+                    m2)
+                  (lead3_f (UInt8.toNat (ByteArray.get b i h))
+                    (cons (UInt8.toNat (ByteArray.get b (+ i 1) h1))
+                      (cons (UInt8.toNat (ByteArray.get b (+ i 2) h2))
+                        (cons (UInt8.toNat (ByteArray.get b (+ i 3) h3)) (bytes_at b (+ i 4)))))
+                    f3)
+                  ev))
+              rfl))))))))
+(theorem step5
+  ((b ByteArray)
+   (i Nat)
+   (h (< i (ByteArray.size b)))
+   (n0 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 128) 0)))
+   (n1 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 224) 192)))
+   (n2 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 240) 224)))
+   (n3 (Not (= (Nat.land (UInt8.toNat (ByteArray.get b i h)) 248) 240))))
+  (= (utf8_go 0 (bytes_at b i))
+    (if (Text.validFirst b i (ByteArray.get b i h)) (utf8_go 0 (bytes_at b (+ i 4))) false))
+  (by
+    (rw (Text.validFirst.eq_1 b i (ByteArray.get b i h)))
+    (rw (if_neg n0))
+    (rw (if_neg n1))
+    (rw (if_neg n2))
+    (rw (if_neg n3))
+    (rw (at_cons b i h))
+    (have m1 (= (utf8_one (UInt8.toNat (ByteArray.get b i h))) false)
+      (exact (not_one_of (ByteArray.get b i h) n0)))
+    (have r
+      (Or (<= (UInt8.toNat (ByteArray.get b i h)) 191) (<= 248 (UInt8.toNat (ByteArray.get b i h))))
+      (exact (rng_none (ByteArray.get b i h) n0 n1 n2 n3)))
+    (have m2 (= (utf8_two (UInt8.toNat (ByteArray.get b i h))) false)
+      (apply two_f
+        ((intro q)
+         (cases r ((inl (lo) (arith (And.left q) lo)) (inr (hi) (arith (And.right q) hi)))))))
+    (have f3 (forall ((x Nat)) (= (utf8_three (UInt8.toNat (ByteArray.get b i h)) x) false))
+      (intro x)
+      (apply three_f
+        ((intro q)
+         (cases r ((inl (lo) (arith (And.left q) lo)) (inr (hi) (arith (And.right q) hi)))))))
+    (have f4 (forall ((x Nat)) (= (utf8_four (UInt8.toNat (ByteArray.get b i h)) x) false))
+      (intro x)
+      (apply four_f
+        ((intro q)
+         (cases r ((inl (lo) (arith (And.left q) lo)) (inr (hi) (arith (And.right q) hi)))))))
+    (rw
+      (go_none (UInt8.toNat (ByteArray.get b i h)) (bytes_at b (+ i 1)) m1
+        (lead2_f (UInt8.toNat (ByteArray.get b i h)) (bytes_at b (+ i 1)) m2)
+        (lead3_f (UInt8.toNat (ByteArray.get b i h)) (bytes_at b (+ i 1)) f3)
+        (lead4_f (UInt8.toNat (ByteArray.get b i h)) (bytes_at b (+ i 1)) f4)))
+    rfl))
+;; ---- Lean's loop over a byte array is the library's decision of its bytes ------------------------
+(theorem vat ((b ByteArray) (i Nat) (h (< i (ByteArray.size b))))
+  (= (ByteArray.validateUTF8At b i) (Text.validFirst b i (ByteArray.get b i h)))
+  (by (rw (validAt_eq b i)) (rw (dif_pos h)) rfl))
+;; a class's step, its length and the loop's hypothesis give the loop's step
+(theorem walk_class
+  ((b ByteArray)
+   (i Nat)
+   (h (< i (ByteArray.size b)))
+   (K Nat)
+   (hK (< 0 K))
+   (ih
+     (forall ((j Nat))
+       (-> (< (- (ByteArray.size b) j) (- (ByteArray.size b) i))
+         (= (Text.validGo b j) (utf8_go 0 (bytes_at b j))))))
+   (eK
+     (forall ((pf (UInt8.IsUTF8FirstByte (ByteArray.get b i h))))
+       (= (UInt8.utf8ByteSize (ByteArray.get b i h) pf) K)))
+   (st
+     (= (utf8_go 0 (bytes_at b i))
+       (if (Text.validFirst b i (ByteArray.get b i h)) (utf8_go 0 (bytes_at b (+ i K))) false))))
+  (=
+    (dif hv (ByteArray.validateUTF8At b i)
+      (Text.validGo b
+        (+ i
+          (UInt8.utf8ByteSize (ByteArray.get b i h)
+            (@ByteArray.isUTF8FirstByte_of_validateUTF8At b i hv))))
+      Bool.false)
+    (utf8_go 0 (bytes_at b i)))
+  (by
+    (have ev (= (ByteArray.validateUTF8At b i) (Text.validFirst b i (ByteArray.get b i h)))
+      (exact (vat b i h)))
+    (have dec (< (- (ByteArray.size b) (+ i K)) (- (ByteArray.size b) i))
+      (apply Nat.sub_lt_sub_left ((exact h)) ((apply Nat.lt_add_of_pos_right ((exact hK))))))
+    (apply (bool_split (ByteArray.validateUTF8At b i))
+      ((intro hv)
+       (rw (dif_pos hv))
+       (rw (eK (@ByteArray.isUTF8FirstByte_of_validateUTF8At b i hv)))
+       (rw (ih (+ i K) dec))
+       (rw st)
+       (rw (<- ev))
+       (rw hv)
+       rfl)
+      ((intro hv) (rw (dif_neg (ne_true_of_eq_false hv))) (rw st) (rw (<- ev)) (rw hv) rfl))))
+(theorem walk_step
+  ((b ByteArray)
+   (i Nat)
+   (h (< i (ByteArray.size b)))
+   (ih
+     (forall ((j Nat))
+       (-> (< (- (ByteArray.size b) j) (- (ByteArray.size b) i))
+         (= (Text.validGo b j) (utf8_go 0 (bytes_at b j)))))))
+  (=
+    (dif hv (ByteArray.validateUTF8At b i)
+      (Text.validGo b
+        (+ i
+          (UInt8.utf8ByteSize (ByteArray.get b i h)
+            (@ByteArray.isUTF8FirstByte_of_validateUTF8At b i hv))))
+      Bool.false)
+    (utf8_go 0 (bytes_at b i)))
+  (by
+    (cases (Nat.decEq (Nat.land (UInt8.toNat (ByteArray.get b i h)) 128) 0)
+      ((isTrue (c)
+         (apply (walk_class b i h 1) ((decide)) ((exact ih))
+           ((intro pf) (rw (byteSize_eq (ByteArray.get b i h) pf)) (rw (if_pos c)) rfl)
+           ((exact (step1 b i h c)))))
+       (isFalse (n0)
+         (cases (Nat.decEq (Nat.land (UInt8.toNat (ByteArray.get b i h)) 224) 192)
+           ((isTrue (c)
+              (apply (walk_class b i h 2) ((decide)) ((exact ih))
+                ((intro pf)
+                 (rw (byteSize_eq (ByteArray.get b i h) pf))
+                 (rw (if_neg n0))
+                 (rw (if_pos c))
+                 rfl)
+                ((exact (step2 b i h n0 c)))))
+            (isFalse (n1)
+              (cases (Nat.decEq (Nat.land (UInt8.toNat (ByteArray.get b i h)) 240) 224)
+                ((isTrue (c)
+                   (apply (walk_class b i h 3) ((decide)) ((exact ih))
+                     ((intro pf)
+                      (rw (byteSize_eq (ByteArray.get b i h) pf))
+                      (rw (if_neg n0))
+                      (rw (if_neg n1))
+                      (rw (if_pos c))
+                      rfl)
+                     ((exact (step3 b i h n0 n1 c)))))
+                 (isFalse (n2)
+                   (apply (walk_class b i h 4) ((decide)) ((exact ih))
+                     ((intro pf)
+                      (rw (byteSize_eq (ByteArray.get b i h) pf))
+                      (rw (if_neg n0))
+                      (rw (if_neg n1))
+                      (rw (if_neg n2))
+                      rfl)
+                     ((cases (Nat.decEq (Nat.land (UInt8.toNat (ByteArray.get b i h)) 248) 240)
+                        ((isTrue (c) (exact (step4 b i h n0 n1 n2 c)))
+                         (isFalse (n3) (exact (step5 b i h n0 n1 n2 n3))))))))))))))))))
+(theorem walk_all ((b ByteArray) (i Nat)) (= (Text.validGo b i) (utf8_go 0 (bytes_at b i)))
+  (by
+    (wf i (- (ByteArray.size b) i) ih (rw Text.validGo.eq_1)
+      (cases (Nat.decLt i (ByteArray.size b))
+        ((isTrue (h) (exact (walk_step b i h ih))) (isFalse (h) (rw (at_nil b i h)) rfl))))))
+;; Lean's validator is the library's decision
+(theorem validateUTF8_eq_utf8_ok ((b ByteArray))
+  (= (ByteArray.validateUTF8 b) (utf8_ok (Bytes.toNats b)))
+  (by
+    (show
+      (= (ByteArray.validateUTF8.go b 0 (Nat.zero_le (ByteArray.size b))) (utf8_go 0 (bytes_at b 0))))
+    (rw (validGo_eq b 0 (Nat.zero_le (ByteArray.size b))))
+    (exact (walk_all b 0))))
+;; and so the library's definition of well-formed UTF-8 is Lean's
+(theorem utf8_iff_isValidUTF8 ((b ByteArray))
+  (Iff (Utf8 (Bytes.toNats b)) (ByteArray.IsValidUTF8 b))
+  (exact
+    (Iff.intro
+      (fun ((h (Utf8 (Bytes.toNats b))))
+        (Iff.mp (@ByteArray.validateUTF8_eq_true_iff b)
+          (Eq.trans (validateUTF8_eq_utf8_ok b) (utf8_ok_complete (Bytes.toNats b) h))))
+      (fun ((h (ByteArray.IsValidUTF8 b)))
+        (utf8_ok_sound (Bytes.toNats b)
+          (Eq.trans (Eq.symm (validateUTF8_eq_utf8_ok b))
+            (Iff.mpr (@ByteArray.validateUTF8_eq_true_iff b) h)))))))
+;; ---- numbers that are bytes go to a byte array and back -------------------------------------------
+(theorem rt_cons
+  ((a Nat) (r (List Nat)) (ha (< a 256)) (ih (= (Bytes.listToNats (Bytes.listOfNats r)) r)))
+  (= (Bytes.listToNats (Bytes.listOfNats (cons a r))) (cons a r))
+  (by
+    (show (= (cons (Nat.mod a 256) (Bytes.listToNats (Bytes.listOfNats r))) (cons a r)))
+    (rw (Nat.mod_eq_of_lt ha))
+    (rw ih)
+    rfl))
+(theorem lt256 ((a Nat) (n Nat) (h (<= a n)) (c (= (Nat.ble n 255) true))) (< a 256)
+  (exact (Nat.lt_succ_of_le (Nat.le_trans h (Nat.le_of_ble_eq_true c)))))
+(theorem cont_lt ((b Nat) (h (= (utf8_cont b) true))) (< b 256)
+  (exact
+    (lt256 b 191 (Nat.le_of_ble_eq_true (band_r (Nat.ble 128 b) (Nat.ble b 191) h)) (Eq.refl true))))
+;; a list the definition holds goes to a byte array and back: each of its numbers is a byte
+(theorem toNats_ofNats_of_utf8 ((bs (List Nat)) (h (Utf8 bs)))
+  (= (Bytes.toNats (Bytes.ofNats bs)) bs)
+  (exact
+    (@Utf8.rec (fun ((zs (List Nat)) (_ (Utf8 zs))) (= (Bytes.listToNats (Bytes.listOfNats zs)) zs))
+      (Eq.refl (@List.nil Nat))
+      (fun
+        ((a Nat)
+         (r (List Nat))
+         (h1 (= (utf8_one a) true))
+         (hr (Utf8 r))
+         (ih (= (Bytes.listToNats (Bytes.listOfNats r)) r)))
+        (rt_cons a r (lt256 a 127 (Nat.le_of_ble_eq_true h1) (Eq.refl true)) ih))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (r (List Nat))
+         (h1 (= (utf8_two a) true))
+         (h2 (= (utf8_cont b) true))
+         (hr (Utf8 r))
+         (ih (= (Bytes.listToNats (Bytes.listOfNats r)) r)))
+        (rt_cons a (cons b r) (lt256 a 223 (And.right (utf8_two_range a h1)) (Eq.refl true))
+          (rt_cons b r (cont_lt b h2) ih)))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (c Nat)
+         (r (List Nat))
+         (h1 (= (utf8_three a b) true))
+         (h2 (= (utf8_cont c) true))
+         (hr (Utf8 r))
+         (ih (= (Bytes.listToNats (Bytes.listOfNats r)) r)))
+        (rt_cons a (cons b (cons c r))
+          (lt256 a 239 (And.left (And.right (utf8_three_range a b h1))) (Eq.refl true))
+          (rt_cons b (cons c r) (cont_lt b (And.right (And.right (utf8_three_range a b h1))))
+            (rt_cons c r (cont_lt c h2) ih))))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (c Nat)
+         (d Nat)
+         (r (List Nat))
+         (h1 (= (utf8_four a b) true))
+         (h2 (= (utf8_cont c) true))
+         (h3 (= (utf8_cont d) true))
+         (hr (Utf8 r))
+         (ih (= (Bytes.listToNats (Bytes.listOfNats r)) r)))
+        (rt_cons a (cons b (cons c (cons d r)))
+          (lt256 a 244 (And.left (And.right (utf8_four_range a b h1))) (Eq.refl true))
+          (rt_cons b (cons c (cons d r))
+            (cont_lt b (And.right (And.right (utf8_four_range a b h1))))
+            (rt_cons c (cons d r) (cont_lt c h2) (rt_cons d r (cont_lt d h3) ih)))))
+      bs
+      h)))
+(theorem ofNats_list ((l (List UInt8))) (= (Bytes.listOfNats (Bytes.listToNats l)) l)
+  (by
+    (induction l
+      ((nil () rfl)
+       (cons (x r ih)
+         (show
+           (= (cons (Byte.ofNat (UInt8.toNat x)) (Bytes.listOfNats (Bytes.listToNats r))) (cons x r)))
+         (rw ih)
+         (rw (Byte.ofNat_eq (UInt8.toNat x)))
+         (rw (@UInt8.ofNat_toNat x))
+         rfl)))))
+(theorem ofNats_toNats ((b ByteArray)) (= (Bytes.ofNats (Bytes.toNats b)) b)
+  (by
+    (show (= (Bytes.ofList (Bytes.listOfNats (Bytes.listToNats (Bytes.toList b)))) b))
+    (rw (ofNats_list (Bytes.toList b)))
+    (exact (Bytes.ofList_toList b))))
+;; so the library's text, as a byte array, is Lean's UTF-8
+(theorem isValidUTF8_ofNats ((bs (List Nat)) (h (Utf8 bs)))
+  (ByteArray.IsValidUTF8 (Bytes.ofNats bs))
+  (by
+    (apply (Iff.mp (utf8_iff_isValidUTF8 (Bytes.ofNats bs)))
+      ((rw (toNats_ofNats_of_utf8 bs h)) (exact h)))))
+;; and of any list of numbers: the definition holds it exactly where its numbers are bytes of
+;; a byte array valid for Lean
+(theorem utf8_iff_isValidUTF8_ofNats ((bs (List Nat)))
+  (Iff (Utf8 bs)
+    (And (= (Bytes.toNats (Bytes.ofNats bs)) bs) (ByteArray.IsValidUTF8 (Bytes.ofNats bs))))
+  (by
+    (apply Iff.intro
+      ((intro h) (exact (And.intro (toNats_ofNats_of_utf8 bs h) (isValidUTF8_ofNats bs h))))
+      ((intro q)
+       (rw (<- (And.left q)))
+       (exact (Iff.mpr (utf8_iff_isValidUTF8 (Bytes.ofNats bs)) (And.right q)))))))
+
+;; ---- the two types: a text of the library's and a `String` of Lean's, each the other -------------
+(def Text.toString ((s Text)) String
+  (String.ofByteArray (Bytes.ofNats (Text.toUTF8 s))
+    (isValidUTF8_ofNats (Text.toUTF8 s) (Text.valid s))))
+(def Text.ofString ((s String)) Text
+  (Text.fromUTF8 (Bytes.toNats (String.toByteArray s))
+    (Iff.mpr (utf8_iff_isValidUTF8 (String.toByteArray s)) (String.isValidUTF8 s))))
+(theorem Text.toUTF8_ofString ((s String))
+  (= (Text.toUTF8 (Text.ofString s)) (Bytes.toNats (String.toByteArray s)))
+  (by (unfold Text.ofString) (rw Text.toUTF8_fromUTF8) rfl))
+(theorem Text.toByteArray_toString ((s Text))
+  (= (String.toByteArray (Text.toString s)) (Bytes.ofNats (Text.toUTF8 s)))
+  (by rfl))
+;; a text of bytes with their evidence is Lean's `String` of the byte array with its own
+(theorem Text.toString_fromUTF8 ((bs (List Nat)) (h (Utf8 bs)))
+  (= (Text.toString (Text.fromUTF8 bs h))
+    (String.fromUTF8 (Bytes.ofNats bs) (isValidUTF8_ofNats bs h)))
+  (by
+    (apply
+      (Iff.mp
+        (@String.toByteArray_inj (Text.toString (Text.fromUTF8 bs h))
+          (String.fromUTF8 (Bytes.ofNats bs) (isValidUTF8_ofNats bs h))))
+      ((show (= (Bytes.ofNats (Text.toUTF8 (Text.fromUTF8 bs h))) (Bytes.ofNats bs)))
+       (rw (Text.toUTF8_fromUTF8 bs h))
+       rfl))))
+(theorem Text.ofString_toString ((s Text)) (= (Text.ofString (Text.toString s)) s)
+  (by
+    (apply (Text.ext (Text.ofString (Text.toString s)) s)
+      ((rw (Text.toUTF8_ofString (Text.toString s)))
+       (show (= (Bytes.toNats (Bytes.ofNats (Text.toUTF8 s))) (Text.toUTF8 s)))
+       (exact (toNats_ofNats_of_utf8 (Text.toUTF8 s) (Text.valid s)))))))
+(theorem Text.toString_ofString ((s String)) (= (Text.toString (Text.ofString s)) s)
+  (by
+    (apply (Iff.mp (@String.toByteArray_inj (Text.toString (Text.ofString s)) s))
+      ((show (= (Bytes.ofNats (Text.toUTF8 (Text.ofString s))) (String.toByteArray s)))
+       (rw (Text.toUTF8_ofString s))
+       (exact (ofNats_toNats (String.toByteArray s)))))))
+(theorem Text.toString_inj ((s Text) (t Text) (h (= (Text.toString s) (Text.toString t)))) (= s t)
+  (by (rw (<- (Text.ofString_toString s))) (rw (<- (Text.ofString_toString t))) (rw h) rfl))
+
+;; ---- each function is Lean's, a text taken to its `String` ------------------------------------------
+;; how many bytes
+(theorem len_ofNats ((ns (List Nat))) (= (List.length (Bytes.listOfNats ns)) (List.length ns))
+  (by
+    (induction ns
+      ((nil () rfl)
+       (cons (a r ih) (show (= (+ (List.length (Bytes.listOfNats r)) 1) (+ (List.length r) 1)))
+         (rw ih)
+         rfl)))))
+(theorem Text.utf8ByteSize_toString ((s Text))
+  (= (String.utf8ByteSize (Text.toString s)) (Text.utf8ByteSize s))
+  (by
+    (rw (Text.utf8ByteSize_is s))
+    (show (= (List.length (Bytes.listOfNats (Text.toUTF8 s))) (List.length (Text.toUTF8 s))))
+    (exact (len_ofNats (Text.toUTF8 s)))))
+;; two texts joined
+(theorem ofNats_append ((xs (List Nat)) (ys (List Nat)))
+  (= (Bytes.listOfNats (List.append xs ys))
+    (List.append (Bytes.listOfNats xs) (Bytes.listOfNats ys)))
+  (by
+    (induction xs
+      ((nil () rfl)
+       (cons (a r ih)
+         (show
+           (= (cons (Byte.ofNat a) (Bytes.listOfNats (List.append r ys)))
+             (cons (Byte.ofNat a) (List.append (Bytes.listOfNats r) (Bytes.listOfNats ys)))))
+         (rw ih)
+         rfl)))))
+(theorem ofNats_append_bytes ((xs (List Nat)) (ys (List Nat)))
+  (= (Bytes.ofNats (List.append xs ys)) (ByteArray.append (Bytes.ofNats xs) (Bytes.ofNats ys)))
+  (by
+    (rw (std.string.ByteArray.append.realize_1 (Bytes.ofNats xs) (Bytes.ofNats ys)))
+    (show
+      (= (Bytes.ofList (Bytes.listOfNats (List.append xs ys)))
+        (Bytes.ofList (List.append (Bytes.listOfNats xs) (Bytes.listOfNats ys)))))
+    (rw (ofNats_append xs ys))
+    rfl))
+(theorem Text.toString_append ((s Text) (t Text))
+  (= (Text.toString (Text.append s t)) (String.append (Text.toString s) (Text.toString t)))
+  (by
+    (apply
+      (Iff.mp
+        (@String.toByteArray_inj (Text.toString (Text.append s t))
+          (String.append (Text.toString s) (Text.toString t))))
+      ((show
+         (= (Bytes.ofNats (Text.toUTF8 (Text.append s t)))
+           (ByteArray.append (Bytes.ofNats (Text.toUTF8 s)) (Bytes.ofNats (Text.toUTF8 t)))))
+       (rw (Text.toUTF8_append s t))
+       (exact (ofNats_append_bytes (Text.toUTF8 s) (Text.toUTF8 t)))))))
+;; two texts compared
+(theorem Text.beq_of_eq ((s Text) (t Text) (e (= s t))) (= (Text.beq s t) true)
+  (by (rw e) (exact (Text.beq_self t))))
+(theorem Text.beq_iff_toString_eq ((s Text) (t Text))
+  (Iff (= (Text.beq s t) true) (= (Text.toString s) (Text.toString t)))
+  (exact
+    (Iff.intro
+      (fun ((h (= (Text.beq s t) true)))
+        (@congrArg Text String s t Text.toString (Text.eq_of_beq s t h)))
+      (fun ((h (= (Text.toString s) (Text.toString t))))
+        (Text.beq_of_eq s t (Text.toString_inj s t h))))))
+;; a text from bytes, decided
+(theorem some_toString
+  ((x Text) (b ByteArray) (p (ByteArray.IsValidUTF8 b)) (e (= (Text.toUTF8 x) (Bytes.toNats b))))
+  (= (Text.toString x) (String.ofByteArray b p))
+  (by
+    (apply (Iff.mp (@String.toByteArray_inj (Text.toString x) (String.ofByteArray b p)))
+      ((show (= (Bytes.ofNats (Text.toUTF8 x)) b)) (rw e) (exact (ofNats_toNats b))))))
+(theorem isSome_none ((T Type) (o (Option T)) (h (= (Option.isSome o) false))) (= o Option.none)
+  (by (cases o ((none () rfl) (some (v) (exact (Bool.noConfusion h)))))))
+(theorem Text.map_toString_fromUTF8? ((b ByteArray))
+  (= (Option.map Text.toString (Text.fromUTF8? (Bytes.toNats b))) (String.fromUTF8? b))
+  (by
+    (rw (fromUTF8_eq b))
+    (have ok (= (Option.isSome (Text.fromUTF8? (Bytes.toNats b))) (ByteArray.validateUTF8 b))
+      (rw (Text.fromUTF8?_isSome (Bytes.toNats b)))
+      (exact (Eq.symm (validateUTF8_eq_utf8_ok b))))
+    (apply (bool_split (ByteArray.validateUTF8 b))
+      ((intro hv)
+       (rw (dif_pos hv))
+       (cases (Text.fromUTF8? (Bytes.toNats b)) e
+         ((none ()
+            (have q (= (Option.isSome (@Option.none Text)) true)
+              (rw (<- e))
+              (exact (Eq.trans ok hv)))
+            (exact (Bool.noConfusion q)))
+          (some (x)
+            (show
+              (= (Option.some (Text.toString x))
+                (Option.some
+                  (String.ofByteArray b (Iff.mp (@ByteArray.validateUTF8_eq_true_iff b) hv)))))
+            (rw
+              (some_toString x b (Iff.mp (@ByteArray.validateUTF8_eq_true_iff b) hv)
+                (Text.fromUTF8?_some (Bytes.toNats b) x e)))
+            rfl))))
+      ((intro hv)
+       (rw (dif_neg (ne_true_of_eq_false hv)))
+       (rw (isSome_none Text (Text.fromUTF8? (Bytes.toNats b)) (Eq.trans ok hv)))
+       rfl))))
+;; a number's digits. Lean's are characters, the library's their bytes: a digit's character is one
+;; byte, tried on the ten
+(def pdigit ((d Nat)) Bool
+  (std.string.Text.bytesEq (String.utf8EncodeChar (Nat.digitChar d))
+    (cons (Byte.ofNat (+ 48 d)) nil)))
+(theorem pdigit_all () (= (all_below pdigit 10) true) (by rfl))
+(theorem digit_enc ((d Nat) (h (< d 10)))
+  (= (String.utf8EncodeChar (Nat.digitChar d)) (cons (Byte.ofNat (+ 48 d)) nil))
+  (exact
+    (std.string.bytesEq_sound (String.utf8EncodeChar (Nat.digitChar d))
+      (cons (Byte.ofNat (+ 48 d)) nil)
+      (all_below_spec pdigit 10 pdigit_all d h))))
+(theorem digit_cons
+  ((d Nat)
+   (ds (List Char))
+   (DS (List Nat))
+   (hd (< d 10))
+   (h (= (List.utf8Encode ds) (Bytes.ofNats DS))))
+  (= (List.utf8Encode (cons (Nat.digitChar d) ds)) (Bytes.ofNats (cons (+ 48 d) DS)))
+  (by
+    (rw (std.string.utf8Encode_cons_eq (Nat.digitChar d) ds))
+    (rw (digit_enc d hd))
+    (rw h)
+    (rw (std.string.toByteArray_eq (cons (Byte.ofNat (+ 48 d)) nil)))
+    (rw
+      (std.string.ByteArray.append.realize_1
+        (ByteArray.mk (Array.mk (cons (Byte.ofNat (+ 48 d)) nil)))
+        (Bytes.ofNats DS)))
+    rfl))
+(theorem digits_tie ((f Nat))
+  (forall ((n Nat) (ds (List Char)) (DS (List Nat)))
+    (-> (= (List.utf8Encode ds) (Bytes.ofNats DS))
+      (= (List.utf8Encode (Nat.toDigitsCore 10 f n ds)) (Bytes.ofNats (Text.toDigitsCore f n DS)))))
+  (by
+    (induction f
+      ((zero () (intro n ds DS h) (exact h))
+       (succ (m ih) (intro n ds DS h) (rw (Text.toDigitsCore.eq_2 n DS m))
+         (show
+           (=
+             (List.utf8Encode
+               (if (= (Nat.div n 10) 0) (cons (Nat.digitChar (Nat.mod n 10)) ds)
+               (Nat.toDigitsCore 10 m (Nat.div n 10) (cons (Nat.digitChar (Nat.mod n 10)) ds))))
+             (Bytes.ofNats
+               (if (= (Nat.div n 10) 0) (cons (+ 48 (Nat.mod n 10)) DS)
+               (Text.toDigitsCore m (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) DS))))))
+         (have hd
+           (= (List.utf8Encode (cons (Nat.digitChar (Nat.mod n 10)) ds))
+             (Bytes.ofNats (cons (+ 48 (Nat.mod n 10)) DS)))
+           (exact (digit_cons (Nat.mod n 10) ds DS (Nat.mod_lt n (Nat.zero_lt_succ 9)) h)))
+         (cases (Nat.decEq (Nat.div n 10) 0)
+           ((isTrue (e) (rw (if_pos e)) (rw (if_pos e)) (exact hd))
+            (isFalse (ne) (rw (if_neg ne)) (rw (if_neg ne))
+              (exact
+                (ih (Nat.div n 10) (cons (Nat.digitChar (Nat.mod n 10)) ds)
+                  (cons (+ 48 (Nat.mod n 10)) DS)
+                  hd))))))))))
+(theorem natDigits_bytes ((n Nat))
+  (= (String.toByteArray (Nat.repr n)) (Bytes.ofNats (Text.natDigits n)))
+  (by
+    (show
+      (= (String.toByteArray (String.ofList (Nat.toDigitsCore 10 (+ n 1) n nil)))
+        (Bytes.ofNats (Text.toDigitsCore (+ n 1) n nil))))
+    (rw (@String.toByteArray_ofList (Nat.toDigitsCore 10 (+ n 1) n nil)))
+    (exact (digits_tie (+ n 1) n nil nil std.string.utf8Encode_nil_eq))))
+(theorem Text.toString_ofNat ((n Nat)) (= (Text.toString (Text.ofNat n)) (Nat.repr n))
+  (by
+    (apply (Iff.mp (@String.toByteArray_inj (Text.toString (Text.ofNat n)) (Nat.repr n)))
+      ((show (= (Bytes.ofNats (Text.toUTF8 (Text.ofNat n))) (String.toByteArray (Nat.repr n))))
+       (rw (Text.toUTF8_ofNat n))
+       (exact (Eq.symm (natDigits_bytes n)))))))
+(theorem Text.toString_ofInt ((i Int)) (= (Text.toString (Text.ofInt i)) (Int.repr i))
+  (by
+    (rw (std.string.int_repr_eq i))
+    (cases (Int.decLt i 0)
+      ((isTrue (h) (rw (if_pos h))
+         (apply
+           (Iff.mp
+             (@String.toByteArray_inj (Text.toString (Text.ofInt i))
+               (String.append "-" (Nat.repr (Int.natAbs i)))))
+           ((show
+              (= (Bytes.ofNats (Text.toUTF8 (Text.ofInt i)))
+                (ByteArray.append (Bytes.ofNats (cons 45 nil))
+                  (String.toByteArray (Nat.repr (Int.natAbs i))))))
+            (rw (Text.toUTF8_ofInt i))
+            (unfold Text.intDigits)
+            (rw (if_pos h))
+            (rw (natDigits_bytes (Int.natAbs i)))
+            (exact (ofNats_append_bytes (cons 45 nil) (Text.natDigits (Int.natAbs i)))))))
+       (isFalse (h) (rw (if_neg h))
+         (apply
+           (Iff.mp
+             (@String.toByteArray_inj (Text.toString (Text.ofInt i)) (Nat.repr (Int.natAbs i))))
+           ((show
+              (= (Bytes.ofNats (Text.toUTF8 (Text.ofInt i)))
+                (String.toByteArray (Nat.repr (Int.natAbs i)))))
+            (rw (Text.toUTF8_ofInt i))
+            (unfold Text.intDigits)
+            (rw (if_neg h))
+            (exact (Eq.symm (natDigits_bytes (Int.natAbs i)))))))))))

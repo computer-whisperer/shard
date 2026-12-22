@@ -474,8 +474,11 @@ and `reduce` do not step a function of the view (rule 18). What each function an
 `Text.startsWith_is`, `Text.take?_is` and the like; `Text.valid` gives the evidence back of any
 text, `Text.ext` makes two texts of the same bytes one, and `Text.eq_of_beq` turns a test into
 an equation. The definitions they are stated over — `Utf8`, `utf8_ok`, `Text.natDigits`,
-`Text.isPrefixOf` — are the view's in full, and K computes them at closed arguments.
-`Text.splitOn` has no requirement yet.
+`Text.isPrefixOf` — are the view's in full, and K computes them at closed arguments;
+`utf8_ok_complete` says the decision answers yes on every text's bytes. `Text.splitOn` has
+no requirement yet. That this text is Lean's — the definition, the type, each function but
+the cuts — is proven in `v3/std/tie/text.shard`, which a program does not import; a proof
+that needs a text as Lean's `String` imports it and cites `Text.toString_append` and the like.
 
 **`v3/std/utf8.shard`**: the programs of Init's text functions that decode. They keep Init's
 names too. A load that checks and names one checks the part of Init's UTF-8 theory they rest

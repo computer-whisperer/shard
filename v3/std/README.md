@@ -4,7 +4,8 @@ Init — Lean's base library, read from the pinned export — is the library. A 
 cited by Init's name. This directory holds three things: what Init lacks; the programs that Init's
 functions run as (a `realize` attaches a program to one of Init's functions and proves the two
 equal); and what is the library's own — today its text (`text/`), a type and functions that
-name nothing of Lean's text. The library is to own the definitions the system runs, with Init a
+name nothing of Lean's text, with the file that proves them Lean's (`tie/text.shard`), which
+no program's file imports. The library is to own the definitions the system runs, with Init a
 reference it is proven against, and its work is to stand in modules behind views, a consumer's
 proof resting on a view's requirements (`docs/LAW.md` §6, 58, 61 and 64); of that, `text/` is
 what is built, and the other files are plain files still.
@@ -20,6 +21,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `string.shard` | `std.string` | programs for Init's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations | `std_test.sh`, `plain_test.sh` |
 | `utf8.shard` | `std.utf8` | programs for Init's text functions that decode — a text from bytes, a text's characters, its length —, their equations | `std_test.sh`, `plain_test.sh` |
 | `text/` | `std.text` | a MODULE behind a view (`text/mod.req.shard`, `text/text.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, compared, a number's digits, the cuts | `std_test.sh`, `plain_test.sh` |
+| `tie/text.shard` | `std.tie.text` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, a text is a `String` and back, each function but the cuts is Lean's. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
 | `host.shard` | `std.host` | the `World` and the host calls | `define_test.sh`, `bin_test.sh` |
@@ -34,7 +36,9 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 axiom but Lean's `propext`, `Quot.sound` and `Classical.choice`; loads the text module's
 directory and its example with them, holds each function of its view to be a definition of the
 implementation and each requirement proved, and the example's theorems linked on no parameter;
-and runs the three text examples (`v3/examples/text`) against what they should write.
+loads the tie with them and holds its theorems by name, each linked on no parameter of the
+view; loads the module's directory alone and refuses a citation of Lean's text in it; and
+runs the three text examples (`v3/examples/text`) against what they should write.
 
 The checker's own sources call this library: K (`v3/kernel/k`) imports `list.shard`; its
 `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
@@ -215,7 +219,10 @@ take one apart.
 And of the definition: `utf8_ok_sound` — where the decision says yes the bytes are `Utf8`, so
 `(utf8_ok_sound BYTES (Eq.refl Bool.true))` is the evidence of bytes written out, K evaluating
 the decision —; `utf8_ok_complete` — the decision says yes on every list that is `Utf8`, so a
-text's own bytes are read back as a text —; and `utf8_append`, valid bytes joined are valid.
+text's own bytes are read back as a text —; `utf8_append`, valid bytes joined are valid; and
+where a character's first byte lies by the test it passes, with the byte after it one that
+goes on a character: `utf8_two_range` (194 to 223), `utf8_three_range` (224 to 239),
+`utf8_four_range` (240 to 244).
 
 **Inside.** Each definition of the view gets its program by a `realize` with the definition's
 own body; the digits' definition matches on its fuel, which a program cannot, so its program
@@ -224,14 +231,52 @@ in place. A cut is the piece decided again (`Text.fromUTF8?`); `Text.splitOn` go
 text after a separator and is a function by a measure, the count of the text's bytes, its
 descent `drop?_lt`. The lists' programs are `list.shard`'s.
 
-**Not here** (`docs/OPEN.md` §3): the file that proves `Utf8` to be Lean's
-`ByteArray.IsValidUTF8` and each function Lean's; what `Text.splitOn` answers, as a
-requirement; a string literal as this type — a literal is Init's
+**Not here** (`docs/OPEN.md` §3): what `Text.splitOn` answers, as a requirement; a string
+literal as this type — a literal is Init's
 `String`, and `v3/examples/text/module_main.shard` takes one to a `Text` through its bytes —;
 and any toolchain source on it. `string.shard` and `utf8.shard` stand until those are built.
 
 What it costs to check: the module's own proofs, three tenths of a load of its example; nothing of
 Init's UTF-8 theory, which the files above name (`docs/DECISIONS.md`, Files, modules and views).
+
+## `tie/text.shard`: the library's text is Lean's
+
+Proofs alone, in a file no program's file imports: a consumer of the text module loads none of
+Lean's theory of text, and CI checks this file with the library's (`docs/LAW.md` §6, 58 and
+61). It is a consumer of the module — it sees the view and cites its requirements — and the
+link leaves no parameter under its theorems. A byte array and the list of its bytes' numbers
+are taken for one another by `Bytes.toNats` and `Bytes.ofNats`.
+
+| theorem | says |
+|---|---|
+| `validateUTF8_eq_utf8_ok` | Lean's validator of a byte array is the module's decision of its bytes |
+| `utf8_iff_isValidUTF8` | so the bytes are `Utf8` exactly where the array is Lean's `ByteArray.IsValidUTF8` |
+| `toNats_ofNats_of_utf8`, `ofNats_toNats`, `isValidUTF8_ofNats` | a `Utf8` list is a list of bytes — to a byte array and back —, and its byte array is valid for Lean |
+| `utf8_iff_isValidUTF8_ofNats` | of ANY list of numbers: it is `Utf8` exactly where it goes to a byte array and back and that array is valid for Lean |
+| `Text.toString`, `Text.ofString`; `Text.ofString_toString`, `Text.toString_ofString`, `Text.toString_inj` | the two types, each the other's: definitions for the statements, with no program |
+| `Text.toString_fromUTF8` | `Text.fromUTF8` of bytes with their evidence is `String.fromUTF8` of the byte array with its own |
+| `Text.toByteArray_toString`, `Text.toUTF8_ofString` | `Text.toUTF8`: a text's bytes are its `String`'s, and a `String`'s its text's |
+| `Text.toString_append` | `Text.append` is `String.append` |
+| `Text.utf8ByteSize_toString` | `Text.utf8ByteSize` is `String.utf8ByteSize` |
+| `Text.beq_iff_toString_eq` | `Text.beq` says yes exactly where the two `String`s are one |
+| `Text.map_toString_fromUTF8?` | `Text.fromUTF8?` of a byte array's numbers is `String.fromUTF8?` of the array |
+| `Text.toString_ofNat`, `Text.toString_ofInt` | `Text.ofNat` is `Nat.repr` and `Text.ofInt` is `Int.repr` |
+
+The seven cuts have no row (`Text.startsWith`, `endsWith`, `take?`, `drop?`, `dropPrefix?`,
+`dropSuffix?`, `splitOn`): a text is cut by functions of the library's own, where Lean's of
+those names go by positions, slices and patterns (ruling 58). `Text.map_toString_fromUTF8?`
+is stated of a byte array's numbers; of a list with a number that is no byte the view's
+`Text.fromUTF8?_isSome` and `utf8_ok_sound` with the row above say it answers nothing.
+
+How it goes. Lean's validator walks a byte array by an index, tests a first byte's bits, puts
+a character's bits together as a 32-bit word and tests that value's range; the module's
+decision walks a list and tests each byte's range. `utf8.shard` already holds Lean's loop and
+tests as equations over a byte's number, and the tie cites them — they move into it when
+`utf8.shard` and `string.shard` go. A fact of one byte, or of a class's first byte and the six
+bits after it, is tried on every such number, K running the test (`all_below`); an assembled
+value is arithmetic on its bytes' low bits, and the bits the later bytes add cross none of the
+bounds. To check: the tie with the module is 55 ×10⁹ instructions on the loader's binary,
+about six seconds, and a minute and a half on the bootstrap.
 
 ## `derive.shard`
 

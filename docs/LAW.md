@@ -1626,10 +1626,17 @@ admitted that the logic does not derive.
     well-formed UTF-8, a decision for it proven sound and complete, the opaque type and its
     functions, the cuts among them, on bytes that are `Nat`s. The agent's, reported with it:
     that a byte is a `Nat`; the functions' names; that a cut is the piece decided again; and
-    what the view's requirements state (`DECISIONS.md`, Files, modules and views). Not built:
-    the file that ties the definition to Lean's, and the test of what the module fetches;
-    the literal; K's names and the toolchain's calls on it, so `string.shard` and
-    `utf8.shard` stand (`OPEN.md` §3).
+    what the view's requirements state (`DECISIONS.md`, Files, modules and views). And the
+    file that ties it to Lean's (`v3/std/tie/text.shard`): Lean's validator of a byte array
+    is the module's decision of its bytes, so the definition is Lean's
+    `ByteArray.IsValidUTF8`; a text is a `String` and back; and each function but the cuts,
+    which are the library's own (ruling 58), is Lean's. CI checks it with the library's
+    files, and a test holds the module's own files to citing nothing of Lean's text. The
+    agent's, reported with it: that the tie is a plain file and a consumer of the module;
+    that it cites the equations `utf8.shard` and `string.shard` prove of Lean's functions
+    until those files go; and three requirements the view gained for it. Not built: the
+    literal; K's names and the toolchain's calls on it, so `string.shard` and `utf8.shard`
+    stand (`OPEN.md` §3).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts

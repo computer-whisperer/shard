@@ -300,6 +300,63 @@ entries are explained under "Measured" at the end.
   11.02; as a build reads it 11.19, then 11.17; and with every proof of Init checked
   (`--init-whole`, a CI job that found no record) 228.9, then 28.0: the old file's proofs
   named Lean's theory of UTF-8, and the module's name none of it.
+- THE LIBRARY'S TEXT IS PROVEN TO BE LEAN'S IN A FILE APART (2026-12-22;
+  `v3/std/tie/text.shard`; `LAW.md` §6, 58 and 61). Ruled: the proofs that tie the library to
+  Lean stand in files a consumer does not load, and CI checks them. What the file proves:
+  Lean's validator of a byte array is the module's decision of its bytes
+  (`validateUTF8_eq_utf8_ok`), so the module's definition of well-formed UTF-8 is Lean's
+  `ByteArray.IsValidUTF8` (`utf8_iff_isValidUTF8`, of a byte array; of any list of numbers
+  `utf8_iff_isValidUTF8_ofNats`: the definition holds it exactly where it goes to a byte
+  array and back and that array is valid for Lean); a text is a `String` and a `String` a
+  text, each way the other's inverse (`Text.toString`, `Text.ofString`); and made of bytes
+  with their evidence, its bytes, joined, measured, compared, decided from bytes, a number's
+  and an integer's digits are Lean's `String.fromUTF8`, a `String`'s bytes, `String.append`,
+  `String.utf8ByteSize`, equality, `String.fromUTF8?`, `Nat.repr` and `Int.repr`. The seven
+  cuts have no tie: a text is cut by functions of the library's own, where Lean's of those
+  names go by positions, slices and patterns (ruling 58). The agent's choices:
+  - The tie is a CONSUMER of the module: it sees the view, cites its requirements, and the
+    link leaves no parameter under its theorems. Not a file inside the module's directory,
+    which would see the structure — a tie stated on the view holds of any implementation.
+  - It is a plain file under `v3/std/tie/`, and not a module: it holds no function a
+    program runs and no file imports it. Ruling 64 is about what a consumer's proof may step
+    into; this file has no consumer.
+  - Through Lean's VALIDATOR, and not through characters — Lean's definition says "the
+    encoding of some list of characters", and going by it means an analysis of the bits of
+    an encoded character and of a decoded one, the same work twice. Init proves its
+    validator decides its definition (`ByteArray.validateUTF8_eq_true_iff`); the file proves
+    the validator to be the module's decision, a Bool against a Bool.
+  - Lean's loop and its tests as equations over a byte's number are those `v3/std/utf8.shard`
+    already proves for the programs of Lean's functions, and the file imports it; so are a
+    few of `string.shard`'s. When those two files go (ruling 61's third step) the theorems
+    move into the tie without their `realize`s. Not copied now: the same theorems would stand
+    twice until then.
+  - A fact of one byte, or of a first byte's class and the six bits after it, is TRIED ON
+    EVERY SUCH NUMBER, K running the test (`all_below`, with the theorem that a test true
+    below a bound holds of each number below it): that a byte's masked bits say where it
+    lies, and that the value Lean assembles of a character's bytes is in range exactly where
+    the library's test of its first byte, or of its first two, passes — 32, 1,024 and 512
+    cases. Not by
+    lemmas on `Nat.land` and case analysis by hand, which is some hundreds of lines for the
+    same facts. What makes the cases few: an assembled value is arithmetic on its bytes' low
+    bits (a word's `or` of bits that lie apart is their sum — Init's
+    `Nat.shiftLeft_add_eq_or_of_lt` —, cited through three lemmas that restate Init's facts
+    of a word's operations without its operator classes), and the bits the later bytes add
+    cross none of the bounds, each a multiple of 64 or of 4,096.
+  - The view gained three requirements for it, proven in the implementation:
+    `utf8_two_range`, `utf8_three_range`, `utf8_four_range` — where a first byte lies by the
+    test it passes, and that the byte after it goes on a character. Not proven again in the
+    tie from the view's definitions: they are facts of the definition any consumer may want,
+    and the implementation had most of them for the decision's completeness.
+  - What the module's own files cite of Init is tested, not what a load fetches: the
+    loader's `--facts` of the directory loaded alone lists every constant of Init its
+    sources name, and the gate refuses a row of Lean's text, bytes, words or characters. A
+    load reports no list of what it fetched, and a citation is where a fetch begins.
+  Measured (×10⁹ instructions and function entries, the loader's binary): the tie with the
+  module's directory, checked, 54.82 and 1,116,479,127, with the link 67.72; the directory
+  alone 15.08 and 342,918,414; `utf8.shard` alone 19.96; the tie with every proof of Init
+  checked (`--init-whole`) 202.5 before its last three theorems. On the bootstrap the tie's
+  load is about a minute and a half, and `std_test.sh`'s one load of the library with it
+  116 s.
 
 ## The toolchain as a library
 
