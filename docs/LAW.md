@@ -1484,6 +1484,40 @@ admitted that the logic does not derive.
     one" stands as written and is read so: the library's function takes Lean's word for the
     same idea (`startsWith`, `dropPrefix?`, `splitOn`) under the library's prefix.
 
+59. *The pieces of a description are moved by one lemma for any place, and proof text a
+    script expanded is rewritten by hand.* With the parser's ties built (ruling 56's third
+    step) the agent reported, as a departure of its own, that it had expanded 4,281 lines
+    of proofs from a pattern by scripts in its session — a lemma for each place a piece of
+    a description can stand at, the ninth to the twentieth, and the lemmas of the parser's
+    frames and nodes —, against the owner's word of 2026-07-12, given for the tree before
+    this one, on proof text made by one-off scripts; it said that the means in the tree
+    was missing, and put two options: keep the text, marked, or lift the limit before the
+    next step, by a small trial first of each of two candidate means — a record of
+    several words said as one piece; the build proving such lemmas itself —, its
+    recommendation. The owner: "Agreed, trial both ways of lifting the limit first". (An
+    assent to a recommendation: a checkpoint.) The trial was reported the same day, with
+    what the agent had departed in — a test added that was not asked for, one long proof
+    restated tersely; and one candidate tried in another form than it had described —:
+    the proofs were long by how they were written, the library's lemmas taking each
+    description as an argument written out, and by no missing means (206 lines of proof
+    to 16, the checker accepting it, nothing of the system changed); a lemma for each
+    place is one lemma over a list of the pieces that stand before the place, 25 lines,
+    on which the walk does 1.3 % less work; a record held as one piece through its stores
+    is left open by the walk at one store, and would buy speed alone; a claim's lemma
+    that is no tie is left open at once, and nothing asks for a prover of such. Three
+    options put: the walk on the one lemma, the lemmas by place that it alone used
+    deleted, and the twenty-seven proofs rewritten by hand — the agent's recommendation
+    —; the walk's change alone; or everything left as marked. The owner: "Proceed with
+    option 1". (A choice among options put, with no reason given: a checkpoint.) What it
+    settles: a kit's row for memory said as pieces names ONE lemma that brings a piece at
+    any place to the front (`v3/compile/lib/own.shard` `own_pick_at`,
+    `v3/compile/pieces.shard`), and no place of a description is past a walk's reach; the
+    text a script expanded is gone from the tree, written again by hand. Not ruled by
+    it, the agent's choices in the rewriting (`DECISIONS.md`, "A PIECE AT ANY PLACE IS
+    BROUGHT TO THE FRONT BY ONE LEMMA"): that the library's lemmas a proof composes take
+    their descriptions as implicit binders; and that the record as one piece and the
+    prover of a claim's lemma are not built.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording

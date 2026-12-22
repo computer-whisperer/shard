@@ -4232,6 +4232,63 @@ entries are explained under "Measured" at the end.
   chosen*: the parser storing an address of the input for such a node (code shaped by a
   description, and no C parser's); the bounds asked where the count is not 0 (an empty
   string's address is in the input and the printer's copy loop is tied on that).
+- **A PIECE AT ANY PLACE IS BROUGHT TO THE FRONT BY ONE LEMMA, and a proof that
+  rearranges a description is a composition with nothing written out** (2026-12-21;
+  `LAW.md` §6, 59). The parser's descriptions have up to fifteen pieces, and the library
+  had a lemma for each place a piece can stand at, two to twenty, a walk picking the one
+  of the place; the proofs of those, and of the frames' and nodes' lemmas in
+  `examples/flat/cst_own.shard`, had been expanded from a pattern by a script in the
+  session that made them — 4,281 lines, against the owner's word on such scripts — and
+  were put to the owner as a missing means. A trial before any building showed what was
+  missing and what was not.
+  - CHOSEN, for the walk: ONE lemma, `own_pick_at lo hi m xs p R`, from
+    `(own lo hi m (stars xs (star p R)))` to `(own lo hi m (star p (stars xs R)))`, where
+    `stars xs R` is the pieces of a LIST in a row before R, a definition by the list that
+    the checker unfolds to the stars a claim writes (`v3/compile/lib/own.shard`, 25 lines
+    with its proof by induction on the list). A kit's row names that one lemma where it
+    named a list of them, and the walk states the same fact as before and proves it by the
+    lemma applied to the pieces before the place, built as a list term
+    (`v3/compile/pieces.shard` `tw_pick_by`). No place is past reach. Measured on the two
+    build programs that move the most pieces, a lemma a place against the one lemma, the
+    same binaries otherwise: `own` 2.92 → 2.89 thousand million function entries, the
+    parser's twenty ties 62.84 → 62.02 (1.3 % less), every tie filled and what each build
+    prints the same but the count of declarations.
+  - CHOSEN, for a proof by hand: the library's lemmas that such a proof composes take
+    their descriptions as IMPLICIT binders, a lemma that takes a function has a form with
+    the FACT FIRST (`own_map`, `own_as`: a script's blocks run in order, and a function's
+    block before the fact's leaves the description unknown — `witness_open`), and the
+    lemmas of a grouping are stated of a range's description as well as under it
+    (`own_flat3` …). So written, `oframes_parts` is 16 lines of proof where it was 206,
+    and the twenty-seven proofs a script had expanded are rewritten by hand, 1,782 lines
+    of proof to 214 on some 220 lines of lemmas added once; a definition in a piece's place — a frame's six words, a node's
+    five, a list's first node — unfolds under an implicit lemma and wants no lemma of its
+    own. The lemmas by place that proofs by hand still call, the second to the seventh,
+    stay.
+  - Three things the rewriting met, each the elaborator's: a term whose implicit argument
+    only the GOAL fixes is given by `apply`, which meets the goal first, where `exact`
+    reads the arguments first and leaves it unknown; a `rw` inside a block of an `apply`
+    that still holds an unknown is refused (`rw_motive`: `OPEN.md` §1), so the rewritten
+    fact is stated by a `have` before the lemma is applied; and an existing call that
+    writes every argument of a lemma whose binders became implicit is marked `@`.
+  - Not chosen: the walk composing the move from two lemmas a place (`star_swap` under
+    `star_mono_r`), which takes the lemmas by place away and pays some four steps for each
+    place passed; the one lemma costs what a lemma by place did.
+  - Not chosen: A RECORD OF SEVERAL WORDS HELD AS ONE PIECE through its stores, a frame's
+    six words `(frame6 … a)` never opened. Tried on a record of two words with the three
+    lemmas a store into its second word asks for in the kit — the word mapped, the memory
+    changed inside the range only, the record with the word stored —: the store is
+    walked, and the fact is not carried over it, since a store finds a word's piece by
+    its address as written and the record stands at another; the tie is left open at one
+    store. It would take the store's carry applying a kit's lemma forward, as a lemma
+    that opens a piece is applied, and three lemmas a field for each record. What it
+    would buy is fewer pieces a description, a matter of a walk's cost and not of what
+    can be proven: not measured, not built.
+  - Not chosen: a build that proves a claim's lemma about pieces which is no tie. A walk
+    has no rule for such a statement and leaves it at once; reading two flat descriptions
+    against each other would be a few lines, and the lemmas in question unfold a
+    definition and take hidden words and facts apart, which is a prover of its own. With
+    such a proof six to sixteen lines by hand, nothing asks for it.
+
 - **THE SLICE'S MEMORY IS SIZED FROM THE INPUT AND EVERY ALLOTMENT IS CHECKED; a builder
   that tests its room is tied by a relation with no count** (2026-12-21; `LAW.md` §6, 57:
   the owner's choice among three). TURNED DOWN there: one request sized by a bound proven

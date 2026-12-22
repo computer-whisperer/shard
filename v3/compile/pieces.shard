@@ -43,7 +43,8 @@
 ;; the names in a row of the rules' table (`tie_pieces`; with no such row nothing here
 ;; runs). A goal of the fact's head is then NOT SEARCHED: the hypothesis that describes the
 ;; same range of the same memory is read, the piece wanted found by its head and its address
-;; as written, and brought to the front by the lemma of its place: an application of a fact
+;; as written, and brought to the front by the row's one lemma for a piece at any place
+;; (`tw_pick_by`): an application of a fact
 ;; to a description it does not fit is refused only after both are unfolded, and a search
 ;; over a kit pays that at every piece. Several pieces wanted are matched in the order they
 ;; stand, an unknown one settles read before the next; a rest that is an unknown takes
@@ -58,9 +59,11 @@
 ;; v a) R))` to the same of M with w stored at a, `(W w a)` in front —, the lemma that lets
 ;; the piece in front go, the cut — `(F … (J X R1)) → ((F … (J X R1)) → G) → G` —, the head
 ;; of the fact that a memory is an earlier one but for a range, the later memory its last
-;; argument (`since`: what ties the memory now to one a description names), and the lemmas
-;; that bring the piece at the place 1, 2, … to the front
-(type TwPc (TwPc Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol (List Symbol)))
+;; argument (`since`: what ties the memory now to one a description names), and the lemma
+;; that brings a piece at any place to the front — `(L lo hi M xs p R h)`: from the fact h,
+;; `(F lo hi M (S xs (J p R)))` with `(S xs A)` the pieces of the list xs in a row before A,
+;; the fact with p in front, `(F lo hi M (J p (S xs R)))`
+(type TwPc (TwPc Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol Symbol))
 (fn tw_pc_fact ((nm TwPc)) Symbol
   (match nm
     ((TwPc f _ _ _ _ _ _ _ _ _) f)))
@@ -88,9 +91,9 @@
 (fn tw_pc_since ((nm TwPc)) Symbol
   (match nm
     ((TwPc _ _ _ _ _ _ _ _ e _) e)))
-(fn tw_pc_picks ((nm TwPc)) (List Symbol)
+(fn tw_pc_pick ((nm TwPc)) Symbol
   (match nm
-    ((TwPc _ _ _ _ _ _ _ _ _ ps) ps)))
+    ((TwPc _ _ _ _ _ _ _ _ _ k) k)))
 ;; the pieces of a description in order, and what stands last
 (fn tw_pieces ((nm TwPc) (a Expr) (acc (List Expr))) (Prod (List Expr) Expr)
   (if (tw_is a (tw_pc_join nm))
@@ -134,13 +137,81 @@
   (match ps
     (nil nil)
     ((cons p r) (if (= i 0) r (cons p (tw_without r (- i 1)))))))
-;; the lemma that brings the piece at a place to the front
-(fn tw_pick_name ((nm TwPc) (i Int)) (Option Symbol)
-  (if (< i 1) none (tw_sym_at (tw_pc_picks nm) (- i 1))))
-(fn tw_sym_at ((xs (List Symbol)) (i Int)) (Option Symbol)
+;; A PIECE BROUGHT TO THE FRONT, from any place, by the row's one lemma. The pieces that stand
+;; before it are handed over as a list — a term of the lemma's own list type, read off its
+;; fourth binder —, which the checker unfolds to the description as the fact writes it: so
+;; the fact stated is the same whatever the place, and no place is past reach
+(fn tw_first_n ((xs (List Expr)) (n Int)) (List Expr)
   (match xs
-    (nil none)
-    ((cons x r) (if (= i 0) (some x) (tw_sym_at r (- i 1))))))
+    (nil nil)
+    ((cons x r) (if (< 0 n) (cons x (tw_first_n r (- n 1))) nil))))
+(fn tw_after_n ((xs (List Expr)) (n Int)) (List Expr)
+  (match xs
+    (nil nil)
+    ((cons x r) (if (< 0 n) (tw_after_n r (- n 1)) xs))))
+(fn tw_binder_dom ((t Expr) (k Int)) (Option Expr)
+  (match t
+    ((Pi _ _ _ dm b) (if (= k 0) (some dm) (tw_binder_dom b (- k 1))))
+    (_ none)))
+;; a list of terms as a term of the type `(List T)`, whose head is `lc`
+(fn tw_list_go ((lc Expr) (el Expr) (xs (List Expr))) Expr
+  (match lc
+    ((Const _ _ ls)
+     (match xs
+       (nil (mk_app (mk_const (tw_name (sym "List.nil")) ls) el))
+       ((cons x r)
+        (mk_app_n (mk_const (tw_name (sym "List.cons")) ls) (list el x (tw_list_go lc el r))))))
+    (_ lc)))
+(fn tw_list_of ((lt Expr) (xs (List Expr))) (Option Expr)
+  (match (get_app_args lt)
+    ((cons el nil) (some (tw_list_go (get_app_fn lt) el xs)))
+    (_ none)))
+;; the lemma applied to the fact h, `ty` its type: the term that is the fact with its piece at
+;; the place i in front
+(fn tw_pick_term ((nm TwPc) (st Proof) (ty Expr) (i Int) (h Expr)) (Option Expr)
+  (match (get_app_args ty)
+    ((cons lo (cons hi (cons mm (cons big nil))))
+     (match (tw_pieces nm big nil)
+       ((Prod.mk ps tail)
+        (match (tw_nth ps i)
+          (none none)
+          ((some p)
+           (match (statement_of st (tw_name (tw_pc_pick nm)))
+             (none none)
+             ((some stmt)
+              (match (tw_binder_dom stmt 3)
+                (none none)
+                ((some lt)
+                 (match (tw_list_of lt (tw_first_n ps i))
+                   (none none)
+                   ((some xs)
+                    (some
+                      (mk_app_n (mk_const (tw_name (tw_pc_pick nm)) nil)
+                        (list lo hi mm xs p (tw_stars (get_app_fn big) (tw_after_n ps (+ i 1)) tail)
+                          h))))))))))))))
+    (_ none)))
+;; the fact `prop` stated — the fact at the place j with its piece at the place i in front —
+;; and proven by that term, read in the opening of the goal it is to close. The goal after
+;; has `prop` as its last hypothesis
+(fn tw_pick_by ((nm TwPc) (st Proof) (g Goal) (hyps (List Expr)) (prop Expr) (j Int) (i Int))
+  (Option (Prod Proof Goal))
+  (match (have_term st g hyps (tw_fresh (List.length hyps)) prop)
+    ((Done (Prod.mk st1 (cons gp (cons gr nil))))
+     (match (goal_open st1 gp)
+       ((Prod.mk st3 (Prod.mk hs3 _))
+        (match (tw_nth hs3 j)
+          (none none)
+          ((some h3)
+           (match (type_of st3 h3)
+             ((Prod.mk st4 (some ty0))
+              (match (tw_pick_term nm st4 (resolved st4 ty0) i h3)
+                (none none)
+                ((some t)
+                 (match (exact_term st3 gp hs3 t)
+                   ((Done (Prod.mk st5 nil)) (some (Prod.mk st5 gr)))
+                   (_ none)))))
+             ((Prod.mk _ none) none)))))))
+    (_ none)))
 ;; a fact made of another: `prop` stated and proven by the lemma `l`, whose one premise is the
 ;; hypothesis at the place j. The goal after has `prop` as its last hypothesis
 (fn tw_have_by ((st Proof) (g Goal) (hyps (List Expr)) (prop Expr) (l Symbol) (j Int))
@@ -173,17 +244,14 @@
         (match (tw_nth ps i)
           (none none)
           ((some p)
-           (match (tw_pick_name nm i)
-             (none none)
-             ((some l)
-              (match
-                (tw_have_by st g hyps
-                  (mk_app_n (get_app_fn ty)
-                    (list lo hi mm (tw_stars (get_app_fn big) (cons p (tw_without ps i)) tail)))
-                  l
-                  j)
-                ((some (Prod.mk st1 g1)) (some (TwOw st1 g1 (List.length hyps))))
-                (none none)))))))))
+           (match
+             (tw_pick_by nm st g hyps
+               (mk_app_n (get_app_fn ty)
+                 (list lo hi mm (tw_stars (get_app_fn big) (cons p (tw_without ps i)) tail)))
+               j
+               i)
+             ((some (Prod.mk st1 g1)) (some (TwOw st1 g1 (List.length hyps))))
+             (none none)))))))
     (_ none))))
 ;; the type of the fact at a place, in an opening of its own
 (type TwFt (TwFt Proof (List Expr) Expr))
