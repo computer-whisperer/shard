@@ -39,7 +39,8 @@
 #                                          (kernel/test/toolchain_check.sh)
 #   native_tie       toolchain  native     the byte-tie gate (kernel/test/native_tie_test.sh)
 #   claims           tree       native     the compile step's build programs (compile/test/
-#                                          claim_build.sh, stop_facts.sh, tie_shapes.sh)
+#                                          claim_build.sh, stop_facts.sh, tie_shapes.sh) and
+#                                          the search's proofs (search/test/findproof.sh)
 #   suites           tree       suite_tie  the suite on the bootstrap, the suite on the binaries
 #                                          AND their comparison: one record, written by the
 #                                          comparison alone and read by the two suites, so that

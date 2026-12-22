@@ -4240,6 +4240,30 @@ entries are explained under "Measured" at the end.
   a fact carried over a store stay in the walk's file, their one caller's, so the pieces'
   file is 475 lines and the walk's 1,948; and the prover is three files, its kit one of
   them, where two were named.)
+- A SEARCH FOR A PROOF IS HELD BY ITS COUNTS, AND A BUILD'S COST IS MEASURED ON A BUILD
+   (`v3/search/test/findproof.sh`, `cost.sh`). `findproof` runs once over 21 theorems — the
+   search's own chains, the same kinds of work at hundreds and thousands of ways
+   (`test/proofs/wide.shard`), eleven lemmas of the compile system stated again — and each
+   is a line of `expected_proofs.txt`: K's verdict on the proof found, the search's, and
+   the judge's counts (calls answered, ways applied, how many went through, states made).
+   The counts are the search's work in its own units: they move with what a search tries
+   and with its order, and with nothing else. Native only, beside the compile step's three
+   under the same pass of CI's `native` job. Not the seconds or the function entries of
+   that run, which move with every change of the toolchain. Not a theorem of middle COST in
+   that set, which is what was to be built: a way applied to a small statement is cheap,
+   and a kit's size does not show on one (Measured, "What a kit costs a small statement")
+   — what a kit costs is what its lemmas that fit cost on a tie's goals. So the cost of a
+   change is read on real builds, by `cost.sh`: a build program's run with the moment each
+   line was written and the runtime's function entries, each question's seconds, the whole
+   beside an earlier run's. Not the judge's counts printed by a build: a tally would be
+   threaded through every function of the walk between its door and a question's end. A
+   question's cost in function entries, which the runtime could say at each line written,
+   is not built: `v3/kernel/rt.h` is the toolchain's. (Built 2026-12-21 on "Let's proceed
+   with the original "What I would do next" scope and order you outlined", the first of
+   that order as put: "Instrument first: put a mid-size cost case into `findproof`'s set and
+   give it a gate." The departure, reported with the build: the cases of middle size are
+   builds measured by a script, and the gate's new theorems are of middle size in ways
+   applied, not in cost. Every choice here is the builder's: checkpoints.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -6564,3 +6588,27 @@ measurements; measure again before building on one.
   and `v3/std/text.shard` over the first 16.60 (11.11 as a build reads it; 225.7 and 4.4
   GB with every proof of Init checked, the UTF-8 theory its two theorems rest on). The
   figures are what `LAW.md` §6, 58 was ruled on and what `OPEN.md` §3 asks a design for.
+- What a kit costs a small statement, and where a build's seconds go (2026-12-21, the dev
+  box, `main` `5d337a4d`; `v3/search/test/findproof.sh`, `cost.sh`). `findproof` on its 21
+  test theorems, one run: built in 40 s on the kept checks, run in 25 s and 640 MB, of
+  which the searches are about a second — the file of five self-contained theorems, 3,158
+  ways applied among them, is about 2 s with its load, as the file of 398 ways is. THE
+  KIT'S SIZE ON THEM: three
+  of the compile system's lemmas stated again (`re_put_skip`, `re_test_ltu_false_le`,
+  `re_pred_falls`) with the 63 library lemmas of the lexer's kit added to their hints —
+  after the lemmas the proofs need, the judge's counts are the same line for line (24, 15
+  and 11 ways applied); BEFORE them, 26, 16 and 13, and 0.2 million function entries
+  more: a lemma whose conclusion's key does not fit a goal is not tried on it. So the
+  nine and a half minutes that sixty-nine unused lemmas cost the lexer's loop (above) are
+  of the lemmas whose key DOES fit that loop's goals, and no theorem of this size shows
+  them. A BUILD'S SECONDS BY ITS PARTS (`cost.sh`, one run each; function entries as the
+  runtime counts them, the same as on `search` `bc78032d`): `own` 15.1 s, 3,138,085,558
+  — loads 8.1, seven questions 5.6 (one 4.2), checks 1.4; `up` 76.5 s, 10,670,170,086 —
+  loads 32.7, nine questions 11.7 (one 10.2), the file's theorem 7.5, the views' checks
+  21.4 and the platform module's two questions 3.2; `thrice` 104.2 s, 19,147,094,943 —
+  loads 41.9, seventeen questions 34.1 (12.8, 7.6, 5.1, 4.7), the file's theorem 6.0, the
+  checks 19.4, the module's questions 2.8; `lex` 904 s with other runs on the machine
+  (620 s alone), 111,846,364,697, 14.3 GB — loads 42.5, twenty questions 790.7 of which
+  the loop's tie 681.5 and three others 42.2, 49.6 and 8.0, the file's theorem 27.5, the
+  checks 41.2. The planted fault of a count in the expected file fails the gate with the
+  line shown.
