@@ -18,9 +18,11 @@
 #    a word down, against a meaning written with words and against one written with a number
 #    the word stands for; a loop up to a bound, whose step does not wrap by the test it
 #    passed; a loop counting down whose test is one for the same as zero, and a test of a
-#    number that is one for not the same; a sum, with its bound a hypothesis; a test of the
-#    code that the meaning does not make — each test nothing settled beforehand walked both
-#    ways;
+#    number that is one for not the same; that code against a meaning with a SECOND TEST
+#    NO INSTRUCTION MAKES, which a hypothesis of the tie decides by arithmetic in a branch
+#    that learned no equation — a bound that holds, a bound that does not, an equation a
+#    bound denies —; a sum, with its bound a hypothesis; a test of the code that the meaning
+#    does not make — each test nothing settled beforehand walked both ways;
 #  - a tie is filled and accepted of code that MAKES A LIST IN A BUFFER its caller gives
 #    (v3/compile/lib/fill.shard): a string copied, copied with each character changed, copied
 #    without its dashes — each function's word the address after its bytes, its condition
@@ -80,8 +82,8 @@ ok() { # NAME: accepted; beyond Lean's axioms it rests on the kernel's view alon
   checks=$((checks+1)); [ -z "${other// /}" ] || bad "$t rests on $other"
 }
 # the facts of the meaning: stated, each a question filled, K's record
-FACTS="five_lines_status down_w_stops down_stops up_to_stops dash_or_stops kept_line_stops tree_lines_stops"
-TIES="shapes_five shapes_down_w shapes_down shapes_up shapes_down_eq shapes_dash shapes_sum"
+FACTS="five_lines_status down_w_stops down_stops up_to_stops dash_or_stops dash_low_stops dash_top_stops dash_nz_stops kept_line_stops tree_lines_stops"
+TIES="shapes_five shapes_down_w shapes_down shapes_up shapes_down_eq shapes_dash shapes_dash_low shapes_dash_top shapes_dash_nz shapes_sum"
 k=0
 for f in $FACTS; do
   checks=$((checks+1)); grep -q "^fact: (theorem $f " "$OUT/run.txt" || bad "the fact $f is not stated"
@@ -132,9 +134,10 @@ done
 checks=$((checks+1)); grep -A3 -x "question $((k-2)): LEFT OPEN" "$OUT/run.txt" | grep -q "OPEN premise 1 of compile.tie_at.at_ret" || bad "the copy with no room is not open at what it returns"
 checks=$((checks+1)); grep -A1 -x "question $((k-1)): LEFT OPEN" "$OUT/run.txt" | grep -q "OPEN premise -1 of STail.CFn " || bad "the copy of other bytes is not open at its tail call"
 checks=$((checks+1)); grep -A3 -x "question $((k-1)): LEFT OPEN" "$OUT/run.txt" | grep -qx "    rule compile.tie_at.at_tail: its premise 4" || bad "the copy of other bytes is not open at its tail call's condition"
-# a test nothing settled is walked both ways: in the four loops, the test of a number, the
-# test the meaning does not make and the test for a dash of the copy without them
-checks=$((checks+1)); [ "$(grep -c 'compile.tie_at.at_if: no rule settled the test; each way walked$' "$OUT/run.txt")" = 7 ] || bad "the tests walked both ways are not seven"
+# a test nothing settled is walked both ways: in the four loops, the test of a number — once,
+# and once for each of the three meanings that test it a second time —, the test the meaning
+# does not make and the test for a dash of the copy without them
+checks=$((checks+1)); [ "$(grep -c 'compile.tie_at.at_if: no rule settled the test; each way walked$' "$OUT/run.txt")" = 10 ] || bad "the tests walked both ways are not ten"
 # a walk of a tree: the last question. The fact of its meaning is by induction on the tree,
 # the split's cases read from the type; the tie is filled with the call for a sub-list (a
 # call that may nest) and the tail call for the items after, each by a hypothesis of the
@@ -144,7 +147,7 @@ checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" 
 ok $M.shapes_tree
 checks=$((checks+1)); grep -A4 -x "question $k: filled by the walk" "$OUT/run.txt" | grep -q "note: compile.tie_at.at_rec_kept: its premises closed" || bad "the tree's walk is not tied through its call that nests"
 checks=$((checks+1)); [ "$(grep -A4 -x "question $k: filled by the walk" "$OUT/run.txt" | grep -c 'note: compile.tie_at.at_tail_in: its premises closed')" = 2 ] || bad "the tree's walk is not tied through its two tail calls of itself"
-checks=$((checks+1)); [ "$(grep -c 'filled by the walk$' "$OUT/run.txt")" = 20 ] || bad "the questions filled are not twenty"
+checks=$((checks+1)); [ "$(grep -c 'filled by the walk$' "$OUT/run.txt")" = 26 ] || bad "the questions filled are not twenty-six"
 checks=$((checks+1)); [ "$(grep -c 'LEFT OPEN$' "$OUT/run.txt")" = 3 ] || bad "the questions left open are not three"
 checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^READ-ERROR|^LOAD-ERROR' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal or an error"; grep -E '^K: REFUSE|^READ-ERROR|^LOAD-ERROR' "$OUT/run.txt" | head -3 | cut -c1-300; }
 checks=$((checks+1)); [ "$(grep -c '^PENDING ' "$OUT/run.txt")" = 3 ] || bad "the pending records are not three"

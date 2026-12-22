@@ -61,16 +61,20 @@
 # the other branch has passed. A pass that passes writes the stamp of its commit's files into
 # a record that the runner's cache carries, and a job that finds its own commit's stamp there
 # for a pass steps aside for it: the log has the record's line — the pipeline and the job that
-# ran the pass — and "ON RECORD". bin/ci_record.sh has the passes, the two stamps, and what
+# ran the pass — and "ON RECORD". bin/ci_record.sh has the passes, the three stamps, and what
 # makes them sound; the host job runs its self-test. The passes:
 #   replay                              the `replay` job
 #   toolchain (the build and its tie), toolchain_check, native_tie, claims (the compile step's
-#   build programs)                     steps of the `native` job (v3/native.sh)
+#   build programs, replaying the proofs kept beside each claim), finds (the same programs
+#   asked to find those proofs again)   steps of the `native` job (v3/native.sh)
 #   suites                              the suite on both engines and their comparison: one
 #                                       record, written by `suite_tie` and read by `v3` and by
 #                                       `native`, so that the three run or step aside together
-# The first four stand under the stamp that leaves out documents and v3/compile/, the last two
-# under the stamp of every file but documents. Such a green says that the pass passed on these
+# The first four stand under the stamp that leaves out documents and v3/compile/, `claims` and
+# `suites` under the stamp of every file but documents, and `finds` under a third: the first
+# stamp's files and those of v3/compile/ that decide what every walk finds — so a push that
+# changes the toolchain, the walk or its prover searches for every proof again, and a push
+# that changes a program or a library replays. Such a green says that the pass passed on these
 # files, in the job it names — not that this pipeline ran it. The question is about the
 # commit's files, not about the push: a push that follows one whose pass failed, was cancelled
 # or has not ended finds no record and runs the pass itself. Every doubt runs the pass (no
@@ -266,6 +270,10 @@ replay:
 #     these builds rests on that record. A program's run holds up to 20 GB, so claim_build.sh
 #     starts its programs by memory: a bound for each, those running within 280 GB of the
 #     job's 512 (V3_CLAIM_GB), and at most V3_CLAIM_JOBS at a time.
+#   the same build programs once more, each asked to FIND its proofs (V3_CLAIM_WAY=find),
+#     when the replay above has ended: the claim build answers each tie from the proof kept
+#     beside its claim (docs/LAW.md §6, 62), so it is this sweep that shows the walk, its
+#     prover and the search under them still find those proofs. A pass of its own, `finds`.
 # Each of these is a pass with a record (PASSES ON RECORD, above): the script asks for each
 # and runs those that have none, on the toolchain an earlier pipeline built from the same
 # files where one was kept (THE TOOLCHAIN KEPT). Where every pass of the job is on record the
@@ -273,8 +281,10 @@ replay:
 # one cache — are saved whatever the job's result: a step that passed beside one that failed
 # is on record, and the script writes neither for what did not pass.
 # Its own job beside `v3` so that the bootstrap suite keeps its time.
-# THE TIME LIMIT. The job takes an hour and a quarter where every pass of it runs
-# (docs/KERNEL.md has the times measured), and longer beside others: at a limit of 4 h a run
+# THE TIME LIMIT. The job takes an hour and a quarter where every pass of it but `finds` runs
+# (docs/KERNEL.md has the times measured), some two and a half hours where that sweep runs
+# after the others — it was 81 minutes when the claim build itself still searched (pipeline
+# 993) —, and longer beside others: at a limit of 4 h a run
 # that had two pipelines beside it was cut with no check failed (pipeline 896, 2026-12-07, its
 # steps then one after the other). 6 h is room, not a size the job is meant to reach.
 native:
@@ -309,7 +319,7 @@ native:
   script:
     - *docs_only
     - |
-      if bin/ci_record.sh --stands toolchain toolchain_check native_tie claims suites; then
+      if bin/ci_record.sh --stands toolchain toolchain_check native_tie claims finds suites; then
         echo "ON RECORD: every pass of this job passed on these files in the jobs named above, this job steps aside (.gitlab-ci.yml, the header)"
         exit 0
       fi

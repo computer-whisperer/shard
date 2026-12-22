@@ -3789,10 +3789,10 @@ entries are explained under "Measured" at the end.
   until now: the limit stays, and each program pays for it).
   A TEST THE CODE DID NOT MAKE. In an atom the code compares the byte with ten delimiters
   and each arm does what the meaning's `step_none` does of that byte; the meaning tests the
-  byte again there. A walk settled a meaning's test only from the same comparison made by
-  the code. Now, once a branch has learned by an equation which number a local is, a test
-  the code did not make is denied by linear arithmetic over the goal's hypotheses; only
-  then, since in a branch that learned none each try is a search with nothing to stand on.
+  byte again there. A walk settles a meaning's test from the same comparison made by the
+  code and, where no fact does, by linear arithmetic over the goal's hypotheses — here the
+  equation a branch learned of which number the byte is (Proofs and automation, "A
+  MEANING'S TEST NO FACT SETTLES IS GIVEN TO ARITHMETIC").
   Turned down: the test made again in code, its dead side walked and proven (code and
   proof for a branch never taken); the meaning REWRITTEN by the equation learned (a later
   fact stated of the variable — a byte the code writes — would no longer match the goal:
@@ -4467,9 +4467,10 @@ entries are explained under "Measured" at the end.
     1,113 s asked to fill, its search 874). A figure first read as "past linear" —
     2.2 MB written
     in 147 s — was the machine's load that hour.
-  - KNOWN AND LEFT: CI's sweep, replaying, no longer shows that the walk still FINDS a
-    claim's proofs — `V3_CLAIM_WAY=find test/claim_build.sh` does, on request, and the
-    tests of the walk itself still search (`OPEN.md` §3); the kept text holds nothing
+  - KNOWN AND LEFT: CI's sweep, replaying, does not show that the walk still FINDS a
+    claim's proofs — `V3_CLAIM_WAY=find test/claim_build.sh` does, which CI runs where the
+    toolchain, the walk or its prover changed (Build and gates, "THE SWEEP ASKED TO FIND"),
+    and the tests of the walk itself still search; the kept text holds nothing
     shared and a claim's names constants in full — 28 MB in the tree, under 1 MB
     compressed —; a fill holds two to three times the memory of its search, the text of
     a large term built whole before it is run; a change of a definition that every tie's
@@ -4807,7 +4808,15 @@ entries are explained under "Measured" at the end.
   bound beside its last (`Ask.first`, `--first`, the view's `search_start`). (Built 2026-12-13 on "start on the outline search with the compiled judge"
   and, the switch, on "commit and add the switch on this branch"; the view's calls on the main
   session's word that neither file was in hand; every choice in this entry is the builder's
-  and none was put to the owner one by one: checkpoints.)
+  and none was put to the owner one by one: checkpoints.) REOPENED by the owner 2026-12-22,
+  with a reason: "The compiled judge sounds like it was a mistake. Having the process that
+  runs the whole task be compiled sounds like something I would have approved -- so I may
+  have misunderstood the proposal. That evaluation being originally slow is part of the
+  general shard execution tax we pay everywhere right now, and is something that we can
+  expect to get better." The words assented to, "the outline search with the compiled
+  judge", were the builder's: "compiled" was read as the whole search run at a binary's
+  speed, where it meant a judge OUTSIDE the search's machine, which the search cannot see
+  into and asks by numbers. What replaces it is not ruled.
 - A walk's search leaves out two kinds of work, and finds what it found (`v3/compile/keys.shard`,
   "a premise no application settles"; `judge.shard`, "a goal that stands alone"). WHERE NO LEVEL IS LEFT for
   a premise, a lemma that must leave one is not applied: an application there is thrown away
@@ -5066,6 +5075,64 @@ entries are explained under "Measured" at the end.
    recommendation: a checkpoint. The builder's and the compile session's between them,
    not put to the owner one by one: the row's form, the refusal, the order, that the facts
    take none. Measured in "Measured".)
+- A MEANING'S TEST NO FACT SETTLES IS GIVEN TO ARITHMETIC, AND WHAT SETTLES A TEST STAYS THE
+   WALK'S CHOICE (`v3/compile/walk.shard`, "a test the code did not make": `tw_settle_one`,
+   `tw_summed`). In a branch of a test of the code, a test of the meaning is settled by a
+   hypothesis or by a lemma that reads a comparison back — the walk's choice, their
+   premises through the door (above, "THE ONE DOOR") —; where neither the test nor its
+   denial is settled so, each is given to linear arithmetic over the goal's hypotheses, the
+   test first: one certificate sought, outside a search and its count of steps. Not on the
+   denial alone and only once the branch had learned an equation, as it stood: that gate
+   spared a certificate sought at every test nothing settles — a search's work in every
+   build, when every build searched —, and it left a meaning that tests what the tie's
+   hypotheses decide and no instruction compares — a bound, a count not yet spent — with
+   its `if` standing and its tie open; the reader of a whole file bounds its rounds by a
+   list for it (`OPEN.md` §1). Without the gate the lexer's build is 0.24 % more work and
+   prints the same lines (Measured), and a build replays what a find found
+   (`LAW.md` §6, 62). NOT THE TEST HANDED TO THE SEARCH AS A GOAL, which is what "the walk's
+   remaining choice under the search" was to be. Tried: the lemmas that read a comparison
+   back set before the kit's, arithmetic a way of the goal, one call of the door. It found
+   what is found in thirteen programs whose meanings test, at up to 1.4 % more work, and
+   LOST the lexer's loop, left open after five times its time with tests of the byte
+   unsettled — arithmetic, the last way of a goal inside a search's count of steps, had no
+   turn —; and with arithmetic kept outside the search, as it is, it found everything at
+   twice the lexer's work (Measured). A test of a meaning must mostly FAIL, and fast — some
+   1,375 attempts in that loop when they were counted, of which 70 settled —, and a search
+   tries every lemma of its list whose head fits: a test that is an equation of a local and
+   a numeral has no head but `=` (`OPEN.md` §1, the row of the walk's search). So the
+   eighteen lemmas stay a list of the test's own, tried by the walk, until a search no
+   longer pays for every lemma a head lets it try. Not an equation PROVEN by arithmetic:
+   `tw_sums` gives a comparison or a denial, and nothing asks for more. (2026-12-22. Put to
+   the owner with the trial's figures as two recommendations — "Leave the walk's choice
+   where it is" and "Lift the gate on arithmetic" —, then as the second of three pieces in
+   an order, "The small walk change: arithmetic tried on any test in a program's meaning
+   that nothing else settles": "Agreed, let's take those in that order." A bare assent to a
+   recommendation: checkpoints, the merge not built among them. The builder's, not put to
+   the owner one by one: the order — a fact before arithmetic, the test before its denial.)
+- WHAT A SEARCH FINDS AGAIN OF WRITTEN PROOFS IS MEASURED, AND THE TWO FINDERS OF PROOFS STAY
+   TWO (`v3/search/findproof.shard`, `--measure`; `v3/search/test/refound.sh`). The measure:
+   a file read in the session that shows written proofs too (the view's `session_stating`),
+   each theorem's statement asked of the search with the theorems of the same file before
+   it as its lemmas, the latest first, at the walk's depth and count of steps; the question
+   then answered as a build answers it (`theorem_counted`, its flag saying here that the
+   SEARCH found a proof), so the written proof stands and nothing is closed by what was
+   found. A path counts where the state it ends in holds a term for the goal (`goal_term`);
+   K is not asked, which would take the search's proof in the written one's place. Not the
+   lemmas a written proof cites, as the eleven of `test/proofs/lib/` have them by hand: the
+   view shows a question's goal and hints and no script. Not every theorem in scope: a
+   search pays for each lemma a head lets it try. The script runs a process a file — a file
+   an earlier one imported is read as its import and asks nothing. WHAT IT SAYS: of the
+   compile system's written lemmas a chaining search finds one in sixteen again, `prove`'s
+   engine about as few, and the two mostly different ones (Measured). So ONE FINDER — the
+   engine's rungs as ways of the judge, or lemma chaining as a rung of the engine, the
+   fourth of the pieces first listed for the search — is not built: what it would be for,
+   a library's lemmas left to `auto`, is a tenth reached by both together, and a way added
+   to a search is tried on every goal its head fits (above, "A MEANING'S TEST NO FACT
+   SETTLES IS GIVEN TO ARITHMETIC"; `OPEN.md` §3). (2026-12-22, the third of three pieces
+   put to the owner in an order, "A measuring mode for the search's proof tool, as the
+   first step of item 4": "Agreed, let's take those in that order." A bare assent: a
+   checkpoint. That one finder is not built is the builder's reading of the measure, put
+   to the owner with it and not ruled.)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -5631,6 +5698,40 @@ entries are explained under "Measured" at the end.
   (Measured). The agent's reading of "proper refinements": a fast representation of a name
   is the lowering's to make, proven to refine the plain one, not K's source's to carry. The
   owner, with the measurements: "leave names alone" (2026-12-06).
+- THE SWEEP ASKED TO FIND IS A PASS OF ITS OWN, RUN WHERE THE WALK, ITS PROVER OR THE
+  TOOLCHAIN CHANGED
+  (`bin/ci_record.sh`, the pass `finds` and the stamp `prover`; `v3/native.sh`, the step
+  `find_sweep`). A build replays the proofs kept beside a claim (`LAW.md` §6, 62), so the
+  pass `claims` shows that the kept proofs are proofs and not that the walk still finds
+  them. `finds` is the same build programs asked to find
+  (`V3_CLAIM_WAY=find v3/compile/test/claim_build.sh`), in the `native` job after `claims`
+  has ended — the two start their programs by the same bound of memory —, under a third
+  stamp: the toolchain's files and eleven of `v3/compile/`, the walk, its prover and its
+  outline, the two other walks, the two drivers of a build and the kits every program
+  shares. So a push that changes one of those searches for every proof again, some eighty
+  minutes on the runner on top of a job that then runs every pass anyway, and a push that
+  changes a program, a library or a document replays alone. Not a run on request alone,
+  which is what stood: a trial of the search lost one proof, the lexer's loop, while
+  thirteen other programs and the tests of the walk passed (Proofs and automation, "A
+  MEANING'S TEST NO FACT SETTLES IS GIVEN TO ARITHMETIC"), and a change of the
+  toolchain's unifier is no change of the prover's own files. Not a nightly run: a loss is then a day old and of several
+  pushes. Not the stamp of every file a find reads, the `tree` stamp: every push would
+  search, and what a kept proof spares CI is gone. Not a job of its own: it would build the
+  toolchain and the kept checks again or carry them, and start a second sweep beside the
+  first. What the stamp leaves out, known: the kit of ONE program (`OPEN.md` §3). When a
+  record of the pass is written each of the eleven files must be in the commit, so that one
+  renamed does not leave the stamp in silence. (2026-12-22. Put to the owner as three
+  options — on request only; "A CI pass that runs the find sweep when its inputs change
+  (recommended)"; a nightly sweep —, then as the first of three pieces in order, "A CI pass
+  that runs the full find sweep whenever the prover's files or the toolchain change, worked
+  out with the main session": "Agreed, let's take those in that order." A bare assent to a
+  recommendation: a checkpoint. The main session's, whose files these are: a step inside
+  `native` and not a job, no existing pass's stamp changed. The builder's, not put to the
+  owner one by one: which eleven files; that the drivers and the shared kits are among
+  them. Said to the owner with the recommendation and wrong as said: "A push that touches
+  only a program or a library does not run it, since its author had to fill, and so
+  search, that claim already" — a fill searches only what no kept proof answers, which is
+  the gap above; corrected to them the same day.)
 
 ## Layout
 
@@ -7550,6 +7651,47 @@ measurements; measure again before building on one.
   16,235,338,687, each the same lines. In that build the reader's own check is 239 s of
   755, its loop 181: the second search of the lexer's build, under the libraries' joined
   kit, and made again in every program linked with that view.
+- A meaning's test given to the search, and arithmetic without its gate (2026-12-22, the
+  dev box, other builds beside each run; `v3/search/test/cost.sh`, a build asked to find,
+  function entries in thousand millions). THE TEST AS A GOAL OF THE SEARCH, tried on
+  scratch copies of `main` `2e39077a`, where the lexer's build was 121.28: `tw_settle` one
+  call of the door, the lemmas of `tie_tests` set before the kit's, arithmetic a way of
+  the goal. Thirteen programs whose meanings test — `under`, `nums`, `digits`, `tally`,
+  `skip`, `sift`, `flags`, `bars`, `hop`, `fills`, the parser, `tree`, `mend` — all filled,
+  the same lines, between +0.00 and +1.44 % (`mend`); the lexer's loop LEFT OPEN after
+  2,107 s where it is filled in 389, the meaning's tests of the byte standing in its open
+  goals, and the four theorems that rest on it with it. With the gated arithmetic kept outside
+  the search as it stood: the lexer's 27 filled, the same 889 lines, 250.94 (+107 %), the
+  loop 1,707 s. THE GATE LIFTED, the walk's own choice kept, on `main` `17d8b49e` (the
+  elaborator's two passes mended; the lexer's build 107.56 there): the lexer 27 filled,
+  the same 889 lines, 107.82 (+0.24 %); the thirteen the same lines, eight of them within
+  fifty entries, `nums` and `digits` +0.004 %, `fills` +0.02 %, `tree` +0.03 %, `mend`
+  +0.04 %. Three ties of
+  `v3/compile/test/shapes_claim.shard` whose meaning tests what no instruction compares —
+  `(< c 1000)` and `(< 999 c)` under `(< c 256)`, `(= c 0)` under `(< 0 c)` — are left
+  open by the walk as it stood (`tie_shapes.sh` against it: 9 of 118 checks failed) and
+  filled, K accepting each. `own`, `up` and `thrice` have no test in their meanings:
+  their counts say nothing of a change there, and they were the first three run.
+- Written proofs found again by the search (2026-12-22, the dev box, `main` `17d8b49e` with
+  the measure; `v3/search/test/refound.sh`, a process a file, four at a time). The compile
+  system's libraries and its own files of lemmas, 39 files, 732 written theorems: 46 found
+  again, each file in 2 to 51 s — `lib/own.shard` 18 of 47, `num.shard` 8 of 48,
+  `lib/tree.shard` 5 of 20, `sys.shard` 3 of 30, `lib/blocks.shard` and `start_rep.shard` 2
+  each, eight files 1, twenty-three of the thirty-seven that state a theorem none. `prove`'s
+  engine, unaided, on the closure of the search's test files (`prove --measure`, 873 written
+  theorems, `main` `2e39077a`): 81 — `std.list` 24 of 39, `models.x86.laws` 13 of 136, the
+  compile system's files about one in twenty. On the 506 theorems both were asked: the
+  engine 22, the search 40, both 8. The engine on the search's 21 test theorems, their
+  `(lemmas …)` its hints (`v3/bin/prove`): none proved, where the search proves 17 and
+  leaves the four it is to leave. By the heads of the steps in the written proofs of those
+  506 (counted by a script outside the tree; a proxy, a proof written with a rewrite may
+  have one without): the 32 the search alone finds are a lemma applied, one step at the
+  median, the 14 the engine alone finds five; the 452 neither finds, seven — 253 of them
+  apply a lemma and also rewrite, unfold or split a case, 184 use only a lemma applied,
+  arithmetic and computation, 12 only what the engine's ladder has. Of the 184, 86 cite a
+  theorem of another file and 138 a name of Init's (`And.left` 74, `And.right` 67,
+  `And.intro` 30), neither in the list the measure hands the search; 24 cite nothing
+  outside it.
 - The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
   entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
   binary before and after, one run each). The case is the compile session's: the parser's

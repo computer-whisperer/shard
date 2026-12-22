@@ -19,6 +19,13 @@
 #                     compile/test/claim_build.sh, stop_facts.sh, tie_shapes.sh and
 #                     search/test/findproof.sh, the four started together when the records
 #                     stand
+# and, those four ended:
+#   find sweep        compile/test/claim_build.sh once more, asked to FIND (V3_CLAIM_WAY=find):
+#                     every program's proofs searched for again and none kept — the claim
+#                     build before it replays the proofs kept beside each claim (docs/LAW.md
+#                     §6, 62) and so does not show that the walk still finds them. After it
+#                     and not beside it: the two start their programs by the same bound of
+#                     memory.
 # A PASS ON RECORD (bin/ci_record.sh). In a CI job each of these asks first whether it has
 # passed on these very files before, and steps aside where a record says so — its lines in
 # the log are then the record's, which names the job that ran it:
@@ -32,6 +39,9 @@
 #                     (kernel/test/suite_tie.sh, CI's suite_tie job): on record, no output is
 #                     kept, and that job steps aside by the same record
 #   claim build, stop facts, tie shapes, found proofs   one pass, `claims`
+#   find sweep        a pass of its own, `finds`, under a stamp of its own: the toolchain's
+#                     files and those of the compile step that decide what every walk finds.
+#                     A push that changes a program, a library or a document runs none
 # What passed here is written when all have ended — a step's pass is a fact whatever
 # another's result —, and a toolchain built and tied here is kept for the next pipeline.
 # Outside a CI job nothing is asked and nothing written: every step runs.
@@ -55,10 +65,10 @@
 # (.gitlab-ci.yml gives them); the compile step's programs come on top, as many at a time as
 # the memory their runs hold allows (compile/test/claim_build.sh, V3_CLAIM_GB).
 # The job is as long as the records and then the compile step's build programs — each a
-# build and a run of one process, waiting its turn for memory —, so the records, the
-# compile step's three and the search's proofs run at the ordinary priority and the four
-# others under `nice`: where
-# two share a processor, theirs goes first.
+# build and a run of one process, waiting its turn for memory —, and where the find sweep
+# runs, as that sweep after them; so the records, the compile step's three, the search's
+# proofs and the find sweep run at the ordinary priority and the four others under `nice`:
+# where two share a processor, theirs goes first.
 # Sized for the runner, not for a desk: with the runner's counts the toolchain check holds
 # 3 GB a root, fourteen roots at a time, beside the compile step's programs, which start
 # within seven tenths of the memory free and at most 280 GB.
@@ -132,10 +142,12 @@ else run suite           nice -n 10 env V3_ENGINE=native V3_TEST_OUT=v3/bin/suit
     run tie_shapes  v3/compile/test/tie_shapes.sh &
     run findproof   v3/search/test/findproof.sh &
     wait
-  fi ) &
+  fi
+  if on_record finds; then aside find_sweep finds
+  else run find_sweep env V3_CLAIM_WAY=find v3/compile/test/claim_build.sh; fi ) &
 wait
 
-steps=(records emit_tie toolchain_check native_tie suite claim_build stop_facts tie_shapes findproof)
+steps=(records emit_tie toolchain_check native_tie suite claim_build stop_facts tie_shapes findproof find_sweep)
 failed=0; aside=0
 for k in "${steps[@]}"; do
   if [ -s "$OUT/$k.rc" ]; then read -r rc secs < "$OUT/$k.rc"; else rc=255; secs=0; fi
@@ -157,6 +169,7 @@ if [ "$ci" = 1 ]; then
   ran_ok toolchain_check && passes+=(toolchain_check)
   ran_ok native_tie && passes+=(native_tie)
   ran_ok claim_build && ran_ok stop_facts && ran_ok tie_shapes && ran_ok findproof && passes+=(claims)
+  ran_ok find_sweep && passes+=(finds)
   if [ ${#passes[@]} -gt 0 ]; then
     "$REC" --passed "${passes[@]}" || { echo "v3/native.sh: a record was refused"; failed=$((failed+1)); }
   fi

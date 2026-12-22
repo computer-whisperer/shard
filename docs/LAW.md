@@ -1677,10 +1677,14 @@ admitted that the logic does not derive.
     where its theorems are pending —; that the facts a build states of a meaning are still made
     at every build; that a link's session fills no library's proofs; that an entry is found
     by the key of an `auto` and is not tried where the key differs; and `--kept`, which
-    says where a test's kept file stands. Reported with the build and answered by no word:
-    CI's sweep, replaying, no longer shows that the walk still FINDS these proofs — a run
-    asked to find does, on request —; and the kept text holds nothing shared: 231 proofs
-    are 28 MB of text in the tree, the lexer's and the parser's 21 of them.
+    says where a test's kept file stands. Reported with the build: CI's sweep, replaying,
+    no longer shows that the walk still FINDS these proofs — a run asked to find does.
+    Answered since: the search's session put a pass of CI that runs that sweep where the
+    prover's files or the toolchain change, the first of three pieces in an order, and the
+    owner: "Agreed, let's take those in that order." (a bare assent to a recommendation: a
+    checkpoint; `DECISIONS.md`, Build and gates, "THE SWEEP ASKED TO FIND"). And answered
+    by no word: the kept text holds nothing shared: 231 proofs are 28 MB of text in the
+    tree, the lexer's and the parser's 21 of them.
 
 64. *The library's work stands in modules behind views, and a consumer's proof rests on a
     view's requirements.* (Ruling 63 is the compile system's and stands on its branch.) With

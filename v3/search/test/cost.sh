@@ -45,7 +45,12 @@ read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "$NAME: no Init in
 [ -x v3/bin/load ] || { echo "$NAME: v3/bin/load is missing (v3/build.sh --all)"; exit 1; }
 mkdir -p v3/.cache
 TMP=$(mktemp -d "v3/.cache/$NAME.XXXXXX")
-trap 'rm -rf "$TMP"' EXIT
+# what a build leaves under v3/bin for each program built here — its emit directory and its
+# log, by the output's name (v3/build.sh) — goes with the scratch directory when the script
+# ends: a hundred megabytes a program, which nothing reads again
+made=()
+tidy() { local m; for m in ${made[@]+"${made[@]}"}; do [ -n "$m" ] && rm -rf "v3/bin/emit/$m" "v3/bin/$m.build.log"; done; rm -rf "$TMP"; }
+trap tidy EXIT
 [ -n "$OUTD" ] || OUTD=$TMP/out
 mkdir -p "$OUTD"
 E=v3/compile/examples
@@ -80,7 +85,7 @@ for spec in "${progs[@]}"; do
   BUILD="$E/$d/${n}_build.shard"; CLAIM="$E/$d/${c}_claim.shard"
   p=$(echo "$what" | tr '/@' '__')
   [ -f "$BUILD" ] && [ -f "$CLAIM" ] || { echo "== $what: no $BUILD with $CLAIM"; failed=$((failed+1)); continue; }
-  PROG="$TMP/cost_${p}_prog"
+  PROG="$TMP/cost_${p}_prog"; made+=("cost_${p}_prog")
   s=$(date +%s)
   v3/build.sh "$BUILD" "$PROG" --native --root v3 > "$TMP/$p.build" 2>&1 || { echo "== $what: its build program did not build"; tail -3 "$TMP/$p.build" | cut -c1-300; failed=$((failed+1)); continue; }
   b=$(( $(date +%s) - s ))

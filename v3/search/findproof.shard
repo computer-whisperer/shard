@@ -20,11 +20,22 @@
 ;;; own inside that step (judge.shard `tw_j_alone`): a theorem's statement is such a goal, so
 ;;; the path printed for it is that step, the paths of the searches inside are not printed,
 ;;; and the judge's counts are its own with theirs. Exit: the theorems left.
+;;;   findproof --root DIR [--init EXPORT --init-index INDEX] --measure FILE…
+;;; `--measure`: WHAT OF A FILE'S WRITTEN PROOFS THE SEARCH FINDS AGAIN. Each FILE is read in
+;;; a session that shows written proofs too (the view's `session_stating`), and at each
+;;; theorem the search is asked for its statement with THE THEOREMS OF THE SAME FILE READ
+;;; BEFORE IT as its lemmas, the latest first (after the hint's, of an `auto`), at the walk's
+;;; depth and count of steps. The written proof stands whatever the search answers, and
+;;; nothing is closed by what it found: a path counts where the state it ends in holds a term
+;;; for the goal (`goal_term`), which K is not asked about. A line a theorem,
+;;; `MEASURED NAME found|none asked=A steps=S passed=P states=N`, then
+;;; `FINDPROOF: found again F of N`. Exit: the load's failures.
 
 (import "../meta")
 (import "../compile/keys.shard")
 (import "../compile/judge.shard")
 (import "../kernel/host.shard")
+(import "../kernel/name.shard")
 (import "../kernel/sym.shard")
 (import "../kernel/util.shard")
 (import "../ast/sexpr.shard")
@@ -41,6 +52,7 @@
 (use compile.keys.TwR)
 (use kernel.host)
 (use kernel.host.World)
+(use kernel.name)
 (use kernel.sym)
 (use kernel.util)
 (use ast.records)
@@ -63,13 +75,15 @@
     (nil nil)
     ((cons (SSym x) r) (cons x (syms_of r)))
     ((cons _ r) (syms_of r))))
-(fn judge_line ((j TwJ)) (List Int)
-  (append (utf8 "JUDGE asked=")
+;; a judge's counts: the calls answered, the ways applied, how many went through, the states
+(fn judge_counts ((j TwJ)) (List Int)
+  (append (utf8 "asked=")
     (append (show_nat (TwJ.asked j))
       (append (utf8 " steps=")
         (append (show_nat (TwJ.steps j))
           (append (utf8 " passed=")
             (append (show_nat (TwJ.passed j)) (append (utf8 " states=") (show_nat (TwJ.states j))))))))))
+(fn judge_line ((j TwJ)) (List Int) (append (utf8 "JUDGE ") (judge_counts j)))
 ;; a search's own records, or why none was begun
 (fn ran_lines ((ran (Tried Search))) (List (List Int))
   (match ran
@@ -79,6 +93,71 @@
   (match ls
     (nil w)
     ((cons x r) (print_lines r (write_line x w)))))
+
+;; ---- the measure --------------------------------------------------------------------------------
+;; the theorems measured so far, oldest first, each with what the search answered: the
+;; records `theorem_counted` leaves, whose flag here says that the SEARCH found a proof
+(fn measured ((rs (List Rec))) (List (Prod Symbol Bool))
+  (match rs
+    (nil nil)
+    ((cons (REngine n ok) r) (cons (Prod.mk (name_sym n) ok) (measured r)))
+    ((cons _ r) (measured r))))
+;; those after the first k, the latest first: the lemmas of a file read so far
+(fn since ((k Int) (xs (List (Prod Symbol Bool))) (acc (List Symbol))) (List Symbol)
+  (match xs
+    (nil acc)
+    ((cons (Prod.mk n _) r) (if (< 0 k) (since (- k 1) r acc) (since 0 r (cons n acc))))))
+(fn last_measured ((xs (List (Prod Symbol Bool)))) (Option (Prod Symbol Bool))
+  (match xs
+    (nil none)
+    ((cons x nil) (some x))
+    ((cons _ r) (last_measured r))))
+(fn found_count ((xs (List (Prod Symbol Bool)))) Int
+  (match xs
+    (nil 0)
+    ((cons (Prod.mk _ ok) r) (if ok (+ 1 (found_count r)) (found_count r)))))
+;; a path found, and the state it ends in holds a term for the goal
+(fn found_term ((found (Option Proof)) (g Goal)) Bool
+  (match found
+    (none false)
+    ((some st)
+     (match (goal_term st g)
+       ((Done _) true)
+       ((Refused _ _) false)))))
+(fn added_session ((r (Added Session Module Proving))) Session
+  (match r
+    ((Added s _ _) s)
+    ((Wants s _ _) s)
+    ((Needs s _ _ _) s)))
+(fn measured_line ((s Session) (j (Option TwJ))) (List Int)
+  (match (last_measured (measured (records s)))
+    (none (utf8 "MEASURED ?"))
+    ((some (Prod.mk n ok))
+     (append (utf8 "MEASURED ")
+       (append (chars_of_sym n)
+         (append (if ok (utf8 " found ") (utf8 " none "))
+           (match j
+             (none (utf8 "no search"))
+             ((some jj) (judge_counts jj)))))))))
+;; a statement given to the search with the file's theorems before it, and the question
+;; answered as a build answers it: `k` the theorems measured before this file
+(fn answer_measured ((h (Option TwHunt)) (k Int) (s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (let
+    ((st (proof_quiet (proving_state p) true))
+     (kit
+       (tw_keyed st (append (hint_lemmas (proving_hints p)) (since k (measured (records s)) nil))))
+     (gs (List TwG) (list (TwG.TwG (proving_goal p) (tw_depth)))))
+    (match h
+      (none
+        (match (theorem_counted s m p false none w)
+          ((Prod.mk r1 w1) (Prod.mk r1 (write_line (measured_line (added_session r1) none) w1)))))
+      ((some hunt)
+       (match (tw_hunted hunt none st gs kit (tw_budget) nil)
+         ((TwFound (TwR _ found) j _)
+          (match (theorem_counted s m p (found_term found (proving_goal p)) none w)
+            ((Prod.mk r1 w1)
+             (Prod.mk r1 (write_line (measured_line (added_session r1) (some j)) w1))))))))))
 
 ;; ---- the loop ------------------------------------------------------------------------------------
 ;; a question given to the search: the theorem closed by the proof state found, or left —
@@ -98,28 +177,37 @@
             (match found
               ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
               (none (theorem_leave s m p w1))))))))))
+;; a question's answer: the search's proof, or — the measure, `k` the theorems measured
+;; before this file — the build's, with what the search found recorded beside it
+(fn answer_one ((h (Option TwHunt)) (k (Option Int)) (s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match k
+    (none (answer_auto h s m p w))
+    ((some n) (answer_measured h n s m p w))))
 ;; a reading to its end: a question answered, a need as a build passes one
-(fn drive ((h (Option TwHunt)) (r (Added Session Module Proving)) (w World)) (Prod Session World)
+(fn drive ((h (Option TwHunt)) (k (Option Int)) (r (Added Session Module Proving)) (w World))
+  (Prod Session World)
   (match r
     ((Added s _ _) (Prod.mk s w))
     ((Wants s m p)
-     (match (answer_auto h s m p w)
-       ((Prod.mk r1 w1) (drive h r1 w1))))
+     (match (answer_one h k s m p w)
+       ((Prod.mk r1 w1) (drive h k r1 w1))))
     ((Needs s m _ _)
      (match (need_load s m w)
-       ((Prod.mk r1 w1) (drive h r1 w1))))))
-(fn prove_files ((h (Option TwHunt)) (s Session) (files (List (List Int))) (w World))
+       ((Prod.mk r1 w1) (drive h k r1 w1))))))
+(fn prove_files ((h (Option TwHunt)) (measure Bool) (s Session) (files (List (List Int))) (w World))
   (Prod Session World)
   (match files
     (nil (Prod.mk s w))
     ((cons f r)
      (match (file_open s f w)
        ((Prod.mk r1 w1)
-        (match (drive h r1 w1)
-          ((Prod.mk s1 w2) (prove_files h s1 r w2))))))))
+        (match (drive h (if measure (some (List.length (measured (records s)))) none) r1 w1)
+          ((Prod.mk s1 w2) (prove_files h measure s1 r w2))))))))
 
 ;; ---- the command ---------------------------------------------------------------------------------
 (record PArgs (root (List Int)) (export (List Int)) (index (List Int)) (first Int) (size Int)
+  (measure Bool)
   (files (List (List Int))))
 (fn num_or ((v (List Int)) (d Int)) Int
   (if (bool_and (< 0 (List.length v)) (all_digits v)) (digits_val v 0) d))
@@ -127,6 +215,7 @@
   (match args
     (nil (with PArgs a (files (rev (PArgs.files a)))))
     ((cons x (cons v r))
+     (if (int_list_eq x (utf8 "--measure")) (parse_args (cons v r) (with PArgs a (measure true)))
      (if (int_list_eq x (utf8 "--root")) (parse_args r (with PArgs a (root v)))
      (if (int_list_eq x (utf8 "--init")) (parse_args r (with PArgs a (export v)))
      (if (int_list_eq x (utf8 "--init-index")) (parse_args r (with PArgs a (index v)))
@@ -134,8 +223,11 @@
        (parse_args r (with PArgs a (first (num_or v (PArgs.first a)))))
      (if (int_list_eq x (utf8 "--size"))
        (parse_args r (with PArgs a (size (num_or v (PArgs.size a)))))
-       (parse_args (cons v r) (with PArgs a (files (cons x (PArgs.files a)))))))))))
-    ((cons x nil) (with PArgs a (files (rev (cons x (PArgs.files a))))))))
+       (parse_args (cons v r) (with PArgs a (files (cons x (PArgs.files a))))))))))))
+    ((cons x nil)
+     (if (int_list_eq x (utf8 "--measure"))
+       (with PArgs a (measure true) (files (rev (PArgs.files a))))
+       (with PArgs a (files (rev (cons x (PArgs.files a)))))))))
 (fn unsolved ((rs (List Rec))) Int
   (match rs
     (nil 0)
@@ -162,14 +254,26 @@
           (parse_args args
             (make PArgs (root nil) (export nil) (index nil) (first (tw_hunt_size))
               (size (tw_hunt_size))
+              (measure false)
               (files nil))))
         (s0 (session_start (PArgs.root a) (PArgs.export a) (PArgs.index a))))
        (if (= (List.length (session_root s0)) 0)
          (exit 2 (write_line (utf8 "FINDPROOF-ERROR usage: --root DIR FILE…") w1))
          (match (hunt_in a s0 w1)
            ((Prod.mk h w2)
-            (match (prove_files h s0 (PArgs.files a) w2)
-              ((Prod.mk s w3)
-               (let ((rs (records s)))
-                 (exit (+ (failures s) (unsolved rs))
-                   (write_line (append (utf8 "FINDPROOF: ") (counts_line s)) (print_recs rs w3)))))))))))))
+            (if (PArgs.measure a)
+              (match (prove_files h true (session_stating s0) (PArgs.files a) w2)
+                ((Prod.mk s w3)
+                 (let ((ms (measured (records s))))
+                   (exit (failures s)
+                     (write_line (append (utf8 "FINDPROOF: ") (counts_line s))
+                       (write_line
+                         (append (utf8 "FINDPROOF: found again ")
+                           (append (show_nat (found_count ms))
+                             (append (utf8 " of ") (show_nat (List.length ms)))))
+                         w3))))))
+              (match (prove_files h false s0 (PArgs.files a) w2)
+                ((Prod.mk s w3)
+                 (let ((rs (records s)))
+                   (exit (+ (failures s) (unsolved rs))
+                     (write_line (append (utf8 "FINDPROOF: ") (counts_line s)) (print_recs rs w3))))))))))))))
