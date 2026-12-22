@@ -238,10 +238,12 @@ the character's word in a scratch word of the file's data and writes one byte fr
   it says of its program, the kit — for `up` 28 lemma names, 4 lemmas that carry a fact to
   another memory and 5 source functions; for `say` 21 names and 4 functions, for `greet` 4
   and 1, neither with a fact to carry: no function of theirs stores; the rule of the one
-  outside function — and nothing about a statement of the code. Only the claims are in
-  the tree: their proofs are made at each build (`LAW.md` §6 ruling 34), so no plain load
-  accepts these programs' theorems — they are pending — and their proofs are checked where
-  their builds run, on the native engine; the libraries they rest on are checked on both
+  outside function — and nothing about a statement of the code. The tree holds the claims
+  and, beside each, the proofs its build FOUND, kept as an `auto`'s are and run again by
+  every build ("The proofs a build keeps" below; `LAW.md` §6, 62). No plain load accepts
+  these programs' theorems — they are pending there: a kept proof is run by the claim's own
+  build — and their proofs are checked where their builds run, on the native engine; the
+  libraries they rest on are checked on both
   engines (`compile/test/compile_file_test.sh`, `compile_greet_test.sh`,
   `compile_say_test.sh`, `compile_up_test.sh`). That K accepted is the build program's
   report: the level a project chooses (`LAW.md` §6 ruling 35).
@@ -399,6 +401,78 @@ through a recursion. No file holds these facts. A program's build states them an
   not: a tie that wants a fact nobody made stays open. The two ways round are the walk's own:
   a lemma the kit names is used whoever proved it, and a claim may state a fact itself with
   the hint `(stops)` (`test/stop_facts.sh` holds each of these of shapes no program has).
+
+### The proofs a build keeps
+
+What a walk finds is KEPT, as the proof of an `auto` is (`docs/LAW.md` §3 rule 14 and §6,
+62): beside each claim stands a file of its proofs, `NAME_claim.kept.auto.shard`, and beside
+a view's implementation `DIR/DIR.kept.auto.shard`. A build REPLAYS them: K checks every one,
+and nothing is searched.
+
+- THE FORM is the sidecar's own (`docs/LANGUAGE.md`, "`auto`, the engine and sidecars"; the
+  view's `sidecar_read` and `sidecar_text`): an entry a question,
+  `(proof-for NAME (req S D P E) (by (exact TERM)))` — the question's key, and the term the
+  walk filled, written as source under the theorem's own hypotheses (the view's
+  `term_source`: the tree that reads back as the term). The file is NOT the claim's sidecar
+  by its name. The stock loader reads `FILE.auto.shard` for `FILE.shard`, and a kept proof
+  cites the facts the build states of the meaning ("The facts of a meaning" above), which
+  stand in no file: a plain load of the claim would turn its ties from pending into a read
+  error. So a claim's kept proofs are run by its own build alone, and a plain load of a
+  claim says what it said before: every theorem pending.
+- A RUN ANSWERS A QUESTION ONE OF THREE WAYS (`claim_build.shard`, "the proofs kept for a
+  module"; the flag stands before `--write`):
+  - with no flag it REPLAYS. The entry whose key is the question's (`proving_key`) is run
+    on the goal as a sidecar's script is (`theorem_by`), and the line is `question N:
+    replayed from its kept proof`. Nothing is searched and no file of kept proofs is
+    written. A question with no such entry is left `PENDING … kept_missing`, one whose
+    entry does not close its goal `PENDING … kept_refused`, and the build fails as it does
+    for any question left;
+  - `--find`: the walk answers and the state it filled goes to K, as every run went before
+    proofs were kept; the kept file is neither read nor written. It is the check that the
+    walk still FINDS a claim's proofs (`V3_CLAIM_WAY=find test/claim_build.sh`), what the
+    tests of the walk itself run (`test/tie_shapes.sh`, `test/stop_facts.sh`, the seam
+    test's faults) and what `v3/search/test/cost.sh` costs;
+  - `--fill`: an entry that fits and closes its goal is replayed, the rest are found, and
+    what is found is answered AS ITS TEXT — written by `term_source`, run by `theorem_by`
+    —, so that an entry is what K accepted of that text; the module's file is then
+    written whole, this run's entries and no others. A proof the walk found whose text
+    does not run is left `PENDING … found_not_kept`.
+
+  A fact of the meaning (`(stops)`) is no question of the source: it is made and proven at
+  every run, whatever the way.
+- FILLING IS DELIBERATE (the owner's steer, the same ruling): no build, no test and no job of
+  CI writes a kept file. `v3/compile/fill.sh TARGET…` does — a view's directory by its own
+  build program, a program by its row of `test/claim_build.sh` —, and a run asked to fill
+  writes the ONE file of the module it is given: a link's session replays the kept proofs
+  of every directory it checks and fills none. Whoever changes a claim, its code or a lemma
+  a kept proof cites runs it and commits the file with the change; CI replays, and a proof
+  that is missing or no longer runs fails there. `--kept FILE` says where a run's kept file
+  stands where that is not beside its source: a test's. The sweep holds this on one
+  program, `own` (`test/claim_build.sh`, (3b)): with nothing kept a build searches for
+  nothing, writes nothing and fails.
+- WHEN AN ENTRY STANDS. Its key is the question's: the statement, every declaration of the
+  load the statement reaches, the parameters the file sees, the Init export
+  (`docs/LANGUAGE.md`, an `auto`'s key). A change of any of those leaves the entry unread
+  (`kept_missing`). The key does not cover what the PROOF cites: a kit's lemma restated
+  leaves the key and breaks the script (`kept_refused`). A change of the walk, of its prover
+  or of the search stales nothing.
+- WHAT IS BELIEVED: nothing more than before. The session that writes an executable runs
+  every kept proof of the claim and of each view's directory it links, and K checks each
+  there (`docs/LAW.md` §6, 40): a kept file is read by the elaborator, which nothing trusts.
+- NOT HERE: a kept proof with anything SHARED — its text is the whole term, each repeated
+  part written out, fifteen to twenty-seven times what the term is with its distinct parts
+  once —; a claim's text with SHORT names — a claim is read as a module in memory, which has
+  no scope for the writer, so every constant is named in full, about twice the bytes of the
+  same proof in a directory's file —; the steps a walk took as a script; and a plain load
+  that runs a claim's kept proofs.
+- WHAT IT COSTS, on the development machine. In the tree: 37 files, 231 proofs, 28 MB of
+  text — the lexer's 11 MB and the parser's 10 —, under 1 MB compressed. A REPLAY runs an
+  entry in about 3 seconds a megabyte of its text: the lexer's build program replays its
+  twenty-one proofs and those of the three modules under it in two minutes, where it
+  searched for fifteen, and holds 11.5 GB at most, more than its search held — an entry's
+  text is elaborated whole. A FILL pays the search and then the writing, some 15 to 20
+  seconds a megabyte: the parser's takes twice the time of its search and holds 10.5 GB
+  where the search held 3.9.
 
 ### A test on data, and a count
 
@@ -1635,8 +1709,10 @@ written by the session that links the two, and by no other.
   (`v3/os/world`, `plat/io`, `examples/tell/strlen`), K's check of every theorem once more
   with each law its proof —
   `LINK … tell_file_ends axioms=Classical.choice,Quot.sound,propext params=` — and, after
-  that record, the bytes: 1288. 136 s and 16 GB; each library's proof is made again in it,
-  and the toolchain's link takes no kept check of a library in its place (`link_kept`). With
+  that record, the bytes: 1288. Each library's law is PROVEN again in it — run from the
+  proofs the library's own build kept ("The proofs a build keeps"), K checking each; the
+  toolchain's link takes no kept check of a library in its place (`link_kept`), so it is the
+  proof that is kept and not the verdict. With
   a library whose loop counts two a byte (`test/badlen/`, and `tell`'s claim word for word
   against it, `test/badtell_claim.shard`) K still accepts the program's file theorem on the
   law; the library's own build leaves the law open, so does the link's session — its record
@@ -1793,7 +1869,7 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `pieces.shard` | FACTS SAID AS PIECES, FOR A SEARCH, the second: the names a kit's row hands over, read back (`TwPc`), and the three ways a search takes on a goal of that head — the fact READ from the hypothesis of the same range and memory (`tw_own_goal`: the pieces wanted matched by head and address, brought to the front by the row's one lemma for any place — `tw_pick_by`, the pieces before it built as a list term —, the rest what is left), a piece MADE by a lemma of the kit (`tw_fit_own`), the goal CUT at the first piece it wants that no fact has (`tw_cut_step`; a cut takes no level of the search's depth). It names no library |
 | `judge.shard` | THE WAYS AND THE JUDGE, the third: the ways of a goal (`tw_ways`, `TwWay`) — the words read off the environment (`tw_words`), the computations, the hypotheses and the kit's lemmas whose key fits, arithmetic, and for a fact said as pieces `tw_piece_ways` —, a way applied by `tw_way_step`, what it leaves by `tw_way_left`; and the judge the toolchain's search asks (`tw_hunted`; `v3/search/README.md`): the search decides which way at each state — one walk, depth first, a way taken or skipped for the next —, this file answers each step with the elaborator, and a step is taken once. It applies no lemma that must leave a premise where no level is left for one, none with a premise only a fact closes where no hypothesis of the goal and no lemma of the kit has that premise's key, tries no fact on an equation of two different numerals (`tw_refuted`), and closes a goal with no unknown alone, searching it once: such a goal has ONE way under the judge, a search of the goal's own begun and ended inside that step (`tw_j_alone`) |
 | `outline.shard` | THE OUTLINE OF A PROOF, the goal the walk hands the search: a path — at each state a way taken, or skipped for the next —, and the three functions whoever asks answers: how many goals a state has open, how many ways its first goal has, and the state after a way. It imports nothing |
-| `claim_build.shard` | THE BUILD OF A CLAIM, a library a project's build program calls (`claim_build NAME KIT WORLD`, the whole of its `main`): each file of the command line built as a module in memory in one session (the view's `module_open`, `add`), named as the file's place under the root spells so that a later file's import finds it — each import passed as a build passes one (`need_load`), the facts of the meaning stated where the file's first theorem stands (`stop_walk.shard`), each `auto` answered by the walk, for a file's theorem by `file_walk.shard`'s step, for a fact of the meaning by `stop_walk.shard`'s (`theorem_close`), or left with what is open shown —, K's record of each theorem printed; with `--write PATH` the file an accepted theorem states is written, after K accepted that the file function answers the bytes read and the toolchain's evaluator gave the same for the same term (`program_value`) — or, of a file past some eight thousand bytes, where K's reduction gives out, of the evaluator's bytes, the build saying whose word they are (`docs/LAW.md` §6 ruling 55) —; the outline's program is loaded into the session first and each walk gives its side goals to the toolchain's search (`walk.shard` `tw_solve`) — a question whose search cannot start is left, and its line says why —; what the project hands it is its kit (`CbKit`: the rules, the lemmas, the keeps, the source functions, what its start hands over and the forms of a file's theorem its libraries bring); what a claim's author writes after `auto` is read here (`(induct X)`, `(cases X)` — a tie may name several, made in the order written, and one may name an arm's fields for a later one to split on, `(cases st (LStr s esc)) (cases esc)` —, `(count X)`, `(file)`, `(uses TIE…)`, and `(open F…)`: functions of the meaning that one tie's walk opens beside the kit's source functions); under a question left open each goal is shown with the facts it holds (`      : `) |
+| `claim_build.shard` | THE BUILD OF A CLAIM, a library a project's build program calls (`claim_build NAME KIT WORLD`, the whole of its `main`): each file of the command line built as a module in memory in one session (the view's `module_open`, `add`), named as the file's place under the root spells so that a later file's import finds it — each import passed as a build passes one (`need_load`), the facts of the meaning stated where the file's first theorem stands (`stop_walk.shard`), each `auto` answered by the walk, for a file's theorem by `file_walk.shard`'s step, for a fact of the meaning by `stop_walk.shard`'s (`theorem_close`), or left with what is open shown —, K's record of each theorem printed; with `--write PATH` the file an accepted theorem states is written, after K accepted that the file function answers the bytes read and the toolchain's evaluator gave the same for the same term (`program_value`) — or, of a file past some eight thousand bytes, where K's reduction gives out, of the evaluator's bytes, the build saying whose word they are (`docs/LAW.md` §6 ruling 55) —; the outline's program is loaded into the session first and each walk gives its side goals to the toolchain's search (`walk.shard` `tw_solve`) — a question whose search cannot start is left, and its line says why —; what the project hands it is its kit (`CbKit`: the rules, the lemmas, the keeps, the source functions, what its start hands over and the forms of a file's theorem its libraries bring); what a claim's author writes after `auto` is read here (`(induct X)`, `(cases X)` — a tie may name several, made in the order written, and one may name an arm's fields for a later one to split on, `(cases st (LStr s esc)) (cases esc)` —, `(count X)`, `(file)`, `(uses TIE…)`, and `(open F…)`: functions of the meaning that one tie's walk opens beside the kit's source functions); under a question left open each goal is shown with the facts it holds (`      : `). HOW A QUESTION IS ANSWERED is the run's way ("The proofs a build keeps"): from the proofs kept beside the file, each run on its goal by `theorem_by` — the default, which searches nothing —; by the walk, in a run asked to find (`--find`); or, in a run asked to fill (`--fill`), by the kept proof that fits and else by the walk, what it found written as source and kept (`cb_respond`, `cb_found`, `cb_settle`, `cb_kept_text`, `cb_kept_write`; `--kept FILE`: where the kept file stands, if not beside the claim) |
 | `start_rep.shard` | what a start hands an entry, as the representations a tie's hypotheses are written in: n bytes of a data word (`start_bytes`, `start_bytes_in`; of the word after, `start_bytes_next`), the argument block (`start_args`), a scratch word (`start_cell`), a buffer of several of the data's words with its region's facts (`start_buf`, `start_buf_top`, `start_buf_readable`, `start_buf_writable`, `start_buf_apart`, `start_buf_apart_r`, `start_buf_under_args`), and a region's facts — under the top (`start_word_top`), readable and writable (`start_word_readable`, `start_word_writable`, `start_args_readable`, `start_data_readable`), apart (`start_words_apart`, `start_words_apart_r`, `start_word_under_args`); every data parameter is implicit and the premise that settles the unknowns stands last, for a search that solves the last first |
 | `file_walk.shard` | THE FILE'S THEOREM FOUND, a library on the toolchain's view: `file_walk STATE GOAL CX USES` applies `x86/file.shard`'s theorem for the statement, closes its last premise by the entry's tie — the tie's premises together, by the walk's search, the representations first; then the tie's word shown to be the status the meaning gives, by computation or by a lemma of the kit — and which function the entry is by computation (the facts of the assembled file are no premise: `x86/file.shard` `pf_out`); `FwStart`, what a kit hands it of a start: the lemmas of what the start hands over, the representations' names, and the FORMS of a file's theorem its libraries bring (`FwForm`: a statement's head, the theorem that gives it, the function that answers the file's bytes or nothing and how many of the statement's arguments it takes; `x86/file.shard`'s three and `x86/file_or.shard`'s two are this file's own). It names no representation itself |
 | `start_kit.shard` | WHAT A START HANDS OVER, FOR A KIT: the pieces of `FwStart` for the libraries here — `start_words` (bytes of a data word, the argument block, a scratch word: `rep.shard` over `start_rep.shard`), `start_bufs` (a buffer of several words), `start_links` (what each library's view gives of a function a program imports, linked: the lemmas an entry's tie is met by in a file), `start_keeps` (the file's forms for an entry that keeps what it was granted, of a run of no depth and of one within a depth: `x86/file_or.shard` `fn_gives_or_kept`), `start_with`, `start_none` — which a build program joins and hands over as its kit's last part |
@@ -1807,7 +1883,8 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 | `ext_at.shard` | AN OUTSIDE FUNCTION TIED AT A WORLD: `ext_ties_at` — outside function j of a run answers an outcome that is the value's, a function's tie with the code taken out — and the rule of a call of one that leaves the memory and the World as they were (`at_ext_pure`), applied by a walk with the callee's fact a premise a kit's lemma gives; a run has one outcome (`wends_one`, `wfn_ans_one`); `run_ext`, THE ANSWER OF A COMPILED FUNCTION CALLED FROM OUTSIDE ITS MODULE — its run's outcome where it has one, by choice (`run_ext_is`, `run_ext_inv`) —; and `ext_of_tie`: where an outside function answers so, the function's tie is that outside function's. Names no machine |
 | `ext_f.shard` | AN OUTSIDE FUNCTION TIED BY A RELATION OF THE RANGES TOO, THAT MAY END EARLY: `ext_ties_gat` — outside function j, called at the ranges of the moment, has an outcome a relation of the word, the memory and the ranges it leaves holds of, at a World on the way to the function's —; the link from a function's tie (`fn_ties_gin`) to that fact of an outside function that answers as the code runs (`ext_of_tie_g`); the rule of a call of one that leaves the World as it was (`fat_ext_g`: what follows is entered at any word, memory and ranges the relation holds of) and of one that leaves another World (`fat_ext_gw`); and the rule of a call, inside a tie that may end early, of an outside function tied at a World (`fat_ext_at`). Names no way to allot |
 | `sys_f.shard` | THE KERNEL'S `open`, AND AN EXIT THE MEANING MAKES, IN A TIE THAT MAY END EARLY: the call as an outside function tied at a World (`opens_ext`), the rule of an `open` taken by what it answered — a descriptor below 2^31 that is open with all of the file to give, or an error; the facts from the kernel's promise of `open`, had where the process still runs (`fat_sys_open_by`) —, and the rule of an exit that is the meaning's own (`fat_sys_exit`) |
-| `lib_build.shard` | THE BUILD OF A LIBRARY BEHIND A VIEW, a library a library's build program calls (`lib_build NAME KIT WORLD`): the directory checked against its view in a fork of the session (the toolchain's `check_open`), each proof left `auto` — a law's `fulfills` among them — answered by the walk with the library's kit, K deciding; it fails where a law is left pending. And `link_build NAME KIT LIBKIT WORLD`: one session with a program's claim built, its library checked, and the link in the logic (`session_linked`), the `LINK` records printed |
+| `lib_build.shard` | THE BUILD OF A LIBRARY BEHIND A VIEW, a library a library's build program calls (`lib_build NAME KIT WORLD`): the directory checked against its view in a fork of the session (the toolchain's `check_open`), each proof left `auto` — a law's `fulfills` among them — answered by the walk with the library's kit, K deciding; it fails where a law is left pending. And `link_build NAME KIT LIBKIT WORLD`: one session with a program's claim built, its library checked, and the link in the logic (`session_linked`), the `LINK` records printed. A run's way is `claim_build.shard`'s: a directory's laws are answered from the proofs kept beside its implementation (`DIR/DIR.kept.auto.shard`), found in a run asked to find, and written only by the directory's own build asked to fill — a link's session fills the last claim's kept proofs and no directory's |
+| `fill.sh` | THE ONE WAY A FILE OF KEPT PROOFS IS WRITTEN: `v3/compile/fill.sh TARGET…` — a view's directory (`plat/io`, `plat/mem`, `plat/whole`, `examples/tell/strlen`) by its own build program asked to fill, a program by its row of `test/claim_build.sh` under `V3_CLAIM_WAY=fill`, `all` for every one, the directories first ("The proofs a build keeps"); and the files it writes: beside each claim `NAME_claim.kept.auto.shard`, beside a view's implementation `DIR/DIR.kept.auto.shard` — the proofs a walk found, in the sidecar's form, which every build runs again and no author edits |
 | `ir_laws.shard` | the machine's laws: an expression's word; what a run of a statement says of its parts (`wrun_let_inv` and its like) and a run of a statement from its parts; that a run with an outcome has it on any fuel above (`wrun_more`); a rule of `wends` for each statement form — a return, a local set, a store, a branch each way, a tail call, and a call, of an outside function or of a function of the program, that returns (the two runs it joins brought to one fuel) and one in which the process ends —; and from those the rules of `iends` for code that names nothing outside (`iends_let`, `iends_call`, `iends_call_ext` and the rest), each its rule of `wends` for every outside |
 | `stretch.shard` | ONE range of n words from ANY address b (a file's data: where a kernel puts it is not the file's to know): the range, before whatever else the ranges of the moment hold (`data_rs`), and that the address of its word `off`, as a start-up computes it, does not wrap (`start_addr`). All that is asked of b: the range ends at or below 2^47 |
 
@@ -1894,9 +1971,9 @@ an example is named bare (`rev_claim.shard` stands in `examples/rev/`), and so i
 |---|---|
 | `test/tie_shapes.sh`, `test/shapes_src.shard`, `test/shapes_ir.shard`, `test/shapes_claim.shard`, `test/shapes_build.shard` | the test of a walk's reach, native only: meanings that count and that test, code for them, their ties and a build program of their own; held: that the build ends, which facts are made and how each is stated, which ties are filled — five writes in a row, a count on a word, on a number down, up to a bound, a count down and a test of a number asked by `CEq` and `CNe`, a sum with its bound, a test the meaning does not make, three functions that fill a buffer and a caller that writes it out (`fill.shard`), a walk of a tree that calls itself for a sub-list and by a tail call for the items after (`tree.shard`), its fact by induction on the tree — and that the sum with no bound, the copy with no room and the copy of other bytes are left open |
 | `test/stop_facts.sh`, `test/stops_src.shard`, `test/stops_claim.shard`, `test/stops_build.shard` | the made facts' test, native only: functions of a World in shapes no program has, a file that ties no code and a build program of their own; held: which facts are stated and K accepts, which are not stated and why, which are stated and left — one that is not so —, the two ways round, and that the build goes on |
-| `test/claim_build.sh`, `test/cases.sh`, `test/says.shard`, `test/lex_ref.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie and the file's theorem, the two views' directories checked and THE LINK leaving each of them on Lean's axioms and no parameter, the equation of the file's bytes on no axiom, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument all thirty-three — `tell` by `seam_link.sh` —, `V3_CLAIM_JOBS` at a time; of `fills`, `own`, `ownf`, `flat` and `parse`, functions with no file, the claim, the build, the ties and the link are held; of `scratch`, whose end is by the kernel's answers to requests for memory, the model's run on thirteen kernels that answer them (`cases.sh` `model_runs`) and the processor's under limits on its address space; of `lex` also that its meaning is the formatter's text, and that what its file writes of each reading is what the meaning gives run by an engine (`lex_ref.shard`: the lexer and the tokens' lines as an ordinary program on the host, built here) |
+| `test/claim_build.sh`, `test/cases.sh`, `test/says.shard`, `test/lex_ref.shard` | the build programs' test, native only: of each, the claim alone pending, the program built checked against the view, the meaning's file holding no theorem of what a build makes, its run stating the facts of the meaning and filling each question, K accepting each fact, each tie and the file's theorem, the two views' directories checked and THE LINK leaving each of them on Lean's axioms and no parameter, the equation of the file's bytes on no axiom, the file written at its size; then the file's cases — the theorem's right side evaluated (`says.shard`) against what was expected and against the model's run — and the processor's runs (`cases.sh`); with no argument all thirty-three — `tell` by `seam_link.sh` —, `V3_CLAIM_JOBS` at a time; of `fills`, `own`, `ownf`, `flat` and `parse`, functions with no file, the claim, the build, the ties and the link are held; of `scratch`, whose end is by the kernel's answers to requests for memory, the model's run on thirteen kernels that answer them (`cases.sh` `model_runs`) and the processor's under limits on its address space; of `lex` also that its meaning is the formatter's text, and that what its file writes of each reading is what the meaning gives run by an engine (`lex_ref.shard`: the lexer and the tokens' lines as an ordinary program on the host, built here). BY ITS WAY (`V3_CLAIM_WAY`): with nothing said each run replays, and the test asks that every theorem of the claim is replayed from its kept proof, that nothing is searched but the facts of the meaning, and that no file of kept proofs is written or touched; `find`: every run searches, as before proofs were kept, and writes none; `fill`: `fill.sh`'s. And on `own`, whatever the way, what a run does with kept proofs that are not there or not right, each on a kept file of the test's own (`--kept`): a build with none searches for nothing, writes nothing, leaves each question pending and fails; one whose first two entries carry each other's keys is refused those two questions and fails; a run asked to fill finds every proof and writes the file it was pointed at, the tree's untouched; and a build replays what it wrote |
 | `test/compile_rel_test.sh` | the test of the tie whose answer is a relation and of the libraries on it, on either engine: `tie_r.shard`, `lib/heap.shard`, `lib/shape.shard`, `lib/span.shard`, `lib/guard.shard`, `lib/recs.shard` and the lexer's own hand lemmas (`examples/lex/lex_show.shard`, `lex_rec.shard`, `lex_width.shard`, `lex_kit.shard`) load with nothing pending, the functions definitions with their equations, each of the 192 theorems accepted on Lean's axioms and the kernel's view alone |
-| `test/seam_link.sh`, `test/badlen_ir.shard`, `test/badlen/`, `test/badtell_claim.shard`, `test/badtell_link.shard` | the test of a program and a library behind a view, native only, run by `claim_build.sh` as its program `tell`: the claim and the library's directory alone pending, with no file of the program naming the library's code; the four programs built checked; the library's build discharging its law on no parameter; a library whose code is wrong under the same law (`badlen/`: two a byte) left open by its own build; the program's build alone — its ties on no parameter, its linked file's theorem on ONE, the library's law — asked for the file and REFUSED it, exit 1; the link in the logic, the file's theorem on no parameter and then the file written; `say`'s cases on the model and the processor; and `tell`'s claim word for word of a program that links the wrong library (`badtell_claim.shard`, its link program `badtell_link.shard`): K accepts its file theorem on the law, the library's check leaves the law open, and no file is written |
+| `test/seam_link.sh`, `test/badlen_ir.shard`, `test/badlen/`, `test/badtell_claim.shard`, `test/badtell_link.shard` | the test of a program and a library behind a view, native only, run by `claim_build.sh` as its program `tell`: the claim and the library's directory alone pending, with no file of the program naming the library's code; the four programs built checked; the library's build discharging its law on no parameter; a library whose code is wrong under the same law (`badlen/`: two a byte) left open by its own build; the program's build alone — its ties on no parameter, its linked file's theorem on ONE, the library's law — asked for the file and REFUSED it, exit 1; the link in the logic, the file's theorem on no parameter and then the file written; `say`'s cases on the model and the processor; and `tell`'s claim word for word of a program that links the wrong library (`badtell_claim.shard`, its link program `badtell_link.shard`): K accepts its file theorem on the law, the library's check leaves the law open, and no file is written. The library's build, the wrong library's, the program's alone and the wrong link are asked to FIND whatever the way — they are the test of what a walk finds, and leaves, at a seam —; the link that writes the file goes the sweep's way: replayed, it runs the claim's four kept proofs and the three laws', searches nothing but the facts and writes no kept file |
 | `test/calls/calls_lo.shard`, `test/calls/calls_ir.shard` | the first program: its six functions with the loop's two cases, and their intermediate code with a tie for each |
 | `test/argsum/argsum_src.shard`, `test/argsum/argsum_ir.shard` | a program of its command-line arguments: its meaning over a list of lists of bytes — a string's digits, the sum over the strings, the first argument passed over —, and its intermediate code, three functions, with a tie for each from the meaning straight to the code where a memory holds the arguments (`args_at`) |
 | `test/calls/wide_ir.shard` | intermediate code of five functions of more than six locals each, tied to no meaning: what a compiled file is run on to compare the pass's code for locals in the frame with the intermediate machine |
@@ -2024,8 +2101,7 @@ the function answers the bytes a build read.
   file is `write_all`, ONE library whose only outside function is `write_all`, and the
   program —; a call of a library's function that writes memory or the World (`ext_at.shard`
   has the rule of one that leaves both); a library whose function opens calls that may nest,
-  its depth and stack across the seam; what a library's build made, kept for a dependent's —
-  the link's session makes the library's proof again; and a view that hides how a value of
+  its depth and stack across the seam; and a view that hides how a value of
   the library's stands in memory (`docs/LIBRARIES.md` §5);
 - the first program as a module behind a view: its six functions are plain files.
 
@@ -2086,11 +2162,12 @@ limits on its address space: 42, and 75 where the kernel has no page to grant. E
 implementations of the toolchain's two views: half a minute on their kept checks
 (`v3/build.sh --keep` makes them, about three minutes, once for a loader; the test runs it
 before its builds start), about three minutes where a build checks the two itself, and
-about 4 GB while it lasts; its run is a
-minute or two (`lex`'s twenty-five, `show`'s seven) and holds from 1 GB to 44 GB by the
-program (`lex` 44 and `show` 34, each linked with the platform's three modules, whose proofs
-are made again there; `tree` 13, `mend` 12, the others 4 to 8, `fills` and `own` 1:
-`docs/OPEN.md` §1);
+about 4 GB while it lasts; its run REPLAYS the
+proofs kept for it and for each view's directory it links ("The proofs a build keeps") and
+is a minute or two on the development machine (`lex`'s three, `show`'s four), most of a
+small program's in its cases and its link; a run asked to find or to fill is as long as
+its search (`lex`'s eighteen minutes). The memory a run holds is measured of runs that
+searched (`docs/OPEN.md` §1), and the bounds the sweep starts programs by are those;
 `V3_CLAIM_JOBS` of them go side by side (3 by default) where their peaks fit the memory
 there is. The model runs a file's cases as a program of its own: the test builds the model's
 runner (`v3/models/x86/run_main.shard`) natively, 8 seconds, and a program's cases take
@@ -2099,6 +2176,8 @@ hour:
 
 ```sh
 v3/compile/test/claim_build.sh          # or some of them by name: v3/compile/test/claim_build.sh rev thrice
+V3_CLAIM_WAY=find v3/compile/test/claim_build.sh rev   # every proof searched for again, none kept or read
+v3/compile/fill.sh rev                  # after a change of rev's claim, code or lemmas: its kept proofs found and written
 ```
 
 And `v3/compile/test/stop_facts.sh`, what a build makes of a meaning, on functions in shapes

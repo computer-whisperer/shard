@@ -110,10 +110,13 @@ test read them as programs alone and pass the proofs over. The files elsewhere c
 system.
 
 **Build and gates.** 77 test entrypoints run on both engines and their outputs are compared byte for
-byte. With the full replay of Init and the layout check, the whole gate takes about two hours
-in CI on an idle runner, its jobs side by side: the time of the longest, `native`, of which the
-compile step's build programs are 89 minutes, the lexer's 67 of them. It is not run whole on
-the development machine.
+byte. With the full replay of Init and the layout check, the whole gate takes about an hour and
+a quarter in CI where no job waits for a place, its jobs side by side (pipeline 1001, other jobs
+beside them on the runner; not measured on an idle one): `v3` and `native` are each a little over
+seventy minutes. `native`'s longest chain is the check of the toolchain's sources, 57 minutes
+after an 11 minute build; the compile step's build programs, which replay the proofs kept for
+them (§6), are 37 minutes beside it, the lexer's run 9 of them — 81 to 89 while each searched
+for its proofs, the lexer's 55 to 67. The gate is not run whole on the development machine.
 
 ## 3. What is in the tree
 
@@ -126,7 +129,7 @@ the development machine.
 | `v3/pins/` | 621 files | small sources, each stating the outcome it expects; 397 cases for the loader |
 | `v3/std/` | 2,500 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls, and the programs Init's text functions run as — a text of two, of characters, of a number, the equality of two; and a text from bytes by Init's validator, a text's characters and its length, each equal to Init's definition; a text cut by functions of the library's own — a prefix and a suffix tested and dropped, a cut at a byte offset that answers nothing inside a character, a split at a separator —; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,300 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; the ranges of memory a process may touch are its state, and the kernel's `mmap` and `munmap` change them; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
-| `v3/compile/` | 78,300 lines | the compile system (its top level, 15,900 lines, and its pass to x86-64 with the proof, `x86/`, 18,600), libraries of how values stand in memory (`lib/`, 13,600), the platform's modules — input and output, memory, and a whole file read into memory that doubles — (`plat/`, 4,200), one directory a program (`examples/`, 33 build programs, 23,100) and its tests (`test/`). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, a program of six functions over words and one of its command-line arguments, each proven by hand from its definition to the exit status of its file, and twenty-seven programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file of any size and writes its tokens, on memory it asks the platform for and keeps to its end; one that asks the kernel for memory, uses it and gives it back; and one that reads a file of any size into memory that doubles and writes it out —, each proven to end as its value on a World says, and each with its file made by that build but one set of functions — the lexer's of bytes that are the evaluator's word, its file longer than K reads (§6); and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library; and the formatter's flat printer — two functions that call each other over a tree of a type that holds a list of itself, a byte of the text pushed only where there is room —, its six ties proven, and its parser beside it, code that builds that tree in place on memory said as pieces, its twenty ties proven; no file of the two yet |
+| `v3/compile/` | 78,300 lines | the compile system (its top level, 15,900 lines, and its pass to x86-64 with the proof, `x86/`, 18,600), libraries of how values stand in memory (`lib/`, 13,600), the platform's modules — input and output, memory, and a whole file read into memory that doubles — (`plat/`, 4,200), one directory a program (`examples/`, 33 build programs, 23,100) and its tests (`test/`); beside each claim and each view's implementation the proofs its build found, kept as text (37 files, 231 proofs, 28 MB, a line a proof). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, a program of six functions over words and one of its command-line arguments, each proven by hand from its definition to the exit status of its file, and twenty-seven programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file of any size and writes its tokens, on memory it asks the platform for and keeps to its end; one that asks the kernel for memory, uses it and gives it back; and one that reads a file of any size into memory that doubles and writes it out —, each proven to end as its value on a World says, and each with its file made by that build but one set of functions — the lexer's of bytes that are the evaluator's word, its file longer than K reads (§6); and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library; and the formatter's flat printer — two functions that call each other over a tree of a type that holds a list of itself, a byte of the text pushed only where there is room —, its six ties proven, and its parser beside it, code that builds that tree in place on memory said as pieces, its twenty ties proven; no file of the two yet |
 | `v3/examples/` | 3,600 lines | `calc`, a calculator with 100 proven claims and a proven contract for its binary; small worked examples of each feature |
 | `v3/tools/shardfmt/` | 1,300 lines | the source formatter, with a proven contract and a gate over every source file |
 | `v3/search/` | a README and a test | search over programs with unknowns, begun (its 2,800 lines are in `v3/meta/`): `find` asks for which values of a goal's parameters, which fillings of the holes a goal reaches (`(hole NAME)` in a function's body) and which bodies of the functions a program names and does not define, the goal answers yes — a narrowing machine beside `ev` (the same linked program, values that may be unknown), the ways to settle an unknown read off the program's types and, for a hole, off the function it stands in, every answer replayed under `ev` before it is reported; a library (`finder.shard`) with the command over it, and what is found for a function's holes written to the file's sidecar, where a load reads it in the holes' places (its README) |
@@ -446,12 +449,21 @@ be built to is `COMPILE.md`.
   more in an environment where each parameter is its implementation's constant — in the
   session that writes a program's file (`claim_build.shard`, `lib_build.shard`), whose
   theorem rests there on no parameter and on Lean's three axioms.
+- the proofs a build finds, kept (`v3/compile/claim_build.shard`, "the proofs kept for a
+  module"; `LAW.md` §6, 62): what a walk found for a claim's questions and for a view's laws
+  stands beside the claim and beside the view's implementation as text in the sidecar's
+  form, an entry a question under the key of an `auto`; a build runs each entry and K checks
+  it, searching nothing, and fails where one is missing or no longer runs; a run asked to
+  find searches as before; and a file of kept proofs is written only by a run asked to fill
+  it (`v3/compile/fill.sh`).
 
 **Does not exist:**
 - the step from a definition to intermediate code: no tool reads a definition; intermediate
-  code is written by hand or by a producer, and the proofs above the pass are made by a
-  program's own build for thirty-three build programs (`v3/compile/README.md`) and written by hand,
-  a function at a time, for `calls` and `argsum`;
+  code is written by hand or by a producer, and the proofs above the pass are found by a
+  program's own build for thirty-three build programs — kept beside each claim, as an
+  `auto`'s are, and run again by every build (`v3/compile/README.md`, "The proofs a build
+  keeps"; `LAW.md` §6, 62) — and written by hand, a function at a time, for `calls` and
+  `argsum`;
 - a build that reads a `bin` form: a program's file and its theorem are made by a build
   program the project writes, from a claim; a compiled file's data is what its start-up
   pushes or leaves as a room;

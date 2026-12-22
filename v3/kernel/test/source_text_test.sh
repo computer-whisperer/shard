@@ -3,7 +3,10 @@
 # `source_text`; docs/META.md §4.7): every form of every tracked .shard file under v3/ is
 # written as a line, and the line reads back as the form. The files are handed to the
 # reader's test (ast/test/sexpr_test.shard, which walks files when it is given any) on the
-# engine under test.
+# engine under test. The proofs a claim's build keeps (`*.kept.auto.shard`;
+# v3/compile/README.md, "The proofs a build keeps") are left out: that text is this writer's
+# own output, megabytes a file, each line read back when it was written and read again by
+# every replay on the native engine, and nothing reads it on the bootstrap.
 #
 #   (1) the run ends 0: no file has a form without a line, none is missing
 #   (2) its counts are of every file handed to it, and of at least one form a file
@@ -23,7 +26,7 @@ OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 fail=0; checks=0
 bad() { echo "source_text_test: $*"; fail=$((fail+1)); }
 
-mapfile -t files < <(git ls-files 'v3/*.shard' | LC_ALL=C sort)
+mapfile -t files < <(git ls-files 'v3/*.shard' | grep -v '\.kept\.auto\.shard$' | LC_ALL=C sort)
 "$EVAL" direct v3/ast/test/sexpr_test.shard "${files[@]}" > "$OUT/out" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the run ended $rc"; grep -v '^UNREAD ' "$OUT/out" | head -5 | cut -c1-300; }
 read -r n_files n_forms n_unread < <(sed -nE 's/^sexpr_test: ([0-9]+) files, ([0-9]+) forms written and read back, ([0-9]+) files that do not read$/\1 \2 \3/p' "$OUT/out")

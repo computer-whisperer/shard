@@ -331,9 +331,11 @@ that has no intermediate form. By default nobody proves on it by hand. Two steps
 - the *tie*, from a meaning to intermediate code: where memory holds the arguments as a
   representation says, the code's run answers what the meaning gives, stated at a World
   (`LAW.md` §6, 33). Its proof follows the code's shape — the induction its claim names, a case
-  at each test, a rule for each statement —, so a program makes it: a project's build walks the
-  code, K checks what it made, and no proof is kept (`LAW.md` §6, 32 and 34;
-  `v3/compile/README.md`). For the two programs of `v3/compile/test` it is written by hand;
+  at each test, a rule for each statement —, so a program finds it: a project's build program
+  walks the code, K checks what it found, and the proof is KEPT beside the claim, as an
+  `auto`'s is, for every later build to run again (`LAW.md` §6, 32 and 62;
+  `v3/compile/README.md`, "The proofs a build keeps"). For the two programs of
+  `v3/compile/test` it is written by hand;
 - the *pass*, from intermediate code to a listing, proven once (§3) and for a module at a time:
   if each function the module calls from outside meets the seam's statement for its answer, each
   function of the compiled module meets it for its own.
@@ -365,8 +367,13 @@ hold the code of a function's holes; to delete it then makes those holes holes a
 theorem about the function pending. No compile step writes such code today.) A statement that an author's text does cite
 — a function's equations, the seam's statement of a function — comes from a form in the source
 with a fixed shape and name, as a `fn`'s `F.eq_N` and a `derive`'s functions do. The proofs a
-tool derives from a claim are made again by each build and not kept (`LAW.md` §6, 34): the tree
-holds the claim, its proofs `auto`. Not decided: the name under which a seam's statement cites
+walk finds for a claim are KEPT, as the proof of an `auto` is (`LAW.md` §3 rule 14; §6, 62,
+which ended the leave ruling 34 gave to make them again at each build): the tree holds the
+claim, its proofs `auto`, and beside it the file of what was found, in the sidecar's form. A
+build runs those proofs and searches nothing; a run of the project's build program that is
+ASKED to fill writes the file, and nothing else does. What a build states of a MEANING — a
+function's facts in a process that has stopped — is still made at every build, in its own
+session, and no file holds it. Not decided: the name under which a seam's statement cites
 generated code; how a tool is handed a definition to read (§8).
 
 ## 6. The first instance: a binary
@@ -562,10 +569,10 @@ Open in §5's form, each found by the trial or by the review before it:
 - a witness, for each statement at a seam, that its hypotheses can be met;
 - which end §6's fact names once a chain is built as §5 has it;
 - what a tool writes: the name under which a seam's statement cites generated code; a tool's
-  reading of a definition, and its stating of a lemma (the proofs of a claim's ties are made
-  by a walk over the code at each build — `v3/compile/README.md` — and the verdict on them is
-  the word of the project's own program that makes them, at the level the project chooses:
-  `LAW.md` §6, 35).
+  reading of a definition, and its stating of a lemma (the proofs of a claim's ties are
+  found by a walk over the code, kept, and run again by each build — `v3/compile/README.md`
+  — and the verdict on them is the word of the project's own program that runs them, at the
+  level the project chooses: `LAW.md` §6, 35).
   The owner expects a compile step to write shard, wants metaprogramming a first-class part of
   the language with no form chosen for it yet, and leans to "a pile of flexible tools rather
   than a fixed process" (`LAW.md` §6, 21).

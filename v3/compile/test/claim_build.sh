@@ -103,20 +103,37 @@
 # With no argument every program is checked, at most V3_CLAIM_JOBS of them at a time (default
 # 3) AND BY MEMORY: a program's build holds about 4 GB while it lasts, and the built
 # program's run after it — the claim's proofs, the two views' directories checked, and every
-# theorem checked once more linked — from 1 GB to 20, by the program (measured:
-# docs/OPEN.md §1; a bound for each: `peak`, below). A program
+# theorem checked once more linked — from 1 GB to 20, by the program (measured of runs
+# that searched: docs/OPEN.md §1; a bound for each: `peak`, below). A program
 # is started where the peaks of those running and its own stay within V3_CLAIM_GB (default:
 # seven tenths of the memory free at the start, at most 280). NATIVE ONLY — an entrypoint of
 # v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job —: each program is built by the
 # native loader (`v3/build.sh SRC OUT --native`, a checked load that links the implementations
 # of the toolchain's two views: half a minute on their kept checks, which `v3/build.sh --keep`
 # makes — about three minutes, once for a loader — and the sweep runs before its builds start;
-# about three minutes for a build that finds none and checks the two itself. Its run is one
-# to five minutes, `lex`'s twenty) — after `v3/build.sh --all`.
+# about three minutes for a build that finds none and checks the two itself. Its run, which
+# replays, is a minute or two on the development machine — `lex`'s three, `show`'s four —;
+# asked to find or to fill it is as long as its search, `lex`'s eighteen) — after
+# `v3/build.sh --all`.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
 ME=v3/compile/test/claim_build.sh
+# THE WAY A PROGRAM'S RUN ANSWERS ITS QUESTIONS (v3/compile/claim_build.shard, "the proofs kept
+# for a module"; docs/LAW.md §6, 62). With nothing said every run REPLAYS: each tie and each
+# file's theorem is answered from the proofs kept beside its claim, each law of a view from
+# those kept beside its implementation, K checks every one, and nothing is searched — what a
+# build is, and what CI runs. V3_CLAIM_WAY=find: every run searches and keeps nothing, as a
+# build did before proofs were kept: the check that the walk still finds these proofs, run on
+# request. V3_CLAIM_WAY=fill is v3/compile/fill.sh's: each run is asked to fill its claim's
+# kept proofs. No other run writes one, and this script checks that
+WAY=${V3_CLAIM_WAY:-replay}
+case $WAY in
+  replay) FLAG=();;
+  find) FLAG=(--find);;
+  fill) FLAG=(--fill);;
+  *) echo "$ME: V3_CLAIM_WAY is replay (the default), find or fill, not $WAY"; exit 2;;
+esac
 # the most a program's run holds, in GB (docs/OPEN.md §1), for the sweep's lanes
 peak() {
   case $1 in
@@ -320,7 +337,10 @@ ok() { # NAME: accepted, and LINKED — K's check once more where each view is i
 F="$OUT/$P"
 s=$(date +%s)
 WRITE=(); [ -z "$FILE" ] || WRITE=(--write "$F")
-"$PROG" v3 "$EXPORT" "$INDEX" $E/${P}_claim.shard $VIEWS "${WRITE[@]}" > "$OUT/run.txt" 2>&1; rc=$?
+# the claim's kept proofs: as they stand before the run
+KEPT=$E/${P}_claim.kept.auto.shard
+kept0=none; [ ! -f "$KEPT" ] || kept0=$(sha256sum < "$KEPT")
+"$PROG" v3 "$EXPORT" "$INDEX" $E/${P}_claim.shard $VIEWS ${FLAG[@]+"${FLAG[@]}"} ${WRITE[@]+"${WRITE[@]}"} > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the program's run failed (exit $rc)"; grep -v -E '^question|^  note|^K: ACCEPT' "$OUT/run.txt" | head -12 | cut -c1-400; }
 # the facts of the meaning are the first questions, in the order they are stated
@@ -328,16 +348,79 @@ checks=$((checks+1)); [ "$(grep -c '^fact: ' "$OUT/run.txt")" = "$(echo $FACTS |
 for f in $FACTS; do
   checks=$((checks+1)); grep -q "^fact: (theorem $f " "$OUT/run.txt" || bad "the fact $f is not stated"
 done
+# a fact of the meaning is made and proven by every run; a theorem of the claim is answered
+# the run's way — replayed from its kept proof, found by the walk, or, in a run asked to fill,
+# either
 k=0
-for t in $FACTS $THEOREMS; do
-  checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k ($t) is not filled by the walk"
+for t in $FACTS; do
+  checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k (the fact $t) is not filled by the walk"
   ok $M.${P}_claim.$t
   k=$((k+1))
 done
+for t in $THEOREMS; do
+  case $WAY in
+    replay) checks=$((checks+1)); grep -qx "question $k: replayed from its kept proof" "$OUT/run.txt" || bad "question $k ($t) is not replayed from its kept proof";;
+    find) checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k ($t) is not filled by the walk";;
+    fill) checks=$((checks+1)); grep -qx -e "question $k: filled by the walk" -e "question $k: replayed from its kept proof" "$OUT/run.txt" || bad "question $k ($t) is neither found nor replayed";;
+  esac
+  ok $M.${P}_claim.$t
+  k=$((k+1))
+done
+# what a run searched and what it wrote, by its way: a replay searches nothing but the facts —
+# in the claim and in every view's directory — and neither it nor a run that finds writes or
+# touches a file of kept proofs; a run asked to fill writes the claim's, and no library's
+kept1=none; [ ! -f "$KEPT" ] || kept1=$(sha256sum < "$KEPT")
+case $WAY in
+  replay)
+    checks=$((checks+1)); [ "$(grep -c ': filled by the walk$' "$OUT/run.txt")" = "$(echo $FACTS | wc -w)" ] || bad "a replay searched for more than the facts of the meaning"
+    checks=$((checks+1)); [ "$(grep -c '^kept: ' "$OUT/run.txt")" = 0 ] && [ "$kept0" = "$kept1" ] || bad "a replay wrote kept proofs";;
+  find)
+    checks=$((checks+1)); [ "$(grep -c ': replayed from its kept proof$' "$OUT/run.txt")" = 0 ] || bad "a run that finds replayed a kept proof"
+    checks=$((checks+1)); [ "$(grep -c '^kept: ' "$OUT/run.txt")" = 0 ] && [ "$kept0" = "$kept1" ] || bad "a run that finds wrote kept proofs";;
+  fill)
+    checks=$((checks+1)); [ "$(grep -c '^kept: ' "$OUT/run.txt")" = 1 ] && grep -q "^kept: $KEPT: $n proofs, " "$OUT/run.txt" || { bad "the run asked to fill did not write the $n proofs of $KEPT and no other file"; grep '^kept: \|NOT KEPT\|NOT WRITTEN' "$OUT/run.txt" | head -3 | cut -c1-200; };;
+esac
 checks=$((checks+1)); [ "$(grep -c -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|^IMPL-ERROR|^LINK-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated| pending$' "$OUT/run.txt")" = 0 ] || { bad "the run has a refusal, an error, a question left or a fact not made"; grep -E '^K: REFUSE|^PENDING|^READ-ERROR|^LOAD-ERROR|LEFT OPEN|NO FACT MADE|^no fact stated' "$OUT/run.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -qx "module $M.${P}_claim: closed; failures of the session: 0" "$OUT/run.txt" || bad "the module $M.${P}_claim did not close in a session with no failure"
 # the link left nothing on a parameter
 checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/run.txt" | grep -vc ' params=$')" = 0 ] || { bad "the link left a theorem on a parameter"; grep '^LINK ' "$OUT/run.txt" | grep -v ' params=$' | head -3 | cut -c1-200; }
+# ---- (3b) WHAT A RUN DOES WITH KEPT PROOFS THAT ARE NOT THERE OR NOT RIGHT, on one program
+# (`own`: seven ties, no fact, no file, a run of seconds), whatever the sweep's way, each on a
+# kept file of the test's own (`--kept`): a build with NO kept proof of a question searches
+# for none, writes none, leaves each pending and fails; one whose kept proof is another
+# question's is refused that question and fails; a run asked to fill, given no file, finds
+# every proof and writes the file it was pointed at and not the tree's; and a build replays
+# what that run wrote
+if [ "$P" = own ] && [ -f "$KEPT" ]; then
+  again() { "$PROG" v3 "$EXPORT" "$INDEX" $E/${P}_claim.shard $VIEWS "$@"; }
+  count() { grep -c "$1" "$2"; }
+  # (a) nothing kept
+  again --kept "$OUT/none.kept.auto.shard" > "$OUT/none.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" != 0 ] || bad "a build with no kept proofs did not fail"
+  checks=$((checks+1)); [ "$(count ': NO KEPT PROOF of this statement' "$OUT/none.txt")" = "$n" ] && [ "$(count '^PENDING .* kept_missing' "$OUT/none.txt")" = "$n" ] || bad "a build with no kept proofs did not leave its $n questions pending as kept_missing"
+  checks=$((checks+1)); [ "$(count ': filled by the walk$' "$OUT/none.txt")" = 0 ] || bad "a build with no kept proofs SEARCHED"
+  checks=$((checks+1)); [ "$(count '^kept: ' "$OUT/none.txt")" = 0 ] && [ ! -e "$OUT/none.kept.auto.shard" ] || bad "a build with no kept proofs WROTE a kept file"
+  # (b) the first two entries with each other's keys: each question finds the other's proof
+  k1=$(awk '/^\(proof-for/ { print $4 " " $5; exit }' "$KEPT")
+  k2=$(awk '/^\(proof-for/ { c++; if (c == 2) { print $4 " " $5; exit } }' "$KEPT")
+  sed -e "s/(req $k1 /(req @ /" -e "s/(req $k2 /(req $k1 /" -e "s/(req @ /(req $k2 /" "$KEPT" > "$OUT/swap.kept.auto.shard"
+  checks=$((checks+1)); { [ -n "$k1" ] && [ -n "$k2" ] && ! cmp -s "$KEPT" "$OUT/swap.kept.auto.shard"; } || bad "the test did not exchange two keys of $KEPT"
+  swap0=$(sha256sum < "$OUT/swap.kept.auto.shard")
+  again --kept "$OUT/swap.kept.auto.shard" > "$OUT/swap.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" != 0 ] || bad "a build whose kept proofs are two other questions' did not fail"
+  checks=$((checks+1)); [ "$(count ': ITS KEPT PROOF IS REFUSED' "$OUT/swap.txt")" = 2 ] && [ "$(count '^PENDING .* kept_refused' "$OUT/swap.txt")" = 2 ] || { bad "the two questions given each other's proofs are not refused them"; grep -E 'KEPT PROOF|^PENDING' "$OUT/swap.txt" | head -4 | cut -c1-200; }
+  checks=$((checks+1)); [ "$(count ': replayed from its kept proof$' "$OUT/swap.txt")" = $((n - 2)) ] && [ "$(count ': filled by the walk$' "$OUT/swap.txt")" = 0 ] || bad "the other questions are not replayed, or one was searched for"
+  checks=$((checks+1)); [ "$(sha256sum < "$OUT/swap.kept.auto.shard")" = "$swap0" ] || bad "a build changed the kept file it refused"
+  # (c) asked to fill, at a file of the test's: every proof found, that file written, the
+  # tree's untouched
+  again --fill --kept "$OUT/fresh.kept.auto.shard" > "$OUT/fresh.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(count ': filled by the walk$' "$OUT/fresh.txt")" = "$n" ] || bad "a run asked to fill, with nothing kept, did not find its $n proofs (exit $rc)"
+  checks=$((checks+1)); [ "$(count '^kept: ' "$OUT/fresh.txt")" = 1 ] && grep -q "^kept: $OUT/fresh.kept.auto.shard: $n proofs, " "$OUT/fresh.txt" || bad "a run asked to fill did not write the file it was pointed at"
+  checks=$((checks+1)); [ "$(sha256sum < "$KEPT")" = "$kept1" ] || bad "a run pointed at a kept file of its own touched the tree's"
+  # (d) and a build replays what it wrote
+  again --kept "$OUT/fresh.kept.auto.shard" > "$OUT/refresh.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(count ': replayed from its kept proof$' "$OUT/refresh.txt")" = "$n" ] && [ "$(count ': filled by the walk$' "$OUT/refresh.txt")" = 0 ] || bad "a build does not replay the proofs a fill just wrote (exit $rc)"
+fi
 if [ -z "$FILE" ]; then
   # functions with no file: nothing is written, and nothing is said of one
   checks=$((checks+1)); [ "$(grep -c -E '^file of |^written: ' "$OUT/run.txt")" = 0 ] || bad "a file is spoken of, and the claim states none"

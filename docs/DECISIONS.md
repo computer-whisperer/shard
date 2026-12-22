@@ -4262,6 +4262,99 @@ entries are explained under "Measured" at the end.
   chosen*: the parser storing an address of the input for such a node (code shaped by a
   description, and no C parser's); the bounds asked where the count is not 0 (an empty
   string's address is in the input and the printer's copy loop is tied on that).
+- **THE PROOFS A BUILD FINDS ARE KEPT AS TEXT BESIDE THE CLAIM AND RUN AGAIN BY EVERY
+  BUILD; A FILE OF THEM IS WRITTEN ONLY BY A RUN ASKED TO FILL IT** (2026-12-22; `LAW.md`
+  §6, 62; `v3/compile/claim_build.shard`, "the proofs kept for a module";
+  `v3/compile/README.md`, "The proofs a build keeps"). The session that writes an
+  executable proves every law of the views it links (ruling 40), and a proof was a search:
+  the lexer's build 874 s, 533 of them its loop; the reader's loop, 151 s, searched again
+  in every program linked with the reader; a program on the lexer and the parser would have
+  searched eighteen of its twenty minutes for proofs other builds had found. The owner:
+  "Keeping found proofs sounds like a good idea overall here, and was the intended shape
+  for these kinds of things in shard."
+  - CHOSEN, the form: the sidecar's own — `(proof-for NAME (req S D P E) (by (exact
+    TERM)))`, read and written by the view's `sidecar_read` and `sidecar_text` —, TERM the
+    term the walk filled, its leading binders taken off for the theorem's hypotheses and
+    written as source by `term_source`, which reads its text back before it answers. An
+    entry is found by the key of an `auto` (`proving_key`) and run by `theorem_by`, and a
+    fill answers a question WITH the text, so what is kept is what K accepted of it. It is
+    what `META.md` §8.3 foresaw for a prover whose proofs are kept, and needed nothing of
+    the toolchain but a mend (below).
+  - CHOSEN, the place: beside the claim, `NAME_claim.kept.auto.shard`, and beside a view's
+    implementation, `DIR/DIR.kept.auto.shard` — NOT the claim's sidecar path. The agent's,
+    against the letter of its own recommendation, which the owner had assented to (kept
+    "in each claim's `auto` sidecar"), and reported so: the stock loader reads
+    `FILE.auto.shard` for `FILE.shard`, a kept proof
+    cites the facts the build states of the meaning, which stand in no file, and a plain
+    load of a claim would turn its theorems from pending into a read error
+    (`test/claim_build.sh` asks that they are pending). The name ends in `.auto.shard`, so
+    every gate that passes a sidecar over passes these.
+  - CHOSEN, who writes: nobody but a run asked to. The owner's steer: "the auto emission
+    should not be automagic, but something the build process and dev workflow has control
+    over. Filling one or more auto files should be deliberate rather than an accident of a
+    build." So a build program runs three ways — a REPLAY with no flag, which searches
+    nothing and writes nothing and fails on a proof that is missing (`kept_missing`) or no
+    longer runs (`kept_refused`); `--find`, the run of before; `--fill`, which replays what
+    fits, finds the rest and writes the ONE file of the module it was given —, a link's
+    session fills no library's file, and `v3/compile/fill.sh` is the command of the dev
+    workflow. A proof found whose text does not run is left pending (`found_not_kept`), not
+    sent to K as a state: a fill that cannot keep must say so. `--kept FILE` is for a test.
+  - CHOSEN, what is not kept: the facts a build states of a meaning. They are no question
+    of the source, a fixed step proves them in seconds, and no file names them.
+  - NOT CHOSEN: THE TERM WRITTEN OUT AS DATA, the agent's first recommendation — rebuilt by
+    the public constructors and handed to K by `exact_term` it replays at K's own speed
+    (the lexer's 27 proofs in 5.4 s against 873 s of search, 54 of 54 accepted, a wrong
+    term refused each time) and with its distinct subterms written once it is a fifteenth
+    to a twenty-seventh of the text. It was recommended on a figure — a text of 0.7 MB
+    replayed in 20 s, its search 15 — and the owner asked where the figure came from: "If
+    it's just the tax from poorly optimized compilation of the build program, then I would
+    not base core design decisions assuming that penalty." It came from two passes of the
+    elaborator over every unknown a state had made, one at each binder closed and one at
+    each term finished: nine tenths of a replay's time — 0.7 MB run in 1.9 s with both
+    off where it had taken 20 —, the stock loader paying the same 22 s for that proof.
+    Mended on `main` (`v3/meta/unify.shard`: the open unknowns kept apart), the
+    text replays in time that goes with its size. So the form is the one the documents
+    have, and `META.md` §3 stands: a checked term is never stored. Not the walk's steps
+    as a script: nothing records them, and the cost of running one is not measured. Not a
+    link over a record of a module's own build: the executable's theorem would rest on a
+    check made in another process (ruling 40; ruling 60 leaves it unruled, and the owner
+    has parked records). Not the claim's true sidecar path (above). Not a key that takes
+    in what the proof cites: the stock key is used as it is, and a lemma restated breaks
+    the script and is told so.
+  - WHAT IT COSTS, measured (the dev box, one run each; seconds move with what else runs):
+    in the tree 37 files, 231 proofs, 27.9 MB of text — the lexer's 11.1 MB (its loop's
+    proof 6.2, `lx_rec_out_tie`'s 4.4), the parser's 10.1 MB, the other thirty-five 6.8 MB
+    together —, 0.8 MB under gzip, a term's repeated parts being most of its text. The
+    lexer's build program alone on its claim and four views: searching, 874 s, 152.1e9
+    function entries and 8.0 GB at most (the day before, on the toolchain before its
+    mend); replaying, 129 s, 26.1e9 and 11.5 GB — the replay of an entry elaborates its
+    text whole. The parser's: 57.9e9 entries searching, 12.4e9 replaying, 67 s. A row
+    of the sweep with its cases and its link
+    (`test/claim_build.sh`; a row's run, asked to fill and then replaying): `lex` 1,113 s
+    and 186, `flat` 141 and 18, `tree` 170 and 91, `mend` 173 and 103; a small program's
+    about 75 either way, its run being its cases and its link and not its search; `show`
+    256 and 261, its own questions small and the reader's loop under it replayed in both.
+    All thirty-three rows replaying: 3,409 checks, where the sweep that searched had
+    3,329 — two more a program, that nothing was searched for but the meaning's facts and
+    that no kept file was written or changed; three at `tell`'s link; and thirteen on
+    `own`, of a build with no kept proofs, of one with two questions given each other's,
+    and of a fill at a file of the test's own, replayed. CI's figures are `OPEN.md` §3's.
+    A FILL pays the search and then the writing: the parser's build program searching
+    only, 225 s over its twenty questions, 57.9e9 entries and 3.9 GB; asked to fill a file
+    elsewhere, side by side with it, 435 s, 112.2e9 and 10.5 GB, the file written byte
+    for byte the tree's — some 20 seconds a megabyte of text for the writing and the one
+    replay, and no worse for the lexer's two proofs of 6.2 and 4.4 MB (its row's run
+    1,113 s asked to fill, its search 874). A figure first read as "past linear" —
+    2.2 MB written
+    in 147 s — was the machine's load that hour.
+  - KNOWN AND LEFT: CI's sweep, replaying, no longer shows that the walk still FINDS a
+    claim's proofs — `V3_CLAIM_WAY=find test/claim_build.sh` does, on request, and the
+    tests of the walk itself still search (`OPEN.md` §3); the kept text holds nothing
+    shared and a claim's names constants in full — 28 MB in the tree, under 1 MB
+    compressed —; a fill holds two to three times the memory of its search, the text of
+    a large term built whole before it is run; a change of a definition that every tie's
+    statement reaches leaves every kept proof unread, and they are filled again by one
+    command, at the cost of the search.
 - **A PIECE AT ANY PLACE IS BROUGHT TO THE FRONT BY ONE LEMMA, and a proof that
   rearranges a description is a composition with nothing written out** (2026-12-21;
   `LAW.md` §6, 59). The parser's descriptions have up to fifteen pieces, and the library

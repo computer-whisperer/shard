@@ -1269,11 +1269,11 @@ the bootstrap on the CI runner, 14 times the binary's. The runner takes 2 to 3 t
 box's time for a step (`DECISIONS.md`, Measured, has a pipeline's minutes). CI's timeouts
 are 30 min (`host`), 4 h (`v3`: the suite on the bootstrap takes 60 min with no other
 pipeline on the runner, as long as its longest entry, the loader pins' harness, with the
-replay's record or with none, and 85 beside two `native` jobs), 6 h (`native`: 1 h 55 with no
-other pipeline on the runner — the gates end 52 min in, and the compile step's build programs,
-which wait for the memory their runs hold, an hour after them, the lexer's run 67 min of
-their 89; 2 h 49 beside another pipeline's `native` job; 3 h 20 to 3 h 57 while the steps
-ran one after the other), 3 h (`replay`: 38 to
+replay's record or with none, and 85 beside two `native` jobs), 6 h (`native`: 1 h 12 where every
+pass ran, other jobs beside it on the runner for its first half hour (pipeline 1001) — the
+build is 11 min, the check of the toolchain's sources 57 min from its end, the job's longest
+chain, and beside that the compile step's build programs, which replay the proofs kept for
+them and wait for the memory their runs hold, 37 min, the lexer's run 9 of them), 3 h (`replay`: 38 to
 51 min, 1 h beside two `native` jobs) and 20 min
 (`suite_tie`). The runner takes four jobs at a time, so of two pipelines at once the later
 one's jobs wait for a place: pipeline 905 was 3 h 11, its `native` job 1 h 14 of that in

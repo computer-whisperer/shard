@@ -18,6 +18,10 @@
 # file's bytes, the cases on the model and on the processor. Needs `v3/build.sh --all`.
 # Exit 0: every question filled, K accepted each, every module closed with no failure, and the
 # file written where the claim states one.
+# NOT THIS CHECK'S: the proofs a build KEEPS (docs/LAW.md §6, 62). A build of the tree replays
+# the proofs kept beside a claim and searches nothing; this check searches every time and keeps
+# none. A claim taken into the tree gets its kept proofs by `v3/compile/fill.sh NAME`, run by
+# whoever takes it in, and the file that writes is committed with the claim.
 set -u
 cd "$(dirname "$0")/../.."
 [ $# = 1 ] || { echo "usage: v3/compile/claim_check.sh NAME"; exit 2; }
@@ -58,7 +62,10 @@ WRITE=(); grep -q '(auto walk (file)' "$C/${N}_claim.shard" && WRITE=(--write "$
 # of the claim is filled, and it is the link that leaves the file's theorem on no parameter
 VIEWS=(v3/os/world); grep -q '^(import "../../plat/io")' "$C/${N}_claim.shard" && VIEWS+=(v3/compile/plat/io)
 R=$D/$N.run.txt
-"$P" v3 "$EXPORT" "$INDEX" "$C/${N}_claim.shard" "${VIEWS[@]}" "${WRITE[@]}" > "$R" 2>&1; rc=$?
+# every question is SEARCHED for (`--find`): a producer's turn asks what the walk finds of the
+# claim as it stands, and neither reads nor writes kept proofs (claim_build.shard, "the proofs
+# kept for a module")
+"$P" v3 "$EXPORT" "$INDEX" "$C/${N}_claim.shard" "${VIEWS[@]}" --find "${WRITE[@]}" > "$R" 2>&1; rc=$?
 cut -c1-"${CHECK_COLS:-1400}" "$R" | head -"${CHECK_LINES:-80}"
 file="no file's theorem in the claim"; [ ${#WRITE[@]} = 0 ] || file="file not written"
 grep -q "^written: $D/$N\$" "$R" && { chmod +x "$D/$N"; file="file written: $D/$N ($(stat -c %s "$D/$N") bytes)"; }

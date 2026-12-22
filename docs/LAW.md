@@ -379,7 +379,7 @@ admitted that the logic does not derive.
     matches my intent." (Rule 16 has the file beside the source; the rule is stated in
     `COMPILE.md` §5 and is in no rule's text here. What else a tool may write there is
     answered for code by ruling 30; whether it is kept or made again by each build, for the
-    proofs a tool derives from a claim, by ruling 34.)
+    proofs a tool derives from a claim, by ruling 34 and then by ruling 62: kept.)
 22. *The answer at a seam.* On what a caller's proof is given of a function outside its
     module, first what it must not become: "my main thought is how this will scale with
     program complexity. The hope has been for modules to establish their own proofs on their
@@ -589,8 +589,10 @@ admitted that the logic does not derive.
     abuild. A function no other module calls may skip the middle version." (Given without
     reasons: cheap to reopen. That "can be" is leave and not an order is the agent's reading.
     So the tree holds a CLAIM — a function's code and its tie's statement, the proof `auto`
-    — and no proof of it: `v3/compile/examples/up/up_claim.shard` is the first. Ruling 41
-    extended the leave to a function other modules call.)
+    — and held no proof of it: `v3/compile/examples/up/up_claim.shard` is the first. Ruling
+    41 extended the leave to a function other modules call. Ruling 62 ended it for the
+    proofs of a claim, which are kept beside it and run again; what a build states of a
+    meaning is still made again by each build.)
 35. *A verdict is the word of whoever ran the check, and a project chooses how strong a word it
     needs.* The agent had put as open whose word the verdict on a claim is: a claim's proofs
     are made by the project's own build program (32, 34), so K's records of them reach a
@@ -1615,6 +1617,57 @@ admitted that the logic does not derive.
     one more cell at run time, and what the erasure is taught for it; the trust base's
     sentence (§4), which waits for its wording. Not built: any of it. The cuts of
     `v3/std/text.shard` stand on Lean's `String` until the core lands.
+
+62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
+    file of them is written only by a run asked to fill it.* The next step of ruling 56 puts
+    the lexer and the parser behind views with a program over them, and the session that
+    writes an executable proves again every law of the views it links (ruling 40), which had
+    meant searching again. The agent measured it — the lexer's build 874 s, 533 of them one
+    search; a program on the lexer and the parser some twenty minutes, eighteen of them
+    proofs another build had found — and put three options: search again as before, its
+    recommendation for the step; found proofs kept and replayed, rule 14's form, which
+    ruling 34 had given leave to skip; a link over a record of a module's own build, ruling
+    60's open question. The owner: "Keeping found proofs sounds like a good idea overall
+    here, and was the intended shape for these kinds of things in shard. Let's work out how
+    to arrange that for builds like we do for auto placeholders." (Given with its reason,
+    and against the agent's recommendation.) The agent measured two forms of a kept proof —
+    the filled term handed back to K, seconds for the lexer's whole build; the same term as
+    text, the sidecar's form, slower to run than its search had been — and recommended the
+    first, a term written out as data, against `META.md` §3. The owner: "Why is the text so
+    much slower? If it's just the tax from poorly optimized compilation of the build
+    program, then I would not base core design decisions assuming that penalty." (Given
+    with its reason.) The agent found the cost in two passes of the elaborator over every
+    unknown a state had made — nine tenths of a replay's time, the stock loader paying
+    the same: a text of 0.7 MB run in 1.9 s with both passes off where it had taken 20 —,
+    withdrew its recommendation, and put: found proofs kept as text in each claim's
+    `auto` sidecar, written by a run of the build program asked to find, replayed by every
+    build, CI replaying only, built once the toolchain was mended. The owner: "Agreed,
+    build it once the main session's fix is in. My only steer is that the auto emission
+    should not be automagic, but something the build process and dev workflow has control
+    over. Filling one or more auto files should be deliberate rather than an accident of a
+    build." (An assent to a recommendation: a checkpoint. The steer is the owner's own and
+    stands.) What it settles: rule 14 holds for a claim's proofs — the walk is the tool
+    that searches, what it finds is stored beside the source, and a build replays it —, and
+    ruling 34's leave to make them again at each build is ended for them; no build, no test
+    and no job of CI writes a file of kept proofs; and nothing new is believed, K checking
+    every kept proof in the session that writes a file (ruling 40). Built of it
+    (`v3/compile/claim_build.shard`, "the proofs kept for a module"; `v3/compile/README.md`,
+    "The proofs a build keeps"): an entry a question in the sidecar's own form, the walk's
+    term written by the view's `term_source` and run by `theorem_by`; three ways to run a
+    build program — a replay with no flag, `--find`, `--fill` —; `v3/compile/fill.sh`, the
+    one command that fills; and the toolchain's mend of the two passes (`v3/meta/unify.shard`,
+    the main session's). Not ruled by it, the agent's choices, reported with the build:
+    that the file stands beside the claim under a name of its own,
+    `NAME_claim.kept.auto.shard`, and NOT at the claim's sidecar path, where the
+    recommendation the owner assented to had put it — a kept proof cites the facts only the
+    build states of a meaning, and a plain load of the claim would there be a read error
+    where its theorems are pending —; that the facts a build states of a meaning are still made
+    at every build; that a link's session fills no library's proofs; that an entry is found
+    by the key of an `auto` and is not tried where the key differs; and `--kept`, which
+    says where a test's kept file stands. Reported with the build and answered by no word:
+    CI's sweep, replaying, no longer shows that the walk still FINDS these proofs — a run
+    asked to find does, on request —; and the kept text holds nothing shared: 231 proofs
+    are 28 MB of text in the tree, the lexer's and the parser's 21 of them.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
