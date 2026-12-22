@@ -1573,6 +1573,49 @@ admitted that the logic does not derive.
     a consumer then believes; any build or gate that loads so; and what of ruling 40 a link
     over records would keep.
 
+61. *The library owns the text type, and a string literal is the library's text.* Ruling 58
+    made the library the owner of the definitions the system runs; the owner then agreed
+    text as the first subject, "and the direction of having the Lean tie proofs in separate
+    files that consumers may avoid loading". The agent reported what stands in that
+    direction's way: Lean's `String` is a byte array with a proof, in Lean's terms, that its
+    bytes are UTF-8, so a function of the library's that MAKES a text hands Lean's
+    constructor a proof about Lean's definition, in the library's own file and on the path
+    of every file that imports it; only a proof that a function of the library's is Lean's
+    can stand in a file apart. With it, measured: Lean's text realized is a third of the
+    check of the kernel's symbol file; 82 of the 178 rows of the table the Rust reader goes
+    by name it; every load fetches Lean's `String` whatever a file writes, K's rule for a
+    string literal naming it; a literal of Lean's `String` costs a load that checks nothing,
+    and one of a type of the library's own a fortieth more of the toolchain's own check as a
+    list of bytes, nearly a fifth more where K evaluates a proof for each literal. Three options
+    for whose TYPE text is: A, Lean's `String` kept and the functions the library's; B, a
+    type of the library's own — bytes with the evidence that a one-pass checker accepts
+    them —, one file apart proving that the checker decides Lean's UTF-8 and that each
+    function is Lean's, the agent's lean, after a trial outside the tree; C, the library's
+    type as bytes alone, validity stated where it is wanted. And with B four points, a lean
+    each: `"…"` is the library's text in every file; CI checks the tie file, a test holds
+    the library's own files to fetching nothing of Lean's beyond what every load fetches,
+    and the files that run Lean's functions are deleted only once the tie stands; K's names
+    stand on the library's text, the trust base's sentence put to the owner before it
+    lands; and an order — the trial, the text core with its tie and tests, K's symbol file
+    and the toolchain's calls with the old files deleted, then the remaining cuts, a
+    command's arguments and the reading of digits. The owner: "On the decision point: B, the
+    library should own the type. That is one of the fundamental changes that comes with
+    reworking how we use Init, and I think it's worthwhile. The ".." literal becoming the
+    library's text also seems appropriate. Everything else about your proposal looks
+    correct, so we can proceed with the suggested order." (The type given with its reason;
+    the literal an assent with a word of reason; the rest a bare assent to stated leans:
+    checkpoints, each cheap to reopen.) What it settles: text is to be a type of the
+    library's own, and a string literal that type in every file — which sets aside the
+    first answer of ruling 43, "yes, we can use Init's String", and the decision that a
+    literal is a `String` in every file (`DECISIONS.md`, Surface syntax) —; Lean's `String`
+    is then named by no source but the files that tie the library to Lean, and K keeps
+    Lean's rule for a string literal for the replay of Lean's library. Not ruled, the
+    agent's to choose by the trial and to report: what a byte of a text is; how a literal's
+    validity is shown to K at a cost that does not grow with every byte; whether a text is
+    one more cell at run time, and what the erasure is taught for it; the trust base's
+    sentence (§4), which waits for its wording. Not built: any of it. The cuts of
+    `v3/std/text.shard` stand on Lean's `String` until the core lands.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording
