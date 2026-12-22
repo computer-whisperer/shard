@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# v3/kernel/test/std_test.sh — the library's gate: every file under v3/std loaded in ONE
-# process, Init on demand shared across the files.
+# v3/kernel/test/std_test.sh — the library's gate: every file under v3/std, its module's
+# directory (v3/std/text, checked against its view) and that module's example loaded in ONE
+# process, Init on demand shared across them, and linked.
 # The theorems are held by name, each under no axiom but Lean's own (propext, Quot.sound,
 # Classical.choice — what the cited Init theorems carry): std/facts.shard's division, shift
 # and bitwise facts, std/migration.shard's one per spelling rule and its small arithmetic
 # lemmas, std/bits.shard's, std/list.shard's realizations' equations, its list lemmas and
 # the sorted list, std/string.shard's and std/utf8.shard's realizations and the theorems that
-# tie them to Init, std/text.shard's own functions and the theorems that make a cut a text; and
+# tie them to Init; of the text module, each function of its view defined by the implementation
+# and each requirement proved, and a consumer's theorems linked on no parameter of the view; and
 # the three text examples run (v3/examples/text). Exit code = the number of
 # checks that failed. The load checks Init's UTF-8 theory, which utf8.shard's proofs name: on the
 # bootstrap it is five minutes, and the decoding example's run nearly as long again.
@@ -28,11 +30,13 @@ held() {   # NAME: accepted, and its axioms Lean's own and no other
 }
 FILES=(v3/std/*.shard)
 n=${#FILES[@]}
+MOD=v3/examples/text/module_main.shard   # the text module's consumer, before the module's directory
 s=$(date +%s)
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT "${FILES[@]}" > "$OUT/load.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$MOD" v3/std/text > "$OUT/load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the std root did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|ERROR|POLICY|PENDING' "$OUT/load.txt" | head -5 | cut -c1-300; }
-checks=$((checks+1)); grep -q "^LOAD: modules $n .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
+# the files, the example and the module
+checks=$((checks+1)); grep -q "^LOAD: modules $((n+2)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the example and the module loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
 # std/facts.shard: division and multiplication at Int, shifts, the bitwise low bits and recurrences
 for t in mod_lo mod_hi ediv_mod_id div_unique mod_unique mul_comm mul_assoc mul_dist bshl_z bshl_s bshr_z bshr_s land_low lor_low lxor_low band_rec bor_rec bxor_rec; do
   checks=$((checks+1)); held std.facts.$t || bad "std/facts.shard: $t not accepted under Lean's axioms alone"
@@ -114,16 +118,25 @@ done
 for t in Text.validGo Text.decodeGo; do
   checks=$((checks+1)); grep -q "^DISCHARGE std.utf8.$t.dec_1 proved" "$OUT/load.txt" || bad "std/utf8.shard: the descent of $t is not proved"
 done
-# std/text.shard: a text cut, the library's own functions. Each a definition; the theorems
-# that a tested boundary is a position Init holds valid and that the bytes on either side of
-# it are valid UTF-8; and the split's descent proven
-for t in prefixOf startsWith endsWith isFirst isBoundary 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' findGo splitOn; do
-  checks=$((checks+1)); grep -qF "DEFINE std.text.Text.$t equations=" "$OUT/load.txt" || bad "std/text.shard: Text.$t is not a definition"
+# std/text: the library's own text, a module behind a view. The type its implementation's
+# structure; each function of the view a definition of the implementation; each requirement
+# proved, and the two descents; no proof of the implementation on an axiom but Lean's; and the
+# example's theorems, proven from the view's requirements, linked on no parameter
+checks=$((checks+1)); grep -qxF "DISCHARGE std.text.Text type" "$OUT/load.txt" || bad "std/text: the view's type is not the implementation's"
+for t in fromUTF8 toUTF8 'fromUTF8?' append utf8ByteSize beq ofNat ofInt startsWith endsWith 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.text.Text.$t defined" "$OUT/load.txt" || bad "std/text: Text.$t is not a definition of the implementation"
 done
-for t in isFirst_ok byte_first boundary_valid extract_take extract_drop valid_take valid_drop boundary_le 'drop?_lt'; do
-  checks=$((checks+1)); held "std.text.Text.$t" || bad "std/text.shard: Text.$t not accepted under Lean's axioms alone"
+for t in utf8_ok_sound utf8_append Text.toUTF8_fromUTF8 Text.valid Text.ext 'Text.fromUTF8?_some' 'Text.fromUTF8?_isSome' Text.toUTF8_append Text.utf8ByteSize_is Text.eq_of_beq Text.beq_self Text.toUTF8_ofNat Text.toUTF8_ofInt Text.startsWith_is Text.endsWith_is 'Text.take?_is' 'Text.drop?_is' 'Text.dropPrefix?_is' 'Text.dropSuffix?_is' digits_go.dec_1 Text.splitOn.dec_1; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.text.$t proved" "$OUT/load.txt" || bad "std/text: $t is not proved"
 done
-checks=$((checks+1)); grep -q "^DISCHARGE std.text.Text.splitOn.dec_1 proved" "$OUT/load.txt" || bad "std/text.shard: the descent of Text.splitOn is not proved"
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt")" = 37 ] || bad "std/text: $(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt") discharges, not the 37 held by name here: a parameter of the view is not held"
+other=$(grep '^IMPL ACCEPT std\.text\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
+checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.text\.' "$OUT/load.txt")" -ge 100 ] || bad "std/text: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
+for t in hello_bytes number_size; do
+  checks=$((checks+1)); grep -qE "^LINK examples\.text\.module_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the text module's example: $t is not linked on no parameter"
+done
+left=$(grep '^LINK ' "$OUT/load.txt" | grep -vc ' params=$')
+checks=$((checks+1)); [ "$left" = 0 ] && grep -q '^LINK ' "$OUT/load.txt" || bad "the link leaves a parameter under $left declarations, or linked nothing"
 # and run (v3/examples/text): a number's text, texts appended and compared, characters of one,
 # two and four bytes — what is written, byte for byte
 TEXT=v3/examples/text/text_main.shard
@@ -138,14 +151,16 @@ UTF8=v3/examples/text/utf8_main.shard
 printf '0:\n5: 97 955 8364 128512 122\nh\xc3\xa9llo, w\xc3\xb6rld \xe2\x80\x94 \xe2\x9c\x93\nhi\n\xce\xbb\xe2\x82\xac\xf0\x9f\x98\x80\n1: 1114111\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\n' > "$OUT/utf8.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.utf8_main.main "$UTF8" > "$OUT/utf8.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/utf8.want" "$OUT/utf8.got" || { bad "the decoding example does not write what it should (exit $rc)"; head -8 "$OUT/utf8.got" | cut -c1-200; }
-# a text cut: a prefix and a suffix tested and dropped; a text with a character of two bytes
-# cut inside it, at a boundary and past its end; a split at a separator of one byte, of two
-# bytes, at an empty one and of an empty text
-CUT=v3/examples/text/cut_main.shard
-printf 'yes no\nno yes\nno no\nyes no\nyes yes\n[name] -\n- [a]\n-\n[h\xc3\xa9]\n[llo]\n-\nkernel|k|tc\n|a||b|\na||b|c\nabc\n\n' > "$OUT/cut.want"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.cut_main.main "$CUT" > "$OUT/cut.got" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/cut.want" "$OUT/cut.got" || { bad "the cutting example does not write what it should (exit $rc)"; head -8 "$OUT/cut.got" | cut -c1-200; }
+# the library's own text: a text of bytes written out and of the last scalar value's; bytes
+# that are none — a byte that goes on with none before it, a character written too long, a
+# surrogate, one cut short, a value past the last, a byte that begins nothing —; a number's
+# digits and a text's size; two texts compared; a prefix and a suffix tested and dropped; a
+# text with a character of two bytes cut inside it, at a boundary and past its end; a split at
+# a separator of one byte, of two bytes, at an empty one and of an empty text
+printf 'h\xc3\xa9llo\n\xf4\x8f\xbf\xbf\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nn = 1234567, bytes 7\nn = -42, bytes 3\n0\nsame\ndiffer\nyes no\nno yes\nno no\nyes no\nyes yes\n[name] -\n- [a]\n-\n[h\xc3\xa9]\n[llo]\n-\nkernel|k|tc\n|a||b|\na||b|c\nabc\n\n' > "$OUT/module.want"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.module_main.main "$MOD" v3/std/text > "$OUT/module.got" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/module.want" "$OUT/module.got" || { bad "the text module's example does not write what it should (exit $rc)"; head -8 "$OUT/module.got" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")
-echo "std_test: the std root — $n files, $decls declarations accepted — loaded in one process in $((e-s)) s"
+echo "std_test: the std root — $n files, the text module and its example, $decls declarations accepted — loaded and linked in one process in $((e-s)) s"
 echo "std_test: $checks checks, $fail failed"
 exit $fail

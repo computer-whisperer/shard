@@ -1,0 +1,391 @@
+;;; v3/std/text/text.shard — the implementation of the library's text, behind the view beside
+;;; it, in the view's order. `Text` is a structure: the bytes, and the proof that they are
+;;; `Utf8`, which a program does not hold. Each definition the view states in full gets its
+;;; program here, a `realize` by the definition's own body — the digits' by a function that
+;;; counts its fuel down by a test, held equal to the definition. Each function makes a text
+;;; by the structure's constructor, the proof in its place: a function of the load that takes
+;;; evidence has no reading as a program alone (docs/OPEN.md §1). The proofs: the decision is
+;;; sound; valid bytes joined are valid, by the definition's recursor — `cases` and
+;;; `induction` do not take a predicate with an index —; a number's digits are valid; and a
+;;; cut past the start leaves less, by which the split ends.
+;;; The lists' programs are std/list.shard's.
+
+(import "../list.shard")
+(use Init.List cons nil)
+(use Init.Bool true false)
+(use Init.Option none some)
+
+;; ---- the definition's tests and its decision as programs --------------------------------------
+(realize utf8_one ((a Nat)) Bool (Nat.ble a 127))
+(realize utf8_cont ((b Nat)) Bool (Bool.and (Nat.ble 128 b) (Nat.ble b 191)))
+(realize utf8_two ((a Nat)) Bool (Bool.and (Nat.ble 194 a) (Nat.ble a 223)))
+(realize utf8_three ((a Nat) (b Nat)) Bool
+  (Bool.or (Bool.and (Nat.beq a 224) (Bool.and (Nat.ble 160 b) (Nat.ble b 191)))
+    (Bool.or (Bool.and (Bool.and (Nat.ble 225 a) (Nat.ble a 236)) (utf8_cont b))
+      (Bool.or (Bool.and (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)))
+        (Bool.and (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b))))))
+(realize utf8_four ((a Nat) (b Nat)) Bool
+  (Bool.or (Bool.and (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191)))
+    (Bool.or (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b))
+      (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143))))))
+(realize utf8_lead2 ((a Nat) (r (List Nat))) Bool
+  (match r
+    (nil false)
+    ((cons b _) (Bool.and (utf8_two a) (utf8_cont b)))))
+(realize utf8_lead3 ((a Nat) (r (List Nat))) Bool
+  (match r
+    ((cons b (cons c _)) (Bool.and (utf8_three a b) (utf8_cont c)))
+    (_ false)))
+(realize utf8_lead4 ((a Nat) (r (List Nat))) Bool
+  (match r
+    ((cons b (cons c (cons d _))) (Bool.and (utf8_four a b) (Bool.and (utf8_cont c) (utf8_cont d))))
+    (_ false)))
+(realize utf8_go ((skip Nat) (bs (List Nat))) Bool
+  (measure (struct bs))
+  (match bs
+    (nil (Nat.beq skip 0))
+    ((cons a r)
+     (if (Nat.beq skip 0)
+       (if (utf8_one a) (utf8_go 0 r)
+       (if (utf8_lead2 a r) (utf8_go 1 r)
+       (if (utf8_lead3 a r) (utf8_go 2 r)
+       (if (utf8_lead4 a r) (utf8_go 3 r)
+       false))))
+       (utf8_go (- skip 1) r)))))
+(realize utf8_ok ((bs (List Nat))) Bool (utf8_go 0 bs))
+
+;; ---- the decision is sound, and valid bytes joined are valid -----------------------------------
+(theorem and_l ((x Bool) (y Bool)) (-> (= (Bool.and x y) true) (= x true))
+  (by (cases x ((false () (intro h) (exact h)) (true () (intro h) rfl)))))
+(theorem and_r ((x Bool) (y Bool)) (-> (= (Bool.and x y) true) (= y true))
+  (by (cases x ((false () (intro h) (exact (Bool.noConfusion h))) (true () (intro h) (exact h))))))
+(theorem two_step ((a Nat) (r (List Nat)))
+  (-> (= (utf8_lead2 a r) true) (-> (Utf8 (List.drop 1 r)) (Utf8 (cons a r))))
+  (by
+    (cases r
+      ((nil () (intro e) (exact (Bool.noConfusion e)))
+       (cons (b r2) (intro e hr)
+         (exact
+           (Utf8.two a b r2 (and_l (utf8_two a) (utf8_cont b) e)
+             (and_r (utf8_two a) (utf8_cont b) e)
+             hr)))))))
+(theorem three_step ((a Nat) (r (List Nat)))
+  (-> (= (utf8_lead3 a r) true) (-> (Utf8 (List.drop 2 r)) (Utf8 (cons a r))))
+  (by
+    (cases r
+      ((nil () (intro e) (exact (Bool.noConfusion e)))
+       (cons (b r2)
+         (cases r2
+           ((nil () (intro e) (exact (Bool.noConfusion e)))
+            (cons (c r3) (intro e hr)
+              (exact
+                (Utf8.three a b c r3 (and_l (utf8_three a b) (utf8_cont c) e)
+                  (and_r (utf8_three a b) (utf8_cont c) e)
+                  hr))))))))))
+(theorem four_step ((a Nat) (r (List Nat)))
+  (-> (= (utf8_lead4 a r) true) (-> (Utf8 (List.drop 3 r)) (Utf8 (cons a r))))
+  (by
+    (cases r
+      ((nil () (intro e) (exact (Bool.noConfusion e)))
+       (cons (b r2)
+         (cases r2
+           ((nil () (intro e) (exact (Bool.noConfusion e)))
+            (cons (c r3)
+              (cases r3
+                ((nil () (intro e) (exact (Bool.noConfusion e)))
+                 (cons (d r4) (intro e hr)
+                   (exact
+                     (Utf8.four a b c d r4
+                       (and_l (utf8_four a b) (Bool.and (utf8_cont c) (utf8_cont d)) e)
+                       (and_l (utf8_cont c) (utf8_cont d)
+                         (and_r (utf8_four a b) (Bool.and (utf8_cont c) (utf8_cont d)) e))
+                       (and_r (utf8_cont c) (utf8_cont d)
+                         (and_r (utf8_four a b) (Bool.and (utf8_cont c) (utf8_cont d)) e))
+                       hr)))))))))))))
+(theorem utf8_go_sound ((bs (List Nat)))
+  (forall ((k Nat)) (-> (= (utf8_go k bs) true) (Utf8 (List.drop k bs))))
+  (by
+    (induction bs
+      ((nil () (intro k h) (rw (@List.drop_nil Nat k)) (exact Utf8.nil))
+       (cons (a r ih) (intro k)
+         (cases k
+           ((zero () (rw (utf8_go.eq_2 Nat.zero a r)) (reduce)
+              (cases (utf8_one a) e1
+                ((true () (reduce) (intro h) (exact (Utf8.one a r e1 (ih 0 h))))
+                 (false () (reduce)
+                   (cases (utf8_lead2 a r) e2
+                     ((true () (reduce) (intro h) (exact (two_step a r e2 (ih 1 h))))
+                      (false () (reduce)
+                        (cases (utf8_lead3 a r) e3
+                          ((true () (reduce) (intro h) (exact (three_step a r e3 (ih 2 h))))
+                           (false () (reduce)
+                             (cases (utf8_lead4 a r) e4
+                               ((true () (reduce) (intro h) (exact (four_step a r e4 (ih 3 h))))
+                                (false () (reduce) (intro h) (exact (Bool.noConfusion h)))))))))))))))
+            (succ (j) (show (-> (= (utf8_go j r) true) (Utf8 (List.drop j r)))) (exact (ih j))))))))))
+(fulfills utf8_ok_sound (exact (utf8_go_sound bs 0 h)))
+(fulfills utf8_append
+  (exact
+    (@Utf8.rec (fun ((zs (List Nat)) (_ (Utf8 zs))) (Utf8 (List.append zs ys))) hy
+      (fun
+        ((a Nat)
+         (r (List Nat))
+         (h1 (= (utf8_one a) true))
+         (hr (Utf8 r))
+         (ih (Utf8 (List.append r ys))))
+        (Utf8.one a (List.append r ys) h1 ih))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (r (List Nat))
+         (h1 (= (utf8_two a) true))
+         (h2 (= (utf8_cont b) true))
+         (hr (Utf8 r))
+         (ih (Utf8 (List.append r ys))))
+        (Utf8.two a b (List.append r ys) h1 h2 ih))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (c Nat)
+         (r (List Nat))
+         (h1 (= (utf8_three a b) true))
+         (h2 (= (utf8_cont c) true))
+         (hr (Utf8 r))
+         (ih (Utf8 (List.append r ys))))
+        (Utf8.three a b c (List.append r ys) h1 h2 ih))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (c Nat)
+         (d Nat)
+         (r (List Nat))
+         (h1 (= (utf8_four a b) true))
+         (h2 (= (utf8_cont c) true))
+         (h3 (= (utf8_cont d) true))
+         (hr (Utf8 r))
+         (ih (Utf8 (List.append r ys))))
+        (Utf8.four a b c d (List.append r ys) h1 h2 h3 ih))
+      xs
+      hx)))
+
+;; ---- the type: the bytes and the proof that they are valid -------------------------------------
+(structure Text () (bytes (List Nat)) (ok (Utf8 bytes)))
+(fn Text.fromUTF8 ((bs (List Nat)) (h (Utf8 bs))) Text (Text.mk bs h))
+(fn Text.toUTF8 ((s Text)) (List Nat) (Text.bytes s))
+(fulfills Text.toUTF8_fromUTF8 (by rfl))
+(fulfills Text.valid (exact (Text.ok s)))
+(fulfills Text.ext
+  (by
+    (cases s
+      ((mk (b1 h1)
+         (cases t
+           ((mk (b2 h2)
+              (have key (forall ((hx (Utf8 b2))) (= (Text.mk b1 h1) (Text.mk b2 hx)))
+                (exact
+                  (@Eq.ndrec (List Nat) b1
+                    (fun ((x (List Nat)))
+                      (forall ((hx (Utf8 x))) (= (Text.mk b1 h1) (Text.mk x hx))))
+                    (fun ((hx (Utf8 b1))) (Eq.refl (Text.mk b1 h1)))
+                    b2
+                    h)))
+              (exact (key h2))))))))))
+(fn Text.fromUTF8? ((bs (List Nat))) (Option Text)
+  (dif h (= (utf8_ok bs) true) (some (Text.mk bs (utf8_go_sound bs 0 h))) none))
+(fulfills Text.fromUTF8?_some
+  (by
+    (cases (instDecidableEqBool (utf8_ok bs) true)
+      ((isTrue (hb)
+         (have e2 (= (some (Text.mk bs (utf8_go_sound bs 0 hb))) (some s))
+           (rw (<- h))
+           (unfold Text.fromUTF8?)
+           (rw (dif_pos hb))
+           rfl)
+         (rw (<- (Option.some.inj e2)))
+         rfl)
+       (isFalse (hb)
+         (have e2 (= (@none Text) (some s))
+           (rw (<- h))
+           (unfold Text.fromUTF8?)
+           (rw (dif_neg hb))
+           rfl)
+         (exact (absurd (Eq.symm e2) (Option.some_ne_none s))))))))
+(fulfills Text.fromUTF8?_isSome
+  (by
+    (cases (instDecidableEqBool (utf8_ok bs) true)
+      ((isTrue (hb) (unfold Text.fromUTF8?) (rw (dif_pos hb)) (exact (Eq.symm hb)))
+       (isFalse (hb) (unfold Text.fromUTF8?) (rw (dif_neg hb))
+         (exact (Eq.symm (eq_false_of_ne_true hb))))))))
+
+;; ---- joined, measured, compared -------------------------------------------------------------------
+(fn Text.append ((s Text) (t Text)) Text
+  (Text.mk (List.append (Text.bytes s) (Text.bytes t))
+    (utf8_append (Text.bytes s) (Text.bytes t) (Text.ok s) (Text.ok t))))
+(fulfills Text.toUTF8_append (by rfl))
+(fn Text.utf8ByteSize ((s Text)) Nat (List.length (Text.bytes s)))
+(fulfills Text.utf8ByteSize_is (by rfl))
+;; two lists of bytes compared, a byte at a time
+(fn nats_eq ((xs (List Nat)) (ys (List Nat))) Bool
+  (measure (struct xs))
+  (match xs
+    (nil
+      (match ys
+        (nil true)
+        ((cons _ _) false)))
+    ((cons x t)
+     (match ys
+       (nil false)
+       ((cons y u) (if (Nat.beq x y) (nats_eq t u) false))))))
+(theorem nats_eq_true ((xs (List Nat)))
+  (forall ((ys (List Nat))) (-> (= (nats_eq xs ys) true) (= xs ys)))
+  (by
+    (induction xs
+      ((nil () (intro ys)
+         (cases ys ((nil () (intro h) rfl) (cons (y u) (intro h) (exact (Bool.noConfusion h))))))
+       (cons (x t ih) (intro ys)
+         (cases ys
+           ((nil () (intro h) (exact (Bool.noConfusion h)))
+            (cons (y u) (rw (nats_eq.eq_4 x t y u))
+              (cases (Nat.beq x y) e
+                ((true () (reduce) (intro h) (rw (@Nat.eq_of_beq_eq_true x y e)) (rw (ih u h)) rfl)
+                 (false () (reduce) (intro h) (exact (Bool.noConfusion h)))))))))))))
+(theorem nats_eq_self ((xs (List Nat))) (= (nats_eq xs xs) true)
+  (by
+    (induction xs
+      ((nil () rfl)
+       (cons (x t ih) (rw (nats_eq.eq_4 x t x t)) (rw (Nat.beq_refl x)) (reduce) (exact ih))))))
+(fn Text.beq ((s Text) (t Text)) Bool (nats_eq (Text.bytes s) (Text.bytes t)))
+(fulfills Text.eq_of_beq (exact (Text.ext s t (nats_eq_true (Text.bytes s) (Text.bytes t) h))))
+(fulfills Text.beq_self (exact (nats_eq_self (Text.bytes s))))
+
+;; ---- a number as text -----------------------------------------------------------------------------
+;; the digits' program counts its fuel down by a test, where the definition matches on it
+(fn digits_go ((fuel Nat) (n Nat) (ds (List Nat))) (List Nat)
+  (measure fuel)
+  (if (= fuel 0) ds
+  (if (= (Nat.div n 10) 0) (cons (+ 48 (Nat.mod n 10)) ds)
+  (digits_go (- fuel 1) (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))))
+(fulfills digits_go.dec_1
+  (by (intro p h h2) (arith (Nat.sub_lt (Nat.pos_of_ne_zero h) Nat.zero_lt_one))))
+(theorem digits_go_all ((fuel Nat))
+  (forall ((n Nat) (ds (List Nat))) (= (Text.toDigitsCore fuel n ds) (digits_go fuel n ds)))
+  (by
+    (induction fuel
+      ((zero () (intro n ds) (rw digits_go.eq_1) rfl)
+       (succ (m ih) (intro n ds) (rw digits_go.eq_1)
+         (show
+           (=
+             (if (= (Nat.div n 10) 0) (cons (+ 48 (Nat.mod n 10)) ds)
+             (Text.toDigitsCore m (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))
+             (if (= (Nat.div n 10) 0) (cons (+ 48 (Nat.mod n 10)) ds)
+             (digits_go m (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))))
+         (rw (ih (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))
+         rfl)))))
+(theorem digits_go_eq ((fuel Nat) (n Nat) (ds (List Nat)))
+  (= (Text.toDigitsCore fuel n ds) (digits_go fuel n ds))
+  (exact (digits_go_all fuel n ds)))
+(realize Text.toDigitsCore ((fuel Nat) (n Nat) (ds (List Nat))) (List Nat)
+  (digits_go fuel n ds)
+  (equations digits_go_eq))
+(realize Text.natDigits ((n Nat)) (List Nat) (Text.toDigitsCore (+ n 1) n nil))
+(realize Text.intDigits ((i Int)) (List Nat)
+  (if (< i 0) (cons 45 (Text.natDigits (Int.natAbs i))) (Text.natDigits (Int.natAbs i))))
+(theorem digit_one ((n Nat)) (= (utf8_one (+ 48 (Nat.mod n 10))) true)
+  (by
+    (have hm (< (Nat.mod n 10) 10) (exact (Nat.mod_lt n (Nat.zero_lt_succ 9))))
+    (apply Nat.ble_eq_true_of_le ((arith hm)))))
+(theorem digits_core_valid ((fuel Nat))
+  (forall ((n Nat) (ds (List Nat))) (-> (Utf8 ds) (Utf8 (Text.toDigitsCore fuel n ds))))
+  (by
+    (induction fuel
+      ((zero () (intro n ds h) (exact h))
+       (succ (f ih) (intro n ds h) (rw (Text.toDigitsCore.eq_2 n ds f))
+         (cases (Nat.decEq (Nat.div n 10) 0)
+           ((isTrue (e) (rw (if_pos e)) (exact (Utf8.one (+ 48 (Nat.mod n 10)) ds (digit_one n) h)))
+            (isFalse (ne) (rw (if_neg ne))
+              (exact
+                (ih (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)
+                  (Utf8.one (+ 48 (Nat.mod n 10)) ds (digit_one n) h)))))))))))
+(theorem nat_digits_valid ((n Nat)) (Utf8 (Text.natDigits n))
+  (exact (digits_core_valid (+ n 1) n nil Utf8.nil)))
+(theorem int_digits_valid ((i Int)) (Utf8 (Text.intDigits i))
+  (by
+    (unfold Text.intDigits)
+    (cases (Int.decLt i 0)
+      ((isTrue (h) (rw (if_pos h))
+         (exact
+           (Utf8.one 45 (Text.natDigits (Int.natAbs i)) (Eq.refl true)
+             (nat_digits_valid (Int.natAbs i)))))
+       (isFalse (h) (rw (if_neg h)) (exact (nat_digits_valid (Int.natAbs i))))))))
+(fn Text.ofNat ((n Nat)) Text (Text.mk (Text.natDigits n) (nat_digits_valid n)))
+(fulfills Text.toUTF8_ofNat (by rfl))
+(fn Text.ofInt ((i Int)) Text (Text.mk (Text.intDigits i) (int_digits_valid i)))
+(fulfills Text.toUTF8_ofInt (by rfl))
+
+;; ---- a text cut -----------------------------------------------------------------------------------
+(realize Text.isPrefixOf ((p (List Nat)) (b (List Nat))) Bool
+  (measure (struct p))
+  (match p
+    (nil true)
+    ((cons x t)
+     (match b
+       (nil false)
+       ((cons y u) (if (Nat.beq x y) (Text.isPrefixOf t u) false))))))
+(fn Text.startsWith ((s Text) (p Text)) Bool (Text.isPrefixOf (Text.bytes p) (Text.bytes s)))
+(fulfills Text.startsWith_is (by rfl))
+(fn Text.endsWith ((s Text) (p Text)) Bool
+  (Text.isPrefixOf (Text.bytes p)
+    (List.drop (- (List.length (Text.bytes s)) (List.length (Text.bytes p))) (Text.bytes s))))
+(fulfills Text.endsWith_is (by rfl))
+(fn Text.take? ((s Text) (i Nat)) (Option Text)
+  (if (<= i (List.length (Text.bytes s))) (Text.fromUTF8? (List.take i (Text.bytes s))) none))
+(fulfills Text.take?_is (by rfl))
+(fn Text.drop? ((s Text) (i Nat)) (Option Text)
+  (if (<= i (List.length (Text.bytes s))) (Text.fromUTF8? (List.drop i (Text.bytes s))) none))
+(fulfills Text.drop?_is (by rfl))
+(fn Text.dropPrefix? ((s Text) (p Text)) (Option Text)
+  (if (Text.startsWith s p) (Text.drop? s (List.length (Text.bytes p))) none))
+(fulfills Text.dropPrefix?_is (by rfl))
+(fn Text.dropSuffix? ((s Text) (p Text)) (Option Text)
+  (if (Text.endsWith s p)
+    (Text.take? s (- (List.length (Text.bytes s)) (List.length (Text.bytes p))))
+    none))
+(fulfills Text.dropSuffix?_is (by rfl))
+;; what a cut from a place past the start leaves is shorter
+(theorem drop?_lt ((s Text) (n Nat) (r Text) (e (= (Text.drop? s n) (some r))) (hn (< 0 n)))
+  (< (List.length (Text.bytes r)) (List.length (Text.bytes s)))
+  (by
+    (cases (Nat.decLe n (List.length (Text.bytes s)))
+      ((isTrue (le)
+         (have e2 (= (Text.fromUTF8? (List.drop n (Text.bytes s))) (some r))
+           (rw (<- e))
+           (unfold Text.drop?)
+           (rw (if_pos le))
+           rfl)
+         (have e3 (= (Text.bytes r) (List.drop n (Text.bytes s)))
+           (exact (Text.fromUTF8?_some (List.drop n (Text.bytes s)) r e2)))
+         (rw e3)
+         (rw (@List.length_drop Nat n (Text.bytes s)))
+         (exact (Nat.sub_lt (Nat.lt_of_lt_of_le hn le) hn)))
+       (isFalse (nle)
+         (have e2 (= (@none Text) (some r)) (rw (<- e)) (unfold Text.drop?) (rw (if_neg nle)) rfl)
+         (exact (absurd (Eq.symm e2) (Option.some_ne_none r))))))))
+;; the offset of the first place from `i` on where the bytes `p` stand, `b` the bytes from `i`
+(fn find_go ((p (List Nat)) (b (List Nat)) (i Nat)) (Option Nat)
+  (measure (struct b))
+  (match b
+    (nil none)
+    ((cons x t) (if (Text.isPrefixOf p b) (some i) (find_go p t (+ i 1))))))
+(fn Text.splitOn ((s Text) (sep Text)) (List Text)
+  (measure (List.length (Text.bytes s)))
+  (if (= (List.length (Text.bytes sep)) 0) (cons s nil)
+  (match (find_go (Text.bytes sep) (Text.bytes s) 0)
+    (none (cons s nil))
+    ((some i)
+     (match (Text.take? s i)
+       (none (cons s nil))
+       ((some a)
+        (match (Text.drop? s (+ i (List.length (Text.bytes sep))))
+          (none (cons s nil))
+          ((some r) (cons a (Text.splitOn r sep))))))))))
+(fulfills Text.splitOn.dec_1
+  (by (intro p h1 i h2 a h3 r h4) (apply drop?_lt ((exact h4)) ((arith (Nat.pos_of_ne_zero h1))))))

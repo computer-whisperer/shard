@@ -2153,11 +2153,25 @@
                none)))
           (match plain
             ((some res)
-             (e_first_done l1 f (sym "realize") (realize_subject sc (Load.env l1) s)
+             (e_first_done (realize_head l1 f res) f (sym "realize")
+               (realize_subject sc (Load.env l1) s)
                (sym "unchecked")
                (sym "e_first")
                res))
             (none (Prod.mk (load_realize l f s) f))))))))
+;; the realized constant as a function head, where the pass before the file's forms entered
+;; none: that pass reads the environment as it stood before the file's first declaration
+;; (classify.shard pre_realize), where a definition of the load itself — the file's own, or a
+;; view's whose implementation this is — is not yet. Entered here, as the typed route enters
+;; it with the realization (load_realized), so a caller below the realize finds it
+(fn realize_head ((l Load) (f Fx) (res CRes)) Load
+  (match res
+    ((COk d) (realize_head_of l f d))
+    ((COkT d _ _) (realize_head_of l f d))
+    ((CErr _ _) l)))
+(fn realize_head_of ((l Load) (f Fx) (d EDecl)) Load
+  (if (es_has (Load.etab l) (edecl_name d)) l
+  (ld_with_e l (es_register_all (Load.etab l) (Fx.module f) (decl_infos d)))))
 (fn load_realize ((l0 Load) (f Fx) (s SExpr)) Load
   (let ((l (scan_form l0 f s)) (sc (fx_scope l0 f)))
     (match (realize_dispatch (Load.etab l) sc (Load.env l) s)
@@ -6948,6 +6962,9 @@
             (let ((n (qualify sc short)))
               (match (find_sig (Im.all im) sc (sym "requirement") n)
                 (none  ; no requirement: an obligation of a measured fn of the implementation discharges as in a plain file
+                  ;; — and is passed over as in one by a load that reads programs alone
+                  ;; (passed_over), where a measured fn is a program and states no obligation
+                  (if (Load.unchecked l) (Prod.mk l im)
                   (match (obligation_named l sc s)
                     ((some (Prod.mk k proof))
                      (Prod.mk (load_discharge l (im_fx_impl im) k proof s (derive_depth)) im))
@@ -6957,7 +6974,7 @@
                           (RImplErr n (sym "fulfills_unknown")
                             (utf8
                               "no such requirement in the view, and no obligation of a measured fn of the implementation")))
-                        im))))
+                        im)))))
                 ((some (SList (cons _ rargs)))
                  ;; a load that reads programs alone passes a requirement's proof over, as it
                  ;; passes a theorem's (passed_over): the load of the same source without the
