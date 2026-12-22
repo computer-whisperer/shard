@@ -207,7 +207,7 @@ host calls.
   Init to stand as a reference it is proven against (`LAW.md` §6, 58): of that only the cuts
   of a text are built, and a library is distributed as its source alone, its proofs passed
   over under records (`LAW.md` §6, 60; `OPEN.md` §3).
-- The full gate is two hours in CI. A change to
+- The full gate is an hour and a quarter in CI (§2). A change to
   the toolchain is pushed after the checks it can move, minutes on the development machine, and
   the pipeline's verdict on the whole follows it.
 
