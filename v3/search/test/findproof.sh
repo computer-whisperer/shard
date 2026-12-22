@@ -19,8 +19,17 @@
 # the search under it (v3/meta/drive.shard) or of a step's verdict shows here as a line.
 # And: a proof the search found is one K accepted, and where it found none the theorem is
 # left; the exit is the theorems left; no declaration refused, no error.
+# And THE MEASURE (`findproof --measure`), a second run of the same program on
+#   proofs/written.shard   four theorems with their proofs: a chain the hypotheses close, a
+#                          chain the theorem before it closes, a comparison arithmetic closes,
+#                          an equation of Init's that the search does not reach;
+# held as the lines of expected_measured.txt, `NAME found|none asked=… …` for each and the
+# count found again: the search is asked for each statement with the file's theorems before
+# it as its lemmas, the written proofs stand — every one accepted, the exit 0 —, and what
+# is not found again is said and fails nothing.
 # After a change that moves the lines on purpose: V3_FINDPROOF_WRITE=1 writes
-# expected_proofs.txt anew (review the difference: it is what the change did to the search).
+# expected_proofs.txt and expected_measured.txt anew (review the difference: it is what the
+# change did to the search).
 # A library lemma renamed or restated moves the line of the file that states it again, or
 # fails its load: the file is the test's, written to the lemma as it then stood.
 # NATIVE ONLY, an entrypoint of v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job,
@@ -73,6 +82,13 @@ checks=$((checks+1)); [ -z "$(awk '($2 == "proved") != ($3 == "found" || $4 == "
 checks=$((checks+1)); [ "$rc" = "$left" ] || bad "the run exits $rc, not the $left theorems left"
 checks=$((checks+1)); grep -q '^FINDPROOF: .* refused 0 .* errors 0$' "$OUT/run.txt" || { bad "the load refused a declaration or met an error:"; grep -E '^FINDPROOF|ERROR|^REFUSE' "$OUT/run.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); [ "$(grep -c -E '^FINDPROOF-ERROR|^READ-ERROR|^LOAD-ERROR' "$OUT/run.txt")" = 0 ] || { bad "the run has an error line:"; grep -E '^FINDPROOF-ERROR|^READ-ERROR|^LOAD-ERROR' "$OUT/run.txt" | head -3 | cut -c1-300; }
+
+# ---- the measure: the written theorems' statements asked of the search, their proofs kept
+"$PROG" --root v3 --init "$EXPORT" --init-index "$INDEX" --measure $T/proofs/written.shard > "$OUT/measure.txt" 2>&1; mrc=$?
+grep -E '^MEASURED |^FINDPROOF: found again ' "$OUT/measure.txt" | sed -e 's/^MEASURED //' -e "s/^$P\.//" > "$OUT/mgot"
+[ "${V3_FINDPROOF_WRITE:-0}" = 1 ] && { cp "$OUT/mgot" $T/expected_measured.txt; echo "$NAME: $T/expected_measured.txt written"; }
+checks=$((checks+1)); cmp -s "$OUT/mgot" $T/expected_measured.txt || { bad "the measure's lines are not $T/expected_measured.txt (V3_FINDPROOF_WRITE=1 writes it anew):"; diff $T/expected_measured.txt "$OUT/mgot" | head -12 | cut -c1-200; }
+checks=$((checks+1)); { [ "$mrc" = 0 ] && grep -q '^FINDPROOF: .* accepted 4 .* refused 0 .* pending 0 .* errors 0$' "$OUT/measure.txt"; } || { bad "the measure's run exits $mrc, or a written proof did not stand:"; grep -E '^FINDPROOF|ERROR|^REFUSE|^PENDING' "$OUT/measure.txt" | head -5 | cut -c1-200; }
 
 echo "   ($NAME: built in $b s, run in $r s; $n theorems, $left left)"
 echo "$NAME: $checks checks, $fail failed"

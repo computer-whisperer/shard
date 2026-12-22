@@ -878,13 +878,16 @@
        (none (some (Prod.mk st1 g1)))))
     (none (tw_side st g (if yes (sym "dif_pos") (sym "dif_neg")) h))))
 (fn tw_hyp_sym ((k Int)) Symbol (sym_append (sym "tw") (sym_nat k)))
-;; A TEST THE CODE DID NOT MAKE. Where a branch has learned WHICH number a local is — a test
-;; of the code's against a literal came out true, and the meaning's own with it —, the meaning
-;; may test that local against other literals: the arm of a C `switch` does not test again.
-;; Such a test is DENIED by linear arithmetic over the goal's hypotheses, the equation just
-;; learned among them. It is tried only once an equation was settled in this branch: in a
-;; branch that learned none a denial has nothing to stand on, and each try is a search
-(fn tw_denied ((st Proof) (g0 Goal)) (Option Proof)
+;; A TEST THE CODE DID NOT MAKE. The meaning may test what no instruction compares: a local
+;; against other literals once a branch has learned which number it is — the arm of a C
+;; `switch` does not test again —, or a bound that the tie's hypotheses decide. Where no fact
+;; settles such a test or its denial (`tw_settle`), each is given to LINEAR ARITHMETIC over
+;; the goal's hypotheses (`tw_sums`: a comparison or a denial, with the range of each word
+;; they speak of), the test first: one certificate sought, outside a search and its count of
+;; steps. In every branch: a bound a hypothesis states needs no equation learned there, and
+;; a test that nothing settles costs a certificate sought and not found (docs/DECISIONS.md,
+;; Measured).
+(fn tw_summed ((st Proof) (g0 Goal)) (Option Proof)
   (match (tw_ready st g0)
     ((TwIn st1 g hyps t0)
      (match (tw_sums st1 hyps (resolved st1 t0))
@@ -893,53 +896,46 @@
           ((Done (Prod.mk st2 nil)) (some st2))
           (_ none)))
        (nil none)))))
-(fn tw_have_denied ((st Proof) (g Goal) (hyps (List Expr)) (c Expr)) (Option (Prod Proof Goal))
+(fn tw_have_summed ((st Proof) (g Goal) (hyps (List Expr)) (c Expr)) (Option (Prod Proof Goal))
   (match (have_term st g hyps (tw_fresh (List.length hyps)) c)
     ((Done (Prod.mk st1 (cons gp (cons gr nil))))
-     (match (tw_denied st1 gp)
+     (match (tw_summed st1 gp)
        ((some st2) (some (Prod.mk st2 gr)))
        (none none)))
     (_ none)))
-;; a goal after a test was settled, and whether an equation was learned by it
-(fn tw_learned ((r (Option (Prod Proof Goal))) (eq Bool)) (Option (Prod (Prod Proof Goal) Bool))
-  (match r
-    ((some x) (some (Prod.mk x eq)))
-    (none none)))
-;; the first of the conditions that is settled, either way: the goal after. `ar`: an equation
-;; was learned in this branch, and a denial may be by arithmetic
-(fn tw_settle_one ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (ar Bool) (c Expr))
-  (Option (Prod (Prod Proof Goal) Bool))
+;; the first of the conditions that is settled, either way: the goal after. A fact before
+;; arithmetic, and each for the test before its denial
+(fn tw_settle_one ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (c Expr))
+  (Option (Prod Proof Goal))
   (match (tw_have_settled st g hyps c cx)
-    ((some (Prod.mk st1 g1))
-     (tw_learned (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) true) (tw_is c (sym "Eq"))))
+    ((some (Prod.mk st1 g1)) (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) true))
     (none
       (match (tw_have_settled st g hyps (tw_not c) cx)
-        ((some (Prod.mk st1 g1))
-         (tw_learned (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) false) false))
+        ((some (Prod.mk st1 g1)) (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) false))
         (none
-          (if ar
-            (match (tw_have_denied st g hyps (tw_not c))
-              ((some (Prod.mk st1 g1))
-               (tw_learned (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) false) false))
-              (none none))
-            none))))))
-(fn tw_settle_first ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (ar Bool) (cs (List Expr)))
-  (Option (Prod (Prod Proof Goal) Bool))
+          (match (tw_have_summed st g hyps c)
+            ((some (Prod.mk st1 g1)) (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) true))
+            (none
+              (match (tw_have_summed st g hyps (tw_not c))
+                ((some (Prod.mk st1 g1)) (tw_sided st1 g1 (tw_hyp_sym (List.length hyps)) false))
+                (none none)))))))))
+(fn tw_settle_first ((st Proof) (g Goal) (hyps (List Expr)) (cx TwCx) (cs (List Expr)))
+  (Option (Prod Proof Goal))
   (match cs
     (nil none)
     ((cons c r)
-     (match (tw_settle_one st g hyps cx ar c)
+     (match (tw_settle_one st g hyps cx c)
        ((some x) (some x))
-       (none (tw_settle_first st g hyps cx ar r))))))
+       (none (tw_settle_first st g hyps cx r))))))
 ;; every test of the goal's meaning that can be settled, settled: a round a test, each from
 ;; an opening of its own (a term of one opening is no term of the next)
-(fn tw_settle_all ((st Proof) (g Goal) (cx TwCx) (left Int) (ar Bool)) (Prod Proof Goal)
+(fn tw_settle_all ((st Proof) (g Goal) (cx TwCx) (left Int)) (Prod Proof Goal)
   (if (= left 0) (Prod.mk st g)
   (match (goal_open st g)
     ((Prod.mk st1 (Prod.mk hyps t0))
-     (match (tw_settle_first st1 g hyps cx ar (tw_goal_tests (resolved st1 t0)))
+     (match (tw_settle_first st1 g hyps cx (tw_goal_tests (resolved st1 t0)))
        (none (Prod.mk st1 g))
-       ((some (Prod.mk (Prod.mk st2 g2) eq)) (tw_settle_all st2 g2 cx (- left 1) (bool_or ar eq))))))))
+       ((some (Prod.mk st2 g2)) (tw_settle_all st2 g2 cx (- left 1))))))))
 
 ;; ---- a meaning's step, taken -----------------------------------------------------------------------------
 ;; In a branch walked under what it assumes — a test's answer, what a call answered — the
@@ -1066,7 +1062,7 @@
               (list (tw_note (utf8 "a new memory: ") (sym "facts") (utf8 " not carried: ") no))
               nil))))
      (if split
-       (match (tw_settle_all st3 g cx 12 false)
+       (match (tw_settle_all st3 g cx 12)
          ((Prod.mk st4a g4a)
           (match (tw_step_all st4a g4a cx 4)
             ((Prod.mk st4 g4)

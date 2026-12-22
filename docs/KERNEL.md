@@ -1134,7 +1134,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `route2_test.sh` | K under `ev` prints what K run directly prints, on 3,000 lines of the export |
 | `rt_heap_end_test.sh` | the runtime at the end of its region, compiled over one of 1 MiB (`test/rt_heap_end.c`): filled to the last byte it collects in full and goes on, the five cells it keeps and a kept list whole after 64 times the region's size in dropped lists; full of kept cells it ends as `heap exhausted` |
 | `state_test.sh` | K's sources never advance one version of the checker's state twice |
-| `std_test.sh` | every file of `v3/std` loaded in one process, its theorems held by name on Lean's axioms alone; the two text examples (`v3/examples/text`) run against the bytes they should write |
+| `std_test.sh` | every file of `v3/std` loaded in one process with the text module's directory, its example and the file that ties the module to Lean's text, and linked: the files' theorems held by name on Lean's axioms alone, the module's functions and requirements by name, the tie's theorems linked on no parameter; the module's directory loaded alone, citing nothing of Lean's text; the three text examples (`v3/examples/text`) run against the bytes they should write |
 | `t0_fixture_test.sh` | K on 3,000 lines of the export: all accepted, axiom closures equal the oracle's; one inductive record altered is `MISMATCH`, exit 1 |
 | `t0_gate_test.sh` | `t0_full.sh`'s tie under stub engines: agreeing on a failure does not pass |
 | `tactic_lib_test.sh` | a tactic library as an ordinary program: replay, regeneration, two producers; a block citing a lemma no file names, replayed after the lemma is fetched and proved once |
@@ -1146,7 +1146,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `compile/test/claim_build.sh` (`V3_NATIVE=1`) | the build programs of the example programs whose proofs are claimed, and of one claim of functions with no file (`compile/examples/fills/fills_claim.shard`: its facts and ties, and that nothing is written): each built by the loader's binary checked against the view and run — the facts it states of the meaning, each function's tie and the file's theorem accepted by K, the directories of the views they rest on checked in the same run — the kernel's, the platform module's — and THE LINK leaving each on Lean's axioms and no parameter, the file written after that and run in the model and on the processor (`v3/compile/README.md`); native only (`LAW.md` §6 ruling 35) |
 | `compile/test/stop_facts.sh` (`V3_NATIVE=1`) | what a build makes of a meaning, on functions in shapes no example program has: which facts are stated and accepted, which are not stated, which are stated and left pending, and that the build goes on (`v3/compile/README.md`); native only |
 | `compile/test/tie_shapes.sh` (`V3_NATIVE=1`) | what a walk ties, on code and meanings in shapes no example program has: that a build of meanings that call themselves under a measure ends, which facts are stated and accepted, which ties are filled and accepted — those of code that makes a list in a buffer among them — and the three that must be left (`v3/compile/README.md`); native only |
-| `search/test/findproof.sh` (`V3_NATIVE=1`) | a proof looked for by the search, the elaborator its judge (`v3/search/findproof.shard` over the compile step's prover): of 21 theorems — chains over a relation, the longest three levels reach and one fact past it, statements nothing proves, lemmas of the compile system stated again — K's verdict on the proof found, the search's own, and the judge's counts of what it tried, a line a theorem (`v3/search/README.md`); native only |
+| `search/test/findproof.sh` (`V3_NATIVE=1`) | a proof looked for by the search, the elaborator its judge (`v3/search/findproof.shard` over the compile step's prover): of 21 theorems — chains over a relation, the longest three levels reach and one fact past it, statements nothing proves, lemmas of the compile system stated again — K's verdict on the proof found, the search's own, and the judge's counts of what it tried, a line a theorem; and its measure of four written theorems, which of them the search finds again (`v3/search/README.md`); native only |
 
 ### The other gates
 
@@ -1210,11 +1210,18 @@ for a pass does not run it: the log has the record's line — the pipeline and t
 the pass — and `ON RECORD`. That green says the pass passed on these files, in the job named;
 the question is about the commit's files and not about the push, so a push that follows one
 whose pass failed or has not ended runs the pass itself, and a run that is not a push's —
-`glab ci run -b main` — runs every pass. There are two stamps, each a sha256 over the files
+`glab ci run -b main` — runs every pass. There are three stamps, each a sha256 over the files
 of the commit as git names them — mode, content, path — and over the image's `rustc` and `cc`
 versions: `toolchain` leaves out `.md` files and `v3/compile/`, `tree` leaves out `.md` files
-alone. A file is in a stamp until the script names it as left out, and a record is written
-only after a check of what the pass read against that list, where a list exists.
+alone, and `prover` is `toolchain`'s files with eleven of `v3/compile/` — the walk, its
+prover and its outline, the two other walks, the two drivers of a build, the kits every
+program shares. A file is in a stamp until the script names it as left out, and a record is
+written only after a check of what the pass read against that list, where a list exists.
+A build of the compile step replays the proofs kept beside a claim (`LAW.md` §6, 62), so
+`claims` does not show that the walk still FINDS them: `finds` is the same build programs
+asked to find, and it runs where a push changed the toolchain, the walk or its prover — and
+in every run that is not a push's, which goes by no record. A push that changes a program
+or a library replays alone (`OPEN.md` §3 has what that leaves).
 
 | pass | stamp | written by | what it stands for | checked when written |
 |---|---|---|---|---|
@@ -1223,6 +1230,7 @@ only after a check of what the pass read against that list, where a list exists.
 | `toolchain_check` | toolchain | `native` | `toolchain_check.sh` | the same |
 | `native_tie` | toolchain | `native` | the byte-tie gate | its script names nothing of the compile step or the search, and no source outside those two imports from the compile step |
 | `claims` | tree | `native` | the compile step's build programs | — |
+| `finds` | prover | `native` | the same build programs asked to find their proofs again (`V3_CLAIM_WAY=find`), after `claims` has ended | each file of the stamp's list of `v3/compile/` is in the commit |
 | `suites` | tree | `suite_tie` | the suite on both engines and their comparison | — |
 
 The suites have one record, written by the comparison alone and read by both suite jobs: a
@@ -1274,10 +1282,13 @@ box's time for a step (`DECISIONS.md`, Measured, has a pipeline's minutes). CI's
 are 30 min (`host`), 4 h (`v3`: the suite on the bootstrap takes 60 min with no other
 pipeline on the runner, as long as its longest entry, the loader pins' harness, with the
 replay's record or with none, and 85 beside two `native` jobs), 6 h (`native`: 1 h 12 where every
-pass ran, other jobs beside it on the runner for its first half hour (pipeline 1001) — the
+pass but `finds` ran, other jobs beside it on the runner for its first half hour (pipeline 1001) — the
 build is 11 min, the check of the toolchain's sources 57 min from its end, the job's longest
 chain, and beside that the compile step's build programs, which replay the proofs kept for
-them and wait for the memory their runs hold, 37 min, the lexer's run 9 of them), 3 h (`replay`: 38 to
+them and wait for the memory their runs hold, 37 min, the lexer's run 9 of them; where the
+toolchain, the walk or its prover changed the same programs are then asked to find, 81 min as
+the claim build of pipeline 993, which searched, so some two and a half hours, not yet
+measured as one job), 3 h (`replay`: 38 to
 51 min, 1 h beside two `native` jobs) and 20 min
 (`suite_tie`). The runner takes four jobs at a time, so of two pipelines at once the later
 one's jobs wait for a place: pipeline 905 was 3 h 11, its `native` job 1 h 14 of that in

@@ -173,7 +173,7 @@ the compile step gives its walks' side goals to it, and `findproof`
 | `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time, from the first bound asked for (`--first`; 1 unless given, and with the last bound for it one walk, depth first). For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
 | `finder.shard` | the search as a library: the problem as asked (`Ask`), the holes of the load (`placed_holes`: each hole a run of the goal reaches, with what its owner's body says of the names it is handed), the answer as a value (`find_in`; its code written as source trees by `filling_source` and `found_fn_source`, over `v3/meta/code.shard`), the records (`found_lines`), the code into the sidecars (`write_fills`) |
 | `find.shard` | the command over it: arguments, the load, `--batch`, `--closed`, `--write`, the exit code |
-| `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `findproof.sh` (native only, under `V3_NATIVE=1` and in CI's `native` job): `findproof` over the theorems of `proofs/`, a line a theorem against `expected_proofs.txt`. `cost.sh`: what a build of the compile step costs, question by question — a measurement, no gate (below, "In a build"). `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
+| `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `findproof.sh` (native only, under `V3_NATIVE=1` and in CI's `native` job): `findproof` over the theorems of `proofs/`, a line a theorem against `expected_proofs.txt`, and its measure over the written theorems of `proofs/written.shard` against `expected_measured.txt`. `cost.sh`: what a build of the compile step costs, question by question — a measurement, no gate (below, "In a build"). `refound.sh`: what of the tree's written proofs the search finds again — a measurement, no gate (below, "Written proofs found again"). `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
 
 ## What a verdict claims
 
@@ -390,12 +390,17 @@ it: a question whose search cannot start is left, and its line says why. Behind 
 refused step answers its symbol alone (the view's `proof_quiet`): a search reads of a
 refusal that it was one, and its text is not built.
 
-| the build | what it fills | function entries, thousand millions |
+A build with nothing said REPLAYS the proofs kept beside its claim and searches for none
+(`v3/compile/README.md`, "The proofs a build keeps"); the figures below are of builds asked
+to FIND (`--find`), which is what a fill of a claim costs and what CI runs where the walk,
+its prover or the toolchain changed (`bin/ci_record.sh`, the pass `finds`).
+
+| the build, asked to find | what it fills | function entries, thousand millions |
 |---|---|---|
-| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13 | 8.84 |
-| `lex` (`examples/lex`: 27 questions, the formatter's lexer as a program that reads a file of any size and writes its tokens, linked with four views) | 27 filled, K accepts 25 | 121.28; 12 min 35 s beside other builds |
-| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7 | 3.14 |
-| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 16.24 |
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13 | 8.64 |
+| `lex` (`examples/lex`: 27 questions, the formatter's lexer as a program that reads a file of any size and writes its tokens, linked with four views) | 27 filled, K accepts 25 | 107.82; 16 min 17 s beside other builds |
+| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7 | 3.10 |
+| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 15.99 |
 
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 has other work on it, and its seconds are of no one load.
@@ -407,20 +412,22 @@ under real kits. One run each, beside other builds:
 
 | the build | whole | the loads | the questions | the longest question | the views' checks and the link |
 |---|---|---|---|---|---|
-| `own` | 15 s | 8 | 6 | 4 | 1 |
-| `up` | 42 s | 30 | 1, a view's own 1 | under 1 | 10 |
-| `thrice` | 72 s | 34 | 26, a view's own 1 | 12 | 11 |
-| `lex` | 755 s | 50 | 447, the views' own 239 | 389, and a view's own 181 | 18 |
+| `own` | 14 s | 7 | 5 | 4 | 2 |
+| `up` | 50 s | 34 | 2, a view's own 2 | under 1 | 12 |
+| `thrice` | 74 s | 34 | 27, a view's own 1 | 13 | 11 |
+| `lex` | 977 s | 88 | 598, the views' own 271 | 544, and a view's own 201 | 20 |
 
 A small program's build is its loads and K's checks, the search a fortieth to two fifths
 of it; the lexer's is TWO questions: its loop's tie, half the run, and the loop of the reader
-it is linked with (`v3/compile/plat/whole`), a quarter, searched again in every program
-linked with that view. Lemmas of other functions' proofs — of the code that writes the
+it is linked with (`v3/compile/plat/whole`), a fifth to a third — the machine's load moves
+a question's seconds by as much from one run to the next —, which a run asked to find
+searches again in every program linked with that view. Lemmas of other functions' proofs — of the code that writes the
 tokens out, of the entry's path and arguments —, were each tried on every goal of the
 lexer's loop its key fits: the lexer's build program now gives those lemmas to the ties
 they serve and keeps them from the loop's (`v3/compile/claim_build.shard` `kit_serves`),
-and its build went from 152.14 thousand million function entries to the 121.28 above,
-printing the same lines.
+and its build went from 152.14 thousand million function entries to 121.28, printing the
+same lines (107.82 since the toolchain's elaborator walks only the open unknowns of a
+state).
 
 What is tried on a goal: the hypotheses and the lemmas whose key fits, no lemma that must
 leave a premise where no level is left, no lemma with a premise only a fact closes where
@@ -434,6 +441,41 @@ goal's own, begun and ended inside that step, not made again where it failed, th
 kept from one search of a question to the next (`tw_j_alone`, `tw_solve_on`). A wrong claim
 is left open with its open goals shown. The time is what a refused application costs
 (`docs/OPEN.md` §1).
+
+## Written proofs found again (`findproof --measure`; `test/refound.sh`)
+
+How far a search that chains facts reaches into proofs written by hand. `findproof
+--measure FILE…` reads each file in a session that shows written proofs too, and asks the
+search for each theorem's statement with THE THEOREMS OF THE SAME FILE BEFORE IT as its
+lemmas, the latest first, at the walk's depth and count of steps. The written proof stands
+whatever the search answers; a path counts where the state it ends in holds a term for the
+goal, and K is not asked about it. `test/refound.sh` runs it a process a file and sums.
+
+```
+v3/search/test/refound.sh v3/compile/num.shard v3/compile/lib/own.shard
+#     v3/compile/lib/own.shard                 found again  18 of  47     52 s
+#     v3/compile/num.shard                     found again   8 of  48     27 s
+#  refound: found again 26 of 95 written theorems, 2 files
+```
+
+Over the compile system's libraries and its own files of lemmas, 39 files: **46 of 732**
+written theorems found again, each file in seconds — `lib/own.shard` 18 of 47, `num.shard`
+8 of 48, `lib/tree.shard` 5 of 20, and none in twenty-three of the thirty-seven files that state one. On the 506 of those that
+`prove`'s engine was measured on (`prove --measure`, unaided: the ladder of computing,
+rewriting, arithmetic and induction, `v3/meta/engine.shard`), the engine closes 22, the
+search 40, and 8 are both's: the two finders reach different proofs, and together a tenth of
+these. The engine on the search's own 21 test theorems, their lemmas its hints, closes none.
+The search has no way that rewrites, splits a case or inducts, and the engine none that
+applies a lemma and proves its premises. By the steps the WRITTEN proofs use (a count of
+step heads, which says what a proof was written with and not what it needs): what the
+search alone finds again is a lemma applied, one step at the median; of the 452 neither
+finds, seven steps at the median, 253 apply a lemma AND rewrite or split a case — both
+finders' ways in one proof —, and 184 use only what the search has in kind, a lemma
+applied, arithmetic, a computation. Of those 184 all but 24 cite a fact the measure does
+not hand the search: 86 a theorem of another file, 138 a name of Init's, most often a
+conjunction taken apart or made (`And.left`, `And.right`, `And.intro`). So the figure
+above is a floor for the search under a list of one file's lemmas, and what a wider list
+costs is the breadth of `docs/OPEN.md` §1.
 
 ## What is not here yet
 
@@ -457,6 +499,12 @@ is left open with its open goals shown. The time is what a refused application c
   sidecar that is `prove`'s part, over a `theorem … auto` the author states. A property's tests
   are all the small arguments in generation order; a found function that fails a larger one
   is not caught here.
+- ONE finder of proofs. `prove`'s engine and the search with the walk's judge are two, with
+  ways that do not overlap, and neither is the other's client: a goal that wants a lemma
+  chained and then a rewrite is found by neither. Merging them waits on a consumer and on
+  the search's breadth (`docs/OPEN.md` §1): a lemma added to a search's list is tried on
+  every goal its head fits, and the one merge tried — a meaning's test handed to the search
+  — doubled the largest build's work (`docs/DECISIONS.md`, Proofs and automation).
 - The functions of this directory are programs without definitions, a handful of helpers
   aside: nothing is proven about the machine, and nothing rests on it — an answer rests on its
   replay.
