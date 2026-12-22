@@ -6612,3 +6612,26 @@ measurements; measure again before building on one.
   the loop's tie 681.5 and three others 42.2, 49.6 and 8.0, the file's theorem 27.5, the
   checks 41.2. The planted fault of a count in the expected file fails the gate with the
   line shown.
+- The lexer's loop under parts of its kit (2026-12-21, the dev box, `search` `8725130f`;
+  `cost.sh` on a claim of the lexer cut after `lx_loop_tie` — the facts, two small ties, the
+  loop's — under build programs that differ in the kit's lemma list alone; two runs side by
+  side each time, function entries of the whole run and the loop's question in seconds).
+  The kit as it stands, 108 lemmas: 93,826,280,287, the loop 499 s. Without the 26 of the
+  entry (`lex_kit`'s count, path, read and room lemmas, `path.*`, `heap_made`,
+  `span_made*`, the three `*_dead`, `rep`'s `str_*`, `argv_*`, `args_*`): 84.08 thousand
+  million (−10.4 %). Without 13 of the code that writes the tokens out and of the read
+  (`ln_rec_fits`, `ln_next`, `ln_use`, `cp_of`, `cp_push_fits`, `cp_push1_fits`, `cp_next`,
+  `cp_use`, `done_room_some`, `reads_use`, `fd_not_err`, `err_is_err`, `left_any_ok`):
+  71,703,497,543 (−23.6 %). Without both, 69 lemmas left: 65,330,560,762 (−30.4 %), the
+  loop 339 s beside the 499. The loop's tie is filled under each; without the three
+  `*_dead` six facts of the meaning are not made, which the cut claim's ties do not use.
+  A CONJECTURE THAT FAILED: that the thirteen cost because a lemma's premises are solved
+  the last first, so that a room fact with unknowns is searched before the guard on a
+  number's shape that would refuse the lemma at once. Three of them stated again with the
+  guard last (`ln_rec_fits`, `cp_push_fits`, `cp_push1_fits`), the kit otherwise whole:
+  93,857,990,849 — nothing. Read from the statements and not measured: a rule that asks
+  whether a lemma which concludes a needed fact could itself apply (`keys.shard`, "a
+  premise no fact closes", asks only whether one concludes it) would leave out the
+  lemmas whose fact only a hypothesis starts — `ln_room` from `done_room`, the entry's
+  `str_rep`, `argv_rep` —, and not those of `cp_room`, which `cp_of` concludes from a
+  comparison.
