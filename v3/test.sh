@@ -36,8 +36,8 @@
 # test theorems (search/test/findproof.sh). Those four are not of the pool: such a build is a load of the view's
 # implementation checked — on the kept checks of the view when they stand (v3/build.sh, KEPT
 # CHECKS), in minutes when they do not — at 4 GB, and the program's run after it holds from 1
-# to 20 GB by the program, for one to five minutes and the lexer's twenty (claim_build.sh's
-# header has them), so they
+# to 20 GB by the program — a minute or two where it replays the proofs kept for it, as long
+# as its search where it is asked to find (claim_build.sh's header has them) —, so they
 # run in a lane of their own beside it, one after the other (claim_build.sh starts
 # V3_CLAIM_JOBS of its builds at a time).
 # Without V3_NATIVE they are not run and the last line says so; CI's `native` job runs them

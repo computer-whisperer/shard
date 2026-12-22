@@ -1615,8 +1615,14 @@ admitted that the logic does not derive.
     agent's to choose by the trial and to report: what a byte of a text is; how a literal's
     validity is shown to K at a cost that does not grow with every byte; whether a text is
     one more cell at run time, and what the erasure is taught for it; the trust base's
-    sentence (§4), which waits for its wording. Not built: any of it. The cuts of
-    `v3/std/text.shard` stand on Lean's `String` until the core lands.
+    sentence (§4), which waits for its wording. Of what the type's assertion SAYS, put to
+    the owner after the trial as two wordings — rules of the library's own for what
+    well-formed UTF-8 is, with the checker a separate function proven to answer yes exactly
+    on such bytes, the agent's lean; or "the checker answers yes", the assertion naming the
+    checker itself —, the owner, who had said the notion is a text that holds its validity as
+    an invariant, a byte array carrying an assertion the checker vets: "On validity, agreed
+    with the first wording." (An assent to a stated lean: a checkpoint.) Not built: any of
+    it. The cuts of `v3/std/text.shard` stand on Lean's `String` until the core lands.
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts

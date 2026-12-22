@@ -900,7 +900,8 @@ So:
   is, is the project's choice (ruled, §12). By default nothing checks a build again: K checks
   every declaration inside the build program, and what is believed beyond K's source is that
   program's report and the build of K it holds. The compile system's derived proofs are such a
-  product: made at each build, not kept, reported by the project's build program.
+  product: found by a run asked to fill, kept beside the claim, run again by every build and
+  checked there by K (`LAW.md` §6, 62), and reported by the project's build program.
 - A project that needs more asks for more. Its build writes out the terms K checked and a stock
   checker — K and a reader — checks them again; or the same payload goes to a checker binary
   proven to refine K's source, the highest trust this design gives. Both need checked terms
@@ -943,12 +944,15 @@ listed in §4.7, and a proof that reads back as something else is found at a lat
 
 `term_source` (§4.7) is that function made properly: a prover on checked terms writes the term it
 needs, and what it writes has been read back and compared before the proof is stored. The x86
-model's nine proofs are its first consumer whose output is kept. The engine's facts are another
-only if choice 3 keeps them.
+model's nine proofs are its first consumer whose output is kept, and the compile step's are the
+most: each proof a walk found for a claim is one term written so and kept beside the claim
+(`LAW.md` §6, 62; `v3/compile/README.md`, "The proofs a build keeps"). The engine's facts are
+another only if choice 3 keeps them.
 
 Two other ways stay open to a prover. It writes steps that name no term and lets unification find
 them, which is not always possible: a `have` states its fact. Or its proofs are not kept, and are
-made again at each build, as ruled for the compile system.
+made again at each build, as the facts a compile-step build states of a meaning are (`LAW.md`
+§6, 34 and 62).
 
 This is not the cause of any file round trip. It is narrower: where a kept proof must name a
 term, the term has to exist as source.
@@ -1035,7 +1039,8 @@ evaluator with the goal as text.
 time, and a builder made for a project scales, so the tactics run in the session that does the
 building. The third option is not taken. The compile step is the first linked prover: its
 prover is a library a project's own build program calls (`v3/compile/walk.shard`), so the first two costs of §8 are that program's, as the owner has since
-ruled they are (§8.1, §8.2); its proofs are not kept, so the third does not arise. The x86 model's
+ruled they are (§8.1, §8.2); its proofs are kept, each a term `term_source` wrote, which is
+how the third is met (§8.3; `LAW.md` §6, 62). The x86 model's
 library, the example's and the pin's follow, each with a program to be linked into, and the text
 interface is deleted when the last has moved. What the source form `(auto (tactic M.FN))`
 becomes is settled with the first of them.
