@@ -3,9 +3,11 @@
 Init — Lean's base library, read from the pinned export — is the library. A statement Init has is
 cited by Init's name. This directory holds three things: what Init lacks; the programs that Init's
 functions run as (a `realize` attaches a program to one of Init's functions and proves the two
-equal); and functions of the library's own where Init's shape is not followed — today the cuts
-of a text (`text.shard`). The library is to own the definitions the system runs, with Init a
-reference it is proven against (`docs/LAW.md` §6, 58); of that, `text.shard` is what is built.
+equal); and what is the library's own — today its text (`text/`), a type and functions that
+name nothing of Lean's text. The library is to own the definitions the system runs, with Init a
+reference it is proven against, and its work is to stand in modules behind views, a consumer's
+proof resting on a view's requirements (`docs/LAW.md` §6, 58, 61 and 64); of that, `text/` is
+what is built, and the other files are plain files still.
 Everything here is in Init's vocabulary: a size, an address or a length is a `Nat`; a
 comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean pair.
 
@@ -17,7 +19,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `bytes.shard` | `std.bytes` | bytes, byte arrays and text | `define_test.sh` |
 | `string.shard` | `std.string` | programs for Init's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations | `std_test.sh`, `plain_test.sh` |
 | `utf8.shard` | `std.utf8` | programs for Init's text functions that decode — a text from bytes, a text's characters, its length —, their equations | `std_test.sh`, `plain_test.sh` |
-| `text.shard` | `std.text` | the library's own functions that cut a text — a prefix and a suffix tested and dropped, a cut at a byte offset, a split at a separator —, and the theorems that make a piece a text | `std_test.sh`, `plain_test.sh` |
+| `text/` | `std.text` | a MODULE behind a view (`text/mod.req.shard`, `text/text.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, compared, a number's digits, the cuts | `std_test.sh`, `plain_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
 | `host.shard` | `std.host` | the `World` and the host calls | `define_test.sh`, `bin_test.sh` |
@@ -28,9 +30,11 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `migration.shard` | `std.migration` | what each operator and constructor spelling means; small arithmetic lemmas | `std_test.sh` |
 
 `kernel/test/std_test.sh` loads every file of the directory in one process, holds the theorems of
-`facts`, `bits`, `migration`, `list`, `string`, `utf8` and `text` by name, each accepted on no
-axiom but Lean's `propext`, `Quot.sound` and `Classical.choice`, and runs the three text examples
-(`v3/examples/text`) against what they should write.
+`facts`, `bits`, `migration`, `list`, `string` and `utf8` by name, each accepted on no
+axiom but Lean's `propext`, `Quot.sound` and `Classical.choice`; loads the text module's
+directory and its example with them, holds each function of its view to be a definition of the
+implementation and each requirement proved, and the example's theorems linked on no parameter;
+and runs the three text examples (`v3/examples/text`) against what they should write.
 
 The checker's own sources call this library: K (`v3/kernel/k`) imports `list.shard`; its
 `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
@@ -171,44 +175,62 @@ an index costs the index, the array's size its length, each asked again at every
 so `String.fromUTF8?`, `String.toList` and `String.length` cost the square of a text's length.
 They are for the pieces a scanner cuts out of an input, not for a whole file.
 
-## `text.shard`
+## `text/`: the library's text, a module
 
-A text cut. These are the library's own functions: each is a definition over the text's bytes
-and its own program — no `realize`, and no equation to a function of Init's —, named by Lean's
-word for the idea under `Text.`. Init cuts a text through validated positions, slices and
-instances of a pattern class; none of that is followed here (`docs/DECISIONS.md`, Programs and
-the back end).
+`text/mod.req.shard` is the view and all a consumer knows; `text/text.shard` implements it.
+A consumer writes `(import "…/std/text")` and `(use std.text)`, and the loader and
+`v3/build.sh` are given the directory after the root file. The module's own files name
+nothing of Lean's text — no `String`, `ByteArray`, `UInt8` or `Char`.
 
-| name | binders, result | what it is |
+**What the view states in full** — definitions a consumer's proof may unfold and K computes:
+
+| name | what it is |
+|---|---|
+| `utf8_one`, `utf8_cont`, `utf8_two`, `utf8_three`, `utf8_four` | the tests of a character's bytes, Unicode's table of well-formed byte sequences (§3.9, table 3-7): one byte; a byte that goes on a character; the first of two; the first two of three and of four |
+| `Utf8` | WHAT WELL-FORMED UTF-8 IS: a predicate on a list of bytes, a rule for the empty list and for a character of each length before a list that is |
+| `utf8_lead2`, `utf8_lead3`, `utf8_lead4`, `utf8_go`, `utf8_ok` | a decision for it, a byte a step |
+| `Text.toDigitsCore`, `Text.natDigits`, `Text.intDigits` | a number's decimal digits as bytes: Lean's `Nat.toDigitsCore` at base ten, and `Int.repr`'s sign |
+| `Text.isPrefixOf` | whether one list of bytes begins another |
+
+A byte is a `Nat`; the rules bound every byte of a text.
+
+**What it keeps opaque.** `(sig type Text)`: in the implementation a structure, the bytes and
+the proof that they are `Utf8`. A consumer cannot make one but by the view's functions, nor
+take one apart.
+
+| function | binders, result | the requirement that states it |
 |---|---|---|
-| `Text.startsWith`, `Text.endsWith` | `((s String) (p String)) Bool` | whether `p`'s bytes begin, or end, `s`'s |
-| `Text.take?`, `Text.drop?` | `((s String) (i Nat)) (Option String)` | the text before byte `i`, and from it on; `none` where `i` is past the end or inside a character |
-| `Text.dropPrefix?`, `Text.dropSuffix?` | `((s String) (p String)) (Option String)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
-| `Text.splitOn` | `((s String) (sep String)) (List String)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
-| `Text.prefixOf`, `Text.findGo` | over lists of bytes | a prefix tested, a byte as its number (no call a byte); the offset of the first place a list of bytes stands |
-| `Text.isFirst`, `Text.isBoundary` | `((c UInt8)) Bool`, `((b (List UInt8)) (i Nat)) Bool` | a byte that begins a character, by its top bits; an offset that is the bytes' end or holds such a byte |
+| `Text.fromUTF8` | `((bs (List Nat)) (h (Utf8 bs))) Text` | `Text.toUTF8_fromUTF8`: its bytes are `bs` |
+| `Text.toUTF8` | `((s Text)) (List Nat)` | `Text.valid`: they are `Utf8`; `Text.ext`: two texts of the same bytes are one |
+| `Text.fromUTF8?` | `((bs (List Nat))) (Option Text)` | `Text.fromUTF8?_some`: a text it answers has the bytes `bs`; `Text.fromUTF8?_isSome`: it answers one exactly where `utf8_ok` says yes |
+| `Text.append` | `((s Text) (t Text)) Text` | `Text.toUTF8_append` |
+| `Text.utf8ByteSize` | `((s Text)) Nat` | `Text.utf8ByteSize_is`: the length of its bytes |
+| `Text.beq` | `((s Text) (t Text)) Bool` | `Text.eq_of_beq`, `Text.beq_self` |
+| `Text.ofNat`, `Text.ofInt` | `((n Nat)) Text`, `((i Int)) Text` | `Text.toUTF8_ofNat`, `Text.toUTF8_ofInt`: the digits the definitions give |
+| `Text.startsWith`, `Text.endsWith` | `((s Text) (p Text)) Bool` | `Text.startsWith_is`, `Text.endsWith_is`: `Text.isPrefixOf` of the bytes |
+| `Text.take?`, `Text.drop?` | `((s Text) (i Nat)) (Option Text)` | `Text.take?_is`, `Text.drop?_is`: within the bytes' length, `Text.fromUTF8?` of the bytes before `i`, of those from it on; else nothing |
+| `Text.dropPrefix?`, `Text.dropSuffix?` | `((s Text) (p Text)) (Option Text)` | `Text.dropPrefix?_is`, `Text.dropSuffix?_is`: the cut where the test holds |
+| `Text.splitOn` | `((s Text) (sep Text)) (List Text)` | none yet |
 
-**Where a text may be cut.** A piece of a text is a `String` only with the proof that its bytes
-are UTF-8. `Text.take?` and `Text.drop?` test the offset at run time (`Text.isBoundary`) and
-hand the test's evidence, in place under a `dif`, to two theorems: `Text.valid_take` and
-`Text.valid_drop`. Those are made from Init's theorems — a tested boundary is a position Init
-holds valid (`Text.boundary_valid`, by `String.Pos.Raw.isValid_iff_isUTF8FirstByte`), and the
-bytes before and after a valid position are valid UTF-8
-(`String.Pos.Raw.IsValid.isValidUTF8_extract_zero`, `…_extract_utf8ByteSize`), Init's range of a
-byte array being a list's `take` and `drop` (`Text.extract_take`, `Text.extract_drop`). Every
-other function is written over those two and carries no proof; none takes evidence.
+And of the definition: `utf8_ok_sound` — where the decision says yes the bytes are `Utf8`, so
+`(utf8_ok_sound BYTES (Eq.refl Bool.true))` is the evidence of bytes written out, K evaluating
+the decision — and `utf8_append`, valid bytes joined are valid.
 
-`Text.splitOn` goes on with the text after a separator and is a function by a measure, the
-count of the text's bytes; its descent is `Text.drop?_lt`, with `Text.boundary_le`.
+**Inside.** Each definition of the view gets its program by a `realize` with the definition's
+own body; the digits' definition matches on its fuel, which a program cannot, so its program
+is `digits_go`, held equal to it. A text is made by the structure's constructor with the proof
+in place. A cut is the piece decided again (`Text.fromUTF8?`); `Text.splitOn` goes on with the
+text after a separator and is a function by a measure, the count of the text's bytes, its
+descent `drop?_lt`. The lists' programs are `list.shard`'s.
 
-Not stated, nobody needing it: that `Text.dropPrefix?` answers a text wherever
-`Text.startsWith` holds (a prefix's end is always a boundary), and that `Text.splitOn` cuts at
-every place a separator stands.
+**Not here** (`docs/OPEN.md` §3): that `utf8_ok` says yes on every list `Utf8` holds; the file
+that proves `Utf8` to be Lean's `ByteArray.IsValidUTF8` and each function Lean's; what
+`Text.splitOn` answers, as a requirement; a string literal as this type — a literal is Init's
+`String`, and `v3/examples/text/module_main.shard` takes one to a `Text` through its bytes —;
+and any toolchain source on it. `string.shard` and `utf8.shard` stand until those are built.
 
-What it costs. To run: an offset costs its distance, the bytes being a list. To check: as
-`utf8.shard`, a load that checks every proof of Init it names checks the UTF-8 theory the two
-theorems rest on — four gigabytes on the loader's binary —, and a load by statement or a
-build's read does not.
+What it costs to check: the module's own proofs, three tenths of a load of its example; nothing of
+Init's UTF-8 theory, which the files above name (`docs/DECISIONS.md`, Files, modules and views).
 
 ## `derive.shard`
 

@@ -447,19 +447,35 @@ as the list of its UTF-8 bytes.
 
 `v3/examples/text/text_main.shard` uses these.
 
-**`v3/std/text.shard`**: a text cut. These are the library's own functions, under
-`(use std.text)`; none is Init's, and Init's own ways to cut a text (`String.startsWith`,
-`drop`, `split`, positions and slices) have no program. An offset counts BYTES, and a cut
-answers nothing where the offset is past the end or inside a character.
+**`v3/std/text`**, a module behind a view: the library's own text. `(import "…/std/text")`
+names the DIRECTORY, `(use std.text)` opens it, and the loader and `v3/build.sh` are given the
+directory after the root file (§8). `Text` is opaque: a consumer makes one by the functions
+below and knows it by its bytes, a `(List Nat)`. A string literal is Init's `String` until it
+is this type (`LAW.md` §6, 61); `v3/examples/text/module_main.shard` shows both ways from one
+to a `Text`. An offset counts BYTES.
 
 | name | binders, result | does |
 |---|---|---|
-| `Text.startsWith`, `Text.endsWith` | `((s String) (p String)) Bool` | whether `s` begins, or ends, with `p` |
-| `Text.dropPrefix?`, `Text.dropSuffix?` | `((s String) (p String)) (Option String)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
-| `Text.take?`, `Text.drop?` | `((s String) (i Nat)) (Option String)` | the text before byte `i`, the text from it on; `none` past the end or inside a character |
-| `Text.splitOn` | `((s String) (sep String)) (List String)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
+| `Text.fromUTF8` | `((bs (List Nat)) (h (Utf8 bs))) Text` | the text of bytes with the evidence that they are well-formed UTF-8; of bytes written out the evidence is `(utf8_ok_sound BYTES (Eq.refl Bool.true))`, K evaluating the view's decision |
+| `Text.fromUTF8?` | `((bs (List Nat))) (Option Text)` | the text of bytes decided where the program runs; `none` where they are no UTF-8 |
+| `Text.toUTF8` | `((s Text)) (List Nat)` | the text's bytes; `(Bytes.ofNats (Text.toUTF8 s))` is what `write` takes |
+| `Text.append` | `((s Text) (t Text)) Text` | the two texts, one after the other |
+| `Text.utf8ByteSize` | `((s Text)) Nat` | how many bytes |
+| `Text.beq` | `((s Text) (t Text)) Bool` | whether two texts are one; `(= s t)` at two texts has no program |
+| `Text.ofNat`, `Text.ofInt` | `((n Nat)) Text`, `((i Int)) Text` | a number's decimal digits, a `-` before a negative one |
+| `Text.startsWith`, `Text.endsWith` | `((s Text) (p Text)) Bool` | whether `s` begins, or ends, with `p` |
+| `Text.dropPrefix?`, `Text.dropSuffix?` | `((s Text) (p Text)) (Option Text)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
+| `Text.take?`, `Text.drop?` | `((s Text) (i Nat)) (Option Text)` | the text before byte `i`, the text from it on; `none` past the end or inside a character |
+| `Text.splitOn` | `((s Text) (sep Text)) (List Text)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
 
-`v3/examples/text/cut_main.shard` uses these.
+A proof about a text cites the view's requirements, each by name with `exact` or `rw`; `unfold`
+and `reduce` do not step a function of the view (rule 18). What each function answers is one:
+`Text.toUTF8_fromUTF8`, `Text.toUTF8_append`, `Text.utf8ByteSize_is`, `Text.toUTF8_ofNat`,
+`Text.startsWith_is`, `Text.take?_is` and the like; `Text.valid` gives the evidence back of any
+text, `Text.ext` makes two texts of the same bytes one, and `Text.eq_of_beq` turns a test into
+an equation. The definitions they are stated over — `Utf8`, `utf8_ok`, `Text.natDigits`,
+`Text.isPrefixOf` — are the view's in full, and K computes them at closed arguments.
+`Text.splitOn` has no requirement yet.
 
 **`v3/std/utf8.shard`**: the programs of Init's text functions that decode. They keep Init's
 names too. A load that checks and names one checks the part of Init's UTF-8 theory they rest

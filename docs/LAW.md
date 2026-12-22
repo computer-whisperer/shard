@@ -1482,7 +1482,7 @@ admitted that the logic does not derive.
     serves, with attribution, the library's own where it does not —, and Lean's Init is to
     be a reference that the library is proven against and that a consumer of distributed
     assets need not load; a text is cut by functions of the library's own
-    (`v3/std/text.shard`), which sets aside the first choice of ruling 43's last passage,
+    (`v3/std/text`), which sets aside the first choice of ruling 43's last passage,
     and the trial is not in the tree; and the measurement is released. Not ruled, the
     agent's and said to the owner in that exchange: that what Lean's kernel rules name —
     the types of number and text literals, the constants K computes on, quotients, the
@@ -1621,8 +1621,15 @@ admitted that the logic does not derive.
     on such bytes, the agent's lean; or "the checker answers yes", the assertion naming the
     checker itself —, the owner, who had said the notion is a text that holds its validity as
     an invariant, a byte array carrying an assertion the checker vets: "On validity, agreed
-    with the first wording." (An assent to a stated lean: a checkpoint.) Not built: any of
-    it. The cuts of `v3/std/text.shard` stand on Lean's `String` until the core lands.
+    with the first wording." (An assent to a stated lean: a checkpoint.) Built of it: the
+    text core, as the library's first module (`v3/std/text`; ruling 64) — the definition of
+    well-formed UTF-8, a decision for it proven sound, the opaque type and its functions,
+    the cuts among them, on bytes that are `Nat`s. The agent's, reported with it: that a
+    byte is a `Nat`; the functions' names; that a cut is the piece decided again; and what
+    the view's requirements state (`DECISIONS.md`, Files, modules and views). Not built:
+    the file that ties the definition to Lean's, and the test of what the module fetches;
+    the literal; K's names and the toolchain's calls on it, so `string.shard` and
+    `utf8.shard` stand (`OPEN.md` §3).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts
@@ -1714,7 +1721,8 @@ admitted that the logic does not derive.
     lets a structure take a `sig type`'s place (`LANGUAGE.md`, "Views"; `DECISIONS.md`,
     Files, modules and views). Open, each with who needs it in `OPEN.md` §1: a view's
     function with a type parameter, and a function that takes a function, neither of which
-    stands behind a view today. Not built: any module of the library.
+    stands behind a view today. Built of it: the library's text (`v3/std/text`; ruling 61).
+    The other twelve files are plain files still.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

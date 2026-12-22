@@ -193,23 +193,23 @@ is the one artifact: a record holds no copy of it and no term, and a load withou
 checks every proof, as it always did.
 
 **What is recorded.** At the end of a file's module, where the load read it whole and K
-accepted a theorem of it, the load writes `DIR/MODULE.checked` (`std.text.checked`). It is
+accepted a theorem of it, the load writes `DIR/MODULE.checked` (`std.string.checked`). It is
 lines:
 
 ```
 shard-proved 1
-module std.text
+module std.string
 export 57977 347714179
 budget 1024
-file 14782 a338a8f5…ba196886 std/text.shard
-absent std/text.auto.shard
-file 3038 bf3d4320…f79a3df5 std/bytes.shard
-absent std/bytes.auto.shard
+file 17337 794f1008…eb40a100 std/string.shard
+absent std/string.auto.shard
+file 15860 f7db8036…fb3a251f std/list.shard
+absent std/list.auto.shard
 …
-thm 431809131577970136 3 431809131577970136.1928969420030365398.2003175403636282166.58324888111 std.text.Text.isFirst_ok
-uses std.text.Text.isFirst std.text.Text.isFirst.eq_1
+thm 1325087316164336863 3 1325087316164336863.1424402665265387736.2003175403636282166.58324888111 std.string.toDigitsCore_all
+uses std.string.Text.digitsCore std.string.Text.digitsCore.eq_1
 …
-end 28
+end 36
 ```
 
 - `file SIZE DIGEST PATH`, `absent PATH`: every file the reading read — the module's own, its
@@ -352,8 +352,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,372
-  functions — 4,792 of them the rows of a generated table —, it holds 10,256 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,374
+  functions — 4,792 of them the rows of a generated table —, it holds 10,258 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -584,7 +584,9 @@ function, or at a type that is none — is `impl_type` (`v3/pins/loader/view_typ
 
 **A load that reads programs alone** (`--unchecked`) passes over the proof of a requirement, as
 it passes a theorem's: the record is `DISCHARGE NAME unchecked`, and the load of the same source
-without the flag checks it.
+without the flag checks it. It passes over, with no record, the `fulfills` of an obligation of
+one of the implementation's own functions, as in a plain file: a function by a measure is a
+program there and states none (`v3/pins/loader/view_fulfills_obligation`).
 
 **A discharge is of the view's own type.** What stands under a parameter's name in the fork — the
 implementation's definition, its theorem, its type — must have there the type the consumers were
@@ -825,7 +827,10 @@ clause names. `(realize NAME (view))` erases the definition's own value. The rec
 NAME supplied|view equations=… pending=…`. Refusals (`REFUSE NAME REASON: …`) include
 `realize_kind` (not a definition), `realize_signature`, `realize_recursion`, `realize_descent`,
 `recursion_structure` (a recursive value has no readable program: supply the body) and
-`no_l_meaning` (the body calls a function that has no definition).
+`no_l_meaning` (the body calls a function that has no definition). The program is found by
+what stands below the `realize` — a caller above it is `no_realization` —, in every reading
+alike, whether the definition is Init's, an imported file's, the file's own
+(`v3/pins/readings/realize_own.shard`) or, in a view's implementation, the view's.
 
 **`fulfills`** has two uses: after a measured function it proves one of its obligations
 (`F.dec_N`, below); in the implementation of a view it proves one of the view's `requirement`s.
@@ -1460,7 +1465,7 @@ may cite one freely:
 a measure is never run. A function body that calls one in a runtime position cannot be erased:
 `no_realization: NAME: no realization attached — realize it first, or import the file that does`. The body is then read
 as a program, where the constant has no program either, and the record states the one refusal.
-`v3/std/list.shard` realizes the list functions, `v3/std/string.shard` the text functions that build a text and `v3/std/utf8.shard` those that decode one: import it. Init's functions that cut a text (`String.startsWith`, `drop`, `split`) are realized nowhere: `v3/std/text.shard` has the library's own (`Text.startsWith`, `Text.drop?`, `Text.splitOn`). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
+`v3/std/list.shard` realizes the list functions, `v3/std/string.shard` the text functions that build a text and `v3/std/utf8.shard` those that decode one: import it. Init's functions that cut a text (`String.startsWith`, `drop`, `split`) are realized nowhere: the library's text module has its own (`v3/std/text`: `Text.startsWith`, `Text.drop?`, `Text.splitOn`, on the library's own text). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
 position are `noncomputable`; a recursor, `T.brecOn` or `T.below` of an inductive type, or
 `WellFounded.fix`, written in a body is `recursion_structure` — the generated constants, never a
 function that only bears such a name (pin `fn_named_below`); a type or a proof in a runtime

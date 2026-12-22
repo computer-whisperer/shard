@@ -229,6 +229,76 @@ entries are explained under "Measured" at the end.
   signature K does not hold). On closures the loader REFUSES the reader goes on reading
   more than it did — it refuses nothing, and a view with evidence was simply unread
   before.
+- A load that reads programs alone finds the program of a definition of the LOAD itself
+  that a `realize` gave it, and passes over the proof of an obligation written in an
+  implementation's file (2026-12-22; `v3/meta/loader.shard` `realize_head`, `impl_decl`).
+  The first: a realized constant was entered as a function head only by the pass before a
+  file's forms, which reads the environment as it stood before the file's first
+  declaration, so a caller of the file's own realized definition — or, in an
+  implementation, of the view's — was `no_realization`; it is entered at the `realize`, as
+  the load that checks enters it, and a caller above the `realize` is refused in both. The
+  second: an implementation's `fulfills` that names no requirement was looked up among the
+  obligations of its measured functions, of which a load that reads programs alone states
+  none (`fulfills_unknown`); it is passed over, as in a plain file. Neither had a consumer
+  before the library's text: K's and the facilities' directories keep their functions in
+  private files, where a `fulfills` was already passed over. Pins:
+  `v3/pins/readings/realize_own.shard` and `v3/pins/loader/view_fulfills_obligation`, read
+  both ways by `plain_test.sh`. Measured, the loader's binary before and after: a checked
+  load of `calc` 14.8567 and 14.8567 ×10⁹ instructions, 345,778,929 function entries both
+  times; the reading of the loader's own sources as programs 20.3723 and 20.3742 ×10⁹,
+  472,944,142 and 472,952,382.
+- THE LIBRARY'S TEXT IS A MODULE BEHIND A VIEW (2026-12-22; `v3/std/text`; `LAW.md` §6, 61
+  and 64), the first of the library's. Ruled: the type is the library's own; what its
+  assertion says is the library's own definition of well-formed UTF-8; the library's work
+  stands in modules. The agent's, each cheap to change while nothing but an example is on
+  it:
+  - `Text` is OPAQUE in the view and a structure in the implementation, the evidence a
+    field (the entry above). A consumer has `Text.toUTF8`, `Text.valid`, `Text.ext` and
+    each function's requirement.
+  - The definition is an inductive predicate on a list of bytes, `Utf8`, a rule for each
+    length of a character, its premises the tests of Unicode's table 3-7 written as `Bool`
+    functions K evaluates. The decision `utf8_ok` is a separate definition of the view,
+    proven sound in the implementation; a text's field is `Utf8 bytes` and not `utf8_ok
+    bytes = true` — the owner's "first wording". That the decision answers yes on every
+    list the definition holds is not proven yet (`OPEN.md` §3).
+  - A byte is a `Nat`. Not Lean's `UInt8` — a bit vector over `Fin`, which would bring
+    Lean's byte and array types into the module's own files and into every proof about a
+    byte —; not an `Int`. The definition's rules bound every byte of a text below 245, so
+    no separate range is carried. A byte runs as a number on both engines either way.
+  - The decision walks a byte a step and counts the bytes of a tested character still to
+    pass (`utf8_go`), its look-ahead in three definitions that do not recurse. Not the
+    obvious form — match the first byte, then one to three more, and go on with what is
+    left —: a definition whose row tests and then matches deeper is given no equation for
+    that row (`OPEN.md` §1), and no proof could step it.
+  - Of bytes written out a consumer has the evidence by K's evaluation of the decision:
+    `(utf8_ok_sound BYTES (Eq.refl Bool.true))`. That is the form a literal is to have
+    (ruling 61's third step); nothing writes it for an author yet, and the example makes
+    most of its texts from Init's `String` literals through `Text.fromUTF8?`.
+  - The view's definitions get their programs by a `realize` in the implementation, each
+    with the definition's own body — a view holds no `fn`, and a `def` has no program.
+    The digits' definition matches on its fuel as Lean's `Nat.toDigitsCore` does, which a
+    program cannot, so its program is a second function that tests the fuel, held equal
+    to it by a theorem.
+  - A requirement states what a function answers as an equation over the view's
+    definitions and its other functions (`Text.take?_is`, `Text.dropPrefix?_is`,
+    `Text.toUTF8_ofNat`), so each function but one is determined by the view and a second
+    implementation is held to the same answers. `Text.splitOn` has none: its natural
+    statement is unproven and nobody needs it. Not one-way facts alone (`fromUTF8?`
+    answering only valid bytes), which the function that answers nothing would meet.
+  - The names: `Text.fromUTF8`, `Text.fromUTF8?`, `Text.toUTF8`, `Text.append`,
+    `Text.utf8ByteSize` are Lean's words under the library's prefix (rule 17);
+    `Text.ofNat` and `Text.ofInt` where Lean has `Nat.repr` and `Int.repr`, which the
+    library cannot bear beside Init's; `Text.beq`, since `(= s t)` at this type has no row
+    in the table of decisions before the literal's step.
+  - The plain file `v3/std/text.shard`, the cuts over Lean's `String`, is deleted in the
+    same landing: the module's path is the file's, and nothing but its example was on it.
+  Measured (the loader's binary of that day, ×10⁹ instructions and function entries; the
+  old file's example against the module's, which does more): a load that checks, Init's
+  theorems by statement, 16.75 and 398,564,476, then 15.60 and 357,598,634 — the module's
+  directory checked in it; with the link 15.98 —; the consumer alone against the view
+  11.02; as a build reads it 11.19, then 11.17; and with every proof of Init checked
+  (`--init-whole`, a CI job that found no record) 228.9, then 28.0: the old file's proofs
+  named Lean's theory of UTF-8, and the module's name none of it.
 
 ## The toolchain as a library
 
@@ -311,7 +381,7 @@ entries are explained under "Measured" at the end.
   is (`measure`): every goal a block's proof met, written back and read again, counted on a
   record. Run by the pins test in its second pass. Not a walk of each proof by a test of its
   own, which would be a second copy of the engine's.
-- That gate counts what it met and fails under a floor (`goals_floor`, 4,500 of the 4,790 the
+- That gate counts what it met and fails under a floor (`goals_floor`, 4,500 of the 6,028 the
   pins' blocks meet); not the refusals alone. A proof read under a mode that writes nothing
   back refuses nothing, so a reading that leaves the mode out passes a gate of refusals with
   nothing checked.
@@ -1748,11 +1818,13 @@ entries are explained under "Measured" at the end.
   runs as the numeral alone and is three lines where this is one; what would make it free is
   a numeral at those types in the elaborator's table, which no one has asked for.
 - ★ A text is cut by functions of the library's own, defined on the text's bytes
-  (`v3/std/text.shard`: `Text.startsWith`, `Text.endsWith`, `Text.take?`, `Text.drop?`,
+  (`v3/std/text`: `Text.startsWith`, `Text.endsWith`, `Text.take?`, `Text.drop?`,
   `Text.dropPrefix?`, `Text.dropSuffix?`, `Text.splitOn`); not by Init's functions under
   Init's names (`LAW.md` §6, 58, which sets aside 43's "Also Init's pattern functions").
-  Each is a definition and its own program — one object, no `realize` and no equation to a
-  definition of Init's —, named by Lean's word for the idea under the library's prefix.
+  Each is a function of the text module's view, on the library's own text (`LAW.md` §6, 61
+  and 64; Files, modules and views), and in the implementation a definition and its own
+  program — one object, no `realize` and no equation to a definition of Init's —, named by
+  Lean's word for the idea under the library's prefix.
   Turned down, the first after it was built whole as a trial outside the tree: (1) Init's
   `String.startsWith` and `String.endsWith` by their names. They take their pattern at any
   type with an instance of a pattern class, so neither has a program: the trial gave one to
@@ -1775,29 +1847,29 @@ entries are explained under "Measured" at the end.
   cut as a list and encoded again at every cut. What the trial's proofs of equality with
   Init's two functions would serve — a consumer that wants Lean's theory of them — has no
   consumer; none is in the tree.
-- The proof that a cut of a text is a text is the library's, made from Init's THEOREMS, and
-  two functions carry all of it: `Text.take?` and `Text.drop?` cut at a byte offset and
-  answer nothing where the offset is past the end or inside a character. They test that at
-  run time — the offset is the length, or the byte there begins a character by its top
-  bits (`Text.isBoundary`, `Text.isFirst`) — and the test's evidence, in place under a
-  `dif`, is what the `String`'s constructor is given (`Text.valid_take`, `Text.valid_drop`:
-  a tested boundary is a position Init holds valid, `Pos.Raw.isValid_iff_isUTF8FirstByte`,
-  and the bytes on either side of a valid position are valid UTF-8,
-  `Pos.Raw.IsValid.isValidUTF8_extract_zero` and `…_extract_utf8ByteSize`, Init's range of a
-  byte array being a list's `take` and `drop`). Every other cut is a plain function over
-  those two with no proof in it. Not a function that takes the evidence of a boundary: a
-  build's read does not read a call that hands evidence to a function of the load
-  (`OPEN.md` §1). Not a panic at a bad offset, as Init's `pos!` is, and not the offset
-  rounded to a boundary: a cut inside a character is no text and the answer says so. Not
-  each piece made by Init's validator (`String.fromUTF8?`): a walk of the piece at every
-  cut, and a `none` that cannot occur. So `Text.dropPrefix?` tests a boundary that a
-  prefix's end always is — one byte's bits —; that it never answers nothing where the
-  prefix stands is not stated, nobody needing it.
+- A cut of a text is the piece DECIDED again, and two functions carry it: `Text.take?` and
+  `Text.drop?` cut at a byte offset and answer nothing where the offset is past the end or
+  inside a character — the piece handed to `Text.fromUTF8?`, whose yes is the evidence the
+  text is made with (2026-12-22, with the library's own type). Every other cut is a plain
+  function over those two with no proof in it. This sets aside what stood while a text was
+  Lean's `String`: a boundary tested by one byte's top bits, the proof that the bytes on
+  either side of it are valid made from two theorems of Init's about a valid position.
+  Turned down for the library's own definition: that test with a lemma of the definition —
+  a valid list cut where a character begins is two valid lists —, which is an induction
+  over the definition's rules not written, and would spare a constant: the old test counted
+  the text's bytes at every cut, and a prefix taken walks what it takes. The view states a
+  cut as the decided piece (`Text.take?_is`), so an implementation that tests one byte takes
+  this one's place by proving that requirement, and no consumer changes. Not a function
+  that takes the evidence of a boundary: a build's read does not read a call that hands
+  evidence to a function of the load (`OPEN.md` §1). Not a panic at a bad offset, as Init's
+  `pos!` is, and not the offset rounded to a boundary: a cut inside a character is no text
+  and the answer says so. That `Text.dropPrefix?` never answers nothing where the prefix
+  stands is not stated, nobody needing it.
 - `Text.splitOn` goes on with the text after a separator and descends by a measure, the
-  count of the text's bytes, proven (`Text.drop?_lt`: what a cut from an offset past the
-  start leaves is shorter); not by a fuel, which is a body's own claim that it does not run
-  out (`OPEN.md` §4). An empty separator splits nothing. A prefix is tested as a text's
-  equality is, a byte as the projections of its rows (`Text.prefixOf`): no call a byte.
+  count of the text's bytes, proven in the implementation (`drop?_lt`: what a cut from an
+  offset past the start leaves is shorter); not by a fuel, which is a body's own claim that
+  it does not run out (`OPEN.md` §4). An empty separator splits nothing. A prefix is tested
+  a byte at a time by the view's own definition (`Text.isPrefixOf`).
 - A load that reads programs alone takes a theorem of Init BY ITS STATEMENT: K is handed the
   axiom of the theorem's name and type, and what the proof alone rests on is not fetched
   (`initload.shard` `od_stated`, `loader.shard` `init_fetch`; `LAW.md` §6, 43: "Skip Lean's
