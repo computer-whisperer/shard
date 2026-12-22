@@ -1293,6 +1293,36 @@ entries are explained under "Measured" at the end.
   as a root, the loader's rule, which is where the implementation is checked: the Rust side
   checks nothing and a run needs the link. A comparison with the loader names the directories
   to it.
+- The Rust reader reads a `structure` of a closure off its form, where the loader asks K
+  (`plain/structure.rs`): the constants K holds of it by name, and on its first citation by a
+  program form an E type where every parameter is `(x Type)` or `(x Prop)` and every field is
+  a proof or at a type a program holds — whether a field is a proof being the classifier's
+  own test of a written type, by its head. Not the rule it replaces, by which every structure
+  was a package: a function over a structure of data had no program and nothing said so — of
+  pin `struct_proj` the reader printed nothing and exited 0, of the new pin 8 lines of 45.
+  Not a table of facts about the closure's own structures, printed by the loader as Init's
+  constants are: the toolchain's closure is read by a table kept in the tree, and one that
+  every edit of a structure must print again would be a generated file where the form states
+  the same. Not a reading in silence where the form does not settle what K answers: such a
+  structure is named once as unread and a fn with a binder or a result at it is left out —
+  a false alarm where the loader reads such a fn by the type's name, and never a line the
+  loader does not print. So a package is only what the form shows to be one — every field a
+  proof, data, a function over a program's types or a package, one function at least —,
+  where the first build took any field at a function type for one and dropped in silence
+  what the loader reads: a proof that quantifies over a proposition, a function from a
+  proof. And a field whose type names what two declarations answer is no reading, where the
+  first build read a later `type` of the file in the place of the imported definition K
+  had read: a field of data where K holds a proof, and a wrong line. Both were found by a
+  review that ran the two readers on some fifty probes, before the change was pushed.
+  With it `make` and `with` over a structure, as `record.shard` rewrites them, and an
+  `inductive`'s place among the propositions from the sort it writes. Not built: an
+  `inductive` that is data as a program's type — nothing in the tree has one in a program,
+  `type` being the data form —, so a structure with a field at one is named as unread; and a
+  parameter `(a (Type u))`, which K itself refuses of a structure with a data field
+  (`field_universe_too_big`). The owner's word, given for the text type of ruling 61 where
+  the reader's limit had shaped the library's design: "If the Rust reader is forcing the
+  library into an odd shape, then we should fix the Rust reader first." The design inside it
+  is the agent's, reported with the change, the reader being trusted (`LAW.md` §4).
 - The runtime's seven cells — a comparison's `True` and `False`, the `Cons` and `Nil` of a
   symbol's bytes, the host's `Some`, `None` and `Pair` — are the constructors of Init's
   `Bool`, `List`, `Option` and `Prod`, by identity, on all three engines; not a prelude of

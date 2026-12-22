@@ -843,6 +843,164 @@ type Coin 0 (Coin.H) (Coin.T)
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// A `structure` read off its form: a type of a program on its first citation — its
+    /// constructor at the fields that are data, the proof fields and the parameter that is
+    /// a proposition erased —, a projection the field's variable under a match, `make` and
+    /// `with` over it, and a structure of another file whose proof is of that file's
+    /// predicate. One that no program form cites has no line.
+    #[test]
+    fn plain_reader_reads_a_structure() {
+        let lib = r#"
+(inductive Even () (-> Nat Prop)
+  (zero (Even 0))
+  (step (forall ((n Nat)) (-> (Even n) (Even (+ n 2))))))
+(structure Ev () (n Nat) (ok (Even n)))
+(fn ev0 () Ev (Ev.mk 0 Even.zero))
+(fn ev_up ((e Ev)) Ev (match e ((Ev.mk k h) (Ev.mk (+ k 2) (Even.step k h)))))
+"#;
+        let app = r#"
+(import "lib.shard")
+(use a.lib)
+(structure Span () (lo Nat) (hi Nat) (ok (<= lo hi)))
+(structure Box ((a Type) (p Prop)) (val a) (h p) (len Nat))
+(structure Unused () (x Nat))
+(fn span ((n Nat)) Span (make Span (hi n) (ok (Nat.le_refl n)) (lo n)))
+(fn wide ((s Span) (k Nat) (h (<= (Span.lo s) k))) Span (with Span s (hi k) (ok h)))
+(fn width ((s Span)) Nat (- (Span.hi s) (Span.lo s)))
+(fn ends ((s Span)) Nat (match s ((Span.mk a b _) (+ a b))))
+(fn boxed ((n Int)) (Box Int (= 1 1)) (@Box.mk Int (= 1 1) n (Eq.refl 1) 2))
+(fn unbox ((a Type) (p Prop) (b (Box a p))) a (Box.val b))
+(fn of ((k Nat) (h (Even k))) Ev (Ev.mk k h))
+(fn go () Nat (+ (Ev.n (ev_up (ev0))) (+ (ends (span 3)) (width (span 9)))))
+"#;
+        let (root, l) = closure(&[("a/lib.shard", lib), ("a/app.shard", app)], "");
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        for line in [
+            "type Span 0 (Span.mk Nat Nat)",
+            "type Box 1 (Box.mk ?0 Nat)",
+            "type Ev 0 (Ev.mk Nat)",
+            "fn span 0 (Nat) Span (Span.mk #0 #0)",
+            "fn wide 0 (Span Nat) Span (Span.mk (match #1 ((Span.mk _ _) #1)) #0)",
+            "fn width 0 (Span) Nat (Nat.sub (match #0 ((Span.mk _ _) #0)) (match #0 ((Span.mk _ _) #1)))",
+            "fn ends 0 (Span) Nat (match #0 ((Span.mk _ _) (+ #1 #0)))",
+            "fn boxed 0 (Int) (Box Int) (Box.mk #0 2)",
+            "fn unbox 1 ((Box ?0)) ?0 (match #0 ((Box.mk _ _) #1))",
+            "fn of 0 (Nat) Ev (Ev.mk #0)",
+            "fn ev_up 0 (Ev) Ev (match #0 ((Ev.mk _) (Ev.mk (+ #0 2))))",
+        ] {
+            has_line(&l, line);
+        }
+        assert!(!plain::out::dump(&l.t).contains("Unused"));
+        let m = plain::out::module(&l.t);
+        let call = ast::Expr::Call("a.app.go".into(), vec![]);
+        // the even number after 0, and 3 + 3 with a width of 0
+        assert_eq!(eval::eval(&m, &call).unwrap(), ast::Expr::IntLit(8.into()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A structure whose fields are proofs, data and functions over a program's types, one
+    /// function at least, is a package and no value of a program: a fn with a binder at it
+    /// has no program of its own, and nothing is said. A structure with a package in a field
+    /// is one. The type of a data field that stands before the first function is registered,
+    /// as the loader's walk registers it.
+    #[test]
+    fn plain_reader_leaves_a_package() {
+        let app = r#"
+(structure In () (k Nat))
+(structure Op () (i In) (ok (= 1 1)) (f (-> Int Int)) (k Int))
+(structure Held () (op Op) (n Int))
+(fn use_op ((o Op) (x Int)) Int x)
+(fn use_held ((h Held) (x Int)) Int x)
+(fn inc ((x Int)) Int (+ x 1))
+"#;
+        let (root, l) = closure(&[("app.shard", app)], "");
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)\ntype In 0 (In.mk Nat)\n");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A field that quantifies over a proposition and concludes in it is a proof: the
+    /// variables a quantification binds are bound where its body is tested.
+    #[test]
+    fn plain_reader_reads_a_quantified_proof_field() {
+        let app = r#"
+(structure Q () (n Nat) (h (forall ((p Prop)) (-> p p))) (g (forall ((P (-> Nat Prop)) (k Nat)) (-> (P k) (P k)))))
+(fn q_n ((q Q)) Nat (Q.n q))
+"#;
+        let (root, l) = closure(&[("app.shard", app)], "");
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        assert_eq!(plain::out::dump(&l.t), "fn q_n 0 (Q) Nat (match #0 ((Q.mk _) #0))\ntype Q 0 (Q.mk Nat)\n");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What the form does not settle is said, and nothing that rests on it is printed: a
+    /// field that is a function and no package's — from a proof, over a function —, and a
+    /// field whose type names what two declarations answer, the later one of the file and
+    /// an imported one, of which K read the form with the first alone.
+    #[test]
+    fn plain_reader_says_what_a_structure_does_not_settle() {
+        let lib = "(def Fact () Prop (= 1 1))\n";
+        let app = r#"
+(import "lib.shard")
+(use lib)
+(structure A () (f (-> (= 1 1) Nat)) (k Nat))
+(structure H () (f (-> (-> Nat Nat) Nat)))
+(structure S () (n Nat) (h Fact))
+(fn ga ((a A)) Nat 1)
+(fn gh ((x Nat)) H (gh x))
+(fn gs ((s S)) Nat (S.n s))
+(type Fact (F))
+(fn inc ((x Int)) Int (+ x 1))
+"#;
+        let (root, l) = closure(&[("lib.shard", lib), ("app.shard", app)], "");
+        let why = |n: &str| -> Vec<&str> { l.t.unread.iter().filter(|(m, _)| m == n).map(|(_, u)| u.0).collect() };
+        assert_eq!(why("app.A"), ["structure_field"], "{:?}", l.t.unread);
+        assert_eq!(why("app.H"), ["structure_field"], "{:?}", l.t.unread);
+        assert_eq!(why("app.S"), ["ambiguous_type"], "{:?}", l.t.unread);
+        for f in ["app.ga", "app.gh", "app.gs"] {
+            assert_eq!(why(f).len(), 1, "{f}: {:?}", l.t.unread);
+        }
+        assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)\ntype Fact 0 (Fact.F)\n");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Structures that hold structures are each read once: a chain of twenty, each with two
+    /// fields at the one before, reads at once.
+    #[test]
+    fn plain_reader_reads_a_chain_of_structures_once() {
+        let mut app = String::from("(structure S0 () (n Nat))\n");
+        for i in 1..=20 {
+            app.push_str(&format!("(structure S{i} () (a S{}) (b S{}))\n", i - 1, i - 1));
+        }
+        app.push_str("(fn f ((s S20)) Nat 1)\n");
+        let started = std::time::Instant::now();
+        let (root, l) = closure(&[("app.shard", &app)], "");
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        has_line(&l, "type S20 0 (S20.mk S19 S19)");
+        has_line(&l, "type S0 0 (S0.mk Nat)");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A structure the form does not settle as a program's type — here a field at an
+    /// `inductive`, which this reader reads as none — is named once, where a program form
+    /// first cites it, and has no line; nor has a fn with a binder at it.
+    #[test]
+    fn plain_reader_names_a_structure_it_does_not_read() {
+        let app = r#"
+(inductive Col () Type (red Col) (green Col))
+(structure Pix () (c Col) (x Nat))
+(fn pix_x ((p Pix)) Nat (Pix.x p))
+(fn pix_y ((p Pix)) Nat (Pix.x p))
+(fn inc ((x Int)) Int (+ x 1))
+"#;
+        let (root, l) = closure(&[("app.shard", app)], "");
+        let of_pix: Vec<&str> = l.t.unread.iter().filter(|(n, _)| n == "app.Pix").map(|(_, u)| u.0).collect();
+        assert_eq!(of_pix, ["structure_field"], "{:?}", l.t.unread);
+        assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)\n");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     /// One (name, args) point through `eval::eval` against the native table:
     /// equal values, or stuck (UnknownCall) exactly where the table is None.
     fn fast_path_point(m: &ast::Module, name: &str, args: &[ast::Expr]) {

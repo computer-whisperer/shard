@@ -16,6 +16,10 @@
 //! implementation, whose `fn`s and `type`s take the places of the view's
 //! `sig`s (`Loader::link_views`), so the closure runs.
 //!
+//! A `structure` of the closure is read off its form (structure.rs): an E type where its
+//! fields are data and proofs, registered on its first citation by a program form as Init's
+//! inductives are.
+//!
 //! It reads; it does not refuse. Exhaustiveness, the view's privacy, the
 //! match of an implementation against its view, a proof nothing checked are
 //! the loader's refusals, made where the same sources are loaded by it. A
@@ -24,6 +28,7 @@
 //!
 //!   mod.rs     the data, the tables, resolution, the closure's files
 //!   record.rs  the host parser's entry, records expanded
+//!   structure.rs  a structure's constants and its reading as an E type
 //!   facts.rs   the table of Init's constants
 //!   read.rs    types, terms, patterns, declarations (classify.shard's read_*)
 //!   settle.rs  static types, the operators by their operands' types, the rows
@@ -39,6 +44,7 @@ pub mod out;
 pub mod read;
 pub mod record;
 pub mod settle;
+pub mod structure;
 pub mod take;
 
 use facts::{Fact, Flag, Role};
@@ -315,6 +321,10 @@ pub enum NativeKind {
     Opaque,
     Structure,
     Inductive,
+    /// a structure's constructor, `NAME.mk`
+    Ctor,
+    /// a structure's projection function, `NAME.FIELD` (`Tables::projs`)
+    Proj,
 }
 
 pub enum Res {
@@ -349,6 +359,14 @@ pub struct Tables {
     pub templates: HashMap<Name, Template>,
     /// the instances built, by name
     pub instances: HashMap<Name, EDemand>,
+    /// the closure's structures, each with its form (structure.rs)
+    pub structs: HashMap<Name, structure::Struct>,
+    /// a structure's constructor → the structure
+    pub ctor_of: HashMap<Name, Name>,
+    /// a structure's projection function: the structure, the field, which lambdas a call writes
+    pub projs: HashMap<Name, facts::Proj>,
+    /// a registered structure's constructor: its fields in order, true for runtime data
+    pub ctor_rt: HashMap<Name, Vec<bool>>,
     /// what was left unread: the identity (or the file), the reason
     pub unread: Vec<(Name, Unread)>,
 }
@@ -429,10 +447,14 @@ impl Tables {
     }
 
     fn scan_name(&mut self, sc: &Scope, n: &str) {
-        if self.init_views.is_empty() {
+        if self.init_views.is_empty() && self.structs.is_empty() {
             return;
         }
         let Some(k) = self.k_name(sc, n) else { return };
+        // a structure of the closure, by its name or its constructor's
+        if let Some(s) = self.ctor_of.get(&k).cloned().or_else(|| self.structs.contains_key(&k).then(|| k.clone())) {
+            return structure::register(self, &s);
+        }
         let ind = match self.facts.get(&k) {
             Some(Fact::Ind { .. }) => k,
             Some(Fact::Ctor { ind, .. }) => ind.clone(),
@@ -593,8 +615,9 @@ impl Tables {
         match self.facts.get(c) {
             Some(Fact::Ctor { fields, .. }) => fields.clone(),
             Some(_) => None,
-            None => match self.einfo(c) {
-                Some(EInfo::Ctor { nfields, .. }) => Some(vec![true; *nfields]),
+            None => match (self.ctor_rt.get(c), self.einfo(c)) {
+                (Some(fs), _) => Some(fs.clone()),
+                (None, Some(EInfo::Ctor { nfields, .. })) => Some(vec![true; *nfields]),
                 _ => None,
             },
         }

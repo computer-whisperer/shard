@@ -36,6 +36,13 @@
 #             — v3/examples/text/cut_main.shard, on the library's own functions that cut a
 #               text (std/text.shard): a `String` made by its constructor under a `dif`, the
 #               proof a theorem of the library's at the test's evidence; read both ways too
+#             — v3/pins/readings/structure.shard and v3/pins/loader/struct_proj: a
+#               `structure` in programs, which the reader reads off its form where the
+#               loader asks K — a type of a program on its first citation, its constructor
+#               at the fields that are data, a projection, a pattern that binds a proof,
+#               `make` and `with`, a type and a proposition parameter, a structure of
+#               another file whose last field is a proof of that file's predicate; read
+#               both ways too
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
@@ -43,7 +50,8 @@
 #             readings give differently, whose number is stated too
 #             — v3/pins/readings/main.shard, the two readings' fixture: three such lines
 #   run       calc's `main` run by the Rust evaluator directly on the closure it read prints
-#             what the loader's run of the same program prints, over the differential's inputs
+#             what the loader's run of the same program prints, over the differential's inputs;
+#             and the structure pin's `main`, which prints a line a check
 #
 # The reader links every view it loads to its implementation; the loader links a directory it
 # is given as a root (and checks it there), so a closure's directories are named to it.
@@ -116,6 +124,11 @@ UNCHECKED=--unchecked complete v3 v3/examples/text/utf8_main.shard
 # matches on what three others answered
 complete v3 v3/examples/text/cut_main.shard
 UNCHECKED=--unchecked complete v3 v3/examples/text/cut_main.shard
+# a `structure` in programs: an E type on its first citation, read off its form
+complete v3 v3/pins/readings/structure.shard
+cp "$d/facts" "$d/structure.facts"
+UNCHECKED=--unchecked complete v3 v3/pins/readings/structure.shard
+complete v3/pins/loader/struct_proj v3/pins/loader/struct_proj/main.shard
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
@@ -132,6 +145,16 @@ lines+=($'9\xff1')
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got"; then echo "plain_test: calc's main on the closure the reader read: byte-identical to the loader's run over ${#lines[@]} inputs"
 else echo "plain_test: the run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
+
+# the structure pin's run: every check's line, the same from both
+checks=$((checks+1))
+F=v3/pins/readings/structure.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run pins.readings.structure.main "$F" > "$d/want" 2>&1; wrc=$?
+"$RUST" direct --root v3 --facts "$d/structure.facts" "$F" > "$d/got" 2>&1; grc=$?
+if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the structure pin's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
+elif ! cmp -s "$d/want" "$d/got"; then echo "plain_test: the structure pin's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1))
+elif [ "$(grep -c ': ok$' "$d/got")" -ne 11 ] || [ "$(wc -l < "$d/got")" -ne 11 ]; then echo "plain_test: the structure pin's run does not print its 11 lines ok"; head -12 "$d/got"; failed=$((failed+1))
+else echo "plain_test: the structure pin's main on the closure the reader read: the loader's 11 lines, each ok"; fi
 
 e=$(date +%s)
 echo "plain_test: $checks checks, $failed failed, in $((e-s)) s"
