@@ -8,6 +8,10 @@
 #   (1) the run ends 0: no file has a form without a line, none is missing
 #   (2) its counts are of every file handed to it, and of at least one form a file
 #   (3) the files that do not read are the two pins broken on purpose and nothing else
+#   (4) a whole file is read with no frame for each of its bytes: half a megabyte of forms,
+#       a file this script writes, is read back on the Rust evaluator under a stack of 64 MiB,
+#       where a count of the file's bytes before the read overflowed twice that. A binary's
+#       stack is its own, and the check is there of the run and its counts alone
 #
 # The trees no text reads back to — a symbol holding a space, one made of digits — are the
 # test's own cases, run without arguments as an entrypoint of v3/test.sh.
@@ -26,6 +30,9 @@ read -r n_files n_forms n_unread < <(sed -nE 's/^sexpr_test: ([0-9]+) files, ([0
 checks=$((checks+1)); [ "${n_files:-0}" = "${#files[@]}" ] && [ "${n_forms:-0}" -ge "${#files[@]}" ] || bad "the counts are not of the ${#files[@]} files handed over (files ${n_files:-none}, forms ${n_forms:-none})"
 want_unread="UNREAD v3/pins/loader/read_error/main.shard UNREAD v3/pins/reader/refuse_unterminated.shard "
 checks=$((checks+1)); [ "$(grep '^UNREAD ' "$OUT/out" | tr '\n' ' ')" = "$want_unread" ] && [ "${n_unread:-0}" = 2 ] || { bad "the sources that do not read are not the two pins broken on purpose"; grep '^UNREAD ' "$OUT/out" | head -5; }
+yes '(a whole file is read with no frame for each byte "of it" 12)' | head -n 8000 > "$OUT/long.shard"
+SHARD_STACK_MIB=64 "$EVAL" direct v3/ast/test/sexpr_test.shard "$OUT/long.shard" > "$OUT/long" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -qx 'sexpr_test: 1 files, 8000 forms written and read back, 0 files that do not read' "$OUT/long" || { bad "a file of 8000 forms was not read on a stack of 64 MiB (the run ended $rc)"; tail -n 2 "$OUT/long" | cut -c1-300; }
 echo "source_text_test: ${n_files:-0} files, ${n_forms:-0} forms written and read back, ${n_unread:-0} that do not read (the pins broken on purpose)"
 echo "source_text_test: $checks checks, $fail failed"
 exit $fail
