@@ -333,11 +333,26 @@ fn at_package(t: &Tables, et: &ETy, pending: &mut Vec<Name>, memo: &mut HashMap<
 /// — and with it the types its fields are at (`v3/meta/erase.shard` ind_eligible,
 /// register_ind); where it is none, the types of the data fields the loader's walk passed
 /// are, and a structure with no reading is recorded as unread. A name a view's `sig`
-/// already stands under is no E type of K's (ind_eligible).
+/// already stands under is no E type of K's (ind_eligible): a citation leaves it the
+/// parameter it is (`implement` is where a structure takes a `sig type`'s place).
 pub fn register(t: &mut Tables, id: &str) {
     if t.einfo(id).is_some() {
         return;
     }
+    enter(t, id)
+}
+
+/// A structure of an implementation declared under the name of its view's `sig type` takes
+/// the parameter's place AT ITS FORM, as a `type` does by its own — cited or not, and by no
+/// citation from elsewhere — where it is a type a program holds (`v3/meta/loader.shard`
+/// impl_decl, impl_struct_enter; one that is none the loader refuses, `impl_type`).
+pub fn implement(t: &mut Tables, id: &str) {
+    if matches!(t.einfo(id), Some(EInfo::SigType(_))) {
+        enter(t, id)
+    }
+}
+
+fn enter(t: &mut Tables, id: &str) {
     let Some(module) = t.structs.get(id).filter(|s| !s.cited).map(|s| s.module.clone()) else { return };
     let mut memo = HashMap::new();
     let v = view_in(t, id, &mut Vec::new(), &mut memo);

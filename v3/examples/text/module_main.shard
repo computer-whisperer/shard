@@ -1,0 +1,103 @@
+;;; v3/examples/text/module_main.shard — the library's own text (v3/std/text, a module behind
+;;; a view): a text made of bytes with the evidence that they are UTF-8, and of bytes checked
+;;; where the program runs; texts joined and compared, a number's digits; and a text cut — a
+;;; prefix and a suffix tested and dropped, a cut at a byte offset at a boundary, inside a
+;;; character of two bytes and past the end, a split at a separator of one byte, of two, and at
+;;; an empty one. `v3/kernel/test/std_test.sh` holds what is written on both engines,
+;;; `plain_test.sh` the Rust reader's program to the loader's, checked and as a build reads it.
+;;;
+;;; A literal `"…"` is Init's `String` until it is the library's text (docs/LAW.md §6, 61): `t`
+;;; takes one to a text through its bytes, checked where the program runs. `hello` is the form
+;;; a literal is to have: the bytes, and the evidence K has by evaluating the view's decision.
+(import "../../std/text")
+(import "../../std/bytes.shard")
+(import "../../std/host.shard")
+(use std.host)
+(use std.bytes)
+(use std.text)
+
+(fn empty () Text (Text.fromUTF8 List.nil Utf8.nil))
+(fn t ((s String)) Text
+  (match (Text.fromUTF8? (Bytes.toNats (String.toByteArray s)))
+    (Option.none (empty))
+    ((Option.some x) x)))
+(fn hello () Text
+  (Text.fromUTF8 (list 104 195 169 108 108 111)
+    (utf8_ok_sound (list 104 195 169 108 108 111) (Eq.refl Bool.true))))
+;; what a consumer proves of a text it proves from the view's requirements, and the link leaves
+;; no parameter under it (std_test.sh)
+(theorem hello_bytes () (= (Text.toUTF8 hello) (list 104 195 169 108 108 111))
+  (by
+    (unfold hello)
+    (exact
+      (Text.toUTF8_fromUTF8 (list 104 195 169 108 108 111)
+        (utf8_ok_sound (list 104 195 169 108 108 111) (Eq.refl Bool.true))))))
+(theorem number_size ((s Text) (t Text))
+  (= (Text.utf8ByteSize (Text.append s t)) (+ (Text.utf8ByteSize s) (Text.utf8ByteSize t)))
+  (by
+    (rw (Text.utf8ByteSize_is (Text.append s t)))
+    (rw (Text.toUTF8_append s t))
+    (rw (Text.utf8ByteSize_is s))
+    (rw (Text.utf8ByteSize_is t))
+    (exact (@List.length_append Nat (Text.toUTF8 s) (Text.toUTF8 t)))))
+(fn cat3 ((a Text) (b Text) (c Text)) Text (Text.append a (Text.append b c)))
+(fn checked ((bs (List Nat))) Text
+  (match (Text.fromUTF8? bs)
+    (Option.none (t "not a text"))
+    ((Option.some x) x)))
+(fn number ((i Int)) Text
+  (cat3 (t "n = ") (Text.ofInt i)
+    (Text.append (t ", bytes ") (Text.ofNat (Text.utf8ByteSize (Text.ofInt i))))))
+(fn same ((a Text) (b Text)) Text (if (Text.beq a b) (t "same") (t "differ")))
+(fn yn ((b Bool)) Text (if b (t "yes") (t "no")))
+(fn opt ((o (Option Text))) Text
+  (match o
+    (Option.none (t "-"))
+    ((Option.some x) (cat3 (t "[") x (t "]")))))
+(fn join ((xs (List Text))) Text
+  (measure (struct xs))
+  (match xs
+    (List.nil (empty))
+    ((List.cons x r)
+     (match r
+       (List.nil x)
+       ((List.cons _ _) (cat3 x (t "|") (join r)))))))
+(fn tests ((a Text) (b Text)) Text
+  (cat3 (yn (Text.startsWith a b)) (t " ") (yn (Text.endsWith a b))))
+(fn cuts ((a Text) (b Text)) Text
+  (cat3 (opt (Text.dropPrefix? a b)) (t " ") (opt (Text.dropSuffix? a b))))
+(fn out ((s Text) (w World)) World (write_line (Bytes.ofNats (Text.toUTF8 s)) w))
+(fn outs ((ls (List Text)) (w World)) World
+  (measure (struct ls))
+  (match ls
+    (List.nil w)
+    ((List.cons l r) (outs r (out l w)))))
+(fn main ((w World)) World
+  (outs
+    (list (hello) (checked (list 244 143 191 191)) (checked (list 128)) (checked (list 192 128))
+      (checked (list 237 160 128))
+      (checked (list 226 130))
+      (checked (list 244 144 128 128))
+      (checked (list 255))
+      (number 1234567)
+      (number -42)
+      (Text.ofNat 0)
+      (same (hello) (t "héllo"))
+      (same (hello) (t "hello"))
+      (tests (t "kernel.name") (t "kernel."))
+      (tests (t "kernel.k.shard") (t ".shard"))
+      (tests (t "meta") (t "kernel."))
+      (tests (hello) (t "hé"))
+      (tests (empty) (empty))
+      (cuts (t "kernel.name") (t "kernel."))
+      (cuts (t "a.shard") (t ".shard"))
+      (opt (Text.take? (hello) 2))
+      (opt (Text.take? (hello) 3))
+      (opt (Text.drop? (hello) 3))
+      (opt (Text.drop? (hello) 7))
+      (join (Text.splitOn (t "kernel.k.tc") (t ".")))
+      (join (Text.splitOn (t ".a..b.") (t ".")))
+      (join (Text.splitOn (t "aéébéc") (t "é")))
+      (join (Text.splitOn (t "abc") (t "")))
+      (join (Text.splitOn (t "") (t "/"))))
+    w))

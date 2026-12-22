@@ -1638,7 +1638,13 @@ pub fn signature(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
                 return;
             }
             match read_sig(&Cx { t, sc }, &list_of(bs), ret) {
-                Ok(sig) => t.add_decl(Decl::Sig { name: id, ntp: sig.ntp, params: sig.types, ret: sig.ret }),
+                Ok(sig) => {
+                    // a sig fn's binders say which arguments a call writes and which of them
+                    // are evidence, as a fn's do (`v3/pins/loader/view_evidence`): a consumer's
+                    // call is read by them whether or not the implementation's fn is read yet
+                    t.flags.entry(id.clone()).or_insert(sig.flags);
+                    t.add_decl(Decl::Sig { name: id, ntp: sig.ntp, params: sig.types, ret: sig.ret })
+                }
                 Err(u) => t.unread.push((id, u)),
             }
         }

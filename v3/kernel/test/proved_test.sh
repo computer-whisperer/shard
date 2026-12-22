@@ -28,7 +28,7 @@
 #   no record is written of a file that sees a view, nor of a file inside a sealed directory;
 #   the link of a load that took a theorem by a record is refused (`link_proved`) and makes no
 #     LINK record, where the same load without the flag links;
-#   the library's text file (v3/std/text.shard, three files under it) loads by its records to
+#   a library file with files under it (v3/std/string.shard, two) loads by its records to
 #     the records of the load that checked every proof;
 #   `--proved` beside `--kept` or `--unchecked` is refused by the command.
 # Exit code = the number of checks that failed.
@@ -135,13 +135,13 @@ check "the link of a load that took a theorem by a record is not refused link_pr
 check "the link of a load that took a theorem by a record made a LINK record" hasnt "$out" '^LINK '
 check "the load took nothing by a record before that link: $(files_line "$out")" has "$out" "$(took 1 1)"
 
-# ---- the library's text file by its records -----------------------------------------------------
+# ---- a library file by its records --------------------------------------------------------------
 KS=$T/ks; mkdir "$KS"
-whole=$(load --root v3 $INIT --proved "$KS" v3/std/text.shard); rw=$?
-by=$(load --root v3 $INIT --proved "$KS" v3/std/text.shard); rb=$?
-check "v3/std/text.shard: the load that records exits $rw, the load by records $rb" [ "$rw" = 0 -a "$rb" = 0 ]
-check "v3/std/text.shard: the load by records does not take theorems of four files: $(files_line "$by")" grep -qx "FILES: [1-9][0-9]* theorems of 4 files by statement, their proofs checked when the files' records were written" <<< "$(files_line "$by")"
-check "v3/std/text.shard: the two loads' records differ: $(diff <(records "$by") <(records "$whole") | head -3 | cut -c1-200)" same "$(records "$by")" "$(records "$whole")"
+whole=$(load --root v3 $INIT --proved "$KS" v3/std/string.shard); rw=$?
+by=$(load --root v3 $INIT --proved "$KS" v3/std/string.shard); rb=$?
+check "v3/std/string.shard: the load that records exits $rw, the load by records $rb" [ "$rw" = 0 -a "$rb" = 0 ]
+check "v3/std/string.shard: the load by records does not take theorems of three files: $(files_line "$by")" grep -qx "FILES: [1-9][0-9]* theorems of 3 files by statement, their proofs checked when the files' records were written" <<< "$(files_line "$by")"
+check "v3/std/string.shard: the two loads' records differ: $(diff <(records "$by") <(records "$whole") | head -3 | cut -c1-200)" same "$(records "$by")" "$(records "$whole")"
 
 # ---- beside a flag that asks for what a record does not hold ------------------------------------
 for flag in "--kept $T/kk" "--unchecked"; do

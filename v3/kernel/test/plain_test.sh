@@ -28,14 +28,19 @@
 #               file, its arguments at the callee's parameter types and the call at its
 #               result type; read by a load that checks and, once more, by the reading of
 #               programs alone (`load.shard --unchecked`), each the reader's text
+#             — v3/pins/readings/realize_own.shard: a definition of the file itself given
+#               its program by a `realize` and called below it; read both ways too
 #             — v3/examples/text/text_main.shard and utf8_main.shard, on the library's two
 #               text files: Init's text functions run as the bodies the library writes — a
 #               value built by its constructors with the evidence in place, a decision's
 #               rows, a function of Init called with the evidence it takes; each read both
 #               ways too
-#             — v3/examples/text/cut_main.shard, on the library's own functions that cut a
-#               text (std/text.shard): a `String` made by its constructor under a `dif`, the
-#               proof a theorem of the library's at the test's evidence; read both ways too
+#             — v3/examples/text/module_main.shard, on the library's own text, a module
+#               behind a view (std/text): a text made by handing a view's function the
+#               evidence, the opaque type a structure of the implementation made by its
+#               constructor under a `dif`, the view's definitions run as the programs the
+#               implementation realizes them by, a function by a measure that matches on
+#               what three others answered; read both ways too, the directory a root
 #             — v3/pins/readings/structure.shard and v3/pins/loader/struct_proj: a
 #               `structure` in programs, which the reader reads off its form where the
 #               loader asks K — a type of a program on its first citation, its constructor
@@ -43,6 +48,13 @@
 #               `make` and `with`, a type and a proposition parameter, a structure of
 #               another file whose last field is a proof of that file's predicate; read
 #               both ways too
+#             — v3/pins/loader/view_evidence and view_invariant: a view's function that
+#               takes evidence, called with it written, its program passing none; and a type
+#               a view keeps opaque whose implementation is a structure with a proof field —
+#               read both ways too, where the load that reads programs alone is given the
+#               directory and passes the proofs of the view's requirements over; and
+#               view_fulfills_obligation, an implementation's function by a measure, whose
+#               descent's proof that load passes over as well
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
@@ -111,6 +123,10 @@ complete v3 v3/pins/readings/stated.shard
 # a function declared later in the file: by the load that checks, then by the build's reading
 complete v3 v3/pins/readings/forward.shard
 UNCHECKED=--unchecked complete v3 v3/pins/readings/forward.shard
+# a definition of the load itself realized and called below: the reading of programs alone
+# finds its program (the realized constant is entered as a function head at its realize)
+complete v3 v3/pins/readings/realize_own.shard
+UNCHECKED=--unchecked complete v3 v3/pins/readings/realize_own.shard
 # Init's text realized (std/string.shard): a text built by its constructor with the proof Init
 # gives, a character by its constructors with the evidence in place, a decision's two rows
 complete v3 v3/examples/text/text_main.shard
@@ -119,16 +135,22 @@ UNCHECKED=--unchecked complete v3 v3/examples/text/text_main.shard
 # and realized without it, a `let` whose value a proof names, a match in a function by a measure
 complete v3 v3/examples/text/utf8_main.shard
 UNCHECKED=--unchecked complete v3 v3/examples/text/utf8_main.shard
-# a text cut (std/text.shard): the library's own functions — a text made by its constructor
-# under a `dif`, its proof a theorem at the test's evidence; a function by a measure that
-# matches on what three others answered
-complete v3 v3/examples/text/cut_main.shard
-UNCHECKED=--unchecked complete v3 v3/examples/text/cut_main.shard
+# the library's own text (std/text, a module behind a view): a text made by its constructor
+# under a `dif`, its proof a theorem at the test's evidence; the view's definitions realized
+# by the implementation; a function by a measure that matches on what three others answered
+complete v3 v3/examples/text/module_main.shard v3/std/text
+UNCHECKED=--unchecked complete v3 v3/examples/text/module_main.shard v3/std/text
 # a `structure` in programs: an E type on its first citation, read off its form
 complete v3 v3/pins/readings/structure.shard
 cp "$d/facts" "$d/structure.facts"
 UNCHECKED=--unchecked complete v3 v3/pins/readings/structure.shard
 complete v3/pins/loader/struct_proj v3/pins/loader/struct_proj/main.shard
+# a view's function that takes evidence, a view's opaque type that holds an invariant, and an
+# implementation's function by a measure with its descent proven beside it
+for p in view_evidence view_invariant view_fulfills_obligation; do
+  complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
+  UNCHECKED=--unchecked complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
+done
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
