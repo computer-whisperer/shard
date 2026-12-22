@@ -4885,8 +4885,11 @@ entries are explained under "Measured" at the end.
   which the machine cannot do today (it makes no host call, and a proof state the compiled
   toolchain made cannot be handed into it) —: "A is the intent I have been trying to push
   for the whole time. Go ahead with the proposal." (Given with its reason: the direction
-  stands until the owner reopens it. Nothing of it is built and no order of work is ruled;
-  the judge outside the machine is what every search for a proof runs until then.)
+  stands until the owner reopens it — `LAW.md` §6, 65, with the order of work the owner
+  then agreed: small proofs and `auto` first, the compile step last, this entry's judge
+  and `prove`'s ladder each kept until a checker run by the search passes a stated test.
+  The judge outside the machine is what every search for a proof in a build runs until
+  then.)
 - A walk's search leaves out two kinds of work, and finds what it found (`v3/compile/keys.shard`,
   "a premise no application settles"; `judge.shard`, "a goal that stands alone"). WHERE NO LEVEL IS LEFT for
   a premise, a lemma that must leave one is not applied: an application there is thrown away
