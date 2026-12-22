@@ -116,7 +116,10 @@ beside them on the runner; not measured on an idle one): `v3` and `native` are e
 seventy minutes. `native`'s longest chain is the check of the toolchain's sources, 57 minutes
 after an 11 minute build; the compile step's build programs, which replay the proofs kept for
 them (§6), are 37 minutes beside it, the lexer's run 9 of them — 81 to 89 while each searched
-for its proofs, the lexer's 55 to 67. The gate is not run whole on the development machine.
+for its proofs, the lexer's 55 to 67. Where a push changed the toolchain, the walk or its
+prover, the same programs are then asked to find their proofs again, that search's time on
+top: some two and a half hours for `native`, not yet measured as one job. The gate is not
+run whole on the development machine.
 
 ## 3. What is in the tree
 
@@ -207,7 +210,9 @@ host calls.
   Init to stand as a reference it is proven against (`LAW.md` §6, 58): of that only the cuts
   of a text are built, and a library is distributed as its source alone, its proofs passed
   over under records (`LAW.md` §6, 60; `OPEN.md` §3).
-- The full gate is an hour and a quarter in CI (§2). A change to
+- The full gate is an hour and a quarter in CI, and some two and a half hours where the
+  toolchain or the compile step's prover changed and every kept proof is searched for again
+  (§2). A change to
   the toolchain is pushed after the checks it can move, minutes on the development machine, and
   the pipeline's verdict on the whole follows it.
 

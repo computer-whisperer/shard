@@ -4347,9 +4347,10 @@ entries are explained under "Measured" at the end.
     1,113 s asked to fill, its search 874). A figure first read as "past linear" —
     2.2 MB written
     in 147 s — was the machine's load that hour.
-  - KNOWN AND LEFT: CI's sweep, replaying, no longer shows that the walk still FINDS a
-    claim's proofs — `V3_CLAIM_WAY=find test/claim_build.sh` does, on request, and the
-    tests of the walk itself still search (`OPEN.md` §3); the kept text holds nothing
+  - KNOWN AND LEFT: CI's sweep, replaying, does not show that the walk still FINDS a
+    claim's proofs — `V3_CLAIM_WAY=find test/claim_build.sh` does, which CI runs where the
+    toolchain, the walk or its prover changed (Build and gates, "THE SWEEP ASKED TO FIND"),
+    and the tests of the walk itself still search; the kept text holds nothing
     shared and a claim's names constants in full — 28 MB in the tree, under 1 MB
     compressed —; a fill holds two to three times the memory of its search, the text of
     a large term built whole before it is run; a change of a definition that every tie's
@@ -5511,6 +5512,39 @@ entries are explained under "Measured" at the end.
   (Measured). The agent's reading of "proper refinements": a fast representation of a name
   is the lowering's to make, proven to refine the plain one, not K's source's to carry. The
   owner, with the measurements: "leave names alone" (2026-12-06).
+- THE SWEEP ASKED TO FIND IS A PASS OF ITS OWN, RUN WHERE THE WALK, ITS PROVER OR THE
+  TOOLCHAIN CHANGED
+  (`bin/ci_record.sh`, the pass `finds` and the stamp `prover`; `v3/native.sh`, the step
+  `find_sweep`). A build replays the proofs kept beside a claim (`LAW.md` §6, 62), so the
+  pass `claims` shows that the kept proofs are proofs and not that the walk still finds
+  them. `finds` is the same build programs asked to find
+  (`V3_CLAIM_WAY=find v3/compile/test/claim_build.sh`), in the `native` job after `claims`
+  has ended — the two start their programs by the same bound of memory —, under a third
+  stamp: the toolchain's files and eleven of `v3/compile/`, the walk, its prover and its
+  outline, the two other walks, the two drivers of a build and the kits every program
+  shares. So a push that changes one of those searches for every proof again, some eighty
+  minutes on the runner on top of a job that then runs every pass anyway, and a push that
+  changes a program, a library or a document replays alone. Not a run on request alone,
+  which is what stood: a trial of the search lost one proof, the lexer's loop, while
+  thirteen other programs and the tests of the walk passed, and a change of the
+  toolchain's unifier is no change of the prover's own files. Not a nightly run: a loss is then a day old and of several
+  pushes. Not the stamp of every file a find reads, the `tree` stamp: every push would
+  search, and what a kept proof spares CI is gone. Not a job of its own: it would build the
+  toolchain and the kept checks again or carry them, and start a second sweep beside the
+  first. What the stamp leaves out, known: the kit of ONE program (`OPEN.md` §3). When a
+  record of the pass is written each of the eleven files must be in the commit, so that one
+  renamed does not leave the stamp in silence. (2026-12-22. Put to the owner as three
+  options — on request only; "A CI pass that runs the find sweep when its inputs change
+  (recommended)"; a nightly sweep —, then as the first of three pieces in order, "A CI pass
+  that runs the full find sweep whenever the prover's files or the toolchain change, worked
+  out with the main session": "Agreed, let's take those in that order." A bare assent to a
+  recommendation: a checkpoint. The main session's, whose files these are: a step inside
+  `native` and not a job, no existing pass's stamp changed. The builder's, not put to the
+  owner one by one: which eleven files; that the drivers and the shared kits are among
+  them. Said to the owner with the recommendation and wrong as said: "A push that touches
+  only a program or a library does not run it, since its author had to fill, and so
+  search, that claim already" — a fill searches only what no kept proof answers, which is
+  the gap above; corrected to them the same day.)
 
 ## Layout
 

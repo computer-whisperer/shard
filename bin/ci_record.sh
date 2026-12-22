@@ -14,7 +14,7 @@
 #   bin/ci_record.sh --passed PASS…    reached only when each PASS passed: its stamp written
 #                                      into its record; a PASS whose check of what it read
 #                                      fails is not written, and the exit is the count of those
-#   bin/ci_record.sh --stamp CLASS     the stamp of CLASS (`toolchain`, `tree`), printed
+#   bin/ci_record.sh --stamp CLASS     the stamp of CLASS (`toolchain`, `tree`, `prover`), printed
 #   bin/ci_record.sh --toolchain use   exit 0: the toolchain kept from an earlier pipeline is
 #                                      of this commit's files, built and tied on record, and
 #                                      now stands in v3/bin; exit 1: anything else — build it
@@ -41,6 +41,10 @@
 #   claims           tree       native     the compile step's build programs (compile/test/
 #                                          claim_build.sh, stop_facts.sh, tie_shapes.sh) and
 #                                          the search's proofs (search/test/findproof.sh)
+#   finds            prover     native     the compile step's build programs asked to FIND
+#                                          (V3_CLAIM_WAY=find compile/test/claim_build.sh):
+#                                          the walk, its prover and the search still find
+#                                          the proofs those builds replay
 #   suites           tree       suite_tie  the suite on the bootstrap, the suite on the binaries
 #                                          AND their comparison: one record, written by the
 #                                          comparison alone and read by the two suites, so that
@@ -54,6 +58,9 @@
 #   tree        *.md          no gate reads one (bin/ci_docs_only.sh)
 #   toolchain   *.md, and v3/compile/ — the compile step, a client of the toolchain: nothing a
 #               pass under this stamp runs imports from it
+#   prover      *.md, and v3/compile/ but for the files that decide what EVERY walk finds
+#               (`PROVER`, below): the walk, its prover and its outline, the two other walks,
+#               the two drivers that set a question's lemmas, the kits every program shares
 # So a new file, and a new directory, is read as something a pass may read until it is named
 # here. What makes the second line sound is checked where it can be, when a record is written
 # (`reads`): the replay's against the sources the loader gave for K's binary
@@ -62,6 +69,16 @@
 # the compile step and no source outside it and the search's importing from it. A list that
 # is not there is a refusal. What is not in the repository is pinned from inside it: Lean's
 # toolchain and the exporter by v3/export.sh, the replay's verdict by v3/t0_expected.txt.
+# THE THIRD STAMP is not a list of what its pass reads — a run asked to find reads every
+# claim, library and kit, as a replay does — but of what can lose a proof of ANY program
+# with no kept proof going stale: a build replays the proofs kept beside a claim (docs/LAW.md
+# §6, 62), so a change of the walk, of its prover or of the toolchain under them shows in no
+# replay, and this pass is what runs for it. A claim or a library that changed fails in the
+# replay where a kept proof no longer fits, and is filled by whoever changed it. Left out, and
+# said in docs/OPEN.md §3: the kit of ONE program, a change of which stales nothing and can
+# leave a tie of that program unfound until its claim is filled whole. When a record of the
+# pass is written each file of the list must be in the commit (`reads`): one renamed or moved
+# would leave the stamp, and a change of it would then run no find.
 # A stamp is a fingerprint that picks a record's line and nothing more: the record names the
 # job, whose log holds the pass.
 #
@@ -119,10 +136,14 @@ pass_of() {
     toolchain_check) echo "toolchain native";;
     native_tie)      echo "toolchain native";;
     claims)          echo "tree native";;
+    finds)           echo "prover native";;
     suites)          echo "tree suite_tie";;
     *) return 1;;
   esac
 }
+
+# the files of v3/compile/ in the `prover` stamp (THE STAMPS, the third)
+PROVER="walk.shard keys.shard pieces.shard judge.shard outline.shard file_walk.shard stop_walk.shard claim_build.shard lib_build.shard start_kit.shard lib/own_kit.shard"
 
 # left_out CLASS PATH — 0 when CLASS's stamp leaves the file out (THE STAMPS)
 left_out() {
@@ -132,6 +153,15 @@ left_out() {
   if [ "$1" = toolchain ]; then
     case $2 in
       v3/compile/*) return 0;;
+    esac
+  fi
+  if [ "$1" = prover ]; then
+    case $2 in
+      v3/compile/*)
+        case " $PROVER " in
+          *" ${2#v3/compile/} "*) return 1;;
+        esac
+        return 0;;
     esac
   fi
   return 1
@@ -151,7 +181,7 @@ tools() {
 stamp() {
   local repo=$1 tools=$2 class=$3 list e
   [ -n "$tools" ] || return 1
-  case $class in toolchain|tree) ;; *) return 1;; esac
+  case $class in toolchain|tree|prover) ;; *) return 1;; esac
   list=$(mktemp) || return 1
   git -C "$repo" ls-tree -r -z HEAD > "$list" 2>/dev/null && [ -s "$list" ] || { rm -f "$list"; return 1; }
   {
@@ -205,6 +235,16 @@ reads_tie() {
   [ -z "$hit" ] || { echo "record: a source outside the compile step imports from it: $hit (bin/ci_record.sh, reads_tie)"; return 1; }
 }
 
+# reads_prover REPO — 0 when every file of the `prover` stamp's list is in REPO's head commit
+reads_prover() {
+  local f bad=0
+  for f in $PROVER; do
+    git -C "$1" cat-file -e "HEAD:v3/compile/$f" 2>/dev/null \
+      || { echo "record: v3/compile/$f, a file of the prover's stamp, is not in the commit (bin/ci_record.sh, PROVER)"; bad=1; }
+  done
+  [ "$bad" = 0 ]
+}
+
 # reads REPO PASS — the check of what PASS read against its stamp (THE STAMPS); 0 when it holds
 reads() {
   case $2 in
@@ -212,6 +252,7 @@ reads() {
     toolchain|toolchain_check) reads_roots "$1" toolchain "$("$1/v3/build.sh" --list 2>/dev/null)";;
     native_tie) reads_tie "$1";;
     claims|suites) return 0;;
+    finds) reads_prover "$1";;
     *) return 1;;
   esac
 }
@@ -293,12 +334,13 @@ replayed_use() {
 }
 
 self_test() {
-  local d fails=0 n=0 s0 s t0 t rec i names
+  local d fails=0 n=0 s0 s t0 t p0 p rec i names
   d=$(mktemp -d) || return 1
   g() { git -C "$d" -c user.name=ci -c user.email=ci@invalid -c commit.gpgsign=false "$@" > /dev/null 2>&1; }
   commit() { g add -A; g commit -q -m c; }
   st() { stamp "$d" "${1:-rustc 1 / cc 1}" toolchain; }
   ts() { stamp "$d" "${1:-rustc 1 / cc 1}" tree; }
+  pv() { stamp "$d" "${1:-rustc 1 / cc 1}" prover; }
   expect() {   # WANT LABEL COMMAND… — WANT 0 (the command succeeds) or 1
     local want=$1 label=$2 got=0; shift 2
     n=$((n+1))
@@ -311,21 +353,38 @@ self_test() {
   echo k > "$d/v3/kernel/k.shard"; echo w > "$d/v3/compile/walk.shard"; echo r > "$d/README.md"
   echo b > "$d/v3/build.sh"; echo n > "$d/docs/N.md"; echo bin > "$d/.gitignore"
   echo 'load v3/kernel/k.shard' > "$d/v3/kernel/test/native_tie_test.sh"; commit
-  s0=$(st); t0=$(ts)
+  s0=$(st); t0=$(ts); p0=$(pv)
   expect 0 "a stamp of sixteen hex digits" grep -qxE '[0-9a-f]{16}' <<< "$s0"
+  expect 0 "the two older stamps are what they were before there was a third" same "$s0 $t0" "a76112ddce8fbeaa e25fb7435d43425e"
+  expect 0 "the prover's stamp is neither" differ "$p0" "$s0"
+  expect 0 "nor the tree's" differ "$p0" "$t0"
   expect 0 "the same commit, the same stamp" same "$s0" "$(st)"
   expect 0 "the two stamps of one commit differ" differ "$s0" "$t0"
   expect 1 "a stamp of no class" stamp "$d" 'rustc 1 / cc 1' other
   echo r2 >> "$d/README.md"; echo n2 >> "$d/docs/N.md"; commit
   expect 0 "documents changed: the same toolchain stamp" same "$s0" "$(st)"
   expect 0 "documents changed: the same tree stamp" same "$t0" "$(ts)"
+  expect 0 "documents changed: the same prover stamp" same "$p0" "$(pv)"
+  mkdir -p "$d/v3/compile/examples/p" "$d/v3/compile/lib"
+  echo c > "$d/v3/compile/examples/p/p_claim.shard"; echo b > "$d/v3/compile/examples/p/p_build.shard"; echo l > "$d/v3/compile/lib/rep.shard"; commit
+  expect 0 "a claim, one program's kit and a library changed: the same prover stamp" same "$p0" "$(pv)"
+  expect 1 "files of the prover's list are not in the commit: no record of a find" reads_prover "$d"
+  for i in $PROVER; do [ -e "$d/v3/compile/$i" ] || echo x > "$d/v3/compile/$i"; done; commit; p=$(pv)
+  expect 0 "the list's files added: another prover stamp" differ "$p0" "$p"
+  expect 0 "every file of the prover's list is in the commit" reads_prover "$d"
+  p0=$p; echo o2 >> "$d/v3/compile/lib/own_kit.shard"; commit; p=$(pv)
+  expect 0 "a kit every program shares changed: another prover stamp" differ "$p0" "$p"
+  p0=$p
   echo w2 >> "$d/v3/compile/walk.shard"; echo e > "$d/v3/compile/x86/e.shard"; commit
   expect 0 "the compile step changed: the same toolchain stamp" same "$s0" "$(st)"
   expect 0 "the compile step changed: another tree stamp" differ "$t0" "$(ts)"
+  expect 0 "the walk changed: another prover stamp" differ "$p0" "$(pv)"
+  p0=$(pv)
   expect 0 "another compiler: another stamp" differ "$s0" "$(st 'rustc 2 / cc 1')"
   expect 1 "no compiler: no stamp" stamp "$d" '' toolchain
   echo k2 >> "$d/v3/kernel/k.shard"; commit; s=$(st)
   expect 0 "a kernel file changed: another stamp" differ "$s0" "$s"
+  expect 0 "a kernel file changed: another prover stamp" differ "$p0" "$(pv)"
   s0=$s; chmod +x "$d/v3/build.sh"; commit; s=$(st)
   expect 0 "a file's mode changed: another stamp" differ "$s0" "$s"
   s0=$s; echo t > "$d/v3/compiler.shard"; commit; s=$(st)
@@ -334,6 +393,7 @@ self_test() {
   expect 0 "a document renamed to another kind: another stamp" differ "$s0" "$s"
   s0=$s; g mv v3/compile/walk.shard v3/kernel/walk.shard; commit; s=$(st)
   expect 0 "a file moved out of the compile step: another stamp" differ "$s0" "$s"
+  expect 1 "the walk moved out of the compile step: no record of a find" reads_prover "$d"
   expect 1 "no repository there: no stamp" stamp "$d/none" 'rustc 1 / cc 1' toolchain
   rec=$d/v3/.cache/ci/native.record
   expect 1 "no record" stands "$rec" toolchain "$s"
@@ -353,6 +413,7 @@ self_test() {
   passed "$rec" toolchain 0000000000000020 "job=again"
   expect 0 "a stamp written again has one line, the last" [ "$(grep -c '^toolchain 0000000000000020 ' "$rec")$(tail -1 "$rec")" = "1toolchain 0000000000000020 job=again" ]
   expect 0 "each pass has its class and its record" [ "$(pass_of replay)$(pass_of toolchain)$(pass_of claims)$(pass_of suites)" = "toolchain replaytoolchain nativetree nativetree suite_tie" ]
+  expect 0 "the find's pass has the prover's class and the native job's record" [ "$(pass_of finds)" = "prover native" ]
   expect 1 "a name that is no pass" pass_of build
   expect 1 "no list of the build's sources" reads_emit "$d" toolchain t0
   printf 'kernel.k kernel/k.shard 1\nkernel.walk kernel/walk.shard 2\n' > "$d/v3/bin/emit/t0/sources"
