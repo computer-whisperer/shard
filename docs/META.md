@@ -768,7 +768,7 @@ and the search's give way to the functions above, each deleted when its callers 
 
 **The gate.** Each exact writer is tested by reading back, over what the tree already holds:
 every form of every source file parsed, written and parsed again
-(`kernel/test/source_text_test.sh`: some 860 files and 22,000 forms, 12 s on the bootstrap); every goal
+(`kernel/test/source_text_test.sh`: some 1,100 files and 31,000 forms, half a minute on the bootstrap); every goal
 the proofs of the loader pins meet written and read back (`loader_pins_test`: its second run
 loads under the proofs' mode `goals`, which counts them; a goal refused for any reason but
 an unknown fails the test, and so does a run that meets fewer than 4,500 goals, since a proof

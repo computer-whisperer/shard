@@ -94,9 +94,9 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,368 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,369 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,252 are definitions in the logic — 4,792 of them the rows of one generated table, 5,460
+10,253 are definitions in the logic — 4,792 of them the rows of one generated table, 5,461
 written, all of K's among them —, and the other 116
 are type-checked and run as programs, all of the search's library and four calls of the
 view over it — the three that start a search and go on with one, and the one that gives a

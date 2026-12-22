@@ -396,14 +396,19 @@
     (arith)))
 
 ;; ---- a whole file -------------------------------------------------------------------
-(fn read_all ((src (List Int))) RAll (read_all_go src (List.length src) nil (read_budget)))
-(fn read_all_go ((cs (List Int)) (total Int) (acc (List SExpr)) (fuel Int)) RAll
+;; An error's offset is the file's count less the count of what was left, and both are taken
+;; where a read fails and not before: a count keeps a frame for each byte (`List.length`), and
+;; a file that reads pays for none.
+(fn read_offset ((src (List Int)) (left (List Int))) Int
+  (- (Int.ofNat (List.length src)) (List.length left)))
+(fn read_all ((src (List Int))) RAll (read_all_go src src nil (read_budget)))
+(fn read_all_go ((src (List Int)) (cs (List Int)) (acc (List SExpr)) (fuel Int)) RAll
   (measure (Int.natAbs (+ fuel 1)))
-  (if (< fuel 0) (RAErr (sym "reader_fuel") (- total (List.length cs)))
+  (if (< fuel 0) (RAErr (sym "reader_fuel") (read_offset src cs))
   (match (read_expr cs fuel)
     (SEnd (RAOk (rev acc)))
-    ((SOk x rest) (read_all_go rest total (cons x acc) (- fuel 1)))
-    ((SErr e at) (RAErr e (- total (List.length at)))))))
+    ((SOk x rest) (read_all_go src rest (cons x acc) (- fuel 1)))
+    ((SErr e at) (RAErr e (read_offset src at))))))
 (fulfills read_all_go.dec_1 (by (intro p hf x rest h) (apply natAbs_lt (arith) (arith))))
 
 ;; ---- printing ------------------------------------------------------------------------
