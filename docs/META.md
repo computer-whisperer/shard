@@ -155,6 +155,9 @@ record of what each declaration rests on. It is a value. A call takes one and gi
 (sig fn init_stated ((s Session)) Int)                                                       ; the theorems of Init the session holds by statement under that record
 (sig fn init_record ((s Session)) (List Int))                                                ; the record's path; empty where none stands
 (sig fn session_kept ((s Session) (dir (List Int))) Session)                                 ; checks kept under `dir` and used again (`LANGUAGE.md` "A kept check")
+(sig fn session_proved ((s Session) (dir (List Int))) Session)                               ; records of files' checks under `dir`: a file's proofs taken as checked (`LANGUAGE.md`)
+(sig fn proved_stated ((s Session)) Int)                                                     ; the theorems of its files the session holds by statement under those records
+(sig fn proved_files ((s Session)) Int)                                                      ; the files it read by their records
 (sig fn session_linked ((s Session)) Session)                                                ; `link_load`
 ```
 
@@ -171,9 +174,14 @@ that read is shown to the program as an `auto` is asked of it (§4.3). `roots_ag
 by a program that reads a root itself, when the root is read: where an implementation's check
 and the session each read one file, the two readings are compared.
 
-The last five are the flags of the loader's command and its link, each one field of the load
-set or one function called (`LANGUAGE.md`, "What the loader prints", says what each records).
-`load` is their caller.
+The calls from `session_budget` on are the flags of the loader's command and its link, each
+one field of the load set or one function called (`LANGUAGE.md`, "What the loader prints", says
+what each records). `load` is their caller. `session_proved` acts in a plain session that
+checks and in no other: one that also keeps checks, reads programs alone or both ways, checks
+the state, cites a prover's lemmas or shows statements takes no theorem by a record and writes
+no record; and `session_linked` on a session that took one is an error of the load
+(`link_proved`), since a `LINK` record is K's check, in that session, of everything under a
+view's parameter (`LAW.md` §6, 40 and 60).
 
 A session fetches from Lean's library what the forms it reads name. There is no call that
 fetches by name: a program that applies a lemma of the library names it among the forms it adds

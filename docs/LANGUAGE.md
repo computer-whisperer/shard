@@ -162,7 +162,8 @@ and a record states the theorem's own axioms in its place. What the load prints 
 load that checks every proof prints, record for record, and one line before the counts says
 what was taken so: `INIT: N theorems by statement, their proofs checked by the replay
 (RECORD)`. With no record, or under `--init-whole`, every proof a file names is checked in
-the load, and no such line is printed. A file's own theorems are checked either way. On a
+the load, and no such line is printed. A file's own theorems are checked either way, but for
+a load given `--proved` ("A file's proofs taken as checked"). On a
 machine that has run the replay once a small file loads in 1 s where it took 2, and a file
 that names one of Init's functions over text in 1 s where it took 13 (`KERNEL.md`, "How Init
 gets in"; what is believed for it: `LAW.md` §4).
@@ -181,6 +182,106 @@ gets in"; what is believed for it: `LAW.md` §4).
 - No export given is `init_unavailable`, and no file loads; an export whose first line is not the pinned Lean version
   and exporter is `export_pin_mismatch`; a missing index, or one built over another export, is
   `init_index_stale`.
+
+### A file's proofs taken as checked
+
+A library that is plain files is read by every load that imports it, and four fifths of such a
+load is the checking of proofs it has checked before. A load given `--proved DIR` (the view's
+`session_proved`) keeps, of each file it checks, a record of that check under DIR, and a later
+load that finds the same bytes takes the file's theorems by their statements. The source file
+is the one artifact: a record holds no copy of it and no term, and a load without the flag
+checks every proof, as it always did.
+
+**What is recorded.** At the end of a file's module, where the load read it whole and K
+accepted a theorem of it, the load writes `DIR/MODULE.checked` (`std.text.checked`). It is
+lines:
+
+```
+shard-proved 1
+module std.text
+export 57977 347714179
+budget 1024
+file 14782 a338a8f5…ba196886 std/text.shard
+absent std/text.auto.shard
+file 3038 bf3d4320…f79a3df5 std/bytes.shard
+absent std/bytes.auto.shard
+…
+thm 431809131577970136 3 431809131577970136.1928969420030365398.2003175403636282166.58324888111 std.text.Text.isFirst_ok
+uses std.text.Text.isFirst std.text.Text.isFirst.eq_1
+…
+end 28
+```
+
+- `file SIZE DIGEST PATH`, `absent PATH`: every file the reading read — the module's own, its
+  sidecar, and the file and the sidecar of every module the file sees —, each by its path from
+  the root, its count of bytes and the SHA-256 of them (sixty-four digits, cut short above),
+  or as absent where the load looked for it and found none. The base (`shard.int`) is the loader's own text and no file of the
+  tree: it is named by its path and the digest of that text.
+- `export`, `budget`: the export's record count and size, and the instance budget.
+- `thm HASH MASK KEY NAME`: a `theorem` form of the file whose reading gave one theorem, which K
+  accepted on Lean's three axioms alone and on no parameter — K's hash of it, which of the
+  three it rests on (1 `propext`, 2 `Quot.sound`, 4 `Classical.choice`, added), and the key of
+  its statement as its `ACCEPT` record shows it (`req=`).
+- `uses NAME…`, after a `thm`: the load's own declarations that theorem's statement and proof
+  cite. The key of a statement walks through every declaration the statement reaches, proofs
+  among them, so a load that passes this proof over needs what it cited to give every later
+  statement the key the checking load gave it.
+- `end LINES`: the count of the lines above. A record cut short does not read.
+
+A theorem that rests on an axiom the file trusts or on a view's parameter, one left pending,
+and a theorem form whose reading declared more than the theorem are not named: every load
+checks them. Everything of a file that is not a `theorem` form — types, definitions and their
+equations, a `fulfills`, a `realize` — is read as ever by every load.
+
+**When it is used.** Before a file's first declaration, when its imports and its sidecar have
+been read, the load reads the file's record. The record stands where it reads, names this
+module, this export and this budget, names the file itself, and every file it names is, at that
+path, what this load read: the same count of bytes and the same digest, an absent one absent.
+A digest stands for the bytes here (what is believed for that: `LAW.md` §4). Then each
+`theorem` form the record names is read as the axiom of its name and statement; where the key
+of that statement is the record's, K is handed the axiom — a declaration K admits by its own
+rule; nothing of K is asked to believe a proof —, the `ACCEPT` record is made with the record's
+hash, and the theorem gives its place in every closure that rests on it to the axioms the
+record states. A theorem whose statement this load keys otherwise is read whole. So the
+records of such a load are those of the load that checks every proof, line for line, and one
+line before the counts says what was taken so:
+
+```
+FILES: 62 theorems of 4 files by statement, their proofs checked when the files' records were written
+```
+
+A proof that is passed over asks for nothing of Init, so the `INIT:` line of such a load
+counts fewer theorems than the checking load's.
+
+**When it is not.** A file whose record does not stand is read whole, and its record is
+written again at its end. That follows a change of one byte in the file, in its sidecar, or
+in any file it sees; a sidecar created or removed; another export or budget; a record cut
+short or altered so that it does not read. A file in which the load failed leaves no record,
+and the record that stood there names other bytes: the next load reads the file whole again.
+
+| the load | what it reads by records |
+|---|---|
+| the first, DIR empty | nothing; it writes a record for each file with a theorem to name |
+| the next, nothing changed | every recorded file |
+| after a byte added to a file | the files that do not see it; the file and every file that sees it are read whole and recorded again |
+| after a proof is broken in a recorded file | as above; the broken theorem is refused, the load fails, and no record of that file is written |
+
+**Limits.** No record is written of a view, of an implementation, of a file inside a sealed
+directory (a kept check holds those: "A kept check"), nor of a file that sees a view — a
+program's claim over the platform's views is such a file. A record is written inside whatever
+load read the file whole, with the files before it as that load held them, and not from a
+fresh start as a kept check is. DIR must exist; a record that cannot be written is not
+reported. Records are a plain checking load's: the command refuses `--proved` beside `--kept`,
+`--state`, `--both`, `--unchecked` and `--facts`, and a session that keeps checks, reads
+programs alone or both ways, checks the state, or is a prover's takes none and writes none.
+The link of a load that took a theorem so is `LOAD-ERROR DIR link_proved`, and no `LINK` record
+is made: a `LINK` record is K's check, in that load, of everything under a view's parameter
+("The link"). A record names no loader: it is to be read by the loader that wrote it, and the
+caller sees to that. The count at a record's end is against accident, not against whoever can
+write DIR: a record written by hand makes a load pass over every proof it names.
+
+What it saves (`DECISIONS.md`, Measured): the library's thirteen files load in three fifths of
+the work, the x86 trial's proofs and the compile pass's theorem in three tenths.
 
 ### `use`
 
@@ -251,8 +352,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,257
-  functions — 4,792 of them the rows of a generated table —, it holds 10,141 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,364
+  functions — 4,792 of them the rows of a generated table —, it holds 10,248 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -2231,6 +2332,8 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |
 | `--link` | after the roots, the link (above, "The link"): every declaration that rests on a view's parameter whose implementation was among the roots is checked by K once more, in an environment where the parameter's name is its implementation (`LINK` records) |
+| `--kept DIR` | keep the check of each directory among the roots under DIR, and use the record there where every file it names is unchanged (above, "A kept check": `KEPT` records). DIR must exist. Refused beside `--link`, `--state`, `--both`, `--unchecked` and `--facts` |
+| `--proved DIR` | take the proofs of plain files as checked (above, "A file's proofs taken as checked"): write a record of each file's check under DIR, and where the record there names the bytes this load read, take the theorems it names by their statements (`FILES:` line). DIR must exist. Refused beside `--kept`, `--state`, `--both`, `--unchecked` and `--facts`; the link of a load that took a theorem so is refused (`link_proved`) |
 | `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. What is proof is passed over, as the Rust bootstrap's reader passes it: a `theorem` and a `fulfills`; a proof written inside a `fn`, whose program is then the one the checked load gives; the equations of a supplied `realize` and the theorems its `(equations …)` clause names — the realized constant is its body's program (`RUNNABLE realize N why=unchecked route=e_first`); and the proof of a theorem of Init, which enters the load by its statement, as an axiom — the `ACCEPT` record of a `def` or a type that rests on one names it under `axioms=`, where the load without the flag names what its proof rests on (`KERNEL.md`, "How Init gets in"). A `fn` or a `realize` with a function-typed binder, a template, is read from its source: `TEMPLATE N static=P equations=`, no equation, and each instance a call takes is the template's body read with the binder standing for the function passed (`INSTANCE N of=T shapes=S equations=`; "A function as an argument, read as a program alone") — the program the checked load gives. A package passed to a template has no reading here. The reading of a build of the toolchain (`v3/build.sh`), and sound only beside its check: the load of the same sources without the flag (`toolchain_check.sh`) |
 | `--facts OUT` | after a clean load, also write to OUT what the reading of programs alone takes from K about the constants of Init the loaded files cite — each one's kind, its binders written or not and run or not, an inductive's constructors (`v3/meta/facts.shard` states the format) — and the same for the files of each implementation the load linked. The Rust evaluator reads what a closure cites of Init by that table (`eval dump --root DIR --facts OUT FILE`) |
 | `--dump` | after a clean load, print the loaded program as canonical text, and nothing else |
@@ -2249,11 +2352,13 @@ line, one record per event in the order it happened, and a line of counts:
 LOAD root=DIR
 …records…
 INIT: 106 theorems by statement, their proofs checked by the replay (EXPORT.replayed)
+FILES: 62 theorems of 4 files by statement, their proofs checked when the files' records were written
 LOAD: modules 10  accepted 404  runnable 6  refused 0  pending 0  realized 12  defined 61  errors 0
 ```
 
 The `INIT:` line stands where the load took theorems of Init by their statements (`import`,
-"Init's proofs"), and nowhere else.
+"Init's proofs"), and nowhere else; the `FILES:` line where a load given `--proved` took
+theorems of its files so ("A file's proofs taken as checked").
 
 The exit code is `refused` plus `errors`; a pending declaration does not fail a load. Under
 `--dump`, `--emit` and `--run` a failed load prints its records and the counts and exits 2. A run

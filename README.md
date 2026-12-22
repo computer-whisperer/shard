@@ -60,7 +60,7 @@ v3/export.sh                       # Lean's Init, exported once into .shard-cach
 v3/build.sh v3/meta/prog/initindex.shard v3/bin/initindex            # the index builder, compiled
 v3/kernel/test/init_index.sh       # the Init index, into v3/.cache/
 V3_TEST_OUT=v3/bin/suite/bootstrap bash v3/test.sh   # the suite on the Rust evaluator
-v3/build.sh --all                  # the 32 native binaries and the shim, into v3/bin/
+v3/build.sh --all                  # the 33 native binaries and the shim, into v3/bin/
 V3_ENGINE=native V3_NATIVE=1 V3_TEST_OUT=v3/bin/suite/native bash v3/test.sh    # and on them
 v3/kernel/test/suite_tie.sh v3/bin/suite/bootstrap v3/bin/suite/native   # the two runs compared
 V3_T0_SKIP_FULL=1 v3/t0_full.sh    # K against Init: the tie; without the variable, all of it —
@@ -75,7 +75,7 @@ v3/bin/load --root v3 --init $EXPORT --init-index $INDEX \
 
 After editing a `.shard` file under `v3/`: `v3/fmt.sh --fix FILE`, then the tests that cover it;
 before a push, both suite runs. Neither suite checks a toolchain source's own types and proofs
-(every run of one reads it `--unchecked`): that is `v3/kernel/test/toolchain_check.sh`, all 32 roots
+(every run of one reads it `--unchecked`): that is `v3/kernel/test/toolchain_check.sh`, all 33 roots
 in forty minutes, or for one root `v3/bin/load --root v3 --init $EXPORT --init-index $INDEX
 --init-whole --dump ROOT.shard`, exit 0 — seconds for a test's root. A push of `.md` files alone is
 not gated by CI.

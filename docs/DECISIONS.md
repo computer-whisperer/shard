@@ -4719,6 +4719,62 @@ entries are explained under "Measured" at the end.
   consumer's load and the kept check both read is compared by its hash, as a fork's is; and
   the link refuses a session that rests on a kept check, where it would otherwise find
   nothing to link and say nothing.
+- ★ A plain file's proofs are taken as checked under a record of the file's check — which
+  bytes a load checked, each file by its size and SHA-256, and which theorems K accepted,
+  each with the axioms it rests on —, kept in a directory a load is given and used by a
+  later load that reads the same bytes (the loader's `--proved`, `LANGUAGE.md` "A file's
+  proofs taken as checked"; `LAW.md` §6, 60); the source is the one artifact, and a load
+  without the flag checks every proof. Not a library distributed as a second artifact, its
+  terms and statements written out beside a record as Lean's export is: the agent's sketch,
+  and the owner: "I would rather not maintain a duplicate copy of the source, or worry yet
+  about the burden of removing material from library elements distributed to a user. The
+  additional runtime tax of parsing a shard file that contains proof work you are not
+  interested in should not be a significant tax in the long run." Not K's environment
+  written out, which is not released (the entry above). Not one process that serves several
+  loads: it would spare the same proofs and keep nothing between two runs of a tool. Four
+  choices of its form were put to the owner with the trial's measurements (2026-12-21), who
+  answered "This looks good. Let's land the trial on main as built":
+  - A file is named by its size and the SHA-256 of its bytes, and no copy is kept; not the
+    bytes themselves, as a kept check holds them. A kept check needs its copy — a build
+    reads the programs from it, so that nothing of the tree is read between the comparison
+    and that reading —, and a load by records reads the file itself, once, and digests what
+    it read: a copy would only be compared. The records of the library's thirteen files are
+    28 KB where a copy would be the library again. What it costs: a digest stands for bytes
+    (`LAW.md` §4), as it does for the export between two jobs of a pipeline.
+  - The records stand in a directory that any checking load fills, as a kept check's do;
+    not beside the source, tracked and written by a release step or by CI. Beside the
+    source a record would be a file every edit of the source stales and a tool must write
+    again (rule 16's sidecar is for what a source asks for), and "who wrote this record" a
+    question of the repository's. The directory is the caller's, believed as a build's
+    outputs are. A record carried with a distributed library, written by its CI, is the
+    owner's stated direction — "libraries should be distributed with the expectation that
+    they are checked with CI and may optionally be checked at the point of use" — and is not
+    designed: what a consumer then believes is the open part.
+  - The key of a statement (`req=`) still walks through every declaration the statement
+    reaches, proofs among them, and a record carries, for each theorem, the load's own
+    declarations its proof cites (`uses`), so that a load which passes the proof over gives
+    every later statement the key the checking load gave; not a key that stops at a
+    theorem's statement, which would make records smaller and every stored proof in the
+    tree stale once, and would let a proof stored against one proof of a lemma be read as
+    fresh under another — harmless, since a stored proof is checked when it is replayed, but
+    a change of what "stale" means that nothing asked for.
+  - Plain files only: no record of a view, of an implementation, of a file inside a sealed
+    directory, or of a file that sees a view. A view's parameter is a constant of the
+    consumer's load, and a theorem checked against it rests on what that load made of the
+    view; a record valid for such a file needs the view's identity in it, and a claim's own
+    files are where that matters. Not designed; the libraries under a claim are plain.
+  Chosen while it was built: a record names a theorem only where its form read as that one
+  theorem, K accepted it on Lean's three axioms and it rests on no parameter — anything
+  else is checked by every load; a record is written at the end of whatever load read the
+  file whole, and not from a fresh start as a kept check is — a file's reading does not
+  turn on what was loaded before it but through its imports, which the record names —; the
+  statement is read again from the source by every load and held to the record's key, so a
+  loader that reads a statement otherwise checks the proof; the base, which is the loader's
+  own text and no file, is named by the digest of that text; a load that fails in a file
+  writes no record of it; and, added after the owner's answer, the link refuses a load that
+  took a theorem so (`link_proved`), where the command had only refused the two flags
+  together: a `LINK` record is what an executable's file is written on (`LAW.md` §6, 40),
+  and whether it may rest on records is the owner's to say.
 - CI's `native` job runs its steps at the same time once the toolchain is built
   (`v3/native.sh`); not one after the other, which made a pipeline 3 h 58 for a job whose
   steps read nothing of each other and which ran one to four processes on its 32 cores for
@@ -6635,3 +6691,36 @@ measurements; measure again before building on one.
   lemmas whose fact only a hypothesis starts — `ln_room` from `done_room`, the entry's
   `str_rep`, `argv_rep` —, and not those of `cp_room`, which `cp_of` concludes from a
   comparison.
+- A file's proofs taken as checked (2026-12-21, the dev box under other sessions' load; the
+  loader's binary, `perf stat -e instructions:u`, one run each, ×10⁹; a load without the
+  flag, the load that writes the records, and the load by them). THE LIBRARY, its thirteen
+  files as roots: 34.66, 35.68 and 20.23 — 222 theorems of 10 files by statement, the 770
+  lines of records the same but the `INIT:` count (228 theorems of Init where 129 are
+  left: a proof passed over asks for none); the ten records 28 KB. Small programs over it:
+  `v3/examples/text/cut_main.shard` 16.77 and 14.78 (62 theorems of 4 files),
+  `utf8_main.shard` 20.28 and 17.16 (93 of 4), `calc`'s proofs 11.38 and 10.28, the
+  formatter's contract 11.92 and 11.80 — the floor of every load (above) is what is left.
+  WITH EVERY PLAIN LIBRARY OF THE TREE RECORDED (44 records, 544 KB): the x86 trial's
+  proofs (`v3/models/x86/buffers_run.shard`) 164.62, 169.00 and 51.37 — 362 theorems of 15
+  files; 638 MB resident, and 447 by records —; the compile pass's theorem
+  (`v3/compile/x86/module.shard`) 175.37 and 50.77 — 606 of 30; 799 MB, and 312 —; one
+  program's claim with the kernel's view (`up_claim.shard`, `v3/os/world`) 299.62 and 98.85
+  — 788 of 41; 874 MB, and 693 —, where the claim's own files see views and are read whole. The
+  records of each were the same lines: 2,666, 3,354 and 4,529. Writing the records costs a
+  load three hundredths. WITHOUT THE FLAG a loader built from the sources before the change
+  and this one: 34.92 and 34.61 on the library, 168.49 and 165.00 on the trial's proofs,
+  178.41 and 175.97 on the pass — within what two builds of one source differ by; and a
+  build program of the compile step on its claim (`own`'s, as the landing stands) makes
+  3,138,225,376 function entries where it made 3,138,085,558, its 293 lines the same. WHAT
+  STALES A RECORD, on a scratch copy: a comment added to `std/string.shard` has that file
+  and `std/text.shard`, which imports it, read whole and recorded again, the two files
+  under them by their records; a proof broken in `std/text.shard` fails the load in that
+  file with the other three by record; and a record whose digest was rewritten by hand to
+  the broken file's is believed, the broken proof passing: what `LAW.md` §4 says is
+  believed. TWO THINGS FOUND IN BUILDING: with theorems by statement and nothing more, 32
+  of the library's 770 lines differed in `req=` — the key of a statement walks through the
+  proofs of what it reaches (`reader.shard` `req_walk`), and a definition whose value
+  cites a theorem carried the walk into a proof that was no longer there —, mended by the
+  `uses` line of a record and `req_seed`; and no file that uses a base operator got a
+  record, the base being read from the loader's own text and by no read of the tree, mended
+  by naming it at the start of the load's log (`loader.shard` `pv_seen0`).
