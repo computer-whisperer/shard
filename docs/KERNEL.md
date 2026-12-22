@@ -297,22 +297,23 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 The other three roots of the build's inventory are drivers of other areas: `t0.shard` (K over the
 export's chunks), `v3/tools/prove.shard` (the prover's command), `initindex.shard` (the Init index).
 
-#### The Rust bootstrap (`rust_bootstrap/src/`, 7,208 lines; no README)
+#### The Rust bootstrap (`rust_bootstrap/src/`, 7,884 lines; no README)
 
 | file | lines | what it does |
 |---|---|---|
 | `bin/eval.rs` | 291 | The `eval` executable: `direct [--root DIR] [--facts F] FILE ARGS…` and `dump [--root DIR] [--facts F] FILE…` (DIR is `v3` where none is named); runs on a thread with a 4 GiB stack (`SHARD_STACK_MIB`); the host handler for seven extern names, answering an extern declared over Init's types in Init's cells and any other in the runtime's. |
-| `plain/mod.rs` | 1,058 | The reader's data and tables: programs as `prog.shard` has them — and the lambda of a body as read, a template with its signature and source, a shape and a demanded instance —, names as identities, a file's scope (`use`, its own types, the visible modules), the E table and its resolution (`etable.shard`), resolution over K's constants (`scope.shard`), the closure's files as modules (`loader.shard`: paths, imports, views, the seal's prefix), every view linked to its implementation (`link_views`), Init's inductives registered on citation. |
-| `plain/read.rs` | 1,807 | `classify.shard`'s reading, function by function: types, terms, patterns, the written arguments that run, decisions, rows, numeral rows, `let` chains — a binding at the type it states —, signatures and bodies; a template's call and its static arguments — a name, a partial application, a lambda, a constant of the registry —, a template's signature and an instance read from the template's source (`template_sig`, `classify_instance`). It refuses nothing; a form with no reading is recorded and left out (a package passed to a template, a derivation that writes functions, a derived view). A derivation of `size` alone writes definitions with no program: it is passed over. |
-| `plain/settle.rs` | 726 | `classify.shard`'s `c_type`, `settle_ops`, `expand_rows`: static types, the operators by their operands' types, the rows written out; the type a term states (`own_type`) and a template's call at the type arguments its arguments state (`tm_stated`, `settle_tm`, `tm_solve`); a term held at a type (`held_at`) and a held call's type arguments (`tm_solve_at`). |
+| `plain/mod.rs` | 1,081 | The reader's data and tables: programs as `prog.shard` has them — and the lambda of a body as read, a template with its signature and source, a shape and a demanded instance —, names as identities, a file's scope (`use`, its own types, the visible modules), the E table and its resolution (`etable.shard`), resolution over K's constants (`scope.shard`), the closure's files as modules (`loader.shard`: paths, imports, views, the seal's prefix), every view linked to its implementation (`link_views`), Init's inductives and the closure's structures registered on citation. |
+| `plain/read.rs` | 1,824 | `classify.shard`'s reading, function by function: types, terms, patterns, the written arguments that run, decisions, rows, numeral rows, `let` chains — a binding at the type it states —, signatures and bodies; a template's call and its static arguments — a name, a partial application, a lambda, a constant of the registry —, a template's signature and an instance read from the template's source (`template_sig`, `classify_instance`). It refuses nothing; a form with no reading is recorded and left out (a package passed to a template, a derivation that writes functions, a derived view). A derivation of `size` alone writes definitions with no program: it is passed over. |
+| `plain/settle.rs` | 730 | `classify.shard`'s `c_type`, `settle_ops`, `expand_rows`: static types, the operators by their operands' types, the rows written out; the type a term states (`own_type`) and a template's call at the type arguments its arguments state (`tm_stated`, `settle_tm`, `tm_solve`); a term held at a type (`held_at`) and a held call's type arguments (`tm_solve_at`). |
 | `plain/take.rs` | 389 | `classify.shard`'s `take_instances`, `take_lambda`, `take_held`: a template's call made the call of its instance, a lambda lifted to `OWNER.lam_N`, the instance's name, a held call's instance taken with the type expected of it; and the loop that reads the instances demanded from their templates' sources, to a fixpoint (`enter`). |
-| `plain/record.rs` | 246 | The host parser's entry and `record` expansion (`record.shard`'s twin). |
+| `plain/record.rs` | 341 | The host parser's entry and `record` expansion, `make` and `with` over a record and over a structure of the file (`record.shard`'s twin). |
+| `plain/structure.rs` | 379 | A `structure` of the closure read off its form, in K's place: the constants K holds of it by name — the structure, `NAME.mk`, a projection function a field —; what it is to a program (`erase.shard` `ind_eligible`, `package_fields`): an E type where every parameter is `(x Type)` or `(x Prop)`, every field a proof — by the classifier's test of a written type, under the variables a quantification binds — or at a type a program holds, and no name of a field's type is one two declarations answer; a package where every field is a proof, data, a function over such types or a package, one function at least; else no reading, said once and at each fn that has a binder or a result at it; its registration on the first citation by a program form, with its constructor's flags and the types its fields are at. |
 | `plain/facts.rs` | 216 | The table `load.shard --facts` prints, parsed: what the reader has in K's place. |
 | `plain/out.rs` | 285 | The canonical text for a closure read (`dump.shard`'s format), the evaluator's module — the runtime's cells under the runtime's names —, the entry of a run. |
 | `eval.rs` | 1,067 | The evaluator: an environment machine over one value stack, reference-counted values; `if` by the constructor's position; `SHARD_PROF` call counts. |
 | `prim.rs` | 182 | The primitives over arbitrary-precision integers: the eighteen bare-named ones and Init's twenty-one (`Int.tdiv` … `Nat.decLe`). |
 | `ast.rs` | 81 | The AST. |
-| `lib.rs` | 860 | The crate root, the allocator (mimalloc), 33 unit tests. |
+| `lib.rs` | 1,018 | The crate root, the allocator (mimalloc), 39 unit tests. |
 
 #### Scripts
 
@@ -596,15 +597,19 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
      and expands string literals itself. One believes each computes what the pinned definition
      defines (`k/test/tc_test.shard`: results, large operands, a wrong result for each).
 3. **The engine that runs K.** The Rust bootstrap, `rust_bootstrap/src/`
-   (7,208 lines, 830 of them its unit tests; the crates `lexpr`, `num-bigint`, `num-traits`,
-   `mimalloc`; the Rust compiler): its reader (`plain/`, 4,727 lines) reads K's sources — every
+   (7,884 lines, 990 of them its unit tests; the crates `lexpr`, `num-bigint`, `num-traits`,
+   `mimalloc`; the Rust compiler): its reader (`plain/`, 5,245 lines) reads K's sources — every
    name to an identity through the file's scope, K's view linked to its implementation — and the
    evaluator runs them and supplies integer arithmetic and the host calls. What the reader reads
    is compared with the V3 loader's program on every toolchain root (`parity_test.sh`). It reads
    them by a table of facts about Init's constants kept in the tree (`v3/kernel/init.facts`,
    178 lines: which arguments of `List.cons` or `Prod.mk` exist at run time, which types run
    as their one field (`String`, `UInt8`), and the like). The
-   table is believed; the same test has the loader print it again from K. A checker
+   table is believed; the same test has the loader print it again from K. A `structure` of a
+   closure the reader reads off its form, deciding itself what the loader has K decide — which
+   fields are proofs, whether the structure is a type of a program (`plain/structure.rs`) —:
+   believed as the rest of the reader is, and held to the loader's text where a closure with
+   one is compared (`plain_test.sh`; no toolchain root declares one). A checker
    run as a native binary (`v3/bin/load`, `v3/bin/t0`, …) adds the back end (`lower.shard`,
    `cgen.shard`, `emit.shard`), the runtime `rt.h`, `cc -O2`, and the bootstrap run that wrote the
    C text. The binaries are tied to the bootstrap by comparing outputs byte for byte
@@ -876,7 +881,7 @@ verdict — the full Init replay runs on compiled K — it rests on those tests.
 The toolchain — the loader, the checker K, the provers, the tests — is itself a set of shard
 programs under `v3/kernel/` and `v3/meta/`. Two engines run it.
 
-**The Rust bootstrap** (`rust_bootstrap/`, about 6,900 lines; the binary is
+**The Rust bootstrap** (`rust_bootstrap/`, about 7,900 lines; the binary is
 `rust_bootstrap/target/release/eval`) is a reader and an evaluator and nothing else, with two
 commands. `eval direct [--root DIR] [--facts F] FILE ARGS…` reads FILE and the files it imports
 and runs FILE's `main` on `(World 0)` with ARGS as the arguments; the exit code is the program's,
@@ -908,6 +913,25 @@ lifted, and the instance is the template's source read with its function binder 
 what was passed (`plain/take.rs`; `LANGUAGE.md`, "An instance read from its template's
 source"). A `(derive T size)` writes definitions with no program, and the reader passes it over
 as it passes a `theorem`.
+
+A `structure` of the closure it reads off its form, where the loader asks K
+(`plain/structure.rs`; `erase.shard` `ind_eligible`). On its first citation by a program form,
+a structure whose parameters are each `(x Type)` or `(x Prop)` and whose fields are each a
+proof or at a type a program holds is a type of the program: its constructor `NAME.mk` at the
+fields that are data, a projection `NAME.FIELD` the field's variable under a match, `make` and
+`with` rewritten as the loader rewrites them. Whether a field is a proof is the classifier's
+test of a written type, by its head and under the variables a quantification binds: a
+comparison's or a connective's spelling, a constant whose type ends in Prop — of Init by the
+table, of the closure by its declaration, a predicate declared by `inductive` among them —, a
+function type or a quantification into one. A structure whose fields are proofs, data and
+functions over a program's types, one function at least, is a package, and a fn with a binder
+at it has no program of its own. What the form does not settle is said and nothing that rests
+on it is printed: a parameter that is a value, a field at an `inductive` of the closure that
+is data — which this reader reads as no program's type —, a field that is a function and no
+package's, and a field whose type names what two declarations answer — K read the form where
+it stands, with the declarations above it, and this reader holds the whole file's. Such a
+structure is named on standard error where a program form first cites it, and so is each fn
+with a binder or a result at it, which is left out.
 
 *The runtime's cells.* A comparison answers `True` or `False`, a literal's bytes and the host
 speak `Cons`, `Nil`, `Some`, `None` and `Pair` cells. Those seven are the constructors of

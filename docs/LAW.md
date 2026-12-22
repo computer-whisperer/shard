@@ -139,7 +139,7 @@ The detail, file by file, is in `KERNEL.md`.
   `Nat.repr` (`v3/std/string.shard`) for the names K composes itself: ruling 43). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
-- The engine that runs K: the Rust bootstrap (about 6,300 lines and the Rust compiler; 4,700
+- The engine that runs K: the Rust bootstrap (about 6,900 lines and the Rust compiler; 5,200
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
   facts about Init's constants it reads them by (`v3/kernel/init.facts`, 178 lines, printed by

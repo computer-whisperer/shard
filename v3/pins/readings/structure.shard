@@ -1,0 +1,107 @@
+;;; v3/pins/readings/structure.shard — a `structure` in programs, in every reading: the load
+;;; that checks, the reading of programs alone (tools/load.shard --unchecked) and the Rust
+;;; bootstrap's reader, which has no K and reads a structure off its form
+;;; (rust_bootstrap/src/plain/structure.rs; kernel/test/plain_test.sh). A structure whose
+;;; fields are data and proofs is a type of a program on its first citation by a program
+;;; form: its constructor `NAME.mk` takes the fields as written and keeps the data, a
+;;; projection `NAME.FIELD` is the field's variable under a match, a proof field is erased.
+;;; `main` prints one line a check; the three engines print the same.
+
+(import "structure_lib.shard")
+(use pins.readings.structure_lib)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+(type World (World Nat))
+(extern write_line ((bytes ByteArray) (w World)) World)
+(fn say ((s String) (w World)) World (write_line (String.toByteArray s) w))
+(fn report ((ok Bool) (yes String) (no String) (w World)) World
+  (match ok
+    (true (say yes w))
+    (false (say no w))))
+
+;; data fields and a proof field at one of Init's propositions: the constructor, the
+;; projections, a pattern that binds the proof, the field by its index
+(structure Span () (lo Nat) (hi Nat) (ok (Nat.le lo hi)))
+(fn unit_span ((n Nat)) Span (Span.mk n n (Nat.le.refl)))
+(fn grow ((s Span)) Span
+  (match s
+    ((Span.mk a b h) (Span.mk a (+ b 1) (Nat.le.step h)))))
+(fn width ((s Span)) Nat (Nat.sub (Span.hi s) (Span.lo s)))
+(fn ends ((s Span)) Nat
+  (match s
+    ((Span.mk a b _) (+ a b))))
+(fn upper ((s Span)) Nat (proj Span 1 s))
+
+;; a proof field at an equation, with a data field after it; `make` and `with` over a
+;; structure of the file, the subject of a `with` a name and a call
+(structure Tagged () (v Nat) (pos (= (Nat.ble 1 v) true)) (tag Int))
+(fn tagged1 () Tagged (make Tagged (tag -7) (v 1) (pos (Eq.refl true))))
+(fn retag ((t Tagged) (i Int)) Tagged (with Tagged t (tag i)))
+(fn retag1 ((i Int)) Tagged (with Tagged (tagged1) (tag i)))
+
+;; a type parameter, written where the constructor is cited with @; a proposition parameter,
+;; which no program holds
+(structure Box ((a Type)) (val a) (len Nat))
+(fn box_nat ((n Nat)) (Box Nat) (Box.mk n 1))
+(fn box_int () (Box Int) (@Box.mk Int -3 2))
+(fn unbox ((a Type) (b (Box a))) a (Box.val b))
+(structure Wit ((p Prop)) (n Nat) (h p))
+(fn wit_n ((p Prop) (w (Wit p))) Nat (Wit.n w))
+(fn wit9 () Nat (Wit.n (@Wit.mk (= 1 1) 9 (Eq.refl 1))))
+
+;; a structure in a structure, in a type's field and in a list; one that names itself under
+;; List; one of proofs alone, an implication and a quantification over a proposition among
+;; them; fields at Init's types and at a definition that stands for one
+(structure Two () (first Span) (second (Box Nat)))
+(fn two_lo ((t Two)) Nat (Span.lo (Two.first t)))
+(type Shape (Dot) (Seg Span) (Many (List Span)))
+(fn shape_lo ((s Shape)) Nat
+  (match s
+    (Dot 0)
+    ((Seg sp) (Span.lo sp))
+    ((Many nil) 0)
+    ((Many (cons sp _)) (Span.lo sp))))
+(structure Tree () (kids (List Tree)) (v Nat))
+(fn leaf ((n Nat)) Tree (Tree.mk nil n))
+(fn first_kid ((t Tree)) Nat
+  (match (Tree.kids t)
+    (nil 0)
+    ((cons k _) (Tree.v k))))
+(structure Fact1 () (h (= 1 1)) (g (-> (= 1 1) (= 2 2))) (a (forall ((p Prop)) (-> p p))))
+(fn fact1 () Fact1 (Fact1.mk (Eq.refl 1) (fun ((e (= 1 1))) (Eq.refl 2)) (fun ((p Prop) (x p)) x)))
+(fn fact_n ((f Fact1)) Nat 1)
+(def Nats () Type (List Nat))
+(structure Mix () (d (Decidable (= 1 1))) (o (Option Nat)) (p (Prod Nat Int)) (xs Nats))
+(fn mix_o ((m Mix)) (Option Nat) (Mix.o m))
+
+;; a structure of another file, and that file's predicate at a binder: a proof, no parameter
+(fn ev_n ((e Ev)) Nat (Ev.n (ev_up e)))
+(fn ev_of ((k Nat) (h (Even k))) Ev (Ev.mk k h))
+(fn ev4 () Ev (Ev.mk 4 (Even.step 2 (Even.step 0 Even.zero))))
+
+(fn main ((w World)) World
+  (report (= (width (grow (grow (unit_span 4)))) 2) "the projections: ok" "the projections: WRONG"
+    (report (= (ends (grow (unit_span 3))) 7) "a pattern of the constructor: ok"
+      "a pattern of the constructor: WRONG"
+      (report (= (upper (grow (unit_span 3))) 4) "a field by its index: ok"
+        "a field by its index: WRONG"
+        (report (= (Tagged.tag (retag (tagged1) 5)) 5) "make and with: ok" "make and with: WRONG"
+          (report (= (Tagged.v (retag1 9)) 1) "with over a call: ok" "with over a call: WRONG"
+            (report (= (+ (unbox (box_nat 6)) (Box.len (box_int))) 8) "a type parameter: ok"
+              "a type parameter: WRONG"
+              (report (= (wit9) 9) "a proposition parameter: ok" "a proposition parameter: WRONG"
+                (report
+                  (=
+                    (+ (two_lo (Two.mk (unit_span 5) (box_nat 1)))
+                      (shape_lo (Many (cons (unit_span 2) nil))))
+                    7)
+                  "a structure in a structure and in a type: ok"
+                  "a structure in a structure and in a type: WRONG"
+                  (report (= (first_kid (Tree.mk (cons (leaf 3) nil) 1)) 3)
+                    "a structure under List in itself: ok"
+                    "a structure under List in itself: WRONG"
+                    (report (= (fact_n (fact1)) 1) "proofs alone: ok" "proofs alone: WRONG"
+                      (report (= (+ (ev_n (ev0)) (Ev.n (ev4))) 6) "a structure of another file: ok"
+                        "a structure of another file: WRONG"
+                        w))))))))))))

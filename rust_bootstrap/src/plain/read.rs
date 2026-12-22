@@ -8,6 +8,7 @@ use lexpr::Value;
 
 use super::facts::{Fact, Flag, Role};
 use super::settle::{self, c_type, held_at, pat_types, subst_ty};
+use super::structure;
 use super::take;
 use super::{
     Decl, EBind, EDemand, EInfo, ETy, Template, Lit, Name, Native, NativeKind, Pat, R, Res, Scope, Tables, Tm, Unread, append, as_list,
@@ -23,7 +24,7 @@ pub struct Cx<'a> {
 /// declarations fix it, or an erased one — a proof, a type parameter; true
 /// where it is a proposition or a predicate.
 #[derive(Clone, Debug)]
-enum Bd {
+pub(super) enum Bd {
     Var(String, Option<ETy>),
     Ghost(String, bool),
     /// where a template's instance is read from the template's source, a static parameter
@@ -38,9 +39,9 @@ enum Bd {
 /// The reading context: the bound names outermost first, the fn being read
 /// with its written binders' flags (its own call is read by them).
 #[derive(Clone, Default)]
-struct Rd {
-    bound: Vec<Bd>,
-    own: Option<(Name, Vec<Flag>)>,
+pub(super) struct Rd {
+    pub(super) bound: Vec<Bd>,
+    pub(super) own: Option<(Name, Vec<Flag>)>,
 }
 
 enum Hit {
@@ -271,16 +272,16 @@ fn num_lit(k: crate::ast::IntLit) -> Lit {
     if k.is_negative() { Lit::Int(k) } else { Lit::Nat(k) }
 }
 
-fn list_of(v: &Value) -> Vec<&Value> {
+pub(super) fn list_of(v: &Value) -> Vec<&Value> {
     if v.is_null() { Vec::new() } else { as_list(v).unwrap_or_default() }
 }
 
-fn is_type_sym(v: &Value) -> bool {
+pub(super) fn is_type_sym(v: &Value) -> bool {
     v.as_symbol() == Some("Type")
 }
 
 /// `Prop`, or a function type into it.
-fn is_pred_sort(v: &Value) -> bool {
+pub(super) fn is_pred_sort(v: &Value) -> bool {
     if let Some(x) = v.as_symbol() {
         return x == "Prop";
     }
@@ -391,13 +392,18 @@ pub fn declare(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
         "inductive" => Some(NativeKind::Inductive),
         _ => None,
     };
+    if kind == Some(NativeKind::Structure) {
+        return structure::declare(t, sc, &items);
+    }
     if let Some(kind) = kind {
         let Some(n) = items.get(1).and_then(|v| v.as_symbol().or_else(|| head_sym(v))) else { return };
-        // (def NAME BINDERS RET VALUE), (opaque NAME BINDERS RET), (axiom NAME TYPE): the
-        // constant's type ends in Prop where its written result does
+        // (def NAME BINDERS RET VALUE), (opaque NAME BINDERS RET), (axiom NAME TYPE),
+        // (inductive NAME BINDERS TYPE CTOR…): the constant's type ends in Prop where its
+        // written result does
         let prop = match kind {
             NativeKind::Def | NativeKind::Opaque => items.get(3).is_some_and(|r| is_pred_sort(r)),
             NativeKind::Axiom => items.get(2).is_some_and(|r| is_pred_sort(r)),
+            NativeKind::Inductive => items.get(3).is_some_and(|r| structure::ends_in_prop(r)),
             _ => false,
         };
         let form = if kind == NativeKind::Def { Some((sc.clone(), f.clone())) } else { None };
@@ -562,7 +568,7 @@ fn read_ety_at(cx: &Cx, tps: &[String], s: &Value, depth: usize) -> R<ETy> {
     // a type's written arguments that are types: its parameters' roles select them
     let flags = match cx.t.facts.get(&id) {
         Some(Fact::Ind { params, .. }) => params.clone(),
-        _ => None,
+        _ => structure::type_flags(cx.t, &id),
     };
     let targs: Vec<&Value> = match flags {
         Some(flags) => written_data(&flags, ex, &items[1..], &id)?,
@@ -576,7 +582,7 @@ fn read_ety_at(cx: &Cx, tps: &[String], s: &Value, depth: usize) -> R<ETy> {
 }
 
 /// Is a binder's written type a proposition? Decided on its head.
-fn prop_type(cx: &Cx, r: &Rd, s: &Value) -> bool {
+pub(super) fn prop_type(cx: &Cx, r: &Rd, s: &Value) -> bool {
     if let Some(x) = s.as_symbol() {
         return prop_head(cx, r, strip_at(x));
     }
@@ -1043,7 +1049,8 @@ fn k_head(cx: &Cx, r: &Rd, ex: bool, n: &str, args: &[&Value]) -> Option<R<Tm>> 
     }
     if let Some(nv) = cx.t.natives.get(&k) {
         return match nv.kind {
-            NativeKind::Structure | NativeKind::Inductive => None,
+            NativeKind::Structure | NativeKind::Inductive | NativeKind::Ctor => None,
+            NativeKind::Proj => cx.t.projs.get(&k).map(|p| read_proj_fn(cx, r, ex, &k, p, args)),
             _ => Some(unread("no_realization", k)),
         };
     }
@@ -1087,7 +1094,10 @@ fn read_proj_fn(cx: &Cx, r: &Rd, ex: bool, k: &str, p: &super::facts::Proj, args
 
 /// Field i of the structure sn, of the subject x.
 fn read_proj(cx: &Cx, r: &Rd, sn: &str, i: usize, x: &Value) -> R<Tm> {
-    let Some(c) = cx.t.struct_ctor(sn) else { return unread("no_realization", format!("{sn} is not a structure")) };
+    let Some(c) = cx.t.struct_ctor(sn) else {
+        let what = if cx.t.structs.contains_key(sn) { "is not an E type" } else { "is not a structure" };
+        return unread("no_realization", format!("{sn} {what}"));
+    };
     let Some(flags) = cx.t.ctor_data_flags(&c) else { return unread("no_realization", c) };
     if i >= flags.len() || !flags[i] {
         return unread("erased_in_runtime", format!("{sn}: a projection of an erased field"));
@@ -1517,8 +1527,10 @@ fn read_sig(cx: &Cx, bs: &[&Value], ret: &Value) -> R<Sig> {
         }
         let t = read_ety(cx, &tps, ty)?;
         if let ETy::Con(k, _) = &t {
-            if matches!(cx.t.natives.get(k), Some(nv) if nv.kind == NativeKind::Structure) {
-                return unread("template", format!("a binder at the structure {k}: a package makes the fn a template"));
+            match structure::not_data(cx.t, k) {
+                None => {}
+                Some(None) => return unread("template", format!("a binder at the structure {k}: a package makes the fn a template")),
+                Some(Some(Unread(reason, about))) => return unread(reason, format!("a binder at a structure with no reading — {about}")),
             }
         }
         sig.names.push(x.to_string());
@@ -1527,6 +1539,11 @@ fn read_sig(cx: &Cx, bs: &[&Value], ret: &Value) -> R<Sig> {
         sig.flags.push(Flag { explicit: true, role: Role::Keep });
     }
     sig.ret = read_ety(cx, &tps, ret)?;
+    if let ETy::Con(k, _) = &sig.ret {
+        if let Some(Some(Unread(reason, about))) = structure::not_data(cx.t, k) {
+            return unread(reason, format!("a result at a structure with no reading — {about}"));
+        }
+    }
     sig.ntp = tps.len();
     Ok(sig)
 }

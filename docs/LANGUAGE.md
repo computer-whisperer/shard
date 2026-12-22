@@ -1432,7 +1432,13 @@ their own: `Fin`, `Subtype`, `BitVec`, `UInt8`, `UInt32`, `Char`, `Array`, `Byte
 
 A type can appear in a program when it is `Nat`, `Int`, one of those structures, a view's `sig
 type`, a type parameter, or an inductive type with no indices, not a proposition, whose parameters
-are types or propositions and whose fields are such types or propositions.
+are types or propositions and whose fields are such types or propositions. A `structure` of a
+file is such a type where its fields are: its constructor `NAME.mk` holds the fields that are
+data, a projection `NAME.FIELD` is the field's variable under a match, and a field that is a
+proof — `(ok (Nat.le lo hi))`, or a predicate the file declares by `inductive` — is erased
+(`v3/pins/readings/structure.shard`, in the load that checks, the reading of programs alone
+and the Rust bootstrap's reader, which reads a structure off its form: `KERNEL.md`, "The two
+engines").
 
 **What has no program:** a `def`, a `theorem`, an `axiom`, an `opaque` constant, a derived `size`,
 and every function of Init that is neither a primitive nor given a body by a `realize`. A measure

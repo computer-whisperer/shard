@@ -10,6 +10,12 @@
 //! `(with NAME E (FIELD V)…)` — chained updaters, a later entry outermost —
 //! are rewritten in every subterm, nested values first, against the file's
 //! own records.
+//!
+//! `make` and `with` also reach a `(structure NAME () (FIELD TYPE)…)` of the
+//! file: `make` is `NAME.mk` on the values in field order, `with` is `NAME.mk`
+//! on each field's entry or its projection of E. A field kept whose type
+//! mentions an updated one is refused, and so is a structure with parameters,
+//! whose constructor takes them.
 
 use lexpr::Value;
 use lexpr::parse::Parser;
@@ -22,11 +28,19 @@ fn as_list(v: &Value) -> Result<Vec<&Value>, String> {
     v.list_iter().map(|it| it.collect::<Vec<_>>()).ok_or_else(|| format!("bad shape: expected list, got {v}"))
 }
 
+/// A `record`, or a `structure` of the file (with parameters or without).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RecKind {
+    Record,
+    Struct { params: bool },
+}
+
 struct RecDef {
     name: String,
     params: Vec<String>,
     ctor: String,
     fields: Vec<(String, Value)>,
+    kind: RecKind,
 }
 fn sym(s: &str) -> Value {
     Value::symbol(s)
@@ -84,7 +98,73 @@ fn parse_record(v: &Value) -> Result<RecDef, String> {
     if fields.is_empty() {
         return Err(bad(&format!("{}: at least one field", name)));
     }
-    Ok(RecDef { name, params, ctor, fields })
+    Ok(RecDef { name, params, ctor, fields, kind: RecKind::Record })
+}
+/// A structure of the file, for make and with: its constructor `NAME.mk`, its fields with
+/// their types as written. A shape this does not read is no entry of the table.
+fn parse_structure(v: &Value) -> Option<RecDef> {
+    let parts = as_list(v).ok()?;
+    let name = parts.get(1)?.as_symbol()?.to_string();
+    let bs = parts.get(2)?;
+    let params = if bs.is_null() { false } else { bs.list_iter()?.next().is_some() };
+    let mut fields: Vec<(String, Value)> = Vec::new();
+    for e in &parts[3..] {
+        let e = as_list(e).ok()?;
+        if e.len() != 2 {
+            return None;
+        }
+        let f = e[0].as_symbol()?;
+        if f == "ctor" {
+            return None;
+        }
+        fields.push((f.to_string(), e[1].clone()));
+    }
+    if fields.is_empty() {
+        return None;
+    }
+    let ctor = format!("{name}.mk");
+    Some(RecDef { name, params: Vec::new(), ctor, fields, kind: RecKind::Struct { params } })
+}
+/// Does the tree name the symbol?
+fn mentions(t: &Value, f: &str) -> bool {
+    match t.as_symbol() {
+        Some(x) => x == f,
+        None => t.list_iter().is_some_and(|mut it| it.any(|x| mentions(x, f))),
+    }
+}
+/// `(with NAME E (FIELD V)…)` over a structure: `(NAME.mk A…)`, a field's entry or else its
+/// projection of E — E bound once where it is not a name.
+fn struct_with(rc: &RecDef, e: &Value, es: &[(String, Value)]) -> Result<Value, String> {
+    let bad = |m: String| format!("bad shape: {m}");
+    if es.iter().enumerate().any(|(i, (f, _))| es[..i].iter().any(|(g, _)| g == f)) {
+        return Err(bad(format!("with {}: a field twice", rc.name)));
+    }
+    // a field kept whose type names an updated one would need a cast, which is never inserted
+    for (g, t) in &rc.fields {
+        if es.iter().any(|(f, _)| f == g) {
+            continue;
+        }
+        if let Some((f, _)) = es.iter().find(|(f, _)| mentions(t, f)) {
+            return Err(bad(format!(
+                "with {}: the type of {g} mentions the updated {f} — supply {g} too: no cast is inserted",
+                rc.name
+            )));
+        }
+    }
+    // the updated value's name where E is bound: no source symbol holds a space
+    let subject = if e.as_symbol().is_some() { e.clone() } else { sym("with subject") };
+    let mut build = vec![sym(&rc.ctor)];
+    for (f, _) in &rc.fields {
+        build.push(match es.iter().find(|(g, _)| g == f) {
+            Some((_, v)) => v.clone(),
+            None => vlist(vec![sym(&format!("{}.{}", rc.name, f)), subject.clone()]),
+        });
+    }
+    if e.as_symbol().is_some() {
+        Ok(vlist(build))
+    } else {
+        Ok(vlist(vec![sym("let"), vlist(vec![vlist(vec![subject, e.clone()])]), vlist(build)]))
+    }
 }
 fn head_form(rc: &RecDef) -> Value {
     if rc.params.is_empty() {
@@ -161,6 +241,9 @@ fn rewrite(recs: &[RecDef], v: &Value) -> Result<Value, String> {
                 .iter()
                 .find(|r| r.name == n)
                 .ok_or_else(|| bad(format!("make {}: no such record", n)))?;
+            if rc.kind == (RecKind::Struct { params: true }) {
+                return Err(bad(format!("make {}: a structure with parameters — apply its constructor to them and the fields", n)));
+            }
             let mut given: Vec<(String, Value)> = Vec::new();
             for e in &items1[2..] {
                 let e = as_list(e)?;
@@ -193,7 +276,10 @@ fn rewrite(recs: &[RecDef], v: &Value) -> Result<Value, String> {
                 .iter()
                 .find(|r| r.name == n)
                 .ok_or_else(|| bad(format!("with {}: no such record", n)))?;
-            let mut acc = items1[2].clone();
+            if rc.kind == (RecKind::Struct { params: true }) {
+                return Err(bad(format!("with {}: a structure with parameters — apply its constructor to them and the fields", n)));
+            }
+            let mut given: Vec<(String, Value)> = Vec::new();
             for e in &items1[3..] {
                 let e = as_list(e)?;
                 if e.len() != 2 {
@@ -203,7 +289,14 @@ fn rewrite(recs: &[RecDef], v: &Value) -> Result<Value, String> {
                 if !rc.fields.iter().any(|(g, _)| g == f) {
                     return Err(bad(format!("with {}: no such field {}", n, f)));
                 }
-                acc = vlist(vec![sym(&format!("{}.with_{}", rc.name, f)), e[1].clone(), acc]);
+                given.push((f.to_string(), e[1].clone()));
+            }
+            if rc.kind != RecKind::Record {
+                return struct_with(rc, &items1[2], &given);
+            }
+            let mut acc = items1[2].clone();
+            for (f, v) in given {
+                acc = vlist(vec![sym(&format!("{}.with_{}", rc.name, f)), v, acc]);
             }
             Ok(acc)
         }
@@ -216,6 +309,8 @@ pub fn expand(values: Vec<Value>) -> Result<Vec<Value>, String> {
     for v in &values {
         if is_head(v, "record") {
             recs.push(parse_record(v)?);
+        } else if is_head(v, "structure") {
+            recs.extend(parse_structure(v));
         }
     }
     if recs.is_empty() {
