@@ -19,6 +19,12 @@
 ;;; proven with and the names of the representations they give). How a value stands in
 ;;; memory is the project's libraries' and reaches the build by the kit alone: nothing here,
 ;;; in the walk or in the file's step names a representation (docs/LAW.md §6 ruling 37).
+;;; LEMMAS OF SOME TIES ALONE: `(kit_serves MODULE TIES LEMMAS)` is rows for the kit's first
+;;; table by which the walks of those theorems of a claim take the lemmas after the kit's
+;;; own, and no other walk sees them ("lemmas of some ties alone", below). A lemma in the
+;;; kit's own list is tried on every goal of every tie its key fits, the ties of other
+;;; functions' code among them (measured: a third of the lexer's loop was lemmas of the
+;;; code that writes its tokens out and of its entry). A claim says nothing of it.
 ;;; What a claim's author writes after `auto` is read here: `(induct X)` or `(cases X)`, a
 ;;; local the theorem is split on — several may be written, made in a row (`cb_splits`
 ;;; below); `(count X)`, the local its meaning counts on; `(uses T…)`,
@@ -309,6 +315,103 @@
   (match kit
     ((CbKit rules lemmas keeps fns start) (CbKit rules lemmas keeps (append fns more) start))))
 
+;; ---- lemmas of some ties alone ----------------------------------------------------------------------------
+;; A project's build program says which ties a list of lemmas serves: `(kit_serves MODULE TIES
+;; LEMMAS)`, rows for a kit's first table, one a tie, under a key no statement form has —
+;; `serves.` and the theorem's whole name —, so that the walk, which reads that table by a
+;; form's name, does not see them. At a question the build takes the rows of the theorem
+;; asked and sets their lemmas after the kit's own, in the rows' order; a theorem no row
+;; names has the kit's own alone, and so has a fact the build makes of the meaning. A row
+;; that names a theorem the claim's file does not ask is refused before the file's first
+;; question (`cb_serves_none`): its lemmas would serve nothing, and the tie they were meant
+;; for would be left open minutes later with no word of why.
+(fn cb_serves_pre () Symbol (sym "serves."))
+(fn cb_serves_key ((tie Symbol)) Symbol (sym_append (cb_serves_pre) tie))
+(fn kit_serves ((md Symbol) (ties (List Symbol)) (lemmas (List Symbol)))
+  (List (Prod Symbol (List Symbol)))
+  (match ties
+    (nil nil)
+    ((cons t r)
+     (cons (Prod.mk (cb_serves_key (sym_append md (sym_append (sym ".") t))) lemmas)
+       (kit_serves md r lemmas)))))
+;; the lemmas of every row of a key
+(fn cb_rows ((key Symbol) (tb (List (Prod Symbol (List Symbol))))) (List Symbol)
+  (match tb
+    (nil nil)
+    ((cons (Prod.mk k ls) r) (if (sym_eq k key) (append ls (cb_rows key r)) (cb_rows key r)))))
+(fn cb_kit_serving ((kit CbKit) (q (Option Symbol))) CbKit
+  (match q
+    (none kit)
+    ((some name)
+     (match kit
+       ((CbKit rules lemmas keeps fns start)
+        (CbKit rules (append lemmas (cb_rows (cb_serves_key name) rules)) keeps fns start))))))
+;; A QUESTION'S NAME. The view asks a question with its goal and its hints and not its name,
+;; so the build reads the names off the forms it hands in: the theorems whose proof is
+;; `auto`, in their order, each with what stands after `auto` — the questions are asked in
+;; that order, and a question whose hints are not the next theorem's has no name here
+;; (`cb_q_name`).
+(type CbQ (CbQ Symbol (List SExpr)))
+(fn cb_last ((xs (List SExpr))) (Option SExpr)
+  (match xs
+    (nil none)
+    ((cons x nil) (some x))
+    ((cons _ r) (cb_last r))))
+(fn cb_question ((md (List Int)) (f SExpr)) (Option CbQ)
+  (match f
+    ((SList (cons (SSym k) (cons (SSym name) rest)))
+     (if (sym_eq k (sym "theorem"))
+       (match (cb_last rest)
+         ((some (SSym a))
+          (if (sym_eq a (sym "auto"))
+            (some (CbQ (sym_of_chars (append md (cons 46 (chars_of_sym name)))) nil))
+            none))
+         ((some (SList (cons (SSym a) hs)))
+          (if (sym_eq a (sym "auto"))
+            (some (CbQ (sym_of_chars (append md (cons 46 (chars_of_sym name)))) hs))
+            none))
+         (_ none))
+       none))
+    (_ none)))
+(fn cb_questions ((md (List Int)) (forms (List SExpr))) (List CbQ)
+  (match forms
+    (nil nil)
+    ((cons f r)
+     (match (cb_question md f)
+       ((some q) (cons q (cb_questions md r)))
+       (none (cb_questions md r))))))
+;; the name of the question asked with these hints: the next theorem's, where the hints are its
+(fn cb_q_name ((qs (List CbQ)) (hs (List SExpr))) (Option Symbol)
+  (match qs
+    ((cons (CbQ name h) _) (if (sexprs_eq h hs) (some name) none))
+    (nil none)))
+(fn cb_after ((qs (List CbQ))) (List CbQ)
+  (match qs
+    (nil nil)
+    ((cons _ r) r)))
+;; the theorems of the module `md` that a row serves and the file does not ask, each once
+(fn cb_once ((x Symbol) (xs (List Symbol))) (List Symbol)
+  (match xs
+    (nil (cons x nil))
+    ((cons y r) (if (sym_eq x y) xs (cons y (cb_once x r))))))
+(fn cb_q_named ((qs (List CbQ)) (x Symbol)) Bool
+  (match qs
+    (nil false)
+    ((cons (CbQ name _) r) (if (sym_eq name x) true (cb_q_named r x)))))
+(fn cb_serves_none ((rules (List (Prod Symbol (List Symbol)))) (md (List Int)) (qs (List CbQ)))
+  (List Symbol)
+  (match rules
+    (nil nil)
+    ((cons (Prod.mk k _) r)
+     (match (cb_drop (chars_of_sym (cb_serves_pre)) (chars_of_sym k))
+       (none (cb_serves_none r md qs))
+       ((some name)
+        (match (cb_drop (append md (cons 46 nil)) name)
+          (none (cb_serves_none r md qs))
+          ((some _)
+           (if (cb_q_named qs (sym_of_chars name)) (cb_serves_none r md qs)
+           (cb_once (sym_of_chars name) (cb_serves_none r md qs))))))))))
+
 ;; ---- one question ---------------------------------------------------------------------------------------
 ;; the kit of a question: the project's with the facts the build made of its meaning
 ;; (`cb_kit_with`, at the question); then the outside's own fact of a stop and the library's
@@ -339,6 +442,20 @@
 (fn cb_kit_forms ((kit CbKit)) (List FwForm)
   (match kit
     ((CbKit _ _ _ _ start) (fw_start_forms start))))
+(fn cb_kit_rules ((kit CbKit)) (List (Prod Symbol (List Symbol)))
+  (match kit
+    ((CbKit rules _ _ _ _) rules)))
+;; a file not built: the kit's rows serve theorems of its module that it does not ask
+(fn cb_serves_said ((md (List Int)) (lost (List Symbol)) (w World)) World
+  (match lost
+    (nil w)
+    ((cons x r)
+     (cb_serves_said md r
+       (write_line
+         (append (utf8 "not built: the kit serves ")
+           (append (chars_of_sym x)
+             (append (utf8 ", and ") (append md (utf8 " asks no theorem of that name")))))
+         w)))))
 (fn cb_walk
   ((st Proof)
    (g Goal)
@@ -450,6 +567,7 @@
    (md (List Int))
    (r (Added Session Module Proving))
    (turns (List SExpr))
+   (qs (List CbQ))
    (n Int)
    (w World))
   (Prod (Added Session Module Proving) World)
@@ -460,7 +578,7 @@
        ((Added s m rs) (Prod.mk (Added s m rs) w))
        ((Needs s m _ _)
         (match (need_load s m w)
-          ((Prod.mk r1 w1) (cb_drive kit made md r1 left n w1))))
+          ((Prod.mk r1 w1) (cb_drive kit made md r1 left qs n w1))))
        ((Wants s m p)
         (match (tw_hunt_of s)
           ((Refused _ msg)
@@ -472,13 +590,15 @@
                      (append (cb_left_says (cb_step (proving_hints p)))
                        (append (utf8 " — no search: ") msg))))
                  w))
-             ((Prod.mk r1 w1) (cb_drive kit made md r1 left (+ n 1) w1))))
+             ((Prod.mk r1 w1) (cb_drive kit made md r1 left (cb_after qs) (+ n 1) w1))))
           ((Done hunt)
            (let
              ((cx TwCx
                 (cb_cx
                   (cb_kit_for
-                    (cb_kit_open (cb_kit_with kit (tw_known (proving_state p) made))
+                    (cb_kit_open
+                      (cb_kit_serving (cb_kit_with kit (tw_known (proving_state p) made))
+                        (cb_q_name qs (proving_hints p)))
                       (cb_open_read
                         (cb_open_hint (proving_state p) (proving_goal p) (proving_hints p))))
                     (proving_state p)
@@ -502,7 +622,7 @@
                         (cb_open_said
                           (cb_open_hint (proving_state p) (proving_goal p) (proving_hints p))
                           w))))
-                  ((Prod.mk r1 w1) (cb_drive kit made md r1 left (+ n 1) w1))))
+                  ((Prod.mk r1 w1) (cb_drive kit made md r1 left (cb_after qs) (+ n 1) w1))))
                ((TwOut st os ns)
                 (match
                   (cb_left s m p (cb_step (proving_hints p))
@@ -514,7 +634,7 @@
                           (cb_open_said
                             (cb_open_hint (proving_state p) (proving_goal p) (proving_hints p))
                             w)))))
-                  ((Prod.mk r1 w1) (cb_drive kit made md r1 left (+ n 1) w1)))))))))))))
+                  ((Prod.mk r1 w1) (cb_drive kit made md r1 left (cb_after qs) (+ n 1) w1)))))))))))))
 
 ;; ---- a file built as a module ----------------------------------------------------------------------------
 ;; a file's module: its path under the root without `.shard`, a dot for each slash
@@ -603,10 +723,16 @@
        (_
          (match (stop_forms (proof_start s nil) (cb_kit_fns kit))
            ((StMade forms names notes)
-            (match (add s m (append forms rest) (cb_said notes (cb_stated_lines forms w)))
-              ((Prod.mk r w1)
-               (cb_built md rs0
-                 (cb_drive kit (cb_in md names) md r (cb_turns (append forms rest)) 0 w1)))))))))
+            (match (cb_serves_none (cb_kit_rules kit) md (cb_questions md (append forms rest)))
+              (nil
+                (match (add s m (append forms rest) (cb_said notes (cb_stated_lines forms w)))
+                  ((Prod.mk r w1)
+                   (cb_built md rs0
+                     (cb_drive kit (cb_in md names) md r (cb_turns (append forms rest))
+                       (cb_questions md (append forms rest))
+                       0
+                       w1)))))
+              (lost (Prod.mk none (cb_serves_said md lost w)))))))))
     (_ (cb_built md nil rw))))
 ;; the file read, its forms added to a module of the name `md`, each question answered
 (fn cb_build ((kit CbKit) (s Session) (md (List Int)) (file (List Int)) (w World))
@@ -625,7 +751,8 @@
            (match (cb_cut forms nil)
              ((Prod.mk pre rest)
               (match (add s1 m pre w2)
-                ((Prod.mk r w3) (cb_rest kit md rest (cb_drive kit nil md r (cb_turns pre) 0 w3)))))))))))))
+                ((Prod.mk r w3)
+                 (cb_rest kit md rest (cb_drive kit nil md r (cb_turns pre) nil 0 w3)))))))))))))
 ;; ---- the file written -------------------------------------------------------------------------------------
 ;; A module whose accepted theorem states a file — a statement of one of the forms the build
 ;; knows (file_walk.shard `FwForm`: x86/file.shard's `file_ends_as`, `file_ends_plain` and

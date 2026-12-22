@@ -4769,6 +4769,39 @@ entries are explained under "Measured" at the end.
    give it a gate." The departure, reported with the build: the cases of middle size are
    builds measured by a script, and the gate's new theorems are of middle size in ways
    applied, not in cost. Every choice here is the builder's: checkpoints.)
+- LEMMAS OF SOME TIES ALONE ARE SAID IN THE BUILD PROGRAM (`v3/compile/claim_build.shard`
+   `kit_serves`, `cb_kit_serving`, `cb_serves_none`): `(kit_serves MODULE TIES LEMMAS)` is
+   rows for a kit's first table, one a tie, under a key no statement form has (`serves.` and
+   the theorem's whole name), which the walk therefore does not see; at a question the
+   build sets the lemmas of the rows of the theorem asked after the kit's own, and a
+   theorem no row names — and every fact the build makes of the meaning — has the kit's
+   own alone. Explicit (`LAW.md` §5): which ties a lemma serves is written by the kit's
+   author and found by nothing; a tie that lacks a lemma is left open, which a build says.
+   Not a HINT ON THE TIE, `(kit NAME…)` over groups a build program names, which is how
+   it was first built: the sentence put to the owner says the build file, and the compile
+   session's reasons stand — a claim stays code, statement, split, `uses` and `open`, read
+   without its build program, and the producers' brief is as it was; a program takes the
+   change in one file; and a name that fits nothing can be refused before the first
+   question, where a hint that names no group shows as a tie left open minutes later. Not
+   a tie that lists its lemmas by name: twenty to forty names a tie, most of them shared.
+   Not a group with a name: a row names its tie. Not a row that names no theorem asked
+   passed over in silence: the file is not built, `not built: the kit serves NAME, and
+   MODULE asks no theorem of that name`, before its first question — of the file's own
+   module alone, since one kit may build several claims. Not the search's own doing: what
+   it could leave out exactly, and that the order of a lemma's premises is not the cost,
+   are in Measured ("The lexer's loop under parts of its kit"). A QUESTION'S NAME is read
+   off the forms the build hands in — the theorems whose proof is `auto`, in their order,
+   a question taken for the next of them where its hints are that theorem's
+   (`cb_questions`, `cb_q_name`) —, the view asking with a goal and hints and no name; a
+   call of the view that says it would take that reading's place, and is the toolchain's.
+   The lemmas a row gives stand AFTER the kit's own, so a lemma moved into a row is tried
+   later than it was by the ties it serves: the lexer's eleven other ties and its file's
+   theorem print the lines they printed. (2026-12-21, on "Let's do 1 first", option 1 as
+   put to the owner: "Explicit scopes (recommended). A program's build file says which
+   proofs a group of lemmas serves; other proofs do not see them." An assent to a
+   recommendation: a checkpoint. The builder's and the compile session's between them,
+   not put to the owner one by one: the row's form, the refusal, the order, that the facts
+   take none. Measured in "Measured".)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -7173,6 +7206,29 @@ measurements; measure again before building on one.
   the loop's tie 681.5 and three others 42.2, 49.6 and 8.0, the file's theorem 27.5, the
   checks 41.2. The planted fault of a count in the expected file fails the gate with the
   line shown.
+- The lexer's loop under parts of its kit (2026-12-21, the dev box, `search` `8725130f`;
+  `cost.sh` on a claim of the lexer cut after `lx_loop_tie` — the facts, two small ties, the
+  loop's — under build programs that differ in the kit's lemma list alone; two runs side by
+  side each time, function entries of the whole run and the loop's question in seconds).
+  The kit as it stands, 108 lemmas: 93,826,280,287, the loop 499 s. Without the 26 of the
+  entry (`lex_kit`'s count, path, read and room lemmas, `path.*`, `heap_made`,
+  `span_made*`, the three `*_dead`, `rep`'s `str_*`, `argv_*`, `args_*`): 84.08 thousand
+  million (−10.4 %). Without 13 of the code that writes the tokens out and of the read
+  (`ln_rec_fits`, `ln_next`, `ln_use`, `cp_of`, `cp_push_fits`, `cp_push1_fits`, `cp_next`,
+  `cp_use`, `done_room_some`, `reads_use`, `fd_not_err`, `err_is_err`, `left_any_ok`):
+  71,703,497,543 (−23.6 %). Without both, 69 lemmas left: 65,330,560,762 (−30.4 %), the
+  loop 339 s beside the 499. The loop's tie is filled under each; without the three
+  `*_dead` six facts of the meaning are not made, which the cut claim's ties do not use.
+  A CONJECTURE THAT FAILED: that the thirteen cost because a lemma's premises are solved
+  the last first, so that a room fact with unknowns is searched before the guard on a
+  number's shape that would refuse the lemma at once. Three of them stated again with the
+  guard last (`ln_rec_fits`, `cp_push_fits`, `cp_push1_fits`), the kit otherwise whole:
+  93,857,990,849 — nothing. Read from the statements and not measured: a rule that asks
+  whether a lemma which concludes a needed fact could itself apply (`keys.shard`, "a
+  premise no fact closes", asks only whether one concludes it) would leave out the
+  lemmas whose fact only a hypothesis starts — `ln_room` from `done_room`, the entry's
+  `str_rep`, `argv_rep` —, and not those of `cp_room`, which `cp_of` concludes from a
+  comparison.
 - A file's proofs taken as checked (2026-12-21, the dev box under other sessions' load; the
   loader's binary, `perf stat -e instructions:u`, one run each, ×10⁹; a load without the
   flag, the load that writes the records, and the load by them). THE LIBRARY, its thirteen
@@ -7206,3 +7262,27 @@ measurements; measure again before building on one.
   `uses` line of a record and `req_seed`; and no file that uses a base operator got a
   record, the base being read from the loader's own text and by no read of the tree, mended
   by naming it at the start of the load's log (`loader.shard` `pv_seen0`).
+- Lemmas of some ties alone, on the lexer (2026-12-21, the dev box, `main` `86d57897` with
+  `kit_serves`; `v3/search/test/cost.sh`, each program's build before and after side by
+  side, function entries of the run). The lexer's build program with the thirteen lemmas
+  of the tokens written out and of the read and the entry's twenty-three in rows that serve
+  every theorem but `lx_loop_tie` (the three `*_dead` in the kit's own list, for the
+  facts): 111,846,679,142 → 84,093,239,662 (−24.8 %), 616 s → 446 s, 16.0 → 13.7 GB, 22
+  questions filled each time and THE SAME 711 LINES; the loop's question 302 s of the 446.
+  The change of the library alone, on programs with no row: `own` 3,138,225,376 →
+  3,138,322,717, `up` 10,670,423,343 → 10,670,538,416, `thrice` 19,147,397,447 →
+  19,147,738,294 — two to three parts in a hundred thousand more, the questions' names
+  read —, each the same lines. A tie's name misspelt in a row: the build ends in 36 s, the
+  claim's load, with the name and exit 1, no question asked.
+- Lemmas of some ties alone, on the lexer that reads a file of any size (2026-12-21, the
+  dev box; `compiler` `c07d4df6` merged into `search`, `cost.sh` against that branch's own
+  runs). That lexer's kit is another list — its entry rests on the reader and the memory
+  module —, so the rows were cut again: the 27 lemmas that stand in both kits (eleven of
+  the tokens written out, sixteen of the entry's path and arguments) serve every theorem
+  but `lx_loop_tie`. Its build, four views linked: 152,138,120,044 → 121,276,217,685
+  (−20.3 %), the loop's question 533 → 389 s, 27 questions filled and THE SAME 889 LINES.
+  With no row: the parser's build 61,990,533,629 → 61,990,887,783, `own` 3,136,210,551 →
+  3,136,307,892, `up` 8,839,941,965 → 8,840,057,038, `thrice` 16,234,997,840 →
+  16,235,338,687, each the same lines. In that build the reader's own check is 239 s of
+  755, its loop 181: the second search of the lexer's build, under the libraries' joined
+  kit, and made again in every program linked with that view.
