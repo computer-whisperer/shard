@@ -27,12 +27,13 @@
 # compares a bootstrap run and a native run entrypoint by entrypoint and prints the seconds
 # of both — CI's suite_tie job over the v3 and native jobs' runs.
 #
-# Four entrypoints more under V3_NATIVE=1, after `v3/build.sh --all`, each on the loader's
+# Five entrypoints more under V3_NATIVE=1, after `v3/build.sh --all`, each on the loader's
 # binary whatever the engine: the native toolchain's byte-tie gate
 # (kernel/test/native_tie_test.sh), which needs every binary of the inventory present and
-# current and fails otherwise, and the compile step's three that build a project's own build
-# program checked against the view and run it (compile/test/claim_build.sh, stop_facts.sh,
-# tie_shapes.sh). Those three are not of the pool: such a build is a load of the view's
+# current and fails otherwise, and four that build a program on the toolchain's view and run
+# it: the compile step's three, each a project's own build program checked against the view
+# (compile/test/claim_build.sh, stop_facts.sh, tie_shapes.sh), and the search's over its
+# test theorems (search/test/findproof.sh). Those four are not of the pool: such a build is a load of the view's
 # implementation checked — on the kept checks of the view when they stand (v3/build.sh, KEPT
 # CHECKS), in minutes when they do not — at 4 GB, and the program's run after it holds from 1
 # to 20 GB by the program, for one to five minutes and the lexer's twenty (claim_build.sh's
@@ -73,8 +74,8 @@ run_one() {   # ENTRYPOINT INDEX: its output, exit code and seconds under $OUT
 export -f run_one
 export OUT
 tests=(v3/kernel/test/*_test.shard v3/ast/test/*_test.shard v3/meta/test/*_test.shard v3/kernel/k/test/*_test.shard v3/examples/prover/*_test.shard $(ls v3/kernel/test/*_test.sh | grep -v native_tie_test.sh) v3/compile/test/*_test.sh v3/tools/*/test/*_test.sh v3/search/test/*_test.sh)
-[ "${V3_NATIVE:-0}" = 1 ] && tests+=(v3/kernel/test/native_tie_test.sh v3/compile/test/claim_build.sh v3/compile/test/stop_facts.sh v3/compile/test/tie_shapes.sh)
-heavy() { case $1 in v3/compile/test/claim_build.sh|v3/compile/test/stop_facts.sh|v3/compile/test/tie_shapes.sh) return 0;; esac; return 1; }   # a lane of their own, one at a time
+[ "${V3_NATIVE:-0}" = 1 ] && tests+=(v3/kernel/test/native_tie_test.sh v3/compile/test/claim_build.sh v3/compile/test/stop_facts.sh v3/compile/test/tie_shapes.sh v3/search/test/findproof.sh)
+heavy() { case $1 in v3/compile/test/claim_build.sh|v3/compile/test/stop_facts.sh|v3/compile/test/tie_shapes.sh|v3/search/test/findproof.sh) return 0;; esac; return 1; }   # a lane of their own, one at a time
 first=(v3/meta/test/loader_pins_test.shard v3/compile/test/compile_file_test.sh v3/compile/test/compile_argsum_file_test.sh v3/compile/test/compile_calls_test.sh v3/compile/test/compile_up_test.sh v3/kernel/test/tactic_lib_test.sh v3/kernel/test/x86_trial_test.sh v3/compile/test/compile_argsum_test.sh)
 starts() {   # the pool's lines "ENTRYPOINT INDEX": those of `first` in its order, then the others in the list's
   local i f
@@ -105,6 +106,6 @@ for i in "${!tests[@]}"; do
   fi
 done
 [ -z "$KEEP" ] || echo $(( $(date +%s) - s0 )) > "$KEEP/wall"
-if [ "${V3_NATIVE:-0}" = 1 ]; then echo "v3 tests on the $ENGINE: $total entrypoints, $failed failed (the native tie and the compile step's build programs among them)"
-else echo "v3 tests on the $ENGINE: $total entrypoints, $failed failed; the native tie and the compile step's build programs not run (V3_NATIVE=1 after v3/build.sh --all; CI's native job)"; fi
+if [ "${V3_NATIVE:-0}" = 1 ]; then echo "v3 tests on the $ENGINE: $total entrypoints, $failed failed (the native tie, the compile step's build programs and the search's proofs among them)"
+else echo "v3 tests on the $ENGINE: $total entrypoints, $failed failed; the native tie, the compile step's build programs and the search's proofs not run (V3_NATIVE=1 after v3/build.sh --all; CI's native job)"; fi
 exit $failed

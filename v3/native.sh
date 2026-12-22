@@ -15,9 +15,10 @@
 #   native tie        kernel/test/native_tie_test.sh
 #   suite             v3/test.sh on the binaries (V3_ENGINE=native), its outputs kept under
 #                     v3/bin/suite/native for kernel/test/suite_tie.sh
-#   claim build, stop facts, tie shapes
-#                     compile/test/claim_build.sh, stop_facts.sh, tie_shapes.sh, the three
-#                     started together when the records stand
+#   claim build, stop facts, tie shapes, found proofs
+#                     compile/test/claim_build.sh, stop_facts.sh, tie_shapes.sh and
+#                     search/test/findproof.sh, the four started together when the records
+#                     stand
 # A PASS ON RECORD (bin/ci_record.sh). In a CI job each of these asks first whether it has
 # passed on these very files before, and steps aside where a record says so — its lines in
 # the log are then the record's, which names the job that ran it:
@@ -30,7 +31,7 @@
 #   suite             `suites`, the record the comparison of the two suites writes
 #                     (kernel/test/suite_tie.sh, CI's suite_tie job): on record, no output is
 #                     kept, and that job steps aside by the same record
-#   claim build, stop facts, tie shapes   one pass, `claims`
+#   claim build, stop facts, tie shapes, found proofs   one pass, `claims`
 # What passed here is written when all have ended — a step's pass is a fact whatever
 # another's result —, and a toolchain built and tied here is kept for the next pipeline.
 # Outside a CI job nothing is asked and nothing written: every step runs.
@@ -54,8 +55,9 @@
 # (.gitlab-ci.yml gives them); the compile step's programs come on top, as many at a time as
 # the memory their runs hold allows (compile/test/claim_build.sh, V3_CLAIM_GB).
 # The job is as long as the records and then the compile step's build programs — each a
-# build and a run of one process, waiting its turn for memory —, so the records and the
-# compile step's three run at the ordinary priority and the four others under `nice`: where
+# build and a run of one process, waiting its turn for memory —, so the records, the
+# compile step's three and the search's proofs run at the ordinary priority and the four
+# others under `nice`: where
 # two share a processor, theirs goes first.
 # Sized for the runner, not for a desk: with the runner's counts the toolchain check holds
 # 3 GB a root, fourteen roots at a time, beside the compile step's programs, which start
@@ -123,16 +125,17 @@ else run native_tie      nice -n 10 v3/kernel/test/native_tie_test.sh & fi
 if on_record suites; then aside suite suites
 else run suite           nice -n 10 env V3_ENGINE=native V3_TEST_OUT=v3/bin/suite/native bash v3/test.sh & fi
 ( until [ -s "$OUT/records.rc" ]; do sleep 5; done
-  if on_record claims; then aside claim_build claims; aside stop_facts claims; aside tie_shapes claims
+  if on_record claims; then aside claim_build claims; aside stop_facts claims; aside tie_shapes claims; aside findproof claims
   else
     run claim_build v3/compile/test/claim_build.sh &
     run stop_facts  v3/compile/test/stop_facts.sh &
     run tie_shapes  v3/compile/test/tie_shapes.sh &
+    run findproof   v3/search/test/findproof.sh &
     wait
   fi ) &
 wait
 
-steps=(records emit_tie toolchain_check native_tie suite claim_build stop_facts tie_shapes)
+steps=(records emit_tie toolchain_check native_tie suite claim_build stop_facts tie_shapes findproof)
 failed=0; aside=0
 for k in "${steps[@]}"; do
   if [ -s "$OUT/$k.rc" ]; then read -r rc secs < "$OUT/$k.rc"; else rc=255; secs=0; fi
@@ -153,7 +156,7 @@ if [ "$ci" = 1 ]; then
   passes=()
   ran_ok toolchain_check && passes+=(toolchain_check)
   ran_ok native_tie && passes+=(native_tie)
-  ran_ok claim_build && ran_ok stop_facts && ran_ok tie_shapes && passes+=(claims)
+  ran_ok claim_build && ran_ok stop_facts && ran_ok tie_shapes && ran_ok findproof && passes+=(claims)
   if [ ${#passes[@]} -gt 0 ]; then
     "$REC" --passed "${passes[@]}" || { echo "v3/native.sh: a record was refused"; failed=$((failed+1)); }
   fi
