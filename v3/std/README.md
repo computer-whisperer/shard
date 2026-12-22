@@ -210,6 +210,7 @@ take one apart.
 | `Text.append` | `((s Text) (t Text)) Text` | `Text.toUTF8_append` |
 | `Text.utf8ByteSize` | `((s Text)) Nat` | `Text.utf8ByteSize_is`: the length of its bytes |
 | `Text.beq` | `((s Text) (t Text)) Bool` | `Text.eq_of_beq`, `Text.beq_self` |
+| `Text.decEq` | `((s Text) (t Text)) (Decidable (= s t))` | none: a decision carries its proof. The view REGISTERS it, `(derive Text (eq by Text.decEq))`, so `(if (= s t) …)` at two texts is its call in every file that sees the view |
 | `Text.ofNat`, `Text.ofInt` | `((n Nat)) Text`, `((i Int)) Text` | `Text.toUTF8_ofNat`, `Text.toUTF8_ofInt`: the digits the definitions give |
 | `Text.startsWith`, `Text.endsWith` | `((s Text) (p Text)) Bool` | `Text.startsWith_is`, `Text.endsWith_is`: `Text.isPrefixOf` of the bytes |
 | `Text.take?`, `Text.drop?` | `((s Text) (i Nat)) (Option Text)` | `Text.take?_is`, `Text.drop?_is`: within the bytes' length, `Text.fromUTF8?` of the bytes before `i`, of those from it on; else nothing |

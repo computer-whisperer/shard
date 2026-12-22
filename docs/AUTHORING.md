@@ -461,7 +461,8 @@ to a `Text`. An offset counts BYTES.
 | `Text.toUTF8` | `((s Text)) (List Nat)` | the text's bytes; `(Bytes.ofNats (Text.toUTF8 s))` is what `write` takes |
 | `Text.append` | `((s Text) (t Text)) Text` | the two texts, one after the other |
 | `Text.utf8ByteSize` | `((s Text)) Nat` | how many bytes |
-| `Text.beq` | `((s Text) (t Text)) Bool` | whether two texts are one; `(= s t)` at two texts has no program |
+| `Text.beq` | `((s Text) (t Text)) Bool` | whether two texts are one |
+| `Text.decEq` | `((s Text) (t Text)) (Decidable (= s t))` | the decision of two texts' equality, which the view registers: `(if (= s t) X Y)` at two texts calls it; a proof takes it by cases, `(cases (Text.decEq s t) ((isFalse (h) …) (isTrue (h) …)))` |
 | `Text.ofNat`, `Text.ofInt` | `((n Nat)) Text`, `((i Int)) Text` | a number's decimal digits, a `-` before a negative one |
 | `Text.startsWith`, `Text.endsWith` | `((s Text) (p Text)) Bool` | whether `s` begins, or ends, with `p` |
 | `Text.dropPrefix?`, `Text.dropSuffix?` | `((s Text) (p Text)) (Option Text)` | `s` without the `p` it begins, or ends, with; `none` where it does not |

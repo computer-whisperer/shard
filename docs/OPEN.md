@@ -204,8 +204,10 @@ Each is a rule of `LAW.md`, or follows from one, with no test behind it.
   formatter and the model nothing holds it; measured once, over the 59 such roots the tree then
   had (`DECISIONS.md`, Measured), 51 read whole and no line differed. What it does not read, each named on standard error and left out
   of the program: a package passed to a template; a `derive` that
-  writes functions and what calls one, `=` at a derived equality among them (a `(derive T
-  size)` writes definitions with no program and is passed over); a `(realize NAME (view))`; a `structure` its form does not settle as a program's type — one with a field at an `inductive` of the closure that is data, one with a field that is a function and no package's, one whose field names what two declarations answer —, and each fn with a binder or a result at it. Such an `inductive` is itself no type of the reader's program and is not named: the loader gives it one where K finds it eligible, and a closure with one is not compared. It refuses nothing the loader refuses, and links a view to whatever implementation
+  writes functions and what calls one, `=` at a generated equality among them (a `(derive T
+  size)` writes definitions with no program and is passed over; a derivation that registers
+  a procedure the file or a view names, `(derive T (eq by F))`, it reads, and `=` at the type
+  as the call); a `(realize NAME (view))`; a `structure` its form does not settle as a program's type — one with a field at an `inductive` of the closure that is data, one with a field that is a function and no package's, one whose field names what two declarations answer —, and each fn with a binder or a result at it. Such an `inductive` is itself no type of the reader's program and is not named: the loader gives it one where K finds it eligible, and a closure with one is not compared. It refuses nothing the loader refuses, and links a view to whatever implementation
   file stands in its directory without comparing the two.
 - A function the typed route does not read is not type-checked: the program reader takes the
   declared types to choose an operator's entry, and compares no argument with its parameter.

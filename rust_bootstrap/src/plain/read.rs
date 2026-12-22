@@ -455,6 +455,40 @@ fn realize_target(t: &Tables, sc: &Scope, items: &[&Value]) -> Option<Name> {
     t.k_name(sc, n)
 }
 
+/// (derive TYPE (CAPABILITY by NAME)…), a derivation that registers and generates nothing:
+/// its entries of equality, each the type, the procedure's identity and the registering
+/// module. None where a capability is not of that form — the derivation generates.
+/// A procedure of another capability (`ord`, `render`) is called by no program form.
+fn registered(t: &Tables, sc: &Rc<Scope>, items: &[&Value]) -> Option<R<Vec<(ETy, Name, Name)>>> {
+    if items.len() < 3 {
+        return None;
+    }
+    let mut caps = Vec::new();
+    for c in &items[2..] {
+        match list_of(c).as_slice() {
+            [k, by, n] if by.as_symbol() == Some("by") => caps.push((k.as_symbol()?, n.as_symbol()?)),
+            _ => return None,
+        }
+    }
+    Some((|| {
+        let ty = read_ety(&Cx { t, sc }, &[], items[1])?;
+        let mut out = Vec::new();
+        for (k, n) in caps {
+            if k != "eq" {
+                continue;
+            }
+            let hs = t.e_values(sc, n);
+            match hs.as_slice() {
+                [(id, EInfo::Fn(2))] | [(id, EInfo::Sig(2))] => out.push((ty.clone(), id.clone(), sc.tag.clone())),
+                [] => return unread("derive_by", format!("{n} names no function in sight")),
+                [(id, _)] => return unread("derive_by", format!("{id} is no function of two values")),
+                [(a, _), (b, _), ..] => return unread("derive_by", format!("{n}: {a} and {b}")),
+            }
+        }
+        Ok(out)
+    })())
+}
+
 /// A supplied realize: (realize NAME BINDERS RET …). The derived view,
 /// (realize NAME (view)), has a list that is no binder list in BINDERS' place.
 fn realize_supplied<'a>(items: &[&'a Value]) -> Option<Vec<&'a Value>> {
@@ -471,11 +505,19 @@ pub fn pre_realize(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
     match head_sym(f) {
         Some("realize") => {}
         // a derivation writes functions this reader does not generate; `size`, written alone,
-        // writes definitions of the logic, which have no program: nothing to read
+        // writes definitions of the logic, which have no program: nothing to read. One that
+        // generates nothing — every capability `(CAPABILITY by NAME)`, a procedure the file
+        // or the view names — is an entry of the table, and its decision of equality is what
+        // `=` at the type calls where the entry's module is in sight (settle.rs cmp_cond)
         Some("derive") => {
             let items = list_of(f);
-            if !(items.len() == 3 && items[2].as_symbol() == Some("size")) {
-                t.unread.push((sc.tag.clone(), Unread("derive", format!("{f}"))));
+            if items.len() == 3 && items[2].as_symbol() == Some("size") {
+                return;
+            }
+            match registered(t, sc, &items) {
+                Some(Ok(eqs)) => t.eqs.extend(eqs),
+                Some(Err(u)) => t.unread.push((sc.tag.clone(), u)),
+                None => t.unread.push((sc.tag.clone(), Unread("derive", format!("{f}")))),
             }
             return;
         }
@@ -1679,7 +1721,8 @@ pub fn body(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
         let r = Rd { bound: sig.bound, own: Some((id.clone(), sig.flags)) };
         let t0 = read_et(&cx, &r, b)?;
         let tys: Vec<Option<ETy>> = sig.types.iter().cloned().map(Some).collect();
-        let t1 = settle::settle_ops(t, &tys, &Some(sig.ret.clone()), t0)?;
+        let dv = t.eqs_in_sight(sc);
+        let t1 = settle::settle_ops(t, &dv, &tys, &Some(sig.ret.clone()), t0)?;
         // the instances the body takes, the lambdas it lifts
         let mut tk = take::Tk::new(&id);
         let t2 = take::take_instances(t, sc, &tys, t1, &mut tk)?;
@@ -1818,7 +1861,9 @@ pub fn classify_instance(t: &Tables, tm: &Template, taker: &Scope, d: &EDemand) 
     let r = Rd { bound, own: None };
     let t0 = read_et(&cx, &r, b)?;
     let tys: Vec<Option<ETy>> = all.iter().cloned().map(Some).collect();
-    let t1 = settle::settle_ops(t, &tys, &Some(rt.clone()), t0)?;
+    // an instance is read from its template's source, in the scope the template stands in
+    let dv = t.eqs_in_sight(cx.sc);
+    let t1 = settle::settle_ops(t, &dv, &tys, &Some(rt.clone()), t0)?;
     let mut tk = take::Tk::new(&d.name);
     let t2 = take::take_instances(t, taker, &tys, t1, &mut tk)?;
     if tk.demands.iter().any(|x| x.c == d.c && x.name != d.name) {

@@ -388,9 +388,23 @@ entries are explained under "Measured" at the end.
     proposition are equal, so which of the two a test calls changes no value.
   - Not a rule of names (`=` at `T` calls `T.decEq`): a second way beside the table, and a
     procedure registered `by` has any name.
-  Not built with it: the Rust reader's reading of an entry, and the row for `String` out of
-  the three readers — the first with the literal's change to that reader, the second when
-  the literal changes (`OPEN.md` §3).
+  - The Rust reader reads an entry as the loader's reading of programs does
+    (`rust_bootstrap/src/plain/read.rs` `registered`, `settle.rs` `cmp_cond`; `Tables::eqs`):
+    a derivation whose capabilities are all `by` is no longer left unread, its decision of
+    equality is held with the type and the registering module, and `=` at a type is the
+    call of the one decision in sight — the row for `String` is now the first entry of that
+    list and no case of its own. Two in sight is said and not read (`ambiguous_decision`).
+    A derivation that generates is unread as before. One difference from the loader, and
+    loud: where an implementation registers a procedure itself and its view registers one
+    too, the loader reads the implementation's inside it and the view's outside; this
+    reader holds both under the one module and reads neither — an implementation has no
+    need of an entry of its own where its view states one.
+  - The text module states its own: `Text.decEq`, the comparison of two texts' bytes with
+    what each answer proves, registered in its view (`v3/std/text/mod.req.shard`). No tie
+    to Lean's is stated for it: a decision is fixed by its proposition, and the tie holds
+    that two texts are equal where their `String`s are.
+  Not built with it: the row for `String` out of the three readers, which goes when the
+  literal changes (`OPEN.md` §3).
 
 ## The toolchain as a library
 

@@ -135,16 +135,16 @@ done
 # proved, and the two descents; no proof of the implementation on an axiom but Lean's; and the
 # example's theorems, proven from the view's requirements, linked on no parameter
 checks=$((checks+1)); grep -qxF "DISCHARGE std.text.Text type" "$OUT/load.txt" || bad "std/text: the view's type is not the implementation's"
-for t in fromUTF8 toUTF8 'fromUTF8?' append utf8ByteSize beq ofNat ofInt startsWith endsWith 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn; do
+for t in fromUTF8 toUTF8 'fromUTF8?' append utf8ByteSize beq decEq ofNat ofInt startsWith endsWith 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.text.Text.$t defined" "$OUT/load.txt" || bad "std/text: Text.$t is not a definition of the implementation"
 done
 for t in utf8_ok_sound utf8_append utf8_ok_complete utf8_two_range utf8_three_range utf8_four_range Text.toUTF8_fromUTF8 Text.valid Text.ext 'Text.fromUTF8?_some' 'Text.fromUTF8?_isSome' Text.toUTF8_append Text.utf8ByteSize_is Text.eq_of_beq Text.beq_self Text.toUTF8_ofNat Text.toUTF8_ofInt Text.startsWith_is Text.endsWith_is 'Text.take?_is' 'Text.drop?_is' 'Text.dropPrefix?_is' 'Text.dropSuffix?_is' digits_go.dec_1 Text.splitOn.dec_1; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.text.$t proved" "$OUT/load.txt" || bad "std/text: $t is not proved"
 done
-checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt")" = 41 ] || bad "std/text: $(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt") discharges, not the 41 held by name here: a parameter of the view is not held"
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt")" = 42 ] || bad "std/text: $(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt") discharges, not the 42 held by name here: a parameter of the view is not held"
 other=$(grep '^IMPL ACCEPT std\.text\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
 checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.text\.' "$OUT/load.txt")" -ge 100 ] || bad "std/text: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
-for t in hello_bytes number_size read_back; do
+for t in hello_bytes number_size read_back equal_self; do
   checks=$((checks+1)); grep -qE "^LINK examples\.text\.module_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the text module's example: $t is not linked on no parameter"
 done
 left=$(grep '^LINK ' "$OUT/load.txt" | grep -vc ' params=$')
@@ -186,7 +186,7 @@ checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/utf8.want" "$OUT/utf8.got" |
 # digits and a text's size; two texts compared; a prefix and a suffix tested and dropped; a
 # text with a character of two bytes cut inside it, at a boundary and past its end; a split at
 # a separator of one byte, of two bytes, at an empty one and of an empty text
-printf 'h\xc3\xa9llo\n\xf4\x8f\xbf\xbf\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nn = 1234567, bytes 7\nn = -42, bytes 3\n0\nsame\ndiffer\nyes no\nno yes\nno no\nyes no\nyes yes\n[name] -\n- [a]\n-\n[h\xc3\xa9]\n[llo]\n-\nkernel|k|tc\n|a||b|\na||b|c\nabc\n\n' > "$OUT/module.want"
+printf 'h\xc3\xa9llo\n\xf4\x8f\xbf\xbf\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nn = 1234567, bytes 7\nn = -42, bytes 3\n0\nsame\ndiffer\nequal\nunequal\nyes no\nno yes\nno no\nyes no\nyes yes\n[name] -\n- [a]\n-\n[h\xc3\xa9]\n[llo]\n-\nkernel|k|tc\n|a||b|\na||b|c\nabc\n\n' > "$OUT/module.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.module_main.main "$MOD" v3/std/text > "$OUT/module.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/module.want" "$OUT/module.got" || { bad "the text module's example does not write what it should (exit $rc)"; head -8 "$OUT/module.got" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")

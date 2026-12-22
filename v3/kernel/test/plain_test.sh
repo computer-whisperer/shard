@@ -145,9 +145,10 @@ complete v3 v3/pins/readings/structure.shard
 cp "$d/facts" "$d/structure.facts"
 UNCHECKED=--unchecked complete v3 v3/pins/readings/structure.shard
 complete v3/pins/loader/struct_proj v3/pins/loader/struct_proj/main.shard
-# a view's function that takes evidence, a view's opaque type that holds an invariant, and an
-# implementation's function by a measure with its descent proven beside it
-for p in view_evidence view_invariant view_fulfills_obligation; do
+# a view's function that takes evidence, a view's opaque type that holds an invariant, an
+# implementation's function by a measure with its descent proven beside it, and a view that
+# registers the decision of equality at its type: `=` there is the call of the view's function
+for p in view_evidence view_invariant view_fulfills_obligation view_derive_own; do
   complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
   UNCHECKED=--unchecked complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
 done

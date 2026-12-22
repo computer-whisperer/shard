@@ -367,6 +367,10 @@ pub struct Tables {
     pub projs: HashMap<Name, facts::Proj>,
     /// a registered structure's constructor: its fields in order, true for runtime data
     pub ctor_rt: HashMap<Name, Vec<bool>>,
+    /// the decisions of equality a file or a view registered, `(derive T (eq by F))`: the
+    /// type, the procedure, the module that registered it (scope.shard's derivation table,
+    /// its entries of that capability)
+    pub eqs: Vec<(ETy, Name, Name)>,
     /// what was left unread: the identity (or the file), the reason
     pub unread: Vec<(Name, Unread)>,
 }
@@ -398,6 +402,22 @@ impl Tables {
     /// Does the scope see the identity registered under `module`?
     fn in_sight(&self, sc: &Scope, id: &str, module: &str) -> bool {
         sc.sees(module) || self.param_of.get(id).is_some_and(|v| sc.sees(v))
+    }
+
+    /// The decisions `=` reads at a type from this scope (classify.shard derived_eqs):
+    /// Init's own at String where the closure gives it a program, and each registered
+    /// decision whose module the scope sees — an entry is visible wherever its module is.
+    pub fn eqs_in_sight(&self, sc: &Scope) -> Vec<(ETy, Name)> {
+        let mut out = Vec::new();
+        if self.find_decl("String.decEq").is_some() {
+            out.push((ETy::Con("String".to_string(), Vec::new()), "String.decEq".to_string()));
+        }
+        for (ty, f, m) in &self.eqs {
+            if sc.sees(m) {
+                out.push((ty.clone(), f.clone()));
+            }
+        }
+        out
     }
 
     pub fn add_decl(&mut self, d: Decl) {
