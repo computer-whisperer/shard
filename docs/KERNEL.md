@@ -297,7 +297,7 @@ functions), `scope.shard` (name resolution, `renamed_prim`, the derivation table
 The other three roots of the build's inventory are drivers of other areas: `t0.shard` (K over the
 export's chunks), `v3/tools/prove.shard` (the prover's command), `initindex.shard` (the Init index).
 
-#### The Rust bootstrap (`rust_bootstrap/src/`, 7,884 lines; no README)
+#### The Rust bootstrap (`rust_bootstrap/src/`, 7,962 lines; no README)
 
 | file | lines | what it does |
 |---|---|---|
@@ -597,8 +597,8 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
      and expands string literals itself. One believes each computes what the pinned definition
      defines (`k/test/tc_test.shard`: results, large operands, a wrong result for each).
 3. **The engine that runs K.** The Rust bootstrap, `rust_bootstrap/src/`
-   (7,884 lines, 990 of them its unit tests; the crates `lexpr`, `num-bigint`, `num-traits`,
-   `mimalloc`; the Rust compiler): its reader (`plain/`, 5,245 lines) reads K's sources — every
+   (7,962 lines, 1,036 of them its unit tests; the crates `lexpr`, `num-bigint`, `num-traits`,
+   `mimalloc`; the Rust compiler): its reader (`plain/`, 5,277 lines) reads K's sources — every
    name to an identity through the file's scope, K's view linked to its implementation — and the
    evaluator runs them and supplies integer arithmetic and the host calls. What the reader reads
    is compared with the V3 loader's program on every toolchain root (`parity_test.sh`). It reads
@@ -609,7 +609,11 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    closure the reader reads off its form, deciding itself what the loader has K decide — which
    fields are proofs, whether the structure is a type of a program (`plain/structure.rs`) —:
    believed as the rest of the reader is, and held to the loader's text where a closure with
-   one is compared (`plain_test.sh`; no toolchain root declares one). A checker
+   one is compared (`plain_test.sh`; no toolchain root declares one). So with a view: a call
+   of a view's function is read by the `sig`'s own binders — which arguments are written, and
+   which of them are evidence and no part of the program —, and a structure of the
+   implementation takes the place of the view's `sig type` where it is declared, cited or
+   not (the same test, on two pins). A checker
    run as a native binary (`v3/bin/load`, `v3/bin/t0`, …) adds the back end (`lower.shard`,
    `cgen.shard`, `emit.shard`), the runtime `rt.h`, `cc -O2`, and the bootstrap run that wrote the
    C text. The binaries are tied to the bootstrap by comparing outputs byte for byte
@@ -1124,7 +1128,7 @@ Some shell tests keep a scratch root under `v3/` (`v3/NAME_XXXXXX`) and remove i
 | `lower_test.sh` | seven programs as loaded and under `--lowered`: same streams, same exit |
 | `messages_test.sh` | what a refusal says after its reason: the counts of an arm's names, what to do with an `(import Init)` line, the file a refusal inside an implementation names, the row that makes rows unreachable, what to write for `mutual`, `instance`, a bare `true` |
 | `parity_test.sh` | the Rust reader and the loader agree on every toolchain root, and the table of Init's facts in the tree is what the loader prints from K over those roots (above) |
-| `plain_test.sh` | the Rust reader reads twelve closures to the loader's program, byte for byte: calc's, two with records, one with a directory module, the formatter's sources with their two directory modules (their derivation of a size passed over), four of functions that take a function — an instance read from its template's source, and a call at the type arguments its arguments state —, one of calls that stand before their callees, and two on the library's text files (`v3/examples/text`), those three read by a load that checks and once more by the build's reading; on the two readings' fixture every line it prints is the loader's but three of a function the two readings give differently (92 of 105, 8 forms named unread); calc's `main` run on it prints what the loader's run prints, a line that is not UTF-8 among its arguments (a program's arguments are bytes on every engine) |
+| `plain_test.sh` | the Rust reader reads seventeen closures to the loader's program, byte for byte: calc's, two with records, one with a directory module, the formatter's sources with their two directory modules (their derivation of a size passed over), four of functions that take a function — an instance read from its template's source, and a call at the type arguments its arguments state —, one of calls that stand before their callees, three on the library's text files (`v3/examples/text`), two with a `structure` in programs, and two with a view whose function takes evidence — one of them a view's opaque type that a structure of the implementation holds an invariant in (`v3/pins/loader/view_evidence`, `view_invariant`) —; seven of them read by a load that checks and once more by the build's reading, which is given the two views' directories and passes the proofs of their requirements over; on the two readings' fixture every line it prints is the loader's but three of a function the two readings give differently (92 of 105, 8 forms named unread); calc's `main` run on it prints what the loader's run prints, a line that is not UTF-8 among its arguments (a program's arguments are bytes on every engine), and the structure pin's `main` its eleven lines |
 | `path_test.sh` | one example end to end — load, run — and three breaks that must fail |
 | `readings_test.sh` | a `fn`, a lambda it lifts and a supplied `realize` read as programs alone are the programs their elaborated bodies erase to, on one fixture; three controls reported; that reading run; a written proof refused where that reading is the only one; a build's reading over a theorem and a fulfills, passed over, and over functions that take a function, each instance from its template's source; a call at the type arguments its arguments state, in all three readings — a `let`'s binding at the type it states and a type argument that only the type expected of the call fixes among them —, a lambda without its result refused by both loads, and one inside a proof read by both; a theorem of Init taken by its statement in a build's reading, named on the record of what rests on it |
 | `route2_test.sh` | K under `ev` prints what K run directly prints, on 3,000 lines of the export |

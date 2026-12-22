@@ -1540,7 +1540,10 @@
   (measure (Int.natAbs depth) 2 0)
   (let ((sc (fx_scope l f)) (h (form_head s)))
     (load_decl_go
-      (if (bool_and (fx_private f) (bool_or (sym_eq h (sym "fn")) (sym_eq h (sym "type"))))
+      (if
+        (bool_and (fx_private f)
+          (bool_or (sym_eq h (sym "fn"))
+            (bool_or (sym_eq h (sym "type")) (sym_eq h (sym "structure")))))
         (ld_add_form l (form_name sc s) sc s)
         l)
       f
@@ -6906,14 +6909,15 @@
   (if (sym_eq k (sym "type")) (sym "impl_missing_type")
   (if (sym_eq k (sym "fn")) (sym "impl_missing_fn")
   (sym "impl_missing_fulfills"))))
-;; one declaration of the implementation: (type NAME …) implementing a
-;; sig type — its parameter count checked; (fn NAME …) implementing a sig fn
+;; one declaration of the implementation: (type NAME …) or (structure NAME …) implementing a
+;; sig type — its parameter count checked; a structure is the form that holds a proof beside
+;; its data, so a type a view keeps opaque can carry an invariant; (fn NAME …) implementing a sig fn
 ;; — the E signatures compared, the parameter then admitted; (fulfills NAME
 ;; PROOF) — the requirement's statement re-read here, the proof checked or
 ;; pending; anything else the implementation's own
 (fn impl_decl ((l Load) (im Im) (s SExpr)) (Prod Load Im)
   (let ((sc (fx_scope l (im_fx_impl im))) (h (form_head s)))
-    (if (sym_eq h (sym "type"))
+    (if (bool_or (sym_eq h (sym "type")) (sym_eq h (sym "structure")))
       (match (load_decl l (im_fx_impl im) s (derive_depth))
         ((Prod.mk l1 f1)
          (let ((n (form_name sc s)))
@@ -6923,7 +6927,9 @@
               (match (ld_recs_head l1)
                 ((some (RReadErr _ _ _)) (Prod.mk l1 (im_with_fx im f1)))
                 ((some (RLoadErr _ _ _)) (Prod.mk l1 (im_with_fx im f1)))
-                (_ (Prod.mk (check_arity l1 im n sig) (im_mark (im_with_fx im f1) (sym "type") n)))))))))
+                (_
+                  (Prod.mk (check_impl_type (impl_struct_enter l1 f1 h s) im h n sig)
+                    (im_mark (im_with_fx im f1) (sym "type") n)))))))))
     (if (sym_eq h (sym "fn"))
       (let ((n (form_name sc s)))
         (match (load_e_form l (im_fx_impl im) s)
@@ -6952,7 +6958,14 @@
                             (utf8
                               "no such requirement in the view, and no obligation of a measured fn of the implementation")))
                         im))))
-                ((some (SList (cons _ rargs))) (fulfil l im n rargs proof s))
+                ((some (SList (cons _ rargs)))
+                 ;; a load that reads programs alone passes a requirement's proof over, as it
+                 ;; passes a theorem's (passed_over): the load of the same source without the
+                 ;; flag checks it
+                 (if (Load.unchecked l)
+                   (Prod.mk (ld_rec l (RDischarge n (sym "unchecked")))
+                     (im_mark im (sym "requirement") n))
+                   (fulfil l im n rargs proof s)))
                 (_ (Prod.mk l im)))))))
         (_
           (Prod.mk
@@ -7000,6 +7013,27 @@
                 (list nm)))
             ((Accepted _) true)
             (_ false))))))))
+;; A structure that implements a sig type enters the table of program types AT ITS FORM, as a
+;; `type` does by its own: the form's name is scanned as a citation is (scan_form), which
+;; registers it where it is a type a program holds. So what stands under the parameter in the
+;; fork does not turn on whether a later form happens to cite it. A structure that is no such
+;; type — a field of it a function, or at a type that is none — implements no sig type
+(fn impl_struct_enter ((l Load) (f Fx) (h Symbol) (s SExpr)) Load
+  (if (sym_eq h (sym "structure"))
+    (match s
+      ((SList (cons _ (cons x _))) (scan_form l f x))
+      (_ l))
+    l))
+(fn check_impl_type ((l Load) (im Im) (h Symbol) (n Name) (sig SExpr)) Load
+  (if (sym_eq h (sym "structure"))
+    (match (es_info (Load.etab l) n)
+      ((some (EIInd _ _)) (check_arity l im n sig))
+      (_
+        (ld_rec l
+          (RImplErr n (sym "impl_type")
+            (utf8
+              "the implementation's structure is no type of a program: a field of it is a function, or at a type that is none")))))
+    (check_arity l im n sig)))
 ;; (sig type (NAME T…)) against the implementation's (type (NAME T…) …): the parameter count
 ;; — of the admitted inductive, or of the E-only type where the fields cite a built-in with no
 ;; L constant in scope: such a type is an E parameter, as the sealed types of K are

@@ -181,6 +181,54 @@ entries are explained under "Measured" at the end.
   every dependent is conditional on; not a load-wide trust list.
 - ★ `sorry` admits nothing: the theorem is `PENDING` and citing it is refused
   (`pending_obligation`); not an axiom that lets dependents check.
+- A type a view keeps opaque is implemented by a `type` or by a `structure` (2026-12-22),
+  and the structure is how such a type holds an INVARIANT: a `type`'s fields are data by
+  position, and a proof about a field needs the field's name. Not the structure declared
+  in the view in full, which a view may hold: a consumer would then take a value apart,
+  and what the type is made of — a byte's type, a list or some later buffer — would be
+  every consumer's to depend on; behind a `sig type` a consumer has the view's functions
+  and requirements and nothing else (rule 18). The structure stands under the parameter
+  AT ITS FORM, as a `type` does (`v3/meta/loader.shard` `impl_struct_enter`): the form's
+  name is scanned as a citation is, which enters it in the table of program types, and
+  one that is no such type — a field of it a function — is `impl_type`. Not on its first
+  citation, as a structure enters that table anywhere else, and as this was first built:
+  what stands under a parameter would then turn on whether a later form of the
+  implementation happens to name it, and the Rust reader, which has one table for a
+  closure where the loader has a fork an implementation, took a citation from any module
+  for one — a `type` line where the loader printed the parameter's (found by the review
+  of that reader's change, before it was pushed). For the scan to enter it, the test for
+  "a type a program holds" reads a view's `sig type` as no information
+  (`v3/meta/erase.shard` `es_info_ind`): right in the fork, where the environment holds
+  the structure under the parameter's name, and in a consumer, where it holds the
+  parameter. The consumer: the library's text, the first of its modules (`LAW.md` §6,
+  64). Pins `view_invariant`, `view_type_no_program`. Measured (the loader's binary before
+  and after the three changes of this day to views): a checked load of `calc` 14.8567 and
+  14.8567 ×10⁹ instructions, 345,776,461 and 345,778,929 function entries; the reading of
+  the loader's own sources as programs 20.3720 and 20.3723 ×10⁹, 472,921,110 and
+  472,944,142; the same records.
+- A load that reads programs alone passes over the proof of a view's requirement
+  (2026-12-22; `DISCHARGE NAME unchecked`), as it passes a theorem's. It had RUN the proof,
+  with the module's functions programs alone there, so one that unfolds a function or
+  closes by computation failed (`unfold_stuck`, `rfl_failed`) and the load with it; no
+  view a build links stated a requirement, so nothing had met it. Not the proof run where
+  it happens to go through: a build omits what its check checks (`LAW.md` §6, 43), and a
+  proof that passes or fails by what the reading left undefined says nothing.
+- The Rust reader reads a call of a view's function by the SIGNATURE's own binders
+  (2026-12-22; `plain/read.rs`): which arguments a call writes, and which of them are
+  evidence and no part of the program. It had those from the implementation's `fn` alone,
+  whose signature it reads after the consumer's body, and so read the evidence as a
+  program (`unknown_head`) where the loader's two readings drop it. And a structure
+  declared under the name of its view's `sig type` takes the parameter's place where it
+  is declared (`plain/structure.rs` `implement`, called after a file's declarations),
+  the loader's rule above. Trusted code (`LAW.md` §4): some twenty lines, two unit tests
+  — the first fails without the signature's flags —, the pins in `plain_test.sh`, and a
+  review by an agent that did not write them: of 112 closures it wrote, the three
+  readings agree on every one the checking load accepts but twelve, each a difference
+  that stood before the change (`OPEN.md` §1: a view function's type parameter; evidence
+  handed to a function of the load under a build's read; a connective at a binder of a
+  signature K does not hold). On closures the loader REFUSES the reader goes on reading
+  more than it did — it refuses nothing, and a view with evidence was simply unread
+  before.
 
 ## The toolchain as a library
 

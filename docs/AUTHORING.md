@@ -217,7 +217,10 @@ to the loader and to `v3/build.sh` after the root file, so that the implementati
 linked: the record is `DISCHARGE D.f fn` for a linked function and `DISCHARGE D.f defined` where
 the implementation is itself a definition (`tools.shardfmt.print.print`). A view may also state
 `(sig type T)` and `(requirement NAME (BINDERS) STATEMENT)`, proven in the implementation by
-`(fulfills NAME …)` (`v3/pins/loader/view_basic`).
+`(fulfills NAME …)` (`v3/pins/loader/view_basic`). The implementation of a `sig type` is a `type`
+or a `structure`; a structure with a proof field makes it a type that holds an invariant, which a
+consumer's proof has from a requirement and never from the structure
+(`v3/pins/loader/view_invariant`).
 
 ## 9. A binary and its contract
 

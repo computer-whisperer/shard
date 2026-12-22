@@ -1044,6 +1044,17 @@ impl Loader {
         for (s, f) in &scoped {
             read::declare(&mut self.t, s, f);
         }
+        // a structure declared under the name of its view's `sig type` takes the parameter's
+        // place at its form (structure::implement) — after every declaration of the file, so
+        // that the types its fields are at are in the table
+        for (s, f) in &scoped {
+            if head_sym(f) == Some("structure") {
+                if let Some(n) = read::list_of(f).get(1).and_then(|v| v.as_symbol()) {
+                    let id = s.qualify(n);
+                    structure::implement(&mut self.t, &id);
+                }
+            }
+        }
         for (s, f) in &scoped {
             if matches!(head_sym(f), Some("fn" | "extern" | "type" | "sig" | "realize")) {
                 self.t.scan_init(s, f);

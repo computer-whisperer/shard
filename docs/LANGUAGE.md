@@ -352,8 +352,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,369
-  functions — 4,792 of them the rows of a generated table —, it holds 10,253 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,372
+  functions — 4,792 of them the rows of a generated table —, it holds 10,256 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -567,10 +567,24 @@ the rest follow.
 
 | View form | Implemented by | Compared | Record |
 |---|---|---|---|
-| `sig type` | `(type NAME …)` | the number of type parameters; by K, the type's kind | `DISCHARGE NAME type` |
+| `sig type` | `(type NAME …)` or `(structure NAME …)` | the number of type parameters; by K, the type's kind | `DISCHARGE NAME type` |
 | `sig fn` | `(fn NAME …)` | the program signatures: type parameters, parameter types, result type; by K, the definition's type | `DISCHARGE NAME defined` when the fn has a definition, which takes the parameter's place in the fork; `DISCHARGE NAME fn` when it is a program only — linked, nothing proved through it |
 | `requirement` | `(fulfills NAME PROOF)` | PROOF against the statement, re-read in the fork where the sig types are the implementation's; by K, the statement proved | `DISCHARGE NAME proved`; or `IMPL PENDING NAME …` and `DISCHARGE NAME pending` |
 | `theorem` | — | not checked again | — |
+
+**A type a view keeps opaque may hold an invariant.** A `type`'s fields are data alone; a
+`structure` holds a proof beside its data, and as the implementation of a `sig type` it gives the
+view a type no consumer can make but through the view's functions, each value of it carrying the
+proof (`v3/pins/loader/view_invariant`: the view states the invariant as a definition, a `sig fn`
+takes the evidence, which a consumer has by K's evaluation of that definition, and a
+`requirement` gives the invariant back of any value). In programs the structure's proof field is
+erased, as anywhere. The structure stands under the parameter by its form, as a `type` does,
+whether or not a later form cites it; and one that is no type a program holds — a field of it a
+function, or at a type that is none — is `impl_type` (`v3/pins/loader/view_type_no_program`).
+
+**A load that reads programs alone** (`--unchecked`) passes over the proof of a requirement, as
+it passes a theorem's: the record is `DISCHARGE NAME unchecked`, and the load of the same source
+without the flag checks it.
 
 **A discharge is of the view's own type.** What stands under a parameter's name in the fork — the
 implementation's definition, its theorem, its type — must have there the type the consumers were

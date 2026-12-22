@@ -139,7 +139,7 @@ The detail, file by file, is in `KERNEL.md`.
   `Nat.repr` (`v3/std/string.shard`) for the names K composes itself: ruling 43). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
-- The engine that runs K: the Rust bootstrap (about 6,900 lines and the Rust compiler; 5,200
+- The engine that runs K: the Rust bootstrap (about 6,900 lines and the Rust compiler; 5,300
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
   facts about Init's constants it reads them by (`v3/kernel/init.facts`, 178 lines, printed by
@@ -1674,6 +1674,43 @@ admitted that the logic does not derive.
     CI's sweep, replaying, no longer shows that the walk still FINDS these proofs — a run
     asked to find does, on request —; and the kept text holds nothing shared: 231 proofs
     are 28 MB of text in the tree, the lexer's and the parser's 21 of them.
+
+64. *The library's work stands in modules behind views, and a consumer's proof rests on a
+    view's requirements.* (Ruling 63 is the compile system's and stands on its branch.) With
+    the owner's leave — "For List.length we can use the accumulating loop." — the agent had
+    made the library's program for `List.length` Lean's own loop for a count. K accepted the
+    equation, and proofs outside the toolchain stopped: the `reduce` step had stepped a count
+    at a `cons` by the equations of the library's PROGRAM, which were gone
+    (`v3/models/x86/words.shard`, `v3/examples/calc/calc_spec.shard`). The agent took the
+    change back and put three ways on. The owner: "The List.length thing seems to point at a
+    deeper defect we need to figure out first -- the module and view system is designed to
+    give us exactly that modularity. Is there a good reason why we can't make List a module?"
+    The agent tried one — a count behind a view, its loop inside, tied to Lean's definition
+    by a requirement, a consumer's proofs accepted and linked on no parameter —, named what
+    a real one meets, and recommended that `reduce` be taught the equations a module
+    publishes. The owner: "That is a disconnect then, since I had expected all of the work
+    in std to be in modules. Having consumers use (reduce) step into the implementation of
+    std is generically a mistake that was always going to bite, and was exactly why we
+    designed the module system. I don't see why we would want (reduce) to cross over a
+    module's boundary either -- that's what the requirement surface is for. The module can
+    establish requirements that the implementation of the system must fulfill, and a proof
+    that needs that data can rely on said definitions. I do accept that there is more work
+    to be done on modules and views in general". (Given with its reason.) The agent withdrew
+    the step for `reduce` and put an order — the text core of ruling 61 as the library's
+    first module, lists after it with the count's loop inside, the rest an area a landing —:
+    "Yes, build the text core as the first std module". (An assent to a stated order: a
+    checkpoint.) What it settles: `v3/std`, thirteen plain files that day, whose bodies
+    every consumer's proof could step into, is to be directory modules — a function a
+    `sig`, a fact a `requirement`, the proofs inside —; a consumer's proof cites a view's
+    requirements, and no proof step reaches past a view (rule 18). Not ruled, the agent's:
+    that a text's type is OPAQUE in its view, its invariant a field of the structure that
+    implements it; and what the views were mended for that — a structure implements a `sig
+    type`, a load that reads programs alone passes a requirement's proof over, and the Rust
+    reader, which is trusted, reads a view function's call by the signature's binders and
+    lets a structure take a `sig type`'s place (`LANGUAGE.md`, "Views"; `DECISIONS.md`,
+    Files, modules and views). Open, each with who needs it in `OPEN.md` §1: a view's
+    function with a type parameter, and a function that takes a function, neither of which
+    stands behind a view today. Not built: any module of the library.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

@@ -636,6 +636,52 @@ type Stack 0 (Stack.mk Int)
         assert_eq!(eval::eval(&m, &ast::Expr::Call("app.go".into(), vec![])).unwrap(), int(7));
     }
 
+    /// A type a view keeps opaque may hold an invariant: the implementation's `structure`
+    /// takes the place of the view's `sig type`, its proof field erased; and a view's function
+    /// that takes evidence is called with it written and its program passes none — read off
+    /// the `sig`'s own binders, the consumer's call standing before the implementation's fn.
+    #[test]
+    fn view_type_holds_an_invariant() {
+        let view = "(sig type Pos)\n(sig fn Pos.of ((n Nat) (h (< 0 n))) Pos)\n(sig fn Pos.val ((p Pos)) Nat)\n";
+        let imp = "(structure Pos () (n Nat) (ok (< 0 n)))\n(fn Pos.of ((n Nat) (h (< 0 n))) Pos (Pos.mk n h))\n(fn Pos.val ((p Pos)) Nat (Pos.n p))\n";
+        let app = "(import \"lib\")\n(use lib)\n(theorem three_pos () (< 0 3) (by decide))\n(fn three () Pos (Pos.of 3 three_pos))\n(fn back () Nat (Pos.val three))\n";
+        let (root, l) = closure(&[("lib/mod.req.shard", view), ("lib/lib.shard", imp), ("app.shard", app)], "");
+        let _ = std::fs::remove_dir_all(root);
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        assert_eq!(
+            plain::out::dump(&l.t),
+            "fn Pos.of 0 (Nat) Pos (Pos.mk #0)
+fn Pos.val 0 (Pos) Nat (match #0 ((Pos.mk _) #0))
+fn back 0 () Nat (Pos.val (three))
+fn three 0 () Pos (Pos.of 3)
+type Pos 0 (Pos.mk Nat)
+"
+        );
+        let m = plain::out::module(&l.t);
+        assert_eq!(eval::eval(&m, &ast::Expr::Call("app.back".into(), vec![])).unwrap(), int(3));
+    }
+
+    /// A structure stands under its view's `sig type` by its form, as a `type` does: where
+    /// no program form cites it — here `A`, which only a field of `B` is at —, and by no
+    /// citation from another module.
+    #[test]
+    fn view_structure_stands_at_its_form() {
+        let view = "(sig type A)\n(sig type B)\n(sig fn B.get ((b B)) Nat)\n";
+        let imp = "(structure A () (n Nat) (ok (< 0 n)))\n(structure B () (a A) (kk Nat))\n(fn B.get ((b B)) Nat (match b ((B.mk a k) k)))\n";
+        let app = "(import \"lib\")\n(use lib)\n(fn c ((b B)) Nat (B.get b))\n";
+        let (root, l) = closure(&[("lib/mod.req.shard", view), ("lib/lib.shard", imp), ("app.shard", app)], "");
+        let _ = std::fs::remove_dir_all(root);
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        assert_eq!(
+            plain::out::dump(&l.t),
+            "fn B.get 0 (B) Nat (match #0 ((B.mk _ _) #0))
+fn c 0 (B) Nat (B.get #0)
+type A 0 (A.mk Nat)
+type B 0 (B.mk A Nat)
+"
+        );
+    }
+
     /// Names are identities: a module per file, a citation through `use`,
     /// a file's own types opened.
     #[test]
