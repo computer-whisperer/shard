@@ -318,7 +318,11 @@ bare `true` without it is `unknown_constant: true: Init's constructor is Bool.tr
 Bool.true, or open the namespace with (use Init.Bool)` (pin `bool_bare`).
 Besides, every `type` a file declares opens its constructors for that whole file. A `(use PREFIX)`
 that no name in the file could need is reported as `UNUSED MODULE use=PREFIX,…` (an Init namespace
-is listed without `Init.`); it is not an error.
+is listed without `Init.`); it is not an error. The names of the blocks the file's sidecar holds
+count as the file's own (pins `use_unused`, `use_sidecar`). The names of a proof a build gives to
+one of the file's `auto`s do not: a claim's report can name a line that only the proofs kept
+beside it need (`LAW.md` §6, 62; `OPEN.md` §1), so no line of a claim is deleted on the report
+alone.
 
 `import`, `use` and `trusts` are the **directives**; `(trusts NAME…)` widens its own file's
 assumption policy ("Acceptance: axioms and policy"). By convention the directives lead the file;
