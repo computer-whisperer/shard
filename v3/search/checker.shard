@@ -11,11 +11,20 @@
 ;;;   a constant            its number in a table of the names met, whatever its universes
 ;;;   a hypothesis          its place among the goal's hypotheses
 ;;;   a numeral             itself
-;;;   an application        its head, which is none, over its arguments, every one written
-;;;   a binder of a fact    a variable where something after it names it, else a premise
-;;;   anything that binds — a function written out, a quantified statement inside a
-;;;   statement —, a sort, a projection, a text: a TOKEN, the same number for the same term;
-;;;   and a fact that holds such a part over one of its own variables is left out.
+;;;   an application        the function applied to one argument, every argument written
+;;;   a binder              "for every x of this domain, the body", the body naming it by
+;;;                         how many binders out it stands: a quantified statement and an
+;;;                         implication alike. It says whether its domain is a proposition
+;;;                         (the checker's goal then has a hypothesis more) and whether its
+;;;                         body names it (a fact applied leaves it to matching, else it is
+;;;                         a premise)
+;;;   a function written out, a sort, a projection, a text: a TOKEN, the same number for the
+;;;   same term; and a statement that holds such a part over one of its own binders is left
+;;;   out.
+;;; A hypothesis or a lemma is handed over as its STATEMENT; what a fact of it is — which
+;;; binder a variable, which a premise, what it concludes — is the checker's to say
+;;; (v3/search/proof/fact.shard), in one place for a hypothesis of the theorem and one a goal
+;;; introduces.
 ;;; A lemma's statement is read in the spelling a goal has (it is made a goal and opened),
 ;;; since a goal is stated in the toolchain's one spelling and a lemma in Init's.
 ;;; The search answers a proof tree; the checker says what its picks were
@@ -39,8 +48,10 @@
 (use Init.Option none some)
 (use meta)
 (use kernel.expr)
+(use kernel.expr.BinderInfo)
 (use kernel.expr.Expr)
 (use kernel.expr.Literal)
+(use kernel.level)
 (use kernel.level.Level)
 (use kernel.name)
 (use kernel.name.Name)
@@ -77,16 +88,17 @@
 (fn v_con ((k Int)) Val (v_tm (utf8 "TCon") k))
 (fn v_loc ((k Int)) Val (v_tm (utf8 "TLoc") k))
 (fn v_num ((k Int)) Val (v_tm (utf8 "TNum") k))
-(fn v_var ((k Int)) Val (v_tm (utf8 "TVar") k))
 (fn v_tok ((k Int)) Val (v_tm (utf8 "TTok") k))
-(fn v_ap ((f Val) (xs (List Val))) Val
-  (VCtor (ck_text (utf8 "search.proof.term.Tm.TAp")) (list f (v_list xs))))
-(fn v_fact ((i Int) (n Int) (prems (List Val)) (concl Val)) Val
-  (VCtor (ck_text (utf8 "search.proof.term.Fact.Fact"))
-    (list (VInt i) (VInt n) (v_list prems) concl)))
-(fn v_problem ((hs (List Val)) (ls (List Val)) (t Val) (d Int) (nm Val)) Val
+(fn v_bnd ((k Int)) Val (v_tm (utf8 "TBnd") k))
+(fn v_ap ((f Val) (x Val)) Val (VCtor (ck_text (utf8 "search.proof.term.Tm.TAp")) (list f x)))
+(fn v_bool ((b Bool)) Val (VCtor (ck_text (if b (utf8 "Bool.true") (utf8 "Bool.false"))) nil))
+(fn v_pi ((prop Bool) (named Bool) (d Val) (b Val)) Val
+  (VCtor (ck_text (utf8 "search.proof.term.Tm.TPi")) (list (v_bool prop) (v_bool named) d b)))
+;; a statement under its number: a hypothesis's place, a lemma's in its kit
+(fn v_stated ((i Int) (t Val)) Val (VCtor (ck_text (utf8 "Prod.mk")) (list (VInt i) t)))
+(fn v_problem ((hs (List Val)) (ls (List Val)) (t Val) (d Int) (nm Val) (n Int)) Val
   (VCtor (ck_text (utf8 "search.proof.check.Problem.Problem"))
-    (list (v_list hs) (v_list ls) t (VInt d) nm)))
+    (list (v_list hs) (v_list ls) t (VInt d) nm (VInt n))))
 (fn v_names ((eq Int) (lt Int) (le Int)) Val
   (VCtor (ck_text (utf8 "search.proof.check.Names.Names")) (list (VInt eq) (VInt lt) (VInt le))))
 
@@ -141,17 +153,46 @@
 (fn ck_place ((tb CkT) (id Int)) (Option Int)
   (match tb
     ((CkT _ _ _ _ ls) (ck_place_go ls id 0))))
-(fn ck_nth ((xs (List Val)) (i Nat)) (Option Val)
-  (match xs
-    (nil none)
-    ((cons x r) (if (= i 0) (some x) (ck_nth r (- i 1))))))
 
 ;; ---- a term translated ----------------------------------------------------------------------------------
-;; `env`: what the bound variables stand for, the innermost first. None: the term holds a
-;; part that binds over one of them, or a local that is no hypothesis of the goal
-(fn ck_tm ((tb CkT) (env (List Val)) (e Expr)) (Prod CkT (Option Val))
+;; a binder passed on the way down: its name, its kind, its domain
+(type CkB (CkB Name BinderInfo Expr))
+(fn ck_lams ((bs (List CkB)) (e Expr)) Expr
+  (match bs
+    (nil e)
+    ((cons (CkB n bi dm) r) (ck_lams r (mk_lam n bi dm e)))))
+(fn ck_end ((t Expr)) Expr
+  (match t
+    ((Pi _ _ _ _ b) (ck_end b))
+    (_ t)))
+;; is a level the propositions': 0 as written, or one that comes to it
+(fn ck_lvl_zero ((l Level)) Bool
+  (match l
+    (LZero true)
+    ((LIMax _ b) (ck_lvl_zero b))
+    ((LMax a b) (if (ck_lvl_zero a) (ck_lvl_zero b) false))
+    (_ false)))
+(fn ck_sort_zero ((t Expr)) Bool
+  (match t
+    ((Expr.Sort _ l) (ck_lvl_zero l))
+    (_ false)))
+;; is a binder's domain a proposition: its sort, read under the binders before it (`bs`, the
+;; innermost first). A domain that ends in a sort — a predicate's type, a type of types — is
+;; none, and is not asked about
+(fn ck_dom_prop ((st Proof) (bs (List CkB)) (dm Expr)) Bool
+  (match (ck_end dm)
+    ((Expr.Sort _ _) false)
+    (_
+      (match (type_of st (ck_lams bs dm))
+        ((Prod.mk st1 (some ty)) (ck_sort_zero (ck_end (resolved st1 ty))))
+        (_ false)))))
+;; `bs`: the binders passed, the innermost first. `lead`: the term is a fact's statement and
+;; this its leading binders — which a fact opens and no goal introduces, so whether such a
+;; binder's domain is a proposition is not asked. None: the term holds a part that binds
+;; over one of its binders and is no statement, or a local that is no hypothesis of the goal
+(fn ck_tm ((st Proof) (tb CkT) (bs (List CkB)) (lead Bool) (e Expr)) (Prod CkT (Option Val))
   (match e
-    ((BVar _ i) (Prod.mk tb (ck_nth env i)))
+    ((BVar _ i) (Prod.mk tb (some (v_bnd (Int.ofNat i)))))
     ((FVar _ id)
      (match (ck_place tb id)
        ((some k) (Prod.mk tb (some (v_loc k))))
@@ -161,38 +202,30 @@
        ((Prod.mk tb1 c) (Prod.mk tb1 (some (v_con c))))))
     ((Lit _ (LitNat k)) (Prod.mk tb (some (v_num k))))
     ((App _ _ _)
-     (match (ck_tm tb env (get_app_fn e))
+     (match (ck_tm st tb bs false (get_app_fn e))
        ((Prod.mk tb1 none) (Prod.mk tb1 none))
-       ((Prod.mk tb1 (some f))
-        (match (ck_tms tb1 env (get_app_args e) nil)
+       ((Prod.mk tb1 (some f)) (ck_aps st tb1 bs (get_app_args e) f))))
+    ((Pi _ n bi dm b)
+     (match (ck_tm st tb bs false dm)
+       ((Prod.mk tb1 none) (Prod.mk tb1 none))
+       ((Prod.mk tb1 (some d))
+        (match (ck_tm st tb1 (cons (CkB n bi dm) bs) lead b)
           ((Prod.mk tb2 none) (Prod.mk tb2 none))
-          ((Prod.mk tb2 (some xs)) (Prod.mk tb2 (some (v_ap f xs))))))))
+          ((Prod.mk tb2 (some body))
+           (Prod.mk tb2
+             (some (v_pi (if lead false (ck_dom_prop st bs dm)) (has_loose_bvar b 0) d body))))))))
     (_
       (if (has_loose_bvars e) (Prod.mk tb none)
       (match (ck_tok tb e)
         ((Prod.mk tb1 k) (Prod.mk tb1 (some (v_tok k)))))))))
-(fn ck_tms ((tb CkT) (env (List Val)) (es (List Expr)) (acc (List Val)))
-  (Prod CkT (Option (List Val)))
+;; a function over its arguments, one at a time
+(fn ck_aps ((st Proof) (tb CkT) (bs (List CkB)) (es (List Expr)) (f Val)) (Prod CkT (Option Val))
   (match es
-    (nil (Prod.mk tb (some (rev acc))))
+    (nil (Prod.mk tb (some f)))
     ((cons e r)
-     (match (ck_tm tb env e)
+     (match (ck_tm st tb bs false e)
        ((Prod.mk tb1 none) (Prod.mk tb1 none))
-       ((Prod.mk tb1 (some v)) (ck_tms tb1 env r (cons v acc)))))))
-;; a statement as a fact, its number `i`: each leading binder a variable where what follows
-;; names it, else a premise; `n` the variables so far, `prems` the premises, the latest first
-(fn ck_fact ((tb CkT) (i Int) (t Expr) (env (List Val)) (n Int) (prems (List Val)))
-  (Prod CkT (Option Val))
-  (match t
-    ((Pi _ _ _ dom body)
-     (if (has_loose_bvar body 0) (ck_fact tb i body (cons (v_var n) env) (+ n 1) prems)
-     (match (ck_tm tb env dom)
-       ((Prod.mk tb1 none) (Prod.mk tb1 none))
-       ((Prod.mk tb1 (some p)) (ck_fact tb1 i body (cons (v_num 0) env) n (cons p prems))))))
-    (_
-      (match (ck_tm tb env t)
-        ((Prod.mk tb1 none) (Prod.mk tb1 none))
-        ((Prod.mk tb1 (some c)) (Prod.mk tb1 (some (v_fact i n (rev prems) c))))))))
+       ((Prod.mk tb1 (some x)) (ck_aps st tb1 bs r (v_ap f x)))))))
 
 ;; ---- a goal made ready, and its facts ---------------------------------------------------------------
 (fn ck_count_pis ((t Expr)) Int
@@ -217,12 +250,10 @@
 ;; is a term a proposition: its type the sort of propositions
 (fn ck_is_prop ((st Proof) (t Expr)) Bool
   (match (type_of st t)
-    ((Prod.mk st1 (some s))
-     (match (resolved st1 s)
-       ((Expr.Sort _ LZero) true)
-       (_ false)))
+    ((Prod.mk st1 (some s)) (ck_sort_zero (resolved st1 s)))
     (_ false)))
-;; the hypotheses that are facts, the latest first: `i` the place of the next
+;; the statements of the hypotheses that are facts, each under its place, the latest first:
+;; `i` the place of the next
 (fn ck_hyps ((st Proof) (tb CkT) (hs (List Expr)) (i Int) (acc (List Val))) (Prod CkT (List Val))
   (match hs
     (nil (Prod.mk tb acc))
@@ -231,8 +262,8 @@
        ((Prod.mk st1 (some ty0))
         (let ((ty (resolved st1 ty0)))
           (if (ck_is_prop st ty)
-            (match (ck_fact tb i ty nil 0 nil)
-              ((Prod.mk tb1 (some f)) (ck_hyps st tb1 r (+ i 1) (cons f acc)))
+            (match (ck_tm st tb nil true ty)
+              ((Prod.mk tb1 (some f)) (ck_hyps st tb1 r (+ i 1) (cons (v_stated i f) acc)))
               ((Prod.mk tb1 none) (ck_hyps st tb1 r (+ i 1) acc)))
             (ck_hyps st tb r (+ i 1) acc))))
        (_ (ck_hyps st tb r (+ i 1) acc))))))
@@ -252,8 +283,8 @@
        ((Const _ n _) (statement_of st n))
        (_ (statement_of st (ck_name l)))))
     ((Refused _ _) (statement_of st (ck_name l)))))
-;; the kit's lemmas as facts, in order, each under its place in the kit; one the session does
-;; not hold, or that is not plain, is left out
+;; the statements of the kit's lemmas, in order, each under its place in the kit; one the
+;; session does not hold, or that is not plain, is left out
 (fn ck_lemmas ((st Proof) (tb CkT) (ls (List Symbol)) (i Int) (acc (List Val)))
   (Prod CkT (List Val))
   (match ls
@@ -262,8 +293,8 @@
      (match (ck_statement st l)
        (none (ck_lemmas st tb r (+ i 1) acc))
        ((some t)
-        (match (ck_fact tb i (ck_spelled st t) nil 0 nil)
-          ((Prod.mk tb1 (some f)) (ck_lemmas st tb1 r (+ i 1) (cons f acc)))
+        (match (ck_tm st tb nil true (ck_spelled st t))
+          ((Prod.mk tb1 (some f)) (ck_lemmas st tb1 r (+ i 1) (cons (v_stated i f) acc)))
           ((Prod.mk tb1 none) (ck_lemmas st tb1 r (+ i 1) acc))))))))
 ;; a question as the checker's problem, and how many lemmas of the kit it holds; none where
 ;; the target is not plain. `d`: the depth its premises may nest to
@@ -274,7 +305,7 @@
        ((Prod.mk tb1 hs)
         (match (ck_lemmas st1 tb1 kit 0 nil)
           ((Prod.mk tb2 ls)
-           (match (ck_tm tb2 nil t)
+           (match (ck_tm st1 tb2 nil false t)
              ((Prod.mk _ none) none)
              ((Prod.mk tb3 (some tv))
               (some
@@ -282,7 +313,8 @@
                   (v_problem hs ls tv d
                     (v_names (ck_con_known tb3 (n1 (sym "Eq")))
                       (ck_con_known tb3 (n2 (sym "Nat") (sym "lt")))
-                      (ck_con_known tb3 (n2 (sym "Nat") (sym "le")))))
+                      (ck_con_known tb3 (n2 (sym "Nat") (sym "le"))))
+                    (Int.ofNat (List.length hyps)))
                   (List.length ls))))))))))))
 
 ;; ---- the proof run again --------------------------------------------------------------------------------

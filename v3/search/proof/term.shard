@@ -1,21 +1,26 @@
-;;; v3/search/proof/term.shard — PLAIN TERMS, FACTS AND MATCHING: what a proof checker run by
-;;; the search (check.shard; `v3/search/README.md`, "A proof checked by subject code") is
+;;; v3/search/proof/term.shard — PLAIN TERMS AND MATCHING: what a proof checker run by the
+;;; search (check.shard; `v3/search/README.md`, "A proof checked by subject code") is
 ;;; written over. Subject code: ordinary shard that the search's machine interprets, and no
 ;;; part of the toolchain. It holds none of the toolchain's values: whoever asks for a proof
-;;; translates the theorem into these (findproof.shard), and what is found is run again by
-;;; the toolchain's own proof steps and checked by K.
+;;; translates the theorem into these (v3/search/checker.shard), and what is found is run
+;;; again by the toolchain's own proof steps and checked by K.
 ;;;
-;;; A TERM (`Tm`) is a statement or a part of one with nothing bound inside it: a constant, a
-;;; local of the theorem, a numeral, a variable, or a head applied. A part that binds a
-;;; variable of its own — a function written out, a quantified premise — is a TOKEN: a number
-;;; its asker gave it, the same number for the same term, and the checker never looks inside.
-;;; A FACT (`Fact`) is a hypothesis or a lemma as stated: its number, how many variables it
-;;; has, its premises in the order written, and what it concludes, the variables numbered
-;;; from 0. A fact is APPLIED with its variables moved past every variable in use (`shift`).
+;;; A TERM (`Tm`) is a statement or a part of one: a constant, a local, a numeral, a
+;;; variable, a function applied to ONE argument — `f a b` is `(f a)` applied to `b`, so a
+;;; description applied to a memory is matched as it is written, part for part —, and a
+;;; BINDER, "for every x of this domain, the body": a quantified statement and an implication
+;;; are both one, the body naming its binder (`TBnd`, counted from the innermost) or not.
+;;; A binder says of itself whether its domain is a proposition (then a goal that introduces
+;;; it has a hypothesis more) and whether its body names it (then a fact that is applied
+;;; leaves it to matching; else it is a premise). A function written out, a sort, a text are
+;;; TOKENS: a number the asker gave, the same number for the same term, never looked into.
 ;;; MATCHING is first-order unification (`unify`): a variable stands for a term once and for
-;;; all, kept in a table (`Subst`: what is bound, and the next variable free); a variable
-;;; never stands for a term that holds it. Two constants are one where their numbers are —
-;;; a definition is not unfolded, and nothing is computed.
+;;; all, kept in a table; it never stands for a term that holds it, nor for one that names a
+;;; binder it is not under; no function is made up for one. Two constants are one where
+;;; their numbers are — a definition is not unfolded, and nothing is computed.
+;;; THE TABLE (`Subst`): what the variables bound so far stand for, the next variable free,
+;;; and the next local free — a goal that introduces a binder makes a local no other goal
+;;; has.
 
 (use Init.Bool false true)
 (use Init.List cons nil)
@@ -23,33 +28,36 @@
 
 (type Tm
   (TCon Int)  ; a constant, by the number its asker gave it
-  (TLoc Int)  ; a local of the theorem, by its place among the hypotheses
+  (TLoc Int)  ; a local: a hypothesis of the theorem by its place, or one a goal introduced
   (TNum Int)  ; a natural-number numeral
-  (TVar Int)  ; a variable: a fact's own as stated, or one an application made
+  (TVar Int)  ; a variable an application made
   (TTok Int)  ; a term not looked into: equal numbers, equal terms
-  (TAp Tm (List Tm)))  ; a head that is no application, applied to one argument or more
-(type Fact (Fact Int Int (List Tm) Tm))
-;; what the variables bound so far stand for, the latest first, and the next variable
-(type Subst (Subst (List (Prod Int Tm)) Int))
-;; what an action that went through leaves: the table after it, and the goals left in the
-;; order they are to be proven
+  (TBnd Int)  ; the binder so many binders out, the innermost 0
+  (TAp Tm Tm)  ; a function applied to one argument
+  (TPi Bool Bool Tm Tm))  ; is the domain a proposition, does the body name the binder, the domain, the body
+(type Subst (Subst (List (Prod Int Tm)) Int Int))
+;; what an action that went through leaves: the table after it, and the statements left to
+;; prove, in the order they are to be proven, each a goal under the hypotheses of the goal
+;; the action was taken on
 (type Went (Went Subst (List Tm)))
 
-(fn rev_tms ((xs (List Tm)) (acc (List Tm))) (List Tm)
+(fn nth_tm ((xs (List Tm)) (i Int)) (Option Tm)
   (measure (struct xs))
   (match xs
-    (nil acc)
-    ((cons x r) (rev_tms r (cons x acc)))))
-;; a fact's term with its variables moved up by `k`
-(fn shift ((k Int) (t Tm)) Tm
+    (nil none)
+    ((cons x r) (if (= i 0) (some x) (nth_tm r (- i 1))))))
+;; a term with the binders it names from outside given: `env` what they stand for, the
+;; innermost first, `k` the binders of the term's own passed on the way
+(fn inst ((env (List Tm)) (k Int) (t Tm)) Tm
   (match t
-    ((TVar v) (TVar (+ k v)))
-    ((TAp f xs) (TAp (shift k f) (shift_all k xs)))
+    ((TBnd j)
+     (if (< j k) t
+     (match (nth_tm env (- j k))
+       ((some u) u)
+       (none t))))
+    ((TAp f x) (TAp (inst env k f) (inst env k x)))
+    ((TPi p n d b) (TPi p n (inst env k d) (inst env (+ k 1) b)))
     (_ t)))
-(fn shift_all ((k Int) (ts (List Tm))) (List Tm)
-  (match ts
-    (nil nil)
-    ((cons t r) (cons (shift k t) (shift_all k r)))))
 (fn bound ((bs (List (Prod Int Tm))) (v Int)) (Option Tm)
   (measure (struct bs))
   (match bs
@@ -63,17 +71,17 @@
        ((some u) (root bs u))
        (none t)))
     (_ t)))
-(fn occurs ((bs (List (Prod Int Tm))) (v Int) (t Tm)) Bool
+;; may a variable not stand for a term: the term holds it, or names a binder `k` binders or
+;; more out
+(fn occurs ((bs (List (Prod Int Tm))) (v Int) (k Int) (t Tm)) Bool
   (match (root bs t)
     ((TVar w) (= v w))
-    ((TAp f xs) (if (occurs bs v f) true (occurs_any bs v xs)))
+    ((TBnd j) (if (< j k) false true))
+    ((TAp f x) (if (occurs bs v k f) true (occurs bs v k x)))
+    ((TPi _ _ d b) (if (occurs bs v k d) true (occurs bs v (+ k 1) b)))
     (_ false)))
-(fn occurs_any ((bs (List (Prod Int Tm))) (v Int) (ts (List Tm))) Bool
-  (match ts
-    (nil false)
-    ((cons t r) (if (occurs bs v t) true (occurs_any bs v r)))))
 (fn bind ((bs (List (Prod Int Tm))) (v Int) (t Tm)) (Option (List (Prod Int Tm)))
-  (if (occurs bs v t) none (some (cons (Prod.mk v t) bs))))
+  (if (occurs bs v 0 t) none (some (cons (Prod.mk v t) bs))))
 ;; the table under which two terms are one, or none
 (fn unify ((bs (List (Prod Int Tm))) (a Tm) (b Tm)) (Option (List (Prod Int Tm)))
   (match (root bs a)
@@ -104,50 +112,52 @@
      (match b
        ((TTok y) (if (= x y) (some bs) none))
        (_ none)))
-    ((TAp f xs)
+    ((TBnd x)
      (match b
-       ((TAp g ys)
+       ((TBnd y) (if (= x y) (some bs) none))
+       (_ none)))
+    ((TAp f x)
+     (match b
+       ((TAp g y)
         (match (unify bs f g)
-          ((some b1) (unify_all b1 xs ys))
+          ((some b1) (unify b1 x y))
+          (none none)))
+       (_ none)))
+    ((TPi _ _ d1 e1)
+     (match b
+       ((TPi _ _ d2 e2)
+        (match (unify bs d1 d2)
+          ((some b1) (unify b1 e1 e2))
           (none none)))
        (_ none)))
     ((TVar _) none)))
-(fn unify_all ((bs (List (Prod Int Tm))) (xs (List Tm)) (ys (List Tm)))
-  (Option (List (Prod Int Tm)))
-  (match xs
-    (nil
-      (match ys
-        (nil (some bs))
-        (_ none)))
-    ((cons x xr)
-     (match ys
-       ((cons y yr)
-        (match (unify bs x y)
-          ((some b1) (unify_all b1 xr yr))
-          (none none)))
-       (nil none)))))
 
 ;; ---- what a statement concludes: its key ----------------------------------------------------------
-;; the constant at the head of a statement, and for an equation the constant at the head of
-;; its left side; -1 where no constant stands there — a local, a variable, a token. A fact is
-;; tried on a goal only where the two keys fit: each half the same, or one of the two open.
-;; `eq`: the number of the equation's constant
+;; the constant at the head of what a statement concludes, and for an equation the constant
+;; at the head of its left side; -1 where no constant stands there — a local, a variable, a
+;; binder's name, a token. A fact is tried on a goal only where the two keys fit: each half
+;; the same, or one of the two open. `eq`: the number of the equation's constant
 (type Key (Key Int Int))
 (fn head_con ((bs (List (Prod Int Tm))) (t Tm)) Int
   (match (root bs t)
     ((TCon c) c)
-    ((TAp f _)
-     (match (root bs f)
-       ((TCon c) c)
-       (_ -1)))
+    ((TAp f _) (head_con bs f))
     (_ -1)))
+;; the last two arguments of an application: an equation's sides, a comparison's
+(fn sides ((bs (List (Prod Int Tm))) (t Tm)) (Option (Prod Tm Tm))
+  (match (root bs t)
+    ((TAp f r)
+     (match (root bs f)
+       ((TAp _ l) (some (Prod.mk l r)))
+       (_ none)))
+    (_ none)))
 (fn key_of ((bs (List (Prod Int Tm))) (eq Int) (t Tm)) Key
   (let ((h (head_con bs t)))
     (Key h
       (if (= h eq)
-        (match (root bs t)
-          ((TAp _ (cons _ (cons l _))) (head_con bs l))
-          (_ -1))
+        (match (sides bs t)
+          ((some (Prod.mk l _)) (head_con bs l))
+          (none -1))
         -1))))
 (fn half_fits ((a Int) (b Int)) Bool
   (if (= a -1) true
@@ -158,3 +168,13 @@
     ((Key h1 l1)
      (match b
        ((Key h2 l2) (if (half_fits h1 h2) (half_fits l1 l2) false))))))
+;; what a statement concludes, under its binders
+(fn concl ((bs (List (Prod Int Tm))) (t Tm)) Tm
+  (match (root bs t)
+    ((TPi _ _ _ b) (concl bs b))
+    (u u)))
+;; has a statement a premise: a binder its body does not name
+(fn has_prem ((bs (List (Prod Int Tm))) (t Tm)) Bool
+  (match (root bs t)
+    ((TPi _ named _ b) (if named (has_prem bs b) true))
+    (_ false)))

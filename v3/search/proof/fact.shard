@@ -1,12 +1,21 @@
-;;; v3/search/proof/fact.shard — THE ACTION "BY A FACT", for a proof checker run by the search
-;;; (check.shard): a hypothesis or a lemma applied to a goal. What the fact concludes, its
-;;; variables moved past every variable in use, is matched with the goal's target
-;;; (term.shard `unify`); its premises are the goals left, the last first — a premise names
-;;; what the conclusion left open, and the later premises of a fact as written are the ones
-;;; that settle it. Subject code: ordinary shard the search's machine interprets.
+;;; v3/search/proof/fact.shard — FACTS, for a proof checker run by the search (check.shard): a
+;;; statement held as a fact, THE ACTION "BY A FACT", and a goal MADE READY. Subject code:
+;;; ordinary shard the search's machine interprets.
 ;;;
-;;; WHICH FACTS ARE TRIED (`fitting`): those whose key fits the goal's (term.shard `Key`), in
-;;; the order given, and where no level is left for a premise only those that have none.
+;;; A FACT (`Fact`) is a hypothesis or a lemma: its number — a hypothesis's place among its
+;;; goal's, a lemma's in its kit —, the key of what it concludes (term.shard `Key`), whether
+;;; it has a premise, and its statement as given.
+;;; A FACT APPLIED (`by_fact`): each leading binder of the statement is opened — one its body
+;;; names as a new variable, one it does not as a PREMISE, a statement left to prove —, and
+;;; what the statement then concludes is matched with the goal's target (term.shard
+;;; `unify`). The premises are the goals left, the last first: a premise names what the
+;;; conclusion left open, and the later premises of a fact as written are the ones that
+;;; settle it. A premise may itself be quantified: it is a goal like any other.
+;;; WHICH FACTS ARE TRIED (`fitting`): those whose key fits the goal's, in the order given,
+;;; and where no level is left for a premise only those that have none.
+;;; A GOAL MADE READY (`ready`): the leading binders of its target introduced, each a local
+;;; no other goal has, and each whose domain is a proposition a hypothesis more, at the next
+;;; place — the latest hypothesis first. So a goal carries its own hypotheses.
 
 (import "term.shard")
 (use Init.Bool false true)
@@ -14,35 +23,73 @@
 (use Init.Option none some)
 (use search.proof.term)
 (use search.proof.term.Tm)
-(use search.proof.term.Fact)
 (use search.proof.term.Subst)
 (use search.proof.term.Went)
 
-;; may a fact with these premises be applied where `d` levels are left
-(fn has_level ((prems (List Tm)) (d Int)) Bool
-  (match prems
-    (nil true)
-    (_ (< 0 d))))
+(type Fact (Fact Int Key Bool Tm))
+(fn fact_of ((bs (List (Prod Int Tm))) (eq Int) (i Int) (t Tm)) Fact
+  (Fact i (key_of bs eq (concl bs t)) (has_prem bs t) t))
+;; statements with their numbers as facts, in the order given
+(fn facts_of ((eq Int) (xs (List (Prod Int Tm)))) (List Fact)
+  (measure (struct xs))
+  (match xs
+    (nil nil)
+    ((cons (Prod.mk i t) r) (cons (fact_of nil eq i t) (facts_of eq r)))))
+(fn fact_number ((f Fact)) Int
+  (match f
+    ((Fact i _ _ _) i)))
+;; may a fact be applied where `d` levels are left: one with a premise only where one is
+(fn has_level ((prem Bool) (d Int)) Bool (if prem (< 0 d) true))
 ;; of these facts, in order, those tried on a goal whose key is `k`, `d` levels left
-(fn fitting ((fs (List Fact)) (eq Int) (k Key) (d Int)) (List Fact)
+(fn fitting ((fs (List Fact)) (k Key) (d Int)) (List Fact)
   (measure (struct fs))
   (match fs
     (nil nil)
     ((cons f r)
      (match f
-       ((Fact _ _ prems concl)
-        (if (key_fits (key_of nil eq concl) k)
-          (if (has_level prems d) (cons f (fitting r eq k d)) (fitting r eq k d))
-          (fitting r eq k d)))))))
-;; a fact applied to a target
+       ((Fact _ fk prem _)
+        (if (key_fits fk k) (if (has_level prem d) (cons f (fitting r k d)) (fitting r k d))
+        (fitting r k d)))))))
+
+;; ---- a fact applied ---------------------------------------------------------------------------------
+;; a statement opened: the next variable free, its premises, the last first — each as
+;; written, with what the binders before it stand for —, and what it concludes
+(type Opened (Opened Int (List (Prod (List Tm) Tm)) Tm))
+(fn opened
+  ((bs (List (Prod Int Tm))) (t Tm) (env (List Tm)) (nx Int) (prems (List (Prod (List Tm) Tm))))
+  Opened
+  (match (root bs t)
+    ((TPi _ named dom body)
+     (if named (opened bs body (cons (TVar nx) env) (+ nx 1) prems)
+     (opened bs body (cons (TNum 0) env) nx (cons (Prod.mk env dom) prems))))
+    (u (Opened nx prems (inst env 0 u)))))
+(fn insts ((ps (List (Prod (List Tm) Tm)))) (List Tm)
+  (measure (struct ps))
+  (match ps
+    (nil nil)
+    ((cons (Prod.mk env t) r) (cons (inst env 0 t) (insts r)))))
 (fn by_fact ((f Fact) (t Tm) (s Subst)) (Option Went)
   (match f
-    ((Fact _ n prems concl)
+    ((Fact _ _ _ st)
      (match s
-       ((Subst bs nx)
-        (match (unify bs (shift nx concl) t)
-          (none none)
-          ((some b1) (some (Went (Subst b1 (+ nx n)) (rev_tms (shift_all nx prems) nil))))))))))
-(fn fact_number ((f Fact)) Int
-  (match f
-    ((Fact i _ _ _) i)))
+       ((Subst bs nx nl)
+        (match (opened bs st nil nx nil)
+          ((Opened nx1 prems c)
+           (match (unify bs c t)
+             (none none)
+             ((some b1) (some (Went (Subst b1 nx1 nl) (insts prems))))))))))))
+
+;; ---- a goal made ready --------------------------------------------------------------------------------
+;; the table, the goal's hypotheses that are facts, the latest first, how many hypotheses it
+;; has, and its target
+(type Ready (Ready Subst (List Fact) Int Tm))
+(fn ready ((eq Int) (s Subst) (hs (List Fact)) (np Int) (t Tm) (env (List Tm))) Ready
+  (match s
+    ((Subst bs nx nl)
+     (match (root bs t)
+       ((TPi prop _ dom body)
+        (ready eq (Subst bs nx (+ nl 1)) (if prop (cons (fact_of bs eq np (inst env 0 dom)) hs) hs)
+          (+ np 1)
+          body
+          (cons (TLoc nl) env)))
+       (u (Ready s hs np (inst env 0 u)))))))

@@ -1817,7 +1817,14 @@ admitted that the logic does not derive.
     which keeps nothing from a branch the search has left, and are the engine's or lost;
     and one call is added to the toolchain's view, a search with some of its goal's
     arguments given. Not ruled, the agent's to design and to put before it is built: the
-    wider actions, the cuts in the engine, and the compile step's move.
+    wider actions, the cuts in the engine, and the compile step's move. Answered since, of
+    the wider actions, put in two parts with the first recommended — what brings the
+    checker to the reach of the judge outside the engine, on an exact test (premises that
+    may be quantified, computing by a function's own equations, arithmetic), then the
+    moves neither finder that chains has (rewriting, a case split, induction) —: "Let's
+    proceed with 2a" (a bare assent to a recommended order: a checkpoint; what each
+    action is, is the builder's, `DECISIONS.md`, Proofs and automation). The second part,
+    the cuts in the engine and the compile step's move are still to be put.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

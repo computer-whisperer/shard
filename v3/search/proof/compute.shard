@@ -4,7 +4,7 @@
 ;;; function is not run), and a COMPARISON of two numerals that holds (`by_count`: its
 ;;; `decide`). Subject code: ordinary shard the search's machine interprets.
 ;;; The constants are numbers their asker gave them: `eq` the equation's, `lt` and `le` the
-;;; comparisons' of natural numbers, -1 for one the theorem does not name.
+;;; comparisons' of natural numbers, -2 for one the theorem does not name.
 
 (import "term.shard")
 (use Init.Bool false true)
@@ -15,78 +15,56 @@
 (use search.proof.term.Subst)
 (use search.proof.term.Went)
 
-;; the constant a target is an application of, and its arguments; -1 where it is none
-(type Head (Head Int (List Tm)))
-(fn head_args ((bs (List (Prod Int Tm))) (t Tm)) Head
-  (match (root bs t)
-    ((TAp f xs)
-     (match (root bs f)
-       ((TCon c) (Head c xs))
-       (_ (Head -1 nil))))
-    (_ (Head -1 nil))))
-(fn is_eq ((bs (List (Prod Int Tm))) (eq Int) (t Tm)) Bool
-  (match (head_args bs t)
-    ((Head c _) (if (= c -1) false (= c eq)))))
+;; is a target an application of this constant
+(fn is_of ((bs (List (Prod Int Tm))) (c Int) (t Tm)) Bool
+  (let ((h (head_con bs t))) (if (= h -1) false (= h c))))
+(fn is_eq ((bs (List (Prod Int Tm))) (eq Int) (t Tm)) Bool (is_of bs eq t))
 (fn is_count ((bs (List (Prod Int Tm))) (lt Int) (le Int) (t Tm)) Bool
-  (match (head_args bs t)
-    ((Head c _)
-     (if (= c -1) false
-     (if (= c lt) true
-     (= c le))))))
+  (if (is_of bs lt t) true (is_of bs le t)))
 ;; does a term stand open: a variable nothing is bound to, alone or applied
 (fn is_open ((bs (List (Prod Int Tm))) (t Tm)) Bool
   (match (root bs t)
     ((TVar _) true)
-    ((TAp f _)
-     (match (root bs f)
-       ((TVar _) true)
-       (_ false)))
+    ((TAp f _) (is_open bs f))
     (_ false)))
 ;; an equation that asks WHAT something is: its right side open and its left not. Matching
 ;; answers it with the left side as written, which is true and tells the rest nothing, so
 ;; a fact is asked first
 (fn asks ((bs (List (Prod Int Tm))) (eq Int) (t Tm)) Bool
-  (match (head_args bs t)
-    ((Head c (cons _ (cons l (cons r nil))))
-     (if (= c -1) false
-     (if (= c eq) (if (is_open bs r) (if (is_open bs l) false true) false)
-     false)))
-    (_ false)))
+  (if (is_of bs eq t)
+    (match (sides bs t)
+      ((some (Prod.mk l r)) (if (is_open bs r) (if (is_open bs l) false true) false))
+      (none false))
+    false))
 (fn by_same ((eq Int) (t Tm) (s Subst)) (Option Went)
   (match s
-    ((Subst bs nx)
-     (match (head_args bs t)
-       ((Head c (cons _ (cons a (cons b nil))))
-        (if (= c -1) none
-        (if (= c eq)
+    ((Subst bs nx nl)
+     (if (is_of bs eq t)
+       (match (sides bs t)
+         ((some (Prod.mk a b))
           (match (unify bs a b)
-            ((some b1) (some (Went (Subst b1 nx) nil)))
-            (none none))
-          none)))
-       (_ none)))))
-;; the last two of a comparison's arguments, where both are numerals
+            ((some b1) (some (Went (Subst b1 nx nl) nil)))
+            (none none)))
+         (none none))
+       none))))
+;; a comparison's two sides, where both are numerals
 (type Pair (Pair Int Int) (NoPair))
-(fn last_two ((bs (List (Prod Int Tm))) (xs (List Tm))) Pair
-  (measure (struct xs))
-  (match xs
-    ((cons a (cons b nil))
+(fn numerals ((bs (List (Prod Int Tm))) (t Tm)) Pair
+  (match (sides bs t)
+    ((some (Prod.mk a b))
      (match (root bs a)
        ((TNum x)
         (match (root bs b)
           ((TNum y) (Pair x y))
           (_ NoPair)))
        (_ NoPair)))
-    ((cons _ r) (last_two bs r))
-    (nil NoPair)))
+    (none NoPair)))
 (fn by_count ((lt Int) (le Int) (t Tm) (s Subst)) (Option Went)
   (match s
-    ((Subst bs nx)
-     (match (head_args bs t)
-       ((Head c xs)
-        (match (last_two bs xs)
-          (NoPair none)
-          ((Pair x y)
-           (if (= c -1) none
-           (if (= c lt) (if (< x y) (some (Went s nil)) none)
-           (if (= c le) (if (<= x y) (some (Went s nil)) none)
-           none))))))))))
+    ((Subst bs _ _)
+     (match (numerals bs t)
+       (NoPair none)
+       ((Pair x y)
+        (if (is_of bs lt t) (if (< x y) (some (Went s nil)) none)
+        (if (is_of bs le t) (if (<= x y) (some (Went s nil)) none)
+        none)))))))

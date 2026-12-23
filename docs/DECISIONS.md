@@ -5361,6 +5361,37 @@ entries are explained under "Measured" at the end.
    binder" is no action a search picks: a goal's leading binders are introduced where it is
    made ready, as the judge does; and the measurement on a goal of the lexer's loop was made on every search of the lexer's
    build, by a probe outside the tree. Measured in "Measured".)
+- A CHECKER'S PREMISE MAY BE QUANTIFIED, AND A GOAL CARRIES ITS OWN HYPOTHESES
+   (`v3/search/proof/term.shard`, `fact.shard`, `check.shard`; `v3/search/checker.shard`;
+   the entry above, widened). A BINDER IS A TERM — "for every x of this domain, the body",
+   a quantified statement and an implication alike, the body naming its binder by how many
+   binders out it stands —; not a quantified part as a token, which left out every lemma
+   with such a premise (`v3/compile/lib/own.shard`'s). AN APPLICATION IS OF ONE ARGUMENT;
+   not a head over the list of its arguments: a description applied to a memory, `(A d
+   mh)`, is to match `(star B C d mh)` with `A` the description, which plain matching does
+   part for part where a list would have to be cut — and no function is made up for a
+   variable, so what goes through is what stands written. A STATEMENT IS HANDED OVER, AND
+   WHAT A FACT OF IT IS IS THE CHECKER'S (`fact.shard` `fact_of`, `opened`): which leading
+   binder is a variable, which a premise, what it concludes and its key; not facts made by
+   the asking program, as they were: a hypothesis a goal INTRODUCES is made a fact by
+   subject code, and the rule would stand twice, once compiled. The facts of a theorem's
+   own hypotheses and lemmas are made once, before the proof is read. A GOAL IS MADE READY
+   AS THE JUDGE MAKES ONE (`fact.shard` `ready`): its leading binders introduced, each
+   whose domain is a proposition a hypothesis at the next place, the latest first; what a
+   way leaves is proven under the hypotheses of the goal it was taken on. A LOCAL A GOAL
+   INTRODUCES IS ONE NO OTHER GOAL HAS (a count in the table), while a hypothesis is still
+   said by its place, which is how the proof is run again; not the place for both: two
+   premises of one fact each introduce at the same places, and a variable settled in the
+   one with its local would match the other's. A variable stands for no term that names a
+   binder it is not under. WHETHER A BINDER'S DOMAIN IS A PROPOSITION is asked of the
+   toolchain by the asking program (the sort of the domain under the binders before it),
+   and said on the binder; not asked where the domain ends in a sort, nor of the leading
+   binders of a fact's statement, which no goal introduces. (2026-12-22, on "Let's proceed
+   with 2a", the first of three actions put for it: "Quantified premises. Plain terms get
+   a binder, so that a premise may be 'for every x, if A then B'. Proving one introduces
+   fresh locals and hypotheses for that goal alone, which makes a goal carry its own
+   hypotheses. Applications are kept curried". A bare assent to a recommended order: a
+   checkpoint, and every choice in this entry the builder's. Measured in "Measured".)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -7956,6 +7987,25 @@ measurements; measure again before building on one.
   library's replay under `ev`, which links the program again, and the records rendered —;
   the translation of the goal and its list, made again at every search, 11.8 ms at the
   median and 87 s in all.
+- The checker with quantified premises (2026-12-22, the dev box, `search` on `main`
+  `61318c54`; `findproof.sh`, `refound.sh --both`, whose line now says `same=`). The 24 test
+  theorems, three with a quantified premise among them: the judge proves 19, the checker
+  18, each the judge's proof term for term, none refused; the one it leaves is the one
+  that wants arithmetic. The cells settled and the branches that answered no are, theorem
+  for theorem, what they were before a term had binders; the function entries are a fifth
+  to a half more on the chains (a chain of two links 399 → 545, the longest three levels
+  reach 27,425 → 28,885) and up to twice on the lemmas of the compile system (a function
+  applied to one argument, a statement opened where it is applied, the facts made by
+  subject code before the proof is read). The 732 written theorems: the checker 32 again —
+  30 of the judge's 46, each `same=yes`, and two the judge ends its count of 400 steps on
+  (`lib/own.shard` `own_pick6`, `own_pick7`: 356,687 and 608,269 entries), which the
+  toolchain's steps take —, none refused; 17,302,867 entries for the 732, of which six
+  questions of `lib/own.shard` end at the budget of two million each, where the judge ends
+  at its count; the run 3 min. The 16 the judge finds and the checker does not: 7 an
+  equation `rfl` closes by the kernel's evaluation, 6 arithmetic, 3 a fact that fits only
+  after a function is unfolded — a lemma (`lib/sx.shard` `ht_sub_tail`) and two hypotheses
+  (`lib/recs.shard` `rbtop_any`, `lib/blocks.shard` `schain_nil_test`; the last was
+  counted with the quantified premises in the entry above, by a lemma its list lacked).
 - The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
   entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
   binary before and after, one run each). The case is the compile session's: the parser's

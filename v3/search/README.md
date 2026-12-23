@@ -464,7 +464,7 @@ written theorems found again, each file in seconds — `lib/own.shard` 18 of 47,
 `prove`'s engine was measured on (`prove --measure`, unaided: the ladder of computing,
 rewriting, arithmetic and induction, `v3/meta/engine.shard`), the engine closes 22, the
 search 40, and 8 are both's: the two finders reach different proofs, and together a tenth of
-these. The engine on the search's own 21 test theorems, their lemmas its hints, closes none.
+these. The engine on the search's 21 test theorems of that day, their lemmas its hints, closes none.
 The search has no way that rewrites, splits a case or inducts, and the engine none that
 applies a lemma and proves its premises. By the steps the WRITTEN proofs use (a count of
 step heads, which says what a proof was written with and not what it needs): what the
@@ -487,10 +487,10 @@ judge, which every build still runs.
 
 | file | what |
 |---|---|
-| `proof/term.shard` | plain terms — a constant by number, a local by its place, a numeral, a variable, a token for a part that binds, a head applied —, a fact (its variables, its premises, what it concludes), first-order matching with the variables kept in a table, and a statement's key |
-| `proof/fact.shard` | the action "by a fact": a hypothesis or a lemma applied, its premises the goals left, the last first |
+| `proof/term.shard` | plain terms — a constant by number, a local, a numeral, a variable, a function applied to one argument, a binder ("for every x of this domain, the body": a quantified statement and an implication alike), a token for what is not looked into —, first-order matching with the variables kept in a table, and a statement's key |
+| `proof/fact.shard` | a statement held as a fact; the action "by a fact": a hypothesis or a lemma applied, each leading binder a variable where its body names it and else a premise, the premises the goals left, the last first; and a goal made ready: its leading binders introduced, each a local of its own, each proposition among them a hypothesis more |
 | `proof/compute.shard` | the actions that compute: an equation whose sides are one term, a comparison of two numerals |
-| `proof/check.shard` | the goal a search is asked with, `proved`: the recursion over the proof and the list of a goal's ways, in the judge's order; and `resolved`, which says what a proof's picks were |
+| `proof/check.shard` | the goal a search is asked with, `proved`: the statements made facts once, the recursion over the proof and the list of a goal's ways, in the judge's order; and `resolved`, which says what a proof's picks were |
 | `checker.shard` | compiled, on the toolchain's view: a question translated to a plain problem, the search asked (`search_given`), the proof found run again by the toolchain's own steps |
 
 **The unknown is the proof, a tree**: at a goal a pick among the ways the checker lists for
@@ -501,12 +501,22 @@ is the judge's order, and the checker's depth rule (three levels of premises) is
 lines of its own code.
 
 **A theorem gets in as a value.** The asking program makes the goal ready as a prover does
-and writes its target, its hypotheses that are facts and the lemmas of its kit as plain
-terms — a lemma's statement first made a goal and opened, so that it is in the spelling a
-goal has. What the checker cannot look into is a token: a function written out, a
-quantified statement inside a statement; a fact that holds such a part over one of its own
-variables is left out. The problem is the goal's first argument, given
+and writes its target and the STATEMENTS of its hypotheses that are propositions and of the
+lemmas of its kit as plain terms — a lemma's statement first made a goal and opened, so
+that it is in the spelling a goal has. What a fact of a statement is — which binder a
+variable, which a premise, what it concludes — is the checker's own code to say, the same
+for a hypothesis of the theorem and for one a goal introduces. What the checker cannot look
+into is a token: a function written out, a sort; a statement that holds such a part over
+one of its own binders is left out. The problem is the goal's first argument, given
 (`docs/META.md` §4.6); the checker's program is linked once for a run.
+
+**A goal carries its own hypotheses.** A premise may be quantified — "for every memory, what
+holds of the one description holds of the other" (`v3/compile/lib/own.shard`) —: its goal
+is made ready as the judge makes one ready, its binders introduced as locals no other goal
+has and each proposition among them a hypothesis at the next place, and it is proven under
+those. An application is a function applied to ONE argument, so a description applied to a
+memory, `(A d mh)`, matches `(star B C d mh)` part for part with `A` the description: no
+function is made up by the matcher.
 
 **What is found is run again** by the toolchain's steps on the real goal — `rfl`, `decide`,
 a hypothesis applied by its place, a lemma by its name — and closed as the judge's proof
@@ -523,7 +533,7 @@ The checker alone, with no translation, is among `find`'s problems on both engin
 ```
 findproof --root v3 --init EXPORT --init-index INDEX --both v3/search/test/proofs/chain.shard
 #  JUDGE asked=36 steps=12 passed=3 states=8
-#  CHECKER FIND: found size=1000000 work=399 settled=11 no=6 … picks=3 lacks=0 replay=ok
+#  CHECKER FIND: found size=1000000 work=545 settled=11 no=6 … picks=3 lacks=0 replay=ok
 #  SAME yes
 ```
 
@@ -533,33 +543,33 @@ machine):
 | asked of both | the judge | the checker |
 |---|---|---|
 | the ten chain theorems of `test/proofs/` (pure chaining) | 7 proved, 3 left | the same 7 and 3; each proof THE JUDGE'S TERM (`SAME yes`) |
+| the three with a quantified premise (`test/proofs/quant.shard`) | 2 proved, 1 left | the same 2 and 1, each the judge's term |
 | the eleven lemmas of the compile system stated again | 10 proved | 9, each the judge's term; the tenth wants arithmetic |
 | a proof the toolchain's steps refused | | none |
-| the longest chain three levels reach (`wide.rel8`) | 1,097 ways applied | 27,425 function entries, 606 cells settled, 538 branches that answered no |
-| one fact past it (`wide.rel9`, no proof) | 1,342 ways applied | 31,643 entries |
-| the 732 written theorems of the compile system's libraries (`test/refound.sh --both`) | 46 found again | 13, all among the judge's 46; 3.4 million entries for the 732, the costliest question 315 thousand, no budget met |
+| the longest chain three levels reach (`wide.rel8`) | 1,097 ways applied | 28,885 function entries, 606 cells settled, 538 branches that answered no |
+| one fact past it (`wide.rel9`, no proof) | 1,342 ways applied | 33,080 entries |
+| the 732 written theorems of the compile system's libraries (`test/refound.sh --both`) | 46 found again | 32: 30 of the judge's 46, each the judge's term (`same=yes`), and two the judge runs out of its count of steps on (`lib/own.shard` `own_pick6`, `own_pick7`), which the toolchain's steps take; 17.3 million entries for the 732, 12 million of them six questions of `lib/own.shard` that end at the budget of two million where the judge ends at its own |
 
 The two columns' units are not one: the judge counts every way it applies — a hypothesis
 that is no fact and a computation that cannot close a goal among them —, the checker's
 machine counts function entries, the cells of the proof it settled and the branches that
 ended in no. A function entry of subject code is some microsecond on the machine
-(above, "What interpretation costs a judge"): the 21 theorems are searched in a tenth of a
+(above, "What interpretation costs a judge"): the 24 theorems are searched in a tenth of a
 second, and the run is the loads of the files that state them.
 
-Of the 33 written theorems the judge finds again and the checker does not, by what the
-judge's proof was made with (`findproof --both --measure`, `uses=` and `lacks=`):
+Of the 16 written theorems the judge finds again and the checker does not, by what the
+judge's proof was made with (`findproof --both --measure`, `uses=`):
 
 | the proof wants | theorems |
 |---|---|
-| a lemma with a QUANTIFIED PREMISE — "for every memory, what holds of the one description holds of the other" (`lib/own.shard`) —, which the checker's plain terms leave out | 18 |
-| an equation closed by RUNNING a function, where the checker compares the two sides as written | 7 |
+| an equation closed by RUNNING a function — the kernel's own evaluation behind `rfl`: a function on a constructor, a product of a length, a pair taken apart —, where the checker compares the two sides as written | 7 |
 | arithmetic | 6 |
-| a lemma that fits only after a function of the goal is unfolded (`lib/sx.shard` `ht_sub_tail`) | 2 |
+| a fact that fits only after a function is unfolded: a lemma (`lib/sx.shard` `ht_sub_tail`), a hypothesis (`lib/recs.shard` `rbtop_any`, `lib/blocks.shard` `schain_nil_test`) | 3 |
 
 **Beside the judge inside a build** (a probe outside the tree: at every search a build asks
 the judge for, the first goal also translated and searched by the checker, the moments
 written out; the lexer's build asked to find, 27 questions, a list of 110 lemmas at the
-median):
+median; of the checker before a premise could be quantified, and not taken again):
 
 | of 5,648 searches | the judge | the checker |
 |---|---|---|
@@ -585,9 +595,9 @@ nothing undecided with the others is proven once. Each needs something kept from
 the search has left, and subject code keeps nothing when the machine backtracks: they are
 the machine's to have or they are lost. The machine has neither for a goal's values
 (`docs/OPEN.md` §3). And the actions the judge has that the checker does not: arithmetic,
-an equation or a comparison closed by RUNNING a function (the checker matches and compares
-numerals; it unfolds nothing), the words of an intermediate-code expression, a fact of
-memory said as pieces.
+an equation or a comparison closed by RUNNING a function and a fact applied after one is
+unfolded (the checker matches and compares numerals; it unfolds nothing), the words of an
+intermediate-code expression, a fact of memory said as pieces.
 
 ## What is not here yet
 
@@ -615,7 +625,7 @@ memory said as pieces.
   ways that do not overlap, and neither is the other's client: a goal that wants a lemma
   chained and then a rewrite is found by neither. Both are to give way to a checker the
   search runs (`docs/LAW.md` §6, 65), each when that checker passes its test; the checker
-  above is that trial's first stage and has neither's reach yet. A lemma added to a
+  above is that trial and has neither's reach yet. A lemma added to a
   search's list is tried on every goal its head fits (`docs/OPEN.md` §1), and the one merge
   tried — a meaning's test handed to the search — doubled the largest build's work
   (`docs/DECISIONS.md`, Proofs and automation).

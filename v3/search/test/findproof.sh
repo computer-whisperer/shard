@@ -7,6 +7,8 @@
 #   proofs/wide.shard    the same kinds at hundreds and thousands of ways: the longest chain
 #                        three levels reach and one fact past it, facts that lead nowhere, a
 #                        rule that fails at its last premise, a statement nothing proves;
+#   proofs/quant.shard   facts with a premise that is quantified: a goal with a local and a
+#                        hypothesis of its own; one statement no way proves;
 #   proofs/lib/re_*      lemmas of the compile system stated again with the proof left out,
 #                        the lemmas of the written proof their hint.
 # Held here, of each theorem, as one line of expected_proofs.txt:
@@ -29,7 +31,7 @@
 # is not found again is said and fails nothing.
 # And THE CHECKER THE SEARCH RUNS (`findproof --both`; v3/search/proof/check.shard, asked by
 # v3/search/checker.shard; docs/LAW.md §6, 65), a third run of the same program on the same
-# twenty-one theorems: each asked of the judge and of a proof checker written in shard that
+# twenty-four theorems: each asked of the judge and of a proof checker written in shard that
 # the search's machine interprets, the theorem handed over as plain data and the proof the
 # unknown. Held as the lines of expected_checked.txt,
 #   NAME  found|none  work=W settled=S no=N  picks=P  lacks=K  replay=ok|none  same=yes|-
@@ -74,7 +76,7 @@ b=$(( $(date +%s) - s ))
 checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$PROG" ]; } || { bad "the program did not build (exit $rc)"; tail -5 "$OUT/build.txt" | cut -c1-300; }
 
 # ---- the run: every file in one session
-FILES="$T/proofs/chain.shard $T/proofs/wide.shard $(ls $T/proofs/lib/re_*.shard | LC_ALL=C sort | tr '\n' ' ')"
+FILES="$T/proofs/chain.shard $T/proofs/wide.shard $T/proofs/quant.shard $(ls $T/proofs/lib/re_*.shard | LC_ALL=C sort | tr '\n' ' ')"
 s=$(date +%s)
 "$PROG" --root v3 --init "$EXPORT" --init-index "$INDEX" $FILES > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
