@@ -477,6 +477,95 @@ conjunction taken apart or made (`And.left`, `And.right`, `And.intro`). So the f
 above is a floor for the search under a list of one file's lemmas, and what a wider list
 costs is the breadth of `docs/OPEN.md` §1.
 
+## A proof checked by subject code (`proof/`, `checker.shard`; `findproof --checker`, `--both`)
+
+The judge of the two sections above is compiled into the program that asks, and the search's
+machine sees an outline of 43 lines and nothing of the proof work. Here the proof work is
+SUBJECT CODE: a proof checker written in ordinary shard that the machine interprets, as it
+interprets the program around a hole (`docs/LAW.md` §6, 65). A trial: it stands beside the
+judge, which every build still runs.
+
+| file | what |
+|---|---|
+| `proof/term.shard` | plain terms — a constant by number, a local by its place, a numeral, a variable, a token for a part that binds, a head applied —, a fact (its variables, its premises, what it concludes), first-order matching with the variables kept in a table, and a statement's key |
+| `proof/fact.shard` | the action "by a fact": a hypothesis or a lemma applied, its premises the goals left, the last first |
+| `proof/compute.shard` | the actions that compute: an equation whose sides are one term, a comparison of two numerals |
+| `proof/check.shard` | the goal a search is asked with, `proved`: the recursion over the proof and the list of a goal's ways, in the judge's order; and `resolved`, which says what a proof's picks were |
+| `checker.shard` | compiled, on the toolchain's view: a question translated to a plain problem, the search asked (`search_given`), the proof found run again by the toolchain's own steps |
+
+**The unknown is the proof, a tree**: at a goal a pick among the ways the checker lists for
+it — taken, or skipped for the next —, over the proofs of the goals the way leaves. The
+machine settles a part of the tree where the checker reads it: a pick only where the goal
+has a way, a proof under it only where the way left a goal. Walked once, depth first, that
+is the judge's order, and the checker's depth rule (three levels of premises) is three
+lines of its own code.
+
+**A theorem gets in as a value.** The asking program makes the goal ready as a prover does
+and writes its target, its hypotheses that are facts and the lemmas of its kit as plain
+terms — a lemma's statement first made a goal and opened, so that it is in the spelling a
+goal has. What the checker cannot look into is a token: a function written out, a
+quantified statement inside a statement; a fact that holds such a part over one of its own
+variables is left out. The problem is the goal's first argument, given
+(`docs/META.md` §4.6); the checker's program is linked once for a run.
+
+**What is found is run again** by the toolchain's steps on the real goal — `rfl`, `decide`,
+a hypothesis applied by its place, a lemma by its name — and closed as the judge's proof
+is: K checks it. A proof the checker accepted and a step refuses is counted
+(`replay=refused`) and is a defect of the checker or of the translation.
+
+A project's or a library's own action is a function in a file of its own, called by name
+from a goal file of `check.shard`'s shape: the recursion and the list of ways are the goal
+file's, so nothing is passed as a function.
+
+The checker alone, with no translation, is among `find`'s problems on both engines
+(`test/tasks/proof.shard`: theorems stated by hand as plain data; `test/find_test.sh`).
+
+```
+findproof --root v3 --init EXPORT --init-index INDEX --both v3/search/test/proofs/chain.shard
+#  JUDGE asked=36 steps=12 passed=3 states=8
+#  CHECKER FIND: found size=1000000 work=399 settled=11 no=6 … picks=3 lacks=0 replay=ok
+#  SAME yes
+```
+
+**Measured** (`test/findproof.sh`, `findproof --both`; work in function entries of the
+machine):
+
+| asked of both | the judge | the checker |
+|---|---|---|
+| the ten chain theorems of `test/proofs/` (pure chaining) | 7 proved, 3 left | the same 7 and 3; each proof THE JUDGE'S TERM (`SAME yes`) |
+| the eleven lemmas of the compile system stated again | 10 proved | 9, each the judge's term; the tenth wants arithmetic |
+| a proof the toolchain's steps refused | | none |
+| the longest chain three levels reach (`wide.rel8`) | 1,097 ways applied | 27,425 function entries, 606 cells settled, 538 branches that answered no |
+| one fact past it (`wide.rel9`, no proof) | 1,342 ways applied | 31,643 entries |
+| the 732 written theorems of the compile system's libraries (`test/refound.sh --both`) | 46 found again | 13, all among the judge's 46; 3.4 million entries for the 732, the costliest question 315 thousand, no budget met |
+
+The two columns' units are not one: the judge counts every way it applies — a hypothesis
+that is no fact and a computation that cannot close a goal among them —, the checker's
+machine counts function entries, the cells of the proof it settled and the branches that
+ended in no. A function entry of subject code is some microsecond on the machine
+(above, "What interpretation costs a judge"): the 21 theorems are searched in a tenth of a
+second, and the run is the loads of the files that state them.
+
+Of the 33 written theorems the judge finds again and the checker does not, by what the
+judge's proof was made with (`findproof --both --measure`, `uses=` and `lacks=`):
+
+| the proof wants | theorems |
+|---|---|
+| a lemma with a QUANTIFIED PREMISE — "for every memory, what holds of the one description holds of the other" (`lib/own.shard`) —, which the checker's plain terms leave out | 18 |
+| an equation closed by RUNNING a function, where the checker compares the two sides as written | 7 |
+| arithmetic | 6 |
+| a lemma that fits only after a function of the goal is unfolded (`lib/sx.shard` `ht_sub_tail`) | 2 |
+
+**What the checker lacks, and where it must come from.** Two of the judge's cuts cannot be
+written in a checker: a goal that failed is not searched again, and a goal that shares
+nothing undecided with the others is proven once. Each needs something kept from a branch
+the search has left, and subject code keeps nothing when the machine backtracks: they are
+the machine's to have or they are lost. The machine has neither for a goal's values
+(`docs/OPEN.md` §3). And the actions the judge has that the checker does not: arithmetic,
+an equation or a comparison closed by RUNNING a function (the checker matches and compares
+numerals; it unfolds nothing), the words of an intermediate-code expression, a fact of
+memory said as pieces.
+
 ## What is not here yet
 
 - A function calls itself structurally or not at all; recursion on a number is not made.
@@ -501,10 +590,17 @@ costs is the breadth of `docs/OPEN.md` §1.
   is not caught here.
 - ONE finder of proofs. `prove`'s engine and the search with the walk's judge are two, with
   ways that do not overlap, and neither is the other's client: a goal that wants a lemma
-  chained and then a rewrite is found by neither. Merging them waits on a consumer and on
-  the search's breadth (`docs/OPEN.md` §1): a lemma added to a search's list is tried on
-  every goal its head fits, and the one merge tried — a meaning's test handed to the search
-  — doubled the largest build's work (`docs/DECISIONS.md`, Proofs and automation).
+  chained and then a rewrite is found by neither. Both are to give way to a checker the
+  search runs (`docs/LAW.md` §6, 65), each when that checker passes its test; the checker
+  above is that trial's first stage and has neither's reach yet. A lemma added to a
+  search's list is tried on every goal its head fits (`docs/OPEN.md` §1), and the one merge
+  tried — a meaning's test handed to the search — doubled the largest build's work
+  (`docs/DECISIONS.md`, Proofs and automation).
+- For a checker run as subject code: actions that rewrite, run a function, split a case,
+  induct or do arithmetic; a statement with a quantified premise; and in the machine, what
+  a checker cannot hold — a sub-problem met again that had no answer not searched again, a
+  finished part that nothing later reads not done again where something later fails
+  (`docs/OPEN.md` §3).
 - The functions of this directory are programs without definitions, a handful of helpers
   aside: nothing is proven about the machine, and nothing rests on it — an answer rests on its
   replay.

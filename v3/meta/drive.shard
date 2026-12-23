@@ -140,6 +140,13 @@
     (nil (Prod.mk h (rev acc)))
     ((cons ty r) (push_unknowns (heap_push h (CUnk ty)) r (cons (NRef (heap_next h)) acc)))))
 
+;; settled cells of these values, in order: the heap with them
+(fn push_given ((h Heap) (vs (List IVal))) Heap
+  (measure (struct vs))
+  (match vs
+    (nil h)
+    ((cons v r) (push_given (heap_push h (CVal (nv_of_ival v))) r))))
+
 ;; a hole function with no body: its productions, in this order — parameters, constructors,
 ;; integers, the vocabulary, matches on a parameter, matches on a call. A body is in normal
 ;; form: a match stands as a row's whole body or the function's, never inside an expression,
@@ -653,17 +660,23 @@
 ;; where a search starts: the machine with the problem's hole functions
 (type Start (Start Mach))
 ;; one walk under `lim` from the start, adding to the tally `y`. The goal's parameters are
-;; unknown cells, the first of the heap (none where the problem is a property over tests)
+;; the first cells of the heap: those its asker gave settled to their values, the rest
+;; unknown (none where the problem is a property over tests)
 (fn search_at ((t Problem) (lim Lim) (s Start) (y Tally)) Walk
   (match s
     ((Start.Start m)
-     (match (push_unknowns (heap_empty) (Problem.goal_tys t) nil)
+     (match
+       (push_unknowns (push_given (heap_empty) (Problem.given t))
+         (List.drop (List.length (Problem.given t)) (Problem.goal_tys t))
+         nil)
        ((Prod.mk h0 _)
         (if (lim_eager lim)
           (enum_walk t lim
             (list
               (Cand.Cand m h0
-                (append (cell_items 0 (List.length (Problem.goal_tys t)))
+                (append
+                  (cell_items (Int.ofNat (List.length (Problem.given t)))
+                    (List.length (Problem.goal_tys t)))
                   (hole_items (Problem.holes t)))
                 0))
             (Ran.Ran nil nil y))

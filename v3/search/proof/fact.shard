@@ -1,0 +1,48 @@
+;;; v3/search/proof/fact.shard — THE ACTION "BY A FACT", for a proof checker run by the search
+;;; (check.shard): a hypothesis or a lemma applied to a goal. What the fact concludes, its
+;;; variables moved past every variable in use, is matched with the goal's target
+;;; (term.shard `unify`); its premises are the goals left, the last first — a premise names
+;;; what the conclusion left open, and the later premises of a fact as written are the ones
+;;; that settle it. Subject code: ordinary shard the search's machine interprets.
+;;;
+;;; WHICH FACTS ARE TRIED (`fitting`): those whose key fits the goal's (term.shard `Key`), in
+;;; the order given, and where no level is left for a premise only those that have none.
+
+(import "term.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use search.proof.term)
+(use search.proof.term.Tm)
+(use search.proof.term.Fact)
+(use search.proof.term.Subst)
+(use search.proof.term.Went)
+
+;; may a fact with these premises be applied where `d` levels are left
+(fn has_level ((prems (List Tm)) (d Int)) Bool
+  (match prems
+    (nil true)
+    (_ (< 0 d))))
+;; of these facts, in order, those tried on a goal whose key is `k`, `d` levels left
+(fn fitting ((fs (List Fact)) (eq Int) (k Key) (d Int)) (List Fact)
+  (measure (struct fs))
+  (match fs
+    (nil nil)
+    ((cons f r)
+     (match f
+       ((Fact _ _ prems concl)
+        (if (key_fits (key_of nil eq concl) k)
+          (if (has_level prems d) (cons f (fitting r eq k d)) (fitting r eq k d))
+          (fitting r eq k d)))))))
+;; a fact applied to a target
+(fn by_fact ((f Fact) (t Tm) (s Subst)) (Option Went)
+  (match f
+    ((Fact _ n prems concl)
+     (match s
+       ((Subst bs nx)
+        (match (unify bs (shift nx concl) t)
+          (none none)
+          ((some b1) (some (Went (Subst b1 (+ nx n)) (rev_tms (shift_all nx prems) nil))))))))))
+(fn fact_number ((f Fact)) Int
+  (match f
+    ((Fact i _ _ _) i)))

@@ -63,6 +63,7 @@
   (goal Name)
   (goal_id Int)
   (goal_tys (List EType))  ; the goal's parameter types: the unknown values — none under tests
+  (given (List IVal))  ; the values its asker gave the goal's first parameters; the rest are unknown
   (tests (List (List NVal)))  ; a property's tests: the argument tuples the goal must answer yes on, in order
   (holes (List (Prod Int Name)))  ; the program's hole functions: index and identity
   (base Int)  ; the first index of a hole function the search makes: past every function's
@@ -79,12 +80,49 @@
        (goal goal)
        (goal_id goal_id)
        (goal_tys goal_tys)
+       (given nil)
        (tests nil)
        (holes holes)
        (base (List.length ds))
        (fuel fuel)
        (depth 1000000)
        (matches 1000000)))))
+;; the problem with its goal's first parameters given: each the value, in order
+(fn problem_given ((pb Problem) (vs (List IVal))) Problem (with Problem pb (given vs)))
+;; is a value of a type: an integer at `Int`, one not negative at `Nat`, a constructor of the
+;; type's inductive over values of its fields' types
+(fn val_fits ((pb Problem) (ty EType) (v Val)) Bool
+  (match ty
+    ((ETVar _) false)
+    ((ETCon n targs)
+     (match v
+       ((VInt k) (if (ty_is_nat n) (<= 0 k) (ty_is_int n)))
+       ((VCtor c vs)
+        (if (ty_is_int n) false
+        (match (decl_index_find (Problem.inds pb) n)
+          ((some (EInd _ _ cs))
+           (match (fields_of cs c)
+             (none false)
+             ((some fts) (vals_fit pb (subst_tys targs fts) vs))))
+          (_ false))))))))
+(fn vals_fit ((pb Problem) (tys (List EType)) (vs (List Val))) Bool
+  (match tys
+    (nil
+      (match vs
+        (nil true)
+        (_ false)))
+    ((cons ty tr)
+     (match vs
+       (nil false)
+       ((cons v vr) (if (val_fits pb ty v) (vals_fit pb tr vr) false))))))
+;; are these the values of a goal's first parameters, each of its parameter's type
+(fn given_fit ((pb Problem) (tys (List EType)) (vs (List Val))) Bool
+  (match vs
+    (nil true)
+    ((cons v vr)
+     (match tys
+       (nil false)
+       ((cons ty tr) (if (val_fits pb ty v) (given_fit pb tr vr) false))))))
 ;; the problem as a property: the goal must answer yes on each of these argument tuples
 (fn problem_tests ((pb Problem) (tests (List (List NVal)))) Problem (with Problem pb (tests tests)))
 ;; the problem in a round: at this fuel of a branch, this depth of a row's expression and this

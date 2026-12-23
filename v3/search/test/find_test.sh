@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # v3/search/test/find_test.sh — the search's gate: `find` (v3/meta/prog/find.shard) over the
-# problems of problems.txt, one run and one load of the six task files, on the engine under
+# problems of problems.txt, one run and one load of the seven task files, on the engine under
 # test; its records are expected.txt byte for byte. What that holds:
 #   (1) UNKNOWN VALUES: a function inverted at a point (a list by its reversal; a stack
 #       machine's program by its result, and with its start), every answer of a size, a goal
@@ -25,6 +25,12 @@
 #       a parameter — the insertion also on what a comparison answers —, call themselves on a
 #       proper part, and are printed with their `(measure (struct x))`. And what too few tests are worth: on
 #       trees of 7 units or less a swap that does not recurse passes as the mirror's inverse.
+#   (3b) A PROOF AS THE UNKNOWN: a checker written in shard (v3/search/proof/check.shard) the
+#       goal, a theorem stated by hand as plain data its problem (tasks/proof.shard), the
+#       proof tree found — chains over a relation, a lemma of a kit, an equation by matching
+#       —, and `none` where there is no proof. The checker is subject code, so the machine
+#       under test runs it as it runs any program here; what asks it of real theorems is
+#       findproof (test/findproof.sh).
 #   (4) THE TWO WALKS: the same problems by generate and test (`--enum`) give the same
 #       answers; the work of both is in the records, so a change of either walk shows here.
 #   (5) THE CLAIMS: every answer printed was replayed under `ev` (task.shard); a budget that
@@ -54,14 +60,14 @@ fail=0; checks=0
 bad() { echo "find_test: $*"; fail=$((fail+1)); }
 s=$(date +%s)
 "$EVAL" direct v3/meta/prog/find.shard --root v3 --init "$EXPORT" --init-index "$INDEX" \
-  --batch $T/problems.txt $T/tasks/inv.shard $T/tasks/sketch.shard $T/tasks/closed.shard $T/tasks/whole.shard $T/tasks/holes.shard $T/tasks/clash.shard > "$out" 2>&1; rc=$?
+  --batch $T/problems.txt $T/tasks/inv.shard $T/tasks/sketch.shard $T/tasks/closed.shard $T/tasks/whole.shard $T/tasks/holes.shard $T/tasks/clash.shard $T/tasks/proof.shard > "$out" 2>&1; rc=$?
 [ "${V3_FIND_WRITE:-0}" = 1 ] && { cp "$out" $T/expected.txt; echo "find_test: $T/expected.txt written"; }
 checks=$((checks+1)); [ "$rc" = 2 ] || bad "the run exits $rc, not 2 (the batch ends in problems that do not read)"
 checks=$((checks+1)); cmp -s "$out" $T/expected.txt || { bad "the records are not $T/expected.txt:"; diff $T/expected.txt "$out" | head -12 | cut -c1-200; }
 checks=$((checks+1)); n=$(grep -c '^SAME ' "$out"); [ "$n" = 10 ] || bad "$n SAME lines, not 10"
 checks=$((checks+1)); ! grep -q '^DIFFER ' "$out" || bad "the narrowing machine and ev differ: $(grep -m1 '^DIFFER ' "$out" | cut -c1-200)"
 checks=$((checks+1)); n=$(grep -c '^FIND-ERROR ' "$out"); [ "$n" = 5 ] || bad "$n FIND-ERROR lines, not 5"
-checks=$((checks+1)); n=$(grep -c '^FIND: found ' "$out"); [ "$n" = 28 ] || bad "$n problems found, not 28"
+checks=$((checks+1)); n=$(grep -c '^FIND: found ' "$out"); [ "$n" = 32 ] || bad "$n problems found, not 32"
 checks=$((checks+1)); n=$(grep -c '^  \(HOLE\|FN\) .* has no source: ' "$out"); [ "$n" = 1 ] || bad "$n records of code with no source, not 1 (tasks/clash.shard)"
 # the two walks answer alike on a goal: each --enum goal's FOUND block is its lazy twin's (a
 # property has many bodies that pass, and the two walks order them differently: sizes there,

@@ -1,0 +1,160 @@
+;;; v3/search/proof/term.shard — PLAIN TERMS, FACTS AND MATCHING: what a proof checker run by
+;;; the search (check.shard; `v3/search/README.md`, "A proof checked by subject code") is
+;;; written over. Subject code: ordinary shard that the search's machine interprets, and no
+;;; part of the toolchain. It holds none of the toolchain's values: whoever asks for a proof
+;;; translates the theorem into these (findproof.shard), and what is found is run again by
+;;; the toolchain's own proof steps and checked by K.
+;;;
+;;; A TERM (`Tm`) is a statement or a part of one with nothing bound inside it: a constant, a
+;;; local of the theorem, a numeral, a variable, or a head applied. A part that binds a
+;;; variable of its own — a function written out, a quantified premise — is a TOKEN: a number
+;;; its asker gave it, the same number for the same term, and the checker never looks inside.
+;;; A FACT (`Fact`) is a hypothesis or a lemma as stated: its number, how many variables it
+;;; has, its premises in the order written, and what it concludes, the variables numbered
+;;; from 0. A fact is APPLIED with its variables moved past every variable in use (`shift`).
+;;; MATCHING is first-order unification (`unify`): a variable stands for a term once and for
+;;; all, kept in a table (`Subst`: what is bound, and the next variable free); a variable
+;;; never stands for a term that holds it. Two constants are one where their numbers are —
+;;; a definition is not unfolded, and nothing is computed.
+
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+(type Tm
+  (TCon Int)  ; a constant, by the number its asker gave it
+  (TLoc Int)  ; a local of the theorem, by its place among the hypotheses
+  (TNum Int)  ; a natural-number numeral
+  (TVar Int)  ; a variable: a fact's own as stated, or one an application made
+  (TTok Int)  ; a term not looked into: equal numbers, equal terms
+  (TAp Tm (List Tm)))  ; a head that is no application, applied to one argument or more
+(type Fact (Fact Int Int (List Tm) Tm))
+;; what the variables bound so far stand for, the latest first, and the next variable
+(type Subst (Subst (List (Prod Int Tm)) Int))
+;; what an action that went through leaves: the table after it, and the goals left in the
+;; order they are to be proven
+(type Went (Went Subst (List Tm)))
+
+(fn rev_tms ((xs (List Tm)) (acc (List Tm))) (List Tm)
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons x r) (rev_tms r (cons x acc)))))
+;; a fact's term with its variables moved up by `k`
+(fn shift ((k Int) (t Tm)) Tm
+  (match t
+    ((TVar v) (TVar (+ k v)))
+    ((TAp f xs) (TAp (shift k f) (shift_all k xs)))
+    (_ t)))
+(fn shift_all ((k Int) (ts (List Tm))) (List Tm)
+  (match ts
+    (nil nil)
+    ((cons t r) (cons (shift k t) (shift_all k r)))))
+(fn bound ((bs (List (Prod Int Tm))) (v Int)) (Option Tm)
+  (measure (struct bs))
+  (match bs
+    (nil none)
+    ((cons (Prod.mk w t) r) (if (= v w) (some t) (bound r v)))))
+;; a term with its root resolved: no bound variable at the top
+(fn root ((bs (List (Prod Int Tm))) (t Tm)) Tm
+  (match t
+    ((TVar v)
+     (match (bound bs v)
+       ((some u) (root bs u))
+       (none t)))
+    (_ t)))
+(fn occurs ((bs (List (Prod Int Tm))) (v Int) (t Tm)) Bool
+  (match (root bs t)
+    ((TVar w) (= v w))
+    ((TAp f xs) (if (occurs bs v f) true (occurs_any bs v xs)))
+    (_ false)))
+(fn occurs_any ((bs (List (Prod Int Tm))) (v Int) (ts (List Tm))) Bool
+  (match ts
+    (nil false)
+    ((cons t r) (if (occurs bs v t) true (occurs_any bs v r)))))
+(fn bind ((bs (List (Prod Int Tm))) (v Int) (t Tm)) (Option (List (Prod Int Tm)))
+  (if (occurs bs v t) none (some (cons (Prod.mk v t) bs))))
+;; the table under which two terms are one, or none
+(fn unify ((bs (List (Prod Int Tm))) (a Tm) (b Tm)) (Option (List (Prod Int Tm)))
+  (match (root bs a)
+    ((TVar v)
+     (match (root bs b)
+       ((TVar w) (if (= v w) (some bs) (bind bs v (TVar w))))
+       (u (bind bs v u))))
+    (ra
+      (match (root bs b)
+        ((TVar w) (bind bs w ra))
+        (rb (unify_rigid bs ra rb))))))
+;; the same of two terms neither of which is a variable at its root
+(fn unify_rigid ((bs (List (Prod Int Tm))) (a Tm) (b Tm)) (Option (List (Prod Int Tm)))
+  (match a
+    ((TCon x)
+     (match b
+       ((TCon y) (if (= x y) (some bs) none))
+       (_ none)))
+    ((TLoc x)
+     (match b
+       ((TLoc y) (if (= x y) (some bs) none))
+       (_ none)))
+    ((TNum x)
+     (match b
+       ((TNum y) (if (= x y) (some bs) none))
+       (_ none)))
+    ((TTok x)
+     (match b
+       ((TTok y) (if (= x y) (some bs) none))
+       (_ none)))
+    ((TAp f xs)
+     (match b
+       ((TAp g ys)
+        (match (unify bs f g)
+          ((some b1) (unify_all b1 xs ys))
+          (none none)))
+       (_ none)))
+    ((TVar _) none)))
+(fn unify_all ((bs (List (Prod Int Tm))) (xs (List Tm)) (ys (List Tm)))
+  (Option (List (Prod Int Tm)))
+  (match xs
+    (nil
+      (match ys
+        (nil (some bs))
+        (_ none)))
+    ((cons x xr)
+     (match ys
+       ((cons y yr)
+        (match (unify bs x y)
+          ((some b1) (unify_all b1 xr yr))
+          (none none)))
+       (nil none)))))
+
+;; ---- what a statement concludes: its key ----------------------------------------------------------
+;; the constant at the head of a statement, and for an equation the constant at the head of
+;; its left side; -1 where no constant stands there — a local, a variable, a token. A fact is
+;; tried on a goal only where the two keys fit: each half the same, or one of the two open.
+;; `eq`: the number of the equation's constant
+(type Key (Key Int Int))
+(fn head_con ((bs (List (Prod Int Tm))) (t Tm)) Int
+  (match (root bs t)
+    ((TCon c) c)
+    ((TAp f _)
+     (match (root bs f)
+       ((TCon c) c)
+       (_ -1)))
+    (_ -1)))
+(fn key_of ((bs (List (Prod Int Tm))) (eq Int) (t Tm)) Key
+  (let ((h (head_con bs t)))
+    (Key h
+      (if (= h eq)
+        (match (root bs t)
+          ((TAp _ (cons _ (cons l _))) (head_con bs l))
+          (_ -1))
+        -1))))
+(fn half_fits ((a Int) (b Int)) Bool
+  (if (= a -1) true
+  (if (= b -1) true
+  (= a b))))
+(fn key_fits ((a Key) (b Key)) Bool
+  (match a
+    ((Key h1 l1)
+     (match b
+       ((Key h2 l2) (if (half_fits h1 h2) (half_fits l1 l2) false))))))

@@ -27,9 +27,23 @@
 # count found again: the search is asked for each statement with the file's theorems before
 # it as its lemmas, the written proofs stand — every one accepted, the exit 0 —, and what
 # is not found again is said and fails nothing.
+# And THE CHECKER THE SEARCH RUNS (`findproof --both`; v3/search/proof/check.shard, asked by
+# v3/search/checker.shard; docs/LAW.md §6, 65), a third run of the same program on the same
+# twenty-one theorems: each asked of the judge and of a proof checker written in shard that
+# the search's machine interprets, the theorem handed over as plain data and the proof the
+# unknown. Held as the lines of expected_checked.txt,
+#   NAME  found|none  work=W settled=S no=N  picks=P  lacks=K  replay=ok|none  same=yes|-
+# — the search's verdict and its work in function entries with the cells it settled and the
+# branches that answered no, the actions of the proof found, the lemmas of the hint the
+# checker's problem does not hold, whether the toolchain's own steps took the proof when it
+# was run again, and whether it is the judge's proof term for term. And whatever the counts: NO PROOF THE STEPS REFUSED (`replay=refused`: the checker
+# accepted what the toolchain does not) and none that differs from the judge's (`same=no`);
+# every theorem the checker found a proof of is closed BY THAT PROOF and accepted by K; and
+# the theorems it leaves that the judge proves are the ones named here — today one, which
+# wants arithmetic, an action the checker does not have.
 # After a change that moves the lines on purpose: V3_FINDPROOF_WRITE=1 writes
-# expected_proofs.txt and expected_measured.txt anew (review the difference: it is what the
-# change did to the search).
+# expected_proofs.txt, expected_measured.txt and expected_checked.txt anew (review the
+# difference: it is what the change did to the search).
 # A library lemma renamed or restated moves the line of the file that states it again, or
 # fails its load: the file is the test's, written to the lemma as it then stood.
 # NATIVE ONLY, an entrypoint of v3/test.sh under V3_NATIVE=1 and a step of CI's `native` job,
@@ -90,6 +104,28 @@ grep -E '^MEASURED |^FINDPROOF: found again ' "$OUT/measure.txt" | sed -e 's/^ME
 checks=$((checks+1)); cmp -s "$OUT/mgot" $T/expected_measured.txt || { bad "the measure's lines are not $T/expected_measured.txt (V3_FINDPROOF_WRITE=1 writes it anew):"; diff $T/expected_measured.txt "$OUT/mgot" | head -12 | cut -c1-200; }
 checks=$((checks+1)); { [ "$mrc" = 0 ] && grep -q '^FINDPROOF: .* accepted 4 .* refused 0 .* pending 0 .* errors 0$' "$OUT/measure.txt"; } || { bad "the measure's run exits $mrc, or a written proof did not stand:"; grep -E '^FINDPROOF|ERROR|^REFUSE|^PENDING' "$OUT/measure.txt" | head -5 | cut -c1-200; }
 
-echo "   ($NAME: built in $b s, run in $r s; $n theorems, $left left)"
+# ---- the checker the search runs, beside the judge: every theorem asked of both, and closed
+# by the checker's proof
+"$PROG" --root v3 --init "$EXPORT" --init-index "$INDEX" --both $FILES > "$OUT/both.txt" 2>&1; brc=$?
+grep -E "^(ACCEPT|PENDING) $P\\." "$OUT/both.txt" | awk '{ print $2, $1 }' | sed "s/^$P\\.//" > "$OUT/bnames"
+# of a checker's line: the verdict, work= settled= no=, then picks= lacks= replay=
+grep '^CHECKER ' "$OUT/both.txt" | awk '{ print $3, $5, $6, $7, $(NF-2), $(NF-1), $NF }' > "$OUT/cks"
+grep '^SAME ' "$OUT/both.txt" | awk '{ print "same=" $2 }' > "$OUT/sames"
+bn=$(grep -c '' "$OUT/bnames"); bc=$(grep -c '' "$OUT/cks"); bs=$(grep -c '' "$OUT/sames")
+checks=$((checks+1)); { [ "$bn" = "$n" ] && [ "$bn" = "$bc" ] && [ "$bn" = "$bs" ]; } || { bad "the run of both: $bn theorems, $bc lines of the checker, $bs comparisons, not $n of each"; grep -E 'ERROR|REFUSE' "$OUT/both.txt" | head -5 | cut -c1-300; }
+# NAME RECORD VERDICT work= settled= no= picks= lacks= replay= same=; held without the record
+paste -d' ' "$OUT/bnames" "$OUT/cks" "$OUT/sames" > "$OUT/ball"
+cut -d' ' -f1,3- "$OUT/ball" > "$OUT/cgot"
+[ "${V3_FINDPROOF_WRITE:-0}" = 1 ] && { cp "$OUT/cgot" $T/expected_checked.txt; echo "$NAME: $T/expected_checked.txt written"; }
+checks=$((checks+1)); cmp -s "$OUT/cgot" $T/expected_checked.txt || { bad "the checker's lines are not $T/expected_checked.txt (V3_FINDPROOF_WRITE=1 writes it anew):"; diff $T/expected_checked.txt "$OUT/cgot" | head -16 | cut -c1-200; }
+checks=$((checks+1)); ! grep -q 'replay=refused' "$OUT/cgot" || { bad "the checker accepted a proof the toolchain's steps refuse:"; grep 'replay=refused' "$OUT/cgot" | head -4; }
+checks=$((checks+1)); ! grep -q 'same=no' "$OUT/cgot" || { bad "a proof of the checker's is not the judge's:"; grep 'same=no' "$OUT/cgot" | head -4; }
+checks=$((checks+1)); [ -z "$(awk '($2 == "ACCEPT") != ($3 == "found")' "$OUT/ball")" ] || { bad "a proof of the checker's that K did not accept, or a theorem closed with none found:"; awk '($2 == "ACCEPT") != ($3 == "found")' "$OUT/ball" | head -4; }
+# what the judge proves and the checker does not: by name
+paste -d' ' "$OUT/got" "$OUT/cgot" | awk '$2 == "proved" && $(NF-7) != "found" { print $1 }' > "$OUT/lacks"
+checks=$((checks+1)); [ "$(cat "$OUT/lacks")" = "lib.re_num.re_pred_falls_lt" ] || { bad "the theorems the judge proves and the checker leaves are not the one that wants arithmetic:"; head -5 "$OUT/lacks"; }
+cfound=$(grep -c ' found ' "$OUT/cgot")
+
+echo "   ($NAME: built in $b s, run in $r s; $n theorems, $left left; by the checker $cfound found)"
 echo "$NAME: $checks checks, $fail failed"
 exit $fail

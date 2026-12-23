@@ -1,0 +1,149 @@
+;;; v3/search/proof/check.shard — A PROOF CHECKER THE SEARCH RUNS: the goal a search for a
+;;; proof is asked with (`v3/search/README.md`, "A proof checked by subject code"; `docs/LAW.md`
+;;; §6, 65). Subject code: ordinary shard that the search's machine interprets and sees into,
+;;; where the judge of the compile step's prover is compiled and answers by numbers.
+;;;
+;;; A PROBLEM is a theorem as plain data (term.shard): its hypotheses that are facts, the
+;;; latest first, its lemmas in their kit's order, its target, the depth its premises may
+;;; nest to, and the numbers of the constants the computing actions know.
+;;; THE UNKNOWN IS THE PROOF, a tree (`Pf`): at a goal a PICK among the ways this file lists
+;;; for it — taken, or skipped for the next —, over the proofs of the goals the way leaves.
+;;; A search settles a part of the tree where the checker reads it and nowhere else: a pick
+;;; only where the goal has a way, a proof under it only where the way left a goal.
+;;; THE WAYS OF A GOAL, in order (`ways`): the computations (compute.shard), the hypotheses
+;;; whose key fits, the latest first, and the lemmas whose key fits (fact.shard) — the facts
+;;; before the computations where the target asks what something is; none where the target
+;;; stands open. That is the order of the compile step's judge (v3/compile/judge.shard
+;;; `tw_ways`) for the ways this checker has, so that the two find one proof.
+;;; What a way leaves is proven one level down, and a fact that has premises is no way where
+;;; no level is left.
+;;; `proved` is the goal a search is asked with; `resolved` says of a proof what its picks
+;;; were (`Rp`): which action and which fact at each goal, for whoever runs the proof again
+;;; by the toolchain's own steps.
+;;;
+;;; THIS FILE IS A PROJECT'S: the recursion over the tree and the list of ways are here, and
+;;; an action is a function of a file this one imports, called by its name. A project with
+;;; actions of its own writes its own file of this one's shape.
+
+(import "term.shard")
+(import "fact.shard")
+(import "compute.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use search.proof.term)
+(use search.proof.term.Tm)
+(use search.proof.term.Fact)
+(use search.proof.term.Subst)
+(use search.proof.term.Went)
+(use search.proof.fact)
+(use search.proof.compute)
+
+;; the constants the computing actions know: the equation's, and the two comparisons'
+(type Names (Names Int Int Int))
+(type Problem (Problem (List Fact) (List Fact) Tm Int Names))
+(type Pick (Take) (Skip Pick))
+(type Pf (Pf Pick (List Pf)))
+;; a proof's picks said: the action — 0 an equation by matching, 1 a comparison of numerals,
+;; 2 a hypothesis, 3 a lemma —, the fact's number, and the proofs of the goals it left, in
+;; the order they were proven
+(type Rp (Rp Int Int (List Rp)))
+(type Way (WSame) (WCount) (WHyp Fact) (WLem Fact))
+
+(fn hyp_ways ((fs (List Fact)) (rest (List Way))) (List Way)
+  (measure (struct fs))
+  (match fs
+    (nil rest)
+    ((cons f r) (cons (WHyp f) (hyp_ways r rest)))))
+(fn lem_ways ((fs (List Fact)) (rest (List Way))) (List Way)
+  (measure (struct fs))
+  (match fs
+    (nil rest)
+    ((cons f r) (cons (WLem f) (lem_ways r rest)))))
+(fn comp_ways ((bs (List (Prod Int Tm))) (nm Names) (t Tm) (rest (List Way))) (List Way)
+  (match nm
+    ((Names eq lt le)
+     (if (is_eq bs eq t) (cons WSame rest)
+     (if (is_count bs lt le t) (cons WCount rest)
+     rest)))))
+(fn ways ((pb Problem) (t Tm) (d Int) (s Subst)) (List Way)
+  (match pb
+    ((Problem hs ls _ _ nm)
+     (match nm
+       ((Names eq _ _)
+        (match s
+          ((Subst bs _)
+           (if (is_open bs t) nil
+           (let ((k (key_of bs eq t)))
+             (if (asks bs eq t)
+               (hyp_ways (fitting hs eq k d) (lem_ways (fitting ls eq k d) (comp_ways bs nm t nil)))
+               (comp_ways bs nm t (hyp_ways (fitting hs eq k d) (lem_ways (fitting ls eq k d) nil)))))))))))))
+;; the way a pick takes; none where it skips past the last
+(fn way_at ((ws (List Way)) (k Pick)) (Option Way)
+  (measure (struct k))
+  (match ws
+    (nil none)
+    ((cons w r)
+     (match k
+       (Take (some w))
+       ((Skip k1) (way_at r k1))))))
+(fn step ((pb Problem) (w Way) (t Tm) (s Subst)) (Option Went)
+  (match pb
+    ((Problem _ _ _ _ (Names eq lt le))
+     (match w
+       (WSame (by_same eq t s))
+       (WCount (by_count lt le t s))
+       ((WHyp f) (by_fact f t s))
+       ((WLem f) (by_fact f t s))))))
+(fn said ((w Way) (subs (List Rp))) Rp
+  (match w
+    (WSame (Rp 0 0 subs))
+    (WCount (Rp 1 0 subs))
+    ((WHyp f) (Rp 2 (fact_number f) subs))
+    ((WLem f) (Rp 3 (fact_number f) subs))))
+(fn rev_rps ((xs (List Rp)) (acc (List Rp))) (List Rp)
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons x r) (rev_rps r (cons x acc)))))
+;; does the proof prove the target under the table, `d` levels left: the table after, and
+;; what its picks were
+(fn closes ((pb Problem) (t Tm) (d Int) (s Subst) (p Pf)) (Option (Prod Subst Rp))
+  (match (ways pb t d s)
+    (nil none)
+    (ws
+      (match p
+        ((Pf k subs)
+         (match (way_at ws k)
+           (none none)
+           ((some w)
+            (match (step pb w t s)
+              (none none)
+              ((some (Went s1 left))
+               (match (closes_all pb left (- d 1) s1 subs nil)
+                 (none none)
+                 ((some (Prod.mk s2 rps)) (some (Prod.mk s2 (said w rps))))))))))))))
+(fn closes_all ((pb Problem) (ts (List Tm)) (d Int) (s Subst) (ps (List Pf)) (acc (List Rp)))
+  (Option (Prod Subst (List Rp)))
+  (match ts
+    (nil (some (Prod.mk s (rev_rps acc nil))))
+    ((cons t r)
+     (match ps
+       (nil none)
+       ((cons p pr)
+        (match (closes pb t d s p)
+          (none none)
+          ((some (Prod.mk s1 rp)) (closes_all pb r d s1 pr (cons rp acc)))))))))
+(fn checked ((pb Problem) (p Pf)) (Option (Prod Subst Rp))
+  (match pb
+    ((Problem _ _ t d _) (closes pb t d (Subst nil 0) p))))
+;; the goal a search is asked with: the problem given, the proof unknown
+(fn proved ((pb Problem) (p Pf)) Bool
+  (match (checked pb p)
+    ((some _) true)
+    (none false)))
+;; what a proof's picks were; none of one that does not prove the problem
+(fn resolved ((pb Problem) (p Pf)) (Option Rp)
+  (match (checked pb p)
+    ((some (Prod.mk _ r)) (some r))
+    (none none)))

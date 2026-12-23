@@ -104,7 +104,8 @@
   (tests Int)
   (test_size Int)
   (tells (List String))
-  (first Int))
+  (first Int)
+  (given (List Val)))
 ;; a goal, or a property, with every other part at its default
 (fn ask_for ((goal (List Int)) (spec Bool)) Ask
   (make Ask (goal goal) (spec spec) (holes nil) (uses nil) (ints (list 0 1)) (size 0) (fuel 20000)
@@ -115,7 +116,8 @@
     (tests 400)
     (test_size 0)
     (tells nil)
-    (first 1)))
+    (first 1)
+    (given nil)))
 ;; the problem with these functions the asker's to answer; with these integers to try
 (fn ask_telling ((k Ask) (fs (List String))) Ask (with Ask k (tells fs)))
 (fn ask_ints ((k Ask) (ks (List Int))) Ask (with Ask k (ints ks)))
@@ -144,6 +146,10 @@
     ((cons n r) (cons (sym_str (name_sym n)) (names_text r)))))
 ;; the last bound tried: `size`, or by default 12 units for a goal and 28 rounds for a property
 (fn size_of ((a Ask)) Int (if (= (Ask.size a) 0) (if (Ask.spec a) 28 12) (Ask.size a)))
+
+;; the problem with its goal's first parameters given these values, in order: what is known of
+;; a problem handed over as data, the parameters after them the unknowns
+(fn ask_given ((k Ask) (vs (List Val))) Ask (with Ask k (given vs)))
 
 ;; ---- a problem from a command line's words --------------------------------------------------------
 ;; an option that takes a value, with it: the problem with that part set; nothing for another
@@ -585,17 +591,34 @@
                              (FindNo
                                (utf8
                                  "--spec: no test: no tuple of values of the parameter types under --test-size"))
-                             (let ((pb (problem_tests pb0 tests)))
-                               (found_of l a pb places
-                                 (deepen pb
-                                   (Lim.Lim (size_of a) (min_int (Ask.fuel_min a) (Ask.fuel a))
-                                     (Ask.fuel a)
-                                     (Ask.budget a)
-                                     (Ask.all a)
-                                     (Ask.eager a))
-                                   (Start.Start (Mach.Mach lk hs (Problem.base pb) told))
-                                   (if (< (Ask.first a) 1) 1 (min_int (Ask.first a) (size_of a)))
-                                   (tally_zero))))))))))))))))))))))
+                             (match (given_of lk pb0 gps (Ask.given a))
+                               (none
+                                 (FindNo
+                                   (utf8
+                                     "a given value: more values than the goal has parameters, or one that is not of its parameter's type")))
+                               ((some pb1)
+                                (let ((pb (problem_tests pb1 tests)))
+                                  (found_of l a pb places
+                                    (deepen pb
+                                      (Lim.Lim (size_of a) (min_int (Ask.fuel_min a) (Ask.fuel a))
+                                        (Ask.fuel a)
+                                        (Ask.budget a)
+                                        (Ask.all a)
+                                        (Ask.eager a))
+                                      (Start.Start (Mach.Mach lk hs (Problem.base pb) told))
+                                      (if (< (Ask.first a) 1) 1 (min_int (Ask.first a) (size_of a)))
+                                      (tally_zero))))))))))))))))))))))))
+;; the problem with the values its asker gave: each of its parameter's type, and linked; none
+;; where there are more than the goal's parameters or one does not fit
+(fn given_of ((lk Linked) (pb Problem) (gps (List EType)) (vs (List Val))) (Option Problem)
+  (match vs
+    (nil (some pb))
+    (_
+      (if (given_fit pb gps vs)
+        (match (vals_in lk vs nil)
+          (none none)
+          ((some ivs) (some (problem_given pb ivs))))
+        none))))
 ;; a search's end as its result, or the call it is held at handed to the asker
 (fn found_of ((l Load) (a Ask) (pb Problem) (places (List Place1)) (o Ending)) FindRes
   (match o
