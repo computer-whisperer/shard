@@ -97,8 +97,8 @@ and strings are lists.
 are ordinary files on
 Init's types, and the checker reads them: of the 10,430 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,309 are definitions in the logic — 4,792 of them the rows of one generated table, 5,517
-written, all of K's among them —, and the other 121
+10,312 are definitions in the logic — 4,792 of them the rows of one generated table, 5,520
+written, all of K's among them —, and the other 118
 are type-checked and run as programs, all of the search's library and five calls of the
 view over it — the four that start a search and go on with one, and the one that gives a
 function's value over what it reaches —: six

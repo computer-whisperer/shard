@@ -3,7 +3,8 @@
 # problems of problems.txt, one run and one load of the seven task files, on the engine under
 # test; its records are expected.txt byte for byte. What that holds:
 #   (1) UNKNOWN VALUES: a function inverted at a point (a list by its reversal; a stack
-#       machine's program by its result, and with its start), every answer of a size, a goal
+#       machine's program by its result, and with its start), every answer of a size, an
+#       integer under zero from a list of `--ints` in which two words do not read, a goal
 #       with no answer under a size bound (`bounded`) and one with none at all (`none`).
 #   (2) UNKNOWN CODE: a sketch's hole functions found from examples (reverse with an
 #       accumulator, append, a constant), as source text.
@@ -69,7 +70,7 @@ checks=$((checks+1)); cmp -s "$out" $T/expected.txt || { bad "the records are no
 checks=$((checks+1)); n=$(grep -c '^SAME ' "$out"); [ "$n" = 10 ] || bad "$n SAME lines, not 10"
 checks=$((checks+1)); ! grep -q '^DIFFER ' "$out" || bad "the narrowing machine and ev differ: $(grep -m1 '^DIFFER ' "$out" | cut -c1-200)"
 checks=$((checks+1)); n=$(grep -c '^FIND-ERROR ' "$out"); [ "$n" = 5 ] || bad "$n FIND-ERROR lines, not 5"
-checks=$((checks+1)); n=$(grep -c '^FIND: found ' "$out"); [ "$n" = 37 ] || bad "$n problems found, not 37"
+checks=$((checks+1)); n=$(grep -c '^FIND: found ' "$out"); [ "$n" = 38 ] || bad "$n problems found, not 38"
 checks=$((checks+1)); n=$(grep -c '^  \(HOLE\|FN\) .* has no source: ' "$out"); [ "$n" = 1 ] || bad "$n records of code with no source, not 1 (tasks/clash.shard)"
 # the two walks answer alike on a goal: each --enum goal's FOUND block is its lazy twin's (a
 # property has many bodies that pass, and the two walks order them differently: sizes there,

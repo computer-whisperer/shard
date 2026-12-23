@@ -371,14 +371,13 @@ work on Init's `List`, `Option`, `Bool` and `Prod`, with Lean's constructor
 names opened by name (`(use Init.List cons nil)`). No rule reads them differently from any other
 file; two things about how they are written set them apart.
 
-- **All but 121 of their functions are definitions.** The checker reads every one: of the
+- **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, and the directory behind the view —, 10,430
-  functions — 4,792 of them the rows of a generated table —, it holds 10,309 as definitions. The
-  other 121, the search's library and five calls of the view over it, are programs with the
+  functions — 4,792 of them the rows of a generated table —, it holds 10,312 as definitions. The
+  other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
-  each other with none (`group_measure`: 32), one with no identity in the logic
-  (`no_l_identity`), and the 82
+  each other with none (`group_measure`: 32), and the 80
   above them, each for a callee that is a program (`callee_runnable`). A type error in any of them is refused. None matches a numeral
   under a constructor (below, "Terms"): such a row has no form in the logic, so the sources
   bind the field and compare it.
