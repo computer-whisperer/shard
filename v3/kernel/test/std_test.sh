@@ -207,6 +207,31 @@ checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/literal.txt" | grep -vc ' params=
 printf 'hello, world!\nplain\naccented\nempty\n8\n' > "$OUT/literal.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --text-literal --run examples.text.literal_main.main "$LIT" v3/examples/text/banner v3/std/text > "$OUT/literal.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/literal.want" "$OUT/literal.got" || { bad "the literal example does not write what it should (exit $rc)"; head -6 "$OUT/literal.got" | cut -c1-200; }
+# the library's root (`--std-root`): a root that holds no `std` reads the library there — the
+# plain files its program imports and the text module it is given for a literal —, under the
+# names every load gives them; the module's directory, named by its path on the host, is
+# checked and linked; and without the option, or with one that names a directory holding no
+# library, the load names the file it did not find, where it looked for it
+FAR=v3/pins/readings/far_text
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --text-literal --std-root v3 --link $FAR/main.shard v3/std/text > "$OUT/far.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "refused 0  pending 0 .* errors 0$" "$OUT/far.txt" || { bad "a root that holds no library does not load clean under the library's root (exit $rc)"; grep -m3 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|PENDING|IMPL-ERROR|IMPL REFUSE) ' "$OUT/far.txt" | cut -c1-300; }
+checks=$((checks+1)); grep -q '^MODULE std\.text file=std/text/mod\.req\.shard ' "$OUT/far.txt" && grep -q '^MODULE std\.bytes file=std/bytes\.shard ' "$OUT/far.txt" || bad "under the library's root a library module does not bear the name and the path every load gives it"
+for t in greet afar_size main; do
+  checks=$((checks+1)); grep -qE "^LINK main\.$t axioms=[^ ]* params=$" "$OUT/far.txt" || bad "under the library's root $t is not linked on no parameter"
+done
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT $FAR/main.shard > "$OUT/far_none.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" != 0 ] && grep -qxF "LOAD-ERROR std/bytes.shard missing_file: $FAR/std/bytes.shard" "$OUT/far_none.txt" || { bad "without the library's root a root that holds no library is not refused for the file it lacks, under the root (exit $rc)"; grep -m3 -E '^(LOAD-ERROR|READ-ERROR) ' "$OUT/far_none.txt" | cut -c1-200; }
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root v3/pins $FAR/main.shard > "$OUT/far_wrong.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" != 0 ] && grep -qxF "LOAD-ERROR std/bytes.shard missing_file: v3/pins/std/bytes.shard" "$OUT/far_wrong.txt" || { bad "a library's root that holds no library is not refused for the file it lacks, under that root (exit $rc)"; grep -m3 -E '^(LOAD-ERROR|READ-ERROR) ' "$OUT/far_wrong.txt" | cut -c1-200; }
+# a library's root that names no directory under the working directory — an absolute path,
+# one that climbs above it, an empty one — is refused before any file is read; and so is a
+# flag that takes a value and is given none
+for bad in "/tmp" "../x" ""; do
+  "$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root "$bad" $FAR/main.shard > "$OUT/far_bad.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" = 2 ] && grep -q '^LOAD-ERROR .*bad_std_root: ' "$OUT/far_bad.txt" && ! grep -q '^MODULE ' "$OUT/far_bad.txt" || { bad "the library's root '$bad' is not refused before a file is read (exit $rc)"; head -3 "$OUT/far_bad.txt" | cut -c1-200; }
+done
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT $FAR/main.shard --std-root > "$OUT/far_lacks.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 2 ] && grep -qxF "load: a value is expected after --std-root" "$OUT/far_lacks.txt" || { bad "a flag that lacks its value is not refused (exit $rc)"; head -2 "$OUT/far_lacks.txt" | cut -c1-200; }
 decls=$(grep -c '^ACCEPT ' "$OUT/load.txt")
 echo "std_test: the std root — $n files, the text module, its example and its tie to Lean's text, $decls declarations accepted — loaded and linked in one process in $((e-s)) s"
 echo "std_test: $checks checks, $fail failed"

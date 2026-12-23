@@ -154,6 +154,7 @@ record of what each declaration rests on. It is a value. A call takes one and gi
 (sig fn session_unchecked ((s Session)) Session)                                             ; every fn a program alone
 (sig fn session_init_whole ((s Session)) Session)                                            ; every proof of Init checked in the session, the replay's record or none
 (sig fn session_text_literal ((s Session)) Session)                                         ; a string literal read as the library's text, the file given the text module's view
+(sig fn session_std_root ((s Session) (dir (List Int))) Session)                             ; the library — every path that begins `std/` — read under `dir`, for a root that holds none
 (sig fn init_stated ((s Session)) Int)                                                       ; the theorems of Init the session holds by statement under that record
 (sig fn init_record ((s Session)) (List Int))                                                ; the record's path; empty where none stands
 (sig fn session_kept ((s Session) (dir (List Int))) Session)                                 ; checks kept under `dir` and used again (`LANGUAGE.md` "A kept check")
@@ -277,7 +278,11 @@ The session a `Wants` hands out holds nothing of the reading in progress either:
 left and the functions waiting on a name among them are the module's. So a program may read
 something else into that session before it answers, and answer with the session as it then
 stands. The session a `Needs` hands out holds the stopped module's name among the modules
-being read, so that the module the import names cannot import it back.
+being read, so that the module the import names cannot import it back. Two modules a
+reading is GIVEN and no program is asked for: the base, where a form uses one of its
+operators, and — in a session of `session_text_literal` — the library's text module, where a
+form holds a string literal. The session loads each as a build does and the reading goes
+on, so a program that states `"…"` among its forms handles nothing for it.
 
 A `record` declared in one `add` is made and updated (`make`, `with`) in a later one.
 

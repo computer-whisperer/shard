@@ -30,6 +30,10 @@
 #     LINK record, where the same load without the flag links;
 #   a library file with files under it (v3/std/string.shard, two) loads by its records to
 #     the records of the load that checked every proof;
+#   a file that holds a string literal read as the library's text (`--text-literal`;
+#     `texts`, the fixture's root given the tree's library by `--std-root`) is given the text
+#     module's view, and so sees a view: no record is written of it, the next load takes
+#     nothing of it by statement, and both check its theorem;
 #   `--proved` beside `--kept` or `--unchecked` is refused by the command.
 # Exit code = the number of checks that failed.
 set -u
@@ -142,6 +146,16 @@ by=$(load --root v3 $INIT --proved "$KS" v3/std/string.shard); rb=$?
 check "v3/std/string.shard: the load that records exits $rw, the load by records $rb" [ "$rw" = 0 -a "$rb" = 0 ]
 check "v3/std/string.shard: the load by records does not take theorems of three files: $(files_line "$by")" grep -qx "FILES: [1-9][0-9]* theorems of 3 files by statement, their proofs checked when the files' records were written" <<< "$(files_line "$by")"
 check "v3/std/string.shard: the two loads' records differ: $(diff <(records "$by") <(records "$whole") | head -3 | cut -c1-200)" same "$(records "$by")" "$(records "$whole")"
+
+# ---- a file that holds a string literal read as the library's text ------------------------------
+KT=$T/kt; mkdir "$KT"
+TX="--text-literal --std-root v3"
+first=$(load --root "$R" $INIT $TX --proved "$KT" "$R/texts.shard"); r1=$?
+second=$(load --root "$R" $INIT $TX --proved "$KT" "$R/texts.shard"); r2=$?
+check "a file that holds a literal as the library's text: the load that records exits $r1, the next $r2: $(grep -m2 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|PENDING) ' <<< "$first" | cut -c1-200)" [ "$r1" = 0 -a "$r2" = 0 ]
+check "a file that holds a literal as the library's text: a record is written of a file that sees a view: $(ls "$KT")" [ -z "$(ls "$KT")" ]
+check "a file that holds a literal as the library's text: the next load takes a theorem by statement: $(files_line "$second")" hasnt "$second" '^FILES: '
+check "a file that holds a literal as the library's text: its theorem is not checked by both loads" [ "$(grep -c '^ACCEPT texts.hi_size ' <<< "$first")" = 1 -a "$(grep -c '^ACCEPT texts.hi_size ' <<< "$second")" = 1 ]
 
 # ---- beside a flag that asks for what a record does not hold ------------------------------------
 for flag in "--kept $T/kk" "--unchecked"; do

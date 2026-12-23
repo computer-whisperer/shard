@@ -380,6 +380,7 @@
   (ntaken Int)  ; how many `taken` holds: what a command says a load took by statement
   (whole Bool)  ; the driver's --init-whole: the load takes no theorem of Init by its statement — every proof it names is checked here (ld_init_mode)
   (textlit Bool)  ; the driver's --text-literal: a string literal is the library's text in a file that holds one, and such a file is given the text module's view (text_asked)
+  (stdroot (Option (List (List Int))))  ; the driver's --std-root: the directory the library is read under — every path of the load that begins `std/` — where the load's root holds none (root_path); None: the load's root
   (missed (List (List Int)))  ; the words of the refusals recorded since the reading of the present declaration began that may name a constant of Init the load has not fetched (settle_missed)
   (beyond (List Int))  ; the ordinals of the records of Init the load fetched after its first declaration: its own environment holds them and the base does not (ld_reroot starts without them)
   (mode Symbol)  ; what a reading of a proof reports besides (reader.shard): off — nothing; goals — each block's goals written back as source and counted, the writer's gate; stated — each written proof's statement shown to whoever holds the reading, the engine's count. None says who answers an `auto`: whoever holds the reading does
@@ -430,6 +431,7 @@
     (ntaken 0)
     (whole false)
     (textlit false)
+    (stdroot none)
     (missed nil)
     (beyond nil)
     (mode (sym "off"))
@@ -478,7 +480,8 @@
 ;; checked again). A load that never opened Init re-roots to an empty one. The names the old
 ;; load took by statement go with the base, which may hold some of them, and with them the
 ;; closures of those it took under the replay's record; the new load checks (load0) as the
-;; old one was asked to (Load.whole), and its policy permits none of them (ld_stated)
+;; old one was asked to (Load.whole), reads a literal and finds the library as it did
+;; (Load.textlit, Load.stdroot), and its policy permits none of them (ld_stated)
 (fn ld_reroot ((l Load) (root (List (List Int)))) Load
   (match (Load.init l)
     ((InitSt x _ (InitBase env done inits))
@@ -488,12 +491,16 @@
        (taken (Load.taken l))
        (ntaken (Load.ntaken l))
        (whole (Load.whole l))
+       (textlit (Load.textlit l))
+       (stdroot (Load.stdroot l))
        (budget (Load.budget l))
        (keep (Load.keep l))
        (pdir (Load.pdir l))
        (seen (pv_seen0 (Load.pdir l)))))
     (i
-      (with Load (load0 root) (init i) (whole (Load.whole l)) (budget (Load.budget l))
+      (with Load (load0 root) (init i) (whole (Load.whole l)) (textlit (Load.textlit l))
+        (stdroot (Load.stdroot l))
+        (budget (Load.budget l))
         (keep (Load.keep l))
         (pdir (Load.pdir l))
         (seen (pv_seen0 (Load.pdir l)))))))
@@ -591,6 +598,7 @@
 (fn ld_stated ((l Load)) (IntMap (List Name)) (if (Load.unchecked l) (Load.stated l) IMEmpty))
 (fn ld_with_whole ((l Load)) Load (with Load l (whole true)))
 (fn ld_with_textlit ((l Load)) Load (with Load l (textlit true)))
+(fn ld_with_stdroot ((l Load) (dir (List (List Int)))) Load (with Load l (stdroot (some dir))))
 ;; how a load takes Init's theorems (initload.shard od_load's mode): 1 every theorem by its
 ;; statement — a load that reads programs alone, which passes a file's own proofs over too;
 ;; 2 a theorem by its statement where the replay's record stands for the export and the
@@ -670,11 +678,27 @@
      (match (kc_find fs rel)
        ((some r) (Prod.mk (Prod.mk l r) w))
        (none (Prod.mk (Prod.mk (with Load l (src (KcHeld fs (cons rel strays)))) none) w))))))
-;; a path from the root as the host is asked for it
+;; a path from the root as the host is asked for it. THE LIBRARY'S ROOT (the driver's
+;; --std-root): where one is given, a path that begins `std/` is asked for under it and not
+;; under the load's root — the library found for a root that holds none. The path's own
+;; spelling, its module's name and everything said of it are as they were: the library is
+;; `std` in every load, wherever its files lie. Every read of the load and every path it
+;; shows of a file goes through here
 (fn root_path ((l Load) (rel (List Int))) (List Int)
-  (match (Load.root l)
+  (under_path
+    (match (Load.stdroot l)
+      ((some d) (if (std_path rel) d (Load.root l)))
+      (none (Load.root l)))
+    rel))
+(fn under_path ((root (List (List Int))) (rel (List Int))) (List Int)
+  (match root
     (nil rel)
-    (root (append (join_path root) (cons 47 rel)))))
+    (_ (append (join_path root) (cons 47 rel)))))
+(fn std_path ((rel (List Int))) Bool
+  (if (int_list_eq rel (utf8 "std")) true
+  (match (starts_with_lit (utf8 "std/") rel)
+    ((some _) true)
+    (none false))))
 (fn sided_autos ((s Sided)) (List Auto)
   (match s
     ((Sided as _) as)))
@@ -4630,8 +4654,9 @@
                " was read twice in this load, by an implementation's check and outside it, and the two readings are not one module"))))
        r))))
 
-;; a file named on the command line: under the root, spelled from the same base as the root;
-;; then what the root read twice compared (forks_agree)
+;; a file named on the command line: under the root, spelled from the same base as the root
+;; — or, where the library's root is given, under that at `std/…`, the path the library's
+;; files have on the host (named_rel) —; then what the root read twice compared (forks_agree)
 (fn load_root_file ((l Load) (file (List Int)) (w World)) (Prod Load World)
   (match (load_root l file w)
     ((Prod.mk l1 w1) (Prod.mk (forks_agree l l1) w1))))
@@ -4639,12 +4664,25 @@
   (match (parts_of file)
     (none (Prod.mk (ld_rec l (RLoadErr file (sym "bad_path") (utf8 ""))) w))
     ((some parts)
-     (match (strip_parts (Load.root l) parts)
+     (match (named_rel l parts)
        (none (Prod.mk (ld_rec l (RLoadErr file (sym "outside_root") (join_path (Load.root l)))) w))
        ((some rel)
         (match (module_of rel)
           (MPDir (load_dir_checked l rel (import_depth) w))
           (_ (load_need l (NeedImport rel) (import_depth) w))))))))
+;; the root-relative parts of a path named to the load: the path under the root; or, of one
+;; that is not under it, under the library's root where that begins `std/…`
+(fn named_rel ((l Load) (parts (List (List Int)))) (Option (List (List Int)))
+  (match (strip_parts (Load.root l) parts)
+    ((some rel) (some rel))
+    (none
+      (match (Load.stdroot l)
+        (none none)
+        ((some d)
+         (match (strip_parts d parts)
+           ((some (cons a (cons b r)))
+            (if (int_list_eq a (utf8 "std")) (some (cons a (cons b r))) none))
+           (_ none)))))))
 
 ;; ---- a module's reading ------------------------------------------------------------------------
 ;; THE READING IS FLAT. A module — a file's, the base's, one a program makes in memory
@@ -5103,8 +5141,7 @@
            (Prod.mk
              (Prod.mk
                (ld_rec la
-                 (RLoadErr (join_path rel) (sym "missing_file")
-                   (join_path (append (Load.root la) rel))))
+                 (RLoadErr (join_path rel) (sym "missing_file") (root_path la (join_path rel))))
                none)
              w1))
           ((Prod.mk (Prod.mk la (some src)) w1)
@@ -5116,7 +5153,13 @@
 ;; under which a literal is the library's text (text_seen; scope.shard sc_text). Asked of every
 ;; declaration, a theorem's among them in a load that passes proofs over too — the three
 ;; readings of programs then hold the same modules —; a directive's path is no literal. The
-;; module's own files are never asked: they hold no literal
+;; module's own files are never asked: they hold no literal. FORMS ADDED TO A MODULE MADE IN
+;; MEMORY are asked as a file's are (mod_add): the import goes with the directives of the
+;; first list that holds a literal (text_added). A BUILD passes the import as any other; A
+;; PROGRAM THAT HOLDS THE READING — a module it makes, a file it opens, a directory's check —
+;; is not asked for it, as it is not asked for the base: the session loads the module as a
+;; build does and the reading goes on (mod_texted; ck_texted, below with the check; api.shard
+;; `stood`, `checked`)
 (fn text_asked ((l Load) (rel (List (List Int))) (forms (List SExpr))) Bool
   (if (bool_not (Load.textlit l)) false
   (if (text_own rel) false
@@ -5137,6 +5180,24 @@
   (if (text_asked l rel forms) (cons (text_import rel) forms) forms))
 (fn text_seen ((l Load) (rel (List (List Int))) (forms (List SExpr)) (f Fx)) Fx
   (if (text_asked l rel forms) (fx_see f (list (text_marker))) f))
+;; forms added to a module that does not see the text module yet: are they asked?
+(fn text_added ((l Load) (f Fx) (forms (List SExpr))) Bool
+  (if (mem_name (text_marker) (Fx.vis f)) false (text_asked l (Fx.parts f) forms)))
+;; is the import `rel` the text module's, in a reading that was given it for a literal?
+(fn text_need ((f Fx) (rel (List (List Int)))) Bool
+  (bool_and (mem_name (text_marker) (Fx.vis f)) (int_list_eq (join_path rel) (utf8 "std/text"))))
+;; a module's reading stopped at that import: the module loaded as a build loads one, and the
+;; reading gone on to its next stop
+(fn mod_texted ((r (Prod (Prod Load ModSt) World))) (Prod (Prod Load ModSt) World)
+  (match r
+    ((Prod.mk (Prod.mk l ms) w)
+     (match (ModSt.need ms)
+       ((some (NeedImport rel))
+        (if (text_need (ModSt.fx ms) rel)
+          (match (load_need l (NeedImport rel) (mod_fuel) w)
+            ((Prod.mk l1 w1) (mod_met l1 ms w1)))
+          (Prod.mk (Prod.mk l ms) w)))
+       (_ (Prod.mk (Prod.mk l ms) w))))))
 ;; (import "../…/std/text"): from the file's own directory to the root's
 (fn text_import ((rel (List (List Int)))) SExpr
   (SList (list (SSym (sym "import")) (SStr (text_up rel (utf8 "std/text"))))))
@@ -5280,7 +5341,15 @@
            (Prod.mk (mod_failed (ld_rec l (RReadErr (fx_file (ModSt.fx ms0)) e (utf8 m))) ms) w))
           ((Prod.mk (RxOk forms) recs)
            (match (split_directives forms nil)
-             ((Prod.mk dirs rest) (mod_list l (with ModSt ms (records recs)) dirs rest rest w)))))))))
+             ((Prod.mk dirs rest)
+              (if (text_added l (ModSt.fx ms) rest)
+                (mod_list l
+                  (with ModSt ms (records recs) (fx (fx_see (ModSt.fx ms) (list (text_marker)))))
+                  (cons (text_import (Fx.parts (ModSt.fx ms))) dirs)
+                  rest
+                  rest
+                  w)
+                (mod_list l (with ModSt ms (records recs)) dirs rest rest w))))))))))
 ;; A BUILD'S ANSWER to a question among a file's forms: the entry of the file's sidecar for the
 ;; proof asked for, its block run on the goal (reader.shard `asked_entry`): the theorem, or
 ;; pending where the sidecar has no entry or the entry is another requirement's
@@ -6104,7 +6173,8 @@
         (Prod.mk
           (ld_rec l
             (RLoadErr (join_path dir) (sym "missing_interface")
-              (utf8 "no mod.req.shard (nor mod.req/mod.req.shard)")))
+              (append (utf8 "no mod.req.shard (nor mod.req/mod.req.shard) in ")
+                (root_path l (join_path dir)))))
           none)
         w))
     ((cons c r)
@@ -6233,6 +6303,21 @@
         w)
       (match (ck_step l ck w)
         ((Prod.mk (Prod.mk l1 ck1) w1) (ck_run l1 ck1 (- steps 1) w1))))))
+;; a check stopped at the import of the text module its implementation was given for a
+;; literal (text_need): the module loaded as a build loads one, and the check run on to its
+;; next stop — what a program that holds the check is spared (api.shard `checked`)
+(fn ck_texted ((r (Prod (Prod Load Ck) World))) (Prod (Prod Load Ck) World)
+  (match r
+    ((Prod.mk (Prod.mk l ck) w)
+     (match (Ck.stop ck)
+       ((some (CkStop _ f rel _))
+        (if (text_need f rel)
+          (match (load_need l (NeedImport rel) (mod_fuel) w)
+            ((Prod.mk l1 w1)
+             (match (ck_met l1 ck w1)
+               ((Prod.mk (Prod.mk l2 ck2) w2) (ck_run l2 ck2 (read_steps) w2)))))
+          (Prod.mk (Prod.mk l ck) w)))
+       (none (Prod.mk (Prod.mk l ck) w))))))
 ;; the build's loop over a check: where it stops the stop is passed as a build passes one
 ;; (ck_passed), and the check resumed
 (fn check_follow ((l Load) (ck Ck) (fuel Int) (steps Int) (w World)) (Prod (Prod Load Ck) World)
@@ -6516,7 +6601,7 @@
              (Prod.mk
                (ld_rec l1
                  (RLoadErr (join_path ifile) (sym "missing_implementation")
-                   (join_path (append (Load.root l1) ifile))))
+                   (root_path l1 (join_path ifile))))
                none)
              w2))
           ((Prod.mk (Prod.mk l1 (some src)) w2)
@@ -6644,6 +6729,8 @@
                 ((InitSt x _ _) (InitSt x (odd0) (InitBase (env_empty) (odd0) IMEmpty)))
                 (i i)))
             (whole (Load.whole l))
+            (textlit (Load.textlit l))
+            (stdroot (Load.stdroot l))
             (budget (Load.budget l)))
           (init_kit)
           w)

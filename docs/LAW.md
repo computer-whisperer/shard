@@ -1677,9 +1677,27 @@ admitted that the logic does not derive.
     (`--text-literal`), a literal as the library's text in the three readings, a file that
     holds one given the module's view (`DECISIONS.md`, Files, modules and views). Measured
     there: 1.25 to 1.37 million instructions a literal byte in a load that checks, some 7 %
-    on the toolchain's own check, where a twentieth was said. Not built: the switch — a
-    literal so read in every load, K's names and the toolchain's calls on the library's
-    text, `string.shard` and `utf8.shard` gone, §4's sentence (`OPEN.md` §3).
+    on the toolchain's own check, where a twentieth was said. Put with that report as two
+    decisions, a lean each: whether the literal's cost is paid down before the switch or
+    after it, measured then on the toolchain itself, the lean; and where the text module is
+    found for a load whose root holds none — an option of the loader that names the
+    library's root and defaults to the load's root, the lean; or the 46 pins that hold a
+    literal moved under the tree's root. The owner: "Don't worry about the time increases
+    from this. The main point is to outline the correct behavior and clean logic, then use
+    compile-time refinement and eval-time tricks to buy back speed when it matters. For
+    now, focus on building api surfaces that let consumers define their algorithms cleanly.
+    For how to find the text module, your lean looks reasonable." (The first given with its
+    reason, and wider than what was asked: the cost is no reason to shape the literal or
+    the module by, speed is bought back later by refinement at compile time and by the
+    engines, and the work now is surfaces on which a consumer writes its algorithm
+    cleanly. The second an assent to a stated lean: a checkpoint.) Built of it, behind the
+    same flag where it concerns a literal: the library's root (`--std-root`; `LANGUAGE.md`,
+    `import`), and a module a program makes in memory given the text module as a file is,
+    no program asked for it (`DECISIONS.md`, Files, modules and views). Left as it was, and
+    said to the owner: a file's check under `--proved` writes no record of a file that sees
+    a view, which a file that holds a literal then does (ruling 60's open point). Not built:
+    the switch — a literal so read in every load, K's names and the toolchain's calls on the
+    library's text, `string.shard` and `utf8.shard` gone, §4's sentence (`OPEN.md` §3).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts

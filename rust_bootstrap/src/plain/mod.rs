@@ -718,6 +718,13 @@ pub struct Loader {
     /// `--text-literal`: a string literal is the library's text, and a file whose
     /// declarations hold one is given the text module's view (loader.shard text_asked)
     text_literal: bool,
+    /// The library's root (`--std-root`), where one is given, as its parts from the working
+    /// directory (`std_root_parts`): `path_of`.
+    std_root: Option<Vec<String>>,
+    /// The root's parts from the working directory, where its spelling gives them (a path
+    /// that is not absolute and does not climb above it): what a file named on the command
+    /// line is compared with, as the loader compares (`load_root_file`).
+    root_parts: Option<Vec<String>>,
 }
 
 /// The name a file sees among its modules where its literals are the library's text
@@ -791,6 +798,29 @@ fn module_of(rel: &[String]) -> Result<ModPath, LoadError> {
 
 fn split_path(p: &str) -> Vec<String> {
     p.split('/').map(|s| s.to_string()).collect()
+}
+
+/// A path's parts from the working directory, where its spelling gives them: none for an
+/// absolute path and for one that climbs above the working directory.
+fn spelled_parts(p: &str) -> Option<Vec<String>> {
+    if p.starts_with('/') {
+        return None;
+    }
+    norm_parts(split_path(p))
+}
+
+/// The library's root as the loader takes it (api.shard `session_std_root`): a directory
+/// under the working directory, spelled from it — not empty, not absolute, not climbing
+/// above it.
+fn std_root_parts(dir: &Path) -> Result<Vec<String>, LoadError> {
+    let s = dir.to_string_lossy();
+    match if s.is_empty() { None } else { spelled_parts(&s) } {
+        Some(parts) => Ok(parts),
+        None => err(format!(
+            "{}: the library's root is a directory under the working directory, spelled from it: not empty, no leading /, no .. above it",
+            dir.display()
+        )),
+    }
 }
 
 /// Normalized: empty and `.` components dropped, `..` pops.
@@ -899,16 +929,43 @@ impl Loader {
                 t.init_views.insert(n.clone(), (*np, ctors.clone()));
             }
         }
-        Loader { root: root.to_path_buf(), t, mods: HashMap::new(), stack: Vec::new(), unlinked: Vec::new(), roots: Vec::new(), text_literal: false }
+        // the root as the loader reads under it: its parts from the working directory joined
+        // again, so that a `..` in its spelling is resolved by spelling and not by the host
+        // (through a symbolic link the two differ); a root with no such parts, as given
+        let root_parts = spelled_parts(&root.to_string_lossy());
+        let root = match &root_parts {
+            Some(parts) if parts.is_empty() => PathBuf::from("."),
+            Some(parts) => parts.iter().collect(),
+            None => root.to_path_buf(),
+        };
+        Loader { root, t, mods: HashMap::new(), stack: Vec::new(), unlinked: Vec::new(), roots: Vec::new(), text_literal: false, std_root: None, root_parts }
     }
 
-    /// A file named on the command line: under the root, spelled from the same base.
+    /// A file named on the command line: under the root, spelled from the same base — or,
+    /// where the library's root is given, under that at `std/…`, the path the library's
+    /// files have on the host (loader.shard `named_rel`).
+    /// The two are compared as the loader compares them, by their parts from the working
+    /// directory (`.` dropped, `..` resolved by spelling): the root first. Where the root or
+    /// the file has no such parts — an absolute path, one that climbs above the working
+    /// directory, which the loader does not read — the file is under the root as spelled.
     pub fn load_root_file(&mut self, file: &Path) -> Result<(), LoadError> {
-        let rel = match file.strip_prefix(&self.root) {
-            Ok(r) => r,
-            Err(_) => return err(format!("{} is outside the root {}", file.display(), self.root.display())),
+        let outside = || LoadError(format!("{} is outside the root {}", file.display(), self.root.display()));
+        let parts = match (spelled_parts(&file.to_string_lossy()), &self.root_parts) {
+            (Some(f), Some(r)) => {
+                if f.starts_with(r) {
+                    f[r.len()..].to_vec()
+                } else {
+                    match &self.std_root {
+                        Some(d) if f.starts_with(d) && f.len() > d.len() + 1 && f[d.len()] == "std" => f[d.len()..].to_vec(),
+                        _ => return Err(outside()),
+                    }
+                }
+            }
+            _ => {
+                let rel = file.strip_prefix(&self.root).map_err(|_| outside())?;
+                norm_parts(split_path(&rel.to_string_lossy())).ok_or_else(|| LoadError("bad path".into()))?
+            }
         };
-        let parts = norm_parts(split_path(&rel.to_string_lossy())).ok_or_else(|| LoadError("bad path".into()))?;
         let mp = self.load_module(&parts)?;
         self.roots.push(mp);
         Ok(())
@@ -940,8 +997,14 @@ impl Loader {
         }
     }
 
+    /// Where the host is asked for a root-relative path: under the root — or, where the
+    /// library's root is given, under that for `std` and every path that begins `std/`
+    /// (loader.shard `root_path`). The path's spelling and its module's name are the same either way.
     fn path_of(&self, rel: &[String]) -> PathBuf {
-        let mut p = self.root.clone();
+        let mut p = match &self.std_root {
+            Some(d) if rel.first().is_some_and(|c| c == "std") => d.iter().collect(),
+            _ => self.root.clone(),
+        };
         for c in rel {
             p.push(c);
         }
@@ -1143,7 +1206,7 @@ impl Loader {
 
 /// A closure loaded: the root files under `root`, read by the facts given
 /// for Init, every view linked.
-pub fn load(root: &Path, facts_file: Option<&Path>, text_literal: bool, files: &[PathBuf]) -> Result<Loader, LoadError> {
+pub fn load(root: &Path, facts_file: Option<&Path>, text_literal: bool, std_root: Option<&Path>, files: &[PathBuf]) -> Result<Loader, LoadError> {
     let facts = match facts_file {
         Some(p) => {
             let src = std::fs::read_to_string(p).map_err(|e| LoadError(format!("reading {}: {}", p.display(), e)))?;
@@ -1153,6 +1216,7 @@ pub fn load(root: &Path, facts_file: Option<&Path>, text_literal: bool, files: &
     };
     let mut l = Loader::new(root, facts);
     l.text_literal = text_literal;
+    l.std_root = std_root.map(std_root_parts).transpose()?;
     for f in files {
         l.load_root_file(f)?;
     }
