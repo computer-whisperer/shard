@@ -96,9 +96,13 @@
   (VCtor (ck_text (utf8 "search.proof.term.Tm.TPi")) (list (v_bool prop) (v_bool named) d b)))
 ;; a statement under its number: a hypothesis's place, a lemma's in its kit
 (fn v_stated ((i Int) (t Val)) Val (VCtor (ck_text (utf8 "Prod.mk")) (list (VInt i) t)))
-(fn v_problem ((hs (List Val)) (ls (List Val)) (t Val) (d Int) (nm Val) (n Int)) Val
+;; a function's equations under its constant's number
+(fn v_equations ((c Int) (eqs (List Val))) Val
+  (VCtor (ck_text (utf8 "Prod.mk")) (list (VInt c) (v_list eqs))))
+(fn v_problem ((hs (List Val)) (ls (List Val)) (t Val) (d Int) (nm Val) (n Int) (eqs (List Val)))
+  Val
   (VCtor (ck_text (utf8 "search.proof.check.Problem.Problem"))
-    (list (v_list hs) (v_list ls) t (VInt d) nm (VInt n))))
+    (list (v_list hs) (v_list ls) t (VInt d) nm (VInt n) (v_list eqs))))
 (fn v_names ((eq Int) (lt Int) (le Int)) Val
   (VCtor (ck_text (utf8 "search.proof.check.Names.Names")) (list (VInt eq) (VInt lt) (VInt le))))
 
@@ -296,6 +300,53 @@
         (match (ck_tm st tb nil true (ck_spelled st t))
           ((Prod.mk tb1 (some f)) (ck_lemmas st tb1 r (+ i 1) (cons (v_stated i f) acc)))
           ((Prod.mk tb1 none) (ck_lemmas st tb1 r (+ i 1) acc))))))))
+;; ---- the functions' equations ------------------------------------------------------------------------
+;; A function's DEFINING EQUATIONS are handed to the checker as data, for it to run the
+;; function by (v3/search/proof/run.shard): of every constant a problem names, and of every
+;; constant such an equation names, the theorems `NAME.eq_1`, `NAME.eq_2`, … that the session
+;; holds — a `fn`'s and a `def`'s of the load, as the toolchain's own `reduce` takes them.
+;; Only an equation K HOLDS BY COMPUTING is handed over: its statement closed by `rfl`. A
+;; function defined by a measure has equations K does not compute through, and a rule of
+;; one would have the checker accept what `rfl` and `apply` then refuse.
+(fn ck_rule_cap () Int 400)
+(fn ck_eq_cap () Int 64)
+(fn ck_name_at ((ns (List Name)) (nn Int) (i Int)) (Option Name)
+  (match ns
+    (nil none)
+    ((cons n r) (if (= i (- nn 1)) (some n) (ck_name_at r (- nn 1) i)))))
+(fn ck_eq_name ((f Name) (k Int)) Name (Str f (sym_append (sym "eq_") (sym_nat k))))
+(fn ck_computes ((st Proof) (t Expr)) Bool
+  (match (goal_new st nil t)
+    ((Prod.mk st1 g)
+     (match (ck_ready st1 g)
+       ((CkIn st2 g2 _ _)
+        (match (goal_step st2 g2 (NRfl))
+          ((Done (Prod.mk _ nil)) true)
+          (_ false)))))))
+;; one function's equations from the k-th on, as plain terms
+(fn ck_eqs_of ((st Proof) (tb CkT) (f Name) (k Int) (acc (List Val))) (Prod CkT (List Val))
+  (if (< (ck_eq_cap) k) (Prod.mk tb (rev acc))
+  (match (statement_of st (ck_eq_name f k))
+    (none (Prod.mk tb (rev acc)))
+    ((some t)
+     (if (ck_computes st t)
+       (match (ck_tm st tb nil true (ck_spelled st t))
+         ((Prod.mk tb1 (some v)) (ck_eqs_of st tb1 f (+ k 1) (cons v acc)))
+         ((Prod.mk tb1 none) (ck_eqs_of st tb1 f (+ k 1) acc)))
+       (ck_eqs_of st tb f (+ k 1) acc))))))
+;; the equations of every constant of the table, by its number, from the i-th on: a
+;; constant an equation names is in the table after it, and is come to in its turn
+(fn ck_rules ((st Proof) (tb CkT) (i Int) (acc (List Val))) (Prod CkT (List Val))
+  (match tb
+    ((CkT ns nn _ _ _)
+     (if (<= nn i) (Prod.mk tb (rev acc))
+     (if (<= (ck_rule_cap) i) (Prod.mk tb (rev acc))
+     (match (ck_name_at ns nn i)
+       (none (Prod.mk tb (rev acc)))
+       ((some f)
+        (match (ck_eqs_of st tb f 1 nil)
+          ((Prod.mk tb1 nil) (ck_rules st tb1 (+ i 1) acc))
+          ((Prod.mk tb1 eqs) (ck_rules st tb1 (+ i 1) (cons (v_equations i eqs) acc)))))))))))
 ;; a question as the checker's problem, and how many lemmas of the kit it holds; none where
 ;; the target is not plain. `d`: the depth its premises may nest to
 (fn ck_problem ((st Proof) (g Goal) (kit (List Symbol)) (d Int)) (Option (Prod Val Int))
@@ -308,14 +359,17 @@
            (match (ck_tm st1 tb2 nil false t)
              ((Prod.mk _ none) none)
              ((Prod.mk tb3 (some tv))
-              (some
-                (Prod.mk
-                  (v_problem hs ls tv d
-                    (v_names (ck_con_known tb3 (n1 (sym "Eq")))
-                      (ck_con_known tb3 (n2 (sym "Nat") (sym "lt")))
-                      (ck_con_known tb3 (n2 (sym "Nat") (sym "le"))))
-                    (Int.ofNat (List.length hyps)))
-                  (List.length ls))))))))))))
+              (match (ck_rules st1 tb3 0 nil)
+                ((Prod.mk tb4 eqs)
+                 (some
+                   (Prod.mk
+                     (v_problem hs ls tv d
+                       (v_names (ck_con_known tb4 (n1 (sym "Eq")))
+                         (ck_con_known tb4 (n2 (sym "Nat") (sym "lt")))
+                         (ck_con_known tb4 (n2 (sym "Nat") (sym "le"))))
+                       (Int.ofNat (List.length hyps))
+                       eqs)
+                     (List.length ls))))))))))))))
 
 ;; ---- the proof run again --------------------------------------------------------------------------------
 (fn ck_nth_expr ((xs (List Expr)) (i Int)) (Option Expr)

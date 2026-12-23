@@ -1,4 +1,4 @@
-;;; v3/search/proof/term.shard — PLAIN TERMS AND MATCHING: what a proof checker run by the
+;;; v3/search/proof/term.shard — PLAIN TERMS: what a proof checker run by the
 ;;; search (check.shard; `v3/search/README.md`, "A proof checked by subject code") is
 ;;; written over. Subject code: ordinary shard that the search's machine interprets, and no
 ;;; part of the toolchain. It holds none of the toolchain's values: whoever asks for a proof
@@ -14,10 +14,9 @@
 ;;; it has a hypothesis more) and whether its body names it (then a fact that is applied
 ;;; leaves it to matching; else it is a premise). A function written out, a sort, a text are
 ;;; TOKENS: a number the asker gave, the same number for the same term, never looked into.
-;;; MATCHING is first-order unification (`unify`): a variable stands for a term once and for
-;;; all, kept in a table; it never stands for a term that holds it, nor for one that names a
-;;; binder it is not under; no function is made up for one. Two constants are one where
-;;; their numbers are — a definition is not unfolded, and nothing is computed.
+;;; A variable stands for a term once and for all, kept in a table; it never stands for a
+;;; term that holds it, nor for one that names a binder it is not under (`bind`). Two terms
+;;; are matched in run.shard.
 ;;; THE TABLE (`Subst`): what the variables bound so far stand for, the next variable free,
 ;;; and the next local free — a goal that introduces a binder makes a local no other goal
 ;;; has.
@@ -71,66 +70,18 @@
        ((some u) (root bs u))
        (none t)))
     (_ t)))
-;; may a variable not stand for a term: the term holds it, or names a binder `k` binders or
-;; more out
+;; may a variable not stand for a term: the term holds it, names a binder `k` binders or
+;; more out, or holds a local that a comparison made for itself (run.shard: below 0)
 (fn occurs ((bs (List (Prod Int Tm))) (v Int) (k Int) (t Tm)) Bool
   (match (root bs t)
     ((TVar w) (= v w))
     ((TBnd j) (if (< j k) false true))
+    ((TLoc x) (< x 0))
     ((TAp f x) (if (occurs bs v k f) true (occurs bs v k x)))
     ((TPi _ _ d b) (if (occurs bs v k d) true (occurs bs v (+ k 1) b)))
     (_ false)))
 (fn bind ((bs (List (Prod Int Tm))) (v Int) (t Tm)) (Option (List (Prod Int Tm)))
   (if (occurs bs v 0 t) none (some (cons (Prod.mk v t) bs))))
-;; the table under which two terms are one, or none
-(fn unify ((bs (List (Prod Int Tm))) (a Tm) (b Tm)) (Option (List (Prod Int Tm)))
-  (match (root bs a)
-    ((TVar v)
-     (match (root bs b)
-       ((TVar w) (if (= v w) (some bs) (bind bs v (TVar w))))
-       (u (bind bs v u))))
-    (ra
-      (match (root bs b)
-        ((TVar w) (bind bs w ra))
-        (rb (unify_rigid bs ra rb))))))
-;; the same of two terms neither of which is a variable at its root
-(fn unify_rigid ((bs (List (Prod Int Tm))) (a Tm) (b Tm)) (Option (List (Prod Int Tm)))
-  (match a
-    ((TCon x)
-     (match b
-       ((TCon y) (if (= x y) (some bs) none))
-       (_ none)))
-    ((TLoc x)
-     (match b
-       ((TLoc y) (if (= x y) (some bs) none))
-       (_ none)))
-    ((TNum x)
-     (match b
-       ((TNum y) (if (= x y) (some bs) none))
-       (_ none)))
-    ((TTok x)
-     (match b
-       ((TTok y) (if (= x y) (some bs) none))
-       (_ none)))
-    ((TBnd x)
-     (match b
-       ((TBnd y) (if (= x y) (some bs) none))
-       (_ none)))
-    ((TAp f x)
-     (match b
-       ((TAp g y)
-        (match (unify bs f g)
-          ((some b1) (unify b1 x y))
-          (none none)))
-       (_ none)))
-    ((TPi _ _ d1 e1)
-     (match b
-       ((TPi _ _ d2 e2)
-        (match (unify bs d1 d2)
-          ((some b1) (unify b1 e1 e2))
-          (none none)))
-       (_ none)))
-    ((TVar _) none)))
 
 ;; ---- what a statement concludes: its key ----------------------------------------------------------
 ;; the constant at the head of what a statement concludes, and for an equation the constant

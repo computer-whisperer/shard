@@ -173,7 +173,7 @@ the compile step gives its walks' side goals to it, and `findproof`
 | `drive.shard` | the ways to settle a cell, and the walks. For a goal: depth first under a size bound raised one at a time, from the first bound asked for (`--first`; 1 unless given, and with the last bound for it one walk, depth first). For a property: its tests, made from the parameter types by size, run in order, a branch ending at the first no; the bound is a depth (how deep a row's expression nests, and one less, how deep matches do); and a failure carries its *conflict* — the hole functions whose bodies the failing run entered — so a level whose hole function is no part of it is not tried another way: a function whose rows are reached by different tests is found row by row. A round's fuel is set by what the costliest answer so far took. Also the comparison walk, `--enum`: every candidate decided whole before it is run |
 | `finder.shard` | the search as a library: the problem as asked (`Ask`), the holes of the load (`placed_holes`: each hole a run of the goal reaches, with what its owner's body says of the names it is handed), the answer as a value (`find_in`; its code written as source trees by `filling_source` and `found_fn_source`, over `v3/meta/code.shard`), the records (`found_lines`), the code into the sidecars (`write_fills`) |
 | `find.shard` | the command over it: arguments, the load, `--batch`, `--closed`, `--write`, the exit code |
-| `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `findproof.sh` (native only, under `V3_NATIVE=1` and in CI's `native` job): `findproof` over the theorems of `proofs/`, a line a theorem against `expected_proofs.txt`, and its measure over the written theorems of `proofs/written.shard` against `expected_measured.txt`. `cost.sh`: what a build of the compile step costs, question by question — a measurement, no gate (below, "In a build"). `refound.sh`: what of the tree's written proofs the search finds again — a measurement, no gate (below, "Written proofs found again"). `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
+| `test/` | `find_test.sh` (an entrypoint of `v3/test.sh`): the problems of `problems.txt` over the task files, against `expected.txt`. `findproof.sh` (native only, under `V3_NATIVE=1` and in CI's `native` job): `findproof` over the theorems of `proofs/`, a line a theorem against `expected_proofs.txt`, and its measure over the written theorems of `proofs/written.shard` against `expected_measured.txt`. `cost.sh`: what a build of the compile step costs, question by question — a measurement, no gate (below, "In a build"). `refound.sh`: what of the tree's written proofs the search finds again — a measurement, no gate (below, "Written proofs found again"). `proofs/`: the theorems `findproof` is asked of, with `fns/run.shard` the functions those of `proofs/run.shard` are stated of; `tasks/holes.shard`: sketches with holes in place; `tasks/sketch.shard`: the same with externs; `tasks/whole.shard`: whole functions from properties; `tasks/clash.shard`: code that is found and has no source where it is to stand |
 
 ## What a verdict claims
 
@@ -487,10 +487,11 @@ judge, which every build still runs.
 
 | file | what |
 |---|---|
-| `proof/term.shard` | plain terms — a constant by number, a local, a numeral, a variable, a function applied to one argument, a binder ("for every x of this domain, the body": a quantified statement and an implication alike), a token for what is not looked into —, first-order matching with the variables kept in a table, and a statement's key |
+| `proof/term.shard` | plain terms — a constant by number, a local, a numeral, a variable, a function applied to one argument, a binder ("for every x of this domain, the body": a quantified statement and an implication alike), a token for what is not looked into —, the table of what the variables stand for, and a statement's key |
+| `proof/run.shard` | matching, and a function run by its own equations: two terms are matched as written, and where they do not fit so each is rewritten at its head by the equations handed over — a rule for each, "for arguments of these shapes the function is this" — and matched again; a function with fewer arguments than its rules take is given a local of the comparison's own |
 | `proof/fact.shard` | a statement held as a fact; the action "by a fact": a hypothesis or a lemma applied, each leading binder a variable where its body names it and else a premise, the premises the goals left, the last first; and a goal made ready: its leading binders introduced, each a local of its own, each proposition among them a hypothesis more |
-| `proof/compute.shard` | the actions that compute: an equation whose sides are one term, a comparison of two numerals |
-| `proof/check.shard` | the goal a search is asked with, `proved`: the statements made facts once, the recursion over the proof and the list of a goal's ways, in the judge's order; and `resolved`, which says what a proof's picks were |
+| `proof/compute.shard` | the actions that compute: an equation whose sides are one term, as written or once each is run, and a comparison of two numerals |
+| `proof/check.shard` | the goal a search is asked with, `proved`: the statements made facts and the equations rules once, the recursion over the proof and the list of a goal's ways, in the judge's order; and `resolved`, which says what a proof's picks were |
 | `checker.shard` | compiled, on the toolchain's view: a question translated to a plain problem, the search asked (`search_given`), the proof found run again by the toolchain's own steps |
 
 **The unknown is the proof, a tree**: at a goal a pick among the ways the checker lists for
@@ -518,6 +519,18 @@ those. An application is a function applied to ONE argument, so a description ap
 memory, `(A d mh)`, matches `(star B C d mh)` part for part with `A` the description: no
 function is made up by the matcher.
 
+**A function is run by its own equations.** The toolchain's `apply` and `rfl` take a fact
+that does not fit as written, or an equation whose sides differ, and let K evaluate both
+sides. The checker has no K: the asking program hands it, for every constant the problem
+names and every constant those name in turn, the DEFINING EQUATIONS the session holds —
+the theorems `NAME.eq_1`, `NAME.eq_2`, … of a `fn` —, each only where K itself closes it
+by `rfl`, so that a rule never says more than K computes. Where two terms do not match as
+written the checker rewrites each at its head by the first rule its arguments fit, until
+none does, and matches again; an argument is run only where a rule's pattern asks what it
+is, and a rule never settles a variable of the search. What has NO equation is not run: a
+`def`, which the definer gives none; and the base library's own functions and the kernel's
+arithmetic, which K computes by itself.
+
 **What is found is run again** by the toolchain's steps on the real goal — `rfl`, `decide`,
 a hypothesis applied by its place, a lemma by its name — and closed as the judge's proof
 is: K checks it. A proof the checker accepted and a step refuses is counted
@@ -544,27 +557,28 @@ machine):
 |---|---|---|
 | the ten chain theorems of `test/proofs/` (pure chaining) | 7 proved, 3 left | the same 7 and 3; each proof THE JUDGE'S TERM (`SAME yes`) |
 | the three with a quantified premise (`test/proofs/quant.shard`) | 2 proved, 1 left | the same 2 and 1, each the judge's term |
+| the five that want a function unfolded (`test/proofs/run.shard`) | 4 proved, 1 left | 2, each the judge's term: the two a `fn`'s equations run; the other two unfold a `def`, which has no equation to hand over |
 | the eleven lemmas of the compile system stated again | 10 proved | 9, each the judge's term; the tenth wants arithmetic |
 | a proof the toolchain's steps refused | | none |
-| the longest chain three levels reach (`wide.rel8`) | 1,097 ways applied | 28,885 function entries, 606 cells settled, 538 branches that answered no |
-| one fact past it (`wide.rel9`, no proof) | 1,342 ways applied | 33,080 entries |
-| the 732 written theorems of the compile system's libraries (`test/refound.sh --both`) | 46 found again | 32: 30 of the judge's 46, each the judge's term (`same=yes`), and two the judge runs out of its count of steps on (`lib/own.shard` `own_pick6`, `own_pick7`), which the toolchain's steps take; 17.3 million entries for the 732, 12 million of them six questions of `lib/own.shard` that end at the budget of two million where the judge ends at its own |
+| the longest chain three levels reach (`wide.rel8`) | 1,097 ways applied | 32,162 function entries, 606 cells settled, 538 branches that answered no |
+| one fact past it (`wide.rel9`, no proof) | 1,342 ways applied | 36,982 entries |
+| the 732 written theorems of the compile system's libraries (`test/refound.sh --both`) | 46 found again | 34: 32 of the judge's 46, each the judge's term (`same=yes`), and two the judge runs out of its count of steps on (`lib/own.shard` `own_pick6`, `own_pick7`), which the toolchain's steps take; 23.3 million entries for the 732, 12 million of them six questions of `lib/own.shard` that end at the budget of two million where the judge ends at its own |
 
 The two columns' units are not one: the judge counts every way it applies — a hypothesis
 that is no fact and a computation that cannot close a goal among them —, the checker's
 machine counts function entries, the cells of the proof it settled and the branches that
 ended in no. A function entry of subject code is some microsecond on the machine
-(above, "What interpretation costs a judge"): the 24 theorems are searched in a tenth of a
+(above, "What interpretation costs a judge"): the 29 theorems are searched in a tenth of a
 second, and the run is the loads of the files that state them.
 
-Of the 16 written theorems the judge finds again and the checker does not, by what the
+Of the 14 written theorems the judge finds again and the checker does not, by what the
 judge's proof was made with (`findproof --both --measure`, `uses=`):
 
 | the proof wants | theorems |
 |---|---|
-| an equation closed by RUNNING a function — the kernel's own evaluation behind `rfl`: a function on a constructor, a product of a length, a pair taken apart —, where the checker compares the two sides as written | 7 |
 | arithmetic | 6 |
-| a fact that fits only after a function is unfolded: a lemma (`lib/sx.shard` `ht_sub_tail`), a hypothesis (`lib/recs.shard` `rbtop_any`, `lib/blocks.shard` `schain_nil_test`) | 3 |
+| a `def` unfolded, which has no equation: a hypothesis that fits once one is (`lib/recs.shard` `rbtop_any`), an equation of one (`lnk.shard` `lk_wx_here`) | 2 |
+| the kernel's own evaluation of the base library: a product of a list's length (`lib/heap.shard` `len_step`), a pair taken apart or put together (`tie_at.shard` `pair_world`, `sys_f.shard` `opened_pair`), a machine word's number through a test of a list's length (`sys.shard`, three) | 6 |
 
 **Beside the judge inside a build** (a probe outside the tree: at every search a build asks
 the judge for, the first goal also translated and searched by the checker, the moments
@@ -594,10 +608,10 @@ written in a checker: a goal that failed is not searched again, and a goal that 
 nothing undecided with the others is proven once. Each needs something kept from a branch
 the search has left, and subject code keeps nothing when the machine backtracks: they are
 the machine's to have or they are lost. The machine has neither for a goal's values
-(`docs/OPEN.md` §3). And the actions the judge has that the checker does not: arithmetic,
-an equation or a comparison closed by RUNNING a function and a fact applied after one is
-unfolded (the checker matches and compares numerals; it unfolds nothing), the words of an
-intermediate-code expression, a fact of memory said as pieces.
+(`docs/OPEN.md` §3). And what the judge has that the checker does not: arithmetic; K's
+evaluation where the checker has no equation to run by — a `def`, the base library, the
+kernel's arithmetic on numerals —; the words of an intermediate-code expression; a fact of
+memory said as pieces.
 
 ## What is not here yet
 

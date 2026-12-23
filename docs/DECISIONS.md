@@ -5392,6 +5392,39 @@ entries are explained under "Measured" at the end.
    fresh locals and hypotheses for that goal alone, which makes a goal carry its own
    hypotheses. Applications are kept curried". A bare assent to a recommended order: a
    checkpoint, and every choice in this entry the builder's. Measured in "Measured".)
+- A CHECKER RUNS A FUNCTION BY ITS OWN EQUATIONS, HANDED OVER AS DATA
+   (`v3/search/proof/run.shard`; `v3/search/checker.shard`, "the functions' equations").
+   The toolchain's `apply` and `rfl` let K evaluate two terms that do not fit as written;
+   a checker that is subject code has no K. So: WHERE TWO TERMS DO NOT MATCH AS WRITTEN,
+   EACH IS REWRITTEN AT ITS HEAD by a rule — one defining equation of a function, "for
+   arguments of these shapes the function is this" — until none fits, and they are
+   matched again; in the one matcher every action uses, so that a fact applied and an
+   equation closed compute alike, as `apply` and `rfl` do. Not an action of its own that
+   a search picks ("compute here"): the toolchain's steps compute inside the step, and a
+   proof would hold picks the proof run again has no step for. Not the two sides brought
+   to a normal form first and compared: a term is run only as far as its head, an
+   argument only where a rule's pattern asks what it is, and nothing where the terms
+   already fit. A RULE NEVER SETTLES A VARIABLE OF THE SEARCH: a pattern fits an argument
+   that is one only where the pattern is a variable of its own — rewriting, not a choice
+   of case. A FUNCTION SHORT OF ITS ARGUMENTS — a description not yet applied to its
+   memory — is compared by giving both sides a local of the comparison's own, which no
+   variable may stand for. THE RULES ARE THE EQUATIONS THE SESSION HOLDS
+   (`NAME.eq_1`, …, as the toolchain's `reduce` takes them), of every constant a problem
+   names and every constant those name in turn, AND ONLY THOSE K CLOSES BY `rfl`: an
+   equation of a function defined by a measure is a theorem K does not compute through,
+   and a rule of it would have the checker accept what the step run again refuses. Not
+   the kernel's own evaluation written again as subject code — definitions' values,
+   recursors, projections, literals —: that is K a second time, where the owner's choice
+   was proof actions written for the search; what such a design would reach and this does
+   not is said below. WHAT HAS NO EQUATION IS NOT RUN, and the checker finds less than
+   the judge there: a `def`, to which the definer gives none; the base library's
+   functions; arithmetic on numerals. (2026-12-22, the second of the three actions of
+   "Let's proceed with 2a", as put: "Computing. An action that runs a function by its own
+   defining equations, which the asking program hands in as data for every function a
+   problem names." Departures from that sentence: it is no action a search picks; and "for
+   every function" is every `fn` — a `def` has no equations, which the builder had not
+   checked when it was put. Every choice in this entry is the builder's: checkpoints.
+   Measured in "Measured".)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -8006,6 +8039,26 @@ measurements; measure again before building on one.
   after a function is unfolded — a lemma (`lib/sx.shard` `ht_sub_tail`) and two hypotheses
   (`lib/recs.shard` `rbtop_any`, `lib/blocks.shard` `schain_nil_test`; the last was
   counted with the quantified premises in the entry above, by a lemma its list lacked).
+- The checker with functions run by their equations (2026-12-22, the same tree). The 29
+  test theorems, five that want a function unfolded among them: the judge proves 23, the
+  checker 20, each the judge's term, none refused; the three it leaves are the one that
+  wants arithmetic and the two that unfold a `def`. The 732 written theorems: the checker
+  34 again — 32 of the judge's 46, each `same=yes` (two more: `lib/sx.shard`
+  `ht_sub_tail`, a lemma that fits once `ht` is run on a constructor, and
+  `lib/blocks.shard` `schain_nil_test`, a hypothesis about a description not yet applied,
+  which is the lemma's premise once both are given their arguments and run), and the two
+  the judge does not find —, none refused; 23,308,420 entries for the 732 where it was
+  17,302,867, the six questions that end at their budget among them; the run 2 min 35 s.
+  Work on the test theorems: a tenth more where no function has an equation (a chain of
+  two links 545 → 585, the longest three levels reach 28,885 → 32,162), and up to three
+  and a half times on the lemmas of the compile system, where a fact that does not fit
+  is now run before it is refused (`re_put_skip` 1,869 → 6,473). The 14 the judge finds
+  and the checker does not: 6 arithmetic; 2 a `def` unfolded (`lib/recs.shard`
+  `rbtop_any`, `lnk.shard` `lk_wx_here`); 6 K's own evaluation of the base library —
+  `lib/heap.shard` `len_step` (a product over a list's length), `tie_at.shard`
+  `pair_world` and `sys_f.shard` `opened_pair` (a pair taken apart, and put together from
+  its parts), `sys.shard` `sys_ext_exit`, `sys_ext0_exit`, `sys_ext1_exit` (a machine
+  word's number, under a test of a list's length).
 - The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
   entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
   binary before and after, one run each). The case is the compile session's: the parser's

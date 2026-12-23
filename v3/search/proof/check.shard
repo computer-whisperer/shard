@@ -6,8 +6,10 @@
 ;;; A PROBLEM is a theorem as plain data (term.shard): the statements of its hypotheses that
 ;;; are facts, each with its place, the latest first; the statements of its lemmas, each with
 ;;; its place in the kit, in the kit's order; its target; the depth its premises may nest
-;;; to; the numbers of the constants the computing actions know; and how many hypotheses it
-;;; has. The statements are made facts here, once, before anything is looked for (fact.shard).
+;;; to; the numbers of the constants the computing actions know; how many hypotheses it has;
+;;; and the defining equations of the functions it names, by function. The statements are
+;;; made facts and the equations rules here, once, before anything is looked for (fact.shard,
+;;; run.shard).
 ;;; THE UNKNOWN IS THE PROOF, a tree (`Pf`): at a goal a PICK among the ways this file lists
 ;;; for it — taken, or skipped for the next —, over the proofs of the goals the way leaves.
 ;;; A search settles a part of the tree where the checker reads it and nowhere else: a pick
@@ -18,7 +20,8 @@
 ;;; THE WAYS OF A GOAL, in order (`ways`): the computations (compute.shard), the hypotheses
 ;;; whose key fits, the latest first, and the lemmas whose key fits (fact.shard) — the facts
 ;;; before the computations where the target asks what something is; none where the target
-;;; stands open. That is the order of the compile step's judge (v3/compile/judge.shard
+;;; stands open. A fact fits, and an equation's sides are one, as written or after each side
+;;; is run by its functions' equations (run.shard). That is the order of the compile step's judge (v3/compile/judge.shard
 ;;; `tw_ways`) for the ways this checker has, so that the two find one proof.
 ;;; What a way leaves is proven one level down, under the hypotheses of the goal it was
 ;;; taken on, and a fact that leaves a premise is no way where no level is left.
@@ -31,6 +34,7 @@
 ;;; actions of its own writes its own file of this one's shape.
 
 (import "term.shard")
+(import "run.shard")
 (import "fact.shard")
 (import "compute.shard")
 (use Init.Bool false true)
@@ -39,6 +43,8 @@
 (use search.proof.term)
 (use search.proof.term.Subst)
 (use search.proof.term.Went)
+(use search.proof.run)
+(use search.proof.run.Rule)
 (use search.proof.fact)
 (use search.proof.fact.Fact)
 (use search.proof.fact.Ready)
@@ -46,7 +52,8 @@
 
 ;; the constants the computing actions know: the equation's, and the two comparisons'
 (type Names (Names Int Int Int))
-(type Problem (Problem (List (Prod Int Tm)) (List (Prod Int Tm)) Tm Int Names Int))
+(type Problem
+  (Problem (List (Prod Int Tm)) (List (Prod Int Tm)) Tm Int Names Int (List (Prod Int (List Tm)))))
 (type Pick (Take) (Skip Pick))
 (type Pf (Pf Pick (List Pf)))
 ;; a proof's picks said: the action — 0 an equation by matching, 1 a comparison of numerals,
@@ -54,8 +61,9 @@
 ;; the order they were proven
 (type Rp (Rp Int Int (List Rp)))
 (type Way (WSame) (WCount) (WHyp Fact) (WLem Fact))
-;; what every goal of a problem is proven with: the lemmas as facts, and the names
-(type Kit (Kit (List Fact) Names))
+;; what every goal of a problem is proven with: the lemmas as facts, the names, and the
+;; functions' equations as rules
+(type Kit (Kit (List Fact) Names (List (Prod Int (List Rule)))))
 
 (fn hyp_ways ((fs (List Fact)) (rest (List Way))) (List Way)
   (measure (struct fs))
@@ -76,7 +84,7 @@
 ;; the ways of a goal made ready: `hs` its hypotheses, `t` its target, `d` the levels left
 (fn ways ((kt Kit) (hs (List Fact)) (t Tm) (d Int) (s Subst)) (List Way)
   (match kt
-    ((Kit ls nm)
+    ((Kit ls nm _)
      (match nm
        ((Names eq _ _)
         (match s
@@ -97,12 +105,12 @@
        ((Skip k1) (way_at r k1))))))
 (fn step ((kt Kit) (w Way) (t Tm) (s Subst)) (Option Went)
   (match kt
-    ((Kit _ (Names eq lt le))
+    ((Kit _ (Names eq lt le) rs)
      (match w
-       (WSame (by_same eq t s))
+       (WSame (by_same rs eq t s))
        (WCount (by_count lt le t s))
-       ((WHyp f) (by_fact f t s))
-       ((WLem f) (by_fact f t s))))))
+       ((WHyp f) (by_fact rs f t s))
+       ((WLem f) (by_fact rs f t s))))))
 (fn said ((w Way) (subs (List Rp))) Rp
   (match w
     (WSame (Rp 0 0 subs))
@@ -116,7 +124,7 @@
     ((cons x r) (rev_rps r (cons x acc)))))
 (fn kit_eq ((kt Kit)) Int
   (match kt
-    ((Kit _ (Names eq _ _)) eq)))
+    ((Kit _ (Names eq _ _) _) eq)))
 ;; does the proof prove the statement under these hypotheses and the table, `d` levels left:
 ;; the table after, and what its picks were. `np`: how many hypotheses the goal has
 (fn closes ((kt Kit) (hs0 (List Fact)) (np0 Int) (t0 Tm) (d Int) (s0 Subst) (p Pf))
@@ -162,10 +170,11 @@
           ((some (Prod.mk s1 rp)) (closes_all kt hs np r d s1 pr (cons rp acc)))))))))
 (fn checked ((pb Problem) (p Pf)) (Option (Prod Subst Rp))
   (match pb
-    ((Problem hyps lems t d nm n)
+    ((Problem hyps lems t d nm n eqs)
      (match nm
        ((Names eq _ _)
-        (closes (Kit (facts_of eq lems) nm) (facts_of eq hyps) n t d (Subst nil 0 n) p))))))
+        (closes (Kit (facts_of eq lems) nm (rules_of eqs)) (facts_of eq hyps) n t d (Subst nil 0 n)
+          p))))))
 ;; the goal a search is asked with: the problem given, the proof unknown
 (fn proved ((pb Problem) (p Pf)) Bool
   (match (checked pb p)
