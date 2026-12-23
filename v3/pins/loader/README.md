@@ -63,6 +63,7 @@ the reason its name spells, less a leading `by_`.
 | `basic`; refused: `no_open`, `selective` (`unknown_constant`) | an import makes names citable in full and opens nothing; `(use a)` opens a prefix, `(use a Nat)` opens it for one name |
 | refused: `ambiguous` (`ambiguous_name`); `same_spelled` (`ambiguous_type`) | a bare name two opened prefixes declare is never chosen silently; Init's `Bool` beside the file's own |
 | `visible` | a file sees what its own imports reach, whatever else the load has admitted |
+| `use_unused`, `use_sidecar` | a `use` line no name of the file could need is recorded (`UNUSED main use=b`) and refuses nothing; a line that only a block of the file's sidecar needs is not such a line (`messages_test.sh` reads the records of both) |
 | refused: `cycle` (`import_cycle`), `missing` (`missing_file`), `outside` (`import_outside_root`), `collision` (`module_collision`) | the import errors; a file `lib.shard` beside a directory `lib/` |
 | refused: `ev_duplicate`, `qualified_collision` (`duplicate_name`); `qualified_collision_l` (`already_declared`) | one name declared twice: in a file, by two modules that build the same name, and in K |
 | `type_opens`, `type_ctor_name`, `type_ctor_theorem` | a `type` opens its constructors for its file; a type whose constructor bears its name |

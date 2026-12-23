@@ -7,7 +7,8 @@
 # the row that makes later rows unreachable, the let a nested recursion cites, and what to
 # write where Lean's `mutual`, `instance`, a bare `true` or a head shadowed by Init's was
 # written. And what a `type` record says: each type of a group its acceptance, a program-only
-# type the reason.
+# type the reason. And the `use` lines a load calls unused, which an author deletes on its word:
+# the line no name needs and no other, and none that a block of the file's sidecar needs.
 # Exit code = the number of checks that failed.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -54,6 +55,8 @@ printf '%s\n' '(class Foo () Nat 1)' > "$SCRATCH/class.shard"
   $P/type_group/main.shard $P/type_group_arity/main.shard $P/type_e_only/main.shard > "$OUT/load.txt" 2>&1 &
 # a case whose `use` names its own module is loaded under its own root
 "$EVAL" direct v3/tools/load.shard --root $P/shadowed_head $INIT $P/shadowed_head/main.shard > "$OUT/shadowed.txt" 2>&1 &
+"$EVAL" direct v3/tools/load.shard --root $P/use_unused $INIT $P/use_unused/main.shard > "$OUT/use_unused.txt" 2>&1 &
+"$EVAL" direct v3/tools/load.shard --root $P/use_sidecar $INIT $P/use_sidecar/main.shard > "$OUT/use_sidecar.txt" 2>&1 &
 wait
 checks=$((checks+1)); grep -q '^LOAD: ' "$OUT/load.txt" || { bad "the load did not end"; tail -3 "$OUT/load.txt" | cut -c1-300; }
 
@@ -120,6 +123,12 @@ has "a function that calls a refused one: not refused with the callee named" "$S
   "^REFUSE $S\.parked\.f callee_undeclared: g: a function of this file that has no declaration — it was refused, so this one does not read$"
 lacks "a parked function labelled mutual_recursion" "why=mutual_recursion"
 checks=$((checks+1)); grep -Eq "^READ-ERROR main\.shard function_expected: the head resolved to Add — Init's declaration; .* applied to 1 more arguments than its type has: " "$OUT/shadowed.txt" || { bad "a head shadowed by Init's: the refusal does not name the head it resolved"; grep -E 'ERROR|REFUSE' "$OUT/shadowed.txt" | head -3 | cut -c1-400; }
+
+# ---- the `use` lines a load calls unused
+checks=$((checks+1)); grep -qx "UNUSED main use=b" "$OUT/use_unused.txt" || { bad "an unused use line: the record does not name it, and it alone"; grep -E '^UNUSED|ERROR|^LOAD:' "$OUT/use_unused.txt" | head -3 | cut -c1-300; }
+checks=$((checks+1))
+if grep -Eq "^LOAD: .*refused 0 .*errors 0$" "$OUT/use_sidecar.txt" && ! grep -q "^UNUSED " "$OUT/use_sidecar.txt"; then :
+else bad "a use line that only a block of the sidecar needs: recorded as unused, or the load did not pass"; grep -E '^UNUSED|ERROR|^LOAD:' "$OUT/use_sidecar.txt" | head -3 | cut -c1-300; fi
 
 echo "messages_test: $checks checks, $fail failed"
 exit $fail
