@@ -556,6 +556,29 @@ judge's proof was made with (`findproof --both --measure`, `uses=` and `lacks=`)
 | arithmetic | 6 |
 | a lemma that fits only after a function of the goal is unfolded (`lib/sx.shard` `ht_sub_tail`) | 2 |
 
+**Beside the judge inside a build** (a probe outside the tree: at every search a build asks
+the judge for, the first goal also translated and searched by the checker, the moments
+written out; the lexer's build asked to find, 27 questions, a list of 110 lemmas at the
+median):
+
+| of 5,648 searches | the judge | the checker |
+|---|---|---|
+| goals closed | 3,140 | 650 of those, and none besides |
+| work | 242,568 ways applied, 516 s | 20.2 million function entries in all |
+| one application | about 1.1 ms, compiled: the toolchain's own step on a goal of some fifty hypotheses | some 270 entries, a tenth of a millisecond, interpreted: it matches as written and computes nothing |
+| a search that finds nothing | | 11 ms whatever it does, and 0.41 µs a function entry |
+
+So the machine's speed is not what a search for a proof by a checker costs today: a
+function entry of subject code is under half a microsecond here, and a failed application
+a fourteenth of what the real step takes compiled. What costs is around the search, in how
+this trial is plumbed: the list of lemmas is translated again for every goal (12 ms at the
+median, 87 s of the run), the problem is checked and converted on its way in, and a proof
+found pays some 230 ms for the library's replay under `ev`, which links the program again,
+and for the records it renders. And what is missing is reach: the checker closes a fifth
+of the goals the judge closes in that build — the rest want the actions below. A proof the
+checker found there was not run again by the toolchain's steps; in the tests above every
+one is.
+
 **What the checker lacks, and where it must come from.** Two of the judge's cuts cannot be
 written in a checker: a goal that failed is not searched again, and a goal that shares
 nothing undecided with the others is proven once. Each needs something kept from a branch

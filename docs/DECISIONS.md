@@ -5254,8 +5254,8 @@ entries are explained under "Measured" at the end.
    added to the view and three files of the search's library changed for it, where "adds
    files" was said — the proposal named the call as a recommendation —; "introduce a
    binder" is no action a search picks: a goal's leading binders are introduced where it is
-   made ready, as the judge does; and the measurement on a goal of the lexer's loop was not made with the rest. Measured in
-   "Measured".)
+   made ready, as the judge does; and the measurement on a goal of the lexer's loop was made on every search of the lexer's
+   build, by a probe outside the tree. Measured in "Measured".)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -7836,7 +7836,21 @@ measurements; measure again before building on one.
   after a function of the goal is unfolded (`lib/sx.shard` `ht_sub_tail`,
   `lib/recs.shard` `rbtop_any`). The judge's own lines are what they were
   (`expected_proofs.txt`, `expected_measured.txt`), and `find`'s records gain the six
-  problems of the checker stated by hand and move in nothing else.
+  problems of the checker stated by hand and move in nothing else. INSIDE A BUILD, by a
+  probe outside the tree (the judge's file patched for one build and restored: at every
+  search a build asks the judge for, the first goal translated and searched by the checker
+  under 200,000 entries, the moments written by a hook; the checker's proofs not run
+  again there): `up`, 11 questions, 412 searches — the judge closes 294 and applies 3,277
+  ways in 2.9 s; the checker closes 60 of the 294, 490,920 entries. The lexer asked to
+  find, 27 questions filled, 5,648 searches, a list of 110 lemmas at the median — the judge
+  closes 3,140, 242,568 ways applied in 516 s, 1.1 ms a way by a line through the
+  searches, two searches of 50 s apart; the checker closes 650 of the 3,140 and none
+  besides, 20,245,931 entries over all 5,648, 75,606 branches that answered no, some 270
+  entries each; a search that found nothing is 11.3 ms and 0.41 µs a function entry (`up`:
+  4.5 ms and 0.76 µs), one that found a proof some 230 ms whatever its work — the search
+  library's replay under `ev`, which links the program again, and the records rendered —;
+  the translation of the goal and its list, made again at every search, 11.8 ms at the
+  median and 87 s in all.
 - The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
   entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
   binary before and after, one run each). The case is the compile session's: the parser's
