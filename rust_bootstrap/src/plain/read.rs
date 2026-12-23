@@ -456,10 +456,11 @@ fn realize_target(t: &Tables, sc: &Scope, items: &[&Value]) -> Option<Name> {
 }
 
 /// (derive TYPE (CAPABILITY by NAME)…), a derivation that registers and generates nothing:
-/// its entries of equality, each the type, the procedure's identity and the registering
-/// module. None where a capability is not of that form — the derivation generates.
+/// its entries of equality, each the type, the procedure's identity, the registering
+/// module, and whether an implementation behind a view is being read. None where a
+/// capability is not of that form — the derivation generates.
 /// A procedure of another capability (`ord`, `render`) is called by no program form.
-fn registered(t: &Tables, sc: &Rc<Scope>, items: &[&Value]) -> Option<R<Vec<(ETy, Name, Name)>>> {
+fn registered(t: &Tables, sc: &Rc<Scope>, items: &[&Value]) -> Option<R<Vec<(ETy, Name, Name, bool)>>> {
     if items.len() < 3 {
         return None;
     }
@@ -479,7 +480,9 @@ fn registered(t: &Tables, sc: &Rc<Scope>, items: &[&Value]) -> Option<R<Vec<(ETy
             }
             let hs = t.e_values(sc, n);
             match hs.as_slice() {
-                [(id, EInfo::Fn(2))] | [(id, EInfo::Sig(2))] => out.push((ty.clone(), id.clone(), sc.tag.clone())),
+                [(id, EInfo::Fn(2))] | [(id, EInfo::Sig(2))] => {
+                    out.push((ty.clone(), id.clone(), sc.tag.clone(), t.impl_of.as_ref() == Some(&sc.tag)))
+                }
                 [] => return unread("derive_by", format!("{n} names no function in sight")),
                 [(id, _)] => return unread("derive_by", format!("{id} is no function of two values")),
                 [(a, _), (b, _), ..] => return unread("derive_by", format!("{n}: {a} and {b}")),
@@ -702,8 +705,12 @@ fn read_et(cx: &Cx, r: &Rd, s: &Value) -> R<Tm> {
     if let Some(k) = int_of(s)? {
         return Ok(Tm::Lit(num_lit(k)));
     }
-    // "…": a String — its UTF-8 bytes as Init's List cells
+    // "…": a String — its UTF-8 bytes as Init's List cells; where the file's literals are
+    // the library's text, the call of the text module's function from bytes at those cells
     if let Some(bs) = s.as_str() {
+        if cx.sc.sees(super::TEXT_MARKER) {
+            return text_literal(cx, bs.as_bytes());
+        }
         return Ok(Tm::Lit(Lit::Str(bs.as_bytes().to_vec())));
     }
     if let Some(x) = s.as_symbol() {
@@ -745,6 +752,24 @@ fn read_all(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Vec<Tm>> {
 }
 
 /// The two-constructor type `List` resolves to: its nil, its cons.
+/// A string literal as the library's text (classify.shard read_etext): the call of
+/// `std.text.Text.fromUTF8` at the bytes written, Init's List cells of numbers. The
+/// evidence the function takes in the logic is no part of a program.
+fn text_literal(cx: &Cx, bs: &[u8]) -> R<Tm> {
+    let (nl, cs) = list_in_scope(cx)?;
+    let mut acc = Tm::Ctor(nl, vec![]);
+    for b in bs.iter().rev() {
+        acc = Tm::Ctor(cs.clone(), vec![Tm::Lit(Lit::Nat(crate::ast::IntLit::from(*b))), acc]);
+    }
+    let hs = cx.t.e_values(cx.sc, "std.text.Text.fromUTF8");
+    match hs.as_slice() {
+        // the function's written binders are the bytes and their evidence; a call's runtime
+        // argument is the bytes alone
+        [(id, EInfo::Fn(2))] | [(id, EInfo::Sig(2))] => Ok(Tm::Call(id.clone(), vec![acc])),
+        _ => unread("no_text", "a string literal is the library's text, and std.text.Text.fromUTF8 is not in sight"),
+    }
+}
+
 fn list_in_scope(cx: &Cx) -> R<(Name, Name)> {
     let id = type_ident(cx, "List")?;
     match cx.t.einfo(&id) {

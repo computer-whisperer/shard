@@ -452,7 +452,11 @@ names the DIRECTORY, `(use std.text)` opens it, and the loader and `v3/build.sh`
 directory after the root file (§8). `Text` is opaque: a consumer makes one by the functions
 below and knows it by its bytes, a `(List Nat)`. A string literal is Init's `String` until it
 is this type (`LAW.md` §6, 61); `v3/examples/text/module_main.shard` shows both ways from one
-to a `Text`. An offset counts BYTES.
+to a `Text`. In a load given `--text-literal` a literal IS this type, and a file that holds
+one needs no import of the module (`v3/examples/text/literal_main.shard`; `LANGUAGE.md`, "A
+string literal as the library's text"): write for the load without the flag unless the file
+is a test of the flag. `(if (= s t) X Y)` at two texts is the decision the view registers.
+An offset counts BYTES.
 
 | name | binders, result | does |
 |---|---|---|

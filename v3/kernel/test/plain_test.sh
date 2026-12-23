@@ -85,9 +85,9 @@ s=$(date +%s)
 # $d/R, what it left unread in $d/E, its exit code in $rc
 both() {
   local root=$1 file=$2; shift 2
-  "$EVAL" direct v3/tools/load.shard --root "$root" $INIT ${UNCHECKED:-} --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
+  "$EVAL" direct v3/tools/load.shard --root "$root" $INIT ${UNCHECKED:-} ${TEXTLIT:-} --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
     || { echo "plain_test: load --dump failed on $file"; head -3 "$d/L"; return 1; }
-  "$RUST" dump --root "$root" --facts "$d/facts" "$file" > "$d/R" 2> "$d/E"; rc=$?
+  "$RUST" dump --root "$root" --facts "$d/facts" ${TEXTLIT:-} "$file" > "$d/R" 2> "$d/E"; rc=$?
 }
 complete() {   # ROOT FILE DIR…
   checks=$((checks+1))
@@ -140,6 +140,12 @@ UNCHECKED=--unchecked complete v3 v3/examples/text/utf8_main.shard
 # by the implementation; a function by a measure that matches on what three others answered
 complete v3 v3/examples/text/module_main.shard v3/std/text
 UNCHECKED=--unchecked complete v3 v3/examples/text/module_main.shard v3/std/text
+# a string literal as the library's text (`--text-literal`, the loader's flag and the reader's):
+# the call of the text module's function at the bytes written, in a plain file that is given
+# the module's view and in an implementation behind a view that names no text
+TEXTLIT=--text-literal complete v3 v3/examples/text/literal_main.shard v3/examples/text/banner v3/std/text
+cp "$d/facts" "$d/literal.facts"
+TEXTLIT=--text-literal UNCHECKED=--unchecked complete v3 v3/examples/text/literal_main.shard v3/examples/text/banner v3/std/text
 # a `structure` in programs: an E type on its first citation, read off its form
 complete v3 v3/pins/readings/structure.shard
 cp "$d/facts" "$d/structure.facts"
@@ -152,6 +158,15 @@ for p in view_evidence view_invariant view_fulfills_obligation view_derive_own; 
   complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
   UNCHECKED=--unchecked complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
 done
+# a view that registers a decision at two instances of one type (`(Box Nat)`, `(Box Int)`): the
+# reader calls a registered decision only where neither operand is seen at another type, and
+# leaves the two functions where one is — a numeral inside a constructor, read as a `Nat`
+# beside a `(Box Int)` — unread and said; every line it reads is the loader's
+partial 9 11 2 0 v3/pins/readings/box_eq v3/pins/readings/box_eq/main.shard v3/pins/readings/box_eq/lib
+# an integer past the host parser's range is no string literal: under `--text-literal` a file
+# that holds one and no string is not given the text module, by the reader as by the loader
+TEXTLIT=--text-literal complete v3 v3/pins/readings/big_literal.shard
+TEXTLIT=--text-literal UNCHECKED=--unchecked complete v3 v3/pins/readings/big_literal.shard
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
@@ -168,6 +183,15 @@ lines+=($'9\xff1')
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got"; then echo "plain_test: calc's main on the closure the reader read: byte-identical to the loader's run over ${#lines[@]} inputs"
 else echo "plain_test: the run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
+
+# the literal example's run: the reader's program writes what the loader's does
+checks=$((checks+1))
+F=v3/examples/text/literal_main.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --text-literal --run examples.text.literal_main.main "$F" v3/examples/text/banner v3/std/text > "$d/want" 2>&1; wrc=$?
+"$RUST" direct --root v3 --facts "$d/literal.facts" --text-literal "$F" > "$d/got" 2>&1; grc=$?
+if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the literal example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
+elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 5 ]; then echo "plain_test: the literal example on the closure the reader read: the loader's run, 5 lines"
+else echo "plain_test: the literal example's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
 
 # the structure pin's run: every check's line, the same from both
 checks=$((checks+1))

@@ -225,6 +225,13 @@ where a character's first byte lies by the test it passes, with the byte after i
 goes on a character: `utf8_two_range` (194 to 223), `utf8_three_range` (224 to 239),
 `utf8_four_range` (240 to 244).
 
+A second decision stands beside `utf8_ok` for bytes written out: `utf8_ascii`, true where
+every byte is below 128, by `List.rec` — K evaluates it a byte a step with nothing carried —,
+with `utf8_ascii_sound`, that such bytes are `Utf8`. It is no program (it has no `realize`):
+it is what the evidence of a string literal rests on where a literal is the library's text
+(`docs/LANGUAGE.md`, "A string literal as the library's text"; `v3/examples/text/
+literal_main.shard`), a literal with a byte from 128 up resting on `utf8_ok_sound`.
+
 **Inside.** Each definition of the view gets its program by a `realize` with the definition's
 own body; the digits' definition matches on its fuel, which a program cannot, so its program
 is `digits_go`, held equal to it. A text is made by the structure's constructor with the proof

@@ -388,23 +388,80 @@ entries are explained under "Measured" at the end.
     proposition are equal, so which of the two a test calls changes no value.
   - Not a rule of names (`=` at `T` calls `T.decEq`): a second way beside the table, and a
     procedure registered `by` has any name.
-  - The Rust reader reads an entry as the loader's reading of programs does
-    (`rust_bootstrap/src/plain/read.rs` `registered`, `settle.rs` `cmp_cond`; `Tables::eqs`):
-    a derivation whose capabilities are all `by` is no longer left unread, its decision of
-    equality is held with the type and the registering module, and `=` at a type is the
-    call of the one decision in sight — the row for `String` is now the first entry of that
-    list and no case of its own. Two in sight is said and not read (`ambiguous_decision`).
-    A derivation that generates is unread as before. One difference from the loader, and
-    loud: where an implementation registers a procedure itself and its view registers one
-    too, the loader reads the implementation's inside it and the view's outside; this
-    reader holds both under the one module and reads neither — an implementation has no
-    need of an entry of its own where its view states one.
+  - The Rust reader reads an entry (`rust_bootstrap/src/plain/read.rs` `registered`,
+    `settle.rs` `cmp_cond`; `Tables::eqs`, `eqs_in_sight`): a derivation whose capabilities
+    are all `by` is no longer left unread, its decision of equality is held with the type,
+    the registering module and whether an implementation behind a view made it, and `=` at a
+    type is the call of the one decision in sight — an implementation's own entry in sight
+    of that implementation alone, where it stands in the place of the view's, as in the
+    loader's fork. Two in sight is said and not read (`ambiguous_decision`). The row for
+    `String` stays first, as in the elaborator. A derivation that generates is unread as
+    before. Where it reads LESS than the loader, and says so: a registered decision is
+    called only where neither operand is seen at another type (`decision_operands`) — the
+    load that checks unifies the two, and the reading by the first operand's type would
+    call the decision of another instance (`OPEN.md` §1, a defect of the loader's own
+    reading of programs alone, found with this) —; and `=` at a named type with no decision
+    in sight is said (`no_decision`), where it had been read as the integers' primitive.
+    Found by a probe of the change by an agent that did not write it, before the push:
+    ninety-two runs of both readers; as first written the reader called the decision of
+    another instance, held an implementation's entry in sight of every consumer, and under
+    `--text-literal` took an integer past its parser's range for a string literal. Pinned:
+    `v3/pins/readings/box_eq`, `big_literal.shard` (`plain_test.sh`).
   - The text module states its own: `Text.decEq`, the comparison of two texts' bytes with
     what each answer proves, registered in its view (`v3/std/text/mod.req.shard`). No tie
     to Lean's is stated for it: a decision is fixed by its proposition, and the tie holds
     that two texts are equal where their `String`s are.
   Not built with it: the row for `String` out of the three readers, which goes when the
   literal changes (`OPEN.md` §3).
+- A STRING LITERAL AS THE LIBRARY'S TEXT, BUILT BEHIND A FLAG (2026-12-23; `LAW.md` §6, 61;
+  `LANGUAGE.md`, "A string literal as the library's text"). Ruled: `"…"` is to be the
+  library's text in every file; how its validity is shown, K checks each literal ("1: your
+  lean is fine"); a file that holds a literal is given the module's view on demand ("2: your
+  lean is fine"). The meaning of `"…"` cannot change file by file, so the machinery is built
+  first where no build and no gate of the toolchain's own sources reaches it: a load given
+  `--text-literal` reads a literal so, and every other load as before. The switch — the
+  flag and the old reading gone, the toolchain's sources and every file that holds a literal
+  on the library's text — is not built and waits for the owner. The agent's choices:
+  - The term is `Text.fromUTF8 BYTES EVIDENCE`, the evidence `(utf8_ascii_sound BYTES (Eq.refl
+    true))` where every byte is below 128 and `(utf8_ok_sound …)` otherwise. `utf8_ascii` is
+    a second decision in the view, written as K evaluates fastest — `List.rec` over the
+    bytes, a comparison and a conjunction a byte, nothing carried —, proven to imply the
+    definition; the elaborator picks by the bytes, and K checks whichever it picked. Not one
+    decision for every literal written so: the general one passes a count along and tests
+    three more shapes a byte, and nearly every literal of the toolchain is ASCII.
+  - The bytes are built by the elaborator as a term, a cell a byte, and not read as a
+    `(list …)`, which counts a level of the elaborator's depth an element.
+  - No definition is made for a literal: the list stands in the term twice, as the
+    function's argument and in the evidence's type. Not one small definition a literal,
+    named by the elaborator, which K would unfold once: it would halve the cost below at the
+    price of names no source states; held back until a measurement of the toolchain asks.
+  - On demand is an IMPORT THE LOADER WRITES: where a file's forms are read, and an
+    implementation's in its check, an `(import "…/std/text")` is put before them, and the
+    file sees a name of the system's own (`shard.text`) by which the elaborator and the
+    reading of programs know its literals are the library's. Not a second kind of need
+    beside the base's: the base is a text the loader holds, the module a directory under the
+    root. Asked of every declaration form, a theorem's too in a load that passes proofs
+    over and in the Rust reader, so that the three readings hold the same modules; a path
+    in an `import` is no literal; the module's own files are never asked.
+  - The reading of programs alone and the Rust reader build the program the erasure gives
+    of the term, the function's call at the cells — no literal node of the program trees
+    stands for it. A binary computes it once in a run all the same: the back end lifts an
+    application with no variable to a function computed once (`lower.shard`, pass K).
+  - A file that names the type opens the module itself: the import is given, no name.
+  Measured (instructions, the loader's binary, 8,000 bytes of ASCII literals in 200
+  functions; the module's directory in each load): a load that checks 26.52·10⁹ against
+  15.53 with no literal, 1.37 million a literal byte (1.25 where the same bytes are 40
+  literals of 200) — the form written out by hand cost 4.96 million, and Init's `String`
+  nothing —; a load that reads programs alone 11.00 against 10.73, 33 thousand a byte, and
+  104 thousand more a byte where it prints the program. For the toolchain's own 104 kB of
+  literals that is some 7 % on its check (1,989·10⁹) and some 17 % on a build's read of its
+  sources (20.4·10⁹), not counting the back end. The stand-in measured before the build
+  (one million a byte, a twentieth of the check) held K's evaluation and not the definition
+  made of each function around its literal — its equation and its record walk the list
+  again.
+  Not built: the switch; a module a program makes in memory (`mod_open`), which is not
+  given the view; where `std/text` is found for a root that has none; a record of a file's
+  check under `--proved` for a file that holds a literal so read (`OPEN.md` §3).
 
 ## The toolchain as a library
 

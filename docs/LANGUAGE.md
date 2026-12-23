@@ -352,8 +352,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,378
-  functions — 4,792 of them the rows of a generated table —, it holds 10,262 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,402
+  functions — 4,792 of them the rows of a generated table —, it holds 10,286 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -909,8 +909,30 @@ else is `instance_needed`: write the application with `@` and the instance (pin 
 
 **Literals.** A numeral is a `Nat`. Where an `Int` is expected it is `Int.ofNat n`, a negative one
 `Int.negSucc`; a negative numeral anywhere else is `negative_numeral`. `"…"` is a `String`; bytes
-that are not UTF-8 are `bad_string`. `(list a b …)` builds the list of its expected type and needs
+that are not UTF-8 are `bad_string`. In a load under `--text-literal` it is the library's text
+instead (`LAW.md` §6, 61; "A string literal as the library's text", below). `(list a b …)` builds the list of its expected type and needs
 one (`unsolved_implicit` otherwise).
+**A string literal as the library's text.** A text is to be a type of the library's own
+(`v3/std/text`, a module behind a view), and `"…"` that type in every file; until the
+toolchain's own sources stand on it, a literal is so only in a load given `--text-literal`
+(the Rust reader has the same flag). In such a load a file whose declarations hold a string
+literal — a theorem's among them — is read as if it began with an import of `std/text` under
+the load's root, in an implementation behind a view as in a plain file; a path in an `import`
+is no literal, and the text module's own files are never asked. There `"abc"` is
+`(std.text.Text.fromUTF8 BYTES EVIDENCE)`: the bytes written, a `(List Nat)`, and the evidence
+that they are well-formed UTF-8, which K has by evaluating a decision the view states on them
+— `utf8_ascii` where every byte is below 128, `utf8_ok` otherwise —, so a record of what
+holds a literal names `std.text.Text`, `std.text.Text.fromUTF8` and `std.text.utf8_ascii_sound`
+(or `utf8_ok_sound`) under `params=` until the load links the module's directory. Its program
+is that function's call at the bytes, the same in the three readings; a binary computes it
+once in a run, the evaluators at each evaluation. `(if (= s "abc") …)` at two texts is the
+decision the view registers ("What a view holds"), and a proof about a literal cites the
+view's requirements, `(rw Text.toUTF8_fromUTF8)`. A file that NAMES the type writes
+`(use std.text)` or the full name: the import is given, no name is opened. Example and what
+holds it: `v3/examples/text/literal_main.shard` with `v3/examples/text/banner`, `std_test.sh`
+and `plain_test.sh`. A file's check under `--proved` writes no record where the file holds a
+literal so read, and a module a program makes in memory is not given the view.
+
 **Coercions.** Three, each inserted where the expected type calls for it: a `Nat` where an `Int`
 is expected becomes `(Int.ofNat t)`; a proposition where a `Bool` is expected becomes
 `Decidable.decide` with the decision `if` would find; a `Bool` given as an argument where a
@@ -2363,6 +2385,7 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--init EXPORT` | the pinned export of Lean's `Init`, one file |
 | `--init-index INDEX` | the export's index (built by `v3/meta/prog/initindex.shard`) |
 | `--init-whole` | check every proof of Init the files name in this load; without it, where the replay's record stands beside the export, a theorem of Init enters by its statement (above, "Init's proofs") |
+| `--text-literal` | a string literal is the library's text, and a file whose declarations hold one is given the text module's view, `std/text` under the root (`session_text_literal`; "A string literal as the library's text"). No build and no gate of the toolchain's own sources gives it; it goes when a literal is the library's text in every load |
 | `--instance-budget N` | how many instances of one template the load may build (default 1,024) |
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |

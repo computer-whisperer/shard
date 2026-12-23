@@ -664,7 +664,8 @@ fn settle_prim(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, p: S
             (ty.clone(), a1, settle_ops(t, dv, tys, &second_type(&p, &ty), b)?)
         };
         if cmp_prim(&p) {
-            let cond = cmp_cond(t, dv, &p, &ty, a2, b2)?;
+            let seen = (c_type(t, tys, &a2), c_type(t, tys, &b2));
+            let cond = cmp_cond(t, dv, &p, &ty, seen, a2, b2)?;
             return Ok(if is_named(exp, "Bool") { Tm::If(Box::new(cond), Box::new(bool_true()), Box::new(bool_false())) } else { cond });
         }
         return Ok(Tm::Prim(arith_entry(&p, &ty), vec![a2, b2]));
@@ -674,14 +675,23 @@ fn settle_prim(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, p: S
 }
 
 /// A comparison as the test an `if` reads: the primitive at Nat and Int;
-/// `=` at Init's Bool the test over its operands; at a type with one decision
-/// in sight (`Tables::eqs_in_sight`: Init's own at String where the closure
-/// gives it a program, a decision a file or a view registered) the call of
-/// that decision. A derivation that GENERATES its decision this reader does
-/// not read, and at such a type it says so.
-fn cmp_cond(t: &Tables, dv: &Dv, p: &str, ty: &Option<ETy>, a: Tm, b: Tm) -> R<Tm> {
+/// `=` at Init's Bool the test over its operands; at Init's String the call
+/// of Init's decision, `String.decEq`, where the closure gives it a program;
+/// at a type with one registered decision in sight (`Tables::eqs_in_sight`)
+/// the call of that decision. `ty` is the type the operands were read at —
+/// the first operand's, or the second's where the first is numerals alone —
+/// and `seen` the static type of each as settled: a registered decision is
+/// called only where neither operand is seen at another type (the reading
+/// that elaborates unifies the two; this one would call the decision of the
+/// first operand's type, and says so instead). At any other named type this
+/// reader reads no `=`: a derivation that generates its decision it does
+/// not read, and where no decision is in sight the loader refuses.
+fn cmp_cond(t: &Tables, dv: &Dv, p: &str, ty: &Option<ETy>, seen: (Option<ETy>, Option<ETy>), a: Tm, b: Tm) -> R<Tm> {
     if p == "=" && is_named(ty, "Bool") {
         return Ok(bool_eq_cond(a, b));
+    }
+    if p == "=" && is_named(ty, "String") && t.find_decl("String.decEq").is_some() {
+        return Ok(Tm::Call("String.decEq".to_string(), vec![a, b]));
     }
     if p == "=" && !is_named(ty, "Nat") && !is_named(ty, "Int") {
         if let Some(ty) = ty {
@@ -692,7 +702,14 @@ fn cmp_cond(t: &Tables, dv: &Dv, p: &str, ty: &Option<ETy>, a: Tm, b: Tm) -> R<T
                 }
             }
             match procs.as_slice() {
-                [f] => return Ok(Tm::Call((*f).clone(), vec![a, b])),
+                [f] => {
+                    for s in [&seen.0, &seen.1] {
+                        if s.as_ref().is_some_and(|s| s != ty) {
+                            return unread("decision_operands", format!("= read at {ty:?} with an operand at {s:?}: {f} is the decision of the first"));
+                        }
+                    }
+                    return Ok(Tm::Call((*f).clone(), vec![a, b]));
+                }
                 [f, g, ..] => return unread("ambiguous_decision", format!("= at {ty:?}: {f} and {g}")),
                 [] => {}
             }
@@ -701,6 +718,9 @@ fn cmp_cond(t: &Tables, dv: &Dv, p: &str, ty: &Option<ETy>, a: Tm, b: Tm) -> R<T
     if let Some(ETy::Con(n, _)) = ty {
         if rep_row(n) || matches!(t.einfo(n), Some(EInfo::Ind { .. })) {
             return unread("derived_equality", format!("{p} at {n}: a derived decision's call"));
+        }
+        if p == "=" && n != "Nat" && n != "Int" {
+            return unread("no_decision", format!("= at {n}: no decision of equality is in sight"));
         }
     }
     Ok(Tm::Prim(p.to_string(), vec![a, b]))

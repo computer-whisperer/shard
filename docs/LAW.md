@@ -1671,9 +1671,15 @@ admitted that the logic does not derive.
     changes, the lean; C, no `=` at two texts. The owner: "B is the direction that looks
     most reasonable, and if the view cannot hold the registration then that is one of the
     things to be fixed first. You can proceed with building this." (A choice among options
-    put, with a word of reason; the order is the owner's.) Not built: the literal; K's
-    names and the toolchain's calls on it, so `string.shard` and `utf8.shard` stand
-    (`OPEN.md` §3).
+    put, with a word of reason; the order is the owner's.) Built of it: a view holds a
+    registration and the Rust reader reads one; the text module registers its decision;
+    and, behind a flag that no build and no gate of the toolchain's own sources gives
+    (`--text-literal`), a literal as the library's text in the three readings, a file that
+    holds one given the module's view (`DECISIONS.md`, Files, modules and views). Measured
+    there: 1.25 to 1.37 million instructions a literal byte in a load that checks, some 7 %
+    on the toolchain's own check, where a twentieth was said. Not built: the switch — a
+    literal so read in every load, K's names and the toolchain's calls on the library's
+    text, `string.shard` and `utf8.shard` gone, §4's sentence (`OPEN.md` §3).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts
