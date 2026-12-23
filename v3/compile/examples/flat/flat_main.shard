@@ -1,0 +1,75 @@
+;;; v3/compile/examples/flat/flat_main.shard — THE PROGRAM `flat FILE`, its meaning: the file
+;;; named by the first argument is opened and READ WHOLE, whatever its size (os/whole.shard),
+;;; the formatter's lexer reads the bytes (../lex/lex_src.shard), its parser the tokens
+;;; (cst_src.shard), and each node of the tree at the top is WRITTEN ON A LINE OF ITS OWN by
+;;; the formatter's flat printer (flat_src.shard `em_flat`) — the lexer, the parser and the
+;;; printer the formatter's own text, unchanged. A function on a World (os/world). It exits
+;;; with 2 where no path is given or the path is 4096 bytes or longer, with 1 where the
+;;; kernel fails the open, with 4 where the bytes have no reading as tokens (a string not
+;;; ended, a brace no name opens), with 5 where the tokens have none as a tree (a bracket
+;;; not closed, one that closes nothing), and with 0 after it wrote, in one call of the
+;;; platform's `write_all`; a failed write's status is that function's. Nothing here says
+;;; where the bytes, the tokens, the tree or the text are kept, and no count in it turns on
+;;; how much memory there is. What is written is the text's numbers AS BYTES (os/how.shard
+;;; `as_bytes`). Each step after a call is a function of what the call returned and the
+;;; World it left: a walk splits on an argument, never on a call's answer.
+(import "../../../os/world")
+(import "../../../os/write.shard")
+(import "../../../os/whole.shard")
+(import "../../../models/x86/word.shard")
+(import "../lex/lex_src.shard")
+(import "cst_src.shard")
+(import "flat_src.shard")
+(use os.world)
+(use os.how)
+(use os.how.Opened)
+(use os.write)
+(use os.whole)
+(use models.x86.word)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.cst_src.Frame)
+(use compile.examples.flat.flat_src)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; the nodes at the top, a line each, onto a reversed accumulator
+(fn flat_tops ((ns (List CNode)) (acc (List Nat))) (List Nat)
+  (measure (struct ns))
+  (match ns
+    (nil acc)
+    ((cons n r) (flat_tops r (cons 10 (em_flat n acc))))))
+;; by what the parser gave: no tree, or the tree's lines written
+(fn flat_parsed ((o (Option (List CNode))) (w World)) World
+  (match o
+    (none (sys_exit 5 w))
+    ((some ns) (write_all (as_bytes (em (flat_tops ns nil) nil)) w))))
+;; by what the lexer gave: no tokens, or the tokens parsed
+(fn flat_lexed ((o (Option (List Tok))) (w World)) World
+  (match o
+    (none (sys_exit 4 w))
+    ((some ts) (flat_parsed (parse ts (cons (FList nil) nil) 1) w))))
+;; the open file read whole, and what it holds lexed
+(fn flat_file ((fd Nat) (w World)) World
+  (flat_lexed (lex_bytes (whole_bytes fd w) LNone nil) (whole_world fd w)))
+;; by what the open returned
+(fn flat_opened ((r Opened) (w World)) World
+  (match r
+    ((OErr _) (sys_exit 1 w))
+    ((OFd fd) (flat_file fd w))))
+(fn flat_path ((path (List Nat)) (w World)) World
+  (if (< (List.length path) 4096)
+    (flat_opened (Prod.fst (sys_open path w)) (Prod.snd (sys_open path w)))
+    (sys_exit 2 w)))
+;; of the arguments after the name: the first is the path
+(fn flat_rest ((r (List (List Nat))) (w World)) World
+  (match r
+    (nil (sys_exit 2 w))
+    ((cons path _) (flat_path path w))))
+(fn flat ((args (List (List Nat))) (w World)) (Prod (BitVec 64) World)
+  (match args
+    (nil (Prod.mk (w64 0) (sys_exit 2 w)))
+    ((cons name r) (Prod.mk (w64 0) (flat_rest r w)))))

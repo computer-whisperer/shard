@@ -1,27 +1,25 @@
-;;; v3/compile/examples/lex/lex_kit.shard — the lemmas of `lex`'s kit that are its own: of
-;;; ITS ENTRY ON THE PLATFORM'S MEMORY. The file's bytes stand where the reader of a whole
-;;; file left them (plat/wh.shard `whole_at`: a buffer of the memory module's, its count C,
-;;; the bytes from its seventeenth byte), and the tokens' memory is A RANGE THE ENTRY ASKS
-;;; FOR, sized by the bytes read: for n bytes, 56 n + 64 — the records' room, two a byte at
-;;; most and one (lex_rec.shard `lx_room`: 48 n + 24), the lines' four bytes a byte read
-;;; (lex_width.shard `lex_w_le`) with the eight a byte's store wants, and the allotting
-;;; library's handle, the last word asked for. The mark starts at the range's first byte.
-;;; What the code computes — the handle's offset, the count asked for, the handle — is
-;;; stated AS THE CODE HAS IT, so that a walk's goal is matched as written: the offset is
-;;; `(w64_add (w64_mul (w64 n) (w64 56)) (w64 56))`, the count that and 8, the handle the
-;;; range's address and the offset. Each lemma is of the memory after the range was granted
-;;; and the mark stored, from the two facts a walk holds there: the buffer's, and that the
-;;; range may be granted beside it. And a path's length as the code counted it, and that the
-;;; program's last step only adds to what is written.
+;;; v3/compile/examples/lex/lex_kit.shard — the lemmas of `lex`'s kit that are its own, by hand:
+;;; of ITS ENTRY ON MEMORY ASKED OF THE PLATFORM — one range for the tokens and the text.
+;;; THE ONE RANGE: for n bytes read the entry asks for seven units of u = 8 n + 4096 bytes —
+;;; six for the tokens, at least the lexer's need (`lx_lex_room`; lexer_at.shard `lx_need`),
+;;; one for the text, at least the lines' four bytes a byte read (lex_width.shard `lex_w_le`)
+;;; with the eight a byte's store wants and the allotting library's handle (`lx_text_room`)
+;;; —, and carves it (../../plat/carve.shard); what the code's words come to (`lx_u_val`,
+;;; `lx_u_le`, `lx_pages_ge`).
+;;; THE TEXT'S LIBRARY, started in its part by one store (../../lib/heap_at.shard): the room
+;;; the lines' loop is told (`lx_text_made`), and the tokens after that store as the records
+;;; the loop reads (`lx_recs_made`: the tokens' range lies beside the text's).
+;;; And that the program's last step only adds to what is written (`lex_done_grows`).
 (import "../../plat/wh.shard")
-(import "../../lib/rep.shard")
-(import "../../lib/len.shard")
-(import "../../lib/path.shard")
+(import "../../plat/carve.shard")
+(import "../../lib/heap_at.shard")
+(import "../../lib/recs.shard")
 (import "../../lib/span.shard")
-(import "../../lib/guard.shard")
 (import "../../../os/grows.shard")
 (import "lex_src.shard")
-(import "lex_rec.shard")
+(import "toks.shard")
+(import "lexer_at.shard")
+(import "lex_out.shard")
 (import "lex_width.shard")
 (import "lex_show.shard")
 (import "lex_main.shard")
@@ -30,952 +28,156 @@
 (use os.world)
 (use os.write)
 (use os.grows)
-(use compile.ir)
-(use compile.ir.ICmp)
-(use compile.ir_laws)
 (use compile.num)
-(use compile.sys)
-(use compile.tie)
-(use compile.map)
 (use compile.plat.ma)
 (use compile.plat.wh)
-(use compile.lib.rep)
-(use compile.lib.len)
-(use compile.lib.guard)
+(use compile.plat.carve)
 (use compile.lib.heap)
+(use compile.lib.heap_at)
+(use compile.lib.recs)
 (use compile.lib.span)
 (use compile.examples.lex.lex_src Tok LexSt lex_bytes em)
 (use compile.examples.lex.lex_src.LexSt)
-(use compile.examples.lex.lex_src.Tok)
-(use compile.examples.lex.lex_rec)
+(use compile.examples.lex.toks)
+(use compile.examples.lex.lexer_at)
+(use compile.examples.lex.lex_out)
 (use compile.examples.lex.lex_width)
 (use compile.examples.lex.lex_show)
 (use compile.examples.lex.lex_main)
 (use models.x86.laws)
-(use models.x86.linux)
-(use models.x86.maps)
 (use models.x86.word)
-(use models.x86.words)
 (use models.x86.x86)
 (use models.x86.x86.Seg)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
 
-;; ---- a path's length as the code counted it (lib/len.shard `count_on_len`), its word's premise
-;; the last
-(theorem path_len_is
-  ((lo Nat)
-   (hi Nat)
-   (m Mem)
-   (q (BitVec 64))
-   (s (List Nat))
-   (x (BitVec 64))
-   (n Nat)
-   (hn (num_is n (List.length s)))
-   (hhi (<= hi 140737488355328))
-   (h (str_rep lo hi m q s))
-   (hx (word_is x (count_on s (w64 0)))))
-  (= (w64_val x) n)
-  (by
-    (have en (= n (List.length s)) (exact hn))
-    (have ex (= x (count_on s (w64 0))) (exact hx))
-    (rw en)
-    (rw ex)
-    (exact (count_on_len lo hi m q s hhi h))))
-
-;; ---- the numbers of the entry ---------------------------------------------------------------------------
-;; a file a buffer holds is shorter than a process's addresses are many
-(theorem lx_len_lt
+;; ---- the one range, and its parts -----------------------------------------------------------------
+;; the unit, as the code computes it of the count of bytes read
+(theorem lx_u_val
   ((R0 (List Seg)) (m Mem) (b Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m b C bs)))
-  (< (List.length bs) 140737488355328)
+  (= (w64_val (w64_add (w64_mul (w64 (List.length bs)) (w64 8)) (w64 4096)))
+    (+ (* 8 (List.length bs)) 4096))
   (by
-    (have f (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m b C bs hw)))
-    (have pg (<= C (pages C)) (exact (pages_ge C)))
-    (have tp (<= (+ b (pages C)) 140737488355328) (exact (wa_top R0 m b C bs hw)))
-    (arith f pg tp)))
-;; the handle's offset, and the count asked for
-(theorem lx_off_val
-  ((R0 (List Seg)) (m Mem) (b Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m b C bs)))
-  (= (w64_val (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))
-    (+ (* 56 (List.length bs)) 56))
-  (by
-    (have lt (< (List.length bs) 140737488355328) (exact (lx_len_lt R0 m b C bs hw)))
-    (have n64 (< (List.length bs) 18446744073709551616) (arith lt))
+    (have lt (< (List.length bs) 140737488355328) (exact (whole_len_lt R0 m b C bs hw)))
+    (have n64 (< (List.length bs) 18446744073709551616) (arith))
     (have e0 (= (w64_val (w64 (List.length bs))) (List.length bs))
       (exact (w64_val_small (List.length bs) n64)))
-    (have k56 (< 56 18446744073709551616) (decide))
-    (have e56 (= (w64_val (w64 56)) 56) (exact (w64_val_small 56 k56)))
-    (have cm (= (* (List.length bs) 56) (* 56 (List.length bs)))
-      (exact (Nat.mul_comm (List.length bs) 56)))
-    (have pm (< (* 56 (List.length bs)) 18446744073709551616) (arith lt))
-    (have em (= (w64_val (w64_mul (w64 (List.length bs)) (w64 56))) (* 56 (List.length bs)))
-      (show
-        (= (w64_val (w64 (* (w64_val (w64 (List.length bs))) (w64_val (w64 56)))))
-          (* 56 (List.length bs))))
-      (rw e0)
-      (rw e56)
-      (rw cm)
-      (exact (w64_val_small (* 56 (List.length bs)) pm)))
-    (have hb (< (+ (* 56 (List.length bs)) 56) 18446744073709551616) (arith lt))
-    (exact (w64_val_add (w64_mul (w64 (List.length bs)) (w64 56)) (* 56 (List.length bs)) 56 em hb))))
-(theorem lx_ask_val
+    (have k8 (< 8 18446744073709551616) (decide))
+    (have pm (< (* 8 (List.length bs)) 18446744073709551616) (arith))
+    (have em (= (w64_val (w64_mul (w64 (List.length bs)) (w64 8))) (* 8 (List.length bs)))
+      (exact (num_mul_lit (w64 (List.length bs)) (List.length bs) 8 k8 pm e0)))
+    (have hb (< (+ (* 8 (List.length bs)) 4096) 18446744073709551616) (arith))
+    (exact (w64_val_add (w64_mul (w64 (List.length bs)) (w64 8)) (* 8 (List.length bs)) 4096 em hb))))
+(theorem lx_u_le
   ((R0 (List Seg)) (m Mem) (b Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m b C bs)))
-  (= (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))
-    (+ (* 56 (List.length bs)) 64))
+  (<= (+ (* 8 (List.length bs)) 4096) 4503599627370496)
+  (by (have lt (< (List.length bs) 140737488355328) (exact (whole_len_lt R0 m b C bs hw))) (arith)))
+;; seven units are granted: the count asked for, rounded up to whole pages, is no less
+(theorem lx_pages_ge
+  ((uw (BitVec 64)) (u Nat) (hub (<= u 4503599627370496)) (hu (= (w64_val uw) u)))
+  (<= (* 7 u) (pages (w64_val (w64_mul uw (w64 7)))))
   (by
-    (have lt (< (List.length bs) 140737488355328) (exact (lx_len_lt R0 m b C bs hw)))
-    (have eo
-      (= (w64_val (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))
-        (+ (* 56 (List.length bs)) 56))
-      (exact (lx_off_val R0 m b C bs hw)))
-    (have hb (< (+ (+ (* 56 (List.length bs)) 56) 8) 18446744073709551616) (arith lt))
-    (have r
-      (= (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))
-        (+ (+ (* 56 (List.length bs)) 56) 8))
-      (exact
-        (w64_val_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))
-          (+ (* 56 (List.length bs)) 56)
-          8
-          eo
-          hb)))
-    (rw r)
-    (arith)))
-;; what was asked for fits in what was granted
-(theorem lx_ask_room
-  ((R0 (List Seg)) (m Mem) (b Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m b C bs)))
-  (<= (+ (* 56 (List.length bs)) 64)
-    (pages (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-  (by
-    (have ea
-      (= (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))
-        (+ (* 56 (List.length bs)) 64))
-      (exact (lx_ask_val R0 m b C bs hw)))
-    (have pg
-      (<= (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (exact
-        (pages_ge
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))))
-    (arith ea pg)))
-;; the handle: the range's address and the offset
-(theorem lx_gw_val
-  ((R0 (List Seg))
-   (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true)))
-  (= (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-    (+ a (+ (* 56 (List.length bs)) 56)))
-  (by
-    (have eo
-      (= (w64_val (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))
-        (+ (* 56 (List.length bs)) 56))
-      (exact (lx_off_val R0 m b C bs hw)))
-    (have ew
-      (= (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))
-        (w64 (+ (* 56 (List.length bs)) 56)))
-      (exact
-        (w64_eq_of_val (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))
-          (+ (* 56 (List.length bs)) 56)
-          eo)))
-    (have ea (= (w64_val (w64 a)) a)
-      (exact
-        (granted_val (cons (MkSeg b (+ b (pages C)) 14) R0) a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))
-          hf)))
-    (have tp
-      (<=
-        (+ a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-        140737488355328)
-      (exact
-        (And.left
-          (And.right
-            (And.right
-              (grantable_inv (cons (MkSeg b (+ b (pages C)) 14) R0) a
-                (pages
-                  (w64_val
-                    (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))
-                hf))))))
-    (have rm
-      (<= (+ (* 56 (List.length bs)) 64)
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (exact (lx_ask_room R0 m b C bs hw)))
-    (have hb (< (+ a (+ (* 56 (List.length bs)) 56)) 18446744073709551616) (arith tp rm))
-    (rw ew)
-    (exact (w64_val_add (w64 a) a (+ (* 56 (List.length bs)) 56) ea hb))))
-;; the mark as it starts: the range's address, read back from the handle's word
-(theorem lx_mark_val
-  ((R0 (List Seg))
-   (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true)))
-  (=
-    (mem_le64
-      (mem_put64
-        (mem_zero m a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-        (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (w64_val (w64 a)))
-      (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-    a)
-  (by
-    (have ea (= (w64_val (w64 a)) a)
-      (exact
-        (granted_val (cons (MkSeg b (+ b (pages C)) 14) R0) a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))
-          hf)))
-    (rw
-      (put_read
-        (mem_zero m a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-        (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (w64_val (w64 a))
-        (w64_val_lt (w64 a))))
-    (exact ea)))
-;; the two ranges lie apart: the tokens' range was granted beside the buffer's
-(theorem lx_apart
-  ((R0 (List Seg))
-   (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true)))
-  (or (<= (+ b (pages C)) a)
-    (<=
-      (+ a
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      b))
-  (by
-    (have hc
-      (=
-        (clear (cons (MkSeg b (+ b (pages C)) 14) R0) a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-        true)
-      (exact
-        (And.right
-          (And.right
-            (And.right
-              (grantable_inv (cons (MkSeg b (+ b (pages C)) 14) R0) a
-                (pages
-                  (w64_val
-                    (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))
-                hf))))))
-    (have hs
-      (=
-        (seg_clear (MkSeg b (+ b (pages C)) 14) a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-        true)
-      (exact
-        (clear_head (MkSeg b (+ b (pages C)) 14) R0 a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))
-          hc)))
-    (have ap
-      (or
-        (<=
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          b)
-        (<= (+ b (pages C)) a))
-      (exact
-        (seg_clear_apart (MkSeg b (+ b (pages C)) 14) a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))
-          hs)))
-    (cases ap ((inl (u) (apply Or.inr ((exact u)))) (inr (u) (apply Or.inl ((exact u))))))))
-
-;; ---- the range: mapped to read and to write, and the buffer's under it ---------------------------------
-;; a granted range is the run's to read and to write where it stands first
-(theorem lx_room_r ((rs (List Seg)) (a Nat) (e Nat)) (readable (cons (MkSeg a e 14) rs) a e)
-  (by
-    (intro x k h1 h2)
-    (have b4 (= (band 14 4) 4) (decide))
-    (exact (mapped_head (MkSeg a e 14) rs x k 4 (seg_holds_in a e 14 x k 4 h1 h2 b4)))))
-(theorem lx_room_w ((rs (List Seg)) (a Nat) (e Nat)) (writable (cons (MkSeg a e 14) rs) a e)
-  (by
-    (intro x k h1 h2)
-    (have b2 (= (band 14 2) 2) (decide))
-    (exact (mapped_head (MkSeg a e 14) rs x k 2 (seg_holds_in a e 14 x k 2 h1 h2 b2)))))
-;; and to read under one range more: the buffer after the tokens' range was granted
-(theorem lx_span_r ((rs (List Seg)) (s Seg) (a Nat) (e Nat))
-  (readable (cons s (cons (MkSeg a e 14) rs)) a e)
-  (by
-    (intro x k h1 h2)
-    (have b4 (= (band 14 4) 4) (decide))
-    (have h0 (= (mapped (cons (MkSeg a e 14) rs) x k 4) true)
-      (exact (mapped_head (MkSeg a e 14) rs x k 4 (seg_holds_in a e 14 x k 4 h1 h2 b4))))
-    (exact (mapped_app_right (cons s nil) (cons (MkSeg a e 14) rs) x k 4 h0))))
-;; a granted range ends where a process's addresses do. STATED FOR THE SEARCH (lib/guard.shard;
-;; docs/OPEN.md §1): the conclusion is of any number — a lemma that concludes a comparison is
-;; tried on every comparison a walk meets, and one whose conclusion names a computed count
-;; costs a computation each time it is refused —, and THE GRANT IS THE LAST PREMISE, the
-;; first met: a tie that holds no grant refuses this at once
-(theorem lx_room_hi
-  ((rs (List Seg))
-   (a Nat)
-   (n Nat)
-   (hi Nat)
-   (he (num_is hi (+ a n)))
-   (hf (= (grantable rs a n) true)))
-  (<= hi 140737488355328)
-  (by
-    (have e (= hi (+ a n)) (exact he))
-    (rw e)
-    (exact (And.left (And.right (And.right (grantable_inv rs a n hf)))))))
-;; the handle's word, for the store of the mark
-(theorem lx_mark_map
-  ((R0 (List Seg))
-   (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true)))
-  (=
-    (mapped
-      (cons
-        (MkSeg a
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          14)
-        (cons (MkSeg b (+ b (pages C)) 14) R0))
-      (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-      8
-      2)
-    true)
-  (by
-    (have eg
-      (= (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (+ a (+ (* 56 (List.length bs)) 56)))
-      (exact (lx_gw_val R0 m b C bs a hw hf)))
-    (have rm
-      (<= (+ (* 56 (List.length bs)) 64)
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (exact (lx_ask_room R0 m b C bs hw)))
-    (have b2 (= (band 14 2) 2) (decide))
-    (have h1 (<= a (+ a (+ (* 56 (List.length bs)) 56))) (arith))
-    (have h2
-      (<= (+ (+ a (+ (* 56 (List.length bs)) 56)) 8)
-        (+ a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))))
-      (arith rm))
-    (rw eg)
-    (exact
-      (mapped_head
-        (MkSeg a
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          14)
-        (cons (MkSeg b (+ b (pages C)) 14) R0)
-        (+ a (+ (* 56 (List.length bs)) 56))
-        8
-        2
-        (seg_holds_in a
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          14
-          (+ a (+ (* 56 (List.length bs)) 56))
-          8
-          2
-          h1
-          h2
-          b2)))))
-
-;; ---- the allotting library's start in the range ----------------------------------------------------
-;; in order: the mark at the range's first byte, the handle the last word asked for
-(theorem lx_heap_made
-  ((R0 (List Seg))
-   (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true)))
-  (heap a
-    (+ a
-      (pages
-        (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-    (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))
-    (mem_put64
-      (mem_zero m a
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-      (w64_val (w64 a))))
-  (by
-    (have eg
-      (= (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (+ a (+ (* 56 (List.length bs)) 56)))
-      (exact (lx_gw_val R0 m b C bs a hw hf)))
-    (have eu
-      (=
-        (mem_le64
-          (mem_put64
-            (mem_zero m a
-              (pages
-                (w64_val
-                  (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-            (w64_val (w64 a)))
-          (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-        a)
-      (exact (lx_mark_val R0 m b C bs a hw hf)))
-    (have rm
-      (<= (+ (* 56 (List.length bs)) 64)
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (exact (lx_ask_room R0 m b C bs hw)))
-    (have lo64 (<= 65536 a)
-      (exact
-        (And.left
-          (And.right
-            (grantable_inv (cons (MkSeg b (+ b (pages C)) 14) R0) a
-              (pages
-                (w64_val
-                  (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))
-              hf)))))
-    (show
-      (and
-        (<= 256
-          (mem_le64
-            (mem_put64
-              (mem_zero m a
-                (pages
-                  (w64_val
-                    (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-              (w64_val
-                (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-              (w64_val (w64 a)))
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))))
-        (and
-          (<= a
-            (mem_le64
-              (mem_put64
-                (mem_zero m a
-                  (pages
-                    (w64_val
-                      (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-                (w64_val
-                  (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-                (w64_val (w64 a)))
-              (w64_val
-                (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))))
-          (and
-            (<=
-              (mem_le64
-                (mem_put64
-                  (mem_zero m a
-                    (pages
-                      (w64_val
-                        (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))
-                          (w64 8)))))
-                  (w64_val
-                    (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-                  (w64_val (w64 a)))
-                (w64_val
-                  (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-              (w64_val
-                (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-            (<=
-              (+
-                (w64_val
-                  (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-                8)
-              (+ a
-                (pages
-                  (w64_val
-                    (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))))))))
-    (rw eu)
-    (rw eg)
-    (have c1 (<= 256 a) (arith lo64))
-    (have c2 (<= a a) (arith))
-    (have c3 (<= a (+ a (+ (* 56 (List.length bs)) 56))) (arith))
-    (have c4
-      (<= (+ (+ a (+ (* 56 (List.length bs)) 56)) 8)
-        (+ a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))))
-      (arith rm))
-    (exact (And.intro c1 (And.intro c2 (And.intro c3 c4))))))
-;; the records' room: two a byte at most and one (lex_rec.shard `lx_room`)
-(theorem lx_room_made
-  ((R0 (List Seg))
-   (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true)))
-  (lx_room
-    (used a
-      (+ a
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))
-      (mem_put64
-        (mem_zero m a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-        (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (w64_val (w64 a))))
-    (cap a
-      (+ a
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-    bs)
-  (by
-    (have eg
-      (= (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (+ a (+ (* 56 (List.length bs)) 56)))
-      (exact (lx_gw_val R0 m b C bs a hw hf)))
-    (have eu
-      (=
-        (mem_le64
-          (mem_put64
-            (mem_zero m a
-              (pages
-                (w64_val
-                  (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-            (w64_val (w64 a)))
-          (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-        a)
-      (exact (lx_mark_val R0 m b C bs a hw hf)))
-    (show
-      (<=
-        (+
-          (mem_le64
-            (mem_put64
-              (mem_zero m a
-                (pages
-                  (w64_val
-                    (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-              (w64_val
-                (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-              (w64_val (w64 a)))
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-          (+ (* 48 (List.length bs)) 24))
-        (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))))
-    (rw eu)
-    (rw eg)
-    (arith)))
-;; and what follows the reading has its own: after the records, four bytes a byte read
-;; (lex_width.shard `lex_w_le`) and the eight a byte's store wants. The bound of what was used
-;; is its last premise, the first met
-(theorem done_room_of ((u Nat) (cap Nat) (k Nat) (o (Option (List Tok))))
-  (-> (<= (opt_rw o) k) (<= (+ (+ u k) 8) cap) (done_room u cap o))
+    (have k7 (< 7 18446744073709551616) (decide))
+    (have pm (< (* 7 u) 18446744073709551616) (arith))
+    (rw (num_mul_lit uw u 7 k7 pm hu))
+    (exact (pages_ge (* 7 u)))))
+;; the tokens' part, six units, holds what the lexer asks for
+(theorem lx_lex_room ((a Nat) (u Nat) (bs (List Nat)) (hn (<= (+ (* 8 (List.length bs)) 4096) u)))
+  (<= (+ a (lx_need bs)) (+ a (* 6 u)))
+  (by (show (<= (+ a (+ (* 48 (List.length bs)) 32)) (+ a (* 6 u)))) (arith)))
+;; the text's part, the seventh unit, holds what follows the reading: four bytes a byte read
+;; (lex_width.shard `lex_w_le`), the eight a byte's store wants and the handle
+(theorem text_room_of ((lo Nat) (hi Nat) (k Nat) (o (Option (List Tok))))
+  (-> (<= (opt_rw o) k) (<= (+ (+ lo k) 16) hi) (text_room lo hi o))
   (by
     (cases o
       ((none () (intro h1 h2) (show True) (exact True.intro))
        (some (ts) (intro h1 h2) (have h3 (<= (recs_w (recs_of ts)) k) (exact h1))
-         (show (<= (+ (+ u (recs_w (recs_of ts))) 8) cap))
+         (show (<= (+ (+ lo (recs_w (recs_of ts))) 16) hi))
          (arith))))))
-(theorem lx_done_room
-  ((R0 (List Seg))
-   (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (u2 Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true))
-   (h2
-     (<= u2
-       (+
-         (used a
-           (+ a
-             (pages
-               (w64_val
-                 (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-           (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))
-           (mem_put64
-             (mem_zero m a
-               (pages
-                 (w64_val
-                   (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-             (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-             (w64_val (w64 a))))
-         (lx_cost bs)))))
-  (done_room u2
-    (cap a
-      (+ a
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-    (lex_bytes bs LNone nil))
+(theorem lx_text_room ((a Nat) (u Nat) (bs (List Nat)) (hn (<= (+ (* 8 (List.length bs)) 4096) u)))
+  (text_room (+ a (* 6 u)) (+ a (* 7 u)) (lex_bytes bs LNone nil))
   (by
-    (have eg
-      (= (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (+ a (+ (* 56 (List.length bs)) 56)))
-      (exact (lx_gw_val R0 m b C bs a hw hf)))
-    (have eu
-      (=
-        (mem_le64
-          (mem_put64
-            (mem_zero m a
-              (pages
-                (w64_val
-                  (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-            (w64_val (w64 a)))
-          (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-        a)
-      (exact (lx_mark_val R0 m b C bs a hw hf)))
-    (have h3
-      (<= u2
-        (+
-          (mem_le64
-            (mem_put64
-              (mem_zero m a
-                (pages
-                  (w64_val
-                    (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-              (w64_val
-                (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-              (w64_val (w64 a)))
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-          (+ (* 48 (List.length bs)) 24)))
-      (exact h2))
-    (have h4 (<= u2 (+ a (+ (* 48 (List.length bs)) 24))) (rw (<- eu)) (exact h3))
-    (have dn (<= (opt_rw (lex_bytes bs LNone nil)) (* 4 (List.length bs))) (exact (lex_w_le bs)))
-    (have fit
-      (<= (+ (+ u2 (* 4 (List.length bs))) 8)
-        (cap a
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-      (show
-        (<= (+ (+ u2 (* 4 (List.length bs))) 8)
-          (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))))
-      (rw eg)
-      (arith h4))
+    (have w (<= (opt_rw (lex_bytes bs LNone nil)) (* 4 (List.length bs))) (exact (lex_w_le bs)))
+    (have r (<= (+ (+ (+ a (* 6 u)) (* 4 (List.length bs))) 16) (+ a (* 7 u))) (arith))
     (exact
-      (done_room_of u2
-        (cap a
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (* 4 (List.length bs))
-        (lex_bytes bs LNone nil)
-        dn
-        fit))))
+      (text_room_of (+ a (* 6 u)) (+ a (* 7 u)) (* 4 (List.length bs)) (lex_bytes bs LNone nil) w r))))
 
-;; ---- the file's bytes: a span of the buffer's range, beside the tokens' -------------------------------
-;; the memory after the range's zeros and the mark's store differs from the one the reader left
-;; within the range alone
-(theorem lx_frame
-  ((R0 (List Seg))
+;; ---- the text's library started in its range ---------------------------------------------------
+;; the room the lines' loop is told, after the store of the text's first mark
+(theorem lx_text_made
+  ((lo Nat)
+   (hi Nat)
    (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true)))
-  (same_outside m
-    (mem_put64
-      (mem_zero m a
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-      (w64_val (w64 a)))
-    a
-    (+ a
-      (pages
-        (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))))
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (ts (List Tok))
+   (hlw (= (w64_val lw) lo))
+   (hhw (= (w64_val hw) hi))
+   (h (text_room lo hi (some ts))))
+  (ln_room
+    (used lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+    (cap lo hi (w64_sub hw (w64 8)))
+    (recs_of ts))
   (by
-    (have eg
-      (= (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (+ a (+ (* 56 (List.length bs)) 56)))
-      (exact (lx_gw_val R0 m b C bs a hw hf)))
-    (have rm
-      (<= (+ (* 56 (List.length bs)) 64)
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (exact (lx_ask_room R0 m b C bs hw)))
-    (have s1
-      (same_outside
-        (mem_zero m a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-        (mem_put64
-          (mem_zero m a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-          (w64_val (w64 a)))
-        (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-        (+ (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-          8))
-      (exact
-        (cell_frame
-          (mem_zero m a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))
-          (w64_val (w64 a)))))
-    (have l1
-      (<= a (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)))))
-      (rw eg)
-      (arith))
-    (have l2
-      (<=
-        (+ (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-          8)
-        (+ a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))))
-      (rw eg)
-      (arith rm))
-    (have s2
-      (same_outside
-        (mem_zero m a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-        (mem_put64
-          (mem_zero m a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-          (w64_val (w64 a)))
-        a
-        (+ a
-          (pages
-            (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))))
-      (exact
-        (same_outside_widen
-          (mem_zero m a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (mem_put64
-            (mem_zero m a
-              (pages
-                (w64_val
-                  (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-            (w64_val (w64 a)))
-          (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-          (+
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-            8)
-          a
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          s1
-          l1
-          l2)))
-    (intro x hx)
-    (rw (s2 x hx))
+    (have hr (<= (+ (+ lo (recs_w (recs_of ts))) 16) hi) (exact h))
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (rw (heap_at_used lo hi m lw hw hlw))
+    (show (<= (+ (+ lo (recs_w (recs_of ts))) 8) (w64_val (w64_sub hw (w64 8)))))
+    (arith)))
+;; the tokens, after that store, as the records the loop reads: their range and their bytes'
+;; lie beside the text's
+(theorem lx_recs_made
+  ((tlo Nat)
+   (thi Nat)
+   (slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (pw (BitVec 64))
+   (ew (BitVec 64))
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (ts (List Tok))
+   (hbt (beside tlo thi lo hi))
+   (hbs (beside slo shi lo hi))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 16) hi))
+   (h (toks_or slo shi tlo thi m pw ew (some ts))))
+  (recs_at slo shi tlo thi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) pw ew
+    (recs_of ts))
+  (by
+    (have r8 (<= (+ lo 8) hi) (arith))
+    (have sm
+      (and (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi)
+        (same_outside m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+          (w64_val (w64_sub hw (w64 8)))
+          (+ (w64_val (w64_sub hw (w64 8))) 8)))
+      (exact (heap_at_same lo hi m lw hw hhw r8)))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (And.left sm)))
+    (have h0 (toks_at slo shi tlo thi m pw ew ts)
+      (exact (toks_or_some slo shi tlo thi m pw ew ts h)))
+    (have bt (or (<= thi lo) (<= hi tlo)) (exact (And.right hbt)))
+    (have bs (or (<= shi lo) (<= hi slo)) (exact (And.right hbs)))
+    (have hd
+      (or (<= (+ (w64_val (w64_sub hw (w64 8))) 8) tlo) (<= thi (w64_val (w64_sub hw (w64 8)))))
+      (cases bt ((inl (u) (apply Or.inr ((arith)))) (inr (u) (apply Or.inl ((arith)))))))
+    (have hds
+      (or (<= (+ (w64_val (w64_sub hw (w64 8))) 8) slo) (<= shi (w64_val (w64_sub hw (w64 8)))))
+      (cases bs ((inl (u) (apply Or.inr ((arith)))) (inr (u) (apply Or.inl ((arith)))))))
     (exact
-      (mem_zero_out
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8))))
-        m
-        a
-        x
-        hx))))
-(theorem lx_span_made
-  ((R0 (List Seg))
-   (m Mem)
-   (b Nat)
-   (C Nat)
-   (bs (List Nat))
-   (a Nat)
-   (hw (whole_at R0 m b C bs))
-   (hf
-     (=
-       (grantable (cons (MkSeg b (+ b (pages C)) 14) R0) a
-         (pages
-           (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-       true)))
-  (span_at b (+ b (pages C)) a
-    (+ a
-      (pages
-        (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-    (mem_put64
-      (mem_zero m a
-        (pages
-          (w64_val (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-      (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-      (w64_val (w64 a)))
-    (w64_add (w64 b) (w64 16))
-    (w64 (List.length bs))
-    bs)
-  (by
-    (have dv
-      (and (= (w64_val (w64_add (w64 b) (w64 16))) (+ b 16))
-        (= (w64_val (w64 (List.length bs))) (List.length bs)))
-      (exact (wh_data_val R0 m b C bs hw)))
-    (have f (<= (+ 16 (List.length bs)) C) (exact (wa_fit R0 m b C bs hw)))
-    (have pg (<= C (pages C)) (exact (pages_ge C)))
-    (have tp (<= (+ b (pages C)) 140737488355328) (exact (wa_top R0 m b C bs hw)))
-    (have ap
-      (or (<= (+ b (pages C)) a)
-        (<=
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          b))
-      (exact (lx_apart R0 m b C bs a hw hf)))
-    (have hbm (= (mem_bytes m (+ b 16) (List.length bs)) bs)
-      (exact (And.left (And.right (And.right hw)))))
-    (have b0 (bytes_on m (+ b 16) bs) (exact (bytes_on_of m (+ b 16) bs hbm)))
-    (have out
-      (or (<= (+ (+ b 16) (List.length bs)) a)
-        (<=
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (+ b 16)))
-      (cases ap ((inl (u) (apply Or.inl ((arith u f pg)))) (inr (u) (apply Or.inr ((arith u)))))))
-    (have b1
-      (bytes_on
-        (mem_put64
-          (mem_zero m a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-          (w64_val (w64 a)))
-        (+ b 16)
-        bs)
-      (exact
-        (bytes_on_kept m
-          (mem_put64
-            (mem_zero m a
-              (pages
-                (w64_val
-                  (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-            (w64_val (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-            (w64_val (w64 a)))
-          a
-          (+ a
-            (pages
-              (w64_val
-                (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56)) (w64 8)))))
-          (lx_frame R0 m b C bs a hw hf)
-          bs
-          (+ b 16)
-          out
-          b0)))
-    (have g2 (<= b (+ b 16)) (arith))
-    (have g3 (<= (+ (+ b 16) (List.length bs)) (+ b (pages C))) (arith f pg))
-    (show
-      (and (= (w64_val (w64 (List.length bs))) (List.length bs))
-        (and (<= b (w64_val (w64_add (w64 b) (w64 16))))
-          (and (<= (+ (w64_val (w64_add (w64 b) (w64 16))) (List.length bs)) (+ b (pages C)))
-            (and
-              (bytes_on
-                (mem_put64
-                  (mem_zero m a
-                    (pages
-                      (w64_val
-                        (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))
-                          (w64 8)))))
-                  (w64_val
-                    (w64_add (w64 a) (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))))
-                  (w64_val (w64 a)))
-                (w64_val (w64_add (w64 b) (w64 16)))
-                bs)
-              (and (<= (+ b (pages C)) 140737488355328)
-                (or (<= (+ b (pages C)) a)
-                  (<=
-                    (+ a
-                      (pages
-                        (w64_val
-                          (w64_add (w64_add (w64_mul (w64 (List.length bs)) (w64 56)) (w64 56))
-                            (w64 8)))))
-                    b))))))))
-    (rw (And.left dv))
-    (exact (And.intro (And.right dv) (And.intro g2 (And.intro g3 (And.intro b1 (And.intro tp ap))))))))
+      (toks_recs slo shi tlo thi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) pw ew ts
+        (toks_keep slo shi tlo thi m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) pw ew
+          ts
+          (w64_val (w64_sub hw (w64 8)))
+          (+ (w64_val (w64_sub hw (w64 8))) 8)
+          h0
+          (And.right sm)
+          hd
+          hds)))))
 
 ;; ---- the program's last step only adds to what is written --------------------------------------------
 ;; what a process that stopped on the way had written is a beginning of what the meaning

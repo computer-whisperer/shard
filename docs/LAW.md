@@ -1754,8 +1754,50 @@ admitted that the logic does not derive.
     by no word: the kept text holds nothing shared: 231 proofs are 28 MB of text in the
     tree, the lexer's and the parser's 21 of them.
 
+63. *What the lexer's module publishes of its tokens is their layout, named in a library both
+    modules import — as the pathfinder.* Ruling 56 named as the owner's, to be put when it is
+    come to, what a module publishes of a value of the program's own type, and ruling 57
+    records the agent's reading of ruling 41 for it as answered by no word. With the proofs
+    kept (62) the agent put it for the lexer's tokens, which the parser, a second module,
+    reads, as two options. "(a) The layout is public (my recommendation). The lexer's view
+    says its tokens stand in memory as an array of three-word records. That layout is stated
+    once, in a library file both modules import, like a shared header in C. The parser's code
+    reads token fields straight from memory. The cost is that changing the token layout later
+    means changing the shared file and re-proving both modules. (b) The layout is hidden. The
+    view publishes only functions, and the parser makes a call across the module boundary for
+    each field it reads. The layout could then change without touching the parser. But a call
+    per field is a cost C would not pay, and I have not designed this route." The owner: "On
+    the layout, I agree with (a) here as the pathfinder. Let's proceed." (An assent to a
+    recommendation, with a word of its own: a checkpoint, cheap to reopen. "As the
+    pathfinder" is the owner's: (a) is the road tried first, and no rule for every seam.)
+    What it settles: the lexer's view names the tokens and how they stand, by a definition in
+    a file that the lexer's module and the parser's both import; and the slice's next step —
+    the two as modules behind views, and the program over them — is released. Built of it
+    (`v3/compile/examples/lex/toks.shard`, `lexer/`; `examples/flat/parser/`, `flat_main.shard`;
+    `v3/compile/README.md`, "Three modules, one program"): the lexer's module and the
+    parser's, each proven by its own build, and the program `flat` over them — a file read,
+    lexed, parsed and printed a line a node —, its file's theorem linked on no parameter
+    and its executable run on the processor. The report of that build put two questions:
+    "Do you accept the tree being published by its layout, as the tokens are? And should I
+    convert `lex` to use the lexer module next?" — the first because THE TREE the parser's
+    module leaves is published the same way, by the layout a printer in another module
+    reads, the same reading for a second type and until then the agent's alone; the second
+    because `lex` held a second copy of the lexer's code and of the proof of its loop. The
+    owner: "Go ahead with converting lex to use the lexer module, and the tree publishing
+    by its layout is fine for now." (An assent; "for now" is the owner's: a checkpoint,
+    cheap to reopen. Built of the first part: `lex` calls the module and holds no code of
+    the lexer's, `DECISIONS.md`, "`lex` OVER THE LEXER'S MODULE".) Not ruled, the agent's
+    choices in building it, reported with the
+    build (`DECISIONS.md`, "THREE MODULES, ONE PROGRAM"): that a module is handed its
+    memory by its caller, a range it does not ask for; that the program asks the platform
+    once and carves the range; the sizes; and the line a node at the top, which is no
+    function of the formatter's. Not ruled by it either: a view that hides a layout, which
+    is not designed (`COMPILE.md` §8); and what the same report put again and no word
+    answered — the limit of a thousand open frames (57), and of ruling 62 the kept file's
+    name and the agent's additions to that build.
+
 64. *The library's work stands in modules behind views, and a consumer's proof rests on a
-    view's requirements.* (Ruling 63 is the compile system's and stands on its branch.) With
+    view's requirements.* With
     the owner's leave — "For List.length we can use the accumulating loop." — the agent had
     made the library's program for `List.length` Lean's own loop for a count. K accepted the
     equation, and proofs outside the toolchain stopped: the `reduce` step had stepped a count

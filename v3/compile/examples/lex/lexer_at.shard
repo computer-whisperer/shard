@@ -1,0 +1,217 @@
+;;; v3/compile/examples/lex/lexer_at.shard — WHAT THE LEXER'S MODULE LEAVES, AND WHAT A CALLER OF
+;;; IT IS GIVEN (docs/LAW.md §6, 41 and 63). The module's entry (lexer_ir.shard `lx_toks`) is
+;;; handed the bytes of a source — a span in a region of its own (../../lib/span.shard) — and
+;;; A RANGE THE CALLER FOUND, [lo, hi), of at least `lx_need` bytes: 48 a byte read and 32.
+;;; It answers a word e and a memory (`toks_got`): the memory is the one it was called at but
+;;; for that range; where the bytes have no reading e is 0; else e is not 0 and the tokens
+;;; stand as records from the range's first address up to e (toks.shard `toks_at`: the
+;;; layout the two modules share). `lexes_at wx j`: outside function j of a run is that
+;;; function, at any ranges; `fat_lex_by`: the rule a caller's tie takes a call of it by.
+;;; The lexer leaves the World as it was and cannot fail: the room is its caller's to show.
+(import "../../ext_f.shard")
+(import "../../lib/guard.shard")
+(import "lex_src.shard")
+(import "toks.shard")
+(use std.mem)
+(use os.world)
+(use os.grows)
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IStm)
+(use compile.num)
+(use compile.tie)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.ext_f)
+(use compile.lib.guard)
+(use compile.lib.rep)
+(use compile.lib.span)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.toks)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; the room the lexer asks of the range it is handed, for the bytes bs: two records a byte
+;; at most and one, and the word it keeps for itself
+(def lx_need ((bs (List Nat))) Nat (+ (* 48 (List.length bs)) 32))
+;; the word e and the tokens: 0 for no reading; else not 0, the address after the records
+(def toks_or
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (p (BitVec 64))
+   (e (BitVec 64))
+   (o (Option (List Tok))))
+  Prop
+  (match o
+    (none (= (w64_val e) 0))
+    ((some ts) (and (< 0 (w64_val e)) (toks_at slo shi tlo thi m p e ts)))))
+;; what the lexer leaves, called at the memory mS: a relation of the word and the memory
+(def toks_got
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (mS Mem)
+   (p (BitVec 64))
+   (o (Option (List Tok)))
+   (e (BitVec 64))
+   (m2 Mem))
+  Prop
+  (and (changed_in mS tlo thi m2) (toks_or slo shi tlo thi m2 p e o)))
+
+;; ---- what a caller is given -------------------------------------------------------------------------
+(def lexes_at ((wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat)) Prop
+  (forall
+    ((rs (List Seg))
+     (slo Nat)
+     (shi Nat)
+     (lo Nat)
+     (hi Nat)
+     (q (BitVec 64))
+     (k (BitVec 64))
+     (lw (BitVec 64))
+     (hw (BitVec 64))
+     (bs (List Nat))
+     (m Mem)
+     (w0 World)
+     (st Nat))
+    (-> (readable rs lo hi) (writable rs lo hi) (readable rs slo shi) (<= hi 140737488355328)
+      (<= 256 lo)
+      (= (w64_val lw) lo)
+      (= (w64_val hw) hi)
+      (<= (+ lo (lx_need bs)) hi)
+      (span_at slo shi lo hi m q k bs)
+      (ext_ties_gat wx j rs (cons q (cons k (cons lw (cons hw nil)))) m w0
+        (left rs (toks_got slo shi lo hi m lw (lex_bytes bs LNone nil)))
+        w0
+        st))))
+;; A CALL OF THE LEXER, taken by what it leaves: what follows is tied at the ranges as they
+;; were, the local holding the word it answered, in a memory that is the call's but for the
+;; range, with the tokens' fact a hypothesis of its own. The two words' numbers stand first of
+;; the facts — they say which range — and the span next: it says which region and bytes
+(theorem fat_lex_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (st Nat implicit)
+   (vs (List (BitVec 64)))
+   (slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (q (BitVec 64))
+   (kw (BitVec 64))
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (hat (lexes_at wx j))
+   (hvs (= (ievals rs ls m es) (some vs)))
+   (hv (= vs (cons q (cons kw (cons lw (cons hw nil))))))
+   (hlw (= (w64_val lw) lo))
+   (hhw (= (w64_val hw) hi))
+   (hs (span_at slo shi lo hi m q kw bs))
+   (hr (readable rs lo hi))
+   (hwr (writable rs lo hi))
+   (hr2 (readable rs slo shi))
+   (hhi (<= hi 140737488355328))
+   (hlo (<= 256 lo))
+   (hroom (<= (+ lo (lx_need bs)) hi))
+   (hg (grows wc w))
+   (hlive
+     (forall ((e (BitVec 64)) (m1 Mem))
+       (-> (changed_in m lo hi m1) (toks_or slo shi lo hi m1 lw e (lex_bytes bs LNone nil))
+         (ties_fat p wx rs k (upd ls x e) m1 wc G w dp st)))))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp st)
+  (by
+    (have hes (= (ievals rs ls m es) (some (cons q (cons kw (cons lw (cons hw nil))))))
+      (rw (<- hv))
+      (exact hvs))
+    (apply
+      (fat_ext_g (cons q (cons kw (cons lw (cons hw nil))))
+        (left rs (toks_got slo shi lo hi m lw (lex_bytes bs LNone nil))))
+      ((exact hes))
+      ((exact (hat rs slo shi lo hi q kw lw hw bs m wc st hr hwr hr2 hhi hlo hlw hhw hroom hs)))
+      ((exact hg))
+      ((intro v1 m1 s1 h)
+       (have h1 (= s1 rs) (exact (And.left h)))
+       (have h2 (toks_got slo shi lo hi m lw (lex_bytes bs LNone nil) v1 m1) (exact (And.right h)))
+       (rw h1)
+       (exact (hlive v1 m1 (And.left h2) (And.right h2)))))))
+
+;; ---- the word a caller tests --------------------------------------------------------------------------
+;; the literal a variable whose number is the last premise, the first met (guard.shard)
+(theorem toks_or_none_test
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (p (BitVec 64))
+   (e (BitVec 64))
+   (k Nat)
+   (h (toks_or slo shi tlo thi m p e none))
+   (hk (num_is k 0)))
+  (= (icmp CEq e (w64 k)) true)
+  (by
+    (have ek (= k 0) (exact hk))
+    (rw ek)
+    (have k0 (< 0 18446744073709551616) (decide))
+    (have z (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 k0)))
+    (have h0 (= (w64_val e) 0) (exact h))
+    (have eq (= (w64_val e) (w64_val (w64 0))) (rw z) (exact h0))
+    (exact (icmp_eq_true e (w64 0) eq))))
+(theorem toks_or_some_test
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (p (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (k Nat)
+   (h (toks_or slo shi tlo thi m p e (some ts)))
+   (hk (num_is k 0)))
+  (= (icmp CEq e (w64 k)) false)
+  (by
+    (have ek (= k 0) (exact hk))
+    (rw ek)
+    (have k0 (< 0 18446744073709551616) (decide))
+    (have z (= (w64_val (w64 0)) 0) (exact (w64_val_small 0 k0)))
+    (have h0 (< 0 (w64_val e)) (exact (And.left h)))
+    (have ne (Not (= (w64_val e) (w64_val (w64 0)))) (rw z) (arith))
+    (exact (icmp_eq_false e (w64 0) ne))))
+;; a reading's tokens
+(theorem toks_or_some
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (p (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (h (toks_or slo shi tlo thi m p e (some ts))))
+  (toks_at slo shi tlo thi m p e ts)
+  (by (exact (And.right h))))

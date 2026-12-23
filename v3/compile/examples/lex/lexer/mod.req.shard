@@ -1,0 +1,118 @@
+;;; v3/compile/examples/lex/lexer — THE FORMATTER'S LEXER AS A MODULE BEHIND A VIEW (docs/LAW.md
+;;; §6, 56 and 63): what a program that lexes a source in another module rests on. The
+;;; module's code is public data (../lexer_ir.shard `lexer_prog`); here is THE LAW — its
+;;; entry's code is tied by the relation of what the lexer leaves (../lexer_at.shard
+;;; `toks_got`): handed the bytes of a source, a span in a region of its own, and a range of
+;;; at least `lx_need` bytes to write, it answers 0 where the bytes have no reading, and else
+;;; the address after the tokens it left as records from the range's first address
+;;; (../toks.shard `toks_at`: THE LAYOUT IS PUBLISHED, the file a reader of the tokens
+;;; imports too), the memory as it was but for that range and the World as it was, in any
+;;; program that has the module's five functions at their indices — and THE LINK: an outside
+;;; function that answers as the module's entry runs is what a caller is given
+;;; (`lexes_linked`; ../lexer_at.shard `lexes_at`). The module calls nothing outside itself
+;;; and cannot fail. What its other four functions do is its own (lexer.shard): no law
+;;; states it. The law's proof is the module's own build's (../lexer_build.shard).
+(import "../lexer_ir.shard")
+(import "../lexer_in.shard")
+(use std.mem)
+(use os.world)
+(use compile.ir)
+(use compile.ir.IFn)
+(use compile.ext_at)
+(use compile.ext_f)
+(use compile.tie)
+(use compile.tie_r)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.lib.rep)
+(use compile.lib.heap)
+(use compile.lib.heap.Was)
+(use compile.lib.shape)
+(use compile.lib.shape.Sh)
+(use compile.lib.span)
+(use compile.lib.recs)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.lex_src.Step)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.lex.toks)
+(use compile.examples.lex.lex_rec)
+(use compile.examples.lex.lexer_ir)
+(use compile.examples.lex.lexer_at)
+(use compile.examples.lex.lexer_in)
+(use models.x86.linux)
+(use models.x86.linux.Os)
+(use models.x86.linux.Outcome)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- THE LAW of the entry, function 4 ---------------------------------------------------------------
+(requirement lexer_tied
+  ((p (List IFn))
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)))
+   (f0 (= (fn_at p 0) (some heap_alloc)))
+   (f1 (= (fn_at p 1) (some blk_mk3)))
+   (f2 (= (fn_at p 2) (some lx_loop)))
+   (f3 (= (fn_at p 3) (some lx_fin)))
+   (f4 (= (fn_at p 4) (some lx_toks)))
+   (rs (List Seg))
+   (slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (hrs (readable rs lo hi))
+   (hws (writable rs lo hi))
+   (hrs2 (readable rs slo shi))
+   (hhi (<= hi 140737488355328))
+   (hlo (<= 256 lo))
+   (q (BitVec 64))
+   (k (BitVec 64))
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (bs (List Nat))
+   (m Mem)
+   (w0 World)
+   (hlw (= (w64_val lw) lo))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo (lx_need bs)) hi))
+   (hs (span_at slo shi lo hi m q k bs)))
+  (fn_ties_rin p wx rs lx_toks (cons q (cons k (cons lw (cons hw nil)))) m w0
+    (toks_got slo shi lo hi m lw (lex_bytes bs LNone nil))
+    w0
+    0))
+
+;; ---- the link -----------------------------------------------------------------------------------------
+;; where outside function j of a run answers, at every ranges, as the module's entry runs, it
+;; is the lexer: for any status, since the lexer ends no process
+(theorem lexes_linked
+  ((wx2 (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (j Nat implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (hj
+     (forall ((rs (List Seg)) (vs (List (BitVec 64))) (m Mem) (o Os))
+       (= (wx2 j rs vs m o) (run_ext lexer_prog wx rs 0 lx_toks vs m o)))))
+  (lexes_at wx2 j)
+  (by
+    (unfold lexes_at)
+    (intro rs slo shi lo hi q k lw hw bs m w0 st hrs hws hrs2 hhi hlo hlw hhw hroom hs)
+    (have f0 (= (fn_at lexer_prog 0) (some heap_alloc)) rfl)
+    (have f1 (= (fn_at lexer_prog 1) (some blk_mk3)) rfl)
+    (have f2 (= (fn_at lexer_prog 2) (some lx_loop)) rfl)
+    (have f3 (= (fn_at lexer_prog 3) (some lx_fin)) rfl)
+    (have f4 (= (fn_at lexer_prog 4) (some lx_toks)) rfl)
+    (exact
+      (ext_of_tie_g lexer_prog wx rs 0 lx_toks wx2 j (hj rs)
+        (cons q (cons k (cons lw (cons hw nil))))
+        m
+        w0
+        (left rs (toks_got slo shi lo hi m lw (lex_bytes bs LNone nil)))
+        w0
+        st
+        (gin_of_fin
+          (fin_of_rin st
+            (lexer_tied lexer_prog wx f0 f1 f2 f3 f4 rs slo shi lo hi hrs hws hrs2 hhi hlo q k lw hw
+              bs m w0 hlw hhw hroom hs)))))))

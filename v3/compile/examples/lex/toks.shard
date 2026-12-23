@@ -1,0 +1,136 @@
+;;; v3/compile/examples/lex/toks.shard — THE LEXER'S TOKENS IN MEMORY, the layout a lexer leaves
+;;; and a parser reads, stated ONCE for both (docs/LAW.md §6, 63): the file the lexer's module
+;;; and a module that reads its tokens both import, as two C files share a header.
+;;;   a TOKEN is a record of three words: its kind's number (`tok_rec`: 0 `(`, 1 `)`, 2 `}`,
+;;;   3 a quote, 4 a line's end, 5 an atom, 6 levels, 7 a string, 8 a comment), and its bytes
+;;;   as the address and the count of where they stand IN THE INPUT — bytes read, not copied
+;;;   (../../lib/recs.shard `rec_in`);
+;;;   the TOKENS are the records one after another, from an address up to another
+;;;   (`toks_at`; `recs_of`, ../../lib/recs.shard `frecs`). They stand in a range of their
+;;;   own, [tlo, thi), and their bytes in the input's, [slo, shi).
+;;; `toks_at` says so of the whole memory and names no library that allotted the records. WHAT
+;;; THE TOKENS BRING IS `tok_rec`: the lemmas a walk wants of a loop over them are the
+;;; library's, stated once for every type (../../lib/recs_as.shard `recs_as`), and `toks_as`
+;;; hands a reader the tokens so; `toks_recs` hands them AS THEIR RECORDS, for a reader that
+;;; goes by the records; `toks_keep` carries them over a change of memory elsewhere. What a
+;;; token's bytes are to a reader's own values is that reader's (../flat/tok_at.shard: a
+;;; node's text).
+(import "../../lib/recs.shard")
+(import "../../lib/recs_as.shard")
+(import "lex_src.shard")
+(use std.mem)
+(use compile.lib.recs)
+(use compile.lib.recs_as)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.Tok)
+(use models.x86.laws)
+(use models.x86.word)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- a token's record, and the tokens' ----------------------------------------------------------
+(fn tok_rec ((t Tok)) (Prod Nat (List Nat))
+  (match t
+    (TLP (Prod.mk 0 nil))
+    (TRP (Prod.mk 1 nil))
+    (TRB (Prod.mk 2 nil))
+    (TQuote (Prod.mk 3 nil))
+    (TNL (Prod.mk 4 nil))
+    ((TAtom b) (Prod.mk 5 b))
+    ((TLevels b) (Prod.mk 6 b))
+    ((TStr b) (Prod.mk 7 b))
+    ((TComment b) (Prod.mk 8 b))))
+(fn recs_of ((ts (List Tok))) (List (Prod Nat (List Nat)))
+  (measure (struct ts))
+  (match ts
+    (nil nil)
+    ((cons t r) (cons (tok_rec t) (recs_of r)))))
+
+;; a token a record: as many records as tokens
+(theorem recs_of_len ((ts (List Tok))) (= (List.length (recs_of ts)) (List.length ts))
+  (by
+    (induction ts
+      ((nil () (show (= 0 0)) (exact (Eq.refl 0)))
+       (cons (t r ih) (show (= (+ (List.length (recs_of r)) 1) (+ (List.length r) 1))) (rw ih)
+         (exact (Eq.refl (+ (List.length r) 1))))))))
+
+;; the tokens ts as records from the word p up to the word e
+(def toks_at
+  ((slo Nat) (shi Nat) (tlo Nat) (thi Nat) (m Mem) (p (BitVec 64)) (e (BitVec 64)) (ts (List Tok)))
+  Prop
+  (and (= (w64_val e) (+ (w64_val p) (* 24 (List.length ts))))
+    (and (<= thi 140737488355328) (frecs slo shi tlo thi m (w64_val p) (recs_of ts)))))
+;; the tokens as their records (../../lib/recs.shard `recs_at`): what a reader that goes by
+;; the records, and not by the tokens, is handed
+(theorem toks_recs
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (p (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (h (toks_at slo shi tlo thi m p e ts)))
+  (recs_at slo shi tlo thi m p e (recs_of ts))
+  (by
+    (show
+      (and (= (w64_val e) (+ (w64_val p) (* 24 (List.length (recs_of ts)))))
+        (and (<= thi 140737488355328) (frecs slo shi tlo thi m (w64_val p) (recs_of ts)))))
+    (rw (recs_of_len ts))
+    (exact h)))
+
+;; ---- the tokens as values that stand as records: what a loop over them is tied on ---------------
+;; The lemmas of a loop over the tokens — the test of the two words, a record's three words
+;; loaded, the tokens after the first — are the library's, stated once for every type
+;; (../../lib/recs_as.shard): the tokens bring `tok_rec` and nothing else.
+(theorem recs_of_map ((ts (List Tok))) (= (recs_of ts) (List.map tok_rec ts))
+  (by
+    (induction ts
+      ((nil () (exact (Eq.refl (List.map tok_rec nil))))
+       (cons (t r ih)
+         (show (= (cons (tok_rec t) (recs_of r)) (cons (tok_rec t) (List.map tok_rec r))))
+         (rw ih)
+         (exact (Eq.refl (cons (tok_rec t) (List.map tok_rec r)))))))))
+(theorem toks_as
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (p (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (h (toks_at slo shi tlo thi m p e ts)))
+  (recs_as Tok tok_rec slo shi tlo thi m p e ts)
+  (by
+    (show (recs_at slo shi tlo thi m p e (List.map tok_rec ts)))
+    (rw (<- (recs_of_map ts)))
+    (exact (toks_recs slo shi tlo thi m p e ts h))))
+
+;; ---- over a change of memory elsewhere ------------------------------------------------------------------
+;; the tokens, as a walk carries them (a kit's keeps)
+(theorem toks_keep
+  ((slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (m Mem)
+   (m2 Mem)
+   (p (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (x Nat)
+   (c Nat)
+   (h (toks_at slo shi tlo thi m p e ts))
+   (hs (same_outside m m2 x c))
+   (hd (or (<= c tlo) (<= thi x)))
+   (hds (or (<= c slo) (<= shi x))))
+  (toks_at slo shi tlo thi m2 p e ts)
+  (by
+    (exact
+      (And.intro (And.left h)
+        (And.intro (And.left (And.right h))
+          (frecs_kept slo shi tlo thi m m2 x c hs hd hds (recs_of ts) (w64_val p)
+            (And.right (And.right h))))))))

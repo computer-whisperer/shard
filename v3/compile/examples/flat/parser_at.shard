@@ -1,0 +1,231 @@
+;;; v3/compile/examples/flat/parser_at.shard — WHAT THE PARSER'S MODULE LEAVES, AND WHAT A CALLER
+;;; OF IT IS GIVEN (docs/LAW.md §6, 41 and 63). The module's entry (parse_ir.shard `ps_tree`)
+;;; is handed the lexer's tokens — records from one word up to another, in a range of their
+;;; own (../lex/toks.shard `toks_at`) — and A RANGE THE CALLER FOUND, [lo, hi), in which it
+;;; builds the tree: each block it takes there is tested, and where one does not fit, or more
+;;; than a thousand frames stand open, the process ends with 75 (docs/LAW.md §6, 57). It
+;;; answers a word v and a memory (`tree_got`): the memory is the one it was called at but
+;;; for that range; where the tokens have no reading v is 1; else v is the address of the
+;;; first node of the tree, STANDING AS A READER OF IT IS TIED ON (cst_at.shard `nds_rep`: a
+;;; node a block of five words, a list the chain through its nodes — the layout a printer in
+;;; another module shares), no deeper than a thousand (cst_ht.shard `hts`).
+;;; `parses_at wx j`: outside function j of a run is that function, at any ranges;
+;;; `fat_parse_by`: the rule a caller's tie takes a call of it by.
+(import "../../ext_f.shard")
+(import "../../lib/guard.shard")
+(import "../lex/toks.shard")
+(import "cst_src.shard")
+(import "cst_at.shard")
+(import "cst_ht.shard")
+(use std.mem)
+(use os.world)
+(use os.grows)
+(use compile.ir)
+(use compile.ir.ICallee)
+(use compile.ir.ICmp)
+(use compile.ir.IStm)
+(use compile.num)
+(use compile.tie)
+(use compile.tie_g)
+(use compile.tie_f)
+(use compile.ext_f)
+(use compile.lib.guard)
+(use compile.lib.rep)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.toks)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.Frame)
+(use compile.examples.flat.cst_at)
+(use compile.examples.flat.cst_ht)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.words)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; the word v and the tree: 1 for no reading; else not 1, the list's first node's address
+(def tree_or
+  ((lo Nat) (hi Nat) (slo Nat) (shi Nat) (m Mem) (v (BitVec 64)) (o (Option (List CNode))))
+  Prop
+  (match o
+    (none (= v (w64 1)))
+    ((some ns)
+     (and (Not (= (w64_val v) 1)) (and (<= (hts ns) 1000) (nds_rep lo hi slo shi m v ns))))))
+;; what the parser leaves, called at the memory mS: a relation of the word and the memory
+(def tree_got
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (mS Mem)
+   (o (Option (List CNode)))
+   (v (BitVec 64))
+   (m2 Mem))
+  Prop
+  (and (changed_in mS lo hi m2) (tree_or lo hi slo shi m2 v o)))
+
+;; ---- what a caller is given -------------------------------------------------------------------------
+;; the tokens' range and their bytes' lie apart from the range handed over; that range holds
+;; a word at least. The module may end the process with 75
+(def parses_at ((wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome))) (j Nat)) Prop
+  (forall
+    ((rs (List Seg))
+     (lo Nat)
+     (hi Nat)
+     (slo Nat)
+     (shi Nat)
+     (tlo Nat)
+     (thi Nat)
+     (lw (BitVec 64))
+     (hw (BitVec 64))
+     (pw (BitVec 64))
+     (e (BitVec 64))
+     (ts (List Tok))
+     (m Mem)
+     (w0 World))
+    (-> (readable rs lo hi) (writable rs lo hi) (< 1 lo) (<= hi 140737488355328)
+      (readable rs tlo thi)
+      (or (<= hi tlo) (<= thi lo))
+      (or (<= hi slo) (<= shi lo))
+      (= (w64_val lw) lo)
+      (= (w64_val hw) hi)
+      (<= (+ lo 8) hi)
+      (toks_at slo shi tlo thi m pw e ts)
+      (ext_ties_gat wx j rs (cons lw (cons hw (cons pw (cons e nil)))) m w0
+        (left rs (tree_got lo hi slo shi m (parse ts (cons (FList nil) nil) 1)))
+        w0
+        75))))
+;; A CALL OF THE PARSER, taken by what it leaves: what follows is tied at the ranges as they
+;; were, the local holding the word it answered, in a memory that is the call's but for the
+;; range, with the tree's fact a hypothesis of its own. The tokens stand first of the facts:
+;; they say which ranges and which tokens
+(theorem fat_parse_by
+  ((p (List IFn) implicit)
+   (wx (-> Nat (List Seg) (List (BitVec 64)) Mem Os (Option Outcome)) implicit)
+   (rs (List Seg) implicit)
+   (dp Nat implicit)
+   (x Nat implicit)
+   (j Nat implicit)
+   (es (List IExp) implicit)
+   (k IStm implicit)
+   (ls (List (BitVec 64)) implicit)
+   (m Mem implicit)
+   (wc World implicit)
+   (G (-> (BitVec 64) Mem (List Seg) Prop) implicit)
+   (w World implicit)
+   (vs (List (BitVec 64)))
+   (lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (tlo Nat)
+   (thi Nat)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (pw (BitVec 64))
+   (e (BitVec 64))
+   (ts (List Tok))
+   (hat (parses_at wx j))
+   (hvs (= (ievals rs ls m es) (some vs)))
+   (hv (= vs (cons lw (cons hw (cons pw (cons e nil))))))
+   (ht (toks_at slo shi tlo thi m pw e ts))
+   (hlw (= (w64_val lw) lo))
+   (hhw (= (w64_val hw) hi))
+   (hr (readable rs lo hi))
+   (hwr (writable rs lo hi))
+   (hlo1 (< 1 lo))
+   (hhi (<= hi 140737488355328))
+   (hrt (readable rs tlo thi))
+   (hap (or (<= hi tlo) (<= thi lo)))
+   (haps (or (<= hi slo) (<= shi lo)))
+   (hroom (<= (+ lo 8) hi))
+   (hg (grows wc w))
+   (hlive
+     (forall ((v (BitVec 64)) (m1 Mem))
+       (-> (changed_in m lo hi m1) (tree_or lo hi slo shi m1 v (parse ts (cons (FList nil) nil) 1))
+         (ties_fat p wx rs k (upd ls x v) m1 wc G w dp 75)))))
+  (ties_fat p wx rs (SCall x (CExt j) es k) ls m wc G w dp 75)
+  (by
+    (have hes (= (ievals rs ls m es) (some (cons lw (cons hw (cons pw (cons e nil))))))
+      (rw (<- hv))
+      (exact hvs))
+    (apply
+      (fat_ext_g (cons lw (cons hw (cons pw (cons e nil))))
+        (left rs (tree_got lo hi slo shi m (parse ts (cons (FList nil) nil) 1))))
+      ((exact hes))
+      ((exact
+         (hat rs lo hi slo shi tlo thi lw hw pw e ts m wc hr hwr hlo1 hhi hrt hap haps hlw hhw hroom
+           ht)))
+      ((exact hg))
+      ((intro v1 m1 s1 h)
+       (have h1 (= s1 rs) (exact (And.left h)))
+       (have h2 (tree_got lo hi slo shi m (parse ts (cons (FList nil) nil) 1) v1 m1)
+         (exact (And.right h)))
+       (rw h1)
+       (exact (hlive v1 m1 (And.left h2) (And.right h2)))))))
+
+;; ---- the word a caller tests --------------------------------------------------------------------------
+;; the literal a variable whose number is the last premise, the first met (guard.shard)
+(theorem tree_or_none_test
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (v (BitVec 64))
+   (k Nat)
+   (h (tree_or lo hi slo shi m v none))
+   (hk (num_is k 1)))
+  (= (icmp CEq v (w64 k)) true)
+  (by
+    (have ek (= k 1) (exact hk))
+    (rw ek)
+    (have ev (= v (w64 1)) (exact h))
+    (rw ev)
+    (exact (icmp_eq_true (w64 1) (w64 1) (Eq.refl (w64_val (w64 1)))))))
+(theorem tree_or_some_test
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (v (BitVec 64))
+   (ns (List CNode))
+   (k Nat)
+   (h (tree_or lo hi slo shi m v (some ns)))
+   (hk (num_is k 1)))
+  (= (icmp CEq v (w64 k)) false)
+  (by
+    (have ek (= k 1) (exact hk))
+    (rw ek)
+    (have k1 (< 1 18446744073709551616) (decide))
+    (have one (= (w64_val (w64 1)) 1) (exact (w64_val_small 1 k1)))
+    (have h0 (Not (= (w64_val v) 1)) (exact (And.left h)))
+    (have ne (Not (= (w64_val v) (w64_val (w64 1)))) (rw one) (exact h0))
+    (exact (icmp_eq_false v (w64 1) ne))))
+;; a reading's tree, and its depth
+(theorem tree_or_nodes
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (v (BitVec 64))
+   (ns (List CNode))
+   (h (tree_or lo hi slo shi m v (some ns))))
+  (nds_rep lo hi slo shi m v ns)
+  (by (exact (And.right (And.right h)))))
+(theorem tree_or_depth
+  ((lo Nat)
+   (hi Nat)
+   (slo Nat)
+   (shi Nat)
+   (m Mem)
+   (v (BitVec 64))
+   (ns (List CNode))
+   (h (tree_or lo hi slo shi m v (some ns))))
+  (<= (hts ns) 1000)
+  (by (exact (And.left (And.right h)))))

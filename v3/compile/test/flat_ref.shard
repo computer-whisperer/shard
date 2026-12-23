@@ -1,0 +1,49 @@
+;;; v3/compile/test/flat_ref.shard — WHAT `flat` IS TO WRITE OF A FILE, computed by an engine: the
+;;; formatter's lexer on the file's bytes (../examples/lex/lex_src.shard), its parser on the
+;;; tokens (../examples/flat/cst_src.shard) and the tree's top nodes a line each by its flat
+;;; printer (../examples/flat/flat_src.shard, flat_main.shard `flat_tops`) — the functions
+;;; `flat`'s meaning is made of (flat_main.shard `flat_lexed`, `flat_parsed`), run as an
+;;; ordinary program on the host. claim_build.sh holds what the proven file writes on the
+;;; processor to this, byte for byte: the meaning run by the unproven chain against the code
+;;; proven of it. Exits with 4 where the bytes have no reading as tokens, with 5 where the
+;;; tokens have none as a tree, with 1 where the file is not read, with 2 with no path.
+(import "../../std/bytes.shard")
+(import "../../std/host.shard")
+(import "../examples/lex/lex_src.shard")
+(import "../examples/flat/cst_src.shard")
+(import "../examples/flat/flat_src.shard")
+(use std.bytes)
+(use std.host)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.LexSt)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.cst_src.Frame)
+(use compile.examples.flat.flat_src)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; flat_main.shard `flat_tops`, its text: that file is a function on the kernel's view, which
+;; an ordinary program does not link
+(fn ref_tops ((ns (List CNode)) (acc (List Nat))) (List Nat)
+  (measure (struct ns))
+  (match ns
+    (nil acc)
+    ((cons n r) (ref_tops r (cons 10 (em_flat n acc))))))
+(fn ref_parsed ((o (Option (List CNode))) (w World)) World
+  (match o
+    (none (exit 5 w))
+    ((some ns) (write (Bytes.ofNats (em (ref_tops ns nil) nil)) w))))
+(fn ref_out ((b ByteArray) (w World)) World
+  (match (lex_bytes (Bytes.toNats b) LNone nil)
+    (none (exit 4 w))
+    ((some ts) (ref_parsed (parse ts (cons (FList nil) nil) 1) w))))
+(fn ref_file ((r (Prod (Option ByteArray) World))) World
+  (match r
+    ((Prod.mk (some b) w) (ref_out b w))
+    ((Prod.mk none w) (exit 1 w))))
+(fn main ((w World)) World
+  (match (get_args w)
+    ((Prod.mk (cons path _) w1) (ref_file (read_file path w1)))
+    ((Prod.mk nil w1) (exit 2 w1))))

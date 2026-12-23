@@ -1,0 +1,184 @@
+;;; v3/compile/examples/flat/flat_kit.shard — THE PROGRAM `flat`, the lemmas of its kit that are
+;;; its own, by hand: of its entry (flat_ir.shard 7 to 13) on memory asked of the platform —
+;;; one range for the tokens, the tree and the text.
+;;; THE ONE RANGE: for n bytes read the entry asks for ten units of u = 16 n + 4096 bytes —
+;;; three for the tokens, at least the lexer's need (`fx_lex_room`), six for the tree, one for
+;;; the text —, and carves it (../../plat/carve.shard); what the code's words come to
+;;; (`fx_u_val`, `fx_u_le`, `fx_pages_ge`); the reader's buffer as a span is the platform's
+;;; (../../plat/carve.shard `whole_span0`).
+;;; WHAT IS WRITTEN: the text pushed at the mark, as the bytes the meaning writes
+;;; (`fx_put_bytes`); the tree, after the store that starts the text's library
+;;; (`fxm_tree_made`: the tree's range lies beside the text's); and that each step of the
+;;; meaning only adds to what is written (`flat_parsed_grows`, `flat_lexed_grows`).
+(import "../../lib/recs.shard")
+(import "../../lib/heap_at.shard")
+(import "../../../os/grows.shard")
+(import "../../plat/carve.shard")
+(import "../lex/lex_em.shard")
+(import "../lex/lexer_at.shard")
+(import "cst_at.shard")
+(import "parser_at.shard")
+(import "flat_main.shard")
+(use std.mem)
+(use os.world)
+(use os.how)
+(use os.write)
+(use os.grows)
+(use compile.num)
+(use compile.tie)
+(use compile.lib.guard)
+(use compile.lib.rep)
+(use compile.lib.heap)
+(use compile.lib.heap_at)
+(use compile.lib.span)
+(use compile.lib.recs)
+(use compile.examples.lex.lex_src)
+(use compile.examples.lex.lex_src.Tok)
+(use compile.examples.lex.lex_em)
+(use compile.examples.lex.lexer_at)
+(use compile.plat.ma)
+(use compile.plat.wh)
+(use compile.plat.carve)
+(use compile.map)
+(use models.x86.maps)
+(use compile.examples.flat.cst_src)
+(use compile.examples.flat.cst_src.CNode)
+(use compile.examples.flat.cst_src.Frame)
+(use compile.examples.flat.cst_at)
+(use compile.examples.flat.cst_ht)
+(use compile.examples.flat.flat_src)
+(use compile.examples.flat.parser_at)
+(use compile.examples.flat.flat_main)
+(use models.x86.laws)
+(use models.x86.linux)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+;; ---- what is written --------------------------------------------------------------------------------
+;; the text pushed from the address ob up to the mark: the bytes the meaning writes
+(theorem fx_put_bytes
+  ((ob Nat)
+   (lo Nat)
+   (hi Nat)
+   (g (BitVec 64))
+   (m Mem)
+   (v (BitVec 64))
+   (ns (List CNode))
+   (a (BitVec 64))
+   (e (BitVec 64))
+   (hh (heap lo hi g m))
+   (ha (word_is a (w64 ob)))
+   (he (word_is e (w64 (used lo hi g m))))
+   (h (rbtop ob lo hi g m v (flat_tops ns nil))))
+  (= (mem_bytes m (w64_val a) (w64_val (w64_sub e a))) (as_bytes (em (flat_tops ns nil) nil)))
+  (by
+    (rw (em_rev (flat_tops ns nil)))
+    (exact (rbtop_put_bytes ob lo hi g m v (flat_tops ns nil) a e hh ha he h))))
+;; each step only adds to what is written
+(theorem flat_parsed_grows ((o (Option (List CNode))) (w World)) (grows w (flat_parsed o w))
+  (by
+    (cases o
+      ((none () (show (grows w (sys_exit 5 w))) (exact (sys_exit_grows 5 w)))
+       (some (ns) (show (grows w (write_all (as_bytes (em (flat_tops ns nil) nil)) w)))
+         (exact (write_all_grows (as_bytes (em (flat_tops ns nil) nil)) w w (grows_refl w))))))))
+(theorem flat_lexed_grows ((o (Option (List Tok))) (w World)) (grows w (flat_lexed o w))
+  (by
+    (cases o
+      ((none () (show (grows w (sys_exit 4 w))) (exact (sys_exit_grows 4 w)))
+       (some (ts) (show (grows w (flat_parsed (parse ts (cons (FList nil) nil) 1) w)))
+         (exact (flat_parsed_grows (parse ts (cons (FList nil) nil) 1) w)))))))
+
+;; ---- the text's library started in its range ---------------------------------------------------
+;; the tree, after the store of the text's first mark: its range lies beside the text's
+(theorem fxm_tree_made
+  ((tlo Nat)
+   (thi Nat)
+   (slo Nat)
+   (shi Nat)
+   (lo Nat)
+   (hi Nat)
+   (m Mem)
+   (vw (BitVec 64))
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (ns (List CNode))
+   (hbt (beside tlo thi lo hi))
+   (hbs (beside slo shi lo hi))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 16) hi))
+   (h (tree_or tlo thi slo shi m vw (some ns))))
+  (nds_rep tlo thi slo shi (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) vw ns)
+  (by
+    (have gi
+      (and (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi))
+      (exact (heap_at_in lo hi hw hhw hroom)))
+    (have c0 (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (exact (And.left gi)))
+    (have c2 (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (And.right gi)))
+    (have h0 (nds_rep tlo thi slo shi m vw ns) (exact (And.right (And.right h))))
+    (have bt (or (<= thi lo) (<= hi tlo)) (exact (And.right hbt)))
+    (have bs (or (<= shi lo) (<= hi slo)) (exact (And.right hbs)))
+    (have so
+      (same_outside m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+        (w64_val (w64_sub hw (w64 8)))
+        (+ (w64_val (w64_sub hw (w64 8))) 8))
+      (exact
+        (same_outside_put64 m m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8)
+          (w64_val (w64_sub hw (w64 8)))
+          (w64_val lw)
+          (same_outside_refl m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8))
+          (Nat.le_refl (w64_val (w64_sub hw (w64 8))))
+          (Nat.le_refl (+ (w64_val (w64_sub hw (w64 8))) 8)))))
+    (have hd
+      (or (<= (+ (w64_val (w64_sub hw (w64 8))) 8) tlo) (<= thi (w64_val (w64_sub hw (w64 8)))))
+      (cases bt ((inl (u) (apply Or.inr ((arith)))) (inr (u) (apply Or.inl ((arith)))))))
+    (have hds
+      (or (<= (+ (w64_val (w64_sub hw (w64 8))) 8) slo) (<= shi (w64_val (w64_sub hw (w64 8)))))
+      (cases bs ((inl (u) (apply Or.inr ((arith)))) (inr (u) (apply Or.inl ((arith)))))))
+    (exact
+      (nds_keep tlo thi slo shi m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)) vw ns
+        (w64_val (w64_sub hw (w64 8)))
+        (+ (w64_val (w64_sub hw (w64 8))) 8)
+        h0
+        so
+        hd
+        hds))))
+
+;; ---- the one range, and its parts -----------------------------------------------------------------
+;; the tokens' part, three units, holds what the lexer asks for
+(theorem fx_lex_room ((a Nat) (u Nat) (bs (List Nat)) (hn (<= (+ (* 16 (List.length bs)) 4096) u)))
+  (<= (+ a (lx_need bs)) (+ a (* 3 u)))
+  (by (show (<= (+ a (+ (* 48 (List.length bs)) 32)) (+ a (* 3 u)))) (arith)))
+;; ten units are granted: the count asked for, rounded up to whole pages, is no less
+(theorem fx_pages_ge
+  ((uw (BitVec 64)) (u Nat) (hub (<= u 4503599627370496)) (hu (= (w64_val uw) u)))
+  (<= (* 10 u) (pages (w64_val (w64_mul uw (w64 10)))))
+  (by
+    (have k10 (< 10 18446744073709551616) (decide))
+    (have pm (< (* 10 u) 18446744073709551616) (arith))
+    (rw (num_mul_lit uw u 10 k10 pm hu))
+    (exact (pages_ge (* 10 u)))))
+;; the unit, as the code computes it of the count of bytes read
+(theorem fx_u_val
+  ((R0 (List Seg)) (m Mem) (b Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m b C bs)))
+  (= (w64_val (w64_add (w64_mul (w64 (List.length bs)) (w64 16)) (w64 4096)))
+    (+ (* 16 (List.length bs)) 4096))
+  (by
+    (have lt (< (List.length bs) 140737488355328) (exact (whole_len_lt R0 m b C bs hw)))
+    (have n64 (< (List.length bs) 18446744073709551616) (arith))
+    (have e0 (= (w64_val (w64 (List.length bs))) (List.length bs))
+      (exact (w64_val_small (List.length bs) n64)))
+    (have k16 (< 16 18446744073709551616) (decide))
+    (have pm (< (* 16 (List.length bs)) 18446744073709551616) (arith))
+    (have em (= (w64_val (w64_mul (w64 (List.length bs)) (w64 16))) (* 16 (List.length bs)))
+      (exact (num_mul_lit (w64 (List.length bs)) (List.length bs) 16 k16 pm e0)))
+    (have hb (< (+ (* 16 (List.length bs)) 4096) 18446744073709551616) (arith))
+    (exact
+      (w64_val_add (w64_mul (w64 (List.length bs)) (w64 16)) (* 16 (List.length bs)) 4096 em hb))))
+(theorem fx_u_le
+  ((R0 (List Seg)) (m Mem) (b Nat) (C Nat) (bs (List Nat)) (hw (whole_at R0 m b C bs)))
+  (<= (+ (* 16 (List.length bs)) 4096) 4503599627370496)
+  (by (have lt (< (List.length bs) 140737488355328) (exact (whole_len_lt R0 m b C bs hw))) (arith)))

@@ -1,0 +1,124 @@
+;;; v3/compile/lib/heap_at.shard — THE ALLOTTING LIBRARY STARTED IN A RANGE ITS HOLDER IS HANDED
+;;; (heap.shard: `heap`, `used`, `cap`). Code that is handed a range [lo, hi) as two words, lw
+;;; and hw, starts the library there by ONE store: the handle is the range's last word,
+;;; hw - 8, and the mark stored in it the range's first address, lw. Here, with the words the
+;;; code computes as a walk has them: the store's permission (`heap_at_map`), that it
+;;; changes the handle's word alone (`heap_at_same`), the mark after it (`heap_at_used`),
+;;; the library in order (`heap_at_made`), and that the handle's word lies in the range
+;;; (`heap_at_in`). The range holds sixteen bytes at least,
+;;; and begins at or above 256, under which no block stands. Each lemma's last premise, the
+;;; first a search meets, is the range's room.
+(import "heap.shard")
+(use std.mem)
+(use compile.num)
+(use compile.lib.rep)
+(use compile.lib.heap)
+(use models.x86.laws)
+(use models.x86.word)
+(use models.x86.x86)
+(use models.x86.x86.Seg)
+(use Init.Bool false true)
+(use Init.List cons nil)
+
+;; the handle, the range's last word, lies in the range
+(theorem heap_at_in
+  ((lo Nat) (hi Nat) (hw (BitVec 64)) (hhw (= (w64_val hw) hi)) (hroom (<= (+ lo 16) hi)))
+  (and (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi))
+  (by
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (have c1 (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have c2 (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (arith))
+    (exact (And.intro c1 c2))))
+;; the store of the mark: where a run may write
+(theorem heap_at_map
+  ((rs (List Seg))
+   (lo Nat)
+   (hi Nat)
+   (hw (BitVec 64))
+   (hws (writable rs lo hi))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 16) hi)))
+  (= (mapped rs (w64_val (w64_sub hw (w64 8))) 8 2) true)
+  (by
+    (have gi
+      (and (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi))
+      (exact (heap_at_in lo hi hw hhw hroom)))
+    (have c0 (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (exact (And.left gi)))
+    (have c1 (<= lo (w64_val (w64_sub hw (w64 8)))) (arith))
+    (exact (hws (w64_val (w64_sub hw (w64 8))) 8 c1 (And.right gi)))))
+;; that store changes the handle's word alone: the range's last eight bytes
+(theorem heap_at_same
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 8) hi)))
+  (and (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi)
+    (same_outside m (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+      (w64_val (w64_sub hw (w64 8)))
+      (+ (w64_val (w64_sub hw (w64 8))) 8)))
+  (by
+    (have h8 (<= 8 hi) (arith))
+    (have ea (= (+ (w64_val (w64_sub hw (w64 8))) 8) hi) (exact (num_sub_back hw hi 8 h8 hhw)))
+    (exact
+      (And.intro ea
+        (same_outside_put64 m m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8)
+          (w64_val (w64_sub hw (w64 8)))
+          (w64_val lw)
+          (same_outside_refl m (w64_val (w64_sub hw (w64 8))) (+ (w64_val (w64_sub hw (w64 8))) 8))
+          (Nat.le_refl (w64_val (w64_sub hw (w64 8))))
+          (Nat.le_refl (+ (w64_val (w64_sub hw (w64 8))) 8)))))))
+;; the mark after that store: the range's first address
+(theorem heap_at_used
+  ((lo Nat) (hi Nat) (m Mem) (lw (BitVec 64)) (hw (BitVec 64)) (hlw (= (w64_val lw) lo)))
+  (= (used lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))) lo)
+  (by
+    (show
+      (=
+        (mem_le64 (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))
+          (w64_val (w64_sub hw (w64 8))))
+        lo))
+    (rw (le64_put64_same m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+    (rw (Nat.mod_eq_of_lt (w64_val_lt lw)))
+    (exact hlw)))
+;; the library in order
+(theorem heap_at_made
+  ((lo Nat)
+   (hi Nat)
+   (m Mem)
+   (lw (BitVec 64))
+   (hw (BitVec 64))
+   (hlo (<= 256 lo))
+   (hlw (= (w64_val lw) lo))
+   (hhw (= (w64_val hw) hi))
+   (hroom (<= (+ lo 16) hi)))
+  (heap lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+  (by
+    (have gi
+      (and (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi))
+      (exact (heap_at_in lo hi hw hhw hroom)))
+    (have c0 (<= (+ lo 8) (w64_val (w64_sub hw (w64 8)))) (exact (And.left gi)))
+    (have c1 (<= lo (w64_val (w64_sub hw (w64 8)))) (arith))
+    (have eu
+      (= (used lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+        lo)
+      (exact (heap_at_used lo hi m lw hw hlw)))
+    (show
+      (and
+        (<= 256
+          (used lo hi (w64_sub hw (w64 8)) (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))))
+        (and
+          (<= lo
+            (used lo hi (w64_sub hw (w64 8))
+              (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw))))
+          (and
+            (<=
+              (used lo hi (w64_sub hw (w64 8))
+                (mem_put64 m (w64_val (w64_sub hw (w64 8))) (w64_val lw)))
+              (w64_val (w64_sub hw (w64 8))))
+            (<= (+ (w64_val (w64_sub hw (w64 8))) 8) hi)))))
+    (rw eu)
+    (exact (And.intro hlo (And.intro (Nat.le_refl lo) (And.intro c1 (And.right gi)))))))

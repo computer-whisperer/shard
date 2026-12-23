@@ -6,12 +6,13 @@
 # out of date fails them, and whoever changed the claim, its code or a lemma its proof cites
 # runs this on the module and commits the file it writes with the change.
 #   TARGET   a view's directory under v3/compile — plat/io, plat/mem, plat/whole,
-#            examples/tell/strlen —: its own build program (plat/io_build.shard, …) run on the
+#            examples/tell/strlen, examples/lex/lexer, examples/flat/parser —: its own build
+#            program (plat/io_build.shard, …) run on the
 #            directory and asked to fill; DIR/DIR.kept.auto.shard is written.
 #            A program of the sweep by its name (own, up, parse, lex, tell, …): its row of
 #            test/claim_build.sh with every check of it, the run asked to fill;
 #            NAME_claim.kept.auto.shard is written.
-#            `all`: the four directories, then every program of the sweep.
+#            `all`: the six directories, then every program of the sweep.
 # A run asked to fill replays every kept proof that still fits and closes its goal, searches
 # for the rest, and writes the module's file whole; a file whose proofs all stand is written
 # again byte for byte. DIRECTORIES ARE FILLED FIRST: a program's run replays the kept proofs
@@ -21,7 +22,7 @@ set -u
 cd "$(dirname "$0")/../.."
 ME=v3/compile/fill.sh
 C=v3/compile
-DIRS="plat/io plat/mem plat/whole examples/tell/strlen"
+DIRS="plat/io plat/mem plat/whole examples/tell/strlen examples/lex/lexer examples/flat/parser"
 [ $# -gt 0 ] || { echo "usage: $ME TARGET… (a view's directory: $DIRS; a program of test/claim_build.sh; all)"; exit 2; }
 dirs=(); progs=(); all=0
 for t in "$@"; do
