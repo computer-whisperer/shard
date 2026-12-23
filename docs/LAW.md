@@ -1639,8 +1639,65 @@ admitted that the logic does not derive.
     requirements the view gained for it; that the test of what the module fetches is a test
     of what its files cite; and that a fact of a byte's bits is tried on every such number,
     K running the test. The owner: "Those choices are fine, bring the literal design". (A
-    bare assent: checkpoints, each cheap to reopen.) Not built: the literal; K's names and
-    the toolchain's calls on it, so `string.shard` and `utf8.shard` stand (`OPEN.md` §3).
+    bare assent: checkpoints, each cheap to reopen.) The literal's design was put as four
+    decisions, a lean each. (1) How a literal's validity is shown: K checks each literal —
+    the module's function from bytes, at the bytes and at evidence K evaluates, built by the
+    elaborator, the decision written as K evaluates fastest (a stand-in measured about a
+    million instructions a literal byte, a twentieth more of the toolchain's own check; the
+    form written out by hand costs five million, a quarter more) —, the lean; or a total
+    function of the bytes with no evidence, a binary's literal then resting on each
+    reader's own validator. (2) How a file reaches the module: a file that holds a literal
+    is given the module's view on demand, found at `std/text` under the load's root, as the
+    base is given for a bit operator, the lean; or an import line in each of 212 files.
+    (3) Whether `(= s t)` at two texts stays: yes, the row by name that the three readers
+    of programs hold moved from Lean's `String.decEq` to the module's decision, the lean;
+    or `Text.beq` written out. (4) §4's sentence on K: "…and for a name's text, which is
+    the library's own (`v3/std/text`), that module's programs: its decision of well-formed
+    UTF-8 where a name of the export is read, joining and a number's digits for the names K
+    composes itself, and its comparison where two names are compared. That these are Lean's
+    `String.fromUTF8?`, `String.append`, `Nat.repr`, `Int.repr` and equality is proven in
+    `v3/std/tie/text.shard`, which no program reads and CI checks; K's run rests on the
+    programs, not on that proof." The owner: "1: your lean is fine, 2: your lean is fine,
+    3: why does this need a special case at all? How does = work in the language spec
+    today? We should discuss this. 4: that should be fine" (the first, second and fourth
+    bare assents: checkpoints; the sentence replaces §4's when K's symbol file stands on
+    the module). Of the third the agent answered that it needs none and withdrew its lean:
+    a test of two values is the call of a decision, found by a row by name at `Nat`, `Int`,
+    `Bool` and `String` and at every other type by a registration (`derive`), which reaches
+    a view's opaque type already; text had its row because the Rust reader reads no
+    registration and a view can hold none. Three options: A, the row renamed, against rule
+    26; B, a view publishes a registration for a type of its own, the Rust reader learns to
+    read one, and the row for `String` goes from all three readers when the literal
+    changes, the lean; C, no `=` at two texts. The owner: "B is the direction that looks
+    most reasonable, and if the view cannot hold the registration then that is one of the
+    things to be fixed first. You can proceed with building this." (A choice among options
+    put, with a word of reason; the order is the owner's.) Built of it: a view holds a
+    registration and the Rust reader reads one; the text module registers its decision;
+    and, behind a flag that no build and no gate of the toolchain's own sources gives
+    (`--text-literal`), a literal as the library's text in the three readings, a file that
+    holds one given the module's view (`DECISIONS.md`, Files, modules and views). Measured
+    there: 1.25 to 1.37 million instructions a literal byte in a load that checks, some 7 %
+    on the toolchain's own check, where a twentieth was said. Put with that report as two
+    decisions, a lean each: whether the literal's cost is paid down before the switch or
+    after it, measured then on the toolchain itself, the lean; and where the text module is
+    found for a load whose root holds none — an option of the loader that names the
+    library's root and defaults to the load's root, the lean; or the 46 pins that hold a
+    literal moved under the tree's root. The owner: "Don't worry about the time increases
+    from this. The main point is to outline the correct behavior and clean logic, then use
+    compile-time refinement and eval-time tricks to buy back speed when it matters. For
+    now, focus on building api surfaces that let consumers define their algorithms cleanly.
+    For how to find the text module, your lean looks reasonable." (The first given with its
+    reason, and wider than what was asked: the cost is no reason to shape the literal or
+    the module by, speed is bought back later by refinement at compile time and by the
+    engines, and the work now is surfaces on which a consumer writes its algorithm
+    cleanly. The second an assent to a stated lean: a checkpoint.) Built of it, behind the
+    same flag where it concerns a literal: the library's root (`--std-root`; `LANGUAGE.md`,
+    `import`), and a module a program makes in memory given the text module as a file is,
+    no program asked for it (`DECISIONS.md`, Files, modules and views). Left as it was, and
+    said to the owner: a file's check under `--proved` writes no record of a file that sees
+    a view, which a file that holds a literal then does (ruling 60's open point). Not built:
+    the switch — a literal so read in every load, K's names and the toolchain's calls on the
+    library's text, `string.shard` and `utf8.shard` gone, §4's sentence (`OPEN.md` §3).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts

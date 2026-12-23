@@ -146,6 +146,26 @@ path climbing above the root (`import_outside_root`), no such file (`missing_fil
 failed (`import_failed`; it is not read a second time), an import that names no file
 (`bad_import`).
 
+**The library's root.** The library is the directory `std` under a root, and a file imports
+it by a path from its own directory (`(import "../std/bytes.shard")`). A load whose root
+holds no `std` — a small program's, a test's — is given the library's root (`--std-root
+DIR2`; the view's `session_std_root`; the Rust reader has the same option): every path of the
+load that begins `std/` is then read under DIR2 and not under the root, the library's own
+imports among them. Nothing else changes: a file writes the path from its own root
+(`(import "std/bytes.shard")` in a file at the root), the modules are `std.bytes` and
+`std.text` as in every load, and a record names a file by that path. On a command line a file
+of the library may be named by the path it has on the host (`v3/std/text`) as well as from
+the root, the root tried first. DIR2 is a directory under the working directory, spelled
+from it as the root is, and each reader compares a path by its parts from there — a leading
+`./` and a `..` that leads back are no difference —: an empty DIR2, an absolute one, or one
+that climbs above the working directory is refused before a file is read (`bad_std_root`,
+exit 2; the Rust reader refuses the same three). With the option, `std/` under the load's own
+root is not read; without it, the
+library is read under the root, and a root that holds none ends at its first import of the
+library — `missing_file`, which names where the file was looked for, or `missing_interface`
+for the text module a literal brings (`v3/pins/readings/far_text`; `std_test.sh`,
+`plain_test.sh`).
+
 **`Init`.** The loader is given one pinned export of Lean's `Init` library and an index
 of it (`--init`, `--init-index`). Every file sees it: a file may cite every declaration of the
 export by its name, and no line says so (`v3/pins/loader/init/main.shard`). Nothing is loaded
@@ -352,8 +372,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,374
-  functions — 4,792 of them the rows of a generated table —, it holds 10,258 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,418
+  functions — 4,792 of them the rows of a generated table —, it holds 10,302 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -523,10 +543,15 @@ DIR's. The **implementation** is `DIR/BASE.shard`, BASE being DIR's last compone
 | `(requirement NAME BINDERS PROP)` | a law the implementation must prove | `PARAM DIR.NAME requirement`; cited like a theorem |
 | `(theorem NAME BINDERS PROP PROOF)` | a public lemma, proved from what the view declares | an accepted theorem |
 | `type`, `def`, `abbrev`, `opaque`, `structure`, `inductive`, a trusted `axiom` | themselves, in full | as declared: a consumer's function matches on the `type`'s constructors, and its definitions and theorems over the others are accepted |
+| `(derive TYPE (CAPABILITY by NAME)…)` | a registration: at a type the view declares, the capability is the procedure the view names — `(derive Handle (eq by Handle.same))` under `(sig fn Handle.same ((a Handle) (b Handle)) (Decidable (= a b)))` | the entry, with the view: `(if (= a b) …)` at the type calls the procedure, and a type of the consumer's over it derives through it (`v3/pins/loader/view_derive`) |
 
-A view holds no `fn`, `extern`, `realize`, `derive`, `fulfills` or `bin` (`LOAD-ERROR … view_form`),
+A view holds no `fn`, `extern`, `realize`, `fulfills` or `bin`, and no `derive` that generates
+functions (`LOAD-ERROR … view_form`),
 nor a `record`, which is refused as the functions it expands to (`view_form: fn: a view holds
-declarations and parameters, never bodies`). `sig` and `requirement` stand nowhere but in a view
+declarations and parameters, never bodies`). A registration for a type the view does not
+declare is `REFUSE DIR.derive view_derive` (`v3/pins/loader/view_derive_foreign`): an entry is
+visible wherever its module is, and a consumer registers for any other type itself. `sig` and
+`requirement` stand nowhere but in a view
 (`sig_outside_view`). A view may import
 directory modules and files outside its own directory; importing a file of its own directory
 is `req_scope`. Example (`v3/pins/loader/view_basic/lib/mod.req.shard`):
@@ -571,6 +596,7 @@ the rest follow.
 | `sig fn` | `(fn NAME …)` | the program signatures: type parameters, parameter types, result type; by K, the definition's type | `DISCHARGE NAME defined` when the fn has a definition, which takes the parameter's place in the fork; `DISCHARGE NAME fn` when it is a program only — linked, nothing proved through it |
 | `requirement` | `(fulfills NAME PROOF)` | PROOF against the statement, re-read in the fork where the sig types are the implementation's; by K, the statement proved | `DISCHARGE NAME proved`; or `IMPL PENDING NAME …` and `DISCHARGE NAME pending` |
 | `theorem` | — | not checked again | — |
+| a registration | — | read in the fork where the view states it, the procedure it names by then the implementation's; passed over where the implementation made an entry of its own for that type and capability (`(derive T eq)` above the function the view names), which stands inside the implementation as the view's does for its consumers | `IMPL DERIVE PROC …`, or none |
 
 **A type a view keeps opaque may hold an invariant.** A `type`'s fields are data alone; a
 `structure` holds a proof beside its data, and as the implementation of a `sig type` it gives the
@@ -903,8 +929,35 @@ else is `instance_needed`: write the application with `@` and the instance (pin 
 
 **Literals.** A numeral is a `Nat`. Where an `Int` is expected it is `Int.ofNat n`, a negative one
 `Int.negSucc`; a negative numeral anywhere else is `negative_numeral`. `"…"` is a `String`; bytes
-that are not UTF-8 are `bad_string`. `(list a b …)` builds the list of its expected type and needs
+that are not UTF-8 are `bad_string`. In a load under `--text-literal` it is the library's text
+instead (`LAW.md` §6, 61; "A string literal as the library's text", below). `(list a b …)` builds the list of its expected type and needs
 one (`unsolved_implicit` otherwise).
+**A string literal as the library's text.** A text is to be a type of the library's own
+(`v3/std/text`, a module behind a view), and `"…"` that type in every file; until the
+toolchain's own sources stand on it, a literal is so only in a load given `--text-literal`
+(the Rust reader has the same flag). In such a load a file whose declarations hold a string
+literal — a theorem's among them — is read as if it began with an import of `std/text` under
+the load's root (or the library's: `import`, "The library's root"), in an implementation
+behind a view as in a plain file; a path in an `import` is no literal, and the text module's
+own files are never asked. There `"abc"` is
+`(std.text.Text.fromUTF8 BYTES EVIDENCE)`: the bytes written, a `(List Nat)`, and the evidence
+that they are well-formed UTF-8, which K has by evaluating a decision the view states on them
+— `utf8_ascii` where every byte is below 128, `utf8_ok` otherwise —, so a record of what
+holds a literal names `std.text.Text`, `std.text.Text.fromUTF8` and `std.text.utf8_ascii_sound`
+(or `utf8_ok_sound`) under `params=` until the load links the module's directory. Its program
+is that function's call at the bytes, the same in the three readings; a binary computes it
+once in a run, the evaluators at each evaluation. `(if (= s "abc") …)` at two texts is the
+decision the view registers ("What a view holds"), and a proof about a literal cites the
+view's requirements, `(rw Text.toUTF8_fromUTF8)`. A file that NAMES the type writes
+`(use std.text)` or the full name: the import is given, no name is opened. Example and what
+holds it: `v3/examples/text/literal_main.shard` with `v3/examples/text/banner`, `std_test.sh`
+and `plain_test.sh`. A module a program makes in memory is given the view the same way,
+with the first forms added that hold a literal; and a program that holds a reading — a
+module it makes, a file it opens, the check of a directory — is not asked for the text
+module, as it is not asked for the base: the session loads it as a build does and reads on
+(`v3/examples/prover/module_test.shard`). A file's check under `--proved` writes no record
+where the file holds a literal so read: such a file sees a view (`OPEN.md` §3).
+
 **Coercions.** Three, each inserted where the expected type calls for it: a `Nat` where an `Int`
 is expected becomes `(Int.ofNat t)`; a proposition where a `Bool` is expected becomes
 `Decidable.decide` with the decision `if` would find; a `Bool` given as an argument where a
@@ -1229,7 +1282,10 @@ another type of the group, generates names the first declared (`name_taken`).
 Its functions are `def`s: they have no program. For the others, a field's procedure is the
 built-in one at `Nat` and `Int` (and `Bool` for `eq`), the function itself at a recursive field,
 else the one derivation visible at the field's type — so derive the field types first. A
-derivation is visible wherever its module is. Refusals are `REFUSE MODULE.derive REASON: …`:
+derivation is visible wherever its module is. A view's `sig type` has no constructor to
+generate from: its module states the procedure as a `sig fn` and registers it in the view,
+`(derive T (eq by F))`, so that every consumer has the entry ("What a view holds"). Refusals
+are `REFUSE MODULE.derive REASON: …`:
 
 | reason | cause |
 |---|---|
@@ -1239,6 +1295,7 @@ derivation is visible wherever its module is. Refusals are `REFUSE MODULE.derive
 | `derive_needs` | the generated source cites a constant the file cannot see: import the library file that declares it; for `eq` on a program's `type` with parameters, `C.inj` is not generated |
 | `derive_policy` | bare `ord`, or a policy other than `structural` |
 | `derive_duplicate`, `derive_by`, `bad_shape` | derived already; `F` has another type or universe parameters; an unknown capability, or `size` beside others |
+| `view_derive` | in a view, a registration for a type the view does not declare |
 
 A generated name that is already declared is `REFUSE NAME name_taken`; a generated function that
 was not defined ends the form with `derive_failed`.
@@ -2353,6 +2410,8 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--init EXPORT` | the pinned export of Lean's `Init`, one file |
 | `--init-index INDEX` | the export's index (built by `v3/meta/prog/initindex.shard`) |
 | `--init-whole` | check every proof of Init the files name in this load; without it, where the replay's record stands beside the export, a theorem of Init enters by its statement (above, "Init's proofs") |
+| `--std-root DIR2` | the library's root: every path that begins `std/` is read under DIR2 and not under the root (`session_std_root`; `import`, "The library's root") |
+| `--text-literal` | a string literal is the library's text, and a file whose declarations hold one is given the text module's view, `std/text` under the root or the library's root (`session_text_literal`; "A string literal as the library's text"). No build and no gate of the toolchain's own sources gives it; it goes when a literal is the library's text in every load |
 | `--instance-budget N` | how many instances of one template the load may build (default 1,024) |
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |

@@ -367,6 +367,13 @@ pub struct Tables {
     pub projs: HashMap<Name, facts::Proj>,
     /// a registered structure's constructor: its fields in order, true for runtime data
     pub ctor_rt: HashMap<Name, Vec<bool>>,
+    /// the decisions of equality a file or a view registered, `(derive T (eq by F))`: the
+    /// type, the procedure, the module that registered it, and whether it was the
+    /// implementation behind that module's view (scope.shard's derivation table, its entries
+    /// of that capability; an implementation's own entry stands in the check's fork alone)
+    pub eqs: Vec<(ETy, Name, Name, bool)>,
+    /// the view's module whose implementation is being read (`Loader::link_views`)
+    pub impl_of: Option<Name>,
     /// what was left unread: the identity (or the file), the reason
     pub unread: Vec<(Name, Unread)>,
 }
@@ -398,6 +405,27 @@ impl Tables {
     /// Does the scope see the identity registered under `module`?
     fn in_sight(&self, sc: &Scope, id: &str, module: &str) -> bool {
         sc.sees(module) || self.param_of.get(id).is_some_and(|v| sc.sees(v))
+    }
+
+    /// The registered decisions `=` reads at a type from this scope (scope.shard
+    /// derived_for): an entry is visible wherever its module is. An entry an implementation
+    /// made is in sight of that implementation alone — the loader holds it in the fork of
+    /// the implementation's check —, and there it stands in the place of an entry the view
+    /// holds for the same type (loader.shard ck_decl: the view's is passed over).
+    pub fn eqs_in_sight(&self, sc: &Scope) -> Vec<(ETy, Name)> {
+        let mut out = Vec::new();
+        for (ty, f, m, imp) in &self.eqs {
+            let inside = sc.tag == *m && self.impl_of.as_ref() == Some(m);
+            let seen = if *imp {
+                inside
+            } else {
+                sc.sees(m) && !(inside && self.eqs.iter().any(|(t2, _, m2, i2)| *i2 && m2 == m && t2 == ty))
+            };
+            if seen {
+                out.push((ty.clone(), f.clone()));
+            }
+        }
+        out
     }
 
     pub fn add_decl(&mut self, d: Decl) {
@@ -687,6 +715,32 @@ pub struct Loader {
     unlinked: Vec<Unlinked>,
     /// the modules of the files named on the command line, in order
     pub roots: Vec<Name>,
+    /// `--text-literal`: a string literal is the library's text, and a file whose
+    /// declarations hold one is given the text module's view (loader.shard text_asked)
+    text_literal: bool,
+    /// The library's root (`--std-root`), where one is given, as its parts from the working
+    /// directory (`std_root_parts`): `path_of`.
+    std_root: Option<Vec<String>>,
+    /// The root's parts from the working directory, where its spelling gives them (a path
+    /// that is not absolute and does not climb above it): what a file named on the command
+    /// line is compared with, as the loader compares (`load_root_file`).
+    root_parts: Option<Vec<String>>,
+}
+
+/// The name a file sees among its modules where its literals are the library's text
+/// (scope.shard text_marker): no file can bear it.
+pub const TEXT_MARKER: &str = "shard.text";
+
+/// Does a tree hold a string literal anywhere (sexpr.shard has_str)? An integer past the
+/// host parser's range stands in the forms as `(__big "DIGITS")` (`prelex`): no literal.
+fn has_str(v: &Value) -> bool {
+    if v.as_str().is_some() {
+        return true;
+    }
+    if head_sym(v) == Some("__big") {
+        return false;
+    }
+    as_list(v).is_some_and(|xs| xs.iter().any(|x| has_str(x)))
 }
 
 #[derive(Debug)]
@@ -744,6 +798,29 @@ fn module_of(rel: &[String]) -> Result<ModPath, LoadError> {
 
 fn split_path(p: &str) -> Vec<String> {
     p.split('/').map(|s| s.to_string()).collect()
+}
+
+/// A path's parts from the working directory, where its spelling gives them: none for an
+/// absolute path and for one that climbs above the working directory.
+fn spelled_parts(p: &str) -> Option<Vec<String>> {
+    if p.starts_with('/') {
+        return None;
+    }
+    norm_parts(split_path(p))
+}
+
+/// The library's root as the loader takes it (api.shard `session_std_root`): a directory
+/// under the working directory, spelled from it — not empty, not absolute, not climbing
+/// above it.
+fn std_root_parts(dir: &Path) -> Result<Vec<String>, LoadError> {
+    let s = dir.to_string_lossy();
+    match if s.is_empty() { None } else { spelled_parts(&s) } {
+        Some(parts) => Ok(parts),
+        None => err(format!(
+            "{}: the library's root is a directory under the working directory, spelled from it: not empty, no leading /, no .. above it",
+            dir.display()
+        )),
+    }
 }
 
 /// Normalized: empty and `.` components dropped, `..` pops.
@@ -852,16 +929,43 @@ impl Loader {
                 t.init_views.insert(n.clone(), (*np, ctors.clone()));
             }
         }
-        Loader { root: root.to_path_buf(), t, mods: HashMap::new(), stack: Vec::new(), unlinked: Vec::new(), roots: Vec::new() }
+        // the root as the loader reads under it: its parts from the working directory joined
+        // again, so that a `..` in its spelling is resolved by spelling and not by the host
+        // (through a symbolic link the two differ); a root with no such parts, as given
+        let root_parts = spelled_parts(&root.to_string_lossy());
+        let root = match &root_parts {
+            Some(parts) if parts.is_empty() => PathBuf::from("."),
+            Some(parts) => parts.iter().collect(),
+            None => root.to_path_buf(),
+        };
+        Loader { root, t, mods: HashMap::new(), stack: Vec::new(), unlinked: Vec::new(), roots: Vec::new(), text_literal: false, std_root: None, root_parts }
     }
 
-    /// A file named on the command line: under the root, spelled from the same base.
+    /// A file named on the command line: under the root, spelled from the same base — or,
+    /// where the library's root is given, under that at `std/…`, the path the library's
+    /// files have on the host (loader.shard `named_rel`).
+    /// The two are compared as the loader compares them, by their parts from the working
+    /// directory (`.` dropped, `..` resolved by spelling): the root first. Where the root or
+    /// the file has no such parts — an absolute path, one that climbs above the working
+    /// directory, which the loader does not read — the file is under the root as spelled.
     pub fn load_root_file(&mut self, file: &Path) -> Result<(), LoadError> {
-        let rel = match file.strip_prefix(&self.root) {
-            Ok(r) => r,
-            Err(_) => return err(format!("{} is outside the root {}", file.display(), self.root.display())),
+        let outside = || LoadError(format!("{} is outside the root {}", file.display(), self.root.display()));
+        let parts = match (spelled_parts(&file.to_string_lossy()), &self.root_parts) {
+            (Some(f), Some(r)) => {
+                if f.starts_with(r) {
+                    f[r.len()..].to_vec()
+                } else {
+                    match &self.std_root {
+                        Some(d) if f.starts_with(d) && f.len() > d.len() + 1 && f[d.len()] == "std" => f[d.len()..].to_vec(),
+                        _ => return Err(outside()),
+                    }
+                }
+            }
+            _ => {
+                let rel = file.strip_prefix(&self.root).map_err(|_| outside())?;
+                norm_parts(split_path(&rel.to_string_lossy())).ok_or_else(|| LoadError("bad path".into()))?
+            }
         };
-        let parts = norm_parts(split_path(&rel.to_string_lossy())).ok_or_else(|| LoadError("bad path".into()))?;
         let mp = self.load_module(&parts)?;
         self.roots.push(mp);
         Ok(())
@@ -893,8 +997,14 @@ impl Loader {
         }
     }
 
+    /// Where the host is asked for a root-relative path: under the root — or, where the
+    /// library's root is given, under that for `std` and every path that begins `std/`
+    /// (loader.shard `root_path`). The path's spelling and its module's name are the same either way.
     fn path_of(&self, rel: &[String]) -> PathBuf {
-        let mut p = self.root.clone();
+        let mut p = match &self.std_root {
+            Some(d) if rel.first().is_some_and(|c| c == "std") => d.iter().collect(),
+            _ => self.root.clone(),
+        };
         for c in rel {
             p.push(c);
         }
@@ -965,7 +1075,11 @@ impl Loader {
                 continue;
             }
             let forms = self.read_forms(&rel)?;
-            self.load_forms(&rel, u.scope, &forms)?;
+            // what the implementation registers is its own (`Tables::eqs_in_sight`)
+            let outer = self.t.impl_of.replace(u.scope.tag.clone());
+            let r = self.load_forms(&rel, u.scope, &forms);
+            self.t.impl_of = outer;
+            r?;
         }
         Ok(())
     }
@@ -986,6 +1100,23 @@ impl Loader {
         // the file's heads, before any body: a body cites what its file declares later
         for f in forms {
             read::pre_register(&mut self.t, &sc, f);
+        }
+        // under `--text-literal` a file whose declarations hold a string literal is read as
+        // if it imported the text module, `std/text` under the root, and sees the name under
+        // which a literal is the library's text (loader.shard text_asked: asked of every
+        // form that is no directive; the module's own files are never asked)
+        let own = rel.len() >= 2 && rel[0] == "std" && rel[1] == "text";
+        if self.text_literal && !own && forms.iter().any(|f| !matches!(head_sym(f), Some("import" | "use" | "trusts")) && has_str(f)) {
+            let dep = self.load_module(&["std".to_string(), "text".to_string()])?;
+            let m = self.mods.get(&dep).ok_or_else(|| LoadError(format!("{mp}: a string literal is the library's text, and std/text did not load")))?;
+            for v in &m.closure {
+                if !sc.vis.contains(v) {
+                    sc.vis.push(v.clone());
+                }
+            }
+            if !sc.vis.iter().any(|v| v == TEXT_MARKER) {
+                sc.vis.push(TEXT_MARKER.to_string());
+            }
         }
         // the directives where they stand (an import loads the module and makes its closure
         // visible, a use opens a prefix for the rest of the file); each other form with the
@@ -1075,7 +1206,7 @@ impl Loader {
 
 /// A closure loaded: the root files under `root`, read by the facts given
 /// for Init, every view linked.
-pub fn load(root: &Path, facts_file: Option<&Path>, files: &[PathBuf]) -> Result<Loader, LoadError> {
+pub fn load(root: &Path, facts_file: Option<&Path>, text_literal: bool, std_root: Option<&Path>, files: &[PathBuf]) -> Result<Loader, LoadError> {
     let facts = match facts_file {
         Some(p) => {
             let src = std::fs::read_to_string(p).map_err(|e| LoadError(format!("reading {}: {}", p.display(), e)))?;
@@ -1084,6 +1215,8 @@ pub fn load(root: &Path, facts_file: Option<&Path>, files: &[PathBuf]) -> Result
         None => HashMap::new(),
     };
     let mut l = Loader::new(root, facts);
+    l.text_literal = text_literal;
+    l.std_root = std_root.map(std_root_parts).transpose()?;
     for f in files {
         l.load_root_file(f)?;
     }

@@ -95,16 +95,16 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,374 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,418 functions the loader's binary is made of
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
-10,258 are definitions in the logic — 4,792 of them the rows of one generated table, 5,466
+10,302 are definitions in the logic — 4,792 of them the rows of one generated table, 5,510
 written, all of K's among them —, and the other 116
 are type-checked and run as programs, all of the search's library and four calls of the
 view over it — the three that start a search and go on with one, and the one that gives a
 function's value over what it reaches —: six
 functions call themselves with no measure, 30 call each other with none, and the rest call
-those. What is proven about a toolchain function is that its recursion ends, for 819 of
-them (2,061 proofs
+those. What is proven about a toolchain function is that its recursion ends, for 821 of
+them (2,064 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the
 toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a build and every
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the
@@ -119,8 +119,8 @@ after an 11 minute build; the compile step's build programs, which replay the pr
 them (§6), are 37 minutes beside it, the lexer's run 9 of them — 81 to 89 while each searched
 for its proofs, the lexer's 55 to 67. Where a push changed the toolchain, the walk or its
 prover, the same programs are then asked to find their proofs again, that search's time on
-top: some two and a half hours for `native`, not yet measured as one job. The gate is not
-run whole on the development machine.
+top: two hours and four minutes for `native` (pipeline 1012), 59 minutes of them the sweep
+asked to find. The gate is not run whole on the development machine.
 
 ## 3. What is in the tree
 
@@ -130,7 +130,7 @@ run whole on the development machine.
 | `v3/ast/` | 1,300 lines | the public data: the source tree and its reader, the program trees and the registry of operators, the base definitions |
 | `v3/meta/` | 52,000 lines | the rest of the toolchain, one module behind a view (`mod.req.shard`): elaborator, proof steps, loader, evaluator, compiler, search; the four programs in `prog/` |
 | `v3/kernel/test/`, `v3/ast/test/`, `v3/meta/test/` | 72 files | the test scripts (all in `v3/kernel/test/`) and the test programs, each beside what it tests |
-| `v3/pins/` | 628 files | small sources, each stating the outcome it expects; 399 cases for the loader |
+| `v3/pins/` | 645 files | small sources, each stating the outcome it expects; 403 cases for the loader |
 | `v3/std/` | 4,700 lines | the library beyond Init: lists, bytes, a map, a byte memory, facts on division and bits, host calls, and the programs Init's text functions run as — a text of two, of characters, of a number, the equality of two; and a text from bytes by Init's validator, a text's characters and its length, each equal to Init's definition; the library's own text, a module behind a view (`text/`): what well-formed UTF-8 is, as rules of the library's own, a decision for it proven sound and complete, an opaque type whose values hold that evidence, and functions on it — from bytes, joined, compared, a number's digits, a prefix and a suffix tested and dropped, a cut at a byte offset that answers nothing inside a character, a split at a separator —, each stated by a requirement over the view's definitions; the file that ties that module to Lean's text (`tie/text.shard`), read by no program — the definition is Lean's `ByteArray.IsValidUTF8`, a text is a `String` and back, each function but the cuts is Lean's —; and a program's World with the platform's `write_all` as an ordinary function on it |
 | `v3/models/x86/` | 12,300 lines | a model of the x86-64 processor under Linux, begun: a program is bytes, decoded and executed a step at a time; the ranges of memory a process may touch are its state, and the kernel's `mmap` and `munmap` change them; an assembler checked by the model's decoder; the model held to the processor on programs assembled by hand; what is outside a process — the kernel's answers to its calls, an input of a run, and the bytes it has written —, and a file that writes, proven for every list of answers; laws of the model, one rule for each instruction among them, and of a function's stack frame; one demonstration from shard functions to a file that runs, and a trial of low-level code as shard: functions over buffers of machine words, a listing compiled by hand, for each of them the contract of its code, and by those the theorem that the listing's file exits with what the functions compute (§6) |
 | `v3/compile/` | 81,600 lines | the compile system (its top level, 16,400 lines, and its pass to x86-64 with the proof, `x86/`, 18,600), libraries of how values stand in memory (`lib/`, 14,000), the platform's modules — input and output, memory, a whole file read into memory that doubles, and one range carved into parts — (`plat/`, 4,500), one directory a program (`examples/`, 32 build programs of programs and 3 of modules behind views, 25,000) and its tests (`test/`); beside each claim and each view's implementation the proofs its build found, kept as text (38 files, 249 proofs, 31 MB, a line a proof). Its first pieces (§6): an intermediate machine and its laws, the statement that crosses a module's seam, a pass from intermediate code to x86-64 instructions with its theorem, a link theorem, a program of six functions over words and one of its command-line arguments, each proven by hand from its definition to the exit status of its file, and twenty-eight programs whose proofs a build program of their own makes from a claim — programs that write in a loop over their arguments, store what they computed, test and count; one that opens a file and reads it; lists made in a buffer, chains of cells in a region and a pool, a tree read from a text; the formatter's lexer, its source unchanged, as a program that reads a file of any size and writes its tokens, on memory it asks the platform for and keeps to its end — its lexing the call of a module behind a view; one that asks the kernel for memory, uses it and gives it back; and one that reads a file of any size into memory that doubles and writes it out —, each proven to end as its value on a World says, and each with its file made by that build but one set of functions — the lexer's of bytes that are the evaluator's word, its file longer than K reads (§6); and seven functions that write in place — a pool's blocks taken and given back, a chain of cells built and given back —, on memory said as pieces that lie apart, tied the same way; the program with a pool stands on that library; and the formatter's lexer, parser and flat printer joined in ONE PROGRAM OF THREE MODULES, `flat`: the lexer's code and the parser's each a module behind a view that publishes what it leaves with its layout, each handed its memory by its caller and proven by its own build; the printer — two functions that call each other over a tree of a type that holds a list of itself, a byte of the text pushed only where there is room — the program's own, with an entry that reads a file whole and carves one range asked of the platform; its file's theorem, of a run within a depth that may end early, linked on no parameter over six views, and its file run on the processor |
@@ -156,7 +156,10 @@ host calls.
   test that fails without its fix.
 - **Proofs do not rot silently.** A stored proof is keyed by the statement and everything it cites;
   when any of those changes it is reported stale, not reused.
-- **Views hold.** A consumer cannot see through an interface, by construction and not by a check.
+- **Views hold for what is proven.** A consumer's proof cannot see through an interface, by
+  construction and not by a check: the environment K checks a consumer in never holds an
+  implementation. A consumer's PROGRAM can, in one order of a load's roots — read after the
+  module's directory was checked, it resolves names in the implementation (`OPEN.md` §1).
 - **The toolchain builds itself** to 33 native binaries in about five minutes, and the binaries
   agree with the bootstrap on every test.
 
@@ -212,9 +215,10 @@ host calls.
   built, a type of the library's own in a module behind a view (`v3/std/text`; `LAW.md`
   §6, 61 and 64), proven to be Lean's text in a file no program's load reads
   (`v3/std/tie/text.shard`) — no toolchain source is on it yet, and a string literal is
-  still Init's —, and a library is distributed as its source
+  Init's still, the library's only in a load given a flag for it (`LANGUAGE.md`, "A string
+  literal as the library's text") —, and a library is distributed as its source
   alone, its proofs passed over under records (`LAW.md` §6, 60; `OPEN.md` §3).
-- The full gate is an hour and a quarter in CI, and some two and a half hours where the
+- The full gate is an hour and a quarter in CI, and two hours where the
   toolchain or the compile step's prover changed and every kept proof is searched for again
   (§2). A change to
   the toolchain is pushed after the checks it can move, minutes on the development machine, and

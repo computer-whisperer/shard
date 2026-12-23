@@ -6,7 +6,7 @@
 //! `tys[len - 1 - i]`.
 
 use super::read::{bool_eq_cond, bool_false, bool_true, cmp_prim, prim_find, realization_type};
-use super::{Decl, EBind, EInfo, ETy, Lit, Pat, R, Tables, Tm, rep_row, unread};
+use super::{Decl, EBind, EInfo, ETy, Lit, Name, Pat, R, Tables, Tm, rep_row, unread};
 
 fn con(n: &str) -> ETy {
     ETy::Con(n.to_string(), vec![])
@@ -412,13 +412,16 @@ pub fn tm_solve_at(t: &Tables, ls: &[Decl], tys: &[Option<ETy>], ebs: &[EBind], 
     sub
 }
 
+/// The decisions of equality in sight of the body being read: a type, its procedure.
+pub type Dv = [(ETy, Name)];
+
 /// A template's call (classify.shard settle_tm). What states its type fixes the template's
 /// type parameters, whatever its place among the arguments; then the type expected of the
 /// call against the template's result. Every other argument is read at its binder's type so
 /// fixed; where a type parameter is still open it is fixed by the first of them, left to
 /// right, as it reads with nothing expected. A bare numeral is left as written. No order of
 /// the elaborator's is followed.
-fn settle_tm(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, ebs: &[EBind], rt: &ETy, nt: usize, args: Vec<Tm>) -> R<Vec<Tm>> {
+fn settle_tm(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, ebs: &[EBind], rt: &ETy, nt: usize, args: Vec<Tm>) -> R<Vec<Tm>> {
     let mut sub = tm_stated(t, &[], tys, ebs, &args);
     if let Some(e) = exp {
         unify_ty(rt, e, &mut sub);
@@ -426,13 +429,13 @@ fn settle_tm(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, ebs: &[EBind], 
     let mut out = Vec::new();
     for (i, a) in args.into_iter().enumerate() {
         match ebs.get(i) {
-            None => out.push(settle_ops(t, tys, &None, a)?),
+            None => out.push(settle_ops(t, dv, tys, &None, a)?),
             Some(b) => {
                 if tm_arg_pass(&a) != 1 {
                     out.push(a);
                     continue;
                 }
-                let a1 = settle_tm_arg(t, tys, b, nt, a, &sub)?;
+                let a1 = settle_tm_arg(t, dv, tys, b, nt, a, &sub)?;
                 tm_bind(t, &[], tys, b, &a1, &mut sub);
                 out.push(a1);
             }
@@ -449,24 +452,24 @@ fn call_expected(rt: &ETy, exp: &Option<ETy>) -> Option<ETy> {
     if tvar_count(rt) > 0 { exp.clone().and_then(closed_type) } else { None }
 }
 
-fn settle_tm_arg(t: &Tables, tys: &[Option<ETy>], b: &EBind, nt: usize, a: Tm, sub: &Sub) -> R<Tm> {
+fn settle_tm_arg(t: &Tables, dv: &Dv, tys: &[Option<ETy>], b: &EBind, nt: usize, a: Tm, sub: &Sub) -> R<Tm> {
     match b {
-        EBind::Data(ty) => settle_ops(t, tys, &fixed_type(ty, sub, nt), a),
+        EBind::Data(ty) => settle_ops(t, dv, tys, &fixed_type(ty, sub, nt), a),
         EBind::Static(..) => match a {
             Tm::Lam(ts, rt, body) => {
                 let mut tys1 = tys.to_vec();
                 tys1.extend(ts.iter().cloned().map(Some));
-                let body1 = settle_ops(t, &tys1, &Some(rt.clone()), *body)?;
+                let body1 = settle_ops(t, dv, &tys1, &Some(rt.clone()), *body)?;
                 Ok(Tm::Lam(ts, rt, Box::new(body1)))
             }
             Tm::Call(g, cs) => match shape_signature(t, &[], &g) {
                 Some((ps, _)) => {
                     let n = cs.len().min(ps.len());
-                    Ok(Tm::Call(g, settle_args(t, tys, &ps[..n], cs)?))
+                    Ok(Tm::Call(g, settle_args(t, dv, tys, &ps[..n], cs)?))
                 }
-                None => settle_ops(t, tys, &None, Tm::Call(g, cs)),
+                None => settle_ops(t, dv, tys, &None, Tm::Call(g, cs)),
             },
-            other => settle_ops(t, tys, &None, other),
+            other => settle_ops(t, dv, tys, &None, other),
         },
     }
 }
@@ -572,8 +575,8 @@ fn ctor_ptypes(t: &Tables, c: &str, exp: &Option<ETy>) -> Vec<ETy> {
     }
 }
 
-fn settle_args(t: &Tables, tys: &[Option<ETy>], pts: &[ETy], args: Vec<Tm>) -> R<Vec<Tm>> {
-    args.into_iter().enumerate().map(|(i, a)| settle_ops(t, tys, &pts.get(i).cloned(), a)).collect()
+fn settle_args(t: &Tables, dv: &Dv, tys: &[Option<ETy>], pts: &[ETy], args: Vec<Tm>) -> R<Vec<Tm>> {
+    args.into_iter().enumerate().map(|(i, a)| settle_ops(t, dv, tys, &pts.get(i).cloned(), a)).collect()
 }
 
 /// An operator's meaning is its operands' type: `-` at Nat is Nat.sub; `/`
@@ -581,42 +584,42 @@ fn settle_args(t: &Tables, tys: &[Option<ETy>], pts: &[ETy], args: Vec<Tm>) -> R
 /// comparison where Init's Bool is expected is the decision's value. A
 /// numeral takes the type of the operand beside it, else the type expected
 /// of the operation.
-pub fn settle_ops(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, tm: Tm) -> R<Tm> {
+pub fn settle_ops(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, tm: Tm) -> R<Tm> {
     Ok(match tm {
         Tm::BVar(_) | Tm::Lit(_) | Tm::Absurd => tm,
         Tm::Ctor(c, args) => {
             let pts = ctor_ptypes(t, &c, exp);
-            Tm::Ctor(c, settle_args(t, tys, &pts, args)?)
+            Tm::Ctor(c, settle_args(t, dv, tys, &pts, args)?)
         }
         Tm::Call(f, args) => match t.templates.get(&f) {
             Some(tm) if t.find_decl(&f).is_none() => {
-                let args1 = settle_tm(t, tys, exp, &tm.ebs, &tm.rt, tm.nt, args)?;
+                let args1 = settle_tm(t, dv, tys, exp, &tm.ebs, &tm.rt, tm.nt, args)?;
                 held_at(call_expected(&tm.rt, exp), Tm::Call(f, args1))
             }
             _ => {
                 let pts = head_ptypes(t, &f, exp);
-                Tm::Call(f, settle_args(t, tys, &pts, args)?)
+                Tm::Call(f, settle_args(t, dv, tys, &pts, args)?)
             }
         },
         Tm::Lam(ts, rt, b) => {
             let mut tys1 = tys.to_vec();
             tys1.extend(ts.iter().cloned().map(Some));
-            let b1 = settle_ops(t, &tys1, &Some(rt.clone()), *b)?;
+            let b1 = settle_ops(t, dv, &tys1, &Some(rt.clone()), *b)?;
             Tm::Lam(ts, rt, Box::new(b1))
         }
         Tm::Ext(f, args) => {
             let pts = head_ptypes(t, &f, exp);
-            Tm::Ext(f, settle_args(t, tys, &pts, args)?)
+            Tm::Ext(f, settle_args(t, dv, tys, &pts, args)?)
         }
-        Tm::Prim(p, args) => settle_prim(t, tys, exp, p, args)?,
+        Tm::Prim(p, args) => settle_prim(t, dv, tys, exp, p, args)?,
         Tm::Match(s, arms) => {
-            let s1 = settle_ops(t, tys, &None, *s)?;
+            let s1 = settle_ops(t, dv, tys, &None, *s)?;
             let st = c_type(t, tys, &s1);
             let mut out = Vec::new();
             for (p, b) in arms {
                 let mut tys1 = tys.to_vec();
                 tys1.extend(pat_types(t, &st, &p));
-                let b1 = settle_ops(t, &tys1, exp, b)?;
+                let b1 = settle_ops(t, dv, &tys1, exp, b)?;
                 out.push((p, b1));
             }
             Tm::Match(Box::new(s1), out)
@@ -625,66 +628,99 @@ pub fn settle_ops(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, tm: Tm) ->
             let mut tys1 = tys.to_vec();
             let mut out = Vec::new();
             for v in rs {
-                let v1 = settle_ops(t, &tys1, &None, v)?;
+                let v1 = settle_ops(t, dv, &tys1, &None, v)?;
                 tys1.push(c_type(t, &tys1, &v1));
                 out.push(v1);
             }
-            Tm::Let(out, Box::new(settle_ops(t, &tys1, exp, *b)?))
+            Tm::Let(out, Box::new(settle_ops(t, dv, &tys1, exp, *b)?))
         }
         Tm::If(c, a, b) => Tm::If(
-            Box::new(settle_ops(t, tys, &None, *c)?),
-            Box::new(settle_ops(t, tys, exp, *a)?),
-            Box::new(settle_ops(t, tys, exp, *b)?),
+            Box::new(settle_ops(t, dv, tys, &None, *c)?),
+            Box::new(settle_ops(t, dv, tys, exp, *a)?),
+            Box::new(settle_ops(t, dv, tys, exp, *b)?),
         ),
     })
 }
 
-fn settle_prim(t: &Tables, tys: &[Option<ETy>], exp: &Option<ETy>, p: String, mut args: Vec<Tm>) -> R<Tm> {
+fn settle_prim(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, p: String, mut args: Vec<Tm>) -> R<Tm> {
     if args.len() == 2 && (arith_op(&p) || bit_op(&p) || cmp_prim(&p)) {
         let b = args.pop().unwrap();
         let a = args.pop().unwrap();
         // under an expected Nat or Int the operation is that type's and both operands are
         // read at it (a shift's count at Nat)
         if !cmp_prim(&p) && (is_named(exp, "Nat") || is_named(exp, "Int")) {
-            let a2 = settle_ops(t, tys, exp, a)?;
-            return Ok(Tm::Prim(arith_entry(&p, exp), vec![a2, settle_ops(t, tys, &second_type(&p, exp), b)?]));
+            let a2 = settle_ops(t, dv, tys, exp, a)?;
+            return Ok(Tm::Prim(arith_entry(&p, exp), vec![a2, settle_ops(t, dv, tys, &second_type(&p, exp), b)?]));
         }
         // no numeric type expected: the operation is the first operand's type's — of the
         // second where the first is numerals alone — and the other operand is read at it
         let (ty, a2, b2) = if lit_only(&a) && !lit_only(&b) {
-            let b1 = settle_ops(t, tys, &None, b)?;
+            let b1 = settle_ops(t, dv, tys, &None, b)?;
             let ty = c_type(t, tys, &b1);
-            (ty.clone(), settle_ops(t, tys, &ty, a)?, b1)
+            (ty.clone(), settle_ops(t, dv, tys, &ty, a)?, b1)
         } else {
-            let a1 = settle_ops(t, tys, &None, a)?;
+            let a1 = settle_ops(t, dv, tys, &None, a)?;
             let ty = c_type(t, tys, &a1);
-            (ty.clone(), a1, settle_ops(t, tys, &second_type(&p, &ty), b)?)
+            (ty.clone(), a1, settle_ops(t, dv, tys, &second_type(&p, &ty), b)?)
         };
         if cmp_prim(&p) {
-            let cond = cmp_cond(t, &p, &ty, a2, b2)?;
+            let seen = (c_type(t, tys, &a2), c_type(t, tys, &b2));
+            let cond = cmp_cond(t, dv, &p, &ty, seen, a2, b2)?;
             return Ok(if is_named(exp, "Bool") { Tm::If(Box::new(cond), Box::new(bool_true()), Box::new(bool_false())) } else { cond });
         }
         return Ok(Tm::Prim(arith_entry(&p, &ty), vec![a2, b2]));
     }
     let pts = prim_ptypes(&p);
-    Ok(Tm::Prim(p, settle_args(t, tys, &pts, args)?))
+    Ok(Tm::Prim(p, settle_args(t, dv, tys, &pts, args)?))
 }
 
 /// A comparison as the test an `if` reads: the primitive at Nat and Int;
 /// `=` at Init's Bool the test over its operands; at Init's String the call
-/// of Init's decision, `String.decEq`, where the closure gives it a program.
-/// At a type with a derived equality it is the call of that decision — which
-/// this reader does not read yet, and says so.
-fn cmp_cond(t: &Tables, p: &str, ty: &Option<ETy>, a: Tm, b: Tm) -> R<Tm> {
+/// of Init's decision, `String.decEq`, where the closure gives it a program;
+/// at a type with one registered decision in sight (`Tables::eqs_in_sight`)
+/// the call of that decision. `ty` is the type the operands were read at —
+/// the first operand's, or the second's where the first is numerals alone —
+/// and `seen` the static type of each as settled: a registered decision is
+/// called only where neither operand is seen at another type (the reading
+/// that elaborates unifies the two; this one would call the decision of the
+/// first operand's type, and says so instead). At any other named type this
+/// reader reads no `=`: a derivation that generates its decision it does
+/// not read, and where no decision is in sight the loader refuses.
+fn cmp_cond(t: &Tables, dv: &Dv, p: &str, ty: &Option<ETy>, seen: (Option<ETy>, Option<ETy>), a: Tm, b: Tm) -> R<Tm> {
     if p == "=" && is_named(ty, "Bool") {
         return Ok(bool_eq_cond(a, b));
     }
     if p == "=" && is_named(ty, "String") && t.find_decl("String.decEq").is_some() {
         return Ok(Tm::Call("String.decEq".to_string(), vec![a, b]));
     }
+    if p == "=" && !is_named(ty, "Nat") && !is_named(ty, "Int") {
+        if let Some(ty) = ty {
+            let mut procs: Vec<&Name> = Vec::new();
+            for (d, f) in dv {
+                if d == ty && !procs.contains(&f) {
+                    procs.push(f);
+                }
+            }
+            match procs.as_slice() {
+                [f] => {
+                    for s in [&seen.0, &seen.1] {
+                        if s.as_ref().is_some_and(|s| s != ty) {
+                            return unread("decision_operands", format!("= read at {ty:?} with an operand at {s:?}: {f} is the decision of the first"));
+                        }
+                    }
+                    return Ok(Tm::Call((*f).clone(), vec![a, b]));
+                }
+                [f, g, ..] => return unread("ambiguous_decision", format!("= at {ty:?}: {f} and {g}")),
+                [] => {}
+            }
+        }
+    }
     if let Some(ETy::Con(n, _)) = ty {
         if rep_row(n) || matches!(t.einfo(n), Some(EInfo::Ind { .. })) {
             return unread("derived_equality", format!("{p} at {n}: a derived decision's call"));
+        }
+        if p == "=" && n != "Nat" && n != "Int" {
+            return unread("no_decision", format!("= at {n}: no decision of equality is in sight"));
         }
     }
     Ok(Tm::Prim(p.to_string(), vec![a, b]))

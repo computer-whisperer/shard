@@ -7,6 +7,7 @@
 ;;;     [--lowered] FILE… [-- ARG…]
 ;;;   COMMON = --root DIR [--init EXPORT --init-index INDEX] [--instance-budget N] [--state]
 ;;;            [--facts OUT] [--unchecked] [--link] [--kept DIR] [--proved DIR] [--init-whole]
+;;;            [--text-literal] [--std-root DIR2]
 ;;; loads each FILE (under DIR, spelled from the same base) as a module with
 ;;; its imports (the view's `load_file`) and prints the records (docs/LANGUAGE.md "What
 ;;; the loader prints") — one line per module and declaration —
@@ -24,6 +25,19 @@
 ;;; (`INIT: N theorems by statement …`).
 ;;; `--init-whole`: the load checks every proof of Init it names itself, record or none
 ;;; (`session_init_whole`): what CI's check of the toolchain's sources runs under.
+;;; `--text-literal`: a string literal is the library's text (`session_text_literal`): a file
+;;; whose declarations hold one is given the text module's view, `std/text` under DIR or
+;;; under the library's root, and
+;;; `"…"` there is that module's text made of the bytes written. Without the flag a literal is
+;;; Init's `String`; the flag goes when a literal is the library's text in every load
+;;; (docs/LAW.md §6, 61).
+;;; `--std-root DIR2`: the library's root (`session_std_root`): every path of the load that
+;;; begins `std/` is read under DIR2 and not under DIR — the library for a root that holds
+;;; none. DIR2 is a directory under the working directory, spelled from it as DIR is: an
+;;; empty path, an absolute one or one that climbs above it is refused (`bad_std_root`, exit
+;;; 2). A module is named by its path under DIR whichever root holds it (`std.text`); a FILE
+;;; of the library may be named under DIR or by the path it has on the host, `DIR2/std/…`.
+;;; A flag that takes a value and stands last, with none, is refused (exit 2).
 ;;; `--state`: each function that takes or returns the checker's state is
 ;;; judged as well (STATE records).
 ;;; `--link`: after the files, the link (`session_linked`): every declaration that rests on a
@@ -131,7 +145,10 @@
   (link Bool)  ; the link after the files
   (kept (List Int))  ; the directory of kept checks; empty: none
   (proved (List Int))  ; the directory of the records of files' checks; empty: none
-  (whole Bool))  ; Init's proofs checked by this load, the replay's record or none
+  (whole Bool)  ; Init's proofs checked by this load, the replay's record or none
+  (textlit Bool)  ; a string literal read as the library's text
+  (stdroot (Option (List Int)))  ; the library's root; None: the load's own
+  (lacks (List Int)))  ; a flag that takes a value and was given none; empty: no such flag
 (fn parse_args ((args (List (List Int))) (a Args)) Args
   (measure (struct args))
   (match args
@@ -143,13 +160,14 @@
      (if (int_list_eq x (utf8 "--unchecked")) (parse_args r (with Args a (unchecked true)))
      (if (int_list_eq x (utf8 "--link")) (parse_args r (with Args a (link true)))
      (if (int_list_eq x (utf8 "--init-whole")) (parse_args r (with Args a (whole true)))
+     (if (int_list_eq x (utf8 "--text-literal")) (parse_args r (with Args a (textlit true)))
      (if (int_list_eq x (utf8 "--dump")) (parse_args r (with Args a (dump true)))
      (if (int_list_eq x (utf8 "--lowered")) (parse_args r (with Args a (lowered true)))
      (if (valued_flag x)
        (match r
          ((cons v r2) (parse_args r2 (flag_value a x v)))
-         (nil (parse_args nil a)))
-       (parse_args r (with Args a (files (cons x (Args.files a)))))))))))))))))
+         (nil (parse_args nil (with Args a (lacks x)))))
+       (parse_args r (with Args a (files (cons x (Args.files a))))))))))))))))))
 ;; the flags that take the argument after them
 (fn valued_flag ((x (List Int))) Bool
   (bool_or (int_list_eq x (utf8 "--root"))
@@ -161,7 +179,8 @@
               (bool_or (int_list_eq x (utf8 "--instance-budget"))
                 (bool_or (int_list_eq x (utf8 "--trace"))
                   (bool_or (int_list_eq x (utf8 "--facts"))
-                    (bool_or (int_list_eq x (utf8 "--kept")) (int_list_eq x (utf8 "--proved")))))))))))))
+                    (bool_or (int_list_eq x (utf8 "--kept"))
+                      (bool_or (int_list_eq x (utf8 "--proved")) (int_list_eq x (utf8 "--std-root"))))))))))))))
 (fn flag_value ((a Args) (x (List Int)) (v (List Int))) Args
   (if (int_list_eq x (utf8 "--root")) (with Args a (root v))
   (if (int_list_eq x (utf8 "--init")) (with Args a (export v))
@@ -173,7 +192,8 @@
   (if (int_list_eq x (utf8 "--facts")) (with Args a (facts v))
   (if (int_list_eq x (utf8 "--kept")) (with Args a (kept v))
   (if (int_list_eq x (utf8 "--proved")) (with Args a (proved v))
-  (with Args a (trace v)))))))))))))
+  (if (int_list_eq x (utf8 "--std-root")) (with Args a (stdroot (some v)))
+  (with Args a (trace v))))))))))))))
 
 ;; the fuel of a run where the command line names none
 (fn default_fuel () Int 1000000000000)
@@ -212,32 +232,39 @@
               (link false)
               (kept nil)
               (proved nil)
-              (whole false)))))
+              (whole false)
+              (textlit false)
+              (stdroot none)
+              (lacks nil)))))
        (let ((s0 (load_flags a (session_start (Args.root a) (Args.export a) (Args.index a)))))
+         (if (< 0 (List.length (Args.lacks a)))
+           (exit 2 (write_line (append (utf8 "load: a value is expected after ") (Args.lacks a)) w1))
          (if (= (List.length (session_root s0)) 0)
            (exit 2 (write_line (utf8 "load: --root DIR is required") w1))
-         (if (kept_misused a)
-           (exit 2
-             (write_line
-               (utf8
-                 "load: --kept is a plain checked load's: not with --link, --state, --both, --unchecked or --facts")
-               w1))
-         (if (proved_misused a)
-           (exit 2
-             (write_line
-               (utf8
-                 "load: --proved is a plain checked load's: not with --kept, --state, --both, --unchecked or --facts")
-               w1))
-         (if (Args.dump a) (main_dump s0 (Args.files a) (Args.facts a) w1)
-         (if (< 0 (List.length (Args.emit a))) (main_emit s0 (Args.files a) (Args.emit a) w1)
-         (match (Args.run a)
-           (none (main_records s0 (Args.files a) (Args.facts a) (Args.link a) w1))
-           ((some entry)
-            (main_run s0 (Args.files a) entry (Args.argv a) (Args.fuel a) (Args.trace a)
-              (Args.lowered a)
-              w1)))))))))))))
+           ;; a flag the session refused, before any file is read: the library's root
+           (if (< 0 (failures s0)) (exit 2 (print_recs (records s0) w1))
+           (if (kept_misused a)
+             (exit 2
+               (write_line
+                 (utf8
+                   "load: --kept is a plain checked load's: not with --link, --state, --both, --unchecked or --facts")
+                 w1))
+           (if (proved_misused a)
+             (exit 2
+               (write_line
+                 (utf8
+                   "load: --proved is a plain checked load's: not with --kept, --state, --both, --unchecked or --facts")
+                 w1))
+           (if (Args.dump a) (main_dump s0 (Args.files a) (Args.facts a) w1)
+           (if (< 0 (List.length (Args.emit a))) (main_emit s0 (Args.files a) (Args.emit a) w1)
+           (match (Args.run a)
+             (none (main_records s0 (Args.files a) (Args.facts a) (Args.link a) w1))
+             ((some entry)
+              (main_run s0 (Args.files a) entry (Args.argv a) (Args.fuel a) (Args.trace a)
+                (Args.lowered a)
+                w1)))))))))))))))
 ;; the session under the command's --instance-budget, --state, --both, --unchecked,
-;; --init-whole, --proved and --kept
+;; --init-whole, --proved, --text-literal, --std-root and --kept
 (fn load_flags ((a Args) (s Session)) Session
   (let
     ((s1 (if (< (Args.budget a) 0) s (session_budget s (Args.budget a))))
@@ -245,8 +272,13 @@
      (s3 (if (Args.both a) (session_both s2) s2))
      (s4 (if (Args.unchecked a) (session_unchecked s3) s3))
      (s5 (if (Args.whole a) (session_init_whole s4) s4))
-     (s6 (if (< 0 (List.length (Args.proved a))) (session_proved s5 (Args.proved a)) s5)))
-    (if (< 0 (List.length (Args.kept a))) (session_kept s6 (Args.kept a)) s6)))
+     (s6 (if (< 0 (List.length (Args.proved a))) (session_proved s5 (Args.proved a)) s5))
+     (s7 (if (Args.textlit a) (session_text_literal s6) s6))
+     (s8 Session
+       (match (Args.stdroot a)
+         ((some d) (session_std_root s7 d))
+         (none s7))))
+    (if (< 0 (List.length (Args.kept a))) (session_kept s8 (Args.kept a)) s8)))
 ;; what a load that checks took of Init by statement, said once before the counts: how many
 ;; theorems, and the replay's record their proofs were checked under. Nothing where none was
 (fn print_init ((s Session) (w World)) World

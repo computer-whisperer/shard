@@ -469,6 +469,41 @@
     ((cons k r) (if (el_sees e k) (first_missing e r) (some k)))))
 (fn int_of_nat_visible ((e El)) Bool (el_sees e (nm_int_of_nat)))
 
+;; ---- a string literal as the library's text ------------------------------------------------
+;; Where the file's literals are the library's text (scope.shard sc_text; docs/LAW.md §6, 61)
+;; `"…"` is the text module's function from bytes, at the bytes written and at the evidence
+;; that they are well-formed UTF-8 — which K has by evaluating a decision of the module's on
+;; them: `utf8_ascii` where every byte is below 128, a byte a step with nothing kept, else
+;; `utf8_ok`. Which of the two is this function's choice and K's check. The list is built
+;; here, a cell a byte, and not read as a `(list …)`, which counts a level an element
+(fn nm_text () Name (n2 (sym "std") (sym "text")))
+(fn text_const ((s String)) Expr (mk_const (Str (nm_text) (sym s)) nil))
+(fn bytes_expr ((bs (List Int))) Expr
+  (measure (struct bs))
+  (match bs
+    (nil (mk_app (mk_const (n2 (sym "List") (sym "nil")) (list LZero)) (mk_const (nm_nat) nil)))
+    ((cons b r)
+     (mk_app_n (mk_const (n2 (sym "List") (sym "cons")) (list LZero))
+       (list (mk_const (nm_nat) nil) (mk_lit (LitNat b)) (bytes_expr r))))))
+(fn all_ascii ((bs (List Int))) Bool
+  (measure (struct bs))
+  (match bs
+    (nil true)
+    ((cons b r) (if (< b 128) (all_ascii r) false))))
+(fn elab_text ((e El) (bs (List Int)) (expected (Option Expr))) ERes
+  (if (bool_not (utf8_ok bs))
+    (EErr (sym "bad_string") (utf8 "a string literal's bytes are not UTF-8"))
+    (let ((l (bytes_expr bs)))
+      (check_expected e
+        (mk_app_n (mk_const (Str (Str (nm_text) (sym "Text")) (sym "fromUTF8")) nil)
+          (list l
+            (mk_app_n (text_const (if (all_ascii bs) "utf8_ascii_sound" "utf8_ok_sound"))
+              (list l
+                (mk_app_n (mk_const (n2 (sym "Eq") (sym "refl")) (list (LSucc LZero)))
+                  (list (mk_const (nm_bool) nil) (mk_const (n2 (sym "Bool") (sym "true")) nil)))))))
+        (text_const "Text")
+        expected))))
+
 ;; ---- terms -------------------------------------------------------------------------------
 (fn elab ((e El) (s SExpr) (expected (Option Expr)) (depth Int)) ERes
   (measure (Int.natAbs depth) 0 0)
@@ -481,8 +516,9 @@
       ;; a String literal is UTF-8 text: K reads it by decoding, and only on valid bytes is the
       ;; encoding of the decoded text the bytes written
       ((SStr bs)
+       (if (sc_text (cx_scope (el_cx e))) (elab_text e bs expected)
        (if (utf8_ok bs) (check_expected e (mk_lit (LitStr bs)) (mk_const (nm_string) nil) expected)
-       (EErr (sym "bad_string") (utf8 "a string literal's bytes are not UTF-8"))))
+       (EErr (sym "bad_string") (utf8 "a string literal's bytes are not UTF-8")))))
       ((SSym x) (elab_sym e x nil false expected (- depth 1)))
       ((SSymU x ls) (elab_sym e x ls true expected (- depth 1)))
       ((SList nil) (EErr (sym "empty_application") (utf8 "()")))

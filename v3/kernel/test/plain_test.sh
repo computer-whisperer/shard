@@ -55,6 +55,9 @@
 #               directory and passes the proofs of the view's requirements over; and
 #               view_fulfills_obligation, an implementation's function by a measure, whose
 #               descent's proof that load passes over as well
+#             — v3/pins/readings/far_text, a root that holds no library: every path under
+#               `std/` read under the library's root by both (`--std-root`), a literal's
+#               text module among them; read both ways too, and run by both
 #   partial   a closure with forms the reader has no reading for (a package passed to a
 #             template, a derivation that writes functions, a derived view; it exits 3 and
 #             names each on standard error): every line it prints is a line of the loader's dump, and
@@ -85,9 +88,9 @@ s=$(date +%s)
 # $d/R, what it left unread in $d/E, its exit code in $rc
 both() {
   local root=$1 file=$2; shift 2
-  "$EVAL" direct v3/tools/load.shard --root "$root" $INIT ${UNCHECKED:-} --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
+  "$EVAL" direct v3/tools/load.shard --root "$root" $INIT ${UNCHECKED:-} ${TEXTLIT:-} ${STDROOT:-} --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
     || { echo "plain_test: load --dump failed on $file"; head -3 "$d/L"; return 1; }
-  "$RUST" dump --root "$root" --facts "$d/facts" "$file" > "$d/R" 2> "$d/E"; rc=$?
+  "$RUST" dump --root "$root" --facts "$d/facts" ${TEXTLIT:-} ${STDROOT:-} "$file" > "$d/R" 2> "$d/E"; rc=$?
 }
 complete() {   # ROOT FILE DIR…
   checks=$((checks+1))
@@ -140,17 +143,53 @@ UNCHECKED=--unchecked complete v3 v3/examples/text/utf8_main.shard
 # by the implementation; a function by a measure that matches on what three others answered
 complete v3 v3/examples/text/module_main.shard v3/std/text
 UNCHECKED=--unchecked complete v3 v3/examples/text/module_main.shard v3/std/text
+# a string literal as the library's text (`--text-literal`, the loader's flag and the reader's):
+# the call of the text module's function at the bytes written, in a plain file that is given
+# the module's view and in an implementation behind a view that names no text
+TEXTLIT=--text-literal complete v3 v3/examples/text/literal_main.shard v3/examples/text/banner v3/std/text
+cp "$d/facts" "$d/literal.facts"
+TEXTLIT=--text-literal UNCHECKED=--unchecked complete v3 v3/examples/text/literal_main.shard v3/examples/text/banner v3/std/text
+# a root that holds no library, read under the library's root (`--std-root`, the loader's flag
+# and the reader's): the library's plain files, which the program imports by `std/…` from its
+# own root, and the text module it is given for its literals — the module's directory named
+# to the loader by the path it has on the host
+FAR=v3/pins/readings/far_text
+STDROOT="--std-root v3" TEXTLIT=--text-literal complete $FAR $FAR/main.shard v3/std/text
+cp "$d/facts" "$d/far.facts"
+STDROOT="--std-root v3" TEXTLIT=--text-literal UNCHECKED=--unchecked complete $FAR $FAR/main.shard v3/std/text
+# the library's root and the files spelled another way — a leading `./`, a `..` that leads
+# back, a slash at the end — are the same load, to the reader as to the loader: each compares
+# a path by its parts from the working directory
+STDROOT="--std-root ./v3/../v3/" TEXTLIT=--text-literal complete $FAR ./$FAR/main.shard ./v3/std/text
+# and a library's root that names no directory under the working directory — absolute,
+# climbing above it, empty — is refused by the reader as by the loader (std_test.sh)
+for bad in "/tmp" "../x" ""; do
+  checks=$((checks+1))
+  "$RUST" dump --root $FAR --facts "$d/far.facts" --std-root "$bad" $FAR/main.shard > "$d/R" 2> "$d/E"; rc=$?
+  if [ "$rc" = 2 ] && grep -q "the library's root is a directory under the working directory" "$d/E"; then echo "plain_test: the library's root '$bad': refused by the reader"
+  else echo "plain_test: the library's root '$bad' is not refused by the reader (exit $rc)"; head -2 "$d/E"; failed=$((failed+1)); fi
+done
 # a `structure` in programs: an E type on its first citation, read off its form
 complete v3 v3/pins/readings/structure.shard
 cp "$d/facts" "$d/structure.facts"
 UNCHECKED=--unchecked complete v3 v3/pins/readings/structure.shard
 complete v3/pins/loader/struct_proj v3/pins/loader/struct_proj/main.shard
-# a view's function that takes evidence, a view's opaque type that holds an invariant, and an
-# implementation's function by a measure with its descent proven beside it
-for p in view_evidence view_invariant view_fulfills_obligation; do
+# a view's function that takes evidence, a view's opaque type that holds an invariant, an
+# implementation's function by a measure with its descent proven beside it, and a view that
+# registers the decision of equality at its type: `=` there is the call of the view's function
+for p in view_evidence view_invariant view_fulfills_obligation view_derive_own; do
   complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
   UNCHECKED=--unchecked complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
 done
+# a view that registers a decision at two instances of one type (`(Box Nat)`, `(Box Int)`): the
+# reader calls a registered decision only where neither operand is seen at another type, and
+# leaves the two functions where one is — a numeral inside a constructor, read as a `Nat`
+# beside a `(Box Int)` — unread and said; every line it reads is the loader's
+partial 9 11 2 0 v3/pins/readings/box_eq v3/pins/readings/box_eq/main.shard v3/pins/readings/box_eq/lib
+# an integer past the host parser's range is no string literal: under `--text-literal` a file
+# that holds one and no string is not given the text module, by the reader as by the loader
+TEXTLIT=--text-literal complete v3 v3/pins/readings/big_literal.shard
+TEXTLIT=--text-literal UNCHECKED=--unchecked complete v3 v3/pins/readings/big_literal.shard
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
@@ -167,6 +206,23 @@ lines+=($'9\xff1')
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got"; then echo "plain_test: calc's main on the closure the reader read: byte-identical to the loader's run over ${#lines[@]} inputs"
 else echo "plain_test: the run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
+
+# the literal example's run: the reader's program writes what the loader's does
+checks=$((checks+1))
+F=v3/examples/text/literal_main.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --text-literal --run examples.text.literal_main.main "$F" v3/examples/text/banner v3/std/text > "$d/want" 2>&1; wrc=$?
+"$RUST" direct --root v3 --facts "$d/literal.facts" --text-literal "$F" > "$d/got" 2>&1; grc=$?
+if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the literal example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
+elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 5 ]; then echo "plain_test: the literal example on the closure the reader read: the loader's run, 5 lines"
+else echo "plain_test: the literal example's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
+
+# the run of the program whose root holds no library: one line, the same from both
+checks=$((checks+1))
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --text-literal --std-root v3 --run main.main $FAR/main.shard v3/std/text > "$d/want" 2>&1; wrc=$?
+"$RUST" direct --root $FAR --facts "$d/far.facts" --text-literal --std-root v3 $FAR/main.shard > "$d/got" 2>&1; grc=$?
+if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the run under a library's root failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
+elif cmp -s "$d/want" "$d/got" && [ "$(cat "$d/got")" = "hello from afar" ]; then echo "plain_test: a program whose root holds no library, on the closure the reader read under the library's root: the loader's line"
+else echo "plain_test: the run under a library's root differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
 
 # the structure pin's run: every check's line, the same from both
 checks=$((checks+1))
