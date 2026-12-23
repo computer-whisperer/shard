@@ -52,7 +52,7 @@ mod tests {
         let fp = root.join("facts");
         std::fs::write(&fp, facts).unwrap();
         let entry = root.join(files.last().unwrap().0);
-        let l = plain::load(&root, Some(&fp), false, &[entry]).expect("the closure loads");
+        let l = plain::load(&root, Some(&fp), false, None, &[entry]).expect("the closure loads");
         (root, l)
     }
 

@@ -183,7 +183,9 @@ They are for the pieces a scanner cuts out of an input, not for a whole file.
 
 `text/mod.req.shard` is the view and all a consumer knows; `text/text.shard` implements it.
 A consumer writes `(import "…/std/text")` and `(use std.text)`, and the loader and
-`v3/build.sh` are given the directory after the root file. The module's own files name
+`v3/build.sh` are given the directory after the root file. A load whose root holds no `std`
+is given where the library lies (`--std-root DIR`, the directory that holds `std`): every
+path that begins `std/` is read there, under the names it has in every load. The module's own files name
 nothing of Lean's text — no `String`, `ByteArray`, `UInt8` or `Char`.
 
 **What the view states in full** — definitions a consumer's proof may unfold and K computes:

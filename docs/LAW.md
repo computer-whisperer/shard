@@ -1690,9 +1690,14 @@ admitted that the logic does not derive.
     reason, and wider than what was asked: the cost is no reason to shape the literal or
     the module by, speed is bought back later by refinement at compile time and by the
     engines, and the work now is surfaces on which a consumer writes its algorithm
-    cleanly. The second an assent to a stated lean: a checkpoint.) Not built: the switch —
-    a literal so read in every load, K's names and the toolchain's calls on the library's
-    text, `string.shard` and `utf8.shard` gone, §4's sentence (`OPEN.md` §3).
+    cleanly. The second an assent to a stated lean: a checkpoint.) Built of it, behind the
+    same flag where it concerns a literal: the library's root (`--std-root`; `LANGUAGE.md`,
+    `import`), and a module a program makes in memory given the text module as a file is,
+    no program asked for it (`DECISIONS.md`, Files, modules and views). Left as it was, and
+    said to the owner: a file's check under `--proved` writes no record of a file that sees
+    a view, which a file that holds a literal then does (ruling 60's open point). Not built:
+    the switch — a literal so read in every load, K's names and the toolchain's calls on the
+    library's text, `string.shard` and `utf8.shard` gone, §4's sentence (`OPEN.md` §3).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts

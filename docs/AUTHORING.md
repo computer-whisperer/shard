@@ -455,7 +455,9 @@ is this type (`LAW.md` §6, 61); `v3/examples/text/module_main.shard` shows both
 to a `Text`. In a load given `--text-literal` a literal IS this type, and a file that holds
 one needs no import of the module (`v3/examples/text/literal_main.shard`; `LANGUAGE.md`, "A
 string literal as the library's text"): write for the load without the flag unless the file
-is a test of the flag. `(if (= s t) X Y)` at two texts is the decision the view registers.
+is a test of the flag. A program whose root is not the tree's reads the library under the
+library's root — `--std-root v3` to the loader and to the Rust evaluator — and imports it by
+`std/…` from its own root (`v3/pins/readings/far_text`). `(if (= s t) X Y)` at two texts is the decision the view registers.
 An offset counts BYTES.
 
 | name | binders, result | does |

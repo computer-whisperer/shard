@@ -146,6 +146,26 @@ path climbing above the root (`import_outside_root`), no such file (`missing_fil
 failed (`import_failed`; it is not read a second time), an import that names no file
 (`bad_import`).
 
+**The library's root.** The library is the directory `std` under a root, and a file imports
+it by a path from its own directory (`(import "../std/bytes.shard")`). A load whose root
+holds no `std` — a small program's, a test's — is given the library's root (`--std-root
+DIR2`; the view's `session_std_root`; the Rust reader has the same option): every path of the
+load that begins `std/` is then read under DIR2 and not under the root, the library's own
+imports among them. Nothing else changes: a file writes the path from its own root
+(`(import "std/bytes.shard")` in a file at the root), the modules are `std.bytes` and
+`std.text` as in every load, and a record names a file by that path. On a command line a file
+of the library may be named by the path it has on the host (`v3/std/text`) as well as from
+the root, the root tried first. DIR2 is a directory under the working directory, spelled
+from it as the root is, and each reader compares a path by its parts from there — a leading
+`./` and a `..` that leads back are no difference —: an empty DIR2, an absolute one, or one
+that climbs above the working directory is refused before a file is read (`bad_std_root`,
+exit 2; the Rust reader refuses the same three). With the option, `std/` under the load's own
+root is not read; without it, the
+library is read under the root, and a root that holds none ends at its first import of the
+library — `missing_file`, which names where the file was looked for, or `missing_interface`
+for the text module a literal brings (`v3/pins/readings/far_text`; `std_test.sh`,
+`plain_test.sh`).
+
 **`Init`.** The loader is given one pinned export of Lean's `Init` library and an index
 of it (`--init`, `--init-index`). Every file sees it: a file may cite every declaration of the
 export by its name, and no line says so (`v3/pins/loader/init/main.shard`). Nothing is loaded
@@ -352,8 +372,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,402
-  functions — 4,792 of them the rows of a generated table —, it holds 10,286 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,416
+  functions — 4,792 of them the rows of a generated table —, it holds 10,300 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -917,8 +937,9 @@ one (`unsolved_implicit` otherwise).
 toolchain's own sources stand on it, a literal is so only in a load given `--text-literal`
 (the Rust reader has the same flag). In such a load a file whose declarations hold a string
 literal — a theorem's among them — is read as if it began with an import of `std/text` under
-the load's root, in an implementation behind a view as in a plain file; a path in an `import`
-is no literal, and the text module's own files are never asked. There `"abc"` is
+the load's root (or the library's: `import`, "The library's root"), in an implementation
+behind a view as in a plain file; a path in an `import` is no literal, and the text module's
+own files are never asked. There `"abc"` is
 `(std.text.Text.fromUTF8 BYTES EVIDENCE)`: the bytes written, a `(List Nat)`, and the evidence
 that they are well-formed UTF-8, which K has by evaluating a decision the view states on them
 — `utf8_ascii` where every byte is below 128, `utf8_ok` otherwise —, so a record of what
@@ -930,8 +951,12 @@ decision the view registers ("What a view holds"), and a proof about a literal c
 view's requirements, `(rw Text.toUTF8_fromUTF8)`. A file that NAMES the type writes
 `(use std.text)` or the full name: the import is given, no name is opened. Example and what
 holds it: `v3/examples/text/literal_main.shard` with `v3/examples/text/banner`, `std_test.sh`
-and `plain_test.sh`. A file's check under `--proved` writes no record where the file holds a
-literal so read, and a module a program makes in memory is not given the view.
+and `plain_test.sh`. A module a program makes in memory is given the view the same way,
+with the first forms added that hold a literal; and a program that holds a reading — a
+module it makes, a file it opens, the check of a directory — is not asked for the text
+module, as it is not asked for the base: the session loads it as a build does and reads on
+(`v3/examples/prover/module_test.shard`). A file's check under `--proved` writes no record
+where the file holds a literal so read: such a file sees a view (`OPEN.md` §3).
 
 **Coercions.** Three, each inserted where the expected type calls for it: a `Nat` where an `Int`
 is expected becomes `(Int.ofNat t)`; a proposition where a `Bool` is expected becomes
@@ -2385,7 +2410,8 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--init EXPORT` | the pinned export of Lean's `Init`, one file |
 | `--init-index INDEX` | the export's index (built by `v3/meta/prog/initindex.shard`) |
 | `--init-whole` | check every proof of Init the files name in this load; without it, where the replay's record stands beside the export, a theorem of Init enters by its statement (above, "Init's proofs") |
-| `--text-literal` | a string literal is the library's text, and a file whose declarations hold one is given the text module's view, `std/text` under the root (`session_text_literal`; "A string literal as the library's text"). No build and no gate of the toolchain's own sources gives it; it goes when a literal is the library's text in every load |
+| `--std-root DIR2` | the library's root: every path that begins `std/` is read under DIR2 and not under the root (`session_std_root`; `import`, "The library's root") |
+| `--text-literal` | a string literal is the library's text, and a file whose declarations hold one is given the text module's view, `std/text` under the root or the library's root (`session_text_literal`; "A string literal as the library's text"). No build and no gate of the toolchain's own sources gives it; it goes when a literal is the library's text in every load |
 | `--instance-budget N` | how many instances of one template the load may build (default 1,024) |
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |

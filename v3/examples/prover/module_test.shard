@@ -18,7 +18,9 @@
 ;;; `auto`, which the program passes its own way or as a build does. And a function of a
 ;;; module it built is run for its value (`program_value`, META.md §4.6): on values handed
 ;;; over, checked against the function's parameters, with what the run ended in or why
-;;; nothing ran.
+;;; nothing ran. And in a session where a string literal is the library's text
+;;; (`session_text_literal`), forms that hold a literal are read to their end: the text module
+;;; is given, as the base is, and the program is asked for neither.
 
 (import "../../meta")
 (import "../../kernel/host.shard")
@@ -728,6 +730,51 @@
           ((Refused _ _) (Tested (list (Case (utf8 "the module of functions closes") false)) s0 w2))))
        ((NotBuilt w2) (Tested (list (Case (utf8 "the functions are read") false)) s0 w2))))))
 
+;; a module made in a session where a string literal is the library's text: the first forms
+;; that hold a literal bring the text module — the session loads it, the program is not asked
+;; —, and forms added after them read at the same text
+(fn text_case ((text (List Int)) (more (List Int)) (w World)) Tested
+  (match (opened (session_text_literal (started)) (scratch (sym "texts")) w)
+    ((NotBegun _ w1)
+     (Tested (list (Case (utf8 "a module opens in a session of text literals") false)) (started) w1))
+    ((Begun s m w1)
+     (match (add s m (trees text) w1)
+       ((Prod.mk (Added s1 m1 rs) w2)
+        (match (add s1 m1 (trees more) w2)
+          ((Prod.mk (Added s2 _ rs2) w3)
+           (Tested
+             (list
+               (Case
+                 (utf8
+                   "forms that hold a string literal are read to their end: no import is asked of the program")
+                 true)
+               (Case (utf8 "a function whose body is a literal is defined, at the library's text")
+                 (defined rs (in_mod (sym "texts") (sym "hi"))))
+               (Case (utf8 "a function over that text is defined")
+                 (defined rs (in_mod (sym "texts") (sym "hi_size"))))
+               (Case (utf8 "a literal among forms added later is the same text, the module held")
+                 (defined rs2 (in_mod (sym "texts") (sym "ho")))))
+             s2
+             w3))
+          ((Prod.mk _ w3)
+           (Tested
+             (list
+               (Case (utf8 "forms added after the text module was given are read to their end")
+                 false))
+             s1
+             w3))))
+       ((Prod.mk (Needs s1 _ _ _) w2)
+        (Tested
+          (list
+            (Case
+              (utf8
+                "forms that hold a string literal are read to their end: no import is asked of the program")
+              false))
+          s1
+          w2))
+       ((Prod.mk _ w2)
+        (Tested (list (Case (utf8 "forms that hold a string literal are read") false)) s w2))))))
+
 (fn ran_cases ((r Tested)) (List Case)
   (match r
     ((Tested cs _ _) cs)))
@@ -797,14 +844,23 @@
                                             "(fn three () (List Nat) (List.cons 1 (List.cons 2 (List.cons 3 List.nil)))) (fn double ((n Nat)) Nat (+ n n)) (fn again ((n Nat)) Nat (double (double n))) (fn spin ((n Nat)) Nat (spin n)) (fn guarded ((n Nat) (h (< 0 n))) Nat (- n 1))")
                                           w10)
                                         ((Tested c11 _ w11)
-                                         (run_cases (utf8 "module_test")
-                                           (append c1
-                                             (append (append c2a (append c2b c2c))
-                                               (append c3
-                                                 (append c4
-                                                   (append c5
-                                                     (append c6
-                                                       (append c7
-                                                         (append c8 (append c9 (append c10 c11))))))))))
-                                           0
-                                           w11))))))))))))))))))))))))))))
+                                         (match
+                                           (text_case
+                                             (utf8
+                                               "(fn hi () std.text.Text \"hi\") (fn hi_size () Nat (std.text.Text.utf8ByteSize (hi)))")
+                                             (utf8 "(fn ho () std.text.Text \"ho\")")
+                                             w11)
+                                           ((Tested c12 _ w12)
+                                            (run_cases (utf8 "module_test")
+                                              (append c1
+                                                (append (append c2a (append c2b c2c))
+                                                  (append c3
+                                                    (append c4
+                                                      (append c5
+                                                        (append c6
+                                                          (append c7
+                                                            (append c8
+                                                              (append c9
+                                                                (append c10 (append c11 c12)))))))))))
+                                              0
+                                              w12))))))))))))))))))))))))))))))

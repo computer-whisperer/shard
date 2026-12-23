@@ -459,9 +459,66 @@ entries are explained under "Measured" at the end.
   (one million a byte, a twentieth of the check) held K's evaluation and not the definition
   made of each function around its literal — its equation and its record walk the list
   again.
-  Not built: the switch; a module a program makes in memory (`mod_open`), which is not
-  given the view; where `std/text` is found for a root that has none; a record of a file's
-  check under `--proved` for a file that holds a literal so read (`OPEN.md` §3).
+  The cost was put to the owner as a decision — paid down before the switch or after — and
+  answered wider than asked: "Don't worry about the time increases from this. The main point
+  is to outline the correct behavior and clean logic, then use compile-time refinement and
+  eval-time tricks to buy back speed when it matters. For now, focus on building api
+  surfaces that let consumers define their algorithms cleanly." So neither lever — a
+  definition a literal, a literal node of the program trees — is built or scheduled.
+  Not built: the switch; a record of a file's check under `--proved` for a file that holds
+  a literal so read, which sees a view (`OPEN.md` §3).
+- THE LIBRARY'S ROOT (2026-12-23; `LAW.md` §6, 61: "For how to find the text module, your
+  lean looks reasonable."; `LANGUAGE.md`, `import`). A load whose root holds no `std` — 46
+  of the loader's pins hold a string literal and are each a root of their own — is given
+  the directory the library is read under (`--std-root`, the view's `session_std_root`, the
+  Rust reader's option). The agent's choices inside the lean:
+  - It is a MOUNT, not a second root: every path of the load that begins `std/` is asked of
+    the host under that directory, at the one place the loader builds a host path
+    (`loader.shard` `root_path`) and the one place the Rust reader does (`path_of`). A
+    path's spelling, its module's name and its records are the root's own, so a file reads
+    the same under either arrangement and no table of the loader knows two roots.
+  - With the option, `std/` under the load's own root is not read. Not a list of
+    directories tried in order: a file found in two would be chosen by an order (rule 13;
+    "no fallback anywhere").
+  - The option names the directory that HOLDS `std`, as `--root` does, and not `std`
+    itself: what was put to the owner. Not a map from any prefix to a directory: one
+    library, and nobody needs a second.
+  - A file of the library may be named on a command line, and to the view's `file_open`,
+    by the path it has on the host as well as from the root (`named_rel`): a directory
+    that is to be checked and linked is otherwise named by a path that does not exist.
+    The root is tried first.
+  - A load carries it across a kept check's fresh start and from root to root of one
+    process, with the literal's flag, which the first build dropped at both (`kc_start`,
+    `ld_reroot`): a kept check under `--text-literal` read its directory's literals as
+    Init's.
+  - Its value is spelled as the root is — a directory under the working directory — and an
+    empty, an absolute or a climbing one is REFUSED by both readers, where the first build
+    took the loader's habit for a root (a path that does not read is the working directory)
+    and the Rust reader's (the host's own reading of the path): found by the probe as
+    readings that differed with no error. The Rust reader, which is trusted, now compares a
+    file named on its command line by its parts from the working directory, as the loader
+    does, and reads under a root so spelled — it had compared the paths as written, so
+    that `./v3/x.shard` was outside the root `v3`, and with the option a file under both
+    roots could be read as two different modules —; a root that has no such parts, an
+    absolute one, it still reads as the host does, which the loader does not (`OPEN.md`
+    §1). Not built: a library's root anywhere on the host, which wants the loader's paths
+    reworked for the root as well.
+  Turned down: the 46 pins moved under the tree's root — the other option put.
+- A MODULE MADE IN MEMORY IS GIVEN THE TEXT MODULE, AND NO PROGRAM IS ASKED FOR IT
+  (2026-12-23; `META.md` §4.2). Forms added to a module a program makes are asked as a
+  file's are, and the import goes with the first list that holds a literal (`mod_add`,
+  `text_added`). And where a reading a program holds — such a module, a file it opened,
+  the check of a directory — stops at that import, the session loads the text module as
+  a build does and reads on (`mod_texted`, `ck_texted`; `api.shard` `based`, `checked`):
+  the program sees no `Needs` for it, as it sees none for the base, which is what "given
+  on demand, as the base is given for a bit operator" promised and what the owner's steer
+  asks of a surface. Turned down: the need handed out as any import's, which the first
+  build did for a file a program opens — every program that holds a reading would then
+  carry a case for a module it never named, and the compile step's build program, which
+  passes a need by `need_met`, would fail on a literal among the forms it states. Only the
+  import the loader wrote is passed so, known by the name the reading sees and the path; an
+  `(import "…/std/text")` an author wrote in a file that holds no literal is a need as
+  before.
 
 ## The toolchain as a library
 
