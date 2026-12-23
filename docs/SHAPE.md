@@ -99,10 +99,11 @@ Init's types, and the checker reads them: of the 10,418 functions the loader's b
 — its command, K, and everything behind the toolchain's view, the search's library with it —,
 10,302 are definitions in the logic — 4,792 of them the rows of one generated table, 5,510
 written, all of K's among them —, and the other 116
-are type-checked and run as programs, all of the search's library and four calls of the
+run as programs, all but one of them type-checked, all of the search's library and four calls of the
 view over it — the three that start a search and go on with one, and the one that gives a
 function's value over what it reaches —: six
-functions call themselves with no measure, 30 call each other with none, and the rest call
+functions call themselves with no measure, 30 call each other with none, one has no form in
+the logic, and the rest call
 those. What is proven about a toolchain function is that its recursion ends, for 821 of
 them (2,064 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the

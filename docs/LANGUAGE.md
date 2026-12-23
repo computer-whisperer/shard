@@ -378,9 +378,10 @@ file; two things about how they are written set them apart.
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
   each other with none (`group_measure`: 30), one with no identity in the logic
-  (`no_l_identity`), and the 78
-  above them, each for a callee that is a program (`callee_runnable`). A type error in any of them is refused. None matches a numeral
-  under a constructor (below, "Terms"): such a row has no form in the logic, so the sources
+  (`no_l_identity`), and the 79
+  above them, each for a callee that is a program (`callee_runnable`). A type error in any of them is refused, but in the one with no identity, whose types
+  nothing checks (`OPEN.md` §4): it matches a numeral
+  under a constructor (below, "Terms"; `finder.shard` `push_int`), a row that has no form in the logic. Everywhere else the sources
   bind the field and compare it.
 - **A function that recurses on an integer states a `Nat` measure and proves its descent
   beside it.** `(measure (Int.natAbs k))`, then a `(fulfills F.dec_N …)` for each obligation
