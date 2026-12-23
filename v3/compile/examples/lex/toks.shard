@@ -8,29 +8,23 @@
 ;;;   the TOKENS are the records one after another, from an address up to another
 ;;;   (`toks_at`; `recs_of`, ../../lib/recs.shard `frecs`). They stand in a range of their
 ;;;   own, [tlo, thi), and their bytes in the input's, [slo, shi).
-;;; `toks_at` says so of the whole memory and names no library that allotted the records. With
-;;; it the lemmas a walk wants of a loop over them — the test of the two addresses, a
-;;; record's three words loaded, the records after the first — and the one that carries them
-;;; over a change of memory elsewhere; and the tokens AS THEIR RECORDS (`toks_recs`), for a
-;;; reader that goes by the records. What a token's bytes are to a reader's own values is
-;;; that reader's (../flat/tok_at.shard: a node's text).
+;;; `toks_at` says so of the whole memory and names no library that allotted the records. WHAT
+;;; THE TOKENS BRING IS `tok_rec`: the lemmas a walk wants of a loop over them are the
+;;; library's, stated once for every type (../../lib/recs_as.shard `recs_as`), and `toks_as`
+;;; hands a reader the tokens so; `toks_recs` hands them AS THEIR RECORDS, for a reader that
+;;; goes by the records; `toks_keep` carries them over a change of memory elsewhere. What a
+;;; token's bytes are to a reader's own values is that reader's (../flat/tok_at.shard: a
+;;; node's text).
 (import "../../lib/recs.shard")
+(import "../../lib/recs_as.shard")
 (import "lex_src.shard")
 (use std.mem)
-(use compile.ir)
-(use compile.ir.ICmp)
-(use compile.ir.IExp)
-(use compile.ir_laws)
-(use compile.num)
-(use compile.lib.rep)
-(use compile.lib.span)
 (use compile.lib.recs)
+(use compile.lib.recs_as)
 (use compile.examples.lex.lex_src)
 (use compile.examples.lex.lex_src.Tok)
 (use models.x86.laws)
 (use models.x86.word)
-(use models.x86.x86)
-(use models.x86.x86.Seg)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -87,8 +81,19 @@
     (rw (recs_of_len ts))
     (exact h)))
 
-;; ---- the loop's test: none left where the two words are one ------------------------------------------
-(theorem toks_nil_test
+;; ---- the tokens as values that stand as records: what a loop over them is tied on ---------------
+;; The lemmas of a loop over the tokens — the test of the two words, a record's three words
+;; loaded, the tokens after the first — are the library's, stated once for every type
+;; (../../lib/recs_as.shard): the tokens bring `tok_rec` and nothing else.
+(theorem recs_of_map ((ts (List Tok))) (= (recs_of ts) (List.map tok_rec ts))
+  (by
+    (induction ts
+      ((nil () (exact (Eq.refl (List.map tok_rec nil))))
+       (cons (t r ih)
+         (show (= (cons (tok_rec t) (recs_of r)) (cons (tok_rec t) (List.map tok_rec r))))
+         (rw ih)
+         (exact (Eq.refl (cons (tok_rec t) (List.map tok_rec r)))))))))
+(theorem toks_as
   ((slo Nat)
    (shi Nat)
    (tlo Nat)
@@ -96,190 +101,13 @@
    (m Mem)
    (p (BitVec 64))
    (e (BitVec 64))
-   (h (toks_at slo shi tlo thi m p e nil)))
-  (= (icmp CEq p e) true)
+   (ts (List Tok))
+   (h (toks_at slo shi tlo thi m p e ts)))
+  (recs_as Tok tok_rec slo shi tlo thi m p e ts)
   (by
-    (have h1 (= (w64_val e) (+ (w64_val p) (* 24 0))) (exact (And.left h)))
-    (have e1 (= (w64_val p) (w64_val e)) (arith h1))
-    (exact (icmp_eq_true p e e1))))
-(theorem toks_cons_test
-  ((slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (t Tok)
-   (r (List Tok))
-   (h (toks_at slo shi tlo thi m p e (cons t r))))
-  (= (icmp CEq p e) false)
-  (by
-    (have h1 (= (w64_val e) (+ (w64_val p) (* 24 (+ (List.length r) 1)))) (exact (And.left h)))
-    (have e1 (Not (= (w64_val p) (w64_val e))) (arith h1))
-    (exact (icmp_eq_false p e e1))))
-
-;; ---- the first record's words ---------------------------------------------------------------------------
-(theorem toks_first
-  ((slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (t Tok)
-   (r (List Tok))
-   (h (toks_at slo shi tlo thi m p e (cons t r))))
-  (rec_in slo shi tlo thi m (w64_val p) (tok_rec t))
-  (by
-    (have h3
-      (and (rec_in slo shi tlo thi m (w64_val p) (tok_rec t))
-        (frecs slo shi tlo thi m (+ (w64_val p) 24) (recs_of r)))
-      (exact (And.right (And.right h))))
-    (exact (And.left h3))))
-;; a word of it k bytes in is where a run may read, and its address does not wrap
-(theorem toks_word
-  ((rs (List Seg))
-   (slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (t Tok)
-   (r (List Tok))
-   (k Nat)
-   (hr (readable rs tlo thi))
-   (hk (<= k 16))
-   (h (toks_at slo shi tlo thi m p e (cons t r))))
-  (and (= (w64_val (w64_add p (w64 k))) (+ (w64_val p) k))
-    (= (mapped rs (w64_val (w64_add p (w64 k))) 8 4) true))
-  (by
-    (have rc (rec_in slo shi tlo thi m (w64_val p) (tok_rec t))
-      (exact (toks_first slo shi tlo thi m p e t r h)))
-    (have p1 (<= tlo (w64_val p)) (exact (And.left rc)))
-    (have p2 (<= (+ (w64_val p) 24) thi) (exact (And.left (And.right rc))))
-    (have ht (<= thi 140737488355328) (exact (And.left (And.right h))))
-    (have hlt (< (+ (w64_val p) k) 18446744073709551616) (arith p2 ht hk))
-    (have ek (= (w64_val (w64_add p (w64 k))) (+ (w64_val p) k))
-      (exact (w64_val_add p (w64_val p) k (Eq.refl (w64_val p)) hlt)))
-    (have k1 (<= tlo (w64_val (w64_add p (w64 k)))) (rw ek) (arith p1))
-    (have k2 (<= (+ (w64_val (w64_add p (w64 k))) 8) thi) (rw ek) (arith p2 hk))
-    (exact (And.intro ek (hr (w64_val (w64_add p (w64 k))) 8 k1 k2)))))
-;; the first word, loaded: the token's kind's number
-(theorem toks_kind_ld
-  ((rs (List Seg))
-   (slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (t Tok)
-   (r (List Tok))
-   (ls (List (BitVec 64)))
-   (e0 IExp)
-   (hr (readable rs tlo thi))
-   (h (toks_at slo shi tlo thi m p e (cons t r)))
-   (he (= (ieval rs ls m e0) (some p))))
-  (= (ieval rs ls m (ELoad e0)) (some (w64 (Prod.fst (tok_rec t)))))
-  (by
-    (have rc (rec_in slo shi tlo thi m (w64_val p) (tok_rec t))
-      (exact (toks_first slo shi tlo thi m p e t r h)))
-    (have p1 (<= tlo (w64_val p)) (exact (And.left rc)))
-    (have p2 (<= (+ (w64_val p) 24) thi) (exact (And.left (And.right rc))))
-    (have k (<= (+ (w64_val p) 8) thi) (arith p2))
-    (have pt (= (mem_le64 m (w64_val p)) (Prod.fst (tok_rec t)))
-      (exact (And.left (And.right (And.right rc)))))
-    (rw (<- pt))
-    (exact (ieval_load rs ls m e0 p he (hr (w64_val p) 8 p1 k)))))
-;; the second and the third, loaded: what the memory holds there — the address loaded a word
-;; of its own, what it is an equation (a walk settles the last premise first)
-(theorem toks_addr_ld
-  ((rs (List Seg))
-   (slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (t Tok)
-   (r (List Tok))
-   (ls (List (BitVec 64)))
-   (e0 IExp)
-   (q (BitVec 64))
-   (hr (readable rs tlo thi))
-   (h (toks_at slo shi tlo thi m p e (cons t r)))
-   (hq (= q (w64_add p (w64 8))))
-   (he0 (= (ieval rs ls m e0) (some q))))
-  (= (ieval rs ls m (ELoad e0)) (some (w64 (mem_le64 m (w64_val (w64_add p (w64 8)))))))
-  (by
-    (have he (= (ieval rs ls m e0) (some (w64_add p (w64 8)))) (rw (<- hq)) (exact he0))
-    (have h8 (<= 8 16) (decide))
-    (exact
-      (ieval_load rs ls m e0 (w64_add p (w64 8)) he
-        (And.right (toks_word rs slo shi tlo thi m p e t r 8 hr h8 h))))))
-(theorem toks_cnt_ld
-  ((rs (List Seg))
-   (slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (t Tok)
-   (r (List Tok))
-   (ls (List (BitVec 64)))
-   (e0 IExp)
-   (q (BitVec 64))
-   (hr (readable rs tlo thi))
-   (h (toks_at slo shi tlo thi m p e (cons t r)))
-   (hq (= q (w64_add p (w64 16))))
-   (he0 (= (ieval rs ls m e0) (some q))))
-  (= (ieval rs ls m (ELoad e0)) (some (w64 (mem_le64 m (w64_val (w64_add p (w64 16)))))))
-  (by
-    (have he (= (ieval rs ls m e0) (some (w64_add p (w64 16)))) (rw (<- hq)) (exact he0))
-    (have h16 (<= 16 16) (decide))
-    (exact
-      (ieval_load rs ls m e0 (w64_add p (w64 16)) he
-        (And.right (toks_word rs slo shi tlo thi m p e t r 16 hr h16 h))))))
-
-;; ---- the records after the first: three words on ------------------------------------------------------
-(theorem toks_tail
-  ((slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (t Tok)
-   (r (List Tok))
-   (h (toks_at slo shi tlo thi m p e (cons t r))))
-  (toks_at slo shi tlo thi m (w64_add p (w64 24)) e r)
-  (by
-    (have h1 (= (w64_val e) (+ (w64_val p) (* 24 (+ (List.length r) 1)))) (exact (And.left h)))
-    (have ht (<= thi 140737488355328) (exact (And.left (And.right h))))
-    (have h3
-      (and (rec_in slo shi tlo thi m (w64_val p) (tok_rec t))
-        (frecs slo shi tlo thi m (+ (w64_val p) 24) (recs_of r)))
-      (exact (And.right (And.right h))))
-    (have p2 (<= (+ (w64_val p) 24) thi) (exact (And.left (And.right (And.left h3)))))
-    (have hlt (< (+ (w64_val p) 24) 18446744073709551616) (arith p2 ht))
-    (have e24 (= (w64_val (w64_add p (w64 24))) (+ (w64_val p) 24))
-      (exact (w64_val_add p (w64_val p) 24 (Eq.refl (w64_val p)) hlt)))
-    (show
-      (and (= (w64_val e) (+ (w64_val (w64_add p (w64 24))) (* 24 (List.length r))))
-        (and (<= thi 140737488355328)
-          (frecs slo shi tlo thi m (w64_val (w64_add p (w64 24))) (recs_of r)))))
-    (rw e24)
-    (have g1 (= (w64_val e) (+ (+ (w64_val p) 24) (* 24 (List.length r)))) (arith h1))
-    (exact (And.intro g1 (And.intro ht (And.right h3))))))
+    (show (recs_at slo shi tlo thi m p e (List.map tok_rec ts)))
+    (rw (<- (recs_of_map ts)))
+    (exact (toks_recs slo shi tlo thi m p e ts h))))
 
 ;; ---- over a change of memory elsewhere ------------------------------------------------------------------
 ;; the tokens, as a walk carries them (a kit's keeps)

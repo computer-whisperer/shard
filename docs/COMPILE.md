@@ -552,7 +552,10 @@ Open in §5's form, each found by the trial or by the review before it:
   program of the tree stands on its blocks). And for LISTS AS LINEAR MEMORY the lemmas are
   proven once too (`v3/compile/lib/recs.shard`): a list that grows as bytes are read is a
   stretch of the input, one that grows as records are made an array open at the allotting
-  library's mark. The formatter's lexer is tied so, seven types and no lemma of any, and
+  library's mark; and a list of ANY type READ as records in a range of its own has its
+  lemmas stated once, the type bringing one function from a value to its record
+  (`v3/compile/lib/recs_as.shard`: the parser's loop over the lexer's tokens stands on
+  it). The formatter's lexer is tied so, seven types and no lemma of any, and
   stands as a program that reads a file of any size, lexes it and writes the tokens a line
   each: its state is its loop's own words, nothing is allotted a byte read, a token is
   three words, and the input is a span in a region of its own — the reader's buffer —

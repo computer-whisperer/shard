@@ -1,27 +1,19 @@
-;;; v3/compile/examples/flat/tok_at.shard — A TOKEN'S BYTES AS A NODE'S TEXT: what the lexer's
-;;; tokens (../lex/toks.shard `toks_at`: records of three words in a range of their own, their
-;;; bytes in the input's) are to the parser's own values. A token's bytes stand in the
-;;; input, which the range a parser writes lies apart from: they are a node's text
+;;; v3/compile/examples/flat/tok_at.shard — A RECORD'S BYTES AS A NODE'S TEXT: what the bytes of a
+;;; value that stands as a record in a range of its own (../../lib/recs_as.shard `recs_as`;
+;;; the parser reads the lexer's tokens so, ../lex/toks.shard) are to the parser's own values. The bytes stand
+;;; in the input, which the range a parser writes lies apart from: they are a node's text
 ;;; (cst_own.shard `txt_in`) in the memory the parser's descriptions name, the one before the
-;;; range was written, as in the memory now — one lemma, and one for each kind of token that
-;;; has bytes.
-(import "../lex/toks.shard")
+;;; range was written, as in the memory now. ONE LEMMA, for any type and its record: which
+;;; bytes they are is an equation, settled by what the type's function gives of the value.
+(import "../../lib/recs_as.shard")
 (import "cst_own.shard")
 (import "../../../models/x86/bytes.shard")
 (use std.mem)
-(use compile.ir)
-(use compile.ir.ICmp)
-(use compile.ir.IExp)
-(use compile.ir_laws)
-(use compile.num)
 (use compile.tie)
-(use compile.lib.rep)
 (use compile.lib.blocks)
 (use compile.lib.span)
 (use compile.lib.recs)
-(use compile.examples.lex.lex_src)
-(use compile.examples.lex.lex_src.Tok)
-(use compile.examples.lex.toks)
+(use compile.lib.recs_as)
 (use compile.examples.flat.cst_own)
 (use models.x86.bytes)
 (use models.x86.laws)
@@ -33,12 +25,14 @@
 (use Init.List cons nil)
 (use Init.Option none some)
 
-;; ---- a token's bytes, as a node's text ---------------------------------------------------------------------
-;; they stand in the input, which the range a parser writes lies apart from: in the memory
-;; a parser's descriptions name — the one before the range was written — as in the memory
-;; now. The bytes are a variable and what they are an equation, the tokens' fact last
-(theorem toks_text
-  ((lo Nat)
+;; ---- a record's bytes, as a node's text ---------------------------------------------------------------
+;; The bytes are a variable and what they are an equation; the records' fact stands last, the
+;; first a search settles — it fixes the type's function and the value, and the equation is
+;; then a computation
+(theorem recs_text
+  ((T Type)
+   (f (-> T (Prod Nat (List Nat))))
+   (lo Nat)
    (hi Nat)
    (slo Nat)
    (shi Nat)
@@ -48,27 +42,29 @@
    (m Mem)
    (p (BitVec 64))
    (e (BitVec 64))
-   (t Tok)
-   (r (List Tok))
+   (t T)
+   (r (List T))
    (bs (List Nat))
    (haps (or (<= hi slo) (<= shi lo)))
    (hc (changed_in mS lo hi m))
-   (hb (= (Prod.snd (tok_rec t)) bs))
-   (h (toks_at slo shi tlo thi m p e (cons t r))))
+   (hb (= (Prod.snd (f t)) bs))
+   (h (recs_as T f slo shi tlo thi m p e (cons t r))))
   (txt_in slo shi mS true bs (w64 (mem_le64 m (w64_val (w64_add p (w64 8)))))
     (w64 (mem_le64 m (w64_val (w64_add p (w64 16))))))
   (by
-    (have rc (rec_in slo shi tlo thi m (w64_val p) (tok_rec t))
-      (exact (toks_first slo shi tlo thi m p e t r h)))
+    (have rc (rec_in slo shi tlo thi m (w64_val p) (f t))
+      (exact (recs_as_first T f slo shi tlo thi m p e t r h)))
     (have p2 (<= (+ (w64_val p) 24) thi) (exact (And.left (And.right rc))))
-    (have ht (<= thi 140737488355328) (exact (And.left (And.right h))))
-    (have p3 (= (mem_le64 m (+ (w64_val p) 16)) (List.length (Prod.snd (tok_rec t))))
+    (have h2 (recs_at slo shi tlo thi m p e (cons (f t) (List.map f r)))
+      (exact (recs_as_cons T f slo shi tlo thi m p e t r h)))
+    (have ht (<= thi 140737488355328) (exact (And.left (And.right h2))))
+    (have p3 (= (mem_le64 m (+ (w64_val p) 16)) (List.length (Prod.snd (f t))))
       (exact (And.left (And.right (And.right (And.right rc))))))
     (have p4 (<= slo (mem_le64 m (+ (w64_val p) 8)))
       (exact (And.left (And.right (And.right (And.right (And.right rc)))))))
-    (have p5 (<= (+ (mem_le64 m (+ (w64_val p) 8)) (List.length (Prod.snd (tok_rec t)))) shi)
+    (have p5 (<= (+ (mem_le64 m (+ (w64_val p) 8)) (List.length (Prod.snd (f t)))) shi)
       (exact (And.left (And.right (And.right (And.right (And.right (And.right rc))))))))
-    (have p6 (bytes_on m (mem_le64 m (+ (w64_val p) 8)) (Prod.snd (tok_rec t)))
+    (have p6 (bytes_on m (mem_le64 m (+ (w64_val p) 8)) (Prod.snd (f t)))
       (exact (And.right (And.right (And.right (And.right (And.right (And.right rc))))))))
     (have l8 (< (+ (w64_val p) 8) 18446744073709551616) (arith p2 ht))
     (have l16 (< (+ (w64_val p) 16) 18446744073709551616) (arith p2 ht))
@@ -82,17 +78,16 @@
       (exact (w64_val_small (mem_le64 m (+ (w64_val p) 16)) (le64_lt m (+ (w64_val p) 16)))))
     (have hback (same_outside m mS lo hi) (exact (changed_back mS m lo hi hc)))
     (have hout
-      (or (<= (+ (mem_le64 m (+ (w64_val p) 8)) (List.length (Prod.snd (tok_rec t)))) lo)
+      (or (<= (+ (mem_le64 m (+ (w64_val p) 8)) (List.length (Prod.snd (f t)))) lo)
         (<= hi (mem_le64 m (+ (w64_val p) 8))))
       (cases haps ((inl (u) (apply Or.inr ((arith u p4)))) (inr (u) (apply Or.inl ((arith u p5)))))))
-    (have b2 (bytes_on mS (mem_le64 m (+ (w64_val p) 8)) (Prod.snd (tok_rec t)))
+    (have b2 (bytes_on mS (mem_le64 m (+ (w64_val p) 8)) (Prod.snd (f t)))
       (exact
-        (bytes_on_kept m mS lo hi hback (Prod.snd (tok_rec t)) (mem_le64 m (+ (w64_val p) 8)) hout
-          p6)))
+        (bytes_on_kept m mS lo hi hback (Prod.snd (f t)) (mem_le64 m (+ (w64_val p) 8)) hout p6)))
     (have b3
-      (= (mem_bytes mS (mem_le64 m (+ (w64_val p) 8)) (List.length (Prod.snd (tok_rec t))))
-        (Prod.snd (tok_rec t)))
-      (exact (bytes_on_mem_eq mS (Prod.snd (tok_rec t)) (mem_le64 m (+ (w64_val p) 8)) b2)))
+      (= (mem_bytes mS (mem_le64 m (+ (w64_val p) 8)) (List.length (Prod.snd (f t))))
+        (Prod.snd (f t)))
+      (exact (bytes_on_mem_eq mS (Prod.snd (f t)) (mem_le64 m (+ (w64_val p) 8)) b2)))
     (show
       (-> (= true true)
         (and (<= slo (w64_val (w64 (mem_le64 m (w64_val (w64_add p (w64 8)))))))
@@ -113,80 +108,3 @@
     (rw p3)
     (rw (<- hb))
     (exact (And.intro p4 (And.intro p5 b3)))))
-;; of each kind of token that has bytes
-(theorem toks_text_atom
-  ((lo Nat)
-   (hi Nat)
-   (slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (mS Mem)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (bs (List Nat))
-   (r (List Tok))
-   (haps (or (<= hi slo) (<= shi lo)))
-   (hc (changed_in mS lo hi m))
-   (h (toks_at slo shi tlo thi m p e (cons (TAtom bs) r))))
-  (txt_in slo shi mS true bs (w64 (mem_le64 m (w64_val (w64_add p (w64 8)))))
-    (w64 (mem_le64 m (w64_val (w64_add p (w64 16))))))
-  (by (exact (toks_text lo hi slo shi tlo thi mS m p e (TAtom bs) r bs haps hc (Eq.refl bs) h))))
-(theorem toks_text_str
-  ((lo Nat)
-   (hi Nat)
-   (slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (mS Mem)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (bs (List Nat))
-   (r (List Tok))
-   (haps (or (<= hi slo) (<= shi lo)))
-   (hc (changed_in mS lo hi m))
-   (h (toks_at slo shi tlo thi m p e (cons (TStr bs) r))))
-  (txt_in slo shi mS true bs (w64 (mem_le64 m (w64_val (w64_add p (w64 8)))))
-    (w64 (mem_le64 m (w64_val (w64_add p (w64 16))))))
-  (by (exact (toks_text lo hi slo shi tlo thi mS m p e (TStr bs) r bs haps hc (Eq.refl bs) h))))
-(theorem toks_text_levels
-  ((lo Nat)
-   (hi Nat)
-   (slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (mS Mem)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (bs (List Nat))
-   (r (List Tok))
-   (haps (or (<= hi slo) (<= shi lo)))
-   (hc (changed_in mS lo hi m))
-   (h (toks_at slo shi tlo thi m p e (cons (TLevels bs) r))))
-  (txt_in slo shi mS true bs (w64 (mem_le64 m (w64_val (w64_add p (w64 8)))))
-    (w64 (mem_le64 m (w64_val (w64_add p (w64 16))))))
-  (by (exact (toks_text lo hi slo shi tlo thi mS m p e (TLevels bs) r bs haps hc (Eq.refl bs) h))))
-(theorem toks_text_comment
-  ((lo Nat)
-   (hi Nat)
-   (slo Nat)
-   (shi Nat)
-   (tlo Nat)
-   (thi Nat)
-   (mS Mem)
-   (m Mem)
-   (p (BitVec 64))
-   (e (BitVec 64))
-   (bs (List Nat))
-   (r (List Tok))
-   (haps (or (<= hi slo) (<= shi lo)))
-   (hc (changed_in mS lo hi m))
-   (h (toks_at slo shi tlo thi m p e (cons (TComment bs) r))))
-  (txt_in slo shi mS true bs (w64 (mem_le64 m (w64_val (w64_add p (w64 8)))))
-    (w64 (mem_le64 m (w64_val (w64_add p (w64 16))))))
-  (by (exact (toks_text lo hi slo shi tlo thi mS m p e (TComment bs) r bs haps hc (Eq.refl bs) h))))

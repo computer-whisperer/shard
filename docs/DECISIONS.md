@@ -4396,6 +4396,37 @@ entries are explained under "Measured" at the end.
   and the sweep's row for it holds 183 checks, its cases on the processor among them
   (169 while its file was K's and stopped at 118,000 bytes of input).
 
+- **A LIST OF ANY TYPE AS RECORDS, ITS LEMMAS STATED ONCE: the type's function a parameter
+  of each lemma** (2026-12-22; a trial the owner released, "Agreed, run the two trials", of
+  whether the facts of how a type stands can be stated once for every type;
+  `v3/compile/lib/recs_as.shard`; `FRONT.md` §2). What is chosen is the agent's, reported
+  with the trial.
+  - CHOSEN: THE FAMILY IS A LIBRARY'S, GENERIC IN THE TYPE BY A BINDER THAT IS A FUNCTION.
+    `(recs_as T f … xs)` is `recs_at` of `(List.map f xs)`. Each lemma takes `T` and `f`
+    first and is stated of a list written by its constructors, so what a tie holds after
+    its induction and its split fits a lemma's premise as written, and the type's function
+    stands applied in the conclusion (`(Prod.fst (f t))`), where a computation settles
+    it. The parser's loop over the lexer's tokens is tied on it: every one of the
+    module's 21 questions found, 59.13 thousand million function entries where the same
+    run on the tokens' own family was 57.20 — three parts in a hundred more.
+  - Not chosen: the tokens' own family as it stood (`toks.shard`, eight lemmas, and five
+    in `tok_at.shard`, one a kind of token that has bytes) — text for one type that a
+    library states once —; and a family over `recs_at … (recs_of ts)`, the type's own
+    recursive function in the hypothesis, which leaves the unifier to compute that
+    function wherever a lemma is tried (`OPEN.md` §1, what a refused lemma costs): not
+    tried.
+  - CHOSEN: THE VIEWS AS THEY STOOD. The lexer's view and the parser's still publish
+    `toks_at`, and the parser's entry hands its loop the tokens as `recs_as` by one lemma
+    (`toks.shard` `toks_as`). NOT DONE: the views restated on `recs_as`, after which
+    `recs_of` and `toks_at` would go — four files of kept proofs to fill —; and `lex`'s
+    own loop over the records, tied on a meaning restated over records
+    (`lex_out.shard` `recs_out`), which an induction on the tokens through this library
+    would spare.
+  - WHAT IT DOES NOT SHOW. One type stands on the library, which is as long as what it
+    replaced for that type — 253 lines for 254 —: it pays at the second type that stands
+    as records, and the tree has none. A layout with addresses in it — a node a block, a
+    list linked through its nodes, the formatter's tree — is not tried, nor one that code
+    is still writing.
 - **`lex` OVER THE LEXER'S MODULE: a program that reads another module's tokens by their
   layout, and keeps the bound of what it writes** (2026-12-22; `LAW.md` §6, 63: the
   owner, "Go ahead with converting lex to use the lexer module"; `v3/compile/README.md`,
