@@ -1,0 +1,684 @@
+;;; v3/search/proof/sum.shard — THE ACTION "BY ARITHMETIC", for a proof checker run by the search
+;;; (check.shard): does a comparison of numbers follow from the goal's hypotheses by linear
+;;; arithmetic. Subject code: ordinary shard the search's machine interprets.
+;;;
+;;; The toolchain's step `arith` decides this and builds the proof (v3/meta/arith.shard). A
+;;; proof found here is run again by that step, so this file has only to SAY WHAT THE STEP
+;;; WILL ANSWER — yes where it closes the goal, no where it refuses — and it does so by the
+;;; step's own reading, written again over plain terms:
+;;;   ROWS: the goal negated; each hypothesis that is a comparison — `<=`, `<`, `=` over Int
+;;;   or Nat, and the denial of `<=` or `<` —; the facts handed over; and what the atoms
+;;;   bring. A comparison over Nat is the same of its sides cast to Int, `a < b` is
+;;;   `a + 1 <= b`.
+;;;   A SIDE is a linear combination of ATOMS: sums, differences, a product with a numeral,
+;;;   a cast sum or product, a remainder by a positive numeral; anything else is an atom.
+;;;   An atom that is a cast number is not negative; a quotient by a positive numeral has
+;;;   its two bounds.
+;;;   The rows are REFUTED by Fourier–Motzkin elimination: an equation solved and
+;;;   substituted, then the atoms eliminated in order (`fm_find`), under the step's own
+;;;   bounds (256 substitutions, 512 rows derived).
+;;;   Not refuted so: with what an ABSOLUTE VALUE brings, then what a TRUNCATED DIFFERENCE
+;;;   `a - b` over Nat brings — its two bounds always, and the equation the rows settle,
+;;;   each by a refutation of its own (`refute_more`).
+;;; No certificate is kept: the step finds its own when the proof is run again.
+;;;
+;;; THE CONSTANTS ARITHMETIC READS HAVE FIXED NUMBERS, which whoever asks gives them
+;;; (v3/search/checker.shard `ck_fixed`): 0 Int.add, 1 Int.sub, 2 Int.mul, 3 Int.neg,
+;;; 4 Int.ofNat, 5 Int.negSucc, 6 Int.emod, 7 Int.ediv, 8 Int.le, 9 Int.lt, 10 Nat.le,
+;;; 11 Nat.lt, 12 Nat.add, 13 Nat.mul, 14 Nat.succ, 15 Nat.sub, 16 Int.natAbs, 17 Not,
+;;; 18 False, 19 Eq, 20 Int, 21 Nat.
+
+(import "term.shard")
+(import "run.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use search.proof.term)
+(use search.proof.term.Tm)
+(use search.proof.run)
+
+;; ---- terms of arithmetic ---------------------------------------------------------------------------
+;; a constant applied: its number and its arguments, where they are one to three
+(type Ap (Ap0 Int) (Ap1 Int Tm) (Ap2 Int Tm Tm) (Ap3 Int Tm Tm Tm) (ApNo))
+(fn ap ((bs (List (Prod Int Tm))) (t Tm)) Ap
+  (match (spine bs t nil)
+    ((Prod.mk (TCon c) nil) (Ap0 c))
+    ((Prod.mk (TCon c) (cons a nil)) (Ap1 c a))
+    ((Prod.mk (TCon c) (cons a (cons b nil))) (Ap2 c a b))
+    ((Prod.mk (TCon c) (cons a (cons b (cons x nil)))) (Ap3 c a b x))
+    (_ ApNo)))
+(fn op2 ((c Int) (a Tm) (b Tm)) Tm (TAp (TAp (TCon c) a) b))
+(fn i_add ((a Tm) (b Tm)) Tm (op2 0 a b))
+(fn i_sub ((a Tm) (b Tm)) Tm (op2 1 a b))
+(fn i_mul ((a Tm) (b Tm)) Tm (op2 2 a b))
+(fn i_neg ((a Tm)) Tm (TAp (TCon 3) a))
+(fn i_cast ((n Tm)) Tm (TAp (TCon 4) n))
+(fn i_num ((k Int)) Tm (if (< k 0) (TAp (TCon 5) (TNum (- (- 0 k) 1))) (TAp (TCon 4) (TNum k))))
+(fn is_lit ((bs (List (Prod Int Tm))) (t Tm)) Bool
+  (match (root bs t)
+    ((TNum _) true)
+    (_ false)))
+;; the value of a closed numeral: a literal, or +, -, * and unary - of such
+(fn num ((bs (List (Prod Int Tm))) (t Tm)) (Option Int)
+  (match (ap bs t)
+    ((Ap1 c a)
+     (match (root bs a)
+       ((TNum k)
+        (if (= c 4) (some k)
+        (if (= c 5) (some (- (- 0 k) 1))
+        none)))
+       (_
+         (if (= c 3)
+           (match (num bs a)
+             ((some x) (some (- 0 x)))
+             (none none))
+           none))))
+    ((Ap2 c a b)
+     (if (= c 0) (num2 0 (num bs a) (num bs b))
+     (if (= c 1) (num2 1 (num bs a) (num bs b))
+     (if (= c 2) (num2 2 (num bs a) (num bs b))
+     none))))
+    (_ none)))
+(fn num2 ((op Int) (x (Option Int)) (y (Option Int))) (Option Int)
+  (match x
+    (none none)
+    ((some a)
+     (match y
+       (none none)
+       ((some b)
+        (some
+          (if (= op 0) (+ a b)
+          (if (= op 1) (- a b)
+          (* a b)))))))))
+(fn pos_num ((bs (List (Prod Int Tm))) (t Tm)) Bool
+  (match (num bs t)
+    ((some k) (< 0 k))
+    (none false)))
+(type Shape
+  (SNum Int)
+  (SAdd Tm Tm)
+  (SSub Tm Tm)
+  (SNeg Tm)
+  (SMulL Tm Tm)
+  (SMulR Tm Tm)
+  (SCast Tm)
+  (SMod Tm Tm)
+  (SDiv Tm Tm)
+  (SAtom))
+(fn shape ((bs (List (Prod Int Tm))) (t Tm)) Shape
+  (match (num bs t)
+    ((some c) (SNum c))
+    (none
+      (match (ap bs t)
+        ((Ap2 c a b)
+         (if (= c 0) (SAdd a b)
+         (if (= c 1) (SSub a b)
+         (if (= c 2)
+           (match (num bs a)
+             ((some _) (SMulL a b))
+             (none
+               (match (num bs b)
+                 ((some _) (SMulR a b))
+                 (none SAtom))))
+         (if (= c 6) (if (pos_num bs b) (SMod a b) SAtom)
+         (if (= c 7) (if (pos_num bs b) (SDiv a b) SAtom)
+         SAtom))))))
+        ((Ap1 c a)
+         (if (= c 3) (SNeg a)
+         (if (= c 4) (SCast a)
+         SAtom)))
+        (_ SAtom)))))
+;; a Nat term under the cast: a sum (a successor is one more), a product with a literal
+;; side, or an atom
+(type Cast (CAdd Tm Tm) (CMul Tm Tm) (CAtom))
+(fn cast_shape ((bs (List (Prod Int Tm))) (n Tm)) Cast
+  (match (ap bs n)
+    ((Ap1 c a) (if (= c 14) (CAdd a (TNum 1)) CAtom))
+    ((Ap2 c a b)
+     (if (= c 12) (CAdd a b)
+     (if (= c 13) (if (if (is_lit bs a) true (is_lit bs b)) (CMul a b) CAtom)
+     CAtom)))
+    (_ CAtom)))
+;; x % k as x - k * (x / k)
+(fn mod_form ((x Tm) (k Tm)) Tm (i_sub x (i_mul k (op2 7 x k))))
+;; an absolute value under the cast: what it is of; a truncated difference under the cast: its
+;; sides
+(fn abs_arg ((bs (List (Prod Int Tm))) (t Tm)) (Option Tm)
+  (match (ap bs t)
+    ((Ap1 c n)
+     (if (= c 4)
+       (match (ap bs n)
+         ((Ap1 d x) (if (= d 16) (some x) none))
+         (_ none))
+       none))
+    (_ none)))
+(fn sub_args ((bs (List (Prod Int Tm))) (t Tm)) (Option (Prod Tm Tm))
+  (match (ap bs t)
+    ((Ap1 c n)
+     (if (= c 4)
+       (match (ap bs n)
+         ((Ap2 d a b) (if (= d 15) (some (Prod.mk a b)) none))
+         (_ none))
+       none))
+    (_ none)))
+
+;; ---- atoms -------------------------------------------------------------------------------------------
+;; the atoms in order of first occurrence, each with its kind: 0 plain, 1 a Nat atom under
+;; the cast, 2 a quotient by a positive numeral
+(fn atom_index ((bs (List (Prod Int Tm))) (t Tm) (atoms (List (Prod Tm Int))) (i Int)) (Option Int)
+  (measure (struct atoms))
+  (match atoms
+    (nil none)
+    ((cons (Prod.mk a _) r) (if (same bs a t) (some i) (atom_index bs t r (+ i 1))))))
+(fn snoc_atom ((atoms (List (Prod Tm Int))) (x (Prod Tm Int))) (List (Prod Tm Int))
+  (measure (struct atoms))
+  (match atoms
+    (nil (cons x nil))
+    ((cons a r) (cons a (snoc_atom r x)))))
+(fn atom_add ((bs (List (Prod Int Tm))) (t Tm) (kind Int) (atoms (List (Prod Tm Int))))
+  (List (Prod Tm Int))
+  (match (atom_index bs t atoms 0)
+    ((some _) atoms)
+    (none (snoc_atom atoms (Prod.mk t kind)))))
+(fn collect ((bs (List (Prod Int Tm))) (t Tm) (atoms (List (Prod Tm Int)))) (List (Prod Tm Int))
+  (match (shape bs t)
+    ((SNum _) atoms)
+    ((SAdd a b) (collect bs b (collect bs a atoms)))
+    ((SSub a b) (collect bs b (collect bs a atoms)))
+    ((SNeg a) (collect bs a atoms))
+    ((SMulL _ b) (collect bs b atoms))
+    ((SMulR a _) (collect bs a atoms))
+    ((SCast n)
+     (match (cast_shape bs n)
+       ((CAdd x y) (collect bs (i_cast y) (collect bs (i_cast x) atoms)))
+       ((CMul x y) (collect bs (i_cast y) (collect bs (i_cast x) atoms)))
+       (CAtom (atom_add bs t 1 atoms))))
+    ((SMod x k) (collect bs (mod_form x k) atoms))
+    ((SDiv x _) (collect bs x (atom_add bs t 2 atoms)))
+    (SAtom (atom_add bs t 0 atoms))))
+(fn nth_atom ((atoms (List (Prod Tm Int))) (i Int)) (Option Tm)
+  (measure (struct atoms))
+  (match atoms
+    (nil none)
+    ((cons (Prod.mk a _) r) (if (= i 0) (some a) (nth_atom r (- i 1))))))
+;; the atoms of what each atom's rows speak of, appended — an absolute value's subject, a
+;; truncated difference's two sides cast —; one that holds another has its own in turn
+(fn own_close ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (i Int) (fuel Int))
+  (List (Prod Tm Int))
+  (if (< fuel 1) atoms
+  (match (nth_atom atoms i)
+    (none atoms)
+    ((some a)
+     (match (abs_arg bs a)
+       ((some x) (own_close bs (collect bs x atoms) (+ i 1) (- fuel 1)))
+       (none
+         (match (sub_args bs a)
+           ((some (Prod.mk x y))
+            (own_close bs (collect bs (i_cast y) (collect bs (i_cast x) atoms)) (+ i 1) (- fuel 1)))
+           (none (own_close bs atoms (+ i 1) (- fuel 1))))))))))
+
+;; ---- linear combinations -----------------------------------------------------------------------------
+;; a constant and the coefficients by atom index, a missing entry 0
+(type Lin (Lin Int (List Int)))
+(fn lin_zip ((xs (List Int)) (ys (List Int)) (ka Int) (kb Int)) (List Int)
+  (match xs
+    (nil
+      (match ys
+        (nil nil)
+        ((cons y yr) (cons (* kb y) (lin_zip nil yr ka kb)))))
+    ((cons x xr)
+     (match ys
+       (nil (cons (* ka x) (lin_zip xr nil ka kb)))
+       ((cons y yr) (cons (+ (* ka x) (* kb y)) (lin_zip xr yr ka kb)))))))
+(fn lin_add ((a Lin) (b Lin)) Lin
+  (match a
+    ((Lin ca xa)
+     (match b
+       ((Lin cb xb) (Lin (+ ca cb) (lin_zip xa xb 1 1)))))))
+(fn lin_sub ((a Lin) (b Lin)) Lin
+  (match a
+    ((Lin ca xa)
+     (match b
+       ((Lin cb xb) (Lin (- ca cb) (lin_zip xa xb 1 -1)))))))
+(fn lin_neg ((a Lin)) Lin
+  (match a
+    ((Lin ca xa) (Lin (- 0 ca) (lin_zip xa nil -1 0)))))
+(fn lin_mul ((a Lin) (b Lin)) Lin
+  (match a
+    ((Lin ca xa)
+     (match b
+       ((Lin cb xb) (Lin (* ca cb) (lin_zip xa xb cb ca)))))))
+(fn lin_unit ((i Int)) (List Int) (if (< i 1) (cons 1 nil) (cons 0 (lin_unit (- i 1)))))
+(fn all_zero ((xs (List Int))) Bool
+  (measure (struct xs))
+  (match xs
+    (nil true)
+    ((cons x r) (if (= x 0) (all_zero r) false))))
+;; a term's combination over the atoms; none where an atom of it is not in the table
+(fn lin ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (t Tm)) (Option Lin)
+  (match (shape bs t)
+    ((SNum c) (some (Lin c nil)))
+    ((SAdd a b) (lin2 0 (lin bs atoms a) (lin bs atoms b)))
+    ((SSub a b) (lin2 1 (lin bs atoms a) (lin bs atoms b)))
+    ((SMulL a b) (lin2 2 (lin bs atoms a) (lin bs atoms b)))
+    ((SMulR a b) (lin2 2 (lin bs atoms a) (lin bs atoms b)))
+    ((SNeg a)
+     (match (lin bs atoms a)
+       ((some la) (some (lin_neg la)))
+       (none none)))
+    ((SCast n)
+     (match (cast_shape bs n)
+       ((CAdd x y) (lin bs atoms (i_add (i_cast x) (i_cast y))))
+       ((CMul x y) (lin bs atoms (i_mul (i_cast x) (i_cast y))))
+       (CAtom (lin_atom bs atoms t))))
+    ((SMod x k) (lin bs atoms (mod_form x k)))
+    ((SDiv _ _) (lin_atom bs atoms t))
+    (SAtom (lin_atom bs atoms t))))
+(fn lin_atom ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (t Tm)) (Option Lin)
+  (match (atom_index bs t atoms 0)
+    ((some i) (some (Lin 0 (lin_unit i))))
+    (none none)))
+(fn lin2 ((op Int) (x (Option Lin)) (y (Option Lin))) (Option Lin)
+  (match x
+    (none none)
+    ((some a)
+     (match y
+       (none none)
+       ((some b)
+        (some
+          (if (= op 0) (lin_add a b)
+          (if (= op 1) (lin_sub a b)
+          (lin_mul a b)))))))))
+
+;; ---- rows --------------------------------------------------------------------------------------------
+;; a statement read as a comparison: its relation (0 `<=`, 1 `<`, 2 `=`), whether it is over
+;; Nat, whether it is denied, its sides
+(type Rel (Rel Int Bool Bool Tm Tm) (RFalse) (RNone))
+(fn rel ((bs (List (Prod Int Tm))) (t Tm)) Rel
+  (match (ap bs t)
+    ((Ap0 c) (if (= c 18) RFalse RNone))
+    ((Ap1 c p)
+     (if (= c 17)
+       (match (rel bs p)
+         ((Rel op nat false a b) (Rel op nat true a b))
+         (_ RNone))
+       RNone))
+    ((Ap2 c a b)
+     (if (= c 8) (Rel 0 false false a b)
+     (if (= c 9) (Rel 1 false false a b)
+     (if (= c 10) (Rel 0 true false a b)
+     (if (= c 11) (Rel 1 true false a b)
+     RNone)))))
+    ((Ap3 c ty a b)
+     (if (= c 19)
+       (match (root bs ty)
+         ((TCon k)
+          (if (= k 20) (Rel 2 false false a b)
+          (if (= k 21) (Rel 2 true false a b)
+          RNone)))
+         (_ RNone))
+       RNone))
+    (_ RNone)))
+;; a row before its combination: an equation `a = b` or an inequality `a <= b`, at Int
+(type Raw (Raw Bool Tm Tm))
+(fn le_raw ((a Tm) (b Tm)) Raw (Raw false a b))
+(fn lt_raw ((a Tm) (b Tm)) Raw (Raw false (i_add a (i_num 1)) b))
+(fn raw_of ((r Rel)) (Option Raw)
+  (match r
+    ((Rel op nat neg a0 b0)
+     (let ((a (if nat (i_cast a0) a0)) (b (if nat (i_cast b0) b0)))
+       (if (= op 2) (if neg none (some (Raw true a b)))
+       (if (= op 0) (if neg (some (lt_raw b a)) (some (le_raw a b)))
+       (if neg (some (le_raw b a))
+       (some (lt_raw a b)))))))
+    (_ none)))
+;; the rows of statements: one that is no comparison is passed over, or — `strict`, a fact
+;; handed over — is the refusal
+(fn raws_of ((bs (List (Prod Int Tm))) (ts (List Tm)) (strict Bool) (acc (List Raw)))
+  (Option (List Raw))
+  (match ts
+    (nil (some acc))
+    ((cons t r)
+     (match (raw_of (rel bs t))
+       ((some x) (raws_of bs r strict (cons x acc)))
+       (none (if strict none (raws_of bs r strict acc)))))))
+(fn rev_raws ((xs (List Raw)) (acc (List Raw))) (List Raw)
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons x r) (rev_raws r (cons x acc)))))
+(fn app_raws ((xs (List Raw)) (ys (List Raw))) (List Raw)
+  (measure (struct xs))
+  (match xs
+    (nil ys)
+    ((cons x r) (cons x (app_raws r ys)))))
+(fn collect_raws ((bs (List (Prod Int Tm))) (raws (List Raw)) (atoms (List (Prod Tm Int))))
+  (List (Prod Tm Int))
+  (match raws
+    (nil atoms)
+    ((cons (Raw _ a b) r) (collect_raws bs r (collect bs b (collect bs a atoms))))))
+;; the rows the atoms bring, in atom order
+(fn auto_raws ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (acc (List Raw))) (List Raw)
+  (match atoms
+    (nil (rev_raws acc nil))
+    ((cons (Prod.mk a kind) r)
+     (if (= kind 1) (auto_raws bs r (cons (le_raw (i_num 0) a) acc))
+     (if (= kind 2)
+       (match (ap bs a)
+         ((Ap2 _ x k)
+          (let ((kq (i_mul k a)))
+            (auto_raws bs r (cons (lt_raw x (i_add kq k)) (cons (le_raw kq x) acc)))))
+         (_ (auto_raws bs r acc)))
+       (auto_raws bs r acc))))))
+;; what the atoms of one kind bring always: an absolute value's two bounds (kind 0), a
+;; truncated difference's (kind 1)
+(fn abs_raws ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (acc (List Raw))) (List Raw)
+  (match atoms
+    (nil (rev_raws acc nil))
+    ((cons (Prod.mk a _) r)
+     (match (abs_arg bs a)
+       (none (abs_raws bs r acc))
+       ((some x) (abs_raws bs r (cons (le_raw (i_neg x) a) (cons (le_raw x a) acc))))))))
+(fn sub_raws ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (acc (List Raw))) (List Raw)
+  (match atoms
+    (nil (rev_raws acc nil))
+    ((cons (Prod.mk t _) r)
+     (match (sub_args bs t)
+       (none (sub_raws bs r acc))
+       ((some (Prod.mk a b))
+        (sub_raws bs r
+          (cons (le_raw (i_sub (i_cast a) (i_cast b)) t) (cons (le_raw t (i_cast a)) acc))))))))
+;; a row in normal form: an equation `0 = c + xs·v` or an inequality `0 <= c + xs·v`
+(type Row (Row Bool Int (List Int)))
+(fn rows_of
+  ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (raws (List Raw)) (acc (List Row)))
+  (Option (List Row))
+  (match raws
+    (nil (some (rev_rows acc nil)))
+    ((cons (Raw iseq a b) r)
+     (match (lin bs atoms (if iseq (i_sub a b) (i_sub b a)))
+       (none none)
+       ((some (Lin c xs)) (rows_of bs atoms r (cons (Row iseq c xs) acc)))))))
+(fn rev_rows ((xs (List Row)) (acc (List Row))) (List Row)
+  (measure (struct xs))
+  (match xs
+    (nil acc)
+    ((cons x r) (rev_rows r (cons x acc)))))
+(fn app_rows ((xs (List Row)) (ys (List Row))) (List Row)
+  (measure (struct xs))
+  (match xs
+    (nil ys)
+    ((cons x r) (cons x (app_rows r ys)))))
+(fn count_rows ((xs (List Row)) (n Int)) Int
+  (measure (struct xs))
+  (match xs
+    (nil n)
+    ((cons _ r) (count_rows r (+ n 1)))))
+(fn count_atoms ((xs (List (Prod Tm Int))) (n Int)) Int
+  (measure (struct xs))
+  (match xs
+    (nil n)
+    ((cons _ r) (count_atoms r (+ n 1)))))
+
+;; ---- Fourier–Motzkin elimination ---------------------------------------------------------------------
+(fn abs_of ((x Int)) Int (if (< x 0) (- 0 x) x))
+(fn gcd ((a Int) (b Int)) Int (if (= b 0) (abs_of a) (gcd b (mod (abs_of a) (abs_of b)))))
+(fn gcd_list ((xs (List Int)) (g Int)) Int
+  (measure (struct xs))
+  (match xs
+    (nil g)
+    ((cons x r) (if (= g 1) 1 (gcd_list r (gcd g x))))))
+(fn div_list ((xs (List Int)) (g Int)) (List Int)
+  (measure (struct xs))
+  (match xs
+    (nil nil)
+    ((cons x r) (cons (/ x g) (div_list r g)))))
+(fn nth0 ((xs (List Int)) (i Int)) Int
+  (measure (struct xs))
+  (match xs
+    (nil 0)
+    ((cons x r) (if (= i 0) x (nth0 r (- i 1))))))
+;; a·r + b·s, reduced by the gcd of everything in it
+(fn comb ((a Int) (r Row) (b Int) (s Row)) Row
+  (match r
+    ((Row rq rc rxs)
+     (match s
+       ((Row sq sc sxs)
+        (let ((c (+ (* a rc) (* b sc))) (xs (lin_zip rxs sxs a b)))
+          (let ((g (gcd_list xs (abs_of c))))
+            (if (< g 2) (Row (if rq sq false) c xs) (Row (if rq sq false) (/ c g) (div_list xs g))))))))))
+(fn first_nz ((xs (List Int)) (i Int)) (Option Int)
+  (measure (struct xs))
+  (match xs
+    (nil none)
+    ((cons x r) (if (= x 0) (first_nz r (+ i 1)) (some i)))))
+;; is a row among these a false constant
+(fn contra ((rows (List Row))) Bool
+  (measure (struct rows))
+  (match rows
+    (nil false)
+    ((cons (Row q c xs) r)
+     (if (if (all_zero xs) (if q (if (= c 0) false true) (< c 0)) false) true (contra r)))))
+;; the first equation with a coefficient: it, the atom, the other rows in their order
+(type Picked (Picked Row Int (List Row)) (NoPick))
+(fn pick_eq ((rows (List Row)) (before (List Row))) Picked
+  (measure (struct rows))
+  (match rows
+    (nil NoPick)
+    ((cons row r)
+     (match row
+       ((Row q _ xs)
+        (if q
+          (match (first_nz xs 0)
+            ((some j) (Picked row j (rev_rows before r)))
+            (none (pick_eq r (cons row before))))
+          (pick_eq r (cons row before))))))))
+(fn coeff ((r Row) (j Int)) Int
+  (match r
+    ((Row _ _ xs) (nth0 xs j))))
+;; the equation e solved for atom j and substituted into every row
+(fn subst ((e Row) (j Int) (rows (List Row))) (List Row)
+  (measure (struct rows))
+  (match rows
+    (nil nil)
+    ((cons r rest)
+     (let ((rj (coeff r j)) (ej (coeff e j)))
+       (if (= rj 0) (cons r (subst e j rest))
+       (cons (comb (abs_of ej) r (if (< 0 ej) (- 0 rj) rj) e) (subst e j rest)))))))
+(fn fm_eqs ((rows (List Row)) (fuel Int)) (List Row)
+  (if (< fuel 1) rows
+  (match (pick_eq rows nil)
+    (NoPick rows)
+    ((Picked e j others) (fm_eqs (subst e j others) (- fuel 1))))))
+(fn ineqs_of ((rows (List Row))) (List Row)
+  (measure (struct rows))
+  (match rows
+    (nil nil)
+    ((cons row r)
+     (match row
+       ((Row q _ _) (if q (ineqs_of r) (cons row (ineqs_of r))))))))
+;; the rows by the sign of atom j's coefficient
+(type Parts (Parts (List Row) (List Row) (List Row)))
+(fn split ((rows (List Row)) (j Int) (pos (List Row)) (neg (List Row)) (zero (List Row))) Parts
+  (measure (struct rows))
+  (match rows
+    (nil (Parts (rev_rows pos nil) (rev_rows neg nil) (rev_rows zero nil)))
+    ((cons r rest)
+     (let ((rj (coeff r j)))
+       (if (= rj 0) (split rest j pos neg (cons r zero))
+       (if (< 0 rj) (split rest j (cons r pos) neg zero)
+       (split rest j pos (cons r neg) zero)))))))
+(fn row_holds ((r Row)) Bool
+  (match r
+    ((Row _ c xs) (if (all_zero xs) (if (< c 0) false true) false))))
+(fn cross1 ((p Row) (j Int) (negs (List Row)) (acc (List Row))) (List Row)
+  (measure (struct negs))
+  (match negs
+    (nil acc)
+    ((cons n r)
+     (let ((x (comb (- 0 (coeff n j)) p (coeff p j) n)))
+       (cross1 p j r (if (row_holds x) acc (cons x acc)))))))
+(fn cross ((poss (List Row)) (j Int) (negs (List Row)) (acc (List Row))) (List Row)
+  (measure (struct poss))
+  (match poss
+    (nil acc)
+    ((cons p r) (cross r j negs (cross1 p j negs acc)))))
+(fn fm_elim ((rows (List Row)) (j Int) (natoms Int)) Bool
+  (if (contra rows) true
+  (if (< j natoms)
+    (match (split rows j nil nil nil)
+      ((Parts pos neg zero)
+       (let ((next (app_rows zero (rev_rows (cross pos j neg nil) nil))))
+         (if (< 512 (count_rows next 0)) false (fm_elim next (+ j 1) natoms)))))
+    false)))
+;; are the rows refuted
+(fn fm_find ((rows (List Row)) (natoms Int)) Bool
+  (let ((solved (fm_eqs rows 256))) (if (contra solved) true (fm_elim (ineqs_of solved) 0 natoms))))
+
+;; ---- the stages ----------------------------------------------------------------------------------------
+;; q <= p where the rows refute p < q
+(fn not_lt ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (rows (List Row)) (p Tm) (q Tm))
+  Bool
+  (match (rows_of bs atoms (cons (lt_raw p q) nil) nil)
+    (none false)
+    ((some srows) (fm_find (app_rows rows srows) (count_atoms atoms 0)))))
+;; the equation the rows settle for an atom of one kind, where they settle one: an absolute
+;; value (kind 0) is its subject or the subject denied; a truncated difference (kind 1) is the
+;; difference or 0
+(fn settle
+  ((kind Int) (bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (rows (List Row)) (a Tm))
+  (Option Raw)
+  (if (= kind 0)
+    (match (abs_arg bs a)
+      (none none)
+      ((some x)
+       (if (not_lt bs atoms rows x (i_num 0)) (some (Raw true a x))
+       (if (not_lt bs atoms rows (i_num 0) x) (some (Raw true a (i_neg x)))
+       none))))
+    (match (sub_args bs a)
+      (none none)
+      ((some (Prod.mk x y))
+       (if (not_lt bs atoms rows (i_cast x) (i_cast y))
+         (some (Raw true a (i_sub (i_cast x) (i_cast y))))
+       (if (not_lt bs atoms rows (i_cast y) (i_cast x)) (some (Raw true a (i_num 0)))
+       none))))))
+;; the equations of one kind in atom order, each found with those before it among the rows:
+;; the rows with them, and whether there was one
+(type Signs (Signs (List Row) Bool))
+(fn sign_rows
+  ((kind Int)
+   (bs (List (Prod Int Tm)))
+   (atoms (List (Prod Tm Int)))
+   (todo (List (Prod Tm Int)))
+   (rows (List Row))
+   (any Bool))
+  Signs
+  (match todo
+    (nil (Signs rows any))
+    ((cons (Prod.mk a _) r)
+     (match (settle kind bs atoms rows a)
+       ((some raw)
+        (match (rows_of bs atoms (cons raw nil) nil)
+          ((some (cons row nil)) (sign_rows kind bs atoms r (app_rows rows (cons row nil)) true))
+          (_ (sign_rows kind bs atoms r rows any))))
+       (none (sign_rows kind bs atoms r rows any))))))
+;; the rows refuted with what the atoms of each kind bring, a kind after the other: its
+;; bounds after the rows so far; not refuted so, its equations after those
+(fn refute_more
+  ((bs (List (Prod Int Tm))) (atoms (List (Prod Tm Int))) (rows0 (List Row)) (kind Int))
+  Bool
+  (if (< 1 kind) false
+  (match (rows_of bs atoms (if (= kind 0) (abs_raws bs atoms nil) (sub_raws bs atoms nil)) nil)
+    (none (refute_more bs atoms rows0 (+ kind 1)))
+    ((some nil) (refute_more bs atoms rows0 (+ kind 1)))
+    ((some bounds)
+     (let ((rows (app_rows rows0 bounds)) (n (count_atoms atoms 0)))
+       (if (fm_find rows n) true
+       (match (sign_rows kind bs atoms atoms rows false)
+         ((Signs rows2 any)
+          (if any (if (fm_find rows2 n) true (refute_more bs atoms rows2 (+ kind 1)))
+          (refute_more bs atoms rows (+ kind 1)))))))))))
+;; are these rows refuted: as they are with what their atoms bring, then by the stages
+(fn refute ((bs (List (Prod Int Tm))) (given (List Raw))) Bool
+  (let ((atoms (own_close bs (collect_raws bs given nil) 0 64)))
+    (match (rows_of bs atoms (app_raws given (auto_raws bs atoms nil)) nil)
+      (none false)
+      ((some rows) (if (fm_find rows (count_atoms atoms 0)) true (refute_more bs atoms rows 0))))))
+
+;; ---- the action ----------------------------------------------------------------------------------------
+;; does the target follow by arithmetic from the statements `hyps` — those of them that are
+;; comparisons — and the facts `facts`, every one a comparison: the target a comparison that
+;; is no equation, or the denial of a comparison
+(fn summed ((bs (List (Prod Int Tm))) (hyps (List Tm)) (facts (List Tm)) (t Tm)) Bool
+  (match (raws_of bs hyps false nil)
+    (none false)
+    ((some hr)
+     (match (raws_of bs facts true nil)
+       (none false)
+       ((some fr)
+        (let ((raws (app_raws (rev_raws hr nil) (rev_raws fr nil))))
+          (match (rel bs t)
+            ((Rel op nat neg a b)
+             (if neg
+               (match (raw_of (Rel op nat false a b))
+                 ((some r0) (refute bs (cons r0 raws)))
+                 (none false))
+             (if (= op 2) false
+             (match (raw_of (Rel (if (= op 0) 1 0) nat false b a))
+               ((some r0) (refute bs (cons r0 raws)))
+               (none false)))))
+            (_ false))))))))
+
+;; ---- what a goal hands arithmetic ------------------------------------------------------------------------
+;; is a target one arithmetic is tried on: a comparison that is no equation, or a denial, with
+;; nothing undecided in it
+(fn undecided ((bs (List (Prod Int Tm))) (t Tm)) Bool
+  (match (root bs t)
+    ((TVar _) true)
+    ((TAp f x) (if (undecided bs f) true (undecided bs x)))
+    ((TPi _ _ d b) (if (undecided bs d) true (undecided bs b)))
+    (_ false)))
+(fn sums ((bs (List (Prod Int Tm))) (t Tm)) Bool
+  (let ((h (head_con bs t)))
+    (if
+      (if (= h 8) true
+      (if (= h 9) true
+      (if (= h 10) true
+      (if (= h 11) true
+      (= h 17)))))
+      (if (undecided bs t) false true)
+      false)))
+;; A FUNCTION WITH A BOUND: a function every application of which is below a number, by a
+;; fact "for every x, f x < K" handed over with the function's constant. Arithmetic is given
+;; that fact of each application the target and the hypotheses hold
+(fn has_tm ((bs (List (Prod Int Tm))) (x Tm) (xs (List Tm))) Bool
+  (match xs
+    (nil false)
+    ((cons y r) (if (same bs x y) true (has_tm bs x r)))))
+;; the arguments a function is applied to in a term
+(fn applied ((bs (List (Prod Int Tm))) (c Int) (t Tm) (acc (List Tm))) (List Tm)
+  (match (root bs t)
+    ((TAp f x)
+     (applied bs c x
+       (applied bs c f
+         (match (root bs f)
+           ((TCon d) (if (= c d) (if (has_tm bs x acc) acc (cons x acc)) acc))
+           (_ acc)))))
+    (_ acc)))
+(fn applied_all ((bs (List (Prod Int Tm))) (c Int) (ts (List Tm)) (acc (List Tm))) (List Tm)
+  (match ts
+    (nil acc)
+    ((cons t r) (applied_all bs c r (applied bs c t acc)))))
+(fn bound_of ((st Tm) (xs (List Tm)) (acc (List Tm))) (List Tm)
+  (match xs
+    (nil acc)
+    ((cons x r)
+     (match st
+       ((TPi _ _ _ body) (bound_of st r (cons (inst (cons x nil) 0 body) acc)))
+       (_ (bound_of st r acc))))))
+;; the bound facts of every such function for these statements
+(fn bound_facts ((bs (List (Prod Int Tm))) (bd (List (Prod Int Tm))) (ts (List Tm)) (acc (List Tm)))
+  (List Tm)
+  (match bd
+    (nil acc)
+    ((cons (Prod.mk c st) r) (bound_facts bs r ts (bound_of st (applied_all bs c ts nil) acc)))))

@@ -5425,6 +5425,40 @@ entries are explained under "Measured" at the end.
    every function" is every `fn` — a `def` has no equations, which the builder had not
    checked when it was put. Every choice in this entry is the builder's: checkpoints.
    Measured in "Measured".)
+- A CHECKER'S ARITHMETIC SAYS WHAT THE TOOLCHAIN'S STEP WILL ANSWER, BY THE STEP'S OWN
+   READING WRITTEN AGAIN (`v3/search/proof/sum.shard`; `v3/search/checker.shard`, "what
+   arithmetic is handed"). Arithmetic is the last way of a comparison that is no equation
+   and of a denial, where nothing in the target is undecided — the judge's rule
+   (`v3/compile/judge.shard` `tw_sums`) —, and the proof run again runs the toolchain's
+   `arith` over the goal's hypotheses, which finds its own certificate. So the checker
+   builds no proof and keeps no weights: it PREDICTS the step. The prediction has to be
+   the step's on every goal a search meets, not only where a proof ends: a yes where the
+   step refuses is a proof refused, and a no where the step closes a premise sends the
+   search on to another proof than the judge's, or to none. So the file follows
+   `v3/meta/arith.shard` part for part — which statements are rows, a side as a linear
+   combination of atoms, what an atom brings, Fourier–Motzkin elimination with the step's
+   bounds, the stages for an absolute value and for a truncated difference — over plain
+   terms. NOT ONE SOURCE FOR BOTH, as was put to the owner ("the toolchain's own
+   elimination procedure … in a file of its own, so that one source is compiled into the
+   toolchain and loaded as subject code"): the elimination is two hundred lines of pure
+   integer code, but it stands inside the sealed directory `v3/meta`, which a plain file
+   cannot import, and most of what must agree is the READING, which is written over the
+   toolchain's terms and builds a proof at each node. A second copy, then, held to the
+   first by the gate: every proof the judge's term for term, none refused, and of the
+   written theorems neither finds none found by the checker alone. Not a weaker reading
+   that is merely sound (fewer shapes, no stages): it would refuse where the step closes.
+   THE CONSTANTS ARITHMETIC READS HAVE FIXED NUMBERS, the first of every problem's table
+   in an order the file states; not handed over as a record of twenty-two fields, which
+   every function of the file would take apart. A FUNCTION WITH A BOUND IS DATA: the
+   function's constant and the statement of the lemma "every application is below K",
+   which the checker states at each application the target and the hypotheses hold; that
+   a machine word's number is such a function is said by the program that asks
+   (`findproof.shard` `word_bounds`), not by the checker or its asker. WHEN THE PROOF IS
+   RUN AGAIN the step is handed that lemma at each such argument in the order the judge
+   takes them, so that the term is the judge's. (2026-12-22, the third of the three
+   actions of "Let's proceed with 2a". The departure — a second copy and not one source
+   — is the builder's and is reported with it; every choice in this entry is the
+   builder's: checkpoints. Measured in "Measured".)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -8059,6 +8093,18 @@ measurements; measure again before building on one.
   `pair_world` and `sys_f.shard` `opened_pair` (a pair taken apart, and put together from
   its parts), `sys.shard` `sys_ext_exit`, `sys_ext0_exit`, `sys_ext1_exit` (a machine
   word's number, under a test of a list's length).
+- The checker with arithmetic (2026-12-22, the same tree). The 34 test theorems, five that
+  want arithmetic among them: the judge proves 27, the checker 25, each the judge's term —
+  a comparison over a difference truncated at 0 and a lemma whose premise arithmetic
+  closes among them —, none refused; the two it leaves unfold a `def`. The 732 written
+  theorems: the checker 40 again — 38 of the judge's 46, each `same=yes`, the six that
+  want arithmetic now among them, and the two the judge does not find —, none refused, and
+  OF THE 684 NEITHER FOUND BEFORE, NONE IS FOUND NOW: the checker's arithmetic closes
+  nothing the step does not. 23,515,442 entries for the 732 (23,308,420 before); the run
+  2 min 36 s. In the machine alone, a problem stated by hand: a comparison from a
+  stricter one 1,050 entries, one that does not follow 917, one over a truncated
+  difference 2,346. The 8 the judge finds and the checker does not are the 2 that unfold a
+  `def` and the 6 of K's own evaluation, as above.
 - The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
   entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
   binary before and after, one run each). The case is the compile session's: the parser's

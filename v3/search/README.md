@@ -491,6 +491,7 @@ judge, which every build still runs.
 | `proof/run.shard` | matching, and a function run by its own equations: two terms are matched as written, and where they do not fit so each is rewritten at its head by the equations handed over — a rule for each, "for arguments of these shapes the function is this" — and matched again; a function with fewer arguments than its rules take is given a local of the comparison's own |
 | `proof/fact.shard` | a statement held as a fact; the action "by a fact": a hypothesis or a lemma applied, each leading binder a variable where its body names it and else a premise, the premises the goals left, the last first; and a goal made ready: its leading binders introduced, each a local of its own, each proposition among them a hypothesis more |
 | `proof/compute.shard` | the actions that compute: an equation whose sides are one term, as written or once each is run, and a comparison of two numerals |
+| `proof/sum.shard` | the action "by arithmetic": does a comparison follow from the goal's hypotheses by linear arithmetic — the toolchain's step `arith` read again over plain terms: the rows of the goal denied, of the hypotheses and of what the atoms bring, refuted by Fourier–Motzkin elimination, then with what a truncated difference and an absolute value bring |
 | `proof/check.shard` | the goal a search is asked with, `proved`: the statements made facts and the equations rules once, the recursion over the proof and the list of a goal's ways, in the judge's order; and `resolved`, which says what a proof's picks were |
 | `checker.shard` | compiled, on the toolchain's view: a question translated to a plain problem, the search asked (`search_given`), the proof found run again by the toolchain's own steps |
 
@@ -531,6 +532,20 @@ is, and a rule never settles a variable of the search. What has NO equation is n
 `def`, which the definer gives none; and the base library's own functions and the kernel's
 arithmetic, which K computes by itself.
 
+**Arithmetic is the last way of a comparison**, as it is the judge's: on a goal whose target
+is `<`, `<=` or a denial, with nothing undecided in it, after every fact. The step that
+runs when the proof is run again is the toolchain's `arith` over the goal's hypotheses,
+which finds its own certificate; the checker has only to say what that step will answer,
+on every goal on the way — a yes where the step refuses is a proof refused, a no where it
+closes the goal is another proof than the judge's, or none. So `proof/sum.shard` is the
+step's reading written again over plain terms (`v3/meta/arith.shard`: which statements are
+rows, what a side's atoms are and what each brings, the elimination and its bounds, the
+stages for an absolute value and a truncated difference), with no proof built. The
+constants it reads have fixed numbers, which the asking program gives them first in every
+problem. A function with a BOUND — a machine word's number is below 2^64 — is handed over
+as the function and the lemma that says so, and arithmetic is given the lemma at each
+application the goal holds, as the judge gives it.
+
 **What is found is run again** by the toolchain's steps on the real goal — `rfl`, `decide`,
 a hypothesis applied by its place, a lemma by its name — and closed as the judge's proof
 is: K checks it. A proof the checker accepted and a step refuses is counted
@@ -558,25 +573,25 @@ machine):
 | the ten chain theorems of `test/proofs/` (pure chaining) | 7 proved, 3 left | the same 7 and 3; each proof THE JUDGE'S TERM (`SAME yes`) |
 | the three with a quantified premise (`test/proofs/quant.shard`) | 2 proved, 1 left | the same 2 and 1, each the judge's term |
 | the five that want a function unfolded (`test/proofs/run.shard`) | 4 proved, 1 left | 2, each the judge's term: the two a `fn`'s equations run; the other two unfold a `def`, which has no equation to hand over |
-| the eleven lemmas of the compile system stated again | 10 proved | 9, each the judge's term; the tenth wants arithmetic |
+| the five that want arithmetic (`test/proofs/sum.shard`) | 4 proved, 1 left | the same 4 and 1, each the judge's term — a difference truncated at 0 and a lemma whose premise arithmetic closes among them |
+| the eleven lemmas of the compile system stated again | 10 proved | the same 10, each the judge's term |
 | a proof the toolchain's steps refused | | none |
 | the longest chain three levels reach (`wide.rel8`) | 1,097 ways applied | 32,162 function entries, 606 cells settled, 538 branches that answered no |
 | one fact past it (`wide.rel9`, no proof) | 1,342 ways applied | 36,982 entries |
-| the 732 written theorems of the compile system's libraries (`test/refound.sh --both`) | 46 found again | 34: 32 of the judge's 46, each the judge's term (`same=yes`), and two the judge runs out of its count of steps on (`lib/own.shard` `own_pick6`, `own_pick7`), which the toolchain's steps take; 23.3 million entries for the 732, 12 million of them six questions of `lib/own.shard` that end at the budget of two million where the judge ends at its own |
+| the 732 written theorems of the compile system's libraries (`test/refound.sh --both`) | 46 found again | 40: 38 of the judge's 46, each the judge's term (`same=yes`), and two the judge runs out of its count of steps on (`lib/own.shard` `own_pick6`, `own_pick7`), which the toolchain's steps take; of the 684 neither finds, none is found by the checker alone; 23.5 million entries for the 732, 12 million of them six questions of `lib/own.shard` that end at the budget of two million where the judge ends at its own |
 
 The two columns' units are not one: the judge counts every way it applies — a hypothesis
 that is no fact and a computation that cannot close a goal among them —, the checker's
 machine counts function entries, the cells of the proof it settled and the branches that
 ended in no. A function entry of subject code is some microsecond on the machine
-(above, "What interpretation costs a judge"): the 29 theorems are searched in a tenth of a
+(above, "What interpretation costs a judge"): the 34 theorems are searched in a tenth of a
 second, and the run is the loads of the files that state them.
 
-Of the 14 written theorems the judge finds again and the checker does not, by what the
+Of the 8 written theorems the judge finds again and the checker does not, by what the
 judge's proof was made with (`findproof --both --measure`, `uses=`):
 
 | the proof wants | theorems |
 |---|---|
-| arithmetic | 6 |
 | a `def` unfolded, which has no equation: a hypothesis that fits once one is (`lib/recs.shard` `rbtop_any`), an equation of one (`lnk.shard` `lk_wx_here`) | 2 |
 | the kernel's own evaluation of the base library: a product of a list's length (`lib/heap.shard` `len_step`), a pair taken apart or put together (`tie_at.shard` `pair_world`, `sys_f.shard` `opened_pair`), a machine word's number through a test of a list's length (`sys.shard`, three) | 6 |
 
@@ -608,10 +623,10 @@ written in a checker: a goal that failed is not searched again, and a goal that 
 nothing undecided with the others is proven once. Each needs something kept from a branch
 the search has left, and subject code keeps nothing when the machine backtracks: they are
 the machine's to have or they are lost. The machine has neither for a goal's values
-(`docs/OPEN.md` §3). And what the judge has that the checker does not: arithmetic; K's
-evaluation where the checker has no equation to run by — a `def`, the base library, the
-kernel's arithmetic on numerals —; the words of an intermediate-code expression; a fact of
-memory said as pieces.
+(`docs/OPEN.md` §3). And what the judge has that the checker does not: K's evaluation
+where the checker has no equation to run by — a `def`, the base library, the kernel's
+arithmetic on numerals —; the words of an intermediate-code expression; a fact of memory
+said as pieces.
 
 ## What is not here yet
 

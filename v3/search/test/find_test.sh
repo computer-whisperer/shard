@@ -29,7 +29,7 @@
 #       goal, a theorem stated by hand as plain data its problem (tasks/proof.shard), the
 #       proof tree found — chains over a relation, a lemma of a kit, an equation by matching,
 #       a quantified premise proven under a hypothesis of its own, a function run by its
-#       equations —, and `none` where there is no proof. The checker is subject code, so the
+#       equations, a comparison by arithmetic —, and `none` where there is no proof. The checker is subject code, so the
 #       machine
 #       under test runs it as it runs any program here; what asks it of real theorems is
 #       findproof (test/findproof.sh).
@@ -69,7 +69,7 @@ checks=$((checks+1)); cmp -s "$out" $T/expected.txt || { bad "the records are no
 checks=$((checks+1)); n=$(grep -c '^SAME ' "$out"); [ "$n" = 10 ] || bad "$n SAME lines, not 10"
 checks=$((checks+1)); ! grep -q '^DIFFER ' "$out" || bad "the narrowing machine and ev differ: $(grep -m1 '^DIFFER ' "$out" | cut -c1-200)"
 checks=$((checks+1)); n=$(grep -c '^FIND-ERROR ' "$out"); [ "$n" = 5 ] || bad "$n FIND-ERROR lines, not 5"
-checks=$((checks+1)); n=$(grep -c '^FIND: found ' "$out"); [ "$n" = 35 ] || bad "$n problems found, not 35"
+checks=$((checks+1)); n=$(grep -c '^FIND: found ' "$out"); [ "$n" = 37 ] || bad "$n problems found, not 37"
 checks=$((checks+1)); n=$(grep -c '^  \(HOLE\|FN\) .* has no source: ' "$out"); [ "$n" = 1 ] || bad "$n records of code with no source, not 1 (tasks/clash.shard)"
 # the two walks answer alike on a goal: each --enum goal's FOUND block is its lazy twin's (a
 # property has many bodies that pass, and the two walks order them differently: sizes there,

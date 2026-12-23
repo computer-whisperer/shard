@@ -30,8 +30,8 @@
 ;;; The search answers a proof tree; the checker says what its picks were
 ;;; (`check.shard` `resolved`, run by the evaluator: the view's `program_value`); and THE PROOF
 ;;; IS RUN AGAIN by the toolchain's own steps on the real goal (`ck_replay`): `rfl`, `decide`,
-;;; a hypothesis applied by its place, a lemma applied by its name, the goals each leaves
-;;; taken the last first as the checker proved them. What the checker accepts and a step
+;;; a hypothesis applied by its place, a lemma applied by its name, `arith` over the goal's
+;;; hypotheses, the goals each leaves taken the last first as the checker proved them. What the checker accepts and a step
 ;;; refuses is a refusal here, counted by whoever asks; K checks what is closed.
 
 (import "../meta")
@@ -99,10 +99,18 @@
 ;; a function's equations under its constant's number
 (fn v_equations ((c Int) (eqs (List Val))) Val
   (VCtor (ck_text (utf8 "Prod.mk")) (list (VInt c) (v_list eqs))))
-(fn v_problem ((hs (List Val)) (ls (List Val)) (t Val) (d Int) (nm Val) (n Int) (eqs (List Val)))
+(fn v_problem
+  ((hs (List Val))
+   (ls (List Val))
+   (t Val)
+   (d Int)
+   (nm Val)
+   (n Int)
+   (eqs (List Val))
+   (bd (List Val)))
   Val
   (VCtor (ck_text (utf8 "search.proof.check.Problem.Problem"))
-    (list (v_list hs) (v_list ls) t (VInt d) nm (VInt n) (v_list eqs))))
+    (list (v_list hs) (v_list ls) t (VInt d) nm (VInt n) (v_list eqs) (v_list bd))))
 (fn v_names ((eq Int) (lt Int) (le Int)) Val
   (VCtor (ck_text (utf8 "search.proof.check.Names.Names")) (list (VInt eq) (VInt lt) (VInt le))))
 
@@ -300,6 +308,89 @@
         (match (ck_tm st tb nil true (ck_spelled st t))
           ((Prod.mk tb1 (some f)) (ck_lemmas st tb1 r (+ i 1) (cons (v_stated i f) acc)))
           ((Prod.mk tb1 none) (ck_lemmas st tb1 r (+ i 1) acc))))))))
+;; ---- what arithmetic is handed ------------------------------------------------------------------------
+;; THE CONSTANTS ARITHMETIC READS have the numbers the checker's file states
+;; (v3/search/proof/sum.shard): they are the first of every table, in this order
+(fn ck_fixed () (List Name)
+  (list (n2 (sym "Int") (sym "add")) (n2 (sym "Int") (sym "sub")) (n2 (sym "Int") (sym "mul"))
+    (n2 (sym "Int") (sym "neg"))
+    (n2 (sym "Int") (sym "ofNat"))
+    (n2 (sym "Int") (sym "negSucc"))
+    (n2 (sym "Int") (sym "emod"))
+    (n2 (sym "Int") (sym "ediv"))
+    (n2 (sym "Int") (sym "le"))
+    (n2 (sym "Int") (sym "lt"))
+    (n2 (sym "Nat") (sym "le"))
+    (n2 (sym "Nat") (sym "lt"))
+    (n2 (sym "Nat") (sym "add"))
+    (n2 (sym "Nat") (sym "mul"))
+    (n2 (sym "Nat") (sym "succ"))
+    (n2 (sym "Nat") (sym "sub"))
+    (n2 (sym "Int") (sym "natAbs"))
+    (n1 (sym "Not"))
+    (n1 (sym "False"))
+    (n1 (sym "Eq"))
+    (n1 (sym "Int"))
+    (n1 (sym "Nat"))))
+(fn ck_seed ((tb CkT) (ns (List Name))) CkT
+  (match ns
+    (nil tb)
+    ((cons n r)
+     (match (ck_con tb n)
+       ((Prod.mk tb1 _) (ck_seed tb1 r))))))
+;; A FUNCTION WITH A BOUND (`bd`: the function, and the lemma that says every application of
+;; it is below a number): handed to the checker as the function's constant and the lemma's
+;; statement, where the problem names the function and the session holds the lemma
+(fn ck_bounds ((st Proof) (tb CkT) (bd (List (Prod Name Symbol))) (acc (List Val)))
+  (Prod CkT (List Val))
+  (match bd
+    (nil (Prod.mk tb (rev acc)))
+    ((cons (Prod.mk f lem) r)
+     (let ((c (ck_con_known tb f)))
+       (if (< c 0) (ck_bounds st tb r acc)
+       (match (statement_of st (ck_name lem))
+         (none (ck_bounds st tb r acc))
+         ((some t)
+          (match (ck_tm st tb nil true (ck_spelled st t))
+            ((Prod.mk tb1 (some v)) (ck_bounds st tb1 r (cons (v_stated c v) acc)))
+            ((Prod.mk tb1 none) (ck_bounds st tb1 r acc))))))))))
+;; the facts the step `arith` is handed when a proof is run again: of each function with a
+;; bound, its lemma at each argument the target and the hypotheses' types apply it to — taken
+;; in the order the compile step's judge takes them (v3/compile/judge.shard `tw_sums`), so
+;; that the step run here is the step the judge runs
+(fn ck_has ((x Expr) (xs (List Expr))) Bool
+  (match xs
+    (nil false)
+    ((cons y r) (if (expr_eq x y) true (ck_has x r)))))
+(fn ck_applied ((f Name) (e Expr) (acc (List Expr))) (List Expr)
+  (match e
+    ((App _ g a)
+     (ck_applied f a
+       (ck_applied f g
+         (match g
+           ((Const _ n _) (if (bool_and (name_eq n f) (bool_not (ck_has a acc))) (cons a acc) acc))
+           (_ acc)))))
+    (_ acc)))
+(fn ck_applied_hyps ((st Proof) (f Name) (hs (List Expr)) (acc (List Expr))) (List Expr)
+  (match hs
+    (nil acc)
+    ((cons h r)
+     (match (type_of st h)
+       ((Prod.mk st1 (some ty)) (ck_applied_hyps st f r (ck_applied f (resolved st1 ty) acc)))
+       ((Prod.mk _ none) (ck_applied_hyps st f r acc))))))
+(fn ck_facts_at ((st Proof) (lem Symbol) (xs (List Expr))) (List SExpr)
+  (match xs
+    (nil nil)
+    ((cons x r)
+     (match (term_source st x)
+       ((Done sx) (cons (SList (list (SSym lem) sx)) (ck_facts_at st lem r)))
+       ((Refused _ _) (ck_facts_at st lem r))))))
+(fn ck_facts ((st Proof) (hyps (List Expr)) (t Expr) (bd (List (Prod Name Symbol)))) (List SExpr)
+  (match bd
+    (nil nil)
+    ((cons (Prod.mk f lem) r)
+     (append (ck_facts_at st lem (ck_applied_hyps st f hyps (ck_applied f t nil)))
+       (ck_facts st hyps t r)))))
 ;; ---- the functions' equations ------------------------------------------------------------------------
 ;; A function's DEFINING EQUATIONS are handed to the checker as data, for it to run the
 ;; function by (v3/search/proof/run.shard): of every constant a problem names, and of every
@@ -349,28 +440,31 @@
           ((Prod.mk tb1 eqs) (ck_rules st tb1 (+ i 1) (cons (v_equations i eqs) acc)))))))))))
 ;; a question as the checker's problem, and how many lemmas of the kit it holds; none where
 ;; the target is not plain. `d`: the depth its premises may nest to
-(fn ck_problem ((st Proof) (g Goal) (kit (List Symbol)) (d Int)) (Option (Prod Val Int))
+(fn ck_problem ((st Proof) (g Goal) (kit (List Symbol)) (d Int) (bd (List (Prod Name Symbol))))
+  (Option (Prod Val Int))
   (match (ck_ready st g)
     ((CkIn st1 _ hyps t)
-     (match (ck_hyps st1 (CkT nil 0 nil 0 hyps) hyps 0 nil)
+     (match (ck_hyps st1 (ck_seed (CkT nil 0 nil 0 hyps) (ck_fixed)) hyps 0 nil)
        ((Prod.mk tb1 hs)
         (match (ck_lemmas st1 tb1 kit 0 nil)
           ((Prod.mk tb2 ls)
            (match (ck_tm st1 tb2 nil false t)
              ((Prod.mk _ none) none)
              ((Prod.mk tb3 (some tv))
-              (match (ck_rules st1 tb3 0 nil)
-                ((Prod.mk tb4 eqs)
-                 (some
-                   (Prod.mk
-                     (v_problem hs ls tv d
-                       (v_names (ck_con_known tb4 (n1 (sym "Eq")))
-                         (ck_con_known tb4 (n2 (sym "Nat") (sym "lt")))
-                         (ck_con_known tb4 (n2 (sym "Nat") (sym "le"))))
-                       (Int.ofNat (List.length hyps))
-                       eqs)
-                     (List.length ls))))))))))))))
-
+              (match (ck_bounds st1 tb3 bd nil)
+                ((Prod.mk tb4 bounds)
+                 (match (ck_rules st1 tb4 0 nil)
+                   ((Prod.mk tb5 eqs)
+                    (some
+                      (Prod.mk
+                        (v_problem hs ls tv d
+                          (v_names (ck_con_known tb5 (n1 (sym "Eq")))
+                            (ck_con_known tb5 (n2 (sym "Nat") (sym "lt")))
+                            (ck_con_known tb5 (n2 (sym "Nat") (sym "le"))))
+                          (Int.ofNat (List.length hyps))
+                          eqs
+                          bounds)
+                        (List.length ls))))))))))))))))
 ;; ---- the proof run again --------------------------------------------------------------------------------
 (fn ck_nth_expr ((xs (List Expr)) (i Int)) (Option Expr)
   (match xs
@@ -390,8 +484,16 @@
     ((VCtor _ nil) (some (rev acc)))
     ((VCtor _ (cons x (cons r nil))) (ck_unlist r (cons x acc)))
     (_ none)))
-;; the step a pick was, on a goal made ready
-(fn ck_step ((st Proof) (g Goal) (hyps (List Expr)) (kit (List Symbol)) (kind Int) (i Int))
+;; the step a pick was, on a goal made ready: `t` its target
+(fn ck_step
+  ((st Proof)
+   (g Goal)
+   (hyps (List Expr))
+   (t Expr)
+   (kit (List Symbol))
+   (bd (List (Prod Name Symbol)))
+   (kind Int)
+   (i Int))
   (Tried (Prod Proof (List Goal)))
   (if (= kind 0) (goal_step st g (NRfl))
   (if (= kind 1) (goal_step st g (NDecide))
@@ -399,23 +501,28 @@
     (match (ck_nth_expr hyps i)
       ((some h) (apply_term st g hyps h))
       (none (Refused (sym "no_hypothesis") nil)))
+  (if (= kind 3)
     (match (ck_nth_sym kit i)
       ((some l) (goal_step st g (NApply (SSym l) nil)))
-      (none (Refused (sym "no_lemma") nil)))))))
+      (none (Refused (sym "no_lemma") nil)))
+    (goal_step st g (NArith false (ck_facts st hyps t bd) nil)))))))
 ;; a goal closed as the picks say: the state after, or why not
-(fn ck_replay ((st Proof) (g Goal) (kit (List Symbol)) (rp Val)) (Tried Proof)
+(fn ck_replay ((st Proof) (g Goal) (kit (List Symbol)) (bd (List (Prod Name Symbol))) (rp Val))
+  (Tried Proof)
   (match rp
     ((VCtor _ (cons (VInt kind) (cons (VInt i) (cons subs nil))))
      (match (ck_unlist subs nil)
        (none (Refused (sym "picks_unread") nil))
        ((some rps)
         (match (ck_ready st g)
-          ((CkIn st1 g1 hyps _)
-           (match (ck_step st1 g1 hyps kit kind i)
+          ((CkIn st1 g1 hyps t)
+           (match (ck_step st1 g1 hyps t kit bd kind i)
              ((Refused x msg) (Refused x msg))
-             ((Done (Prod.mk st2 left)) (ck_replay_all st2 (ck_rev_goals left nil) kit rps))))))))
+             ((Done (Prod.mk st2 left)) (ck_replay_all st2 (ck_rev_goals left nil) kit bd rps))))))))
     (_ (Refused (sym "picks_unread") nil))))
-(fn ck_replay_all ((st Proof) (gs (List Goal)) (kit (List Symbol)) (rps (List Val))) (Tried Proof)
+(fn ck_replay_all
+  ((st Proof) (gs (List Goal)) (kit (List Symbol)) (bd (List (Prod Name Symbol))) (rps (List Val)))
+  (Tried Proof)
   (match gs
     (nil
       (match rps
@@ -425,9 +532,9 @@
      (match rps
        (nil (Refused (sym "goals_more") nil))
        ((cons rp rr)
-        (match (ck_replay st g kit rp)
+        (match (ck_replay st g kit bd rp)
           ((Refused x msg) (Refused x msg))
-          ((Done st1) (ck_replay_all st1 r kit rr))))))))
+          ((Done st1) (ck_replay_all st1 r kit bd rr))))))))
 ;; how many actions a proof's picks were
 (fn ck_count ((rp Val)) Int
   (match rp
@@ -446,8 +553,9 @@
 ;; that does not hold the checker's program is told from one that does by a search begun on
 ;; the goal with a budget of one function entry: the view links what a goal reaches whether
 ;; or not the session holds the goal, and refuses only a search of it
-(type CkHunt (CkHunt Session Ground Int Int Int))
-(fn ck_hunt_of ((sc Session) (first Int) (size Int) (budget Int)) (Tried CkHunt)
+(type CkHunt (CkHunt Session Ground Int Int Int (List (Prod Name Symbol))))
+(fn ck_hunt_of ((sc Session) (first Int) (size Int) (budget Int) (bd (List (Prod Name Symbol))))
+  (Tried CkHunt)
   (match (search_ground sc (ck_goal))
     ((Refused x msg) (Refused x msg))
     ((Done g)
@@ -455,7 +563,7 @@
        ((Refused _ _)
         (Refused (sym "checker_absent")
           (utf8 "the session does not hold the checker's program (search/proof/check.shard)")))
-       ((Done _) (Done (CkHunt sc g first size budget)))))))
+       ((Done _) (Done (CkHunt sc g first size budget bd)))))))
 ;; what a question came to: the search's records — the problem as it was given, the proof
 ;; found, and last the verdict —, the picks' count, the state the proof run again ends in —
 ;; none: no proof found, or (`refused`) one the steps refused —, and how many lemmas of the
@@ -471,8 +579,8 @@
   (cons (append (utf8 "PROBLEM ") (ck_show pb)) (search_lines x)))
 (fn ck_asked ((h CkHunt) (st Proof) (g Goal) (kit (List Symbol)) (d Int)) CkFound
   (match h
-    ((CkHunt sc gr first size budget)
-     (match (ck_problem st g kit d)
+    ((CkHunt sc gr first size budget bd)
+     (match (ck_problem st g kit d bd)
        (none
          (CkFound (list (utf8 "FIND: not asked: the target is not plain")) 0 none false
            (List.length kit)))
@@ -486,7 +594,7 @@
              ((some (cons _ (cons pf nil)))
               (match (program_value sc (ck_said) (list pb pf) budget)
                 ((Done (EvOk (VCtor _ (cons rp nil))))
-                 (match (ck_replay st g kit rp)
+                 (match (ck_replay st g kit bd rp)
                    ((Done st1)
                     (CkFound (ck_lines pb x) (ck_count rp) (some st1) false
                       (- (List.length kit) held)))

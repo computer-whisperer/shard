@@ -12,6 +12,8 @@
 #   proofs/run.shard     statements that hold, and facts that fit, once a function is
 #                        unfolded: by a `fn`'s equations, and by a `def`'s value, which K
 #                        computes and the checker below has no equation for;
+#   proofs/sum.shard     comparisons that follow by linear arithmetic, one through a lemma
+#                        whose premise arithmetic closes; one that does not follow;
 #   proofs/lib/re_*      lemmas of the compile system stated again with the proof left out,
 #                        the lemmas of the written proof their hint.
 # Held here, of each theorem, as one line of expected_proofs.txt:
@@ -34,7 +36,7 @@
 # is not found again is said and fails nothing.
 # And THE CHECKER THE SEARCH RUNS (`findproof --both`; v3/search/proof/check.shard, asked by
 # v3/search/checker.shard; docs/LAW.md §6, 65), a third run of the same program on the same
-# twenty-nine theorems: each asked of the judge and of a proof checker written in shard that
+# thirty-four theorems: each asked of the judge and of a proof checker written in shard that
 # the search's machine interprets, the theorem handed over as plain data and the proof the
 # unknown. Held as the lines of expected_checked.txt,
 #   NAME  found|none  work=W settled=S no=N  picks=P  lacks=K  replay=ok|none  same=yes|-
@@ -44,9 +46,8 @@
 # was run again, and whether it is the judge's proof term for term. And whatever the counts: NO PROOF THE STEPS REFUSED (`replay=refused`: the checker
 # accepted what the toolchain does not) and none that differs from the judge's (`same=no`);
 # every theorem the checker found a proof of is closed BY THAT PROOF and accepted by K; and
-# the theorems it leaves that the judge proves are the ones named here — today three: one
-# wants arithmetic, an action the checker does not have, and two a `def` unfolded, which has
-# no equations to hand it.
+# the theorems it leaves that the judge proves are the ones named here — today two, which
+# want a `def` unfolded: a `def` has no equations to hand it.
 # After a change that moves the lines on purpose: V3_FINDPROOF_WRITE=1 writes
 # expected_proofs.txt, expected_measured.txt and expected_checked.txt anew (review the
 # difference: it is what the change did to the search).
@@ -80,7 +81,7 @@ b=$(( $(date +%s) - s ))
 checks=$((checks+1)); { [ "$rc" = 0 ] && [ -x "$PROG" ]; } || { bad "the program did not build (exit $rc)"; tail -5 "$OUT/build.txt" | cut -c1-300; }
 
 # ---- the run: every file in one session
-FILES="$T/proofs/chain.shard $T/proofs/wide.shard $T/proofs/quant.shard $T/proofs/run.shard $(ls $T/proofs/lib/re_*.shard | LC_ALL=C sort | tr '\n' ' ')"
+FILES="$T/proofs/chain.shard $T/proofs/wide.shard $T/proofs/quant.shard $T/proofs/run.shard $T/proofs/sum.shard $(ls $T/proofs/lib/re_*.shard | LC_ALL=C sort | tr '\n' ' ')"
 s=$(date +%s)
 "$PROG" --root v3 --init "$EXPORT" --init-index "$INDEX" $FILES > "$OUT/run.txt" 2>&1; rc=$?
 r=$(( $(date +%s) - s ))
@@ -129,7 +130,7 @@ checks=$((checks+1)); ! grep -q 'same=no' "$OUT/cgot" || { bad "a proof of the c
 checks=$((checks+1)); [ -z "$(awk '($2 == "ACCEPT") != ($3 == "found")' "$OUT/ball")" ] || { bad "a proof of the checker's that K did not accept, or a theorem closed with none found:"; awk '($2 == "ACCEPT") != ($3 == "found")' "$OUT/ball" | head -4; }
 # what the judge proves and the checker does not: by name
 paste -d' ' "$OUT/got" "$OUT/cgot" | awk '$2 == "proved" && $(NF-7) != "found" { print $1 }' > "$OUT/lacks"
-checks=$((checks+1)); [ "$(tr '\n' ' ' < "$OUT/lacks")" = "run.dbl_holds run.both_swap lib.re_num.re_pred_falls_lt " ] || { bad "the theorems the judge proves and the checker leaves are not the two that want a def unfolded and the one that wants arithmetic:"; head -5 "$OUT/lacks"; }
+checks=$((checks+1)); [ "$(tr '\n' ' ' < "$OUT/lacks")" = "run.dbl_holds run.both_swap " ] || { bad "the theorems the judge proves and the checker leaves are not the two that want a def unfolded:"; head -5 "$OUT/lacks"; }
 cfound=$(grep -c ' found ' "$OUT/cgot")
 
 echo "   ($NAME: built in $b s, run in $r s; $n theorems, $left left; by the checker $cfound found)"
