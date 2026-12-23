@@ -371,6 +371,15 @@
 ;; classify_instance): its identity, the scope its form stands in, its binders, its result, and
 ;; what follows them — a measure, the body; an equations clause left out
 (type STm (MkSTm Name Scope (List SExpr) SExpr (List SExpr)))
+;; THE IMPLEMENTATIONS' PROGRAMS. The table a file is read against (Load.etab) holds what the
+;; load's own line declared: of a directory module its VIEW — a sig fn, a sig type — and never
+;; its implementation, so that a consumer's program is read against the view whatever the
+;; order of the load's roots, as its proofs are checked (LAW 18). What the check of an
+;; implementation gave is held beside the table: the declarations in the order they are to be
+;; taken in — a fork's own, a kept check's the order its record holds — and the table they
+;; were read in. The linked table is made of the two where a program leaves the load
+;; (ld_linked)
+(type Impl (Impl (List EDecl) ESt))
 (record Load (root (List (List Int))) (env CheckedEnv) (memo Memos) (mods (List Loaded))
   (init InitSt)
   (tbl (IntMap (List (Prod Name Name))))
@@ -408,7 +417,8 @@
   (both Bool)  ; the driver's --both: each fn the typed route gives a program is read by the classifier too, and the two programs compared (BOTH records)
   (unchecked Bool)  ; the driver's --unchecked: a fn is read as a program alone and never enters the typed route — nothing checks its types or defines it (load_e_form)
   (cited (List Name))  ; every candidate the loaded files' tokens asked the export for (init_demand), found or not: what the driver's --facts prints the facts of (facts.shard)
-  (linked (List Load))  ; the fork of each implementation checked, as it ended: the main line merges its programs and drops the rest, and --facts prints the facts those programs are read by, which rest on what the fork fetched of Init
+  (linked (List Load))  ; the fork of each implementation checked, as it ended: the link reads its constants, and --facts prints the facts its programs are read by, which rest on what the fork fetched of Init
+  (impls (List Impl))  ; the programs of each implementation checked — in a fork, or by a kept check —, newest first: no part of the table a file is read against, and linked where a program leaves the load (ld_linked). A fork holds those taken before its fork point
   (pre (Option CheckedEnv))  ; the environment as it stood before the main line's first view parameter: where the linked environment starts (link)
   (states (Option (IntMap (List (Prod Name Int)))))  ; the state's check (thread.shard): None in a plain load; under the driver's --state the modes of the functions judged so far
   (asked (Option Asking))  ; the question the reading stopped at: an `auto` whose proof is for whoever holds the reading to give — a build's loop from the file's sidecar (mod_follow, check_follow), a program that holds the reading itself (api.shard). load_forms returns with it set and the forms below it unread (Load.later); None everywhere else
@@ -460,6 +470,7 @@
     (unchecked false)
     (cited nil)
     (linked nil)
+    (impls nil)
     (pre none)
     (states none)
     (asked none)
@@ -4576,32 +4587,19 @@
 (fn import_depth () Int 1000)
 
 ;; A FILE READ TWICE IN ONE LOAD. The fork of an implementation check reads the files its
-;; implementation imports that its fork point had not read, and ends: its programs are merged
-;; into the main line (es_merge), its modules are dropped with it, the fork itself is kept
-;; (Load.linked). So one file can be read by a fork and by the main line, in either order.
-;;   the main line first, the fork from a point before it: the merge keeps the main line's
-;;     declarations (es_merge takes what the main line lacks).
-;;   the fork first: the main line is about to read a module whose declarations the merge left
-;;     in its table. They are dropped (ld_before_module) and the reading declares them: the
-;;     programs under those names are then the main line's reading, the one whose constants K
-;;     holds on the main line and the link reads first (link_load).
-;; In both orders the programs of the implementation were made against the fork's reading and
-;; run against the main line's, so the two must be one module: after each root every pair the
-;; root brought is compared by the modules' hashes — what K accepted of each, in a checked load
-;; — and a pair that differs is an error of the load (forks_agree). The proofs do not rest on
-;; this: what a load claims of a linked program is K's check in one environment (THE LINK).
-(fn ld_before_module ((l Load) (mp Name)) Load
-  (if (bool_or (fork_read (Load.linked l) mp) (kc_read (Load.rested l) mp))
-    (ld_with_e l (es_forget_module (Load.etab l) mp))
-    l))
-(fn fork_read ((fs (List Load)) (mp Name)) Bool
-  (measure (struct fs))
-  (match fs
-    (nil false)
-    ((cons f r)
-     (match (ld_find_mod (Load.mods f) mp)
-       ((some _) true)
-       (none (fork_read r mp))))))
+;; implementation imports that its fork point had not read, and ends: its programs are held
+;; beside the main line's table (ld_took), its modules are dropped with it, the fork itself is
+;; kept (Load.linked). So one file can be read by a fork and by the main line, in either
+;; order, and nothing of the fork's reading stands in the table the main line reads against:
+;; the main line declares the file's functions itself. The linked table takes of a check
+;; what the main line lacks (ld_linked), so the programs under the file's names are the main
+;; line's reading in both orders, the one whose constants K holds on the main line and the
+;; link reads first (link_load).
+;; The programs of the implementation were made against the fork's reading and run against the
+;; main line's, so the two must be one module: after each root every pair the root brought is
+;; compared by the modules' hashes — what K accepted of each, in a checked load — and a pair
+;; that differs is an error of the load (forks_agree). The proofs do not rest on this: what a
+;; load claims of a linked program is K's check in one environment (THE LINK).
 ;; l0 before a root, l1 after it: the forks the root left (the first `fresh` of l1's, newest
 ;; first) against every module of the main line, the forks before it against the modules the
 ;; root added
@@ -5095,9 +5093,7 @@
     (NeedBase
       (match (ld_find_mod (Load.mods l) (base_module))
         ((some _) (Prod.mk (Prod.mk l none) w))
-        (none
-          (text_open (ld_before_module l (base_module)) (base_rel) (base_module) false (base_source)
-            w))))
+        (none (text_open l (base_rel) (base_module) false (base_source) w))))
     ((NeedImport rel)
      (if (base_reserved rel)
        (Prod.mk
@@ -5144,8 +5140,7 @@
                  (RLoadErr (join_path rel) (sym "missing_file") (root_path la (join_path rel))))
                none)
              w1))
-          ((Prod.mk (Prod.mk la (some src)) w1)
-           (text_open (ld_before_module la mp) rel mp view src w1))))))))
+          ((Prod.mk (Prod.mk la (some src)) w1) (text_open la rel mp view src w1))))))))
 ;; ---- the library's text as what a literal is (the driver's --text-literal) -----------------------
 ;; Under that flag a file whose declarations hold a string literal is read as if it imported
 ;; the text module, `std/text` under the load's root: the import is put before its directives
@@ -5302,9 +5297,7 @@
                      w1))
                   ((Prod.mk (Prod.mk la none) w1)
                    (Prod.mk
-                     (Done
-                       (Prod.mk (ld_before_module la mp)
-                         (mod_new (fx_start mp mp (utf8_all rel) false nil) false)))
+                     (Done (Prod.mk la (mod_new (fx_start mp mp (utf8_all rel) false nil) false)))
                      w1))))))
            ((MPBad m) (Prod.mk (Refused (sym "bad_module_name") m) w))
            (_ (Prod.mk (Refused (sym "bad_module_name") (show_name mp)) w))))))))
@@ -6661,12 +6654,29 @@
                                           (main (Load.env l1)))))))
                                 w2d))))))))))))))))))))
 ;; the check ended, the fork as it stands: its records enter the main line under IMPL, its
-;; programs are merged into the main line's, and the fork is kept for the link
+;; programs are held beside the main line's table (ld_took), and the fork is kept for the link
 (fn check_close ((l Load) (lf Load)) Load
   (ld_keep_fork
-    (ld_with_e (merge_impl_recs (ld_src_join l lf) (ld_recs lf))
-      (es_merge (Load.etab l) (Load.etab lf)))
+    (ld_took (merge_impl_recs (ld_src_join l lf) (ld_recs lf)) (es_decls (Load.etab lf))
+      (Load.etab lf))
     lf))
+;; the programs of an implementation's check, taken: its declarations `ds`, read in the table
+;; `fe`. Nothing of them enters the table the load reads its files against
+(fn ld_took ((l Load) (ds (List EDecl)) (fe ESt)) Load
+  (with Load l (impls (cons (Impl ds fe) (Load.impls l)))))
+;; THE LINKED TABLE: the load's own declarations, then those of each implementation checked,
+;; oldest first — each declaration the table lacks, and a fn under the sig fn, a type under
+;; the sig type it implements (etable.shard es_merge_in). It is what a program is taken from
+;; where it leaves the load — run, valued, printed, emitted, searched, a tactic's function
+;; called — and it is made there, of the load as it then stands: a file the load reads later
+;; is read against the views all the same. Without an implementation among the roots a
+;; consumer's program is stuck at the sig fn (`unlinked`)
+(fn ld_linked ((l Load)) ESt (linked_in (Load.etab l) (rev (Load.impls l))))
+(fn linked_in ((e ESt) (is (List Impl))) ESt
+  (measure (struct is))
+  (match is
+    (nil e)
+    ((cons (Impl ds fe) r) (linked_in (es_merge_in e ds fe) r))))
 ;; THE FORK READS WHERE THE MAIN LINE READS. A fork point is the load as it stood when the
 ;; view was read, and the check begins later: the fork takes the main line's source as it is
 ;; then (ld_src_of), and when the check ends what the fork noted is the main line's again
@@ -6693,12 +6703,10 @@
 ;;             alone, give the program the check gave, declaration for declaration, and it
 ;;             holds the check's order of them (kc_order): what kc_use takes later is then
 ;;             what was checked, as it was checked;
-;;   kc_take   what this load takes of the check either way: its programs, merged as a fork's
-;;             are (es_merge); a KEPT record, and the check's records as the lines it printed
+;;   kc_take   what this load takes of the check either way: its programs, held as a fork's
+;;             are (ld_took); a KEPT record, and the check's records as the lines it printed
 ;;             (RKeptRec); the modules it read, each compared with this load's own reading of
-;;             the same file after every root (forks_agree), as a fork's are — and where this
-;;             load comes to read such a file after the check, its own reading declares the
-;;             file's functions (ld_before_module), as after a fork.
+;;             the same file after every root (forks_agree), as a fork's are.
 ;; What this load reads itself — the view, a consumer — K checks here as in any load. The tie
 ;; between the two is the view: its file is among the record's, and its module is read by
 ;; both with one hash. A load that asks for more than the plain check — the state's check,
@@ -6950,7 +6958,7 @@
       (match lf
         (none l)
         ((some (Prod.mk f ds))
-         (with Load (ld_with_e l (es_merge_in (Load.etab l) ds (Load.etab f)))
+         (with Load (ld_took l ds (Load.etab f))
            (rested
              (cons (make KcOf (dir (join_path dir)) (mods mods) (cited (cited_of f)))
                (Load.rested l))))))
@@ -6967,15 +6975,6 @@
   (match ks
     (nil nil)
     ((cons k r) (cons (KcOf.cited k) (kc_cited r)))))
-;; did a kept check the load rests on read the module
-(fn kc_read ((ks (List KcOf)) (mp Name)) Bool
-  (measure (struct ks))
-  (match ks
-    (nil false)
-    ((cons k r)
-     (match (ld_find_mod (KcOf.mods k) mp)
-       ((some _) true)
-       (none (kc_read r mp))))))
 ;; the kept checks' modules against the load's, as the forks' are (agree_forks)
 (fn kc_agree
   ((old (List Loaded)) (now (List Loaded)) (ks (List KcOf)) (fresh Int) (acc (List Loaded)))

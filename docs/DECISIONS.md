@@ -155,8 +155,9 @@ entries are explained under "Measured" at the end.
   own directory is a view, and every checked load of the toolchain with it as a root would
   check the toolchain's closure twice.
 - ★ A file that an implementation imports and a consumer imports too loads in either order of
-  the roots: where the implementation's check read it first, the main line reads it again in
-  place of what the check's merge left under that module. The owner, 2026-11-28: "as long as
+  the roots: the main line reads it itself, whether or not the implementation's check read it
+  first, and the linked program takes of a check only what the main line lacks. The owner,
+  2026-11-28: "as long as
   it doesn't introduce a soundness issue, I think the first suggestion is fine." What a load
   proves does not rest on the two readings agreeing — the link is K's check in one environment,
   which takes a constant from the main line first — and the programs under the file's names
@@ -175,6 +176,39 @@ entries are explained under "Measured" at the end.
   skipped — the link reads the main line's constant, and the program would be the other
   reading's; not every file an implementation imports read once more by the main line when
   the check ends — the files checked twice in every load of a directory, not in one order alone.
+- ★ THE TABLE A CONSUMER IS READ AGAINST HOLDS NO IMPLEMENTATION (2026-12-23;
+  `v3/meta/loader.shard` `Load.impls`, `ld_took`, `ld_linked`). The end of an implementation's
+  check had put its programs into the load's one table of programs, so whatever the main line
+  read after a directory's check was read against the implementation: a function over the
+  module's opaque type was a program with no definition and nothing said so
+  (`no_l_identity`), a consumer could call a function the view does not show
+  (`no_l_meaning`, exit 0), and the reading of programs alone let it take the opaque type
+  apart by its constructor. No theorem was touched — K's environment on the main line never
+  held an implementation —; what did not hold was rule 18 for programs, in one order, and
+  the entry above, that no caller of the loader need know an order. Put to the owner as
+  three options, and: "go ahead with option 1 for the fix". So the table holds what the
+  load's own line declared — of a directory module its view —, each check's programs are
+  held beside it (a fork's declarations, a kept check's in its record's order), and the
+  LINKED table is made where a program leaves the load: run, valued, printed, emitted,
+  searched, a tactic library's function called. A fork carries the programs taken before its
+  fork point, so a tactic run inside an implementation is linked as it was. Not each reader
+  of the table taught to ask K whether a name is a parameter (option 2): a gate by name in
+  every reader, which the next reader forgets. Not the order left and documented (option 3),
+  nor the roots sorted or every check put off to the load's end: a program that holds
+  readings checks a directory when it chooses to (`check_open`). With it went what a merge
+  into the read table had needed: the declarations a merge left under a module dropped
+  before the main line read that module itself (`ld_before_module`, `es_forget_module`),
+  and the table's count of dropped declarations. A `bin`'s roster and its check of the
+  World's use follow calls in the table the file is read against, so they stop at a view's
+  `sig fn` in both orders now, as they did in every build. Not cached: the linked table is
+  made at each taking, of the load as it then stands — a table kept would have to be kept
+  right through every later declaration. Pins: `v3/pins/loader/view_order_type` and five on
+  its files, each case in both orders; `plain_test.sh` holds the two orders' programs to
+  one text, the Rust reader's, under both loads. With it the one order of roots that had
+  refused the toolchain's own tree loads clean (`load … v3/kernel/k v3/meta`, no client
+  first). Measured (instructions, the binaries before and after): the claim build of
+  `twice` 2,157.1 and 2,158.3 ×10⁹, of `up` 2,174.1 and 2,175.3 — each takes a value of
+  its session a few times —; the view client's test (`module_test`) 23.61 and 23.71.
 - K's seal is the directory `kernel/k` behind one view; not a view over the environment type —
   exporting the operations that build environments lets a forged one in through the API.
 - An `axiom` is admitted only under `(trusts NAME)` in its own file and is a declared parameter

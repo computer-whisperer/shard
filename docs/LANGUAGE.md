@@ -376,8 +376,8 @@ names opened by name (`(use Init.List cons nil)`). No rule reads them differentl
 file; two things about how they are written set them apart.
 
 - **All but 116 of their functions are definitions.** The checker reads every one: of the
-  loader's closure — its command, K, and the directory behind the view —, 10,418
-  functions — 4,792 of them the rows of a generated table —, it holds 10,302 as definitions. The
+  loader's closure — its command, K, and the directory behind the view —, 10,409
+  functions — 4,792 of them the rows of a generated table —, it holds 10,293 as definitions. The
   other 116, the search's library and four calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -717,20 +717,30 @@ damaged does not read; that is against accident, not against whoever can write D
 well write the binary beside it.
 
 The fork's environment never becomes the main line's: in the main load the parameters stay
-parameters (`PARAM lib.stack_refl requirement` is still there after `DISCHARGE … proved`). Only the
-fork's programs are merged, each implementing `fn` in the place of its `sig fn`; its constants are
-read again by the link alone (below). That merge is what
-lets `--run`, `--dump` and `--emit` execute a consumer: without the directory as a root, a
-consumer's program is stuck at the `sig fn` (`unlinked`).
+parameters (`PARAM lib.stack_refl requirement` is still there after `DISCHARGE … proved`), and its
+constants are read again by the link alone (below). Nor do the fork's programs enter the table
+the load reads its files against. **A consumer is read against the view whatever the order of
+the roots**: given after the directory as before it, a function over a `sig type` has its
+definition, and a function of the implementation that the view does not show, or the opaque
+type's constructor, is refused (`v3/pins/loader/view_order_type` and the five pins on its
+files).
+
+The implementation's programs are held beside that table and **linked where a program leaves
+the load**: `--run`, `--dump` and `--emit`, a value or a search asked of a session, a tactic
+library's function called. There each implementing `fn` stands in the place of its `sig fn`
+and the type in the place of its `sig type`, with whatever else the check declared that the
+load's own line did not. Without the directory as a root, a consumer's program is stuck at the
+`sig fn` (`unlinked`).
 
 **A file the implementation imports may also be loaded outside it, before or after the
 directory.** The fork reads every file its implementation imports that the load had not read
 when the view was first met, and the fork's modules end with it; so such a file can be read
-twice in one load, once by the fork and once by the main line. The fork first: the main line
-reads the file in place of what the merge left under that module, and the programs under its
-names are the main line's reading (`v3/pins/loader/view_read_twice`; with the import written
-after a declaration, `view_read_twice_late`). The main line first: the
-merge keeps the main line's declarations (`view_read_twice_main_first`). In both orders the
+twice in one load, once by the fork and once by the main line, in either order
+(`v3/pins/loader/view_read_twice`; with the import written after a declaration,
+`view_read_twice_late`; the main line first, `view_read_twice_main_first`). The main line
+declares the file's functions itself, and the linked program takes of a check only what the
+main line lacks, so the programs under the file's names are the main line's reading in both
+orders. The
 implementation's programs were made against one reading and run against the other, so after each
 root the two are compared by the modules' hashes — what K accepted of each — and a load in which
 they differ is `LOAD-ERROR FILE module_differs: …`. What is proved does not rest on that
@@ -1631,6 +1641,12 @@ required and appears once. The form is checked at the end of its file:
 | every name under `trusts` is an axiom in scope | `BAD-BIN NAME unknown_trust: …` |
 | the requirements and the reachable functions' definitions rest only on Init's three standard axioms, the load's parameters (a view's; a pending obligation) and the listed axioms | `BAD-BIN NAME untrusted: D rests on A, which the bin does not trust` |
 | every reachable function is `THREAD … ok` | `UNTHREADED G REASON: DETAIL` |
+
+"Reachable" is through the functions of the table the file is read against, where a function
+of a directory module is its view's `sig fn` and has no body: the check stops there. An extern
+that only a view's implementation calls is outside the roster's check, and that
+implementation's use of the World and the axioms its definitions rest on are outside the last
+two (`OPEN.md` §1).
 
 The record is `BIN NAME entry F externs N trusts N requires MET/TOTAL`, for example `BIN main.hello
 entry main.main externs 1 trusts 1 requires 1/1`. Every failure line is an error: the load fails.

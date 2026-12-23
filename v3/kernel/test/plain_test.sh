@@ -55,6 +55,10 @@
 #               directory and passes the proofs of the view's requirements over; and
 #               view_fulfills_obligation, an implementation's function by a measure, whose
 #               descent's proof that load passes over as well
+#             — v3/pins/loader/view_order_type: a consumer read after its directory's check
+#               is read against the view, as one read before it — the two orders' programs
+#               one text, the reader's, under both loads; and a function or a constructor
+#               the view does not show refused in both orders by both loads
 #             — v3/pins/readings/far_text, a root that holds no library: every path under
 #               `std/` read under the library's root by both (`--std-root`), a literal's
 #               text module among them; read both ways too, and run by both
@@ -180,6 +184,29 @@ complete v3/pins/loader/struct_proj v3/pins/loader/struct_proj/main.shard
 for p in view_evidence view_invariant view_fulfills_obligation view_derive_own; do
   complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
   UNCHECKED=--unchecked complete v3/pins/loader/$p v3/pins/loader/$p/main.shard v3/pins/loader/$p/lib
+done
+# THE ORDER OF A LOAD'S ROOTS: a consumer is read against the view where the directory was
+# checked before it as where it is checked after (v3/pins/loader/view_order_type and the five
+# pins on its files). The program is one text in both orders and the reader's, by the load
+# that checks and by the reading of programs alone; and what the view does not show — a
+# function of the implementation, the opaque type's constructor — is refused in both orders
+# by both loads: read after the directory's check it had been a program
+O=v3/pins/loader/view_order_type
+for u in "" --unchecked; do
+  UNCHECKED=$u complete $O $O/main.shard $O/box
+  checks=$((checks+1))
+  if "$EVAL" direct v3/tools/load.shard --root $O $INIT $u --dump $O/box $O/main.shard > "$d/L2" 2>&1 && cmp -s "$d/L" "$d/L2"; then
+    echo "plain_test: $O ${u:-checked}: the directory given first, the same $(wc -l < "$d/L2") declarations"
+  else echo "plain_test: $O ${u:-checked}: the directory given first, another program or no load"; diff "$d/L" "$d/L2" | head -6 | cut -c1-200; failed=$((failed+1)); fi
+  for c in "private peek" "ctor open"; do
+    set -- $c
+    for roots in "$O/$1.shard $O/box" "$O/box $O/$1.shard"; do
+      checks=$((checks+1))
+      "$EVAL" direct v3/tools/load.shard --root $O $INIT $u $roots > "$d/L3" 2>&1; lrc=$?
+      if [ "$lrc" -ne 0 ] && grep -q "^REFUSE $1\.$2 " "$d/L3" && ! grep -q "^RUNNABLE fn $1\.$2 " "$d/L3"; then :
+      else echo "plain_test: $roots ${u:-checked}: $1.$2 is not refused (exit $lrc)"; grep -E "$1\.$2|^LOAD:" "$d/L3" | head -3 | cut -c1-200; failed=$((failed+1)); fi
+    done
+  done
 done
 # a view that registers a decision at two instances of one type (`(Box Nat)`, `(Box Int)`): the
 # reader calls a registered decision only where neither operand is seen at another type, and
