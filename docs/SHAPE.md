@@ -156,7 +156,10 @@ host calls.
   test that fails without its fix.
 - **Proofs do not rot silently.** A stored proof is keyed by the statement and everything it cites;
   when any of those changes it is reported stale, not reused.
-- **Views hold.** A consumer cannot see through an interface, by construction and not by a check.
+- **Views hold for what is proven.** A consumer's proof cannot see through an interface, by
+  construction and not by a check: the environment K checks a consumer in never holds an
+  implementation. A consumer's PROGRAM can, in one order of a load's roots — read after the
+  module's directory was checked, it resolves names in the implementation (`OPEN.md` §1).
 - **The toolchain builds itself** to 33 native binaries in about five minutes, and the binaries
   agree with the bootstrap on every test.
 
