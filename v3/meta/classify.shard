@@ -494,7 +494,7 @@
   (measure (* 8 (SExpr.size s)))
   (match s
     ((SNum k) (TOk (ELit (if (< k 0) (LInt k) (LNat k)))))  ; the kind is the sign
-    ((SStr bs) (read_estr bs))
+    ((SStr bs) (if (sc_text (rd_sc r)) (read_etext r bs) (read_estr bs)))
     ((SSymU _ _) (TErr (sym "bad_universe_suffix") "an E term takes no universe arguments"))
     ((SSym x) (read_esym r x))
     ((SList nil) (TErr (sym "empty_application") "()"))
@@ -1863,6 +1863,28 @@
 (fn read_estr ((bs (List Int))) TRes
   (if (utf8_ok bs) (TOk (ELit (LStr bs)))
   (TErr (sym "bad_string") "a string literal's bytes are not UTF-8")))
+;; a string literal where the file's literals are the library's text (scope.shard sc_text;
+;; docs/LAW.md §6, 61): the call of the text module's function from bytes at the bytes written,
+;; Init's List cells of numbers — what the erasure gives of the term the elaborator builds
+;; (elab.shard elab_text), whose evidence is no part of a program
+(fn read_etext ((r Rd) (bs (List Int))) TRes
+  (if (bool_not (utf8_ok bs)) (TErr (sym "bad_string") "a string literal's bytes are not UTF-8")
+  (match (list_in_scope r)
+    (none (TErr (sym "no_list") "a string literal needs Init's List in scope"))
+    ((some (Prod.mk nil_id cons_id))
+     (match
+       (only_values
+         (eresolve (rd_es r) (rd_sc r)
+           (Str (Str (n2 (sym "std") (sym "text")) (sym "Text")) (sym "fromUTF8"))))
+       ((cons (EHit id _ _) nil) (TOk (ECall id (list (cons_chain cons_id nil_id (nat_lits bs))))))
+       (_
+         (TErr (sym "no_text")
+           "a string literal is the library's text, and std.text.Text.fromUTF8 is not in sight")))))))
+(fn nat_lits ((bs (List Int))) (List ETerm)
+  (measure (struct bs))
+  (match bs
+    (nil nil)
+    ((cons b r) (cons (ELit (LNat b)) (nat_lits r)))))
 (fn list_in_scope ((r Rd)) (Option (Prod Name Name))
   (match (type_ident (rd_es r) (rd_sc r) (rd_env r) (n1 (sym "List")))
     ((TyOk (ETCon id _) _)

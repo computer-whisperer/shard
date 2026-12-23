@@ -7,6 +7,7 @@
 ;;;     [--lowered] FILE… [-- ARG…]
 ;;;   COMMON = --root DIR [--init EXPORT --init-index INDEX] [--instance-budget N] [--state]
 ;;;            [--facts OUT] [--unchecked] [--link] [--kept DIR] [--proved DIR] [--init-whole]
+;;;            [--text-literal]
 ;;; loads each FILE (under DIR, spelled from the same base) as a module with
 ;;; its imports (the view's `load_file`) and prints the records (docs/LANGUAGE.md "What
 ;;; the loader prints") — one line per module and declaration —
@@ -24,6 +25,11 @@
 ;;; (`INIT: N theorems by statement …`).
 ;;; `--init-whole`: the load checks every proof of Init it names itself, record or none
 ;;; (`session_init_whole`): what CI's check of the toolchain's sources runs under.
+;;; `--text-literal`: a string literal is the library's text (`session_text_literal`): a file
+;;; whose declarations hold one is given the text module's view, `std/text` under DIR, and
+;;; `"…"` there is that module's text made of the bytes written. Without the flag a literal is
+;;; Init's `String`; the flag goes when a literal is the library's text in every load
+;;; (docs/LAW.md §6, 61).
 ;;; `--state`: each function that takes or returns the checker's state is
 ;;; judged as well (STATE records).
 ;;; `--link`: after the files, the link (`session_linked`): every declaration that rests on a
@@ -131,7 +137,8 @@
   (link Bool)  ; the link after the files
   (kept (List Int))  ; the directory of kept checks; empty: none
   (proved (List Int))  ; the directory of the records of files' checks; empty: none
-  (whole Bool))  ; Init's proofs checked by this load, the replay's record or none
+  (whole Bool)  ; Init's proofs checked by this load, the replay's record or none
+  (textlit Bool))  ; a string literal read as the library's text
 (fn parse_args ((args (List (List Int))) (a Args)) Args
   (measure (struct args))
   (match args
@@ -143,13 +150,14 @@
      (if (int_list_eq x (utf8 "--unchecked")) (parse_args r (with Args a (unchecked true)))
      (if (int_list_eq x (utf8 "--link")) (parse_args r (with Args a (link true)))
      (if (int_list_eq x (utf8 "--init-whole")) (parse_args r (with Args a (whole true)))
+     (if (int_list_eq x (utf8 "--text-literal")) (parse_args r (with Args a (textlit true)))
      (if (int_list_eq x (utf8 "--dump")) (parse_args r (with Args a (dump true)))
      (if (int_list_eq x (utf8 "--lowered")) (parse_args r (with Args a (lowered true)))
      (if (valued_flag x)
        (match r
          ((cons v r2) (parse_args r2 (flag_value a x v)))
          (nil (parse_args nil a)))
-       (parse_args r (with Args a (files (cons x (Args.files a)))))))))))))))))
+       (parse_args r (with Args a (files (cons x (Args.files a))))))))))))))))))
 ;; the flags that take the argument after them
 (fn valued_flag ((x (List Int))) Bool
   (bool_or (int_list_eq x (utf8 "--root"))
@@ -212,7 +220,8 @@
               (link false)
               (kept nil)
               (proved nil)
-              (whole false)))))
+              (whole false)
+              (textlit false)))))
        (let ((s0 (load_flags a (session_start (Args.root a) (Args.export a) (Args.index a)))))
          (if (= (List.length (session_root s0)) 0)
            (exit 2 (write_line (utf8 "load: --root DIR is required") w1))
@@ -245,8 +254,9 @@
      (s3 (if (Args.both a) (session_both s2) s2))
      (s4 (if (Args.unchecked a) (session_unchecked s3) s3))
      (s5 (if (Args.whole a) (session_init_whole s4) s4))
-     (s6 (if (< 0 (List.length (Args.proved a))) (session_proved s5 (Args.proved a)) s5)))
-    (if (< 0 (List.length (Args.kept a))) (session_kept s6 (Args.kept a)) s6)))
+     (s6 (if (< 0 (List.length (Args.proved a))) (session_proved s5 (Args.proved a)) s5))
+     (s7 (if (Args.textlit a) (session_text_literal s6) s6)))
+    (if (< 0 (List.length (Args.kept a))) (session_kept s7 (Args.kept a)) s7)))
 ;; what a load that checks took of Init by statement, said once before the counts: how many
 ;; theorems, and the replay's record their proofs were checked under. Nothing where none was
 (fn print_init ((s Session) (w World)) World

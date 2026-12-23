@@ -379,6 +379,7 @@
   (taken (IntMap (List (Prod Name Int))))  ; those of them a load that CHECKS took under the replay's record, each with its closure as Lean's oracle lists it — a mask of the three standard axioms (index.shard) —, which a record states in the theorem's place (stated_out). One taken with no record asked is not here
   (ntaken Int)  ; how many `taken` holds: what a command says a load took by statement
   (whole Bool)  ; the driver's --init-whole: the load takes no theorem of Init by its statement — every proof it names is checked here (ld_init_mode)
+  (textlit Bool)  ; the driver's --text-literal: a string literal is the library's text in a file that holds one, and such a file is given the text module's view (text_asked)
   (missed (List (List Int)))  ; the words of the refusals recorded since the reading of the present declaration began that may name a constant of Init the load has not fetched (settle_missed)
   (beyond (List Int))  ; the ordinals of the records of Init the load fetched after its first declaration: its own environment holds them and the base does not (ld_reroot starts without them)
   (mode Symbol)  ; what a reading of a proof reports besides (reader.shard): off — nothing; goals — each block's goals written back as source and counted, the writer's gate; stated — each written proof's statement shown to whoever holds the reading, the engine's count. None says who answers an `auto`: whoever holds the reading does
@@ -428,6 +429,7 @@
     (taken IMEmpty)
     (ntaken 0)
     (whole false)
+    (textlit false)
     (missed nil)
     (beyond nil)
     (mode (sym "off"))
@@ -588,6 +590,7 @@
 ;; closure is its own closure's (stated_out)
 (fn ld_stated ((l Load)) (IntMap (List Name)) (if (Load.unchecked l) (Load.stated l) IMEmpty))
 (fn ld_with_whole ((l Load)) Load (with Load l (whole true)))
+(fn ld_with_textlit ((l Load)) Load (with Load l (textlit true)))
 ;; how a load takes Init's theorems (initload.shard od_load's mode): 1 every theorem by its
 ;; statement — a load that reads programs alone, which passes a file's own proofs over too;
 ;; 2 a theorem by its statement where the replay's record stands for the export and the
@@ -1580,13 +1583,16 @@
         (bool_or (sym_eq h (sym "fn"))
           (bool_or (sym_eq h (sym "extern"))
             (bool_or (sym_eq h (sym "realize"))
-              (bool_or (sym_eq h (sym "derive"))
+              (bool_or (bool_and (sym_eq h (sym "derive")) (bool_not (derive_registers s)))
                 (bool_or (sym_eq h (sym "fulfills")) (sym_eq h (sym "bin"))))))))
       (Prod.mk
         (ld_rec l
           (RLoadErr (fx_file f) (sym "view_form")
             (utf8
-              (String.append (sym_str h) ": a view holds declarations and parameters, never bodies"))))
+              (String.append (sym_str h)
+                (if (sym_eq h (sym "derive"))
+                  ": a view holds declarations and parameters, never bodies — it registers a procedure it states, (derive TYPE (CAPABILITY by NAME))"
+                  ": a view holds declarations and parameters, never bodies")))))
         f)
       (if
         (bool_and (bool_not (Fx.view f))
@@ -1764,10 +1770,44 @@
           (utf8
             "a derive among the forms a derivation generated: those forms are loaded once, and a derivation they ask for is not read")))
       f)
-    (match (derive_form (fx_scope l f) (Load.env l) s)
+    (match (view_derived l f (derive_form (fx_scope l f) (Load.env l) s))
       ((DvErr e m)
        (Prod.mk (ld_rec l (RClassify (qualify (fx_scope l f) (n1 (sym "derive"))) e m)) f))
       ((DvOk gens) (load_derived l f gens (- depth 1))))))
+;; a view's entries are for types the view itself declares
+(fn view_derived ((l Load) (f Fx) (r DvRes)) DvRes
+  (if (bool_not (Fx.view f)) r
+  (match r
+    ((DvErr _ _) r)
+    ((DvOk gens)
+     (match (view_foreign l f gens)
+       ((some ty)
+        (DvErr (sym "view_derive")
+          (append (show_expr ty)
+            (utf8
+              " is not a type this view declares: a view registers a procedure for a type of its own, and its consumers for any other"))))
+       (none r))))))
+;; a derivation a view may hold: one that generates nothing — every capability a procedure
+;; the view names, `(CAPABILITY by NAME)` —, so the module states what `=` at its type calls
+;; once and each consumer sees the entry with the view
+(fn derive_registers ((s SExpr)) Bool
+  (match s
+    ((SList (cons _ (cons _ (cons c1 caps)))) (dv_all_by (cons c1 caps)))
+    (_ false)))
+;; the first of a view's entries whose type is not the view's own declaration: an entry is
+;; visible wherever its module is, and one for another module's type would reach every
+;; consumer of this view
+(fn view_foreign ((l Load) (f Fx) (gens (List DvGen))) (Option Expr)
+  (measure (struct gens))
+  (match gens
+    (nil none)
+    ((cons (DvGen ty _ _ _ _ _) r)
+     (match (get_app_fn ty)
+       ((Const _ n _)
+        (match (tbl_find (Load.tbl l) n)
+          ((some m) (if (name_eq m (Fx.module f)) (view_foreign l f r) (some ty)))
+          (none (some ty))))
+       (_ (some ty))))))
 ;; the depth a file's form is loaded at: a derivation's forms are loaded one below it, and a
 ;; `derive` there is refused (load_derive) — no capability generates one
 (fn derive_depth () Int 1)
@@ -5069,6 +5109,43 @@
              w1))
           ((Prod.mk (Prod.mk la (some src)) w1)
            (text_open (ld_before_module la mp) rel mp view src w1))))))))
+;; ---- the library's text as what a literal is (the driver's --text-literal) -----------------------
+;; Under that flag a file whose declarations hold a string literal is read as if it imported
+;; the text module, `std/text` under the load's root: the import is put before its directives
+;; (text_open) — before an implementation's forms (text_given) — and the file sees the name
+;; under which a literal is the library's text (text_seen; scope.shard sc_text). Asked of every
+;; declaration, a theorem's among them in a load that passes proofs over too — the three
+;; readings of programs then hold the same modules —; a directive's path is no literal. The
+;; module's own files are never asked: they hold no literal
+(fn text_asked ((l Load) (rel (List (List Int))) (forms (List SExpr))) Bool
+  (if (bool_not (Load.textlit l)) false
+  (if (text_own rel) false
+  (decls_have_str forms))))
+(fn text_own ((rel (List (List Int)))) Bool
+  (match rel
+    ((cons a (cons b _)) (bool_and (int_list_eq a (utf8 "std")) (int_list_eq b (utf8 "text"))))
+    (_ false)))
+(fn decls_have_str ((forms (List SExpr))) Bool
+  (measure (struct forms))
+  (match forms
+    (nil false)
+    ((cons s r)
+     (match (form_of s)
+       (FDecl (if (has_str s) true (decls_have_str r)))
+       (_ (decls_have_str r))))))
+(fn text_given ((l Load) (rel (List (List Int))) (forms (List SExpr))) (List SExpr)
+  (if (text_asked l rel forms) (cons (text_import rel) forms) forms))
+(fn text_seen ((l Load) (rel (List (List Int))) (forms (List SExpr)) (f Fx)) Fx
+  (if (text_asked l rel forms) (fx_see f (list (text_marker))) f))
+;; (import "../…/std/text"): from the file's own directory to the root's
+(fn text_import ((rel (List (List Int)))) SExpr
+  (SList (list (SSym (sym "import")) (SStr (text_up rel (utf8 "std/text"))))))
+(fn text_up ((rel (List (List Int))) (acc (List Int))) (List Int)
+  (measure (struct rel))
+  (match rel
+    (nil acc)
+    ((cons _ nil) acc)
+    ((cons _ r) (text_up r (append (utf8 "../") acc)))))
 ;; a module's text as the module `mp`: a file's that path_open read, or the base's
 ;; (base.shard), which no file holds. The text read, its record forms expanded, the prefix its
 ;; declarations take found, its leading directives split off, its sidecar read — and its first
@@ -5094,7 +5171,11 @@
               (match (read_sidecar la ip rel rest w1)
                 ((Prod.mk (Prod.mk l1 sd) w2)
                  (match
-                   (mod_list l1 (mod_new (fx_start mp ip rel view (sided_autos sd)) true) dirs rest
+                   (mod_list l1
+                     (mod_new (text_seen l1 rel rest (fx_start mp ip rel view (sided_autos sd)))
+                       true)
+                     (if (text_asked l1 rel rest) (cons (text_import rel) dirs) dirs)
+                     rest
                      (sided_forms sd)
                      w2)
                    ((Prod.mk (Prod.mk l2 ms) w3) (Prod.mk (Prod.mk l2 (some ms)) w3))))))))))))))
@@ -6241,8 +6322,21 @@
                ck
                w))
            (n (ck_sought l ck (sym "requirement") n s w)))
-         (match (load_decl l (im_fx_view i) s (derive_depth))
-           ((Prod.mk l2 f2) (ck_decl_done l2 (with Ck ck (im (im_with_fx i f2))) w))))))))))
+         ;; a registration the view holds, where the implementation made an entry of its own for
+         ;; that type and capability — `(derive T eq)` above the function the view names —: passed
+         ;; over, the implementation's own standing inside it and the view's for its consumers
+         (if
+           (bool_and (sym_eq h (sym "derive"))
+             (derive_met (fx_scope l (im_fx_view i)) (Load.env l) s))
+           (ck_decl_done l ck w)
+           (match (load_decl l (im_fx_view i) s (derive_depth))
+             ((Prod.mk l2 f2) (ck_decl_done l2 (with Ck ck (im (im_with_fx i f2))) w)))))))))))
+;; the derivation is refused here only as a duplicate: an entry for its type and capability
+;; stands already
+(fn derive_met ((sc Scope) (env CheckedEnv) (s SExpr)) Bool
+  (match (derive_form sc env s)
+    ((DvErr e _) (sym_eq e (sym "derive_duplicate")))
+    ((DvOk _) false)))
 ;; a parameter's discharge: the implementation's form for it — read already (checked when
 ;; read), or declared by a private file of the directory (match_private), or sought now among
 ;; the implementation's forms in file order
@@ -6449,14 +6543,16 @@
                          w2s))  ; the implementation's sidecar does not read: its load error, and the check ends
                       (_
                         (match
-                          (pre_register_file lfs (fx_as_impl f ifile (sided_autos sd))
-                            (sided_forms sd))
+                          (pre_register_file lfs
+                            (text_seen lfs ifile (sided_forms sd)
+                              (fx_as_impl f ifile (sided_autos sd)))
+                            (text_given lfs ifile (sided_forms sd)))
                           ((Prod.mk none lfr)
                            (Prod.mk
                              (Prod.mk (merge_impl_recs (ld_src_join l1 lfr) (ld_recs lfr)) none)
                              w2s))
                           ((Prod.mk (some f0) lfr)
-                           (match (impl_demand lfr f0 (sided_forms sd) w2s)
+                           (match (impl_demand lfr f0 (text_given lfs ifile (sided_forms sd)) w2s)
                              ((Prod.mk (Prod.mk lf1 false) w2d)
                               (Prod.mk
                                 (Prod.mk (merge_impl_recs (ld_src_join l1 lf1) (ld_recs lf1)) none)
@@ -6467,7 +6563,9 @@
                                   (some
                                     (Prod.mk lf1
                                       (ck_new
-                                        (make Im (view rest) (impl (sided_forms sd)) (done nil)
+                                        (make Im (view rest)
+                                          (impl (text_given lfs ifile (sided_forms sd)))
+                                          (done nil)
                                           (fx f0)
                                           (file ifile)
                                           (vparts (Fx.parts f))

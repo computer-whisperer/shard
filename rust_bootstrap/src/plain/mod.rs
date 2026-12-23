@@ -367,6 +367,13 @@ pub struct Tables {
     pub projs: HashMap<Name, facts::Proj>,
     /// a registered structure's constructor: its fields in order, true for runtime data
     pub ctor_rt: HashMap<Name, Vec<bool>>,
+    /// the decisions of equality a file or a view registered, `(derive T (eq by F))`: the
+    /// type, the procedure, the module that registered it, and whether it was the
+    /// implementation behind that module's view (scope.shard's derivation table, its entries
+    /// of that capability; an implementation's own entry stands in the check's fork alone)
+    pub eqs: Vec<(ETy, Name, Name, bool)>,
+    /// the view's module whose implementation is being read (`Loader::link_views`)
+    pub impl_of: Option<Name>,
     /// what was left unread: the identity (or the file), the reason
     pub unread: Vec<(Name, Unread)>,
 }
@@ -398,6 +405,27 @@ impl Tables {
     /// Does the scope see the identity registered under `module`?
     fn in_sight(&self, sc: &Scope, id: &str, module: &str) -> bool {
         sc.sees(module) || self.param_of.get(id).is_some_and(|v| sc.sees(v))
+    }
+
+    /// The registered decisions `=` reads at a type from this scope (scope.shard
+    /// derived_for): an entry is visible wherever its module is. An entry an implementation
+    /// made is in sight of that implementation alone — the loader holds it in the fork of
+    /// the implementation's check —, and there it stands in the place of an entry the view
+    /// holds for the same type (loader.shard ck_decl: the view's is passed over).
+    pub fn eqs_in_sight(&self, sc: &Scope) -> Vec<(ETy, Name)> {
+        let mut out = Vec::new();
+        for (ty, f, m, imp) in &self.eqs {
+            let inside = sc.tag == *m && self.impl_of.as_ref() == Some(m);
+            let seen = if *imp {
+                inside
+            } else {
+                sc.sees(m) && !(inside && self.eqs.iter().any(|(t2, _, m2, i2)| *i2 && m2 == m && t2 == ty))
+            };
+            if seen {
+                out.push((ty.clone(), f.clone()));
+            }
+        }
+        out
     }
 
     pub fn add_decl(&mut self, d: Decl) {
@@ -687,6 +715,25 @@ pub struct Loader {
     unlinked: Vec<Unlinked>,
     /// the modules of the files named on the command line, in order
     pub roots: Vec<Name>,
+    /// `--text-literal`: a string literal is the library's text, and a file whose
+    /// declarations hold one is given the text module's view (loader.shard text_asked)
+    text_literal: bool,
+}
+
+/// The name a file sees among its modules where its literals are the library's text
+/// (scope.shard text_marker): no file can bear it.
+pub const TEXT_MARKER: &str = "shard.text";
+
+/// Does a tree hold a string literal anywhere (sexpr.shard has_str)? An integer past the
+/// host parser's range stands in the forms as `(__big "DIGITS")` (`prelex`): no literal.
+fn has_str(v: &Value) -> bool {
+    if v.as_str().is_some() {
+        return true;
+    }
+    if head_sym(v) == Some("__big") {
+        return false;
+    }
+    as_list(v).is_some_and(|xs| xs.iter().any(|x| has_str(x)))
 }
 
 #[derive(Debug)]
@@ -852,7 +899,7 @@ impl Loader {
                 t.init_views.insert(n.clone(), (*np, ctors.clone()));
             }
         }
-        Loader { root: root.to_path_buf(), t, mods: HashMap::new(), stack: Vec::new(), unlinked: Vec::new(), roots: Vec::new() }
+        Loader { root: root.to_path_buf(), t, mods: HashMap::new(), stack: Vec::new(), unlinked: Vec::new(), roots: Vec::new(), text_literal: false }
     }
 
     /// A file named on the command line: under the root, spelled from the same base.
@@ -965,7 +1012,11 @@ impl Loader {
                 continue;
             }
             let forms = self.read_forms(&rel)?;
-            self.load_forms(&rel, u.scope, &forms)?;
+            // what the implementation registers is its own (`Tables::eqs_in_sight`)
+            let outer = self.t.impl_of.replace(u.scope.tag.clone());
+            let r = self.load_forms(&rel, u.scope, &forms);
+            self.t.impl_of = outer;
+            r?;
         }
         Ok(())
     }
@@ -986,6 +1037,23 @@ impl Loader {
         // the file's heads, before any body: a body cites what its file declares later
         for f in forms {
             read::pre_register(&mut self.t, &sc, f);
+        }
+        // under `--text-literal` a file whose declarations hold a string literal is read as
+        // if it imported the text module, `std/text` under the root, and sees the name under
+        // which a literal is the library's text (loader.shard text_asked: asked of every
+        // form that is no directive; the module's own files are never asked)
+        let own = rel.len() >= 2 && rel[0] == "std" && rel[1] == "text";
+        if self.text_literal && !own && forms.iter().any(|f| !matches!(head_sym(f), Some("import" | "use" | "trusts")) && has_str(f)) {
+            let dep = self.load_module(&["std".to_string(), "text".to_string()])?;
+            let m = self.mods.get(&dep).ok_or_else(|| LoadError(format!("{mp}: a string literal is the library's text, and std/text did not load")))?;
+            for v in &m.closure {
+                if !sc.vis.contains(v) {
+                    sc.vis.push(v.clone());
+                }
+            }
+            if !sc.vis.iter().any(|v| v == TEXT_MARKER) {
+                sc.vis.push(TEXT_MARKER.to_string());
+            }
         }
         // the directives where they stand (an import loads the module and makes its closure
         // visible, a use opens a prefix for the rest of the file); each other form with the
@@ -1075,7 +1143,7 @@ impl Loader {
 
 /// A closure loaded: the root files under `root`, read by the facts given
 /// for Init, every view linked.
-pub fn load(root: &Path, facts_file: Option<&Path>, files: &[PathBuf]) -> Result<Loader, LoadError> {
+pub fn load(root: &Path, facts_file: Option<&Path>, text_literal: bool, files: &[PathBuf]) -> Result<Loader, LoadError> {
     let facts = match facts_file {
         Some(p) => {
             let src = std::fs::read_to_string(p).map_err(|e| LoadError(format!("reading {}: {}", p.display(), e)))?;
@@ -1084,6 +1152,7 @@ pub fn load(root: &Path, facts_file: Option<&Path>, files: &[PathBuf]) -> Result
         None => HashMap::new(),
     };
     let mut l = Loader::new(root, facts);
+    l.text_literal = text_literal;
     for f in files {
         l.load_root_file(f)?;
     }

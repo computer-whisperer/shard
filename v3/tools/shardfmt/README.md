@@ -66,8 +66,9 @@ returns, and is the function the contract's `print` stands for. Its renderers ca
 they are three groups, each one definition by well-founded recursion: every function states a
 measure — the size of the node or list it is given, with a rank where one hands its argument on
 unchanged — and the 43 calls between them each owe a proof that the measure got smaller
-(`print/layout.shard`). The reader's half is linked: it is toolchain code, which has no meaning in
-the logic.
+(`print/layout.shard`). The reader's half is discharged as a definition too (`DISCHARGE
+tools.shardfmt.reads.reads_same defined`): it calls the toolchain's reader, whose functions the
+checker now reads as definitions. Nothing is stated of it, and the contract holds for any reader.
 
 ## What is not here
 
