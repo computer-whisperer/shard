@@ -133,16 +133,19 @@ The detail, file by file, is in `KERNEL.md`.
 - K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
   of the library's functions it calls: `v3/std/list.shard` — `List.append`, `List.reverse`,
   `List.length`, `List.take`, `List.drop`, `List.get?Internal`, and `List.map` at two
-  accessors —, and for a name's text, which is Init's `String`, Init's validator of a text
-  from bytes, `String.fromUTF8?` (`v3/std/utf8.shard`, handed its bytes by two functions
-  of `v3/std/bytes.shard`), where a name of the export is read, and `String.append` and
-  `Nat.repr` (`v3/std/string.shard`) for the names K composes itself: ruling 43). It is reviewed
+  accessors —, and for a name's text, which is the library's own (`v3/std/text`), that
+  module's programs: a text made of the bytes a literal writes and a text's bytes read, its
+  decision of well-formed UTF-8 where a name of the export is read, joining and a number's
+  digits for the names K composes itself, and its comparison where two names are compared.
+  That these are Lean's `String.fromUTF8?`, `String.append`, `Nat.repr`, `Int.repr` and
+  equality is proven in `v3/std/tie/text.shard`, which no program reads and CI checks; K's
+  run rests on the programs, not on that proof: rulings 43 and 61). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
 - The engine that runs K: the Rust bootstrap (about 6,900 lines and the Rust compiler; 5,300
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
-  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 178 lines, printed by
+  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 68 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
   compared with the bootstrap, not proven equal to it.
@@ -1695,9 +1698,25 @@ admitted that the logic does not derive.
     `import`), and a module a program makes in memory given the text module as a file is,
     no program asked for it (`DECISIONS.md`, Files, modules and views). Left as it was, and
     said to the owner: a file's check under `--proved` writes no record of a file that sees
-    a view, which a file that holds a literal then does (ruling 60's open point). Not built:
-    the switch — a literal so read in every load, K's names and the toolchain's calls on the
-    library's text, `string.shard` and `utf8.shard` gone, §4's sentence (`OPEN.md` §3).
+    a view, which a file that holds a literal then does (ruling 60's open point). The switch
+    was then put with the mend of a defect in the order of a load's roots, as a sequence —
+    the mend, the merges of two branches, the switch as one commit shown before it is
+    pushed —, and the owner: "go ahead with option 1 for the fix, then merge, then build the
+    switch." (A bare assent to a stated sequence: a checkpoint.) Built of it: the flag gone,
+    a literal the library's text in every load and to the Rust reader; K's symbol file and
+    every toolchain source on the library's text; no row for `=` at a type by its name in
+    any reader; the table of Init's facts the Rust reader goes by printed again, 68 rows
+    where it had 178, none of Lean's text; and §4's sentence, with two of the module's
+    programs that the wording put to the owner had left out and K runs — a text made of the
+    bytes a literal writes, a text's bytes read —, said to the owner with the build. The
+    agent's, reported with it as departures: `string.shard` and `utf8.shard` are not gone
+    but moved whole beside the tie (`v3/std/tie/`), which cites their equations; a proof
+    that had computed a literal's bytes cites a lemma over the view's requirement; and what
+    the lean of point (2) did not say — the module's VIEW is given, its implementation is
+    linked only where its directory is among a load's roots, so that every command which
+    runs a program names it, before a file whose proofs run a tactic library — put to the
+    owner as a decision with the build, with the defect it uncovered: a module's check
+    stands on what its consumer's line had read (`OPEN.md` §1 and §3).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts
@@ -1832,7 +1851,7 @@ admitted that the logic does not derive.
     Files, modules and views). Open, each with who needs it in `OPEN.md` §1: a view's
     function with a type parameter, and a function that takes a function, neither of which
     stands behind a view today. Built of it: the library's text (`v3/std/text`; ruling 61).
-    The other twelve files are plain files still.
+    The other files are plain files still.
 
 65. *A proof is searched for by the engine running a checker written in shard; the judge held
     outside the engine is a stopgap, and each finder of proofs stays until the checker beats

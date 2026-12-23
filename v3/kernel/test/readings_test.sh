@@ -33,10 +33,11 @@
 #     proof and a refuted row are refused — nothing checks them — and the same row without a
 #     proof is a program;
 # (5) the reading of a build, `load.shard --unchecked`, over v3/pins/readings/build.shard: a
-#     load without the flag defines `total` and refuses `mistyped`, a String where a list is
-#     declared, and `main` after it; under the flag each of the five fns is a program
-#     (`why=unchecked route=e_first`), nothing is defined or refused, and the program runs to
-#     its two lines — the type error is compiled, not refused. What a load without the flag
+#     load without the flag defines `total` and refuses `mistyped`, a list of integers where
+#     one of naturals is declared, and `main` after it; under the flag each of the six fns is
+#     a program (`why=unchecked route=e_first`), nothing is defined or refused, and the
+#     program runs to its two lines, the text module's directory among the roots, which links
+#     its literals' text — the type error is compiled, not refused. What a load without the flag
 #     checks, the flag passes over, as the bootstrap's reader does (build_proof.shard): a proof
 #     written inside a fn — `first`, a definition without the flag, is its program under it,
 #     the same text —; the equations of a realize and the theorems its clause names —
@@ -107,7 +108,7 @@ checks=$((checks+1)); grep -Eq "^BOTH $M\.field_at_constant unread: function_val
 checks=$((checks+1)); grep -Eq "^BOTH $M\.proof_captures differs: typed: fn proof_captures 0 \(Nat Nat\) Nat \([a-z_]*proof_captures_lam_1_1 #1 #0\) \| plain: fn proof_captures 0 \(Nat Nat\) Nat \([a-z_]*proof_captures_lam_1_0 #0\)\$" "$OUT/both.txt" || { bad "the local a proof alone names is not reported with the two programs"; grep -E "^BOTH $M\.proof_captures " "$OUT/both.txt" | cut -c1-300; }
 checks=$((checks+1)); grep -Eq "^BOTH $M\.proof_captures\.lam_1 differs: typed: fn lam_1 0 \(Nat Nat\) Nat 0 \| plain: fn lam_1 0 \(Nat\) Nat 0\$" "$OUT/both.txt" || { bad "the lifted lambda is not reported with its two programs"; grep -E "^BOTH $M\.proof_captures\.lam_1 " "$OUT/both.txt" | cut -c1-300; }
 n=$(grep -c '^BOTH ' "$OUT/both.txt")
-checks=$((checks+1)); [ "$n" = 79 ] || { bad "$n BOTH records, not the seventy-nine of the fixture: its sixty-six programs and the thirteen instances they take"; grep '^BOTH ' "$OUT/both.txt" | cut -c1-120; }
+checks=$((checks+1)); [ "$n" = 80 ] || { bad "$n BOTH records, not the eighty of the fixture: its sixty-seven programs and the thirteen instances they take"; grep '^BOTH ' "$OUT/both.txt" | cut -c1-120; }
 # each instance read from its template's source is the program the erasure of the elaborated body gives
 checks=$((checks+1)); [ "$(grep '^BOTH ' "$OUT/both.txt" | grep -c '\.of\..* same$')" = 13 ] || { bad "the fixture's thirteen instances are not each read the same both ways"; grep '^BOTH ' "$OUT/both.txt" | grep '\.of\.' | grep -v ' same$' | cut -c1-300; }
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT $F > "$OUT/plain.txt" 2>&1; rc=$?
@@ -116,7 +117,7 @@ checks=$((checks+1)); if grep -q '^BOTH ' "$OUT/plain.txt"; then bad "a load wit
 
 # ---- (3) the classifier's program, run
 printf '%s\n' 'Nat.sub: ok' 'Int.ediv: ok' 'Int.emod: ok' 'natAbs then Nat.sub: ok' 'a comparison is a Bool: ok' 'a derived equality: ok' 'a lifted lambda: ok' 'a package: ok' 'numeral rows: ok' 'ok' > "$OUT/want.txt"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run pins.readings.main.main $F > "$OUT/run.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run pins.readings.main.main v3/std/text $F > "$OUT/run.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || bad "the run failed (exit $rc)"
 checks=$((checks+1)); cmp -s "$OUT/run.txt" "$OUT/want.txt" || { bad "the run's lines are not the ten expected"; cut -c1-200 "$OUT/run.txt" | head -10; }
 
@@ -133,15 +134,17 @@ B='pins\.readings\.build'
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/pins/readings/build.shard > "$OUT/b_checked.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 2 ] || bad "the checked load of the build fixture exits $rc, not 2 (mistyped and main refused)"
 checks=$((checks+1)); grep -Eq "^DEFINE $B\.total " "$OUT/b_checked.txt" || { bad "total is not a definition in the checked load"; grep -E "$B\.total" "$OUT/b_checked.txt" | cut -c1-300; }
-checks=$((checks+1)); grep -Eq "^REFUSE $B\.mistyped type_mismatch: expected \(List\.\{0\} Nat\), found String\$" "$OUT/b_checked.txt" || { bad "the type error is not refused in the checked load"; grep -E "$B\.mistyped" "$OUT/b_checked.txt" | cut -c1-300; }
+checks=$((checks+1)); grep -Eq "^REFUSE $B\.mistyped type_mismatch: expected \(List\.\{0\} Nat\), found \(List\.\{0\} Int\)\$" "$OUT/b_checked.txt" || { bad "the type error is not refused in the checked load"; grep -E "$B\.mistyped" "$OUT/b_checked.txt" | cut -c1-300; }
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked v3/pins/readings/build.shard > "$OUT/b_unchecked.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the load under --unchecked failed (exit $rc)"; grep -E '^(READ-ERROR|LOAD-ERROR|REFUSE|LOAD:)' "$OUT/b_unchecked.txt" | head -5 | cut -c1-300; }
-for f in say total mistyped report main; do
+for f in say total ints mistyped report main; do
   checks=$((checks+1)); grep -Eq "^RUNNABLE fn $B\.$f why=unchecked route=e_first\$" "$OUT/b_unchecked.txt" || { bad "$f is not a program alone under --unchecked"; grep -E "$B\.$f( |\$)" "$OUT/b_unchecked.txt" | cut -c1-300; }
 done
-checks=$((checks+1)); if grep -Eq '^(DEFINE|REFUSE) ' "$OUT/b_unchecked.txt"; then bad "a load under --unchecked defines or refuses"; grep -E '^(DEFINE|REFUSE) ' "$OUT/b_unchecked.txt" | head -3 | cut -c1-300; fi
-printf '%s\n' 'total: ok' 'a String where a list is declared: its bytes' > "$OUT/b_want.txt"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --run pins.readings.build.main v3/pins/readings/build.shard > "$OUT/b_run.txt" 2>&1; rc=$?
+# of the fixture's own: the text module's view, which the fixture is given for its literals,
+# states definitions in full, and a view's definitions are made under the flag too
+checks=$((checks+1)); if grep -Eq "^(DEFINE|REFUSE) $B\." "$OUT/b_unchecked.txt"; then bad "a load under --unchecked defines or refuses a fn of the fixture"; grep -E "^(DEFINE|REFUSE) $B\." "$OUT/b_unchecked.txt" | head -3 | cut -c1-300; fi
+printf '%s\n' 'total: ok' 'integers where naturals are declared: their numbers' > "$OUT/b_want.txt"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --run pins.readings.build.main v3/pins/readings/build.shard v3/std/text > "$OUT/b_run.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || bad "the run under --unchecked failed (exit $rc)"
 checks=$((checks+1)); cmp -s "$OUT/b_run.txt" "$OUT/b_want.txt" || { bad "the run under --unchecked does not print the two lines expected"; cut -c1-200 "$OUT/b_run.txt" | head -5; }
 P='pins\.readings\.build_proof'

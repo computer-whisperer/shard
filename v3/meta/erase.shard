@@ -37,6 +37,7 @@
 (use meta.Scope)
 (use meta.Vis)
 (use ast.sexpr.SExpr)
+(use std.text)
 
 ;; the module a constant registers under: its declaring module, else Init
 (fn decl_module ((sc Scope) (n Name)) Name
@@ -512,13 +513,13 @@
 (type BRole (BType) (BErased) (BData EType) (BStatic Int))
 (type TBind (TBind Name BRole Expr))  ; the binder's name, role, local
 (type Tele (Tele (List Level) (List TBind) EType Expr))  ; levels, binders in order, the result's E type and L type
-(type TeleRes (TeleOk W ESt Tele) (TeleErr Symbol String))
+(type TeleRes (TeleOk W ESt Tele) (TeleErr Symbol Text))
 ;; the telescope of a constant at its solved levels, its binders opened as locals (kept in W)
 (fn tele_of ((w W) (es ESt) (sc Scope) (info ConstantInfo)) TeleRes
   (match (type_at_levels w info)
     ((Prod.mk w1 none)
      (TeleErr (sym "realize_signature")
-       (String.append (sym_str (name_sym (ci_name info)))
+       (Text.append (sym_str (name_sym (ci_name info)))
          ": its universe parameters do not solve to Type")))
     ((Prod.mk w1 (some (Prod.mk ls ty))) (tele_walk w1 es sc ty nil ls (budget_depth)))))
 (fn tele_walk ((w W) (es ESt) (sc Scope) (ty Expr) (acc (List TBind)) (ls (List Level)) (fuel Int))
@@ -531,7 +532,7 @@
      (match (binder_role w1 es sc dom (tparams_of acc) (budget_depth))
        ((Prod.mk (Prod.mk w2 es2) none)
         (TeleErr (sym "realize_signature")
-          (String.append (sym_str (name_sym n))
+          (Text.append (sym_str (name_sym n))
             ": a binder that is neither a type parameter, a proposition nor an E type")))
        ((Prod.mk (Prod.mk w2 es2) (some role))
         (match (w_local w2 n dom)
@@ -552,7 +553,7 @@
   (match (type_at_levels w info)
     ((Prod.mk w1 none)
      (TeleErr (sym "realize_signature")
-       (String.append (sym_str (name_sym (ci_name info)))
+       (Text.append (sym_str (name_sym (ci_name info)))
          ": its universe parameters do not solve to Type")))
     ((Prod.mk w1 (some (Prod.mk ls ty))) (tele_params w1 es sc ty nil ls k (budget_depth)))))
 (fn tele_params
@@ -820,7 +821,7 @@
   (match s
     ((SSym x) (scan_name w es sc x))
     ((SSymU x _) (scan_name w es sc x))
-    ((SStr _) (scan_name w es sc (sym "List")))  ; "…" is a String: its bytes as List cells
+    ((SStr _) (scan_ind w es sc (n1 (sym "List"))))  ; "…" is the library's text, made of its bytes as Init's List cells: by identity
     ((SList xs) (scan_list w es sc xs))
     (_ (Prod.mk w es))))
 (fn scan_list ((w W) (es ESt) (sc Scope) (xs (List SExpr))) (Prod W ESt)
@@ -845,6 +846,13 @@
              ((Prod.mk (Prod.mk w1 es1) _) (Prod.mk w1 es1))))
           (_ (Prod.mk w es))))
        (_ (Prod.mk w es))))))
+;; Init's inductive type `k` by its identity, whatever the file's scope makes of its spelling
+(fn scan_ind ((w W) (es ESt) (sc Scope) (k Name)) (Prod W ESt)
+  (match (env_find (w_env w) k)
+    ((some (InductInfo _ _ _ _ _ _ _ _ _))
+     (match (ind_eligible w es sc k nil (budget_depth))
+       ((Prod.mk (Prod.mk w1 es1) _) (Prod.mk w1 es1))))
+    (_ (Prod.mk w es))))
 (fulfills scan_sexpr.dec_1 (by (intro w es sc s xs h) (rw h) (rw SExpr.size.eq_5) (arith)))
 (fulfills scan_list.dec_1 (by (intro w es sc xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 (fulfills scan_list.dec_2

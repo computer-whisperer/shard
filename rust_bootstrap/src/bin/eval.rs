@@ -47,30 +47,23 @@ fn main() -> ExitCode {
         .unwrap_or(ExitCode::from(2))
 }
 
-const USAGE: &str = "usage: eval direct [--root DIR] [--facts FILE] [--text-literal] [--std-root DIR] <app.shard> [args…] | eval dump [--root DIR] [--facts FILE] [--text-literal] [--std-root DIR] <file.shard>…";
+const USAGE: &str = "usage: eval direct [--root DIR] [--facts FILE] [--std-root DIR] <app.shard> [args…] | eval dump [--root DIR] [--facts FILE] [--std-root DIR] <file.shard>…";
 
 /// The options before the first file: the root (`v3` where none is named), the table
 /// of Init's facts (the root's own, `kernel/init.facts`, where none is named and the root
-/// has one), whether a string literal is read as the library's text (`--text-literal`:
-/// docs/LAW.md §6, 61; the flag goes when it is so in every reading), and the library's
+/// has one), and the library's
 /// root (`--std-root`: where every path that begins `std/` is read, in place of the root —
 /// loader.shard `root_path`); then what follows them.
 struct Options<'a> {
     root: PathBuf,
     facts: Option<PathBuf>,
-    text: bool,
     std_root: Option<PathBuf>,
     rest: &'a [OsString],
 }
 
 fn options(args: &[OsString]) -> Option<Options<'_>> {
-    let (mut root, mut facts, mut text, mut std_root, mut i) = (PathBuf::from("v3"), None, false, None, 0);
-    while i < args.len() && (args[i] == "--root" || args[i] == "--facts" || args[i] == "--text-literal" || args[i] == "--std-root") {
-        if args[i] == "--text-literal" {
-            text = true;
-            i += 1;
-            continue;
-        }
+    let (mut root, mut facts, mut std_root, mut i) = (PathBuf::from("v3"), None, None, 0);
+    while i < args.len() && (args[i] == "--root" || args[i] == "--facts" || args[i] == "--std-root") {
         let v = PathBuf::from(args.get(i + 1)?);
         if args[i] == "--root" {
             root = v;
@@ -87,7 +80,7 @@ fn options(args: &[OsString]) -> Option<Options<'_>> {
             facts = Some(own);
         }
     }
-    Some(Options { root, facts, text, std_root, rest: &args[i..] })
+    Some(Options { root, facts, std_root, rest: &args[i..] })
 }
 
 fn run() -> ExitCode {
@@ -96,7 +89,7 @@ fn run() -> ExitCode {
     // as they were given.
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let mode = args.first().and_then(|a| a.to_str());
-    let Some(Options { root, facts, text, std_root, rest }) = (if matches!(mode, Some("direct" | "dump")) { options(&args[1..]) } else { None }) else {
+    let Some(Options { root, facts, std_root, rest }) = (if matches!(mode, Some("direct" | "dump")) { options(&args[1..]) } else { None }) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
@@ -111,7 +104,7 @@ fn run() -> ExitCode {
     } else {
         (vec![PathBuf::from(&rest[0])], rest[1..].to_vec())
     };
-    let l = match plain::load(&root, facts.as_deref(), text, std_root.as_deref(), &files) {
+    let l = match plain::load(&root, facts.as_deref(), std_root.as_deref(), &files) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("error loading entrypoint closure: {}", e);

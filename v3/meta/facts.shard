@@ -46,19 +46,19 @@
 (use meta.Vis)
 (use kernel.sym)
 (use kernel.util)
+(use std.text)
 
 ;; the table for these constants of Init (each named once), over the load's environment and
 ;; E table; STATED the theorems that load took by their statements (loader.shard Load.stated)
 (fn facts_lines ((es ESt) (env CheckedEnv) (names (List Name)) (stated (IntMap (List Name))))
-  (List String)
+  (List Text)
   (let ((sc (scope_of Anon Anon nil VisAll)))
     (dm_sort
       (facts_each es sc env stated (facts_closure es sc env names IMEmpty nil (facts_rounds))))))
 ;; two tables as one: sorted (by their bytes, dump.shard's sort), a line both hold once (a linked implementation's fork fetched
 ;; what the main line did not, and both fetched what the view cites)
-(fn facts_join ((a (List String)) (b (List String))) (List String)
-  (facts_once (dm_sort (append a b))))
-(fn facts_once ((ls (List String))) (List String)
+(fn facts_join ((a (List Text)) (b (List Text))) (List Text) (facts_once (dm_sort (append a b))))
+(fn facts_once ((ls (List Text))) (List Text)
   (measure (struct ls))
   (match ls
     ((cons x (cons y r)) (if (= x y) (facts_once (cons y r)) (cons x (facts_once (cons y r)))))
@@ -140,7 +140,7 @@
 (fulfills facts_closure.dec_1 (by (intro p h fresh seen1 hf) (apply natAbs_lt (arith) (arith))))
 
 (fn facts_each ((es ESt) (sc Scope) (env CheckedEnv) (stated (IntMap (List Name))) (ns (List Name)))
-  (List String)
+  (List Text)
   (measure (struct ns))
   (match ns
     (nil nil)
@@ -154,7 +154,7 @@
     ((some b) (mem_name n b))))
 (fn fact_line
   ((es ESt) (sc Scope) (env CheckedEnv) (stated (IntMap (List Name))) (n Name) (info ConstantInfo))
-  String
+  Text
   (let ((prop (if (ends_in_prop (ci_type info)) "p" "-")) (r (Rd.Rd es sc env nil none true)))
     (match info
       ((InductInfo _ _ _ _ ctors _ _ _ _)
@@ -164,7 +164,7 @@
            (if (rep_row n) "row"
            (match (facts_view es sc env n)
              ((some (EInd _ np cdefs))
-              (fact_group (String.append "e " (String.append (Nat.repr np) (fact_ctors cdefs)))))
+              (fact_group (Text.append "e " (Text.append (Text.ofNat np) (fact_ctors cdefs)))))
              (_ "none")))))))
       ((CtorInfo _ ind _ _ _ _)
        (fact "ctor" n
@@ -178,82 +178,81 @@
            (match (proj_fn_of v 0)
              ((some (Prod.mk (Prod.mk sn i) depth))
               (fact_group
-                (String.append (sym_str (name_sym sn))
-                  (String.append " "
-                    (String.append (Nat.repr i) (fact_explicit (pi_explicit (ci_type info) depth)))))))
+                (Text.append (sym_str (name_sym sn))
+                  (Text.append " "
+                    (Text.append (Text.ofNat i) (fact_explicit (pi_explicit (ci_type info) depth)))))))
              (none "-")))))
       ((ThmInfo _ _ _) (fact "thm" n (list prop)))
       ((AxiomInfo _ _) (fact (if (fact_stated stated n) "thm" "axiom") n (list prop)))
       ((OpaqueInfo _ _ _ _) (fact "opaque" n (list prop)))
       (_ (fact "other" n (list prop))))))
 ;; (KIND NAME PART…)
-(fn fact ((kind String) (n Name) (parts (List String))) String
-  (String.append "("
-    (String.append kind
-      (String.append " "
-        (String.append (sym_str (name_sym n)) (String.append (fact_parts parts) ")"))))))
-(fn fact_parts ((ps (List String))) String
+(fn fact ((kind Text) (n Name) (parts (List Text))) Text
+  (Text.append "("
+    (Text.append kind
+      (Text.append " " (Text.append (sym_str (name_sym n)) (Text.append (fact_parts parts) ")"))))))
+(fn fact_parts ((ps (List Text))) Text
   (measure (struct ps))
   (match ps
     (nil "")
-    ((cons p r) (String.append " " (String.append p (fact_parts r))))))
-(fn fact_group ((inner String)) String (String.append "(" (String.append inner ")")))
+    ((cons p r) (Text.append " " (Text.append p (fact_parts r))))))
+(fn fact_group ((inner Text)) Text (Text.append "(" (Text.append inner ")")))
 ;; names separated by spaces
-(fn fact_names ((ns (List Name))) String
+(fn fact_names ((ns (List Name))) Text
   (measure (struct ns))
   (match ns
     (nil "")
     ((cons n nil) (sym_str (name_sym n)))
-    ((cons n r) (String.append (sym_str (name_sym n)) (String.append " " (fact_names r))))))
-(fn fact_flags ((fs (Option (List (Prod Bool Symbol))))) String
+    ((cons n r) (Text.append (sym_str (name_sym n)) (Text.append " " (fact_names r))))))
+(fn fact_flags ((fs (Option (List (Prod Bool Symbol))))) Text
   (match fs
     (none "-")
     ((some flags) (fact_group (fact_flag_list flags true)))))
-(fn fact_flag_list ((fs (List (Prod Bool Symbol))) (first Bool)) String
+(fn fact_flag_list ((fs (List (Prod Bool Symbol))) (first Bool)) Text
   (measure (struct fs))
   (match fs
     (nil "")
     ((cons (Prod.mk explicit role) r)
-     (String.append (if first "" " ")
-       (String.append "("
-         (String.append (if explicit "x" "i")
-           (String.append " "
-             (String.append
+     (Text.append (if first "" " ")
+       (Text.append "("
+         (Text.append (if explicit "x" "i")
+           (Text.append " "
+             (Text.append
                (if (sym_eq role (sym "keep")) "k"
                (if (sym_eq role (sym "drop")) "d"
                "p"))
-               (String.append ")" (fact_flag_list r false))))))))))
-(fn fact_bools ((bs (List Bool))) String
+               (Text.append ")" (fact_flag_list r false))))))))))
+(fn fact_bools ((bs (List Bool))) Text
   (measure (struct bs))
   (match bs
     (nil "")
     ((cons b nil) (if b "t" "f"))
-    ((cons b r) (String.append (if b "t " "f ") (fact_bools r)))))
-(fn fact_explicit ((bs (List Bool))) String
+    ((cons b r) (Text.append (if b "t " "f ") (fact_bools r)))))
+(fn fact_explicit ((bs (List Bool))) Text
   (measure (struct bs))
   (match bs
     (nil "")
-    ((cons b r) (String.append (if b " x" " i") (fact_explicit r)))))
-(fn fact_ctors ((cs (List ECtorDef))) String
+    ((cons b r) (Text.append (if b " x" " i") (fact_explicit r)))))
+(fn fact_ctors ((cs (List ECtorDef))) Text
   (measure (struct cs))
   (match cs
     (nil "")
     ((cons (ECtorDef c fts) r)
-     (String.append " ("
-       (String.append (sym_str (name_sym c))
-         (String.append (fact_types fts) (String.append ")" (fact_ctors r))))))))
-(fn fact_types ((ts (List EType))) String
+     (Text.append " ("
+       (Text.append (sym_str (name_sym c))
+         (Text.append (fact_types fts) (Text.append ")" (fact_ctors r))))))))
+(fn fact_types ((ts (List EType))) Text
   (measure (List_EType.size ts))
   (match ts
     (nil "")
-    ((cons t r) (String.append " " (String.append (fact_type t) (fact_types r))))))
-(fn fact_type ((t EType)) String
+    ((cons t r) (Text.append " " (Text.append (fact_type t) (fact_types r))))))
+(fn fact_type ((t EType)) Text
   (measure (EType.size t))
   (match t
-    ((ETVar i) (Nat.repr i))
+    ((ETVar i) (Text.ofNat i))
     ((ETCon n nil) (sym_str (name_sym n)))
     ((ETCon n as)
-     (String.append "(" (String.append (sym_str (name_sym n)) (String.append (fact_types as) ")"))))))
+     (Text.append "(" (Text.append (sym_str (name_sym n)) (Text.append (fact_types as) ")"))))))
 (fulfills fact_types.dec_1 (by (intro ts t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
 (fulfills fact_types.dec_2 (by (intro ts t r h) (rw h) (rw List_EType.size.eq_2) (arith)))
 (fulfills fact_type.dec_1 (by (intro t n as h) (rw h) (rw EType.size.eq_1) (arith)))

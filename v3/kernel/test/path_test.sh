@@ -29,10 +29,10 @@ for d in "REALIZE List.length supplied" "REALIZE List.get?Internal supplied" "DE
   checks=$((checks+1)); grep -q "^$d" "$OUT/load.txt" || bad "missing record: $d"
 done
 s=$(date +%s)
-checks=$((checks+1)); [ "$(load --run $ENTRY "$MAIN" -- 2 2>&1 | tail -1)" = "4" ] || bad "read at index 2 is not 4"
+checks=$((checks+1)); [ "$(load --run $ENTRY v3/std/text "$MAIN" -- 2 2>&1 | tail -1)" = "4" ] || bad "read at index 2 is not 4"
 t_run=$(secs $s)
-checks=$((checks+1)); [ "$(load --run $ENTRY "$MAIN" -- 7 2>&1 | tail -1)" = "6" ] || bad "read at index 7 is not 6"
-checks=$((checks+1)); [ "$(load --run $ENTRY "$MAIN" -- 8 2>&1 | tail -1)" = "-" ] || bad "read past the end is not -"
+checks=$((checks+1)); [ "$(load --run $ENTRY v3/std/text "$MAIN" -- 7 2>&1 | tail -1)" = "6" ] || bad "read at index 7 is not 6"
+checks=$((checks+1)); [ "$(load --run $ENTRY v3/std/text "$MAIN" -- 8 2>&1 | tail -1)" = "-" ] || bad "read past the end is not -"
 echo "path_test: the path composes — load $t_load s, run $t_run s"
 
 # ---- the breaks ------------------------------------------------------------------------------
@@ -48,7 +48,7 @@ sed 's/(Fin.mk i h)/(Fin.mk i)/' v3/examples/path/path.shard > "$SCRATCH/no_proo
 load "$SCRATCH/no_proof.shard" > "$OUT/b2b.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" != 0 ] && grep -q "^REFUSE .*\.at " "$OUT/b2b.txt" || { bad "the Fin.mk without its proof was not refused (exit $rc)"; grep -E 'REFUSE' "$OUT/b2b.txt" | head -3 | cut -c1-300; }
 # 3. an invalid raw argument
-load --run $ENTRY "$MAIN" -- x > "$OUT/b3.txt" 2>&1; rc=$?
+load --run $ENTRY v3/std/text "$MAIN" -- x > "$OUT/b3.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 6 ] && grep -q '^RUN: argument 1 not_a_nat: x' "$OUT/b3.txt" || { bad "a non-number was not refused at the entry (exit $rc)"; tail -2 "$OUT/b3.txt" | cut -c1-300; }
 
 echo "path_test: $checks checks, $fail failed"

@@ -109,7 +109,6 @@ pub fn c_type(t: &Tables, tys: &[Option<ETy>], tm: &Tm) -> Option<ETy> {
         Tm::BVar(i) => tys.len().checked_sub(1 + *i).and_then(|k| tys[k].clone()),
         Tm::Lit(Lit::Nat(_)) => Some(con("Nat")),
         Tm::Lit(Lit::Int(_)) => Some(con("Int")),
-        Tm::Lit(Lit::Str(_)) => Some(con("String")),
         Tm::Ctor(c, args) => {
             let Some(EInfo::Ctor { ind, .. }) = t.einfo(c) else { return None };
             match t.ctor_fields(c) {
@@ -216,7 +215,6 @@ pub fn own_type(t: &Tables, tys: &[Option<ETy>], tm: &Tm) -> Option<ETy> {
     match tm {
         Tm::BVar(i) => tys.len().checked_sub(1 + *i).and_then(|k| tys[k].clone()),
         Tm::Lit(Lit::Nat(_)) | Tm::Lit(Lit::Int(_)) => None,
-        Tm::Lit(Lit::Str(_)) => Some(con("String")),
         Tm::Ctor(c, args) => {
             let Some(EInfo::Ctor { ind, .. }) = t.einfo(c) else { return None };
             match t.ctor_fields(c) {
@@ -675,8 +673,7 @@ fn settle_prim(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, p: S
 }
 
 /// A comparison as the test an `if` reads: the primitive at Nat and Int;
-/// `=` at Init's Bool the test over its operands; at Init's String the call
-/// of Init's decision, `String.decEq`, where the closure gives it a program;
+/// `=` at Init's Bool the test over its operands;
 /// at a type with one registered decision in sight (`Tables::eqs_in_sight`)
 /// the call of that decision. `ty` is the type the operands were read at —
 /// the first operand's, or the second's where the first is numerals alone —
@@ -689,9 +686,6 @@ fn settle_prim(t: &Tables, dv: &Dv, tys: &[Option<ETy>], exp: &Option<ETy>, p: S
 fn cmp_cond(t: &Tables, dv: &Dv, p: &str, ty: &Option<ETy>, seen: (Option<ETy>, Option<ETy>), a: Tm, b: Tm) -> R<Tm> {
     if p == "=" && is_named(ty, "Bool") {
         return Ok(bool_eq_cond(a, b));
-    }
-    if p == "=" && is_named(ty, "String") && t.find_decl("String.decEq").is_some() {
-        return Ok(Tm::Call("String.decEq".to_string(), vec![a, b]));
     }
     if p == "=" && !is_named(ty, "Nat") && !is_named(ty, "Int") {
         if let Some(ty) = ty {

@@ -18,7 +18,7 @@ bad() { echo "$NAME: $*"; fail=$((fail+1)); }
 LOAD=("$EVAL" direct v3/tools/load.shard --root v3 --init "$EXPORT" --init-index "$INDEX")
 M=v3/models/x86
 # the model's runner: `run STEPS FILE…` prints a line for each file, `wrap BYTES FILE…` writes files
-RUN=("${LOAD[@]}" --run models.x86.run_main.main $M/run_main.shard --)
+RUN=("${LOAD[@]}" --run models.x86.run_main.main $M/run_main.shard v3/std/text --)
 onchip=0; [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ] && onchip=1
 no_chip() { [ $onchip = 1 ] || echo "$NAME: not an x86-64 Linux machine: the processor's runs are skipped"; }
 # a file run by the processor: `exit N`, or `killed` where the shell reports a signal

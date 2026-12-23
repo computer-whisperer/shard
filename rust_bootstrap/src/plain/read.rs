@@ -705,13 +705,14 @@ fn read_et(cx: &Cx, r: &Rd, s: &Value) -> R<Tm> {
     if let Some(k) = int_of(s)? {
         return Ok(Tm::Lit(num_lit(k)));
     }
-    // "…": a String — its UTF-8 bytes as Init's List cells; where the file's literals are
-    // the library's text, the call of the text module's function from bytes at those cells
+    // "…": the library's text — the call of the text module's function from bytes at the
+    // bytes written, Init's List cells. A reading that was not given the text module (the
+    // module's own files) has no literal
     if let Some(bs) = s.as_str() {
         if cx.sc.sees(super::TEXT_MARKER) {
             return text_literal(cx, bs.as_bytes());
         }
-        return Ok(Tm::Lit(Lit::Str(bs.as_bytes().to_vec())));
+        return unread("no_text", "a string literal is the library's text (std/text), and this reading was not given the text module");
     }
     if let Some(x) = s.as_symbol() {
         return read_esym(cx, r, x);
@@ -751,25 +752,34 @@ fn read_all(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Vec<Tm>> {
     args.iter().map(|a| read_et(cx, r, a)).collect()
 }
 
-/// The two-constructor type `List` resolves to: its nil, its cons.
 /// A string literal as the library's text (classify.shard read_etext): the call of
 /// `std.text.Text.fromUTF8` at the bytes written, Init's List cells of numbers. The
 /// evidence the function takes in the logic is no part of a program.
+///
+/// Both are taken BY IDENTITY, as the elaborator's term has them (elab.shard elab_text): the
+/// text module's function and Init's `List`, whatever the file's scope makes of those
+/// spellings — a file's own type `List`, or its own function of the module's dotted name,
+/// changes nothing of what its literals are.
 fn text_literal(cx: &Cx, bs: &[u8]) -> R<Tm> {
-    let (nl, cs) = list_in_scope(cx)?;
+    let (nl, cs) = match cx.t.einfo("List") {
+        Some(EInfo::Ind { ctors, .. }) if ctors.len() == 2 => (ctors[0].clone(), ctors[1].clone()),
+        _ => return unread("no_list", "a string literal needs Init's List"),
+    };
     let mut acc = Tm::Ctor(nl, vec![]);
     for b in bs.iter().rev() {
         acc = Tm::Ctor(cs.clone(), vec![Tm::Lit(Lit::Nat(crate::ast::IntLit::from(*b))), acc]);
     }
-    let hs = cx.t.e_values(cx.sc, "std.text.Text.fromUTF8");
-    match hs.as_slice() {
+    let id = "std.text.Text.fromUTF8";
+    match cx.t.einfo(id) {
         // the function's written binders are the bytes and their evidence; a call's runtime
         // argument is the bytes alone
-        [(id, EInfo::Fn(2))] | [(id, EInfo::Sig(2))] => Ok(Tm::Call(id.clone(), vec![acc])),
+        Some(EInfo::Fn(2)) | Some(EInfo::Sig(2)) => Ok(Tm::Call(id.to_string(), vec![acc])),
         _ => unread("no_text", "a string literal is the library's text, and std.text.Text.fromUTF8 is not in sight"),
     }
 }
 
+/// The two-constructor type `List` resolves to in the file's scope: its nil, its cons —
+/// what a `(list …)` is built of.
 fn list_in_scope(cx: &Cx) -> R<(Name, Name)> {
     let id = type_ident(cx, "List")?;
     match cx.t.einfo(&id) {
