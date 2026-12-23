@@ -30,10 +30,32 @@
 ;;; for the goal (`goal_term`), which K is not asked about. A line a theorem,
 ;;; `MEASURED NAME found|none asked=A steps=S passed=P states=N`, then
 ;;; `FINDPROOF: found again F of N`. Exit: the load's failures.
+;;;   findproof … --checker [--budget N] FILE…        findproof … --both FILE…
+;;; `--checker`: THE PROOF IS LOOKED FOR BY A CHECKER WRITTEN IN SHARD that the search's
+;;; machine runs (v3/search/proof/check.shard, asked through checker.shard; `docs/LAW.md` §6,
+;;; 65), in the judge's place: the theorem handed over as plain data, the proof the unknown,
+;;; what is found run again by the toolchain's steps and closed as the judge's is. A line a
+;;; question, `CHECKER FIND: VERDICT … work=W … picks=N lacks=K replay=ok|refused|none` — the
+;;; search's own verdict with its work in function entries, the actions of the proof found,
+;;; and whether the toolchain's steps took it. `--budget`: the function entries a question may
+;;; take. With `--measure` the line is `MEASURED NAME found|none` and the same. `--show`:
+;;; before a question's line the search's own records — the problem as the checker was given
+;;; it (`ARG 0`, plain terms) and the proof found (`ARG 1`).
+;;; `--both`: each question asked of the judge and of the checker, the two lines, and
+;;; `SAME yes|no|-`: whether the two proofs are one term (`-` where either found none); the
+;;; theorem is closed by the checker's. With `--measure`: a line a theorem,
+;;; `MEASURED NAME found|none judge=found|none uses=LETTERS …` — the checker's verdict, the
+;;; judge's, and what the judge's proof was made with: `a` arithmetic's certificate, `d` a
+;;; decision run, `r` an equation by computing, `-` facts applied and nothing else, `.` no
+;;; proof —, then the judge's counts, the checker's, and `same=yes|no|-`.
+;;; `lacks=` in a checker's line: the lemmas of the kit its problem does not hold — not in
+;;; the session, or not plain.
 
 (import "../meta")
 (import "../compile/keys.shard")
 (import "../compile/judge.shard")
+(import "checker.shard")
+(import "../kernel/expr.shard")
 (import "../kernel/host.shard")
 (import "../kernel/name.shard")
 (import "../kernel/sym.shard")
@@ -50,6 +72,9 @@
 (use compile.judge.TwFound)
 (use compile.keys.TwG)
 (use compile.keys.TwR)
+(use search.checker)
+(use search.checker.CkFound)
+(use kernel.expr)
 (use kernel.host)
 (use kernel.host.World)
 (use kernel.name)
@@ -129,40 +154,153 @@
     ((Added s _ _) s)
     ((Wants s _ _) s)
     ((Needs s _ _ _) s)))
-(fn measured_line ((s Session) (j (Option TwJ))) (List Int)
+(fn measured_line ((s Session) (tail (List Int))) (List Int)
   (match (last_measured (measured (records s)))
     (none (utf8 "MEASURED ?"))
     ((some (Prod.mk n ok))
      (append (utf8 "MEASURED ")
-       (append (chars_of_sym n)
-         (append (if ok (utf8 " found ") (utf8 " none "))
-           (match j
-             (none (utf8 "no search"))
-             ((some jj) (judge_counts jj)))))))))
+       (append (chars_of_sym n) (append (if ok (utf8 " found ") (utf8 " none ")) tail))))))
+;; what the checker's search came to, as a record's words
+(fn checker_counts ((f CkFound)) (List Int)
+  (match f
+    ((CkFound lines picks st refused out)
+     (append (ck_last lines)
+       (append (utf8 " picks=")
+         (append (show_nat picks)
+           (append (utf8 " lacks=")
+             (append (show_nat out)
+               (utf8
+                 (if refused " replay=refused"
+                 (match st
+                   ((some _) " replay=ok")
+                   (none " replay=none"))))))))))))
+(fn checker_line ((f CkFound)) (List Int) (append (utf8 "CHECKER ") (checker_counts f)))
+(fn checker_found ((f CkFound)) (Option Proof)
+  (match f
+    ((CkFound _ _ st _ _) st)))
+;; the search's records before its verdict: the problem as given and the proof found
+(fn but_last ((ls (List (List Int)))) (List (List Int))
+  (match ls
+    (nil nil)
+    ((cons _ nil) nil)
+    ((cons x r) (cons x (but_last r)))))
+(fn checker_shown ((show Bool) (f CkFound) (w World)) World
+  (match f
+    ((CkFound lines _ _ _ _) (if show (print_lines (but_last lines) w) w))))
+;; the searches a run has: the judge's, the checker's, and which is asked — 0 the judge, 1
+;; the checker, 2 both
+(type Hunts (Hunts (Option TwHunt) (Option CkHunt) Int Bool))
+;; ---- what a proof found was made with ---------------------------------------------------------------
+;; does a name hold this word
+(fn name_has ((n Name) (x Symbol)) Bool
+  (match n
+    ((Str p y) (if (sym_eq x y) true (name_has p x)))
+    (_ false)))
+;; the marks of a proof term, one a kind: arithmetic's certificate (a lemma of `Lean.Omega`),
+;; a decision run (`of_decide_eq_true`), an equation by computing (`Eq.refl`, `rfl`)
+(type Marks (Marks Bool Bool Bool))
+(fn marked ((m Marks) (n Name)) Marks
+  (match m
+    ((Marks a d r)
+     (Marks (if a true (name_has n (sym "Omega")))
+       (if d true (name_has n (sym "of_decide_eq_true")))
+       (if r true
+       (if (name_has n (sym "refl")) true
+       (name_has n (sym "rfl"))))))))
+(fn term_marks ((e Expr) (acc Marks)) Marks
+  (match e
+    ((Const _ n _) (marked acc n))
+    ((App _ f a) (term_marks a (term_marks f acc)))
+    ((Lam _ _ _ d b) (term_marks b (term_marks d acc)))
+    ((Pi _ _ _ d b) (term_marks b (term_marks d acc)))
+    ((Let _ _ t v b) (term_marks b (term_marks v (term_marks t acc))))
+    ((Proj _ _ _ x) (term_marks x acc))
+    (_ acc)))
+;; what the judge's proof of a goal used, as a record's word: `uses=` and the letters a
+;; (arithmetic), d (a decision), r (an equation by computing); `-` facts alone; `.` no proof
+(fn uses_text ((found (Option Proof)) (g Goal)) (List Int)
+  (match found
+    (none (utf8 "uses=."))
+    ((some st)
+     (match (goal_term st g)
+       ((Done t)
+        (match (term_marks t (Marks false false false))
+          ((Marks a d r)
+           (append (utf8 "uses=")
+             (if (bool_or a (bool_or d r))
+               (append (if a (utf8 "a") nil) (append (if d (utf8 "d") nil) (if r (utf8 "r") nil)))
+               (utf8 "-"))))))
+       (_ (utf8 "uses=?"))))))
+(fn found_word ((found (Option Proof)) (g Goal)) (List Int)
+  (if (found_term found g) (utf8 "found") (utf8 "none")))
 ;; a statement given to the search with the file's theorems before it, and the question
 ;; answered as a build answers it: `k` the theorems measured before this file
-(fn answer_measured ((h (Option TwHunt)) (k Int) (s Session) (m Module) (p Proving) (w World))
+(fn answer_measured ((h Hunts) (k Int) (s Session) (m Module) (p Proving) (w World))
   (Prod (Added Session Module Proving) World)
   (let
     ((st (proof_quiet (proving_state p) true))
-     (kit
-       (tw_keyed st (append (hint_lemmas (proving_hints p)) (since k (measured (records s)) nil))))
-     (gs (List TwG) (list (TwG.TwG (proving_goal p) (tw_depth)))))
+     (g (proving_goal p))
+     (names (append (hint_lemmas (proving_hints p)) (since k (measured (records s)) nil))))
     (match h
-      (none
-        (match (theorem_counted s m p false none w)
-          ((Prod.mk r1 w1) (Prod.mk r1 (write_line (measured_line (added_session r1) none) w1)))))
-      ((some hunt)
-       (match (tw_hunted hunt none st gs kit (tw_budget) nil)
-         ((TwFound (TwR _ found) j _)
-          (match (theorem_counted s m p (found_term found (proving_goal p)) none w)
-            ((Prod.mk r1 w1)
-             (Prod.mk r1 (write_line (measured_line (added_session r1) (some j)) w1))))))))))
+      ((Hunts jh ch mode show)
+       (if (= mode 1)
+         (match ch
+           (none (measured_with s m p false (utf8 "no search") w))
+           ((some hc)
+            (let ((f (ck_asked hc st g names (tw_depth))))
+              (measured_with s m p (found_term (checker_found f) g) (checker_counts f) w))))
+         (match jh
+           (none (measured_with s m p false (utf8 "no search") w))
+           ((some hj)
+            (match
+              (tw_hunted hj none st (list (TwG.TwG g (tw_depth))) (tw_keyed st names) (tw_budget)
+                nil)
+              ((TwFound (TwR _ found) j _)
+               (if (= mode 2)
+                 (match ch
+                   (none (measured_with s m p false (utf8 "no search") w))
+                   ((some hc)
+                    (let ((f (ck_asked hc st g names (tw_depth))))
+                      (measured_with s m p (found_term (checker_found f) g) (both_tail found g j f)
+                        w))))
+                 (measured_with s m p (found_term found g) (judge_counts j) w)))))))))))
+;; a question answered as a build answers it, with what a search found recorded beside it,
+;; and the line of it
+(fn measured_with ((s Session) (m Module) (p Proving) (ok Bool) (tail (List Int)) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match (theorem_counted s m p ok none w)
+    ((Prod.mk r1 w1) (Prod.mk r1 (write_line (measured_line (added_session r1) tail) w1)))))
+;; the words of a theorem asked of both: the judge's verdict, what its proof used, its
+;; counts, the checker's
+;; are two proofs of a goal one term: `-` where either is none
+(fn same_word ((a (Option Proof)) (b (Option Proof)) (g Goal)) (List Int)
+  (match a
+    ((some sa)
+     (match b
+       ((some sb)
+        (match (goal_term sa g)
+          ((Done ta)
+           (match (goal_term sb g)
+             ((Done tb) (if (expr_eq ta tb) (utf8 "yes") (utf8 "no")))
+             (_ (utf8 "-"))))
+          (_ (utf8 "-"))))
+       (none (utf8 "-"))))
+    (none (utf8 "-"))))
+(fn both_tail ((found (Option Proof)) (g Goal) (j TwJ) (f CkFound)) (List Int)
+  (append (utf8 "judge=")
+    (append (found_word found g)
+      (append (utf8 " ")
+        (append (uses_text found g)
+          (append (utf8 " ")
+            (append (judge_counts j)
+              (append (utf8 " ")
+                (append (checker_counts f)
+                  (append (utf8 " same=") (same_word found (checker_found f) g)))))))))))
 
 ;; ---- the loop ------------------------------------------------------------------------------------
 ;; a question given to the search: the theorem closed by the proof state found, or left —
 ;; where no path is found, and where the search could not start (`hunt_in`)
-(fn answer_auto ((h (Option TwHunt)) (s Session) (m Module) (p Proving) (w World))
+(fn answer_judge ((h (Option TwHunt)) (s Session) (m Module) (p Proving) (w World))
   (Prod (Added Session Module Proving) World)
   (let
     ((st (proof_quiet (proving_state p) true))
@@ -177,15 +315,63 @@
             (match found
               ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
               (none (theorem_leave s m p w1))))))))))
+;; the same asked of the checker the search runs
+(fn answer_checker ((h (Option CkHunt)) (show Bool) (s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match h
+    (none (theorem_leave s m p w))
+    ((some hunt)
+     (let
+       ((f
+          (ck_asked hunt (proof_quiet (proving_state p) true) (proving_goal p)
+            (hint_lemmas (proving_hints p))
+            (tw_depth)))
+        (w1 (write_line (checker_line f) (checker_shown show f w))))
+       (match (checker_found f)
+         ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
+         (none (theorem_leave s m p w1)))))))
+(fn same_line ((a (Option Proof)) (b (Option Proof)) (g Goal)) (List Int)
+  (append (utf8 "SAME ") (same_word a b g)))
+;; the same asked of both, the two proofs compared; closed by the checker's
+(fn answer_both
+  ((jh (Option TwHunt)) (ch (Option CkHunt)) (s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match jh
+    (none (theorem_leave s m p w))
+    ((some hj)
+     (match ch
+       (none (theorem_leave s m p w))
+       ((some hc)
+        (let ((st (proof_quiet (proving_state p) true)) (names (hint_lemmas (proving_hints p))))
+          (match
+            (tw_hunted hj none st (list (TwG.TwG (proving_goal p) (tw_depth))) (tw_keyed st names)
+              (tw_budget)
+              nil)
+            ((TwFound (TwR _ found) j _)
+             (let
+               ((f (ck_asked hc st (proving_goal p) names (tw_depth)))
+                (w1
+                  (write_line (same_line found (checker_found f) (proving_goal p))
+                    (write_line (checker_line f) (write_line (judge_line j) w)))))
+               (match (checker_found f)
+                 ((some st1) (theorem_close s m p (proof_quiet st1 false) w1))
+                 (none (theorem_leave s m p w1))))))))))))
+(fn answer_auto ((h Hunts) (s Session) (m Module) (p Proving) (w World))
+  (Prod (Added Session Module Proving) World)
+  (match h
+    ((Hunts jh ch mode show)
+     (if (= mode 1) (answer_checker ch show s m p w)
+     (if (= mode 2) (answer_both jh ch s m p w)
+     (answer_judge jh s m p w))))))
 ;; a question's answer: the search's proof, or — the measure, `k` the theorems measured
 ;; before this file — the build's, with what the search found recorded beside it
-(fn answer_one ((h (Option TwHunt)) (k (Option Int)) (s Session) (m Module) (p Proving) (w World))
+(fn answer_one ((h Hunts) (k (Option Int)) (s Session) (m Module) (p Proving) (w World))
   (Prod (Added Session Module Proving) World)
   (match k
     (none (answer_auto h s m p w))
     ((some n) (answer_measured h n s m p w))))
 ;; a reading to its end: a question answered, a need as a build passes one
-(fn drive ((h (Option TwHunt)) (k (Option Int)) (r (Added Session Module Proving)) (w World))
+(fn drive ((h Hunts) (k (Option Int)) (r (Added Session Module Proving)) (w World))
   (Prod Session World)
   (match r
     ((Added s _ _) (Prod.mk s w))
@@ -195,7 +381,7 @@
     ((Needs s m _ _)
      (match (need_load s m w)
        ((Prod.mk r1 w1) (drive h k r1 w1))))))
-(fn prove_files ((h (Option TwHunt)) (measure Bool) (s Session) (files (List (List Int))) (w World))
+(fn prove_files ((h Hunts) (measure Bool) (s Session) (files (List (List Int))) (w World))
   (Prod Session World)
   (match files
     (nil (Prod.mk s w))
@@ -208,6 +394,9 @@
 ;; ---- the command ---------------------------------------------------------------------------------
 (record PArgs (root (List Int)) (export (List Int)) (index (List Int)) (first Int) (size Int)
   (measure Bool)
+  (mode Int)
+  (budget Int)
+  (show Bool)
   (files (List (List Int))))
 (fn num_or ((v (List Int)) (d Int)) Int
   (if (bool_and (< 0 (List.length v)) (all_digits v)) (digits_val v 0) d))
@@ -216,6 +405,11 @@
     (nil (with PArgs a (files (rev (PArgs.files a)))))
     ((cons x (cons v r))
      (if (int_list_eq x (utf8 "--measure")) (parse_args (cons v r) (with PArgs a (measure true)))
+     (if (int_list_eq x (utf8 "--checker")) (parse_args (cons v r) (with PArgs a (mode 1)))
+     (if (int_list_eq x (utf8 "--both")) (parse_args (cons v r) (with PArgs a (mode 2)))
+     (if (int_list_eq x (utf8 "--show")) (parse_args (cons v r) (with PArgs a (show true)))
+     (if (int_list_eq x (utf8 "--budget"))
+       (parse_args r (with PArgs a (budget (num_or v (PArgs.budget a)))))
      (if (int_list_eq x (utf8 "--root")) (parse_args r (with PArgs a (root v)))
      (if (int_list_eq x (utf8 "--init")) (parse_args r (with PArgs a (export v)))
      (if (int_list_eq x (utf8 "--init-index")) (parse_args r (with PArgs a (index v)))
@@ -223,7 +417,7 @@
        (parse_args r (with PArgs a (first (num_or v (PArgs.first a)))))
      (if (int_list_eq x (utf8 "--size"))
        (parse_args r (with PArgs a (size (num_or v (PArgs.size a)))))
-       (parse_args (cons v r) (with PArgs a (files (cons x (PArgs.files a))))))))))))
+       (parse_args (cons v r) (with PArgs a (files (cons x (PArgs.files a))))))))))))))))
     ((cons x nil)
      (if (int_list_eq x (utf8 "--measure"))
        (with PArgs a (measure true) (files (rev (PArgs.files a))))
@@ -246,6 +440,30 @@
        ((Done h) (Prod.mk (some (tw_hunt_with h (PArgs.first a) (PArgs.size a))) w1))
        ((Refused _ msg)
         (Prod.mk none (write_line (append (utf8 "FINDPROOF-ERROR no search: ") msg) w1)))))))
+;; the functions with a bound, as the judge's arithmetic is handed them (v3/compile/judge.shard
+;; `tw_bounds`): a machine word's number is below 2^64
+(fn word_bounds () (List (Prod Name Symbol))
+  (list (Prod.mk (ck_text (utf8 "models.x86.word.w64_val")) (sym "models.x86.word.w64_val_lt"))))
+;; the same over a session that holds the checker's program
+(fn checker_in ((a PArgs) (s0 Session) (w World)) (Prod (Option CkHunt) World)
+  (match (load_file s0 (append (PArgs.root a) (utf8 "/search/proof/check.shard")) w)
+    ((Prod.mk sc w1)
+     (match (ck_hunt_of sc (PArgs.first a) (PArgs.size a) (PArgs.budget a) (word_bounds))
+       ((Done h) (Prod.mk (some h) w1))
+       ((Refused _ msg)
+        (Prod.mk none (write_line (append (utf8 "FINDPROOF-ERROR no checker: ") msg) w1)))))))
+;; the searches a run asks: the judge's unless the checker alone is asked, the checker's
+;; unless the judge alone is
+(fn hunts_in ((a PArgs) (s0 Session) (w World)) (Prod Hunts World)
+  (if (= (PArgs.mode a) 1)
+    (match (checker_in a s0 w)
+      ((Prod.mk ch w1) (Prod.mk (Hunts none ch 1 (PArgs.show a)) w1)))
+    (match (hunt_in a s0 w)
+      ((Prod.mk jh w1)
+       (if (= (PArgs.mode a) 2)
+         (match (checker_in a s0 w1)
+           ((Prod.mk ch w2) (Prod.mk (Hunts jh ch 2 false) w2)))
+         (Prod.mk (Hunts jh none 0 false) w1))))))
 (fn main ((w World)) World
   (match (get_args w)
     ((Prod.mk args w1)
@@ -255,11 +473,14 @@
             (make PArgs (root nil) (export nil) (index nil) (first (tw_hunt_size))
               (size (tw_hunt_size))
               (measure false)
+              (mode 0)
+              (budget 2000000)
+              (show false)
               (files nil))))
         (s0 (session_start (PArgs.root a) (PArgs.export a) (PArgs.index a))))
        (if (= (List.length (session_root s0)) 0)
          (exit 2 (write_line (utf8 "FINDPROOF-ERROR usage: --root DIR FILE…") w1))
-         (match (hunt_in a s0 w1)
+         (match (hunts_in a s0 w1)
            ((Prod.mk h w2)
             (if (PArgs.measure a)
               (match (prove_files h true (session_stating s0) (PArgs.files a) w2)

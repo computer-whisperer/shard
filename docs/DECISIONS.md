@@ -5191,9 +5191,24 @@ entries are explained under "Measured" at the end.
   have misunderstood the proposal. That evaluation being originally slow is part of the
   general shard execution tax we pay everywhere right now, and is something that we can
   expect to get better." The words assented to, "the outline search with the compiled
-  judge", were the builder's: "compiled" was read as the whole search run at a binary's
-  speed, where it meant a judge OUTSIDE the search's machine, which the search cannot see
-  into and asks by numbers. What replaces it is not ruled.
+  judge", were the builder's, and meant a judge OUTSIDE the search's machine, which the
+  search cannot see into and asks by numbers. What the owner had taken them for, in their
+  words: "The program that runs the search process should be compiled, but obviously the
+  code it evaluates at runtime is interpreted in some form by that process. I don't think I
+  ever described the subject code that we explore in a white-box manner as compiled." The
+  builder's reading of that: the judge is to be subject code the search's machine runs,
+  and that machine's speed a cost to be paid down. What that judge is, put to the owner as
+  two forms — A, "Proof actions written in shard for the search (apply a lemma, rewrite,
+  split a case), which the engine explores white-box. The real elaborator and checker then
+  replay whatever it finds."; B, the toolchain's own elaborator loaded as subject code,
+  which the machine cannot do today (it makes no host call, and a proof state the compiled
+  toolchain made cannot be handed into it) —: "A is the intent I have been trying to push
+  for the whole time. Go ahead with the proposal." (Given with its reason: the direction
+  stands until the owner reopens it — `LAW.md` §6, 65, with the order of work the owner
+  then agreed: small proofs and `auto` first, the compile step last, this entry's judge
+  and `prove`'s ladder each kept until a checker run by the search passes a stated test.
+  The judge outside the machine is what every search for a proof in a build runs until
+  then.)
 - A walk's search leaves out two kinds of work, and finds what it found (`v3/compile/keys.shard`,
   "a premise no application settles"; `judge.shard`, "a goal that stands alone"). WHERE NO LEVEL IS LEFT for
   a premise, a lemma that must leave one is not applied: an application there is thrown away
@@ -5510,6 +5525,164 @@ entries are explained under "Measured" at the end.
    first step of item 4": "Agreed, let's take those in that order." A bare assent: a
    checkpoint. That one finder is not built is the builder's reading of the measure, put
    to the owner with it and not ruled.)
+- A PROOF IS LOOKED FOR BY A CHECKER WRITTEN IN SHARD THAT THE SEARCH RUNS — a trial beside
+   the judge (`v3/search/proof/`, `v3/search/checker.shard`, `findproof --checker`;
+   `LAW.md` §6, 65). The checker is subject code: the search's machine interprets it and
+   holds every value it works on. THE UNKNOWN IS A TREE, at a goal a pick among the ways
+   the checker lists for it over the proofs of what the way leaves; not the outline's path,
+   a list, in which every later pick stands after every earlier one and nothing shows the
+   machine which parts of a proof have nothing to do with each other. A PICK, taken or
+   skipped, not a fact named by its number: a number is tried at every fact, a pick only at
+   those the checker found to fit. The proofs under a way are Init's list, whose empty
+   constructor the machine tries first where the checker reads a proof — one branch that
+   answers no at once for each goal a way leaves —; not a list of the checker's own with
+   the cell first: the part of an answer nothing read is closed by a type's first
+   constructor, and an answer would carry trees nobody asked for. WHAT A PICK WAS IS SAID
+   BY THE CHECKER (`check.shard` `resolved`, run by the evaluator on the proof found); not
+   worked out again by the asking program, which would hold the list of a goal's ways a
+   second time, compiled. THE PROOF IS RUN AGAIN by the steps the judge takes —
+   a hypothesis by its place (`apply_term`), a lemma by its name (`goal_step`), the goals
+   left the last first —, so that a proof is the judge's term for term where both find one,
+   and a difference is the checker's to explain. THE TRANSLATION: a constant is its name,
+   whatever its universes — the checker may then accept a match the toolchain refuses,
+   which the replay would show and has not —; a binder of a fact is a variable where
+   something after it names it and else a premise, by nothing but that — a binder nothing
+   names whose type is no proposition becomes a premise no fact closes, and the fact leads
+   nowhere —; a lemma's statement is made a goal and opened before it is read, since a
+   goal is in the toolchain's one spelling and a lemma in Init's; a lemma is found by the
+   name its author wrote, read in the proof state's scope. THE PROBLEM IS GIVEN AS A VALUE
+   (the view's `search_given`: the goal's first arguments, each held to its parameter's
+   type by a check of the value against the program's types before anything runs); not a
+   module made in memory for each question, with the problem a function of no parameters:
+   the checker's program is a session's of its own, linked once, and a question would link
+   it again. That a session holds the checker's program is told by a search begun with a
+   budget of one function entry: the view links what a goal reaches whether or not the
+   session holds the goal. THE CHECKER'S FILES ARE PLAIN FILES outside the toolchain's
+   directory, and no module behind a view: the machine runs their code, and nothing is
+   proven against them (`LAW.md` §6, 64, is of the library). Its functions that recur
+   through a table or call each other are programs with no definition — matching follows
+   what a variable is bound to, and nothing states that the table has no cycle —, so
+   nothing can be stated of the checker until they have measures; nobody asks. NOT IN A
+   CHECKER, and not to be: a goal that failed kept from one branch to the next, and a goal
+   that shares no unknown with the others proven once — each needs what subject code
+   cannot keep, and is the machine's (`OPEN.md` §3). (2026-12-22, on "Agreed with both
+   decisions, let's begin.", the first stage as put to the owner: "The trial. Adds files;
+   changes nothing that exists. Plain terms, the four actions, the translation, the replay,
+   and the checker as a second mode of `findproof`." Every choice in this entry is the
+   builder's: checkpoints. Departures from the stage as put, reported with it: one call is
+   added to the view and three files of the search's library changed for it, where "adds
+   files" was said — the proposal named the call as a recommendation —; "introduce a
+   binder" is no action a search picks: a goal's leading binders are introduced where it is
+   made ready, as the judge does; and the measurement on a goal of the lexer's loop was made on every search of the lexer's
+   build, by a probe outside the tree. Measured in "Measured".)
+- A CHECKER'S PREMISE MAY BE QUANTIFIED, AND A GOAL CARRIES ITS OWN HYPOTHESES
+   (`v3/search/proof/term.shard`, `fact.shard`, `check.shard`; `v3/search/checker.shard`;
+   the entry above, widened). A BINDER IS A TERM — "for every x of this domain, the body",
+   a quantified statement and an implication alike, the body naming its binder by how many
+   binders out it stands —; not a quantified part as a token, which left out every lemma
+   with such a premise (`v3/compile/lib/own.shard`'s). AN APPLICATION IS OF ONE ARGUMENT;
+   not a head over the list of its arguments: a description applied to a memory, `(A d
+   mh)`, is to match `(star B C d mh)` with `A` the description, which plain matching does
+   part for part where a list would have to be cut — and no function is made up for a
+   variable, so what goes through is what stands written. A STATEMENT IS HANDED OVER, AND
+   WHAT A FACT OF IT IS IS THE CHECKER'S (`fact.shard` `fact_of`, `opened`): which leading
+   binder is a variable, which a premise, what it concludes and its key; not facts made by
+   the asking program, as they were: a hypothesis a goal INTRODUCES is made a fact by
+   subject code, and the rule would stand twice, once compiled. The facts of a theorem's
+   own hypotheses and lemmas are made once, before the proof is read. A GOAL IS MADE READY
+   AS THE JUDGE MAKES ONE (`fact.shard` `ready`): its leading binders introduced, each
+   whose domain is a proposition a hypothesis at the next place, the latest first; what a
+   way leaves is proven under the hypotheses of the goal it was taken on. A LOCAL A GOAL
+   INTRODUCES IS ONE NO OTHER GOAL HAS (a count in the table), while a hypothesis is still
+   said by its place, which is how the proof is run again; not the place for both: two
+   premises of one fact each introduce at the same places, and a variable settled in the
+   one with its local would match the other's. A variable stands for no term that names a
+   binder it is not under. WHETHER A BINDER'S DOMAIN IS A PROPOSITION is asked of the
+   toolchain by the asking program (the sort of the domain under the binders before it),
+   and said on the binder; not asked where the domain ends in a sort, nor of the leading
+   binders of a fact's statement, which no goal introduces. (2026-12-22, on "Let's proceed
+   with 2a", the first of three actions put for it: "Quantified premises. Plain terms get
+   a binder, so that a premise may be 'for every x, if A then B'. Proving one introduces
+   fresh locals and hypotheses for that goal alone, which makes a goal carry its own
+   hypotheses. Applications are kept curried". A bare assent to a recommended order: a
+   checkpoint, and every choice in this entry the builder's. Measured in "Measured".)
+- A CHECKER RUNS A FUNCTION BY ITS OWN EQUATIONS, HANDED OVER AS DATA
+   (`v3/search/proof/run.shard`; `v3/search/checker.shard`, "the functions' equations").
+   The toolchain's `apply` and `rfl` let K evaluate two terms that do not fit as written;
+   a checker that is subject code has no K. So: WHERE TWO TERMS DO NOT MATCH AS WRITTEN,
+   EACH IS REWRITTEN AT ITS HEAD by a rule — one defining equation of a function, "for
+   arguments of these shapes the function is this" — until none fits, and they are
+   matched again; in the one matcher every action uses, so that a fact applied and an
+   equation closed compute alike, as `apply` and `rfl` do. Not an action of its own that
+   a search picks ("compute here"): the toolchain's steps compute inside the step, and a
+   proof would hold picks the proof run again has no step for. Not the two sides brought
+   to a normal form first and compared: a term is run only as far as its head, an
+   argument only where a rule's pattern asks what it is, and nothing where the terms
+   already fit. A RULE NEVER SETTLES A VARIABLE OF THE SEARCH: a pattern fits an argument
+   that is one only where the pattern is a variable of its own — rewriting, not a choice
+   of case. A FUNCTION SHORT OF ITS ARGUMENTS — a description not yet applied to its
+   memory — is compared by giving both sides a local of the comparison's own, which no
+   variable may stand for. THE RULES ARE THE EQUATIONS THE SESSION HOLDS
+   (`NAME.eq_1`, …, as the toolchain's `reduce` takes them), of every constant a problem
+   names and every constant those name in turn, AND ONLY THOSE K CLOSES BY `rfl`: an
+   equation of a function defined by a measure is a theorem K does not compute through,
+   and a rule of it would have the checker accept what the step run again refuses. Not
+   the kernel's own evaluation written again as subject code — definitions' values,
+   recursors, projections, literals —: that is K a second time, where the owner's choice
+   was proof actions written for the search; what such a design would reach and this does
+   not is said below. WHAT HAS NO EQUATION IS NOT RUN, and the checker finds less than
+   the judge there: a `def`, to which the definer gives none; the base library's
+   functions; arithmetic on numerals. (2026-12-22, the second of the three actions of
+   "Let's proceed with 2a", as put: "Computing. An action that runs a function by its own
+   defining equations, which the asking program hands in as data for every function a
+   problem names." Departures from that sentence: it is no action a search picks; and "for
+   every function" is every `fn` — a `def` has no equations, which the builder had not
+   checked when it was put. Every choice in this entry is the builder's: checkpoints.
+   Measured in "Measured".) TRIED AND NOT KEPT (2026-12-23): a `def` run by its
+   UNFOLDING, its value read through a call added to the view (`value_of`, the main
+   session agreeing) and stated as the definition's one rule. It found what it was for —
+   `lib/recs.shard` `rbtop_any` and the tests' two theorems over a `def`, each the judge's
+   term — and lost five of the 38 written theorems the checker had: four at the budget,
+   where a comparison that fails now unfolds definition under definition (each side is
+   run to its head, then every pair of arguments the same way, eight deep), one to a cause
+   not found; the 732 took 59.7 million entries where they take 23.5, fifteen questions
+   at the budget where six are. Unfolding only the definitions a problem itself names
+   gave one of the five back. So a `def` is not run, the call is not in the view, and
+   what a `def` wants is said in `OPEN.md` §3: K's own way, a definition at a time.
+- A CHECKER'S ARITHMETIC SAYS WHAT THE TOOLCHAIN'S STEP WILL ANSWER, BY THE STEP'S OWN
+   READING WRITTEN AGAIN (`v3/search/proof/sum.shard`; `v3/search/checker.shard`, "what
+   arithmetic is handed"). Arithmetic is the last way of a comparison that is no equation
+   and of a denial, where nothing in the target is undecided — the judge's rule
+   (`v3/compile/judge.shard` `tw_sums`) —, and the proof run again runs the toolchain's
+   `arith` over the goal's hypotheses, which finds its own certificate. So the checker
+   builds no proof and keeps no weights: it PREDICTS the step. The prediction has to be
+   the step's on every goal a search meets, not only where a proof ends: a yes where the
+   step refuses is a proof refused, and a no where the step closes a premise sends the
+   search on to another proof than the judge's, or to none. So the file follows
+   `v3/meta/arith.shard` part for part — which statements are rows, a side as a linear
+   combination of atoms, what an atom brings, Fourier–Motzkin elimination with the step's
+   bounds, the stages for an absolute value and for a truncated difference — over plain
+   terms. NOT ONE SOURCE FOR BOTH, as was put to the owner ("the toolchain's own
+   elimination procedure … in a file of its own, so that one source is compiled into the
+   toolchain and loaded as subject code"): the elimination is two hundred lines of pure
+   integer code, but it stands inside the sealed directory `v3/meta`, which a plain file
+   cannot import, and most of what must agree is the READING, which is written over the
+   toolchain's terms and builds a proof at each node. A second copy, then, held to the
+   first by the gate: every proof the judge's term for term, none refused, and of the
+   written theorems neither finds none found by the checker alone. Not a weaker reading
+   that is merely sound (fewer shapes, no stages): it would refuse where the step closes.
+   THE CONSTANTS ARITHMETIC READS HAVE FIXED NUMBERS, the first of every problem's table
+   in an order the file states; not handed over as a record of twenty-two fields, which
+   every function of the file would take apart. A FUNCTION WITH A BOUND IS DATA: the
+   function's constant and the statement of the lemma "every application is below K",
+   which the checker states at each application the target and the hypotheses hold; that
+   a machine word's number is such a function is said by the program that asks
+   (`findproof.shard` `word_bounds`), not by the checker or its asker. WHEN THE PROOF IS
+   RUN AGAIN the step is handed that lemma at each such argument in the order the judge
+   takes them, so that the term is the judge's. (2026-12-22, the third of the three
+   actions of "Let's proceed with 2a". The departure — a second copy and not one source
+   — is the builder's and is reported with it; every choice in this entry is the
+   builder's: checkpoints. Measured in "Measured".)
 - ★ `simp_only` rewrites by the lemmas listed (256 rewrites) and `reduce` runs functions by their
   equations (2,000 rewrites, 64 unfoldings); not one `simp` over a database.
 - `(reduce (using FACT…))` takes its facts in order and finds none itself; it holds the functions
@@ -8069,6 +8242,93 @@ measurements; measure again before building on one.
   theorem of another file and 138 a name of Init's (`And.left` 74, `And.right` 67,
   `And.intro` 30), neither in the list the measure hands the search; 24 cite nothing
   outside it.
+- A proof looked for by a checker the search runs, beside the judge (2026-12-22, the dev
+  box, `search` on `main` `4b3b7479`; `findproof --both`, `v3/search/test/findproof.sh`,
+  `refound.sh --both`; the checker's work in function entries of the search's machine). The
+  search's 21 test theorems: the judge proves 17, the checker 16, each THE JUDGE'S PROOF
+  TERM (`SAME yes`) and none refused by the toolchain's steps when it is run again; the
+  seventeenth (`re_pred_falls_lt`) closes a premise by arithmetic, which the checker has
+  not; the four the judge leaves, the checker leaves. Work: a chain of two links 399
+  entries, of four 1,473, of six 7,846; the longest three levels reach (`wide.rel8`)
+  27,425, where the judge applies 1,097 ways; one fact past it, no proof, 31,643 against
+  1,342 ways; the ten lemmas of the compile system 521 to 1,954. The 732 written theorems
+  of the compile system's libraries, each asked with its file's earlier theorems: the judge
+  46 again, the checker 13, all among the 46 — 3,412,874 entries for the 732, the costliest
+  question 314,650, every search that found none ended and none met its budget of two
+  million; the run 2 min, as the judge's, nearly all of it the files' loads. The 33 the
+  judge finds and the checker does not, by what the judge's proof term holds and by what
+  the checker's problem lacks: 18 with a lemma of the list that is not plain — a quantified
+  premise over the lemma's own variables, `lib/own.shard`'s —; 7 an equation `rfl` closes
+  by running a function; 6 arithmetic's certificate; 2 one application that fits only
+  after a function of the goal is unfolded (`lib/sx.shard` `ht_sub_tail`,
+  `lib/recs.shard` `rbtop_any`). The judge's own lines are what they were
+  (`expected_proofs.txt`, `expected_measured.txt`), and `find`'s records gain the six
+  problems of the checker stated by hand and move in nothing else. INSIDE A BUILD, by a
+  probe outside the tree (the judge's file patched for one build and restored: at every
+  search a build asks the judge for, the first goal translated and searched by the checker
+  under 200,000 entries, the moments written by a hook; the checker's proofs not run
+  again there): `up`, 11 questions, 412 searches — the judge closes 294 and applies 3,277
+  ways in 2.9 s; the checker closes 60 of the 294, 490,920 entries. The lexer asked to
+  find, 27 questions filled, 5,648 searches, a list of 110 lemmas at the median — the judge
+  closes 3,140, 242,568 ways applied in 516 s, 1.1 ms a way by a line through the
+  searches, two searches of 50 s apart; the checker closes 650 of the 3,140 and none
+  besides, 20,245,931 entries over all 5,648, 75,606 branches that answered no, some 270
+  entries each; a search that found nothing is 11.3 ms and 0.41 µs a function entry (`up`:
+  4.5 ms and 0.76 µs), one that found a proof some 230 ms whatever its work — the search
+  library's replay under `ev`, which links the program again, and the records rendered —;
+  the translation of the goal and its list, made again at every search, 11.8 ms at the
+  median and 87 s in all.
+- The checker with quantified premises (2026-12-22, the dev box, `search` on `main`
+  `61318c54`; `findproof.sh`, `refound.sh --both`, whose line now says `same=`). The 24 test
+  theorems, three with a quantified premise among them: the judge proves 19, the checker
+  18, each the judge's proof term for term, none refused; the one it leaves is the one
+  that wants arithmetic. The cells settled and the branches that answered no are, theorem
+  for theorem, what they were before a term had binders; the function entries are a fifth
+  to a half more on the chains (a chain of two links 399 → 545, the longest three levels
+  reach 27,425 → 28,885) and up to twice on the lemmas of the compile system (a function
+  applied to one argument, a statement opened where it is applied, the facts made by
+  subject code before the proof is read). The 732 written theorems: the checker 32 again —
+  30 of the judge's 46, each `same=yes`, and two the judge ends its count of 400 steps on
+  (`lib/own.shard` `own_pick6`, `own_pick7`: 356,687 and 608,269 entries), which the
+  toolchain's steps take —, none refused; 17,302,867 entries for the 732, of which six
+  questions of `lib/own.shard` end at the budget of two million each, where the judge ends
+  at its count; the run 3 min. The 16 the judge finds and the checker does not: 7 an
+  equation `rfl` closes by the kernel's evaluation, 6 arithmetic, 3 a fact that fits only
+  after a function is unfolded — a lemma (`lib/sx.shard` `ht_sub_tail`) and two hypotheses
+  (`lib/recs.shard` `rbtop_any`, `lib/blocks.shard` `schain_nil_test`; the last was
+  counted with the quantified premises in the entry above, by a lemma its list lacked).
+- The checker with functions run by their equations (2026-12-22, the same tree). The 29
+  test theorems, five that want a function unfolded among them: the judge proves 23, the
+  checker 20, each the judge's term, none refused; the three it leaves are the one that
+  wants arithmetic and the two that unfold a `def`. The 732 written theorems: the checker
+  34 again — 32 of the judge's 46, each `same=yes` (two more: `lib/sx.shard`
+  `ht_sub_tail`, a lemma that fits once `ht` is run on a constructor, and
+  `lib/blocks.shard` `schain_nil_test`, a hypothesis about a description not yet applied,
+  which is the lemma's premise once both are given their arguments and run), and the two
+  the judge does not find —, none refused; 23,308,420 entries for the 732 where it was
+  17,302,867, the six questions that end at their budget among them; the run 2 min 35 s.
+  Work on the test theorems: a tenth more where no function has an equation (a chain of
+  two links 545 → 585, the longest three levels reach 28,885 → 32,162), and up to three
+  and a half times on the lemmas of the compile system, where a fact that does not fit
+  is now run before it is refused (`re_put_skip` 1,869 → 6,473). The 14 the judge finds
+  and the checker does not: 6 arithmetic; 2 a `def` unfolded (`lib/recs.shard`
+  `rbtop_any`, `lnk.shard` `lk_wx_here`); 6 K's own evaluation of the base library —
+  `lib/heap.shard` `len_step` (a product over a list's length), `tie_at.shard`
+  `pair_world` and `sys_f.shard` `opened_pair` (a pair taken apart, and put together from
+  its parts), `sys.shard` `sys_ext_exit`, `sys_ext0_exit`, `sys_ext1_exit` (a machine
+  word's number, under a test of a list's length).
+- The checker with arithmetic (2026-12-22, the same tree). The 34 test theorems, five that
+  want arithmetic among them: the judge proves 27, the checker 25, each the judge's term —
+  a comparison over a difference truncated at 0 and a lemma whose premise arithmetic
+  closes among them —, none refused; the two it leaves unfold a `def`. The 732 written
+  theorems: the checker 40 again — 38 of the judge's 46, each `same=yes`, the six that
+  want arithmetic now among them, and the two the judge does not find —, none refused, and
+  OF THE 684 NEITHER FOUND BEFORE, NONE IS FOUND NOW: the checker's arithmetic closes
+  nothing the step does not. 23,515,442 entries for the 732 (23,308,420 before); the run
+  2 min 36 s. In the machine alone, a problem stated by hand: a comparison from a
+  stricter one 1,050 entries, one that does not follow 917, one over a truncated
+  difference 2,346. The 8 the judge finds and the checker does not are the 2 that unfold a
+  `def` and the 6 of K's own evaluation, as above.
 - The elaborator's two passes over the open metavariables (2026-12-22, the dev box; function
   entries by `SHARD_STATS=1`, instructions by `perf stat -e instructions:u`, the loader's
   binary before and after, one run each). The case is the compile session's: the parser's

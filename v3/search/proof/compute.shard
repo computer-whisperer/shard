@@ -1,0 +1,74 @@
+;;; v3/search/proof/compute.shard — THE ACTIONS THAT COMPUTE, for a proof checker run by the
+;;; search (check.shard). Two, and each leaves nothing: an EQUATION whose two sides are one
+;;; term under the table (`by_same`: the language's `rfl` — the sides matched as written,
+;;; and where they do not fit so, each run by its functions' equations, run.shard), and a
+;;; COMPARISON of two numerals that holds (`by_count`: its `decide`). Subject code: ordinary
+;;; shard the search's machine interprets.
+;;; The constants are numbers their asker gave them: `eq` the equation's, `lt` and `le` the
+;;; comparisons' of natural numbers, -2 for one the theorem does not name.
+
+(import "term.shard")
+(import "run.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use search.proof.term)
+(use search.proof.term.Tm)
+(use search.proof.term.Subst)
+(use search.proof.term.Went)
+(use search.proof.run)
+(use search.proof.run.Rule)
+
+;; is a target an application of this constant
+(fn is_of ((bs (List (Prod Int Tm))) (c Int) (t Tm)) Bool
+  (let ((h (head_con bs t))) (if (= h -1) false (= h c))))
+(fn is_eq ((bs (List (Prod Int Tm))) (eq Int) (t Tm)) Bool (is_of bs eq t))
+(fn is_count ((bs (List (Prod Int Tm))) (lt Int) (le Int) (t Tm)) Bool
+  (if (is_of bs lt t) true (is_of bs le t)))
+;; does a term stand open: a variable nothing is bound to, alone or applied
+(fn is_open ((bs (List (Prod Int Tm))) (t Tm)) Bool
+  (match (root bs t)
+    ((TVar _) true)
+    ((TAp f _) (is_open bs f))
+    (_ false)))
+;; an equation that asks WHAT something is: its right side open and its left not. Matching
+;; answers it with the left side as written, which is true and tells the rest nothing, so
+;; a fact is asked first
+(fn asks ((bs (List (Prod Int Tm))) (eq Int) (t Tm)) Bool
+  (if (is_of bs eq t)
+    (match (sides bs t)
+      ((some (Prod.mk l r)) (if (is_open bs r) (if (is_open bs l) false true) false))
+      (none false))
+    false))
+(fn by_same ((rs (List (Prod Int (List Rule)))) (eq Int) (t Tm) (s Subst)) (Option Went)
+  (match s
+    ((Subst bs nx nl)
+     (if (is_of bs eq t)
+       (match (sides bs t)
+         ((some (Prod.mk a b))
+          (match (unify_r rs bs a b (run_depth))
+            ((some b1) (some (Went (Subst b1 nx nl) nil)))
+            (none none)))
+         (none none))
+       none))))
+;; a comparison's two sides, where both are numerals
+(type Pair (Pair Int Int) (NoPair))
+(fn numerals ((bs (List (Prod Int Tm))) (t Tm)) Pair
+  (match (sides bs t)
+    ((some (Prod.mk a b))
+     (match (root bs a)
+       ((TNum x)
+        (match (root bs b)
+          ((TNum y) (Pair x y))
+          (_ NoPair)))
+       (_ NoPair)))
+    (none NoPair)))
+(fn by_count ((lt Int) (le Int) (t Tm) (s Subst)) (Option Went)
+  (match s
+    ((Subst bs _ _)
+     (match (numerals bs t)
+       (NoPair none)
+       ((Pair x y)
+        (if (is_of bs lt t) (if (< x y) (some (Went s nil)) none)
+        (if (is_of bs le t) (if (<= x y) (some (Went s nil)) none)
+        none)))))))

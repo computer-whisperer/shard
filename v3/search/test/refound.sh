@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# v3/search/test/refound.sh [--out DIR] [FILE…] — WHAT OF THE TREE'S WRITTEN PROOFS THE SEARCH
+# v3/search/test/refound.sh [--out DIR] [--checker|--both] [FILE…] — WHAT OF THE TREE'S WRITTEN PROOFS THE SEARCH
 # FINDS AGAIN: a measurement, not a gate. Nothing runs it but a person or an agent who wants
 # to know how far a search that chains facts reaches into proofs written by hand — before a
 # file's theorems are left to `auto`, or after a change of what a search tries.
@@ -13,16 +13,22 @@
 #               of v3/compile/ listed below)
 #   --out DIR   each file's run is kept there, its `MEASURED NAME found|none …` lines among
 #               it: which theorems, and the judge's counts for each
+#   --checker   the statements asked of the checker the search runs (v3/search/proof), in
+#               the judge's place; a line's counts are then that search's own
+#   --both      asked of both: the count is the checker's, and a kept line says the judge's
+#               verdict too and what the judge's proof was made with (`uses=`)
 # Printed: a line a file — found again F of N, the run's seconds — and their sum.
 # After `v3/build.sh --all`. Exit: the files whose run did not end with a count.
 set -u
 cd "$(dirname "$0")/../../.."
 NAME=refound
-OUTD=; files=()
+OUTD=; BY=; files=()
 while [ $# -gt 0 ]; do
   case $1 in
     --out) OUTD=$2; shift 2;;
-    --*) echo "$NAME: usage: refound.sh [--out DIR] [FILE…]"; exit 2;;
+    --checker) BY=--checker; shift;;
+    --both) BY=--both; shift;;
+    --*) echo "$NAME: usage: refound.sh [--out DIR] [--checker|--both] [FILE…]"; exit 2;;
     *) files+=("$1"); shift;;
   esac
 done
@@ -48,7 +54,7 @@ one() {
   local f=$1 o s rc
   o="$OUTD/$(echo "${f%.shard}" | tr '/' '_').txt"
   s=$(date +%s)
-  "$PROG" --root v3 --init "$EXPORT" --init-index "$INDEX" --measure "$f" > "$o" 2>&1; rc=$?
+  "$PROG" --root v3 --init "$EXPORT" --init-index "$INDEX" $BY --measure "$f" > "$o" 2>&1; rc=$?
   echo "$f $(grep -m 1 '^FINDPROOF: found again ' "$o" | cut -d' ' -f2- || true) exit $rc $(( $(date +%s) - s )) s"
 }
 running=0

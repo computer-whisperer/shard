@@ -1834,6 +1834,58 @@ admitted that the logic does not derive.
     stands behind a view today. Built of it: the library's text (`v3/std/text`; ruling 61).
     The other twelve files are plain files still.
 
+65. *A proof is searched for by the engine running a checker written in shard; the judge held
+    outside the engine is a stopgap, and each finder of proofs stays until the checker beats
+    it.* On the owner's "Yes, commit and start on the outline search with the compiled
+    judge" the search's session had built a search of a proof whose machine picks numbered
+    actions of an outline while a judge compiled into the asking program does the proof
+    work (`v3/compile/keys.shard`, `pieces.shard`, `judge.shard`) — chosen by it because the
+    search's machine ran a judge two to three hundred times slower than the judge compiled.
+    Asked why the one engine does not serve every finder of proofs, the owner, of what they
+    had meant it for: "My hope was that this common engine could be focused on and beat all
+    the specific one-off systems with just different configurations -- kind of like a
+    general SAT solver for shard problems." And of the judge outside: "The compiled judge
+    sounds like it was a mistake. Having the process that runs the whole task be compiled
+    sounds like something I would have approved -- so I may have misunderstood the
+    proposal. That evaluation being originally slow is part of the general shard execution
+    tax we pay everywhere right now, and is something that we can expect to get better."
+    (Given with its reason.) The agent then proposed that the code searched run compiled,
+    and the owner: "The program that runs the search process should be compiled, but
+    obviously the code it evaluates at runtime is interpreted in some form by that process.
+    I don't think I ever described the subject code that we explore in a white-box manner
+    as compiled." Of two forms then put for the judge as subject code — A, "Proof actions
+    written in shard for the search (apply a lemma, rewrite, split a case), which the
+    engine explores white-box. The real elaborator and checker then replay whatever it
+    finds."; B, the toolchain's own elaborator loaded as subject code —: "A is the intent I
+    have been trying to push for the whole time. Go ahead with the proposal." (Given with
+    its reason.) The proposal put two decisions, a recommendation each: which consumer
+    comes first — small proofs and `auto`, the compile step last —; and that the two
+    finders of proofs that exist stay until the checker passes a stated test for each,
+    against "delete first, rebuild after" (§5) — `prove`'s ladder (`v3/meta/engine.shard`)
+    until the checker, as `prove`'s configuration, closes everything the ladder closes; the
+    judge outside the engine and its protocol until the compile step's sweep asked to find
+    fills every question on the checker. The owner: "Agreed with both decisions, let's
+    begin." (A bare assent to two recommendations: checkpoints, each cheap to reopen.) What
+    it settles: a proof problem is subject code of the search's engine — a checker written
+    in ordinary shard, the theorem as data, the proof the unknown —, and what is found is
+    run again by the toolchain's proof steps and checked by K, so nothing new is believed
+    (rules 12 and 14); a slowness measured of the engine's interpreter is a cost to report
+    and no reason for a design; and the first stage, a trial that adds files, is released.
+    Said to the owner with it: the first stage is slower and no smarter; two of the
+    hand-written cuts — a goal that failed is not searched again, a goal that shares
+    nothing undecided with the others is proven once — cannot be written in a checker,
+    which keeps nothing from a branch the search has left, and are the engine's or lost;
+    and one call is added to the toolchain's view, a search with some of its goal's
+    arguments given. Not ruled, the agent's to design and to put before it is built: the
+    wider actions, the cuts in the engine, and the compile step's move. Answered since, of
+    the wider actions, put in two parts with the first recommended — what brings the
+    checker to the reach of the judge outside the engine, on an exact test (premises that
+    may be quantified, computing by a function's own equations, arithmetic), then the
+    moves neither finder that chains has (rewriting, a case split, induction) —: "Let's
+    proceed with 2a" (a bare assent to a recommended order: a checkpoint; what each
+    action is, is the builder's, `DECISIONS.md`, Proofs and automation). The second part,
+    the cuts in the engine and the compile step's move are still to be put.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording

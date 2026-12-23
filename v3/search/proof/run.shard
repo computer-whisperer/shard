@@ -1,0 +1,333 @@
+;;; v3/search/proof/run.shard — MATCHING, AND A FUNCTION RUN BY ITS OWN EQUATIONS, for a proof
+;;; checker run by the search (check.shard). Subject code: ordinary shard the search's machine
+;;; interprets.
+;;;
+;;; MATCHING is first-order unification (`unify_r`): a variable stands for a term once and for
+;;; all (term.shard); no function is made up for one. Two terms are matched AS WRITTEN first.
+;;; Where they do not fit, each is RUN and they are matched again — what the toolchain's
+;;; `apply` and `rfl` do by the checker K's own evaluation, here by rewriting:
+;;; A RULE (`Rule`) is one defining equation of a function, handed over as data by whoever
+;;; asks: for arguments of these shapes the function is this. A term whose head is a
+;;; function with rules is rewritten by the first rule its arguments fit, and again, until no
+;;; rule fits (`whnf`): the term is then as far as its head goes. An argument is run only
+;;; where a rule's pattern asks what it is. A rule never settles a variable of the search: an
+;;; argument that is one fits no pattern but a pattern's own variable.
+;;; A FUNCTION WITH FEWER ARGUMENTS THAN ITS RULES TAKE — a description not yet applied to its
+;;; memory — is matched by giving both sides one argument more, a local of the comparison's
+;;; own (below 0, which no variable may stand for), and running them then.
+;;; What is computed is bounded: so many rewrites to a term's head (`run_steps`), so many
+;;; times a comparison may run its sides inside one another (`run_depth`).
+;;; The constants K computes on by itself — numerals' arithmetic, Init's own functions — have
+;;; no rules here: a term that needs one is as far as it goes.
+
+(import "term.shard")
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+(use search.proof.term)
+(use search.proof.term.Tm)
+
+;; a function's equation: how many variables its patterns have, the patterns of its
+;; arguments in order, and what the function is of such arguments — the variables named as a
+;; binder is, the last the innermost
+(type Rule (Rule Int (List Tm) Tm))
+(fn run_steps () Int 64)
+(fn run_depth () Int 8)
+
+;; ---- terms taken apart and put together --------------------------------------------------------------
+;; a term's head, which is no application, and its arguments in order
+(fn spine ((bs (List (Prod Int Tm))) (t Tm) (acc (List Tm))) (Prod Tm (List Tm))
+  (match (root bs t)
+    ((TAp f x) (spine bs f (cons x acc)))
+    (h (Prod.mk h acc))))
+(fn aps ((f Tm) (xs (List Tm))) Tm
+  (measure (struct xs))
+  (match xs
+    (nil f)
+    ((cons x r) (aps (TAp f x) r))))
+;; are two terms one as they stand under the table: nothing is bound
+(fn same ((bs (List (Prod Int Tm))) (a Tm) (b Tm)) Bool
+  (match (root bs a)
+    ((TCon x)
+     (match (root bs b)
+       ((TCon y) (= x y))
+       (_ false)))
+    ((TLoc x)
+     (match (root bs b)
+       ((TLoc y) (= x y))
+       (_ false)))
+    ((TNum x)
+     (match (root bs b)
+       ((TNum y) (= x y))
+       (_ false)))
+    ((TVar x)
+     (match (root bs b)
+       ((TVar y) (= x y))
+       (_ false)))
+    ((TTok x)
+     (match (root bs b)
+       ((TTok y) (= x y))
+       (_ false)))
+    ((TBnd x)
+     (match (root bs b)
+       ((TBnd y) (= x y))
+       (_ false)))
+    ((TAp f x)
+     (match (root bs b)
+       ((TAp g y) (if (same bs f g) (same bs x y) false))
+       (_ false)))
+    ((TPi _ _ d1 e1)
+     (match (root bs b)
+       ((TPi _ _ d2 e2) (if (same bs d1 d2) (same bs e1 e2) false))
+       (_ false)))))
+
+;; ---- rules -------------------------------------------------------------------------------------------
+;; an equation's statement as a rule: its leading binders the variables, its left side a
+;; function over patterns. None of a statement that is no such equation
+(fn rule_of ((t Tm) (nv Int)) (Option Rule)
+  (match t
+    ((TPi _ _ _ b) (rule_of b (+ nv 1)))
+    (_
+      (match (sides nil t)
+        ((some (Prod.mk l r))
+         (match (spine nil l nil)
+           ((Prod.mk (TCon _) pats) (some (Rule nv pats r)))
+           (_ none)))
+        (none none)))))
+(fn rules_of_one ((ts (List Tm))) (List Rule)
+  (measure (struct ts))
+  (match ts
+    (nil nil)
+    ((cons t r)
+     (match (rule_of t 0)
+       ((some x) (cons x (rules_of_one r)))
+       (none (rules_of_one r))))))
+;; the equations of each function, by its constant's number, as rules
+(fn rules_of ((xs (List (Prod Int (List Tm))))) (List (Prod Int (List Rule)))
+  (measure (struct xs))
+  (match xs
+    (nil nil)
+    ((cons (Prod.mk c ts) r) (cons (Prod.mk c (rules_of_one ts)) (rules_of r)))))
+(fn rules_for ((rs (List (Prod Int (List Rule)))) (c Int)) (List Rule)
+  (measure (struct rs))
+  (match rs
+    (nil nil)
+    ((cons (Prod.mk d rls) r) (if (= c d) rls (rules_for r c)))))
+;; what a rule's variables stand for, the innermost first: `i` the next, `nv` how many
+(fn env_of ((pm (List (Prod Int Tm))) (i Int) (nv Int)) (List Tm)
+  (if (<= nv i) nil
+  (cons
+    (match (bound pm i)
+      ((some u) u)
+      (none (TNum 0)))
+    (env_of pm (+ i 1) nv))))
+
+;; ---- a term run to its head ----------------------------------------------------------------------------
+;; a pattern against an argument: the pattern's variables settled, none where it does not
+;; fit. The argument is run first where the pattern asks what it is
+(fn pmatch
+  ((rs (List (Prod Int (List Rule))))
+   (bs (List (Prod Int Tm)))
+   (p Tm)
+   (t Tm)
+   (pm (List (Prod Int Tm)))
+   (fu Int))
+  (Option (List (Prod Int Tm)))
+  (match p
+    ((TBnd i)
+     (match (bound pm i)
+       (none (some (cons (Prod.mk i t) pm)))
+       ((some u) (if (same bs u t) (some pm) none))))
+    (_
+      (pmatch_shape rs bs p
+        (match (whnf rs bs t fu)
+          ((some u) u)
+          (none t))
+        pm
+        fu))))
+;; the same of a pattern that is no variable, against a term as far as its head goes
+(fn pmatch_shape
+  ((rs (List (Prod Int (List Rule))))
+   (bs (List (Prod Int Tm)))
+   (p Tm)
+   (t Tm)
+   (pm (List (Prod Int Tm)))
+   (fu Int))
+  (Option (List (Prod Int Tm)))
+  (match p
+    ((TAp pf px)
+     (match (root bs t)
+       ((TAp tf tx)
+        (match (pmatch_fn rs bs pf tf pm fu)
+          ((some pm1) (pmatch rs bs px tx pm1 fu))
+          (none none)))
+       (_ none)))
+    (_ (if (same bs p t) (some pm) none))))
+;; the function part of a pattern against the function part of a term: nothing is run
+(fn pmatch_fn
+  ((rs (List (Prod Int (List Rule))))
+   (bs (List (Prod Int Tm)))
+   (p Tm)
+   (t Tm)
+   (pm (List (Prod Int Tm)))
+   (fu Int))
+  (Option (List (Prod Int Tm)))
+  (match p
+    ((TBnd i)
+     (match (bound pm i)
+       (none (some (cons (Prod.mk i t) pm)))
+       ((some u) (if (same bs u t) (some pm) none))))
+    ((TAp pf px)
+     (match (root bs t)
+       ((TAp tf tx)
+        (match (pmatch_fn rs bs pf tf pm fu)
+          ((some pm1) (pmatch rs bs px tx pm1 fu))
+          (none none)))
+       (_ none)))
+    (_ (if (same bs p t) (some pm) none))))
+;; a rule's patterns against a function's arguments: the variables settled and the arguments
+;; past the patterns; none where one does not fit or the arguments are too few
+(fn pmatch_args
+  ((rs (List (Prod Int (List Rule))))
+   (bs (List (Prod Int Tm)))
+   (ps (List Tm))
+   (ts (List Tm))
+   (pm (List (Prod Int Tm)))
+   (fu Int))
+  (Option (Prod (List (Prod Int Tm)) (List Tm)))
+  (match ps
+    (nil (some (Prod.mk pm ts)))
+    ((cons p pr)
+     (match ts
+       (nil none)
+       ((cons t tr)
+        (match (pmatch rs bs p t pm fu)
+          ((some pm1) (pmatch_args rs bs pr tr pm1 fu))
+          (none none)))))))
+;; a function's application rewritten by the first of its rules that fits
+(fn rewrite
+  ((rs (List (Prod Int (List Rule))))
+   (bs (List (Prod Int Tm)))
+   (rls (List Rule))
+   (args (List Tm))
+   (fu Int))
+  (Option Tm)
+  (match rls
+    (nil none)
+    ((cons (Rule nv pats rhs) r)
+     (match (pmatch_args rs bs pats args nil fu)
+       ((some (Prod.mk pm rest)) (some (aps (inst (env_of pm 0 nv) 0 rhs) rest)))
+       (none (rewrite rs bs r args fu))))))
+;; a term rewritten at its head until no rule fits; none where none did
+(fn whnf ((rs (List (Prod Int (List Rule)))) (bs (List (Prod Int Tm))) (t Tm) (fu Int)) (Option Tm)
+  (whnf_go rs bs t fu false))
+(fn whnf_go
+  ((rs (List (Prod Int (List Rule)))) (bs (List (Prod Int Tm))) (t Tm) (fu Int) (stepped Bool))
+  (Option Tm)
+  (if (< fu 1) (if stepped (some t) none)
+  (match (spine bs t nil)
+    ((Prod.mk (TCon c) args)
+     (match (rules_for rs c)
+       (nil (if stepped (some t) none))
+       (rls
+         (match (rewrite rs bs rls args fu)
+           ((some t1) (whnf_go rs bs t1 (- fu 1) true))
+           (none (if stepped (some t) none))))))
+    (_ (if stepped (some t) none)))))
+;; is the one list the shorter
+(fn fewer ((xs (List Tm)) (ys (List Tm))) Bool
+  (measure (struct ys))
+  (match ys
+    (nil false)
+    ((cons _ yr)
+     (match xs
+       (nil true)
+       ((cons _ xr) (fewer xr yr))))))
+;; does a term stand short: a function with rules over fewer arguments than they take
+(fn short ((rs (List (Prod Int (List Rule)))) (bs (List (Prod Int Tm))) (t Tm)) Bool
+  (match (spine bs t nil)
+    ((Prod.mk (TCon c) args)
+     (match (rules_for rs c)
+       ((cons (Rule _ pats _) _) (fewer args pats))
+       (nil false)))
+    (_ false)))
+
+;; ---- matching ------------------------------------------------------------------------------------------
+;; the table under which two terms are one, or none: as written, and where they do not fit
+;; so, run. `d`: how many times more a comparison may run its sides
+(fn unify_r ((rs (List (Prod Int (List Rule)))) (bs (List (Prod Int Tm))) (a Tm) (b Tm) (d Int))
+  (Option (List (Prod Int Tm)))
+  (match (root bs a)
+    ((TVar v)
+     (match (root bs b)
+       ((TVar w) (if (= v w) (some bs) (bind bs v (TVar w))))
+       (u (bind bs v u))))
+    (ra
+      (match (root bs b)
+        ((TVar w) (bind bs w ra))
+        (rb
+          (match (unify_sp rs bs ra rb d)
+            ((some b1) (some b1))
+            (none (unify_run rs bs ra rb d))))))))
+;; two terms neither a variable at its root, as written: their parts matched
+(fn unify_sp ((rs (List (Prod Int (List Rule)))) (bs (List (Prod Int Tm))) (a Tm) (b Tm) (d Int))
+  (Option (List (Prod Int Tm)))
+  (match a
+    ((TAp f x)
+     (match b
+       ((TAp g y)
+        (match (unify_fn rs bs f g d)
+          ((some b1) (unify_r rs b1 x y d))
+          (none none)))
+       (_ none)))
+    ((TPi _ _ d1 e1)
+     (match b
+       ((TPi _ _ d2 e2)
+        (match (unify_r rs bs d1 d2 d)
+          ((some b1) (unify_r rs b1 e1 e2 d))
+          (none none)))
+       (_ none)))
+    (_ (if (same bs a b) (some bs) none))))
+;; the function parts of two applications: matched as written, their arguments as any terms
+(fn unify_fn ((rs (List (Prod Int (List Rule)))) (bs (List (Prod Int Tm))) (a Tm) (b Tm) (d Int))
+  (Option (List (Prod Int Tm)))
+  (match (root bs a)
+    ((TVar v)
+     (match (root bs b)
+       ((TVar w) (if (= v w) (some bs) (bind bs v (TVar w))))
+       (u (bind bs v u))))
+    (ra
+      (match (root bs b)
+        ((TVar w) (bind bs w ra))
+        (rb
+          (match ra
+            ((TAp f x)
+             (match rb
+               ((TAp g y)
+                (match (unify_fn rs bs f g d)
+                  ((some b1) (unify_r rs b1 x y d))
+                  (none none)))
+               (_ none)))
+            (_ (if (same bs ra rb) (some bs) none))))))))
+;; two terms that do not fit as written: each run to its head and matched again; where
+;; neither moves and one stands short, both given a local of this comparison's own
+(fn unify_run ((rs (List (Prod Int (List Rule)))) (bs (List (Prod Int Tm))) (a Tm) (b Tm) (d Int))
+  (Option (List (Prod Int Tm)))
+  (if (< d 1) none
+  (match rs
+    (nil none)
+    (_ (unify_ran rs bs a b d)))))
+(fn unify_ran ((rs (List (Prod Int (List Rule)))) (bs (List (Prod Int Tm))) (a Tm) (b Tm) (d Int))
+  (Option (List (Prod Int Tm)))
+  (match (whnf rs bs a (run_steps))
+    ((some a1)
+     (match (whnf rs bs b (run_steps))
+       ((some b1) (unify_r rs bs a1 b1 (- d 1)))
+       (none (unify_r rs bs a1 b (- d 1)))))
+    (none
+      (match (whnf rs bs b (run_steps))
+        ((some b1) (unify_r rs bs a b1 (- d 1)))
+        (none
+          (if (if (short rs bs a) true (short rs bs b))
+            (unify_r rs bs (TAp a (TLoc (- 0 d))) (TAp b (TLoc (- 0 d))) (- d 1))
+            none))))))

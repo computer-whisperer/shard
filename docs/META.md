@@ -18,7 +18,8 @@ loaded and resumes it (`loader.shard` `mod_follow`) —, and a file and a module
 read by one chain of stages, and the implementation's check of a directory is run the same
 way; in a build a file's `auto` is a question as well, and those loops answer it from the
 sidecar; `load` and `prove` are programs on the view (`v3/tools/`). Of the search the view has
-a search of a goal's values whose told functions the program answers (§4.6). Not built: a
+a search of a goal's values whose told functions the program answers, and one of a goal
+whose first arguments the program gives (§4.6). Not built: a
 search's answer with code through the view (§4.6), the other writers of §4.7, the toolchain's
 messages in one notation and the tactic libraries as linked provers (§11 steps 7 and 8). Where a call is built, this file gives it as the code states it
 (`v3/meta/mod.req.shard`, `v3/ast/`); the names of the others are placeholders. The owner's
@@ -559,6 +560,8 @@ it: the compile step's walk, in every build (`v3/compile/walk.shard` `tw_solve`)
 (sig fn search_ground ((s Session) (goal Name)) (Tried Ground))
 (sig fn search_start ((g Ground) (goal Name) (tells (List Name)) (ints (List Int))
                       (first Int) (size Int) (budget Int)) (Tried Search))
+(sig fn search_given ((g Ground) (goal Name) (given (List Val))
+                      (first Int) (size Int) (budget Int)) (Tried Search))
 (sig fn search_asks  ((x Search)) (Option (Prod Name (List Val))))
 (sig fn search_told  ((x Search) (answer (Option Val))) Search)
 (sig fn search_found ((x Search)) (Option (List Val)))
@@ -578,8 +581,22 @@ way by taking it or skipping to the next. The caller drives (§3, rule 3): a sea
 value, held at a call of a told function or ended; while `search_asks`
 answers a call the program gives its value by `search_told`, and at the end reads the goal's
 arguments in the first answer and the records `find` prints. Values cross (`Val`), and no text
-but those records. Two things stand as they are. Three of the six — `search_ground`,
-`search_start`, `search_told` — are programs with no definition in the logic — what they call
+but those records.
+
+**A search of a problem handed over as data** (`search_given`). The goal's FIRST parameters
+are the values the program hands over, each held to its parameter's type before anything
+runs, and the parameters after them are the unknowns; no function is told, so the search
+ends without being held. What is known of a problem then need not be a function of the
+session's program: the goal's program is linked once and asked of many problems. Its
+consumer is a search for a proof whose goal is a CHECKER WRITTEN IN SHARD
+(`v3/search/proof/check.shard`, asked by `v3/search/checker.shard`; `LAW.md` §6, 65): the
+theorem translated to plain data and given, the proof the unknown, the search's machine
+running the checker as it runs any program — where the judge of the paragraph above is
+compiled and answers by numbers. What the search found is said by a function of the same
+program run by the evaluator (`program_value`), and run again by §4.4's steps.
+
+Two things stand as they are. Four of the seven — `search_ground`, `search_start`,
+`search_given`, `search_told` — are programs with no definition in the logic — what they call
 is the search's library, which has none —: a client is linked against them and nothing is
 proved through them (`DISCHARGE NAME fn`; `LANGUAGE.md`, "Views"), so no theorem of a client
 rests on one; they are the first calls of the view of which that is so. And `size` and `budget` are `Int`, as every size in the view is today.

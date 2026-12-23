@@ -1,0 +1,131 @@
+;;; v3/search/proof/term.shard — PLAIN TERMS: what a proof checker run by the
+;;; search (check.shard; `v3/search/README.md`, "A proof checked by subject code") is
+;;; written over. Subject code: ordinary shard that the search's machine interprets, and no
+;;; part of the toolchain. It holds none of the toolchain's values: whoever asks for a proof
+;;; translates the theorem into these (v3/search/checker.shard), and what is found is run
+;;; again by the toolchain's own proof steps and checked by K.
+;;;
+;;; A TERM (`Tm`) is a statement or a part of one: a constant, a local, a numeral, a
+;;; variable, a function applied to ONE argument — `f a b` is `(f a)` applied to `b`, so a
+;;; description applied to a memory is matched as it is written, part for part —, and a
+;;; BINDER, "for every x of this domain, the body": a quantified statement and an implication
+;;; are both one, the body naming its binder (`TBnd`, counted from the innermost) or not.
+;;; A binder says of itself whether its domain is a proposition (then a goal that introduces
+;;; it has a hypothesis more) and whether its body names it (then a fact that is applied
+;;; leaves it to matching; else it is a premise). A function written out, a sort, a text are
+;;; TOKENS: a number the asker gave, the same number for the same term, never looked into.
+;;; A variable stands for a term once and for all, kept in a table; it never stands for a
+;;; term that holds it, nor for one that names a binder it is not under (`bind`). Two terms
+;;; are matched in run.shard.
+;;; THE TABLE (`Subst`): what the variables bound so far stand for, the next variable free,
+;;; and the next local free — a goal that introduces a binder makes a local no other goal
+;;; has.
+
+(use Init.Bool false true)
+(use Init.List cons nil)
+(use Init.Option none some)
+
+(type Tm
+  (TCon Int)  ; a constant, by the number its asker gave it
+  (TLoc Int)  ; a local: a hypothesis of the theorem by its place, or one a goal introduced
+  (TNum Int)  ; a natural-number numeral
+  (TVar Int)  ; a variable an application made
+  (TTok Int)  ; a term not looked into: equal numbers, equal terms
+  (TBnd Int)  ; the binder so many binders out, the innermost 0
+  (TAp Tm Tm)  ; a function applied to one argument
+  (TPi Bool Bool Tm Tm))  ; is the domain a proposition, does the body name the binder, the domain, the body
+(type Subst (Subst (List (Prod Int Tm)) Int Int))
+;; what an action that went through leaves: the table after it, and the statements left to
+;; prove, in the order they are to be proven, each a goal under the hypotheses of the goal
+;; the action was taken on
+(type Went (Went Subst (List Tm)))
+
+(fn nth_tm ((xs (List Tm)) (i Int)) (Option Tm)
+  (measure (struct xs))
+  (match xs
+    (nil none)
+    ((cons x r) (if (= i 0) (some x) (nth_tm r (- i 1))))))
+;; a term with the binders it names from outside given: `env` what they stand for, the
+;; innermost first, `k` the binders of the term's own passed on the way
+(fn inst ((env (List Tm)) (k Int) (t Tm)) Tm
+  (match t
+    ((TBnd j)
+     (if (< j k) t
+     (match (nth_tm env (- j k))
+       ((some u) u)
+       (none t))))
+    ((TAp f x) (TAp (inst env k f) (inst env k x)))
+    ((TPi p n d b) (TPi p n (inst env k d) (inst env (+ k 1) b)))
+    (_ t)))
+(fn bound ((bs (List (Prod Int Tm))) (v Int)) (Option Tm)
+  (measure (struct bs))
+  (match bs
+    (nil none)
+    ((cons (Prod.mk w t) r) (if (= v w) (some t) (bound r v)))))
+;; a term with its root resolved: no bound variable at the top
+(fn root ((bs (List (Prod Int Tm))) (t Tm)) Tm
+  (match t
+    ((TVar v)
+     (match (bound bs v)
+       ((some u) (root bs u))
+       (none t)))
+    (_ t)))
+;; may a variable not stand for a term: the term holds it, names a binder `k` binders or
+;; more out, or holds a local that a comparison made for itself (run.shard: below 0)
+(fn occurs ((bs (List (Prod Int Tm))) (v Int) (k Int) (t Tm)) Bool
+  (match (root bs t)
+    ((TVar w) (= v w))
+    ((TBnd j) (if (< j k) false true))
+    ((TLoc x) (< x 0))
+    ((TAp f x) (if (occurs bs v k f) true (occurs bs v k x)))
+    ((TPi _ _ d b) (if (occurs bs v k d) true (occurs bs v (+ k 1) b)))
+    (_ false)))
+(fn bind ((bs (List (Prod Int Tm))) (v Int) (t Tm)) (Option (List (Prod Int Tm)))
+  (if (occurs bs v 0 t) none (some (cons (Prod.mk v t) bs))))
+
+;; ---- what a statement concludes: its key ----------------------------------------------------------
+;; the constant at the head of what a statement concludes, and for an equation the constant
+;; at the head of its left side; -1 where no constant stands there — a local, a variable, a
+;; binder's name, a token. A fact is tried on a goal only where the two keys fit: each half
+;; the same, or one of the two open. `eq`: the number of the equation's constant
+(type Key (Key Int Int))
+(fn head_con ((bs (List (Prod Int Tm))) (t Tm)) Int
+  (match (root bs t)
+    ((TCon c) c)
+    ((TAp f _) (head_con bs f))
+    (_ -1)))
+;; the last two arguments of an application: an equation's sides, a comparison's
+(fn sides ((bs (List (Prod Int Tm))) (t Tm)) (Option (Prod Tm Tm))
+  (match (root bs t)
+    ((TAp f r)
+     (match (root bs f)
+       ((TAp _ l) (some (Prod.mk l r)))
+       (_ none)))
+    (_ none)))
+(fn key_of ((bs (List (Prod Int Tm))) (eq Int) (t Tm)) Key
+  (let ((h (head_con bs t)))
+    (Key h
+      (if (= h eq)
+        (match (sides bs t)
+          ((some (Prod.mk l _)) (head_con bs l))
+          (none -1))
+        -1))))
+(fn half_fits ((a Int) (b Int)) Bool
+  (if (= a -1) true
+  (if (= b -1) true
+  (= a b))))
+(fn key_fits ((a Key) (b Key)) Bool
+  (match a
+    ((Key h1 l1)
+     (match b
+       ((Key h2 l2) (if (half_fits h1 h2) (half_fits l1 l2) false))))))
+;; what a statement concludes, under its binders
+(fn concl ((bs (List (Prod Int Tm))) (t Tm)) Tm
+  (match (root bs t)
+    ((TPi _ _ _ b) (concl bs b))
+    (u u)))
+;; has a statement a premise: a binder its body does not name
+(fn has_prem ((bs (List (Prod Int Tm))) (t Tm)) Bool
+  (match (root bs t)
+    ((TPi _ named _ b) (if named (has_prem bs b) true))
+    (_ false)))
