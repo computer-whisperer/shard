@@ -5481,7 +5481,17 @@ entries are explained under "Measured" at the end.
    problem names." Departures from that sentence: it is no action a search picks; and "for
    every function" is every `fn` — a `def` has no equations, which the builder had not
    checked when it was put. Every choice in this entry is the builder's: checkpoints.
-   Measured in "Measured".)
+   Measured in "Measured".) TRIED AND NOT KEPT (2026-12-23): a `def` run by its
+   UNFOLDING, its value read through a call added to the view (`value_of`, the main
+   session agreeing) and stated as the definition's one rule. It found what it was for —
+   `lib/recs.shard` `rbtop_any` and the tests' two theorems over a `def`, each the judge's
+   term — and lost five of the 38 written theorems the checker had: four at the budget,
+   where a comparison that fails now unfolds definition under definition (each side is
+   run to its head, then every pair of arguments the same way, eight deep), one to a cause
+   not found; the 732 took 59.7 million entries where they take 23.5, fifteen questions
+   at the budget where six are. Unfolding only the definitions a problem itself names
+   gave one of the five back. So a `def` is not run, the call is not in the view, and
+   what a `def` wants is said in `OPEN.md` §3: K's own way, a definition at a time.
 - A CHECKER'S ARITHMETIC SAYS WHAT THE TOOLCHAIN'S STEP WILL ANSWER, BY THE STEP'S OWN
    READING WRITTEN AGAIN (`v3/search/proof/sum.shard`; `v3/search/checker.shard`, "what
    arithmetic is handed"). Arithmetic is the last way of a comparison that is no equation
