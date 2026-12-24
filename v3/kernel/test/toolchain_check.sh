@@ -50,7 +50,7 @@ one() {
   if grep -q '^fn Text\.fromUTF8 ' "$a" && [ "${src#v3/std/text/}" = "$src" ]; then kroot=v3/std/text; fi
   if grep -q '^fn env_empty ' "$a" && [ "${src#v3/kernel/k/}" = "$src" ]; then kroot="$kroot v3/kernel/k"; fi
   # and the facilities' directory for a client of their view: its implementation is checked
-  # against the view in this load (v3/build.sh extra_roots)
+  # against the view in this load. (A build names none of the three: v3/build.sh links by reach.)
   if grep -q '^fn session_start ' "$a" && [ "${src#v3/meta/}" = "$src" ]; then kroot="$kroot v3/meta"; fi
   v3/bin/load --root v3 $INIT --dump "$src" $kroot > "$b" 2>&1; rc=$?
   if [ "$rc" != 0 ]; then
