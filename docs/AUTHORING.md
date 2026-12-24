@@ -80,9 +80,10 @@ a class of Init).
 | `record` | `(record Mem (rep (Map Nat)))` (`v3/std/mem.shard`) | the constructor `MkMem`, an accessor `Mem.rep`, an updater `Mem.with_rep`; `(make Mem (rep …))` builds, `(with Mem m (rep …))` updates |
 | `structure` | `(structure Monoid ((a Type)) (op (-> a a a)) (unit a) (op_assoc (forall …)) …)` (`v3/examples/template/package.shard`) | fields that may be functions or proofs; `Monoid.mk`, `Monoid.op` |
 
-Values that run include `Nat`, `Int`, `Bool`, `List`, `Option`, `Prod`, `String`, `ByteArray`,
-`UInt8`, `Fin`, `Subtype` and the program's own types. A string literal is a `String`; its bytes are
-`(Bytes.ofString s)` (`v3/std/bytes.shard`; section 14 lists the library's functions). A proof
+Values that run include `Nat`, `Int`, `Bool`, `List`, `Option`, `Prod`, the library's `Text`,
+`ByteArray`, `UInt8`, `Fin`, `Subtype` and the program's own types. A string literal is a
+`Text` (`v3/std/text`, which a file that holds a literal is given without an import); its bytes
+are `(Bytes.ofNats (Text.toUTF8 s))` (`v3/std/bytes.shard`; section 14 lists the library's functions). A proof
 field or argument is erased: `(Fin.mk i h)` runs as `i` (`v3/examples/path/path.shard`).
 
 ## 5. Functions, and what makes one a definition
@@ -349,7 +350,7 @@ gated. Comments are kept as written. Nothing checks the order of a file's direct
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)        # the export and its index
 E=./rust_bootstrap/target/release/eval; I="--init $EXPORT --init-index $INDEX"
 $E direct v3/tools/load.shard --root v3 $I FILE [DIR…]                        # check; prints the records
-$E direct v3/tools/load.shard --root v3 $I --run MODULE.main FILE [DIR…] -- ARG…   # run main
+$E direct v3/tools/load.shard --root v3 $I --run MODULE.main v3/std/text FILE [DIR…] -- ARG…   # run main (v3/std/text: the text of its string literals)
 $E direct v3/tools/prove.shard --root v3 $I FILE                                  # write FILE's sidecar
 v3/build.sh FILE OUT [--native] [--root v3] [DIR…]                             # a native binary at OUT
 ```
@@ -418,7 +419,6 @@ import and `use` that reach it; `a` and `b` are type parameters, which a call do
 
 | name | binders, result | does |
 |---|---|---|
-| `Bytes.ofString` | `((s String)) ByteArray` | a text's UTF-8 bytes; the way from a literal to something `write` takes |
 | `Bytes.ofNats` | `((ns (List Nat))) ByteArray` | a byte array from numbers, each taken mod 256 |
 | `Bytes.toNats` | `((b ByteArray)) (List Nat)` | its bytes as numbers |
 | `Bytes.ofList` | `((l (List UInt8))) ByteArray` | a byte array from bytes |
@@ -426,36 +426,19 @@ import and `use` that reach it; `a` and `b` are type parameters, which a call do
 | `Byte.ofNat` | `((n Nat)) UInt8` | `n mod 256` as a byte |
 | `UInt8.toNat` | `((b UInt8)) Nat` | a byte's number (Init's function, given its program here) |
 
-Bytes become a `String` by `String.fromUTF8?` (`v3/std/utf8.shard`, below).
-
-**`v3/std/string.shard`**: the programs of Init's text functions that build a text. They keep
-Init's names, so they are cited bare; the file's own are under `(use std.string)`. A text runs
-as the list of its UTF-8 bytes.
-
-| name | binders, result | does |
-|---|---|---|
-| `String.append` | `((s String) (t String)) String` | the two texts, one after the other |
-| `String.ofList` | `((cs (List Char))) String` | the text of a list of characters |
-| `Nat.repr`, `Int.repr` | `((n Nat)) String`, `((i Int)) String` | a number's decimal digits, a `-` before a negative one |
-| `String.utf8ByteSize` | `((s String)) Nat` | how many bytes the text's UTF-8 form has |
-| `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | whether two texts are one: what `(if (= a b) X Y)` at two texts calls, so a file that writes that imports this one |
-| `Char.ofNat`, `Char.toNat` | `((n Nat)) Char`, `((c Char)) Nat` | the character of a scalar value (the character 0 for a number that is none), and back; there is no character literal: `(Char.ofNat 955)` is λ |
-| `Text.bytes` | `((s String)) (List UInt8)` | the text's bytes as a list, at no cost |
-| `ByteArray.get` | `((a ByteArray) (i Nat) (h (< i (ByteArray.size a)))) UInt8` | the byte at an index, given the evidence that it is in range (a `dif` on the comparison gives it) |
-| `ByteArray.size`, `ByteArray.append` | `((a ByteArray)) Nat`, `((a ByteArray) (b ByteArray)) ByteArray` | how many bytes; the two arrays, one after the other |
-| `UInt8.land`, `UInt32.lor`, `UInt32.shiftLeft`, `UInt8.toUInt32`, `UInt32.ofNat` | | Init's operations on a byte's and a 32-bit word's bits |
-
-`v3/examples/text/text_main.shard` uses these.
+Bytes become a text by `Text.fromUTF8?`, and a text something `write` takes by `(Bytes.ofNats (Text.toUTF8 s))` (`v3/std/text`, below): this file names no text and imports no module, so that the proof libraries above it see no view by it.
 
 **`v3/std/text`**, a module behind a view: the library's own text. `(import "…/std/text")`
-names the DIRECTORY, `(use std.text)` opens it, and the loader and `v3/build.sh` are given the
-directory after the root file (§8). `Text` is opaque: a consumer makes one by the functions
-below and knows it by its bytes, a `(List Nat)`. A string literal is Init's `String` until it
-is this type (`LAW.md` §6, 61); `v3/examples/text/module_main.shard` shows both ways from one
-to a `Text`. In a load given `--text-literal` a literal IS this type, and a file that holds
-one needs no import of the module (`v3/examples/text/literal_main.shard`; `LANGUAGE.md`, "A
-string literal as the library's text"): write for the load without the flag unless the file
-is a test of the flag. A program whose root is not the tree's reads the library under the
+names the DIRECTORY, `(use std.text)` opens it, and the loader is given the directory with
+the root file, `v3/build.sh` giving a build it itself (§8). `Text` is opaque: a consumer makes one by the functions
+below and knows it by its bytes, a `(List Nat)`. A string literal IS this type (`LAW.md` §6,
+61), and a file that holds one needs no import of the module — it writes `(use std.text)`
+where it NAMES the type or a function (`v3/examples/text/literal_main.shard`; `LANGUAGE.md`,
+"A string literal is the library's text"). The program of such a file runs where the module
+is linked: the loader is given `v3/std/text` BEFORE the root file for a run or a dump —
+`load --run M.main v3/std/text FILE` —, and for the load of a file whose proofs run a tactic
+library that holds a literal; `v3/build.sh` gives a build the directory itself
+(`LANGUAGE.md`, "A string literal is the library's text"). A program whose root is not the tree's reads the library under the
 library's root — `--std-root v3` to the loader and to the Rust evaluator — and imports it by
 `std/…` from its own root (`v3/pins/readings/far_text`). `(if (= s t) X Y)` at two texts is the decision the view registers.
 An offset counts BYTES.
@@ -487,21 +470,10 @@ no requirement yet. That this text is Lean's — the definition, the type, each 
 the cuts — is proven in `v3/std/tie/text.shard`, which a program does not import; a proof
 that needs a text as Lean's `String` imports it and cites `Text.toString_append` and the like.
 
-**`v3/std/utf8.shard`**: the programs of Init's text functions that decode. They keep Init's
-names too. A load that checks and names one checks the part of Init's UTF-8 theory they rest
-on: about twenty seconds and three gigabytes on the loader's binary, so import this file only
-where a text is taken apart or made from bytes. A build's read does not pay for it.
-
-| name | binders, result | does |
-|---|---|---|
-| `String.fromUTF8?` | `((a ByteArray)) (Option String)` | the text the bytes are, or `none` where they are not UTF-8 — a character written longer than it need be, a surrogate, a character cut short |
-| `String.toList` | `((s String)) (List Char)` | the text's characters |
-| `String.length` | `((s String)) Nat` | how many characters, which is not how many bytes (`String.utf8ByteSize`) |
-
-These run Init's own loops, which go by an index into the byte array; here a byte array is a
-list, so each costs the square of the text's length. They are for a name, a token, a line —
-not for a file's whole content: scan the bytes, and make a `String` of each piece
-(`v3/examples/text/utf8_main.shard`).
+Lean's own text functions — `String.append`, `Nat.repr`, `String.fromUTF8?`, `String.toList`
+and the rest — have their programs in the two files beside that tie
+(`v3/std/tie/string.shard`, `v3/std/tie/utf8.shard`), which its proofs stand on. A program
+does not import them: its text is the library's.
 
 **`v3/std/derive.shard`**, `(use std.derive)`: numbers as text.
 

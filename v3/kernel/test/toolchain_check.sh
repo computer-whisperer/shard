@@ -14,7 +14,9 @@
 #       smallest few, each some seconds on the binary and a minute or two on the bootstrap)
 #       the loader on the bootstrap exits the same and prints the same text.
 # A client of the facilities' view (v3/meta, its mod.req.shard) is loaded with that directory as a
-# further root, so this load is also the check of the view's implementation against it; and
+# further root, so this load is also the check of the view's implementation against it — as
+# every root's load is of the library's text module (v3/std/text), which K's names and every
+# string literal stand on —; and
 #   (4) the client is loaded once more with `--link`: every declaration of it that rests on a
 #       call of the view is accepted by K where the call is its implementation, and none keeps
 #       a call of the view as a parameter.
@@ -42,8 +44,11 @@ s=$(date +%s)
 one() {
   local i=$1 name=$2 src=$3 a=$d/$1.a b=$d/$1.b c=$d/$1.c kroot="" rc both=0
   "$RUST_EVAL" dump "$src" > "$a" 2>&1 || { { echo "toolchain_check: $name: eval dump failed"; head -3 "$a"; } > "$d/$i.res"; return; }
-  # K's directory as a second root for a consumer of K's view outside it (parity_test.sh)
-  if grep -q '^fn env_empty ' "$a" && [ "${src#v3/kernel/k/}" = "$src" ]; then kroot=v3/kernel/k; fi
+  # the library's text module's directory as a root where the closure makes a text — a string
+  # literal, a name of K's —: its implementation is checked against its view in this load and
+  # linked into the program (parity_test.sh); and K's for a consumer of K's view outside it
+  if grep -q '^fn Text\.fromUTF8 ' "$a" && [ "${src#v3/std/text/}" = "$src" ]; then kroot=v3/std/text; fi
+  if grep -q '^fn env_empty ' "$a" && [ "${src#v3/kernel/k/}" = "$src" ]; then kroot="$kroot v3/kernel/k"; fi
   # and the facilities' directory for a client of their view: its implementation is checked
   # against the view in this load (v3/build.sh extra_roots)
   if grep -q '^fn session_start ' "$a" && [ "${src#v3/meta/}" = "$src" ]; then kroot="$kroot v3/meta"; fi

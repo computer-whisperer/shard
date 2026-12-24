@@ -27,7 +27,7 @@ for cs in "${cases[@]}"; do
   runs+=(0)
   for a in "$@"; do [ "$a" = E ] && a=""; all+=("$a"); runs+=("$a"); done
 done
-"${LOAD[@]}" --run compile.test.argsum.argsum_main.main $C/test/argsum/argsum_main.shard -- "$OUT/argsum" "${all[@]}" > "$OUT/write.txt" 2>&1; rc=$?
+"${LOAD[@]}" --run compile.test.argsum.argsum_main.main $C/test/argsum/argsum_main.shard v3/std/text -- "$OUT/argsum" "${all[@]}" > "$OUT/write.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && [ -s "$OUT/argsum" ] || { bad "the program's file was not written (exit $rc)"; tail -3 "$OUT/write.txt" | cut -c1-200; }
 tail -n ${#cases[@]} "$OUT/write.txt" > "$OUT/ev.txt"
 "${RUN[@]}" cases 100000 "$OUT/argsum" "${runs[@]}" 2>&1 | tail -n ${#cases[@]} > "$OUT/model.txt"

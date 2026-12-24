@@ -270,7 +270,7 @@ LOAD=(v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX")
 MODEL="$OUT/${NAME}_model"
 RUN=("$MODEL")
 # the meaning runs on the model's World: the kernel's view is a root, its implementation linked
-SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard v3/os/world -- "$P")
+SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard v3/os/world v3/std/text -- "$P")
 # THE VIEWS a program's theorems rest on, whose directories its run checks and links: the
 # kernel's, and the platform module's for a program that has a file — but one that says its
 # own (`scratch`: the kernel's and the platform's memory module's)

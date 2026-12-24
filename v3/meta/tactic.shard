@@ -59,6 +59,7 @@
 (use ast.sexpr.SExpr)
 (use ast.script.Node)
 (use meta.URes)
+(use std.text)
 
 ;; the reconstruction version: the version of the I → P elaboration this file performs. A
 ;; sidecar's form `(sidecar SCHEMA RECON)` names the version its entries were last replayed
@@ -85,8 +86,8 @@
 ;; script is what a caller of the toolchain hands a step and what the engine answers
 
 ;; ---- reading a block -----------------------------------------------------------------------
-(type NodeRes (NROk Node) (NRErr Symbol String))
-(type BlockRes (BROk (List Node)) (BRErr Symbol String))
+(type NodeRes (NROk Node) (NRErr Symbol Text))
+(type BlockRes (BROk (List Node)) (BRErr Symbol Text))
 (fn read_block ((ss (List SExpr))) BlockRes
   (measure (+ (* 2 (List_SExpr.size ss)) 1))
   (read_block_go ss nil))
@@ -108,7 +109,7 @@
      (if (sym_eq x (sym "reduce")) (NROk (NReduce (sym "both") nil nil))
      (if (sym_eq x (sym "arith")) (NROk (NArith false nil nil))
      (NRErr (sym "unknown_step")
-       (String.append (sym_str x)
+       (Text.append (sym_str x)
          ": not a form of I (rfl, sorry, decide, reduce, arith, or a list); a new tactic is an E library producing these forms, named by (auto (tactic M.FN))"))))))))
     ((SList (cons (SSym h) args))
      (if (sym_eq h (sym "intro")) (read_names args nil (sym "intro"))
@@ -143,7 +144,7 @@
      (if (sym_eq h (sym "arith")) (read_arith args nil nil)
      (if (sym_eq h (sym "simp_only")) (read_simp args nil)
      (NRErr (sym "unknown_step")
-       (String.append (sym_str h)
+       (Text.append (sym_str h)
          ": not a form of I (intro exact rfl have show apply cases induction wf decide unfold reduce rw simp_only arith sorry); a new tactic is an E library producing these forms, named by (auto (tactic M.FN))")))))))))))))))))))
     (_ (NRErr (sym "bad_step") "a step is a symbol or (FORM …)"))))
 (fn read_names ((ss (List SExpr)) (acc (List Name)) (form Symbol)) NodeRes
@@ -153,21 +154,21 @@
       (match acc
         (nil
           (NRErr (sym "bad_step")
-            (String.append "(" (String.append (sym_str form) " NAME…) names at least one"))))
+            (Text.append "(" (Text.append (sym_str form) " NAME…) names at least one"))))
         (_ (if (sym_eq form (sym "intro")) (NROk (NIntro (rev acc))) (NROk (NUnfold (rev acc)))))))
     ((cons (SSym x) r)
      (match (name_of_sym x)
        ((some n) (read_names r (cons n acc) form))
-       (none (NRErr (sym "bad_step") (String.append (sym_str x) ": not a name")))))
+       (none (NRErr (sym "bad_step") (Text.append (sym_str x) ": not a name")))))
     (_
       (NRErr (sym "bad_step")
-        (String.append "(" (String.append (sym_str form) " NAME…): a name is a symbol"))))))
+        (Text.append "(" (Text.append (sym_str form) " NAME…): a name is a symbol"))))))
 (fn read_have ((args (List SExpr))) NodeRes
   (measure (* 2 (List_SExpr.size args)))
   (match args
     ((cons (SSym x) (cons prop steps))
      (match (name_of_sym x)
-       (none (NRErr (sym "bad_step") (String.append (sym_str x) ": not a name")))
+       (none (NRErr (sym "bad_step") (Text.append (sym_str x) ": not a name")))
        ((some n)
         (match steps
           (nil
@@ -224,7 +225,7 @@
        ((BROk as) (if ind (NROk (NInduction t none as)) (NROk (NCases t none as))))))
     ((cons t (cons (SSym hn) (cons (SList arms) nil)))
      (match (name_of_sym hn)
-       (none (NRErr (sym "bad_step") (String.append (sym_str hn) ": not a name")))
+       (none (NRErr (sym "bad_step") (Text.append (sym_str hn) ": not a name")))
        ((some h)
         (match (read_arms arms nil)
           ((BRErr e m) (NRErr e m))
@@ -238,7 +239,7 @@
     (nil (BROk (rev acc)))
     ((cons (SList (cons (SSym c) (cons (SList vars) steps))) r)
      (match (name_of_sym c)
-       (none (BRErr (sym "bad_step") (String.append (sym_str c) ": not a constructor name")))
+       (none (BRErr (sym "bad_step") (Text.append (sym_str c) ": not a constructor name")))
        ((some cn)
         (match (read_arm_names vars nil)
           (none (BRErr (sym "bad_step") "an arm's names are symbols"))
@@ -261,7 +262,7 @@
   (match args
     ((cons x (cons m (cons (SSym ih) steps)))
      (match (name_of_sym ih)
-       (none (NRErr (sym "bad_step") (String.append (sym_str ih) ": not a name")))
+       (none (NRErr (sym "bad_step") (Text.append (sym_str ih) ": not a name")))
        ((some ihn)
         (match (read_block steps)
           ((BRErr e mm) (NRErr e mm))
@@ -623,7 +624,7 @@
   (if (< k 1)
     (append (utf8 ") ")
       (append (tc_show t names)
-        (utf8 (String.append " (applicable" (String.append (syms_spaced (applicable e g)) "))")))))
+        (utf8 (Text.append " (applicable" (Text.append (syms_spaced (applicable e g)) "))")))))
     (match t
       ((Pi _ n _ dom body)
        (let ((nm (tc_binder n)))
@@ -636,12 +637,12 @@
       (_
         (append (utf8 ") ")
           (append (tc_show t names)
-            (utf8 (String.append " (applicable" (String.append (syms_spaced (applicable e g)) "))")))))))))
-(fn syms_spaced ((ss (List Symbol))) String
+            (utf8 (Text.append " (applicable" (Text.append (syms_spaced (applicable e g)) "))")))))))))
+(fn syms_spaced ((ss (List Symbol))) Text
   (measure (struct ss))
   (match ss
     (nil "")
-    ((cons s r) (String.append " " (String.append (sym_str s) (syms_spaced r))))))
+    ((cons s r) (Text.append " " (Text.append (sym_str s) (syms_spaced r))))))
 (fn show_goal_go ((t Expr) (k Int) (names (List (List Int)))) (List Int)
   (measure (Int.natAbs k))
   (if (< k 1) (append (utf8 "⊢ ") (tc_show t names))
@@ -671,9 +672,9 @@
     ((BVar _ i)
      (match (List.get?Internal names i)
        ((some nm) nm)
-       (none (utf8 (String.append "#" (Nat.repr i))))))
-    ((FVar _ i) (utf8 (String.append "?f" (Int.repr i))))
-    ((MVar _ i) (utf8 (String.append "?" (Int.repr i))))
+       (none (utf8 (Text.append "#" (Text.ofNat i))))))
+    ((FVar _ i) (utf8 (Text.append "?f" (Text.ofInt i))))
+    ((MVar _ i) (utf8 (Text.append "?" (Text.ofInt i))))
     ((Sort _ u)
      (if (level_is_zero u) (utf8 "Prop")
      (append (utf8 "(Sort ") (append (show_level u) (utf8 ")")))))
@@ -718,19 +719,19 @@
   (if (name_eq n (nm_eq))
     (match args
       ((cons _ rest) (tc_show_args (utf8 "(=") rest names))
-      (_ (tc_show_args (utf8 (String.append "(" (sym_str (name_sym n)))) args names)))
+      (_ (tc_show_args (utf8 (Text.append "(" (sym_str (name_sym n)))) args names)))
     (match (tc_int_literal n args)
       ((some lit) (utf8 lit))
       (none
         (match (tc_op_spelling n)
-          ((some sp) (tc_show_args (utf8 (String.append "(" sp)) args names))
-          (none (tc_show_args (utf8 (String.append "(" (sym_str (name_sym n)))) args names)))))))
+          ((some sp) (tc_show_args (utf8 (Text.append "(" sp)) args names))
+          (none (tc_show_args (utf8 (Text.append "(" (sym_str (name_sym n)))) args names)))))))
 ;; an Int literal as source writes it: Int.ofNat 48 is 48, Int.negSucc 0 is -1
-(fn tc_int_literal ((n Name) (args (List Expr))) (Option String)
+(fn tc_int_literal ((n Name) (args (List Expr))) (Option Text)
   (match args
     ((cons (Lit _ (LitNat k)) nil)
-     (if (name_eq n (nm_int_of_nat)) (some (Int.repr k))
-     (if (name_eq n (nm_int_neg_succ)) (some (String.append "-" (Int.repr (+ k 1))))
+     (if (name_eq n (nm_int_of_nat)) (some (Text.ofInt k))
+     (if (name_eq n (nm_int_neg_succ)) (some (Text.append "-" (Text.ofInt (+ k 1))))
      none)))
     (_ none)))
 (fn tc_show_args ((acc (List Int)) (args (List Expr)) (names (List (List Int)))) (List Int)
@@ -738,7 +739,7 @@
   (match args
     (nil (append acc (utf8 ")")))
     ((cons a r) (tc_show_args (append acc (append (utf8 " ") (tc_show a names))) r names))))
-(fn tc_op_spelling ((n Name)) (Option String)
+(fn tc_op_spelling ((n Name)) (Option Text)
   (if (bool_or (name_eq n (n2 (sym "Nat") (sym "lt"))) (name_eq n (n2 (sym "Int") (sym "lt"))))
     (some "<")
   (if (bool_or (name_eq n (n2 (sym "Nat") (sym "le"))) (name_eq n (n2 (sym "Int") (sym "le"))))
@@ -909,7 +910,7 @@
   (match (intro_go e ctx target ns)
     ((Prod.mk (some (Opened e1 ctx1 target1)) _) (step_continue e1 ctx1 target1 nil nil))
     ((Prod.mk none m) (StepErr (sym "intro_no_pi") (utf8 m)))))
-(fn intro_go ((e El) (ctx (List Expr)) (target Expr) (ns (List Name))) (Prod (Option Opened) String)
+(fn intro_go ((e El) (ctx (List Expr)) (target Expr) (ns (List Name))) (Prod (Option Opened) Text)
   (measure (struct ns))
   (match ns
     (nil (Prod.mk (some (Opened e ctx target)) ""))
@@ -933,7 +934,7 @@
     ((some (Prod.mk x m)) (StepErr x (utf8 m)))
     (none (step_close e1 ctx (el_zonk e1 v) nil nil))))
 ;; a metavariable of the step's own left open (a goal's is not, nor a witness's: a later block assigns it)
-(fn tac_unsolved ((e El) (v Expr)) (Option (Prod Symbol String))
+(fn tac_unsolved ((e El) (v Expr)) (Option (Prod Symbol Text))
   (match (first_open_mvar e (el_zonk e v))
     (none none)
     ((some i)
@@ -971,7 +972,7 @@
              (_ (StepErr (sym "rfl_failed") (utf8 "")))))
           ((EUExhausted s)
            (StepErr (sym "unify_exhausted")
-             (utf8 (String.append "unification ran out at " (sym_str s)))))
+             (utf8 (Text.append "unification ran out at " (sym_str s)))))
           (EUNo
             (StepErr (sym "rfl_failed")
               (append (utf8 "the sides are not convertible")
@@ -1085,7 +1086,7 @@
 ;; is, its occurrence the closed metavariable applied to ctx, so a block that opens the context
 ;; afresh assigns it by pattern unification and the assignment closes; an instance argument is
 ;; the table's, else the refusal `instance_needed` as everywhere
-(type Premises (PrOk El (List Goal)) (PrErr Symbol String))
+(type Premises (PrOk El (List Goal)) (PrErr Symbol Text))
 ;; is a premise's type a proposition: K's answer where K can type it. Where it cannot — the
 ;; type holds a metavariable: `?K 3` with ?K : Nat → Prop, a predicate a block is to give —
 ;; the type is read for its sort without K: under its binders, the sort of its conclusion by
@@ -1178,8 +1179,8 @@
   (match is
     (nil nil)
     ((cons i r) (cons (mk_mvar i) (mvar_terms r)))))
-(fn witness_open ((e El) (v Expr)) (Option String) (witness_open_go e (mvars_of (el_zonk e v) nil)))
-(fn witness_open_go ((e El) (is (List Int))) (Option String)
+(fn witness_open ((e El) (v Expr)) (Option Text) (witness_open_go e (mvars_of (el_zonk e v) nil)))
+(fn witness_open_go ((e El) (is (List Int))) (Option Text)
   (measure (struct is))
   (match is
     (nil none)
@@ -1301,7 +1302,7 @@
         (match (env_find (el_env e1) n)
           ((some (InductInfo _ nparams nindices _ ctors _ _ _ _))
            (IndOf e1 n ls (get_app_args tw) nparams nindices ctors))
-          (_ (IndNone e1 (utf8 (String.append (sym_str (name_sym n)) " is not an inductive type"))))))
+          (_ (IndNone e1 (utf8 (Text.append (sym_str (name_sym n)) " is not an inductive type"))))))
        (_ (IndNone e1 (append (utf8 "not an inductive type: ") (tc_show tw nil))))))))
 (fulfills goal_sx_go.dec_1 (by (intro p hf w1 n w2 dom body h) (apply natAbs_pred (arith))))
 ;; a head-beta step: (fun x => b) a… to b[a]…
@@ -1349,7 +1350,7 @@
               (if (< 0 nindices)
                 (StepErr (sym "cases_indexed")
                   (utf8
-                    (String.append (sym_str (name_sym iname))
+                    (Text.append (sym_str (name_sym iname))
                       " is an indexed family: cases and induction take a type without indices (there is no injection or subst step) — use Init's lemmas (T.CTOR.inj, Eq.subst) in a term")))
               (if
                 (bool_and ind
@@ -1364,7 +1365,7 @@
                     (none
                       (StepErr (sym "cases_type")
                         (utf8
-                          (String.append (sym_str (name_sym elim))
+                          (Text.append (sym_str (name_sym elim))
                             " is not in the environment: cases and induction are built on a type's casesOn and rec"))))
                     ((some einfo)
                      (let
@@ -1393,8 +1394,8 @@
                                             ((Prod.mk e6 none)
                                              (StepErr (sym "cases_type")
                                                (utf8
-                                                 (String.append "K could not type "
-                                                   (String.append (sym_str (name_sym elim))
+                                                 (Text.append "K could not type "
+                                                   (Text.append (sym_str (name_sym elim))
                                                      " at this motive")))))
                                             ((Prod.mk e6 (some hty))
                                              (match
@@ -1471,14 +1472,14 @@
         ((cons (NArm c _ _) _)
          (MinErr (sym_append who (sym "_rows"))
            (utf8
-             (String.append (sym_str (name_sym c))
+             (Text.append (sym_str (name_sym c))
                " is not a constructor of the type, or is named twice"))))
         (_ (MinErr (sym "bad_step") (utf8 "an arm is (CTOR (NAME…) STEP…)")))))
     ((cons c cr)
      (match (take_arm c arms nil)
        (none
          (MinErr (sym_append who (sym "_rows"))
-           (utf8 (String.append "no arm for the constructor " (sym_str (name_sym c))))))
+           (utf8 (Text.append "no arm for the constructor " (sym_str (name_sym c))))))
        ((some (Prod.mk (NArm _ names ablock) rest))
         (match (el_whnf e hty)
           ((Prod.mk e1 (Pi _ _ _ mty body))
@@ -1580,8 +1581,8 @@
                        (append
                          (utf8
                            (if (< nf total)
-                             (String.append ", then "
-                               (String.append (Int.repr (- total nf))
+                             (Text.append ", then "
+                               (Text.append (Text.ofInt (- total nf))
                                  " induction hypothesis name(s), one for each recursive field"))
                              ""))
                          (append (utf8 " —") (binders_list e1 ctx fields)))))))))))))))
@@ -2457,7 +2458,7 @@
            ((some d) (some (el_zonk e (md_type d)))))))))
     ((cons _ r) (open_arg e r inpat))))
 ;; the pointer where a function's name stands for a rule
-(fn fn_not_rule ((e El) (v Expr) (pointer String)) String
+(fn fn_not_rule ((e El) (v Expr) (pointer Text)) Text
   (match (get_app_fn v)
     ((Const _ f _)
      (match (equations_of e f)
@@ -2934,9 +2935,9 @@
                   ((some f)
                    (LoopErr (sym "reduce_keep_unused")
                      (utf8
-                       (String.append (sym_str (name_sym f))
-                         (String.append " is kept and no call of it stood in the run, in "
-                           (String.append (Int.repr (- 2000 budget))
+                       (Text.append (sym_str (name_sym f))
+                         (Text.append " is kept and no call of it stood in the run, in "
+                           (Text.append (Text.ofInt (- 2000 budget))
                              " rewrites: (keep NAME…) names the functions whose calls the run met and left as written"))))))))
               ((some (Rule i _ _ _ sh _ _))
                (LoopErr (sym "reduce_rule_unused")
@@ -3364,8 +3365,8 @@
                    ((some nm)
                     (tac_fail e3 g idx (sym "witness_open")
                       (utf8
-                        (String.append "the argument "
-                          (String.append nm
+                        (Text.append "the argument "
+                          (Text.append nm
                             " is not determined by the goal and no block assigned it: give it through a premise's exact")))))
                    (none (tac_after e3 g rest idx cont sorried1 (- fuel 1)))))))))))))))
 (fn tac_after
@@ -3386,8 +3387,8 @@
         (_
           (TacErr (sym "goal_closed")
             (utf8
-              (String.append "step "
-                (String.append (Int.repr idx) " closed the goal and steps follow it")))))))))
+              (Text.append "step "
+                (Text.append (Text.ofInt idx) " closed the goal and steps follow it")))))))))
 (fn tac_children
   ((e El) (gs (List Goal)) (blocks (List (List Node))) (sorried (List Goal)) (fuel Int))
   TacRes

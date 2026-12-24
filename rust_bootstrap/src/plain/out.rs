@@ -68,14 +68,6 @@ fn signature(ps: &[ETy], rt: &ETy) -> String {
 fn lit(l: &Lit) -> String {
     match l {
         Lit::Nat(k) | Lit::Int(k) => k.to_string(),
-        Lit::Str(bs) => {
-            let (nl, cs) = (ctor_name("List.nil"), ctor_name("List.cons"));
-            let mut s = format!("({nl})");
-            for b in bs.iter().rev() {
-                s = format!("({cs} {b} {s})");
-            }
-            s
-        }
     }
 }
 
@@ -192,13 +184,6 @@ fn ast_ty(t: &ETy) -> ast::Type {
 fn ast_lit(l: &Lit) -> ast::Expr {
     match l {
         Lit::Nat(k) | Lit::Int(k) => ast::Expr::IntLit(k.clone()),
-        Lit::Str(bs) => {
-            let mut acc = ast::Expr::Ctor(cell("List.nil"), Vec::new());
-            for b in bs.iter().rev() {
-                acc = ast::Expr::Ctor(cell("List.cons"), vec![ast::Expr::IntLit((*b).into()), acc]);
-            }
-            acc
-        }
     }
 }
 
@@ -207,7 +192,6 @@ fn ast_pat(p: &Pat) -> ast::Pat {
         Pat::Var => ast::Pat::PVar,
         Pat::Ctor(n, subs) => ast::Pat::PCtor(cell(n), subs.iter().map(ast_pat).collect()),
         Pat::Lit(Lit::Nat(k)) | Pat::Lit(Lit::Int(k)) => ast::Pat::PInt(k.clone()),
-        Pat::Lit(Lit::Str(..)) => unreachable!("the reader gives a pattern no string"),
     }
 }
 

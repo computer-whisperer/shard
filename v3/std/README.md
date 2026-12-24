@@ -4,8 +4,8 @@ Init — Lean's base library, read from the pinned export — is the library. A 
 cited by Init's name. This directory holds three things: what Init lacks; the programs that Init's
 functions run as (a `realize` attaches a program to one of Init's functions and proves the two
 equal); and what is the library's own — today its text (`text/`), a type and functions that
-name nothing of Lean's text, with the file that proves them Lean's (`tie/text.shard`), which
-no program's file imports. The library is to own the definitions the system runs, with Init a
+name nothing of Lean's text, which every string literal and every name of the toolchain is,
+with the file that proves them Lean's (`tie/text.shard`), which no program's file imports. The library is to own the definitions the system runs, with Init a
 reference it is proven against, and its work is to stand in modules behind views, a consumer's
 proof resting on a view's requirements (`docs/LAW.md` §6, 58, 61 and 64); of that, `text/` is
 what is built, and the other files are plain files still.
@@ -17,11 +17,11 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | file | module | what it holds | tests |
 |---|---|---|---|
 | `list.shard` | `std.list` | programs for Init's list functions, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
-| `bytes.shard` | `std.bytes` | bytes, byte arrays and text | `define_test.sh` |
-| `string.shard` | `std.string` | programs for Init's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations | `std_test.sh`, `plain_test.sh` |
-| `utf8.shard` | `std.utf8` | programs for Init's text functions that decode — a text from bytes, a text's characters, its length —, their equations | `std_test.sh`, `plain_test.sh` |
+| `bytes.shard` | `std.bytes` | bytes and byte arrays | `define_test.sh` |
 | `text/` | `std.text` | a MODULE behind a view (`text/mod.req.shard`, `text/text.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, compared, a number's digits, the cuts | `std_test.sh`, `plain_test.sh` |
 | `tie/text.shard` | `std.tie.text` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, a text is a `String` and back, each function but the cuts is Lean's. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
+| `tie/string.shard` | `std.tie.string` | programs for LEAN's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations. The tie's proofs stand on them; no program imports the file | `std_test.sh` |
+| `tie/utf8.shard` | `std.tie.utf8` | programs for LEAN's text functions that decode — a text from bytes, a text's characters, its length —, their equations; the tie's too | `std_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
 | `host.shard` | `std.host` | the `World` and the host calls | `define_test.sh`, `bin_test.sh` |
@@ -32,25 +32,27 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `migration.shard` | `std.migration` | what each operator and constructor spelling means; small arithmetic lemmas | `std_test.sh` |
 
 `kernel/test/std_test.sh` loads every file of the directory in one process, holds the theorems of
-`facts`, `bits`, `migration`, `list`, `string` and `utf8` by name, each accepted on no
+`facts`, `bits`, `migration`, `list`, `tie/string` and `tie/utf8` by name, each accepted on no
 axiom but Lean's `propext`, `Quot.sound` and `Classical.choice`; loads the text module's
 directory and its example with them, holds each function of its view to be a definition of the
 implementation and each requirement proved, and the example's theorems linked on no parameter;
 loads the tie with them and holds its theorems by name, each linked on no parameter of the
 view; loads the module's directory alone and refuses a citation of Lean's text in it; and
-runs the three text examples (`v3/examples/text`) against what they should write.
+runs the text examples (`v3/examples/text`) against what they should write.
 
 The checker's own sources call this library: K (`v3/kernel/k`) imports `list.shard`; its
 `append` and `reverse` are Init's `List.append` and `List.reverse`, run as the programs below,
 and two of its helpers are `List.map` at an accessor (`k/inductive.shard` `all_names`,
 `ctor_names`), each an instance read from the template's source by a build and by the Rust
-bootstrap. And a name's text is Init's `String`: the symbol file (`v3/kernel/sym.shard`) imports
-`utf8.shard`, and with it `string.shard` and `bytes.shard` — K reads a name of the export by
-`String.fromUTF8?`, handed its bytes by `Bytes.ofList` and `Byte.ofNat`, and joins the names it
-composes by `String.append` and `Nat.repr`. So
-these files are in the closure of every toolchain program: a build reads them as programs alone, as it
-reads K (`LANGUAGE.md`, `--unchecked`), the Rust bootstrap reads them by the table of Init's facts
-(`v3/kernel/init.facts`), and `toolchain_check.sh` checks them with K's sources.
+bootstrap. And a name's text is the library's own: the symbol file (`v3/kernel/sym.shard`) and
+the helper file import the text module's view (`text/`) — K makes a name of a literal's bytes
+by `Text.fromUTF8`, reads a name of the export by `Text.fromUTF8?`, joins the names it composes
+by `Text.append`, `Text.ofNat` and `Text.ofInt`, compares two by `Text.beq` and reads a name's
+bytes by `Text.toUTF8` (`docs/LAW.md` §4). So
+`list.shard` and the text module are in the closure of every toolchain program: a build reads
+them as programs alone, as it reads K (`LANGUAGE.md`, `--unchecked`), with the module's
+directory among its roots (`v3/build.sh`), the Rust bootstrap reads them by the table of
+Init's facts (`v3/kernel/init.facts`), and `toolchain_check.sh` checks them with K's sources.
 
 ## `list.shard`
 
@@ -88,19 +90,24 @@ the loader's instance table does not hold (`Std.LawfulLeftIdentity`). A sorted l
 
 ## `bytes.shard`
 
-`UInt8`, `ByteArray` and `String` are Init's types. A byte runs as an integer below 256, a byte
-array as a list, a text as its UTF-8 bytes.
+`UInt8` and `ByteArray` are Init's types. A byte runs as an integer below 256, a byte array
+as a list.
 
 | name | what it is |
 |---|---|
 | `Byte.ofNat n` | `n mod 256` as a byte; `Byte.ofNat_eq` says it is Init's `UInt8.ofNat` |
 | `Bytes.ofList`, `Bytes.toList` | a byte array from and to a list of bytes; the two round trips are theorems |
 | `Bytes.ofNats`, `Bytes.toNats` | a byte array from and to a list of numbers |
-| `Bytes.ofString` | a text's UTF-8 bytes |
+Not here: text. A text from bytes is the text module's `Text.fromUTF8?` (below), and a text's
+bytes for the host are `(Bytes.ofNats (Text.toUTF8 s))`, written where the text is. This file
+imports no module: the proof libraries stand above it, and a file that sees a view has the
+view's parameters in the key of every proof stored for it (`docs/OPEN.md` §3).
 
-Not here: text from bytes, `String.fromUTF8?`, which is `utf8.shard`'s (below).
+## `tie/string.shard`
 
-## `string.shard`
+Lean's text, for the tie (`tie/text.shard`, below): no program of the tree imports this file
+or the next, and a literal in them would be the library's text, so a text of Lean's is built
+there by Lean's own functions (`String.ofList`).
 
 Init's `String` is a byte array with the proof that its bytes are UTF-8, and runs as the list of
 those bytes. This file gives Init's own text functions their programs: each is `realize`d by a
@@ -135,16 +142,16 @@ evidence and whose value does not turn on it has a body that takes none, and the
 its equation takes the evidence (`ByteArray.get`). And the library has no function of its own
 that takes evidence: a build's load does not read a call of one (`docs/OPEN.md` §1).
 
-`(= s t)` at `String` is in the elaborator's table of decisions: an `if` on it is the call of
-`String.decEq`, in the load that checks, in a build's reading and in the Rust reader, so a file
-that tests two texts for equality imports this file. A `Char` and a `UInt32` run as their
-number: no cell.
+`(= s t)` at two of Lean's `String`s has no row in the elaborator's table of decisions: a
+program tests two of the library's texts, by the decision the text module's view registers,
+and `String.decEq` is called by its name where the tie needs it. A `Char` and a `UInt32` run
+as their number: no cell.
 
 Not here: Init's functions that DECODE — `String.fromUTF8?`, `String.toList`,
-`String.length` —, which are `utf8.shard`'s. A file that imports this one alone does not pay
+`String.length` —, which are `tie/utf8.shard`'s. A file that imports this one alone does not pay
 for Init's UTF-8 theory.
 
-## `utf8.shard`
+## `tie/utf8.shard`
 
 Init's text decoded: a text from bytes, a text's characters, its length. Each function is Init's
 own, `realize`d by a body that follows Init's definition — an index into the byte array, a test
@@ -170,20 +177,21 @@ bytes, so that a statement can be restated in them) and `Text.optCase`.
 What it costs. To check: a load that checks every proof and names one of these functions
 checks the part of Init's UTF-8 theory the proofs rest on — this file loads in about half a
 minute and three gigabytes on the loader's binary, six minutes on the bootstrap, where
-`string.shard` takes seconds. That is a load with no record of the replay beside the export,
+`tie/string.shard` takes seconds. That is a load with no record of the replay beside the export,
 and CI's check of the toolchain's sources; where the record stands a load that checks takes a
 theorem of Init by its statement, as a build's read does, and the theory is not checked again
 (`docs/KERNEL.md`, "How Init gets in"). To
 run: Init's loops go by an index, and on today's engines a byte array is a list — a byte at
 an index costs the index, the array's size its length, each asked again at every character —
 so `String.fromUTF8?`, `String.toList` and `String.length` cost the square of a text's length.
-They are for the pieces a scanner cuts out of an input, not for a whole file.
+Nothing of the tree runs them but the tie's proofs' statements.
 
 ## `text/`: the library's text, a module
 
 `text/mod.req.shard` is the view and all a consumer knows; `text/text.shard` implements it.
-A consumer writes `(import "…/std/text")` and `(use std.text)`, and the loader and
-`v3/build.sh` are given the directory after the root file. A load whose root holds no `std`
+A consumer writes `(import "…/std/text")` and `(use std.text)` — or holds a string literal,
+and is given the view —, and the loader is given the directory with the root file, before
+it (`v3/build.sh` gives a build it itself). A load whose root holds no `std`
 is given where the library lies (`--std-root DIR`, the directory that holds `std`): every
 path that begins `std/` is read there, under the names it has in every load. The module's own files name
 nothing of Lean's text — no `String`, `ByteArray`, `UInt8` or `Char`.
@@ -230,9 +238,9 @@ goes on a character: `utf8_two_range` (194 to 223), `utf8_three_range` (224 to 2
 A second decision stands beside `utf8_ok` for bytes written out: `utf8_ascii`, true where
 every byte is below 128, by `List.rec` — K evaluates it a byte a step with nothing carried —,
 with `utf8_ascii_sound`, that such bytes are `Utf8`. It is no program (it has no `realize`):
-it is what the evidence of a string literal rests on where a literal is the library's text
-(`docs/LANGUAGE.md`, "A string literal as the library's text"; `v3/examples/text/
-literal_main.shard`), a literal with a byte from 128 up resting on `utf8_ok_sound`.
+it is what the evidence of a string literal rests on (`docs/LANGUAGE.md`, "A string literal
+is the library's text"; `v3/examples/text/literal_main.shard`), a literal with a byte from
+128 up resting on `utf8_ok_sound`.
 
 **Inside.** Each definition of the view gets its program by a `realize` with the definition's
 own body; the digits' definition matches on its fuel, which a program cannot, so its program
@@ -241,10 +249,17 @@ in place. A cut is the piece decided again (`Text.fromUTF8?`); `Text.splitOn` go
 text after a separator and is a function by a measure, the count of the text's bytes, its
 descent `drop?_lt`. The lists' programs are `list.shard`'s.
 
-**Not here** (`docs/OPEN.md` §3): what `Text.splitOn` answers, as a requirement; a string
-literal as this type — a literal is Init's
-`String`, and `v3/examples/text/module_main.shard` takes one to a `Text` through its bytes —;
-and any toolchain source on it. `string.shard` and `utf8.shard` stand until those are built.
+**A string literal is this type**, in every file, and the toolchain's sources stand on it:
+K's names (`v3/kernel/sym.shard`), every printer's text, the facilities' messages. A file
+that holds a literal is given the view without an import; its program runs where the
+module's directory is among the load's roots, named before the file (`docs/LANGUAGE.md`, "A
+string literal is the library's text"; `docs/OPEN.md` §1 and §3).
+
+`list.shard` holds no string literal and must hold none: the module's implementation imports
+it, and a file that holds a literal is given the module — the two would import each other.
+
+**Not here** (`docs/OPEN.md` §3): what `Text.splitOn` answers, as a requirement; a join of
+a list of texts; a command's arguments as texts and the reading of digits.
 
 What it costs to check: the module's own proofs, three tenths of a load of its example; nothing of
 Init's UTF-8 theory, which the files above name (`docs/DECISIONS.md`, Files, modules and views).
@@ -280,9 +295,10 @@ is stated of a byte array's numbers; of a list with a number that is no byte the
 
 How it goes. Lean's validator walks a byte array by an index, tests a first byte's bits, puts
 a character's bits together as a 32-bit word and tests that value's range; the module's
-decision walks a list and tests each byte's range. `utf8.shard` already holds Lean's loop and
-tests as equations over a byte's number, and the tie cites them — they move into it when
-`utf8.shard` and `string.shard` go. A fact of one byte, or of a class's first byte and the six
+decision walks a list and tests each byte's range. `tie/utf8.shard` holds Lean's loop and
+tests as equations over a byte's number, and the tie cites them; it and `tie/string.shard`
+stand beside the tie for that, as the programs Lean's functions would run as, and are to be
+taken into the tie's proofs as plain equations (`docs/OPEN.md` §3). A fact of one byte, or of a class's first byte and the six
 bits after it, is tried on every such number, K running the test (`all_below`); an assembled
 value is arithmetic on its bytes' low bits, and the bits the later bytes add cross none of the
 bounds. To check: the tie with the module is 55 ×10⁹ instructions on the loader's binary,
@@ -293,9 +309,10 @@ about six seconds, and a minute and a half on the bootstrap.
 A program derives equality, an ordering and a rendering for its own types with
 `(derive TYPE CAPABILITY…)`; a field's procedure is the one registered for the field's type. `Nat`,
 `Int` and `Bool` have built-in equality, `Nat` and `Int` a built-in ordering. This file registers
-the rest: `Bool`'s ordering and rendering; `UInt8`, `ByteArray` and `String`'s equality, ordering
-and rendering (`Byte.decEq`, `Byte.compare`, `Bytes.decEq`, `Bytes.compare`, `Text.decEq`,
-`Text.compare`, …); the renderers `Nat.renderOnto` and `Int.renderOnto`. A file that renders imports
+the rest: `Bool`'s ordering and rendering; `UInt8` and `ByteArray`'s equality, ordering
+and rendering (`Byte.decEq`, `Byte.compare`, `Bytes.decEq`, `Bytes.compare`, …); the
+library's text's ordering and rendering (`Text.compare`, `Text.renderOnto`), its equality
+being the one its own view registers; the renderers `Nat.renderOnto` and `Int.renderOnto`. A file that renders imports
 this one. A rendering is the value as source would write it, built onto a rest
 (`T.renderOnto x rest`): a number in decimal, a text quoted with the reader's escapes. Numbers order
 by `<`; bytes and texts byte by byte, a prefix first.
@@ -365,7 +382,7 @@ What `migration.shard` states about the spellings:
 | `ctor_names`, `list_names` | `Option.some`, `Option.none`, `List.cons`, `List.nil`, `Prod.mk`; `List.length`, `List.get?Internal`, `List.getD` |
 | `land_nat`, `nat_sub_saturates` | the bitwise operations are at `Nat`; `0 - n = 0` at `Nat` |
 | `refine_subtype`, `size_nat` | a refined value is a `Subtype`; a size is a `Nat` |
-| `word_wraps`, `bytes_view`, `str_buffer`, `char_of_nat` | `UInt8.ofNat` wraps mod 256; a `ByteArray` is its list; a `String` is its valid UTF-8 buffer |
+| `word_wraps`, `bytes_view`, `text_bytes` | `UInt8.ofNat` wraps mod 256; a `ByteArray` is its list; a text of bytes with their evidence has those bytes (the text module's requirement) |
 | `record_projections` | a record's fields are projections |
 
 Most of the `order_*`, `div_*` and `arith_*` lemmas are one `(by (arith))`; a proof that needs

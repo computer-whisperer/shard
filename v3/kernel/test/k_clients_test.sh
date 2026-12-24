@@ -15,7 +15,7 @@ INIT="--init $EXPORT --init-index $INDEX"   # the toolchain's sources stand on I
 failed=0; n=0; s=$(date +%s)
 for t in v3/kernel/test/hostile_test.shard v3/kernel/test/k_client_test.shard v3/kernel/k/test/*_test.shard; do
   n=$((n+1)); name=$(basename "$t" .shard)
-  case "$t" in v3/kernel/k/*) main="kernel.k.test.$name.main"; extra="";; *) main="kernel.test.$name.main"; extra="v3/kernel/k";; esac
+  case "$t" in v3/kernel/k/*) main="kernel.k.test.$name.main"; extra="v3/std/text";; *) main="kernel.test.$name.main"; extra="v3/std/text v3/kernel/k";; esac
   out=$("$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --run "$main" "$t" $extra 2>&1); rc=$?
   if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q "^$name: failures = 0$"; then
     failed=$((failed+1)); echo "k_clients_test: $t: exit $rc"; echo "$out" | grep -vE '^(PASS|RUNNABLE|ACCEPT|MODULE|INIT|PARAM|DISCHARGE|IMPL)' | tail -8

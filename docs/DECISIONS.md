@@ -438,8 +438,8 @@ entries are explained under "Measured" at the end.
     in sight is said (`no_decision`), where it had been read as the integers' primitive.
     Found by a probe of the change by an agent that did not write it, before the push:
     ninety-two runs of both readers; as first written the reader called the decision of
-    another instance, held an implementation's entry in sight of every consumer, and under
-    `--text-literal` took an integer past its parser's range for a string literal. Pinned:
+    another instance, held an implementation's entry in sight of every consumer, and took an
+    integer past its parser's range for a string literal of the file. Pinned:
     `v3/pins/readings/box_eq`, `big_literal.shard` (`plain_test.sh`).
   - The text module states its own: `Text.decEq`, the comparison of two texts' bytes with
     what each answer proves, registered in its view (`v3/std/text/mod.req.shard`). No tie
@@ -447,15 +447,15 @@ entries are explained under "Measured" at the end.
     that two texts are equal where their `String`s are.
   Not built with it: the row for `String` out of the three readers, which goes when the
   literal changes (`OPEN.md` §3).
-- A STRING LITERAL AS THE LIBRARY'S TEXT, BUILT BEHIND A FLAG (2026-12-23; `LAW.md` §6, 61;
-  `LANGUAGE.md`, "A string literal as the library's text"). Ruled: `"…"` is to be the
-  library's text in every file; how its validity is shown, K checks each literal ("1: your
-  lean is fine"); a file that holds a literal is given the module's view on demand ("2: your
-  lean is fine"). The meaning of `"…"` cannot change file by file, so the machinery is built
-  first where no build and no gate of the toolchain's own sources reaches it: a load given
-  `--text-literal` reads a literal so, and every other load as before. The switch — the
-  flag and the old reading gone, the toolchain's sources and every file that holds a literal
-  on the library's text — is not built and waits for the owner. The agent's choices:
+- A STRING LITERAL IS THE LIBRARY'S TEXT (2026-12-23; `LAW.md` §6, 61; `LANGUAGE.md`, "A
+  string literal is the library's text"). Ruled: `"…"` is the library's text in every file;
+  how its validity is shown, K checks each literal ("1: your lean is fine"); a file that
+  holds a literal is given the module's view on demand ("2: your lean is fine"). Built in
+  two steps — the machinery behind a flag that no build of the toolchain's sources gave,
+  then THE SWITCH, on the owner's "go ahead with option 1 for the fix, then merge, then
+  build the switch.": the flag and the old reading gone from the three readers and the
+  Rust reader, the toolchain's sources and every file of the tree that holds a literal on
+  the library's text. The agent's choices in the machinery:
   - The term is `Text.fromUTF8 BYTES EVIDENCE`, the evidence `(utf8_ascii_sound BYTES (Eq.refl
     true))` where every byte is below 128 and `(utf8_ok_sound …)` otherwise. `utf8_ascii` is
     a second decision in the view, written as K evaluates fastest — `List.rec` over the
@@ -479,7 +479,12 @@ entries are explained under "Measured" at the end.
     in an `import` is no literal; the module's own files are never asked.
   - The reading of programs alone and the Rust reader build the program the erasure gives
     of the term, the function's call at the cells — no literal node of the program trees
-    stands for it. A binary computes it once in a run all the same: the back end lifts an
+    stands for it —, and take the function and Init's `List` BY IDENTITY, as the
+    elaborator's term has them: as first built the two resolved the spellings
+    `std.text.Text.fromUTF8` and `List` through the file's scope, and refused the literal of
+    a file with a type `List` of its own or a function under that dotted name, which the
+    load that checks read (found by the probe of the switch; `v3/pins/readings/
+    own_list_text.shard`). A binary computes it once in a run all the same: the back end lifts an
     application with no variable to a function computed once (`lower.shard`, pass K).
   - A file that names the type opens the module itself: the import is given, no name.
   Measured (instructions, the loader's binary, 8,000 bytes of ASCII literals in 200
@@ -499,8 +504,50 @@ entries are explained under "Measured" at the end.
   eval-time tricks to buy back speed when it matters. For now, focus on building api
   surfaces that let consumers define their algorithms cleanly." So neither lever — a
   definition a literal, a literal node of the program trees — is built or scheduled.
-  Not built: the switch; a record of a file's check under `--proved` for a file that holds
-  a literal so read, which sees a view (`OPEN.md` §3).
+  The agent's choices in the switch, reported with it:
+  - K'S SYMBOL IS ITS TEXT, THE LIBRARY'S (`v3/kernel/sym.shard`): a literal by
+    `Text.fromUTF8`, bytes from outside by `Text.fromUTF8?`, two joined by `Text.append`, a
+    number's digits by `Text.ofNat` and `Text.ofInt`, two compared by `Text.beq`, the bytes
+    read by `Text.toUTF8` — a name's hash goes over those naturals and gives the numbers it
+    gave. §4's sentence as the owner approved it named the decision, the joining, the digits
+    and the comparison; the two it left out — a text made of a literal's bytes, a text's
+    bytes read — are added and said.
+  - The names are rewritten one for one in every toolchain source (`String` → `Text`,
+    `String.append` → `Text.append`, `Nat.repr` → `Text.ofNat`, `Int.repr` → `Text.ofInt`),
+    each file opening the module (`(use std.text)`); the helper file's own test of
+    integer bytes is `utf8_valid`, where it bore the name of the view's decision.
+  - A PROOF THAT COMPUTED A LITERAL'S BYTES CITES A LEMMA: the JSON parser's six, which had
+    reduced `(utf8 "…")`, now rewrite by `kernel.util.utf8_lit` — the view's requirement
+    `Text.toUTF8_fromUTF8` under the helper's conversion. No proof step is taught to
+    compute through the module (`LAW.md` §6, 64).
+  - No row for `=` at a type by its name is left: `String.decEq` is out of the
+    elaborator's table, the classifier's and the Rust reader's, and two texts are compared
+    by the decision the view registers.
+  - The two files that give Lean's text functions their programs are MOVED WHOLE beside the
+    tie (`v3/std/tie/string.shard`, `v3/std/tie/utf8.shard`), which cites their equations,
+    where ruling 61's order had them deleted: taking some fifty equations into the tie as
+    plain theorems is proof work with no consumer. A text of Lean's there is built by
+    Lean's own functions, a literal being the library's. The two examples that ran Lean's
+    text functions are gone (`v3/examples/text/text_main.shard`, `utf8_main.shard`).
+  - The table of Init's facts the Rust reader goes by is printed again: 68 rows where it
+    had 178, none of Lean's text, bytes, words or characters.
+  - `v3/std/bytes.shard` IMPORTS NO MODULE, and a text's bytes for the host are written
+    `(Bytes.ofNats (Text.toUTF8 s))` where the text is. Not a `Bytes.ofText` in that file,
+    which was built first: the file would import the text module, the proof libraries stand
+    above it (`models.x86.word` and everything over it), and a file that sees a view has the
+    view's parameters in the POLICY part of the key of every proof stored for it
+    (`loader.shard` `req_ctx`) — every one of the compile step's 249 kept proofs was
+    `kept_missing` by it, their statements unchanged, and any later change of the text
+    module's view would have staled them again. A proof library that holds no string
+    literal sees no view of the text module.
+  - THE IMPLEMENTATION IS LINKED BY A ROOT, as every view's is: the view is given on
+    demand, and a program that makes a text runs where `v3/std/text` is among the load's
+    roots. `v3/build.sh` gives a build that root (and the library's root to a root other
+    than `v3`); the tests' command lines name it, first — some sixty in twenty-odd scripts —, a plain load of a file
+    whose proofs run a tactic library that holds a literal among them. Not built, and put
+    to the owner with the switch: the load linking the module by itself (`OPEN.md` §3).
+  Not built: a record of a file's check under `--proved` for a file that holds a literal,
+  which sees a view (`OPEN.md` §3).
 - THE LIBRARY'S ROOT (2026-12-23; `LAW.md` §6, 61: "For how to find the text module, your
   lean looks reasonable."; `LANGUAGE.md`, `import`). A load whose root holds no `std` — 46
   of the loader's pins hold a string literal and are each a root of their own — is given
@@ -522,9 +569,7 @@ entries are explained under "Measured" at the end.
     that is to be checked and linked is otherwise named by a path that does not exist.
     The root is tried first.
   - A load carries it across a kept check's fresh start and from root to root of one
-    process, with the literal's flag, which the first build dropped at both (`kc_start`,
-    `ld_reroot`): a kept check under `--text-literal` read its directory's literals as
-    Init's.
+    process (`kc_start`, `ld_reroot`), which the first build did not.
   - Its value is spelled as the root is — a directory under the working directory — and an
     empty, an absolute or a climbing one is REFUSED by both readers, where the first build
     took the loader's habit for a root (a path that does not read is the working directory)
@@ -2220,28 +2265,27 @@ entries are explained under "Measured" at the end.
 - The reader keeps no handle across a file's tactic steps: five links saved are ~6.5 ms of a
   1.7 s run, against a handle stale after every definition.
 
-- ★ `Symbol` is an ordinary type, `(type Symbol (MkSym String))` in `kernel/sym.shard` —
-  its text, Init's `String` —, with ordinary operations (`sym`, `sym_eq`, `chars_of_sym`,
+- ★ `Symbol` is an ordinary type, `(type Symbol (MkSym Text))` in `kernel/sym.shard` —
+  its text, the library's (`v3/std/text`) —, with ordinary operations (`sym`, `sym_eq`, `chars_of_sym`,
   `sym_append`, `sym_of_chars?`), and no reader or engine knows it (`LAW.md` rule 26); not a built-in stored
   as an interned id, which it was: it had no type in the logic, and nine tenths of the
   toolchain's functions were out of the checker's reach for it. Not the interned id kept
   beside the declaration as an engine's shortcut — rule 26 allows one, but it saved nothing on
   a native load, 5% of the Init replay and 1 to 10% of a load on the bootstrap (Measured), and
   it would need a test that the two forms agree. Assent: "Agreed with removing the engine's
-  form of a symbol." Its field is a `String` by the owner's ruling that the toolchain's text
-  be Init's (`LAW.md` §6, 43: "1: yes, we can use Init's String"; symbols first: "Symbols on
-  String first sounds fine."); not the list of its bytes, `(MkSym (List Int))`, which it was
-  until then, chosen because a `String` made from bytes needs a proof that they are UTF-8 —
-  that proof is Init's validator's (`String.fromUTF8?`), which answers none where there is
-  none, and what kept the field bytes after the ruling, Init's UTF-8 theory checked again by
-  every load that held a symbol, eighteen seconds, went when a load came to take Init's
-  theorems by statement: half a second. The symbol file calls the validator directly; not
-  behind a view of its own, which the owner found "a narrow patch over a more general
-  issue". It imports the library's file of the decoding functions whole (`std/utf8.shard`);
-  not that file split into the validator and the rest, which would spare the trusted table
-  of facts a few of its 178 lines. Two symbols are compared by the bytes of their texts as
-  they stand (`sym_text`, `text_eq`), with no copy; `chars_of_sym` is a copy, and its 279
-  calls outside the tests are what the rest of the port removes. Not a `Name` literal in place of symbols —
+  form of a symbol." Its field is the library's `Text` by the owner's ruling that the
+  library own the type (`LAW.md` §6, 61: "B, the library should own the type"); not Init's
+  `String`, which it was from ruling 43 ("1: yes, we can use Init's String"; "Symbols on
+  String first sounds fine.") until every literal became the library's text — Lean's
+  `String` is a byte array with a proof in Lean's terms, a third of the check of this
+  file was Lean's text realized, and 114 of the 178 rows of the trusted table of Init's
+  facts went with it —; and not the list of its bytes, `(MkSym (List Int))`, which it was
+  before. A text of bytes from outside is made by the module's decision of well-formed
+  UTF-8 (`Text.fromUTF8?`), which answers none where there is none. The symbol file
+  imports the text module's view and nothing of Lean's; that the module's functions are
+  Lean's is proven in a file no program reads (`v3/std/tie/text.shard`). Two symbols are
+  compared by the module's comparison (`Text.beq`); `chars_of_sym` is a copy of the bytes
+  as integers, and its calls are what the rest of the port removes. Not a `Name` literal in place of symbols —
   K's `Name` is built of them.
 - A symbol is made of other symbols' texts, or of bytes from outside by a function that
   answers none (`kernel/sym.shard`: `sym_append`, `sym_nat`, `sym_int`, `sym_of_chars?`;

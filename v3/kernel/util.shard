@@ -9,10 +9,12 @@
 
 (import "descent.shard")
 (import "../std/list.shard")
+(import "../std/text")
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
 (use kernel.descent)
+(use std.text)
 
 ;; ---- lists ------------------------------------------------------------
 
@@ -140,15 +142,20 @@
     (arith)))
 
 ;; ---- text---------------------------------------------------------------
-;; Text here is a list of bytes, and a literal is a `String`: `(utf8 "…")` is the literal's
-;; bytes. A String is represented by its bytes, so what runs is one copy of the list
-(fn utf8 ((s String)) (List Int) (byte_ints (Array.toList (ByteArray.data (String.toByteArray s)))))
-(fn byte_ints ((bs (List UInt8))) (List Int)
+;; Text here is a list of bytes, and a literal is the library's `Text` (std/text):
+;; `(utf8 "…")` is the literal's bytes, each an integer — a copy of the text's own
+(fn utf8 ((s Text)) (List Int) (byte_ints (Text.toUTF8 s)))
+(fn byte_ints ((bs (List Nat))) (List Int)
   (measure (struct bs))
   (match bs
     (nil nil)
-    ((cons b r) (cons (Int.ofNat (Fin.val (BitVec.toFin (UInt8.toBitVec b)))) (byte_ints r)))))
-(fn utf8_all ((ss (List String))) (List (List Int))
+    ((cons b r) (cons (Int.ofNat b) (byte_ints r)))))
+;; a literal's bytes, for a proof that needs them: `(utf8 "…")` is the integers of the bytes
+;; written, by what the text module's view states of a text made of bytes — a proof cites
+;; this and K computes the rest; no step computes through the module (LAW 18)
+(theorem utf8_lit ((bs (List Nat)) (h (Utf8 bs))) (= (utf8 (Text.fromUTF8 bs h)) (byte_ints bs))
+  (by (unfold utf8) (rw (Text.toUTF8_fromUTF8 bs h)) rfl))
+(fn utf8_all ((ss (List Text))) (List (List Int))
   (measure (struct ss))
   (match ss
     (nil nil)
@@ -284,13 +291,13 @@
   -1))))
 ;; UTF-8 validity of a byte list (no overlong form, no surrogate, nothing past U+10FFFF):
 ;; the elaborator's and the erasure's guard on a string literal, `ev`'s on a value handed
-;; to it as a `String`
-(fn utf8_ok ((bs (List Int))) Bool
+;; to it as a `String` of Lean's
+(fn utf8_valid ((bs (List Int))) Bool
   (measure (* 2 (List.length bs)))
   (match bs
     (nil true)
     ((cons b r)
-     (if (bool_and (<= 0 b) (<= b 127)) (utf8_ok r)
+     (if (bool_and (<= 0 b) (<= b 127)) (utf8_valid r)
      (if (bool_and (<= 194 b) (<= b 223)) (utf8_tail r 1 128 191)
      (if (= b 224) (utf8_tail r 2 160 191)
      (if (bool_and (<= 225 b) (<= b 239)) (utf8_tail r 2 128 (if (= b 237) 159 191))
@@ -301,18 +308,19 @@
 ;; k continuation bytes, the first within [lo, hi], the rest 128..191; then the rest of the text
 (fn utf8_tail ((bs (List Int)) (k Int) (lo Int) (hi Int)) Bool
   (measure (+ (* 2 (List.length bs)) 1))
-  (if (<= k 0) (utf8_ok bs)
+  (if (<= k 0) (utf8_valid bs)
   (match bs
     (nil false)
     ((cons b r) (if (bool_and (<= lo b) (<= b hi)) (utf8_tail r (- k 1) 128 191) false)))))
-(fulfills utf8_ok.dec_1
+(fulfills utf8_valid.dec_1
   (by (intro bs b r h h1 h2 h3 h4 h5 h6 h7) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_ok.dec_2
+(fulfills utf8_valid.dec_2
   (by (intro bs b r h h1 h2 h3 h4 h5 h6) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_ok.dec_3 (by (intro bs b r h h1 h2 h3 h4 h5) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_ok.dec_4 (by (intro bs b r h h1 h2 h3 h4) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_ok.dec_5 (by (intro bs b r h h1 h2 h3) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_ok.dec_6 (by (intro bs b r h h1 h2) (rw h) (rw List.length_cons) (arith)))
-(fulfills utf8_ok.dec_7 (by (intro bs b r h h1) (rw h) (rw List.length_cons) (arith)))
+(fulfills utf8_valid.dec_3
+  (by (intro bs b r h h1 h2 h3 h4 h5) (rw h) (rw List.length_cons) (arith)))
+(fulfills utf8_valid.dec_4 (by (intro bs b r h h1 h2 h3 h4) (rw h) (rw List.length_cons) (arith)))
+(fulfills utf8_valid.dec_5 (by (intro bs b r h h1 h2 h3) (rw h) (rw List.length_cons) (arith)))
+(fulfills utf8_valid.dec_6 (by (intro bs b r h h1 h2) (rw h) (rw List.length_cons) (arith)))
+(fulfills utf8_valid.dec_7 (by (intro bs b r h h1) (rw h) (rw List.length_cons) (arith)))
 (fulfills utf8_tail.dec_1 (by (intro bs k lo hi hk b r h hb) (rw h) (rw List.length_cons) (arith)))
 (fulfills utf8_tail.dec_2 (by (intro bs k lo hi hk) (arith)))

@@ -75,8 +75,6 @@ pub enum ETy {
 pub enum Lit {
     Nat(crate::ast::IntLit),
     Int(crate::ast::IntLit),
-    /// "…": nil, cons, the UTF-8 bytes
-    Str(Vec<u8>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -459,10 +457,17 @@ impl Tables {
 
     /// The pre-scan of a program form: each of its names that
     /// resolves to an inductive of Init that is an E type, or to a constructor of one,
-    /// registers it (erase.shard es_scan_init). A string is List cells.
+    /// registers it (erase.shard es_scan_init). A string is the library's text, made of its
+    /// bytes as Init's List cells: Init's `List` by its identity, whatever `List` names in
+    /// the file's scope (erase.shard scan_ind). An integer past the host parser's range is no
+    /// string, though it stands in the forms as `(__big "DIGITS")` (`prelex`): passed over.
     pub fn scan_init(&mut self, sc: &Scope, v: &Value) {
         if v.as_str().is_some() {
-            return self.scan_name(sc, "List");
+            // the view of Init's List, where the closure's facts hold one: registered once
+            return self.register_init("List");
+        }
+        if head_sym(v) == Some("__big") {
+            return;
         }
         if let Some(x) = v.as_symbol() {
             return self.scan_name(sc, strip_at(x));
@@ -715,9 +720,6 @@ pub struct Loader {
     unlinked: Vec<Unlinked>,
     /// the modules of the files named on the command line, in order
     pub roots: Vec<Name>,
-    /// `--text-literal`: a string literal is the library's text, and a file whose
-    /// declarations hold one is given the text module's view (loader.shard text_asked)
-    text_literal: bool,
     /// The library's root (`--std-root`), where one is given, as its parts from the working
     /// directory (`std_root_parts`): `path_of`.
     std_root: Option<Vec<String>>,
@@ -774,6 +776,11 @@ fn module_of(rel: &[String]) -> Result<ModPath, LoadError> {
             }
             return match p.strip_suffix(".shard") {
                 Some(stem) => {
+                    if stem.is_empty() {
+                        // a file named `.shard` would be the module with no name, whose
+                        // declarations bear Init's identities (loader.shard: bad_module_name)
+                        return err("a file name with no stem: .shard");
+                    }
                     if stem.contains('.') {
                         return err(format!("a dot in a file name: {p}"));
                     }
@@ -787,6 +794,9 @@ fn module_of(rel: &[String]) -> Result<ModPath, LoadError> {
                 continue;
             }
             return err("a file under mod.req/ other than mod.req.shard");
+        }
+        if p.is_empty() {
+            return err("an empty directory name");
         }
         if p.contains('.') {
             return err(format!("a dot in a directory name: {p}"));
@@ -842,15 +852,23 @@ fn norm_parts(parts: Vec<String>) -> Option<Vec<String>> {
 /// The source as the host parser takes it. Two spellings of the language are outside it: a
 /// universe suffix (`PProd.{1 1}` — the logic's; a program takes none) is dropped, and an
 /// integer literal past the parser's range is written `(__big "DIGITS")`, which `read::int_of`
-/// reads back as the integer.
-fn prelex(src: &str) -> String {
+/// reads back as the integer. `__big` is so the reader's own word: a source that writes the
+/// symbol itself is refused (Err), where it would be read as that form — a list
+/// `(__big "42")` of the source as the integer 42. And a bracket outside a string or a
+/// comment is refused: to the language `[` and `]` are characters of a symbol, to the host
+/// parser they open and close a list, so that `[__big "42"]` would be that form again.
+fn prelex(src: &str) -> Result<String, String> {
     let mut out = String::with_capacity(src.len());
     let mut tok = String::new();
-    let flush = |tok: &mut String, out: &mut String| {
+    let mut own = false;
+    let mut bracket = false;
+    let mut flush = |tok: &mut String, out: &mut String| {
         let digits = tok.strip_prefix('-').unwrap_or(tok);
         if digits.len() > 18 && digits.bytes().all(|b| b.is_ascii_digit()) {
             out.push_str(&format!("(__big \"{tok}\")"));
         } else {
+            own = own || tok == "__big";
+            bracket = bracket || tok.contains(['[', ']']);
             out.push_str(tok);
         }
         tok.clear();
@@ -901,7 +919,13 @@ fn prelex(src: &str) -> String {
         }
     }
     flush(&mut tok, &mut out);
-    out
+    if own {
+        return Err("the symbol `__big` is the reader's own (an integer past the host parser's range): a source does not write it".into());
+    }
+    if bracket {
+        return Err("a bracket outside a string or a comment: `[` and `]` are characters of a symbol to the language and a list's to this reader's parser, which does not read such a source".into());
+    }
+    Ok(out)
 }
 
 pub fn as_list(v: &Value) -> Option<Vec<&Value>> {
@@ -938,7 +962,7 @@ impl Loader {
             Some(parts) => parts.iter().collect(),
             None => root.to_path_buf(),
         };
-        Loader { root, t, mods: HashMap::new(), stack: Vec::new(), unlinked: Vec::new(), roots: Vec::new(), text_literal: false, std_root: None, root_parts }
+        Loader { root, t, mods: HashMap::new(), stack: Vec::new(), unlinked: Vec::new(), roots: Vec::new(), std_root: None, root_parts }
     }
 
     /// A file named on the command line: under the root, spelled from the same base — or,
@@ -1030,7 +1054,8 @@ impl Loader {
     fn read_forms(&self, rel: &[String]) -> Result<Vec<Value>, LoadError> {
         let path = self.path_of(rel);
         let src = std::fs::read_to_string(&path).map_err(|e| LoadError(format!("reading {}: {}", path.display(), e)))?;
-        record::parse_all(&prelex(&src))
+        prelex(&src)
+            .and_then(|s| record::parse_all(&s))
             .and_then(record::expand)
             .map_err(|e| LoadError(format!("{}: {}", path.display(), e)))
     }
@@ -1101,12 +1126,13 @@ impl Loader {
         for f in forms {
             read::pre_register(&mut self.t, &sc, f);
         }
-        // under `--text-literal` a file whose declarations hold a string literal is read as
-        // if it imported the text module, `std/text` under the root, and sees the name under
-        // which a literal is the library's text (loader.shard text_asked: asked of every
-        // form that is no directive; the module's own files are never asked)
+        // a string literal is the library's text (docs/LAW.md §6, 61): a file whose
+        // declarations hold one is read as if it imported the text module, `std/text` under
+        // the root, and sees the name under which a literal is that text (loader.shard
+        // text_asked: asked of every form that is no directive; the module's own files are
+        // never asked)
         let own = rel.len() >= 2 && rel[0] == "std" && rel[1] == "text";
-        if self.text_literal && !own && forms.iter().any(|f| !matches!(head_sym(f), Some("import" | "use" | "trusts")) && has_str(f)) {
+        if !own && forms.iter().any(|f| !matches!(head_sym(f), Some("import" | "use" | "trusts")) && has_str(f)) {
             let dep = self.load_module(&["std".to_string(), "text".to_string()])?;
             let m = self.mods.get(&dep).ok_or_else(|| LoadError(format!("{mp}: a string literal is the library's text, and std/text did not load")))?;
             for v in &m.closure {
@@ -1206,7 +1232,7 @@ impl Loader {
 
 /// A closure loaded: the root files under `root`, read by the facts given
 /// for Init, every view linked.
-pub fn load(root: &Path, facts_file: Option<&Path>, text_literal: bool, std_root: Option<&Path>, files: &[PathBuf]) -> Result<Loader, LoadError> {
+pub fn load(root: &Path, facts_file: Option<&Path>, std_root: Option<&Path>, files: &[PathBuf]) -> Result<Loader, LoadError> {
     let facts = match facts_file {
         Some(p) => {
             let src = std::fs::read_to_string(p).map_err(|e| LoadError(format!("reading {}: {}", p.display(), e)))?;
@@ -1215,7 +1241,6 @@ pub fn load(root: &Path, facts_file: Option<&Path>, text_literal: bool, std_root
         None => HashMap::new(),
     };
     let mut l = Loader::new(root, facts);
-    l.text_literal = text_literal;
     l.std_root = std_root.map(std_root_parts).transpose()?;
     for f in files {
         l.load_root_file(f)?;

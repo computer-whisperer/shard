@@ -24,12 +24,12 @@ want() {   # NAME TEXT PATTERN
 }
 
 out=$(load v3/std/derive.shard)
-want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 26  errors 0'
+want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 28  errors 0'
 checks=$((checks+1))
 n=$(echo "$out" | grep '^DERIVE ' | grep -vc ' cap=idx ')   # a constructor index is its own record
 [ "$n" -eq 14 ] || { echo "derive_test: the library registers $n procedures, not 14"; fail=$((fail+1)); }
 want library "$out" 'DERIVE std.derive.List_UInt8.decEq type=(List UInt8) cap=eq policy=structural fields=std.derive.Byte.decEq'
-want library "$out" 'DERIVE std.derive.Text.decEq type=String cap=eq policy=by fields='
+want library "$out" 'DERIVE std.text.Text.decEq type=std.text.Text cap=eq policy=by fields='
 want library "$out" 'DISCHARGE std.derive.Nat.renderOnto.dec_1 proved'
 
 got=$(mktemp); exp=$(mktemp); trap 'rm -f "$got" "$exp"' EXIT
@@ -46,13 +46,13 @@ true
 (cons false (cons false (cons false (cons true (cons false (cons true (cons true (cons true (cons true (cons false (cons true (cons false (cons false (cons true nil))))))))))))))
 LINES
 checks=$((checks+1))
-load --run examples.derive.derive_main.main v3/examples/derive/derive_main.shard > "$got"; rc=$?
+load --run examples.derive.derive_main.main v3/examples/derive/derive_main.shard v3/std/text > "$got"; rc=$?
 if [ "$rc" -ne 0 ] || ! cmp -s "$got" "$exp"; then
   echo "derive_test: the example's output is not the expected lines (exit $rc)"; diff "$got" "$exp" | head -8; fail=$((fail+1))
 fi
 out=$(load v3/examples/derive/derive_main.shard)
 want example "$out" 'refused 0  pending 0  realized 2 '
-want example "$out" 'DERIVE examples.derive.derive_main.Hand.decEq type=examples.derive.derive_main.Hand cap=eq policy=structural fields=std.derive.Text.decEq,examples.derive.derive_main.List_Card.decEq,examples.derive.derive_main.Option_Card.decEq,instDecidableEqBool,Int.decEq'
+want example "$out" 'DERIVE examples.derive.derive_main.Hand.decEq type=examples.derive.derive_main.Hand cap=eq policy=structural fields=std.text.Text.decEq,examples.derive.derive_main.List_Card.decEq,examples.derive.derive_main.Option_Card.decEq,instDecidableEqBool,Int.decEq'
 want example "$out" 'ACCEPT examples.derive.derive_main.sorted '
 want example "$out" 'ACCEPT examples.derive.derive_main.truth_is '
 
@@ -85,7 +85,7 @@ out=$("$EVAL" direct v3/tools/load.shard --root $R $INIT $R/main.shard 2>&1)
 want size_plain "$out" 'DERIVE main.List_Nat.size type=(List Nat) cap=size policy=structural fields='
 want size_plain "$out" '^DISCHARGE main.depth.dec_1 proved'
 checks=$((checks+1))
-"$EVAL" direct v3/tools/load.shard --root $R $INIT --run main.main $R/main.shard > /dev/null 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root $R --std-root v3 $INIT --run main.main $R/main.shard v3/std/text > /dev/null 2>&1; rc=$?
 [ "$rc" -eq 3 ] || { echo "derive_test: derive_size_plain: main exits $rc, K proves 3"; fail=$((fail+1)); }
 
 echo "derive_test: $checks checks, $fail failed"

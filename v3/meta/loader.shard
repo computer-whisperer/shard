@@ -85,7 +85,6 @@
 (use ast.records)
 (use ast.records.Rec)
 (use kernel.util)
-(use std.string)
 (use meta.CRes)
 (use meta.PreRes)
 (use kernel.decl.ConstantInfo)
@@ -116,6 +115,7 @@
 (use ast.sexpr.RAll)
 (use ast.sexpr.SExpr)
 (use ast.script.Tried)
+(use std.text)
 
 ;; ---- paths ---------------------------------------------------------------------------
 ;; a path as its components on `/`
@@ -388,7 +388,6 @@
   (taken (IntMap (List (Prod Name Int))))  ; those of them a load that CHECKS took under the replay's record, each with its closure as Lean's oracle lists it — a mask of the three standard axioms (index.shard) —, which a record states in the theorem's place (stated_out). One taken with no record asked is not here
   (ntaken Int)  ; how many `taken` holds: what a command says a load took by statement
   (whole Bool)  ; the driver's --init-whole: the load takes no theorem of Init by its statement — every proof it names is checked here (ld_init_mode)
-  (textlit Bool)  ; the driver's --text-literal: a string literal is the library's text in a file that holds one, and such a file is given the text module's view (text_asked)
   (stdroot (Option (List (List Int))))  ; the driver's --std-root: the directory the library is read under — every path of the load that begins `std/` — where the load's root holds none (root_path); None: the load's root
   (missed (List (List Int)))  ; the words of the refusals recorded since the reading of the present declaration began that may name a constant of Init the load has not fetched (settle_missed)
   (beyond (List Int))  ; the ordinals of the records of Init the load fetched after its first declaration: its own environment holds them and the base does not (ld_reroot starts without them)
@@ -440,7 +439,6 @@
     (taken IMEmpty)
     (ntaken 0)
     (whole false)
-    (textlit false)
     (stdroot none)
     (missed nil)
     (beyond nil)
@@ -491,8 +489,8 @@
 ;; checked again). A load that never opened Init re-roots to an empty one. The names the old
 ;; load took by statement go with the base, which may hold some of them, and with them the
 ;; closures of those it took under the replay's record; the new load checks (load0) as the
-;; old one was asked to (Load.whole), reads a literal and finds the library as it did
-;; (Load.textlit, Load.stdroot), and its policy permits none of them (ld_stated)
+;; old one was asked to (Load.whole), finds the library as it did
+;; (Load.stdroot), and its policy permits none of them (ld_stated)
 (fn ld_reroot ((l Load) (root (List (List Int)))) Load
   (match (Load.init l)
     ((InitSt x _ (InitBase env done inits))
@@ -502,15 +500,13 @@
        (taken (Load.taken l))
        (ntaken (Load.ntaken l))
        (whole (Load.whole l))
-       (textlit (Load.textlit l))
        (stdroot (Load.stdroot l))
        (budget (Load.budget l))
        (keep (Load.keep l))
        (pdir (Load.pdir l))
        (seen (pv_seen0 (Load.pdir l)))))
     (i
-      (with Load (load0 root) (init i) (whole (Load.whole l)) (textlit (Load.textlit l))
-        (stdroot (Load.stdroot l))
+      (with Load (load0 root) (init i) (whole (Load.whole l)) (stdroot (Load.stdroot l))
         (budget (Load.budget l))
         (keep (Load.keep l))
         (pdir (Load.pdir l))
@@ -608,7 +604,6 @@
 ;; closure is its own closure's (stated_out)
 (fn ld_stated ((l Load)) (IntMap (List Name)) (if (Load.unchecked l) (Load.stated l) IMEmpty))
 (fn ld_with_whole ((l Load)) Load (with Load l (whole true)))
-(fn ld_with_textlit ((l Load)) Load (with Load l (textlit true)))
 (fn ld_with_stdroot ((l Load) (dir (List (List Int)))) Load (with Load l (stdroot (some dir))))
 ;; how a load takes Init's theorems (initload.shard od_load's mode): 1 every theorem by its
 ;; statement — a load that reads programs alone, which passes a file's own proofs over too;
@@ -730,8 +725,8 @@
                 (RLoadErr (join_path rel) (sym "sidecar_malformed")
                   (append path
                     (utf8
-                      (String.append ": "
-                        (String.append (sym_str e) (String.append " at byte " (Int.repr off))))))))
+                      (Text.append ": "
+                        (Text.append (sym_str e) (Text.append " at byte " (Text.ofInt off))))))))
               (Sided nil forms))
             w1))
          ((RAOk es)
@@ -741,7 +736,7 @@
                (Prod.mk
                  (ld_rec l
                    (RLoadErr (join_path rel) (sym "sidecar_malformed")
-                     (append path (utf8 (String.append ": " m)))))
+                     (append path (utf8 (Text.append ": " m)))))
                  (Sided nil forms))
                w1))
             ((Prod.mk (some (Prod.mk (Prod.mk schema recon) rest)) _)
@@ -752,10 +747,10 @@
                      (RLoadErr (join_path rel) (sym "sidecar_schema")
                        (append path
                          (utf8
-                           (String.append ": schema "
-                             (String.append (Int.repr schema)
-                               (String.append " is past this loader's "
-                                 (String.append (Int.repr (sidecar_schema))
+                           (Text.append ": schema "
+                             (Text.append (Text.ofInt schema)
+                               (Text.append " is past this loader's "
+                                 (Text.append (Text.ofInt (sidecar_schema))
                                    " — regenerate the sidecar with prove.shard"))))))))
                    (Sided nil forms))
                  w1)
@@ -771,7 +766,7 @@
                     (Prod.mk
                       (ld_rec l
                         (RLoadErr (join_path rel) (sym "sidecar_malformed")
-                          (append path (utf8 (String.append ": " m)))))
+                          (append path (utf8 (Text.append ": " m)))))
                       (Sided nil forms))
                     w1))))))))))))
 ;; the code a sidecar holds for the file's fns, each entry put into the form it was made for
@@ -1108,7 +1103,7 @@
   (FUse Name (List Symbol))
   (FTrusts (List Name))
   (FDecl)
-  (FBad Symbol String))
+  (FBad Symbol Text))
 (fn form_of ((s SExpr)) Form
   (match s
     ((SList (cons (SSym h) args))
@@ -1221,28 +1216,27 @@
     (nil ns)
     ((cons _ nil) ns)
     ((cons _ (cons _ _)) (nsort_names (nsort_go (nsort_keyed ns) nil)))))
-(fn nsort_keyed ((ns (List Name))) (List (Prod String Name))
+(fn nsort_keyed ((ns (List Name))) (List (Prod Text Name))
   (measure (struct ns))
   (match ns
     (nil nil)
     ((cons n r) (cons (Prod.mk (sym_str (name_sym n)) n) (nsort_keyed r)))))
-(fn nsort_names ((ks (List (Prod String Name)))) (List Name)
+(fn nsort_names ((ks (List (Prod Text Name)))) (List Name)
   (measure (struct ks))
   (match ks
     (nil nil)
     ((cons (Prod.mk _ n) r) (cons n (nsort_names r)))))
-(fn nsort_go ((ks (List (Prod String Name))) (acc (List (Prod String Name))))
-  (List (Prod String Name))
+(fn nsort_go ((ks (List (Prod Text Name))) (acc (List (Prod Text Name)))) (List (Prod Text Name))
   (measure (struct ks))
   (match ks
     (nil acc)
     ((cons (Prod.mk k n) r) (nsort_go r (nsort_insert k n acc)))))
-(fn nsort_insert ((k String) (n Name) (ks (List (Prod String Name)))) (List (Prod String Name))
+(fn nsort_insert ((k Text) (n Name) (ks (List (Prod Text Name)))) (List (Prod Text Name))
   (measure (struct ks))
   (match ks
     (nil (list (Prod.mk k n)))
     ((cons (Prod.mk kx nx) r)
-     (if (dm_bytes_lt (Text.bytes kx) (Text.bytes k)) (cons (Prod.mk kx nx) (nsort_insert k n r))
+     (if (dm_bytes_lt (Text.toUTF8 kx) (Text.toUTF8 k)) (cons (Prod.mk kx nx) (nsort_insert k n r))
      (cons (Prod.mk k n) ks)))))
 ;; the axioms of a closure the file's policy lacks; a view parameter is a
 ;; parameter of the load: permitted, named on the record. So is a theorem of Init that a load
@@ -1535,7 +1529,7 @@
            (ld_rec l
              (RLoadErr (fx_file f) (sym "fulfills_not_obligation")
                (utf8
-                 (String.append (sym_str (name_sym k))
+                 (Text.append (sym_str (name_sym k))
                    " is a declaration, not an obligation: a measured fn's obligations are its PARAM NAME.dec_N obligation records; a requirement's fulfills belongs to an implementation — give the loader the directory")))))
           (_
             (let ((q (qualify sc n)))
@@ -1544,15 +1538,15 @@
                  (ld_rec l
                    (RLoadErr (fx_file f) (sym "fulfills_refused")
                      (utf8
-                       (String.append (sym_str (name_sym q))
-                         (String.append ": no obligation of that name — "
-                           (String.append (sym_str (name_sym p))
+                       (Text.append (sym_str (name_sym q))
+                         (Text.append ": no obligation of that name — "
+                           (Text.append (sym_str (name_sym p))
                              " was refused above, so its obligations were never stated; mend the refusal first")))))))
                 (none
                   (ld_rec l
                     (RLoadErr (fx_file f) (sym "fulfills_outside_impl")
                       (utf8
-                        (String.append (sym_str (name_sym q))
+                        (Text.append (sym_str (name_sym q))
                           ": no obligation of that name in this load — a measured fn states its obligations as PARAM NAME.dec_N records above its definition; a requirement's fulfills belongs to an implementation — give the loader the directory"))))))))))))
     (_ (ld_rec l (RLoadErr (fx_file f) (sym "bad_shape") (utf8 "(fulfills NAME PROOF)"))))))
 ;; the nearest prefix of k that a REFUSE record of the load names
@@ -1624,7 +1618,7 @@
         (ld_rec l
           (RLoadErr (fx_file f) (sym "view_form")
             (utf8
-              (String.append (sym_str h)
+              (Text.append (sym_str h)
                 (if (sym_eq h (sym "derive"))
                   ": a view holds declarations and parameters, never bodies — it registers a procedure it states, (derive TYPE (CAPABILITY by NAME))"
                   ": a view holds declarations and parameters, never bodies")))))
@@ -1635,7 +1629,7 @@
         (Prod.mk
           (ld_rec l
             (RLoadErr (fx_file f) (sym "sig_outside_view")
-              (utf8 (String.append (sym_str h) ": a parameter belongs in a view (mod.req.shard)"))))
+              (utf8 (Text.append (sym_str h) ": a parameter belongs in a view (mod.req.shard)"))))
           f)
         (if (passed_over l h) (Prod.mk l f)
         (if (sym_eq h (sym "bin")) (Prod.mk l (fx_add_bin f s))  ; stashed; checked at the file's end, after every fn settled (rec_bins)
@@ -1658,7 +1652,7 @@
               (ld_rec l
                 (RClassify (form_name sc s) (sym "name_taken")
                   (utf8
-                    (String.append (sym_str (name_sym (form_name sc s)))
+                    (Text.append (sym_str (name_sym (form_name sc s)))
                       " is a fn or an extern of the program with no constant of K behind it: a declaration under its name would give the name a meaning its program does not have — declare another name"))))
               f)
           (if (bool_and (sym_eq h (sym "def")) (def_measured s)) (load_ldef l f s 2)  ; a def that recurses: the fn pipeline's K half
@@ -1891,7 +1885,7 @@
              (ld_rec l
                (RClassify k (sym "name_taken")
                  (utf8
-                   (String.append (sym_str (name_sym k))
+                   (Text.append (sym_str (name_sym k))
                      " is already declared: a derivation generates this name"))))
              f)
            false)
@@ -1931,7 +1925,7 @@
   (if (has_discharged (Load.discharged l) k)
     (ld_rec l
       (RClassify k (sym "fulfills_twice")
-        (utf8 (String.append (sym_str (name_sym k)) " is already discharged"))))
+        (utf8 (Text.append (sym_str (name_sym k)) " is already discharged"))))
     (match (env_find (Load.env l) k)
       (none l)
       ((some info)
@@ -1965,8 +1959,8 @@
                  (ld_rec l
                    (RClassify k (sym "fulfills_cycle")
                      (utf8
-                       (String.append "the proof of "
-                         (String.append (sym_str (name_sym k))
+                       (Text.append "the proof of "
+                         (Text.append (sym_str (name_sym k))
                            " rests on the obligation it discharges — through the function, a theorem or another obligation; nothing is closed")))))
                  (let
                    ((l1
@@ -2399,7 +2393,7 @@
         (ld_rec l1
           (RClassify (form_name sc s) (sym "name_taken")
             (utf8
-              (String.append (sym_str (name_sym (form_name sc s)))
+              (Text.append (sym_str (name_sym (form_name sc s)))
                 " is an admitted constant: realize it, or declare another name"))))
         f)
     (if (sym_eq (form_head s) (sym "fn"))
@@ -2895,7 +2889,7 @@
 (fn both_of ((es ESt) (k Name) (d EDecl) (lifted (List Lifted)) (res CRes)) (List Rec)
   (match res
     ((CErr e m)
-     (list (RBoth k (sym "unread") (utf8 (String.append (sym_str e) (String.append ": " m))))))
+     (list (RBoth k (sym "unread") (utf8 (Text.append (sym_str e) (Text.append ": " m))))))
     ((COk d2) (cons (both_cmp k (dm_decl es d) (dm_decl es d2)) (both_lifted es lifted nil)))
     ((COkT d2 ls _) (cons (both_cmp k (dm_decl es d) (dm_decl es d2)) (both_lifted es lifted ls)))))
 ;; a supplied realize is compared as a fn is: the classifier's reading of its body under the
@@ -2905,10 +2899,10 @@
   (match (classify_realize (Load.etab l1) sc (Load.env l1) (edecl_name d) s)
     (none l2)
     ((some res) (ld_rec_all l2 (both_of (Load.etab l1) (edecl_name d) d lifted res))))))
-(fn both_cmp ((k Name) (t String) (p String)) Rec
+(fn both_cmp ((k Name) (t Text) (p Text)) Rec
   (if (= t p) (RBoth k (sym "same") nil)
   (RBoth k (sym "differs")
-    (utf8 (String.append "typed: " (String.append t (String.append " | plain: " p)))))))
+    (utf8 (Text.append "typed: " (Text.append t (Text.append " | plain: " p)))))))
 ;; each lambda of the typed route beside the classifier's of its name, then the classifier's
 ;; the typed route has none of
 (fn both_lifted ((es ESt) (typed (List Lifted)) (plain (List EDecl))) (List Rec)
@@ -2922,7 +2916,7 @@
          (none
            (RBoth n (sym "differs")
              (utf8
-               (String.append "typed: " (String.append (dm_decl es prog) " | plain: no such lambda"))))))
+               (Text.append "typed: " (Text.append (dm_decl es prog) " | plain: no such lambda"))))))
        (both_lifted es r (edecls_without n plain))))))
 (fn both_plain_only ((es ESt) (plain (List EDecl))) (List Rec)
   (measure (struct plain))
@@ -2931,7 +2925,7 @@
     ((cons d r)
      (cons
        (RBoth (edecl_name d) (sym "differs")
-         (utf8 (String.append "typed: no such lambda | plain: " (dm_decl es d))))
+         (utf8 (Text.append "typed: no such lambda | plain: " (dm_decl es d))))
        (both_plain_only es r)))))
 (fn edecl_named ((n Name) (ds (List EDecl))) (Option EDecl)
   (measure (struct ds))
@@ -3111,7 +3105,7 @@
 (fn instance_clash ((taker Name) (name Name)) Rec
   (RClassify taker (sym "instance_clash")
     (utf8
-      (String.append (sym_str (name_sym name))
+      (Text.append (sym_str (name_sym name))
         " is built at other arguments — a static argument's type arguments or captured types differ under the same shapes"))))
 ;; the instance budget at a demand: the load with the refusal recorded when the template is at it
 (fn over_budget ((l Load) (taker Name) (c Name)) (Option Load)
@@ -3120,9 +3114,9 @@
       (ld_rec l
         (RClassify taker (sym "specialization_budget")
           (utf8
-            (String.append (sym_str (name_sym c))
-              (String.append ": "
-                (String.append (Int.repr (Load.budget l))
+            (Text.append (sym_str (name_sym c))
+              (Text.append ": "
+                (Text.append (Text.ofInt (Load.budget l))
                   " instances in this load already — the budget is a refusal, never a proof of anything; take fewer shapes, or raise it with --instance-budget")))))))
     none))
 ;; the instances an E-first body takes: each a program alone —
@@ -3147,8 +3141,7 @@
                   (ld_rec l
                     (RClassify taker (sym "function_value")
                       (utf8
-                        (String.append (sym_str (name_sym name))
-                          ": a type argument with no L reading"))))
+                        (Text.append (sym_str (name_sym name)) ": a type argument with no L reading"))))
                   none))
               ((some d)
                (if (demand_same d d0) (build_e_demands l f taker r)
@@ -3260,9 +3253,9 @@
       (ld_rec l
         (RClassify taker (sym "specialization_budget")
           (utf8
-            (String.append (sym_str (name_sym c))
-              (String.append ": "
-                (String.append (Int.repr (Load.budget l))
+            (Text.append (sym_str (name_sym c))
+              (Text.append ": "
+                (Text.append (Text.ofInt (Load.budget l))
                   " instances in this load already — the budget is a refusal, never a proof of anything; take fewer shapes, or raise it with --instance-budget")))))))
     none))
 ;; under --both: an instance the typed route built, read again from its template's source
@@ -3305,7 +3298,7 @@
   (match ts
     (nil none)
     ((cons (Prod.mk k tm) r) (if (name_eq k n) (some tm) (assoc_template n r)))))
-(fn shape_records ((ss (List Shape))) (List String)
+(fn shape_records ((ss (List Shape))) (List Text)
   (measure (struct ss))
   (match ss
     (nil nil)
@@ -4081,12 +4074,12 @@
   (match (all_unknown (Load.env l) (decl_names ds) (decls_cite ds) nil)
     (nil (RRefuse subj reason))
     (ks (RClassify subj reason (utf8 (names_spaced ks)))))))
-(fn names_spaced ((ns (List Name))) String
+(fn names_spaced ((ns (List Name))) Text
   (measure (struct ns))
   (match ns
     (nil "")
     ((cons n nil) (sym_str (name_sym n)))
-    ((cons n r) (String.append (sym_str (name_sym n)) (String.append " " (names_spaced r))))))
+    ((cons n r) (Text.append (sym_str (name_sym n)) (Text.append " " (names_spaced r))))))
 (fn decls_cite ((ds (List Declaration))) (List Name)
   (measure (struct ds))
   (match ds
@@ -4149,7 +4142,7 @@
                ((some p)
                 (some
                   (Prod.mk (sym "lean_symbol")
-                    (append t (utf8 (String.append " is Lean's spelling: write " p))))))
+                    (append t (utf8 (Text.append " is Lean's spelling: write " p))))))
                (none
                  (if (bool_or (int_list_eq t (utf8 "true")) (int_list_eq t (utf8 "false")))
                    (some
@@ -4160,7 +4153,7 @@
                              (append (utf8 " — write Bool.")
                                (append t (utf8 ", or open the namespace with (use Init.Bool)"))))))))
                    none))))))))))
-(fn lean_symbol_pointer ((t (List Int))) (Option String)
+(fn lean_symbol_pointer ((t (List Int))) (Option Text)
   (if (int_list_eq t (utf8 "==")) (some "(BEq.beq a b) at Nat or Int, or the proposition (= a b)")
   (if (int_list_eq t (utf8 "&&")) (some "(and a b) at Bool operands — Bool.and")
   (if (int_list_eq t (utf8 "||")) (some "(or a b) at Bool operands — Bool.or")
@@ -4222,7 +4215,7 @@
 (fn init_taken ((l Load) (f Fx) (w World)) (Prod Fx World)
   (match (Load.init l)
     ((InitSt x _ _)
-     (match (od_names_under x (utf8 (String.append (sym_str (name_sym (Fx.ident f))) ".")) w)
+     (match (od_names_under x (utf8 (Text.append (sym_str (name_sym (Fx.ident f))) ".")) w)
        ((Prod.mk ns w1) (Prod.mk (with Fx f (taken ns)) w1))))
     (_ (Prod.mk f w))))
 ;; a file's demand of Init, for these forms: every token of the forms and of the
@@ -4407,8 +4400,8 @@
 ;; the prefixes resolution puts above a token here: the file's identity, the opened ones
 (fn init_prefixes ((sc Scope)) (List Name) (cons (sc_module sc) (open_prefixes (sc_opened sc))))
 ;; those of them the export declares nothing under, rendered with their dot
-(fn init_empty ((x OdIx) (ps (List Name)) (acc (List String)) (w World))
-  (Prod (Prod OdIx (List String)) World)
+(fn init_empty ((x OdIx) (ps (List Name)) (acc (List Text)) (w World))
+  (Prod (Prod OdIx (List Text)) World)
   (measure (struct ps))
   (match ps
     (nil (Prod.mk (Prod.mk x acc) w))
@@ -4416,7 +4409,7 @@
      (match (od_has_under x p w)
        ((Prod.mk (Prod.mk x1 true) w1) (init_empty x1 r acc w1))
        ((Prod.mk (Prod.mk x1 false) w1)
-        (init_empty x1 r (cons (String.append (sym_str (name_sym p)) ".") acc) w1))))))
+        (init_empty x1 r (cons (Text.append (sym_str (name_sym p)) ".") acc) w1))))))
 ;; the ordinals of the names the export declares, and those names among them whose record
 ;; is an inductive block (kind i)
 (fn init_resolve ((x OdIx) (ns (List Name)) (acc (List Int)) (inds (List Name)) (w World))
@@ -4648,7 +4641,7 @@
        (ld_rec l
          (RLoadErr (Loaded.file m) (sym "module_differs")
            (utf8
-             (String.append (sym_str (name_sym (Loaded.path m)))
+             (Text.append (sym_str (name_sym (Loaded.path m)))
                " was read twice in this load, by an implementation's check and outside it, and the two readings are not one module"))))
        r))))
 
@@ -5141,9 +5134,9 @@
                none)
              w1))
           ((Prod.mk (Prod.mk la (some src)) w1) (text_open la rel mp view src w1))))))))
-;; ---- the library's text as what a literal is (the driver's --text-literal) -----------------------
-;; Under that flag a file whose declarations hold a string literal is read as if it imported
-;; the text module, `std/text` under the load's root: the import is put before its directives
+;; ---- the library's text as what a literal is ----------------------------------------------------
+;; A string literal is the library's text in every load (docs/LAW.md §6, 61): a file whose
+;; declarations hold one is read as if it imported the text module, `std/text` under the load's root: the import is put before its directives
 ;; (text_open) — before an implementation's forms (text_given) — and the file sees the name
 ;; under which a literal is the library's text (text_seen; scope.shard sc_text). Asked of every
 ;; declaration, a theorem's among them in a load that passes proofs over too — the three
@@ -5156,9 +5149,7 @@
 ;; build does and the reading goes on (mod_texted; ck_texted, below with the check; api.shard
 ;; `stood`, `checked`)
 (fn text_asked ((l Load) (rel (List (List Int))) (forms (List SExpr))) Bool
-  (if (bool_not (Load.textlit l)) false
-  (if (text_own rel) false
-  (decls_have_str forms))))
+  (if (text_own rel) false (decls_have_str forms)))
 (fn text_own ((rel (List (List Int)))) Bool
   (match rel
     ((cons a (cons b _)) (bool_and (int_list_eq a (utf8 "std")) (int_list_eq b (utf8 "text"))))
@@ -5213,7 +5204,7 @@
     ((RAErr e off)
      (Prod.mk
        (Prod.mk
-         (ld_rec l (RReadErr (join_path rel) e (utf8 (String.append "at byte " (Int.repr off)))))
+         (ld_rec l (RReadErr (join_path rel) e (utf8 (Text.append "at byte " (Text.ofInt off)))))
          none)
        w))
     ((RAOk forms0)
@@ -5245,7 +5236,7 @@
 ;; and is imported as a file's module is: by the path its name spells (`a.b`:
 ;; `(import "a/b.shard")` from the root), which no file needs to hold.
 ;; the path a module's name spells: a component a directory, the last one the file
-(fn mod_stems ((n Name) (acc (List String))) (Option (List String))
+(fn mod_stems ((n Name) (acc (List Text))) (Option (List Text))
   (measure (struct n))
   (match n
     (Anon
@@ -5254,11 +5245,11 @@
         (_ (some acc))))
     ((Str p s) (mod_stems p (cons (sym_str s) acc)))
     ((Num _ _) none)))
-(fn with_shard ((parts (List String))) (List String)
+(fn with_shard ((parts (List Text))) (List Text)
   (measure (struct parts))
   (match parts
     (nil nil)
-    ((cons p nil) (list (String.append p ".shard")))
+    ((cons p nil) (list (Text.append p ".shard")))
     ((cons p r) (cons p (with_shard r)))))
 ;; a module of that name, empty. Refused: a name no file's path spells; the base's; a name the
 ;; load already holds a module under; a name inside a directory that has a view — what lies
@@ -5268,7 +5259,7 @@
     (none
       (Prod.mk
         (Refused (sym "bad_module_name")
-          (utf8 (String.append (sym_str (name_sym mp)) ": a module's name is words joined by dots")))
+          (utf8 (Text.append (sym_str (name_sym mp)) ": a module's name is words joined by dots")))
         w))
     ((some stems)
      (let ((rel (with_shard stems)))
@@ -5308,7 +5299,7 @@
   (Prod.mk (ld_rec l (RLoadErr (fx_file (ModSt.fx ms)) reason m))
     (with ModSt ms (since (Load.recs l)))))
 ;; why forms cannot be read into the module as it stands; None when they can
-(fn mod_closed ((l Load) (ms ModSt)) (Option (Prod Symbol String))
+(fn mod_closed ((l Load) (ms ModSt)) (Option (Prod Symbol Text))
   (if (sym_eq (ModSt.state ms) (sym "asked"))
     (some
       (Prod.mk (sym "question_open")
@@ -5595,7 +5586,7 @@
   (match ss
     (nil l)
     ((cons s r) (rb_go (check_bin l f s) f r))))
-(type BfRes (BfOk Name Name (List Name) (List Name) (List Name)) (BfErr String))  ; name, entry, externs, trusts, requires — as written
+(type BfRes (BfOk Name Name (List Name) (List Name) (List Name)) (BfErr Text))  ; name, entry, externs, trusts, requires — as written
 (fn check_bin ((l Load) (f Fx) (s SExpr)) Load
   (let ((sc (fx_scope l f)))
     (match (bin_form sc s)
@@ -5646,7 +5637,7 @@
   (match cs
     (nil
       (match entry
-        (none (BfErr (String.append (sym_str (name_sym n)) ": no (entry F) clause")))
+        (none (BfErr (Text.append (sym_str (name_sym n)) ": no (entry F) clause")))
         ((some f) (BfOk n f exts trusts reqs))))
     ((cons (SList (cons (SSym k) args)) r)
      (if (sym_eq k (sym "entry"))
@@ -5654,24 +5645,24 @@
          ((some (cons f nil))
           (match entry
             (none (bin_clauses n r (some f) exts trusts reqs))
-            (_ (BfErr (String.append (sym_str (name_sym n)) ": two entry clauses")))))
-         (_ (BfErr (String.append (sym_str (name_sym n)) ": (entry F) names one fn"))))
+            (_ (BfErr (Text.append (sym_str (name_sym n)) ": two entry clauses")))))
+         (_ (BfErr (Text.append (sym_str (name_sym n)) ": (entry F) names one fn"))))
      (if (sym_eq k (sym "externs"))
        (match (bin_syms args nil)
          ((some xs) (bin_clauses n r entry (append exts xs) trusts reqs))
-         (none (BfErr (String.append (sym_str (name_sym n)) ": (externs E…) names externs"))))
+         (none (BfErr (Text.append (sym_str (name_sym n)) ": (externs E…) names externs"))))
      (if (sym_eq k (sym "trusts"))
        (match (bin_syms args nil)
          ((some xs) (bin_clauses n r entry exts (append trusts xs) reqs))
-         (none (BfErr (String.append (sym_str (name_sym n)) ": (trusts A…) names axioms"))))
+         (none (BfErr (Text.append (sym_str (name_sym n)) ": (trusts A…) names axioms"))))
      (if (sym_eq k (sym "requires"))
        (match (bin_syms args nil)
          ((some xs) (bin_clauses n r entry exts trusts (append reqs xs)))
-         (none (BfErr (String.append (sym_str (name_sym n)) ": (requires R…) names theorems"))))
-       (BfErr (String.append (sym_str (name_sym n)) (String.append ": unknown clause " (sym_str k)))))))))
+         (none (BfErr (Text.append (sym_str (name_sym n)) ": (requires R…) names theorems"))))
+       (BfErr (Text.append (sym_str (name_sym n)) (Text.append ": unknown clause " (sym_str k)))))))))
     ((cons _ _)
      (BfErr
-       (String.append (sym_str (name_sym n))
+       (Text.append (sym_str (name_sym n))
          ": a clause is (entry F), (externs E…), (trusts A…) or (requires R…)")))))
 (fn bin_syms ((ss (List SExpr)) (acc (List Name))) (Option (List Name))
   (measure (struct ss))
@@ -5683,13 +5674,13 @@
        (none none)))
     (_ none)))
 ;; the entry: one fn the scope resolves the written name to
-(fn bin_entry ((l Load) (sc Scope) (fw Name)) (Prod (Option Name) String)
+(fn bin_entry ((l Load) (sc Scope) (fw Name)) (Prod (Option Name) Text)
   (match (only_values (eresolve (Load.etab l) sc fw))
-    (nil (Prod.mk none (String.append (sym_str (name_sym fw)) " is not a fn in scope")))
+    (nil (Prod.mk none (Text.append (sym_str (name_sym fw)) " is not a fn in scope")))
     ((cons (EHit id _ (EIFn _)) nil) (Prod.mk (some id) ""))
     ((cons (EHit _ _ (EIFn _)) _)
-     (Prod.mk none (String.append (sym_str (name_sym fw)) " is ambiguous: write the qualified name")))
-    ((cons (EHit id _ _) _) (Prod.mk none (String.append (sym_str (name_sym id)) " is not a fn")))))
+     (Prod.mk none (Text.append (sym_str (name_sym fw)) " is ambiguous: write the qualified name")))
+    ((cons (EHit id _ _) _) (Prod.mk none (Text.append (sym_str (name_sym id)) " is not a fn")))))
 ;; the entry's shape: the World last, every parameter before it one a command-line
 ;; argument supplies — Int, Nat, a byte-list codec by identity
 (fn bin_shape ((es ESt) (wk Wk) (fid Name)) (Option (List Int))
@@ -5837,8 +5828,8 @@
        (Prod.mk (sym "extern_outside")
          (append (show_name x)
            (utf8
-             (String.append " is called in "
-               (String.append (sym_str (name_sym g)) " and is not in the roster")))))
+             (Text.append " is called in "
+               (Text.append (sym_str (name_sym g)) " and is not in the roster")))))
        (bin_outside_x g r ids))))))
 ;; the requirements: each an accepted theorem in scope — its own name, or a discharged
 ;; requirement's proof NAME.proof — MET; one read and pending UNMET, counted; else unknown
@@ -5948,8 +5939,8 @@
        (Prod.mk (sym "untrusted")
          (append (show_name d)
            (utf8
-             (String.append " rests on "
-               (String.append (sym_str (name_sym a)) ", which the bin does not trust")))))
+             (Text.append " rests on "
+               (Text.append (sym_str (name_sym a)) ", which the bin does not trust")))))
        (bin_rests_axs d r)))))
 ;; the closure's threading: every function's verdict ok
 (fn bin_threads ((es ESt) (wk Wk) (fns (List Name))) (List (Prod Symbol (List Int)))
@@ -5966,7 +5957,7 @@
              (list
                (Prod.mk (sym "unthreaded")
                  (append (show_name g)
-                   (utf8 (String.append " " (String.append (sym_str k) (String.append ": " m)))))))))
+                   (utf8 (Text.append " " (Text.append (sym_str k) (Text.append ": " m)))))))))
             (none nil)))
          (none nil))
        (bin_threads es wk r)))))
@@ -6606,7 +6597,7 @@
               (Prod.mk
                 (Prod.mk
                   (ld_rec l1
-                    (RReadErr (join_path ifile) e (utf8 (String.append "at byte " (Int.repr off)))))
+                    (RReadErr (join_path ifile) e (utf8 (Text.append "at byte " (Text.ofInt off)))))
                   none)
                 w2))
              ((RAOk iforms0)
@@ -6740,7 +6731,6 @@
                 ((InitSt x _ _) (InitSt x (odd0) (InitBase (env_empty) (odd0) IMEmpty)))
                 (i i)))
             (whole (Load.whole l))
-            (textlit (Load.textlit l))
             (stdroot (Load.stdroot l))
             (budget (Load.budget l)))
           (init_kit)
@@ -6754,8 +6744,8 @@
 (fn kc_file ((l Load) (dir (List (List Int)))) (List Int)
   (append (Load.keep l)
     (utf8
-      (String.append "/"
-        (String.append
+      (Text.append "/"
+        (Text.append
           (match (dir_module dir)
             ((MPOk mp) (sym_str (name_sym mp)))
             (_ "_"))
@@ -7001,7 +6991,7 @@
        (Prod.mk
          (some
            (append (utf8 "read as a program alone, ")
-             (utf8 (String.append (sym_str (name_sym n)) " is not the program the check gave"))))
+             (utf8 (Text.append (sym_str (name_sym n)) " is not the program the check gave"))))
          nil))
       ((Prod.mk none order) (Prod.mk none order))))))
 ;; declarations by identity, each with its place in the list
@@ -7260,9 +7250,9 @@
             (ld_rec l
               (RImplErr n (sym "impl_type_arity")
                 (utf8
-                  (String.append "the view's "
-                    (String.append (Int.repr want)
-                      (String.append ", the implementation's " (Int.repr np)))))))))
+                  (Text.append "the view's "
+                    (Text.append (Text.ofInt want)
+                      (Text.append ", the implementation's " (Text.ofInt np)))))))))
          (none l))))
     (_ l)))
 (fn impl_type_arity ((env CheckedEnv) (es ESt) (n Name)) (Option Int)
@@ -8040,18 +8030,18 @@
 (fulfills link_discharged.dec_1 (by (intro p h) (apply natAbs_pred (arith))))
 
 ;; ---- printing (the driver; the pins) --------------------------------------------------------
-(fn show_names_c ((ns (List Name))) String
+(fn show_names_c ((ns (List Name))) Text
   (measure (struct ns))
   (match ns
     (nil "")
     ((cons n nil) (sym_str (name_sym n)))
-    ((cons n r) (String.append (sym_str (name_sym n)) (String.append "," (show_names_c r))))))
-(fn show_syms_c ((ns (List Symbol))) String
+    ((cons n r) (Text.append (sym_str (name_sym n)) (Text.append "," (show_names_c r))))))
+(fn show_syms_c ((ns (List Symbol))) Text
   (measure (struct ns))
   (match ns
     (nil "")
     ((cons n nil) (sym_str n))
-    ((cons n r) (String.append (sym_str n) (String.append "," (show_syms_c r))))))
+    ((cons n r) (Text.append (sym_str n) (Text.append "," (show_syms_c r))))))
 (fn show_rec ((x Rec)) (List Int)
   (measure (struct x))
   (match x
@@ -8061,96 +8051,93 @@
          (append (utf8 " file=")
            (append file
              (utf8
-               (String.append " hash="
-                 (String.append (Int.repr h) (String.append " sees=" (show_names_c cl))))))))))
+               (Text.append " hash="
+                 (Text.append (Text.ofInt h) (Text.append " sees=" (show_names_c cl))))))))))
     ((RUnused m ps)
      (utf8
-       (String.append "UNUSED "
-         (String.append (sym_str (name_sym m)) (String.append " use=" (show_names_c ps))))))
+       (Text.append "UNUSED "
+         (Text.append (sym_str (name_sym m)) (Text.append " use=" (show_names_c ps))))))
     ((RAccept n m h axs ps q)
      (utf8
-       (String.append "ACCEPT "
-         (String.append (sym_str (name_sym n))
-           (String.append " module="
-             (String.append (sym_str (name_sym m))
-               (String.append " hash="
-                 (String.append (Int.repr h)
-                   (String.append " axioms="
-                     (String.append (show_names_c axs)
-                       (String.append " params="
-                         (String.append (show_names_c ps)
+       (Text.append "ACCEPT "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " module="
+             (Text.append (sym_str (name_sym m))
+               (Text.append " hash="
+                 (Text.append (Text.ofInt h)
+                   (Text.append " axioms="
+                     (Text.append (show_names_c axs)
+                       (Text.append " params="
+                         (Text.append (show_names_c ps)
                            (match q
-                             ((some k) (String.append " req=" (req_show k)))
+                             ((some k) (Text.append " req=" (req_show k)))
                              (none ""))))))))))))))
     ((RParam n k a)
      (utf8
-       (String.append "PARAM "
-         (String.append (sym_str (name_sym n))
-           (String.append " "
-             (String.append (sym_str k)
-               (if (sym_eq k (sym "type")) (String.append " arity=" (Int.repr a)) "")))))))
+       (Text.append "PARAM "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " "
+             (Text.append (sym_str k)
+               (if (sym_eq k (sym "type")) (Text.append " arity=" (Text.ofInt a)) "")))))))
     ((RDischarge n k)
      (utf8
-       (String.append "DISCHARGE "
-         (String.append (sym_str (name_sym n)) (String.append " " (sym_str k))))))
+       (Text.append "DISCHARGE " (Text.append (sym_str (name_sym n)) (Text.append " " (sym_str k))))))
     ((RImplErr n e m)
      (append (utf8 "IMPL-ERROR ")
        (append (show_name n) (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
     ((RImplRec y) (append (utf8 "IMPL ") (show_rec y)))
     ((RLink n axs ps)
      (utf8
-       (String.append "LINK "
-         (String.append (sym_str (name_sym n))
-           (String.append " axioms="
-             (String.append (show_names_c axs) (String.append " params=" (show_names_c ps))))))))
+       (Text.append "LINK "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " axioms="
+             (Text.append (show_names_c axs) (Text.append " params=" (show_names_c ps))))))))
     ((RLinkErr n e m)
      (append (utf8 "LINK-ERROR ")
        (append (show_name n) (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
     ((RRefuse n r)
      (utf8
-       (String.append "REFUSE "
-         (String.append (sym_str (name_sym n)) (String.append " " (sym_str r))))))
+       (Text.append "REFUSE " (Text.append (sym_str (name_sym n)) (Text.append " " (sym_str r))))))
     ((RPolicy n out)
      (utf8
-       (String.append "POLICY "
-         (String.append (sym_str (name_sym n))
-           (String.append " outside the policy: " (show_names_c out))))))
+       (Text.append "POLICY "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " outside the policy: " (show_names_c out))))))
     ((RPending n r)
      (utf8
-       (String.append "PENDING "
-         (String.append (sym_str (name_sym n)) (String.append " " (sym_str r))))))
+       (Text.append "PENDING " (Text.append (sym_str (name_sym n)) (Text.append " " (sym_str r))))))
     ((RRun k n why route m)
      (append (utf8 "RUNNABLE ")
        (append (chars_of_sym k)
          (append (utf8 " ")
            (append (show_name n)
-             (append (utf8 (if (sym_eq why (sym "none")) "" (String.append " why=" (sym_str why))))
+             (append (utf8 (if (sym_eq why (sym "none")) "" (Text.append " why=" (sym_str why))))
                (append
-                 (utf8 (if (sym_eq route (sym "none")) "" (String.append " route=" (sym_str route))))
+                 (utf8 (if (sym_eq route (sym "none")) "" (Text.append " route=" (sym_str route))))
                  (if (= (List.length m) 0) (utf8 "") (append (utf8 ": ") m)))))))))
     ((RDefine n eqs roots)
      (utf8
-       (String.append "DEFINE "
-         (String.append (sym_str (name_sym n))
-           (String.append " equations="
-             (String.append (show_names_c eqs)
+       (Text.append "DEFINE "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " equations="
+             (Text.append (show_names_c eqs)
                (match roots
                  (nil "")
-                 (_ (String.append " pending=" (show_names_c roots))))))))))
+                 (_ (Text.append " pending=" (show_names_c roots))))))))))
     ((RClassify n e m)
      (append (utf8 "REFUSE ")
        (append (show_name n) (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
     ((RRealize n k eqs roots)
      (utf8
-       (String.append "REALIZE "
-         (String.append (sym_str (name_sym n))
-           (String.append " "
-             (String.append (sym_str k)
-               (String.append " equations="
-                 (String.append (show_names_c eqs)
+       (Text.append "REALIZE "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " "
+             (Text.append (sym_str k)
+               (Text.append " equations="
+                 (Text.append (show_names_c eqs)
                    (match roots
                      (nil "")
-                     (_ (String.append " pending=" (show_names_c roots))))))))))))
+                     (_ (Text.append " pending=" (show_names_c roots))))))))))))
     ((RReadErr file e m)
      (append (utf8 "READ-ERROR ")
        (append file (append (utf8 " ") (append (chars_of_sym e) (append (utf8 ": ") m))))))
@@ -8167,22 +8154,22 @@
      (append (utf8 "SIDECAR ")
        (append file
          (utf8
-           (String.append " schema="
-             (String.append (Int.repr schema) (String.append " current=" (Int.repr cur))))))))
+           (Text.append " schema="
+             (Text.append (Text.ofInt schema) (Text.append " current=" (Text.ofInt cur))))))))
     ((RRecon file v cur)
      (append (utf8 "RECON ")
        (append file
          (utf8
-           (String.append " version="
-             (String.append (if (< v 0) "-" (Int.repr v)) (String.append " current=" (Int.repr cur))))))))
+           (Text.append " version="
+             (Text.append (if (< v 0) "-" (Text.ofInt v)) (Text.append " current=" (Text.ofInt cur))))))))
     ((REngine n ok)
      (utf8
-       (String.append "ENGINE " (String.append (sym_str (name_sym n)) (if ok " solved" " unsolved")))))
+       (Text.append "ENGINE " (Text.append (sym_str (name_sym n)) (if ok " solved" " unsolved")))))
     ((RTactic n tfn ok)
      (utf8
-       (String.append "TACTIC "
-         (String.append (sym_str (name_sym n))
-           (String.append " " (String.append (sym_str (name_sym tfn)) (if ok " solved" " unsolved")))))))
+       (Text.append "TACTIC "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " " (Text.append (sym_str (name_sym tfn)) (if ok " solved" " unsolved")))))))
     ((RWritten n tl) (append (utf8 "GOALS ") (append (show_name n) (cons 32 (src_tally_show tl)))))
     ((RDerive p ty cap policy procs)
      (append (utf8 "DERIVE ")
@@ -8190,16 +8177,16 @@
          (append (utf8 " type=")
            (append (dv_show_ty ty)
              (utf8
-               (String.append " cap="
-                 (String.append (sym_str cap)
-                   (String.append " policy="
-                     (String.append (sym_str policy) (String.append " fields=" (show_names_c procs))))))))))))
+               (Text.append " cap="
+                 (Text.append (sym_str cap)
+                   (Text.append " policy="
+                     (Text.append (sym_str policy) (Text.append " fields=" (show_names_c procs))))))))))))
     ((RTemplate n statics eqs)
      (utf8
-       (String.append "TEMPLATE "
-         (String.append (sym_str (name_sym n))
-           (String.append " static="
-             (String.append (show_names_c statics) (String.append " equations=" (show_names_c eqs))))))))
+       (Text.append "TEMPLATE "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " static="
+             (Text.append (show_names_c statics) (Text.append " equations=" (show_names_c eqs))))))))
     ((RThread n k m)
      (append (utf8 "THREAD ")
        (append (show_name n)
@@ -8236,17 +8223,17 @@
                (_ (append (utf8 ": ") m))))))))
     ((RBin n f exts nt reqs met)
      (utf8
-       (String.append "BIN "
-         (String.append (sym_str (name_sym n))
-           (String.append " entry "
-             (String.append (sym_str (name_sym f))
-               (String.append " externs "
-                 (String.append (Nat.repr (List.length exts))
-                   (String.append " trusts "
-                     (String.append (Int.repr nt)
-                       (String.append " requires "
-                         (String.append (Int.repr met)
-                           (String.append "/" (Nat.repr (List.length reqs)))))))))))))))
+       (Text.append "BIN "
+         (Text.append (sym_str (name_sym n))
+           (Text.append " entry "
+             (Text.append (sym_str (name_sym f))
+               (Text.append " externs "
+                 (Text.append (Text.ofNat (List.length exts))
+                   (Text.append " trusts "
+                     (Text.append (Text.ofInt nt)
+                       (Text.append " requires "
+                         (Text.append (Text.ofInt met)
+                           (Text.append "/" (Text.ofNat (List.length reqs)))))))))))))))
     ((RBinErr n k m)
      (if (sym_eq k (sym "unmet")) (append (utf8 "UNMET ") m)
      (if (sym_eq k (sym "unthreaded")) (append (utf8 "UNTHREADED ") m)
@@ -8258,7 +8245,7 @@
          (append (utf8 " of=")
            (append (show_name c)
              (append (utf8 " shapes=")
-               (append (join_commas shapes) (utf8 (String.append " equations=" (show_names_c eqs))))))))))
+               (append (join_commas shapes) (utf8 (Text.append " equations=" (show_names_c eqs))))))))))
     ((RKept dir k m)
      (append (utf8 "KEPT ")
        (append dir
@@ -8337,23 +8324,23 @@
   (match cs
     (nil i)
     ((cons c r) (if (< 0 c) i (count_place r (+ i 1))))))
-(fn show_counts_load ((cs (List Int))) String
+(fn show_counts_load ((cs (List Int))) Text
   (match cs
     ((cons a (cons b (cons u (cons c (cons d (cons e (cons f (cons g nil))))))))
-     (String.append "modules "
-       (String.append (Int.repr a)
-         (String.append "  accepted "
-           (String.append (Int.repr b)
-             (String.append "  runnable "
-               (String.append (Int.repr u)
-                 (String.append "  refused "
-                   (String.append (Int.repr c)
-                     (String.append "  pending "
-                       (String.append (Int.repr d)
-                         (String.append "  realized "
-                           (String.append (Int.repr e)
-                             (String.append "  defined "
-                               (String.append (Int.repr f) (String.append "  errors " (Int.repr g)))))))))))))))))
+     (Text.append "modules "
+       (Text.append (Text.ofInt a)
+         (Text.append "  accepted "
+           (Text.append (Text.ofInt b)
+             (Text.append "  runnable "
+               (Text.append (Text.ofInt u)
+                 (Text.append "  refused "
+                   (Text.append (Text.ofInt c)
+                     (Text.append "  pending "
+                       (Text.append (Text.ofInt d)
+                         (Text.append "  realized "
+                           (Text.append (Text.ofInt e)
+                             (Text.append "  defined "
+                               (Text.append (Text.ofInt f) (Text.append "  errors " (Text.ofInt g)))))))))))))))))
     (_ "")))
 ;; the exit code: refused (policy included) plus errors
 (fn load_failures ((cs (List Int))) Int

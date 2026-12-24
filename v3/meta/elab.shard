@@ -68,6 +68,7 @@
 (use ast.script.EArg)
 (use meta.MCtx)
 (use meta.URes)
+(use std.text)
 
 ;; what elaboration generates beside the term: the owner the names hang under, the next
 ;; matcher's number, the declarations made so far in admission order (already checked into
@@ -180,14 +181,14 @@
     ((EUStuck i)
      (EErr (sym "unify_stuck")
        (utf8
-         (String.append "blocked on "
-           (String.append
+         (Text.append "blocked on "
+           (Text.append
              (match (mc_decl (el_mc e) i)
                ((some d) (sym_str (name_sym (md_name d))))
                (none "a metavariable"))
              ": an argument the elaborator cannot solve first-order — write the application with @")))))
     ((EUExhausted site)
-     (EErr (sym "unify_exhausted") (utf8 (String.append "unification ran out at " (sym_str site)))))
+     (EErr (sym "unify_exhausted") (utf8 (Text.append "unification ran out at " (sym_str site)))))
     (_ otherwise)))
 (fn el_infer ((e El) (x Expr)) (Prod El (Option Expr))
   (match (w_infer (el_w e) (el_zonk e x))
@@ -233,7 +234,7 @@
 (fn el_restore ((e El) (saved El)) El (el_set_cx e (el_cx saved)))
 
 ;; ---- finishing a declaration ----------------------------------------------------------------
-(type FinRes (FinOk Expr) (FinErr Symbol String))
+(type FinRes (FinOk Expr) (FinErr Symbol Text))
 ;; the term instantiated; an unsolved metavariable names its binder
 (fn el_finish ((e0 El) (x Expr)) FinRes
   (let ((e (el_solve_instances e0)))
@@ -241,8 +242,8 @@
       (match (tentative_bad (el_w e) (el_mc e))
         ((some i)
          (FinErr (sym "tentative_assignment")
-           (String.append "the value unification chose for "
-             (String.append
+           (Text.append "the value unification chose for "
+             (Text.append
                (match (mc_decl (el_mc e) i)
                  ((some d) (sym_str (name_sym (md_name d))))
                  (none "a metavariable"))
@@ -299,16 +300,16 @@
          ((some k) (FinErr (sym "unknown_constant") (sym_str (name_sym k))))
          (none
            (FinErr (sym "instance_needed")
-             (String.append "the instance argument "
-               (String.append (sym_str (name_sym (md_name d)))
+             (Text.append "the instance argument "
+               (Text.append (sym_str (name_sym (md_name d)))
                  " is not filled by the instance table (there is no instance search): write the application with @ and the instance")))))
      (if (sym_eq (md_kind d) (sym "explicit"))
        (FinErr (sym "unsolved_implicit")
-         (String.append "the argument "
-           (String.append (sym_str (name_sym (md_name d))) " was not determined")))
+         (Text.append "the argument "
+           (Text.append (sym_str (name_sym (md_name d))) " was not determined")))
        (FinErr (sym "unsolved_implicit")
-         (String.append "the implicit argument "
-           (String.append (sym_str (name_sym (md_name d)))
+         (Text.append "the implicit argument "
+           (Text.append (sym_str (name_sym (md_name d)))
              " is not determined by the explicit arguments or the expected type: write the application with @"))))))))
 ;; the instance the table has for a closed type cites a constant the module does not see — one
 ;; the environment lacks, or one of Init in a module that sees none: that constant
@@ -469,15 +470,16 @@
     ((cons k r) (if (el_sees e k) (first_missing e r) (some k)))))
 (fn int_of_nat_visible ((e El)) Bool (el_sees e (nm_int_of_nat)))
 
-;; ---- a string literal as the library's text ------------------------------------------------
-;; Where the file's literals are the library's text (scope.shard sc_text; docs/LAW.md §6, 61)
-;; `"…"` is the text module's function from bytes, at the bytes written and at the evidence
+;; ---- a string literal is the library's text -------------------------------------------------
+;; `"…"` is the library's text in every file (docs/LAW.md §6, 61): a file that holds one is
+;; given the text module's view (loader.shard text_asked; scope.shard sc_text), and the
+;; literal is the text module's function from bytes, at the bytes written and at the evidence
 ;; that they are well-formed UTF-8 — which K has by evaluating a decision of the module's on
 ;; them: `utf8_ascii` where every byte is below 128, a byte a step with nothing kept, else
 ;; `utf8_ok`. Which of the two is this function's choice and K's check. The list is built
 ;; here, a cell a byte, and not read as a `(list …)`, which counts a level an element
 (fn nm_text () Name (n2 (sym "std") (sym "text")))
-(fn text_const ((s String)) Expr (mk_const (Str (nm_text) (sym s)) nil))
+(fn text_const ((s Text)) Expr (mk_const (Str (nm_text) (sym s)) nil))
 (fn bytes_expr ((bs (List Int))) Expr
   (measure (struct bs))
   (match bs
@@ -491,7 +493,7 @@
     (nil true)
     ((cons b r) (if (< b 128) (all_ascii r) false))))
 (fn elab_text ((e El) (bs (List Int)) (expected (Option Expr))) ERes
-  (if (bool_not (utf8_ok bs))
+  (if (bool_not (utf8_valid bs))
     (EErr (sym "bad_string") (utf8 "a string literal's bytes are not UTF-8"))
     (let ((l (bytes_expr bs)))
       (check_expected e
@@ -513,12 +515,13 @@
         "the term is nested deeper than the elaborator reads — a list literal counts one level for each element: name a part of it in a definition"))
     (match s
       ((SNum k) (elab_num e k expected))
-      ;; a String literal is UTF-8 text: K reads it by decoding, and only on valid bytes is the
-      ;; encoding of the decoded text the bytes written
+      ;; a string literal is the library's text, where the reading was given the text module;
+      ;; the module's own files, which are given nothing, hold none
       ((SStr bs)
        (if (sc_text (cx_scope (el_cx e))) (elab_text e bs expected)
-       (if (utf8_ok bs) (check_expected e (mk_lit (LitStr bs)) (mk_const (nm_string) nil) expected)
-       (EErr (sym "bad_string") (utf8 "a string literal's bytes are not UTF-8")))))
+       (EErr (sym "no_text")
+         (utf8
+           "a string literal is the library's text (std/text), and this reading was not given the text module: its own files hold no literal"))))
       ((SSym x) (elab_sym e x nil false expected (- depth 1)))
       ((SSymU x ls) (elab_sym e x ls true expected (- depth 1)))
       ((SList nil) (EErr (sym "empty_application") (utf8 "()")))
@@ -595,7 +598,7 @@
           (HoleErr
             (EErr (sym "hole_name")
               (utf8
-                (String.append (sym_str (name_sym name))
+                (Text.append (sym_str (name_sym name))
                   " is declared, or is a name the toolchain makes (eq_N, dec_N, match_N, lam_N, hole_N): give the hole another name"))))
           (match expected
             (none (HoleErr (hole_untyped name)))
@@ -607,7 +610,7 @@
                   (HoleErr
                     (EErr (sym "hole_proposition")
                       (utf8
-                        (String.append (sym_str (name_sym name))
+                        (Text.append (sym_str (name_sym name))
                           ": a hole is a value; a proof still to be written is sorry")))))
                  ((Prod.mk w1 _) (HoleOk (el_set_w e w1) name t0 hidden)))))))))))))
 ;; a hole with its code, (hole NAME is CODE): what the loader makes of (hole NAME) in a fn
@@ -623,7 +626,7 @@
 (fn hole_untyped ((name Name)) ERes
   (EErr (sym "hole_type")
     (utf8
-      (String.append (sym_str (name_sym name))
+      (Text.append (sym_str (name_sym name))
         ": the type of the hole is not determined where it stands — bind it with its type: (let ((x TYPE (hole))) …)"))))
 ;; the constant's name: the written one under the owner, or hole_K — K one more than the
 ;; holes the owner has so far
@@ -750,7 +753,7 @@
      (if (bool_not (all_in (expr_fvars t0 nil) (sub_ids sub)))
        (EErr (sym "hole_scope")
          (utf8
-           (String.append (sym_str (name_sym name))
+           (Text.append (sym_str (name_sym name))
              ": the hole's type mentions a name the hole is not handed")))
        (match (hole_subst (el_w e) t0 sub)
          ((Prod.mk w1 t1)
@@ -758,7 +761,7 @@
             ((Prod.mk _ none)
              (EErr (sym "hole_uninhabited")
                (utf8
-                 (String.append (sym_str (name_sym name))
+                 (Text.append (sym_str (name_sym name))
                    ": no value of the hole's type can be built to stand for it (a type without a closing constructor, or one over a type parameter with no name of it in scope)"))))
             ((Prod.mk w2 (some body))
              (match (w_pis w2 ps t1)
@@ -772,9 +775,9 @@
                        ((Prod.mk _ (some why))
                         (EErr (sym "hole_refused")
                           (utf8
-                            (String.append (sym_str (name_sym name))
-                              (String.append ": K refused the hole's constant ("
-                                (String.append (sym_str why) ")"))))))
+                            (Text.append (sym_str (name_sym name))
+                              (Text.append ": K refused the hole's constant ("
+                                (Text.append (sym_str why) ")"))))))
                        ((Prod.mk w5 none)
                         (EOk (el_add_hole (el_set_w e w5) decl)
                           (mk_app_n (mk_const name (lparam_levels lps)) as)
@@ -849,7 +852,7 @@
       ((Prod.mk e1 (some ty)) (check_expected e1 p ty expected))
       ((Prod.mk _ none)
        (EErr (sym "bad_projection")
-         (utf8 (String.append (sym_str (name_sym sn)) (String.append "." (Nat.repr i)))))))))
+         (utf8 (Text.append (sym_str (name_sym sn)) (Text.append "." (Text.ofNat i)))))))))
 
 ;; a constant with its universe arguments: written, or none, or level 0 by rule
 ;; in an E-type position, else a level metavariable each (universe inference)
@@ -877,14 +880,14 @@
            (none
              (EErr (sym "ambiguous_name")
                (utf8
-                 (String.append (sym_str (name_sym n))
-                   (String.append ": "
-                     (String.append (sym_str (name_sym a))
-                       (String.append " and " (sym_str (name_sym b)))))))))))))
+                 (Text.append (sym_str (name_sym n))
+                   (Text.append ": "
+                     (Text.append (sym_str (name_sym a))
+                       (Text.append " and " (sym_str (name_sym b)))))))))))))
     ((RPend k)
      (EErr (sym "pending_obligation")
        (utf8
-         (String.append (sym_str (name_sym k))
+         (Text.append (sym_str (name_sym k))
            " is pending: it admits nothing, and citing it is the obligation"))))
     ((RName k arity) (elab_const_at e n k arity ls has_univ))))
 ;; an ambiguous bare name at an expected inductive type: its constructor of that name
@@ -941,8 +944,8 @@
        (if (= (List.length lvls) arity) (const_at e k lvls)
        (EErr (sym "universe_arity")
          (utf8
-           (String.append (sym_str (name_sym k))
-             (String.append " takes " (String.append (Int.repr arity) " universe arguments"))))))))
+           (Text.append (sym_str (name_sym k))
+             (Text.append " takes " (Text.append (Text.ofInt arity) " universe arguments"))))))))
   (if (= arity 0) (const_at e k nil)
   (if (cx_etype (el_cx e)) (const_at e k (zeros arity))
   (match (el_fresh_levels e arity)
@@ -1078,8 +1081,8 @@
     (utf8
       (match (get_app_fn f)
         ((Const _ c _)
-         (String.append "the head resolved to "
-           (String.append (sym_str (name_sym c))
+         (Text.append "the head resolved to "
+           (Text.append (sym_str (name_sym c))
              (if (native_decl (cx_scope (el_cx e)) c) ", which is "
              " — Init's declaration; a constructor or function of the load that bears the name is cited by its full name, or bare where its prefix is opened with (use …) — and is "))))
         (_ "the head is ")))
@@ -1571,16 +1574,15 @@
              ((EOk e1 x _)
               (if (< i 0)
                 (EErr (sym "bad_projection")
-                  (utf8 (String.append (sym_str (name_sym k)) (String.append "." (Int.repr i)))))
+                  (utf8 (Text.append (sym_str (name_sym k)) (Text.append "." (Text.ofInt i)))))
                 (proj_term e1 k (Int.natAbs i) x expected)))))
           ((RAmbiguous a b)
            (EErr (sym "ambiguous_name")
-             (utf8
-               (String.append (sym_str (name_sym a)) (String.append " and " (sym_str (name_sym b)))))))
+             (utf8 (Text.append (sym_str (name_sym a)) (Text.append " and " (sym_str (name_sym b)))))))
           ((RPend k)
            (EErr (sym "pending_obligation")
              (utf8
-               (String.append (sym_str (name_sym k))
+               (Text.append (sym_str (name_sym k))
                  " is pending: it admits nothing, and citing it is the obligation"))))
           (RNone (EErr (sym "unknown_constant") (show_name n)))))))
     (_ (EErr (sym "bad_shape") (utf8 "(proj STRUCTURE INDEX TERM)")))))
@@ -1912,30 +1914,30 @@
                     (_ false))))
                (if mentions
                  (EErr (sym "dif_type")
-                   (utf8 (String.append "the branch's type mentions the hypothesis " (sym_str hn))))
+                   (utf8 (Text.append "the branch's type mentions the hypothesis " (sym_str hn))))
                  (EOk (el_restore e3 e) lam ret)))))))))))
 (fn mk_pi_anon ((dom Expr) (cod Expr)) Expr (mk_pi Anon BDefault dom cod))
 
 ;; a condition that is a value, not a proposition, and not of a Bool or a two-constructor
 ;; inductive: a sig type's observation is the type's to export (private_if), any other type
 ;; has no binary rule to inherit (if_type)
-(fn if_refusal ((e El) (ctyw Expr)) (Option (Prod Symbol String))
+(fn if_refusal ((e El) (ctyw Expr)) (Option (Prod Symbol Text))
   (match (get_app_fn ctyw)
     ((Const _ st _)
      (match (env_find (el_env e) st)
        ((some (AxiomInfo _ _))
         (some
           (Prod.mk (sym "private_if")
-            (String.append "an if branches on a value of the sig type "
-              (String.append (sym_str (name_sym st))
+            (Text.append "an if branches on a value of the sig type "
+              (Text.append (sym_str (name_sym st))
                 ": an if would read the implementation's constructor order through the view — branch on the result of a function the view declares")))))
        ((some (InductInfo _ _ _ _ ctors _ _ _ _))
         (some
           (Prod.mk (sym "if_type")
-            (String.append "an if branches on a value of type "
-              (String.append (sym_str (name_sym st))
-                (String.append ", which has "
-                  (String.append (Nat.repr (List.length ctors))
+            (Text.append "an if branches on a value of type "
+              (Text.append (sym_str (name_sym st))
+                (Text.append ", which has "
+                  (Text.append (Text.ofNat (List.length ctors))
                     " constructors: an if takes a type of two — write a match")))))))
        (_ none)))
     (_ none)))
@@ -1971,12 +1973,12 @@
                 (none
                   (EErr (sym "match_eliminator")
                     (utf8
-                      (String.append (sym_str (name_sym ind)) ".casesOn is not in the environment"))))
+                      (Text.append (sym_str (name_sym ind)) ".casesOn is not in the environment"))))
                 ((some info)
                  (if (bool_not (= (List.length (ci_lparams info)) (+ 1 (List.length ls))))
                    (EErr (sym "match_eliminator")
                      (utf8
-                       (String.append (sym_str (name_sym ind)) ".casesOn eliminates into Prop only")))
+                       (Text.append (sym_str (name_sym ind)) ".casesOn eliminates into Prop only")))
                    (match
                      (if_minor e3
                        (match c1
@@ -2120,15 +2122,13 @@
                (if (is_const_named tyw (n1 (sym "Bool")))
                  (Prod.mk e1
                    (some (mk_app (mk_app (mk_const (n1 (sym "instDecidableEqBool")) nil) a) b)))
-               (if (is_const_named tyw (nm_string))
-                 (Prod.mk e1
-                   (some (mk_app (mk_app (mk_const (n2 (sym "String") (sym "decEq")) nil) a) b)))
-                 ;; a type of the program's: the derivation table's one visible entry
+                 ;; any other type: the derivation table's one visible entry — a type of
+                 ;; the program's, a text by the entry its module's view registers
                  (match (el_norm_ty e1 tyw)
                    ((Prod.mk e2 key)
                     (match (derived_for (cx_scope (el_cx e2)) key (sym "eq"))
                       ((cons p nil) (Prod.mk e2 (some (mk_app (mk_app (mk_const p nil) a) b))))
-                      (_ (Prod.mk e2 none))))))))))))
+                      (_ (Prod.mk e2 none)))))))))))
            (_ (Prod.mk e none)))
          (Prod.mk e none)))))
       (_ (Prod.mk e none)))))
@@ -2152,9 +2152,9 @@
                   (append (utf8 "two derivations of equality at ")
                     (append (show_expr tyw)
                       (utf8
-                        (String.append " are visible: "
-                          (String.append (sym_str (name_sym q))
-                            (String.append " and " (sym_str (name_sym p))))))))))
+                        (Text.append " are visible: "
+                          (Text.append (sym_str (name_sym q))
+                            (Text.append " and " (sym_str (name_sym p))))))))))
                (_
                  (EErr (sym "no_decision")
                    (append m
@@ -2201,7 +2201,7 @@
            (match (el_finish e1 sty)
              ((FinErr r m)
               (EErr (sym "match_scrutinee")
-                (utf8 (String.append "the scrutinee's type is not determined: " m))))
+                (utf8 (Text.append "the scrutinee's type is not determined: " m))))
              ((FinOk dty)
               (match (el_infer e1 ret)
                 ((Prod.mk _ none) (EErr (sym "not_a_type") (show_expr ret)))
@@ -2298,7 +2298,7 @@
         (match (el_finish e1 sty)
           ((FinErr r m)
            (EErr (sym "match_scrutinee")
-             (utf8 (String.append "the scrutinee's type is not determined: " m))))
+             (utf8 (Text.append "the scrutinee's type is not determined: " m))))
           ((FinOk dty)
            (match (el_whnf e1 dty)
              ((Prod.mk e2 dtyw)
@@ -2480,9 +2480,9 @@
               ((Prod.mk _ (some why))
                (EErr (sym "matcher_refused")
                  (utf8
-                   (String.append (sym_str (name_sym name))
-                     (String.append ": K refused the generated matcher ("
-                       (String.append (sym_str why) ")"))))))
+                   (Text.append (sym_str (name_sym name))
+                     (Text.append ": K refused the generated matcher ("
+                       (Text.append (sym_str why) ")"))))))
               ((Prod.mk w1 none)
                (match (w_local w1 (n1 (sym "d")) dty)
                  ((Prod.mk w2 d)
@@ -2561,7 +2561,7 @@
        (some
          (append (utf8 "the row _ matches every value, so the ")
            (utf8
-             (String.append (Int.repr after)
+             (Text.append (Text.ofInt after)
                " row(s) after it can never be taken: a catch-all is the last row"))))
        (match (name_of_sym x)
          (none none)
@@ -2572,15 +2572,15 @@
              (some
                (append (utf8 "the row ")
                  (utf8
-                   (String.append (sym_str x)
-                     (String.append " binds a variable and matches every value, so the "
-                       (String.append (Int.repr after)
-                         (String.append " row(s) after it can never be taken: "
-                           (String.append (sym_str (name_sym c))
-                             (String.append " has "
-                               (String.append (Nat.repr k)
-                                 (String.append " field(s) — write ("
-                                   (String.append (sym_str x) " NAME…)"))))))))))))))
+                   (Text.append (sym_str x)
+                     (Text.append " binds a variable and matches every value, so the "
+                       (Text.append (Text.ofInt after)
+                         (Text.append " row(s) after it can never be taken: "
+                           (Text.append (sym_str (name_sym c))
+                             (Text.append " has "
+                               (Text.append (Text.ofNat k)
+                                 (Text.append " field(s) — write ("
+                                   (Text.append (sym_str x) " NAME…)"))))))))))))))
             (none
               (some
                 (append (utf8 "the row ")
@@ -2590,8 +2590,8 @@
                         (append (utf8 " row(s) after it can never be taken: no constructor of ")
                           (append (show_expr (el_zonk e ty))
                             (utf8
-                              (String.append " named "
-                                (String.append (sym_str x)
+                              (Text.append " named "
+                                (Text.append (sym_str x)
                                   " is in scope — write the constructor as its type spells it, or make a catch-all the last row"))))))))))))))))
     (_ none)))
 ;; a pattern at its type: `_`, a name — the constructor of the type's inductive it names when
@@ -2633,8 +2633,8 @@
              (if (bool_not (= (List.length subs) nfields))
                (PtErr (sym "pattern_arity")
                  (utf8
-                   (String.append (sym_str (name_sym c))
-                     (String.append " has " (String.append (Nat.repr nfields) " fields")))))
+                   (Text.append (sym_str (name_sym c))
+                     (Text.append " has " (Text.append (Text.ofNat nfields) " fields")))))
                (el_pat_fields e subs cty c head nil slot vars (- fuel 1)))))))))
     ((SNum _)
      (PtErr (sym "literal_pattern")
@@ -3089,5 +3089,4 @@
     (nm_int_of_nat)
     (nm_nat)
     (nm_string)
-    (n2 (sym "String") (sym "decEq"))
     (n1 (sym "Int"))))

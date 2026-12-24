@@ -51,13 +51,14 @@
 (use meta.Resolved)
 (use meta.Scope)
 (use ast.sexpr.SExpr)
+(use std.text)
 
 ;; ---- pre-registration ----------------------------------------------------------------
 ;; a file's E heads — name, kind, arity, a type's constructors — before any body. A `realize`
 ;; names a constant that is another's: its head is registered once the file's directives and
 ;; its demand of Init are in (pre_register_realize), never here — a target resolved here would
 ;; be one the process happened to hold already
-(type PreRes (PreOk ESt) (PreErr Symbol String))
+(type PreRes (PreOk ESt) (PreErr Symbol Text))
 (fn pre_register ((es ESt) (sc Scope) (forms (List SExpr))) PreRes
   (measure (struct forms))
   (match forms
@@ -214,7 +215,7 @@
 
 ;; ---- E-types ---------------------------------------------------------
 ;; the type parameters are threaded (`(T Type)` binders, read_params; an unknown name binds none)
-(type TyRes (TyOk EType (List Name)) (TyErr Symbol String))
+(type TyRes (TyOk EType (List Name)) (TyErr Symbol Text))
 (fn read_ety ((es ESt) (sc Scope) (env CheckedEnv) (tps (List Name)) (s SExpr)) TyRes
   (measure (SExpr.size s))
   (match s
@@ -247,9 +248,9 @@
                ((WrErr e m)
                 (if (sym_eq e (sym "unwritten_argument"))
                   (TyErr e
-                    (String.append (sym_str (name_sym id))
+                    (Text.append (sym_str (name_sym id))
                       ": a type argument that is implicit — the type it is at is not written here, and this reading fills nothing in; write the type with @ and every argument"))
-                  (TyErr e (String.append (sym_str (name_sym id)) m))))
+                  (TyErr e (Text.append (sym_str (name_sym id)) m))))
                ((WrOk targs)
                 (match (read_etys es sc env tps targs nil)
                   ((Prod.mk (TyErr e m) _) (TyErr e m))
@@ -257,7 +258,7 @@
             ((TyOk _ _) (TyErr (sym "bad_type") "a type parameter takes no arguments")))))))
     (_ (TyErr (sym "bad_type") "a type is NAME or (NAME TYPE…)"))))
 ;; the written arguments that run, or a refusal (`written_data`, below)
-(type Wr (WrOk (List SExpr)) (WrErr Symbol String))
+(type Wr (WrOk (List SExpr)) (WrErr Symbol Text))
 ;; a type's written arguments that are types. An inductive of K takes values and propositions
 ;; too — `(Fin n)`, `(Subtype P)`, `(Decidable P)` — which no E type keeps (erase.shard
 ;; l_to_etype): its parameters' roles select the type arguments among those written, by the
@@ -424,8 +425,8 @@
 ;; a read term's static type, where the reading uses one: a pattern's constructor is read at
 ;; its scrutinee's type and a head by K's signature
 (fn rd_type ((r Rd) (t ETerm)) (Option EType) (c_type (rd_es r) (rd_tys r) t))
-(fn erased_msg ((n Name)) String
-  (String.append (sym_str (name_sym n))
+(fn erased_msg ((n Name)) Text
+  (Text.append (sym_str (name_sym n))
     ": a proof or a type in a runtime position — both are erased from a program"))
 
 ;; is a binder's written type a proposition? Decided on its head, with no elaboration: a
@@ -489,12 +490,15 @@
        false))
     (_ false)))
 
-(type TRes (TOk ETerm) (TErr Symbol String))
+(type TRes (TOk ETerm) (TErr Symbol Text))
 (fn read_et ((r Rd) (s SExpr)) TRes
   (measure (* 8 (SExpr.size s)))
   (match s
     ((SNum k) (TOk (ELit (if (< k 0) (LInt k) (LNat k)))))  ; the kind is the sign
-    ((SStr bs) (if (sc_text (rd_sc r)) (read_etext r bs) (read_estr bs)))
+    ((SStr bs)
+     (if (sc_text (rd_sc r)) (read_etext r bs)
+     (TErr (sym "no_text")
+       "a string literal is the library's text (std/text), and this reading was not given the text module")))
     ((SSymU _ _) (TErr (sym "bad_universe_suffix") "an E term takes no universe arguments"))
     ((SSym x) (read_esym r x))
     ((SList nil) (TErr (sym "empty_application") "()"))
@@ -524,13 +528,13 @@
 ;; else the refusal it earns, naming the arity
 ;; a template cited bare in an E-first body: never a value — it is called at its full arity, and
 ;; its instance is taken where it is called (read_template_app)
-(fn template_e_first_msg ((id Name)) String
-  (String.append (sym_str (name_sym id))
+(fn template_e_first_msg ((id Name)) Text
+  (Text.append (sym_str (name_sym id))
     " is a template (a fn with a function-typed binder): it is called at its full arity, and its instance is taken where it is called — never a value"))
-(fn fn_value_msg ((id Name) (k Int)) String
-  (String.append (sym_str (name_sym id))
-    (String.append " in argument position: a function is no value — call it with its "
-      (String.append (Int.repr k) " arguments"))))
+(fn fn_value_msg ((id Name) (k Int)) Text
+  (Text.append (sym_str (name_sym id))
+    (Text.append " in argument position: a function is no value — call it with its "
+      (Text.append (Text.ofInt k) " arguments"))))
 (fn read_esym ((r Rd) (x Symbol)) TRes
   (match (name_of_sym x)
     (none (TErr (sym "bad_name") (sym_str x)))
@@ -540,15 +544,15 @@
        ((RdGhost _) (TErr (sym "erased_in_runtime") (erased_msg n)))
        ((RdShape _ _ _ _)
         (TErr (sym "function_value")
-          (String.append (sym_str (name_sym n))
+          (Text.append (sym_str (name_sym n))
             ": a static parameter in a runtime position — there are no function values; it is called at its arity or passed on to a template")))
        (RdNone
          (match (only_values (eresolve (rd_es r) (rd_sc r) n))
            ((cons (EHit id _ (EICtor _ _ k)) nil)
             (if (= k 0) (TOk (ECtor id nil))
             (TErr (sym "unsaturated")
-              (String.append (sym_str (name_sym id))
-                (String.append " takes " (String.append (Int.repr k) " arguments"))))))
+              (Text.append (sym_str (name_sym id))
+                (Text.append " takes " (Text.append (Text.ofInt k) " arguments"))))))
            ((cons (EHit id _ (EIFn k)) nil)
             (if (= k 0) (TOk (ECall id nil)) (TErr (sym "function_value") (fn_value_msg id k))))
            ((cons (EHit id _ (EISig k)) nil)
@@ -562,17 +566,17 @@
              (match (prim_of (scope_candidates (rd_sc r) n))
                ((some (Prod.mk id _))
                 (TErr (sym "function_value")
-                  (String.append (sym_str (name_sym id))
+                  (Text.append (sym_str (name_sym id))
                     " in argument position: a function is no value")))
                (none
                  (if (init_const r n (nm_nat_zero)) (TOk (ELit (LNat 0)))
                  (if (nat_ctor r n)
                    (TErr (sym "nat_constructor")
-                     (String.append (sym_str (name_sym n))
+                     (Text.append (sym_str (name_sym n))
                        ": Nat and Int are realized as the integer — write a numeral"))
                    (TErr (sym "unbound_name") (sym_str (name_sym n))))))))
            ((cons (EHit id _ _) nil)
-            (TErr (sym "unbound_name") (String.append (sym_str (name_sym id)) " is a type")))))))))
+            (TErr (sym "unbound_name") (Text.append (sym_str (name_sym id)) " is a type")))))))))
 
 ;; in S, a name that resolves to a constructor of Nat or Int (never E constructors)
 (fn nat_ctor ((r Rd) (n Name)) Bool
@@ -612,7 +616,7 @@
      (match (rd_find r n)
        ((RdVar _)
         (TErr (sym "bad_head")
-          (String.append (sym_str (name_sym n)) " is a variable: there are no function values")))
+          (Text.append (sym_str (name_sym n)) " is a variable: there are no function values")))
        ((RdGhost _) (TErr (sym "erased_in_runtime") (erased_msg n)))
        (RdNone
          (match (only_values (eresolve (rd_es r) (rd_sc r) n))
@@ -638,13 +642,13 @@
                        (none
                          (if (nat_ctor r n)
                            (TErr (sym "nat_constructor")
-                             (String.append (sym_str (name_sym n))
+                             (Text.append (sym_str (name_sym n))
                                ": Nat and Int are realized as the integer — write a numeral, Nat.add, Nat.sub"))
                            (match (renamed_prim h)
                              ((some new) (TErr (sym "renamed_primitive") (renamed_msg h new)))
                              (none (unknown_head n)))))))))))
            ((cons (EHit id _ _) nil)
-            (TErr (sym "bad_head") (String.append (sym_str (name_sym id)) " is a type")))))
+            (TErr (sym "bad_head") (Text.append (sym_str (name_sym id)) " is a type")))))
        ;; a static parameter called, where an instance is read from its template's source
        ((RdShape g p k caps)
         (match (read_ets_list r args nil)
@@ -657,12 +661,12 @@
 (fn shape_call ((r Rd) (g Name) (p (Option Name)) (k Int) (caps (List Name)) (ts (List ETerm))) TRes
   (if (bool_not (= k (List.length ts)))
     (TErr (sym "function_value")
-      (String.append "a static parameter (at "
-        (String.append (sym_str (name_sym g))
-          (String.append ") applied to "
-            (String.append (Nat.repr (List.length ts))
-              (String.append " arguments, its arity "
-                (String.append (Int.repr k) ": it is called at its arity")))))))
+      (Text.append "a static parameter (at "
+        (Text.append (sym_str (name_sym g))
+          (Text.append ") applied to "
+            (Text.append (Text.ofNat (List.length ts))
+              (Text.append " arguments, its arity "
+                (Text.append (Text.ofInt k) ": it is called at its arity")))))))
     (let ((all (append (cap_vars r caps) ts)))
       (TOk
         (match p
@@ -704,8 +708,8 @@
         (nil (WrOk (rev acc)))
         (_
           (WrErr (sym "unsaturated")
-            (String.append " is given "
-              (String.append (Nat.repr (List.length args))
+            (Text.append " is given "
+              (Text.append (Text.ofNat (List.length args))
                 " more arguments than its signature has binders"))))))
     ((cons (Prod.mk explicit role) fr)
      (if (bool_or ex explicit)
@@ -731,7 +735,7 @@
     ((WrOk ss) (List_SExpr.size ss))
     ((WrErr _ _) 0)))
 (theorem wr_room_ok ((ss (List SExpr))) (= (wr_room (WrOk ss)) (List_SExpr.size ss)) (by rfl))
-(theorem wr_room_err ((e Symbol) (m String)) (= (wr_room (WrErr e m)) 0) (by rfl))
+(theorem wr_room_err ((e Symbol) (m Text)) (= (wr_room (WrErr e m)) 0) (by rfl))
 (theorem sexprs_size_pos ((xs (List SExpr))) (<= 1 (List_SExpr.size xs))
   (by
     (cases xs
@@ -863,12 +867,12 @@
   (match (head_flags r id)
     ((some flags)
      (match (written_data flags ex (rd_checked r) args nil)
-       ((WrErr e m) (TErr e (String.append (sym_str (name_sym id)) m)))
+       ((WrErr e m) (TErr e (Text.append (sym_str (name_sym id)) m)))
        ((WrOk ss) (read_head_args r id (List.length ss) ss kind))))
     (none
       (if ex
         (TErr (sym "bad_head")
-          (String.append (sym_str (name_sym id))
+          (Text.append (sym_str (name_sym id))
             ": @ names every binder of a constant of K, and this head's signature is not one K holds"))
         (read_head_args r id k args kind)))))
 ;; a primitive written by name: the table's entry; a decision of the registry is a value here —
@@ -928,23 +932,21 @@
 ;; a constant K holds that no table gives a program: a definition and nothing more, a theorem
 (fn no_program ((k Name)) TRes
   (TErr (sym "no_realization")
-    (String.append (sym_str (name_sym k))
+    (Text.append (sym_str (name_sym k))
       ": no realization attached — realize it first, or import the file that does")))
 (fn read_row_ctor ((r Rd) (ex Bool) (k Name) (args (List SExpr))) TRes
   (measure (* 8 (List_SExpr.size args)))
   (match (k_flags r k)
     (none
       (TErr (sym "no_realization")
-        (String.append (sym_str (name_sym k))
-          ": the registry's row does not describe this structure")))
+        (Text.append (sym_str (name_sym k)) ": the registry's row does not describe this structure")))
     ((some flags)
      (match (written_data flags ex (rd_checked r) args nil)
-       ((WrErr e m) (TErr e (String.append (sym_str (name_sym k)) m)))
+       ((WrErr e m) (TErr e (Text.append (sym_str (name_sym k)) m)))
        ((WrOk (cons a nil)) (read_et r a))
        ((WrOk _)
         (TErr (sym "no_realization")
-          (String.append (sym_str (name_sym k))
-            ": a row's constructor has exactly one runtime field")))))))
+          (Text.append (sym_str (name_sym k)) ": a row's constructor has exactly one runtime field")))))))
 ;; a projection function — a constant whose value is λ params self. self.i: the structure, the
 ;; field and the number of its lambdas; which of them a call writes is its type's binder infos
 (fn proj_fn_of ((v Expr) (depth Int)) (Option (Prod (Prod Name Nat) Int))
@@ -968,15 +970,15 @@
   (measure (* 8 (List_SExpr.size args)))
   (if (< (if ex (List.length lams) (count_true lams)) (List.length args))
     (TErr (sym "function_value")
-      (String.append (sym_str (name_sym k))
+      (Text.append (sym_str (name_sym k))
         ": a projection applied past its structure — a field that is a function is a package's, read off the package constant's value, which this reading does not unfold: call the function the field holds by its name, or pass the package to a template"))
   (if (bool_not (= (if ex (List.length lams) (count_true lams)) (List.length args)))
     (TErr (sym "unsaturated")
-      (String.append (sym_str (name_sym k)) ": a projection is applied to its structure"))
+      (Text.append (sym_str (name_sym k)) ": a projection is applied to its structure"))
     (match (last_of args)
       (none
         (TErr (sym "unsaturated")
-          (String.append (sym_str (name_sym k)) ": a projection is applied to its structure")))
+          (Text.append (sym_str (name_sym k)) ": a projection is applied to its structure")))
       ((some x) (read_proj r sn i x))))))
 (fn last_of ((T Type) (xs (List T))) (Option T)
   (measure (struct xs))
@@ -1020,8 +1022,7 @@
 (fn read_proj ((r Rd) (sn Name) (i Int) (x SExpr)) TRes
   (measure (+ (* 8 (SExpr.size x)) 1))
   (match (struct_ctor r sn)
-    (none
-      (TErr (sym "no_realization") (String.append (sym_str (name_sym sn)) " is not a structure")))
+    (none (TErr (sym "no_realization") (Text.append (sym_str (name_sym sn)) " is not a structure")))
     ((some c)
      (match (ctor_data_flags (w0 (rd_env r)) (rd_es r) (rd_sc r) c)
        (none (TErr (sym "no_realization") (sym_str (name_sym c))))
@@ -1029,7 +1030,7 @@
         (match (runtime_index flags i 0 0)
           (none
             (TErr (sym "erased_in_runtime")
-              (String.append (sym_str (name_sym sn)) ": a projection of an erased field")))
+              (Text.append (sym_str (name_sym sn)) ": a projection of an erased field")))
           ((some (Prod.mk j nrt))
            (match (read_et r x)
              ((TErr e m) (TErr e m))
@@ -1041,14 +1042,14 @@
                       ((some p) (EPrim p (list x1)))  ; kept by name while the body is typed
                       (none x1)))
                   (TErr (sym "no_realization")
-                    (String.append (sym_str (name_sym sn))
+                    (Text.append (sym_str (name_sym sn))
                       ": the registry's row does not describe this structure (one constructor, one runtime field)")))
                 (match (es_info (rd_es r) c)
                   ((some (EICtor _ _ _))
                    (TOk (EMatch x1 (list (EArm (PCtor c (pvars nrt)) (EBVar (- (- nrt 1) j)))))))
                   (_
                     (TErr (sym "no_realization")
-                      (String.append (sym_str (name_sym sn)) " is not an E type"))))))))))))))
+                      (Text.append (sym_str (name_sym sn)) " is not an E type"))))))))))))))
 (fn struct_ctor ((r Rd) (sn Name)) (Option Name)
   (match (env_find (rd_env r) sn)
     ((some (InductInfo _ _ _ _ (cons c nil) _ _ _ _)) (some c))
@@ -1065,7 +1066,7 @@
           ((RName sn _) (read_proj r sn i x))
           (_
             (TErr (sym "unknown_head")
-              (String.append (sym_str (name_sym n)) " is not a structure of K")))))))
+              (Text.append (sym_str (name_sym n)) " is not a structure of K")))))))
     (_ (TErr (sym "bad_shape") "(proj STRUCTURE INDEX E)"))))
 
 ;; ---- decisions: a value and a condition ------------------------------------------------------
@@ -1205,12 +1206,12 @@
     ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
     ((Prod.mk none (cons a nil))
      (if (sym_eq op (sym "not")) (TOk (EIf a (bool_false) (bool_true)))
-     (TErr (sym "unsaturated") (String.append (sym_str op) " takes 2 arguments, given 1"))))
+     (TErr (sym "unsaturated") (Text.append (sym_str op) " takes 2 arguments, given 1"))))
     ((Prod.mk none (cons a (cons b nil)))
      (if (sym_eq op (sym "and")) (TOk (EIf a b (bool_false)))
      (if (sym_eq op (sym "or")) (TOk (EIf a (bool_true) b))
      (TErr (sym "unsaturated") "not takes 1 argument, given 2"))))
-    ((Prod.mk none _) (TErr (sym "unsaturated") (String.append (sym_str op) " takes 2 arguments")))))
+    ((Prod.mk none _) (TErr (sym "unsaturated") (Text.append (sym_str op) " takes 2 arguments")))))
 ;; a primitive head: the table's entry among the scope's candidates (a renamed spelling
 ;; is refused by the caller, `renamed_primitive`)
 (fn prim_head ((sc Scope) (n Name)) (Option (Prod Name Prim)) (prim_of (scope_candidates sc n)))
@@ -1218,10 +1219,10 @@
   (measure (+ (* 8 (List_SExpr.size args)) 1))
   (if (bool_not (= k (List.length args)))
     (TErr (sym "unsaturated")
-      (String.append (sym_str (name_sym id))
-        (String.append " takes "
-          (String.append (Int.repr k)
-            (String.append " arguments, given " (Nat.repr (List.length args)))))))
+      (Text.append (sym_str (name_sym id))
+        (Text.append " takes "
+          (Text.append (Text.ofInt k)
+            (Text.append " arguments, given " (Text.ofNat (List.length args)))))))
     (match (read_ets_list r args nil)
       ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
       ((Prod.mk none ts)
@@ -1232,7 +1233,7 @@
          (EPrim id ts)))))))))
 ;; the arguments in order, or the first error
 (fn read_ets_list ((r Rd) (ss (List SExpr)) (acc (List ETerm)))
-  (Prod (Option (Prod Symbol String)) (List ETerm))
+  (Prod (Option (Prod Symbol Text)) (List ETerm))
   (measure (* 8 (List_SExpr.size ss)))
   (match ss
     (nil (Prod.mk none (rev acc)))
@@ -1249,15 +1250,15 @@
   (measure (+ (* 8 (List_SExpr.size args)) 1))
   (if (bool_not (= (List.length ebs) (List.length args)))
     (TErr (sym "unsaturated")
-      (String.append (sym_str (name_sym id))
-        (String.append " takes "
-          (String.append (Nat.repr (List.length ebs))
-            (String.append " arguments, given " (Nat.repr (List.length args)))))))
+      (Text.append (sym_str (name_sym id))
+        (Text.append " takes "
+          (Text.append (Text.ofNat (List.length ebs))
+            (Text.append " arguments, given " (Text.ofNat (List.length args)))))))
     (match (read_tm_args r id ebs args nil)
       ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
       ((Prod.mk none ts) (TOk (ECall id ts))))))
 (fn read_tm_args ((r Rd) (id Name) (ebs (List EBind)) (args (List SExpr)) (acc (List ETerm)))
-  (Prod (Option (Prod Symbol String)) (List ETerm))
+  (Prod (Option (Prod Symbol Text)) (List ETerm))
   (measure (* 8 (List_SExpr.size args)))
   (match ebs
     (nil (Prod.mk none (rev acc)))
@@ -1286,7 +1287,7 @@
      (if (sym_eq h (sym "fun")) (read_elam r gargs) (read_static_head r tm h gargs)))
     (_
       (TErr (sym "function_value")
-        (String.append (sym_str (name_sym tm))
+        (Text.append (sym_str (name_sym tm))
           ": a static argument is a name, or a name applied to its captured values")))))
 (fn read_static_head ((r Rd) (tm Name) (h Symbol) (gargs (List SExpr))) TRes
   (measure (+ (* 8 (List_SExpr.size gargs)) 2))
@@ -1296,7 +1297,7 @@
      (match (rd_find r n)
        ((RdVar _)
         (TErr (sym "function_value")
-          (String.append (sym_str (name_sym n))
+          (Text.append (sym_str (name_sym n))
             ": a variable as a static argument — there are no function values; a static argument names a fn")))
        ((RdGhost _) (TErr (sym "erased_in_runtime") (erased_msg n)))
        (RdNone
@@ -1305,15 +1306,15 @@
            ((cons (EHit id _ (EISig k)) nil) (read_static_fn r id k gargs))
            ((cons (EHit id _ (EIExt _)) nil)
             (TErr (sym "function_value")
-              (String.append (sym_str (name_sym id))
+              (Text.append (sym_str (name_sym id))
                 ": an extern as a static argument is not supported — it takes a World")))
            ((cons (EHit id _ (EITemplate _ _ _ _)) nil)
             (TErr (sym "function_value")
-              (String.append (sym_str (name_sym id))
+              (Text.append (sym_str (name_sym id))
                 ": a template as a static argument — an instance is taken where the template is called")))
            ((cons (EHit id _ (EICtor _ _ _)) nil)
             (TErr (sym "function_value")
-              (String.append (sym_str (name_sym id))
+              (Text.append (sym_str (name_sym id))
                 ": a constructor as a static argument — a static argument names a fn")))
            ((cons (EHit a _ _) (cons (EHit b _ _) _))
             (TErr (sym "ambiguous_head") (ambiguous_msg n a b)))
@@ -1324,11 +1325,11 @@
                  (match (prim_of (scope_candidates (rd_sc r) n))
                    ((some (Prod.mk id _))
                     (TErr (sym "function_value")
-                      (String.append (sym_str (name_sym id))
+                      (Text.append (sym_str (name_sym id))
                         ": an operator as a static argument — a static argument names a function: the constant the operator is at its type (Int.add, Nat.mul), or a fn")))
                    (none (TErr (sym "unbound_name") (sym_str (name_sym n))))))))
            ((cons (EHit id _ _) nil)
-            (TErr (sym "unbound_name") (String.append (sym_str (name_sym id)) " is a type")))))
+            (TErr (sym "unbound_name") (Text.append (sym_str (name_sym id)) " is a type")))))
        ;; a static parameter passed on, where an instance is read from its template's source:
        ;; its shape's function applied to the instance's captured parameters of that shape —
        ;; the named partial application take_args reads a shape off
@@ -1337,22 +1338,22 @@
           (nil (TOk (ECall g (cap_vars r caps))))
           (_
             (TErr (sym "function_value")
-              (String.append "a static parameter (at "
-                (String.append (sym_str (name_sym g))
+              (Text.append "a static parameter (at "
+                (Text.append (sym_str (name_sym g))
                   ") applied as a static argument: a static parameter is passed on, never transformed"))))))))))
 (fn read_static_fn ((r Rd) (id Name) (k Int) (gargs (List SExpr))) TRes
   (measure (+ (* 8 (List_SExpr.size gargs)) 1))
   (if (bool_not (= (e_tparams (rd_es r) id) 0))
     (TErr (sym "function_value")
-      (String.append (sym_str (name_sym id))
+      (Text.append (sym_str (name_sym id))
         ": a polymorphic fn as a static argument in a body with no L reading — its type arguments are not written here; give the body an L reading"))
   (if (<= k (List.length gargs))
     (TErr (sym "function_value")
-      (String.append (sym_str (name_sym id))
-        (String.append " applied to "
-          (String.append (Nat.repr (List.length gargs))
-            (String.append " arguments leaves none of its "
-              (String.append (Int.repr k)
+      (Text.append (sym_str (name_sym id))
+        (Text.append " applied to "
+          (Text.append (Text.ofNat (List.length gargs))
+            (Text.append " arguments leaves none of its "
+              (Text.append (Text.ofInt k)
                 " for the static parameter — a static argument is a function"))))))
     (match (read_ets_list r gargs nil)
       ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
@@ -1376,9 +1377,9 @@
   (measure (+ (* 8 (List_SExpr.size gargs)) 1))
   (if (<= 2 (List.length gargs))
     (TErr (sym "function_value")
-      (String.append (sym_str (name_sym k))
-        (String.append " applied to "
-          (String.append (Nat.repr (List.length gargs))
+      (Text.append (sym_str (name_sym k))
+        (Text.append " applied to "
+          (Text.append (Text.ofNat (List.length gargs))
             " arguments leaves none of its 2 for the static parameter — a static argument is a function"))))
     (match (read_ets_list r gargs nil)
       ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
@@ -1408,7 +1409,7 @@
     ((some k) (TOk (ECall k nil)))
     (none
       (TErr (sym "function_value")
-        (String.append (sym_str (name_sym tm))
+        (Text.append (sym_str (name_sym tm))
           ": a package argument names a package constant — a def whose value is the structure's constructor applied")))))
 ;; a lambda as a static argument: (fun ((x TYPE)…) RESULT E) — each binder states its type and
 ;; the lambda its result, closed E types, as a fn states them, and the body is read under the
@@ -1427,7 +1428,7 @@
         (match (read_ety (rd_es r) (rd_sc r) (rd_env r) nil ret)
           ((TyErr e m)
            (TErr e
-             (String.append m
+             (Text.append m
                " — a lambda states a closed result type; a lambda over a type parameter is not supported")))
           ((TyOk rt _)
            (match (read_et (rd_bind_all r names (some_all types)) body)
@@ -1436,7 +1437,7 @@
     ((cons (SList _) (cons _ nil)) (TErr (sym "lambda_result") (lambda_result_msg)))
     (_ (TErr (sym "bad_shape") "(fun ((x TYPE)…) RESULT E)"))))
 (fn read_lam_binders ((r Rd) (bs (List SExpr)) (names (List Name)) (types (List EType)))
-  (Prod (Option (Prod Symbol String)) (Prod (List Name) (List EType)))
+  (Prod (Option (Prod Symbol Text)) (Prod (List Name) (List EType)))
   (measure (struct bs))
   (match bs
     (nil (Prod.mk none (Prod.mk (rev names) (rev types))))
@@ -1449,7 +1450,7 @@
            (Prod.mk
              (some
                (Prod.mk e
-                 (String.append m
+                 (Text.append m
                    " — a lambda's binder states a closed type; a lambda over a type parameter is not supported")))
              (Prod.mk nil nil)))
           ((TyOk t _) (read_lam_binders r rest (cons n names) (cons t types)))))))
@@ -1519,7 +1520,7 @@
       (TErr (sym "literal_rows")
         "a literal match is numeral rows closed by one last row, `_` or a name: no constructor row beside them, no row after the catch-all"))))
 (fn read_earms ((r Rd) (st (Option EType)) (arms (List SExpr)) (acc (List EArm)))
-  (Prod (Option (Prod Symbol String)) (List EArm))
+  (Prod (Option (Prod Symbol Text)) (List EArm))
   (measure (* 8 (List_SExpr.size arms)))
   (match arms
     (nil (Prod.mk none (rev acc)))
@@ -1535,7 +1536,7 @@
 ;; a match whose rows all read is refused where a row that matches every value has rows
 ;; after it: those can never be taken, and a constructor's name that resolved to nothing is
 ;; read as such a row. The rows as read, beside their source
-(fn dead_row_in ((as (List EArm)) (arms (List SExpr))) (Option String)
+(fn dead_row_in ((as (List EArm)) (arms (List SExpr))) (Option Text)
   (measure (struct as))
   (match as
     ((cons (EArm pat _) ar)
@@ -1547,7 +1548,7 @@
        (_ none)))
     (nil none)))
 ;; the refusal's text for a row that matches every value, `after` rows following it
-(fn dead_rows ((pat EPat) (p SExpr) (after Int)) (Option String)
+(fn dead_rows ((pat EPat) (p SExpr) (after Int)) (Option Text)
   (if (< after 1) none
   (match pat
     (PVar
@@ -1555,16 +1556,16 @@
         ((SSym x)
          (if (sym_eq x (sym "_"))
            (some
-             (String.append "the row _ matches every value, so the "
-               (String.append (Int.repr after)
+             (Text.append "the row _ matches every value, so the "
+               (Text.append (Text.ofInt after)
                  " row(s) after it can never be taken: a catch-all is the last row")))
            (some
-             (String.append "the row "
-               (String.append (sym_str x)
-                 (String.append " binds a variable and matches every value, so the "
-                   (String.append (Int.repr after)
-                     (String.append " row(s) after it can never be taken: no constructor named "
-                       (String.append (sym_str x)
+             (Text.append "the row "
+               (Text.append (sym_str x)
+                 (Text.append " binds a variable and matches every value, so the "
+                   (Text.append (Text.ofInt after)
+                     (Text.append " row(s) after it can never be taken: no constructor named "
+                       (Text.append (sym_str x)
                          " is in scope — write the constructor as its type spells it, or make a catch-all the last row")))))))))
         (_ none)))
     (_ none))))
@@ -1574,7 +1575,7 @@
 ;; table's in scope; a name the scope does not resolve is the constructor it names under the
 ;; scrutinee's own inductive (`CAtom` at a `CNode` is `CNode.CAtom`), as the typed route reads
 ;; a pattern's head (scope.shard resolve_ctor)
-(type PRes (POk EPat (List Name) (List Name)) (PErr Symbol String))
+(type PRes (POk EPat (List Name) (List Name)) (PErr Symbol Text))
 (fn read_epat ((r Rd) (st (Option EType)) (s SExpr)) PRes
   (measure (* 2 (SExpr.size s)))
   (match s
@@ -1597,13 +1598,13 @@
                   (nil (POk PVar (list n) nil))
                   ((cons (EHit id _ _) _)
                    (PErr (sym "pattern_name")
-                     (String.append (sym_str (name_sym id))
+                     (Text.append (sym_str (name_sym id))
                        " is a function: a pattern variable may not shadow one (it would match anything)")))))))
           ((cons (EHit id _ (EICtor _ _ k)) nil)
            (if (= k 0) (POk (PCtor id nil) nil nil)
            (PErr (sym "pattern_arity")
-             (String.append (sym_str (name_sym id))
-               (String.append " has " (String.append (Int.repr k) " fields"))))))
+             (Text.append (sym_str (name_sym id))
+               (Text.append " has " (Text.append (Text.ofInt k) " fields"))))))
           ((cons (EHit a _ _) (cons (EHit b _ _) _))
            (PErr (sym "ambiguous_head") (ambiguous_msg n a b)))
           (_ (PErr (sym "bad_pattern") (sym_str (name_sym n))))))))
@@ -1622,7 +1623,7 @@
                     ((some k) (read_row_pat r k subs))
                     (none
                       (PErr (sym "unknown_head")
-                        (String.append (sym_str (name_sym n)) " is not a constructor")))))))
+                        (Text.append (sym_str (name_sym n)) " is not a constructor")))))))
             ((cons (EHit id _ (EICtor _ _ _)) nil) (read_ctor_pat r st id subs))
             ((cons (EHit a _ _) (cons (EHit b _ _) _))
              (PErr (sym "ambiguous_head") (ambiguous_msg n a b)))
@@ -1644,16 +1645,16 @@
     ((some flags)
      (if (bool_not (= (List.length flags) (List.length subs)))
        (PErr (sym "pattern_arity")
-         (String.append (sym_str (name_sym k))
-           (String.append " has "
-             (String.append (Nat.repr (List.length flags))
-               (String.append " fields, the pattern " (Nat.repr (List.length subs)))))))
+         (Text.append (sym_str (name_sym k))
+           (Text.append " has "
+             (Text.append (Text.ofNat (List.length flags))
+               (Text.append " fields, the pattern " (Text.ofNat (List.length subs)))))))
        (match (read_epats r nil flags subs nil nil nil)
          ((Prod.mk (some (Prod.mk e m)) _) (PErr e m))
          ((Prod.mk none (Prod.mk (cons p nil) (Prod.mk names ghosts))) (POk p names ghosts))
          ((Prod.mk none _)
           (PErr (sym "bad_pattern")
-            (String.append (sym_str (name_sym k))
+            (Text.append (sym_str (name_sym k))
               ": a row's constructor has exactly one runtime field"))))))))
 ;; the constructor a name is under the scrutinee's inductive, with its written fields' number
 (fn ctor_at ((r Rd) (st (Option EType)) (n Name)) (Option (Prod Name Int))
@@ -1679,10 +1680,10 @@
   (let ((flags (pat_fields r id)))
     (if (bool_not (= (List.length flags) (List.length subs)))
       (PErr (sym "pattern_arity")
-        (String.append (sym_str (name_sym id))
-          (String.append " has "
-            (String.append (Nat.repr (List.length flags))
-              (String.append " fields, the pattern " (Nat.repr (List.length subs)))))))
+        (Text.append (sym_str (name_sym id))
+          (Text.append " has "
+            (Text.append (Text.ofNat (List.length flags))
+              (Text.append " fields, the pattern " (Text.ofNat (List.length subs)))))))
       (match
         (read_epats r
           (match (ctor_field_types (rd_es r) st id)
@@ -1705,7 +1706,7 @@
    (pacc (List EPat))
    (nacc (List Name))
    (gacc (List Name)))
-  (Prod (Option (Prod Symbol String)) (Prod (List EPat) (Prod (List Name) (List Name))))
+  (Prod (Option (Prod Symbol Text)) (Prod (List EPat) (Prod (List Name) (List Name))))
   (measure (* 2 (List_SExpr.size ss)))
   (match ss
     (nil (Prod.mk none (Prod.mk (rev pacc) (Prod.mk nacc gacc))))
@@ -1774,7 +1775,7 @@
     (nil b)
     ((cons v r) (ELet (list v) (let_chain r b)))))
 (fn read_ebinds ((r Rd) (binds (List SExpr)) (acc (List ETerm)))
-  (Prod (Option (Prod Symbol String)) (Prod (List ETerm) Rd))
+  (Prod (Option (Prod Symbol Text)) (Prod (List ETerm) Rd))
   (measure (* 8 (List_SExpr.size binds)))
   (match binds
     (nil (Prod.mk none (Prod.mk (rev acc) r)))
@@ -1796,7 +1797,7 @@
 ;; a type (st), the value held at that type (held_at) and the variable at it
 (fn read_ebind
   ((r Rd) (x Symbol) (st (Option EType)) (e SExpr) (rest (List SExpr)) (acc (List ETerm)))
-  (Prod (Option (Prod Symbol String)) (Prod (List ETerm) Rd))
+  (Prod (Option (Prod Symbol Text)) (Prod (List ETerm) Rd))
   (measure (+ (* 8 (+ (SExpr.size e) (List_SExpr.size rest))) 1))
   (match (name_of_sym x)
     (none (Prod.mk (some (Prod.mk (sym "bad_name") (sym_str x))) (Prod.mk nil r)))
@@ -1849,9 +1850,7 @@
 
 ;; (list a b…): the constructor chain of the `List` in scope — the
 ;; two-constructor type `List` resolves to (Init's, or a file's own), its first
-;; constructor nil and its second cons. "…": a String — its UTF-8
-;; bytes as Init's List cells, String's representation — carried as one literal the linker
-;; builds once (prog.shard LStr)
+;; constructor nil and its second cons
 (fn read_elist ((r Rd) (args (List SExpr))) TRes
   (measure (+ (* 8 (List_SExpr.size args)) 1))
   (match (list_in_scope r)
@@ -1860,26 +1859,28 @@
      (match (read_ets_list r args nil)
        ((Prod.mk (some (Prod.mk e m)) _) (TErr e m))
        ((Prod.mk none ts) (TOk (cons_chain cons_id nil_id ts)))))))
-(fn read_estr ((bs (List Int))) TRes
-  (if (utf8_ok bs) (TOk (ELit (LStr bs)))
-  (TErr (sym "bad_string") "a string literal's bytes are not UTF-8")))
-;; a string literal where the file's literals are the library's text (scope.shard sc_text;
-;; docs/LAW.md §6, 61): the call of the text module's function from bytes at the bytes written,
+;; a string literal, the library's text (scope.shard sc_text; docs/LAW.md §6, 61): the call of the text module's function from bytes at the bytes written,
 ;; Init's List cells of numbers — what the erasure gives of the term the elaborator builds
-;; (elab.shard elab_text), whose evidence is no part of a program
+;; (elab.shard elab_text), whose evidence is no part of a program. BY IDENTITY, as that term
+;; has them: the module's function and Init's `List`, whatever the file's scope makes of the
+;; two spellings — a file's own type `List`, or a function of its own under the module's
+;; dotted name, changes nothing of what its literals are. The function's written binders are
+;; the bytes and their evidence
 (fn read_etext ((r Rd) (bs (List Int))) TRes
-  (if (bool_not (utf8_ok bs)) (TErr (sym "bad_string") "a string literal's bytes are not UTF-8")
-  (match (list_in_scope r)
-    (none (TErr (sym "no_list") "a string literal needs Init's List in scope"))
-    ((some (Prod.mk nil_id cons_id))
-     (match
-       (only_values
-         (eresolve (rd_es r) (rd_sc r)
-           (Str (Str (n2 (sym "std") (sym "text")) (sym "Text")) (sym "fromUTF8"))))
-       ((cons (EHit id _ _) nil) (TOk (ECall id (list (cons_chain cons_id nil_id (nat_lits bs))))))
-       (_
-         (TErr (sym "no_text")
-           "a string literal is the library's text, and std.text.Text.fromUTF8 is not in sight")))))))
+  (if (bool_not (utf8_valid bs)) (TErr (sym "bad_string") "a string literal's bytes are not UTF-8")
+  (match (es_info (rd_es r) (n1 (sym "List")))
+    ((some (EIInd _ (cons nil_id (cons cons_id nil))))
+     (if (text_fn_info (es_info (rd_es r) (text_fn_id)))
+       (TOk (ECall (text_fn_id) (list (cons_chain cons_id nil_id (nat_lits bs)))))
+       (TErr (sym "no_text")
+         "a string literal is the library's text, and std.text.Text.fromUTF8 is not in sight")))
+    (_ (TErr (sym "no_list") "a string literal needs Init's List")))))
+(fn text_fn_id () Name (Str (Str (n2 (sym "std") (sym "text")) (sym "Text")) (sym "fromUTF8")))
+(fn text_fn_info ((i (Option EInfo))) Bool
+  (match i
+    ((some (EIFn n)) (= n 2))
+    ((some (EISig n)) (= n 2))
+    (_ false)))
 (fn nat_lits ((bs (List Int))) (List ETerm)
   (measure (struct bs))
   (match bs
@@ -1901,7 +1902,7 @@
 ;; ---- the declarations -------------------------------------------------------------------------
 ;; COkT: a fn whose body takes instances — the lambdas it lifted, each a fn with its
 ;; program, and the instances it demands
-(type CRes (COk EDecl) (COkT EDecl (List EDecl) (List EDemand)) (CErr Symbol String))
+(type CRes (COk EDecl) (COkT EDecl (List EDecl) (List EDemand)) (CErr Symbol Text))
 ;; fn / extern / type / sig fn / sig type: the form read alone — the program's only reading
 ;; where K has none of it
 (fn classify_form ((es ESt) (sc Scope) (env CheckedEnv) (s SExpr)) CRes
@@ -1968,7 +1969,7 @@
 ;; predicate none, `(f (-> D… R))` a static parameter at its domains and result, any other its
 ;; E type (template.shard tm_ebinds gives the same off K's telescope). With them the result's
 ;; type, the count of type parameters and the static binders' names
-(type TsRes (TsOk (List EBind) EType Nat (List Name)) (TsErr Symbol String))
+(type TsRes (TsOk (List EBind) EType Nat (List Name)) (TsErr Symbol Text))
 (fn template_sig ((es ESt) (sc Scope) (env CheckedEnv) (bs (List SExpr)) (ret SExpr)) TsRes
   (match (tsig_binders es sc env nil bs nil nil nil)
     ((TbErr e m) (TsErr e m))
@@ -1976,7 +1977,7 @@
      (match (read_ety es sc env tps ret)
        ((TyErr e m) (TsErr e m))
        ((TyOk rt tps1) (TsOk ebs rt (List.length tps1) statics))))))
-(type TbRes (TbOk (List Name) (List EBind) (List Name)) (TbErr Symbol String))
+(type TbRes (TbOk (List Name) (List EBind) (List Name)) (TbErr Symbol Text))
 (fn tsig_binders
   ((es ESt)
    (sc Scope)
@@ -2061,7 +2062,7 @@
         ((IbOk tps pnames ptypes bds)
          (if (bool_not (= (List.length tps) (List.length tye)))
            (CErr (sym "function_value")
-             (String.append (sym_str (name_sym c))
+             (Text.append (sym_str (name_sym c))
                ": the instance's type arguments do not match the template's type parameters"))
            (match (read_ety es sc env tps ret)
              ((TyErr e m) (CErr e m))
@@ -2085,7 +2086,7 @@
                         ((TkOk t tk1)
                          (if (other_instance (tk_demands tk1) c name)
                            (CErr (sym "realize_descent")
-                             (String.append (sym_str (name_sym c))
+                             (Text.append (sym_str (name_sym c))
                                ": a recursive call at other static arguments or type arguments — a template calls itself at its own shapes"))
                            (match (read_rec r (append cnames pnames) meas)
                              ((RcErr e m) (CErr e m))
@@ -2120,7 +2121,7 @@
 ;; the template's binders at an instance: a type parameter named, a proof erased, a static
 ;; binder at the next shape with as many of the captured names as the shape captured, a data
 ;; binder a parameter at its type under the type arguments
-(type IbRes (IbOk (List Name) (List Name) (List EType) (List Bd)) (IbErr Symbol String))
+(type IbRes (IbOk (List Name) (List Name) (List EType) (List Bd)) (IbErr Symbol Text))
 (fn inst_binders
   ((es ESt)
    (sc Scope)
@@ -2184,8 +2185,8 @@
                      (cons n pnames)
                      (cons t ptypes)))))))))))))
     (_ (IbErr (sym "bad_binder") "a binder is (x TYPE)"))))
-(fn shapes_msg ((c Name)) String
-  (String.append (sym_str (name_sym c))
+(fn shapes_msg ((c Name)) Text
+  (Text.append (sym_str (name_sym c))
     ": the instance's shapes do not match the template's static parameters — a function-typed binder takes a function at its arity (a package, a structure of functions, is read on the typed route alone)"))
 ;; a demand of the template itself under another name: the recursion at other shapes
 (fn other_instance ((ds (List EDemand)) (c Name) (name Name)) Bool
@@ -2213,7 +2214,7 @@
 ;; written binder's flags in order — explicit, runtime data — which a call of the fn is read by
 (type PmRes
   (PmOk (List Name) (List EType) (List Name) (List Bd) (List (Prod Bool Symbol)))
-  (PmErr Symbol String))
+  (PmErr Symbol Text))
 (fn read_params
   ((es ESt)
    (sc Scope)
@@ -2269,7 +2270,7 @@
   (match es
     (nil e)
     ((cons e2 r) (SList (list (SSym (sym "Prod.mk")) e (measure_pair e2 r))))))
-(type RcRes (RcOk ERec) (RcErr Symbol String))
+(type RcRes (RcOk ERec) (RcErr Symbol Text))
 (fn read_rec ((r Rd) (pnames (List Name)) (meas (Option SExpr))) RcRes
   (match meas
     (none (RcOk RecNone))
@@ -2281,8 +2282,7 @@
           (match (index_of n pnames 0)
             ((some i) (RcOk (RecStruct i)))
             (none
-              (RcErr (sym "bad_measure")
-                (String.append (sym_str (name_sym n)) " is not a parameter"))))))
+              (RcErr (sym "bad_measure") (Text.append (sym_str (name_sym n)) " is not a parameter"))))))
        (read_measure r (SList (cons (SSym s) (cons (SSym x) nil))))))
     ((some m) (read_measure r m))))
 ;; a measure term over the parameters. One that cites a function with no program — a
@@ -2358,12 +2358,12 @@
 ;; the body with its measure, then the lambdas it lifted: the first refusal
 (fn classify_whole
   ((es ESt) (id Name) (tys (List (Option EType))) (t ETerm) (rec ERec) (lifted (List EDecl)))
-  (Option (Prod Symbol String))
+  (Option (Prod Symbol Text))
   (match (classify_both es id tys t rec)
     ((some x) (some x))
     (none (classify_lifted es lifted))))
 (fn classify_both ((es ESt) (id Name) (tys (List (Option EType))) (t ETerm) (rec ERec))
-  (Option (Prod Symbol String))
+  (Option (Prod Symbol Text))
   (match (classify_body es id tys t)
     ((some e) (some e))
     (none
@@ -2385,7 +2385,7 @@
   (match (read_esignature es sc env checked args)
     ((SgErr e m) (CErr e m))
     ((SgOk id nt ps rt) (COk (ESig id nt ps rt)))))
-(type SgRes (SgOk Name Nat (List EType) EType) (SgErr Symbol String))
+(type SgRes (SgOk Name Nat (List EType) EType) (SgErr Symbol Text))
 (fn read_esignature ((es ESt) (sc Scope) (env CheckedEnv) (checked Bool) (args (List SExpr))) SgRes
   (match args
     ((cons hd (cons (SList bs) (cons ret nil)))
@@ -2465,7 +2465,7 @@
    (ind Name)
    (cs (List SExpr))
    (acc (List ECtorDef)))
-  (Prod (Option (Prod Symbol String)) (List ECtorDef))
+  (Prod (Option (Prod Symbol Text)) (List ECtorDef))
   (measure (struct cs))
   (match cs
     (nil (Prod.mk none (rev acc)))
@@ -2480,8 +2480,8 @@
              (Prod.mk
                (some
                  (Prod.mk (sym "unknown_type")
-                   (String.append "in "
-                     (String.append (sym_str (name_sym (name_append ind short)))
+                   (Text.append "in "
+                     (Text.append (sym_str (name_sym (name_append ind short)))
                        ": a field names a type this file cannot see"))))
                nil)
              (read_ectors es sc env params ind r (cons (ECtorDef (name_append ind short) fts) acc))))))))
@@ -2505,15 +2505,10 @@
     (_ rec)))
 ;; the decisions of equality derived and visible here, each at the E type of the type it was
 ;; derived at (scope.shard's table keys them by the L type)
-;; the decisions `=` reads at a type: the visible derived equalities, and at Init's String
-;; Init's own, `String.decEq`, where the closure gives it a program (v3/std/string.shard) —
-;; where it has none the comparison stays the primitive, and is refused at that type
+;; the decisions `=` reads at a type: the visible derived equalities — a text's among them,
+;; by the entry its module's view registers; no type has a decision by its name
 (fn derived_eqs ((es ESt) (sc Scope) (env CheckedEnv)) (List (Prod EType Name))
-  (List.append (string_eq es sc) (derived_etypes es sc env (derived_visible sc (sym "eq")))))
-(fn string_eq ((es ESt) (sc Scope)) (List (Prod EType Name))
-  (match (only_values (eresolve es sc (n2 (sym "String") (sym "decEq"))))
-    ((cons (EHit id _ (EIFn _)) nil) (cons (Prod.mk (ETCon (nm_string) nil) id) nil))
-    (_ nil)))
+  (derived_etypes es sc env (derived_visible sc (sym "eq"))))
 (fn derived_etypes ((es ESt) (sc Scope) (env CheckedEnv) (ds (List (Prod Expr Name))))
   (List (Prod EType Name))
   (measure (struct ds))
@@ -2929,53 +2924,52 @@
 
 ;; ---- the classifier's passes over a read body ------------------------------
 (fn classify_body ((es ESt) (id Name) (tys (List (Option EType))) (t ETerm))
-  (Option (Prod Symbol String))
+  (Option (Prod Symbol Text))
   (if (bool_not (c_exh es t))
     (some
       (Prod.mk (sym "nonexhaustive")
-        (String.append (sym_str (name_sym id))
-          ": a match does not cover its scrutinee's constructors")))
+        (Text.append (sym_str (name_sym id)) ": a match does not cover its scrutinee's constructors")))
     (match (c_leak es tys t)
       ((some (Leak st))
        (some
          (Prod.mk (sym "private_match")
-           (String.append (sym_str (name_sym id))
-             (String.append " matches a value of the sig type "
-               (String.append (sym_str (name_sym st))
+           (Text.append (sym_str (name_sym id))
+             (Text.append " matches a value of the sig type "
+               (Text.append (sym_str (name_sym st))
                  " against a constructor: a sig type has no constructor outside its implementation"))))))
       ((some (Mismatch st c))
        (some
          (Prod.mk (sym "pattern_type")
-           (String.append (sym_str (name_sym id))
-             (String.append " matches a value of type "
-               (String.append (sym_str (name_sym st))
-                 (String.append " against the constructor " (sym_str (name_sym c)))))))))
+           (Text.append (sym_str (name_sym id))
+             (Text.append " matches a value of type "
+               (Text.append (sym_str (name_sym st))
+                 (Text.append " against the constructor " (sym_str (name_sym c)))))))))
       ((some (IfPrivate st))
        (some
          (Prod.mk (sym "private_if")
-           (String.append (sym_str (name_sym id))
-             (String.append " branches on a value of the sig type "
-               (String.append (sym_str (name_sym st))
+           (Text.append (sym_str (name_sym id))
+             (Text.append " branches on a value of the sig type "
+               (Text.append (sym_str (name_sym st))
                  ": an if would read the implementation's constructor order through the view"))))))
       ((some (PrimType st op))
        (some
          (Prod.mk (sym "prim_type")
-           (String.append (sym_str (name_sym id))
-             (String.append " compares a value of type "
-               (String.append (sym_str (name_sym st))
-                 (String.append " with "
-                   (String.append (sym_str (name_sym op))
+           (Text.append (sym_str (name_sym id))
+             (Text.append " compares a value of type "
+               (Text.append (sym_str (name_sym st))
+                 (Text.append " with "
+                   (Text.append (sym_str (name_sym op))
                      ": the comparison primitives are the integers', and `=` reads at a type only where exactly one derived equality at it is visible — a (derive TYPE eq) before this form, or the decision called by name, (T.decEq a b)"))))))))
       ((some (IfType st k))
        (some
          (Prod.mk (sym "if_type")
-           (String.append (sym_str (name_sym id))
-             (String.append " branches on a value of type "
-               (String.append (sym_str (name_sym st))
+           (Text.append (sym_str (name_sym id))
+             (Text.append " branches on a value of type "
+               (Text.append (sym_str (name_sym st))
                  (if (= k 0)
                    ", which is not an inductive type: an if takes a type of two constructors"
-                   (String.append ", which has "
-                     (String.append (Int.repr k) " constructors: an if takes a type of two")))))))))
+                   (Text.append ", which has "
+                     (Text.append (Text.ofInt k) " constructors: an if takes a type of two")))))))))
       (none none))))
 ;; ---- the instances a body takes, the lambdas it lifts ---------------------------------------
 ;; a static argument's shape as this reader takes it — its identity (a fn or a sig fn of the E
@@ -3017,12 +3011,12 @@
        ((cons (EShape h j ds) br)
         (bool_and (name_eq g h) (bool_and (= k j) (bool_and (etypes_eq cs ds) (eshapes_same ar br)))))))))
 (fn mk_eshape ((g Name) (k Int) (ctys (List EType))) EShape (EShape g k ctys))
-(fn eshape_records ((ss (List EShape))) (List String)
+(fn eshape_records ((ss (List EShape))) (List Text)
   (measure (struct ss))
   (match ss
     (nil nil)
     ((cons (EShape g _ ctys) r)
-     (cons (String.append (sym_str (name_sym g)) (String.append "/" (Nat.repr (List.length ctys))))
+     (cons (Text.append (sym_str (name_sym g)) (Text.append "/" (Text.ofNat (List.length ctys))))
        (eshape_records r)))))
 ;; what taking accumulates: the fn being read, the lambdas lifted so far — their count numbers
 ;; the next, lam_N under the fn's name — with their programs, and the instances demanded
@@ -3048,7 +3042,7 @@
 ;; T of the E table as EITemplate — becomes the call of its instance at the captured values then
 ;; the data, and the instance is demanded of the loader (EDemand); a lambda is lifted
 ;; (take_lambda); the first refusal stops
-(type TkRes (TkOk ETerm Tk) (TkErr Symbol String))
+(type TkRes (TkOk ETerm Tk) (TkErr Symbol Text))
 (fn take_instances ((es ESt) (sc Scope) (tys (List (Option EType))) (t ETerm) (acc Tk)) TkRes
   (measure (* 2 (ETerm.size t)))
   (match t
@@ -3099,7 +3093,7 @@
        (nil (take_held es sc tys rt b acc))
        (_ (take_lambda es sc tys ts rt b acc))))
     (EAbsurd (TkOk t acc))))
-(type TkAll (TkAllOk (List ETerm) Tk) (TkAllErr Symbol String))
+(type TkAll (TkAllOk (List ETerm) Tk) (TkAllErr Symbol Text))
 (fn take_all
   ((es ESt) (sc Scope) (tys (List (Option EType))) (ts (List ETerm)) (acc Tk) (out (List ETerm)))
   TkAll
@@ -3110,7 +3104,7 @@
      (match (take_instances es sc tys t acc)
        ((TkErr e m) (TkAllErr e m))
        ((TkOk t1 acc1) (take_all es sc tys r acc1 (cons t1 out)))))))
-(type TkArms (TkArmsOk (List EArm) Tk) (TkArmsErr Symbol String))
+(type TkArms (TkArmsOk (List EArm) Tk) (TkArmsErr Symbol Text))
 (fn take_arms
   ((es ESt)
    (sc Scope)
@@ -3360,7 +3354,7 @@
      (let ((tye (params_from sub nt 0)))
        (if (< 0 (tvar_count_all tye))
          (TkErr (sym "function_value")
-           (String.append (sym_str (name_sym c))
+           (Text.append (sym_str (name_sym c))
              ": an instance at an open type — a type argument the arguments do not determine, or a type parameter of this body; an instance is at closed types"))
          (let ((name (instance_name_of sc c tye (eshape_keys shapes))))
            (TkOk (ECall name (append caps data)) (tk_demand acc (EDemand name c tye shapes)))))))))
@@ -3489,7 +3483,7 @@
   (fixed_type rt (tm_solve es nil tys ebs args) nt))
 ;; the shapes of a call's static arguments, the captured values group by group, the data: over
 ;; the arguments once taken — a lambda is by now its lifted fn applied to what it captured
-(type TaS (TaS (List EShape) (List ETerm) (List ETerm)) (TaE Symbol String))
+(type TaS (TaS (List EShape) (List ETerm) (List ETerm)) (TaE Symbol Text))
 (fn take_args
   ((es ESt)
    (ls (List EDecl))
@@ -3515,31 +3509,31 @@
               (match (shape_signature es ls g)
                 (none
                   (TaE (sym "function_value")
-                    (String.append (sym_str (name_sym g))
+                    (Text.append (sym_str (name_sym g))
                       ": a static argument with no program of the E table")))
                 ((some (Prod.mk ps _))
                  (let ((n (List.length cs)))
                    (if (bool_not (= (List.length (List.drop n ps)) (List.length doms)))
                      (TaE (sym "function_value")
-                       (String.append (sym_str (name_sym g))
-                         (String.append " leaves "
-                           (String.append (Nat.repr (List.length (List.drop n ps)))
-                             (String.append " parameters where the static parameter's arity is "
-                               (Nat.repr (List.length doms)))))))
+                       (Text.append (sym_str (name_sym g))
+                         (Text.append " leaves "
+                           (Text.append (Text.ofNat (List.length (List.drop n ps)))
+                             (Text.append " parameters where the static parameter's arity is "
+                               (Text.ofNat (List.length doms)))))))
                      (take_args es ls c br ar
                        (cons (EShape g (List.length doms) (List.take n ps)) shapes)
                        (rev_onto cs caps)
                        data))))))
              (_
                (TaE (sym "function_value")
-                 (String.append (sym_str (name_sym c))
+                 (Text.append (sym_str (name_sym c))
                    ": a static argument is a lambda, a name or a named partial application")))))
           (EBPackage
             (match a
               ((ECall g nil) (take_args es ls c br ar (cons (EShape g 0 nil) shapes) caps data))
               (_
                 (TaE (sym "function_value")
-                  (String.append (sym_str (name_sym c))
+                  (Text.append (sym_str (name_sym c))
                     ": a package argument names a package constant")))))))))))
 ;; a static argument's parameter types and result: a fn's or a sig fn's of the table, a lambda
 ;; this body lifted, a constant of the realization registry (the erasure's shape_kind reads a
@@ -3567,7 +3561,7 @@
 ;; over the call as read: None when every determined one agrees (an undetermined one is the
 ;; run's, as any call's), else what differs
 (fn captured_bad ((es ESt) (tys (List (Option EType))) (ebs (List EBind)) (args (List ETerm)))
-  (Option String)
+  (Option Text)
   (measure (struct ebs))
   (match ebs
     (nil none)
@@ -3576,7 +3570,7 @@
        (nil none)
        ((cons a ar)
         (let
-          ((inner (Option String)
+          ((inner (Option Text)
              (match b
                ((EBStatic _ _)
                 (match a
@@ -3584,7 +3578,7 @@
                    (match (shape_signature es nil g)
                      ((some (Prod.mk ps _))
                       (match (captured_ok es tys cs (List.take (List.length cs) ps))
-                        ((some m) (some (String.append (sym_str (name_sym g)) m)))
+                        ((some m) (some (Text.append (sym_str (name_sym g)) m)))
                         (none none)))
                      (none none)))
                   (_ none)))
@@ -3593,7 +3587,7 @@
             ((some m) (some m))
             (none (captured_bad es tys br ar)))))))))
 (fn captured_ok ((es ESt) (tys (List (Option EType))) (cs (List ETerm)) (ps (List EType)))
-  (Option String)
+  (Option Text)
   (measure (struct cs))
   (match cs
     (nil none)
@@ -3621,7 +3615,7 @@
     (nil false)
     ((cons d r) (if (name_eq (edemand_name d) n) true (has_edemand r n)))))
 ;; the lifted lambdas' bodies pass what the fn's own does (classify_body)
-(fn classify_lifted ((es ESt) (ls (List EDecl))) (Option (Prod Symbol String))
+(fn classify_lifted ((es ESt) (ls (List EDecl))) (Option (Prod Symbol Text))
   (measure (struct ls))
   (match ls
     (nil none)

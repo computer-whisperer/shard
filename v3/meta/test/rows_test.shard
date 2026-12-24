@@ -1,8 +1,8 @@
 ;;; v3/meta/test/rows_test.shard — the registry's type rows at run time:
 ;;; the pins' programs under `ev`, their values compared.
-;;; A row's type is represented by its one runtime field, so a String literal is Init's
-;;; List cells over its UTF-8 bytes, a ByteArray the list it was packed from, a UInt8 an
-;;; integer below 256, a Fin its value; a structure's projection function reads the field
+;;; A row's type is represented by its one runtime field, so a ByteArray is the list it was
+;;; packed from, a UInt8 an integer below 256, a Fin its value; a string literal is the
+;;; library's text, whose bytes the text module's function reads as Init's List cells; a structure's projection function reads the field
 ;;; of the constructor's cell.
 
 (import "loader_kit.shard")
@@ -22,19 +22,30 @@
 (use ast.prog.Val)
 (use kernel.test.case_kit)
 (use kernel.test.case_kit.Case)
+(use std.text)
 
 (fn row_fuel () Int 100000)
 ;; the value of FN on ARGS as a list of numbers, "?" when it is not one; an integer in decimal
-(fn row_list ((p Prog) (f Symbol) (args (List Val))) String
+(fn row_list ((p Prog) (f Symbol) (args (List Val))) Text
   (match (ev p (main_fn f) args (row_fuel))
     ((EvOk v)
      (match v
        ((VCtor _ nil) "empty")
        (_ (show_nat_list v))))
     (_ "?")))
-(fn row_int ((p Prog) (f Symbol) (args (List Val))) String
+;; the value of the text FN answers: one cell over the list of its bytes
+(fn row_text ((p Prog) (f Symbol)) Text
+  (match (ev p (main_fn f) nil (row_fuel))
+    ((EvOk (VCtor _ (cons bs nil))) (show_nat_list bs))
+    (_ "?")))
+;; the pin's `bytes` on the text its `g` answers
+(fn row_bytes ((p Prog)) Text
+  (match (ev p (main_fn (sym "g")) nil (row_fuel))
+    ((EvOk t) (row_list p (sym "bytes") (list t)))
+    (_ "?")))
+(fn row_int ((p Prog) (f Symbol) (args (List Val))) Text
   (match (ev p (main_fn f) args (row_fuel))
-    ((EvOk (VInt k)) (Int.repr k))
+    ((EvOk (VInt k)) (Text.ofInt k))
     (_ "?")))
 (fn span_cell ((lo Int) (hi Int)) Val
   (VCtor (Str (Str (Str Anon (sym "main")) (sym "Span")) (sym "mk")) (list (VInt lo) (VInt hi))))
@@ -42,7 +53,7 @@
 (fn cases ((w World)) (Prod (List Case) World)
   (match
     (load_prog (utf8 "v3/pins/loader/ev_string")
-      (utf8_all (list "v3/pins/loader/ev_string/main.shard"))
+      (utf8_all (list "v3/pins/loader/ev_string/main.shard" "v3/std/text"))
       w)
     ((Prod.mk (Prod.mk ps _) w1)
      (match
@@ -58,14 +69,13 @@
            (Prod.mk
              (list
                (Case
-                 (utf8 "a String literal is its UTF-8 bytes as Init's List cells — g = 97 98 99")
-                 (if (= (row_list ps (sym "g") nil) "97 98 99") true false))
+                 (utf8
+                   "a string literal is the library's text, a cell over its UTF-8 bytes — the bytes of g = 97 98 99")
+                 (if (= (row_text ps (sym "g")) "97 98 99") true false))
                (Case
                  (utf8
-                   "String.toByteArray, ByteArray.mk and Array.toList are the identity — bytes \"abc\" is the same list")
-                 (if (= (row_list ps (sym "bytes") (list (nat_list (list 97 98 99)))) "97 98 99")
-                   true
-                   false))
+                   "a text's bytes are read by the text module's function — bytes (g) = 97 98 99")
+                 (if (= (row_bytes ps) "97 98 99") true false))
                (Case (utf8 "the program over the literal runs: size = 3")
                  (if (= (row_int ps (sym "size") nil) "3") true false))
                (Case

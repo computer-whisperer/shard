@@ -24,15 +24,19 @@
 (use kernel.name.Name)
 (use ast.prog.Prog)
 (use ast.prog.Val)
+(use std.text)
 
-(fn export_path () String ".shard-cache/v3-export/init.ndjson")
-(fn index_path () String "v3/.cache/init.index")
-(fn wrong_pin () String "v3/kernel/test/fixtures/init_wrong_pin.ndjson")  ; a meta line off the pin: refused before any record
+(fn export_path () Text ".shard-cache/v3-export/init.ndjson")
+(fn index_path () Text "v3/.cache/init.index")
+(fn wrong_pin () Text "v3/kernel/test/fixtures/init_wrong_pin.ndjson")  ; a meta line off the pin: refused before any record
 
 ;; the load a test starts from: the export and its index named (opened at the first file,
-;; as a driver's)
+;; as a driver's), and the library the tree's whatever the root — a pin's root holds none,
+;; and a file that holds a string literal is given the library's text module (the driver's
+;; --std-root v3)
 (fn kit_load0 ((rootp (List (List Int)))) Load
-  (ld_with_init (load0 rootp) (InitPaths (utf8 (export_path)) (utf8 (index_path)))))
+  (ld_with_stdroot (ld_with_init (load0 rootp) (InitPaths (utf8 (export_path)) (utf8 (index_path))))
+    (utf8_all (list "v3"))))
 ;; a load of FILES under ROOT, its records
 (fn load_case ((root (List Int)) (files (List (List Int))) (w World)) (Prod (List Rec) World)
   (match (parts_of root)
@@ -55,7 +59,8 @@
     ((some rootp)
      (match (load_all (ld_with_init (load0 rootp) (InitPaths export (utf8 (index_path)))) files w)
        ((Prod.mk l w1) (Prod.mk (ld_recs l) w1))))))
-;; the E program a load yields (classify.shard's es_prog)
+;; the E program a load yields (classify.shard's es_prog). A program that makes a text runs
+;; where the text module's directory is among FILES ("v3/std/text"), which links it
 (fn load_prog ((root (List Int)) (files (List (List Int))) (w World))
   (Prod (Prod Prog (List Rec)) World)
   (match (parts_of root)
@@ -113,7 +118,7 @@
     ((cons (RImplRec _) r) (+ (if (sym_eq k (sym "impl")) 1 0) (count_kind r k)))
     ((cons _ r) (count_kind r k))))
 ;; ACCEPT records of the named declaration
-(fn count_named ((rs (List Rec)) (n String)) Int
+(fn count_named ((rs (List Rec)) (n Text)) Int
   (measure (struct rs))
   (match rs
     (nil 0)
@@ -125,11 +130,11 @@
   (match xs
     (nil (VCtor (n2 (sym "List") (sym "nil")) nil))
     ((cons x r) (VCtor (n2 (sym "List") (sym "cons")) (list (VInt x) (nat_list r))))))
-(fn show_nat_list ((v Val)) String
+(fn show_nat_list ((v Val)) Text
   (measure (struct v))
   (match v
     ((VCtor _ (cons (VInt x) (cons r nil)))
      (match r
-       ((VCtor _ nil) (Int.repr x))
-       (_ (String.append (Int.repr x) (String.append " " (show_nat_list r))))))
+       ((VCtor _ nil) (Text.ofInt x))
+       (_ (Text.append (Text.ofInt x) (Text.append " " (show_nat_list r))))))
     (_ "?")))

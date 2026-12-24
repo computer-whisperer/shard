@@ -84,7 +84,7 @@ echo "shardfmt_test: the command line — the usage five ways, a missing file, -
 # ---- (3) the driver's run of the program against the binary
 for in in $T/test/scenarios/*.in; do case $(basename "$in") in refuse_*) ;; *) cat "$in"; echo;; esac; done > "$OUT/all.shard"
 s=$(date +%s)
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run tools.shardfmt.shardfmt.main $T/shardfmt.shard $T/print $T/reads -- "$OUT/all.shard" > "$OUT/driver" 2> "$OUT/driver.err"; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run tools.shardfmt.shardfmt.main $T/shardfmt.shard $T/print $T/reads v3/std/text -- "$OUT/all.shard" > "$OUT/driver" 2> "$OUT/driver.err"; rc=$?
 "$FMT" "$OUT/all.shard" > "$OUT/native"; rn=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && [ "$rn" = 0 ] || { bad "the scenarios in one file: the driver exit $rc, the binary exit $rn"; head -2 "$OUT/driver" | cut -c1-200; }
 checks=$((checks+1)); [ -s "$OUT/native" ] && cmp -s "$OUT/driver" "$OUT/native" || { bad "the driver's text is not the binary's"; diff "$OUT/driver" "$OUT/native" | head -4 | cut -c1-200; }
@@ -146,9 +146,12 @@ for f in refuse run_fmt usage main; do
 done
 closure() { sed -nE "s/^ACCEPT $1 .* axioms=([^ ]*) .*/\1/p" "$OUT/bin.txt" | tr ',' '\n' | LC_ALL=C sort | tr '\n' ' '; }
 want_gate="tools.shardfmt.print.print tools.shardfmt.reads.reads_same "
-want_main="tools.shardfmt.print.print tools.shardfmt.reads.read_error tools.shardfmt.reads.reads_same $B.exit_exit $B.exit_output $B.exit_reads $B.get_args_output $B.get_args_reads $B.read_file_output $B.read_file_reads $B.write_output $B.write_reads "
+# the contract's statement holds a text the program writes — a string literal, the library's
+# text —, so it rests on the text module's view as well: the type, a text made of a literal's
+# bytes, its bytes read, and the evidence of the literal's decision
+want_main="std.text.Text std.text.Text.fromUTF8 std.text.Text.toUTF8 std.text.utf8_ascii_sound tools.shardfmt.print.print tools.shardfmt.reads.read_error tools.shardfmt.reads.reads_same $B.exit_exit $B.exit_output $B.exit_reads $B.get_args_output $B.get_args_reads $B.read_file_output $B.read_file_reads $B.write_output $B.write_reads "
 checks=$((checks+1)); [ "$(closure $B.fmt_gate)" = "$want_gate" ] || { bad "fmt_gate's assumptions are not the printer and the reader alone"; closure $B.fmt_gate; }
-checks=$((checks+1)); [ "$(closure $B.fmt_main_contract)" = "$want_main" ] || { bad "fmt_main_contract's assumptions are not the views' three parameters and the nine bolts"; closure $B.fmt_main_contract; }
+checks=$((checks+1)); [ "$(closure $B.fmt_main_contract)" = "$want_main" ] || { bad "fmt_main_contract's assumptions are not the views' three parameters, the text module's four and the nine bolts"; closure $B.fmt_main_contract; }
 # the printer behind its view is a definition: the view's function is
 # discharged by it, not linked; none of the printer's functions is a program without a
 # definition; its three groups are fixpoints; every descent obligation is discharged

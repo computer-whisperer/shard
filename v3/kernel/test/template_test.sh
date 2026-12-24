@@ -75,7 +75,7 @@ checks=$((checks+1)); grep -q "^RUNNABLE examples.template.package.Monoid" "$OUT
 
 # ---- the run --------------------------------------------------------------------------------
 s=$(date +%s)
-checks=$((checks+1)); [ "$(load --run $ENTRY "${FILES[@]}" 2>&1 | tail -1)" = "9662014509" ] || { bad "the entry did not print 9662014509"; load --run $ENTRY "${FILES[@]}" 2>&1 | tail -3 | cut -c1-300; }
+checks=$((checks+1)); [ "$(load --run $ENTRY "${FILES[@]}" v3/std/text 2>&1 | tail -1)" = "9662014509" ] || { bad "the entry did not print 9662014509"; load --run $ENTRY "${FILES[@]}" v3/std/text 2>&1 | tail -3 | cut -c1-300; }
 t_run=$(secs $s)
 
 # ---- the artifact (no function value, on the programs) --------------------------------------

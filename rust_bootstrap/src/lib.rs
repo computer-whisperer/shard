@@ -52,7 +52,7 @@ mod tests {
         let fp = root.join("facts");
         std::fs::write(&fp, facts).unwrap();
         let entry = root.join(files.last().unwrap().0);
-        let l = plain::load(&root, Some(&fp), false, None, &[entry]).expect("the closure loads");
+        let l = plain::load(&root, Some(&fp), None, &[entry]).expect("the closure loads");
         (root, l)
     }
 
@@ -109,30 +109,77 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // String literals: "abc" is the (List Int) of its UTF-8 bytes.
+    // String literals: "abc" is the library's text (std/text; docs/LAW.md
+    // §6, 61) — the text module's function from bytes at the literal's
+    // UTF-8 —, and a file that holds one is given the module.
     // ------------------------------------------------------------------
 
-    #[test]
-    fn string_literal_is_byte_list() {
-        let m = "(fn id ((x Int)) Int x)";
-        // 'x'=120, '+'=43, 'y'=121.
-        assert_eq!(eval_str(m, "\"x+y\""), int_list(&[120, 43, 121]));
-        // Empty string is Nil.
-        assert_eq!(eval_str(m, "\"\""), int_list(&[]));
-        // Digits are their ASCII codes, not their numeric value.
-        assert_eq!(eval_str(m, "\"0\""), int_list(&[48]));
-        // Bytes, not code points: λ (U+03BB) is two.
-        assert_eq!(eval_str(m, "\"λ\""), int_list(&[0xCE, 0xBB]));
+    /// The library's text module and the list file its implementation imports, as the tree
+    /// has them: a scratch root that holds them is a root with a library.
+    const TEXT_MODULE: [(&str, &str); 3] = [
+        ("std/list.shard", include_str!("../../v3/std/list.shard")),
+        ("std/text/mod.req.shard", include_str!("../../v3/std/text/mod.req.shard")),
+        ("std/text/text.shard", include_str!("../../v3/std/text/text.shard")),
+    ];
+
+    /// The value of `call`, a `(List Nat)`, in a toolchain file holding `src` under a root
+    /// that holds the text module.
+    fn eval_with_text(src: &str, call: &str) -> ast::Expr {
+        let file = format!("{OPEN}{src}\n(fn probe () (List Nat) {call})\n");
+        let mut files: Vec<(&str, &str)> = TEXT_MODULE.to_vec();
+        files.push(("kernel/t.shard", &file));
+        let (root, l) = closure(&files, FACTS);
+        let _ = std::fs::remove_dir_all(root);
+        assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
+        let m = plain::out::module(&l.t);
+        eval::eval(&m, &ast::Expr::Call("kernel.t.probe".into(), vec![])).expect("eval succeeds")
     }
 
-    /// A string is an ordinary `(List Int)`, so list-shaped fns and
-    /// pattern matching work on string literals with no new machinery.
     #[test]
-    fn string_reuses_list_ops() {
-        let m = "(fn len ((xs (List Int))) Int \
-                   (match xs (nil 0) ((cons _ r) (+ 1 (len r)))))";
-        assert_eq!(eval_str(m, "(len \"hello\")"), ast::Expr::IntLit(5.into()));
-        assert_eq!(eval_str(m, "(len \"\")"), ast::Expr::IntLit(0.into()));
+    fn string_literal_is_the_librarys_text() {
+        let m = "(fn id ((x Int)) Int x)";
+        // 'x'=120, '+'=43, 'y'=121.
+        assert_eq!(eval_with_text(m, "(std.text.Text.toUTF8 \"x+y\")"), int_list(&[120, 43, 121]));
+        // The empty text has no byte.
+        assert_eq!(eval_with_text(m, "(std.text.Text.toUTF8 \"\")"), int_list(&[]));
+        // Digits are their ASCII codes, not their numeric value.
+        assert_eq!(eval_with_text(m, "(std.text.Text.toUTF8 \"0\")"), int_list(&[48]));
+        // Bytes, not code points: λ (U+03BB) is two.
+        assert_eq!(eval_with_text(m, "(std.text.Text.toUTF8 \"λ\")"), int_list(&[0xCE, 0xBB]));
+    }
+
+    /// A text is no list: a list-shaped fn takes its bytes, which the module's function
+    /// reads, and two texts joined have the bytes of both.
+    #[test]
+    fn text_bytes_are_a_list() {
+        let m = "(fn tail ((xs (List Nat))) (List Nat) \
+                   (match xs (nil nil) ((cons _ r) r)))";
+        assert_eq!(eval_with_text(m, "(tail (std.text.Text.toUTF8 \"hello\"))"), int_list(&[101, 108, 108, 111]));
+        assert_eq!(
+            eval_with_text(m, "(std.text.Text.toUTF8 (std.text.Text.append \"a\" \"bc\"))"),
+            int_list(&[97, 98, 99])
+        );
+    }
+
+    /// A root that holds no library: the module a literal's file is given is not found, and
+    /// the closure does not load — a literal is read as nothing else.
+    #[test]
+    fn string_literal_needs_the_text_module() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::temp_dir().join(format!("shard_boot_notext_{}_{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&root);
+        let p = root.join("kernel/t.shard");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, format!("{OPEN}(fn probe () Int 0)\n(fn g () Int \"x\")\n")).unwrap();
+        let fp = root.join("facts");
+        std::fs::write(&fp, FACTS).unwrap();
+        let r = plain::load(&root, Some(&fp), None, &[p]);
+        let _ = std::fs::remove_dir_all(&root);
+        match r {
+            Err(e) => assert!(e.0.contains("std/text") || e.0.contains("std.text"), "{}", e.0),
+            Ok(l) => assert!(l.t.unread.iter().any(|u| format!("{u:?}").contains("no_text")), "{:?}", l.t.unread),
+        }
     }
 
     // ------------------------------------------------------------------
