@@ -82,6 +82,8 @@ Tests are under `v3/kernel/test/` and pins under `v3/pins/loader/` unless a path
 | Inference fills in what the inputs determine and never chooses among alternatives; an undetermined argument is a refusal. | pins `elab_unsolved`, `elab_instance`, `elab_no_decision`, `match_motive` |
 | An unknown identifier is never turned into a parameter. | `v3/pins/reader/refuse_unknown_constant` |
 | A requirement is identified by its statement, the declarations it refers to, the policy and the environment; a changed proof strategy leaves it alone. | pins `auto_stale`, `auto_stale_deps`, `auto_stale_policy`, `auto_stale_env`, `auto_strategy_free` |
+| What a file can merely see is no part of a stored proof's key: a view's parameters and a descent obligation in sight stale nothing. | pins `auto_param_seen`, `auto_other_root` |
+| A tool asked to write proofs runs the proof it holds under another key before it searches, and a build tries none. | `engine_test.sh` (the re-key by `prove`); `v3/compile/test/claim_build.sh` (3b) (e), (f) |
 | A numeral takes the type its position expects, `Nat` otherwise; the one unwritten coercion between data types is `Nat → Int`; it never changes an operation already resolved. (A proposition and a `Bool` are also bridged: `LANGUAGE.md`, "Terms".) | pins `elab_numeral`, `op_expected`, `elab_mismatch` |
 | A `Fin` literal that reaches its bound is refused. | no test found; no mechanism found |
 | Lean's names and theorem-naming grammar are the default. | pin `one_spelling`; `std_test.sh` |

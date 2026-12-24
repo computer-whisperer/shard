@@ -2193,7 +2193,7 @@ checks the result.
 |---|---|---|---|
 | S | `statement` | The elaborated statement closed over its binders. Binder names are outside it. | auto_stale |
 | D | `deps` | Every declaration of the load that the statement cites, directly or through other declarations, each by its content fingerprint. Init's declarations are not walked. 0 when there is none. | auto_stale_deps |
-| P | `policy` | The axioms the file `trusts`, and every parameter the file can see that the load has admitted so far: view parameters and descent obligations, discharged or not, of the file and of the modules in its closure. A parameter of another root is no part of it. | auto_stale_policy, auto_other_root |
+| P | `policy` | The axioms the file `trusts`; 0 where it trusts none. No parameter of the load is part of it — a view's function or requirement, a descent obligation —: one the statement cites is in S and D, and one that only the proof cites is met where the block is replayed. So a view that gains a `sig`, and a measured function written above a theorem, stale nothing. | auto_stale_policy, auto_param_seen, auto_other_root |
 | E | `env` | The identity of the Init export (its record count and byte length). | auto_stale_env |
 
 ### A function's code in the sidecar
@@ -2271,8 +2271,12 @@ prove --root DIR [--init EXPORT --init-index INDEX] --measure FILE…
 ```
 
 It loads each FILE as the loader does, with one difference: an `auto` proof — a theorem's, or an
-obligation's `fulfills` — without a fitting entry, missing or stale, is given to a *producer*, and
-the block the producer returns is replayed before anything is recorded. Then every file that
+obligation's `fulfills` — without a fitting entry, missing or stale, is answered by `prove`. A
+STALE ENTRY IS TRIED FIRST: the block the sidecar holds under the proof's name, made for
+another key, is replayed on the present goal, and where it closes it that block is the proof,
+kept under the present key — a re-key, with no search (`PROVED`, as for a block found). Where
+there is no entry, or the entry no longer closes the goal, the proof is given to a *producer*,
+and the block the producer returns is replayed before anything is recorded. Then every file that
 gained a block is rewritten whole: the entries it held for other theorems, then the new ones. A
 sidecar read at an older schema or another reconstruction version is rewritten at the current
 ones, without a search. `prove` prints the load's records, with `PROVED NAME req=S.D.P.E (by …)`
