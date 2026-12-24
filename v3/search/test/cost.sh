@@ -6,7 +6,11 @@
 # search's test theorems (findproof.sh) hold what a search tries, and are too small to cost.
 #   PROGRAM   a program of v3/compile/examples by its name: its build program NAME_build.shard
 #             built by the native loader and run on NAME_claim.shard. DIR/NAME where the
-#             directory has another name (flat/parse); NAME@CLAIM for another claim of that
+#             build program and the claim stand in a directory of another name; and where
+#             examples/DIR/NAME is A MODULE BEHIND A VIEW (lex/lexer, flat/parser,
+#             tell/strlen), its build program DIR/NAME_build.shard run on that directory and
+#             no other view checked — the lexer's loop, the tree's longest search, is
+#             lex/lexer's. NAME@CLAIM for another claim of that
 #             directory, CLAIM_claim.shard — a part of a claim, a variant of a kit against
 #             the same claim. NAME:VIEW,VIEW… names the directories of the views the run
 #             checks and links; by default the kernel's and the platform module's, for `own`
@@ -83,8 +87,13 @@ for spec in "${progs[@]}"; do
   prog=${what%%@*}; n=${prog##*/}; d=${prog%/*}
   case $what in *@*) c=${what#*@};; *) c=$n;; esac
   BUILD="$E/$d/${n}_build.shard"; CLAIM="$E/$d/${c}_claim.shard"
+  # a module behind a view: its build program is run on its directory, with the views named and no other
+  if [ ! -f "$CLAIM" ] && [ -f "$E/$d/$n/mod.req.shard" ]; then
+    CLAIM="$E/$d/$n"
+    case $spec in *:*) ;; *) views=;; esac
+  fi
   p=$(echo "$what" | tr '/@' '__')
-  [ -f "$BUILD" ] && [ -f "$CLAIM" ] || { echo "== $what: no $BUILD with $CLAIM"; failed=$((failed+1)); continue; }
+  [ -f "$BUILD" ] && [ -e "$CLAIM" ] || { echo "== $what: no $BUILD with $CLAIM"; failed=$((failed+1)); continue; }
   PROG="$TMP/cost_${p}_prog"; made+=("cost_${p}_prog")
   s=$(date +%s)
   v3/build.sh "$BUILD" "$PROG" --native --root v3 > "$TMP/$p.build" 2>&1 || { echo "== $what: its build program did not build"; tail -3 "$TMP/$p.build" | cut -c1-300; failed=$((failed+1)); continue; }
