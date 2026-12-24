@@ -1716,7 +1716,25 @@ admitted that the logic does not derive.
     linked only where its directory is among a load's roots, so that every command which
     runs a program names it, before a file whose proofs run a tactic library — put to the
     owner as a decision with the build, with the defect it uncovered: a module's check
-    stands on what its consumer's line had read (`OPEN.md` §1 and §3).
+    stood on what its consumer's line had read. The owner, of that shape: "Let's take a
+    moment to double-check we have the right shape for this overall. A custom flag to point
+    the interpreter at the string module specifically is a bit odd, and the best comparison
+    I have off the cuff is rust's `core`. Shard does have a degree of freedom past that, but
+    we don't want to make everyday use unnecessarily clunky." The agent answered that the
+    oddity was older than text — an implementation was linked only where its directory was
+    named, a build guessing the names — and put one rule for every view: proving needs only
+    the view; a program that leaves a load is linked by what it reaches, the implementation
+    behind each such view checked on its own; naming a directory is an override and no
+    obligation, the freedom past `core` being that another implementation may stand behind
+    a view. The owner: "agreed, let's push this to both remotes and build it" (a bare
+    assent to a recommendation: a checkpoint, cheap to reopen). Built of it: no command
+    names a directory to run, to dump, to emit or to build a program, the text module's
+    least of all (`LANGUAGE.md`, "Linked by reach"). The agent's, reported with the build:
+    that the linking is one call of the toolchain's view which the commands make, and not
+    the loader's at each place a program leaves; that reach is read off the program, a
+    view the entry does not call left unchecked; and that K's join of a consumer's
+    theorems still names its directories, a directory so named still checked on its
+    consumer's line (`DECISIONS.md`, Files, modules and views; `OPEN.md` §1).
 
 62. *The proofs a compile-step build finds are kept and run again, as an `auto`'s are; a
     file of them is written only by a run asked to fill it.* The next step of ruling 56 puts

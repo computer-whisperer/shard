@@ -29,7 +29,7 @@ no_chip
 # no axiom but Lean's three (a stored word read back cites Init's lemmas on division, which rest
 # on `Classical.choice`); the evaluator's run of the functions, the model's run of the listing's
 # file and the processor's give that one status, 19.
-"${LOAD[@]}" v3/std/text $M/buffers_run.shard $M/demo_run.shard > "$OUT/buf.txt" 2>&1; rc=$?
+"${LOAD[@]}" $M/buffers_run.shard $M/demo_run.shard > "$OUT/buf.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the trial did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|LOAD-ERROR|ERROR|POLICY' "$OUT/buf.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^LOAD: .* refused 0  pending 0 .* errors 0$' "$OUT/buf.txt" || { bad "the trial's summary is not 0 refused, 0 pending, 0 errors"; grep '^LOAD:' "$OUT/buf.txt"; }
 checks=$((checks+1)); [ "$(grep -c '^RUNNABLE fn ' "$OUT/buf.txt")" = 0 ] || { bad "a function of the trial is a program without a definition"; grep '^RUNNABLE fn ' "$OUT/buf.txt" | head -5 | cut -c1-200; }
@@ -42,7 +42,7 @@ for t in laws.reaches_step laws.reaches_trans laws.step_at laws.do_alu_rr laws.d
   other=$(echo "$axs" | tr ',' '\n' | grep -v -x -e propext -e Quot.sound -e Classical.choice | tr '\n' ' ')
   checks=$((checks+1)); [ -z "${other// /}" ] || bad "models.x86.$t rests on $other"
 done
-"${LOAD[@]}" --run models.x86.buffers.main $M/buffers.shard v3/std/text -- "$OUT/buffers" > "$OUT/bufrun.txt" 2>&1; rc=$?
+"${LOAD[@]}" --run models.x86.buffers.main $M/buffers.shard -- "$OUT/buffers" > "$OUT/bufrun.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 19 ] && [ -s "$OUT/buffers" ] || { bad "the trial's file was not written, or the evaluator's status of the functions is not 19 (exit $rc)"; tail -3 "$OUT/bufrun.txt" | cut -c1-200; }
 m=$("${RUN[@]}" run 1000 "$OUT/buffers" 2>&1 | tail -1)
 checks=$((checks+1)); [ "$m" = "exit 19" ] || bad "the model's run of the trial's file is not exit 19: $m"

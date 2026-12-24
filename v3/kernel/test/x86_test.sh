@@ -30,7 +30,7 @@ for t in exit42_run exit42_exits; do
 done
 
 # ---- the first program's file: written, run by the model, run by the processor ------------------
-"${LOAD[@]}" --run models.x86.exit42.main $M/exit42.shard v3/std/text -- "$OUT/exit42" > "$OUT/write.txt" 2>&1; rc=$?
+"${LOAD[@]}" --run models.x86.exit42.main $M/exit42.shard -- "$OUT/exit42" > "$OUT/write.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(stat -c %s "$OUT/exit42" 2>/dev/null)" = 132 ] || { bad "the writer did not write the 132 bytes (exit $rc)"; head -3 "$OUT/write.txt" | cut -c1-200; }
 printf '\177ELF' > "$OUT/junk"
 "${RUN[@]}" run 100 "$OUT/exit42" "$OUT/junk" > "$OUT/first.txt" 2>&1

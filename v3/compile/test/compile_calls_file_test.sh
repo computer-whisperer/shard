@@ -11,7 +11,7 @@ NAME=compile_calls_file_test; . "$(dirname "$0")/../../kernel/test/x86_common.sh
 no_chip
 C=v3/compile
 
-"${LOAD[@]}" --run compile.test.calls.calls_main.main $C/test/calls/calls_main.shard v3/std/text -- "$OUT/calls" > "$OUT/callsrun.txt" 2>&1; rc=$?
+"${LOAD[@]}" --run compile.test.calls.calls_main.main $C/test/calls/calls_main.shard -- "$OUT/calls" > "$OUT/callsrun.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 22 ] && [ -s "$OUT/calls" ] || { bad "the program's file was not written, or the evaluator's status of its function is not 22 (exit $rc)"; tail -3 "$OUT/callsrun.txt" | cut -c1-200; }
 m=$("${RUN[@]}" run 2000 "$OUT/calls" 2>&1 | tail -1)
 checks=$((checks+1)); [ "$m" = "exit 22" ] || bad "the model's run of the program's file is not exit 22: $m"

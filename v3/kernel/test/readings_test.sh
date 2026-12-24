@@ -117,7 +117,7 @@ checks=$((checks+1)); if grep -q '^BOTH ' "$OUT/plain.txt"; then bad "a load wit
 
 # ---- (3) the classifier's program, run
 printf '%s\n' 'Nat.sub: ok' 'Int.ediv: ok' 'Int.emod: ok' 'natAbs then Nat.sub: ok' 'a comparison is a Bool: ok' 'a derived equality: ok' 'a lifted lambda: ok' 'a package: ok' 'numeral rows: ok' 'ok' > "$OUT/want.txt"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run pins.readings.main.main v3/std/text $F > "$OUT/run.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run pins.readings.main.main $F > "$OUT/run.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || bad "the run failed (exit $rc)"
 checks=$((checks+1)); cmp -s "$OUT/run.txt" "$OUT/want.txt" || { bad "the run's lines are not the ten expected"; cut -c1-200 "$OUT/run.txt" | head -10; }
 
@@ -144,7 +144,7 @@ done
 # states definitions in full, and a view's definitions are made under the flag too
 checks=$((checks+1)); if grep -Eq "^(DEFINE|REFUSE) $B\." "$OUT/b_unchecked.txt"; then bad "a load under --unchecked defines or refuses a fn of the fixture"; grep -E "^(DEFINE|REFUSE) $B\." "$OUT/b_unchecked.txt" | head -3 | cut -c1-300; fi
 printf '%s\n' 'total: ok' 'integers where naturals are declared: their numbers' > "$OUT/b_want.txt"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --run pins.readings.build.main v3/pins/readings/build.shard v3/std/text > "$OUT/b_run.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --run pins.readings.build.main v3/pins/readings/build.shard > "$OUT/b_run.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || bad "the run under --unchecked failed (exit $rc)"
 checks=$((checks+1)); cmp -s "$OUT/b_run.txt" "$OUT/b_want.txt" || { bad "the run under --unchecked does not print the two lines expected"; cut -c1-200 "$OUT/b_run.txt" | head -5; }
 P='pins\.readings\.build_proof'

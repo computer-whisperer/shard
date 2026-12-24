@@ -314,9 +314,16 @@
   (exit 2
     (write_line (append (utf8 "LOAD: ") (counts_line s)) (print_init s (print_recs (records s) w)))))
 
+;; the files loaded, and where the load is clean what `entries` reach linked (None: every
+;; program): the implementation behind each view a program about to leave still stands at,
+;; checked on its own (the view's `program_linked`) — no command line names its directory
+(fn linked_files ((s0 Session) (files (List (List Int))) (entries (Option (List Name))) (w World))
+  (Prod Session World)
+  (match (load_files s0 files w)
+    ((Prod.mk s w1) (if (< 0 (failures s)) (Prod.mk s w1) (program_linked s entries w1)))))
 ;; a clean load, then the canonical text of the program it yielded
 (fn main_dump ((s0 Session) (files (List (List Int))) (facts (List Int)) (w World)) World
-  (match (load_files s0 files w)
+  (match (linked_files s0 files none w)
     ((Prod.mk s w2)
      (if (< 0 (failures s)) (failed_load s w2)
      (print_lines (program_text s) (write_facts s facts w2))))))
@@ -335,7 +342,7 @@
     ((cons x r) (print_lines r (write_line x w)))))
 ;; a clean load, then the closure's C text written under DIR; `main` is the first file's
 (fn main_emit ((s0 Session) (files (List (List Int))) (dir (List Int)) (w World)) World
-  (match (load_files s0 files w)
+  (match (linked_files s0 files none w)
     ((Prod.mk s w2)
      (if (< 0 (failures s)) (failed_load s w2)
      (match
@@ -356,13 +363,14 @@
                      (append (utf8 " modules=")
                        (append (show_nat nmod) (append (utf8 " declarations=") (show_nat ndecl))))))))
              (print_kept (records s) w3))))))))))
-;; the KEPT records of a load: what became of each directory's check under --kept, which a
-;; build says before its EMIT line
+;; the REACH and KEPT records of a load: each directory linked by reach, and what became of
+;; each directory's check under --kept, which a build says before its EMIT line
 (fn print_kept ((rs (List Rec)) (w World)) World
   (measure (struct rs))
   (match rs
     (nil w)
     ((cons (RKept d k m) r) (print_kept r (write_line (record_line (RKept d k m)) w)))
+    ((cons (RReach d) r) (print_kept r (write_line (record_line (RReach d)) w)))
     ((cons _ r) (print_kept r w))))
 ;; every file written under DIR; the first path that cannot be written
 (fn write_under ((dir (List Int)) (fs (List (Prod (List Int) (List Int)))) (w World))
@@ -401,7 +409,7 @@
    (low Bool)
    (w World))
   World
-  (match (load_files s0 files w)
+  (match (linked_files s0 files (some (list entry)) w)
     ((Prod.mk s w2)
      (if (< 0 (failures s)) (failed_load s w2)
      (match (program_run s entry argv fuel trace low w2)

@@ -540,12 +540,10 @@ entries are explained under "Measured" at the end.
     `kept_missing` by it, their statements unchanged, and any later change of the text
     module's view would have staled them again. A proof library that holds no string
     literal sees no view of the text module.
-  - THE IMPLEMENTATION IS LINKED BY A ROOT, as every view's is: the view is given on
-    demand, and a program that makes a text runs where `v3/std/text` is among the load's
-    roots. `v3/build.sh` gives a build that root (and the library's root to a root other
-    than `v3`); the tests' command lines name it, first — some sixty in twenty-odd scripts —, a plain load of a file
-    whose proofs run a tactic library that holds a literal among them. Not built, and put
-    to the owner with the switch: the load linking the module by itself (`OPEN.md` §3).
+  - THE IMPLEMENTATION IS LINKED BY REACH, as every view's is (the entry below): the view
+    is given on demand, and no command names `v3/std/text`. As first built the module's
+    directory was named as a root on every command that ran a program, before the file —
+    some eighty mentions in twenty-seven scripts —, which the owner turned down.
   Not built: a record of a file's check under `--proved` for a file that holds a literal,
   which sees a view (`OPEN.md` §3).
 - THE LIBRARY'S ROOT (2026-12-23; `LAW.md` §6, 61: "For how to find the text module, your
@@ -583,6 +581,54 @@ entries are explained under "Measured" at the end.
     §1). Not built: a library's root anywhere on the host, which wants the loader's paths
     reworked for the root as well.
   Turned down: the 46 pins moved under the tree's root — the other option put.
+- ★ A PROGRAM IS LINKED BY REACH; NOBODY NAMES A DIRECTORY TO RUN ONE (2026-12-24; `LAW.md`
+  §6, 61; `LANGUAGE.md`, "Linked by reach"). The owner, of the switch as first built: "A
+  custom flag to point the interpreter at the string module specifically is a bit odd, and
+  the best comparison I have off the cuff is rust's `core`. Shard does have a degree of
+  freedom past that, but we don't want to make everyday use unnecessarily clunky." Put to
+  them as one rule for every view, not a rule for text — proving needs only the view; a
+  program that leaves a load is linked by what it reaches, each such view's implementation
+  checked on its own; naming a directory is the override and no obligation —: "agreed,
+  let's push this to both remotes and build it" (a bare assent: a checkpoint). The rule it
+  replaces was older than text: an implementation was linked only where its directory was a
+  root, and `v3/build.sh` had guessed the roots of a build from three marker functions in
+  the Rust reader's dump (`extra_roots`, deleted), where the trusted Rust reader itself
+  links every view it loads. The agent's choices in building it:
+  - ONE CALL OF THE TOOLCHAIN'S VIEW, `program_linked`, asked before a program leaves; the
+    eight places one leaves (`program_text`, `program_c`, `program_run`, `program_value`,
+    `tactic_run`, a search's ground) stay pure and link what the session holds by then.
+    Not the linking folded into each of them: five signatures would gain a World and a
+    session handed back, in files of three owners. The commands ask: `load` (a run: the
+    entry; a dump, an emit: every program) and `prove` (the tactic function, at the
+    question). NOT `find`: a view's function with no implementation among the roots is an
+    unknown it may be asked for (`--hole`), which linking every view would define or, where
+    the directory holds no implementation, fail on; its subject's directories are named
+    to it as before, the text module's too where a subject makes a text — no subject of the
+    tree does.
+  - WITHIN REACH is read off the linked table: the functions the entries call and theirs
+    (`reach_within`, a definition), and of those the ones the table still holds as a
+    view's `sig`. So a view the entry does not reach is not checked — a file that imports
+    a large view to prove against it runs without paying for its implementation —, and a
+    load that leaves no program reads none. Not every view the load read, which is the
+    Rust reader's rule: the two agree where every program is printed (a dump, an emit).
+  - THE CHECK IS A KEPT CHECK'S: the fresh start (`kc_start`), the directory its one
+    root — under `--kept` the kept check itself, else the same check with no record
+    (`own_check`). Nothing new stands between a consumer and an implementation: the load
+    rests on it as on a kept check, the modules both read are compared, and THE LINK
+    REFUSES SUCH A LOAD (`link_kept`). So K's join of theorems still names its
+    directories, and a directory named as a root is still checked in a fork of the load,
+    on its consumer's line (`OPEN.md` §1): the compile step's sessions and their kept
+    proofs are untouched. Not a named directory checked on its own as well: the link
+    would then take an implementation from another lineage of K's environments, which is
+    the trust base's and the owner's (`LAW.md` §6, 23 and 40).
+  - A `REACH DIR` record, then the check's lines; a check that does not pass is the
+    load's failure and nothing runs.
+  - A BUILD NAMES NO DIRECTORY: an emit prints every program, its `REACH` lines are the
+    directories whose files enter the binary's stamp, and a checked build keeps the
+    checks of whatever it links.
+  Not built, nobody needing it: a second implementation for a view, named by whoever owns
+  a build (`LAW.md` §6, 42, its open point). Turned down with it: a prelude that opens the
+  library's names in every file — the precedence ruling 11 refuses.
 - A MODULE MADE IN MEMORY IS GIVEN THE TEXT MODULE, AND NO PROGRAM IS ASKED FOR IT
   (2026-12-23; `META.md` §4.2). Forms added to a module a program makes are asked as a
   file's are, and the import goes with the first list that holds a literal (`mod_add`,

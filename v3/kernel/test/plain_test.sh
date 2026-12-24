@@ -35,7 +35,7 @@
 #               evidence, the opaque type a structure of the implementation made by its
 #               constructor under a `dif`, the view's definitions run as the programs the
 #               implementation realizes them by, a function by a measure that matches on
-#               what three others answered; read both ways too, the directory a root
+#               what three others answered; read both ways too, no directory named
 #             — v3/pins/readings/structure.shard and v3/pins/loader/struct_proj: a
 #               `structure` in programs, which the reader reads off its form where the
 #               loader asks K — a type of a program on its first citation, its constructor
@@ -52,8 +52,11 @@
 #               descent's proof that load passes over as well
 #             — v3/pins/loader/view_order_type: a consumer read after its directory's check
 #               is read against the view, as one read before it — the two orders' programs
-#               one text, the reader's, under both loads; and a function or a constructor
+#               one text, the reader's, under both loads, and the text of the load given
+#               no directory at all, which links it by reach; and a function or a constructor
 #               the view does not show refused in both orders by both loads
+#             — v3/pins/reach/clean.shard: a view's implementation that consumes another
+#               view, neither directory named
 #             — v3/pins/readings/far_text, a root that holds no library: every path under
 #               `std/` read under the library's root by both (`--std-root`), a literal's
 #               text module among them; read both ways too, and run by both
@@ -84,13 +87,13 @@ failed=0; checks=0
 s=$(date +%s)
 
 # ROOT FILE DIR…: the loader's dump in $d/L and its facts in $d/facts, the reader's dump in
-# $d/R, what it left unread in $d/E, its exit code in $rc. TEXT=1: the closure makes a text —
-# it holds a string literal —, and the loader is given the text module's directory, which
-# links the module's implementation as the reader links every view it reads; given FIRST, so
-# that the module is checked before a file that realizes one of Init's list functions itself
+# $d/R, what it left unread in $d/E, its exit code in $rc. No directory is named for a view the
+# closure consumes: a dump prints every program, so the loader links the implementation
+# behind each view by itself, checked on its own (LINKED BY REACH), as the reader links every
+# view it reads. A DIR given is one a row means to name
 both() {
   local root=$1 file=$2; shift 2
-  "$EVAL" direct v3/tools/load.shard --root "$root" $INIT ${UNCHECKED:-} ${STDROOT:-} --facts "$d/facts" --dump ${TEXT:+v3/std/text} "$file" "$@" > "$d/L" 2>&1 \
+  "$EVAL" direct v3/tools/load.shard --root "$root" $INIT ${UNCHECKED:-} ${STDROOT:-} --facts "$d/facts" --dump "$file" "$@" > "$d/L" 2>&1 \
     || { echo "plain_test: load --dump failed on $file"; head -3 "$d/L"; return 1; }
   "$RUST" dump --root "$root" --facts "$d/facts" ${STDROOT:-} "$file" > "$d/R" 2> "$d/E"; rc=$?
 }
@@ -118,7 +121,7 @@ cp "$d/facts" "$d/calc.facts"
 complete v3 v3/std/mem.shard
 complete v3/pins/loader/record_basic v3/pins/loader/record_basic/main.shard
 complete v3/pins/loader/view_basic v3/pins/loader/view_basic/main.shard v3/pins/loader/view_basic/lib
-TEXT=1 complete v3 v3/tools/shardfmt/fmt.shard v3/tools/shardfmt/print v3/tools/shardfmt/reads
+complete v3 v3/tools/shardfmt/fmt.shard
 # a function that takes a function: its instances read from its source — a name, a partial
 # application, a lambda, an operation of Init, a template that passes its function on
 complete v3 v3/pins/readings/build_proof.shard
@@ -135,26 +138,26 @@ UNCHECKED=--unchecked complete v3 v3/pins/readings/realize_own.shard
 # the library's own text (std/text, a module behind a view): a text made by its constructor
 # under a `dif`, its proof a theorem at the test's evidence; the view's definitions realized
 # by the implementation; a function by a measure that matches on what three others answered
-complete v3 v3/examples/text/module_main.shard v3/std/text
-UNCHECKED=--unchecked complete v3 v3/examples/text/module_main.shard v3/std/text
+complete v3 v3/examples/text/module_main.shard
+UNCHECKED=--unchecked complete v3 v3/examples/text/module_main.shard
 # a string literal is the library's text: the call of the text module's function at the bytes
 # written, in a plain file that is given the module's view and in an implementation behind a
 # view that names no text
-complete v3 v3/examples/text/literal_main.shard v3/examples/text/banner v3/std/text
+complete v3 v3/examples/text/literal_main.shard
 cp "$d/facts" "$d/literal.facts"
-UNCHECKED=--unchecked complete v3 v3/examples/text/literal_main.shard v3/examples/text/banner v3/std/text
+UNCHECKED=--unchecked complete v3 v3/examples/text/literal_main.shard
 # a root that holds no library, read under the library's root (`--std-root`, the loader's flag
 # and the reader's): the library's plain files, which the program imports by `std/…` from its
 # own root, and the text module it is given for its literals — the module's directory named
 # to the loader by the path it has on the host
 FAR=v3/pins/readings/far_text
-STDROOT="--std-root v3" complete $FAR $FAR/main.shard v3/std/text
+STDROOT="--std-root v3" complete $FAR $FAR/main.shard
 cp "$d/facts" "$d/far.facts"
-STDROOT="--std-root v3" UNCHECKED=--unchecked complete $FAR $FAR/main.shard v3/std/text
+STDROOT="--std-root v3" UNCHECKED=--unchecked complete $FAR $FAR/main.shard
 # the library's root and the files spelled another way — a leading `./`, a `..` that leads
 # back, a slash at the end — are the same load, to the reader as to the loader: each compares
 # a path by its parts from the working directory
-STDROOT="--std-root ./v3/../v3/" complete $FAR ./$FAR/main.shard ./v3/std/text
+STDROOT="--std-root ./v3/../v3/" complete $FAR ./$FAR/main.shard
 # and a library's root that names no directory under the working directory — absolute,
 # climbing above it, empty — is refused by the reader as by the loader (std_test.sh)
 for bad in "/tmp" "../x" ""; do
@@ -164,9 +167,9 @@ for bad in "/tmp" "../x" ""; do
   else echo "plain_test: the library's root '$bad' is not refused by the reader (exit $rc)"; head -2 "$d/E"; failed=$((failed+1)); fi
 done
 # a `structure` in programs: an E type on its first citation, read off its form
-TEXT=1 complete v3 v3/pins/readings/structure.shard
+complete v3 v3/pins/readings/structure.shard
 cp "$d/facts" "$d/structure.facts"
-TEXT=1 UNCHECKED=--unchecked complete v3 v3/pins/readings/structure.shard
+UNCHECKED=--unchecked complete v3 v3/pins/readings/structure.shard
 complete v3/pins/loader/struct_proj v3/pins/loader/struct_proj/main.shard
 # a view's function that takes evidence, a view's opaque type that holds an invariant, an
 # implementation's function by a measure with its descent proven beside it, and a view that
@@ -188,6 +191,10 @@ for u in "" --unchecked; do
   if "$EVAL" direct v3/tools/load.shard --root $O $INIT $u --dump $O/box $O/main.shard > "$d/L2" 2>&1 && cmp -s "$d/L" "$d/L2"; then
     echo "plain_test: $O ${u:-checked}: the directory given first, the same $(wc -l < "$d/L2") declarations"
   else echo "plain_test: $O ${u:-checked}: the directory given first, another program or no load"; diff "$d/L" "$d/L2" | head -6 | cut -c1-200; failed=$((failed+1)); fi
+  checks=$((checks+1))
+  if "$EVAL" direct v3/tools/load.shard --root $O $INIT $u --dump $O/main.shard > "$d/L2" 2>&1 && cmp -s "$d/L" "$d/L2"; then
+    echo "plain_test: $O ${u:-checked}: the directory not given, linked by reach, the same $(wc -l < "$d/L2") declarations"
+  else echo "plain_test: $O ${u:-checked}: the directory not given, another program or no load"; diff "$d/L" "$d/L2" | head -6 | cut -c1-200; failed=$((failed+1)); fi
   for c in "private peek" "ctor open"; do
     set -- $c
     for roots in "$O/$1.shard $O/box" "$O/box $O/$1.shard"; do
@@ -198,6 +205,11 @@ for u in "" --unchecked; do
     done
   done
 done
+# LINKED BY REACH: a consumer of a view whose implementation consumes another view, no
+# directory named — the loader links both by itself, the consumed one through the other's
+# check, and its program is the reader's (v3/pins/reach; reach_test.sh)
+complete v3 v3/pins/reach/clean.shard
+UNCHECKED=--unchecked complete v3 v3/pins/reach/clean.shard
 # a view that registers a decision at two instances of one type (`(Box Nat)`, `(Box Int)`): the
 # reader calls a registered decision only where neither operand is seen at another type, and
 # leaves the two functions where one is — a numeral inside a constructor, read as a `Nat`
@@ -211,8 +223,8 @@ UNCHECKED=--unchecked complete v3 v3/pins/readings/big_literal.shard
 # `List` of its own and a function of its own under the module's dotted name reads its
 # literal as every file does, in the load that checks, in the reading of programs alone and
 # in the reader — the last two had resolved both spellings through the file's scope
-TEXT=1 complete v3 v3/pins/readings/own_list_text.shard
-TEXT=1 UNCHECKED=--unchecked complete v3 v3/pins/readings/own_list_text.shard
+complete v3 v3/pins/readings/own_list_text.shard
+UNCHECKED=--unchecked complete v3 v3/pins/readings/own_list_text.shard
 # `__big` is the reader's own word — an integer past its parser's range stands in its forms as
 # `(__big "DIGITS")` —: a source that writes the symbol is read by the loader as any name and
 # REFUSED by the reader, which had read a list so headed as the integer in its quotes. And a
@@ -231,7 +243,7 @@ refused_by_reader v3/pins/readings/bracket_word.shard 'a bracket outside a strin
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
-TEXT=1 partial 139 152 8 3 v3 v3/pins/readings/main.shard
+partial 139 152 8 3 v3 v3/pins/readings/main.shard
 
 # the run: one line of the differential's inputs per argument
 checks=$((checks+1))
@@ -248,7 +260,7 @@ else echo "plain_test: the run differs"; diff "$d/want" "$d/got" | head -6; fail
 # the literal example's run: the reader's program writes what the loader's does
 checks=$((checks+1))
 F=v3/examples/text/literal_main.shard
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.literal_main.main "$F" v3/examples/text/banner v3/std/text > "$d/want" 2>&1; wrc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.literal_main.main "$F" > "$d/want" 2>&1; wrc=$?
 "$RUST" direct --root v3 --facts "$d/literal.facts" "$F" > "$d/got" 2>&1; grc=$?
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the literal example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 5 ]; then echo "plain_test: the literal example on the closure the reader read: the loader's run, 5 lines"
@@ -256,7 +268,7 @@ else echo "plain_test: the literal example's run differs"; diff "$d/want" "$d/go
 
 # the run of the program whose root holds no library: one line, the same from both
 checks=$((checks+1))
-"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root v3 --run main.main $FAR/main.shard v3/std/text > "$d/want" 2>&1; wrc=$?
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root v3 --run main.main $FAR/main.shard > "$d/want" 2>&1; wrc=$?
 "$RUST" direct --root $FAR --facts "$d/far.facts" --std-root v3 $FAR/main.shard > "$d/got" 2>&1; grc=$?
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the run under a library's root failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got" && [ "$(cat "$d/got")" = "hello from afar" ]; then echo "plain_test: a program whose root holds no library, on the closure the reader read under the library's root: the loader's line"
@@ -265,7 +277,7 @@ else echo "plain_test: the run under a library's root differs"; diff "$d/want" "
 # the structure pin's run: every check's line, the same from both
 checks=$((checks+1))
 F=v3/pins/readings/structure.shard
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run pins.readings.structure.main v3/std/text "$F" > "$d/want" 2>&1; wrc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run pins.readings.structure.main "$F" > "$d/want" 2>&1; wrc=$?
 "$RUST" direct --root v3 --facts "$d/structure.facts" "$F" > "$d/got" 2>&1; grc=$?
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the structure pin's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif ! cmp -s "$d/want" "$d/got"; then echo "plain_test: the structure pin's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1))

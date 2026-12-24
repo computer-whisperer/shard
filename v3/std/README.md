@@ -251,9 +251,9 @@ descent `drop?_lt`. The lists' programs are `list.shard`'s.
 
 **A string literal is this type**, in every file, and the toolchain's sources stand on it:
 K's names (`v3/kernel/sym.shard`), every printer's text, the facilities' messages. A file
-that holds a literal is given the view without an import; its program runs where the
-module's directory is among the load's roots, named before the file (`docs/LANGUAGE.md`, "A
-string literal is the library's text"; `docs/OPEN.md` §1 and §3).
+that holds a literal is given the view without an import, and its program runs with no
+directory named: the loader links the module's implementation by reach, as every view's
+(`docs/LANGUAGE.md`, "A string literal is the library's text", "Linked by reach").
 
 `list.shard` holds no string literal and must hold none: the module's implementation imports
 it, and a file that holds a literal is given the module — the two would import each other.

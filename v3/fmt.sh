@@ -37,7 +37,7 @@ gated() { git ls-files 'v3/*.shard' | grep -v -e '\.auto\.shard$' -e '^v3/kernel
 fix=0; [ "${1:-}" = "--fix" ] && { fix=1; shift; }
 now=$(v3/build.sh --stamp shardfmt)
 if [ ! -x "$BIN" ] || [ -z "$now" ] || [ "$now" != "$(cat "$BIN.stamp" 2>/dev/null)" ]; then
-  v3/build.sh $T/shardfmt.shard "$BIN" $T/print $T/reads > /dev/null || { echo "v3/fmt.sh: the formatter did not build (v3/bin/shardfmt.build.log)" >&2; exit 2; }
+  v3/build.sh $T/shardfmt.shard "$BIN" > /dev/null || { echo "v3/fmt.sh: the formatter did not build (v3/bin/shardfmt.build.log)" >&2; exit 2; }
 fi
 whole=0
 if [ $# -eq 0 ]; then whole=1; mapfile -t files < <(gated); else files=("$@"); fi

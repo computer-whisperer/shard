@@ -350,16 +350,18 @@ gated. Comments are kept as written. Nothing checks the order of a file's direct
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)        # the export and its index
 E=./rust_bootstrap/target/release/eval; I="--init $EXPORT --init-index $INDEX"
 $E direct v3/tools/load.shard --root v3 $I FILE [DIR…]                        # check; prints the records
-$E direct v3/tools/load.shard --root v3 $I --run MODULE.main v3/std/text FILE [DIR…] -- ARG…   # run main (v3/std/text: the text of its string literals)
+$E direct v3/tools/load.shard --root v3 $I --run MODULE.main FILE -- ARG…       # run main; what it reaches behind a view is linked by the loader
 $E direct v3/tools/prove.shard --root v3 $I FILE                                  # write FILE's sidecar
-v3/build.sh FILE OUT [--native] [--root v3] [DIR…]                             # a native binary at OUT
+v3/build.sh FILE OUT [--native] [--root v3]                                    # a native binary at OUT
 ```
 
 `v3/bin/load ARG…` and `v3/bin/prove ARG…` are the same two programs compiled
 (`v3/build.sh --all` builds them): the same arguments and records, faster. The compiled loader
-differs from the bootstrap at one edge, an integer past 2^3840 (`OPEN.md` §1). `DIR…` are the
-view directories whose implementations the program links
-(`v3/tools/shardfmt/print v3/tools/shardfmt/reads`). A load's summary line is
+differs from the bootstrap at one edge, an integer past 2^3840 (`OPEN.md` §1). `DIR…` are view directories
+whose implementations a load is to CHECK and print the records of
+(`v3/tools/shardfmt/print v3/tools/shardfmt/reads`); a run and a build name none — what the
+program reaches behind a view is linked by the loader itself (`LANGUAGE.md`, "Linked by
+reach"). A load's summary line is
 `LOAD: modules N … runnable R  refused X  pending P … errors E`; a clean file has zeros for
 refused, pending and errors. Files are named by paths under the working directory: a scratch file
 goes inside `v3/`.
@@ -381,7 +383,7 @@ written: build again.
 
 **Every build of your program is checked.** `v3/build.sh` has no flag that skips the check,
 and it refuses a word beginning with `--` that it does not know, so none reaches the loader's
-command. For a program that links a view (`DIR…`), the implementation behind the view is
+command. For a program that consumes a view, the implementation behind the view is
 checked once and kept (`v3/build.sh --keep`; `v3/bin/kept/`): a client of `v3/meta`'s view
 builds in about half a minute on the kept checks, and in about three minutes the one time
 they are made (`--native`, the dev box).
@@ -429,16 +431,13 @@ import and `use` that reach it; `a` and `b` are type parameters, which a call do
 Bytes become a text by `Text.fromUTF8?`, and a text something `write` takes by `(Bytes.ofNats (Text.toUTF8 s))` (`v3/std/text`, below): this file names no text and imports no module, so that the proof libraries above it see no view by it.
 
 **`v3/std/text`**, a module behind a view: the library's own text. `(import "…/std/text")`
-names the DIRECTORY, `(use std.text)` opens it, and the loader is given the directory with
-the root file, `v3/build.sh` giving a build it itself (§8). `Text` is opaque: a consumer makes one by the functions
+names the DIRECTORY, and `(use std.text)` opens it. `Text` is opaque: a consumer makes one by the functions
 below and knows it by its bytes, a `(List Nat)`. A string literal IS this type (`LAW.md` §6,
 61), and a file that holds one needs no import of the module — it writes `(use std.text)`
 where it NAMES the type or a function (`v3/examples/text/literal_main.shard`; `LANGUAGE.md`,
-"A string literal is the library's text"). The program of such a file runs where the module
-is linked: the loader is given `v3/std/text` BEFORE the root file for a run or a dump —
-`load --run M.main v3/std/text FILE` —, and for the load of a file whose proofs run a tactic
-library that holds a literal; `v3/build.sh` gives a build the directory itself
-(`LANGUAGE.md`, "A string literal is the library's text"). A program whose root is not the tree's reads the library under the
+"A string literal is the library's text"). The program of such a file runs with no directory named: a run, a dump, a build and
+`prove` link the module's implementation themselves, as they do for every view a program
+reaches (`LANGUAGE.md`, "Linked by reach"). A program whose root is not the tree's reads the library under the
 library's root — `--std-root v3` to the loader and to the Rust evaluator — and imports it by
 `std/…` from its own root (`v3/pins/readings/far_text`). `(if (= s t) X Y)` at two texts is the decision the view registers.
 An offset counts BYTES.

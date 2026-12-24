@@ -178,7 +178,7 @@ checks=$((checks+1)); [ -z "$lean" ] || bad "the text module's own files cite Le
 # text with a character of two bytes cut inside it, at a boundary and past its end; a split at
 # a separator of one byte, of two bytes, at an empty one and of an empty text
 printf 'h\xc3\xa9llo\n\xf4\x8f\xbf\xbf\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nn = 1234567, bytes 7\nn = -42, bytes 3\n0\nsame\ndiffer\nequal\nunequal\nyes no\nno yes\nno no\nyes no\nyes yes\n[name] -\n- [a]\n-\n[h\xc3\xa9]\n[llo]\n-\nkernel|k|tc\n|a||b|\na||b|c\nabc\n\n' > "$OUT/module.want"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.module_main.main "$MOD" v3/std/text > "$OUT/module.got" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.module_main.main "$MOD" > "$OUT/module.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/module.want" "$OUT/module.got" || { bad "the text module's example does not write what it should (exit $rc)"; head -8 "$OUT/module.got" | cut -c1-200; }
 # a string literal is the library's text (docs/LAW.md §6, 61): a plain file that imports no
 # text module is given its view, and so is an implementation behind a view that names no
@@ -195,7 +195,7 @@ done
 checks=$((checks+1)); grep -qxF "DISCHARGE examples.text.banner.banner_size_is proved" "$OUT/literal.txt" || bad "the literal example: the module beside it does not prove what its literal measures"
 checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/literal.txt" | grep -vc ' params=$')" = 0 ] || bad "the literal example: a declaration is linked on a parameter still"
 printf 'hello, world!\nplain\naccented\nempty\n8\n' > "$OUT/literal.want"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.literal_main.main "$LIT" v3/examples/text/banner v3/std/text > "$OUT/literal.got" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.literal_main.main "$LIT" > "$OUT/literal.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/literal.want" "$OUT/literal.got" || { bad "the literal example does not write what it should (exit $rc)"; head -6 "$OUT/literal.got" | cut -c1-200; }
 # the library's root (`--std-root`): a root that holds no `std` reads the library there — the
 # plain files its program imports and the text module it is given for a literal —, under the

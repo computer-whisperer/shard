@@ -84,7 +84,7 @@ echo "shardfmt_test: the command line — the usage five ways, a missing file, -
 # ---- (3) the driver's run of the program against the binary
 for in in $T/test/scenarios/*.in; do case $(basename "$in") in refuse_*) ;; *) cat "$in"; echo;; esac; done > "$OUT/all.shard"
 s=$(date +%s)
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run tools.shardfmt.shardfmt.main $T/shardfmt.shard $T/print $T/reads v3/std/text -- "$OUT/all.shard" > "$OUT/driver" 2> "$OUT/driver.err"; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run tools.shardfmt.shardfmt.main $T/shardfmt.shard -- "$OUT/all.shard" > "$OUT/driver" 2> "$OUT/driver.err"; rc=$?
 "$FMT" "$OUT/all.shard" > "$OUT/native"; rn=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && [ "$rn" = 0 ] || { bad "the scenarios in one file: the driver exit $rc, the binary exit $rn"; head -2 "$OUT/driver" | cut -c1-200; }
 checks=$((checks+1)); [ -s "$OUT/native" ] && cmp -s "$OUT/driver" "$OUT/native" || { bad "the driver's text is not the binary's"; diff "$OUT/driver" "$OUT/native" | head -4 | cut -c1-200; }
