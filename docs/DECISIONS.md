@@ -5478,39 +5478,39 @@ entries are explained under "Measured" at the end.
    give it a gate." The departure, reported with the build: the cases of middle size are
    builds measured by a script, and the gate's new theorems are of middle size in ways
    applied, not in cost. Every choice here is the builder's: checkpoints.)
-- LEMMAS OF SOME TIES ALONE ARE SAID IN THE BUILD PROGRAM (`v3/compile/claim_build.shard`
-   `kit_serves`, `cb_kit_serving`, `cb_serves_none`): `(kit_serves MODULE TIES LEMMAS)` is
-   rows for a kit's first table, one a tie, under a key no statement form has (`serves.` and
-   the theorem's whole name), which the walk therefore does not see; at a question the
-   build sets the lemmas of the rows of the theorem asked after the kit's own, and a
-   theorem no row names — and every fact the build makes of the meaning — has the kit's
-   own alone. Explicit (`LAW.md` §5): which ties a lemma serves is written by the kit's
-   author and found by nothing; a tie that lacks a lemma is left open, which a build says.
-   Not a HINT ON THE TIE, `(kit NAME…)` over groups a build program names, which is how
-   it was first built: the sentence put to the owner says the build file, and the compile
-   session's reasons stand — a claim stays code, statement, split, `uses` and `open`, read
-   without its build program, and the producers' brief is as it was; a program takes the
-   change in one file; and a name that fits nothing can be refused before the first
-   question, where a hint that names no group shows as a tie left open minutes later. Not
-   a tie that lists its lemmas by name: twenty to forty names a tie, most of them shared.
-   Not a group with a name: a row names its tie. Not a row that names no theorem asked
-   passed over in silence: the file is not built, `not built: the kit serves NAME, and
-   MODULE asks no theorem of that name`, before its first question — of the file's own
-   module alone, since one kit may build several claims. Not the search's own doing: what
-   it could leave out exactly, and that the order of a lemma's premises is not the cost,
-   are in Measured ("The lexer's loop under parts of its kit"). A QUESTION'S NAME is read
-   off the forms the build hands in — the theorems whose proof is `auto`, in their order,
-   a question taken for the next of them where its hints are that theorem's
-   (`cb_questions`, `cb_q_name`) —, the view asking with a goal and hints and no name; a
-   call of the view that says it would take that reading's place, and is the toolchain's.
-   The lemmas a row gives stand AFTER the kit's own, so a lemma moved into a row is tried
-   later than it was by the ties it serves: the lexer's eleven other ties and its file's
-   theorem print the lines they printed. (2026-12-21, on "Let's do 1 first", option 1 as
-   put to the owner: "Explicit scopes (recommended). A program's build file says which
-   proofs a group of lemmas serves; other proofs do not see them." An assent to a
-   recommendation: a checkpoint. The builder's and the compile session's between them,
-   not put to the owner one by one: the row's form, the refusal, the order, that the facts
-   take none. Measured in "Measured".)
+- LEMMAS OF SOME TIES ALONE: A MODULE'S KIT IS THE SCOPE, AND NO ROWS IN A BUILD PROGRAM.
+   A lemma in a kit's list is tried on every goal of every tie its key fits, the ties of
+   other functions' code among them: a third of the lexer's loop was lemmas of the code
+   that writes its tokens out and of its entry (Measured, "The lexer's loop under parts of
+   its kit"). What keeps a lemma from a tie it does not serve is the module — code whose
+   proofs are costly stands behind a view with a build and a kit of its own
+   (`v3/compile/examples/lex/lexer`, `examples/flat/parser`; `LAW.md` §6, 63), and the
+   lemmas of the program around it are not in that kit. NOT ROWS IN A BUILD PROGRAM by
+   which a list of lemmas serves named ties, `(kit_serves MODULE TIES LEMMAS)`, which
+   were built (2026-12-21, on "Let's do 1 first", option 1 as put to the owner: "Explicit
+   scopes (recommended). A program's build file says which proofs a group of lemmas
+   serves; other proofs do not see them." An assent to a recommendation: a checkpoint)
+   and took a fifth to a quarter off the lexer's build, the same lines printed (Measured,
+   "Lemmas of some ties alone"): when the lexer's loop became a module no build program
+   of the tree had a row, and the rows went with what served them alone — the refusal of
+   a row that names a theorem its file does not ask, and the reading of a question's name
+   off the forms a build hands in. No design without a consumer (`LAW.md` §5). (Taken
+   out 2026-12-24 by the builder under that rule. That the rows had no caller was
+   reported to the owner by the compile session and by the search's, and no word
+   answered: the removal is the builder's, and cheap to reopen.) Within
+   one claim every tie tries the whole kit still (`OPEN.md` §1). What was chosen in
+   building the rows stands as reasons where a claim of many ties under one kit asks for
+   them again: the rows in the build program and not a hint on the tie, `(kit NAME…)`
+   over groups a build program names — a claim stays code, statement, split, `uses` and
+   `open`, read without its build program, and the producers' brief is as it was —; not
+   a tie that lists its lemmas by name, twenty to forty names a tie, most of them shared;
+   a row names its tie, no group with a name; a row that names no theorem asked is
+   refused before the file's first question, and not passed over in silence; a row's
+   lemmas stand after the kit's own; the facts a build makes of a meaning take none; and
+   a question's name is wanted from the view's call, which asks with a goal and hints
+   and no name. Not the search's own doing: what it could leave out exactly, and that
+   the order of a lemma's premises is not the cost, are in Measured ("The lexer's loop
+   under parts of its kit").
 - A MEANING'S TEST NO FACT SETTLES IS GIVEN TO ARITHMETIC, AND WHAT SETTLES A TEST STAYS THE
    WALK'S CHOICE (`v3/compile/walk.shard`, "a test the code did not make": `tw_settle_one`,
    `tw_summed`). In a branch of a test of the code, a test of the meaning is settled by a

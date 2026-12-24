@@ -423,11 +423,10 @@ it is linked with (`v3/compile/plat/whole`), a fifth to a third — the machine'
 a question's seconds by as much from one run to the next —, which a run asked to find
 searches again in every program linked with that view. Lemmas of other functions' proofs — of the code that writes the
 tokens out, of the entry's path and arguments —, were each tried on every goal of the
-lexer's loop its key fits: the lexer's build program now gives those lemmas to the ties
-they serve and keeps them from the loop's (`v3/compile/claim_build.shard` `kit_serves`),
-and its build went from 152.14 thousand million function entries to 121.28, printing the
-same lines (107.82 since the toolchain's elaborator walks only the open unknowns of a
-state).
+lexer's loop its key fits while the loop stood in the program's claim, a fifth of that
+build's work (`docs/DECISIONS.md`, Measured, "Lemmas of some ties alone"). The loop now
+stands in a module with a build and a kit of its own (`v3/compile/examples/lex/lexer`),
+and that kit holds none of them.
 
 What is tried on a goal: the hypotheses and the lemmas whose key fits, no lemma that must
 leave a premise where no level is left, no lemma with a premise only a fact closes where

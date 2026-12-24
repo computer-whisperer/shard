@@ -1288,17 +1288,11 @@ of the program.
   stays as written in the tie of code that calls it, where the goal must be what the
   callee's tie says. A name the claim's file does not read opens nothing and is said on a
   line.
-- LEMMAS OF SOME TIES ALONE (`claim_build.shard` `kit_serves`). A lemma in a kit's own list
-  is tried on every goal of every tie its key fits, the ties of other functions' code among
-  them. A build program gives a list of lemmas with the ties it serves —
-  `(kit_serves MODULE TIES LEMMAS)`, rows of the kit's first table, one a tie —, and those
-  lemmas stand after the kit's own in the walks of those theorems and in no other; the
-  facts a build makes of the meaning take none. A claim says nothing of it. A row that
-  names a theorem the claim's file does not ask stops the build before its first question,
-  with the name. The lexer's program kept the lemmas of the tokens written out and of the
-  entry's path and arguments from its loop's tie so, a fifth of its build's work, while
-  the loop stood in its claim; with the loop in a module of its own no build program of
-  the tree has such a row.
+- ONE KIT SERVES EVERY TIE OF A CLAIM. A lemma in a kit's list is tried on every goal of
+  every tie its key fits, the ties of other functions' code among them. What keeps a lemma
+  from a tie it does not serve is a MODULE: code whose proofs are costly stands behind a
+  view with a build and a kit of its own, and the lemmas of the program around it are not
+  in that kit (`examples/lex/lexer`, `examples/flat/parser`).
 - A LIBRARY'S OWN RULES OF A CALL (`heap.shard`; a kit hands them to `tie_rules_rel`). At a
   call a walk finds the callee's unknown values from the FACTS HELD, in the order a rule's
   premises stand, never from the goal. `rat_call_built` hands what a builder left as flat
