@@ -397,10 +397,11 @@ its prover or the toolchain changed (`bin/ci_record.sh`, the pass `finds`).
 
 | the build, asked to find | what it fills | function entries, thousand millions |
 |---|---|---|
-| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13 | 8.64 |
-| `lex` (`examples/lex`: 27 questions, the formatter's lexer as a program that reads a file of any size and writes its tokens, linked with four views) | 27 filled, K accepts 25 | 107.82; 16 min 17 s beside other builds |
-| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7 | 3.10 |
-| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 15.99 |
+| `up` (`v3/compile/examples/up`: 11 questions, a program that stores and writes) | 11 filled, K accepts 13 | 9.15 |
+| `lex/lexer` (`examples/lex/lexer`: 5 questions, the formatter's lexer as a module behind a view, its loop one tie split four times in a row) | 5 filled | 51.19; 4 min 56 s beside other builds |
+| `lex` (`examples/lex`: 33 questions — 20 its own, the program that reads a file of any size, calls that module and writes the tokens, and 13 of four of the five views it is linked with, the lexer's loop and the reader's among them) | 33 filled, K accepts 28 | 113.49; 10 min 42 s beside other builds |
+| `own` (`examples/own`: 7 questions, functions that write memory in place) | 7 filled, K accepts 7 | 3.30 |
+| `thrice` (`examples/thrice`: 19 questions, a pool's blocks taken and given back) | 19 filled, K accepts 21 | 17.18 |
 
 The work is in function entries as the runtime counts them (`SHARD_STATS=1`): the machine
 has other work on it, and its seconds are of no one load.
@@ -412,16 +413,19 @@ under real kits. One run each, beside other builds:
 
 | the build | whole | the loads | the questions | the longest question | the views' checks and the link |
 |---|---|---|---|---|---|
-| `own` | 14 s | 7 | 5 | 4 | 2 |
-| `up` | 50 s | 34 | 2, a view's own 2 | under 1 | 12 |
-| `thrice` | 74 s | 34 | 27, a view's own 1 | 13 | 11 |
-| `lex` | 977 s | 88 | 598, the views' own 271 | 544, and a view's own 201 | 20 |
+| `own` | 11 s | 6 | 4 | 3 | 1 |
+| `up` | 34 s | 24 | 1, a view's own 1 | under 1 | 8 |
+| `thrice` | 56 s | 26 | 21, a view's own 1 | 9 | 9 |
+| `lex/lexer` | 296 s | 11, its view's check among them | 285 | 273 | no link |
+| `lex` | 642 s | 39 | 76, the views' own 512 | 29, and two views' own 198 and 194 | 15 |
 
-A small program's build is its loads and K's checks, the search a fortieth to two fifths
-of it; the lexer's is TWO questions: its loop's tie, half the run, and the loop of the reader
-it is linked with (`v3/compile/plat/whole`), a fifth to a third — the machine's load moves
-a question's seconds by as much from one run to the next —, which a run asked to find
-searches again in every program linked with that view. Lemmas of other functions' proofs — of the code that writes the
+A small program's build is its loads and K's checks, the search a seventeenth to two fifths
+of it; the lexer's is TWO loops: the tie of its own loop, nine tenths of its module's build,
+and the loop of the reader (`v3/compile/plat/whole`). A run asked to find searches a view's
+questions again in every program linked with that view: of `lex`'s 642 s the two loops are
+392, its own twenty questions 76. The machine's load moves a question's seconds by a third
+from one run to the next — the lexer's loop was 273 s in its module's build and 198 in
+`lex`'s. Lemmas of other functions' proofs — of the code that writes the
 tokens out, of the entry's path and arguments —, were each tried on every goal of the
 lexer's loop its key fits while the loop stood in the program's claim, a fifth of that
 build's work (`docs/DECISIONS.md`, Measured, "Lemmas of some ties alone"). The loop now
