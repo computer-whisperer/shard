@@ -62,7 +62,7 @@ LOAD=(v3/bin/load --root v3 --init "$EXPORT" --init-index "$INDEX")
 P=say   # the meaning: cases.sh and says.shard are asked for `say`
 MODEL="$OUT/model"
 RUN=("$MODEL")
-SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard v3/os/world v3/std/text -- say)
+SAYS=("${LOAD[@]}" --run compile.test.says.main $C/test/says.shard v3/os/world -- say)
 # the views every session here rests on beside the library's own: the kernel's and the
 # platform module's
 VIEWS="v3/os/world $C/plat/io"

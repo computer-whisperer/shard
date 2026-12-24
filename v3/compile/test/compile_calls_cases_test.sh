@@ -25,7 +25,7 @@ FILES=()
 written() {
   local mod=$1; shift; local args=() n=0 c
   for c in "$@"; do args+=("$OUT/$mod$n" $c); FILES+=("$OUT/$mod$n"); n=$((n+1)); done
-  "${LOAD[@]}" --run compile.test.calls.calls_cases_main.main $C/test/calls/calls_cases_main.shard v3/std/text -- "$mod" "${args[@]}" > "$OUT/${mod}run.txt" 2>&1; rc=$?
+  "${LOAD[@]}" --run compile.test.calls.calls_cases_main.main $C/test/calls/calls_cases_main.shard -- "$mod" "${args[@]}" > "$OUT/${mod}run.txt" 2>&1; rc=$?
   checks=$((checks+1)); [ "$rc" = 0 ] || { bad "$mod: the files of the $# calls were not written (exit $rc)"; tail -3 "$OUT/${mod}run.txt" | cut -c1-200; }
 }
 line=0

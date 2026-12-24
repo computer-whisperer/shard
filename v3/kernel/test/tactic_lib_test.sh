@@ -34,8 +34,8 @@ bad() { echo "tactic_lib_test: $*"; fail=$((fail+1)); }
 # the tactic library holds string literals, which are the library's text: its code runs where
 # the text module is linked, so the module's directory is the FIRST root of every load here —
 # checked before the file whose proofs run the library
-load() { "$EVAL" direct v3/tools/load.shard --root v3 $INIT v3/std/text "$@"; }
-prove() { local m=(); [ "${1:-}" = --measure ] && { m=(--measure); shift; }; "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "${m[@]}" v3/std/text "$@"; }
+load() { "$EVAL" direct v3/tools/load.shard --root v3 $INIT "$@"; }
+prove() { local m=(); [ "${1:-}" = --measure ] && { m=(--measure); shift; }; "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "${m[@]}" "$@"; }
 NAMES="and_comm and_assoc de_morgan excluded le_self eq_self"
 MA=$(basename "$A"); MB=$(basename "$B")
 
