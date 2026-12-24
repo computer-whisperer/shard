@@ -13,11 +13,15 @@
 #            test/claim_build.sh with every check of it, the run asked to fill;
 #            NAME_claim.kept.auto.shard is written.
 #            `all`: the six directories, then every program of the sweep.
-# A run asked to fill replays every kept proof that still fits and closes its goal, searches
-# for the rest, and writes the module's file whole; a file whose proofs all stand is written
-# again byte for byte. DIRECTORIES ARE FILLED FIRST: a program's run replays the kept proofs
-# of the directories it links and fills none of them. The programs go V3_CLAIM_JOBS at a time
-# (test/claim_build.sh). After `v3/build.sh --all`. Exit: the targets that did not fill.
+# A run asked to fill replays every kept proof that still fits and closes its goal; where no
+# entry has a question's key it first runs the proof kept for the same statement under
+# ANOTHER key, and where that closes the goal keeps it under the present key, its text as it
+# was (a re-key: nothing searched — what a change of a key's form, or of something the key
+# counts and the proof does not use, asks for); it searches for the rest, and writes the
+# module's file whole; a file whose proofs all stand is written again byte for byte.
+# DIRECTORIES ARE FILLED FIRST: a program's run replays the kept proofs of the directories it
+# links and fills none of them. The programs go V3_CLAIM_JOBS at a time (test/claim_build.sh).
+# After `v3/build.sh --all`. Exit: the targets that did not fill.
 set -u
 cd "$(dirname "$0")/../.."
 ME=v3/compile/fill.sh
@@ -47,7 +51,7 @@ for d in ${dirs[@]+"${dirs[@]}"}; do
   v3/build.sh "$C/${d}_build.shard" "$TMP/${b}_prog" --native --root v3 > "$TMP/$b.build" 2>&1 || { echo "$ME: $d: its build program did not build"; tail -3 "$TMP/$b.build" | cut -c1-300; failed=$((failed+1)); continue; }
   "$TMP/${b}_prog" v3 "$EXPORT" "$INDEX" "$C/$d" --fill > "$TMP/$b.run" 2>&1; rc=$?
   if [ "$rc" = 0 ] && grep -q "^kept: $C/$d/$(basename "$d").kept.auto.shard: " "$TMP/$b.run"; then
-    echo "$ME: $d: $(grep -c ': filled by the walk$' "$TMP/$b.run") found, $(grep -c ': replayed from its kept proof$' "$TMP/$b.run") replayed; $(grep '^kept: ' "$TMP/$b.run")"
+    echo "$ME: $d: $(grep -c ': filled by the walk$' "$TMP/$b.run") found, $(grep -c ': replayed from its kept proof$' "$TMP/$b.run") replayed, $(grep -c ': its kept proof stands under the present key$' "$TMP/$b.run") re-keyed; $(grep '^kept: ' "$TMP/$b.run")"
   else
     echo "$ME: $d: NOT FILLED (exit $rc)"; grep -E 'LEFT OPEN|NOT KEPT|NOT WRITTEN|PENDING|REFUSE|ERROR|stopped' "$TMP/$b.run" | head -6 | cut -c1-300; failed=$((failed+1))
   fi

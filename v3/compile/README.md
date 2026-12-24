@@ -433,11 +433,17 @@ and nothing is searched.
     walk still FINDS a claim's proofs (`V3_CLAIM_WAY=find test/claim_build.sh`), what the
     tests of the walk itself run (`test/tie_shapes.sh`, `test/stop_facts.sh`, the seam
     test's faults) and what `v3/search/test/cost.sh` costs;
-  - `--fill`: an entry that fits and closes its goal is replayed, the rest are found, and
+  - `--fill`: an entry that fits and closes its goal is replayed. Where none has the
+    question's key, THE ENTRY KEPT FOR THE SAME STATEMENT UNDER ANOTHER KEY is run on the
+    goal first, and where it closes it that proof is this run's entry, under the present
+    key and with its text as it was — a RE-KEY, the line `question N: its kept proof
+    stands under the present key`, nothing searched (`cb_rekey`). The rest are found, and
     what is found is answered AS ITS TEXT — written by `term_source`, run by `theorem_by`
     —, so that an entry is what K accepted of that text; the module's file is then
     written whole, this run's entries and no others. A proof the walk found whose text
-    does not run is left `PENDING … found_not_kept`.
+    does not run is left `PENDING … found_not_kept`. Only a run asked to fill tries an
+    entry under another key; a build finds a kept proof by its whole key or leaves the
+    question (`test/claim_build.sh`, (3b) (e) and (f)).
 
   A fact of the meaning (`(stops)`) is no question of the source: it is made and proven at
   every run, whatever the way.
@@ -452,11 +458,13 @@ and nothing is searched.
   program, `own` (`test/claim_build.sh`, (3b)): with nothing kept a build searches for
   nothing, writes nothing and fails.
 - WHEN AN ENTRY STANDS. Its key is the question's: the statement, every declaration of the
-  load the statement reaches, the parameters the file sees, the Init export
+  load the statement reaches, the axioms the claim's file trusts, the Init export
   (`docs/LANGUAGE.md`, an `auto`'s key). A change of any of those leaves the entry unread
-  (`kept_missing`). The key does not cover what the PROOF cites: a kit's lemma restated
-  leaves the key and breaks the script (`kept_refused`). A change of the walk, of its prover
-  or of the search stales nothing.
+  by a build (`kept_missing`), and `fill.sh` on the module re-keys it where its proof still
+  closes the goal. What a file can merely SEE is no part of the key: a view in the claim's
+  closure that gains a function stales nothing. The key does not cover what the PROOF
+  cites: a kit's lemma restated leaves the key and breaks the script (`kept_refused`). A
+  change of the walk, of its prover or of the search stales nothing.
 - WHAT IS BELIEVED: nothing more than before. The session that writes an executable runs
   every kept proof of the claim and of each view's directory it links, and K checks each
   there (`docs/LAW.md` §6, 40): a kept file is read by the elaborator, which nothing trusts.

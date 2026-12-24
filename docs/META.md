@@ -308,6 +308,7 @@ function's obligation is given.
 (sig fn proving_hints ((p Proving)) (List SExpr))    ; what the author wrote after `auto`
 (sig fn proving_key   ((p Proving)) Req)             ; the key of the requirement asked for
 (sig fn proving_entry ((s Session) (m Module) (p Proving)) (Option (Prod Req (List SExpr))))
+(sig fn proving_held  ((s Session) (m Module) (p Proving)) (Option (Prod Req (List SExpr))))
 (sig fn theorem_close ((s Session) (m Module) (p Proving) (st Proof) (w World))
   (Prod (Added Session Module Proving) World))
 (sig fn theorem_leave ((s Session) (m Module) (p Proving) (w World))
@@ -337,7 +338,10 @@ Three more answers are for a program that keeps proofs, and `prove` is the one t
 `theorem_sided` answers as a build does: the entry of the sidecar beside the reading's file,
 its script run on the goal, or pending where no entry is this proof's. `proving_entry` is that
 entry, where its key is the question's (`proving_key`), so a program can tell a proof it holds
-from one it must look for. `theorem_by` takes a script as source, runs it on the goal as a
+from one it must look for; `proving_held` is the entry under the proof's name WHATEVER its key
+— made for another statement, or under another form of the key —, which a program that keeps
+proofs runs on the goal before it looks for a script: where it still closes the goal it is the
+proof, kept under the present key with no search. `theorem_by` takes a script as source, runs it on the goal as a
 sidecar's is, and where it closes the goal records `PROVED` — the script, the key, the file
 its sidecar is beside — before the theorem's own record: the program reads those records back
 when it writes the sidecars (§4.8). A script that does not close the goal is refused, nothing
@@ -860,7 +864,9 @@ are their implementations (`v3/pins/loader/view_link_measured`).
 **`prove`.** The same loop, and built: `v3/tools/prove.shard`, a program outside the directory
 that imports the view and the public data. It opens each root as a reading of its own
 (`file_open`, and `check_open` for a directory's implementation). At a question it takes the
-sidecar's entry where one fits (`proving_entry`, `theorem_sided`); else it calls
+sidecar's entry where one fits (`proving_entry`, `theorem_sided`); else it runs the entry the
+sidecar holds under another key (`proving_held`, `theorem_by`), and where that does not close
+the goal or there is none it calls
 `engine_prove`, or the tactic library the hints name, and answers with the script
 (`theorem_by`), which the toolchain runs and records. At a need it opens the module the
 import names and reads it by the same loop, one level deeper (`need_open`, `need_met`), so
