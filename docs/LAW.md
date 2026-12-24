@@ -1781,7 +1781,9 @@ admitted that the logic does not derive.
     build states of a meaning, and a plain load of the claim would there be a read error
     where its theorems are pending —; that the facts a build states of a meaning are still made
     at every build; that a link's session fills no library's proofs; that an entry is found
-    by the key of an `auto` and is not tried where the key differs; and `--kept`, which
+    by the key of an `auto` and a BUILD tries none where the key differs — a run asked to
+    fill runs the entry kept for the same statement under another key before it searches,
+    since the key's form was mended (below) —; and `--kept`, which
     says where a test's kept file stands. Reported with the build: CI's sweep, replaying,
     no longer shows that the walk still FINDS these proofs — a run asked to find does.
     Answered since: the search's session put a pass of CI that runs that sweep where the
@@ -1789,7 +1791,18 @@ admitted that the logic does not derive.
     owner: "Agreed, let's take those in that order." (a bare assent to a recommendation: a
     checkpoint; `DECISIONS.md`, Build and gates, "THE SWEEP ASKED TO FIND"). And answered
     by no word: the kept text holds nothing shared: 231 proofs are 28 MB of text in the
-    tree, the lexer's and the parser's 21 of them.
+    tree, the lexer's and the parser's 21 of them. Of the KEY a stored proof is found by,
+    kept proofs and sidecars alike: it had counted the name of every parameter a file
+    could SEE, so that one more function in a view staled every stored proof of every
+    file in sight of it, and the main session put its mend to the owner before the rest of
+    the text port — the key names only what the statement rests on; every stored key
+    changes once, the kept proofs re-keyed by a replay and not searched for again —:
+    "Agreed, start with the stored-prood key mend and missing text functions." (A bare
+    assent to a recommendation: a checkpoint.) Built of it (`DECISIONS.md`, Proofs and
+    automation, the key's policy part): the key's policy part is the axioms a file trusts;
+    and a tool asked to write proofs runs the proof it holds under another key before it
+    searches. The agent's, in building it and said to the owner with the build: that the
+    re-key is a part of `--fill` and of `prove` for good, and not a step made once.
 
 63. *What the lexer's module publishes of its tokens is their layout, named in a library both
     modules import — as the pathfinder.* Ruling 56 named as the owner's, to be put when it is

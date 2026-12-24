@@ -569,11 +569,17 @@
 ;;     build fails as it does for any question left.
 ;;   `--find`: by the walk, the state it filled sent to K (`theorem_close`). The kept file is
 ;;     neither read nor written.
-;;   `--fill`: by the kept entry where one fits and closes the goal, and else by the walk —
-;;     the term it filled written as source (`term_source`) and THAT TEXT run on the goal
-;;     (`theorem_by`), so that an entry is what K accepted. The kept file of the LAST file the
-;;     run is given is then written whole: this run's entries and no others. A proof the walk
-;;     found whose text does not run is left PENDING `found_not_kept`.
+;;   `--fill`: by the kept entry where one fits and closes the goal; where none has the
+;;     question's key, by THE ENTRY KEPT FOR THE SAME STATEMENT UNDER ANOTHER KEY, run on the
+;;     goal first — where it closes it that proof is this run's entry, written under the
+;;     present key with its text as it was: a RE-KEY, nothing searched, which is what a change
+;;     of the key's form, or of something the key counts and the proof does not use, asks
+;;     for (`cb_rekey`) —; and else by the walk — the term it filled written as source
+;;     (`term_source`) and THAT TEXT run on the goal (`theorem_by`), so that an entry is what
+;;     K accepted. The kept file of the LAST file the run is given is then written whole:
+;;     this run's entries and no others. A proof the walk found whose text does not run is
+;;     left PENDING `found_not_kept`. Only a run asked to fill tries an entry under another
+;;     key: a build finds a kept proof by its whole key or leaves the question.
 ;; No run writes a kept file unless it is asked to fill one (the owner's steer, the same
 ;; ruling). A fact the build states of the meaning (`(stops)`) is no question of the source: it
 ;; is made and proven at every run, whatever the way.
@@ -861,6 +867,44 @@
   (write_line
     (append (utf8 "question ") (append (show_int n) (utf8 ": replayed from its kept proof")))
     w))
+;; THE RE-KEY, of a run asked to fill: the steps of the first entry kept for the question's
+;; STATEMENT — the key's first part — whatever the rest of its key
+(fn cb_req_stmt ((k Req)) Int
+  (match k
+    ((ReqFull s _ _ _) s)
+    ((ReqStmt s) s)))
+(fn cb_kept_stmt ((kept (List Auto)) (key Req)) (Option (List SExpr))
+  (match kept
+    (nil none)
+    ((cons (Auto _ k steps) r)
+     (if (= (cb_req_stmt k) (cb_req_stmt key)) (some steps) (cb_kept_stmt r key)))))
+(fn cb_rekeyed ((n Int) (w World)) World
+  (write_line
+    (append (utf8 "question ")
+      (append (show_int n) (utf8 ": its kept proof stands under the present key")))
+    w))
+;; a question no kept entry has the key of, in a run asked to fill: the entry `held` for its
+;; statement is run on the goal, and where it closes it the theorem is recorded with the
+;; question's present key (`theorem_by`), which is what the kept file is written from; where
+;; there is none, or it does not close the goal, the walk as before
+(fn cb_rekey
+  ((kit CbKit)
+   (made (List Symbol))
+   (md (List Int))
+   (s Session)
+   (m Module)
+   (p Proving)
+   (qs (List CbQ))
+   (held (Option (List SExpr)))
+   (n Int)
+   (w World))
+  (Prod (Added Session Module Proving) World)
+  (match held
+    (none (cb_found kit made md s m p qs true n w))
+    ((some steps)
+     (match (theorem_by s m p steps w)
+       ((Prod.mk (Done r1) w1) (Prod.mk r1 (cb_rekeyed n w1)))
+       ((Prod.mk (Refused _ _) w1) (cb_found kit made md s m p qs true n w1))))))
 ;; a question answered the way the run goes (`CbKept`, above): the reading after it
 (fn cb_respond
   ((kit CbKit)
@@ -902,7 +946,7 @@
                    w1)))))))
         ((CbKept (CbFill) kept)
          (match (cb_kept_find kept (proving_key p))
-           (none (cb_found kit made md s m p qs true n w))
+           (none (cb_rekey kit made md s m p qs (cb_kept_stmt kept (proving_key p)) n w))
            ((some steps)
             (match (theorem_by s m p steps w)
               ((Prod.mk (Done r1) w1) (Prod.mk r1 (cb_replayed n w1)))

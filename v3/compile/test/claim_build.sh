@@ -354,7 +354,7 @@ for f in $FACTS; do
 done
 # a fact of the meaning is made and proven by every run; a theorem of the claim is answered
 # the run's way — replayed from its kept proof, found by the walk, or, in a run asked to fill,
-# either
+# either, or by the proof kept for its statement under another key (a re-key)
 k=0
 for t in $FACTS; do
   checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k (the fact $t) is not filled by the walk"
@@ -365,7 +365,7 @@ for t in $THEOREMS; do
   case $WAY in
     replay) checks=$((checks+1)); grep -qx "question $k: replayed from its kept proof" "$OUT/run.txt" || bad "question $k ($t) is not replayed from its kept proof";;
     find) checks=$((checks+1)); grep -qx "question $k: filled by the walk" "$OUT/run.txt" || bad "question $k ($t) is not filled by the walk";;
-    fill) checks=$((checks+1)); grep -qx -e "question $k: filled by the walk" -e "question $k: replayed from its kept proof" "$OUT/run.txt" || bad "question $k ($t) is neither found nor replayed";;
+    fill) checks=$((checks+1)); grep -qx -e "question $k: filled by the walk" -e "question $k: replayed from its kept proof" -e "question $k: its kept proof stands under the present key" "$OUT/run.txt" || bad "question $k ($t) is neither found, replayed nor re-keyed";;
   esac
   ok $M.${P}_claim.$t
   k=$((k+1))
@@ -400,7 +400,10 @@ checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/run.txt" | grep -vc ' params=$')"
 # for none, writes none, leaves each pending and fails; one whose kept proof is another
 # question's is refused that question and fails; a run asked to fill, given no file, finds
 # every proof and writes the file it was pointed at and not the tree's; and a build replays
-# what that run wrote
+# what that run wrote; and THE RE-KEY: of kept proofs that stand under another key — as a change
+# of the key's form leaves every one — a build tries none and fails, a run asked to fill runs
+# each on its question, searches for none and writes the tree's file byte for byte, and where
+# one of them no longer closes its goal that question alone is searched for
 if [ "$P" = own ] && [ -f "$KEPT" ]; then
   again() { "$PROG" v3 "$EXPORT" "$INDEX" $E/${P}_claim.shard $VIEWS "$@"; }
   count() { grep -c "$1" "$2"; }
@@ -430,6 +433,26 @@ if [ "$P" = own ] && [ -f "$KEPT" ]; then
   # (d) and a build replays what it wrote
   again --kept "$OUT/fresh.kept.auto.shard" > "$OUT/refresh.txt" 2>&1; rc=$?
   checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(count ': replayed from its kept proof$' "$OUT/refresh.txt")" = "$n" ] && [ "$(count ': filled by the walk$' "$OUT/refresh.txt")" = 0 ] || bad "a build does not replay the proofs a fill just wrote (exit $rc)"
+  # (e) every entry of the tree's file under another policy part, the key's third number
+  sed -E 's/^(\(proof-for [^ ]+ \(req [0-9]+ [0-9]+) [0-9]+ /\1 7 /' "$KEPT" > "$OUT/rekey.kept.auto.shard"
+  checks=$((checks+1)); [ "$(count '^(proof-for [^ ]* (req [0-9]* [0-9]* 7 ' "$OUT/rekey.kept.auto.shard")" = "$n" ] && ! cmp -s "$KEPT" "$OUT/rekey.kept.auto.shard" || bad "the test did not put the $n entries of $KEPT under another key"
+  rekey0=$(sha256sum < "$OUT/rekey.kept.auto.shard")
+  # a build finds a kept proof by its whole key and tries no other
+  again --kept "$OUT/rekey.kept.auto.shard" > "$OUT/rekey_build.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" != 0 ] && [ "$(count '^PENDING .* kept_missing' "$OUT/rekey_build.txt")" = "$n" ] || bad "a build did not leave pending, as kept_missing, the $n questions whose kept proofs stand under another key (exit $rc)"
+  checks=$((checks+1)); [ "$(count ': its kept proof stands under the present key$' "$OUT/rekey_build.txt")" = 0 ] && [ "$(count ': filled by the walk$' "$OUT/rekey_build.txt")" = 0 ] && [ "$(sha256sum < "$OUT/rekey.kept.auto.shard")" = "$rekey0" ] || bad "a build TRIED a kept proof under another key, searched, or wrote the file"
+  # a run asked to fill runs each, searches for none, and writes the tree's file
+  cp "$OUT/rekey.kept.auto.shard" "$OUT/rekey1.kept.auto.shard"
+  again --fill --kept "$OUT/rekey1.kept.auto.shard" > "$OUT/rekey_fill.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(count ': its kept proof stands under the present key$' "$OUT/rekey_fill.txt")" = "$n" ] && [ "$(count ': filled by the walk$' "$OUT/rekey_fill.txt")" = 0 ] || { bad "a run asked to fill did not re-key its $n kept proofs with no search (exit $rc)"; grep -E '^question |^PENDING' "$OUT/rekey_fill.txt" | head -4 | cut -c1-200; }
+  checks=$((checks+1)); cmp -s "$OUT/rekey1.kept.auto.shard" "$KEPT" || bad "the file a re-key wrote is not the tree's, byte for byte"
+  # (f) and with the first of them a proof that does not close its goal: that question is
+  # searched for, the others re-keyed
+  awk 'BEGIN { done = 0 } /^\(proof-for/ && !done { print $1, $2, $3, $4, $5, $6, $7, "(by (exact Nat.zero)))"; done = 1; next } { print }' "$OUT/rekey.kept.auto.shard" > "$OUT/broke.kept.auto.shard"
+  checks=$((checks+1)); [ "$(count '(by (exact Nat.zero)))$' "$OUT/broke.kept.auto.shard")" = 1 ] || bad "the test did not break one kept proof"
+  again --fill --kept "$OUT/broke.kept.auto.shard" > "$OUT/broke.txt" 2>&1; rc=$?
+  checks=$((checks+1)); [ "$rc" = 0 ] && [ "$(count ': its kept proof stands under the present key$' "$OUT/broke.txt")" = $((n - 1)) ] && [ "$(count ': filled by the walk$' "$OUT/broke.txt")" = 1 ] || { bad "a kept proof that no longer closes its goal was not searched for alone (exit $rc)"; grep -E '^question |^PENDING' "$OUT/broke.txt" | head -4 | cut -c1-200; }
+  checks=$((checks+1)); [ "$(sha256sum < "$KEPT")" = "$kept1" ] || bad "a re-key at a file of the test's own touched the tree's"
 fi
 if [ -z "$FILE" ]; then
   # functions with no file: nothing is written, and nothing is said of one

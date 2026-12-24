@@ -532,14 +532,15 @@ entries are explained under "Measured" at the end.
   - The table of Init's facts the Rust reader goes by is printed again: 68 rows where it
     had 178, none of Lean's text, bytes, words or characters.
   - `v3/std/bytes.shard` IMPORTS NO MODULE, and a text's bytes for the host are written
-    `(Bytes.ofNats (Text.toUTF8 s))` where the text is. Not a `Bytes.ofText` in that file,
-    which was built first: the file would import the text module, the proof libraries stand
-    above it (`models.x86.word` and everything over it), and a file that sees a view has the
-    view's parameters in the POLICY part of the key of every proof stored for it
-    (`loader.shard` `req_ctx`) — every one of the compile step's 249 kept proofs was
-    `kept_missing` by it, their statements unchanged, and any later change of the text
-    module's view would have staled them again. A proof library that holds no string
-    literal sees no view of the text module.
+    `(Bytes.ofNats (Text.toUTF8 s))` where the text is. A `Bytes.ofText` in that file was
+    built first and taken out for a reason that is gone: the proof libraries stand above
+    the file (`models.x86.word` and everything over it), a file that sees a view had the
+    view's parameters in the key of every proof stored for it, and each of the compile
+    step's 249 kept proofs was `kept_missing` by it. The key names no parameter a file can
+    see any more (Proofs and automation, the key's policy part), so a proof library may
+    hold a string literal and see the text module's view at no cost to its stored proofs.
+    Where a text's bytes for the host are to be had in one call is put with the text
+    module's missing functions (`OPEN.md` §3).
   - THE IMPLEMENTATION IS LINKED BY REACH, as every view's is (the entry below): the view
     is given on demand, and no command names `v3/std/text`. As first built the module's
     directory was named as a root on every command that ran a program, before the file —
@@ -1118,9 +1119,9 @@ entries are explained under "Measured" at the end.
   stated over its type parameters first: over the data binders alone it left a type
   parameter free, K refused the statement, and a measured function with a type parameter
   had no definition (`definition_refused`); `im_split` is the toolchain's one such.
-  One committed sidecar is made again with it (`examples/tactic/use_split.auto.shard`): a
-  sidecar's key takes in the descent obligations of every module in its file's closure,
-  proven or not, and that file imports `ast/sexpr.shard` (`OPEN.md` §1).
+  One committed sidecar was made again with it (`examples/tactic/use_split.auto.shard`): a
+  sidecar's key then took in the descent obligations of every module in its file's closure,
+  which it no longer does (Proofs and automation, the key's policy part).
 - The other integer measures the checker gets to were restated the same way, by three
   agents on disjoint files under one rule — no function's body changes, and the program
   text of the loader's closure stays byte for byte what it was, which it did —: 102
@@ -1257,9 +1258,7 @@ entries are explained under "Measured" at the end.
   `fulfills` in the fixed lines (`LANGUAGE.md`, the toolchain's own sources). No body
   changes: the loader's program text is byte for byte the one before, which each batch of
   the work was held to. Not the proofs left to the engine in sidecars beside toolchain
-  sources: a toolchain module that gains an obligation stales the stored proofs of every
-  file above it (`OPEN.md` §1), and the engine does not find a share of these (`OPEN.md`
-  §3). A function behind a numeral under a constructor pattern takes a change of its body
+  sources: the engine does not find a share of these (`OPEN.md` §3). A function behind a numeral under a constructor pattern takes a change of its body
   first (below). A fact about a helper that returns a part of its argument is
   proven beside the `fulfills` that cites it, by induction where the helper recurses
   (`classify.shard` `live_arm_lt`). Two stated measures did not descend at their guard and
@@ -4864,7 +4863,12 @@ entries are explained under "Measured" at the end.
     term the walk filled, its leading binders taken off for the theorem's hypotheses and
     written as source by `term_source`, which reads its text back before it answers. An
     entry is found by the key of an `auto` (`proving_key`) and run by `theorem_by`, and a
-    fill answers a question WITH the text, so what is kept is what K accepted of it. It is
+    fill answers a question WITH the text, so what is kept is what K accepted of it. A
+    BUILD tries no entry under another key; a run asked to FILL runs the entry kept for
+    the same statement under another key before it searches, and keeps it under the
+    present key where it closes the goal (`cb_rekey`: Proofs and automation, the key's
+    policy part — the change of the key's form that made every kept proof stale once is
+    why; as first built a fill searched for whatever no entry's key answered). It is
     what `META.md` §8.3 foresaw for a prover whose proofs are kept, and needed nothing of
     the toolchain but a mend (below).
   - CHOSEN, the place: beside the claim, `NAME_claim.kept.auto.shard`, and beside a view's
@@ -5147,6 +5151,42 @@ entries are explained under "Measured" at the end.
   and only `prove` searches; not search at build — a missing or stale entry is `PENDING`.
 - A sidecar entry is keyed `(req S D P E)`: statement, cited declarations' identities, policy,
   environment; not the statement's hash alone — a cited body can change under its name.
+- ★ THE KEY'S POLICY PART IS THE AXIOMS A FILE TRUSTS, AND NO PARAMETER A FILE CAN SEE
+  (`loader.shard` `req_ctx`; `LANGUAGE.md`, the key's table; pin `auto_param_seen`). As
+  first built it was also the NAMES of every parameter the file could see when the theorem
+  was read — each function and requirement of every view in its closure, each descent
+  obligation of every measured function above it, used or not. So one more `sig` in a view
+  staled every stored proof of every file that could see the view: all 249 proofs the
+  compile step keeps were `kept_missing` the day a library file they import came to hold a
+  string literal, their statements unchanged; a toolchain module that gained a measured
+  function staled the sidecars above it; an entry's key turned on where in its file the
+  theorem stood; and a library file was shaped round it (`v3/std/bytes.shard`, which
+  imported no module so that the proof libraries above it saw no view). The owner, to whom
+  it was put before the rest of the text port — the port adds functions to the text
+  module's view, and lists are the next module, which every proof library sees —:
+  "Agreed, start with the stored-prood key mend and missing text functions." (a bare
+  assent to a recommendation: a checkpoint). Chosen because the names added nothing a
+  check rests on: a parameter the STATEMENT cites is in the key already, by its name in
+  the statement's hash and by its identity in the walk of what the statement reaches; the
+  block is replayed and K checks the term whatever the key says, and the assumption policy
+  is asked at every acceptance (rule 20). What is given up: where a parameter that only
+  the PROOF cites goes or is restated, the entry is no longer `auto_stale policy`,
+  pending: its block is replayed and refused, a read error of the file and a
+  `kept_refused` of a build — as a lemma restated has always broken a script that cites
+  it. Not the parameters the statement REACHES as the policy part: that says twice what
+  the statement and its deps say. Not the parameters the PROOF cites: the key is of the
+  question, made before any proof is read, and a kept proof is found by it.
+  THE CHANGE STALED EVERY ENTRY MADE UNDER THE OLD FORM where a parameter was in sight,
+  279 of the tree's 362, once; and a tool asked to write proofs now RUNS THE ENTRY IT
+  HOLDS FIRST: `prove` replays the block the sidecar has under the proof's name whatever
+  its key (the view's `proving_held`), and keeps it under the present key where it closes
+  the goal — a re-key, the text the same and nothing searched —, as it already did for an
+  entry of an older schema; it looks for a script only where there is no entry or the
+  entry no longer runs. Not a search for each stale entry, which `prove` made before: what
+  is found would turn on the engine of the day, where the stored block is a certificate
+  that needs only K's word again (rule 14). Not a tool that rewrites the numbers in the
+  files: a generated file is written by the run that checked what it holds. A build tries
+  no stale entry, as before: it reports it.
 - ★ A new tactic is an ordinary `fn` over text (the goal in as one form, steps out), named by
   `(auto (tactic M.FN))` and replayed before acceptance; not a metaprogram over `Expr`.
 - Where the unifier solves `?m x… := v` by abstracting the locals x… from v, every

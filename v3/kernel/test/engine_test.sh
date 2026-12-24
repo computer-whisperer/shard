@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # v3/kernel/test/engine_test.sh — the producers.
-# Five parts. (1) v3/examples/auto: every theorem delegates with `auto`; the build
+# Its parts. (1) v3/examples/auto: every theorem delegates with `auto`; the build
 # replays the committed sidecar (auto.auto.shard) — 11 theorems accepted by name, `beyond`
 # pending auto_missing, nothing searched —, and prove.shard regenerates the sidecar into a
 # scratch copy of the example under v3/ (the loader reads repository-relative paths), which
@@ -19,6 +19,8 @@
 # measures, every one delegated; the build discharges all twelve from the committed sidecar
 # and prove regenerates it. (1e) A file given to prove that imports a file with `auto`s of its
 # own: both files' proofs are found, each written into the sidecar of the file it stands in.
+# (1f) The re-key: an entry the sidecar holds under another key is run before anything is
+# searched for, kept under the present key where it closes its goal; a build tries none.
 # (2) The engine's reach over calc's 100 claims:
 # prove.shard --measure over the five leaves of tactic_test.sh runs the engine on
 # every hand-written theorem's statement unaided; the names it closes must be exactly
@@ -119,6 +121,26 @@ checks=$((checks+1)); { [ "$(grep -c '^(proof-for ' "$SCRATCH/inner.auto.shard" 
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/outer.shard" > "$OUT/o_prove2.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 0  unsolved 0  sidecars written 0$' "$OUT/o_prove2.txt" || { bad "a second prove on the importing file searched again"; grep -E 'PROVE:' "$OUT/o_prove2.txt" | cut -c1-300; }
 echo "engine_test: prove on a file proves the autos of the file it imports, each into its own sidecar"
+
+# ---- (1f) THE RE-KEY: an entry the sidecar holds under ANOTHER key is run before anything is
+# searched for. A sidecar written here, its keys no statement's: one script closes its goal —
+# and is none the engine writes — and is kept under the present key, its text as it was; the
+# other closes nothing, and its theorem is searched for. A build tries neither (both pending,
+# auto_stale); after prove a load accepts both, and a second prove has nothing to do
+printf '%s\n' '(theorem held_t ((n Nat)) (<= n n) auto)' '(theorem held_u ((a Bool)) (= (and a a) a) auto)' > "$SCRATCH/held.shard"
+printf '%s\n' '(sidecar 3 2)' '(proof-for held_t (req 1 2 3 4) (by (exact (Nat.le_refl n))))' '(proof-for held_u (req 5 6 7 8) (by (exact (Nat.le_refl 0))))' > "$SCRATCH/held.auto.shard"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT "$SCRATCH/held.shard" > "$OUT/h_load0.txt" 2>&1
+checks=$((checks+1)); [ "$(grep -c '^PENDING .*\.held\.held_[tu] auto_stale ' "$OUT/h_load0.txt")" = 2 ] && ! grep -q '^ACCEPT .*\.held\.held_' "$OUT/h_load0.txt" || { bad "a build did not leave pending, as auto_stale, the two theorems whose entries stand under another key"; grep -E 'held_|^LOAD:' "$OUT/h_load0.txt" | head -4 | cut -c1-200; }
+"$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/held.shard" > "$OUT/h_prove.txt" 2>&1
+checks=$((checks+1)); grep -q 'proved 2  unsolved 0  sidecars written 1$' "$OUT/h_prove.txt" || { bad "prove did not answer the two theorems whose entries stand under another key"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/h_prove.txt" | head -5 | cut -c1-300; }
+checks=$((checks+1)); { grep -q '^(proof-for held_t (req [0-9 ]*) (by (exact (Nat.le_refl n))))$' "$SCRATCH/held.auto.shard" && ! grep -q '(req 1 2 3 4)' "$SCRATCH/held.auto.shard"; } || { bad "the entry that still closes its goal is not kept, its script as it was, under the present key"; grep '^(proof-for held_t' "$SCRATCH/held.auto.shard" | cut -c1-160; }
+checks=$((checks+1)); { grep -q '^(proof-for held_u (req ' "$SCRATCH/held.auto.shard" && ! grep -q 'Nat.le_refl 0' "$SCRATCH/held.auto.shard"; } || { bad "the entry that closes nothing was not replaced by a script found"; grep '^(proof-for held_u' "$SCRATCH/held.auto.shard" | cut -c1-160; }
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT "$SCRATCH/held.shard" > "$OUT/h_load.txt" 2>&1 &
+"$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/held.shard" > "$OUT/h_prove2.txt" 2>&1 &
+wait
+checks=$((checks+1)); { [ "$(grep -c '^ACCEPT .*\.held\.held_[tu] ' "$OUT/h_load.txt")" = 2 ] && grep -q 'pending 0 .*errors 0$' "$OUT/h_load.txt"; } || { bad "a load does not accept the two theorems from the sidecar prove wrote"; grep -E 'held_|^LOAD:' "$OUT/h_load.txt" | head -4 | cut -c1-200; }
+checks=$((checks+1)); grep -q 'proved 0  unsolved 0  sidecars written 0$' "$OUT/h_prove2.txt" || { bad "a second prove after the re-key searched again"; grep -E 'PROVE:' "$OUT/h_prove2.txt" | cut -c1-300; }
+echo "engine_test: an entry held under another key is run first — kept under the present key where it closes its goal, searched for where it does not"
 
 # ---- (2) the count over calc
 measure() { "$EVAL" direct v3/tools/prove.shard --root v3 $INIT --measure "v3/examples/calc/$1.shard" > "$OUT/m_$1.txt" 2>&1; }
