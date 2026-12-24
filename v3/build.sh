@@ -10,13 +10,12 @@
 #                        root: SRC's closure (default v3/kernel/t0.shard) into OUT (default
 #                        v3/bin/STEM);
 #                        --root the loader's root (default v3); EXTRA… (after OUT) further roots
-#                        for the load: the directories of the views the program links (none
-#                        named: the library's text, K's and the facilities', when the closure
-#                        consumes the view; some named, or a root other than v3: those and the
-#                        library's text); a root other than v3 reads the library under v3 (the
-#                        loader's --std-root);
+#                        for the load, which a build needs none of: the implementation behind
+#                        each view the program consumes is linked by the loader itself (LINKED
+#                        BY REACH, below); a root other than v3 reads the library under v3
+#                        (the loader's --std-root);
 #                        --native: the emit by the loader's binary (THE EMIT'S ENGINE, below);
-#                        --no-kept: every directory among EXTRA checked by this load itself
+#                        --no-kept: every such implementation checked by this load itself
 #                        (KEPT CHECKS, below); any other word that begins with `--` is
 #                        refused (THE READING, below)
 #   v3/build.sh --all [--bootstrap]   the inventory below: the loader first, on the bootstrap,
@@ -39,12 +38,12 @@
 # v3/tools/prove.shard, programs on the facilities' view —, the search's driver
 # (v3/meta/prog/find.shard), calc_harness,
 # every *_test.shard of kernel/test/ and of k/test/ — parity's list (kernel/test/parity_test.sh).
-# A root outside K's directory whose closure consumes K's view is loaded with v3/kernel/k as a
-# second root, so the directory's own check links the implementation into the program (as
-# parity and k_clients_test do; the bootstrap's dump shows env_empty when K is in the closure).
-# The library's text is linked the same way: a string literal is that module's text in every
-# file (docs/LAW.md §6, 61), a name of K's is one, and a root whose program makes a text is
-# loaded with v3/std/text among its roots (the dump shows Text.fromUTF8).
+# LINKED BY REACH. A root whose closure consumes a view — K's, the facilities', the library's
+# text, which every string literal and every name of K's is (docs/LAW.md §6, 61), a
+# project's own — is given no second root for it: an emit prints every program, and the
+# loader checks the implementation in each such view's directory on its own and links it
+# (docs/LANGUAGE.md "Views": linked by reach; tools/load.shard). Its `REACH DIR` lines say
+# which, and those directories' files are in the binary's stamp (THE STAMP).
 # What a shell entrypoint's invocation of an engine becomes on the binaries:
 #   eval direct v3/kernel/X.shard ARGS…    -> v3/bin/X ARGS…  (a driver or a test: this inventory)
 #   eval direct load.shard … --run M.FN F… -> v3/bin/load …   (the loader's own operation)
@@ -93,7 +92,7 @@
 # the dev box the load of one of the compile step's build programs is 189 s, of which
 # v3/kernel/k is 31 and v3/meta 141).
 # A checked build therefore loads with `--kept v3/bin/kept/STAMP` (tools/load.shard;
-# docs/LANGUAGE.md "A kept check"): each directory among EXTRA is checked on its own once, what
+# docs/LANGUAGE.md "A kept check"): each directory linked by reach is checked on its own once, what
 # that check read and printed is written there, and a later build uses the record while every
 # file it names is byte for byte what it was (that load: 27 s; 211 s the time the records are
 # written; the C text is the same bytes either way). STAMP is the loader's own stamp as the sources
@@ -112,9 +111,10 @@
 # the runtime (v3/kernel/rt.h) and the compiler's flags — v3/bin/NAME.stamp beside the binary;
 # the tie and the shim refuse a stale one. A stamp covers every file that can enter the binary:
 # the `sources` list names a view by its mod.req.shard alone, never the implementation behind
-# it, so a root built with a view's directory as an extra root has that directory's .shard
-# files in its stamp too (emit/NAME/extra lists the directories; K's own and the text
-# module's are in every stamp already), and an edit behind a view makes the binary stale.
+# it, so each directory the loader linked by reach (its REACH lines), and any named as a
+# root, has its .shard files in the stamp too (emit/NAME/extra lists the directories; K's
+# own and the text module's are in every stamp already), and an edit behind a view makes the
+# binary stale.
 # A stamp says which sources the binary is a build of, so a build hashes every file that can
 # enter its stamp before the emit reads any and compares the stamp's files with those hashes
 # after the compile: one that was edited, created or removed while the build ran fails the
@@ -160,8 +160,8 @@ stamp_of() {
 # sums: the paths on the input, each once and spelled one way, with the hash of its content now
 sums() { sed 's://*:/:g' | LC_ALL=C sort -u | xargs -r sha256sum 2>/dev/null; }
 # snapshot ROOT EXTRA…: every file that can enter a stamp — the .shard files under the loader's
-# root and the extra roots, the toolchain's sources, the library's, the runtime — hashed before
-# the emit reads any
+# root (a directory linked by reach lies under it, or in the library) and under any root
+# named, the toolchain's sources, the library's, the runtime — hashed before the emit reads any
 snapshot() { { find "$@" v3/kernel v3/ast v3/meta v3/std -name '*.shard' -type f 2>/dev/null; echo v3/tools/load.shard; echo v3/kernel/init.facts; echo v3/kernel/rt.h; } | sums; }
 # changed_since NAME SNAPSHOT: the files of NAME's stamp whose content is not the snapshot's — a
 # source edited, created or removed while the build ran. A file outside the stamp is not looked at
@@ -170,20 +170,6 @@ changed_since() {
   now=$(stamp_files "$1" | sums)
   then=$(awk 'NR == FNR { f[$2]; next } ($2 in f)' <(stamp_files "$1" | sed 's://*:/:g; s:^:x  :') <(echo "$2"))
   [ "$now" = "$then" ] || diff <(echo "$then") <(echo "$now") | sed -n 's/^[<>] [0-9a-f]*  //p' | sort -u
-}
-# A view's directory as a further root when the closure consumes the view from outside it: the
-# library's text (the program makes a text: a string literal, a name of K's), K's (a function
-# of K's is in the closure's program), and the facilities' — v3/meta, for a client of its view
-# (a call of the view is in the closure's program; a file under v3/meta imports the private
-# files themselves and needs no such root)
-extra_roots() {
-  local dump
-  dump=$("$RUST_EVAL" dump "$1" 2>/dev/null)
-  case $1 in v3/std/text/*) ;; *) if grep -q '^fn Text\.fromUTF8 ' <<< "$dump"; then echo v3/std/text; fi;; esac
-  case $1 in v3/kernel/k/*) return;; esac
-  if grep -q '^fn env_empty ' <<< "$dump"; then echo v3/kernel/k; fi
-  case $1 in v3/meta/*) return;; esac
-  if grep -q '^fn session_start ' <<< "$dump"; then echo v3/meta; fi
 }
 secs() { echo $(( $(date +%s) - $1 )); }
 # is SRC a root of the inventory (THE READING)
@@ -206,8 +192,8 @@ kept_dir() {
 }
 # emit_text ENGINE DIR ROOT SRC EXTRA…: the load, the lowering and the C text of SRC's closure
 # into DIR by the loader on ENGINE; the loader's lines on stdout, its exit code returned. The
-# load is --unchecked for a root of the inventory (THE READING); any other keeps its
-# directories' checks unless NOKEPT (KEPT CHECKS)
+# load is --unchecked for a root of the inventory (THE READING); any other keeps the checks
+# of the directories it links unless NOKEPT (KEPT CHECKS)
 emit_text() {
   local engine=$1 dir=$2 root=$3 src=$4; shift 4
   # Init on demand: the pinned export and its index. Every root of the toolchain needs them —
@@ -216,7 +202,7 @@ emit_text() {
   local init="" flag=""
   read -r EXPORT INDEX < <(v3/kernel/test/init_index.sh --current 2>/dev/null) && [ -n "${INDEX:-}" ] && init="--init $EXPORT --init-index $INDEX"
   toolchain_root "$src" && flag=--unchecked
-  if [ -z "$flag" ] && [ -z "$NOKEPT" ] && [ $# -gt 0 ]; then
+  if [ -z "$flag" ] && [ -z "$NOKEPT" ]; then
     local kd; kd=$(kept_dir); [ -z "$kd" ] || flag="--kept $kd"
   fi
   # the library is the tree's for a root that holds none (tools/load.shard, --std-root)
@@ -304,7 +290,11 @@ build_one() {
     echo "FAIL: $name: the emit (exit $rc); $(grep -m1 '^EMIT: \|^LOAD: ' "$log" | cut -c1-200)"; grep -E '^(REFUSE|ERROR|EMIT)' "$log" | head -3 | cut -c1-300; return 1
   fi
   t_emit=$(secs $s); echo "$root" > "$emit/root"; echo "$engine" > "$emit/engine"
-  for x in "$@"; do case $x in v3/kernel/k|v3/kernel/k/|v3/std/text|v3/std/text/) ;; *) [ -d "$x" ] && echo "$x";; esac; done > "$emit/extra"
+  # the directories behind the closure's views, for the stamp: those the loader linked by
+  # reach (its REACH lines, paths from the root; the library's under v3) and any named
+  { for x in "$@"; do echo "${x%/}"; done
+    sed -n 's/^REACH //p' "$log" | while IFS= read -r x; do case $x in std/*) echo "v3/$x";; *) echo "$root/$x";; esac; done
+  } | while IFS= read -r x; do case $x in v3/kernel/k|v3/std/text) ;; *) [ -d "$x" ] && echo "$x";; esac; done | LC_ALL=C sort -u > "$emit/extra"
   entry=$(sed -n 's/^EMIT: .* entry=\([^ ]*\).*/\1/p' "$log" | tail -1)
   [ -n "$entry" ] && [ -s "$emit/$entry" ] || { echo "FAIL: $name: no entry file after the emit"; tail -2 "$log" | cut -c1-200; return 1; }
   s=$(date +%s)
@@ -340,7 +330,7 @@ ensure_index() {
 # tie_one NAME SRC: NAME's C text produced again by the engine that did not build it, into a
 # scratch directory, and compared with the build's
 tie_one() {
-  local name=$1 src=$2 built=v3/bin/emit/$1 st engine other d rc s extra
+  local name=$1 src=$2 built=v3/bin/emit/$1 st engine other d rc s
   st=$(stamp_of "$name")
   [ -x "v3/bin/$name" ] && [ -n "$st" ] && [ "$(cat "v3/bin/$name.stamp" 2>/dev/null)" = "$st" ] || { echo "FAIL: $name: v3/bin/$name is missing or stale (v3/build.sh --all)"; return 1; }
   loader_current || { echo "FAIL: $name: v3/bin/load is missing or stale (v3/build.sh --all)"; return 1; }
@@ -350,8 +340,8 @@ tie_one() {
     native) other=bootstrap;;
     *) echo "FAIL: $name: $built/engine does not name the engine that built it (v3/build.sh --all)"; return 1;;
   esac
-  d=$(mktemp -d); s=$(date +%s); extra=$(extra_roots "$src")
-  emit_text "$other" "$d" v3 "$src" $extra > "$d.log" 2>&1; rc=$?
+  d=$(mktemp -d); s=$(date +%s)
+  emit_text "$other" "$d" v3 "$src" > "$d.log" 2>&1; rc=$?
   if [ "$rc" != 0 ]; then
     echo "FAIL: $name: the emit on the $other engine (exit $rc); $(grep -m1 '^EMIT: \|^LOAD: ' "$d.log" | cut -c1-200)"; rm -rf "$d" "$d.log"; return 1
   fi
@@ -362,7 +352,7 @@ tie_one() {
   echo "same: $name ($(find "$d" -type f | wc -l) files; built by the $engine engine, emitted again by the $other in $(secs $s) s)"
   rm -rf "$d" "$d.log" "$d.diff"; return 0
 }
-export -f stamp_files stamp_of sums snapshot changed_since extra_roots secs build_one inventory
+export -f stamp_files stamp_of sums snapshot changed_since secs build_one inventory
 export -f toolchain_root loader_current kept_dir emit_text same_text tie_one cc_unit compile
 export RUST_EVAL CFLAGS NOKEPT
 
@@ -378,7 +368,7 @@ case ${1:-} in
       echo "current: v3/bin/$name"; exit 0
     fi
     engine=${V3_ALL_ENGINE:-native}; [ "$src" = v3/tools/load.shard ] && engine=bootstrap
-    build_one "$engine" "$name" "$src" "v3/bin/$name" v3 $(extra_roots "$src");;
+    build_one "$engine" "$name" "$src" "v3/bin/$name" v3;;
   --tie-one) tie_one "$2" "$3";;   # NAME SRC (the --tie worker)
   --keep)   # the three directories loaded alone with --kept: each record made or found
     ensure_index || exit 1
@@ -453,14 +443,6 @@ case ${1:-} in
       esac
     done
     [ -n "$OUT" ] || OUT=v3/bin/$(basename "$SRC" .shard)
-    if [ "$ROOT" = v3 ] && [ ${#EXTRA[@]} -eq 0 ]; then EXTRA=($(extra_roots "$SRC"))
-    else
-      # roots named, or a root of its own: the library's text is linked all the same (THE INVENTORY)
-      case " ${EXTRA[*]} " in
-        *" v3/std/text "*|*" v3/std/text/ "*) ;;
-        *) case $SRC in v3/std/text/*) ;; *) EXTRA=(v3/std/text "${EXTRA[@]}");; esac;;
-      esac
-    fi
     ensure_index || exit 1
     build_one "$ENGINE" "$(basename "$OUT")" "$SRC" "$OUT" "$ROOT" "${EXTRA[@]}";;
 esac

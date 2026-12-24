@@ -30,7 +30,7 @@ done
 # Three listings of test/listings.shard are the programs of stack.hex, high.hex and add.hex (at
 # KK = F8): the assembler's bytes for each are the bytes assembled by hand.
 for n in stack high; do hex2bin $M/test/$n.hex -- > "$OUT/$n.--.bin"; done; hex2bin $M/test/add.hex F8 > "$OUT/add.F8.bin"
-"${LOAD[@]}" --run models.x86.test.listings.main $M/test/listings.shard v3/std/text -- stack "$OUT/stack.asm" high "$OUT/high.asm" add "$OUT/add.asm" > "$OUT/asm.txt" 2>&1; rc=$?
+"${LOAD[@]}" --run models.x86.test.listings.main $M/test/listings.shard -- stack "$OUT/stack.asm" high "$OUT/high.asm" add "$OUT/add.asm" > "$OUT/asm.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the listings were not assembled (exit $rc)"; head -3 "$OUT/asm.txt" | cut -c1-200; }
 for n in stack high add; do
   k=--; [ $n = add ] && k=F8
@@ -42,7 +42,7 @@ done
 # file is written, and the model's run of it and the processor's exit with 20, the low byte of
 # what the function computes. That it does so from every start is x86_trial_test.sh's
 # (demo_run.shard `demo_exits`).
-"${LOAD[@]}" --run models.x86.demo.main $M/demo.shard v3/std/text -- "$OUT/demo" > "$OUT/demo.txt" 2>&1; rc=$?
+"${LOAD[@]}" --run models.x86.demo.main $M/demo.shard -- "$OUT/demo" > "$OUT/demo.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && [ -s "$OUT/demo" ] || { bad "the demonstration's file was not written (exit $rc)"; head -3 "$OUT/demo.txt" | cut -c1-200; }
 m=$("${RUN[@]}" run 100 "$OUT/demo" 2>&1 | tail -1)
 checks=$((checks+1)); [ "$m" = "exit 20" ] || bad "the model's run of the demonstration is not exit 20: $m"

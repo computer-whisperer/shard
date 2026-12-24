@@ -46,7 +46,7 @@ true
 (cons false (cons false (cons false (cons true (cons false (cons true (cons true (cons true (cons true (cons false (cons true (cons false (cons false (cons true nil))))))))))))))
 LINES
 checks=$((checks+1))
-load --run examples.derive.derive_main.main v3/examples/derive/derive_main.shard v3/std/text > "$got"; rc=$?
+load --run examples.derive.derive_main.main v3/examples/derive/derive_main.shard > "$got"; rc=$?
 if [ "$rc" -ne 0 ] || ! cmp -s "$got" "$exp"; then
   echo "derive_test: the example's output is not the expected lines (exit $rc)"; diff "$got" "$exp" | head -8; fail=$((fail+1))
 fi
@@ -85,7 +85,7 @@ out=$("$EVAL" direct v3/tools/load.shard --root $R $INIT $R/main.shard 2>&1)
 want size_plain "$out" 'DERIVE main.List_Nat.size type=(List Nat) cap=size policy=structural fields='
 want size_plain "$out" '^DISCHARGE main.depth.dec_1 proved'
 checks=$((checks+1))
-"$EVAL" direct v3/tools/load.shard --root $R --std-root v3 $INIT --run main.main $R/main.shard v3/std/text > /dev/null 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root $R --std-root v3 $INIT --run main.main $R/main.shard > /dev/null 2>&1; rc=$?
 [ "$rc" -eq 3 ] || { echo "derive_test: derive_size_plain: main exits $rc, K proves 3"; fail=$((fail+1)); }
 
 echo "derive_test: $checks checks, $fail failed"

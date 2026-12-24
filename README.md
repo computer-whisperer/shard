@@ -66,8 +66,8 @@ v3/kernel/test/suite_tie.sh v3/bin/suite/bootstrap v3/bin/suite/native   # the t
 V3_T0_SKIP_FULL=1 v3/t0_full.sh    # K against Init: the tie; without the variable, all of it —
                                    # ten minutes and 30 GB, once for an export: it writes the record
                                    # a load then takes Init's proofs as checked on
-# load and check one file; then run a program. A program that holds a string literal is
-# linked with the library's text module, named before its file: `--run M.main v3/std/text FILE`
+# load and check one file; then run a program. What the program reaches behind a view —
+# the library's text, which every string literal is, among them — the loader links itself
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)
 v3/bin/load --root v3 --init $EXPORT --init-index $INDEX v3/examples/calc/calc_spec.shard
 v3/bin/load --root v3 --init $EXPORT --init-index $INDEX \

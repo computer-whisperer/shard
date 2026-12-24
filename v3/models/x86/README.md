@@ -429,7 +429,7 @@ laws are applied by hand); a compiler from a shard function to a listing and its
 
 ```
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)
-X="v3/bin/load --root v3 --init $EXPORT --init-index $INDEX --run models.x86.run_main.main v3/std/text v3/models/x86/run_main.shard --"
+X="v3/bin/load --root v3 --init $EXPORT --init-index $INDEX --run models.x86.run_main.main v3/models/x86/run_main.shard --"
 $X wrap CODE FILE            # the bytes of CODE as the executable file FILE that runs them
 $X run 10000 FILE…           # each file run for at most 10000 steps: a line each
 $X args 10000 FILE NAME ARG… # the file run with the arguments NAME ARG…, the first its name

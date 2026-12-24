@@ -501,6 +501,8 @@ writes the term as source (§4.7) and builds the tree around it.
 ### 4.6 Running and searching
 
 ```
+(sig fn program_linked ((s Session) (entries (Option (List Name))) (w World))
+                       (Prod Session World))                          ; `ld_reached`: what `entries` reach, linked
 (sig fn program_text ((s Session)) (List (List Int)))                 ; `dump_prog`'s lines, each as its bytes
 (sig fn facts_text ((s Session)) (List Int))                          ; `facts_lines`: the table of Init's facts
 (sig fn program_c ((s Session) (file (List Int))) (Tried Emitted))    ; `emit_prog`: the C text of a binary
@@ -512,7 +514,17 @@ writes the term as source (§4.7) and builds the tree around it.
 (fn search ((s Session) (ask Ask)) FindRes)                           ; today: `find_in` (`v3/meta/finder.shard`)
 ```
 
-The first six are built. Four are what the loader's command does with the program a session's
+The first seven are built. `program_linked` comes before the others: a view's function has a
+program only where the view's implementation was checked in the session, and this call sees
+to it for what `entries` reach — each such view's directory checked on its own, from a fresh
+start, and its programs taken, then again over what those reach (`none`: every program of the
+session, what a dump or an emit prints). Nobody names a directory to run a program
+(`LANGUAGE.md`, "Linked by reach"); a program that runs something asks once, and the calls
+below link what the session holds by then, stopping at a view's function that has none
+(`unlinked`). It links programs: `session_linked`, K's join of theorems, still names its
+directories and refuses a session that rests on a check made here.
+
+Four are what the loader's command does with the program a session's
 files yielded — its canonical text, the table of what its reading takes from K about Init, its
 C text (`Emitted`, `v3/ast/prog.shard`: the files, the one that holds `main`, the counts), and
 its run from an entry with effects, the entry's arguments given as text and checked before
@@ -882,6 +894,7 @@ because it is a source tree.
 | a step given a checked term | each `step_…` elaborates, then works | a second entry after the elaboration, for the steps a consumer needs |
 | `engine_prove`, `script_source`, `script_read`, §4.5 | exist (`engine_goal`, `nodes_sx`, `read_block`) | none |
 | `program_text`, `facts_text`, `program_c`, `program_run` | `dump_prog`, `facts_lines`, `emit_prog`, `run_load` | none: in the view, for `load` |
+| `program_linked` | `ld_reached` (`loader.shard`, LINK BY REACH): the implementation behind each view a function within reach still stands at, checked on its own and its programs taken | none: in the view, for `load`, `prove` and any program that runs one |
 | `program_value` | `value_load` (`run.shard`): `ev`'s checked door on what the function reaches | none: in the view |
 | `program` | `prog_find` | none; not in the view |
 | `search` | `find_in`, code as text | done inside the toolchain: code as source trees, the goal's unknowns as values. In the view: a search of a goal's values whose told functions the program answers (`search_ground`, `search_start` and four more, §4.6); the answer with code is not |

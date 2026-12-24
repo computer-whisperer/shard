@@ -92,8 +92,16 @@
 (fn pv_answer ((s Session) (m Module) (p Proving) (how Symbol) (tf Int) (w World))
   (Prod (Added Session Module Proving) World)
   (if (sym_eq how (sym "measure"))
-    (theorem_counted s m p (engine_closes p) (tactic_closes s p tf) w)
+    (match (pv_linked s p w)
+      ((Prod.mk s1 w1) (theorem_counted s1 m p (engine_closes p) (tactic_closes s1 p tf) w1)))
     (pv_solved s m p tf w)))
+;; the session in which the tactic library a question names runs: what its function reaches
+;; linked, the implementation behind each view it calls checked on its own (the view's
+;; `program_linked`) — the library's text among them, where the library holds a literal
+(fn pv_linked ((s Session) (p Proving) (w World)) (Prod Session World)
+  (match (tactic_named (proving_hints p))
+    ((Done (some (Prod.mk tfn _))) (program_linked s (some (list tfn)) w))
+    (_ (Prod.mk s w))))
 ;; the sidecar's entry where its key is the statement's, as a build replays it — a schema-2
 ;; entry, which fits by its statement alone, is run as a found script is and so re-keyed whole
 ;; (the restamp, no search); else a script looked for
@@ -115,12 +123,14 @@
   (match (tactic_named (proving_hints p))
     ((Refused _ msg) (pv_unsolved s m p (append (utf8 " ") msg) w))
     ((Done (some (Prod.mk tfn rest)))
-     (match (tactic_run s (proving_state p) (proving_goal p) tfn rest tf)
-       ((Refused _ msg) (pv_unsolved s m p (by_tactic tfn msg) w))
-       ((Done steps)
-        (match (theorem_by s m p steps w)
-          ((Prod.mk (Done r) w1) (Prod.mk r w1))
-          ((Prod.mk (Refused x msg) w1) (pv_unsolved s m p (by_tactic tfn (refusal x msg)) w1))))))
+     (match (pv_linked s p w)
+       ((Prod.mk sl wl)
+        (match (tactic_run sl (proving_state p) (proving_goal p) tfn rest tf)
+          ((Refused _ msg) (pv_unsolved sl m p (by_tactic tfn msg) wl))
+          ((Done steps)
+           (match (theorem_by sl m p steps wl)
+             ((Prod.mk (Done r) w1) (Prod.mk r w1))
+             ((Prod.mk (Refused x msg) w1) (pv_unsolved sl m p (by_tactic tfn (refusal x msg)) w1))))))))
     ((Done none)
      (match (engine_prove (proving_state p) (proving_goal p) (proving_hints p))
        ((Refused _ msg) (pv_unsolved s m p (append (utf8 " ") msg) w))

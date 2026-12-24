@@ -378,8 +378,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,427
-  functions — 4,792 of them the rows of a generated table —, it holds 10,309 as definitions. The
+  module —, 10,441
+  functions — 4,792 of them the rows of a generated table —, it holds 10,323 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -593,8 +593,12 @@ hold nothing but imports of its private files.
 
 ### Checking an implementation
 
-The check runs when the loader is given the directory itself, as an extra root beside the consumer —
-`load.shard --root R R/main.shard R/lib` — never when a consumer imports it. It runs in a **fork**
+An implementation is checked in two cases, and never because a consumer imports its view.
+Where a program that is about to leave the load reaches the view, the directory is checked on
+its own and its programs linked, and nobody names it ("Linked by reach", below). And where the
+loader is given the directory itself, as a root beside the consumer — `load.shard --root R
+R/main.shard R/lib` —, which is what a load asks that is to print the check's records or to
+link a consumer's theorems ("The link"). That check runs in a **fork**
 of the load taken after the view's directives: the fork replays the view's forms in order and, at
 each parameter, consumes the implementation's forms in file order up to the one that implements it;
 the rest follow.
@@ -650,7 +654,8 @@ The check of a large implementation is most of a load that links it. A load give
 check read has changed. It is asked for: a load without the flag checks every implementation
 itself, as above.
 
-**What is kept.** With `--kept`, a directory given as a root is not checked in a fork of the load.
+**What is kept.** With `--kept`, a directory given as a root is not checked in a fork of the load,
+and one linked by reach ("Linked by reach") is checked the same way.
 It is checked **on its own**: by a load from a fresh start — the same root, export and instance
 budget, the constants the toolchain builds by name fetched, and nothing the consumer's load read —
 given the directory as its one root. That check depends on the files it reads and on nothing
@@ -733,8 +738,10 @@ The implementation's programs are held beside that table and **linked where a pr
 the load**: `--run`, `--dump` and `--emit`, a value or a search asked of a session, a tactic
 library's function called. There each implementing `fn` stands in the place of its `sig fn`
 and the type in the place of its `sig type`, with whatever else the check declared that the
-load's own line did not. Without the directory as a root, a consumer's program is stuck at the
-`sig fn` (`unlinked`).
+load's own line did not. A view no check of the load implemented is linked by reach before
+the program leaves ("Linked by reach"); where nothing asked for that — a program over the
+toolchain's view that does not —, the consumer's program is stuck at the `sig fn`
+(`unlinked`).
 
 **A file the implementation imports may also be loaded outside it, before or after the
 directory.** The fork reads every file its implementation imports that the load had not read
@@ -749,6 +756,45 @@ implementation's programs were made against one reading and run against the othe
 root the two are compared by the modules' hashes — what K accepted of each — and a load in which
 they differ is `LOAD-ERROR FILE module_differs: …`. What is proved does not rest on that
 comparison: a linked declaration is K's check in one environment (below).
+
+### Linked by reach
+
+Nobody names a directory to run a program. Where a program is about to leave a load — `--run`,
+`--dump`, `--emit`, `prove` running a tactic library's function — the loader links
+what the program **reaches**: for each view that a function within reach still stands at, a
+`sig fn` with no implementation under it, the implementation in the view's own directory is
+checked **on its own** and its programs taken; then again over what those reach — an
+implementation that consumes a view itself —, until none is left.
+
+- *Within reach.* Of a run: what the entry calls, and what those call. Of `prove`: what the
+  tactic function a question names calls. Of a dump and an emit: every program of the
+  load. A view no function within reach calls is not checked: a run goes through where the
+  file imports a view whose implementation does not check and the entry reaches nothing of
+  it. And a load that leaves no program reads no implementation at all: its theorems rest on
+  the views' parameters (`v3/pins/reach`; `v3/kernel/test/reach_test.sh`).
+- *Checked.* The check is the one a named directory gets: every `fulfills` against the
+  view's requirement, by K. A load that reads programs alone (`--unchecked`) passes the
+  proofs over there as everywhere.
+- *On its own.* As a kept check is made ("A kept check"): by a load from a fresh start — the
+  same root, export, instance budget and library's root, reading programs alone where the
+  load does — given the directory as its one root. It depends on the files it reads and on
+  nothing else: not on what the consumer read before it, and not on the order of anything.
+  In a load given `--kept` it is the kept check, read from its record or made and written.
+- *The records.* `REACH DIR`, then the check's: under `--kept` the `KEPT` record and its
+  lines, else the lines the check printed, counted as a fork's. A check that does not pass is
+  the load's failure: nothing runs, and the load exits 2 with its records.
+- *What is joined.* Programs. The modules such a check and the load both read are compared by
+  their hashes, as a fork's are (`module_differs`). K's join of a consumer's THEOREMS to an
+  implementation is "The link", which names its directories as roots, and a load that rests
+  on a check made on its own is refused there (`link_kept`).
+- *A program over the toolchain's view* asks once, before it runs something
+  (`program_linked`, `META.md` §4). `v3/build.sh` names no directory for a build either; the
+  `REACH` lines of its emit are the directories whose files enter the binary's stamp.
+
+A directory may be named all the same: it is then checked in a fork of the load, as above, and
+its records are among the load's. `find` links nothing by reach: a view's function with no
+implementation among the roots is an unknown it may be asked for (`--hole`), so the
+directories its subject is to run on are named to it as before.
 
 ### The link
 
@@ -966,15 +1012,11 @@ that they are well-formed UTF-8, which K has by evaluating a decision the view s
 holds a literal names `std.text.Text`, `std.text.Text.fromUTF8` and `std.text.utf8_ascii_sound`
 (or `utf8_ok_sound`) under `params=` until the load links the module's directory. Its program
 is that function's call at the bytes, the same in the three readings; a binary computes it
-once in a run, the evaluators at each evaluation. THE PROGRAM RUNS WHERE THE MODULE IS
-LINKED: the view is given, and its implementation is in a program only where the module's
-directory is among the load's roots, as any view's is — `load --run M.main v3/std/text FILE`
-(and `--std-root v3` for a root that holds no library); a run, a dump or an emit of a program
-that makes a text without it stops at the view's function, which has no program there
-(`ev: stuck unlinked in std.text.Text.fromUTF8`; `v3/build.sh` gives a build the root
-itself). The same holds of a file whose PROOFS run a tactic library that makes a text: the
-library runs while the file is read, so the directory is named before the file. Name it
-first as a habit: a module's check stands on what the load read before it (`OPEN.md` §1).
+once in a run, the evaluators at each evaluation. THE PROGRAM RUNS AS ANY VIEW'S DOES: the
+view is given, and the module's implementation is linked by reach where a program that makes
+a text leaves the load ("Linked by reach") — `load --run M.main FILE`, with `--std-root v3`
+for a root that holds no library; a build; `prove`, where a tactic library holds a literal.
+No command names `v3/std/text`.
 A literal of 8,188 bytes or more has no checked reading (K's depth; `OPEN.md` §1). `(if (= s "abc") …)` at two texts is the
 decision the view registers ("What a view holds"), and a proof about a literal cites the
 view's requirements, `(rw Text.toUTF8_fromUTF8)`; `reduce` and `rfl` do not compute a
@@ -1520,9 +1562,9 @@ cells, unbounded integers and symbols: `Nat` and `Int` are both the unbounded in
 the then-branch when the condition's value is the *second* constructor of its type (`Bool.true`,
 `Decidable.isTrue`).
 
-A program is run from an entry with `load.shard … --run MODULE.FN FILE -- ARG…` — the
-directory of each view it calls among the files, `v3/std/text` for one that holds a string
-literal ("A string literal is the library's text"). A run ends with
+A program is run from an entry with `load.shard … --run MODULE.FN FILE -- ARG…`; the
+implementation behind each view the entry reaches is linked by the loader itself ("Linked by
+reach"). A run ends with
 the program's own exit, or `RUN: out of fuel in F` (exit 3), `RUN: stuck REASON in F` (4), `RUN:
 link …` (5), `RUN: argument N …` (6); a failed load exits 2 and nothing runs.
 
@@ -1697,7 +1739,7 @@ which is held to `ev` by tests.
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh)      # the Init export and its index
 rust_bootstrap/target/release/eval direct v3/tools/load.shard --root v3 \
   --init $EXPORT --init-index $INDEX \
-  --run examples.path.path_main.main v3/std/text v3/examples/path/path_main.shard -- 2
+  --run examples.path.path_main.main v3/examples/path/path_main.shard -- 2
 ```
 
 This loads the file, then runs `(fn main ((i Nat) (w World)) World …)` and prints `4`
@@ -2452,7 +2494,7 @@ evaluator, `v3/bin/load ARG…` as a native binary.
 | `--state` | also judge each function that takes or returns the checker's state (`STATE` records) |
 | `--both` | also read each `fn` and each supplied `realize` the typed route gave a program as a program alone, and compare the two, and the lambdas each reading lifted (`BOTH` records) |
 | `--link` | after the roots, the link (above, "The link"): every declaration that rests on a view's parameter whose implementation was among the roots is checked by K once more, in an environment where the parameter's name is its implementation (`LINK` records) |
-| `--kept DIR` | keep the check of each directory among the roots under DIR, and use the record there where every file it names is unchanged (above, "A kept check": `KEPT` records). DIR must exist. Refused beside `--link`, `--state`, `--both`, `--unchecked` and `--facts` |
+| `--kept DIR` | keep the check of each directory among the roots, and of each linked by reach, under DIR, and use the record there where every file it names is unchanged (above, "A kept check": `KEPT` records). DIR must exist. Refused beside `--link`, `--state`, `--both`, `--unchecked` and `--facts` |
 | `--proved DIR` | take the proofs of plain files as checked (above, "A file's proofs taken as checked"): write a record of each file's check under DIR, and where the record there names the bytes this load read, take the theorems it names by their statements (`FILES:` line). DIR must exist. Refused beside `--kept`, `--state`, `--both`, `--unchecked` and `--facts`; the link of a load that took a theorem so is refused (`link_proved`) |
 | `--unchecked` | read every `fn` as a program alone (`RUNNABLE fn F why=unchecked route=e_first`): nothing checks its types and it has no definition, so a type error is not refused. What is proof is passed over, as the Rust bootstrap's reader passes it: a `theorem` and a `fulfills`; a proof written inside a `fn`, whose program is then the one the checked load gives; the equations of a supplied `realize` and the theorems its `(equations …)` clause names — the realized constant is its body's program (`RUNNABLE realize N why=unchecked route=e_first`); and the proof of a theorem of Init, which enters the load by its statement, as an axiom — the `ACCEPT` record of a `def` or a type that rests on one names it under `axioms=`, where the load without the flag names what its proof rests on (`KERNEL.md`, "How Init gets in"). A `fn` or a `realize` with a function-typed binder, a template, is read from its source: `TEMPLATE N static=P equations=`, no equation, and each instance a call takes is the template's body read with the binder standing for the function passed (`INSTANCE N of=T shapes=S equations=`; "A function as an argument, read as a program alone") — the program the checked load gives. A package passed to a template has no reading here. The reading of a build of the toolchain (`v3/build.sh`), and sound only beside its check: the load of the same sources without the flag (`toolchain_check.sh`) |
 | `--facts OUT` | after a clean load, also write to OUT what the reading of programs alone takes from K about the constants of Init the loaded files cite — each one's kind, its binders written or not and run or not, an inductive's constructors (`v3/meta/facts.shard` states the format) — and the same for the files of each implementation the load linked. The Rust evaluator reads what a closure cites of Init by that table (`eval dump --root DIR --facts OUT FILE`) |
@@ -2511,6 +2553,7 @@ trusted because two fingerprints agree.
 | `DISCHARGE` | `N KIND` | a view parameter met by the implementation (`type`, `fn`, `defined`, `proved`, `pending`), or an obligation proved by a `fulfills` (`proved`) | — |
 | `IMPL-ERROR` | `N REASON: MESSAGE` | the implementation check failed at the parameter N | errors |
 | `IMPL` | another record | a record from the implementation's fork | as that record |
+| `REACH` | `D` | the directory D, which no root named, was linked by reach: a program about to leave the load still stood at its view ("Linked by reach"); the check's records follow — a `KEPT` record's under `--kept`, else the lines the check printed | — (the lines: as the records they print) |
 | `KEPT` | `D STATE[: WHY]` | under `--kept`: what became of the check of the directory D — `used`, `checked`, `unkept`, `failed` ("A kept check"); the check's records follow as the lines it printed | — (the lines: as the records they print) |
 | `LINK` | `N axioms=A,… params=P,…` | under `--link`: K accepted N in the linked environment, where each discharged parameter is its implementation; its closure there, and the view parameters still in it | — |
 | `LINK-ERROR` | `N REASON: at C[ — MESSAGE]` | under `--link`: N did not enter the linked environment; K's reason at the constant C, or `link_cycle`, `link_unknown`, `link_shape`, `link_fuel`, `closure_bound` | errors |

@@ -30,11 +30,12 @@
 # gate before its dumps are compared: byte agreement over an ambiguous
 # name would say nothing about which declaration either reader resolved.
 #
-# The bootstrap links every view it loads to its implementation; the loader links a directory
-# it is given as a root, and checks it there. So K's directory is named to the loader beside
-# each consumer of K's view, and the library's text module's (v3/std/text) beside every closure
-# that makes a text — a string literal is that module's text, and a name of K's is one —, and
-# the two programs hold each implementation under its view's sigs alike.
+# The bootstrap links every view it loads to its implementation, and so does the loader where
+# a program leaves the load: a dump prints every program, so the implementation behind each
+# view the closure consumes — K's, the facilities', the library's text, which every string
+# literal and every name of K's is — is checked on its own and linked with no directory named
+# (docs/LANGUAGE.md "Views": linked by reach), and the two programs hold each implementation
+# under its view's sigs alike.
 cd "$(dirname "$0")/../../.."
 EVAL=${EVAL:-./rust_bootstrap/target/release/eval}
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "parity_test: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
@@ -62,14 +63,10 @@ one() {
           for (n in k) if (k[n]>1) printf "ctor %s x%d; ", n, k[n]
           for (n in k) if (n in h) printf "ctor and head %s; ", n }' "$a")
   [ -z "$dups" ] || { echo "parity_test: $entry: the projection is not injective — $dups" > "$d/$i.res"; return; }
-  # K's directory as a second root for K's consumers: the consumer sees the view, the directory's
-  # own check links the implementation (env_empty is its). A test inside the directory imports
-  # the private files and no view; a closure without K gets no extra root
-  kroot=""
-  if grep -q '^fn Text\.fromUTF8 ' "$a" && [ "${entry#v3/std/text/}" = "$entry" ]; then kroot=v3/std/text; fi
-  if grep -q '^fn env_empty ' "$a" && [ "${entry#v3/kernel/k/}" = "$entry" ]; then kroot="$kroot v3/kernel/k"; fi
-  if grep -q '^fn session_start ' "$a" && [ "${entry#v3/meta/}" = "$entry" ]; then kroot="$kroot v3/meta"; fi
-  "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --facts "$d/$i.facts" --dump "$entry" $kroot > "$b" 2>&1 || { { echo "parity_test: load --dump failed on $entry"; head -3 "$b"; } > "$d/$i.res"; return; }
+  # no directory is named for a view the closure consumes — K's, the facilities', the library's
+  # text —: a dump prints every program, and the loader links the implementation behind each
+  # view by itself (LINKED BY REACH), as the reader links every view it reads
+  "$EVAL" direct v3/tools/load.shard --root v3 $INIT --unchecked --facts "$d/$i.facts" --dump "$entry" > "$b" 2>&1 || { { echo "parity_test: load --dump failed on $entry"; head -3 "$b"; } > "$d/$i.res"; return; }
   if cmp -s "$a" "$b"; then echo "ok $(wc -l < "$a")" > "$d/$i.res"
   else { echo "parity_test: $entry differs"; diff "$a" "$b" | head -6; } > "$d/$i.res"; fi
   rm -f "$a" "$b"

@@ -6713,12 +6713,14 @@
               (none true)
               ((some _) false))))))))
 (fn ld_with_keep ((l Load) (dir (List Int))) Load (with Load l (keep dir)))
-;; THE FRESH START of a load's kept checks: the load's root, the export it opened and its
-;; instance budget, with the toolchain's kit fetched from the export (init_kit: the constants
-;; the toolchain builds by name, which every file's demand asks for) and nothing else —
-;; nothing this load read, declared or fetched. Made at the first kept check and held
-;; (Load.start), so that the checks of one load fetch the kit once; what a check fetches
-;; beyond it is its own
+;; THE FRESH START of a load's checks of a directory on its own — a kept check's, and that of
+;; a directory linked by reach (LINK BY REACH) —: the load's root, the export it opened, its
+;; instance budget and the library's root, with the toolchain's kit fetched from the export
+;; (init_kit: the constants the toolchain builds by name, which every file's demand asks for)
+;; and nothing else — nothing this load read, declared or fetched. It reads as the load
+;; does, programs alone where the load reads so (a load that keeps checks never does:
+;; kc_applies). Made at the first such check and held (Load.start), so that the checks of one
+;; load fetch the kit once; what a check fetches beyond it is its own
 (fn kc_start ((l Load) (w World)) (Prod (Prod Load Load) World)
   (match (Load.start l)
     ((some lb) (Prod.mk (Prod.mk l lb) w))
@@ -6732,7 +6734,8 @@
                 (i i)))
             (whole (Load.whole l))
             (stdroot (Load.stdroot l))
-            (budget (Load.budget l)))
+            (budget (Load.budget l))
+            (unchecked (Load.unchecked l)))
           (init_kit)
           w)
         ((Prod.mk (Prod.mk lb _) w1) (Prod.mk (Prod.mk (with Load l (start (some lb))) lb) w1))))))
@@ -6943,17 +6946,18 @@
    (k Symbol)
    (why (List Int)))
   Load
-  (kc_recs
-    (ld_rec
-      (match lf
-        (none l)
-        ((some (Prod.mk f ds))
-         (with Load (ld_took l ds (Load.etab f))
-           (rested
-             (cons (make KcOf (dir (join_path dir)) (mods mods) (cited (cited_of f)))
-               (Load.rested l))))))
-      (RKept (join_path dir) k why))
-    lines))
+  (kc_recs (ld_rec (kc_rested l dir lf mods) (RKept (join_path dir) k why)) lines))
+;; the load resting on a check made on its own: the programs of the check's fork held as a
+;; fork's are (ld_took), and the check noted (Load.rested) with the modules it read
+(fn kc_rested
+  ((l Load) (dir (List (List Int))) (lf (Option (Prod Load (List EDecl)))) (mods (List Loaded)))
+  Load
+  (match lf
+    (none l)
+    ((some (Prod.mk f ds))
+     (with Load (ld_took l ds (Load.etab f))
+       (rested
+         (cons (make KcOf (dir (join_path dir)) (mods mods) (cited (cited_of f))) (Load.rested l)))))))
 (fn kc_recs ((l Load) (lines (List (Prod Int (List Int))))) Load
   (measure (struct lines))
   (match lines
@@ -7070,6 +7074,128 @@
        (nil false)
        ((cons (Prod.mk m qs) yr)
         (if (bool_and (name_eq n m) (names_eq ps qs)) (holes_same xr yr) false))))))
+;; ---- a program linked by reach ------------------------------------------------------------------
+;; LINK BY REACH (docs/LANGUAGE.md "Views": "Linked by reach"). A program leaves a load through
+;; the linked table (ld_linked), and a view's function it calls runs only where the view's
+;; implementation was checked in the load. Nobody names that directory to run a program:
+;; before one leaves, whoever holds the load asks for what it reaches (api.shard
+;; `program_linked`), and each directory whose view a function within reach still stands at
+;; — a sig with no implementation under it — is CHECKED ON ITS OWN and its programs taken
+;; (reach_take); then again over what those reach, an implementation consuming views itself,
+;; until none is left (ld_reach). The check is a kept check's: from the fresh start
+;; (kc_start), the directory its one root (kc_run), and nothing this load read, so it does
+;; not turn on what a consumer read before it or on the order of anything. In a load that
+;; keeps checks it IS the kept check (kc_check); otherwise it is run here and no record of
+;; it is read or written (own_check). Either way the load RESTS on it (Load.rested): the
+;; modules it read are compared with the load's own reading of the same files (forks_agree),
+;; and the link refuses the load (kc_unlinked) — K's join of a consumer's theorems to an
+;; implementation names the directory as a root, as ever. A directory named as a root is
+;; checked as ever too, in a fork of the load; a view no program within reach calls is not
+;; checked at all, so a load that only proves reads no implementation.
+;;
+;; a module's directory: its path's parts from the root
+(fn mod_dir ((n Name) (acc (List (List Int)))) (List (List Int))
+  (measure (struct n))
+  (match n
+    (Anon acc)
+    ((Str p c) (mod_dir p (cons (chars_of_sym c) acc)))
+    ((Num p _) (mod_dir p acc))))
+(fn edecl_names ((ds (List EDecl))) (List Name)
+  (measure (struct ds))
+  (match ds
+    (nil nil)
+    ((cons d r) (cons (edecl_name d) (edecl_names r)))))
+;; the names within reach of those to do, newest first: each function's body read for the
+;; names it calls (bin_heads), a name looked at once. Out of steps, what was reached so far:
+;; a program that then lacks an implementation stops at the sig, and says so
+(fn reach_within
+  ((es ESt) (todo (List Name)) (seen (IntMap (List Name))) (acc (List Name)) (fuel Int))
+  (List Name)
+  (measure (Int.natAbs fuel))
+  (if (< fuel 1) acc
+  (match todo
+    (nil acc)
+    ((cons g r)
+     (if (names_have seen g) (reach_within es r seen acc (- fuel 1))
+     (match (es_find_decl es g)
+       ((some (EFn _ _ _ _ _ body))
+        (match (bin_heads body (Prod.mk nil nil))
+          ((Prod.mk cs _)
+           (reach_within es (append cs r) (names_add seen g) (cons g acc) (- fuel 1)))))
+       (_ (reach_within es r (names_add seen g) (cons g acc) (- fuel 1)))))))))
+(fulfills reach_within.dec_1
+  (by (intro p hf g r ht hm w1 w2 w3 w4 w5 body hd cs w6 hb) (apply natAbs_pred (arith))))
+(fulfills reach_within.dec_2 (by (intro p hf g r ht hm w hd) (apply natAbs_pred (arith))))
+(fulfills reach_within.dec_3 (by (intro p hf g r ht hm) (apply natAbs_pred (arith))))
+(fn reach_steps () Int 1000000000)
+;; what is asked about: every declaration of the linked table, or what the entries reach
+(fn reach_asked ((es ESt) (entries (Option (List Name)))) (List Name)
+  (match entries
+    (none (edecl_names (es_decls es)))
+    ((some fs) (reach_within es fs IMEmpty nil (reach_steps)))))
+;; a name the linked table still holds as a view's sig: no implementation stands under it
+(fn sig_left ((es ESt) (n Name)) Bool
+  (match (es_find_decl es n)
+    ((some (ESig _ _ _ _)) true)
+    ((some (ESigType _ _)) true)
+    (_ false)))
+;; the module of the first view one of the names still stands at, the modules tried passed
+;; over: a directory whose check gave no implementation is not asked for twice
+(fn reach_need ((es ESt) (ns (List Name)) (tried (List Name))) (Option Name)
+  (measure (struct ns))
+  (match ns
+    (nil none)
+    ((cons n r)
+     (if (sig_left es n)
+       (match (es_module es n)
+         ((some m) (if (mem_name m tried) (reach_need es r tried) (some m)))
+         (none (reach_need es r tried)))
+       (reach_need es r tried)))))
+;; a directory checked on its own in this load, from the fresh start `lb`, and taken: its
+;; programs, the modules it read, the lines it printed — a kept check's fresh run (kc_fresh)
+;; with no record made. A check that did not pass leaves its errors among the lines, which
+;; are errors of this load; one that could not begin and recorded none is `reach_unchecked`
+(fn own_check ((l Load) (lb Load) (dir (List (List Int))) (w World)) (Prod Load World)
+  (match (kc_run lb dir w)
+    ((Prod.mk (Prod.mk lc nv) w1)
+     (let ((lines (kc_lines_of lc nv)))
+       (match (Load.linked lc)
+         ((cons lf nil)
+          (Prod.mk
+            (kc_recs
+              (kc_rested l dir (some (Prod.mk lf (es_decls (Load.etab lf)))) (kc_mods_of lc lf))
+              lines)
+            w1))
+         (_
+           (Prod.mk
+             (if (< (ld_failures l) (ld_failures (kc_recs l lines))) (kc_recs l lines)
+             (ld_rec (kc_recs l lines)
+               (RLoadErr (join_path dir) (sym "reach_unchecked")
+                 (utf8 "the directory's check on its own did not run"))))
+             w1)))))))
+;; a directory within reach, checked and taken: REACH, then the check — the kept one in a
+;; load that keeps checks, with its KEPT record; else run here
+(fn reach_take ((l0 Load) (dir (List (List Int))) (w0 World)) (Prod Load World)
+  (let ((l (ld_rec l0 (RReach (join_path dir)))))
+    (if (kc_applies l) (kc_check l dir w0)
+    (match (kc_start l w0)
+      ((Prod.mk (Prod.mk l1 lb) w) (own_check l1 lb dir w))))))
+;; the views within reach, a directory a round: the linked table as it then stands asked for
+;; the first view a name still stands at, that directory taken, and the table asked again
+(fn ld_reach ((l Load) (entries (Option (List Name))) (tried (List Name)) (rounds Int) (w World))
+  (Prod Load World)
+  (measure (Int.natAbs rounds))
+  (if (< rounds 1) (Prod.mk l w)
+  (match (reach_need (ld_linked l) (reach_asked (ld_linked l) entries) tried)
+    (none (Prod.mk l w))
+    ((some m)
+     (match (reach_take l (mod_dir m nil) w)
+       ((Prod.mk l1 w1) (ld_reach l1 entries (cons m tried) (- rounds 1) w1)))))))
+;; the load in which what `entries` reach is linked (None: every program it holds), and the
+;; modules those checks and the load both read compared (forks_agree)
+(fn ld_reached ((l Load) (entries (Option (List Name))) (w World)) (Prod Load World)
+  (match (ld_reach l entries nil (import_depth) w)
+    ((Prod.mk l1 w1) (Prod.mk (forks_agree l l1) w1))))
 ;; (sig type (NAME …)) / (sig type NAME) / (sig fn NAME …): its kind and qualified name
 (fn sig_kind_name ((sc Scope) (s SExpr)) (Option (Prod Symbol Name))
   (match s
@@ -8007,8 +8133,9 @@
     (RLoadErr (Load.pdir l) (sym "link_proved")
       (utf8
         "this load took theorems of its files by their statements, under the records of their checks, and the link is K's check here of everything under a view's parameter: link in a load that takes no file's proofs as checked"))))
-;; the link of a load that rests on a kept check has no implementation of that directory to
-;; enter: K holds none of its constants in this load. An error of the load, for each
+;; the link of a load that rests on a check made on its own — a kept one, or that of a
+;; directory linked by reach — has no implementation of that directory to enter: the load's
+;; own line of K holds none of its constants. An error of the load, for each
 (fn kc_unlinked ((l Load) (ks (List KcOf))) Load
   (measure (struct ks))
   (match ks
@@ -8018,7 +8145,7 @@
        (ld_rec l
          (RLoadErr (KcOf.dir k) (sym "link_kept")
            (utf8
-             "the check of this directory was a kept one, and the link enters an implementation this load checked: link in a load that keeps no checks")))
+             "the check of this directory was made on its own — a kept check, or that of a directory linked by reach —, and the link enters an implementation this load checked in a fork of its own line: name the directory as a root, in a load that keeps no checks")))
        r))))
 (fulfills link_walk.dec_1 (by (intro p h hb n ready rest hs w he) (apply natAbs_pred (arith))))
 (fulfills link_walk.dec_2
@@ -8246,6 +8373,7 @@
            (append (show_name c)
              (append (utf8 " shapes=")
                (append (join_commas shapes) (utf8 (Text.append " equations=" (show_names_c eqs))))))))))
+    ((RReach dir) (append (utf8 "REACH ") dir))
     ((RKept dir k m)
      (append (utf8 "KEPT ")
        (append dir
@@ -8308,6 +8436,7 @@
        ((RBin _ _ _ _ _ _) acc)
        ((RBinErr _ _ _) (list a b u c d e f (+ g 1)))
        ((RInstance _ _ _ _) (list a b u c d e (+ f 1) g))
+       ((RReach _) acc)
        ((RKept _ _ _) acc)
        ((RKeptRec _ at) (count_at acc at))))
     (_ acc)))
@@ -8347,3 +8476,6 @@
   (match cs
     ((cons _ (cons _ (cons _ (cons c (cons _ (cons _ (cons _ (cons g nil)))))))) (+ c g))
     (_ 1)))
+;; the rounds of a link by reach (ld_reach), a directory a round. It stands here because the
+;; function is defined only once everything it reaches is, a record's line (show_rec) among it
+(fulfills ld_reach.dec_1 (by (intro p hf m hn l1 w1 ht) (apply natAbs_pred (arith))))
