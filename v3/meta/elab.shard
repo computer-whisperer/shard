@@ -507,6 +507,34 @@
         (text_const "String")
         expected))))
 
+;; ---- a character literal is the library's character -----------------------------------------
+;; `(char "x")` is the library's `Char` of the one character written (docs/LAW.md §6, 66):
+;; the structure's constructor at the character's scalar value and at the evidence that the
+;; value is one, which K has by evaluating the view's decision on the numeral —
+;; `(Char.mk N (Char.ok_sound N (Eq.refl Bool.true)))`. A file that holds one holds a string
+;; literal token and was given the module's view for it (loader.shard text_asked)
+(fn elab_char ((e El) (args (List SExpr)) (expected (Option Expr))) ERes
+  (if (bool_not (sc_text (cx_scope (el_cx e))))
+    (EErr (sym "no_text")
+      (utf8
+        "a character literal is the library's (std/string), and this reading was not given its module: its own files hold no literal"))
+    (match args
+      ((cons (SStr bs) nil)
+       (match (char_scalar bs)
+         (none (EErr (sym "bad_char") (utf8 "(char \"x\"): one character between the quotes")))
+         ((some n)
+          (let ((v (mk_lit (LitNat n))))
+            (check_expected e
+              (mk_app_n (mk_const (Str (Str (nm_text) (sym "Char")) (sym "mk")) nil)
+                (list v
+                  (mk_app_n (mk_const (Str (Str (nm_text) (sym "Char")) (sym "ok_sound")) nil)
+                    (list v
+                      (mk_app_n (mk_const (n2 (sym "Eq") (sym "refl")) (list (LSucc LZero)))
+                        (list (mk_const (nm_bool) nil) (mk_const (n2 (sym "Bool") (sym "true")) nil)))))))
+              (text_const "Char")
+              expected)))))
+      (_ (EErr (sym "bad_char") (utf8 "(char \"x\"): one string literal, of one character"))))))
+
 ;; ---- terms -------------------------------------------------------------------------------
 (fn elab ((e El) (s SExpr) (expected (Option Expr)) (depth Int)) ERes
   (measure (Int.natAbs depth) 0 0)
@@ -560,7 +588,8 @@
             (match (hole_at e (list nm) expected)
               ((HoleErr r) r)
               ((HoleOk e1 _ t0 _) (elab e1 code (some t0) (- depth 1))))))
-         (elab_app e (SSym h) args expected (- depth 1)))))))))))))))))
+       (if (sym_eq h (sym "char")) (elab_char e args expected)
+       (elab_app e (SSym h) args expected (- depth 1))))))))))))))))))
       ((SList (cons h args)) (elab_app e h args expected (- depth 1))))))
 
 ;; ---- a hole ------------------------------------------------------------------------------
@@ -2740,7 +2769,7 @@
   (by (intro a1 a2 a3 a4 a5 a6 a7 a8) (apply Prod.Lex.left (apply natAbs_pred (arith)))))
 (fulfills elab.dec_3
   (by
-    (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22)
+    (intro a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23)
     (apply Prod.Lex.left (apply natAbs_pred (arith)))))
 (fulfills elab.dec_4
   (by

@@ -36,6 +36,9 @@
 #               constructor under a `dif`, the view's definitions run as the programs the
 #               implementation realizes them by, a function by a measure that matches on
 #               what three others answered; read both ways too, no directory named
+#             — v3/pins/readings/char_lit.shard: a character literal, `(char "x")`, the
+#               constructor of the library's character at the one character's scalar
+#               value; read both ways too
 #             — v3/pins/readings/structure.shard and v3/pins/loader/struct_proj: a
 #               `structure` in programs, which the reader reads off its form where the
 #               loader asks K — a type of a program on its first citation, its constructor
@@ -146,6 +149,10 @@ UNCHECKED=--unchecked complete v3 v3/examples/string/module_main.shard
 complete v3 v3/examples/string/literal_main.shard
 cp "$d/facts" "$d/literal.facts"
 UNCHECKED=--unchecked complete v3 v3/examples/string/literal_main.shard
+# a character literal is the library's character: the structure's constructor at the scalar
+# value of the one character written, the module's view given as for a string literal
+complete v3 v3/pins/readings/char_lit.shard
+UNCHECKED=--unchecked complete v3 v3/pins/readings/char_lit.shard
 # a root that holds no library, read under the library's root (`--std-root`, the loader's flag
 # and the reader's): the library's plain files, which the program imports by `std/…` from its
 # own root, and the text module it is given for its literals — the module's directory named
@@ -263,7 +270,7 @@ F=v3/examples/string/literal_main.shard
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.literal_main.main "$F" > "$d/want" 2>&1; wrc=$?
 "$RUST" direct --root v3 --facts "$d/literal.facts" "$F" > "$d/got" 2>&1; grc=$?
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the literal example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
-elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 5 ]; then echo "plain_test: the literal example on the closure the reader read: the loader's run, 5 lines"
+elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 6 ]; then echo "plain_test: the literal example on the closure the reader read: the loader's run, 6 lines"
 else echo "plain_test: the literal example's run differs"; diff "$d/want" "$d/got" | head -6; failed=$((failed+1)); fi
 
 # the run of the program whose root holds no library: one line, the same from both

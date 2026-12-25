@@ -260,6 +260,36 @@
   (match (sc_vis sc)
     ((VisAll _) false)
     ((VisOnly mods _ _ _ _) (mem_name (text_marker) mods))))
+;; A CHARACTER LITERAL, `(char "x")` (docs/LAW.md §6, 66), is the library's character of
+;; the one character written. Its number: the scalar value of bytes that are ONE well-formed
+;; character of UTF-8 — none where they are no UTF-8, no character, or more than one. A
+;; character's first byte says how many bytes it has, and each byte after it brings six bits
+(fn char_alone ((v Int) (r (List Int))) (Option Int)
+  (match r
+    (nil (some v))
+    (_ none)))
+(fn char_two ((v Int) (r (List Int))) (Option Int)
+  (match r
+    ((cons b t) (char_alone (+ (* v 64) (- b 128)) t))
+    (_ none)))
+(fn char_three ((v Int) (r (List Int))) (Option Int)
+  (match r
+    ((cons b t) (char_two (+ (* v 64) (- b 128)) t))
+    (_ none)))
+(fn char_four ((v Int) (r (List Int))) (Option Int)
+  (match r
+    ((cons b t) (char_three (+ (* v 64) (- b 128)) t))
+    (_ none)))
+(fn char_scalar ((bs (List Int))) (Option Int)
+  (if (utf8_valid bs)
+    (match bs
+      (nil none)
+      ((cons a r)
+       (if (<= a 127) (char_alone a r)
+       (if (<= a 223) (char_two (- a 192) r)
+       (if (<= a 239) (char_three (- a 224) r)
+       (char_four (- a 240) r))))))
+    none))
 ;; the visible procedures derived for a capability at a type: none, the one, or — two modules
 ;; of the closure each derived it — several
 (fn derived_for ((sc Scope) (ty Expr) (cap Symbol)) (List Name)

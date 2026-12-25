@@ -1989,13 +1989,23 @@ admitted that the logic does not derive.
     require the `Init.` spelling, the agent's lean —: "We can skip the (import Init), and
     (use Nat) is fine for now." (The first an assent to what was built; the second against
     the agent's lean, and "for now" is the owner's: checkpoints, each cheap to reopen.)
-    Not built:
-    `String`, `Char`, the literal form, the functions, the tie. Not ruled, the agent's and to be reported:
-    that the text module's directory becomes `std/string` and holds both types; what the
-    functions are beyond the set put. The agent's, reported with the lines: a claim's
-    line names what the claim cites and NOTHING for the proofs kept beside it — every
-    file of kept proofs was filled again in its claim as the line reads it, a name of
-    Lean's library the line does not open written in full.
+    The agent's, reported with the lines: a claim's line names what the claim cites and
+    NOTHING for the proofs kept beside it — every file of kept proofs was filled again in
+    its claim as the line reads it, a name of Lean's library the line does not open
+    written in full. BUILT SINCE of the names: the library's text is `String`, its module
+    `std.string` (`v3/std/string`); `Char` is a structure that view states in full, a
+    scalar value with its evidence; and `(char "x")` is that character in the loader's
+    three readings and to the Rust reader (`LANGUAGE.md`, "A character literal is the
+    library's character"). The agent's in building it, reported and answered by no word:
+    one module for both types; the evidence a proposition of the library's own in Lean's
+    shape (`Char.isScalar`) with a decision proven of it, `Char.ok_sound` a requirement
+    of the view; every function on a character a signature with a requirement; `char` the
+    head of the literal's form and of nothing else; the tie's two maps named
+    `String.toInit` and `String.ofInit`, the helpers of the files beside it under `Tie.`;
+    and two places of the toolchain that still went by a name's spelling made to go by
+    the file's lines (`DECISIONS.md`, "A SPELLING ALONE REACHES NOTHING OF LEAN'S
+    LIBRARY"). Not built: a text as its characters and the rest of the functions put,
+    the tie of `Char` to Lean's.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

@@ -49,8 +49,11 @@ where the literal stands:
 | a term or a function body: `(fn g () std.string.String "abc")` (`v3/pins/loader/ev_string/main.shard`) | a value of the library's text, `std.string.String` ("A string literal is the library's text") | the bytes are not valid UTF-8 (`bad_string`) |
 | `(import "…")` | a path (see "Files, modules and names") | |
 
-**Characters.** There is no character literal. A byte is written as its number — the reader's own
-source tests `(= c 40)` for `(` — and text is the library's `String` or a list of bytes.
+**Characters.** A character is written `(char "x")`: the form headed `char` with one string
+literal that holds one character, `(char "é")`, `(char "\n")`, `(char "\u{20AC}")`. It is a
+form of terms, not a token: the reader yields a list, and the term is the library's `Char`
+of that character ("A character literal is the library's character"). A BYTE is written as
+its number — the reader's own source tests `(= c 40)` for `(`.
 
 **Symbols.** There is no quote form and no built-in type of symbols. The toolchain's `Symbol` is
 an ordinary type, a text (`v3/kernel/sym.shard`): `(sym "x")` is the symbol of a
@@ -1077,6 +1080,23 @@ module it makes, a file it opens, the check of a directory — is not asked for 
 module, as it is not asked for the base: the session loads it as a build does and reads on
 (`v3/examples/prover/module_test.shard`). A file's check under `--proved` writes no record
 where the file holds a literal: such a file sees a view (`OPEN.md` §3).
+
+**A character literal is the library's character.** `Char` is a type the string module's
+view states in full — `(structure Char () (val Nat) (valid (Char.isScalar val)))`, a Unicode
+scalar value with the evidence that it is one (`v3/std/string`; `LAW.md` §6, 66) —, and
+`(char "x")` is `(std.string.Char.mk N (std.string.Char.ok_sound N (Eq.refl Bool.true)))`,
+N the scalar value of the one character written: K has the evidence by evaluating the
+view's decision `Char.ok` on the numeral, so a record of what holds one names
+`std.string.Char.ok_sound` under `params=` until the load links the module. Its program is
+the constructor at N, the proof field erased, the same in the three readings and to the
+Rust reader. A file that holds one holds a string literal token, and is given the module's
+view as for any literal; `(use std.string)` opens the names (`Char`, `Char.val`,
+`Char.isDigit`). `char` heads this form and nothing else: its one argument is a string
+literal of exactly one character, and none, two, bytes that are no UTF-8, a name or two
+arguments are `bad_char` (pins `char_literal`, `char_two`, `char_shape`;
+`v3/pins/readings/char_lit.shard`). `(Char.val (char "x"))` is 120 by `rfl`; `(if (= c (char
+"x")) …)` is the decision the view registers. A character of a number decided where the
+program runs is `Char.ofNat?`.
 
 **Coercions.** Three, each inserted where the expected type calls for it: a `Nat` where an `Int`
 is expected becomes `(Int.ofNat t)`; a proposition where a `Bool` is expected becomes

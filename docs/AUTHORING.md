@@ -482,6 +482,9 @@ An offset counts BYTES.
 | `String.dropPrefix?`, `String.dropSuffix?` | `((s String) (p String)) (Option String)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
 | `String.take?`, `String.drop?` | `((s String) (i Nat)) (Option String)` | the text before byte `i`, the text from it on; `none` past the end or inside a character |
 | `String.splitOn` | `((s String) (sep String)) (List String)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
+| `Char`, `(char "x")` | a structure in full: `(val Nat) (valid (Char.isScalar val))` | a character: a Unicode scalar value. `(char "x")` writes one; `(Char.val c)` is its number; `(Char.mk N (Char.ok_sound N (Eq.refl Bool.true)))` is the character of a number written out |
+| `Char.ofNat?` | `((n Nat)) (Option Char)` | the character of a number decided where the program runs; `none` for a surrogate and past U+10FFFF |
+| `Char.isDigit`, `Char.isAlpha`, `Char.isUpper`, `Char.isLower`, `Char.isAlphanum`, `Char.isWhitespace` | `((c Char)) Bool` | the classes of the ASCII range, Lean's tests of those names; `(if (= c d) X Y)` at two characters calls `Char.decEq`, which the view registers |
 
 A proof about a text cites the view's requirements, each by name with `exact` or `rw`; `unfold`
 and `reduce` do not step a function of the view (rule 18). What each function answers is one:

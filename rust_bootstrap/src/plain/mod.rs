@@ -191,6 +191,11 @@ fn init_prefixed(n: &str) -> bool {
 }
 
 /// The name without its leading `Init` component (`(use Init.List)` opens `List`).
+/// Is the symbol a name: components between dots, none empty (scope.shard name_of_sym)?
+fn name_shaped(s: &str) -> bool {
+    s.split('.').all(|c| !c.is_empty())
+}
+
 fn drop_init(n: &str) -> Name {
     if n == "Init" {
         String::new()
@@ -898,6 +903,11 @@ fn prelex(src: &str) -> Result<String, String> {
     let mut tok = String::new();
     let mut own = false;
     let mut bracket = false;
+    // a universe list on a name of a `use` line: the loader refuses the line (`bad_use`),
+    // and dropped here it would leave `(use Init.{1})` as `(use Init)`. `depth` is the
+    // nesting of lists, `head` whether the token read next is a top-level form's first,
+    // `in_use` whether that form is a `use`
+    let (mut depth, mut head, mut in_use, mut use_suffix) = (0usize, false, false, false);
     let mut flush = |tok: &mut String, out: &mut String| {
         let digits = tok.strip_prefix('-').unwrap_or(tok);
         if digits.len() > 18 && digits.bytes().all(|b| b.is_ascii_digit()) {
@@ -937,6 +947,7 @@ fn prelex(src: &str) -> Result<String, String> {
                 }
             }
             '.' if cs.peek() == Some(&'{') => {
+                use_suffix = use_suffix || (depth >= 1 && in_use);
                 for d in cs.by_ref() {
                     if d == '}' {
                         break;
@@ -944,10 +955,22 @@ fn prelex(src: &str) -> Result<String, String> {
                 }
             }
             '(' | ')' => {
+                if head && !tok.is_empty() {
+                    (in_use, head) = (tok == "use", false);
+                }
                 flush(&mut tok, &mut out);
                 out.push(c);
+                if c == '(' {
+                    depth += 1;
+                    (head, in_use) = if depth == 1 { (true, false) } else { (false, in_use) };
+                } else {
+                    depth = depth.saturating_sub(1);
+                }
             }
             c if c.is_whitespace() => {
+                if head && !tok.is_empty() {
+                    (in_use, head) = (tok == "use", false);
+                }
                 flush(&mut tok, &mut out);
                 out.push(c);
             }
@@ -955,6 +978,9 @@ fn prelex(src: &str) -> Result<String, String> {
         }
     }
     flush(&mut tok, &mut out);
+    if use_suffix {
+        return Err("(use PREFIX NAME…): a universe list is no part of a use line".into());
+    }
     if own {
         return Err("the symbol `__big` is the reader's own (an integer past the host parser's range): a source does not write it".into());
     }
@@ -1208,11 +1234,22 @@ impl Loader {
                     cur = None;
                 }
                 Some("use") => {
+                    // (use PREFIX NAME…): the prefix a name, every item a symbol — anything
+                    // else is refused, as the loader refuses it (loader.shard use_form:
+                    // `bad_use`). An item that is no symbol is never dropped: a line cut
+                    // short so would open more than it says, `(use Init "Nat")` all of
+                    // Lean's library
                     let items = as_list(f).unwrap_or_default();
-                    let Some(p) = items.get(1).and_then(|v| v.as_symbol()) else {
+                    let Some(p) = items.get(1).and_then(|v| v.as_symbol()).filter(|p| name_shaped(p)) else {
                         return err(format!("{mp}: (use PREFIX NAME…)"));
                     };
-                    let ms: Vec<String> = items[2..].iter().filter_map(|v| v.as_symbol()).map(|s| s.to_string()).collect();
+                    let mut ms: Vec<String> = Vec::new();
+                    for v in &items[2..] {
+                        match v.as_symbol() {
+                            Some(s) => ms.push(s.to_string()),
+                            None => return err(format!("{mp}: (use PREFIX NAME…)")),
+                        }
+                    }
                     let p = drop_init(p);
                     sc.opened.push(if ms.is_empty() { Open::All(p) } else { Open::Some(p, ms) });
                     cur = None;

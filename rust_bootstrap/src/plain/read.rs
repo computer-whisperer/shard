@@ -746,6 +746,7 @@ fn read_et(cx: &Cx, r: &Rd, s: &Value) -> R<Tm> {
             Ok(acc)
         }
         "fun" => unread("function_value", "a lambda in a runtime position"),
+        "char" => char_literal(cx, args),
         _ => read_eapp(cx, r, h, args),
     }
 }
@@ -777,6 +778,34 @@ fn text_literal(cx: &Cx, bs: &[u8]) -> R<Tm> {
         // argument is the bytes alone
         Some(EInfo::Fn(2)) | Some(EInfo::Sig(2)) => Ok(Tm::Call(id.to_string(), vec![acc])),
         _ => unread("no_text", "a string literal is the library's text, and std.string.String.fromUTF8 is not in sight"),
+    }
+}
+
+/// A character literal, `(char "x")`, as the library's character (classify.shard
+/// read_echar): the constructor of `std.string.Char` at the scalar value of the ONE
+/// character written. The evidence the constructor takes in the logic is no part of a
+/// program. BY IDENTITY, as the elaborator's term has it (elab.shard elab_char): the
+/// module's type, whatever the file's scope makes of the spelling `Char`. A reading that
+/// was not given the module (its own files) has no literal.
+fn char_literal(cx: &Cx, args: &[&Value]) -> R<Tm> {
+    if !cx.sc.sees(super::TEXT_MARKER) {
+        return unread("no_text", "a character literal is the library's (std/string), and this reading was not given its module");
+    }
+    let [a] = args else {
+        return unread("bad_char", "(char \"x\"): one string literal, of one character");
+    };
+    let Some(s) = a.as_str() else {
+        return unread("bad_char", "(char \"x\"): one string literal, of one character");
+    };
+    let mut cs = s.chars();
+    let (Some(c), None) = (cs.next(), cs.next()) else {
+        return unread("bad_char", "(char \"x\"): one character between the quotes");
+    };
+    match cx.t.einfo("std.string.Char") {
+        Some(EInfo::Ind { ctors, .. }) if ctors.len() == 1 => {
+            Ok(Tm::Ctor(ctors[0].clone(), vec![Tm::Lit(Lit::Nat(crate::ast::IntLit::from(c as u32)))]))
+        }
+        _ => unread("no_text", "a character literal is the library's character, and std.string.Char is not in sight"),
     }
 }
 

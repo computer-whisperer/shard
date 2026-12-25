@@ -193,12 +193,12 @@ LIT=v3/examples/string/literal_main.shard
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 6 .* refused 0  pending 0 .* errors 0$" "$OUT/literal.txt" || { bad "the literal example does not load clean (exit $rc)"; grep -m3 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|PENDING|IMPL-ERROR|IMPL REFUSE) ' "$OUT/literal.txt" | cut -c1-300; }
 checks=$((checks+1)); grep -qE '^ACCEPT examples\.string\.literal_main\.greet .* params=std\.string\.String,std\.string\.String\.append,std\.string\.String\.fromUTF8,std\.string\.utf8_ascii_sound$' "$OUT/literal.txt" || bad "the literal example: a literal is not the text module's function from bytes with the evidence of its decision"
 checks=$((checks+1)); grep -qE '^ACCEPT examples\.string\.literal_main\.kind .*std\.string\.utf8_ok_sound' "$OUT/literal.txt" || bad "the literal example: a literal with a character of two bytes does not rest on the decision of well-formed UTF-8"
-for t in hi_bytes accent_size greet kind main; do
+for t in hi_bytes accent_size greet kind codes x_code main; do
   checks=$((checks+1)); grep -qE "^LINK examples\.string\.literal_main\.$t axioms=[^ ]* params=$" "$OUT/literal.txt" || bad "the literal example: $t is not linked on no parameter"
 done
 checks=$((checks+1)); grep -qxF "DISCHARGE examples.string.banner.banner_size_is proved" "$OUT/literal.txt" || bad "the literal example: the module beside it does not prove what its literal measures"
 checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/literal.txt" | grep -vc ' params=$')" = 0 ] || bad "the literal example: a declaration is linked on a parameter still"
-printf 'hello, world!\nplain\naccented\nempty\n8\n' > "$OUT/literal.want"
+printf 'hello, world!\nplain\naccented\nempty\n8\n128865\n' > "$OUT/literal.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.literal_main.main "$LIT" > "$OUT/literal.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/literal.want" "$OUT/literal.got" || { bad "the literal example does not write what it should (exit $rc)"; head -6 "$OUT/literal.got" | cut -c1-200; }
 # the library's root (`--std-root`): a root that holds no `std` reads the library there — the
