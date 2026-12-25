@@ -1086,10 +1086,24 @@
 (fn fx_as_impl ((f Fx) (ifile (List (List Int))) (autos (List Auto))) Fx
   (with Fx f (view false) (impl true) (parts ifile) (autos autos)))
 (fn fx_scope ((l Load) (f Fx)) Scope
-  (scope_of (Fx.ident f) (Fx.module f) (Fx.opened f)
+  (scope_of (Fx.ident f) (Fx.module f) (fx_opens f)
     (VisOnly (Fx.vis f) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
+;; LEAN'S LIBRARY IS OPEN IN NO FILE BUT BY ITS LINES: a name of it is cited in full,
+;; `Init.NAME`, or bare under a `use` of `Init` — `(use Init Nat List)`, `(use Init)` — which
+;; is the prefix `Anon` among a file's opens. THE MIGRATION, until every source says so: a
+;; file with NO open of `Init` is read as every file was, every name of Lean's library open,
+;; as if its last directive were `(use Init)`. A file that opens `Init` is read by its lines
+(fn fx_opens ((f Fx)) (List Open)
+  (if (opens_init (Fx.opened f)) (Fx.opened f) (append (Fx.opened f) (list (open_all Anon)))))
+(fn opens_init ((os (List Open))) Bool
+  (measure (struct os))
+  (match os
+    (nil false)
+    ((cons (OpenAll Anon _) _) true)
+    ((cons (OpenSome Anon _ _) _) true)
+    ((cons _ r) (opens_init r))))
 ;; the scope of a module the load holds, as its file left it: what a form put into that file
-;; now would be read in
+;; now would be read in (its opens kept as the scope had them: fx_opens)
 (fn loaded_scope ((l Load) (m Loaded)) Scope
   (scope_of (Loaded.ident m) (Loaded.path m) (Loaded.opened m)
     (VisOnly (Loaded.closure m) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
@@ -1115,7 +1129,7 @@
     ((cons (SSym i) _)
      (if (sym_eq i (sym "Init"))
        (FBad (sym "bad_import")
-         "(import Init): every file sees Init, and no line says so — delete the line")
+         "(import Init): Lean's library is no file and needs no import — cite a name of it in full, Init.NAME, or open the names the file cites: (use Init NAME…)")
        (FBad (sym "bad_import") "(import \"FILE\")")))
     (_ (FBad (sym "bad_import") "(import \"FILE\")"))))
 ;; (use P) opens P; (use P a b) opens P for the names a… and b…; a leading
@@ -5453,7 +5467,7 @@
         (fork fp)
         (ok true)
         (ident (Fx.ident f))
-        (opened (Fx.opened f))))
+        (opened (fx_opens f))))
     f
     dirs
     forms))

@@ -168,8 +168,19 @@ for the text module a literal brings (`v3/pins/readings/far_text`; `std_test.sh`
 `plain_test.sh`).
 
 **`Init`.** The loader is given one pinned export of Lean's `Init` library and an index
-of it (`--init`, `--init-index`). Every file sees it: a file may cite every declaration of the
-export by its name, and no line says so (`v3/pins/loader/init/main.shard`). Nothing is loaded
+of it (`--init`, `--init-index`). Every file sees it, and it is no file: it needs no import,
+and `(import Init)` is refused. WHAT A FILE'S LINES DECIDE IS WHICH OF ITS NAMES ARE OPEN
+(`LAW.md` §6, 66). A name of Lean's library is cited IN FULL, `Init.Nat.add_comm`, from any
+file; or BARE under a `use` of `Init` — `(use Init Nat List)` for the names whose first
+component is `Nat` or `List`, `(use Init)` for all of them. A bare name no line opens is
+`unknown_constant: Nat: a name of Lean's library, which no line of this file opens — write
+Init.Nat, or open it: (use Init Nat)` (`unknown_type`, `unknown_head` for a program). The
+language's own forms turn on no line: a numeral, a string, `(= a b)`, `(+ a b)`, `(if …)`,
+`(match …)`, `(list …)` name Lean's constants by their identity, and so does every name a
+tool writes into source — a derived function, a measure's pair —, which is cited in full.
+THE MIGRATION, until every source of the tree has its line: a file with NO `use` of `Init`
+is read as every file was, all of Lean's library open, as if its last directive were
+`(use Init)`; a file that has one is read by its lines. Nothing is loaded
 wholesale: before a file's
 first declaration the loader collects the names its forms and its stored proofs mention, adds a
 fixed set of names the toolchain itself builds on (the elaborator's, the proof steps', the
@@ -193,13 +204,15 @@ gets in"; what is believed for it: `LAW.md` §4).
   from a type it meets, which is neither in the file's text nor in the fixed set, is fetched when
   a reading of a declaration is refused for lack of it, and the declaration is read again
   (`init_fetch_second`).
-- `(import Init)` is no form: `LOAD-ERROR FILE bad_import: (import Init): every file sees Init,
-  and no line says so — delete the line` (`init_import_line`).
-- With all of Init visible, a name of the file can meet a name of Init. A type `Bool` the file
-  declares beside Init's is `ambiguous_type` where it is cited bare (`same_spelled`), and a
+- `(import Init)` is no form: `LOAD-ERROR FILE bad_import: (import Init): Lean's library is no
+  file and needs no import — cite a name of it in full, Init.NAME, or open the names the file
+  cites: (use Init NAME…)` (`init_import_line`).
+- Where a name of Lean's library is open, a name of the file can meet it, and the two are
+  refused, never chosen between (`LAW.md` §6, 11). A type `Bool` the file declares beside an
+  open `Bool` of Init's is `ambiguous_type` where it is cited bare (`same_spelled`), and a
   function `lex` beside `(use Init.List)` is `ambiguous_name: lex: M.lex and List.lex`.
-  Rename the declaration, cite it in full, or open the namespace for the names needed
-  (`(use Init.List length)`).
+  Rename the declaration, cite one of the two in full, or open only the names needed
+  (`(use Init Nat List)`, `(use Init.List length)`).
 - No export given is `init_unavailable`, and no file loads; an export whose first line is not the pinned Lean version
   and exporter is `export_pin_mismatch`; a missing index, or one built over another export, is
   `init_index_stale`.
@@ -310,7 +323,10 @@ the work, the x86 trial's proofs and the compile pass's theorem in three tenths.
 `(use PREFIX A B)` opens it only for citations whose first component is `A` or `B`
 (`v3/pins/loader/selective`). Modules and namespaces are both prefixes, so one form serves both:
 `(use a)` opens the module `a`; `(use Init.Nat)` opens Lean's namespace `Nat` — the leading `Init`
-is dropped, Init's names having no prefix (`v3/pins/loader/init/main.shard`). A constructor is a
+is dropped, Init's names having no prefix (`v3/pins/loader/init/main.shard`). LEAN'S LIBRARY
+ITSELF IS OPENED BY THE SAME FORM: `(use Init Nat List)` opens the names of it whose first
+component is `Nat` or `List` — `Nat`, `Nat.succ`, `Nat.add_comm`, `List.length` —, and
+`(use Init)` every name ("`Init`", below). A constructor is a
 name under its type, so opening a module does not open the constructors of its types: after
 `(use a)` the constructor `a.Tok.TPlus` is written `Tok.TPlus`, or bare after `(use a.Tok)`; a
 bare `TPlus` is `unbound_name` in a `fn` and `unknown_constant` in a `def`. In the same way
@@ -339,9 +355,11 @@ A name bound in the term — a binder, a pattern variable — wins. Otherwise a 
 as each of these candidates:
 
 1. `MODULE.N`, for the file's own module;
-2. `P.N`, for each opened prefix P;
-3. N without its leading `Init.`, when it has one;
-4. N itself — a full identity, or an Init name.
+2. `P.N`, for each opened prefix P — a `use` of `Init` among them, under which a name of
+   Lean's library is N itself;
+3. N without its leading `Init.`, when it has one: a name of Lean's library cited in full;
+4. N itself where it is a full identity of the load's own. A name of Lean's library is
+   reached by 2 or 3 and not by 4: nothing of it is open that no line opens ("`Init`").
 
 A candidate is a hit when the environment holds it and the file sees it. One hit is the answer; none
 is `unknown_constant`; two different hits are `ambiguous_name`, naming both
@@ -378,8 +396,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,441
-  functions — 4,792 of them the rows of a generated table —, it holds 10,323 as definitions. The
+  module —, 10,465
+  functions — 4,792 of them the rows of a generated table —, it holds 10,347 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
@@ -962,7 +980,15 @@ LEVEL ::= NUMERAL | NAME | (succ LEVEL) | (max LEVEL LEVEL) | (imax LEVEL LEVEL)
 **Names.** A bound name shadows a constant. An unbound name resolves through the file's scope. Two
 candidates are `ambiguous_name`, unless the expected type is an inductive type and one candidate
 is its constructor, or a type is expected and one candidate is a type whose constructor is the
-other. No candidate is `unknown_constant`.
+other. No candidate is `unknown_constant`. Three places where a name that reaches nothing was
+passed over are refusals, so that a name of Lean's library no line opens ("`Init`") cannot
+silently change what a file means: a PATTERN's `NAME` that is no constructor without fields is
+the pattern's variable only where it is one word — a dotted name there is `pattern_name: X is
+no constructor in scope, and a pattern's variable is one word` (`init_pattern_dotted`); a
+`let`'s stated type that names nothing is `unknown_type` in the reading of programs, where a
+stated type that is merely no program type — a proposition, a type only the checker holds —
+states nothing to it (`init_let_type`); and a function of Lean's library that a library gives
+a program to (`realize`) is Lean's all the same, cited in full or under an open of `Init`.
 
 **Application, implicit arguments, levels.** A constant's binders marked `implicit` or `inst` are
 filled by the elaborator; written arguments go to the explicit binders, left to right. The
@@ -996,7 +1022,9 @@ else is `instance_needed`: write the application with `@` and the instance (pin 
 `Int.negSucc`; a negative numeral anywhere else is `negative_numeral`. `"…"` is the library's
 text, `std.text.Text` (`LAW.md` §6, 61; "A string literal is the library's text", below); bytes
 that are not UTF-8 are `bad_string`. `(list a b …)` builds the list of its expected type and needs
-one (`unsolved_implicit` otherwise).
+one (`unsolved_implicit` otherwise); it is the language's own form, and its cells are named by
+identity: Lean's `List` wherever the file's scope has no `List` of its own, with no line to
+open it (`init_list_form`).
 **A string literal is the library's text.** A text is a type of the library's own
 (`v3/std/text`, a module behind a view), and `"…"` is that type in every file, in the three
 readings of programs and in the Rust reader. A file whose declarations hold a string

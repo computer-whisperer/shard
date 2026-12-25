@@ -208,7 +208,11 @@ pub enum Open {
 }
 
 /// A file's scope at a form: the prefix its declarations take, its own
-/// module, the opened prefixes in order, the visible modules. Every file sees Init.
+/// module, the opened prefixes in order, the visible modules. Every file sees Lean's
+/// library, and a name of it is OPEN only by a line: cited in full, `Init.NAME`, or bare
+/// under a `use` of `Init` (the empty prefix among `opened`). THE MIGRATION, as the loader
+/// has it (loader.shard `fx_opens`): a file with no open of `Init` is read as every file
+/// was, all of Lean's library open.
 #[derive(Clone, Debug)]
 pub struct Scope {
     pub ident: Name,
@@ -251,6 +255,39 @@ impl Scope {
     /// of them: a rank that orders names as `candidates(n)` does, found without building
     /// them (a toolchain file opens fifty prefixes, and a body cites thousands of names).
     pub fn rank(&self, id: &str, n: &str) -> Option<usize> {
+        self.rank_in(id, n, true)
+    }
+
+    /// The rank of `id`, a name of LEAN'S library, among the candidates of `n`: as `rank`,
+    /// but the citation as it is written is no candidate for it in a file that opens
+    /// `Init` by a line — such a name is cited under `Init.` or through that open
+    /// (scope.shard `bare_cited`).
+    pub fn rank_lean(&self, id: &str, n: &str) -> Option<usize> {
+        self.rank_in(id, n, !self.opens_init())
+    }
+
+    /// Is the citation `n`, as it is written, open as a name of Lean's library (scope.shard
+    /// `init_opened`): an open of `Init` that takes its first component — or, in a file that
+    /// opens `Init` by no line, the migration's reading, all of it open.
+    pub fn lean_open(&self, n: &str) -> bool {
+        if !self.opens_init() {
+            return true;
+        }
+        let first = first_component(n);
+        self.opened.iter().any(|o| match o {
+            Open::All(p) => p.is_empty(),
+            Open::Some(p, ms) => p.is_empty() && ms.iter().any(|m| m == first),
+        })
+    }
+
+    /// Does a line of the file open `Init` — `(use Init)`, `(use Init Nat List)`?
+    fn opens_init(&self) -> bool {
+        self.opened.iter().any(|o| match o {
+            Open::All(p) | Open::Some(p, _) => p.is_empty(),
+        })
+    }
+
+    fn rank_in(&self, id: &str, n: &str, bare: bool) -> Option<usize> {
         let pre = if id == n {
             Some("")
         } else if id.len() > n.len() + 1 && id.ends_with(n) && id.as_bytes()[id.len() - n.len() - 1] == b'.' {
@@ -274,7 +311,7 @@ impl Scope {
         if init_prefixed(n) && id == drop_init(n) {
             return Some(1 + self.opened.len());
         }
-        if id == n { Some(2 + self.opened.len()) } else { None }
+        if bare && id == n { Some(2 + self.opened.len()) } else { None }
     }
 
     fn sees(&self, module: &str) -> bool {
@@ -510,11 +547,11 @@ impl Tables {
         let Some(ids) = self.by_last.get(last_component(n)) else { return Vec::new() };
         let mut ranked: Vec<(usize, &Name, &EInfo)> = Vec::new();
         for id in ids {
-            let Some(r) = sc.rank(id, n) else { continue };
-            if let Some((m, i)) = self.info.get(id) {
-                if self.in_sight(sc, id, m) {
-                    ranked.push((r, id, i));
-                }
+            let Some((m, i)) = self.info.get(id) else { continue };
+            let r = if self.k_lean(id) { sc.rank_lean(id, n) } else { sc.rank(id, n) };
+            let Some(r) = r else { continue };
+            if self.in_sight(sc, id, m) {
+                ranked.push((r, id, i));
             }
         }
         ranked.sort_by_key(|(r, _, _)| *r);
@@ -556,6 +593,15 @@ impl Tables {
         self.facts.contains_key(k)
     }
 
+    /// Is `id` a name of Lean's library? By its identity — the facts hold it, or it is an
+    /// inductive of Init's the table registers under `Init` — and not by the module that
+    /// registered a program for it: a function of Init that a library `realize`s stands
+    /// under that library's module and is Lean's all the same (etable.shard
+    /// `cited_in_scope`).
+    pub fn k_lean(&self, id: &str) -> bool {
+        self.facts.contains_key(id) || matches!(self.info.get(id), Some((m, _)) if m == "Init")
+    }
+
     fn k_inductive(&self, k: &str) -> bool {
         matches!(self.facts.get(k), Some(Fact::Ind { .. }))
             || matches!(self.einfo(k), Some(EInfo::Ind { .. }))
@@ -572,7 +618,8 @@ impl Tables {
         let mut ranked: Vec<(usize, &Name)> = Vec::new();
         for ids in [self.by_last.get(last), self.k_last.get(last)].into_iter().flatten() {
             for id in ids {
-                if let Some(r) = sc.rank(id, n) {
+                let r = if self.k_lean(id) { sc.rank_lean(id, n) } else { sc.rank(id, n) };
+                if let Some(r) = r {
                     if !ranked.iter().any(|(_, k)| *k == id) && self.k_known(sc, id) {
                         ranked.push((r, id));
                     }
@@ -1154,7 +1201,7 @@ impl Loader {
                 Some("import") => {
                     let items = as_list(f).unwrap_or_default();
                     if items.get(1).and_then(|v| v.as_symbol()) == Some("Init") {
-                        return err(format!("{mp}: (import Init): every file sees Init, and no line says so — delete the line"));
+                        return err(format!("{mp}: (import Init): Lean's library is no file and needs no import — cite a name of it in full, Init.NAME, or open the names the file cites: (use Init NAME…)"));
                     } else if let Some(p) = items.get(1).and_then(|v| v.as_str()) {
                         let mut parts: Vec<String> = rel[..rel.len() - 1].to_vec();
                         parts.extend(split_path(p));

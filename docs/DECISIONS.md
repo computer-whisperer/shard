@@ -104,6 +104,73 @@ entries are explained under "Measured" at the end.
   own name against a name of Init under an opened namespace included; not precedence for the
   file's own module, over Init or over anything — an upgrade of Init can then refuse a file that
   did not change, and the file is renamed or opens the namespace by name (`LAW.md` §6, 11).
+- ★ LEAN'S LIBRARY IS OPEN IN NO FILE BUT BY ITS LINES (`LAW.md` §6, 66; `LANGUAGE.md`,
+  "`Init`"; `scope.shard` `bare_cited`). A name of it is cited in full, `Init.NAME`, from
+  any file, or bare under a `use` of `Init`, `(use Init Nat List)` or `(use Init)`; the
+  language's own forms name Lean's constants by identity and turn on no line. As first
+  built every file saw all of Lean's library with every name open, "the implicit
+  `(use Init)`": so the library's text could not be named `String` nor a character type
+  `Char`, the words being taken in every file, and the agent had worked round it with
+  `Text` and a proposed `Rune` — the owner: "I don't want odd artifacts from this migration
+  to make the long-term shard design uglier." Turned down by the owner, both the agent's
+  leans: precedence, the nearest scope winning with Lean's library outermost (ruling 11
+  stands: two visible names with one spelling are refused, never chosen between); and a
+  prelude, the library's `String` and `Char` open in every file with no line ("I would
+  lean towards explicit behavior here"). Chosen by the owner between two put: EXACT lists,
+  the first components a file cites and no others, against one whole `(use Init)` a file
+  — a file that opens all of Lean's library beside the library's own `String` would
+  collide and have to cite one in full —; and what a tool writes cites Lean's library in
+  full, so that it turns on no file's lines. The agent's, in building it:
+  - NO IMPORT LINE. `(import Init)` is refused, as it was, with a sentence that says what
+    to write. The library is no file; the language's forms are defined on it; and a tool's
+    source must be able to name it in a file that opens nothing. Not visibility by an
+    import, which was built first and taken back: `(= a b)` then failed in a file that
+    opened `Nat` alone, and a derived function could cite nothing in a file with no line.
+    A departure from the owner's words ("import and use lines") and from the agent's own
+    ("`(import Init)`, a bare word"), said to the owner and not yet answered.
+  - The rule stands in ONE place a reading, and the mode nowhere: the candidates of a
+    citation (`scope_keyed`) hold the name as written only where it is no declaration
+    imported from Init; the program table's flat mirror (`etable.shard`
+    `cited_in_scope`) and the Rust reader (`rank_lean`) the same; the built-in `Nat` and
+    `Int` are written bare only where open (`classify.shard` `type_ident`). An operator's
+    constant is cited by identity (`elab.shard` `elab_known`): it had gone through the
+    file's scope, which nothing showed while every name was open.
+  - WHAT A NAME THAT REACHES NOTHING DOES. Two independent probes of the Rust reader against
+    the loader (about 500 cases each round, kept outside the tree) found that an unopened
+    name could change a file's meaning with no word said, and three places were made
+    refusals for it, in the three readings alike: a DOTTED name in a pattern that is no
+    constructor in scope — it had been the pattern's variable, matching anything —, the
+    last row of a numeral match and an erased field's name among them (`pattern_name`); a
+    `let`'s stated type that stops at a type of Lean's library the file has not open — it
+    had been passed over and the binding read at its value's type (`unknown_type`; a name
+    that is nothing at all is passed over still, `OPEN.md` §1); and a function of Lean's
+    library that a library gives a program to, which had been taken bare with no open
+    because the program's table registers it under the library's module: a name is
+    Lean's by its identity (`scope.shard` `lean_named`; the Rust reader's `k_lean`). Not
+    left to the migration's comparison of a file's records before and after: a function
+    that becomes a program with no definition, or a program that computes otherwise,
+    shows in no record of a file whose functions were programs already.
+  - WHAT A TOOL WRITES CITES LEAN'S LIBRARY IN FULL through one function (`scope.shard`
+    `cite_full`): the cells of a `(list …)` in the typed reading, the lemmas a proof step
+    cites, a measure's pair, a term written out to be kept, the scripts the proof engine
+    writes and the code a search finds (`engine.shard` `cite`; `code.shard` `code_full`, a
+    pass over the written tree: a code's variable is one word, so every dotted symbol that
+    is a declaration of Lean's library is one). `(list …)` in the reading of
+    programs takes Lean's `List` by identity where the file's scope has none. Found by the
+    third probe, after the engine had been left for later: in a file read by its lines
+    `prove` no longer found a proof that needs a lemma of Lean's the file had not opened.
+    What was stored before keeps its text and reads under its file's line; the two
+    committed files a test compares with what the tools write were written again
+    (`examples/auto/descent.auto.shard`; `v3/search/test/expected*.txt`), each the same
+    but for `Init.`.
+  - THE MIGRATION'S READING is by a file's own content, with no flag and no field: a file
+    with no open of `Init` has `OpenAll Anon` appended to its opens (`loader.shard`
+    `fx_opens`; the Rust reader's `opens_init`), which is the old reading exactly — the
+    candidates' multiset among it, which a file's policy key sums (a first cut gave the
+    bare name twice and moved the key of every file that `trusts`). Files are converted
+    one by one, each checked by an ordinary load, and the reading is deleted when the last
+    source has its line. Not a flag on the commands: it would have gone through the load,
+    every fresh start of one, the view and three tools, to be deleted again.
 - A `type` opens its constructors for its own file; `(use M)` opens none, `(use M.T)` does — a
   prefix opens only what stands directly under it. An unused `use` is a lint (`UNUSED`), no refusal.
 - ★ A hash is a fingerprint, never an authority: it is affine in a literal, so a preimage is one
@@ -629,7 +696,7 @@ entries are explained under "Measured" at the end.
     checks of whatever it links.
   Not built, nobody needing it: a second implementation for a view, named by whoever owns
   a build (`LAW.md` §6, 42, its open point). Turned down with it: a prelude that opens the
-  library's names in every file — the precedence ruling 11 refuses.
+  library's names in every file — put to the owner since, and turned down by them (ruling 66).
 - A MODULE MADE IN MEMORY IS GIVEN THE TEXT MODULE, AND NO PROGRAM IS ASKED FOR IT
   (2026-12-23; `META.md` §4.2). Forms added to a module a program makes are asked as a
   file's are, and the import goes with the first list that holds a literal (`mod_add`,

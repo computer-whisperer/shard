@@ -163,9 +163,11 @@ pub fn prim_find(n: &str) -> Option<(u32, usize)> {
 
 /// The first of the citation's candidates the table knows.
 fn prim_of(sc: &Scope, n: &str) -> Option<(Name, usize)> {
+    // an operator of the language (`+`, `band`) turns on no scope; a function of Lean's
+    // library that runs as a primitive (`Nat.sub`) is cited as any name of Lean's is
     PRIMS
         .iter()
-        .filter_map(|(p, _, k)| sc.rank(p, n).map(|r| (r, *p, *k)))
+        .filter_map(|(p, _, k)| if p.contains('.') { sc.rank_lean(p, n) } else { sc.rank(p, n) }.map(|r| (r, *p, *k)))
         .min_by_key(|(r, _, _)| *r)
         .map(|(_, p, k)| (p.to_string(), k))
 }
@@ -555,7 +557,7 @@ pub fn pre_realize(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
 
 /// A type name's identity (classify.shard type_ident).
 fn type_ident(cx: &Cx, n: &str) -> R<Name> {
-    if builtin_type(n) {
+    if builtin_type(n) && cx.sc.lean_open(n) {
         return Ok(n.to_string());
     }
     match cx.t.k_resolve(cx.sc, n, true) {
@@ -781,7 +783,13 @@ fn text_literal(cx: &Cx, bs: &[u8]) -> R<Tm> {
 /// The two-constructor type `List` resolves to in the file's scope: its nil, its cons —
 /// what a `(list …)` is built of.
 fn list_in_scope(cx: &Cx) -> R<(Name, Name)> {
-    let id = type_ident(cx, "List")?;
+    // no `List` in the file's scope: the form is the language's, and its cells are Lean's
+    // by identity (classify.shard list_in_scope)
+    let id = match type_ident(cx, "List") {
+        Ok(id) => id,
+        Err(Unread("unknown_type", _)) => "List".to_string(),
+        Err(u) => return Err(u),
+    };
     match cx.t.einfo(&id) {
         Some(EInfo::Ind { ctors, .. }) if ctors.len() == 2 => Ok((ctors[0].clone(), ctors[1].clone())),
         _ => unread("no_list", "(list …) needs a two-constructor List in scope"),
@@ -1319,7 +1327,7 @@ fn read_elet(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
                     r1 = r1.ghost(x.as_symbol().unwrap());
                     continue;
                 }
-                (x.as_symbol().unwrap(), stated_type(cx, &r1, ty), *e)
+                (x.as_symbol().unwrap(), stated_type(cx, &r1, ty)?, *e)
             }
             _ => return unread("bad_shape", "a binding is (NAME E)"),
         };
@@ -1341,9 +1349,19 @@ fn read_elet(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
 /// The type a binding states, where it reads as an E type: a type parameter of the function
 /// being read stands for itself, of an instance for the instance's type argument. A type that
 /// no E type is read from states nothing to this reading.
-fn stated_type(cx: &Cx, r: &Rd, ty: &Value) -> Option<ETy> {
+/// A stated type that names NOTHING — a misspelling, a name of Lean's library that no line
+/// opens — is refused, not passed over (classify.shard stated_unknown).
+fn stated_type(cx: &Cx, r: &Rd, ty: &Value) -> R<Option<ETy>> {
     let (names, targs) = r.targs();
-    read_ety(cx, &names, ty).ok().map(|t| subst_ty(&targs, &t))
+    match read_ety(cx, &names, ty) {
+        Ok(t) => Ok(Some(subst_ty(&targs, &t))),
+        // only a name of Lean's library the file has not open: a sort, a proposition, a
+        // constant that is no type of a program state nothing, as before
+        Err(Unread("unknown_type", n)) if (builtin_type(&n) || cx.t.k_lean(&n)) && !n.starts_with("Init.") && !cx.sc.lean_open(&n) => {
+            unread("unknown_type", n)
+        }
+        Err(_) => Ok(None),
+    }
 }
 
 fn has_numeral_row(arms: &[&Value]) -> bool {
@@ -1417,6 +1435,10 @@ fn read_lit_rows(cx: &Cx, r: &Rd, x: &Tm, arms: &[&Value]) -> R<Tm> {
             if v == "_" {
                 read_et(cx, r, body)
             } else {
+                // the last row's name is its variable where it is one word
+                if v.contains('.') {
+                    return unread("pattern_name", format!("{v}: a literal match's last row is `_` or a name of one word, which it binds"));
+                }
                 let b = read_et(cx, &r.bind(v, rd_type(cx, r, x)), body)?;
                 Ok(Tm::Let(vec![x.clone()], Box::new(b)))
             }
@@ -1456,6 +1478,16 @@ fn pat_fields(cx: &Cx, id: &str) -> Vec<bool> {
     }
 }
 
+/// A pattern's variable is one word: a dotted name that is no constructor in scope is
+/// refused, where it had been read as a variable that matches anything (classify.shard
+/// pat_var).
+fn pat_var(x: &str) -> R<PRes> {
+    if x.contains('.') {
+        return unread("pattern_name", format!("{x} is no constructor in scope, and a pattern's variable is one word"));
+    }
+    Ok((Pat::Var, vec![x.to_string()], vec![]))
+}
+
 fn read_epat(cx: &Cx, r: &Rd, st: &Option<ETy>, s: &Value) -> R<PRes> {
     if let Some(k) = int_of(s)? {
         return Ok((Pat::Lit(num_lit(k)), vec![], vec![]));
@@ -1470,10 +1502,13 @@ fn read_epat(cx: &Cx, r: &Rd, st: &Option<ETy>, s: &Value) -> R<PRes> {
                 // under the scrutinee's inductive: its constructor where that has no
                 // fields, else a variable
                 Some((id, 0)) => Ok((Pat::Ctor(id, vec![]), vec![], vec![])),
-                Some(_) => Ok((Pat::Var, vec![x.to_string()], vec![])),
+                Some(_) if x.contains('.') => {
+                    unread("pattern_name", format!("{x} is a constructor with fields: its pattern is written ({x} PATTERN…)"))
+                }
+                Some(_) => pat_var(x),
                 None => {
                     if cx.t.e_values(cx.sc, x).is_empty() {
-                        Ok((Pat::Var, vec![x.to_string()], vec![]))
+                        pat_var(x)
                     } else {
                         unread("pattern_name", format!("{x} is a function: a pattern variable may not shadow one"))
                     }
@@ -1546,7 +1581,11 @@ fn read_epats(cx: &Cx, r: &Rd, sts: &[Option<ETy>], flags: &[bool], subs: &[&Val
     for (s, flag) in subs.iter().zip(flags) {
         if !*flag {
             match s.as_symbol() {
-                Some(x) => ghosts.push(x.to_string()),
+                // an erased field's name is one word too
+                Some(x) => {
+                    pat_var(x)?;
+                    ghosts.push(x.to_string())
+                }
                 None => return unread("bad_pattern", "an erased field's pattern is a name"),
             }
             continue;

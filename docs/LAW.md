@@ -1936,6 +1936,57 @@ admitted that the logic does not derive.
     action is, is the builder's, `DECISIONS.md`, Proofs and automation). The second part,
     the cuts in the engine and the compile step's move are still to be put.
 
+66. *Lean's library is open in no file but by its lines; the library's text is to be `String`,
+    with a character type.* The agent had named the library's text `Text`, and proposed
+    `Rune` for a character type, because every file saw all of Lean's library unprefixed
+    and a name two visible things answer is refused (ruling 11). The owner: "The name
+    collision problem is worth getting a better answer to. Text really should be String, and
+    we already plan to remove Lean Init from default scope soon. I don't want odd artifacts
+    from this migration to make the long-term shard design uglier." (Given with its reason.)
+    The agent put two changes, a lean each: that the nearest scope win — a file's own module
+    and what it opens before Lean's library, which would be the outermost level —, and that
+    the library's `String` and `Char` be visible in every file with no `use` line, a level
+    between a file's opens and Lean's. The owner: "I would lean towards explicit behavior
+    here. Let's remove Lean's library from default scope and add the necessary import and use
+    lines. The other work trees and agents are paused for the time being, and we can do this
+    right. You can use opus or sonnet subagents or scripts for the bulk." (Against both
+    leans, with a word of reason: ruling 11 stands, there is no precedence among names and
+    no prelude.) Of what each file is to write and of what a tool writes, put as two choices
+    — exact lists, `(use Init Nat List …)`, the names a file cites and no others, against one
+    whole `(use Init)` a file; and source a tool makes naming Lean's library in full —, and
+    of the literal form of a character put with the character type's design: "Exact lists
+    per file, and the generated source naming Lean's library in full both look correct.
+    (char "x") also looks reasonable." Of three more put with a lean each — the two other
+    branches merged into `main` before every file's first lines change; the character type
+    stated in full in its module's view, a number with its evidence, or hidden as the text
+    is; its tie to Lean's `Char` attempted in a file apart and reported if long —: "1: merge
+    first, 2: stated in full, 3: attempt in a separate file like the string one". And
+    earlier, of the text module's missing functions and of a character type, which the
+    agent had leaned against: "The function set expansion looks reasonable. Adding a
+    character type now also seems reasonable -- let's design it." (Assents to stated leans
+    but for the two the owner turned: checkpoints, each cheap to reopen.) What it settles:
+    a name of Lean's library is in a file's scope only where a line of the file opens it,
+    and is otherwise cited in full under `Init.`; the lines are exact; what a tool writes
+    cites Lean's library in full; ruling 58's open point, whether Init stands behind a
+    prefix, is answered — its names are `Init.…` wherever no line opens them —; the
+    library's text is to be named `String` and to have a character type `Char`, stated in
+    full, written `(char "x")`, tied to Lean's in a file apart; and the function set put
+    for the text module is agreed in outline. Built of it (`LANGUAGE.md`, "`Init`";
+    `DECISIONS.md`, Files, modules and views): the rule, in the loader's three readings and
+    in the Rust reader, for a file that opens `Init` by a line; a file that has no such line
+    is read as before — the migration's reading, which ends when every source has its line.
+    THE AGENT'S DEPARTURE, said to the owner with the build and answered by no word yet:
+    there is NO IMPORT LINE for Lean's library. The owner's words name "import and use
+    lines", and the agent had said it would spell the import `(import Init)`; built, the
+    library is visible from every file and `(import Init)` is refused — it is no file, the
+    language's own forms are defined on it, and source a tool writes must be able to name
+    it in a file that opens nothing. A file writes one line, the `use`. Not built: the
+    lines in the sources of the tree; the end of the migration's reading; `String`, `Char`,
+    the literal form, the functions, the tie. Not ruled, the agent's and to be reported:
+    that the text module's directory becomes `std/string` and holds both types; what the
+    functions are beyond the set put; how a stored proof's file comes to open what its
+    stored text cites.
+
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 
 Rule 10's sentence on a compiled binary's World is written from rulings 29 and 42; its wording

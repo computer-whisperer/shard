@@ -179,11 +179,18 @@
   (let ((c (src_name_of (rev (List.take k ps)) Anon)))
     (if (src_cites e names n c) (some (name_sym c)) (src_spelling e names n ps (+ k 1) (- left 1))))))
 (fulfills src_spelling.dec_1 (by (intro p h hc) (apply natAbs_pred (arith))))
-;; a constant's name as a term cites it: the shortest that reaches it, or the whole name
+;; a constant's name as a term cites it: the shortest that reaches it, or the whole name. A
+;; constant of LEAN'S LIBRARY is written in full, `Init.NAME`, in a term written to be kept
+;; (the whole name): the text then reads in any file, whatever its lines open — and in a
+;; term shown to a person where nothing shorter reaches it (scope.shard cite_full)
 (fn src_cite ((e El) (short Bool) (names (List Symbol)) (n Name)) (Option Symbol)
-  (let ((ps (src_parts n)))
-    (if short (src_spelling e names n ps 1 (List.length ps))
-    (src_spelling e names n ps (List.length ps) 1))))
+  (let ((ps (src_parts n)) (sc (cx_scope (el_cx e))))
+    (if short
+      (match (src_spelling e names n ps 1 (List.length ps))
+        ((some s) (some s))
+        (none (if (lean_named sc n) (some (cite_full sc n)) none)))
+    (if (lean_named sc n) (some (cite_full sc n))
+    (src_spelling e names n ps (List.length ps) 1)))))
 ;; the constant at the head of a term: by its name, `@` before it where every argument is
 ;; written, its levels in the explicit spelling
 (fn src_head ((e El) (short Bool) (names (List Symbol)) (n Name) (ls (List Level)) (at Bool)) SExpr
@@ -477,8 +484,8 @@
   (measure (SExpr.size s))
   (match s
     ((SNum k)
-     (if (< k 0) (SList (list (SSym (sym "Int.negSucc")) (SNum (- (- 0 k) 1))))
-     (SList (list (SSym (sym "Int.ofNat")) (SNum k)))))
+     (if (< k 0) (SList (list (SSym (sym "Init.Int.negSucc")) (SNum (- (- 0 k) 1))))
+     (SList (list (SSym (sym "Init.Int.ofNat")) (SNum k)))))
     ((SList (cons h (cons a r))) (SList (cons h (cons (src_int_first a) r))))
     (_ s)))
 (fulfills src_int_first.dec_1
@@ -525,11 +532,11 @@
   (if (sym_eq op (src_bare))
     (match sargs
       ((cons p nil) p)
-      (_ (SList (cons (SSym (sym "Decidable.decide")) sargs))))
+      (_ (SList (cons (SSym (sym "Init.Decidable.decide")) sargs))))
   (if (sym_eq op (sym "dif"))
     (match (src_dif sargs)
       ((some x) x)
-      (none (SList (cons (SSym (sym "dite")) sargs))))
+      (none (SList (cons (SSym (sym "Init.dite")) sargs))))
     (SList (cons (SSym op) sargs)))))
 ;; `Exists` on a function, as `(exists (BINDER…) BODY)`
 (fn src_exists ((n Name) (sargs (List SExpr))) (Option SExpr)

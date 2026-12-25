@@ -284,10 +284,10 @@
   (match hs
     (nil nil)
     ((cons (EEnt _ id m i) r)
-     (if (bool_and (mod_visible sc m) (cited_in_scope sc n cited id))
+     (if (bool_and (mod_visible sc m) (cited_in_scope sc n cited id m))
        (cons (EHit id m i) (hits_in_scope r sc n cited))
        (hits_in_scope r sc n cited)))))
-(fn cited_in_scope ((sc Scope) (n Name) (cited Name) (id Name)) Bool
+(fn cited_in_scope ((sc Scope) (n Name) (cited Name) (id Name) (m Name)) Bool
   (match (name_above id cited)
     (none false)
     ((some pre)
@@ -296,7 +296,14 @@
          (Anon true)
          (_ false))  ; `Init.NAME`: the bare imported name only
        (match pre
-         (Anon true)  ; the bare name
+         ;; the name as written: a full identity of the load's own; a name of Lean's
+         ;; library only through an open of `Init` (scope.shard bare_cited) — and a name
+         ;; is Lean's by its identity, whatever module registered a program for it: a
+         ;; function of Init that a library `realize`s stands under that library's module
+         (Anon
+           (if (bool_or (name_eq m (init_module)) (lean_named sc id))
+             (opened_has (sc_opened sc) Anon n)
+             true))
          (_ (bool_or (name_eq pre (sc_module sc)) (opened_has (sc_opened sc) pre n))))))))
 ;; the identity's prefix above the cited suffix: `kernel.json.hex_val` above `json.hex_val` is `kernel`
 (fn name_above ((id Name) (suffix Name)) (Option Name)
@@ -321,9 +328,7 @@
 (fn mod_visible ((sc Scope) (m Name)) Bool
   (match (sc_vis sc)
     (VisAll true)
-    ((VisOnly mods _ _ _ _) (if (name_eq m (init_module)) true (mem_name m mods)))))
-;; the module an Init inductive registers under: visible from every file
-(fn init_module () Name (n1 (sym "Init")))
+    ((VisOnly mods _ _ _ _) (if (name_eq m (init_module)) true (mem_name m mods)))))  ; an inductive of Init registers under `Init` (scope.shard init_module): visible from every file
 (fn only_ctors ((hs (List EHit))) (List EHit)
   (measure (struct hs))
   (match hs

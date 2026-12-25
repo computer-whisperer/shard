@@ -28,7 +28,7 @@
 
 ;; the scope the loader builds (loader.shard): the module's own path
 ;; (Anon for a scratch file: declared names stay bare), the opened prefixes in
-;; order (`(use Init)` = bare names, always last), and what is visible. A prefix is held with
+;; order (`(use Init)` is the prefix `Anon`: Lean's names, bare), and what is visible. A prefix is held with
 ;; its hash (name.shard `hash_name`), which resolution folds a citation's components onto
 ;; (`scope_keyed`): `open_all`, `open_some` and `scope_of` are how the three are built
 (type Open
@@ -220,7 +220,10 @@
     ((VisOnly mods tbl _ _ _)
      (match (tbl_find_at tbl key k)
        ((some m) (mem_name m mods))
-       (none true)))))  ; a constant no module of the load declared is Init's: citable from every file
+       (none true)))))  ; a constant no module of the load declared is Lean's: visible from every file — what a file's lines decide is whether its NAME is open (bare_cited)
+;; the module Lean's library stands under: what an inductive of Init registers under
+;; (etable.shard), the prefix its names are cited in full by, and no module of any root
+(fn init_module () Name (n1 (sym "Init")))
 (fn ords_find ((ords (IntMap (List (Prod Name Int)))) (k Name)) (Option Int)
   (ords_find_at ords (env_key k) k))
 (fn ords_find_at ((ords (IntMap (List (Prod Name Int)))) (key Int) (k Name)) (Option Int)
@@ -317,7 +320,8 @@
     ((cons (Defd m k t) r) (if (name_eq n m) (some (Defd m k t)) (find_defd n r)))))
 
 ;; resolution: the module's own declarations, each opened prefix in
-;; order, then the bare name (`(use Init)` is implicit). Two hits = ambiguous.
+;; order, then the name as written where it is a full identity (bare_cited). Two hits =
+;; ambiguous.
 ;; A candidate is a hit when it is being declared by this form or is a
 ;; visible constant; a pending candidate is the obligation itself.
 (type Resolved (RName Name Int) (RNone) (RAmbiguous Name Name) (RPend Name))
@@ -332,7 +336,47 @@
         (Anon nil)
         (_ (list (keyed_under m (sc_module_hash sc) n cs))))
       (append (prefixed (sc_opened sc) n cs)
-        (append (init_cited n) (list (Prod.mk n (key_under (hash_name Anon) cs))))))))
+        (append (init_cited n) (bare_cited sc n (key_under (hash_name Anon) cs)))))))
+;; the citation as it is written: a FULL IDENTITY of the load's own. NOT a name of Lean's
+;; library: such a name is cited in full, under `Init.` (init_cited) — which every file may
+;; write, the library being no file and needing no import —, or through an open of `Init`,
+;; `(use Init)` or `(use Init Nat List)`: the prefix `Anon` among the opened (prefixed).
+;; Nothing is opened that no line opens. What tells a declaration imported from Init is the
+;; load's table of them (VisOnly's last field); a name the load has not fetched yet stays a
+;; candidate, answers nothing, and is refused once it is fetched
+(fn bare_cited ((sc Scope) (n Name) (key Int)) (List (Prod Name Int))
+  ;; and no second time where an open of `Init` has given it already: a file's candidates
+  ;; are counted where its policy is keyed (loader.shard req_ctx)
+  (if (bool_or (init_declared sc key n) (opens_anon (sc_opened sc) n)) nil (list (Prod.mk n key))))
+;; is the citation n, as it is written, open as a name of Lean's library: an open of `Init`
+;; that takes its first component. (A scratch scope opens everything.) What it asks of a
+;; name is its SPELLING; whether the name is Lean's is init_declared's to say
+(fn lean_open ((sc Scope) (n Name)) Bool
+  (match (sc_vis sc)
+    (VisAll true)
+    (_ (opens_anon (sc_opened sc) n))))
+(fn opens_anon ((ps (List Open)) (n Name)) Bool
+  (measure (struct ps))
+  (match ps
+    (nil false)
+    ((cons (OpenAll Anon _) _) true)
+    ((cons (OpenSome Anon _ ms) r) (if (first_component_in n ms) true (opens_anon r n)))
+    ((cons _ r) (opens_anon r n))))
+;; is n a declaration of Lean's library the load holds
+(fn lean_named ((sc Scope) (n Name)) Bool (init_declared sc (env_key n) n))
+;; THE SPELLING THAT CITES THE CONSTANT n FROM ANY FILE: its identity — and under `Init.`
+;; where it is a declaration of Lean's library. What a tool writes into source it then reads
+;; in a file's scope: the cells of a `(list …)`, a lemma a proof step cites, a term written
+;; out (`LAW.md` §6, 66: what a tool writes cites Lean's library in full)
+(fn cite_full ((sc Scope) (n Name)) Symbol
+  (if (lean_named sc n) (sym_append (sym "Init.") (name_sym n)) (name_sym n)))
+(fn init_declared ((sc Scope) (key Int) (n Name)) Bool
+  (match (sc_vis sc)
+    (VisAll false)
+    ((VisOnly _ _ _ _ inits)
+     (match (ords_find_at inits key n)
+       ((some _) true)
+       (none false)))))
 (fn keyed_under ((p Name) (h Int) (n Name) (cs (List Int))) (Prod Name Int)
   (Prod.mk (name_append p n) (key_under h cs)))
 (fn keyed ((n Name)) (Prod Name Int) (Prod.mk n (env_key n)))
@@ -432,6 +476,43 @@
              (if (name_eq f k) (resolve_go c n r found) (resolve_type_pick c n r found f k a)))
             (_ found))
           (resolve_go c n r found))))))))
+;; what a refusal of the citation n says besides, where n names a declaration of Lean's
+;; library that no line of the file opens: the two ways to write it
+(fn lean_unopened ((c Cx) (n Name)) Text (lean_hint (cx_scope c) n))
+;; a name of more than one component: no variable of a pattern is spelled so
+(fn name_dotted ((n Name)) Bool
+  (match n
+    ((Str Anon _) false)
+    ((Num Anon _) false)
+    (Anon false)
+    (_ true)))
+;; what the refusal of a dotted name in a pattern that is no constructor in scope says: a
+;; pattern's variable is one word, so such a name was meant as a constructor — and where it
+;; is one of Lean's library that no line opens, it had been read as a variable that matches
+;; anything
+(fn pattern_dotted ((sc Scope) (n Name)) Text
+  (Text.append (sym_str (name_sym n))
+    (Text.append " is no constructor in scope, and a pattern's variable is one word"
+      (lean_hint sc n))))
+;; and of a dotted name that IS a constructor, with fields, written with none
+(fn pattern_fields ((n Name)) Text
+  (Text.append (sym_str (name_sym n))
+    (Text.append " is a constructor with fields: its pattern is written ("
+      (Text.append (sym_str (name_sym n)) " PATTERN…), and a pattern's variable is one word"))))
+;; a name of Lean's library the load holds that the file, as it writes it, has not open
+(fn lean_unreached ((sc Scope) (n Name)) Bool
+  (bool_and (lean_named sc n) (bool_not (bool_or (init_prefixed n) (lean_open sc n)))))
+(fn lean_hint ((sc Scope) (n Name)) Text
+  (if (lean_unreached sc n)
+    (Text.append ": a name of Lean's library, which no line of this file opens — write Init."
+      (Text.append (sym_str (name_sym n))
+        (Text.append ", or open it: (use Init "
+          (Text.append
+            (match (first_component n)
+              ((some s) (sym_str s))
+              (none ""))
+            ")"))))
+    ""))
 ;; two candidates: ambiguous — except in an E-type position (a fn's binders and result, a
 ;; type's fields), where the one that is an inductive is what the position determines:
 ;; a `type` whose constructor bears its name — `(type World (World Int))` — opens both

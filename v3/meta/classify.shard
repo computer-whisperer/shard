@@ -315,11 +315,13 @@
        ((TyErr e m) (Prod.mk (TyErr e m) nil))
        ((TyOk t tps1) (read_etys es sc env tps1 r (cons t acc)))))))
 ;; a type name's identity: the built-in E types `Int` and `Nat` (Init's constants under the
-;; same bare name); then K's constants through the scope (a `type`
+;; same bare name, and so written bare only where the file opens them: scope.shard
+;; bare_cited); then K's constants through the scope (a `type`
 ;; K holds, a `sig type`, Init's inductives) — a native type beside an imported one is an
 ;; ambiguity K reports — and after them the E-only types
 (fn type_ident ((es ESt) (sc Scope) (env CheckedEnv) (n Name)) TyRes
-  (if (builtin_type n) (TyOk (ETCon n nil) nil) (type_ident_k es sc env n)))
+  (if (bool_and (builtin_type n) (lean_open sc n)) (TyOk (ETCon n nil) nil)
+  (type_ident_k es sc env n)))
 (fn type_ident_k ((es ESt) (sc Scope) (env CheckedEnv) (n Name)) TyRes
   (match (resolve (cx_with_etype (cx0 sc env nil nil) true) n)
     ((RName k _) (TyOk (ETCon k nil) nil))
@@ -1513,9 +1515,14 @@
      (match (name_of_sym v)
        (none (TErr (sym "bad_name") (sym_str v)))
        ((some n)
-        (match (read_et (rd_bind r n (rd_type r x)) body)
-          ((TErr e m) (TErr e m))
-          ((TOk b) (TOk (ELet (list x) b))))))))
+        ;; the last row's name is its variable where it is one word (pat_var)
+        (if (name_dotted n)
+          (TErr (sym "pattern_name")
+            (Text.append (sym_str (name_sym n))
+              ": a literal match's last row is `_` or a name of one word, which it binds"))
+          (match (read_et (rd_bind r n (rd_type r x)) body)
+            ((TErr e m) (TErr e m))
+            ((TOk b) (TOk (ELet (list x) b)))))))))
     (_
       (TErr (sym "literal_rows")
         "a literal match is numeral rows closed by one last row, `_` or a name: no constructor row beside them, no row after the catch-all"))))
@@ -1576,6 +1583,13 @@
 ;; scrutinee's own inductive (`CAtom` at a `CNode` is `CNode.CAtom`), as the typed route reads
 ;; a pattern's head (scope.shard resolve_ctor)
 (type PRes (POk EPat (List Name) (List Name)) (PErr Symbol Text))
+;; a pattern's variable is one word; a dotted name that is no constructor in scope is refused
+;; (scope.shard pattern_dotted; elab.shard el_pat_name)
+(fn pat_var ((sc Scope) (n Name)) PRes
+  (if (name_dotted n) (PErr (sym "pattern_name") (pattern_dotted sc n)) (POk PVar (list n) nil)))
+;; the same of a constructor WITH fields written with none
+(fn pat_var_fields ((n Name)) PRes
+  (if (name_dotted n) (PErr (sym "pattern_name") (pattern_fields n)) (POk PVar (list n) nil)))
 (fn read_epat ((r Rd) (st (Option EType)) (s SExpr)) PRes
   (measure (* 2 (SExpr.size s)))
   (match s
@@ -1592,10 +1606,10 @@
               ((some (Prod.mk id k))
                ;; under the scrutinee's inductive: its constructor where that has no fields,
                ;; else a variable (elab.shard el_pat)
-               (if (= k 0) (POk (PCtor id nil) nil nil) (POk PVar (list n) nil)))
+               (if (= k 0) (POk (PCtor id nil) nil nil) (pat_var_fields n)))
               (none
                 (match (only_values (eresolve (rd_es r) (rd_sc r) n))
-                  (nil (POk PVar (list n) nil))
+                  (nil (pat_var (rd_sc r) n))
                   ((cons (EHit id _ _) _)
                    (PErr (sym "pattern_name")
                      (Text.append (sym_str (name_sym id))
@@ -1719,7 +1733,12 @@
              (none
                (Prod.mk (some (Prod.mk (sym "bad_name") (sym_str x)))
                  (Prod.mk nil (Prod.mk nil nil))))
-             ((some n) (read_epats r sts fr rest pacc nacc (append gacc (list n))))))
+             ;; an erased field's name is one word too (the typed reading refuses a dotted one)
+             ((some n)
+              (if (name_dotted n)
+                (Prod.mk (some (Prod.mk (sym "pattern_name") (pattern_dotted (rd_sc r) n)))
+                  (Prod.mk nil (Prod.mk nil nil)))
+                (read_epats r sts fr rest pacc nacc (append gacc (list n)))))))
           (_
             (Prod.mk
               (some
@@ -1791,8 +1810,28 @@
          (match (name_of_sym x)
            (none (Prod.mk (some (Prod.mk (sym "bad_name") (sym_str x))) (Prod.mk nil r)))
            ((some n) (read_ebinds (rd_ghost r n) rest acc))))
-       (read_ebind r x (stated_type r ty) e rest acc)))
+       (match (stated_unknown r ty)
+         ((some m) (Prod.mk (some (Prod.mk (sym "unknown_type") m)) (Prod.mk nil r)))
+         (none (read_ebind r x (stated_type r ty) e rest acc)))))
     (_ (Prod.mk (some (Prod.mk (sym "bad_shape") "a binding is (NAME E)")) (Prod.mk nil r)))))
+;; A STATED TYPE THAT NAMES A TYPE OF LEAN'S LIBRARY NO LINE OPENS is no silent nothing. A
+;; type no E type is read from states nothing to this reading (stated_type) — a sort, a
+;; proposition, a constant that is no type of a program —; but where the name the reading
+;; stopped at is a declaration of Lean's library that the file has not open, the binding is
+;; refused: passed over, it was read at its value's type, and `(let ((z Int 3)) …)` computed
+;; on a `Nat`. (A name that is nothing at all is still passed over: OPEN.md §1)
+(fn stated_unknown ((r Rd) (ty SExpr)) (Option Text)
+  (match (bd_targs (rd_bound r) nil nil)
+    ((Prod.mk names _)
+     (match (read_ety (rd_es r) (rd_sc r) (rd_env r) names ty)
+       ((TyErr e m)
+        (if (sym_eq e (sym "unknown_type"))
+          (match (name_of_sym (sym m))
+            ((some n)
+             (if (lean_unreached (rd_sc r) n) (some (Text.append m (lean_hint (rd_sc r) n))) none))
+            (none none))
+          none))
+       (_ none)))))
 ;; one binding: its value, and its variable at the value's type — or, where the binding states
 ;; a type (st), the value held at that type (held_at) and the variable at it
 (fn read_ebind
@@ -1888,10 +1927,15 @@
     ((cons b r) (cons (ELit (LNat b)) (nat_lits r)))))
 (fn list_in_scope ((r Rd)) (Option (Prod Name Name))
   (match (type_ident (rd_es r) (rd_sc r) (rd_env r) (n1 (sym "List")))
-    ((TyOk (ETCon id _) _)
-     (match (es_info (rd_es r) id)
-       ((some (EIInd _ (cons nl (cons cs nil)))) (some (Prod.mk nl cs)))
-       (_ none)))
+    ((TyOk (ETCon id _) _) (list_cells r id))
+    ;; no `List` in the file's scope: the form is the language's, and its cells are Lean's
+    ;; by identity, as an operator's constant is (elab.shard elab_known). Two in scope are
+    ;; refused as they were
+    ((TyErr e _) (if (sym_eq e (sym "unknown_type")) (list_cells r (n1 (sym "List"))) none))
+    (_ none)))
+(fn list_cells ((r Rd) (id Name)) (Option (Prod Name Name))
+  (match (es_info (rd_es r) id)
+    ((some (EIInd _ (cons nl (cons cs nil)))) (some (Prod.mk nl cs)))
     (_ none)))
 (fn cons_chain ((c Name) (nl Name) (ts (List ETerm))) ETerm
   (measure (struct ts))
@@ -2257,7 +2301,9 @@
     ((SSym x) (sym_eq x (sym "Type")))
     (_ false)))
 ;; the forms after RET: BODY, or (measure M) BODY; a measure of several parts, (measure A B …),
-;; is the pair (Prod.mk A (Prod.mk B …)) (predef.shard fn_measure)
+;; is the pair (Prod.mk A (Prod.mk B …)) (predef.shard fn_measure), the constructor cited in
+;; full, as every name of Lean's library is that a tool writes: the form is read in the
+;; file's scope, and no line of the file need open `Prod`
 (fn measure_body ((rest (List SExpr))) (Prod (Option SExpr) (Option SExpr))
   (match rest
     ((cons b nil) (Prod.mk (some b) none))
@@ -2269,7 +2315,7 @@
   (measure (struct es))
   (match es
     (nil e)
-    ((cons e2 r) (SList (list (SSym (sym "Prod.mk")) e (measure_pair e2 r))))))
+    ((cons e2 r) (SList (list (SSym (sym "Init.Prod.mk")) e (measure_pair e2 r))))))
 (type RcRes (RcOk ERec) (RcErr Symbol Text))
 (fn read_rec ((r Rd) (pnames (List Name)) (meas (Option SExpr))) RcRes
   (match meas
@@ -3958,7 +4004,7 @@
 (fulfills read_ctor_pat.dec_1 (by (intro r st id subs hn) (arith)))
 (fulfills read_epats.dec_1
   (by
-    (intro r sts flags ss pacc nacc gacc s rest h fr hf x hs n hn)
+    (intro r sts flags ss pacc nacc gacc s rest h fr hf x hs n hn hd)
     (rw h)
     (rw List_SExpr.size.eq_2)
     (arith)))
@@ -4340,7 +4386,7 @@
 (fulfills read_ematch_lit.dec_2 (by (intro r t arms hn a1 ht) (arith)))
 (fulfills read_lit_rows.dec_1 (by (intro r x arms k body rest h) (rw h) (reduce) (arith)))
 (fulfills read_lit_rows.dec_2 (by (intro r x arms k body rest h b) (rw h) (reduce) (arith)))
-(fulfills read_lit_rows.dec_3 (by (intro r x arms v body h hq n hn) (rw h) (reduce) (arith)))
+(fulfills read_lit_rows.dec_3 (by (intro r x arms v body h hq n hn hd) (rw h) (reduce) (arith)))
 (fulfills read_lit_rows.dec_4 (by (intro r x arms v body h hq) (rw h) (reduce) (arith)))
 (fulfills read_earms.dec_1
   (by (intro r st arms acc p b rest h pat names ghosts hp) (rw h) (reduce) (arith)))
@@ -4349,7 +4395,7 @@
 (fulfills read_elet.dec_1 (by (intro r args binds body h) (rw h) (reduce) (arith)))
 (fulfills read_elet.dec_2 (by (intro r args binds body h rhss r1) (rw h) (reduce) (arith)))
 (fulfills read_ebinds.dec_1 (by (intro r binds acc x e rest h) (rw h) (reduce) (arith)))
-(fulfills read_ebinds.dec_2 (by (intro r binds acc x ty e rest h hp) (rw h) (reduce) (arith)))
+(fulfills read_ebinds.dec_2 (by (intro r binds acc x ty e rest h hp hs) (rw h) (reduce) (arith)))
 (fulfills read_ebinds.dec_3
   (by (intro r binds acc x ty e rest h hp hc n hn) (rw h) (reduce) (arith)))
 (fulfills read_ebind.dec_1 (by (intro r x st e rest acc n hn) (arith)))

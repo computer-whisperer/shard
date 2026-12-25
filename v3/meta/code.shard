@@ -127,6 +127,28 @@
   (match ts
     (nil nil)
     ((cons t r) (cons (code_tree names n t) (code_trees names n r)))))
+;; WHAT A TOOL WRITES CITES LEAN'S LIBRARY IN FULL (scope.shard cite_full; `LAW.md` §6, 66):
+;; every dotted symbol of a written tree that names a declaration of Lean's library — a
+;; constructor, a function a library gives a program to — is put under `Init.`, so that the
+;; code reads where it is to stand whatever that file's lines open. A variable of the code
+;; is one word, so no dotted symbol is one
+(fn code_full ((sc Scope) (s SExpr)) SExpr
+  (measure (SExpr.size s))
+  (match s
+    ((SSym x)
+     (match (name_of_sym x)
+       ((some n) (if (bool_and (name_dotted n) (lean_named sc n)) (SSym (cite_full sc n)) s))
+       (none s)))
+    ((SList xs) (SList (code_fulls sc xs)))
+    (_ s)))
+(fn code_fulls ((sc Scope) (xs (List SExpr))) (List SExpr)
+  (measure (List_SExpr.size xs))
+  (match xs
+    (nil nil)
+    ((cons a r) (cons (code_full sc a) (code_fulls sc r)))))
+(fulfills code_full.dec_1 (by (intro sc s xs h) (rw h) (rw SExpr.size.eq_5) (arith)))
+(fulfills code_fulls.dec_1 (by (intro sc xs a r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
+(fulfills code_fulls.dec_2 (by (intro sc xs a r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 ;; a row: its pattern, whose variables are numbered on from the frame's, and its body in the
 ;; frame with them
 (fn code_rows ((names (List Symbol)) (n Int) (arms (List EArm))) (List SExpr)
@@ -321,7 +343,7 @@
    (ret (Option EType))
    (t ETerm))
   (Tried SExpr)
-  (let ((tree (code_tree (code_var_names vars) (List.length vars) t)))
+  (let ((tree (code_full sc (code_tree (code_var_names vars) (List.length vars) t))))
     (match (src_first_gap tree)
       ((some (Prod.mk kind what)) (Refused (sym "no_source") (code_no_source kind what)))
       (none
@@ -377,7 +399,7 @@
                     (list (SSym (sym "measure"))
                       (SList (list (SSym (sym "struct")) (SSym (code_param q))))))))
                (none nil))
-             (list (code_tree (code_params ptys 0) (List.length ptys) body)))))))
+             (list (code_full sc (code_tree (code_params ptys 0) (List.length ptys) body))))))))
     (match (src_first_gap form)
       ((some (Prod.mk kind what)) (Refused (sym "no_source") (code_no_source kind what)))
       (none

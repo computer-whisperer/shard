@@ -80,7 +80,7 @@ has "induction: an arm naming the fields and no hypothesis is not told both coun
 
 # ---- Init: the line that is no form, what a first root is given
 has "(import Init): not refused with what to do" "$S/named.shard" \
-  "^LOAD-ERROR $S/named\.shard bad_import: \(import Init\): every file sees Init, and no line says so — delete the line$"
+  "^LOAD-ERROR $S/named\.shard bad_import: \(import Init\): Lean's library is no file and needs no import — cite a name of it in full, Init\.NAME, or open the names the file cites: \(use Init NAME…\)$"
 has "a step's lemmas: a theorem by rw in a first root is not accepted" "$S.step" "^ACCEPT $S\.step\.t "
 has "a late file import: a lemma cited after it is not found" "$S.latefile" "^ACCEPT $S\.latefile\.t "
 lacks "an INIT record" "^INIT "

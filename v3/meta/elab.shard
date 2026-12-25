@@ -858,7 +858,7 @@
 ;; in an E-type position, else a level metavariable each (universe inference)
 (fn elab_const ((e El) (n Name) (ls (List SExpr)) (has_univ Bool) (expected (Option Expr))) ERes
   (match (resolve (el_cx e) n)
-    (RNone (EErr (sym "unknown_constant") (show_name n)))
+    (RNone (EErr (sym "unknown_constant") (append (show_name n) (utf8 (lean_unopened (el_cx e) n)))))
     ((RAmbiguous a b)
      (match (expected_ctor e n expected)
        ((some k)
@@ -1732,14 +1732,21 @@
 (fulfills all_num_closed.dec_1 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 (fulfills all_num_closed.dec_2 (by (intro xs x r h) (rw h) (rw List_SExpr.size.eq_2) (arith)))
 ;; a constant applied to source arguments (Eq, Ne, Iff: the implicit type is theirs)
+;; A CONSTANT THE LANGUAGE NAMES — an operator's, a form's — is cited BY ITS IDENTITY: no
+;; scope is asked. What a file's lines open is what its author cites, and `=` is no citation
+;; of `Eq` (scope.shard bare_cited)
+(fn elab_known ((e El) (k Name)) ERes
+  (match (const_arity (el_cx e) k)
+    ((some ar) (elab_const_at e k k ar nil false))
+    (none (EErr (sym "unknown_constant") (show_name k)))))
 (fn op_const ((e El) (k Name) (args (List SExpr)) (expected (Option Expr)) (depth Int)) ERes
   (measure (Int.natAbs depth) 4 0)
-  (match (elab_const e k nil false none)
+  (match (elab_known e k)
     ((EErr r m) (EErr r m))
     ((EOk e1 c cty) (elab_args e1 c cty (srcs args) false expected depth))))
 (fn op_apply ((e El) (k Name) (args (List EArg)) (expected (Option Expr)) (depth Int)) ERes
   (measure (Int.natAbs depth) 4 0)
-  (match (elab_const e k nil false none)
+  (match (elab_known e k)
     ((EErr r m) (EErr r m))
     ((EOk e1 c cty) (elab_args e1 c cty args false expected depth))))
 ;; the identity of a binary spelling at the first operand's type
@@ -2075,7 +2082,11 @@
         (match (two_ctors e1 xw)
           ((some (Prod.mk (Prod.mk nl kn) (Prod.mk cs kc)))
            (if (bool_and (= kn 0) (= kc 2))
-             (elab e1 (list_chain args (name_sym nl) (name_sym cs)) expected depth)
+             (elab e1
+               (list_chain args (cite_full (cx_scope (el_cx e1)) nl)
+                 (cite_full (cx_scope (el_cx e1)) cs))
+               expected
+               depth)
              (list_mismatch xw)))
           (none (list_mismatch xw))))))))
 (fn list_chain ((args (List SExpr)) (nl Symbol) (cs Symbol)) SExpr
@@ -2086,7 +2097,7 @@
 ;; the constant applied with every binder explicit but the leading implicit ones
 (fn op_apply_explicit ((e El) (k Name) (args (List EArg)) (expected (Option Expr)) (depth Int)) ERes
   (measure (Int.natAbs depth) 4 0)
-  (match (elab_const e k nil false none)
+  (match (elab_known e k)
     ((EErr r m) (EErr r m))
     ((EOk e1 c cty)
      (match (tele e1 c cty nil false nil 16)  ; the leading implicits (α, u)
@@ -2261,10 +2272,15 @@
   (measure (struct arms))
   (match arms
     ((cons (SList (cons (SSym v) (cons body nil))) nil)
-     (if (sym_eq v (sym "_")) (some body)
-     (some
-       (SList
-         (list (SSym (sym "let")) (SList (list (SList (list (SSym v) (SSym (lit_scrut)))))) body)))))
+     (if (sym_eq v (sym "_"))
+       (some body)
+       ;; the last row's name is the row's variable — where it is one word. A dotted name is
+       ;; handed on as a PATTERN, which refuses it (el_pat_name): it had been bound as a variable
+       (if (sym_dotted v)
+         (some (SList (list (SSym (sym "match")) (SSym (lit_scrut)) (SList (list (SSym v) body)))))
+         (some
+           (SList
+             (list (SSym (sym "let")) (SList (list (SList (list (SSym v) (SSym (lit_scrut)))))) body))))))
     ((cons (SList (cons (SNum k) (cons body nil))) r)
      (match (lit_chain r)
        (none none)
@@ -2274,6 +2290,10 @@
             (list (SSym (sym "if")) (SList (list (SSym (sym "=")) (SSym (lit_scrut)) (SNum k))) body
               rest))))))
     (_ none)))
+(fn sym_dotted ((v Symbol)) Bool
+  (match (name_of_sym v)
+    ((some n) (name_dotted n))
+    (none false)))
 (fn all_numeral_rows ((arms (List SExpr))) Bool
   (measure (struct arms))
   (match arms
@@ -2602,6 +2622,11 @@
 (fn el_pat_var ((e El) (n Name) (ty Expr) (slot Int) (vars (List Expr))) PtRes
   (match (el_local e n ty BDefault)
     ((Prod.mk e1 fv) (PtOk e1 (MtVar slot) fv (+ slot 1) (append vars (list fv))))))
+;; a name in a pattern that is no constructor without fields: the pattern's variable — where
+;; it is one word. A dotted name was meant as a constructor (scope.shard pattern_dotted)
+(fn el_pat_name ((e El) (n Name) (ty Expr) (slot Int) (vars (List Expr))) PtRes
+  (if (name_dotted n) (PtErr (sym "pattern_name") (utf8 (pattern_dotted (cx_scope (el_cx e)) n)))
+  (el_pat_var e n ty slot vars)))
 (fn el_pat ((e El) (s SExpr) (ty Expr) (slot Int) (vars (List Expr)) (fuel Int)) PtRes
   (measure (Int.natAbs fuel) 0)
   (if (< fuel 1) (PtErr (sym "match_depth") (utf8 "a pattern too deep"))
@@ -2616,8 +2641,10 @@
          ((some n)
           (match (pat_ctor e n ty)
             ((some (Prod.mk c (Prod.mk k head)))
-             (if (= k 0) (PtOk e (MtCtor c nil) head slot vars) (el_pat_var e n ty slot vars)))
-            (none (el_pat_var e n ty slot vars)))))))
+             (if (= k 0) (PtOk e (MtCtor c nil) head slot vars)
+             (if (name_dotted n) (PtErr (sym "pattern_name") (utf8 (pattern_fields n)))
+             (el_pat_var e n ty slot vars))))
+            (none (el_pat_name e n ty slot vars)))))))
     ((SList (cons (SSym h) subs))
      (if (sym_eq h (sym "quote"))
        (PtErr (sym "no_quote") (utf8 "a symbol is written (sym \"x\"): there is no quote form"))
