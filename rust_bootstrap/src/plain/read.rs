@@ -714,7 +714,7 @@ fn read_et(cx: &Cx, r: &Rd, s: &Value) -> R<Tm> {
         if cx.sc.sees(super::TEXT_MARKER) {
             return text_literal(cx, bs.as_bytes());
         }
-        return unread("no_text", "a string literal is the library's text (std/string), and this reading was not given the text module");
+        return unread("no_text", "a string literal is the library's text (std/string), and this reading was not given its module");
     }
     if let Some(x) = s.as_symbol() {
         return read_esym(cx, r, x);

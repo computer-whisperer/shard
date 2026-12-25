@@ -21,6 +21,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `string/` | `std.string` | a MODULE behind a view (`string/mod.req.shard`, `string/string.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, compared, a number's digits, the cuts | `std_test.sh`, `plain_test.sh` |
 | `tie/string.shard` | `std.tie.string` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, each function but the cuts is Lean's. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
 | `tie/init_string.shard` | `std.tie.init_string` | programs for LEAN's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations. The tie's proofs stand on them; no program imports the file | `std_test.sh` |
+| `tie/char.shard` | `std.tie.char` | the library's character tied to Lean's: its definition of a scalar value is Lean's `Nat.isValidChar`, a `Char` is Lean's `Char` and back, the classes and a character's bytes are Lean's, and so are a text's characters — `String.ofList`, `String.toList`, `singleton`, `push`, `front?`. Proofs alone, on the text's tie; imported by nothing | `std_test.sh` |
 | `tie/init_utf8.shard` | `std.tie.init_utf8` | programs for LEAN's text functions that decode — a text from bytes, a text's characters, its length —, their equations; the tie's too | `std_test.sh` |
 | `derive.shard` | `std.derive` | equality, ordering and rendering for the basic types | `derive_test.sh` |
 | `fresh.shard` | `std.fresh` | a supply of fresh names | `define_test.sh` |
@@ -32,7 +33,7 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 | `migration.shard` | `std.migration` | what each operator and constructor spelling means; small arithmetic lemmas | `std_test.sh` |
 
 `kernel/test/std_test.sh` loads every file of the directory in one process, holds the theorems of
-`facts`, `bits`, `migration`, `list`, `tie/string` and `tie/utf8` by name, each accepted on no
+`facts`, `bits`, `migration`, `list`, `tie/init_string`, `tie/init_utf8`, `tie/string` and `tie/char` by name, each accepted on no
 axiom but Lean's `propext`, `Quot.sound` and `Classical.choice`; loads the text module's
 directory and its example with them, holds each function of its view to be a definition of the
 implementation and each requirement proved, and the example's theorems linked on no parameter;
@@ -339,6 +340,29 @@ bits after it, is tried on every such number, K running the test (`all_below`); 
 value is arithmetic on its bytes' low bits, and the bits the later bytes add cross none of the
 bounds. To check: the tie with the module is 55 ×10⁹ instructions on the loader's binary,
 about six seconds, and a minute and a half on the bootstrap.
+
+## `tie/char.shard`: the library's character is Lean's
+
+Proofs alone, as the text's tie, and on it (it imports `tie/string.shard` for the two types
+of a text and for a list of numbers as a byte array). In it `Char` and `String` are the
+library's, Lean's are written in full.
+
+| theorem | says |
+|---|---|
+| `Char.isScalar_eq` | the library's definition of a scalar value and Lean's `Nat.isValidChar` are one proposition |
+| `Char.toInit`, `Char.ofInit`; `Char.ofInit_toInit`, `Char.toInit_ofInit`, `Char.toNat_toInit`, `Char.val_ofInit` | the two types, each the other's, the number kept: definitions for the statements, with no program |
+| `Char.isWhitespace_toInit`, `Char.isUpper_toInit`, `Char.isLower_toInit`, `Char.isAlpha_toInit`, `Char.isDigit_toInit`, `Char.isAlphanum_toInit` | each class test is Lean's of that name |
+| `Char.utf8EncodeChar_toInit`, `Char.toNats_utf8EncodeChar_toInit` | the bytes Lean encodes a character to are the numbers of `Char.utf8`, each as a byte, and back |
+| `String.toInit_ofList`, `String.toList_toInit` | `String.ofList` is `Init.String.ofList` of the list of Lean's characters, and a text's characters are Lean's `String.toList` of it |
+| `String.toInit_singleton`, `String.toInit_push`, `String.map_toInit_front?` | Lean's functions of those names |
+
+How it goes. Each type is a number with the evidence that it is a scalar value, Lean's
+number a 32-bit word, and K sees through both constructions: the laws of the two maps are
+`rfl`. Lean's class tests decide propositions where the library's test the number. Lean's
+encoding takes a first byte's bits as a remainder by a power of 64 and the library's as a
+quotient by 64 again, which below a range's bound are one. The rest follows from Lean's own
+lemmas of `String.ofList`, `String.toList`, `String.singleton`, `String.push` and
+`String.front?`. Not tied: `Char.ok` against Lean's decision, `Char.ofNat?`, `Char.decEq`.
 
 ## `derive.shard`
 

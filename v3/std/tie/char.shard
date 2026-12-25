@@ -1,0 +1,311 @@
+;;; v3/std/tie/char.shard — the library's character is Lean's: the file that ties the `Char` of
+;;; v3/std/string, and a text as its characters, to Lean's `Char` and `String` (docs/LAW.md §6,
+;;; 66). No program is here and no file a program is made of imports this one. It is a consumer
+;;; of the module: it sees the view and cites its requirements, and the link leaves no parameter
+;;; under a theorem of it. It stands on the text's tie beside it, string.shard: the two types
+;;; of a text (`String.toInit`), and a list of numbers as a byte array.
+;;;
+;;; What it proves:
+;;;   Char.isScalar_eq          the library's definition of a scalar value is Lean's
+;;;                             `Nat.isValidChar`: the two propositions are one
+;;;   Char.toInit, Char.ofInit  the two types, each the other's: `Char.ofInit_toInit`,
+;;;                             `Char.toInit_ofInit`; the number is kept, `Char.toNat_toInit` and
+;;;                             `Char.val_ofInit`
+;;;   Char.isWhitespace_toInit, Char.isUpper_toInit, Char.isLower_toInit, Char.isAlpha_toInit,
+;;;   Char.isDigit_toInit, Char.isAlphanum_toInit   each class test is Lean's of that name
+;;;   Char.utf8EncodeChar_toInit   the bytes Lean encodes a character to are the library's numbers
+;;;                             for it, each as a byte; `Char.toNats_utf8EncodeChar_toInit`, the
+;;;                             other way round: those bytes' numbers are the library's
+;;;   String.toInit_ofList      the text of a list of characters is Lean's `String.ofList` of the
+;;;                             list of Lean's; `String.toList_toInit`, a text's characters
+;;;   String.toInit_singleton, String.toInit_push, String.map_toInit_front?   Lean's functions of
+;;;                             those names
+;;;
+;;; How. Each type is a number with the evidence that it is a scalar value, Lean's number as a
+;;; 32-bit word, and the evidence is of one proposition: K sees through both constructions, and
+;;; the laws of the two maps are `rfl`. Lean's class tests decide propositions where the
+;;; library's test the number: a decision of `<=` is `Nat.ble`, one of a conjunction the two
+;;; decisions', one of two characters' equality the test of their numbers (`dec_le`, `dec_and`,
+;;; `dec_char`). Lean's encoding takes the bits of a first byte as the remainder of a quotient
+;;; by a power of 64, the library's as the quotient by 64 again: below a range's bound the
+;;; remainder is the quotient (`lead2`, `lead3`, `lead4`), and the bound of the last range is the
+;;; evidence a character holds. The bytes of a list follow a character at a time
+;;; (`utf8Encode_map_toInit`), and the rest from Lean's own lemmas of `String.ofList`,
+;;; `String.toList`, `String.singleton`, `String.push` and `String.front?`.
+
+(import "../string")
+(import "string.shard")
+(import "init_string.shard")
+(import "../bytes.shard")
+(use Init And Bool Decidable Eq Iff List Nat Not Option UInt8 congrArg eq_false_of_ne_true if_neg
+  if_pos instDecidableAnd)
+(use std.string)
+(use std.bytes)
+(use std.tie.string)
+(use Init.List cons nil)
+(use Init.Bool true false)
+
+;; ---- the definition -------------------------------------------------------------------------------
+;; a scalar value is what Lean's `Nat.isValidChar` holds: the two propositions are one
+(theorem Char.isScalar_eq ((n Nat)) (= (Char.isScalar n) (Init.Nat.isValidChar n)) (by rfl))
+
+;; ---- the two types: a character of the library's and a `Char` of Lean's, each the other ----------
+(def Char.toInit ((c Char)) Init.Char (Init.Char.ofNatAux (Char.val c) (Char.valid c)))
+(def Char.ofInit ((c Init.Char)) Char (Char.mk (Init.Char.toNat c) (Init.Char.valid c)))
+(theorem Char.toNat_toInit ((c Char)) (= (Init.Char.toNat (Char.toInit c)) (Char.val c)) (by rfl))
+(theorem Char.val_ofInit ((c Init.Char)) (= (Char.val (Char.ofInit c)) (Init.Char.toNat c))
+  (by rfl))
+(theorem Char.ofInit_toInit ((c Char)) (= (Char.ofInit (Char.toInit c)) c) (by rfl))
+(theorem Char.toInit_ofInit ((c Init.Char)) (= (Char.toInit (Char.ofInit c)) c) (by rfl))
+
+;; ---- the classes of the ASCII range are Lean's ----------------------------------------------------
+;; Lean's tests are decisions of propositions; the library's are tests of the number. A decision
+;; of `<=` is `Nat.ble`, one of a conjunction the two decisions', and one of two characters'
+;; equality the test of their numbers
+(theorem ble_t ((n Nat) (m Nat) (h (<= n m))) (= (Nat.ble n m) true)
+  (exact (Nat.ble_eq_true_of_le h)))
+(theorem ble_f ((n Nat) (m Nat) (h (Not (<= n m)))) (= (Nat.ble n m) false)
+  (exact (eq_false_of_ne_true (fun ((e (= (Nat.ble n m) true))) (h (Nat.le_of_ble_eq_true e))))))
+(theorem dec_le ((n Nat) (m Nat)) (= (@Decidable.decide (<= n m) (Nat.decLe n m)) (Nat.ble n m))
+  (by
+    (cases (Nat.decLe n m)
+      ((isFalse (h) (exact (Eq.symm (ble_f n m h)))) (isTrue (h) (exact (Eq.symm (ble_t n m h))))))))
+(theorem dec_and ((p Prop) (q Prop) (dp (Decidable p)) (dq (Decidable q)))
+  (= (@Decidable.decide (And p q) (@instDecidableAnd p q dp dq))
+    (Bool.and (@Decidable.decide p dp) (@Decidable.decide q dq)))
+  (by (cases dp ((isFalse (h) rfl) (isTrue (h) (cases dq ((isFalse (h2) rfl) (isTrue (h2) rfl))))))))
+(theorem Char.toInit_of_val ((c Char) (d Init.Char) (e (= (Char.val c) (Init.Char.toNat d))))
+  (= (Char.toInit c) d)
+  (exact (Iff.mp (@Init.Char.toNat_inj (Char.toInit c) d) e)))
+(theorem dec_char ((c Char) (d Init.Char))
+  (= (@Decidable.decide (= (Char.toInit c) d) (Init.instDecidableEqChar (Char.toInit c) d))
+    (Nat.beq (Char.val c) (Init.Char.toNat d)))
+  (by
+    (cases (Init.instDecidableEqChar (Char.toInit c) d)
+      ((isFalse (h)
+         (exact
+           (Eq.symm
+             (beq_f (Char.val c) (Init.Char.toNat d)
+               (fun ((e (= (Char.val c) (Init.Char.toNat d)))) (h (Char.toInit_of_val c d e)))))))
+       (isTrue (h)
+         (exact (Eq.symm (beq_t (Char.val c) (Init.Char.toNat d) (congrArg Init.Char.toNat h)))))))))
+(theorem bor4 ((a Bool) (b Bool) (x Bool) (y Bool))
+  (= (Bool.or a (Bool.or b (Bool.or x y))) (Bool.or (Bool.or (Bool.or a b) x) y))
+  (by (cases a ((false () (cases b ((false () rfl) (true () rfl)))) (true () rfl)))))
+(theorem Char.isWhitespace_toInit ((c Char))
+  (= (Init.Char.isWhitespace (Char.toInit c)) (Char.isWhitespace c))
+  (by
+    (rw (Char.isWhitespace_is c))
+    (rw
+      (bor4 (Nat.beq (Char.val c) 32) (Nat.beq (Char.val c) 9) (Nat.beq (Char.val c) 13)
+        (Nat.beq (Char.val c) 10)))
+    (unfold Init.Char.isWhitespace)
+    (rw (dec_char c (Init.Char.ofNat 32)))
+    (rw (dec_char c (Init.Char.ofNat 9)))
+    (rw (dec_char c (Init.Char.ofNat 13)))
+    (rw (dec_char c (Init.Char.ofNat 10)))
+    rfl))
+(theorem Char.isUpper_toInit ((c Char)) (= (Init.Char.isUpper (Char.toInit c)) (Char.isUpper c))
+  (by
+    (rw (Char.isUpper_is c))
+    (show
+      (=
+        (@Decidable.decide (And (<= 65 (Char.val c)) (<= (Char.val c) 90))
+          (@instDecidableAnd (<= 65 (Char.val c)) (<= (Char.val c) 90) (Nat.decLe 65 (Char.val c))
+            (Nat.decLe (Char.val c) 90)))
+        (Bool.and (Nat.ble 65 (Char.val c)) (Nat.ble (Char.val c) 90))))
+    (rw
+      (dec_and (<= 65 (Char.val c)) (<= (Char.val c) 90) (Nat.decLe 65 (Char.val c))
+        (Nat.decLe (Char.val c) 90)))
+    (rw (dec_le 65 (Char.val c)))
+    (rw (dec_le (Char.val c) 90))
+    rfl))
+(theorem Char.isLower_toInit ((c Char)) (= (Init.Char.isLower (Char.toInit c)) (Char.isLower c))
+  (by
+    (rw (Char.isLower_is c))
+    (show
+      (=
+        (Bool.and (@Decidable.decide (<= 97 (Char.val c)) (Nat.decLe 97 (Char.val c)))
+          (@Decidable.decide (<= (Char.val c) 122) (Nat.decLe (Char.val c) 122)))
+        (Bool.and (Nat.ble 97 (Char.val c)) (Nat.ble (Char.val c) 122))))
+    (rw (dec_le 97 (Char.val c)))
+    (rw (dec_le (Char.val c) 122))
+    rfl))
+(theorem Char.isAlpha_toInit ((c Char)) (= (Init.Char.isAlpha (Char.toInit c)) (Char.isAlpha c))
+  (by
+    (rw (Char.isAlpha_is c))
+    (rw (<- (Char.isUpper_toInit c)))
+    (rw (<- (Char.isLower_toInit c)))
+    rfl))
+(theorem Char.isDigit_toInit ((c Char)) (= (Init.Char.isDigit (Char.toInit c)) (Char.isDigit c))
+  (by
+    (rw (Char.isDigit_is c))
+    (show
+      (=
+        (Bool.and (@Decidable.decide (<= 48 (Char.val c)) (Nat.decLe 48 (Char.val c)))
+          (@Decidable.decide (<= (Char.val c) 57) (Nat.decLe (Char.val c) 57)))
+        (Bool.and (Nat.ble 48 (Char.val c)) (Nat.ble (Char.val c) 57))))
+    (rw (dec_le 48 (Char.val c)))
+    (rw (dec_le (Char.val c) 57))
+    rfl))
+(theorem Char.isAlphanum_toInit ((c Char))
+  (= (Init.Char.isAlphanum (Char.toInit c)) (Char.isAlphanum c))
+  (by
+    (rw (Char.isAlphanum_is c))
+    (rw (<- (Char.isAlpha_toInit c)))
+    (rw (<- (Char.isDigit_toInit c)))
+    rfl))
+
+;; ---- a character's bytes are Lean's ---------------------------------------------------------------
+;; Lean takes the bits of a first byte as a remainder of a quotient by a power of 64, the
+;; library as the quotient by 64 again: below the range's bound the remainder is the quotient
+(theorem div64_2 ((v Nat)) (= (Nat.div v 4096) (Nat.div (Nat.div v 64) 64))
+  (exact (Eq.symm (Nat.div_div_eq_div_mul v 64 64))))
+(theorem div64_3 ((v Nat)) (= (Nat.div v 262144) (Nat.div (Nat.div (Nat.div v 64) 64) 64))
+  (by (rw (<- (div64_2 v))) (exact (Eq.symm (Nat.div_div_eq_div_mul v 4096 64)))))
+(theorem lead2 ((v Nat) (h (<= v 2047)))
+  (= (+ (Nat.mod (Nat.div v 64) 32) 192) (+ 192 (Nat.div v 64)))
+  (by
+    (have m (= (Nat.mod (Nat.div v 64) 32) (Nat.div v 64))
+      (apply Nat.mod_eq_of_lt (apply Nat.div_lt_of_lt_mul (arith h))))
+    (rw m)
+    (arith)))
+(theorem lead3 ((v Nat) (h (<= v 65535)))
+  (= (+ (Nat.mod (Nat.div v 4096) 16) 224) (+ 224 (Nat.div (Nat.div v 64) 64)))
+  (by
+    (have m (= (Nat.mod (Nat.div v 4096) 16) (Nat.div v 4096))
+      (apply Nat.mod_eq_of_lt (apply Nat.div_lt_of_lt_mul (arith h))))
+    (rw m)
+    (rw (div64_2 v))
+    (arith)))
+(theorem lead4 ((v Nat) (h (< v 1114112)))
+  (= (+ (Nat.mod (Nat.div v 262144) 8) 240) (+ 240 (Nat.div (Nat.div (Nat.div v 64) 64) 64)))
+  (by
+    (have m (= (Nat.mod (Nat.div v 262144) 8) (Nat.div v 262144))
+      (apply Nat.mod_eq_of_lt (apply Nat.div_lt_of_lt_mul (arith h))))
+    (rw m)
+    (rw (div64_3 v))
+    (arith)))
+(theorem scalar_lt ((n Nat) (h (Char.isScalar n))) (< n 1114112)
+  (by (cases h ((inl (a) (arith a)) (inr (b) (exact (And.right b)))))))
+;; Lean's encoding of a number below the last scalar value, its tests of the ranges and its
+;; bytes written out, is the library's list of numbers, each as a byte
+(theorem utf8_enc ((v Nat) (hv (< v 1114112)))
+  (= (Bytes.listOfNats (Char.utf8 v))
+    (if (<= v 127) (cons (UInt8.ofNat v) nil)
+    (if (<= v 2047)
+      (cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 64) 32) 192))
+        (cons (UInt8.ofNat (+ (Nat.mod v 64) 128)) nil))
+    (if (<= v 65535)
+      (cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 4096) 16) 224))
+        (cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 64) 64) 128))
+          (cons (UInt8.ofNat (+ (Nat.mod v 64) 128)) nil)))
+      (cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 262144) 8) 240))
+        (cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 4096) 64) 128))
+          (cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 64) 64) 128))
+            (cons (UInt8.ofNat (+ (Nat.mod v 64) 128)) nil))))))))
+  (by
+    (unfold Char.utf8)
+    (cases (Nat.decLe v 127)
+      ((isTrue (h1) (rw (if_pos h1)) (rw (ble_t v 127 h1)) rfl)
+       (isFalse (h1) (rw (if_neg h1)) (rw (ble_f v 127 h1))
+         (cases (Nat.decLe v 2047)
+           ((isTrue (h2) (rw (if_pos h2)) (rw (ble_t v 2047 h2)) (rw (lead2 v h2))
+              (rw (Nat.add_comm (Nat.mod v 64) 128))
+              rfl)
+            (isFalse (h2) (rw (if_neg h2)) (rw (ble_f v 2047 h2))
+              (cases (Nat.decLe v 65535)
+                ((isTrue (h3) (rw (if_pos h3)) (rw (ble_t v 65535 h3)) (rw (lead3 v h3))
+                   (rw (Nat.add_comm (Nat.mod (Nat.div v 64) 64) 128))
+                   (rw (Nat.add_comm (Nat.mod v 64) 128))
+                   rfl)
+                 (isFalse (h3) (rw (if_neg h3)) (rw (ble_f v 65535 h3)) (rw (lead4 v hv))
+                   (rw (div64_2 v))
+                   (rw (Nat.add_comm (Nat.mod (Nat.div (Nat.div v 64) 64) 64) 128))
+                   (rw (Nat.add_comm (Nat.mod (Nat.div v 64) 64) 128))
+                   (rw (Nat.add_comm (Nat.mod v 64) 128))
+                   rfl)))))))))))
+;; a character's bytes, as Lean encodes it, are the library's numbers for it, each as a byte
+(theorem Char.utf8EncodeChar_toInit ((c Char))
+  (= (Init.String.utf8EncodeChar (Char.toInit c)) (Bytes.listOfNats (Char.utf8 (Char.val c))))
+  (exact (Eq.symm (utf8_enc (Char.val c) (scalar_lt (Char.val c) (Char.valid c))))))
+;; the numbers are well-formed UTF-8, a text of the one character holding them; so each is a
+;; byte, and Lean's bytes, as numbers, are the library's
+(theorem Char.utf8_valid ((c Char)) (Utf8 (Char.utf8 (Char.val c)))
+  (by
+    (have e (= (String.toUTF8 (String.ofList (cons c nil))) (Char.utf8 (Char.val c)))
+      (rw (String.toUTF8_ofList (cons c nil)))
+      (show (= (List.append (Char.utf8 (Char.val c)) nil) (Char.utf8 (Char.val c))))
+      (exact (List.append_nil (Char.utf8 (Char.val c)))))
+    (rw (<- e))
+    (exact (String.valid (String.ofList (cons c nil))))))
+(theorem Char.toNats_utf8EncodeChar_toInit ((c Char))
+  (= (Bytes.listToNats (Init.String.utf8EncodeChar (Char.toInit c))) (Char.utf8 (Char.val c)))
+  (by
+    (rw (Char.utf8EncodeChar_toInit c))
+    (exact (toNats_ofNats_of_utf8 (Char.utf8 (Char.val c)) (Char.utf8_valid c)))))
+
+;; ---- a text's characters are Lean's ---------------------------------------------------------------
+;; the bytes of a list of characters, a character at a time
+(theorem utf8Encode_map_toInit ((cs (List Char)))
+  (= (List.utf8Encode (List.map Char.toInit cs)) (Bytes.ofNats (String.utf8Encode cs)))
+  (by
+    (induction cs
+      ((nil () (exact std.tie.init_string.utf8Encode_nil_eq))
+       (cons (c r ih)
+         (show
+           (= (List.utf8Encode (cons (Char.toInit c) (List.map Char.toInit r)))
+             (Bytes.ofNats (List.append (Char.utf8 (Char.val c)) (String.utf8Encode r)))))
+         (rw (std.tie.init_string.utf8Encode_cons_eq (Char.toInit c) (List.map Char.toInit r)))
+         (rw ih)
+         (rw (ofNats_append_bytes (Char.utf8 (Char.val c)) (String.utf8Encode r)))
+         (rw (std.tie.init_string.toByteArray_eq (Init.String.utf8EncodeChar (Char.toInit c))))
+         (rw (Char.utf8EncodeChar_toInit c))
+         rfl)))))
+;; the text of a list of characters is Lean's of the list of Lean's
+(theorem String.toInit_ofList ((cs (List Char)))
+  (= (String.toInit (String.ofList cs)) (Init.String.ofList (List.map Char.toInit cs)))
+  (by
+    (apply
+      (Iff.mp
+        (@Init.String.toByteArray_inj (String.toInit (String.ofList cs))
+          (Init.String.ofList (List.map Char.toInit cs))))
+      ((show
+         (= (Bytes.ofNats (String.toUTF8 (String.ofList cs)))
+           (Init.String.toByteArray (Init.String.ofList (List.map Char.toInit cs)))))
+       (rw (String.toUTF8_ofList cs))
+       (rw (@Init.String.toByteArray_ofList (List.map Char.toInit cs)))
+       (exact (Eq.symm (utf8Encode_map_toInit cs)))))))
+;; and a text's characters, each taken to Lean's, are the characters of its `String`
+(theorem String.toList_toInit ((s String))
+  (= (Init.String.toList (String.toInit s)) (List.map Char.toInit (String.toList s)))
+  (by
+    (have e (= (String.toInit s) (Init.String.ofList (List.map Char.toInit (String.toList s))))
+      (rw (<- (String.toInit_ofList (String.toList s))))
+      (rw (String.ofList_toList s))
+      rfl)
+    (rw e)
+    (exact (@Init.String.toList_ofList (List.map Char.toInit (String.toList s))))))
+
+;; ---- one character as a text, a character put after a text, a text's first character -------------
+(theorem String.toInit_singleton ((c Char))
+  (= (String.toInit (String.singleton c)) (Init.String.singleton (Char.toInit c)))
+  (by
+    (rw (String.singleton_is c))
+    (rw (String.toInit_ofList (cons c nil)))
+    (rw (@Init.String.singleton_eq_ofList (Char.toInit c)))
+    rfl))
+(theorem String.toInit_push ((s String) (c Char))
+  (= (String.toInit (String.push s c)) (Init.String.push (String.toInit s) (Char.toInit c)))
+  (by
+    (rw (String.push_is s c))
+    (rw (String.toInit_append s (String.singleton c)))
+    (rw (String.toInit_singleton c))
+    (exact (Eq.symm (@Init.String.push_eq_append (String.toInit s) (Char.toInit c))))))
+(theorem String.map_toInit_front? ((s String))
+  (= (Option.map Char.toInit (String.front? s)) (Init.String.front? (String.toInit s)))
+  (by
+    (rw (String.front?_is s))
+    (rw (@Init.String.front?_eq (String.toInit s)))
+    (rw (String.toList_toInit s))
+    (exact (Eq.symm (@List.head?_map Char Init.Char Char.toInit (String.toList s))))))

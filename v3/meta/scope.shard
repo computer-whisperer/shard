@@ -564,22 +564,31 @@
             ")"))))
     ""))
 ;; two candidates: ambiguous — except in an E-type position (a fn's binders and result, a
-;; type's fields), where the one that is an inductive is what the position determines:
-;; a `type` whose constructor bears its name — `(type World (World Int))` — opens both
-;; `World` and `World.World` for the file
+;; type's fields), where the one that is a TYPE is what the position determines: a `type`
+;; whose constructor bears its name — `(type World (World Int))` — opens both `World` and
+;; `World.World` for the file. A type is an inductive, or a view's `sig type`: a constant
+;; with no value whose type ends in a sort. Two types are ambiguous there as anywhere — the
+;; library's `String`, a view's, beside Lean's in a file that opens both
 (fn resolve_type_pick
   ((c Cx) (n Name) (r (List (Prod Name Int))) (found Resolved) (f Name) (k Name) (a Int))
   Resolved
   (measure (+ (* 2 (List.length r)) 1))
   (if (cx_etype c)
-    (match (Prod.mk (is_inductive c f) (is_inductive c k))
+    (match (Prod.mk (is_type_const c f) (is_type_const c k))
       ((Prod.mk true false) (resolve_go c n r found))
       ((Prod.mk false true) (resolve_go c n r (RName k a)))
       (_ (RAmbiguous f k)))
     (RAmbiguous f k)))
-(fn is_inductive ((c Cx) (k Name)) Bool
+(fn is_type_const ((c Cx) (k Name)) Bool
   (match (env_find (cx_env c) k)
     ((some (InductInfo _ _ _ _ _ _ _ _ _)) true)
+    ((some (AxiomInfo v u)) (sort_ended (ci_type (AxiomInfo v u))))
+    (_ false)))
+(fn sort_ended ((t Expr)) Bool
+  (measure (struct t))
+  (match t
+    ((Sort _ _) true)
+    ((Pi _ _ _ _ b) (sort_ended b))
     (_ false)))
 (fulfills resolve_go.dec_1
   (by (intro c n cands found k key r h hp ha) (rw h) (rw List.length_cons) (arith)))

@@ -35,6 +35,7 @@ FILES=(v3/std/*.shard)
 n=${#FILES[@]}
 MOD=v3/examples/string/module_main.shard   # the text module's consumer, before the module's directory
 TIE=v3/std/tie/string.shard                # the module tied to Lean's text: a consumer of the module too; it imports tie/init_string.shard and tie/init_utf8.shard
+TIEC=v3/std/tie/char.shard                 # the character tied to Lean's: on the text's tie, a consumer of the module too
 linked() {   # NAME: linked on no parameter, and its axioms Lean's own and no other
   local line ax a
   line=$(grep "^LINK $1 " "$OUT/load.txt") || return 1
@@ -44,13 +45,13 @@ linked() {   # NAME: linked on no parameter, and its axioms Lean's own and no ot
   return 0
 }
 s=$(date +%s)
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$MOD" v3/std/string > "$OUT/load.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$TIEC" "$MOD" v3/std/string > "$OUT/load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the std root did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|ERROR|POLICY|PENDING' "$OUT/load.txt" | head -5 | cut -c1-300; }
 # the files, the tie's three, the example and the module — and the list file once more, in the
 # module's own check: the view is first read by std/derive.shard, before the list file is, and
 # the implementation, checked in a fork from there, imports it for itself (IMPL MODULE std.list)
-checks=$((checks+1)); grep -q "^LOAD: modules $((n+6)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the tie's three, the example and the module loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
+checks=$((checks+1)); grep -q "^LOAD: modules $((n+7)) .* refused 0  pending 0 .* errors 0$" "$OUT/load.txt" || { bad "not every one of the $n files, the ties' four, the example and the module loaded clean"; grep '^LOAD:' "$OUT/load.txt"; }
 # std/facts.shard: division and multiplication at Int, shifts, the bitwise low bits and recurrences
 for t in mod_lo mod_hi ediv_mod_id div_unique mod_unique mul_comm mul_assoc mul_dist bshl_z bshl_s bshr_z bshr_s land_low lor_low lxor_low band_rec bor_rec bxor_rec; do
   checks=$((checks+1)); held std.facts.$t || bad "std/facts.shard: $t not accepted under Lean's axioms alone"
@@ -167,6 +168,16 @@ for t in validateUTF8_eq_utf8_ok utf8_iff_isValidUTF8 toNats_ofNats_of_utf8 isVa
 done
 # and the way back from a byte array, which rests on no parameter and so has no line of the link
 checks=$((checks+1)); held std.tie.string.ofNats_toNats || bad "std/tie/string.shard: ofNats_toNats not accepted under Lean's axioms alone"
+# std/tie/char.shard: the character is Lean's. The definition of a scalar value is Lean's
+# `Nat.isValidChar`, the two types are each the other's and keep the number — K sees through
+# both, and these rest on no parameter —; the classes, a character's bytes and a text's
+# characters are Lean's, each linked on no parameter of the view, on no axiom but Lean's
+for t in Char.isScalar_eq Char.toNat_toInit Char.val_ofInit Char.ofInit_toInit Char.toInit_ofInit Char.utf8EncodeChar_toInit; do
+  checks=$((checks+1)); held "std.tie.char.$t" || bad "std/tie/char.shard: $t not accepted under Lean's axioms alone"
+done
+for t in Char.isWhitespace_toInit Char.isUpper_toInit Char.isLower_toInit Char.isAlpha_toInit Char.isDigit_toInit Char.isAlphanum_toInit Char.utf8_valid Char.toNats_utf8EncodeChar_toInit String.toInit_ofList String.toList_toInit String.toInit_singleton String.toInit_push 'String.map_toInit_front?'; do
+  checks=$((checks+1)); linked "std.tie.char.$t" || bad "std/tie/char.shard: $t is not linked on no parameter under Lean's axioms alone"
+done
 # the module's own files cite nothing of Lean's text (docs/LAW.md §6, 61): its directory loaded
 # alone, and no constant of Init its sources name — the rows the loader prints of them — is of
 # Lean's text, bytes, words or characters

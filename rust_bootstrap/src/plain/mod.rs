@@ -596,15 +596,17 @@ impl Tables {
         self.facts.contains_key(id) || matches!(self.info.get(id), Some((m, _)) if m == "Init")
     }
 
-    fn k_inductive(&self, k: &str) -> bool {
+    /// Is the constant a type: an inductive, or a view's `sig type` (scope.shard is_type_const)?
+    fn k_type(&self, k: &str) -> bool {
         matches!(self.facts.get(k), Some(Fact::Ind { .. }))
-            || matches!(self.einfo(k), Some(EInfo::Ind { .. }))
+            || matches!(self.einfo(k), Some(EInfo::Ind { .. } | EInfo::SigType(_)))
             || matches!(self.natives.get(k), Some(nv) if matches!(nv.kind, NativeKind::Structure | NativeKind::Inductive))
     }
 
     /// scope.shard's resolve, over the constants K holds: the candidates
     /// that are citable constants; two are ambiguous — except in a type
-    /// position, where the one that is an inductive is the one meant.
+    /// position, where the one that is a type is the one meant, and two types
+    /// are ambiguous as anywhere.
     pub fn k_resolve(&self, sc: &Scope, n: &str, etype: bool) -> Res {
         // the candidates that are citable constants, in the candidates' order (`Scope::rank`),
         // found among the names that end as the citation does instead of built one by one
@@ -629,7 +631,7 @@ impl Tables {
                 Some(f) if *f == k => {}
                 Some(f) => {
                     if etype {
-                        match (self.k_inductive(f), self.k_inductive(&k)) {
+                        match (self.k_type(f), self.k_type(&k)) {
                             (true, false) => {}
                             (false, true) => found = Some(k),
                             _ => return Res::Ambiguous(f.clone(), k),
@@ -908,6 +910,10 @@ fn prelex(src: &str) -> Result<String, String> {
     // nesting of lists, `head` whether the token read next is a top-level form's first,
     // `in_use` whether that form is a `use`
     let (mut depth, mut head, mut in_use, mut use_suffix) = (0usize, false, false, false);
+    // a symbol that is a dot or ends in one: the language's reader refuses it
+    // (`bad_universe_suffix`), and to the host parser a lone dot makes a pair whose tail it
+    // drops — `(use Init . Nat)` would be `(use Init)`
+    let mut dotted = false;
     let mut flush = |tok: &mut String, out: &mut String| {
         let digits = tok.strip_prefix('-').unwrap_or(tok);
         if digits.len() > 18 && digits.bytes().all(|b| b.is_ascii_digit()) {
@@ -923,6 +929,10 @@ fn prelex(src: &str) -> Result<String, String> {
     while let Some(c) = cs.next() {
         match c {
             '"' => {
+                if head && !tok.is_empty() {
+                    (in_use, head) = (tok == "use", false);
+                }
+                dotted = dotted || tok.ends_with('.');
                 flush(&mut tok, &mut out);
                 out.push(c);
                 while let Some(d) = cs.next() {
@@ -937,6 +947,10 @@ fn prelex(src: &str) -> Result<String, String> {
                 }
             }
             ';' => {
+                if head && !tok.is_empty() {
+                    (in_use, head) = (tok == "use", false);
+                }
+                dotted = dotted || tok.ends_with('.');
                 flush(&mut tok, &mut out);
                 out.push(c);
                 for d in cs.by_ref() {
@@ -947,7 +961,7 @@ fn prelex(src: &str) -> Result<String, String> {
                 }
             }
             '.' if cs.peek() == Some(&'{') => {
-                use_suffix = use_suffix || (depth >= 1 && in_use);
+                use_suffix = use_suffix || (depth >= 1 && (in_use || (head && tok == "use")));
                 for d in cs.by_ref() {
                     if d == '}' {
                         break;
@@ -958,6 +972,7 @@ fn prelex(src: &str) -> Result<String, String> {
                 if head && !tok.is_empty() {
                     (in_use, head) = (tok == "use", false);
                 }
+                dotted = dotted || tok.ends_with('.');
                 flush(&mut tok, &mut out);
                 out.push(c);
                 if c == '(' {
@@ -971,13 +986,18 @@ fn prelex(src: &str) -> Result<String, String> {
                 if head && !tok.is_empty() {
                     (in_use, head) = (tok == "use", false);
                 }
+                dotted = dotted || tok.ends_with('.');
                 flush(&mut tok, &mut out);
                 out.push(c);
             }
             c => tok.push(c),
         }
     }
+    dotted = dotted || tok.ends_with('.');
     flush(&mut tok, &mut out);
+    if dotted {
+        return Err("a symbol that ends in a dot: a dot stands between the components of a name, or before a universe list".into());
+    }
     if use_suffix {
         return Err("(use PREFIX NAME…): a universe list is no part of a use line".into());
     }
@@ -1320,4 +1340,22 @@ pub fn load(root: &Path, facts_file: Option<&Path>, std_root: Option<&Path>, fil
     }
     l.link_views()?;
     Ok(l)
+}
+
+#[cfg(test)]
+mod prelex_tests {
+    use super::prelex;
+
+    /// A `use` line takes no universe list, and no symbol is a dot or ends in one: the
+    /// loader refuses each (`bad_use`, `unknown_form`, `bad_universe_suffix`), and read by
+    /// the host parser each would be a shorter line that opens more.
+    #[test]
+    fn a_use_line_takes_no_universe_list_and_no_dot() {
+        for bad in ["(use Init.{1})", "(use;c\n Init.{1})", "(use.{1} Init)", "(use Init . Nat)", "(use Init.)", "(char \"x\" . \"y\")"] {
+            assert!(prelex(bad).is_err(), "{bad}");
+        }
+        for good in ["(use Init Nat)", "(use a.b c)", "(f (PProd.{1 1} Nat Nat))", "; a comment. \n(f \"a . b.\")"] {
+            assert!(prelex(good).is_ok(), "{good}");
+        }
+    }
 }

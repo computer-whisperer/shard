@@ -2006,8 +2006,12 @@ admitted that the logic does not derive.
     the file's lines (`DECISIONS.md`, "A SPELLING ALONE REACHES NOTHING OF LEAN'S
     LIBRARY"). And a text is its characters: `String.toList` and `String.ofList`, each
     proven the other's inverse over a definition of a character's bytes, with
-    `String.singleton`, `String.push` and `String.front?`. Not built: the rest of the
-    functions put, the tie of `Char` to Lean's.
+    `String.singleton`, `String.push` and `String.front?`. And the character is tied to
+    Lean's in a file apart, as the owner said to attempt (`v3/std/tie/char.shard`): the
+    definition of a scalar value is Lean's `Nat.isValidChar`, a `Char` is Lean's `Char`
+    and back, the classes, a character's bytes and a text's characters are Lean's. Not
+    built: the rest of the functions put — a join of a list of texts, digits read, an
+    order in the view, `contains`, `replace`, what `splitOn` answers.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

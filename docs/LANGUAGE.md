@@ -390,7 +390,9 @@ is `unknown_constant`; two different hits are `ambiguous_name`, naming both
 where a type is expected and the hits are a type and its own constructor of the same name, the
 type; where the expected type is an inductive type, its constructor of that name (a pattern's
 constructor is looked up under the matched type first); in a function's signature and a `type`'s
-fields, the hit that is a type — two types there are `ambiguous_type`. A full identity always
+fields, the hit that is a type — two types there are `ambiguous_type`, a view's `sig type` being
+a type as an inductive is: the library's `String` beside Lean's, in a file that opens both, is
+refused so and cited in full (`v3/pins/loader/string_both`). A full identity always
 resolves: `a.Nat`, `main.Bool`, and `Init.Bool` for Init's `Bool` beside a native one
 (`v3/pins/loader/same_spelled`). Citing a theorem whose proof is `sorry` is `pending_obligation`.
 Programs resolve function and constructor names by the same candidates; their refusals are
@@ -419,8 +421,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,467
-  functions — 4,792 of them the rows of a generated table —, it holds 10,349 as definitions. The
+  module —, 10,495
+  functions — 4,792 of them the rows of a generated table —, it holds 10,377 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
