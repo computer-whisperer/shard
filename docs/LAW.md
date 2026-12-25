@@ -142,10 +142,10 @@ The detail, file by file, is in `KERNEL.md`.
   run rests on the programs, not on that proof: rulings 43 and 61). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
-- The engine that runs K: the Rust bootstrap (about 6,900 lines and the Rust compiler; 5,300
+- The engine that runs K: the Rust bootstrap (about 7,000 lines and the Rust compiler; 5,700
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
-  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 68 lines, printed by
+  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 69 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
   compared with the bootstrap, not proven equal to it.
@@ -2004,8 +2004,10 @@ admitted that the logic does not derive.
     `String.toInit` and `String.ofInit`, the helpers of the files beside it under `Tie.`;
     and two places of the toolchain that still went by a name's spelling made to go by
     the file's lines (`DECISIONS.md`, "A SPELLING ALONE REACHES NOTHING OF LEAN'S
-    LIBRARY"). Not built: a text as its characters and the rest of the functions put,
-    the tie of `Char` to Lean's.
+    LIBRARY"). And a text is its characters: `String.toList` and `String.ofList`, each
+    proven the other's inverse over a definition of a character's bytes, with
+    `String.singleton`, `String.push` and `String.front?`. Not built: the rest of the
+    functions put, the tie of `Char` to Lean's.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

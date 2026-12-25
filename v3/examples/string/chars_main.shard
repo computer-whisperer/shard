@@ -1,0 +1,110 @@
+;;; v3/examples/string/chars_main.shard — a text as its characters (v3/std/string, the view's
+;;; last two sections): the characters of a literal with one of each length in bytes, by
+;;; `String.toList`, and their numbers; the text of its characters, the same text again; the
+;;; text of characters made from numbers where the program runs, `Char.ofNat?`, which answers
+;;; nothing for a surrogate and past the last scalar value; a character made with its evidence,
+;;; as a text and put after one; a text's first character; the classes of the ASCII range; and
+;;; `=` at two characters, the decision the view registers. It writes
+;;;
+;;;   104 233 8364 128512
+;;;   same
+;;;   same
+;;;   none none 1114111
+;;;   hi
+;;;   none 233
+;;;   LWUD-W
+;;;   equal differ
+;;;
+;;; The theorems are a consumer's, from the view's requirements alone: a character below 128
+;;; as a text is its one byte; a text made of characters begins with the first; and two texts
+;;; of the same characters are one.
+(import "../../std/string")
+(import "../../std/bytes.shard")
+(import "../../std/host.shard")
+(use Init Bool Eq List Nat Option)
+(use std.host)
+(use std.bytes)
+(use std.string)
+
+(fn sample () String "hé€😀")
+;; a character with the evidence that its number is a scalar value, which K has by evaluating
+;; the view's decision
+(fn letter_h () Char (Char.mk 104 (Char.ok_sound 104 (Eq.refl Bool.true))))
+(fn letter_i () Char (Char.mk 105 (Char.ok_sound 105 (Eq.refl Bool.true))))
+(theorem singleton_bytes ((c Char) (h (<= (Char.val c) 127)))
+  (= (String.toUTF8 (String.singleton c)) (List.cons (Char.val c) List.nil))
+  (by
+    (rw (String.singleton_is c))
+    (rw (String.toUTF8_ofList (List.cons c List.nil)))
+    (show (= (List.append (Char.utf8 (Char.val c)) List.nil) (List.cons (Char.val c) List.nil)))
+    (unfold Char.utf8)
+    (rw (Nat.ble_eq_true_of_le h))
+    rfl))
+(theorem front_of_list ((c Char) (r (List Char)))
+  (= (String.front? (String.ofList (List.cons c r))) (Option.some c))
+  (by
+    (rw (String.front?_is (String.ofList (List.cons c r))))
+    (rw (String.toList_ofList (List.cons c r)))
+    rfl))
+(theorem same_chars ((s String) (t String) (h (= (String.toList s) (String.toList t)))) (= s t)
+  (by (rw (<- (String.ofList_toList s))) (rw (<- (String.ofList_toList t))) (rw h) rfl))
+;; texts with a space between two
+(fn spaced ((xs (List String))) String
+  (measure (struct xs))
+  (match xs
+    (List.nil "")
+    ((List.cons x r)
+     (match r
+       (List.nil x)
+       ((List.cons _ _) (String.append x (String.append " " (spaced r))))))))
+(fn numbers ((cs (List Char))) (List String)
+  (measure (struct cs))
+  (match cs
+    (List.nil List.nil)
+    ((List.cons c r) (List.cons (String.ofNat (Char.val c)) (numbers r)))))
+;; the characters of numbers, of those that are scalar values
+(fn chars ((ns (List Nat))) (List Char)
+  (measure (struct ns))
+  (match ns
+    (List.nil List.nil)
+    ((List.cons n r)
+     (match (Char.ofNat? n)
+       (Option.none (chars r))
+       ((Option.some c) (List.cons c (chars r)))))))
+(fn shown ((o (Option Char))) String
+  (match o
+    (Option.none "none")
+    ((Option.some c) (String.ofNat (Char.val c)))))
+(fn same ((a String) (b String)) String (if (= a b) "same" "differ"))
+;; `=` at two characters is the decision the view registers
+(fn alike ((c Char) (d Char)) String (if (= c d) "equal" "differ"))
+(fn kind ((c Char)) String
+  (if (Char.isLower c) "L"
+  (if (Char.isUpper c) "U"
+  (if (Char.isDigit c) "D"
+  (if (Char.isWhitespace c) "W"
+  "-")))))
+(fn kinds ((cs (List Char))) String
+  (measure (struct cs))
+  (match cs
+    (List.nil "")
+    ((List.cons c r) (String.append (kind c) (kinds r)))))
+(fn out ((s String) (w World)) World (write_line (Bytes.ofNats (String.toUTF8 s)) w))
+(fn outs ((ls (List String)) (w World)) World
+  (measure (struct ls))
+  (match ls
+    (List.nil w)
+    ((List.cons l r) (outs r (out l w)))))
+(fn main ((w World)) World
+  (outs
+    (list (spaced (numbers (String.toList (sample))))
+      (same (String.ofList (String.toList (sample))) (sample))
+      (same (String.ofList (chars (list 104 233 8364 128512))) (sample))
+      (spaced
+        (list (shown (Char.ofNat? 55296)) (shown (Char.ofNat? 1114112))
+          (shown (Char.ofNat? 1114111))))
+      (String.push (String.singleton (letter_h)) (letter_i))
+      (spaced (list (shown (String.front? "")) (shown (String.front? "é!"))))
+      (kinds (String.toList "a Z5_\t"))
+      (spaced (list (alike (letter_h) (letter_h)) (alike (letter_h) (letter_i)))))
+    w))

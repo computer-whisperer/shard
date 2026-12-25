@@ -258,6 +258,26 @@ characters of one number one.
 | `Char.decEq` | `((a Char) (b Char)) (Decidable (= a b))` | none: a decision carries its proof. The view REGISTERS it, `(derive Char (eq by Char.decEq))`: `(if (= c d) X Y)` at two characters calls it |
 | `Char.isWhitespace`, `Char.isUpper`, `Char.isLower`, `Char.isAlpha`, `Char.isDigit`, `Char.isAlphanum` | `((c Char)) Bool` | `Char.isWhitespace_is` and the like: Lean's tests of those names over the ASCII range, written out over `Char.val` |
 
+**A text is its characters.** The bytes of a character are a definition of the view,
+`Char.utf8` — the number's bytes by its range, six bits to a byte after the first (Unicode's
+table 3-6; Lean's `String.utf8EncodeChar`) —, and `String.utf8Encode` those of a list of
+characters, one after the other.
+
+| function | binders, result | the requirement that states it |
+|---|---|---|
+| `String.ofList` | `((cs (List Char))) String` | `String.toUTF8_ofList`: its bytes are `(String.utf8Encode cs)` |
+| `String.toList` | `((s String)) (List Char)` | `String.ofList_toList`, `String.toList_ofList`: it and `String.ofList` are each the other's inverse |
+| `String.singleton` | `((c Char)) String` | `String.singleton_is`: the text of the list of that one character |
+| `String.push` | `((s String) (c Char)) String` | `String.push_is`: `s` with the character's text after it |
+| `String.front?` | `((s String)) (Option Char)` | `String.front?_is`: the first of its characters, `List.head?` of them |
+
+Inside, `String.toList` is a decoder a byte a step (`chars_go`: the bytes of the character
+still to come, and the number its bytes so far have given), each number made a character
+through `Char.ofNat?`; that the encoding of scalar values is `Utf8` is arithmetic on a
+number as sixty-four of its quotient and its remainder, and that the decoder gives a text's
+own bytes back goes by the definition's rules, a rule a case. `String.front?` decodes the
+whole text to answer its first character.
+
 **Inside.** Each definition of the view gets its program by a `realize` with the definition's
 own body; the digits' definition matches on its fuel, which a program cannot, so its program
 is `digits_go`, held equal to it. A text is made by the structure's constructor with the proof

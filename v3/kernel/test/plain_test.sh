@@ -153,6 +153,10 @@ UNCHECKED=--unchecked complete v3 v3/examples/string/literal_main.shard
 # value of the one character written, the module's view given as for a string literal
 complete v3 v3/pins/readings/char_lit.shard
 UNCHECKED=--unchecked complete v3 v3/pins/readings/char_lit.shard
+# a text as its characters: the decoder a byte a step, a character made through a decision
+# under a `dif`, the view's definitions of a character's bytes run as their realizations
+complete v3 v3/examples/string/chars_main.shard
+UNCHECKED=--unchecked complete v3 v3/examples/string/chars_main.shard
 # a root that holds no library, read under the library's root (`--std-root`, the loader's flag
 # and the reader's): the library's plain files, which the program imports by `std/…` from its
 # own root, and the text module it is given for its literals — the module's directory named
@@ -250,7 +254,7 @@ refused_by_reader v3/pins/readings/bracket_word.shard 'a bracket outside a strin
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
-partial 149 162 8 3 v3 v3/pins/readings/main.shard
+partial 158 171 8 3 v3 v3/pins/readings/main.shard
 
 # the run: one line of the differential's inputs per argument
 checks=$((checks+1))

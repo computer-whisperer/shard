@@ -140,16 +140,16 @@ done
 # proved, and the two descents; no proof of the implementation on an axiom but Lean's; and the
 # example's theorems, proven from the view's requirements, linked on no parameter
 checks=$((checks+1)); grep -qxF "DISCHARGE std.string.String type" "$OUT/load.txt" || bad "std/string: the view's type is not the implementation's"
-for t in fromUTF8 toUTF8 'fromUTF8?' append utf8ByteSize beq decEq ofNat ofInt startsWith endsWith 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn; do
+for t in fromUTF8 toUTF8 'fromUTF8?' append utf8ByteSize beq decEq ofNat ofInt startsWith endsWith 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn ofList toList singleton push 'front?'; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.string.String.$t defined" "$OUT/load.txt" || bad "std/string: String.$t is not a definition of the implementation"
 done
 for t in 'ofNat?' decEq isWhitespace isUpper isLower isAlpha isDigit isAlphanum; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.string.Char.$t defined" "$OUT/load.txt" || bad "std/string: Char.$t is not a definition of the implementation"
 done
-for t in utf8_ok_sound utf8_append utf8_ok_complete utf8_two_range utf8_three_range utf8_four_range utf8_ascii_sound String.toUTF8_fromUTF8 String.valid String.ext 'String.fromUTF8?_some' 'String.fromUTF8?_isSome' String.toUTF8_append String.utf8ByteSize_is String.eq_of_beq String.beq_self String.toUTF8_ofNat String.toUTF8_ofInt String.startsWith_is String.endsWith_is 'String.take?_is' 'String.drop?_is' 'String.dropPrefix?_is' 'String.dropSuffix?_is' digits_go.dec_1 String.splitOn.dec_1 Char.ok_sound Char.ok_complete Char.ext 'Char.ofNat?_some' 'Char.ofNat?_isSome' Char.isWhitespace_is Char.isUpper_is Char.isLower_is Char.isAlpha_is Char.isDigit_is Char.isAlphanum_is; do
+for t in utf8_ok_sound utf8_append utf8_ok_complete utf8_two_range utf8_three_range utf8_four_range utf8_ascii_sound String.toUTF8_fromUTF8 String.valid String.ext 'String.fromUTF8?_some' 'String.fromUTF8?_isSome' String.toUTF8_append String.utf8ByteSize_is String.eq_of_beq String.beq_self String.toUTF8_ofNat String.toUTF8_ofInt String.startsWith_is String.endsWith_is 'String.take?_is' 'String.drop?_is' 'String.dropPrefix?_is' 'String.dropSuffix?_is' digits_go.dec_1 String.splitOn.dec_1 Char.ok_sound Char.ok_complete Char.ext 'Char.ofNat?_some' 'Char.ofNat?_isSome' Char.isWhitespace_is Char.isUpper_is Char.isLower_is Char.isAlpha_is Char.isDigit_is Char.isAlphanum_is String.toUTF8_ofList String.ofList_toList String.toList_ofList String.singleton_is String.push_is 'String.front?_is'; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.string.$t proved" "$OUT/load.txt" || bad "std/string: $t is not proved"
 done
-checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt")" = 62 ] || bad "std/string: $(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt") discharges, not the 62 held by name here: a parameter of the view is not held"
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt")" = 73 ] || bad "std/string: $(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt") discharges, not the 73 held by name here: a parameter of the view is not held"
 other=$(grep '^IMPL ACCEPT std\.string\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
 checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.string\.' "$OUT/load.txt")" -ge 100 ] || bad "std/string: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
 for t in hello_bytes number_size read_back equal_self; do
@@ -184,6 +184,20 @@ checks=$((checks+1)); [ -z "$lean" ] || bad "the text module's own files cite Le
 printf 'h\xc3\xa9llo\n\xf4\x8f\xbf\xbf\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nn = 1234567, bytes 7\nn = -42, bytes 3\n0\nsame\ndiffer\nequal\nunequal\nyes no\nno yes\nno no\nyes no\nyes yes\n[name] -\n- [a]\n-\n[h\xc3\xa9]\n[llo]\n-\nkernel|k|tc\n|a||b|\na||b|c\nabc\n\n' > "$OUT/module.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.module_main.main "$MOD" > "$OUT/module.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/module.want" "$OUT/module.got" || { bad "the text module's example does not write what it should (exit $rc)"; head -8 "$OUT/module.got" | cut -c1-200; }
+# a text as its characters: the numbers of a text's characters, one byte to four; the text of
+# those characters again, and of characters made of the numbers; a surrogate and a number past
+# the last, which are no character, and the last; one character as a text and one put after
+# it; the first character of an empty text and of another; the classes; two characters
+# compared. What the example proves of them is linked on no parameter
+CHARS=v3/examples/string/chars_main.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$CHARS" v3/std/string > "$OUT/chars.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the characters' example does not load and link (exit $rc)"; grep -E 'REFUSE|ERROR|PENDING' "$OUT/chars.txt" | head -4 | cut -c1-200; }
+for t in singleton_bytes front_of_list same_chars main; do
+  checks=$((checks+1)); grep -qE "^LINK examples\.string\.chars_main\.$t axioms=[^ ]* params=$" "$OUT/chars.txt" || bad "the characters' example: $t is not linked on no parameter"
+done
+printf '104 233 8364 128512\nsame\nsame\nnone none 1114111\nhi\nnone 233\nLWUD-W\nequal differ\n' > "$OUT/chars.want"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.chars_main.main "$CHARS" > "$OUT/chars.got" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/chars.want" "$OUT/chars.got" || { bad "the characters' example does not write what it should (exit $rc)"; head -8 "$OUT/chars.got" | cut -c1-200; }
 # a string literal is the library's text (docs/LAW.md §6, 61): a plain file that imports no
 # text module is given its view, and so is an implementation behind a view that names no
 # text; what the two prove of a literal is linked on no parameter; and the example writes

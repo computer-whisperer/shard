@@ -24,7 +24,7 @@ want() {   # NAME TEXT PATTERN
 }
 
 out=$(load v3/std/derive.shard)
-want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 28  errors 0'
+want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 29  errors 0'
 checks=$((checks+1))
 n=$(echo "$out" | grep '^DERIVE ' | grep -vc ' cap=idx ')   # a constructor index is its own record
 [ "$n" -eq 15 ] || { echo "derive_test: the library registers $n procedures, not 15"; fail=$((fail+1)); }

@@ -9,12 +9,16 @@
 ;;; `induction` do not take a predicate with an index —; the decision is complete, a first
 ;;; byte passing one of its tests alone; where a first byte lies by the test it passes, and
 ;;; that the byte after it goes on a character; a number's digits are valid; a cut past
-;;; the start leaves less, by which the split ends; and of a character, that its decision's
-;;; yes is the definition's and back, and that two characters of one number are one.
-;;; The lists' programs are std/list.shard's.
+;;; the start leaves less, by which the split ends; of a character, that its decision's
+;;; yes is the definition's and back, and that two characters of one number are one; and of a
+;;; text's characters, which a decoder reads off the bytes a byte a step: that a scalar
+;;; value's bytes are a character's, by the number's range; that the decoder gives a number
+;;; back from its bytes, so the characters back from theirs; and that the bytes of what it
+;;; decodes are the bytes it read, by the definition's recursor — the arithmetic of sixty-four
+;;; is `arith` over a quotient and a remainder. The lists' programs are std/list.shard's.
 
 (import "../list.shard")
-(use Init And Bool Decidable Eq Int List Nat Not Option Or absurd dif_neg dif_pos
+(use Init And Bool Decidable Eq False Int List Nat Not Option Or absurd dif_neg dif_pos
   eq_false_of_ne_true if_neg if_pos instDecidableEqBool)
 (use Init.List cons nil)
 (use Init.Bool true false)
@@ -898,3 +902,733 @@
 (fulfills Char.isDigit_is (by rfl))
 (fn Char.isAlphanum ((c Char)) Bool (Bool.or (Char.isAlpha c) (Char.isDigit c)))
 (fulfills Char.isAlphanum_is (by rfl))
+
+;; ---- a text of characters -------------------------------------------------------------------------
+(realize Char.utf8 ((n Nat)) (List Nat)
+  (if (Nat.ble n 127) (cons n nil)
+  (if (Nat.ble n 2047) (cons (+ 192 (/ n 64)) (cons (+ 128 (mod n 64)) nil))
+  (if (Nat.ble n 65535)
+    (cons (+ 224 (/ (/ n 64) 64)) (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) nil)))
+    (cons (+ 240 (/ (/ (/ n 64) 64) 64))
+      (cons (+ 128 (mod (/ (/ n 64) 64) 64))
+        (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) nil))))))))
+(realize String.utf8Encode ((cs (List Char))) (List Nat)
+  (measure (struct cs))
+  (match cs
+    (nil nil)
+    ((cons c r) (List.append (Char.utf8 (Char.val c)) (String.utf8Encode r)))))
+;; a comparison's answer, by what holds of the two numbers
+(theorem ble_t ((a Nat) (b Nat) (h (<= a b))) (= (Nat.ble a b) true)
+  (exact (Nat.ble_eq_true_of_le h)))
+(theorem ble_f ((a Nat) (b Nat) (h (< b a))) (= (Nat.ble a b) false)
+  (by
+    (cases (Nat.ble a b) e
+      ((false () rfl) (true () (exact (absurd (Nat.le_of_ble_eq_true e) (Nat.not_le_of_lt h))))))))
+;; a number's bytes, by the range the number lies in
+(theorem enc_one ((n Nat) (h (<= n 127))) (= (Char.utf8 n) (cons n nil))
+  (by (unfold Char.utf8) (rw (ble_t n 127 h)) rfl))
+(theorem enc_two ((n Nat) (h1 (< 127 n)) (h2 (<= n 2047)))
+  (= (Char.utf8 n) (cons (+ 192 (/ n 64)) (cons (+ 128 (mod n 64)) nil)))
+  (by (unfold Char.utf8) (rw (ble_f n 127 h1)) (rw (ble_t n 2047 h2)) rfl))
+(theorem enc_three ((n Nat) (h1 (< 2047 n)) (h2 (<= n 65535)))
+  (= (Char.utf8 n)
+    (cons (+ 224 (/ (/ n 64) 64)) (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) nil))))
+  (by
+    (have h0 (< 127 n) (arith))
+    (unfold Char.utf8)
+    (rw (ble_f n 127 h0))
+    (rw (ble_f n 2047 h1))
+    (rw (ble_t n 65535 h2))
+    rfl))
+(theorem enc_four ((n Nat) (h1 (< 65535 n)))
+  (= (Char.utf8 n)
+    (cons (+ 240 (/ (/ (/ n 64) 64) 64))
+      (cons (+ 128 (mod (/ (/ n 64) 64) 64))
+        (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) nil)))))
+  (by
+    (have h0 (< 127 n) (arith))
+    (have h2 (< 2047 n) (arith))
+    (unfold Char.utf8)
+    (rw (ble_f n 127 h0))
+    (rw (ble_f n 2047 h2))
+    (rw (ble_f n 65535 h1))
+    rfl))
+;; a number is sixty-four of its quotient and its remainder, which is below sixty-four
+(theorem dm64 ((n Nat)) (= (+ (* 64 (/ n 64)) (mod n 64)) n) (exact (Nat.div_add_mod n 64)))
+(theorem ml64 ((n Nat)) (< (mod n 64) 64) (exact (Nat.mod_lt n (Nat.zero_lt_succ 63))))
+;; one of two tests passed is their `or` passed
+(theorem or_inl ((x Bool) (y Bool) (hx (= x true))) (= (Bool.or x y) true) (by (rw hx) rfl))
+(theorem or_inr ((x Bool) (y Bool) (hy (= y true))) (= (Bool.or x y) true)
+  (by (rw hy) (cases x ((false () rfl) (true () rfl)))))
+;; the tests of a character's first two bytes, from where the bytes lie. The first of three
+;; bytes and the second are held together as one number, sixty-four of the first and the
+;; second: 14496 is the bytes 224 and 160, 15327 the bytes 237 and 159, 15360 the bytes 238
+;; and 128; of four, 15504 is 240 and 144, and 15759 is 244 and 143
+(theorem two_i ((a Nat) (h1 (<= 194 a)) (h2 (<= a 223))) (= (utf8_two a) true)
+  (exact (and_i (Nat.ble 194 a) (Nat.ble a 223) (ble_t 194 a h1) (ble_t a 223 h2))))
+(theorem three_i
+  ((a Nat)
+   (b Nat)
+   (h1 (<= 224 a))
+   (h2 (<= a 239))
+   (h3 (<= 128 b))
+   (h4 (<= b 191))
+   (h5 (<= 14496 (+ (* 64 a) b)))
+   (h6 (Or (<= (+ (* 64 a) b) 15327) (<= 15360 (+ (* 64 a) b)))))
+  (= (utf8_three a b) true)
+  (by
+    (unfold utf8_three)
+    (cases (Nat.decLe a 224)
+      ((isTrue (le) (have e (= a 224) (arith)) (have b1 (<= 160 b) (arith))
+         (apply or_inl
+           ((apply and_i ((rw e) rfl)
+              ((apply and_i ((exact (ble_t 160 b b1))) ((exact (ble_t b 191 h4)))))))))
+       (isFalse (nle)
+         (cases (Nat.decLe a 236)
+           ((isTrue (le2) (have a1 (<= 225 a) (arith))
+              (apply or_inr
+                ((apply or_inl
+                   ((apply and_i
+                      ((apply and_i ((exact (ble_t 225 a a1))) ((exact (ble_t a 236 le2)))))
+                      ((exact (cont_i b h3 h4)))))))))
+            (isFalse (nle2)
+              (cases (Nat.decLe a 237)
+                ((isTrue (le3) (have e (= a 237) (arith))
+                   (cases h6
+                     ((inl (lo) (have b2 (<= b 159) (arith))
+                        (apply or_inr
+                          ((apply or_inr
+                             ((apply or_inl
+                                ((apply and_i ((rw e) rfl)
+                                   ((apply and_i ((exact (ble_t 128 b h3)))
+                                      ((exact (ble_t b 159 b2)))))))))))))
+                      (inr (hi) (have f False (arith)) (exact (False.elim f))))))
+                 (isFalse (nle3) (have a1 (<= 238 a) (arith))
+                   (apply or_inr
+                     ((apply or_inr
+                        ((apply or_inr
+                           ((apply and_i
+                              ((apply and_i ((exact (ble_t 238 a a1))) ((exact (ble_t a 239 h2)))))
+                              ((exact (cont_i b h3 h4)))))))))))))))))))))
+(theorem four_i
+  ((a Nat)
+   (b Nat)
+   (h1 (<= 240 a))
+   (h2 (<= a 244))
+   (h3 (<= 128 b))
+   (h4 (<= b 191))
+   (h5 (<= 15504 (+ (* 64 a) b)))
+   (h6 (<= (+ (* 64 a) b) 15759)))
+  (= (utf8_four a b) true)
+  (by
+    (unfold utf8_four)
+    (cases (Nat.decLe a 240)
+      ((isTrue (le) (have e (= a 240) (arith)) (have b1 (<= 144 b) (arith))
+         (apply or_inl
+           ((apply and_i ((rw e) rfl)
+              ((apply and_i ((exact (ble_t 144 b b1))) ((exact (ble_t b 191 h4)))))))))
+       (isFalse (nle)
+         (cases (Nat.decLe a 243)
+           ((isTrue (le2) (have a1 (<= 241 a) (arith))
+              (apply or_inr
+                ((apply or_inl
+                   ((apply and_i
+                      ((apply and_i ((exact (ble_t 241 a a1))) ((exact (ble_t a 243 le2)))))
+                      ((exact (cont_i b h3 h4)))))))))
+            (isFalse (nle2) (have e (= a 244) (arith)) (have b2 (<= b 143) (arith))
+              (apply or_inr
+                ((apply or_inr
+                   ((apply and_i ((rw e) rfl)
+                      ((apply and_i ((exact (ble_t 128 b h3))) ((exact (ble_t b 143 b2))))))))))))))))))
+;; a scalar value's bytes are a character's: by the number's range, the rule of that length
+(theorem valid_three ((n Nat) (h (Char.isScalar n)) (h1 (< 2047 n)) (h2 (<= n 65535)))
+  (Utf8 (Char.utf8 n))
+  (by
+    (have hs (Or (< n 55296) (And (< 57343 n) (< n 1114112))) (exact h))
+    (have d1 (= (+ (* 64 (/ n 64)) (mod n 64)) n) (exact (dm64 n)))
+    (have m1 (< (mod n 64) 64) (exact (ml64 n)))
+    (have d2 (= (+ (* 64 (/ (/ n 64) 64)) (mod (/ n 64) 64)) (/ n 64)) (exact (dm64 (/ n 64))))
+    (have m2 (< (mod (/ n 64) 64) 64) (exact (ml64 (/ n 64))))
+    (have a1 (<= 224 (+ 224 (/ (/ n 64) 64))) (arith))
+    (have a2 (<= (+ 224 (/ (/ n 64) 64)) 239) (arith))
+    (have b1 (<= 128 (+ 128 (mod (/ n 64) 64))) (arith))
+    (have b2 (<= (+ 128 (mod (/ n 64) 64)) 191) (arith))
+    (have c1 (<= 128 (+ 128 (mod n 64))) (arith))
+    (have c2 (<= (+ 128 (mod n 64)) 191) (arith))
+    (have a5 (<= 14496 (+ (* 64 (+ 224 (/ (/ n 64) 64))) (+ 128 (mod (/ n 64) 64)))) (arith))
+    (have a6
+      (Or (<= (+ (* 64 (+ 224 (/ (/ n 64) 64))) (+ 128 (mod (/ n 64) 64))) 15327)
+        (<= 15360 (+ (* 64 (+ 224 (/ (/ n 64) 64))) (+ 128 (mod (/ n 64) 64)))))
+      (cases hs
+        ((inl (lo) (apply Or.inl ((arith))))
+         (inr (hi) (cases hi ((intro (p q) (apply Or.inr ((arith))))))))))
+    (rw (enc_three n h1 h2))
+    (exact
+      (Utf8.three (+ 224 (/ (/ n 64) 64)) (+ 128 (mod (/ n 64) 64)) (+ 128 (mod n 64)) nil
+        (three_i (+ 224 (/ (/ n 64) 64)) (+ 128 (mod (/ n 64) 64)) a1 a2 b1 b2 a5 a6)
+        (cont_i (+ 128 (mod n 64)) c1 c2)
+        Utf8.nil))))
+(theorem valid_four ((n Nat) (h (Char.isScalar n)) (h1 (< 65535 n))) (Utf8 (Char.utf8 n))
+  (by
+    (have hs (Or (< n 55296) (And (< 57343 n) (< n 1114112))) (exact h))
+    (have top (< n 1114112)
+      (cases hs ((inl (lo) (arith)) (inr (hi) (cases hi ((intro (p q) (exact q))))))))
+    (have d1 (= (+ (* 64 (/ n 64)) (mod n 64)) n) (exact (dm64 n)))
+    (have m1 (< (mod n 64) 64) (exact (ml64 n)))
+    (have d2 (= (+ (* 64 (/ (/ n 64) 64)) (mod (/ n 64) 64)) (/ n 64)) (exact (dm64 (/ n 64))))
+    (have m2 (< (mod (/ n 64) 64) 64) (exact (ml64 (/ n 64))))
+    (have d3 (= (+ (* 64 (/ (/ (/ n 64) 64) 64)) (mod (/ (/ n 64) 64) 64)) (/ (/ n 64) 64))
+      (exact (dm64 (/ (/ n 64) 64))))
+    (have m3 (< (mod (/ (/ n 64) 64) 64) 64) (exact (ml64 (/ (/ n 64) 64))))
+    (have a1 (<= 240 (+ 240 (/ (/ (/ n 64) 64) 64))) (arith))
+    (have a2 (<= (+ 240 (/ (/ (/ n 64) 64) 64)) 244) (arith))
+    (have b1 (<= 128 (+ 128 (mod (/ (/ n 64) 64) 64))) (arith))
+    (have b2 (<= (+ 128 (mod (/ (/ n 64) 64) 64)) 191) (arith))
+    (have c1 (<= 128 (+ 128 (mod (/ n 64) 64))) (arith))
+    (have c2 (<= (+ 128 (mod (/ n 64) 64)) 191) (arith))
+    (have e1 (<= 128 (+ 128 (mod n 64))) (arith))
+    (have e2 (<= (+ 128 (mod n 64)) 191) (arith))
+    (have a5 (<= 15504 (+ (* 64 (+ 240 (/ (/ (/ n 64) 64) 64))) (+ 128 (mod (/ (/ n 64) 64) 64))))
+      (arith))
+    (have a6 (<= (+ (* 64 (+ 240 (/ (/ (/ n 64) 64) 64))) (+ 128 (mod (/ (/ n 64) 64) 64))) 15759)
+      (arith))
+    (rw (enc_four n h1))
+    (exact
+      (Utf8.four (+ 240 (/ (/ (/ n 64) 64) 64)) (+ 128 (mod (/ (/ n 64) 64) 64))
+        (+ 128 (mod (/ n 64) 64))
+        (+ 128 (mod n 64))
+        nil
+        (four_i (+ 240 (/ (/ (/ n 64) 64) 64)) (+ 128 (mod (/ (/ n 64) 64) 64)) a1 a2 b1 b2 a5 a6)
+        (cont_i (+ 128 (mod (/ n 64) 64)) c1 c2)
+        (cont_i (+ 128 (mod n 64)) e1 e2)
+        Utf8.nil))))
+(theorem char_valid ((n Nat) (h (Char.isScalar n))) (Utf8 (Char.utf8 n))
+  (by
+    (cases (Nat.decLe n 127)
+      ((isTrue (h1) (rw (enc_one n h1)) (exact (Utf8.one n nil (ble_t n 127 h1) Utf8.nil)))
+       (isFalse (n1) (have g1 (< 127 n) (arith))
+         (cases (Nat.decLe n 2047)
+           ((isTrue (h2) (rw (enc_two n g1 h2))
+              (have a1 (<= 194 (+ 192 (/ n 64))) (arith (dm64 n) (ml64 n)))
+              (have a2 (<= (+ 192 (/ n 64)) 223) (arith (dm64 n) (ml64 n)))
+              (have b1 (<= 128 (+ 128 (mod n 64))) (arith))
+              (have b2 (<= (+ 128 (mod n 64)) 191) (arith (ml64 n)))
+              (exact
+                (Utf8.two (+ 192 (/ n 64)) (+ 128 (mod n 64)) nil (two_i (+ 192 (/ n 64)) a1 a2)
+                  (cont_i (+ 128 (mod n 64)) b1 b2)
+                  Utf8.nil)))
+            (isFalse (n2) (have g2 (< 2047 n) (arith))
+              (cases (Nat.decLe n 65535)
+                ((isTrue (h3) (exact (valid_three n h g2 h3)))
+                 (isFalse (n3) (have g3 (< 65535 n) (arith)) (exact (valid_four n h g3)))))))))))))
+;; the bytes of characters are a text's
+(theorem enc_valid ((cs (List Char))) (Utf8 (String.utf8Encode cs))
+  (by
+    (induction cs
+      ((nil () (exact Utf8.nil))
+       (cons (c r ih) (show (Utf8 (List.append (Char.utf8 (Char.val c)) (String.utf8Encode r))))
+         (exact
+           (utf8_append (Char.utf8 (Char.val c)) (String.utf8Encode r)
+             (char_valid (Char.val c) (Char.valid c))
+             ih)))))))
+(fn String.ofList ((cs (List Char))) String (String.mk (String.utf8Encode cs) (enc_valid cs)))
+(fulfills String.toUTF8_ofList (by rfl))
+;; a scalar value put before characters: its character, where the number is one
+(fn push_val ((n Nat) (cs (List Char))) (List Char)
+  (match (Char.ofNat? n)
+    (none cs)
+    ((some c) (cons c cs))))
+;; the characters of bytes, a byte a step: `need` bytes of a character are still to come, and
+;; `acc` is the number its bytes so far have given
+(fn chars_go ((need Nat) (acc Nat) (bs (List Nat))) (List Char)
+  (measure (struct bs))
+  (match bs
+    (nil nil)
+    ((cons a r)
+     (if (Nat.beq need 0)
+       (if (Nat.ble a 127) (push_val a (chars_go 0 0 r))
+       (if (Nat.ble a 223) (chars_go 1 (- a 192) r)
+       (if (Nat.ble a 239) (chars_go 2 (- a 224) r)
+       (chars_go 3 (- a 240) r))))
+     (if (Nat.beq need 1) (push_val (+ (* acc 64) (- a 128)) (chars_go 0 0 r))
+     (chars_go (- need 1) (+ (* acc 64) (- a 128)) r))))))
+;; a text's characters: the decoder from a character's first byte
+(fn String.toList ((s String)) (List Char) (chars_go 0 0 (String.bytes s)))
+;; the decoder at a character's first byte, by where the byte lies, and at a byte after it
+(theorem go_first ((a Nat) (r (List Nat)))
+  (= (chars_go 0 0 (cons a r))
+    (if (Nat.ble a 127) (push_val a (chars_go 0 0 r))
+    (if (Nat.ble a 223) (chars_go 1 (- a 192) r)
+    (if (Nat.ble a 239) (chars_go 2 (- a 224) r)
+    (chars_go 3 (- a 240) r)))))
+  (by (rw (chars_go.eq_2 0 0 a r)) rfl))
+(theorem dec_one ((a Nat) (r (List Nat)) (h (<= a 127)))
+  (= (chars_go 0 0 (cons a r)) (push_val a (chars_go 0 0 r)))
+  (by (rw (go_first a r)) (rw (ble_t a 127 h)) rfl))
+(theorem dec_lead2 ((a Nat) (r (List Nat)) (h1 (< 127 a)) (h2 (<= a 223)))
+  (= (chars_go 0 0 (cons a r)) (chars_go 1 (- a 192) r))
+  (by (rw (go_first a r)) (rw (ble_f a 127 h1)) (rw (ble_t a 223 h2)) rfl))
+(theorem dec_lead3 ((a Nat) (r (List Nat)) (h1 (< 223 a)) (h2 (<= a 239)))
+  (= (chars_go 0 0 (cons a r)) (chars_go 2 (- a 224) r))
+  (by
+    (have h0 (< 127 a) (arith))
+    (rw (go_first a r))
+    (rw (ble_f a 127 h0))
+    (rw (ble_f a 223 h1))
+    (rw (ble_t a 239 h2))
+    rfl))
+(theorem dec_lead4 ((a Nat) (r (List Nat)) (h1 (< 239 a)))
+  (= (chars_go 0 0 (cons a r)) (chars_go 3 (- a 240) r))
+  (by
+    (have h0 (< 127 a) (arith))
+    (have h2 (< 223 a) (arith))
+    (rw (go_first a r))
+    (rw (ble_f a 127 h0))
+    (rw (ble_f a 223 h2))
+    (rw (ble_f a 239 h1))
+    rfl))
+(theorem dec_last ((acc Nat) (a Nat) (r (List Nat)))
+  (= (chars_go 1 acc (cons a r)) (push_val (+ (* acc 64) (- a 128)) (chars_go 0 0 r)))
+  (by (rw (chars_go.eq_2 1 acc a r)) rfl))
+(theorem dec_mid2 ((acc Nat) (a Nat) (r (List Nat)))
+  (= (chars_go 2 acc (cons a r)) (chars_go 1 (+ (* acc 64) (- a 128)) r))
+  (by (rw (chars_go.eq_2 2 acc a r)) rfl))
+(theorem dec_mid3 ((acc Nat) (a Nat) (r (List Nat)))
+  (= (chars_go 3 acc (cons a r)) (chars_go 2 (+ (* acc 64) (- a 128)) r))
+  (by (rw (chars_go.eq_2 3 acc a r)) rfl))
+;; so at a character of two bytes, of three and of four: the number its bytes give
+(theorem dec_two ((a Nat) (b Nat) (r (List Nat)) (h1 (< 127 a)) (h2 (<= a 223)))
+  (= (chars_go 0 0 (cons a (cons b r))) (push_val (+ (* (- a 192) 64) (- b 128)) (chars_go 0 0 r)))
+  (by (rw (dec_lead2 a (cons b r) h1 h2)) (rw (dec_last (- a 192) b r)) rfl))
+(theorem dec_three ((a Nat) (b Nat) (c Nat) (r (List Nat)) (h1 (< 223 a)) (h2 (<= a 239)))
+  (= (chars_go 0 0 (cons a (cons b (cons c r))))
+    (push_val (+ (* (+ (* (- a 224) 64) (- b 128)) 64) (- c 128)) (chars_go 0 0 r)))
+  (by
+    (rw (dec_lead3 a (cons b (cons c r)) h1 h2))
+    (rw (dec_mid2 (- a 224) b (cons c r)))
+    (rw (dec_last (+ (* (- a 224) 64) (- b 128)) c r))
+    rfl))
+(theorem dec_four ((a Nat) (b Nat) (c Nat) (d Nat) (r (List Nat)) (h1 (< 239 a)))
+  (= (chars_go 0 0 (cons a (cons b (cons c (cons d r)))))
+    (push_val (+ (* (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) 64) (- d 128))
+      (chars_go 0 0 r)))
+  (by
+    (rw (dec_lead4 a (cons b (cons c (cons d r))) h1))
+    (rw (dec_mid3 (- a 240) b (cons c (cons d r))))
+    (rw (dec_mid2 (+ (* (- a 240) 64) (- b 128)) c (cons d r)))
+    (rw (dec_last (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) d r))
+    rfl))
+;; so the decoder gives a number back from its bytes, whatever follows them: by the number's
+;; range
+(theorem enc_dec_two ((n Nat) (bs (List Nat)) (h1 (< 127 n)) (h2 (<= n 2047)))
+  (= (chars_go 0 0 (List.append (Char.utf8 n) bs)) (push_val n (chars_go 0 0 bs)))
+  (by
+    (have a1 (< 127 (+ 192 (/ n 64))) (arith))
+    (have a2 (<= (+ 192 (/ n 64)) 223) (arith (dm64 n) (ml64 n)))
+    (have k (= (+ (* (- (+ 192 (/ n 64)) 192) 64) (- (+ 128 (mod n 64)) 128)) n) (arith (dm64 n)))
+    (rw (enc_two n h1 h2))
+    (show
+      (= (chars_go 0 0 (cons (+ 192 (/ n 64)) (cons (+ 128 (mod n 64)) bs)))
+        (push_val n (chars_go 0 0 bs))))
+    (rw (dec_two (+ 192 (/ n 64)) (+ 128 (mod n 64)) bs a1 a2))
+    (rw k)
+    rfl))
+(theorem enc_dec_three ((n Nat) (bs (List Nat)) (h1 (< 2047 n)) (h2 (<= n 65535)))
+  (= (chars_go 0 0 (List.append (Char.utf8 n) bs)) (push_val n (chars_go 0 0 bs)))
+  (by
+    (have a1 (< 223 (+ 224 (/ (/ n 64) 64))) (arith))
+    (have a2 (<= (+ 224 (/ (/ n 64) 64)) 239)
+      (arith (dm64 n) (ml64 n) (dm64 (/ n 64)) (ml64 (/ n 64))))
+    (have k
+      (=
+        (+ (* (+ (* (- (+ 224 (/ (/ n 64) 64)) 224) 64) (- (+ 128 (mod (/ n 64) 64)) 128)) 64)
+          (- (+ 128 (mod n 64)) 128))
+        n)
+      (arith (dm64 n) (dm64 (/ n 64))))
+    (rw (enc_three n h1 h2))
+    (show
+      (=
+        (chars_go 0 0
+          (cons (+ 224 (/ (/ n 64) 64))
+            (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) bs))))
+        (push_val n (chars_go 0 0 bs))))
+    (rw (dec_three (+ 224 (/ (/ n 64) 64)) (+ 128 (mod (/ n 64) 64)) (+ 128 (mod n 64)) bs a1 a2))
+    (rw k)
+    rfl))
+(theorem enc_dec_four ((n Nat) (bs (List Nat)) (h1 (< 65535 n)))
+  (= (chars_go 0 0 (List.append (Char.utf8 n) bs)) (push_val n (chars_go 0 0 bs)))
+  (by
+    (have a1 (< 239 (+ 240 (/ (/ (/ n 64) 64) 64))) (arith))
+    (have k
+      (=
+        (+
+          (*
+            (+
+              (*
+                (+ (* (- (+ 240 (/ (/ (/ n 64) 64) 64)) 240) 64)
+                  (- (+ 128 (mod (/ (/ n 64) 64) 64)) 128))
+                64)
+              (- (+ 128 (mod (/ n 64) 64)) 128))
+            64)
+          (- (+ 128 (mod n 64)) 128))
+        n)
+      (arith (dm64 n) (dm64 (/ n 64)) (dm64 (/ (/ n 64) 64))))
+    (rw (enc_four n h1))
+    (show
+      (=
+        (chars_go 0 0
+          (cons (+ 240 (/ (/ (/ n 64) 64) 64))
+            (cons (+ 128 (mod (/ (/ n 64) 64) 64))
+              (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) bs)))))
+        (push_val n (chars_go 0 0 bs))))
+    (rw
+      (dec_four (+ 240 (/ (/ (/ n 64) 64) 64)) (+ 128 (mod (/ (/ n 64) 64) 64))
+        (+ 128 (mod (/ n 64) 64))
+        (+ 128 (mod n 64))
+        bs
+        a1))
+    (rw k)
+    rfl))
+(theorem enc_dec ((n Nat) (bs (List Nat)))
+  (= (chars_go 0 0 (List.append (Char.utf8 n) bs)) (push_val n (chars_go 0 0 bs)))
+  (by
+    (cases (Nat.decLe n 127)
+      ((isTrue (h1) (rw (enc_one n h1)) (exact (dec_one n bs h1)))
+       (isFalse (n1) (have g1 (< 127 n) (arith))
+         (cases (Nat.decLe n 2047)
+           ((isTrue (h2) (exact (enc_dec_two n bs g1 h2)))
+            (isFalse (n2) (have g2 (< 2047 n) (arith))
+              (cases (Nat.decLe n 65535)
+                ((isTrue (h3) (exact (enc_dec_three n bs g2 h3)))
+                 (isFalse (n3) (have g3 (< 65535 n) (arith)) (exact (enc_dec_four n bs g3)))))))))))))
+;; a number below the surrogates is a scalar value, and so is one past them up to the last
+(theorem scalar_lo ((n Nat) (h (< n 55296))) (Char.isScalar n)
+  (by (unfold Char.isScalar) (exact (Or.inl h))))
+(theorem scalar_hi ((n Nat) (h1 (< 57343 n)) (h2 (< n 1114112))) (Char.isScalar n)
+  (by (unfold Char.isScalar) (exact (Or.inr (And.intro h1 h2)))))
+;; a scalar value put before characters is its character before them, and a character's own
+;; number that character; the bytes of the characters so made are the number's and the rest's
+(theorem push_scalar ((n Nat) (cs (List Char)) (h (Char.isScalar n)))
+  (= (push_val n cs) (cons (Char.mk n h) cs))
+  (by (unfold push_val) (unfold Char.ofNat?) (rw (dif_pos (scalar_ok n h))) rfl))
+(theorem push_char ((c Char) (cs (List Char))) (= (push_val (Char.val c) cs) (cons c cs))
+  (by (rw (push_scalar (Char.val c) cs (Char.valid c))) rfl))
+(theorem enc_push ((n Nat) (cs (List Char)) (h (Char.isScalar n)))
+  (= (String.utf8Encode (push_val n cs)) (List.append (Char.utf8 n) (String.utf8Encode cs)))
+  (by (rw (push_scalar n cs h)) rfl))
+;; the decoder on the bytes of characters gives the characters
+(theorem dec_of_enc ((cs (List Char))) (= (chars_go 0 0 (String.utf8Encode cs)) cs)
+  (by
+    (induction cs
+      ((nil () rfl)
+       (cons (c r ih)
+         (show
+           (= (chars_go 0 0 (List.append (Char.utf8 (Char.val c)) (String.utf8Encode r))) (cons c r)))
+         (rw (enc_dec (Char.val c) (String.utf8Encode r)))
+         (rw ih)
+         (exact (push_char c r)))))))
+;; where the bytes of a character lie, by the tests they pass: a byte that goes on a
+;; character; the second of three bytes after 224 and after 237, and of four after 240 and
+;; after 244; and so the first two as one number
+(theorem cont_lo ((b Nat) (h (= (utf8_cont b) true))) (<= 128 b)
+  (exact (Nat.le_of_ble_eq_true (and_l (Nat.ble 128 b) (Nat.ble b 191) h))))
+(theorem cont_hi ((b Nat) (h (= (utf8_cont b) true))) (<= b 191)
+  (exact (Nat.le_of_ble_eq_true (and_r (Nat.ble 128 b) (Nat.ble b 191) h))))
+(theorem three_224 ((a Nat) (b Nat) (e (= a 224))) (-> (= (utf8_three a b) true) (<= 160 b))
+  (by
+    (rw e)
+    (unfold utf8_three)
+    (cases (Nat.ble 160 b) e1
+      ((true () (intro h) (exact (Nat.le_of_ble_eq_true e1)))
+       (false () (intro h) (exact (Bool.noConfusion h)))))))
+(theorem three_237 ((a Nat) (b Nat) (e (= a 237))) (-> (= (utf8_three a b) true) (<= b 159))
+  (by
+    (rw e)
+    (unfold utf8_three)
+    (cases (Nat.ble b 159) e1
+      ((true () (intro h) (exact (Nat.le_of_ble_eq_true e1)))
+       (false ()
+         (cases (Nat.ble 128 b) e2
+           ((true () (intro h) (exact (Bool.noConfusion h)))
+            (false () (intro h) (exact (Bool.noConfusion h))))))))))
+(theorem three_min ((a Nat) (b Nat) (h (= (utf8_three a b) true))) (<= 14496 (+ (* 64 a) b))
+  (by
+    (have lo (<= 224 a) (exact (three_lo a b h)))
+    (have b1 (<= 128 b) (exact (cont_lo b (three_cont a b h))))
+    (cases (Nat.decLe a 224)
+      ((isTrue (le) (have e (= a 224) (arith)) (arith (three_224 a b e h))) (isFalse (nle) (arith))))))
+(theorem three_sc ((a Nat) (b Nat) (h (= (utf8_three a b) true)))
+  (Or (<= (+ (* 64 a) b) 15327) (<= 15360 (+ (* 64 a) b)))
+  (by
+    (have lo (<= 224 a) (exact (three_lo a b h)))
+    (have b1 (<= 128 b) (exact (cont_lo b (three_cont a b h))))
+    (have b2 (<= b 191) (exact (cont_hi b (three_cont a b h))))
+    (cases (Nat.decLe a 236)
+      ((isTrue (le) (apply Or.inl ((arith))))
+       (isFalse (nle)
+         (cases (Nat.decLe a 237)
+           ((isTrue (le2) (have e (= a 237) (arith)) (apply Or.inl ((arith (three_237 a b e h)))))
+            (isFalse (nle2) (apply Or.inr ((arith)))))))))))
+(theorem four_240 ((a Nat) (b Nat) (e (= a 240))) (-> (= (utf8_four a b) true) (<= 144 b))
+  (by
+    (rw e)
+    (unfold utf8_four)
+    (cases (Nat.ble 144 b) e1
+      ((true () (intro h) (exact (Nat.le_of_ble_eq_true e1)))
+       (false () (intro h) (exact (Bool.noConfusion h)))))))
+(theorem four_244 ((a Nat) (b Nat) (e (= a 244))) (-> (= (utf8_four a b) true) (<= b 143))
+  (by
+    (rw e)
+    (unfold utf8_four)
+    (cases (Nat.ble b 143) e1
+      ((true () (intro h) (exact (Nat.le_of_ble_eq_true e1)))
+       (false ()
+         (cases (Nat.ble 128 b) e2
+           ((true () (intro h) (exact (Bool.noConfusion h)))
+            (false () (intro h) (exact (Bool.noConfusion h))))))))))
+(theorem four_min ((a Nat) (b Nat) (h (= (utf8_four a b) true))) (<= 15504 (+ (* 64 a) b))
+  (by
+    (have lo (<= 240 a) (exact (four_lo a b h)))
+    (have b1 (<= 128 b) (exact (cont_lo b (four_cont a b h))))
+    (cases (Nat.decLe a 240)
+      ((isTrue (le) (have e (= a 240) (arith)) (arith (four_240 a b e h))) (isFalse (nle) (arith))))))
+(theorem four_max ((a Nat) (b Nat) (h (= (utf8_four a b) true))) (<= (+ (* 64 a) b) 15759)
+  (by
+    (have hi (<= a 244) (exact (four_hi a b h)))
+    (have b2 (<= b 191) (exact (cont_hi b (four_cont a b h))))
+    (cases (Nat.decLe a 243)
+      ((isTrue (le) (arith)) (isFalse (nle) (have e (= a 244) (arith)) (arith (four_244 a b e h)))))))
+;; sixty-four of a number and a digit below sixty-four: the number is the quotient and the
+;; digit the remainder
+(theorem div64 ((x Nat) (y Nat) (h (< y 64))) (= (/ (+ (* x 64) y) 64) x)
+  (by (arith (dm64 (+ (* x 64) y)) (ml64 (+ (* x 64) y)))))
+(theorem mod64 ((x Nat) (y Nat) (h (< y 64))) (= (mod (+ (* x 64) y) 64) y)
+  (by (arith (dm64 (+ (* x 64) y)) (div64 x y h))))
+(theorem add_sub ((k Nat) (a Nat) (h (<= k a))) (= (+ k (- a k)) a) (by (arith)))
+;; so the number a character's bytes give has those bytes: of two bytes, of three, of four
+(theorem val_two ((a Nat) (b Nat) (a1 (<= 194 a)) (a2 (<= a 223)) (b1 (<= 128 b)) (b2 (<= b 191)))
+  (= (Char.utf8 (+ (* (- a 192) 64) (- b 128))) (cons a (cons b nil)))
+  (by
+    (have a0 (<= 192 a) (arith))
+    (have hb (< (- b 128) 64) (arith))
+    (have n1 (< 127 (+ (* (- a 192) 64) (- b 128))) (arith))
+    (have n2 (<= (+ (* (- a 192) 64) (- b 128)) 2047) (arith))
+    (rw (enc_two (+ (* (- a 192) 64) (- b 128)) n1 n2))
+    (rw (div64 (- a 192) (- b 128) hb))
+    (rw (mod64 (- a 192) (- b 128) hb))
+    (rw (add_sub 192 a a0))
+    (rw (add_sub 128 b b1))
+    rfl))
+(theorem val_three
+  ((a Nat)
+   (b Nat)
+   (c Nat)
+   (a1 (<= 224 a))
+   (a2 (<= a 239))
+   (b1 (<= 128 b))
+   (b2 (<= b 191))
+   (c1 (<= 128 c))
+   (c2 (<= c 191))
+   (m (<= 14496 (+ (* 64 a) b))))
+  (= (Char.utf8 (+ (* (+ (* (- a 224) 64) (- b 128)) 64) (- c 128))) (cons a (cons b (cons c nil))))
+  (by
+    (have hb (< (- b 128) 64) (arith))
+    (have hc (< (- c 128) 64) (arith))
+    (have n1 (< 2047 (+ (* (+ (* (- a 224) 64) (- b 128)) 64) (- c 128))) (arith))
+    (have n2 (<= (+ (* (+ (* (- a 224) 64) (- b 128)) 64) (- c 128)) 65535) (arith))
+    (rw (enc_three (+ (* (+ (* (- a 224) 64) (- b 128)) 64) (- c 128)) n1 n2))
+    (rw (div64 (+ (* (- a 224) 64) (- b 128)) (- c 128) hc))
+    (rw (mod64 (+ (* (- a 224) 64) (- b 128)) (- c 128) hc))
+    (rw (div64 (- a 224) (- b 128) hb))
+    (rw (mod64 (- a 224) (- b 128) hb))
+    (rw (add_sub 224 a a1))
+    (rw (add_sub 128 b b1))
+    (rw (add_sub 128 c c1))
+    rfl))
+(theorem val_four
+  ((a Nat)
+   (b Nat)
+   (c Nat)
+   (d Nat)
+   (a1 (<= 240 a))
+   (b1 (<= 128 b))
+   (b2 (<= b 191))
+   (c1 (<= 128 c))
+   (c2 (<= c 191))
+   (d1 (<= 128 d))
+   (d2 (<= d 191))
+   (m (<= 15504 (+ (* 64 a) b))))
+  (= (Char.utf8 (+ (* (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) 64) (- d 128)))
+    (cons a (cons b (cons c (cons d nil)))))
+  (by
+    (have hb (< (- b 128) 64) (arith))
+    (have hc (< (- c 128) 64) (arith))
+    (have hd (< (- d 128) 64) (arith))
+    (have n1 (< 65535 (+ (* (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) 64) (- d 128)))
+      (arith))
+    (rw (enc_four (+ (* (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) 64) (- d 128)) n1))
+    (rw (div64 (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) (- d 128) hd))
+    (rw (mod64 (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) (- d 128) hd))
+    (rw (div64 (+ (* (- a 240) 64) (- b 128)) (- c 128) hc))
+    (rw (mod64 (+ (* (- a 240) 64) (- b 128)) (- c 128) hc))
+    (rw (div64 (- a 240) (- b 128) hb))
+    (rw (mod64 (- a 240) (- b 128) hb))
+    (rw (add_sub 240 a a1))
+    (rw (add_sub 128 b b1))
+    (rw (add_sub 128 c c1))
+    (rw (add_sub 128 d d1))
+    rfl))
+;; the bytes of the decoder's characters are the bytes decoded: a rule of the definition a
+;; step, the bytes after the character by the hypothesis
+(theorem round_one
+  ((a Nat)
+   (r (List Nat))
+   (h1 (= (utf8_one a) true))
+   (ih (= (String.utf8Encode (chars_go 0 0 r)) r)))
+  (= (String.utf8Encode (chars_go 0 0 (cons a r))) (cons a r))
+  (by
+    (have a1 (<= a 127) (exact (Nat.le_of_ble_eq_true h1)))
+    (have s (Char.isScalar a) (apply scalar_lo ((arith))))
+    (rw (dec_one a r a1))
+    (rw (enc_push a (chars_go 0 0 r) s))
+    (rw ih)
+    (rw (enc_one a a1))
+    rfl))
+(theorem round_two
+  ((a Nat)
+   (b Nat)
+   (r (List Nat))
+   (h1 (= (utf8_two a) true))
+   (h2 (= (utf8_cont b) true))
+   (ih (= (String.utf8Encode (chars_go 0 0 r)) r)))
+  (= (String.utf8Encode (chars_go 0 0 (cons a (cons b r)))) (cons a (cons b r)))
+  (by
+    (have a1 (<= 194 a) (exact (two_lo a h1)))
+    (have a2 (<= a 223) (exact (two_hi a h1)))
+    (have b1 (<= 128 b) (exact (cont_lo b h2)))
+    (have b2 (<= b 191) (exact (cont_hi b h2)))
+    (have g (< 127 a) (arith))
+    (have s (Char.isScalar (+ (* (- a 192) 64) (- b 128))) (apply scalar_lo ((arith))))
+    (rw (dec_two a b r g a2))
+    (rw (enc_push (+ (* (- a 192) 64) (- b 128)) (chars_go 0 0 r) s))
+    (rw ih)
+    (rw (val_two a b a1 a2 b1 b2))
+    rfl))
+(theorem round_three
+  ((a Nat)
+   (b Nat)
+   (c Nat)
+   (r (List Nat))
+   (h1 (= (utf8_three a b) true))
+   (h2 (= (utf8_cont c) true))
+   (ih (= (String.utf8Encode (chars_go 0 0 r)) r)))
+  (= (String.utf8Encode (chars_go 0 0 (cons a (cons b (cons c r))))) (cons a (cons b (cons c r))))
+  (by
+    (have a1 (<= 224 a) (exact (three_lo a b h1)))
+    (have a2 (<= a 239) (exact (three_hi a b h1)))
+    (have b1 (<= 128 b) (exact (cont_lo b (three_cont a b h1))))
+    (have b2 (<= b 191) (exact (cont_hi b (three_cont a b h1))))
+    (have c1 (<= 128 c) (exact (cont_lo c h2)))
+    (have c2 (<= c 191) (exact (cont_hi c h2)))
+    (have m (<= 14496 (+ (* 64 a) b)) (exact (three_min a b h1)))
+    (have g (< 223 a) (arith))
+    (have s (Char.isScalar (+ (* (+ (* (- a 224) 64) (- b 128)) 64) (- c 128)))
+      (cases (three_sc a b h1)
+        ((inl (lo) (apply scalar_lo ((arith)))) (inr (hi) (apply scalar_hi ((arith)) ((arith)))))))
+    (rw (dec_three a b c r g a2))
+    (rw (enc_push (+ (* (+ (* (- a 224) 64) (- b 128)) 64) (- c 128)) (chars_go 0 0 r) s))
+    (rw ih)
+    (rw (val_three a b c a1 a2 b1 b2 c1 c2 m))
+    rfl))
+(theorem round_four
+  ((a Nat)
+   (b Nat)
+   (c Nat)
+   (d Nat)
+   (r (List Nat))
+   (h1 (= (utf8_four a b) true))
+   (h2 (= (utf8_cont c) true))
+   (h3 (= (utf8_cont d) true))
+   (ih (= (String.utf8Encode (chars_go 0 0 r)) r)))
+  (= (String.utf8Encode (chars_go 0 0 (cons a (cons b (cons c (cons d r))))))
+    (cons a (cons b (cons c (cons d r)))))
+  (by
+    (have a1 (<= 240 a) (exact (four_lo a b h1)))
+    (have b1 (<= 128 b) (exact (cont_lo b (four_cont a b h1))))
+    (have b2 (<= b 191) (exact (cont_hi b (four_cont a b h1))))
+    (have c1 (<= 128 c) (exact (cont_lo c h2)))
+    (have c2 (<= c 191) (exact (cont_hi c h2)))
+    (have d1 (<= 128 d) (exact (cont_lo d h3)))
+    (have d2 (<= d 191) (exact (cont_hi d h3)))
+    (have m (<= 15504 (+ (* 64 a) b)) (exact (four_min a b h1)))
+    (have x (<= (+ (* 64 a) b) 15759) (exact (four_max a b h1)))
+    (have g (< 239 a) (arith))
+    (have s (Char.isScalar (+ (* (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) 64) (- d 128)))
+      (apply scalar_hi ((arith)) ((arith))))
+    (rw (dec_four a b c d r g))
+    (rw
+      (enc_push (+ (* (+ (* (+ (* (- a 240) 64) (- b 128)) 64) (- c 128)) 64) (- d 128))
+        (chars_go 0 0 r)
+        s))
+    (rw ih)
+    (rw (val_four a b c d a1 b1 b2 c1 c2 d1 d2 m))
+    rfl))
+(theorem enc_of_dec ((bs (List Nat)) (h (Utf8 bs))) (= (String.utf8Encode (chars_go 0 0 bs)) bs)
+  (exact
+    (@Utf8.rec (fun ((zs (List Nat)) (_ (Utf8 zs))) (= (String.utf8Encode (chars_go 0 0 zs)) zs))
+      (Eq.refl (@List.nil Nat))
+      (fun
+        ((a Nat)
+         (r (List Nat))
+         (h1 (= (utf8_one a) true))
+         (hr (Utf8 r))
+         (ih (= (String.utf8Encode (chars_go 0 0 r)) r)))
+        (round_one a r h1 ih))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (r (List Nat))
+         (h1 (= (utf8_two a) true))
+         (h2 (= (utf8_cont b) true))
+         (hr (Utf8 r))
+         (ih (= (String.utf8Encode (chars_go 0 0 r)) r)))
+        (round_two a b r h1 h2 ih))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (c Nat)
+         (r (List Nat))
+         (h1 (= (utf8_three a b) true))
+         (h2 (= (utf8_cont c) true))
+         (hr (Utf8 r))
+         (ih (= (String.utf8Encode (chars_go 0 0 r)) r)))
+        (round_three a b c r h1 h2 ih))
+      (fun
+        ((a Nat)
+         (b Nat)
+         (c Nat)
+         (d Nat)
+         (r (List Nat))
+         (h1 (= (utf8_four a b) true))
+         (h2 (= (utf8_cont c) true))
+         (h3 (= (utf8_cont d) true))
+         (hr (Utf8 r))
+         (ih (= (String.utf8Encode (chars_go 0 0 r)) r)))
+        (round_four a b c d r h1 h2 h3 ih))
+      bs
+      h)))
+(fulfills String.ofList_toList
+  (exact
+    (String.ext (String.ofList (String.toList s)) s (enc_of_dec (String.bytes s) (String.ok s)))))
+(fulfills String.toList_ofList (exact (dec_of_enc cs)))
+;; one character as a text; a character put after a text; a text's first character
+(fn String.singleton ((c Char)) String (String.ofList (cons c nil)))
+(fulfills String.singleton_is (by rfl))
+(fn String.push ((s String) (c Char)) String (String.append s (String.singleton c)))
+(fulfills String.push_is (by rfl))
+(fn String.front? ((s String)) (Option Char)
+  (match (String.toList s)
+    (nil none)
+    ((cons c _) (some c))))
+(fulfills String.front?_is
+  (by (unfold String.front?) (cases (String.toList s) ((nil () rfl) (cons (c r) rfl)))))

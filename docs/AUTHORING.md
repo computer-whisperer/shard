@@ -485,6 +485,8 @@ An offset counts BYTES.
 | `Char`, `(char "x")` | a structure in full: `(val Nat) (valid (Char.isScalar val))` | a character: a Unicode scalar value. `(char "x")` writes one; `(Char.val c)` is its number; `(Char.mk N (Char.ok_sound N (Eq.refl Bool.true)))` is the character of a number written out |
 | `Char.ofNat?` | `((n Nat)) (Option Char)` | the character of a number decided where the program runs; `none` for a surrogate and past U+10FFFF |
 | `Char.isDigit`, `Char.isAlpha`, `Char.isUpper`, `Char.isLower`, `Char.isAlphanum`, `Char.isWhitespace` | `((c Char)) Bool` | the classes of the ASCII range, Lean's tests of those names; `(if (= c d) X Y)` at two characters calls `Char.decEq`, which the view registers |
+| `String.toList`, `String.ofList` | `((s String)) (List Char)`, `((cs (List Char))) String` | a text's characters, and the text of a list of them: each the other's inverse (`String.ofList_toList`, `String.toList_ofList`). A text is rewritten a character at a time by a recursion of your own over the list |
+| `String.singleton`, `String.push`, `String.front?` | `((c Char)) String`, `((s String) (c Char)) String`, `((s String)) (Option Char)` | one character as a text; a character put after a text; a text's first character, `none` of the empty one |
 
 A proof about a text cites the view's requirements, each by name with `exact` or `rw`; `unfold`
 and `reduce` do not step a function of the view (rule 18). What each function answers is one:

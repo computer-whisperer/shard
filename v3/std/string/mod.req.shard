@@ -21,8 +21,11 @@
 ;;; nothing past the end or inside a character. `=` at two texts is this view's to state: it
 ;;; registers its decision, `String.decEq`, as any module does for a type it keeps opaque.
 ;;;
-;;; A CHARACTER, `Char`, is stated in full (the last section): a Unicode scalar value with the
-;;; evidence that it is one, a decision for that, and the functions on it as signatures.
+;;; A CHARACTER, `Char`, is stated in full (the section before the last): a Unicode scalar value
+;;; with the evidence that it is one, a decision for that, and the functions on it as
+;;; signatures. A TEXT IS ITS CHARACTERS (the last section): the bytes of a list of characters
+;;; are a definition, `String.utf8Encode` over `Char.utf8`, and `String.ofList` and
+;;; `String.toList` are each the other's inverse.
 ;;;
 ;;; That the definition is Lean's `ByteArray.IsValidUTF8`, this `String` Lean's `String` and
 ;;; each function but the cuts Lean's is a file's apart, v3/std/tie/string.shard, which nothing
@@ -260,3 +263,38 @@
 (sig fn Char.isAlphanum ((c Char)) Bool)
 (requirement Char.isAlphanum_is ((c Char))
   (= (Char.isAlphanum c) (Bool.or (Char.isAlpha c) (Char.isDigit c))))
+
+;; ---- a text of characters -------------------------------------------------------------------------
+;; the bytes of a scalar value, by its range (The Unicode Standard, table 3-6; Lean's
+;; `String.utf8EncodeChar` — Lean 4, src/Init/Data/String, Apache 2.0): six bits
+;; to a byte after the first, the next six the quotient by 64
+(def Char.utf8 ((n Nat)) (List Nat)
+  (if (Nat.ble n 127) (cons n nil)
+  (if (Nat.ble n 2047) (cons (+ 192 (/ n 64)) (cons (+ 128 (mod n 64)) nil))
+  (if (Nat.ble n 65535)
+    (cons (+ 224 (/ (/ n 64) 64)) (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) nil)))
+    (cons (+ 240 (/ (/ (/ n 64) 64) 64))
+      (cons (+ 128 (mod (/ (/ n 64) 64) 64))
+        (cons (+ 128 (mod (/ n 64) 64)) (cons (+ 128 (mod n 64)) nil))))))))
+;; the bytes of a list of characters, each character's before the rest's
+(def String.utf8Encode ((cs (List Char))) (List Nat)
+  (measure (struct cs))
+  (match cs
+    (nil nil)
+    ((cons c r) (List.append (Char.utf8 (Char.val c)) (String.utf8Encode r)))))
+;; the text of a list of characters, and a text's characters: each the other's inverse — a
+;; text is its characters
+(sig fn String.ofList ((cs (List Char))) String)
+(requirement String.toUTF8_ofList ((cs (List Char)))
+  (= (String.toUTF8 (String.ofList cs)) (String.utf8Encode cs)))
+(sig fn String.toList ((s String)) (List Char))
+(requirement String.ofList_toList ((s String)) (= (String.ofList (String.toList s)) s))
+(requirement String.toList_ofList ((cs (List Char))) (= (String.toList (String.ofList cs)) cs))
+;; one character as a text; a character put after a text; a text's first character
+(sig fn String.singleton ((c Char)) String)
+(requirement String.singleton_is ((c Char)) (= (String.singleton c) (String.ofList (cons c nil))))
+(sig fn String.push ((s String) (c Char)) String)
+(requirement String.push_is ((s String) (c Char))
+  (= (String.push s c) (String.append s (String.singleton c))))
+(sig fn String.front? ((s String)) (Option Char))
+(requirement String.front?_is ((s String)) (= (String.front? s) (List.head? (String.toList s))))
