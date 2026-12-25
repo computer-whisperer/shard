@@ -564,24 +564,29 @@
             ")"))))
     ""))
 ;; two candidates: ambiguous — except in an E-type position (a fn's binders and result, a
-;; type's fields), where the one that is a TYPE is what the position determines: a `type`
-;; whose constructor bears its name — `(type World (World Int))` — opens both `World` and
-;; `World.World` for the file. A type is an inductive, or a view's `sig type`: a constant
-;; with no value whose type ends in a sort. Two types are ambiguous there as anywhere — the
-;; library's `String`, a view's, beside Lean's in a file that opens both
+;; type's fields), where the one that is an inductive is what the position determines: a
+;; `type` whose constructor bears its name — `(type World (World Int))` — opens both `World`
+;; and `World.World` for the file. NOT where the other is itself a type that is no
+;; inductive: a view's `sig type`, a constant with no value whose type ends in a sort. Those
+;; two are ambiguous, as two inductives are — the library's `String`, a view's, beside
+;; Lean's in a file that opens both
 (fn resolve_type_pick
   ((c Cx) (n Name) (r (List (Prod Name Int))) (found Resolved) (f Name) (k Name) (a Int))
   Resolved
   (measure (+ (* 2 (List.length r)) 1))
   (if (cx_etype c)
-    (match (Prod.mk (is_type_const c f) (is_type_const c k))
-      ((Prod.mk true false) (resolve_go c n r found))
-      ((Prod.mk false true) (resolve_go c n r (RName k a)))
+    (match (Prod.mk (is_inductive c f) (is_inductive c k))
+      ((Prod.mk true false) (if (is_opaque_type c k) (RAmbiguous f k) (resolve_go c n r found)))
+      ((Prod.mk false true)
+       (if (is_opaque_type c f) (RAmbiguous f k) (resolve_go c n r (RName k a))))
       (_ (RAmbiguous f k)))
     (RAmbiguous f k)))
-(fn is_type_const ((c Cx) (k Name)) Bool
+(fn is_inductive ((c Cx) (k Name)) Bool
   (match (env_find (cx_env c) k)
     ((some (InductInfo _ _ _ _ _ _ _ _ _)) true)
+    (_ false)))
+(fn is_opaque_type ((c Cx) (k Name)) Bool
+  (match (env_find (cx_env c) k)
     ((some (AxiomInfo v u)) (sort_ended (ci_type (AxiomInfo v u))))
     (_ false)))
 (fn sort_ended ((t Expr)) Bool
@@ -600,8 +605,8 @@
   (by (intro c n cands found k key r h hp a ha hv f w hf he) (rw h) (rw List.length_cons) (arith)))
 (fulfills resolve_go.dec_5
   (by (intro c n cands found k key r h hp a ha hv f w hf he) (rw h) (rw List.length_cons) (arith)))
-(fulfills resolve_type_pick.dec_1 (by (intro c n r found f k a he hi) (arith)))
-(fulfills resolve_type_pick.dec_2 (by (intro c n r found f k a he hi) (arith)))
+(fulfills resolve_type_pick.dec_1 (by (intro c n r found f k a he hi ho) (arith)))
+(fulfills resolve_type_pick.dec_2 (by (intro c n r found f k a he hi ho) (arith)))
 
 ;; a constructor by the type a position expects: the name under the
 ;; inductive's own prefix first (`Add` at an expected `Exp` is `Exp.Add`), then the scope's

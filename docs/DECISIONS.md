@@ -190,27 +190,31 @@ entries are explained under "Measured" at the end.
     Lean declares that spelling, lines or none. They are read as written
     (`tactic.shard` `resolve_consts`); no source and no sidecar of the tree had such a
     step at an unopened name of Lean's.
-  - A VIEW'S TYPE IS A TYPE WHERE TWO HITS ARE WEIGHED. In a function's signature and a
-    `type`'s fields a hit that is a type is taken over one that is none — a `type` whose
-    constructor bears its name opens both —, and "a type" had meant an inductive alone:
-    a view's `sig type`, a constant with no value, lost to an inductive of the same
-    spelling with no word said. Nothing met it while the library's text was `Text`; named
-    `String`, a file that opened the module and Lean's `String` both read `String` in a
-    signature as Lean's (found by the probe of the rename). A constant with no value
-    whose type ends in a sort is a type there, in the loader's two readings and in the
-    Rust reader, and the two are `ambiguous_type` (`scope.shard` `is_type_const`; pin
-    `string_both`); not the library's type preferred, which would be the precedence
-    ruling 11 turns down.
+  - AN INDUCTIVE DOES NOT WIN OVER A VIEW'S TYPE OF ITS SPELLING. In a function's
+    signature and a `type`'s fields, of two hits the one that is an inductive is taken —
+    a `type` whose constructor bears its name opens both —, and so a view's `sig type`
+    lost to an inductive of the same spelling with no word said. Nothing met it while the
+    library's text was `Text`; named `String`, a file that opened the module and Lean's
+    `String` both read `String` in a signature as Lean's (found by the probe of the
+    rename). Where the other hit is itself a type that is no inductive — a constant with
+    no value whose type ends in a sort: a `sig type`, an axiom into a sort — the two are
+    `ambiguous_type`, in the loader's two readings and in the Rust reader (`scope.shard`
+    `is_opaque_type`; pin `string_both`). Not the library's type preferred, which is the
+    precedence ruling 11 turns down; and not "a type wins over what is none", built first
+    and taken back on a second probe: it made a view's type win silently over a
+    definition that stands for a type, and over another type's constructor, and the
+    readers part where three hits meet. Every other pair is decided as it was.
   - THE RUST READER'S PRE-LEXING REFUSES WHAT WOULD SHORTEN A `use` LINE. Its host parser
     drops a universe list and the tail of a dotted pair, so `(use Init.{1})`, `(use.{1}
-    Init)` and `(use Init . Nat)` read as `(use Init)`, all of Lean's library open, where
-    the loader refuses each. The pre-lexing refuses a universe list in a `use` form —
-    the form's head settled at every delimiter, a comment's `;` among them — and a
-    symbol that is a dot or ends in one, anywhere, as the language's reader does. An
-    item of the line that is no symbol, and a prefix that is no name, are refused where
-    the line is read. Left, and in `OPEN.md` §1: a universe list on a name of a program,
-    still dropped; an item the language reads as a symbol and the host parser as
-    something else.
+    Init)`, `(us.{1}e Init)` and `(use Init . Nat)` read as `(use Init)`, all of Lean's
+    library open, where the loader refuses each. The pre-lexing refuses a universe list
+    in a `use` form — the form's head settled at every delimiter, a comment's `;` among
+    them —, one that does not follow a name and end it, anywhere, and a symbol that is a
+    dot or ends in one, anywhere, as the language's reader does; and it ends a symbol at
+    the language's four whitespace characters and no other. An item of the line that is
+    no symbol, and a prefix that is no name, are refused where the line is read. Left,
+    and in `OPEN.md` §1: a universe list that ends a name of a program, still dropped;
+    an item the language reads as a symbol and the host parser as something else.
   - A LINE NAMES WHAT ITS FILE CITES, AND NOTHING FOR THE PROOFS KEPT BESIDE IT. The
     conversion's first cut gave a claim's line the names its kept proofs cite as well: 428
     items in 39 files stood for stored text alone — an author's line serving a tool's

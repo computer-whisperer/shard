@@ -191,6 +191,20 @@ fn init_prefixed(n: &str) -> bool {
 }
 
 /// The name without its leading `Init` component (`(use Init.List)` opens `List`).
+/// Does a written type end in a sort: `Type`, `Prop`, `(Type L)`, `(Sort L)`, or an arrow or a
+/// `forall` whose result does (scope.shard sort_ended, on the form)?
+fn sort_form(v: &Value) -> bool {
+    if let Some(s) = v.as_symbol() {
+        return s == "Type" || s == "Prop";
+    }
+    let items = read::list_of(v);
+    match items.first().and_then(|h| h.as_symbol()) {
+        Some("Type" | "Sort") => true,
+        Some("->" | "forall") => items.last().is_some_and(|r| sort_form(r)),
+        _ => false,
+    }
+}
+
 /// Is the symbol a name: components between dots, none empty (scope.shard name_of_sym)?
 fn name_shaped(s: &str) -> bool {
     s.split('.').all(|c| !c.is_empty())
@@ -596,17 +610,31 @@ impl Tables {
         self.facts.contains_key(id) || matches!(self.info.get(id), Some((m, _)) if m == "Init")
     }
 
-    /// Is the constant a type: an inductive, or a view's `sig type` (scope.shard is_type_const)?
-    fn k_type(&self, k: &str) -> bool {
+    /// A type that is no inductive: a constant with no value whose type ends in a sort —
+    /// a view's `sig type`, an axiom into a sort (scope.shard is_opaque_type). An inductive
+    /// of the same spelling does not win over it in a type position.
+    fn k_opaque_type(&self, k: &str) -> bool {
+        if matches!(self.einfo(k), Some(EInfo::SigType(_))) {
+            return true;
+        }
+        match self.natives.get(k) {
+            Some(Native { kind: NativeKind::Axiom, form: Some((_, form)), .. }) => {
+                read::list_of(form).get(3).is_some_and(|r| sort_form(r))
+            }
+            _ => false,
+        }
+    }
+
+    fn k_inductive(&self, k: &str) -> bool {
         matches!(self.facts.get(k), Some(Fact::Ind { .. }))
-            || matches!(self.einfo(k), Some(EInfo::Ind { .. } | EInfo::SigType(_)))
+            || matches!(self.einfo(k), Some(EInfo::Ind { .. }))
             || matches!(self.natives.get(k), Some(nv) if matches!(nv.kind, NativeKind::Structure | NativeKind::Inductive))
     }
 
     /// scope.shard's resolve, over the constants K holds: the candidates
     /// that are citable constants; two are ambiguous — except in a type
-    /// position, where the one that is a type is the one meant, and two types
-    /// are ambiguous as anywhere.
+    /// position, where the one that is an inductive is the one meant, unless
+    /// the other is a type too (`k_opaque_type`).
     pub fn k_resolve(&self, sc: &Scope, n: &str, etype: bool) -> Res {
         // the candidates that are citable constants, in the candidates' order (`Scope::rank`),
         // found among the names that end as the citation does instead of built one by one
@@ -631,9 +659,9 @@ impl Tables {
                 Some(f) if *f == k => {}
                 Some(f) => {
                     if etype {
-                        match (self.k_type(f), self.k_type(&k)) {
-                            (true, false) => {}
-                            (false, true) => found = Some(k),
+                        match (self.k_inductive(f), self.k_inductive(&k)) {
+                            (true, false) if !self.k_opaque_type(&k) => {}
+                            (false, true) if !self.k_opaque_type(f) => found = Some(k),
                             _ => return Res::Ambiguous(f.clone(), k),
                         }
                     } else {
@@ -914,6 +942,7 @@ fn prelex(src: &str) -> Result<String, String> {
     // (`bad_universe_suffix`), and to the host parser a lone dot makes a pair whose tail it
     // drops — `(use Init . Nat)` would be `(use Init)`
     let mut dotted = false;
+    let mut stray_suffix = false;
     let mut flush = |tok: &mut String, out: &mut String| {
         let digits = tok.strip_prefix('-').unwrap_or(tok);
         if digits.len() > 18 && digits.bytes().all(|b| b.is_ascii_digit()) {
@@ -967,6 +996,11 @@ fn prelex(src: &str) -> Result<String, String> {
                         break;
                     }
                 }
+                // a universe list follows a name and ends it: one that begins a symbol or
+                // stands inside one — `(us.{1}e Init)` — the language's reader refuses, and
+                // dropped here it would leave another word
+                let ends = matches!(cs.peek(), None | Some(' ' | '\t' | '\n' | '\r' | '(' | ')' | '"' | ';'));
+                stray_suffix = stray_suffix || tok.is_empty() || !ends;
             }
             '(' | ')' => {
                 if head && !tok.is_empty() {
@@ -982,7 +1016,9 @@ fn prelex(src: &str) -> Result<String, String> {
                     depth = depth.saturating_sub(1);
                 }
             }
-            c if c.is_whitespace() => {
+            // the language's whitespace, and no other: a form feed or a no-break space is a
+            // character of a symbol to its reader (kernel/util.shard is_ws)
+            ' ' | '\t' | '\n' | '\r' => {
                 if head && !tok.is_empty() {
                     (in_use, head) = (tok == "use", false);
                 }
@@ -997,6 +1033,9 @@ fn prelex(src: &str) -> Result<String, String> {
     flush(&mut tok, &mut out);
     if dotted {
         return Err("a symbol that ends in a dot: a dot stands between the components of a name, or before a universe list".into());
+    }
+    if stray_suffix {
+        return Err("a universe list follows a name and ends it: NAME.{LEVEL…}".into());
     }
     if use_suffix {
         return Err("(use PREFIX NAME…): a universe list is no part of a use line".into());
@@ -1351,10 +1390,27 @@ mod prelex_tests {
     /// the host parser each would be a shorter line that opens more.
     #[test]
     fn a_use_line_takes_no_universe_list_and_no_dot() {
-        for bad in ["(use Init.{1})", "(use;c\n Init.{1})", "(use.{1} Init)", "(use Init . Nat)", "(use Init.)", "(char \"x\" . \"y\")"] {
+        for bad in [
+            "(use Init.{1})",
+            "(use;c\n Init.{1})",
+            "(use.{1} Init)",
+            "(us.{1}e Init)",
+            "(.{1}use Init Nat)",
+            "(use Init . Nat)",
+            "(use Init.)",
+            "(char \"x\" . \"y\")",
+            "(f Nat.{0}.succ)",
+        ] {
             assert!(prelex(bad).is_err(), "{bad}");
         }
-        for good in ["(use Init Nat)", "(use a.b c)", "(f (PProd.{1 1} Nat Nat))", "; a comment. \n(f \"a . b.\")"] {
+        for good in [
+            "(use Init Nat)",
+            "(use a.b c)",
+            "(f (PProd.{1 1} Nat Nat))",
+            "(f (PProd.{1 1}))",
+            "; a comment. \n(f \"a . b.\")",
+            "(fn q.\u{c}b () Nat 5)",
+        ] {
             assert!(prelex(good).is_ok(), "{good}");
         }
     }
