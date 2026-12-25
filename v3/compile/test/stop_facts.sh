@@ -70,7 +70,7 @@ checks=$((checks+1)); grep -q "^fact: (theorem sep_each_stops ((a1 (List (List N
 checks=$((checks+1)); grep -q "^fact: (theorem head_or_stops .* (auto walk (stops) (cases a0)))\$" "$OUT/run.txt" || bad "head_or's fact is not split by cases"
 checks=$((checks+1)); grep -q "^fact: (theorem pre_stops () (forall ((x os.world.World) (a1 (List Nat)) (w os.world.World)) .*(= ($S.pre x a1) w))) (auto walk (stops)))\$" "$OUT/run.txt" || bad "pre's fact does not take the World first"
 checks=$((checks+1)); [ "$(grep -n '^fact: (theorem both_stops ' "$OUT/run.txt" | cut -d: -f1)" -gt "$(grep -n '^fact: (theorem sep_each_stops ' "$OUT/run.txt" | cut -d: -f1)" ] 2>/dev/null || bad "both's fact is not stated after the facts of the functions it calls"
-checks=$((checks+1)); grep -q "^fact: (theorem ends_status ((a0 (List (List Nat)))) (forall ((x os.world.World)) (= (Prod.fst ($S.ends a0 x)) (models.x86.word.w64 3))) (auto walk (stops) (cases a0)))\$" "$OUT/run.txt" || bad "the status fact of ends is not the word 3 by cases"
+checks=$((checks+1)); grep -q "^fact: (theorem ends_status ((a0 (List (List Nat)))) (forall ((x os.world.World)) (= (Init.Prod.fst ($S.ends a0 x)) (models.x86.word.w64 3))) (auto walk (stops) (cases a0)))\$" "$OUT/run.txt" || bad "the status fact of ends is not the word 3 by cases"
 
 # no fact stated, with the reason; a function that is not one of a World, and one whose
 # status is not one closed word, passed over
@@ -86,7 +86,7 @@ for f in peek_stops after_peek_stops; do
   checks=$((checks+1)); [ "$(grep -c "^K: ACCEPT $M.$f " "$OUT/run.txt")" = 0 ] || bad "K accepted $f"
 done
 checks=$((checks+1)); [ "$(grep -c 'NO FACT MADE, the build goes on$' "$OUT/run.txt")" = 2 ] || bad "the questions with no fact made are not two"
-checks=$((checks+1)); grep -q '^    |- (= (Prod.snd (sys_open List.nil ' "$OUT/run.txt" || bad "what stayed open of peek's fact is not shown"
+checks=$((checks+1)); grep -q '^    |- (= (Init.Prod.snd (sys_open List.nil ' "$OUT/run.txt" || bad "what stayed open of peek's fact is not shown"
 
 # the author's own, by the hint; and nothing else left or refused
 checks=$((checks+1)); view_only "$(grep "^K: ACCEPT $M.written_here " "$OUT/run.txt")" || bad "K did not accept the fact its author stated on the kernel's view alone"

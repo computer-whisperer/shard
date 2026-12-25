@@ -159,10 +159,33 @@ entries are explained under "Measured" at the end.
     programs takes Lean's `List` by identity where the file's scope has none. Found by the
     third probe, after the engine had been left for later: in a file read by its lines
     `prove` no longer found a proof that needs a lemma of Lean's the file had not opened.
-    What was stored before keeps its text and reads under its file's line; the two
-    committed files a test compares with what the tools write were written again
-    (`examples/auto/descent.auto.shard`; `v3/search/test/expected*.txt`), each the same
-    but for `Init.`.
+    The same was then found OUTSIDE the toolchain, in what writes source through a claim's
+    or a consumer's scope: the compile step's prover (`v3/compile/walk.shard` — the two
+    lemmas of a settled test and `False.elim` —, `stop_walk.shard`, the forms of the module
+    `claim_build.shard` makes in memory) and two tactic libraries
+    (`v3/examples/tactic/bool_split.shard`, `v3/models/x86/derive.shard`), each of which
+    now writes `Init.NAME`. A name such code COMPARES with a checked term's head is K's
+    name and stays as it is.
+  - A LINE NAMES WHAT ITS FILE CITES, AND NOTHING FOR THE PROOFS KEPT BESIDE IT. The
+    conversion's first cut gave a claim's line the names its kept proofs cite as well: 428
+    items in 39 files stood for stored text alone — an author's line serving a tool's
+    text —, and they hid that the prover itself wrote Lean's names bare. Instead all 38
+    files of kept proofs were removed and FILLED from nothing after the lines were
+    written (`v3/compile/fill.sh all`: 35 proofs found for the six directories, the
+    sweep's 3,438 checks; 50 minutes), which is also the check that the walk still finds
+    every one of them in a claim read by its lines. A kept proof is written in its claim's
+    scope as that stands (`term_source`: the short spelling that reads back there), so it
+    cites bare what the claim's own line opens and in full, `Init.NAME`, everything else
+    of Lean's library: no item of a line is there for it. What remains is what a module's
+    line already had (`LANGUAGE.md`, `use`): a line that later loses a name a kept proof
+    cites bare fails that proof's replay, loudly, and the module is filled again. Not
+    Lean's names in full throughout a kept term, which `term_source` could be made to
+    write: the text would still turn on the claim's other `use` lines, by which it
+    spells every name of the load's own, and nobody asks for it. The two sidecars a
+    test compares with what a tactic library writes were written again by `prove`
+    (`examples/tactic/use_split.auto.shard`, `models/x86/buffers_facts.auto.shard`), as
+    `examples/auto/descent.auto.shard` and `v3/search/test/expected*.txt` had been.
+    A sidecar's names still count as its file's own, as before.
   - THE MIGRATION'S READING is by a file's own content, with no flag and no field: a file
     with no open of `Init` has `OpenAll Anon` appended to its opens (`loader.shard`
     `fx_opens`; the Rust reader's `opens_init`), which is the old reading exactly — the
@@ -171,6 +194,31 @@ entries are explained under "Measured" at the end.
     one by one, each checked by an ordinary load, and the reading is deleted when the last
     source has its line. Not a flag on the commands: it would have gone through the load,
     every fresh start of one, the view and three tools, to be deleted again.
+  - THE LINES WERE WRITTEN BY A SCRIPT, kept outside the tree: a walk of each source by the
+    grammar — a binder, a pattern's variable, a name a proof step introduces and a form's
+    keyword are no citations; a pattern's constructor, a `let`'s stated type and a
+    `realize`'s target are —, the line put with the file's other `use` lines, 1,006 of
+    1,196 sources; 127 cite nothing of Lean's library bare and have none. Held by the
+    loader and not by the script: every file's records, its `--dump` and its
+    `--unchecked --dump` before and after are the same text (2,195 outputs; a function
+    that turns from a definition into a program alone would show there), and of 1,246
+    items removed one at a time a load changes for all but 88 — 60 an implementation's
+    item that its view's line opens too, the rest loads that end before the citation or
+    never read it. Left without a line: 62 files of pins whose subject is how a name
+    resolves, which the end of the migration's reading rewrites.
+  - A `use` LINE'S WORDS CITE NOTHING. The loader collects, before a file's first
+    declaration, the names its tokens could cite of Lean's library, and a line's items
+    were tokens: `(use Init Eq if_pos)` made a build's read fetch `Eq` and the theorem
+    `if_pos`, which only a proof it passes over cites, and the table of Init's facts the
+    Rust reader goes by grew by eight lines (`kernel/test/parity_test.sh` failed on it).
+    The collection passes a `use` form over (`loader.shard` `form_tokens`); the table
+    lost one line instead, Lean's `id`, which no source cites — a binder of that name had
+    asked for it while every name was open.
+  - AN IMPLEMENTATION IS READ AFTER ITS VIEW'S FORMS, so what its view's lines open is open
+    in it, the `use` of `Init` among them: found by the conversion and left as it is, the
+    fork being the view's text and then the implementation's. An implementation's line
+    still names what its own text cites; an item it shares with its view is the one kind
+    of item whose removal no load shows.
 - A `type` opens its constructors for its own file; `(use M)` opens none, `(use M.T)` does — a
   prefix opens only what stands directly under it. An unused `use` is a lint (`UNUSED`), no refusal.
 - ★ A hash is a fingerprint, never an authority: it is affine in a literal, so a preimage is one

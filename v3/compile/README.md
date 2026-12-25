@@ -367,7 +367,8 @@ through a recursion. No file holds these facts. A program's build states them an
   write's): of two functions after a stop the outer is this, its premise the inner, and
   where `x` is `w` the premise is `rfl`. One form a function is enough. And of a function
   that gives a word and a World, each equation's right side a pair written out with the same
-  closed word: `(= (Prod.fst (F …)) WORD)`.
+  closed word: `(= (Init.Prod.fst (F …)) WORD)` — a fact the build states names Lean's
+  library in full, whatever the claim's lines open.
 - HOW: the function's type and its equations are read from the session (`F.eq_N` are
   theorems there). The argument some equation has a pattern for is the one the function
   matches on: the fact is split on it — by induction where a right side names `F`, by cases

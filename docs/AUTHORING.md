@@ -16,6 +16,7 @@ of the file, in order. Abridged from that file:
 ```
 (import "calc.shard")                 ; a file, relative to this one
 (import "../../std/list.shard")
+(use Init Int List)                   ; the names of Lean's library these lines cite bare
 (use examples.calc.calc)              ; open a module's names
 (use std.list)
 (use Init.List cons nil)              ; open two names of Init's List
@@ -41,26 +42,41 @@ declared later in the file; a theorem cites only what stands above it.
 | `(import "FILE")` | loads the file once and makes its declarations citable by their full names; opens nothing |
 | `(import "DIR")` | the same for a directory that has a view (section 8) |
 
-Every file sees Lean's `Init`, and no line says so: every declaration of the export may be cited.
-The loader fetches from the
-export only what the file cites and what the toolchain builds on, so a lemma anywhere in Init is
-cited by its name and nothing else; section 15 shows how to find a lemma's name. An
-`(import Init)` line is refused with what to do:
+Every file sees Lean's `Init` with no import, and a file's lines say which of its names are
+open (`LANGUAGE.md`, "`Init`"). A name of it is cited in full from anywhere,
+`Init.Nat.add_comm`, or bare under a `use` of `Init` that names its first component:
+`(use Init Nat List Eq)` opens `Nat`, `Nat.succ`, `Nat.add_comm`, `List.length`, `Eq.refl`.
+WRITE THE LINE, AND KEEP IT EXACT: the first components the file cites bare, in order of
+their bytes, and no others. A bare name no line opens is refused with what to write:
 
 ```
-LOAD-ERROR FILE bad_import: (import Init): every file sees Init, and no line says so — delete
-the line
+READ-ERROR FILE unknown_constant: Nat: a name of Lean's library, which no line of this file
+opens — write Init.Nat, or open it: (use Init Nat)
 ```
 
-With all of Init in sight, a name of the file can meet one of Init's under a namespace the file
-opens: a function `lex` beside `(use Init.List)` is `ambiguous_name: lex: M.lex and List.lex`.
-Give the function another name (`tokenize` in `v3/examples/calc/calc.shard`).
+The numerals, `(= a b)`, `(+ a b)`, `(if …)`, `(match …)` and `(list …)` need no line. A file
+with no `use` of `Init` at all is still read with every name open, the reading the tree had
+before its sources got their lines; it ends, so no new file should lean on it. The loader
+fetches from the export only what the file cites and what the toolchain builds on, so a lemma
+anywhere in Init is cited by its name and nothing else; section 15 shows how to find a
+lemma's name. An `(import Init)` line is refused with what to do:
+
+```
+LOAD-ERROR FILE bad_import: (import Init): Lean's library is no file and needs no import —
+cite a name of it in full, Init.NAME, or open the names the file cites: (use Init NAME…)
+```
+
+A name of the file can meet one of Init's that a line opens, and the two are refused, never
+chosen between: a function `lex` beside `(use Init.List)` is `ambiguous_name: lex: M.lex and
+List.lex`. Give the function another name (`tokenize` in `v3/examples/calc/calc.shard`), or
+open less.
 
 ## 3. Opening names
 
 | form | opens |
 |---|---|
 | `(use std.bytes)` | every name of module `std.bytes`: `Bytes.ofList` for `std.bytes.Bytes.ofList` |
+| `(use Init Nat List)` | the names of Lean's library whose first component is `Nat` or `List`: `Nat`, `Nat.succ`, `List.length` |
 | `(use Init.List)` | Init's `List` namespace: `cons`, `nil` |
 | `(use Init.List cons nil)` | those two names only |
 | `(use Init.Bool)` | `true` and `false`; without it they are written `Bool.true`, `Bool.false` |

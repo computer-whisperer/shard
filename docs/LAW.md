@@ -145,7 +145,7 @@ The detail, file by file, is in `KERNEL.md`.
 - The engine that runs K: the Rust bootstrap (about 6,900 lines and the Rust compiler; 5,300
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
-  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 68 lines, printed by
+  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 67 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
   compared with the bootstrap, not proven equal to it.
@@ -1974,18 +1974,23 @@ admitted that the logic does not derive.
     for the text module is agreed in outline. Built of it (`LANGUAGE.md`, "`Init`";
     `DECISIONS.md`, Files, modules and views): the rule, in the loader's three readings and
     in the Rust reader, for a file that opens `Init` by a line; a file that has no such line
-    is read as before — the migration's reading, which ends when every source has its line.
+    is read as before — the migration's reading, which ends when every source has its line;
+    and the line itself in the sources of the tree, exact, written by a script and held by
+    the loader's records of every file before and after — all but the pins whose subject
+    is how a name resolves, the sources a test writes and the documents' examples.
     THE AGENT'S DEPARTURE, said to the owner with the build and answered by no word yet:
     there is NO IMPORT LINE for Lean's library. The owner's words name "import and use
     lines", and the agent had said it would spell the import `(import Init)`; built, the
     library is visible from every file and `(import Init)` is refused — it is no file, the
     language's own forms are defined on it, and source a tool writes must be able to name
     it in a file that opens nothing. A file writes one line, the `use`. Not built: the
-    lines in the sources of the tree; the end of the migration's reading; `String`, `Char`,
+    end of the migration's reading; `String`, `Char`,
     the literal form, the functions, the tie. Not ruled, the agent's and to be reported:
     that the text module's directory becomes `std/string` and holds both types; what the
-    functions are beyond the set put; how a stored proof's file comes to open what its
-    stored text cites.
+    functions are beyond the set put. The agent's, reported with the lines: a claim's
+    line names what the claim cites and NOTHING for the proofs kept beside it — every
+    file of kept proofs was filled again in its claim as the line reads it, a name of
+    Lean's library the line does not open written in full.
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

@@ -178,9 +178,16 @@ Init.Nat, or open it: (use Init Nat)` (`unknown_type`, `unknown_head` for a prog
 language's own forms turn on no line: a numeral, a string, `(= a b)`, `(+ a b)`, `(if …)`,
 `(match …)`, `(list …)` name Lean's constants by their identity, and so does every name a
 tool writes into source — a derived function, a measure's pair —, which is cited in full.
-THE MIGRATION, until every source of the tree has its line: a file with NO `use` of `Init`
+A line is EXACT: it names the first components the file cites bare and no others, and the
+names of the blocks the file's sidecar holds count as the file's own, as for any `use`. An
+implementation is read after its view's forms, so what its view's lines open is open in it;
+its own line names what its own text cites all the same.
+THE MIGRATION'S READING, which ends next: a file with NO `use` of `Init`
 is read as every file was, all of Lean's library open, as if its last directive were
-`(use Init)`; a file that has one is read by its lines. Nothing is loaded
+`(use Init)`; a file that has one is read by its lines. Every source of the tree that cites
+a name of Lean's library bare has its line, but for the pins whose subject is how a name
+resolves (62 files under `v3/pins`), the sources a test script writes and the documents'
+examples. Nothing is loaded
 wholesale: before a file's
 first declaration the loader collects the names its forms and its stored proofs mention, adds a
 fixed set of names the toolchain itself builds on (the elaborator's, the proof steps', the
@@ -339,7 +346,10 @@ is listed without `Init.`); it is not an error. The names of the blocks the file
 count as the file's own (pins `use_unused`, `use_sidecar`). The names of a proof a build gives to
 one of the file's `auto`s do not: a claim's report can name a line that only the proofs kept
 beside it need (`LAW.md` §6, 62; `OPEN.md` §1), so no line of a claim is deleted on the report
-alone.
+alone. A kept proof is written in its claim's scope as that stood when the module was
+filled: it cites bare what the claim's lines open, and a name of Lean's library in full
+where they open none. A line that loses a name a kept proof cites fails that proof's replay
+(`kept_refused`), and the module is filled again.
 
 `import`, `use` and `trusts` are the **directives**; `(trusts NAME…)` widens its own file's
 assumption policy ("Acceptance: axioms and policy"). By convention the directives lead the file;

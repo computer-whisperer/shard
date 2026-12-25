@@ -543,7 +543,11 @@ its view, the directory that has `write_all` compiled —, `"../../lib/rep.shard
 producer's own `"NAME_ir.shard"`, and — where the length function is used —
 `"../../lib/len.shard"` (the count `count_on` and its lemmas; the function's CODE is copied
 from `say_ir.shard`). The view brings `tie.shard`, `tie_at.shard` and the World with it; the
-`(use …)` lines are as in `say_claim.shard`, with the program's modules for `say`'s.
+`(use …)` lines are as in `say_claim.shard`, with the program's modules for `say`'s. Its
+`(use Init …)` line is EXACT for the claim: the first components of the names of Lean's
+library the claim's own text cites bare (`Nat`, `List`, `BitVec`, `Prod`, …) and no others
+— a name it lacks is refused with the line to write (`docs/LANGUAGE.md`, "`Init`"), and
+nothing is added for the proofs the build keeps beside the claim.
 
 ## The start and the file's theorem
 
