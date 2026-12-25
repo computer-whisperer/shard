@@ -54,9 +54,8 @@ READ-ERROR FILE unknown_constant: Nat: a name of Lean's library, which no line o
 opens — write Init.Nat, or open it: (use Init Nat)
 ```
 
-The numerals, `(= a b)`, `(+ a b)`, `(if …)`, `(match …)` and `(list …)` need no line. A file
-with no `use` of `Init` at all is still read with every name open, the reading the tree had
-before its sources got their lines; it ends, so no new file should lean on it. The loader
+The numerals, `(= a b)`, `(+ a b)`, `(if …)`, `(match …)` and `(list …)` need no line. An
+item nothing in the file needs is reported, `UNUSED M use=Init(ITEM)`: delete it. The loader
 fetches from the export only what the file cites and what the toolchain builds on, so a lemma
 anywhere in Init is cited by its name and nothing else; section 15 shows how to find a
 lemma's name. An `(import Init)` line is refused with what to do:
@@ -321,7 +320,7 @@ speaks of rests on building it from the file the contract imports. The contract
 | `RUNNABLE fn F why=nested_recursion route=typed: F: the argument of a recursive call is computed by the recursion itself — it cites R, a let bound to the result of a recursive call: …` (or `— a recursive call stands inside it`) | a recursive call's argument depends on another recursive call's result: no obligation can state that it decreases. A `let` bound to a recursive call is fine while later calls do not take it as an argument (`pins/loader/define_let_call`) | pass an argument computed without a recursive call |
 | `REFUSE F unreachable_arm: the row X binds a variable and matches every value, so the N row(s) after it can never be taken: no constructor of T named X is in scope — …` | a row that is a bare name which is no constructor of the matched type — a misspelt or unopened constructor — or `_`, with rows after it | write the constructor as its type spells it (`T.C`, or `(use MODULE.T)`); a catch-all is the last row |
 | `REFUSE F unknown_head: Nat.succ is not a constructor — …` | a `fn` that matches a `Nat` by `Nat.zero` and `(Nat.succ k)` | numeral rows closed by `_` or a name, or an `if` |
-| `REFUSE F unknown_constant: true: Init's constructor is Bool.true — write Bool.true, or open the namespace with (use Init.Bool)` | bare `true` or `false` | `(use Init.Bool)`, or `Bool.true` |
+| `REFUSE F unknown_constant: true: Init's constructor is Bool.true — write Init.Bool.true, or open the namespace with (use Init.Bool)` | bare `true` or `false` | `(use Init.Bool)`, or `Bool.true` |
 | `READ-ERROR FILE ambiguous_name: lex: M.lex and List.lex` (a `REFUSE` in a `fn`) | a name of the file is also a name of Init under a namespace the file opens | rename it, or open the namespace for the names needed: `(use Init.List length)` |
 | `READ-ERROR FILE function_expected: the head resolved to Add — Init's declaration; … — and is applied to 1 more arguments than its type has: (Sort (succ ?u2))` | a bare constructor (`Add`) whose name Init also has, in a file that opens the type's module and not the type | `Exp.Add`, or `(use MODULE.Exp)` |
 | `REFUSE F type_mismatch: expected (List.{0} UInt8), found (List.{0} Nat)` | `Bytes.ofList` given numbers | `Bytes.ofNats` (section 14) |
@@ -335,7 +334,7 @@ speaks of rests on building it from the file the contract imports. The contract
 | `UNTHREADED F world_twice: parameter 2 used twice: std.host.write_line, std.host.write_line` | one `World` passed to two calls | pass each call's result on |
 | `BAD-BIN B extern_outside: X is called in F and is not in the roster`; `BAD-BIN B untrusted: T rests on A, which the bin does not trust`; `UNMET T` | the bin's `externs` or `trusts` misses a name; a requirement's proof is `sorry` | add the name; prove the requirement |
 | `LOAD-ERROR FILE private_module: PATH is inside the sealed directory DIR — import the directory` | a file behind a view, or a directory module nested behind it, imported from outside | `(import "DIR")` |
-| `LOAD-ERROR FILE bad_import: (import Init): every file sees Init, and no line says so — delete the line` | an `(import Init)` line | delete it |
+| `LOAD-ERROR FILE bad_import: (import Init): Lean's library is no file and needs no import — cite a name of it in full, Init.NAME, or open the names the file cites: (use Init NAME…)` | an `(import Init)` line | write the `use` line in its place |
 | `v3/build.sh` prints `FAIL: NAME: the emit (exit 2); EMIT: no fn MODULE.main to start from` | the file given declares no `main` (the contract's file, say) | give the program's file |
 | `v3/build.sh` prints `FAIL: NAME: the emit (exit 2); EMIT: MODULE.main takes N parameters: a binary's main takes the World alone (a main with parameters before the World runs under the loader's --run only)` | a `main` with parameters before the `World` is an entry for `--run` only | take the arguments through `get_args` |
 | `v3/build.sh` prints `FAIL: NAME: the emit (exit 2); EMIT: the constructor C is the World's cell and must not be the second constructor of its type` | a constructor named `World` stands second in its type | declare it first, or alone |

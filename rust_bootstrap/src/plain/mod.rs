@@ -259,31 +259,20 @@ impl Scope {
     }
 
     /// The rank of `id`, a name of LEAN'S library, among the candidates of `n`: as `rank`,
-    /// but the citation as it is written is no candidate for it in a file that opens
-    /// `Init` by a line — such a name is cited under `Init.` or through that open
-    /// (scope.shard `bare_cited`).
+    /// but the citation as it is written is no candidate for it — such a name is cited
+    /// under `Init.` or through an open of `Init` (scope.shard `bare_cited`).
     pub fn rank_lean(&self, id: &str, n: &str) -> Option<usize> {
-        self.rank_in(id, n, !self.opens_init())
+        self.rank_in(id, n, false)
     }
 
     /// Is the citation `n`, as it is written, open as a name of Lean's library (scope.shard
-    /// `init_opened`): an open of `Init` that takes its first component — or, in a file that
-    /// opens `Init` by no line, the migration's reading, all of it open.
+    /// `lean_open`): an open of `Init` that takes its first component. A file with no such
+    /// line has no name of Lean's library open.
     pub fn lean_open(&self, n: &str) -> bool {
-        if !self.opens_init() {
-            return true;
-        }
         let first = first_component(n);
         self.opened.iter().any(|o| match o {
             Open::All(p) => p.is_empty(),
             Open::Some(p, ms) => p.is_empty() && ms.iter().any(|m| m == first),
-        })
-    }
-
-    /// Does a line of the file open `Init` — `(use Init)`, `(use Init Nat List)`?
-    fn opens_init(&self) -> bool {
-        self.opened.iter().any(|o| match o {
-            Open::All(p) | Open::Some(p, _) => p.is_empty(),
         })
     }
 

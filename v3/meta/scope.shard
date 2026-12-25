@@ -52,7 +52,11 @@
 ;; file does not import is not the file's, whatever was loaded before it
 (type Derived (Derived Expr Symbol Name Name))
 (type Vis
-  (VisAll)  ; a scratch scope: everything the environment holds
+  ;; a scratch scope, of no file: everything the environment holds is visible. It knows
+  ;; which names are Lean's library's by the load's table of them (empty where no load
+  ;; stands behind it), so that a name of Lean's library is open in it only where an open
+  ;; says so, as in a file, and what is written from it cites that library in full
+  (VisAll (IntMap (List (Prod Name Int))))
   (VisOnly (List Name) (IntMap (List (Prod Name Name))) (List Name) (List Derived)
     (IntMap (List (Prod Name Int)))))
 ;; the visible modules (the file's import closure and itself), declaration → module for every
@@ -217,7 +221,7 @@
 (fn visible ((sc Scope) (k Name)) Bool (visible_at sc (env_key k) k))
 (fn visible_at ((sc Scope) (key Int) (k Name)) Bool
   (match (sc_vis sc)
-    (VisAll true)
+    ((VisAll _) true)
     ((VisOnly mods tbl _ _ _)
      (match (tbl_find_at tbl key k)
        ((some m) (mem_name m mods))
@@ -254,13 +258,13 @@
 (fn text_marker () Name (n2 (sym "shard") (sym "text")))
 (fn sc_text ((sc Scope)) Bool
   (match (sc_vis sc)
-    (VisAll false)
+    ((VisAll _) false)
     ((VisOnly mods _ _ _ _) (mem_name (text_marker) mods))))
 ;; the visible procedures derived for a capability at a type: none, the one, or — two modules
 ;; of the closure each derived it — several
 (fn derived_for ((sc Scope) (ty Expr) (cap Symbol)) (List Name)
   (match (sc_vis sc)
-    (VisAll nil)
+    ((VisAll _) nil)
     ((VisOnly mods _ _ ds _) (derived_among sc mods ds ty cap nil))))
 (fn derived_among
   ((sc Scope) (mods (List Name)) (ds (List Derived)) (ty Expr) (cap Symbol) (acc (List Name)))
@@ -280,7 +284,7 @@
 ;; classifier keys them by E type: classify.shard derived_eqs)
 (fn derived_visible ((sc Scope) (cap Symbol)) (List (Prod Expr Name))
   (match (sc_vis sc)
-    (VisAll nil)
+    ((VisAll _) nil)
     ((VisOnly mods _ _ ds _) (derived_pairs sc mods ds cap))))
 (fn derived_pairs ((sc Scope) (mods (List Name)) (ds (List Derived)) (cap Symbol))
   (List (Prod Expr Name))
@@ -295,14 +299,14 @@
 (fn native_decl ((sc Scope) (k Name)) Bool (native_decl_at sc (env_key k) k))
 (fn native_decl_at ((sc Scope) (key Int) (k Name)) Bool
   (match (sc_vis sc)
-    (VisAll false)
+    ((VisAll _) false)
     ((VisOnly _ tbl _ _ _)
      (match (tbl_find_at tbl key k)
        ((some _) true)
        (none false)))))
 (fn pending_name ((sc Scope) (k Name)) Bool
   (match (sc_vis sc)
-    (VisAll false)
+    ((VisAll _) false)
     ((VisOnly _ _ p _ _) (mem_name k p))))
 
 ;; the universe arity of a citable constant: being declared here, or in the environment
@@ -350,12 +354,9 @@
   ;; are counted where its policy is keyed (loader.shard req_ctx)
   (if (bool_or (init_declared sc key n) (opens_anon (sc_opened sc) n)) nil (list (Prod.mk n key))))
 ;; is the citation n, as it is written, open as a name of Lean's library: an open of `Init`
-;; that takes its first component. (A scratch scope opens everything.) What it asks of a
+;; that takes its first component, in a scratch scope as in a file's. What it asks of a
 ;; name is its SPELLING; whether the name is Lean's is init_declared's to say
-(fn lean_open ((sc Scope) (n Name)) Bool
-  (match (sc_vis sc)
-    (VisAll true)
-    (_ (opens_anon (sc_opened sc) n))))
+(fn lean_open ((sc Scope) (n Name)) Bool (opens_anon (sc_opened sc) n))
 (fn opens_anon ((ps (List Open)) (n Name)) Bool
   (measure (struct ps))
   (match ps
@@ -372,12 +373,14 @@
 (fn cite_full ((sc Scope) (n Name)) Symbol
   (if (lean_named sc n) (sym_append (sym "Init.") (name_sym n)) (name_sym n)))
 (fn init_declared ((sc Scope) (key Int) (n Name)) Bool
+  (match (ords_find_at (sc_inits sc) key n)
+    ((some _) true)
+    (none false)))
+;; the load's table of the names it holds of Lean's library
+(fn sc_inits ((sc Scope)) (IntMap (List (Prod Name Int)))
   (match (sc_vis sc)
-    (VisAll false)
-    ((VisOnly _ _ _ _ inits)
-     (match (ords_find_at inits key n)
-       ((some _) true)
-       (none false)))))
+    ((VisAll inits) inits)
+    ((VisOnly _ _ _ _ inits) inits)))
 (fn keyed_under ((p Name) (h Int) (n Name) (cs (List Int))) (Prod Name Int)
   (Prod.mk (name_append p n) (key_under h cs)))
 (fn keyed ((n Name)) (Prod Name Int) (Prod.mk n (env_key n)))
@@ -407,7 +410,7 @@
     ;; the two divisions the engines' table keeps for the back end's own use (lower.shard): in a
     ;; source they are Init's, total at a zero divisor
     (if (sym_eq s (sym "ediv")) (some (sym "/"))
-    (if (sym_eq s (sym "tmod")) (some (sym "Int.tmod"))
+    (if (sym_eq s (sym "tmod")) (some (sym "Init.Int.tmod"))
     none))))))
 (fn renamed_spelling ((s Symbol)) Bool
   (match (renamed_prim s)

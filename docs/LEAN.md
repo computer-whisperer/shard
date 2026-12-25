@@ -107,7 +107,7 @@ message says what to write. The second column of list 2 is that reason.
 | `@[implemented_by g]` | `lean_form` | `(realize NAME BINDERS RET BODY)` gives a constant its program, the equations proved (list 3) |
 | `attribute [simp]`, `set_option` | `lean_form` | none: `rw` and `simp_only` take their lemmas by name, and the elaborator has one behaviour |
 | `instance : Add T`, `class C` | `reserved_form` | there are no user classes. Pass the structure as an argument (list 1, `Monoid`); for equality, ordering and printing use `derive` (pin `reserved_instance`) |
-| `import Init.Data.List.Basic` | `LOAD-ERROR … bad_import: (import "FILE")` | nothing: every file sees Init whole, and its names are cited without a module path. `(import Init)` is refused too, with the instruction to delete the line (pin `init_import_line`) |
+| `import Init.Data.List.Basic` | `LOAD-ERROR … bad_import: (import "FILE")` | `(use Init Nat List)`, the first components of the names the file cites bare; a name cited in full, `Init.Nat.succ`, needs no line. Lean's library is no file: `(import Init)` is refused too, with the instruction to write the `use` (pin `init_import_line`) |
 | `#eval e`, `#check e`, `#print n` | `unknown_form` | a theorem by evaluation: `(theorem kind_7 () (= (kind 7) 2) (exact (Eq.refl 2)))` (pin `literal_pattern`). Running and printing a program: `AUTHORING.md` |
 | `xs[i]!`, `xs.head!`, `o.get!` — any name ending in `!` | `inhabited_default` | the `Option` form or a supplied default: `(List.get?Internal xs i)`, `(List.getD xs i d)`, `(Option.getD o d)` (pin `inhabited_default`) |
 | infix: `(n + 1)` | `infix_form: S is prefix notation: write (+ A B) …` | `(+ n 1)` (pin `infix_form`) |

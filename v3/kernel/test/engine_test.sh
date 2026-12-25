@@ -60,17 +60,17 @@ echo "engine_test: the example replays 11 theorems from its sidecar and prove re
 # ---- (1b) an obligation delegated with auto: a file whose only `auto` stands in a fulfills.
 # prove writes the entry under the obligation's name as the source writes it; then a load
 # discharges the obligation from it and a second prove finds nothing to search
-printf '%s\n' '(fn dn ((n Nat) (m Nat)) Nat (measure n) (if (< m n) (dn m m) 0))' '(fulfills dn.dec_1 auto)' '(type P (MkP Nat Nat))' '(fn pn ((p P) (m Nat)) Nat (measure m) (match p ((MkP _ k) (if (< k m) (pn p k) 0))))' '(fulfills pn.dec_1 auto)' > "$SCRATCH/fulfills.shard"
+printf '%s\n' '(use Init Nat)' '(fn dn ((n Nat) (m Nat)) Nat (measure n) (if (< m n) (dn m m) 0))' '(fulfills dn.dec_1 auto)' '(type P (MkP Nat Nat))' '(fn pn ((p P) (m Nat)) Nat (measure m) (match p ((MkP _ k) (if (< k m) (pn p k) 0))))' '(fulfills pn.dec_1 auto)' > "$SCRATCH/fulfills.shard"
 M=$(basename "$SCRATCH").fulfills
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_prove.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 2  unsolved 0  sidecars written 1$' "$OUT/f_prove.txt" || { bad "prove did not discharge the two delegated obligations"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/f_prove.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); grep -q '^(proof-for dn\.dec_1 (req ' "$SCRATCH/fulfills.auto.shard" 2>/dev/null || { bad "the sidecar's entry does not bear the obligation's name dn.dec_1"; grep '^(proof-for' "$SCRATCH/fulfills.auto.shard" 2>/dev/null | cut -c1-120; }
 # (1c)'s sources, and its first prove beside (1b)'s two runs
 mkdir "$SCRATCH/lib"
-printf '%s\n' '(sig fn pick ((n Nat)) Nat)' '(requirement pick_le ((x Int) (y Int) (z Int) (h1 (<= x y)) (h2 (<= y z))) (<= x z))' > "$SCRATCH/lib/mod.req.shard"
-printf '%s\n' '(fn pick ((n Nat)) Nat n)' '(fulfills pick_le auto)' '(theorem extra ((x Int) (y Int) (h1 (<= 0 x)) (h2 (<= x y))) (<= 0 y) auto)' '(fn dn ((n Nat) (m Nat)) Nat (measure n) (if (< m n) (dn m m) 0))' '(fulfills dn.dec_1 auto)' > "$SCRATCH/lib/lib.shard"
+printf '%s\n' '(use Init Int Nat)' '(sig fn pick ((n Nat)) Nat)' '(requirement pick_le ((x Int) (y Int) (z Int) (h1 (<= x y)) (h2 (<= y z))) (<= x z))' > "$SCRATCH/lib/mod.req.shard"
+printf '%s\n' '(use Init Int Nat)' '(fn pick ((n Nat)) Nat n)' '(fulfills pick_le auto)' '(theorem extra ((x Int) (y Int) (h1 (<= 0 x)) (h2 (<= x y))) (<= 0 y) auto)' '(fn dn ((n Nat) (m Nat)) Nat (measure n) (if (< m n) (dn m m) 0))' '(fulfills dn.dec_1 auto)' > "$SCRATCH/lib/lib.shard"
 L=$(basename "$SCRATCH").lib
-printf '%s\n' '(import "lib")' "(fn twice_pick ((n Nat)) Nat ($L.pick ($L.pick n)))" > "$SCRATCH/client.shard"
+printf '%s\n' '(import "lib")' '(use Init Nat)' "(fn twice_pick ((n Nat)) Nat ($L.pick ($L.pick n)))" > "$SCRATCH/client.shard"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_load.txt" 2>&1 &
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/fulfills.shard" > "$OUT/f_prove2.txt" 2>&1 &
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/lib" > "$OUT/i_prove.txt" 2>&1 &
@@ -113,8 +113,8 @@ echo "engine_test: twelve obligations of the usual measures are discharged from 
 
 # ---- (1e) the files a root imports: prove answers their `auto`s too, each proof into the
 # sidecar of the file it stands in; a second prove searches nothing
-printf '%s\n' '(theorem inner_t ((n Nat)) (<= n n) auto)' '(theorem inner_u ((a Bool)) (= (and a a) a) auto)' > "$SCRATCH/inner.shard"
-printf '%s\n' '(import "inner.shard")' '(theorem outer_t ((a Bool) (b Bool)) (= (and a b) (and b a)) auto)' > "$SCRATCH/outer.shard"
+printf '%s\n' '(use Init Bool Nat)' '(theorem inner_t ((n Nat)) (<= n n) auto)' '(theorem inner_u ((a Bool)) (= (and a a) a) auto)' > "$SCRATCH/inner.shard"
+printf '%s\n' '(import "inner.shard")' '(use Init Bool)' '(theorem outer_t ((a Bool) (b Bool)) (= (and a b) (and b a)) auto)' > "$SCRATCH/outer.shard"
 "$EVAL" direct v3/tools/prove.shard --root v3 $INIT "$SCRATCH/outer.shard" > "$OUT/o_prove.txt" 2>&1
 checks=$((checks+1)); grep -q 'proved 3  unsolved 0  sidecars written 2$' "$OUT/o_prove.txt" || { bad "prove on a file did not prove the autos of the file it imports"; grep -E 'PROVE:|PENDING|ERROR' "$OUT/o_prove.txt" | head -5 | cut -c1-300; }
 checks=$((checks+1)); { [ "$(grep -c '^(proof-for ' "$SCRATCH/inner.auto.shard" 2>/dev/null)" = 2 ] && [ "$(grep -c '^(proof-for ' "$SCRATCH/outer.auto.shard" 2>/dev/null)" = 1 ]; } || bad "each file's proofs are not in its own sidecar (inner 2, outer 1)"
@@ -127,7 +127,7 @@ echo "engine_test: prove on a file proves the autos of the file it imports, each
 # and is none the engine writes — and is kept under the present key, its text as it was; the
 # other closes nothing, and its theorem is searched for. A build tries neither (both pending,
 # auto_stale); after prove a load accepts both, and a second prove has nothing to do
-printf '%s\n' '(theorem held_t ((n Nat)) (<= n n) auto)' '(theorem held_u ((a Bool)) (= (and a a) a) auto)' > "$SCRATCH/held.shard"
+printf '%s\n' '(use Init Bool Nat)' '(theorem held_t ((n Nat)) (<= n n) auto)' '(theorem held_u ((a Bool)) (= (and a a) a) auto)' > "$SCRATCH/held.shard"
 printf '%s\n' '(sidecar 3 2)' '(proof-for held_t (req 1 2 3 4) (by (exact (Nat.le_refl n))))' '(proof-for held_u (req 5 6 7 8) (by (exact (Nat.le_refl 0))))' > "$SCRATCH/held.auto.shard"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT "$SCRATCH/held.shard" > "$OUT/h_load0.txt" 2>&1
 checks=$((checks+1)); [ "$(grep -c '^PENDING .*\.held\.held_[tu] auto_stale ' "$OUT/h_load0.txt")" = 2 ] && ! grep -q '^ACCEPT .*\.held\.held_' "$OUT/h_load0.txt" || { bad "a build did not leave pending, as auto_stale, the two theorems whose entries stand under another key"; grep -E 'held_|^LOAD:' "$OUT/h_load0.txt" | head -4 | cut -c1-200; }

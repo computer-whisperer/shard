@@ -93,9 +93,9 @@ for f in $FACTS; do
 done
 # the forms: a count's fact has for its parameters what the measure speaks of — the argument
 # counted on, and beside it the one that stays —, every other argument under the `forall`
-checks=$((checks+1)); grep -q "^fact: (theorem down_w_stops ((a0 (BitVec 64))) (forall ((x os.world.World) (w os.world.World)) .* (auto walk (stops) (count a0)))\$" "$OUT/run.txt" || bad "down_w's fact is not by induction on its count"
-checks=$((checks+1)); grep -q "^fact: (theorem up_to_stops ((a0 Nat) (a1 Nat)) (forall ((x os.world.World) (w os.world.World)) .* (auto walk (stops) (count a0)))\$" "$OUT/run.txt" || bad "up_to's fact does not count on its index with its bound beside it"
-checks=$((checks+1)); grep -q "^fact: (theorem dash_or_stops () (forall ((a0 Nat) (x os.world.World) (w os.world.World)) .* (auto walk (stops)))\$" "$OUT/run.txt" || bad "dash_or's fact is not stated with no split"
+checks=$((checks+1)); grep -q "^fact: (theorem down_w_stops ((a0 (Init.BitVec 64))) (forall ((x os.world.World) (w os.world.World)) .* (auto walk (stops) (count a0)))\$" "$OUT/run.txt" || bad "down_w's fact is not by induction on its count"
+checks=$((checks+1)); grep -q "^fact: (theorem up_to_stops ((a0 Init.Nat) (a1 Init.Nat)) (forall ((x os.world.World) (w os.world.World)) .* (auto walk (stops) (count a0)))\$" "$OUT/run.txt" || bad "up_to's fact does not count on its index with its bound beside it"
+checks=$((checks+1)); grep -q "^fact: (theorem dash_or_stops () (forall ((a0 Init.Nat) (x os.world.World) (w os.world.World)) .* (auto walk (stops)))\$" "$OUT/run.txt" || bad "dash_or's fact is not stated with no split"
 # no fact stated of the function whose measure counts on two arguments
 checks=$((checks+1)); grep -qx "no fact stated of $S.zig: its measure does not count on one argument alone" "$OUT/run.txt" || bad "no line says why zig has no fact"
 checks=$((checks+1)); [ "$(grep -c '^no fact stated of ' "$OUT/run.txt")" = 1 ] || bad "the functions no fact is stated of are not one"

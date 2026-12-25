@@ -30,9 +30,9 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 mod tests {
     use super::*;
 
-    /// What a toolchain file opens of Init: the constructors of `Bool`, `List` and `Option`,
-    /// by name (`Prod.mk` is written in full).
-    const OPEN: &str = "(use Init.Bool false true)\n(use Init.List cons nil)\n(use Init.Option none some)\n";
+    /// What a toolchain file opens of Init: the types these sources cite, and the constructors
+    /// of `Bool`, `List` and `Option` by name (`Prod.mk` is written under its type).
+    const OPEN: &str = "(use Init Bool Int List Nat Option Prod)\n(use Init.Bool false true)\n(use Init.List cons nil)\n(use Init.Option none some)\n";
 
     /// The table the toolchain's sources are read by, the tree's own.
     const FACTS: &str = include_str!("../../v3/kernel/init.facts");
@@ -428,6 +428,7 @@ mod tests {
     #[test]
     fn dotted_citations() {
         let src = r#"
+(use Init Int)
 (type Stack (mk Int))
 (fn push ((n Int) (s lib.Stack)) Stack (match s ((Stack.mk k) (Stack.mk (+ k n)))))
 (fn top ((s Stack)) Int (match s ((lib.Stack.mk k) k)))
@@ -601,6 +602,7 @@ mod tests {
     #[test]
     fn cells_are_inits_constructors() {
         let src = r#"
+(use Init Bool Int List Option Prod)
 (use Init.Bool false true)
 (use Init.List cons nil)
 (use Init.Option none some)
@@ -662,10 +664,10 @@ mod tests {
     /// file itself — and the closure runs.
     #[test]
     fn view_is_linked_to_its_implementation() {
-        let view = "(sig type Stack)\n(sig fn empty () Stack)\n(sig fn push ((n Int) (s Stack)) Stack)\n(sig fn top ((s Stack)) Int)\n";
-        let imp = "(import \"rep.shard\")\n(fn top ((s Stack)) Int (match s ((Stack.mk k) k)))\n";
-        let rep = "(type Stack (mk Int))\n(fn empty () Stack (Stack.mk 0))\n(fn push ((n Int) (s Stack)) Stack (match s ((Stack.mk k) (Stack.mk (+ k n)))))\n";
-        let app = "(import \"lib\")\n(use lib)\n(fn go () Int (top (push 5 (push 2 (empty)))))\n";
+        let view = "(use Init Int)\n(sig type Stack)\n(sig fn empty () Stack)\n(sig fn push ((n Int) (s Stack)) Stack)\n(sig fn top ((s Stack)) Int)\n";
+        let imp = "(import \"rep.shard\")\n(use Init Int)\n(fn top ((s Stack)) Int (match s ((Stack.mk k) k)))\n";
+        let rep = "(use Init Int)\n(type Stack (mk Int))\n(fn empty () Stack (Stack.mk 0))\n(fn push ((n Int) (s Stack)) Stack (match s ((Stack.mk k) (Stack.mk (+ k n)))))\n";
+        let app = "(import \"lib\")\n(use Init Int)\n(use lib)\n(fn go () Int (top (push 5 (push 2 (empty)))))\n";
         let (root, l) =
             closure(&[("lib/mod.req.shard", view), ("lib/rep.shard", rep), ("lib/lib.shard", imp), ("app.shard", app)], "");
         let _ = std::fs::remove_dir_all(root);
@@ -689,9 +691,9 @@ type Stack 0 (Stack.mk Int)
     /// the `sig`'s own binders, the consumer's call standing before the implementation's fn.
     #[test]
     fn view_type_holds_an_invariant() {
-        let view = "(sig type Pos)\n(sig fn Pos.of ((n Nat) (h (< 0 n))) Pos)\n(sig fn Pos.val ((p Pos)) Nat)\n";
-        let imp = "(structure Pos () (n Nat) (ok (< 0 n)))\n(fn Pos.of ((n Nat) (h (< 0 n))) Pos (Pos.mk n h))\n(fn Pos.val ((p Pos)) Nat (Pos.n p))\n";
-        let app = "(import \"lib\")\n(use lib)\n(theorem three_pos () (< 0 3) (by decide))\n(fn three () Pos (Pos.of 3 three_pos))\n(fn back () Nat (Pos.val three))\n";
+        let view = "(use Init Nat)\n(sig type Pos)\n(sig fn Pos.of ((n Nat) (h (< 0 n))) Pos)\n(sig fn Pos.val ((p Pos)) Nat)\n";
+        let imp = "(use Init Nat)\n(structure Pos () (n Nat) (ok (< 0 n)))\n(fn Pos.of ((n Nat) (h (< 0 n))) Pos (Pos.mk n h))\n(fn Pos.val ((p Pos)) Nat (Pos.n p))\n";
+        let app = "(import \"lib\")\n(use Init Nat)\n(use lib)\n(theorem three_pos () (< 0 3) (by decide))\n(fn three () Pos (Pos.of 3 three_pos))\n(fn back () Nat (Pos.val three))\n";
         let (root, l) = closure(&[("lib/mod.req.shard", view), ("lib/lib.shard", imp), ("app.shard", app)], "");
         let _ = std::fs::remove_dir_all(root);
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
@@ -713,9 +715,9 @@ type Pos 0 (Pos.mk Nat)
     /// citation from another module.
     #[test]
     fn view_structure_stands_at_its_form() {
-        let view = "(sig type A)\n(sig type B)\n(sig fn B.get ((b B)) Nat)\n";
-        let imp = "(structure A () (n Nat) (ok (< 0 n)))\n(structure B () (a A) (kk Nat))\n(fn B.get ((b B)) Nat (match b ((B.mk a k) k)))\n";
-        let app = "(import \"lib\")\n(use lib)\n(fn c ((b B)) Nat (B.get b))\n";
+        let view = "(use Init Nat)\n(sig type A)\n(sig type B)\n(sig fn B.get ((b B)) Nat)\n";
+        let imp = "(use Init Nat)\n(structure A () (n Nat) (ok (< 0 n)))\n(structure B () (a A) (kk Nat))\n(fn B.get ((b B)) Nat (match b ((B.mk a k) k)))\n";
+        let app = "(import \"lib\")\n(use Init Nat)\n(use lib)\n(fn c ((b B)) Nat (B.get b))\n";
         let (root, l) = closure(&[("lib/mod.req.shard", view), ("lib/lib.shard", imp), ("app.shard", app)], "");
         let _ = std::fs::remove_dir_all(root);
         assert!(l.t.unread.is_empty(), "{:?}", l.t.unread);
@@ -734,11 +736,13 @@ type B 0 (B.mk A Nat)
     #[test]
     fn plain_reader_names() {
         let lib = r#"
+(use Init Int)
 (type Stack (Mk Int))
 (fn push ((n Int) (s Stack)) Stack (match s ((Mk k) (Mk (+ k n)))))
 "#;
         let app = r#"
 (import "lib.shard")
+(use Init Int)
 (use a.lib)
 (use a.lib.Stack)
 (fn top ((s Stack)) Int (match s ((Mk k) k)))
@@ -779,6 +783,7 @@ type Stack 0 (Stack.Mk Int)
 (def Fin.val - ((i k) (x k)) (Fin 0 i x))
 "#;
         let app = r#"
+(use Init Bool Fin Int List Nat)
 (use Init.List cons nil)
 (fn pred ((n Nat)) Nat (- n 1))
 (fn half ((x Int)) Int (/ x 2))
@@ -819,6 +824,7 @@ type Stack 0 (Stack.Mk Int)
     #[test]
     fn plain_reader_reads_an_instance() {
         let app = r#"
+(use Init Int)
 (type (L T) (N) (C T (L T)))
 (fn each ((f (-> Int Int)) (xs (L Int))) (L Int) (match xs (N N) ((C x t) (C (f x) (each f t)))))
 (fn inc ((x Int)) Int (+ x 1))
@@ -853,6 +859,7 @@ type L 1 (L.N) (L.C ?0 (L ?0))
     #[test]
     fn plain_reader_reads_at_what_is_stated() {
         let app = r#"
+(use Init Int)
 (fn pick ((a Type) (d a) (f (-> Int a)) (x Int)) a (if (< x 0) d (f x)))
 (fn go ((x Int)) Int (pick (- 1 2) (fun ((y Int)) Int (+ y 1)) x))
 "#;
@@ -876,6 +883,7 @@ fn go.lam_1 0 (Int) Int (+ #0 1)
     #[test]
     fn plain_reader_reads_at_a_stated_binding_and_an_expected_type() {
         let app = r#"
+(use Init Int)
 (type (L T) (N) (C T (L T)))
 (fn idf ((y Int)) Int y)
 (fn pick2 ((a Type) (d a) (e a) (p (-> Int Int)) (x Int)) a (if (< (p x) 0) d e))
@@ -910,6 +918,7 @@ type P 2 (P.MkP ?0 ?1)
     #[test]
     fn plain_reader_wants_a_lambdas_result() {
         let app = r#"
+(use Init Int)
 (fn twice ((f (-> Int Int)) (x Int)) Int (f (f x)))
 (fn go ((x Int)) Int (twice (fun ((y Int)) (+ y 1)) x))
 "#;
@@ -923,6 +932,7 @@ type P 2 (P.MkP ?0 ?1)
     #[test]
     fn plain_reader_names_what_it_leaves() {
         let app = r#"
+(use Init Int)
 (type Coin (H) (T))
 (derive Coin eq)
 (fn inc ((x Int)) Int (+ x 1))
@@ -944,6 +954,7 @@ type Coin 0 (Coin.H) (Coin.T)
     #[test]
     fn plain_reader_reads_a_structure() {
         let lib = r#"
+(use Init Nat)
 (inductive Even () (-> Nat Prop)
   (zero (Even 0))
   (step (forall ((n Nat)) (-> (Even n) (Even (+ n 2))))))
@@ -953,6 +964,7 @@ type Coin 0 (Coin.H) (Coin.T)
 "#;
         let app = r#"
 (import "lib.shard")
+(use Init Eq Int Nat)
 (use a.lib)
 (structure Span () (lo Nat) (hi Nat) (ok (<= lo hi)))
 (structure Box ((a Type) (p Prop)) (val a) (h p) (len Nat))
@@ -999,6 +1011,7 @@ type Coin 0 (Coin.H) (Coin.T)
     #[test]
     fn plain_reader_leaves_a_package() {
         let app = r#"
+(use Init Int Nat)
 (structure In () (k Nat))
 (structure Op () (i In) (ok (= 1 1)) (f (-> Int Int)) (k Int))
 (structure Held () (op Op) (n Int))
@@ -1017,6 +1030,7 @@ type Coin 0 (Coin.H) (Coin.T)
     #[test]
     fn plain_reader_reads_a_quantified_proof_field() {
         let app = r#"
+(use Init Nat)
 (structure Q () (n Nat) (h (forall ((p Prop)) (-> p p))) (g (forall ((P (-> Nat Prop)) (k Nat)) (-> (P k) (P k)))))
 (fn q_n ((q Q)) Nat (Q.n q))
 "#;
@@ -1035,6 +1049,7 @@ type Coin 0 (Coin.H) (Coin.T)
         let lib = "(def Fact () Prop (= 1 1))\n";
         let app = r#"
 (import "lib.shard")
+(use Init Int Nat)
 (use lib)
 (structure A () (f (-> (= 1 1) Nat)) (k Nat))
 (structure H () (f (-> (-> Nat Nat) Nat)))
@@ -1061,7 +1076,7 @@ type Coin 0 (Coin.H) (Coin.T)
     /// fields at the one before, reads at once.
     #[test]
     fn plain_reader_reads_a_chain_of_structures_once() {
-        let mut app = String::from("(structure S0 () (n Nat))\n");
+        let mut app = String::from("(use Init Nat)\n(structure S0 () (n Nat))\n");
         for i in 1..=20 {
             app.push_str(&format!("(structure S{i} () (a S{}) (b S{}))\n", i - 1, i - 1));
         }
@@ -1081,6 +1096,7 @@ type Coin 0 (Coin.H) (Coin.T)
     #[test]
     fn plain_reader_names_a_structure_it_does_not_read() {
         let app = r#"
+(use Init Int Nat)
 (inductive Col () Type (red Col) (green Col))
 (structure Pix () (c Col) (x Nat))
 (fn pix_x ((p Pix)) Nat (Pix.x p))

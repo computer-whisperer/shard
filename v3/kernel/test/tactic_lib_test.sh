@@ -98,6 +98,7 @@ checks=$((checks+1)); [ "$(grep -c '^TACTIC examples.tactic.use_split.[a-z_]* ex
 MC=$(basename "$C")
 cat > "$C/cite_lib.shard" <<'EOF'
 (import "../ast/sexpr.shard")
+(use Init Int List)
 (use Init.List cons nil)
 (use ast.sexpr)
 (use kernel.sym)
@@ -110,7 +111,7 @@ cat > "$C/cite_lib.shard" <<'EOF'
           (list (SSym (sym "exact"))
             (SList (list (SSym (sym "Nat.mul_one")) (SSym (sym "n"))))))))))
 EOF
-printf '%s\n' '(import "cite_lib.shard")' "(theorem back ((n Nat)) (= (* n 1) n) (auto (tactic $MC.cite_lib.solve)))" > "$C/cite_use.shard"
+printf '%s\n' '(import "cite_lib.shard")' '(use Init Nat)' "(theorem back ((n Nat)) (= (* n 1) n) (auto (tactic $MC.cite_lib.solve)))" > "$C/cite_use.shard"
 load --facts "$OUT/facts_before.txt" "$C/cite_use.shard" > "$OUT/citeC0.txt" 2>&1
 checks=$((checks+1)); { [ -s "$OUT/facts_before.txt" ] && ! grep -q 'Nat.mul_one' "$OUT/facts_before.txt"; } || bad "the file's own demand holds the lemma its library cites: step (7) tests nothing"
 prove "$C/cite_use.shard" > "$OUT/proveC.txt" 2>&1

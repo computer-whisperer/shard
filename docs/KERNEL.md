@@ -512,7 +512,7 @@ adds 2,500 (`DECISIONS.md`, Measured).
 | `export_pin_mismatch` | the export's first line names another Lean commit, exporter or format |
 | `init_index_stale` | no index, or one built over another byte count |
 | `init_unavailable` | the load was given no export: no file loads |
-| `bad_import` | `(import Init)`: no line says that a file sees Init; the message says to delete it |
+| `bad_import` | `(import Init)`: Lean's library is no file; the message says to cite a name of it in full or to open it, `(use Init NAME…)` |
 | `init_refused` | K did not accept a record; its verdict follows |
 
 ### The replay gate

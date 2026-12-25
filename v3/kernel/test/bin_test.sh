@@ -125,6 +125,7 @@ sed 's/^    ((Print cs) (write_line (Bytes.ofList (bytes_of cs)) w))$/    ((Prin
 grep -q '(_ (write_line (Bytes.ofList (bytes_of cs)) w))))' "$ROOT/examples/calc/calc_main.shard" || bad "the duplicated-write variant was not written"
 cat > "$ROOT/examples/calc/calc_bin.shard" <<'EOF'
 (import "calc_main.shard")
+(use Init Eq)
 (use examples.calc.calc_main)
 (use std.host)
 (theorem main_total ((w World)) (= (main w) (main w)) (exact (Eq.refl (main w))))

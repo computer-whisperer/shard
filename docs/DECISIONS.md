@@ -186,14 +186,17 @@ entries are explained under "Measured" at the end.
     (`examples/tactic/use_split.auto.shard`, `models/x86/buffers_facts.auto.shard`), as
     `examples/auto/descent.auto.shard` and `v3/search/test/expected*.txt` had been.
     A sidecar's names still count as its file's own, as before.
-  - THE MIGRATION'S READING is by a file's own content, with no flag and no field: a file
-    with no open of `Init` has `OpenAll Anon` appended to its opens (`loader.shard`
-    `fx_opens`; the Rust reader's `opens_init`), which is the old reading exactly — the
-    candidates' multiset among it, which a file's policy key sums (a first cut gave the
-    bare name twice and moved the key of every file that `trusts`). Files are converted
-    one by one, each checked by an ordinary load, and the reading is deleted when the last
-    source has its line. Not a flag on the commands: it would have gone through the load,
-    every fresh start of one, the view and three tools, to be deleted again.
+  - THE SOURCES WERE CONVERTED UNDER A SECOND READING, NOW GONE: a file with no open of
+    `Init` was read as every file had been, all of Lean's library open, by its own
+    content — `OpenAll Anon` appended to its opens, no flag and no field —, so that files
+    could be converted one by one, each checked by an ordinary load; not a flag on the
+    commands, which would have gone through the load, every fresh start of one, the view
+    and three tools, to be deleted again. Deleted when the last source had its line. What
+    its end showed and the conversion's loads had not: the base module's own text
+    (`ast/base.shard`, the three bit operators on integers, a module the loader reads
+    from a literal) had no line and cited `Int` bare — every checked load that used one
+    of the operators failed, a build's read, which never loads the base, did not —; it
+    cites Lean's library in full.
   - THE LINES WERE WRITTEN BY A SCRIPT, kept outside the tree: a walk of each source by the
     grammar — a binder, a pattern's variable, a name a proof step introduces and a form's
     keyword are no citations; a pattern's constructor, a `let`'s stated type and a
@@ -204,8 +207,8 @@ entries are explained under "Measured" at the end.
     that turns from a definition into a program alone would show there), and of 1,246
     items removed one at a time a load changes for all but 88 — 60 an implementation's
     item that its view's line opens too, the rest loads that end before the citation or
-    never read it. Left without a line: 62 files of pins whose subject is how a name
-    resolves, which the end of the migration's reading rewrites.
+    never read it. The 62 files of pins whose subject is how a name resolves were
+    converted by hand, each for what it tests.
   - A `use` LINE'S WORDS CITE NOTHING. The loader collects, before a file's first
     declaration, the names its tokens could cite of Lean's library, and a line's items
     were tokens: `(use Init Eq if_pos)` made a build's read fetch `Eq` and the theorem
@@ -214,9 +217,35 @@ entries are explained under "Measured" at the end.
     The collection passes a `use` form over (`loader.shard` `form_tokens`); the table
     lost one line instead, Lean's `id`, which no source cites — a binder of that name had
     asked for it while every name was open.
-  - AN IMPLEMENTATION IS READ AFTER ITS VIEW'S FORMS, so what its view's lines open is open
-    in it, the `use` of `Init` among them: found by the conversion and left as it is, the
-    fork being the view's text and then the implementation's. An implementation's line
+  - AN ITEM NOTHING NEEDS IS REPORTED, so that a line stays exact: `UNUSED M
+    use=Init(ITEM)` where no token of the file or of its sidecar's blocks is, under the
+    item, a declaration of Lean's library the load holds (`loader.shard` `unused_items`);
+    an item that names nothing at all is such an item, and is not refused. By tokens, as
+    the report of an unused `use` is: a binder spelled like a declaration can keep an
+    item, never drop one. A load that reads programs alone judges none — it fetches
+    nothing a proof alone cites, and would report every item a proof needs —, nor one that
+    took a proof by a record (`--proved`), for the same reason (found by `proved_test.sh`).
+    A token `@NAME` is the name: the report had read it with its mark, and so had the
+    older report of an unused `use`. Over the toolchain's own 80 modules the report is
+    empty: the script's lines are exact by the loader's judgment, which is not the
+    script's.
+  - A STATE A PROGRAM STARTS OVER A SESSION OPENS OF LEAN'S LIBRARY WHAT ITS CALLER NAMES
+    (`proof_start`; `scope.shard` `VisAll`, which now holds the load's table of Lean's
+    names). It had been a scope with everything open and no knowledge of which names
+    are Lean's, so `term_source` wrote them bare from it — and a build program puts that
+    text into a module it makes in memory (`claim_build.shard`, the file function's term;
+    `stop_walk.shard`, the facts of a meaning), where no line opens anything: every claim
+    build that writes a file failed once the old reading was gone, and a meaning's facts
+    read only because the claims happened to open `List` and `Nat`. Not a line in the
+    made module, and not a second spelling mode in `term_source`: the rule a file has is
+    the rule a scratch state has, and the text written from a state that opens nothing
+    is the one that reads anywhere. A program that wants Lean's names bare in such a
+    state gives the empty prefix among its opens.
+  - TWO REFUSALS NAMED A SPELLING THE RULE REFUSES and name the full one: a bare `true`
+    (`write Init.Bool.true`), and the engines' `tmod` (`Init.Int.tmod`).
+  - AN IMPLEMENTATION IS READ AFTER ITS VIEW'S LEADING DIRECTIVES, so what those open is
+    open in it, the `use` of `Init` among them: found by the conversion and left as it is,
+    the fork being the view's context and then the implementation's text. An implementation's line
     still names what its own text cites; an item it shares with its view is the one kind
     of item whose removal no load shows.
 - A `type` opens its constructors for its own file; `(use M)` opens none, `(use M.T)` does — a

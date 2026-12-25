@@ -1973,19 +1973,18 @@ admitted that the logic does not derive.
     full, written `(char "x")`, tied to Lean's in a file apart; and the function set put
     for the text module is agreed in outline. Built of it (`LANGUAGE.md`, "`Init`";
     `DECISIONS.md`, Files, modules and views): the rule, in the loader's three readings and
-    in the Rust reader, for a file that opens `Init` by a line; a file that has no such line
-    is read as before — the migration's reading, which ends when every source has its line;
-    and the line itself in the sources of the tree, exact, written by a script and held by
-    the loader's records of every file before and after — all but the pins whose subject
-    is how a name resolves, the sources a test writes and the documents' examples.
+    in the Rust reader, for every file — the reading every file had before, all of Lean's
+    library open, stood beside it for a file with no line while the sources were converted,
+    and is gone —; and the line itself in every source of the tree, exact, written by a
+    script and held by the loader's records of every file before and after, and from now on
+    by its report of an item nothing needs.
     THE AGENT'S DEPARTURE, said to the owner with the build and answered by no word yet:
     there is NO IMPORT LINE for Lean's library. The owner's words name "import and use
     lines", and the agent had said it would spell the import `(import Init)`; built, the
     library is visible from every file and `(import Init)` is refused — it is no file, the
     language's own forms are defined on it, and source a tool writes must be able to name
-    it in a file that opens nothing. A file writes one line, the `use`. Not built: the
-    end of the migration's reading; `String`, `Char`,
-    the literal form, the functions, the tie. Not ruled, the agent's and to be reported:
+    it in a file that opens nothing. A file writes one line, the `use`. Not built:
+    `String`, `Char`, the literal form, the functions, the tie. Not ruled, the agent's and to be reported:
     that the text module's directory becomes `std/string` and holds both types; what the
     functions are beyond the set put. The agent's, reported with the lines: a claim's
     line names what the claim cites and NOTHING for the proofs kept beside it — every

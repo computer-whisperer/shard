@@ -66,11 +66,11 @@ for f in $MADE; do
 done
 # the forms: a recursion's fact is split by induction on its list, every other argument under
 # the `forall`; a match's by cases; the kit's first function stated after the ones it calls
-checks=$((checks+1)); grep -q "^fact: (theorem sep_each_stops ((a1 (List (List Nat)))) (forall ((a0 (List Nat)) (x os.world.World) (w os.world.World)) .* (auto walk (stops) (induct a1)))\$" "$OUT/run.txt" || bad "sep_each's fact is not an induction on its list with its other argument under the forall"
+checks=$((checks+1)); grep -q "^fact: (theorem sep_each_stops ((a1 (Init.List (Init.List Init.Nat)))) (forall ((a0 (Init.List Init.Nat)) (x os.world.World) (w os.world.World)) .* (auto walk (stops) (induct a1)))\$" "$OUT/run.txt" || bad "sep_each's fact is not an induction on its list with its other argument under the forall"
 checks=$((checks+1)); grep -q "^fact: (theorem head_or_stops .* (auto walk (stops) (cases a0)))\$" "$OUT/run.txt" || bad "head_or's fact is not split by cases"
-checks=$((checks+1)); grep -q "^fact: (theorem pre_stops () (forall ((x os.world.World) (a1 (List Nat)) (w os.world.World)) .*(= ($S.pre x a1) w))) (auto walk (stops)))\$" "$OUT/run.txt" || bad "pre's fact does not take the World first"
+checks=$((checks+1)); grep -q "^fact: (theorem pre_stops () (forall ((x os.world.World) (a1 (Init.List Init.Nat)) (w os.world.World)) .*(= ($S.pre x a1) w))) (auto walk (stops)))\$" "$OUT/run.txt" || bad "pre's fact does not take the World first"
 checks=$((checks+1)); [ "$(grep -n '^fact: (theorem both_stops ' "$OUT/run.txt" | cut -d: -f1)" -gt "$(grep -n '^fact: (theorem sep_each_stops ' "$OUT/run.txt" | cut -d: -f1)" ] 2>/dev/null || bad "both's fact is not stated after the facts of the functions it calls"
-checks=$((checks+1)); grep -q "^fact: (theorem ends_status ((a0 (List (List Nat)))) (forall ((x os.world.World)) (= (Init.Prod.fst ($S.ends a0 x)) (models.x86.word.w64 3))) (auto walk (stops) (cases a0)))\$" "$OUT/run.txt" || bad "the status fact of ends is not the word 3 by cases"
+checks=$((checks+1)); grep -q "^fact: (theorem ends_status ((a0 (Init.List (Init.List Init.Nat)))) (forall ((x os.world.World)) (= (Init.Prod.fst ($S.ends a0 x)) (models.x86.word.w64 3))) (auto walk (stops) (cases a0)))\$" "$OUT/run.txt" || bad "the status fact of ends is not the word 3 by cases"
 
 # no fact stated, with the reason; a function that is not one of a World, and one whose
 # status is not one closed word, passed over

@@ -393,7 +393,11 @@ shown. A step takes a proof state and a goal and gives the next state and the go
 ```
 
 Built. `proof_start` and `goal_new` are not in the first draft of this section: a proof state
-came only from a theorem being added (§4.3). They are what a program works terms with before it
+came only from a theorem being added (§4.3). A state so started opens of Lean's library what
+its caller names — the empty prefix among `opens` opens all of it, as `(use Init)` does in a
+file — and otherwise cites it in full, `Init.NAME`; a term `term_source` writes from a state
+that opens none of it reads in any file, which is what a program wants of a text it puts
+into a module it makes. They are what a program works terms with before it
 states anything, and how it makes a goal of its own — a lemma it wants proved on the way.
 `goal_open` answers the hypotheses as locals of the state it returns, and the target over them.
 In that state those hypotheses are what is in scope by name, and nothing an earlier opening

@@ -49,8 +49,8 @@ built to break it. It is not proven.
 
 **Init, Lean's library as the base.** `v3/export.sh` builds Lean v4.33.1 and exports its `Init`
 library as text. Every source file sees all of it — and cites a name of it in full,
-`Init.NAME`, or bare under a `use` of `Init` that opens it (`LAW.md` §6, 66; until every source
-has its line, a file without one is read with all of it open) —, and a load gives K
+`Init.NAME`, or bare under a `use` of `Init` that opens it, a line every source writes for
+exactly the names it cites (`LAW.md` §6, 66) —, and a load gives K
 only the part of Init the file cites. Where the full replay of Init has left its record
 beside the export — on a development machine once it has run the replay, in a CI job from
 an earlier job's replay of the same export — a theorem enters by its statement and its
@@ -101,10 +101,10 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,465 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,467 functions the loader's binary is made of
 — its command, K, everything behind the toolchain's view, the search's library with it, and
 the library's text module —,
-10,347 are definitions in the logic — 4,792 of them the rows of one generated table, 5,555
+10,349 are definitions in the logic — 4,792 of them the rows of one generated table, 5,557
 written, all of K's among them —, and the other 118
 are type-checked and run as programs, all of the search's library and five calls of the
 view over it — the four that start a search and go on with one, and the one that gives a

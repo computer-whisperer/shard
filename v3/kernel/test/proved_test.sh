@@ -126,8 +126,8 @@ check "under another instance budget a record stood: $(files_line "$out")" hasnt
 
 # ---- a file that sees a view, a sealed directory, and the link ----------------------------------
 V=$T/v; cp -r v3/pins/kept "$V"; KV=$T/kv; mkdir "$KV"
-printf '%s\n' '(theorem le_plain ((a Nat) (b Nat) (h (< a b))) (<= a b) (exact (Nat.le_of_lt h)))' > "$V/facts.shard"
-printf '%s\n' '(import "facts.shard")' '(import "lib")' '(use lib)' '(theorem seen ((a Nat) (b Nat) (h (< a b))) (<= a b) (exact (Nat.le_of_lt h)))' '(theorem t ((s Stack)) (Eq s s) (exact (stack_refl s)))' > "$V/seer.shard"
+printf '%s\n' '(use Init Nat)' '(theorem le_plain ((a Nat) (b Nat) (h (< a b))) (<= a b) (exact (Nat.le_of_lt h)))' > "$V/facts.shard"
+printf '%s\n' '(import "facts.shard")' '(import "lib")' '(use Init Eq Nat)' '(use lib)' '(theorem seen ((a Nat) (b Nat) (h (< a b))) (<= a b) (exact (Nat.le_of_lt h)))' '(theorem t ((s Stack)) (Eq s s) (exact (stack_refl s)))' > "$V/seer.shard"
 linked=$(load --root "$V" $INIT --link "$V/seer.shard" "$V/lib"); rc=$?
 check "a file that sees a view does not link beside the view's directory (exit $rc)" [ "$rc" = 0 ]
 check "the link without --proved makes no LINK record of the theorem that rests on the view" grep -q '^LINK seer\.t ' <<< "$linked"

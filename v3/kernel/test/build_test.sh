@@ -28,6 +28,7 @@ ROOT=$SCRATCH/p; SRC=$ROOT/kernel/main.shard; OTHER=$ROOT/kernel/other.shard; OU
 mkdir -p "$ROOT/kernel" "$SCRATCH/stub"
 cat > "$SRC" <<'EOF'
 (import "../std/bytes.shard")
+(use Init ByteArray Int)
 (type World (World Int))
 (extern write_line ((bytes ByteArray) (w World)) World)
 (fn main ((w World)) World (write_line (std.bytes.Bytes.ofNats (std.text.Text.toUTF8 "version one")) w))
@@ -92,6 +93,7 @@ checks=$((checks+1)); [ "$rc" = 0 ] && current || { bad "a source touched and no
 # refuses it and `main`, which calls it, so there is nothing to emit from
 cat > "$SRC" <<'EOF'
 (import "../std/bytes.shard")
+(use Init ByteArray Int List Nat)
 (type World (World Int))
 (extern write_line ((bytes ByteArray) (w World)) World)
 (fn kind () (List Nat) "unchecked")

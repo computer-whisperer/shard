@@ -180,14 +180,13 @@ language's own forms turn on no line: a numeral, a string, `(= a b)`, `(+ a b)`,
 tool writes into source — a derived function, a measure's pair —, which is cited in full.
 A line is EXACT: it names the first components the file cites bare and no others, and the
 names of the blocks the file's sidecar holds count as the file's own, as for any `use`. An
-implementation is read after its view's forms, so what its view's lines open is open in it;
-its own line names what its own text cites all the same.
-THE MIGRATION'S READING, which ends next: a file with NO `use` of `Init`
-is read as every file was, all of Lean's library open, as if its last directive were
-`(use Init)`; a file that has one is read by its lines. Every source of the tree that cites
-a name of Lean's library bare has its line, but for the pins whose subject is how a name
-resolves (62 files under `v3/pins`), the sources a test script writes and the documents'
-examples. Nothing is loaded
+implementation is read after its view's leading directives, so what those open is open in
+it; its own line names what its own text cites all the same.
+A file with NO `use` of `Init` has no name of Lean's library open: it cites each in full or
+cites none. An item of a line that nothing needs is reported, `UNUSED M use=Init(ITEM)`
+(below, `use`). The same holds of a state a program starts over a session with no file
+(`proof_start`, `META.md` §4): it opens of Lean's library what its caller names, and what
+is written from one that opens none reads in any file. Nothing is loaded
 wholesale: before a file's
 first declaration the loader collects the names its forms and its stored proofs mention, adds a
 fixed set of names the toolchain itself builds on (the elaborator's, the proof steps', the
@@ -339,10 +338,14 @@ name under its type, so opening a module does not open the constructors of its t
 bare `TPlus` is `unbound_name` in a `fn` and `unknown_constant` in a `def`. In the same way
 `(use Init.Bool)` opens `true` and `false`, which are otherwise `Bool.true` and `Bool.false`; a
 bare `true` without it is `unknown_constant: true: Init's constructor is Bool.true — write
-Bool.true, or open the namespace with (use Init.Bool)` (pin `bool_bare`).
+Init.Bool.true, or open the namespace with (use Init.Bool)` (pin `bool_bare`).
 Besides, every `type` a file declares opens its constructors for that whole file. A `(use PREFIX)`
 that no name in the file could need is reported as `UNUSED MODULE use=PREFIX,…` (an Init namespace
-is listed without `Init.`); it is not an error. The names of the blocks the file's sidecar holds
+is listed without `Init.`); it is not an error. So is an ITEM of a `use` of `Init` under which
+no token of the file is a declaration of Lean's library, as `use=Init(ITEM)`: a line is to be
+exact, and an item that names nothing at all is reported so and not refused. A load that
+reads programs alone, or that took a proof by a record (`--proved`), judges no item: it
+fetches nothing that only a proof it passed over cites. The names of the blocks the file's sidecar holds
 count as the file's own (pins `use_unused`, `use_sidecar`). The names of a proof a build gives to
 one of the file's `auto`s do not: a claim's report can name a line that only the proofs kept
 beside it need (`LAW.md` §6, 62; `OPEN.md` §1), so no line of a claim is deleted on the report
@@ -406,8 +409,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,465
-  functions — 4,792 of them the rows of a generated table —, it holds 10,347 as definitions. The
+  module —, 10,467
+  functions — 4,792 of them the rows of a generated table —, it holds 10,349 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call

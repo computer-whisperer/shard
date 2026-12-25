@@ -36,12 +36,12 @@ lacks() {   # WHAT REGEX
 # the test's own sources. step.shard and latefile.shard are the first roots of the load: what
 # each needs of Init — the lemmas a step builds on, a lemma cited after a file import that
 # follows a declaration — is fetched for it, nothing a root after them fetches being in the
-# environment yet. named.shard writes the line that says a file sees Init
-printf '%s\n' '(theorem t ((a Nat) (b Nat) (h (Eq a b))) (Eq a b) (by (rw h) rfl))' > "$SCRATCH/step.shard"
-printf '%s\n' '(fn twice ((n Nat)) Nat (+ n n))' > "$SCRATCH/far.shard"
-printf '%s\n' '(theorem a () (Eq 1 1) (exact (Eq.refl 1)))' '(import "far.shard")' '(theorem t ((n Nat) (h (Not (Eq n 0)))) (Nat.lt (Nat.sub n 1) n) (exact (Nat.sub_one_lt h)))' > "$SCRATCH/latefile.shard"
+# environment yet. named.shard writes an import of Init, which is no file
+printf '%s\n' '(use Init Eq Nat)' '(theorem t ((a Nat) (b Nat) (h (Eq a b))) (Eq a b) (by (rw h) rfl))' > "$SCRATCH/step.shard"
+printf '%s\n' '(use Init Nat)' '(fn twice ((n Nat)) Nat (+ n n))' > "$SCRATCH/far.shard"
+printf '%s\n' '(use Init Eq Nat Not)' '(theorem a () (Eq 1 1) (exact (Eq.refl 1)))' '(import "far.shard")' '(theorem t ((n Nat) (h (Not (Eq n 0)))) (Nat.lt (Nat.sub n 1) n) (exact (Nat.sub_one_lt h)))' > "$SCRATCH/latefile.shard"
 printf '%s\n' '(import Init)' '(theorem t () (Eq 1 1) (exact (Eq.refl 1)))' > "$SCRATCH/named.shard"
-printf '%s\n' '(fn f ((n Nat)) Nat (+ 1 (g n)))' '(fn g ((n Nat)) Nat (Nat.add n "one"))' > "$SCRATCH/parked.shard"
+printf '%s\n' '(use Init Nat)' '(fn f ((n Nat)) Nat (+ 1 (g n)))' '(fn g ((n Nat)) Nat (Nat.add n "one"))' > "$SCRATCH/parked.shard"
 printf '%s\n' '(class Foo () Nat 1)' > "$SCRATCH/class.shard"
 
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT "$SCRATCH/step.shard" "$SCRATCH/latefile.shard" \
@@ -117,8 +117,8 @@ has "instance: the refusal does not say what stands in its place" "reserved_inst
 has "class: the refusal does not say what stands in its place" "$S/class.shard" \
   "^READ-ERROR $S/class\.shard reserved_form: class: there are no user classes and no instance declarations: "
 lacks "a refusal that answers with a phase or a deferral" "(: phase [0-9]|is deferred)"
-has "a bare true: the refusal does not say to write Bool.true or (use Init.Bool)" "bool_bare" \
-  "^REFUSE pins\.loader\.bool_bare\.main\.is_zero unknown_constant: true: Init's constructor is Bool\.true — write Bool\.true, or open the namespace with \(use Init\.Bool\)$"
+has "a bare true: the refusal does not say to write Init.Bool.true or (use Init.Bool)" "bool_bare" \
+  "^REFUSE pins\.loader\.bool_bare\.main\.is_zero unknown_constant: true: Init's constructor is Bool\.true — write Init\.Bool\.true, or open the namespace with \(use Init\.Bool\)$"
 has "a function that calls a refused one: not refused with the callee named" "$S.parked" \
   "^REFUSE $S\.parked\.f callee_undeclared: g: a function of this file that has no declaration — it was refused, so this one does not read$"
 lacks "a parked function labelled mutual_recursion" "why=mutual_recursion"

@@ -1086,25 +1086,15 @@
 ;; view, under the implementation file with its own sidecar's entries
 (fn fx_as_impl ((f Fx) (ifile (List (List Int))) (autos (List Auto))) Fx
   (with Fx f (view false) (impl true) (parts ifile) (autos autos)))
-(fn fx_scope ((l Load) (f Fx)) Scope
-  (scope_of (Fx.ident f) (Fx.module f) (fx_opens f)
-    (VisOnly (Fx.vis f) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
 ;; LEAN'S LIBRARY IS OPEN IN NO FILE BUT BY ITS LINES: a name of it is cited in full,
 ;; `Init.NAME`, or bare under a `use` of `Init` — `(use Init Nat List)`, `(use Init)` — which
-;; is the prefix `Anon` among a file's opens. THE MIGRATION, until every source says so: a
-;; file with NO open of `Init` is read as every file was, every name of Lean's library open,
-;; as if its last directive were `(use Init)`. A file that opens `Init` is read by its lines
-(fn fx_opens ((f Fx)) (List Open)
-  (if (opens_init (Fx.opened f)) (Fx.opened f) (append (Fx.opened f) (list (open_all Anon)))))
-(fn opens_init ((os (List Open))) Bool
-  (measure (struct os))
-  (match os
-    (nil false)
-    ((cons (OpenAll Anon _) _) true)
-    ((cons (OpenSome Anon _ _) _) true)
-    ((cons _ r) (opens_init r))))
+;; is the prefix `Anon` among a file's opens (scope.shard bare_cited). A file with no such
+;; line has no name of it open
+(fn fx_scope ((l Load) (f Fx)) Scope
+  (scope_of (Fx.ident f) (Fx.module f) (Fx.opened f)
+    (VisOnly (Fx.vis f) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
 ;; the scope of a module the load holds, as its file left it: what a form put into that file
-;; now would be read in (its opens kept as the scope had them: fx_opens)
+;; now would be read in
 (fn loaded_scope ((l Load) (m Loaded)) Scope
   (scope_of (Loaded.ident m) (Loaded.path m) (Loaded.opened m)
     (VisOnly (Loaded.closure m) (Load.tbl l) (Load.pending l) (Load.derived l) (Load.inits l))))
@@ -1282,7 +1272,7 @@
   (trusted sc trusts a)))))
 (fn imported_decl ((sc Scope) (a Name)) Bool
   (match (sc_vis sc)
-    (VisAll true)
+    ((VisAll _) true)
     ((VisOnly _ _ _ _ inits)
      (match (ords_find inits a)
        ((some _) true)
@@ -3952,14 +3942,18 @@
     ((SList (cons (SSym x) args))
      (fields_unheld es sc env self args (head_unheld es sc env self x acc)))
     (_ acc)))
-;; a field type's head: Int and Nat are Init's unless the scope makes the name another's too;
-;; a type of the E table is unheld iff K does not hold it — the type being declared excepted
+;; a field type's head: Int and Nat are Init's where the file has that name of Lean's library
+;; open, unless the scope makes the name another's too — in a file that opens neither, the
+;; spelling is a type of the load's own or nothing, as any other is —; a type of the E table
+;; is unheld iff K does not hold it — the type being declared excepted
 (fn head_unheld ((es ESt) (sc Scope) (env CheckedEnv) (self Name) (x Symbol) (acc (List Name)))
   (List Name)
   (match (name_of_sym x)
     (none acc)
     ((some n)
-     (if (bool_or (name_eq n (n1 (sym "Int"))) (name_eq n (n1 (sym "Nat"))))
+     (if
+       (bool_and (bool_or (name_eq n (n1 (sym "Int"))) (name_eq n (n1 (sym "Nat"))))
+         (lean_open sc n))
        (match (resolve (cx0 sc env nil nil) n)
          ((RName _ _) acc)
          (_ (cons Anon acc)))
@@ -4162,7 +4156,7 @@
                        (append t
                          (append (utf8 ": Init's constructor is Bool.")
                            (append t
-                             (append (utf8 " — write Bool.")
+                             (append (utf8 " — write Init.Bool.")
                                (append t (utf8 ", or open the namespace with (use Init.Bool)"))))))))
                    none))))))))))
 (fn lean_symbol_pointer ((t (List Int))) (Option Text)
@@ -5468,7 +5462,7 @@
         (fork fp)
         (ok true)
         (ident (Fx.ident f))
-        (opened (fx_opens f))))
+        (opened (Fx.opened f))))
     f
     dirs
     forms))
@@ -5982,7 +5976,12 @@
 ;; prefix is what stands above it (etable.shard cited_in_scope) — over every token rather
 ;; than every citation, so a binder or a pattern variable spelled like a declaration can
 ;; keep a line, never drop one; a line for the file's own module is never needed. Selective
-;; opens `(use P a b)` are not judged. Recorded as UNUSED, never a refusal.
+;; opens `(use P a b)` are not judged — but the ITEMS OF A `use` OF `Init`, which are to be
+;; exact (LAW.md §6, 66): an item is needed where some token under it is a declaration of
+;; Lean's library the load holds, and one that is not is listed as `Init(ITEM)` — a name
+;; that is in no library is such an item. A load that reads programs alone judges no item,
+;; nor one that has taken a proof by a record of its file's check (--proved): neither
+;; fetches what a proof it passes over cites. Recorded as UNUSED, never a refusal.
 ;; Cost: the E table's suffix index answers each token with its hits, and the native K
 ;; declarations are bucketed by last component once per file; only a prefix neither marks
 ;; pays the token scan against K's environment (`Init`'s bare names under `(use Init.T)`,
@@ -5999,7 +5998,33 @@
       ((needed
          (needed_k sc (Load.tbl l) (tok_buckets toks IMEmpty)
            (needed_e sc (Load.etab l) toks IMEmpty))))
-      (unused_go l sc (Fx.ident f) (uses_of dirs) toks needed nil))))
+      (append (unused_go l sc (Fx.ident f) (uses_of dirs) toks needed nil)
+        (if (bool_or (Load.unchecked l) (< 0 (Load.nproved l))) nil
+        (unused_items sc toks (init_items dirs)))))))
+;; the items of the `use` lines of `Init` among these directives
+(fn init_items ((dirs (List SExpr))) (List Symbol)
+  (measure (struct dirs))
+  (match dirs
+    (nil nil)
+    ((cons s r)
+     (match (form_of s)
+       ((FUse Anon ms) (append ms (init_items r)))
+       (_ (init_items r))))))
+;; those of the items under which no token is a declaration of Lean's library, each as the
+;; name `Init(ITEM)`
+(fn unused_items ((sc Scope) (toks (List Name)) (items (List Symbol))) (List Name)
+  (measure (struct items))
+  (match items
+    (nil nil)
+    ((cons i r)
+     (if (item_needed sc toks i) (unused_items sc toks r)
+     (cons (Str Anon (sym_append (sym "Init(") (sym_append i (sym ")")))) (unused_items sc toks r))))))
+(fn item_needed ((sc Scope) (toks (List Name)) (i Symbol)) Bool
+  (measure (struct toks))
+  (match toks
+    (nil false)
+    ((cons t r)
+     (if (bool_and (first_component_in t (list i)) (lean_named sc t)) true (item_needed sc r i)))))
 (fn uses_of ((dirs (List SExpr))) (List Name)
   (measure (struct dirs))
   (match dirs
@@ -6118,10 +6143,12 @@
 (fn tok_add ((t Toks) (x Symbol)) Toks
   (match (name_of_sym x)
     (none t)
-    ((some n)
-     (match t
-       ((Toks seen ns)
-        (let ((k (name_key n))) (if (im_has seen k) t (Toks (im_insert seen k true) (cons n ns)))))))))
+    ((some n0)
+     ;; `@NAME` cites NAME: the mark of every argument written is no part of the name
+     (let ((n (init_strip_at n0)))
+       (match t
+         ((Toks seen ns)
+          (let ((k (name_key n))) (if (im_has seen k) t (Toks (im_insert seen k true) (cons n ns))))))))))
 ;; the tokens of a file's forms. A `use` line's words are a prefix and the first components
 ;; it opens, and cite nothing: `(use Init Eq if_pos)` asks no constant of Lean's library
 (fn form_tokens ((forms (List SExpr)) (t Toks)) Toks
