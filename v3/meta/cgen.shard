@@ -56,7 +56,7 @@
 (use ast.prog.ETerm)
 (use ast.prog.Prim)
 (use ast.prog.Prog)
-(use std.text)
+(use std.string)
 
 ;; ---- the output: a tree of fragments, flattened once per file --------------------------------
 (type CgDoc (CgS (List Int)) (CgCat CgDoc CgDoc))
@@ -92,7 +92,7 @@
     (Anon nil)
     ((Str Anon s) (cg_mangle (chars_of_sym s)))
     ((Str p s) (append (cg_name p) (append (utf8 "_x2e") (cg_mangle (chars_of_sym s)))))
-    ((Num p k) (append (cg_name p) (utf8 (Text.append "_j" (Text.ofInt k)))))))
+    ((Num p k) (append (cg_name p) (utf8 (String.append "_j" (String.ofInt k)))))))
 (fn cg_fname ((n Name)) (List Int) (append (utf8 "s_") (cg_name n)))
 ;; a name inside a C string literal
 (fn cg_cstr ((cs (List Int))) (List Int)
@@ -161,37 +161,37 @@
 ;; fixed and even, and with it the bit an `if` reads: a constructor named `World` that is the
 ;; second of its type (Init's own are at their roles' places by declaration). A cell's
 ;; fields: one more than the allocator's size classes reach. errs is newest first
-(fn cg_ctor_errs ((ds (List EDecl)) (errs (List Text))) (List Text)
+(fn cg_ctor_errs ((ds (List EDecl)) (errs (List String))) (List String)
   (measure (List.length ds))
   (match ds
     (nil errs)
     ((cons (EInd _ _ cs) r) (cg_ctor_errs r (cg_ctor_errs_in cs 0 errs)))
     ((cons _ r) (cg_ctor_errs r errs))))
-(fn cg_ctor_errs_in ((cs (List ECtorDef)) (i Int) (errs (List Text))) (List Text)
+(fn cg_ctor_errs_in ((cs (List ECtorDef)) (i Int) (errs (List String))) (List String)
   (measure (List.length cs))
   (match cs
     (nil errs)
     ((cons (ECtorDef c fs) r)
      (cg_ctor_errs_in r (+ i 1) (cg_wide_err c (List.length fs) (cg_role_err c i errs))))))
-(fn cg_role_err ((c Name) (i Int) (errs (List Text))) (List Text)
+(fn cg_role_err ((c Name) (i Int) (errs (List String))) (List String)
   (if (bool_and (= (lw_role c) 8) (= i 1))
     (cons
-      (Text.append "the constructor "
-        (Text.append (sym_str (name_sym c))
+      (String.append "the constructor "
+        (String.append (sym_str (name_sym c))
           " is the World's cell and must not be the second constructor of its type"))
       errs)
     errs))
 ;; the most fields a cell has: rt.h's RT_MAX_ARITY, which the generated text asserts
 (fn cg_max_fields () Int 125)
-(fn cg_wide_err ((c Name) (nf Int) (errs (List Text))) (List Text)
+(fn cg_wide_err ((c Name) (nf Int) (errs (List String))) (List String)
   (if (<= nf (cg_max_fields)) errs
   (cons
-    (Text.append "the constructor "
-      (Text.append (sym_str (name_sym c))
-        (Text.append " has "
-          (Text.append (Text.ofInt nf)
-            (Text.append " fields: a cell of the runtime holds at most "
-              (Text.ofInt (cg_max_fields)))))))
+    (String.append "the constructor "
+      (String.append (sym_str (name_sym c))
+        (String.append " has "
+          (String.append (String.ofInt nf)
+            (String.append " fields: a cell of the runtime holds at most "
+              (String.ofInt (cg_max_fields)))))))
     errs)))
 (fulfills cg_ctor_errs_in.dec_1 (by (intro p c fs r h) (rw h) (rw List.length_cons) (arith)))
 (fulfills cg_ctor_errs.dec_1 (by (intro p w1 w2 cs r h) (rw h) (rw List.length_cons) (arith)))
@@ -338,7 +338,7 @@
 ;; Init's names lower.shard keeps (its `lw_prim_kept`): the runtime's operation agrees with
 ;; each on the values E reaches, and answers a decision with the cell its role names
 ;; (`Nat.beq` true is the true cell, whichever Bool the program means)
-(fn cg_prim_rt ((code Int)) (Option Text)
+(fn cg_prim_rt ((code Int)) (Option String)
   (if (= code 0) (some "rt_int_eq")
   (if (= code 1) (some "rt_add")
   (if (= code 2) (some "rt_sub")
@@ -364,25 +364,25 @@
   (if (= code 35) (some "rt_le")
   none))))))))))))))))))))))))
 ;; the externs the runtime has a shim for, by the declared name's last component
-(fn cg_ext_rt ((x Name)) (Option Text)
+(fn cg_ext_rt ((x Name)) (Option String)
   (match x
     ((Str _ s)
      (let ((c (sym_str s)))
        (if
          (cg_ext_known c
            (list "get_args" "read_file" "read_range" "write" "write_line" "write_file" "exit"))
-         (some (Text.append "rt_" c))
+         (some (String.append "rt_" c))
          none)))
     (_ none)))
-(fn cg_ext_known ((c Text) (xs (List Text))) Bool
+(fn cg_ext_known ((c String) (xs (List String))) Bool
   (measure (struct xs))
   (match xs
     (nil false)
     ((cons x r) (if (= c x) true (cg_ext_known c r)))))
 
 ;; ---- atoms and right-hand sides; env is innermost first, the C names of the variables ---------
-(type CgR (CgOk CgDoc) (CgErr Text))
-(type CgRs (CgsOk (List CgDoc)) (CgsErr Text))
+(type CgR (CgOk CgDoc) (CgErr String))
+(type CgRs (CgsOk (List CgDoc)) (CgsErr String))
 
 ;; a numeral inside the runtime's small integers is a C constant; outside, parsed at run time
 ;; into a cell
@@ -432,7 +432,7 @@
 ;; (cg_binds) and stored by that name
 (fn cg_ctor ((c Name) (as (List ETerm)) (env (List (List Int))) (cx CgCx)) CgR
   (match (cg_tag_of cx c)
-    (none (CgErr (Text.append "an unknown constructor: " (sym_str (name_sym c)))))
+    (none (CgErr (String.append "an unknown constructor: " (sym_str (name_sym c)))))
     ((some tag)
      (match as
        (nil
@@ -491,13 +491,13 @@
        ((CgsOk ds) (CgOk (cg_apply (cg_fname f) ds)))))
     ((EPrim p as)
      (match (prim_find p)
-       (none (CgErr (Text.append "an unknown primitive: " (sym_str (name_sym p)))))
+       (none (CgErr (String.append "an unknown primitive: " (sym_str (name_sym p)))))
        ((some (Prim code _))
         (match (cg_prim_rt code)
           (none
             (CgErr
-              (Text.append "the primitive "
-                (Text.append (sym_str (name_sym p))
+              (String.append "the primitive "
+                (String.append (sym_str (name_sym p))
                   " has no operation in the runtime (not the restricted form)"))))
           ((some rt)
            (match (cg_atoms as env cx)
@@ -507,8 +507,8 @@
      (match (cg_ext_rt x)
        (none
          (CgErr
-           (Text.append "the extern "
-             (Text.append (sym_str (name_sym x)) " has no shim in the runtime"))))
+           (String.append "the extern "
+             (String.append (sym_str (name_sym x)) " has no shim in the runtime"))))
        ((some rt)
         (match (cg_atoms as env cx)
           ((CgsErr m) (CgErr m))
@@ -520,7 +520,7 @@
 ;; ---- statements: every body ends in a return, a goto or a trap --------------------------------
 ;; a let's C name: the depth, unique in its scope
 (fn cg_lname ((env (List (List Int)))) (List Int)
-  (utf8 (Text.append "v_" (Text.ofNat (List.length env)))))
+  (utf8 (String.append "v_" (String.ofNat (List.length env)))))
 (fn cg_return ((t ETerm) (env (List (List Int))) (cx CgCx) (ind Int)) CgR
   (match (cg_rhs t env cx)
     ((CgErr m) (CgErr m))
@@ -664,7 +664,7 @@
     ((PCtor c ps)
      (if (bool_not (cg_all_vars ps)) (CgErr "a nested pattern (not the restricted form)")
      (match (cg_tag_of cx c)
-       (none (CgErr (Text.append "an unknown constructor in a pattern: " (sym_str (name_sym c)))))
+       (none (CgErr (String.append "an unknown constructor in a pattern: " (sym_str (name_sym c)))))
        ((some tag)
         (match (cg_tail body (cg_field_env ps sn env 0) cx (+ ind 1))
           ((CgErr m) (CgErr m))
@@ -710,7 +710,7 @@
     (_ false)))
 (fulfills cg_all_vars.dec_1 (by (intro ps r h) (rw h) (rw List.length_cons) (arith)))
 (fn cg_field ((sn (List Int)) (i Int)) (List Int)
-  (append sn (utf8 (Text.append "f" (Text.ofInt i)))))
+  (append sn (utf8 (String.append "f" (String.ofInt i)))))
 (fn cg_field_env ((ps (List EPat)) (sn (List Int)) (env (List (List Int))) (i Int))
   (List (List Int))
   (measure (List.length ps))
@@ -761,9 +761,9 @@
     (cg_params n (+ i 1)))))
 (fulfills cg_params.dec_1 (by (intro p h) (apply natAbs_lt (arith) (arith))))
 ;; the parameters' C names innermost first: p_{n-1} … p_0
-(fn cg_param_env ((n Int)) (List Text)
+(fn cg_param_env ((n Int)) (List String)
   (measure (Int.natAbs n))
-  (if (< n 1) nil (cons (Text.append "p_" (Text.ofInt (- n 1))) (cg_param_env (- n 1)))))
+  (if (< n 1) nil (cons (String.append "p_" (String.ofInt (- n 1))) (cg_param_env (- n 1)))))
 (fulfills cg_param_env.dec_1 (by (intro n h) (apply natAbs_pred (arith))))
 (fn cg_proto ((n Name) (np Int)) CgDoc
   (cg_cat4 (cg_cat3 (CgS (utf8 "value_t ")) (CgS (cg_fname n)) (CgS (utf8 "("))) (cg_params np 0)
@@ -781,7 +781,7 @@
    (once Bool))
   CgR
   (match (cg_tail body (utf8_all (cg_param_env np)) (CgCx tags n np) 1)
-    ((CgErr m) (CgErr (Text.append m (Text.append " in " (sym_str (name_sym n))))))
+    ((CgErr m) (CgErr (String.append m (String.append " in " (sym_str (name_sym n))))))
     ((CgOk bd)
      (CgOk
        (cg_cat4
@@ -812,19 +812,19 @@
 ;; the functions of one part file
 (fn cg_part () Int 400)
 ;; what every unit opens with
-(fn cg_unit_head () Text "#include \"prog.h\"\n")
+(fn cg_unit_head () String "#include \"prog.h\"\n")
 (fn cg_part_name ((i Int)) (List Int)
   (utf8
-    (Text.append "p"
-      (Text.append
+    (String.append "p"
+      (String.append
         (if (< i 10) "000"
         (if (< i 100) "00"
         (if (< i 1000) "0"
         "")))
-        (Text.append (Text.ofInt i) ".c")))))
+        (String.append (String.ofInt i) ".c")))))
 ;; the state of the walk over the functions: the finished parts (newest first), the current
 ;; part's text and count, the next function's index, the refusals (newest first)
-(type CgSt (CgSt (List (Prod (List Int) (List Int))) CgDoc Int Int (List Text)))
+(type CgSt (CgSt (List (Prod (List Int) (List Int))) CgDoc Int Int (List String)))
 (fn cg_fns
   ((ds (List EDecl))
    (tags (IntMap (List (Prod Name (Prod Int Int)))))
@@ -900,18 +900,18 @@
 ;; the entry's refusal: `main` calls it on the World alone, so it is a function of one
 ;; parameter. What the loader's `--run` reads from the arguments into the parameters before
 ;; the World has no source in a binary
-(fn cg_entry_err ((ds (List EDecl)) (n Name)) (Option Text)
+(fn cg_entry_err ((ds (List EDecl)) (n Name)) (Option String)
   (measure (List.length ds))
   (match ds
-    (nil (some (Text.append "no fn " (Text.append (sym_str (name_sym n)) " to start from"))))
+    (nil (some (String.append "no fn " (String.append (sym_str (name_sym n)) " to start from"))))
     ((cons (EFn m _ ps _ _ _) r)
      (if (bool_not (name_eq m n)) (cg_entry_err r n)
      (if (= (List.length ps) 1) none
      (some
-       (Text.append (sym_str (name_sym n))
+       (String.append (sym_str (name_sym n))
          (if (< (List.length ps) 1) " takes no parameter: a binary's main takes the World"
-         (Text.append " takes "
-           (Text.append (Text.ofNat (List.length ps))
+         (String.append " takes "
+           (String.append (String.ofNat (List.length ps))
              " parameters: a binary's main takes the World alone (a main with parameters before the World runs under the loader's --run only)"))))))))
     ((cons _ r) (cg_entry_err r n))))
 (fulfills cg_entry_err.dec_1
@@ -973,7 +973,7 @@
 
 ;; a program in the restricted form and its entry: the files — `main.c`, `prog.h`, the parts —
 ;; and the count of functions; or every refusal
-(type CgRes (CgFiles (List (Prod (List Int) (List Int))) Int) (CgRefused (List Text)))
+(type CgRes (CgFiles (List (Prod (List Int) (List Int))) Int) (CgRefused (List String)))
 (fn cg_prog ((p Prog) (entry Name)) CgRes
   (match p
     ((Prog ds)

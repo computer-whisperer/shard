@@ -95,10 +95,10 @@ a class of Init).
 | `record` | `(record Mem (rep (Map Nat)))` (`v3/std/mem.shard`) | the constructor `MkMem`, an accessor `Mem.rep`, an updater `Mem.with_rep`; `(make Mem (rep …))` builds, `(with Mem m (rep …))` updates |
 | `structure` | `(structure Monoid ((a Type)) (op (-> a a a)) (unit a) (op_assoc (forall …)) …)` (`v3/examples/template/package.shard`) | fields that may be functions or proofs; `Monoid.mk`, `Monoid.op` |
 
-Values that run include `Nat`, `Int`, `Bool`, `List`, `Option`, `Prod`, the library's `Text`,
+Values that run include `Nat`, `Int`, `Bool`, `List`, `Option`, `Prod`, the library's `String`,
 `ByteArray`, `UInt8`, `Fin`, `Subtype` and the program's own types. A string literal is a
-`Text` (`v3/std/text`, which a file that holds a literal is given without an import); its bytes
-are `(Bytes.ofNats (Text.toUTF8 s))` (`v3/std/bytes.shard`; section 14 lists the library's functions). A proof
+`String` (`v3/std/string`, which a file that holds a literal is given without an import); its bytes
+are `(Bytes.ofNats (String.toUTF8 s))` (`v3/std/bytes.shard`; section 14 lists the library's functions). A proof
 field or argument is erased: `(Fin.mk i h)` runs as `i` (`v3/examples/path/path.shard`).
 
 ## 5. Functions, and what makes one a definition
@@ -237,6 +237,17 @@ the implementation is itself a definition (`tools.shardfmt.print.print`). A view
 or a `structure`; a structure with a proof field makes it a type that holds an invariant, which a
 consumer's proof has from a requirement and never from the structure
 (`v3/pins/loader/view_invariant`).
+
+What a view states in full (`def`, `structure`, `type`, `inductive`) is what its statements
+are written over, and a consumer's proof unfolds it; what a consumer's PROGRAM calls is a
+`sig fn`. A view's `def` has no program for a consumer — its `realize` stands in the
+implementation, and a consumer's function that calls one is refused `no_realization` —, so
+a function meant to be run is a signature with a requirement that says what it answers
+(`(sig fn Char.isDigit ((c Char)) Bool)` with `Char.isDigit_is` in `v3/std/string`). A
+structure the view states in full is built and taken apart by a consumer as any is, its
+proof field erased in the program. And a fact the implementation needs is a `requirement`
+it fulfills, never a `theorem` of the view: the check of an implementation does not hold
+the view's theorems (`OPEN.md` §1).
 
 ## 9. A binary and its contract
 
@@ -443,13 +454,13 @@ import and `use` that reach it; `a` and `b` are type parameters, which a call do
 | `Byte.ofNat` | `((n Nat)) UInt8` | `n mod 256` as a byte |
 | `UInt8.toNat` | `((b UInt8)) Nat` | a byte's number (Init's function, given its program here) |
 
-Bytes become a text by `Text.fromUTF8?`, and a text something `write` takes by `(Bytes.ofNats (Text.toUTF8 s))` (`v3/std/text`, below): this file names no text and imports no module, so that the proof libraries above it see no view by it.
+Bytes become a text by `String.fromUTF8?`, and a text something `write` takes by `(Bytes.ofNats (String.toUTF8 s))` (`v3/std/string`, below): this file names no text and imports no module, so that the proof libraries above it see no view by it.
 
-**`v3/std/text`**, a module behind a view: the library's own text. `(import "…/std/text")`
-names the DIRECTORY, and `(use std.text)` opens it. `Text` is opaque: a consumer makes one by the functions
+**`v3/std/string`**, a module behind a view: the library's own text. `(import "…/std/string")`
+names the DIRECTORY, and `(use std.string)` opens it. `String` is opaque: a consumer makes one by the functions
 below and knows it by its bytes, a `(List Nat)`. A string literal IS this type (`LAW.md` §6,
-61), and a file that holds one needs no import of the module — it writes `(use std.text)`
-where it NAMES the type or a function (`v3/examples/text/literal_main.shard`; `LANGUAGE.md`,
+61), and a file that holds one needs no import of the module — it writes `(use std.string)`
+where it NAMES the type or a function (`v3/examples/string/literal_main.shard`; `LANGUAGE.md`,
 "A string literal is the library's text"). The program of such a file runs with no directory named: a run, a dump, a build and
 `prove` link the module's implementation themselves, as they do for every view a program
 reaches (`LANGUAGE.md`, "Linked by reach"). A program whose root is not the tree's reads the library under the
@@ -459,34 +470,34 @@ An offset counts BYTES.
 
 | name | binders, result | does |
 |---|---|---|
-| `Text.fromUTF8` | `((bs (List Nat)) (h (Utf8 bs))) Text` | the text of bytes with the evidence that they are well-formed UTF-8; of bytes written out the evidence is `(utf8_ok_sound BYTES (Eq.refl Bool.true))`, K evaluating the view's decision |
-| `Text.fromUTF8?` | `((bs (List Nat))) (Option Text)` | the text of bytes decided where the program runs; `none` where they are no UTF-8 |
-| `Text.toUTF8` | `((s Text)) (List Nat)` | the text's bytes; `(Bytes.ofNats (Text.toUTF8 s))` is what `write` takes |
-| `Text.append` | `((s Text) (t Text)) Text` | the two texts, one after the other |
-| `Text.utf8ByteSize` | `((s Text)) Nat` | how many bytes |
-| `Text.beq` | `((s Text) (t Text)) Bool` | whether two texts are one |
-| `Text.decEq` | `((s Text) (t Text)) (Decidable (= s t))` | the decision of two texts' equality, which the view registers: `(if (= s t) X Y)` at two texts calls it; a proof takes it by cases, `(cases (Text.decEq s t) ((isFalse (h) …) (isTrue (h) …)))` |
-| `Text.ofNat`, `Text.ofInt` | `((n Nat)) Text`, `((i Int)) Text` | a number's decimal digits, a `-` before a negative one |
-| `Text.startsWith`, `Text.endsWith` | `((s Text) (p Text)) Bool` | whether `s` begins, or ends, with `p` |
-| `Text.dropPrefix?`, `Text.dropSuffix?` | `((s Text) (p Text)) (Option Text)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
-| `Text.take?`, `Text.drop?` | `((s Text) (i Nat)) (Option Text)` | the text before byte `i`, the text from it on; `none` past the end or inside a character |
-| `Text.splitOn` | `((s Text) (sep Text)) (List Text)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
+| `String.fromUTF8` | `((bs (List Nat)) (h (Utf8 bs))) String` | the text of bytes with the evidence that they are well-formed UTF-8; of bytes written out the evidence is `(utf8_ok_sound BYTES (Eq.refl Bool.true))`, K evaluating the view's decision |
+| `String.fromUTF8?` | `((bs (List Nat))) (Option String)` | the text of bytes decided where the program runs; `none` where they are no UTF-8 |
+| `String.toUTF8` | `((s String)) (List Nat)` | the text's bytes; `(Bytes.ofNats (String.toUTF8 s))` is what `write` takes |
+| `String.append` | `((s String) (t String)) String` | the two texts, one after the other |
+| `String.utf8ByteSize` | `((s String)) Nat` | how many bytes |
+| `String.beq` | `((s String) (t String)) Bool` | whether two texts are one |
+| `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | the decision of two texts' equality, which the view registers: `(if (= s t) X Y)` at two texts calls it; a proof takes it by cases, `(cases (String.decEq s t) ((isFalse (h) …) (isTrue (h) …)))` |
+| `String.ofNat`, `String.ofInt` | `((n Nat)) String`, `((i Int)) String` | a number's decimal digits, a `-` before a negative one |
+| `String.startsWith`, `String.endsWith` | `((s String) (p String)) Bool` | whether `s` begins, or ends, with `p` |
+| `String.dropPrefix?`, `String.dropSuffix?` | `((s String) (p String)) (Option String)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
+| `String.take?`, `String.drop?` | `((s String) (i Nat)) (Option String)` | the text before byte `i`, the text from it on; `none` past the end or inside a character |
+| `String.splitOn` | `((s String) (sep String)) (List String)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
 
 A proof about a text cites the view's requirements, each by name with `exact` or `rw`; `unfold`
 and `reduce` do not step a function of the view (rule 18). What each function answers is one:
-`Text.toUTF8_fromUTF8`, `Text.toUTF8_append`, `Text.utf8ByteSize_is`, `Text.toUTF8_ofNat`,
-`Text.startsWith_is`, `Text.take?_is` and the like; `Text.valid` gives the evidence back of any
-text, `Text.ext` makes two texts of the same bytes one, and `Text.eq_of_beq` turns a test into
-an equation. The definitions they are stated over — `Utf8`, `utf8_ok`, `Text.natDigits`,
-`Text.isPrefixOf` — are the view's in full, and K computes them at closed arguments;
-`utf8_ok_complete` says the decision answers yes on every text's bytes. `Text.splitOn` has
+`String.toUTF8_fromUTF8`, `String.toUTF8_append`, `String.utf8ByteSize_is`, `String.toUTF8_ofNat`,
+`String.startsWith_is`, `String.take?_is` and the like; `String.valid` gives the evidence back of any
+text, `String.ext` makes two texts of the same bytes one, and `String.eq_of_beq` turns a test into
+an equation. The definitions they are stated over — `Utf8`, `utf8_ok`, `String.natDigits`,
+`String.isPrefixOf` — are the view's in full, and K computes them at closed arguments;
+`utf8_ok_complete` says the decision answers yes on every text's bytes. `String.splitOn` has
 no requirement yet. That this text is Lean's — the definition, the type, each function but
-the cuts — is proven in `v3/std/tie/text.shard`, which a program does not import; a proof
-that needs a text as Lean's `String` imports it and cites `Text.toString_append` and the like.
+the cuts — is proven in `v3/std/tie/string.shard`, which a program does not import; a proof
+that needs a text as Lean's `String` imports it and cites `String.toInit_append` and the like.
 
-Lean's own text functions — `String.append`, `Nat.repr`, `String.fromUTF8?`, `String.toList`
-and the rest — have their programs in the two files beside that tie
-(`v3/std/tie/string.shard`, `v3/std/tie/utf8.shard`), which its proofs stand on. A program
+Lean's own text functions — `Init.String.append`, `Init.Nat.repr`, `Init.String.fromUTF8?`,
+`Init.String.toList` and the rest — have their programs in the two files beside that tie
+(`v3/std/tie/init_string.shard`, `v3/std/tie/init_utf8.shard`), which its proofs stand on. A program
 does not import them: its text is the library's.
 
 **`v3/std/derive.shard`**, `(use std.derive)`: numbers as text.

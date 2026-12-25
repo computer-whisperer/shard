@@ -49,7 +49,7 @@
 (use meta.Defd)
 (use meta.Scope)
 (use ast.sexpr.SExpr)
-(use std.text)
+(use std.string)
 
 ;; a statement read and closed, handed to whoever holds the reading (loader.shard, "A
 ;; QUESTION"). `Asked`: its proof is `auto` and is the holder's to give — the state the goal
@@ -75,7 +75,7 @@
 
 ;; ---- the declared name and its universe parameters ------------------------------------
 (type Head (Head Name (List Name)))
-(fn read_head ((sc Scope) (s SExpr)) (Prod (Option Head) Text)
+(fn read_head ((sc Scope) (s SExpr)) (Prod (Option Head) String)
   (match s
     ((SSym x)
      (match (name_of_sym x)
@@ -223,14 +223,14 @@
   (match ns
     (nil acc)
     ((cons n r) (req_names r (mod (+ acc (hash_name n)) (hash_m))))))
-(fn req_show ((k Req)) Text
+(fn req_show ((k Req)) String
   (match k
     ((ReqFull s d p e)
-     (Text.append (Text.ofInt s)
-       (Text.append "."
-         (Text.append (Text.ofInt d)
-           (Text.append "." (Text.append (Text.ofInt p) (Text.append "." (Text.ofInt e))))))))
-    ((ReqStmt s) (Text.ofInt s))))
+     (String.append (String.ofInt s)
+       (String.append "."
+         (String.append (String.ofInt d)
+           (String.append "." (String.append (String.ofInt p) (String.append "." (String.ofInt e))))))))
+    ((ReqStmt s) (String.ofInt s))))
 ;; an entry against the statement's key: the block when every part agrees (a schema-2 entry by
 ;; the statement alone), else the parts that differ, in the key's order
 (type AutoFit (AutoFits (List SExpr)) (AutoStale (List Symbol)) (AutoNone))
@@ -297,14 +297,15 @@
          (RDLater h)
          (match (reserved_why h)
            ((some ph)
-            (RDErr (sym "reserved_form") (utf8 (Text.append (sym_str h) (Text.append ": " ph)))))
+            (RDErr (sym "reserved_form") (utf8 (String.append (sym_str h) (String.append ": " ph)))))
            (none
              (match (lean_form h)
                ((some p)
-                (RDErr (sym "lean_form") (utf8 (Text.append (sym_str h) (Text.append " — " p)))))
+                (RDErr (sym "lean_form")
+                  (utf8 (String.append (sym_str h) (String.append " — " p)))))
                (none (RDErr (sym "unknown_form") (chars_of_sym h)))))))))))))))))))
     (_ (RDErr (sym "unknown_form") (utf8 "a top-level form is (KEYWORD …)")))))
-(fn reserved_why ((h Symbol)) (Option Text)
+(fn reserved_why ((h Symbol)) (Option String)
   (if (bool_or (sym_eq h (sym "instance")) (sym_eq h (sym "class")))
     (some
       "there are no user classes and no instance declarations: an instance argument at Nat, Int, Bool or List is filled from a fixed table of Init's instances — pass a structure of functions as an argument, and for equality, ordering and printing write (derive TYPE CAPABILITY…)")
@@ -321,7 +322,7 @@
     none)))))
 ;; a Lean keyword with no form here is refused `lean_form` with what to write or the reason
 ;; (docs/LEAN.md lists the rows) — `unknown_form` is for the rest
-(fn lean_form ((h Symbol)) (Option Text)
+(fn lean_form ((h Symbol)) (Option String)
   (if (sym_eq h (sym "partial"))
     (some
       "there are no partial definitions: write (fn NAME BINDERS RET (measure M) BODY) — the measure is the totality obligation")
@@ -404,7 +405,7 @@
                                  (list n))))))))))))))))))))
     (_
       (RDErr (sym "bad_shape")
-        (utf8 (Text.append "(" (Text.append (sym_str kind) " NAME ((x TYPE)…) TYPE VALUE)")))))))
+        (utf8 (String.append "(" (String.append (sym_str kind) " NAME ((x TYPE)…) TYPE VALUE)")))))))
 
 ;; (extern NAME BINDERS RET): in L an opaque constant of the declared type. K's opaque kind
 ;; checks a value and never unfolds it, so the value is the type's default witness
@@ -429,7 +430,7 @@
                 ((Prod.mk _ none)
                  (RDErr (sym "extern_uninhabited")
                    (utf8
-                     (Text.append (sym_str (name_sym n))
+                     (String.append (sym_str (name_sym n))
                        ": no default value of the declared result type can be built (a sort, a proposition, or a type without a closing constructor)"))))
                 ((Prod.mk w (some v))
                  (match (close_pis (el_set_w e2 w) fvars t)
@@ -540,7 +541,7 @@
        (none
          (RDErr (sym "goal_open")
            (utf8
-             (Text.append (sym_str (name_sym n))
+             (String.append (sym_str (name_sym n))
                ": the proof state answered with is one in which the goal is not filled — a prover that has no proof leaves the question"))))
        ((some _)
         (match (el_finish e (mk_mvar (goal_id g)))
@@ -656,7 +657,7 @@
              ((EOk e2 t _)
               (match (close_pis e2 fvars t)
                 ((Prod.mk _ (FinErr r m))
-                 (Prod.mk none (append (chars_of_sym r) (utf8 (Text.append ": " m)))))
+                 (Prod.mk none (append (chars_of_sym r) (utf8 (String.append ": " m)))))
                 ((Prod.mk _ (FinOk T)) (Prod.mk (some (Prod.mk (qualify sc short) T)) nil))))))))))
     (_ (Prod.mk none (utf8 "NAME ((x TYPE)…) RET")))))
 ;; (requirement NAME BINDERS PROP): the parameter NAME : ∀ BINDERS, PROP (L terms)
@@ -687,7 +688,7 @@
              ((EOk e2 t _)
               (match (close_pis e2 fvars t)
                 ((Prod.mk _ (FinErr r m))
-                 (RSErr (utf8 (Text.append (sym_str r) (Text.append ": " m)))))
+                 (RSErr (utf8 (String.append (sym_str r) (String.append ": " m)))))
                 ((Prod.mk e3 (FinOk T)) (RSOk e3 n lps fvars t T))))))))))
     (_ (RSErr (utf8 "(requirement NAME ((x TYPE)…) PROP)")))))
 ;; (fulfills NAME PROOF) against the view's (requirement NAME BINDERS PROP), the
@@ -766,7 +767,7 @@
           ((EOk e1 t _)
            (match (close_pis e1 fvars t)
              ((Prod.mk _ (FinErr r2 m))
-              (Prod.mk none (append (chars_of_sym r2) (utf8 (Text.append ": " m)))))
+              (Prod.mk none (append (chars_of_sym r2) (utf8 (String.append ": " m)))))
              ((Prod.mk e2 (FinOk CT))
               (read_ctors e2 ind fvars r (cons (Constructor (name_append ind short) CT) acc)))))))))
     (_ (Prod.mk none (utf8 "a constructor is (CTOR TYPE)")))))
@@ -795,7 +796,7 @@
             ((Prod.mk none m) (RDErr (sym "bad_constructor") m))
             ((Prod.mk (some ts) _) (RDOk (list (InductDecl nil (List.length ps0) ts false)))))))))))
 (fn type_heads ((sc Scope) (forms (List (List SExpr))) (acc (List TypeHead)))
-  (Prod (Option (List TypeHead)) (Prod Symbol Text))
+  (Prod (Option (List TypeHead)) (Prod Symbol String))
   (measure (struct forms))
   (match forms
     (nil (Prod.mk (some (rev acc)) (Prod.mk (sym "none") "")))
@@ -859,7 +860,7 @@
           ((Prod.mk (some (Prod.mk e1 flocals)) _)
            (match (close_pis e1 (append fvars flocals) result)
              ((Prod.mk _ (FinErr r2 m))
-              (Prod.mk none (append (chars_of_sym r2) (utf8 (Text.append ": " m)))))
+              (Prod.mk none (append (chars_of_sym r2) (utf8 (String.append ": " m)))))
              ((Prod.mk e2 (FinOk CT))
               (read_fields_ctors (el_restore e2 e) ind fvars result r
                 (cons (Constructor (name_append ind short) CT) acc)))))))))
@@ -949,11 +950,11 @@
           ((EOk e2 t _)
            (match (close_pis e2 (append params (list self)) t)
              ((Prod.mk _ (FinErr r2 m))
-              (Prod.mk none (append (chars_of_sym r2) (utf8 (Text.append ": " m)))))
+              (Prod.mk none (append (chars_of_sym r2) (utf8 (String.append ": " m)))))
              ((Prod.mk e3 (FinOk PT))
               (match (close_lams e3 (append params (list self)) (mk_proj n i self))
                 ((Prod.mk _ (FinErr r2 m))
-                 (Prod.mk none (append (chars_of_sym r2) (utf8 (Text.append ": " m)))))
+                 (Prod.mk none (append (chars_of_sym r2) (utf8 (String.append ": " m)))))
                 ((Prod.mk e4 (FinOk value))
                  (projections (el_restore e4 e) n lps params self r (+ i 1)
                    (cons (Prod.mk f (Prod.mk i (el_zonk e4 t))) aliases)

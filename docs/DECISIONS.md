@@ -155,8 +155,8 @@ entries are explained under "Measured" at the end.
     that becomes a program with no definition, or a program that computes otherwise,
     shows in no record of a file whose functions were programs already.
   - WHAT A TOOL WRITES CITES LEAN'S LIBRARY IN FULL through one function (`scope.shard`
-    `cite_full`): the cells of a `(list …)` in the typed reading, the lemmas a proof step
-    cites, a measure's pair, a term written out to be kept, the scripts the proof engine
+    `cite_full`): the cells of a `(list …)` in the typed reading, a measure's pair, a term
+    written out to be kept, the scripts the proof engine
     writes and the code a search finds (`engine.shard` `cite`; `code.shard` `code_full`, a
     pass over the written tree: a code's variable is one word, so every dotted symbol that
     is a declaration of Lean's library is one). `(list …)` in the reading of
@@ -170,6 +170,26 @@ entries are explained under "Measured" at the end.
     (`v3/examples/tactic/bool_split.shard`, `v3/models/x86/derive.shard`), each of which
     now writes `Init.NAME`. A name such code COMPARES with a checked term's head is K's
     name and stays as it is.
+  - A SPELLING ALONE REACHES NOTHING OF LEAN'S LIBRARY. Two places still went by the
+    spelling of a name and not by the file's lines, and both showed the day the library's
+    text took Lean's own words (`String.append` under `std.string`). (1) A file's demand
+    of the export took each of its tokens under every candidate of resolution, the name
+    as written among them, so a token that merely spelled a declaration of Lean's fetched
+    it: every file that joined two texts brought Lean's `String.append` and its byte
+    arrays into the load, and the table of what the toolchain cites of Lean's library
+    grew by Lean's text again. Now a token is fetched only as the names of Lean's library
+    it can be in that file — under an opened prefix, an open of `Init` among them, or in
+    full — (`scope.shard` `lean_candidates`; `loader.shard` `init_demand`), and a token
+    that spells a declaration of the export is NOTED with its ordinal and not fetched
+    (`init_spelled`). Noted, not dropped: every decision that asks whether a name is
+    Lean's — the bare candidate of a citation, a refusal's hint, a `let`'s stated type, a
+    primitive's head — answers as it did; not the narrowing alone, under which those
+    would have turned on what else a load had fetched. (2) A proof step's names
+    (`(unfold NAME…)`, a `reduce`'s kept names) were read through `cite_full`, a change
+    made with the rule on the wrong side: it read an author's citation as Lean's wherever
+    Lean declares that spelling, lines or none. They are read as written
+    (`tactic.shard` `resolve_consts`); no source and no sidecar of the tree had such a
+    step at an unopened name of Lean's.
   - A LINE NAMES WHAT ITS FILE CITES, AND NOTHING FOR THE PROOFS KEPT BESIDE IT. The
     conversion's first cut gave a claim's line the names its kept proofs cite as well: 428
     items in 39 files stood for stored text alone — an author's line serving a tool's
@@ -429,13 +449,13 @@ entries are explained under "Measured" at the end.
   load of `calc` 14.8567 and 14.8567 ×10⁹ instructions, 345,778,929 function entries both
   times; the reading of the loader's own sources as programs 20.3723 and 20.3742 ×10⁹,
   472,944,142 and 472,952,382.
-- THE LIBRARY'S TEXT IS A MODULE BEHIND A VIEW (2026-12-22; `v3/std/text`; `LAW.md` §6, 61
+- THE LIBRARY'S TEXT IS A MODULE BEHIND A VIEW (2026-12-22; `v3/std/string`; `LAW.md` §6, 61
   and 64), the first of the library's. Ruled: the type is the library's own; what its
   assertion says is the library's own definition of well-formed UTF-8; the library's work
   stands in modules. The agent's, each cheap to change while nothing but an example is on
   it:
-  - `Text` is OPAQUE in the view and a structure in the implementation, the evidence a
-    field (the entry above). A consumer has `Text.toUTF8`, `Text.valid`, `Text.ext` and
+  - `String` is OPAQUE in the view and a structure in the implementation, the evidence a
+    field (the entry above). A consumer has `String.toUTF8`, `String.valid`, `String.ext` and
     each function's requirement.
   - The definition is an inductive predicate on a list of bytes, `Utf8`, a rule for each
     length of a character, its premises the tests of Unicode's table 3-7 written as `Bool`
@@ -456,22 +476,22 @@ entries are explained under "Measured" at the end.
   - Of bytes written out a consumer has the evidence by K's evaluation of the decision:
     `(utf8_ok_sound BYTES (Eq.refl Bool.true))`. That is the form a literal is to have
     (ruling 61's third step); nothing writes it for an author yet, and the example makes
-    most of its texts from Init's `String` literals through `Text.fromUTF8?`.
+    most of its texts from Init's `String` literals through `String.fromUTF8?`.
   - The view's definitions get their programs by a `realize` in the implementation, each
     with the definition's own body — a view holds no `fn`, and a `def` has no program.
     The digits' definition matches on its fuel as Lean's `Nat.toDigitsCore` does, which a
     program cannot, so its program is a second function that tests the fuel, held equal
     to it by a theorem.
   - A requirement states what a function answers as an equation over the view's
-    definitions and its other functions (`Text.take?_is`, `Text.dropPrefix?_is`,
-    `Text.toUTF8_ofNat`), so each function but one is determined by the view and a second
-    implementation is held to the same answers. `Text.splitOn` has none: its natural
+    definitions and its other functions (`String.take?_is`, `String.dropPrefix?_is`,
+    `String.toUTF8_ofNat`), so each function but one is determined by the view and a second
+    implementation is held to the same answers. `String.splitOn` has none: its natural
     statement is unproven and nobody needs it. Not one-way facts alone (`fromUTF8?`
     answering only valid bytes), which the function that answers nothing would meet.
-  - The names: `Text.fromUTF8`, `Text.fromUTF8?`, `Text.toUTF8`, `Text.append`,
-    `Text.utf8ByteSize` are Lean's words under the library's prefix (rule 17);
-    `Text.ofNat` and `Text.ofInt` where Lean has `Nat.repr` and `Int.repr`, which the
-    library cannot bear beside Init's; `Text.beq`, since `(= s t)` at this type has no row
+  - The names: `String.fromUTF8`, `String.fromUTF8?`, `String.toUTF8`, `String.append`,
+    `String.utf8ByteSize` are Lean's words under the library's prefix (rule 17);
+    `String.ofNat` and `String.ofInt` where Lean has `Nat.repr` and `Int.repr`, which the
+    library cannot bear beside Init's; `String.beq`, since `(= s t)` at this type has no row
     in the table of decisions before the literal's step.
   - The plain file `v3/std/text.shard`, the cuts over Lean's `String`, is deleted in the
     same landing: the module's path is the file's, and nothing but its example was on it.
@@ -483,14 +503,14 @@ entries are explained under "Measured" at the end.
   (`--init-whole`, a CI job that found no record) 228.9, then 28.0: the old file's proofs
   named Lean's theory of UTF-8, and the module's name none of it.
 - THE LIBRARY'S TEXT IS PROVEN TO BE LEAN'S IN A FILE APART (2026-12-22;
-  `v3/std/tie/text.shard`; `LAW.md` §6, 58 and 61). Ruled: the proofs that tie the library to
+  `v3/std/tie/string.shard`; `LAW.md` §6, 58 and 61). Ruled: the proofs that tie the library to
   Lean stand in files a consumer does not load, and CI checks them. What the file proves:
   Lean's validator of a byte array is the module's decision of its bytes
   (`validateUTF8_eq_utf8_ok`), so the module's definition of well-formed UTF-8 is Lean's
   `ByteArray.IsValidUTF8` (`utf8_iff_isValidUTF8`, of a byte array; of any list of numbers
   `utf8_iff_isValidUTF8_ofNats`: the definition holds it exactly where it goes to a byte
   array and back and that array is valid for Lean); a text is a `String` and a `String` a
-  text, each way the other's inverse (`Text.toString`, `Text.ofString`); and made of bytes
+  text, each way the other's inverse (`String.toInit`, `String.ofInit`); and made of bytes
   with their evidence, its bytes, joined, measured, compared, decided from bytes, a number's
   and an integer's digits are Lean's `String.fromUTF8`, a `String`'s bytes, `String.append`,
   `String.utf8ByteSize`, equality, `String.fromUTF8?`, `Nat.repr` and `Int.repr`. The seven
@@ -550,7 +570,7 @@ entries are explained under "Measured" at the end.
   that is one of the things to be fixed first." So a view holds `(derive TYPE (CAPABILITY by
   NAME)…)`, and every consumer has the entry with the view. Not the row renamed to the
   library's text: a type special by its name in the trusted reader (rule 26). Not `=`
-  refused at two texts, `Text.beq` written out at some 130 places of the toolchain: `=`
+  refused at two texts, `String.beq` written out at some 130 places of the toolchain: `=`
   would then decide numbers and an author's own types and not text. The agent's choices:
   - Only a derivation that GENERATES NOTHING stands in a view, every capability a
     procedure the view names; `(derive T eq)` there is `view_form` as before — a view holds
@@ -589,8 +609,8 @@ entries are explained under "Measured" at the end.
     another instance, held an implementation's entry in sight of every consumer, and took an
     integer past its parser's range for a string literal of the file. Pinned:
     `v3/pins/readings/box_eq`, `big_literal.shard` (`plain_test.sh`).
-  - The text module states its own: `Text.decEq`, the comparison of two texts' bytes with
-    what each answer proves, registered in its view (`v3/std/text/mod.req.shard`). No tie
+  - The text module states its own: `String.decEq`, the comparison of two texts' bytes with
+    what each answer proves, registered in its view (`v3/std/string/mod.req.shard`). No tie
     to Lean's is stated for it: a decision is fixed by its proposition, and the tie holds
     that two texts are equal where their `String`s are.
   Not built with it: the row for `String` out of the three readers, which goes when the
@@ -604,7 +624,7 @@ entries are explained under "Measured" at the end.
   build the switch.": the flag and the old reading gone from the three readers and the
   Rust reader, the toolchain's sources and every file of the tree that holds a literal on
   the library's text. The agent's choices in the machinery:
-  - The term is `Text.fromUTF8 BYTES EVIDENCE`, the evidence `(utf8_ascii_sound BYTES (Eq.refl
+  - The term is `String.fromUTF8 BYTES EVIDENCE`, the evidence `(utf8_ascii_sound BYTES (Eq.refl
     true))` where every byte is below 128 and `(utf8_ok_sound …)` otherwise. `utf8_ascii` is
     a second decision in the view, written as K evaluates fastest — `List.rec` over the
     bytes, a comparison and a conjunction a byte, nothing carried —, proven to imply the
@@ -618,8 +638,8 @@ entries are explained under "Measured" at the end.
     named by the elaborator, which K would unfold once: it would halve the cost below at the
     price of names no source states; held back until a measurement of the toolchain asks.
   - On demand is an IMPORT THE LOADER WRITES: where a file's forms are read, and an
-    implementation's in its check, an `(import "…/std/text")` is put before them, and the
-    file sees a name of the system's own (`shard.text`) by which the elaborator and the
+    implementation's in its check, an `(import "…/std/string")` is put before them, and the
+    file sees a name of the system's own (`shard.string`) by which the elaborator and the
     reading of programs know its literals are the library's. Not a second kind of need
     beside the base's: the base is a text the loader holds, the module a directory under the
     root. Asked of every declaration form, a theorem's too in a load that passes proofs
@@ -629,7 +649,7 @@ entries are explained under "Measured" at the end.
     of the term, the function's call at the cells — no literal node of the program trees
     stands for it —, and take the function and Init's `List` BY IDENTITY, as the
     elaborator's term has them: as first built the two resolved the spellings
-    `std.text.Text.fromUTF8` and `List` through the file's scope, and refused the literal of
+    `std.string.String.fromUTF8` and `List` through the file's scope, and refused the literal of
     a file with a type `List` of its own or a function under that dotted name, which the
     load that checks read (found by the probe of the switch; `v3/pins/readings/
     own_list_text.shard`). A binary computes it once in a run all the same: the back end lifts an
@@ -654,25 +674,26 @@ entries are explained under "Measured" at the end.
   definition a literal, a literal node of the program trees — is built or scheduled.
   The agent's choices in the switch, reported with it:
   - K'S SYMBOL IS ITS TEXT, THE LIBRARY'S (`v3/kernel/sym.shard`): a literal by
-    `Text.fromUTF8`, bytes from outside by `Text.fromUTF8?`, two joined by `Text.append`, a
-    number's digits by `Text.ofNat` and `Text.ofInt`, two compared by `Text.beq`, the bytes
-    read by `Text.toUTF8` — a name's hash goes over those naturals and gives the numbers it
+    `String.fromUTF8`, bytes from outside by `String.fromUTF8?`, two joined by `String.append`, a
+    number's digits by `String.ofNat` and `String.ofInt`, two compared by `String.beq`, the bytes
+    read by `String.toUTF8` — a name's hash goes over those naturals and gives the numbers it
     gave. §4's sentence as the owner approved it named the decision, the joining, the digits
     and the comparison; the two it left out — a text made of a literal's bytes, a text's
     bytes read — are added and said.
-  - The names are rewritten one for one in every toolchain source (`String` → `Text`,
-    `String.append` → `Text.append`, `Nat.repr` → `Text.ofNat`, `Int.repr` → `Text.ofInt`),
-    each file opening the module (`(use std.text)`); the helper file's own test of
+  - The names are rewritten one for one in every toolchain source (Lean's `String` → the
+    library's type, `Init.String.append` → the library's `String.append`, `Nat.repr` →
+    `String.ofNat`, `Int.repr` → `String.ofInt`), each file opening the module
+    (`(use std.string)`); the helper file's own test of
     integer bytes is `utf8_valid`, where it bore the name of the view's decision.
   - A PROOF THAT COMPUTED A LITERAL'S BYTES CITES A LEMMA: the JSON parser's six, which had
     reduced `(utf8 "…")`, now rewrite by `kernel.util.utf8_lit` — the view's requirement
-    `Text.toUTF8_fromUTF8` under the helper's conversion. No proof step is taught to
+    `String.toUTF8_fromUTF8` under the helper's conversion. No proof step is taught to
     compute through the module (`LAW.md` §6, 64).
   - No row for `=` at a type by its name is left: `String.decEq` is out of the
     elaborator's table, the classifier's and the Rust reader's, and two texts are compared
     by the decision the view registers.
   - The two files that give Lean's text functions their programs are MOVED WHOLE beside the
-    tie (`v3/std/tie/string.shard`, `v3/std/tie/utf8.shard`), which cites their equations,
+    tie (`v3/std/tie/init_string.shard`, `v3/std/tie/init_utf8.shard`), which cites their equations,
     where ruling 61's order had them deleted: taking some fifty equations into the tie as
     plain theorems is proof work with no consumer. A text of Lean's there is built by
     Lean's own functions, a literal being the library's. The two examples that ran Lean's
@@ -680,7 +701,7 @@ entries are explained under "Measured" at the end.
   - The table of Init's facts the Rust reader goes by is printed again: 68 rows where it
     had 178, none of Lean's text, bytes, words or characters.
   - `v3/std/bytes.shard` IMPORTS NO MODULE, and a text's bytes for the host are written
-    `(Bytes.ofNats (Text.toUTF8 s))` where the text is. A `Bytes.ofText` in that file was
+    `(Bytes.ofNats (String.toUTF8 s))` where the text is. A `Bytes.ofText` in that file was
     built first and taken out for a reason that is gone: the proof libraries stand above
     the file (`models.x86.word` and everything over it), a file that sees a view had the
     view's parameters in the key of every proof stored for it, and each of the compile
@@ -690,7 +711,7 @@ entries are explained under "Measured" at the end.
     Where a text's bytes for the host are to be had in one call is put with the text
     module's missing functions (`OPEN.md` §3).
   - THE IMPLEMENTATION IS LINKED BY REACH, as every view's is (the entry below): the view
-    is given on demand, and no command names `v3/std/text`. As first built the module's
+    is given on demand, and no command names `v3/std/string`. As first built the module's
     directory was named as a root on every command that ran a program, before the file —
     some eighty mentions in twenty-seven scripts —, which the owner turned down.
   Not built: a record of a file's check under `--proved` for a file that holds a literal,
@@ -791,7 +812,7 @@ entries are explained under "Measured" at the end.
   carry a case for a module it never named, and the compile step's build program, which
   passes a need by `need_met`, would fail on a literal among the forms it states. Only the
   import the loader wrote is passed so, known by the name the reading sees and the path; an
-  `(import "…/std/text")` an author wrote in a file that holds no literal is a need as
+  `(import "…/std/string")` an author wrote in a file that holds no literal is a need as
   before.
 
 ## The toolchain as a library
@@ -2258,8 +2279,8 @@ entries are explained under "Measured" at the end.
   Init's instance of a list's equality.
 - The program of a test of two texts calls nothing for a byte: the realization of
   `String.decEq` is the `dif` itself over the two texts' bytes written as the projections
-  they are, and `Text.bytesEq` compares two bytes as the projections of a byte's three
-  rows; not through `Text.decEq`, `Text.bytes` and `UInt8.toNat`, as it was first written
+  they are, and `Tie.bytesEq` compares two bytes as the projections of a byte's three
+  rows; not through `String.decEq`, `Tie.bytes` and `UInt8.toNat`, as it was first written
   — each a function with a program, so a test was four calls and five more a byte
   compared, where the byte lists' own test had made one and one. Found by a consumer: a
   build program of the compile step made 4.4 % more function calls after the facilities'
@@ -2269,7 +2290,7 @@ entries are explained under "Measured" at the end.
   spelling of it, `(@Fin.val (Nat.pow 2 8) …)`.
 - A recursion of Init's that is not structural on a value with cells is an own function by a
   measure with its descent proven, the `realize`'s body a call of it and the equation an
-  induction (`Text.digitsCore` for `Nat.toDigitsCore`, whose fuel is a number); not the measure
+  induction (`Tie.digitsCore` for `Nat.toDigitsCore`, whose fuel is a number); not the measure
   on the `realize`: that is a pending obligation nothing can discharge
   (`fulfills_outside_impl`). And a `realize`'s signature names no evidence, so a function of
   Init that needs its own (`Char.ofNatAux`) has no body: its caller builds the value by
@@ -2310,8 +2331,8 @@ entries are explained under "Measured" at the end.
   runs as the numeral alone and is three lines where this is one; what would make it free is
   a numeral at those types in the elaborator's table, which no one has asked for.
 - ★ A text is cut by functions of the library's own, defined on the text's bytes
-  (`v3/std/text`: `Text.startsWith`, `Text.endsWith`, `Text.take?`, `Text.drop?`,
-  `Text.dropPrefix?`, `Text.dropSuffix?`, `Text.splitOn`); not by Init's functions under
+  (`v3/std/string`: `String.startsWith`, `String.endsWith`, `String.take?`, `String.drop?`,
+  `String.dropPrefix?`, `String.dropSuffix?`, `String.splitOn`); not by Init's functions under
   Init's names (`LAW.md` §6, 58, which sets aside 43's "Also Init's pattern functions").
   Each is a function of the text module's view, on the library's own text (`LAW.md` §6, 61
   and 64; Files, modules and views), and in the implementation a definition and its own
@@ -2339,9 +2360,9 @@ entries are explained under "Measured" at the end.
   cut as a list and encoded again at every cut. What the trial's proofs of equality with
   Init's two functions would serve — a consumer that wants Lean's theory of them — has no
   consumer; none is in the tree.
-- A cut of a text is the piece DECIDED again, and two functions carry it: `Text.take?` and
-  `Text.drop?` cut at a byte offset and answer nothing where the offset is past the end or
-  inside a character — the piece handed to `Text.fromUTF8?`, whose yes is the evidence the
+- A cut of a text is the piece DECIDED again, and two functions carry it: `String.take?` and
+  `String.drop?` cut at a byte offset and answer nothing where the offset is past the end or
+  inside a character — the piece handed to `String.fromUTF8?`, whose yes is the evidence the
   text is made with (2026-12-22, with the library's own type). Every other cut is a plain
   function over those two with no proof in it. This sets aside what stood while a text was
   Lean's `String`: a boundary tested by one byte's top bits, the proof that the bytes on
@@ -2350,18 +2371,18 @@ entries are explained under "Measured" at the end.
   a valid list cut where a character begins is two valid lists —, which is an induction
   over the definition's rules not written, and would spare a constant: the old test counted
   the text's bytes at every cut, and a prefix taken walks what it takes. The view states a
-  cut as the decided piece (`Text.take?_is`), so an implementation that tests one byte takes
+  cut as the decided piece (`String.take?_is`), so an implementation that tests one byte takes
   this one's place by proving that requirement, and no consumer changes. Not a function
   that takes the evidence of a boundary: a build's read does not read a call that hands
   evidence to a function of the load (`OPEN.md` §1). Not a panic at a bad offset, as Init's
   `pos!` is, and not the offset rounded to a boundary: a cut inside a character is no text
-  and the answer says so. That `Text.dropPrefix?` never answers nothing where the prefix
+  and the answer says so. That `String.dropPrefix?` never answers nothing where the prefix
   stands is not stated, nobody needing it.
-- `Text.splitOn` goes on with the text after a separator and descends by a measure, the
+- `String.splitOn` goes on with the text after a separator and descends by a measure, the
   count of the text's bytes, proven in the implementation (`drop?_lt`: what a cut from an
   offset past the start leaves is shorter); not by a fuel, which is a body's own claim that
   it does not run out (`OPEN.md` §4). An empty separator splits nothing. A prefix is tested
-  a byte at a time by the view's own definition (`Text.isPrefixOf`).
+  a byte at a time by the view's own definition (`String.isPrefixOf`).
 - A load that reads programs alone takes a theorem of Init BY ITS STATEMENT: K is handed the
   axiom of the theorem's name and type, and what the proof alone rests on is not fetched
   (`initload.shard` `od_stated`, `loader.shard` `init_fetch`; `LAW.md` §6, 43: "Skip Lean's
@@ -2459,14 +2480,14 @@ entries are explained under "Measured" at the end.
   1.7 s run, against a handle stale after every definition.
 
 - ★ `Symbol` is an ordinary type, `(type Symbol (MkSym Text))` in `kernel/sym.shard` —
-  its text, the library's (`v3/std/text`) —, with ordinary operations (`sym`, `sym_eq`, `chars_of_sym`,
+  its text, the library's (`v3/std/string`) —, with ordinary operations (`sym`, `sym_eq`, `chars_of_sym`,
   `sym_append`, `sym_of_chars?`), and no reader or engine knows it (`LAW.md` rule 26); not a built-in stored
   as an interned id, which it was: it had no type in the logic, and nine tenths of the
   toolchain's functions were out of the checker's reach for it. Not the interned id kept
   beside the declaration as an engine's shortcut — rule 26 allows one, but it saved nothing on
   a native load, 5% of the Init replay and 1 to 10% of a load on the bootstrap (Measured), and
   it would need a test that the two forms agree. Assent: "Agreed with removing the engine's
-  form of a symbol." Its field is the library's `Text` by the owner's ruling that the
+  form of a symbol." Its field is the library's `String` by the owner's ruling that the
   library own the type (`LAW.md` §6, 61: "B, the library should own the type"); not Init's
   `String`, which it was from ruling 43 ("1: yes, we can use Init's String"; "Symbols on
   String first sounds fine.") until every literal became the library's text — Lean's
@@ -2474,10 +2495,10 @@ entries are explained under "Measured" at the end.
   file was Lean's text realized, and 114 of the 178 rows of the trusted table of Init's
   facts went with it —; and not the list of its bytes, `(MkSym (List Int))`, which it was
   before. A text of bytes from outside is made by the module's decision of well-formed
-  UTF-8 (`Text.fromUTF8?`), which answers none where there is none. The symbol file
+  UTF-8 (`String.fromUTF8?`), which answers none where there is none. The symbol file
   imports the text module's view and nothing of Lean's; that the module's functions are
-  Lean's is proven in a file no program reads (`v3/std/tie/text.shard`). Two symbols are
-  compared by the module's comparison (`Text.beq`); `chars_of_sym` is a copy of the bytes
+  Lean's is proven in a file no program reads (`v3/std/tie/string.shard`). Two symbols are
+  compared by the module's comparison (`String.beq`); `chars_of_sym` is a copy of the bytes
   as integers, and its calls are what the rest of the port removes. Not a `Name` literal in place of symbols —
   K's `Name` is built of them.
 - A symbol is made of other symbols' texts, or of bytes from outside by a function that
@@ -8138,7 +8159,7 @@ measurements; measure again before building on one.
   GB; `String.toList_ofList` 24.9 s, 5.0 GB, 4.3 thousand million. On the bootstrap the file
   that cites none loads in 26 s and the one that cites `String.toList` in 202 s. The
   library's text file, twenty-one realizations with their equations, loads checked in 3 s;
-  `v3/examples/text` builds to a binary of 66 declarations whose output is the evaluator's.
+  `v3/examples/string` builds to a binary of 66 declarations whose output is the evaluator's.
 - The side that decodes, built (2026-12-19; the loader's binary of that day, the dev box with
   other loads beside it). `v3/std/utf8.shard`, twenty-two realizations and the theorems that
   tie them, loads checked in 25 to 34 s and 2.9 GB — 268 declarations accepted with what it

@@ -767,7 +767,7 @@ pub struct Loader {
 
 /// The name a file sees among its modules where its literals are the library's text
 /// (scope.shard text_marker): no file can bear it.
-pub const TEXT_MARKER: &str = "shard.text";
+pub const TEXT_MARKER: &str = "shard.string";
 
 /// Does a tree hold a string literal anywhere (sexpr.shard has_str)? An integer past the
 /// host parser's range stands in the forms as `(__big "DIGITS")` (`prelex`): no literal.
@@ -1163,14 +1163,14 @@ impl Loader {
             read::pre_register(&mut self.t, &sc, f);
         }
         // a string literal is the library's text (docs/LAW.md §6, 61): a file whose
-        // declarations hold one is read as if it imported the text module, `std/text` under
+        // declarations hold one is read as if it imported the text module, `std/string` under
         // the root, and sees the name under which a literal is that text (loader.shard
         // text_asked: asked of every form that is no directive; the module's own files are
         // never asked)
-        let own = rel.len() >= 2 && rel[0] == "std" && rel[1] == "text";
+        let own = rel.len() >= 2 && rel[0] == "std" && rel[1] == "string";
         if !own && forms.iter().any(|f| !matches!(head_sym(f), Some("import" | "use" | "trusts")) && has_str(f)) {
-            let dep = self.load_module(&["std".to_string(), "text".to_string()])?;
-            let m = self.mods.get(&dep).ok_or_else(|| LoadError(format!("{mp}: a string literal is the library's text, and std/text did not load")))?;
+            let dep = self.load_module(&["std".to_string(), "string".to_string()])?;
+            let m = self.mods.get(&dep).ok_or_else(|| LoadError(format!("{mp}: a string literal is the library's text, and std/string did not load")))?;
             for v in &m.closure {
                 if !sc.vis.contains(v) {
                     sc.vis.push(v.clone());

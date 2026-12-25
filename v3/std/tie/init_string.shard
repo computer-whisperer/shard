@@ -1,0 +1,343 @@
+;;; v3/std/string.shard — Init's text realized. A `String` is Init's: a byte array with the proof
+;;; that its bytes are UTF-8 (`String.ofByteArray`), represented by its one runtime field, the
+;;; bytes; a `Char` and a `UInt32` are rows too, each its number (the registry's type rows).
+;;; Each function here
+;;; is Init's own with its body written out (`realize`): `Eq.refl` where the body is Init's
+;;; value, a theorem citing Init's lemma where Init builds the same bytes another way (the
+;;; encoding of a list of characters, through `flatMap` and a loop there and a structural walk
+;;; here), `Subsingleton.elim` for a decision. A body that makes a `String` gives the proof Init's
+;;; own definition gives, by the name Init has for it.
+;;;
+;;; This file is the side of Init's text that builds: a text of two, of characters, of a number;
+;;; the equality of two texts; and the operations of a byte, a 32-bit word and an array that
+;;; Init's own text functions are written with. The side that decodes — a text from bytes, a
+;;; text's characters, its length — is utf8.shard: a load that checks and cites it checks
+;;; Init's UTF-8 theory, which this file's importers do not pay for.
+(import "../list.shard")
+(import "../bytes.shard")
+(use Init And Array BitVec Bool ByteArray Char Decidable Eq Fin Iff Int List Nat Not Or String
+  Subsingleton UInt32 UInt8 congrArg if_pos instSubsingletonDecidable)
+(use std.bytes)
+
+;; ---- byte arrays -----------------------------------------------------------------------------
+(realize ByteArray.append ((a ByteArray) (b ByteArray)) ByteArray
+  (ByteArray.mk
+    (Array.mk (List.append (Array.toList (ByteArray.data a)) (Array.toList (ByteArray.data b))))))
+(realize Array.size ((a Type) (xs (Array a))) Nat (List.length (Array.toList xs)))
+(realize ByteArray.size ((a ByteArray)) Nat (Array.size (ByteArray.data a)))
+(realize ByteArray.emptyWithCapacity ((c Nat)) ByteArray (ByteArray.mk (Array.mk List.nil)))
+(realize ByteArray.empty () ByteArray (ByteArray.emptyWithCapacity 0))
+;; a list of bytes as an array: Init pushes each byte in a loop, and the array is the list
+(theorem toByteArray_eq ((bs (List UInt8))) (= (List.toByteArray bs) (ByteArray.mk (Array.mk bs)))
+  (exact
+    (congrArg (fun ((l (List UInt8))) (ByteArray.mk (Array.mk l)))
+      (@List.toList_data_toByteArray bs))))
+(realize List.toByteArray ((bs (List UInt8))) ByteArray
+  (ByteArray.mk (Array.mk bs))
+  (equations toByteArray_eq))
+
+;; a byte at an index in range. Init's takes the evidence of the range and goes through the
+;; array's indexing; the body takes none: the element, and out of range a zero no call reaches
+(theorem bytes_get_eq ((a ByteArray) (i Nat) (h (< i (ByteArray.size a))))
+  (= (ByteArray.get a i h) (List.getD (Array.toList (ByteArray.data a)) i (Byte.ofNat 0)))
+  (exact (@List.getElem_eq_getD UInt8 (Array.toList (ByteArray.data a)) i h (Byte.ofNat 0))))
+(realize ByteArray.get ((a ByteArray) (i Nat)) UInt8
+  (List.getD (Array.toList (ByteArray.data a)) i (Byte.ofNat 0))
+  (equations bytes_get_eq))
+;; an element added at an array's end: Init's `List.concat` is the append of a list of one
+(theorem push_eq ((a Type) (xs (Array a)) (v a))
+  (= (Array.push xs v) (Array.mk (List.append (Array.toList xs) (List.cons v List.nil))))
+  (exact (congrArg (fun ((l (List a))) (Array.mk l)) (@List.concat_eq_append a (Array.toList xs) v))))
+(realize Array.push ((a Type) (xs (Array a)) (v a)) (Array a)
+  (Array.mk (List.append (Array.toList xs) (List.cons v List.nil)))
+  (equations push_eq))
+
+;; ---- a character and its number --------------------------------------------------------------
+(realize UInt32.toNat ((x UInt32)) Nat (@BitVec.toNat 32 (UInt32.toBitVec x)))
+(realize Char.toNat ((c Char)) Nat (UInt32.toNat (Char.val c)))
+;; the character of a number: of a scalar value itself, of every other number the character 0.
+;; Init decides the disjunction whole and hands the evidence to `Char.ofNatAux`; the body tests
+;; a bound at a time and builds the character by its constructors, the evidence in place — a
+;; function of a load that takes evidence is not read by a build's load (docs/OPEN.md §1)
+(theorem char_zero_valid () (Nat.isValidChar 0) (exact (Or.inl (Nat.zero_lt_succ 55295))))
+(theorem char_ofNat_eq ((n Nat))
+  (= (Char.ofNat n)
+    (dif h (< n 55296)
+      (Char.mk (UInt32.ofBitVec (BitVec.ofFin (Fin.mk n (@Char.ofNatAux._private_1 n (Or.inl h)))))
+        (Or.inl h))
+      (dif h2 (< 57343 n)
+        (dif h3 (< n 1114112)
+          (Char.mk
+            (UInt32.ofBitVec
+              (BitVec.ofFin (Fin.mk n (@Char.ofNatAux._private_1 n (Or.inr (And.intro h2 h3))))))
+            (Or.inr (And.intro h2 h3)))
+          (Char.mk
+            (UInt32.ofBitVec (BitVec.ofFin (Fin.mk 0 (@Char.ofNatAux._private_1 0 char_zero_valid))))
+            char_zero_valid))
+        (Char.mk
+          (UInt32.ofBitVec (BitVec.ofFin (Fin.mk 0 (@Char.ofNatAux._private_1 0 char_zero_valid))))
+          char_zero_valid))))
+  (by
+    (unfold Char.ofNat)
+    (cases (Nat.decLt n 55296)
+      ((isTrue (h) rfl)
+       (isFalse (h)
+         (cases (Nat.decLt 57343 n)
+           ((isTrue (h2) (cases (Nat.decLt n 1114112) ((isTrue (h3) rfl) (isFalse (h3) rfl))))
+            (isFalse (h2) rfl))))))))
+(realize Char.ofNat ((n Nat)) Char
+  (dif h (< n 55296)
+    (Char.mk (UInt32.ofBitVec (BitVec.ofFin (Fin.mk n (@Char.ofNatAux._private_1 n (Or.inl h)))))
+      (Or.inl h))
+    (dif h2 (< 57343 n)
+      (dif h3 (< n 1114112)
+        (Char.mk
+          (UInt32.ofBitVec
+            (BitVec.ofFin (Fin.mk n (@Char.ofNatAux._private_1 n (Or.inr (And.intro h2 h3))))))
+          (Or.inr (And.intro h2 h3)))
+        (Char.mk
+          (UInt32.ofBitVec (BitVec.ofFin (Fin.mk 0 (@Char.ofNatAux._private_1 0 char_zero_valid))))
+          char_zero_valid))
+      (Char.mk
+        (UInt32.ofBitVec (BitVec.ofFin (Fin.mk 0 (@Char.ofNatAux._private_1 0 char_zero_valid))))
+        char_zero_valid)))
+  (equations char_ofNat_eq))
+
+;; how many bytes a character's encoding has: Init's tests of the 32-bit value are its number's
+(realize Char.utf8Size ((c Char)) Nat
+  (let ((v (UInt32.toNat (Char.val c))))
+    (if (<= v 127) 1
+    (if (<= v 2047) 2
+    (if (<= v 65535) 3
+    4)))))
+
+;; ---- a byte's and a 32-bit word's bits -------------------------------------------------------
+;; Init's operations, each its number's. The evidence that a result is in range is Init's own,
+;; by the name Init has for it, or the remainder's; a shift is by the count's low five bits and
+;; keeps the low thirty-two of the result, as Init's is
+(realize UInt8.land ((a UInt8) (b UInt8)) UInt8
+  (UInt8.ofBitVec
+    (BitVec.ofFin
+      (Fin.mk (Nat.land (UInt8.toNat a) (UInt8.toNat b))
+        (@BitVec.and._proof_1 8 (UInt8.toBitVec a) (UInt8.toBitVec b))))))
+(realize UInt8.toUInt32 ((a UInt8)) UInt32
+  (UInt32.ofBitVec (BitVec.ofFin (Fin.mk (UInt8.toNat a) (UInt8.toUInt32._proof_2 a)))))
+(realize UInt32.ofNat ((n Nat)) UInt32
+  (UInt32.ofBitVec
+    (BitVec.ofFin (Fin.mk (Nat.mod n 4294967296) (Nat.mod_lt n (Nat.zero_lt_succ 4294967295))))))
+(realize UInt32.lor ((a UInt32) (b UInt32)) UInt32
+  (UInt32.ofBitVec
+    (BitVec.ofFin
+      (Fin.mk (Nat.lor (UInt32.toNat a) (UInt32.toNat b))
+        (@BitVec.or._proof_1 32 (UInt32.toBitVec a) (UInt32.toBitVec b))))))
+(realize UInt32.shiftLeft ((a UInt32) (b UInt32)) UInt32
+  (UInt32.ofBitVec
+    (BitVec.ofFin
+      (Fin.mk (Nat.mod (Nat.shiftLeft (UInt32.toNat a) (Nat.mod (UInt32.toNat b) 32)) 4294967296)
+        (Nat.mod_lt (Nat.shiftLeft (UInt32.toNat a) (Nat.mod (UInt32.toNat b) 32))
+          (Nat.zero_lt_succ 4294967295))))))
+
+;; ---- the bytes of a character, and of a list of them ----------------------------------------
+;; Init's `UInt8.ofNat` is the library's byte of a number (bytes.shard)
+(theorem byte_ofNat_eq ((n Nat)) (= (UInt8.ofNat n) (Byte.ofNat n))
+  (exact (Eq.refl (UInt8.ofNat n))))
+(realize UInt8.ofNat ((n Nat)) UInt8 (Byte.ofNat n) (equations byte_ofNat_eq))
+(realize String.utf8EncodeChar ((c Char)) (List UInt8)
+  (let ((v (UInt32.toNat (Char.val c))))
+    (if (<= v 127) (List.cons (UInt8.ofNat v) List.nil)
+    (if (<= v 2047)
+      (List.cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 64) 32) 192))
+        (List.cons (UInt8.ofNat (+ (Nat.mod v 64) 128)) List.nil))
+    (if (<= v 65535)
+      (List.cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 4096) 16) 224))
+        (List.cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 64) 64) 128))
+          (List.cons (UInt8.ofNat (+ (Nat.mod v 64) 128)) List.nil)))
+      (List.cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 262144) 8) 240))
+        (List.cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 4096) 64) 128))
+          (List.cons (UInt8.ofNat (+ (Nat.mod (Nat.div v 64) 64) 128))
+            (List.cons (UInt8.ofNat (+ (Nat.mod v 64) 128)) List.nil)))))))))
+;; the encoding of a list of characters: Init maps and flattens, then pushes each byte; the
+;; body walks the list, and Init's own lemmas tie the two
+(theorem utf8Encode_nil_eq () (= (List.utf8Encode (@List.nil Char)) ByteArray.empty)
+  (exact List.utf8Encode_nil))
+(theorem utf8Encode_cons_eq ((c Char) (t (List Char)))
+  (= (List.utf8Encode (List.cons c t))
+    (ByteArray.append (List.toByteArray (String.utf8EncodeChar c)) (List.utf8Encode t)))
+  (by (rw (@List.utf8Encode_cons c t)) (rw (@List.utf8Encode_singleton c)) rfl))
+(realize List.utf8Encode ((l (List Char))) ByteArray
+  (measure (struct l))
+  (match l
+    (List.nil ByteArray.empty)
+    ((List.cons c t)
+     (ByteArray.append (List.toByteArray (String.utf8EncodeChar c)) (List.utf8Encode t))))
+  (equations utf8Encode_nil_eq utf8Encode_cons_eq))
+
+;; ---- a text ----------------------------------------------------------------------------------
+(realize String.ofList ((data (List Char))) String
+  (String.ofByteArray (List.utf8Encode data) (String.ofList._proof_1 data)))
+(realize String.append ((s String) (t String)) String
+  (String.ofByteArray (ByteArray.append (String.toByteArray s) (String.toByteArray t))
+    (ByteArray.IsValidUTF8.append (String.isValidUTF8 s) (String.isValidUTF8 t))))
+(realize String.utf8ByteSize ((s String)) Nat (ByteArray.size (String.toByteArray s)))
+
+;; ---- the text of a number --------------------------------------------------------------------
+(realize Nat.digitChar ((n Nat)) Char
+  (if (= n 0) (Char.ofNat 48)
+  (if (= n 1) (Char.ofNat 49)
+  (if (= n 2) (Char.ofNat 50)
+  (if (= n 3) (Char.ofNat 51)
+  (if (= n 4) (Char.ofNat 52)
+  (if (= n 5) (Char.ofNat 53)
+  (if (= n 6) (Char.ofNat 54)
+  (if (= n 7) (Char.ofNat 55)
+  (if (= n 8) (Char.ofNat 56)
+  (if (= n 9) (Char.ofNat 57)
+  (if (= n 10) (Char.ofNat 97)
+  (if (= n 11) (Char.ofNat 98)
+  (if (= n 12) (Char.ofNat 99)
+  (if (= n 13) (Char.ofNat 100)
+  (if (= n 14) (Char.ofNat 101)
+  (if (= n 15) (Char.ofNat 102)
+  (Char.ofNat 42))))))))))))))))))
+;; Init recurses on the fuel's constructors, which a number that runs as an integer has not: the
+;; program is a function by a measure, the fuel, and Init's is that function by induction
+(fn Tie.digitsCore ((base Nat) (fuel Nat) (n Nat) (ds (List Char))) (List Char)
+  (measure fuel)
+  (if (= fuel 0) ds
+  (if (= (Nat.div n base) 0) (List.cons (Nat.digitChar (Nat.mod n base)) ds)
+  (Tie.digitsCore base (- fuel 1) (Nat.div n base) (List.cons (Nat.digitChar (Nat.mod n base)) ds)))))
+(fulfills Tie.digitsCore.dec_1
+  (by (intro p h h2) (arith (Nat.sub_lt (Nat.pos_of_ne_zero h) Nat.zero_lt_one))))
+(theorem toDigitsCore_all ((base Nat) (fuel Nat))
+  (forall ((n Nat) (ds (List Char)))
+    (= (Nat.toDigitsCore base fuel n ds) (Tie.digitsCore base fuel n ds)))
+  (by
+    (induction fuel
+      ((zero () (intro n ds) (rw Tie.digitsCore.eq_1) rfl)
+       (succ (m ih) (intro n ds) (rw Tie.digitsCore.eq_1)
+         (show
+           (=
+             (if (= (Nat.div n base) 0) (List.cons (Nat.digitChar (Nat.mod n base)) ds)
+             (Nat.toDigitsCore base m (Nat.div n base)
+               (List.cons (Nat.digitChar (Nat.mod n base)) ds)))
+             (if (= (Nat.div n base) 0) (List.cons (Nat.digitChar (Nat.mod n base)) ds)
+             (Tie.digitsCore base m (Nat.div n base) (List.cons (Nat.digitChar (Nat.mod n base)) ds)))))
+         (rw (ih (Nat.div n base) (List.cons (Nat.digitChar (Nat.mod n base)) ds)))
+         rfl)))))
+(theorem toDigitsCore_eq ((base Nat) (fuel Nat) (n Nat) (ds (List Char)))
+  (= (Nat.toDigitsCore base fuel n ds) (Tie.digitsCore base fuel n ds))
+  (exact (toDigitsCore_all base fuel n ds)))
+(realize Nat.toDigitsCore ((base Nat) (fuel Nat) (n Nat) (ds (List Char))) (List Char)
+  (Tie.digitsCore base fuel n ds)
+  (equations toDigitsCore_eq))
+(realize Nat.toDigits ((base Nat) (n Nat)) (List Char) (Nat.toDigitsCore base (+ n 1) n List.nil))
+(realize Nat.repr ((n Nat)) String (String.ofList (Nat.toDigits 10 n)))
+;; the text of an integer: Init's two rows are a test of the sign here, the digits those of
+;; its absolute value
+(theorem int_repr_eq ((i Int))
+  (= (Int.repr i)
+    (if (< i 0)
+      (String.append (String.ofList (List.cons (Char.ofNat 45) List.nil)) (Nat.repr (Int.natAbs i)))
+      (Nat.repr (Int.natAbs i))))
+  (by (cases i ((ofNat (n) rfl) (negSucc (m) (cases m ((zero () rfl) (succ (k) rfl))))))))
+(realize Int.repr ((i Int)) String
+  (if (< i 0)
+    (String.append (String.ofList (List.cons (Char.ofNat 45) List.nil)) (Nat.repr (Int.natAbs i)))
+    (Nat.repr (Int.natAbs i)))
+  (equations int_repr_eq))
+
+;; ---- the equality of two texts ---------------------------------------------------------------
+;; two lists of bytes compared a byte at a time, each as its number — the projections of a
+;; byte's three rows, so a byte compared costs its test and no call
+(fn Tie.bytesEq ((a (List UInt8)) (b (List UInt8))) Bool
+  (measure (struct a))
+  (match a
+    (List.nil
+      (match b
+        (List.nil Bool.true)
+        ((List.cons _ _) Bool.false)))
+    ((List.cons x t)
+     (match b
+       (List.nil Bool.false)
+       ((List.cons y u)
+        (if
+          (= (Fin.val (BitVec.toFin (UInt8.toBitVec x))) (Fin.val (BitVec.toFin (UInt8.toBitVec y))))
+          (Tie.bytesEq t u)
+          Bool.false))))))
+(theorem bytesEq_refl ((a (List UInt8))) (= (Tie.bytesEq a a) Bool.true)
+  (by
+    (induction a
+      ((nil () rfl)
+       (cons (x t ih) (rw Tie.bytesEq.eq_4)
+         (rw (if_pos (Eq.refl (Fin.val (BitVec.toFin (UInt8.toBitVec x))))))
+         (exact ih))))))
+(theorem bytesEq_sound ((a (List UInt8)))
+  (forall ((b (List UInt8))) (-> (= (Tie.bytesEq a b) Bool.true) (= a b)))
+  (by
+    (induction a
+      ((nil () (intro b)
+         (cases b ((nil () (intro h) rfl) (cons (y u) (intro h) (exact (Bool.noConfusion h))))))
+       (cons (x t ih) (intro b)
+         (cases b
+           ((nil () (intro h) (exact (Bool.noConfusion h)))
+            (cons (y u) (rw Tie.bytesEq.eq_4)
+              (cases
+                (Nat.decEq (@Fin.val (Nat.pow 2 8) (BitVec.toFin (UInt8.toBitVec x)))
+                  (@Fin.val (Nat.pow 2 8) (BitVec.toFin (UInt8.toBitVec y))))
+                ((isFalse (e) (intro h) (exact (Bool.noConfusion h)))
+                 (isTrue (e) (intro h) (rw (Iff.mp (@UInt8.toNat_inj x y) e)) (rw (ih u h)) rfl)))))))))))
+;; a text's bytes as a list: the projections of three rows, no code
+(fn Tie.bytes ((s String)) (List UInt8) (Array.toList (ByteArray.data (String.toByteArray s))))
+;; two texts are one where their bytes are, and only there. The bytes are written as the
+;; projections they are, so that the decision below calls nothing for them
+(theorem text_eq_of
+  ((s String)
+   (t String)
+   (h
+     (=
+       (Tie.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+         (Array.toList (ByteArray.data (String.toByteArray t))))
+       Bool.true)))
+  (= s t)
+  (by
+    (have e (= (Tie.bytes s) (Tie.bytes t)) (exact (bytesEq_sound (Tie.bytes s) (Tie.bytes t) h)))
+    (have e2 (= (ByteArray.mk (Array.mk (Tie.bytes s))) (ByteArray.mk (Array.mk (Tie.bytes t))))
+      (rw e)
+      rfl)
+    (exact (Iff.mp (@String.toByteArray_inj s t) e2))))
+(theorem text_ne_of
+  ((s String)
+   (t String)
+   (h
+     (Not
+       (=
+         (Tie.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+           (Array.toList (ByteArray.data (String.toByteArray t))))
+         Bool.true))))
+  (Not (= s t))
+  (by (intro e) (apply h ((rw e) (exact (bytesEq_refl (Tie.bytes t)))))))
+;; the decision of two texts' equality. Init's compares the two lists by the instance of a
+;; list's equality over a byte's; any two decisions of one proposition are equal. The
+;; decision is the realization's body itself: a test of two texts is one call and then a
+;; call a byte compared
+(theorem string_decEq_eq ((s String) (t String))
+  (= (String.decEq s t)
+    (dif h
+      (Tie.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+        (Array.toList (ByteArray.data (String.toByteArray t))))
+      (Decidable.isTrue (text_eq_of s t h))
+      (Decidable.isFalse (text_ne_of s t h))))
+  (exact
+    (@Subsingleton.elim (Decidable (= s t)) (instSubsingletonDecidable (= s t)) (String.decEq s t)
+      (dif h
+        (Tie.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+          (Array.toList (ByteArray.data (String.toByteArray t))))
+        (Decidable.isTrue (text_eq_of s t h))
+        (Decidable.isFalse (text_ne_of s t h))))))
+(realize String.decEq ((s String) (t String)) (Decidable (= s t))
+  (dif h
+    (Tie.bytesEq (Array.toList (ByteArray.data (String.toByteArray s)))
+      (Array.toList (ByteArray.data (String.toByteArray t))))
+    (Decidable.isTrue (text_eq_of s t h))
+    (Decidable.isFalse (text_ne_of s t h)))
+  (equations string_decEq_eq))

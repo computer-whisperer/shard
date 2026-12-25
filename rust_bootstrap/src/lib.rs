@@ -109,7 +109,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // String literals: "abc" is the library's text (std/text; docs/LAW.md
+    // String literals: "abc" is the library's text (std/string; docs/LAW.md
     // §6, 61) — the text module's function from bytes at the literal's
     // UTF-8 —, and a file that holds one is given the module.
     // ------------------------------------------------------------------
@@ -118,8 +118,8 @@ mod tests {
     /// has them: a scratch root that holds them is a root with a library.
     const TEXT_MODULE: [(&str, &str); 3] = [
         ("std/list.shard", include_str!("../../v3/std/list.shard")),
-        ("std/text/mod.req.shard", include_str!("../../v3/std/text/mod.req.shard")),
-        ("std/text/text.shard", include_str!("../../v3/std/text/text.shard")),
+        ("std/string/mod.req.shard", include_str!("../../v3/std/string/mod.req.shard")),
+        ("std/string/string.shard", include_str!("../../v3/std/string/string.shard")),
     ];
 
     /// The value of `call`, a `(List Nat)`, in a toolchain file holding `src` under a root
@@ -139,13 +139,13 @@ mod tests {
     fn string_literal_is_the_librarys_text() {
         let m = "(fn id ((x Int)) Int x)";
         // 'x'=120, '+'=43, 'y'=121.
-        assert_eq!(eval_with_text(m, "(std.text.Text.toUTF8 \"x+y\")"), int_list(&[120, 43, 121]));
+        assert_eq!(eval_with_text(m, "(std.string.String.toUTF8 \"x+y\")"), int_list(&[120, 43, 121]));
         // The empty text has no byte.
-        assert_eq!(eval_with_text(m, "(std.text.Text.toUTF8 \"\")"), int_list(&[]));
+        assert_eq!(eval_with_text(m, "(std.string.String.toUTF8 \"\")"), int_list(&[]));
         // Digits are their ASCII codes, not their numeric value.
-        assert_eq!(eval_with_text(m, "(std.text.Text.toUTF8 \"0\")"), int_list(&[48]));
+        assert_eq!(eval_with_text(m, "(std.string.String.toUTF8 \"0\")"), int_list(&[48]));
         // Bytes, not code points: λ (U+03BB) is two.
-        assert_eq!(eval_with_text(m, "(std.text.Text.toUTF8 \"λ\")"), int_list(&[0xCE, 0xBB]));
+        assert_eq!(eval_with_text(m, "(std.string.String.toUTF8 \"λ\")"), int_list(&[0xCE, 0xBB]));
     }
 
     /// A text is no list: a list-shaped fn takes its bytes, which the module's function
@@ -154,9 +154,9 @@ mod tests {
     fn text_bytes_are_a_list() {
         let m = "(fn tail ((xs (List Nat))) (List Nat) \
                    (match xs (nil nil) ((cons _ r) r)))";
-        assert_eq!(eval_with_text(m, "(tail (std.text.Text.toUTF8 \"hello\"))"), int_list(&[101, 108, 108, 111]));
+        assert_eq!(eval_with_text(m, "(tail (std.string.String.toUTF8 \"hello\"))"), int_list(&[101, 108, 108, 111]));
         assert_eq!(
-            eval_with_text(m, "(std.text.Text.toUTF8 (std.text.Text.append \"a\" \"bc\"))"),
+            eval_with_text(m, "(std.string.String.toUTF8 (std.string.String.append \"a\" \"bc\"))"),
             int_list(&[97, 98, 99])
         );
     }
@@ -177,7 +177,7 @@ mod tests {
         let r = plain::load(&root, Some(&fp), None, &[p]);
         let _ = std::fs::remove_dir_all(&root);
         match r {
-            Err(e) => assert!(e.0.contains("std/text") || e.0.contains("std.text"), "{}", e.0),
+            Err(e) => assert!(e.0.contains("std/string") || e.0.contains("std.string"), "{}", e.0),
             Ok(l) => assert!(l.t.unread.iter().any(|u| format!("{u:?}").contains("no_text")), "{:?}", l.t.unread),
         }
     }

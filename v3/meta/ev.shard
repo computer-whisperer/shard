@@ -69,7 +69,7 @@
 (use ast.prog.Prog)
 (use ast.prog.RunRes)
 (use ast.prog.Val)
-(use std.text)
+(use std.string)
 
 ;; ---- the linked representation ---------------------------------------------------------
 (type IVal (IVCtor Int (List IVal)) (IVInt Int))
@@ -169,7 +169,7 @@
     (_ (sym "anon"))))
 
 ;; ---- linking ----------------------------------------------------------------------------
-(type LinkRes (LkOk Linked) (LkErr Symbol Text))
+(type LinkRes (LkOk Linked) (LkErr Symbol String))
 ;; constructor tags: 2k for the k-th constructor interned, plus one when it is the second of its type
 (type Tags (Tags Int (IntMap (List (Prod Name Int))) (IntMap Name)))
 (fn tag_of ((k Int) (ordinal Int)) Int (+ (* 2 k) (if (= ordinal 1) 1 0)))
@@ -246,7 +246,7 @@
               ((Prod.mk (some (Prod.mk e m)) _) (LkErr e m))
               ((Prod.mk none fns) (LkOk (Linked fns n2t t2n ids wire)))))))))))
 (fn lower_decls ((lk Linked) (ds (List EDecl)) (fns (IntMap LFn)))
-  (Prod (Option (Prod Symbol Text)) (IntMap LFn))
+  (Prod (Option (Prod Symbol String)) (IntMap LFn))
   (measure (struct ds))
   (match ds
     (nil (Prod.mk none fns))
@@ -268,7 +268,7 @@
         (lower_decls lk r (im_insert fns id (LExtern n (last_sym n) (List.length ps) ps rt))))))
     ((cons _ r) (lower_decls lk r fns))))
 ;; a term into the linked representation
-(fn lower ((lk Linked) (t ETerm)) (Prod (Option (Prod Symbol Text)) LTerm)
+(fn lower ((lk Linked) (t ETerm)) (Prod (Option (Prod Symbol String)) LTerm)
   (measure (* 2 (ETerm.size t)))
   (match t
     ((EBVar i) (Prod.mk none (LBVar i)))
@@ -320,7 +320,7 @@
     (EAbsurd (Prod.mk none LAbsurd))))
 ;; the head's node over its lowered arguments (kind 0 ctor, 1 call, 2 prim, 3 ext)
 (fn lower_args ((lk Linked) (args (List ETerm)) (empty LTerm) (kind Int) (head Int))
-  (Prod (Option (Prod Symbol Text)) LTerm)
+  (Prod (Option (Prod Symbol String)) LTerm)
   (measure (+ (* 2 (List_ETerm.size args)) 1))
   (match (lower_list lk args nil)
     ((Prod.mk (some e) _) (Prod.mk (some e) empty))
@@ -331,7 +331,7 @@
        (if (= kind 2) (LPrim head las)
        (LExt head las))))))))
 (fn lower_list ((lk Linked) (ts (List ETerm)) (acc (List LTerm)))
-  (Prod (Option (Prod Symbol Text)) (List LTerm))
+  (Prod (Option (Prod Symbol String)) (List LTerm))
   (measure (* 2 (List_ETerm.size ts)))
   (match ts
     (nil (Prod.mk none (rev acc)))
@@ -340,7 +340,7 @@
        ((Prod.mk (some e) _) (Prod.mk (some e) nil))
        ((Prod.mk none lt) (lower_list lk r (cons lt acc)))))))
 (fn lower_arms ((lk Linked) (arms (List EArm)) (acc (List LArm)))
-  (Prod (Option (Prod Symbol Text)) (List LArm))
+  (Prod (Option (Prod Symbol String)) (List LArm))
   (measure (* 2 (List_EArm.size arms)))
   (match arms
     (nil (Prod.mk none (rev acc)))
@@ -351,7 +351,7 @@
         (match (lower lk b)
           ((Prod.mk (some e) _) (Prod.mk (some e) nil))
           ((Prod.mk none lb) (lower_arms lk r (cons (LArm lp lb) acc)))))))))
-(fn lower_pat ((lk Linked) (p EPat)) (Prod (Option (Prod Symbol Text)) LPat)
+(fn lower_pat ((lk Linked) (p EPat)) (Prod (Option (Prod Symbol String)) LPat)
   (measure (EPat.size p))
   (match p
     (PVar (Prod.mk none LPVar))
@@ -366,7 +366,7 @@
           ((Prod.mk (some e) _) (Prod.mk (some e) LPVar))
           ((Prod.mk none lps) (Prod.mk none (LPCtor tag lps)))))))))
 (fn lower_pats ((lk Linked) (ps (List EPat)) (acc (List LPat)))
-  (Prod (Option (Prod Symbol Text)) (List LPat))
+  (Prod (Option (Prod Symbol String)) (List LPat))
   (measure (List_EPat.size ps))
   (match ps
     (nil (Prod.mk none (rev acc)))
@@ -996,7 +996,7 @@
               (match (if (Policy.effects pol) (world_last lk ds ps) (some (Prod.mk ps none)))
                 (none
                   (PrepNo (sym "bad_entry")
-                    (utf8 (Text.append (sym_str (name_sym f)) " does not take a World last"))))
+                    (utf8 (String.append (sym_str (name_sym f)) " does not take a World last"))))
                 ((some (Prod.mk params token))
                  (let
                    ((h
@@ -1009,7 +1009,7 @@
 ;; the entry's parameter types as its declaration states them. At the checked door an entry is
 ;; a fn; at the assumed one a sig fn and an extern are bound too, and the machine answers —
 ;; after the arguments are resolved
-(type Ent (EntOk (List EType)) (EntNo Symbol Text))
+(type Ent (EntOk (List EType)) (EntNo Symbol String))
 (fn entry_types ((d (Option EDecl)) (door Door) (f Name)) Ent
   (match d
     ((some (EFn _ _ ps _ _ _)) (EntOk ps))
@@ -1018,13 +1018,13 @@
        (Assumed (EntOk ps))
        (Checked
          (EntNo (sym "unlinked")
-           (Text.append (sym_str (name_sym f)) " is a sig fn no implementation is linked to")))))
+           (String.append (sym_str (name_sym f)) " is a sig fn no implementation is linked to")))))
     ((some (EExtern _ _ ps _))
      (match door
        (Assumed (EntOk ps))
        (Checked
          (EntNo (sym "unknown_head")
-           (Text.append (sym_str (name_sym f)) " is an extern, not a fn of the program")))))
+           (String.append (sym_str (name_sym f)) " is an extern, not a fn of the program")))))
     (_ (EntNo (sym "unknown_head") (sym_str (name_sym f))))))
 ;; the declaration the linker numbered j: the j-th fn, sig fn or extern in order (index_fns) —
 ;; of two under one name the later, as the linker's index has it
@@ -1157,7 +1157,7 @@
   (if (door_dropped n)
     (TcNo
       (utf8
-        (Text.append (sym_str (name_sym n))
+        (String.append (sym_str (name_sym n))
           "'s bound or predicate is a value argument E dropped, which no reading of a value restores")))
     (match (decl_index_find inds n)
       ((some (EInd _ np cs))
@@ -1165,14 +1165,15 @@
        (if (mem_name n seen) (TcOk seen)
        (if (< depth 1)
          (TcNo
-           (utf8 (Text.append (sym_str (name_sym n)) " opens more types than the program declares")))
+           (utf8
+             (String.append (sym_str (name_sym n)) " opens more types than the program declares")))
          (ctors_checked inds np cs (cons n seen) (- depth 1))))))
-      (_ (TcNo (utf8 (Text.append (sym_str (name_sym n)) " is not a type the program defines"))))))))
-(fn arity_text ((n Name) (takes Int) (k Int)) Text
-  (Text.append (sym_str (name_sym n))
-    (Text.append " takes "
-      (Text.append (Text.ofInt takes)
-        (Text.append " type argument(s) and is applied to " (Text.ofInt k))))))
+      (_ (TcNo (utf8 (String.append (sym_str (name_sym n)) " is not a type the program defines"))))))))
+(fn arity_text ((n Name) (takes Int) (k Int)) String
+  (String.append (sym_str (name_sym n))
+    (String.append " takes "
+      (String.append (String.ofInt takes)
+        (String.append " type argument(s) and is applied to " (String.ofInt k))))))
 (fn ctors_checked
   ((inds (IntMap (List (Prod Name EDecl))))
    (np Nat)
@@ -1242,7 +1243,7 @@
   (if (Policy.effects (Handle.policy h))
     (InvNo (sym "policy")
       (utf8
-        (Text.append (sym_str (name_sym (Handle.entry h)))
+        (String.append (sym_str (name_sym (Handle.entry h)))
           " was prepared for a run with effects (invoke_run)")))
     (match (args_at h args)
       ((ArgsBad i r m) (InvArg i r m))
@@ -1255,7 +1256,7 @@
     (Prod.mk
       (RunLink (sym "policy")
         (utf8
-          (Text.append (sym_str (name_sym (Handle.entry h)))
+          (String.append (sym_str (name_sym (Handle.entry h)))
             " was prepared without effects (invoke)")))
       w)
     (match (args_at h args)
@@ -1298,10 +1299,10 @@
         (match (val_at h t a)
           ((ChkNo e m) (ArgsBad i e m))
           ((ChkOk iv) (args_checked h r ar (+ i 1) (cons iv acc)))))))))
-(fn count_msg ((f Name) (takes Int) (got Int)) Text
-  (Text.append (sym_str (name_sym f))
-    (Text.append " takes "
-      (Text.append (Text.ofInt takes) (Text.append " argument(s), got " (Text.ofInt got))))))
+(fn count_msg ((f Name) (takes Int) (got Int)) String
+  (String.append (sym_str (name_sym f))
+    (String.append " takes "
+      (String.append (String.ofInt takes) (String.append " argument(s), got " (String.ofInt got))))))
 
 ;; ---- the checked door's validation: raw inputs → validation or error --------------------------
 ;; a value built as data at an E type: an integer where the type is Int, not negative at Nat,
@@ -1409,8 +1410,8 @@
   (append
     (utf8
       (match v
-        ((VInt k) (Text.append "the integer " (Text.ofInt k)))
-        ((VCtor c _) (Text.append "the constructor " (sym_str (name_sym c))))))
+        ((VInt k) (String.append "the integer " (String.ofInt k)))
+        ((VCtor c _) (String.append "the constructor " (sym_str (name_sym c))))))
     (append (utf8 " at ") (show_etype t))))
 
 ;; ---- `run_prog`: the effectful driver, with the checked entry --------------------------------
@@ -1435,7 +1436,7 @@
 ;; refused with its position and text, never a file span; an entry with the World alone takes
 ;; the raw list through get_args
 (type TextArgs (TextOk (List Val)) (TextNo RunRes))
-(type TextArg (TArgOk Val) (TArgBad Symbol) (TArgType Text))
+(type TextArg (TArgOk Val) (TArgBad Symbol) (TArgType String))
 (fn text_args ((h Handle) (argv (List (List Int)))) TextArgs
   (if (= (List.length (Handle.params h)) 0) (TextOk nil)
   (text_args_go (Handle.entry h) (Handle.params h) argv 1 nil)))
@@ -1464,8 +1465,9 @@
            (TextNo
              (RunLink (sym "bad_entry")
                (utf8
-                 (Text.append (sym_str (name_sym f))
-                   (Text.append ": parameter " (Text.append (Text.ofInt i) (Text.append " " msg))))))))))))))
+                 (String.append (sym_str (name_sym f))
+                   (String.append ": parameter "
+                     (String.append (String.ofInt i) (String.append " " msg))))))))))))))
 ;; one argument's text at one parameter type: Int, Nat, or a byte-list codec taking the bytes
 (fn text_arg ((t EType) (a (List Int))) TextArg
   (match t
@@ -1515,9 +1517,9 @@
     (rw List_Val.size.eq_2)
     (rw List_Val.size.eq_2)
     (arith)))
-(fn unsupplied ((n Name)) Text
-  (Text.append "has type "
-    (Text.append (sym_str (name_sym n))
+(fn unsupplied ((n Name)) String
+  (String.append "has type "
+    (String.append (sym_str (name_sym n))
       ", which no command-line argument supplies (one supplies Int, Nat, (List Nat) or (List Int), ByteArray)")))
 ;; the byte-list codecs, by identity and element type: (List Nat) and (List Int), and
 ;; ByteArray, whose representation is List's cells — never by shape: were any two-constructor type with a nullary first and a binary
@@ -1618,7 +1620,7 @@
     ((cons x r) (append x (cons 10 (tr_join r))))))
 (fn tr_exit_line ((args (List IVal))) (List Int)
   (match args
-    ((cons (IVInt code) _) (utf8 (Text.append "exit " (Text.ofInt code))))
+    ((cons (IVInt code) _) (utf8 (String.append "exit " (String.ofInt code))))
     (_ (utf8 "exit ?"))))
 (fn tr_quote ((bs (List Int))) (List Int) (cons 34 (tr_quote_go bs)))
 (fn tr_quote_go ((bs (List Int))) (List Int)

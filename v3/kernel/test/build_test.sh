@@ -31,7 +31,7 @@ cat > "$SRC" <<'EOF'
 (use Init ByteArray Int)
 (type World (World Int))
 (extern write_line ((bytes ByteArray) (w World)) World)
-(fn main ((w World)) World (write_line (std.bytes.Bytes.ofNats (std.text.Text.toUTF8 "version one")) w))
+(fn main ((w World)) World (write_line (std.bytes.Bytes.ofNats (std.string.String.toUTF8 "version one")) w))
 EOF
 echo ";; a file under the root that the program does not import" > "$OTHER"
 cat > "$SCRATCH/stub/cc" <<'EOF'
@@ -103,7 +103,7 @@ cat > "$SRC" <<'EOF'
     (List.nil 0)
     ((List.cons _ r) (+ 1 (count r)))))
 (fn main ((w World)) World
-  (if (= (count (kind)) 9) (write_line (std.bytes.Bytes.ofNats (std.text.Text.toUTF8 "version three")) w) w))
+  (if (= (count (kind)) 9) (write_line (std.bytes.Bytes.ofNats (std.string.String.toUTF8 "version three")) w) w))
 EOF
 build none
 checks=$((checks+1)); [ "$rc" != 0 ] && grep -q "^FAIL: $NAME: the emit" "$SCRATCH/build.txt" || { bad "a checked build of a source with a type error did not fail at the emit (exit $rc)"; head -3 "$SCRATCH/build.txt" | cut -c1-300; }

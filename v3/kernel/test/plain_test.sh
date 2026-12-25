@@ -30,8 +30,8 @@
 #               programs alone (`load.shard --unchecked`), each the reader's text
 #             — v3/pins/readings/realize_own.shard: a definition of the file itself given
 #               its program by a `realize` and called below it; read both ways too
-#             — v3/examples/text/module_main.shard, on the library's own text, a module
-#               behind a view (std/text): a text made by handing a view's function the
+#             — v3/examples/string/module_main.shard, on the library's own text, a module
+#               behind a view (std/string): a text made by handing a view's function the
 #               evidence, the opaque type a structure of the implementation made by its
 #               constructor under a `dif`, the view's definitions run as the programs the
 #               implementation realizes them by, a function by a measure that matches on
@@ -135,17 +135,17 @@ UNCHECKED=--unchecked complete v3 v3/pins/readings/forward.shard
 # finds its program (the realized constant is entered as a function head at its realize)
 complete v3 v3/pins/readings/realize_own.shard
 UNCHECKED=--unchecked complete v3 v3/pins/readings/realize_own.shard
-# the library's own text (std/text, a module behind a view): a text made by its constructor
+# the library's own text (std/string, a module behind a view): a text made by its constructor
 # under a `dif`, its proof a theorem at the test's evidence; the view's definitions realized
 # by the implementation; a function by a measure that matches on what three others answered
-complete v3 v3/examples/text/module_main.shard
-UNCHECKED=--unchecked complete v3 v3/examples/text/module_main.shard
+complete v3 v3/examples/string/module_main.shard
+UNCHECKED=--unchecked complete v3 v3/examples/string/module_main.shard
 # a string literal is the library's text: the call of the text module's function at the bytes
 # written, in a plain file that is given the module's view and in an implementation behind a
 # view that names no text
-complete v3 v3/examples/text/literal_main.shard
+complete v3 v3/examples/string/literal_main.shard
 cp "$d/facts" "$d/literal.facts"
-UNCHECKED=--unchecked complete v3 v3/examples/text/literal_main.shard
+UNCHECKED=--unchecked complete v3 v3/examples/string/literal_main.shard
 # a root that holds no library, read under the library's root (`--std-root`, the loader's flag
 # and the reader's): the library's plain files, which the program imports by `std/…` from its
 # own root, and the text module it is given for its literals — the module's directory named
@@ -243,7 +243,7 @@ refused_by_reader v3/pins/readings/bracket_word.shard 'a bracket outside a strin
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration
-partial 139 152 8 3 v3 v3/pins/readings/main.shard
+partial 149 162 8 3 v3 v3/pins/readings/main.shard
 
 # the run: one line of the differential's inputs per argument
 checks=$((checks+1))
@@ -259,8 +259,8 @@ else echo "plain_test: the run differs"; diff "$d/want" "$d/got" | head -6; fail
 
 # the literal example's run: the reader's program writes what the loader's does
 checks=$((checks+1))
-F=v3/examples/text/literal_main.shard
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.literal_main.main "$F" > "$d/want" 2>&1; wrc=$?
+F=v3/examples/string/literal_main.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.literal_main.main "$F" > "$d/want" 2>&1; wrc=$?
 "$RUST" direct --root v3 --facts "$d/literal.facts" "$F" > "$d/got" 2>&1; grc=$?
 if [ "$wrc" -ne 0 ] || [ "$grc" -ne 0 ]; then echo "plain_test: the literal example's run failed (the loader's exit $wrc, the reader's $grc)"; head -3 "$d/got"; failed=$((failed+1))
 elif cmp -s "$d/want" "$d/got" && [ "$(wc -l < "$d/got")" = 5 ]; then echo "plain_test: the literal example on the closure the reader read: the loader's run, 5 lines"

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # v3/kernel/test/std_test.sh — the library's gate: every file under v3/std, its module's
-# directory (v3/std/text, checked against its view), that module's example and the file that
-# ties the module to Lean's text (v3/std/tie/text.shard, with the two files beside it that run
+# directory (v3/std/string, checked against its view), that module's example and the file that
+# ties the module to Lean's text (v3/std/tie/string.shard, with the two files beside it that run
 # Lean's text functions) loaded in ONE process, Init on demand shared across them, and linked.
 # The theorems are held by name, each under no axiom but Lean's own (propext, Quot.sound,
 # Classical.choice — what the cited Init theorems carry): std/facts.shard's division, shift
 # and bitwise facts, std/migration.shard's one per spelling rule and its small arithmetic
 # lemmas, std/bits.shard's, std/list.shard's realizations' equations, its list lemmas and
-# the sorted list, std/tie/string.shard's and std/tie/utf8.shard's realizations and the theorems
+# the sorted list, std/tie/init_string.shard's and std/tie/init_utf8.shard's realizations and the theorems
 # that tie them to Init; of the text module, each function of its view defined by the implementation
 # and each requirement proved, and a consumer's theorems linked on no parameter of the view; that
 # the module is Lean's text — its definition of UTF-8 Lean's, its type Lean's `String`, each
 # function Lean's —, each theorem linked on no parameter; that the module's own files cite
-# nothing of Lean's text; and the text examples run (v3/examples/text). Exit code = the number of
-# checks that failed. The load checks Init's UTF-8 theory, which tie/utf8.shard's proofs name: on
+# nothing of Lean's text; and the text examples run (v3/examples/string). Exit code = the number of
+# checks that failed. The load checks Init's UTF-8 theory, which tie/init_utf8.shard's proofs name: on
 # the bootstrap it is five minutes.
 set -u
 cd "$(dirname "$0")/../../.."
@@ -33,8 +33,8 @@ held() {   # NAME: accepted, and its axioms Lean's own and no other
 }
 FILES=(v3/std/*.shard)
 n=${#FILES[@]}
-MOD=v3/examples/text/module_main.shard   # the text module's consumer, before the module's directory
-TIE=v3/std/tie/text.shard                # the module tied to Lean's text: a consumer of the module too; it imports tie/string.shard and tie/utf8.shard
+MOD=v3/examples/string/module_main.shard   # the text module's consumer, before the module's directory
+TIE=v3/std/tie/string.shard                # the module tied to Lean's text: a consumer of the module too; it imports tie/init_string.shard and tie/init_utf8.shard
 linked() {   # NAME: linked on no parameter, and its axioms Lean's own and no other
   local line ax a
   line=$(grep "^LINK $1 " "$OUT/load.txt") || return 1
@@ -44,7 +44,7 @@ linked() {   # NAME: linked on no parameter, and its axioms Lean's own and no ot
   return 0
 }
 s=$(date +%s)
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$MOD" v3/std/text > "$OUT/load.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "${FILES[@]}" "$TIE" "$MOD" v3/std/string > "$OUT/load.txt" 2>&1; rc=$?
 e=$(date +%s)
 checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the std root did not load (exit $rc)"; grep -E 'REFUSE|READ-ERROR|ERROR|POLICY|PENDING' "$OUT/load.txt" | head -5 | cut -c1-300; }
 # the files, the tie's three, the example and the module — and the list file once more, in the
@@ -94,24 +94,24 @@ done
 for t in BitVec.toNat.realize_1 UInt8.toNat.realize_1; do
   checks=$((checks+1)); held std.bytes.$t || bad "std/bytes.shard: $t not accepted under Lean's axioms alone"
 done
-# std/tie/string.shard: Init's text. Each function a body the library writes, with its equations;
+# std/tie/init_string.shard: Init's text. Each function a body the library writes, with its equations;
 # the theorems that tie a body to Init's value where the two are not one by computation; and
 # the one function by a measure, its descent proven
 for t in ByteArray.append Array.size ByteArray.size ByteArray.emptyWithCapacity ByteArray.empty List.toByteArray \
          ByteArray.get Array.push UInt32.toNat Char.toNat Char.ofNat Char.utf8Size UInt8.land UInt8.toUInt32 \
          UInt32.ofNat UInt32.lor UInt32.shiftLeft UInt8.ofNat String.utf8EncodeChar List.utf8Encode String.ofList \
          String.append String.utf8ByteSize Nat.digitChar Nat.toDigitsCore Nat.toDigits Nat.repr Int.repr String.decEq; do
-  checks=$((checks+1)); grep -q "^REALIZE $t supplied equations=" "$OUT/load.txt" || bad "std/tie/string.shard: $t is not realized by a body the library writes"
+  checks=$((checks+1)); grep -q "^REALIZE $t supplied equations=" "$OUT/load.txt" || bad "std/tie/init_string.shard: $t is not realized by a body the library writes"
 done
 for t in toByteArray_eq bytes_get_eq push_eq char_zero_valid char_ofNat_eq byte_ofNat_eq utf8Encode_nil_eq utf8Encode_cons_eq \
          ByteArray.get.realize_1 Array.push.realize_1 UInt8.land.realize_1 UInt32.shiftLeft.realize_1 Char.utf8Size.realize_1 \
          toDigitsCore_all toDigitsCore_eq int_repr_eq bytesEq_refl bytesEq_sound text_eq_of text_ne_of string_decEq_eq \
          List.utf8Encode.realize_1 List.utf8Encode.realize_2 String.ofList.realize_1 String.append.realize_1 \
          Char.ofNat.realize_1 Nat.repr.realize_1 Int.repr.realize_1 String.decEq.realize_1; do
-  checks=$((checks+1)); held std.tie.string.$t || bad "std/tie/string.shard: $t not accepted under Lean's axioms alone"
+  checks=$((checks+1)); held std.tie.init_string.$t || bad "std/tie/init_string.shard: $t not accepted under Lean's axioms alone"
 done
-checks=$((checks+1)); grep -q "^DISCHARGE std.tie.string.Text.digitsCore.dec_1 proved" "$OUT/load.txt" || bad "std/tie/string.shard: the descent of Text.digitsCore is not proved"
-# std/tie/utf8.shard: Init's text decoded. Each function a body the library writes, with its
+checks=$((checks+1)); grep -q "^DISCHARGE std.tie.init_string.Tie.digitsCore.dec_1 proved" "$OUT/load.txt" || bad "std/tie/init_string.shard: the descent of Tie.digitsCore is not proved"
+# std/tie/init_utf8.shard: Init's text decoded. Each function a body the library writes, with its
 # equations; the theorems that tie a body to Init's where the two are not one by computation —
 # a byte's tests, the match on a first byte's class, the two loops —; and the loops' descents
 D='ByteArray.utf8DecodeChar?'
@@ -120,7 +120,7 @@ for t in "$D.isInvalidContinuationByte" "$D.parseFirstByte" UInt8.utf8ByteSize \
          "$D.assemble₂" "$D.assemble₃" "$D.assemble₄" "$D.verify₂" "$D.verify₃" "$D.verify₄" \
          "$D" ByteArray.validateUTF8At ByteArray.validateUTF8.go ByteArray.validateUTF8 'String.fromUTF8?' \
          'ByteArray.utf8Decode?.go' 'ByteArray.utf8Decode?' String.Internal.toArray String.toList String.length; do
-  checks=$((checks+1)); grep -qF "REALIZE $t supplied equations=std.tie.utf8." "$OUT/load.txt" || bad "std/tie/utf8.shard: $t is not realized by a body the library writes"
+  checks=$((checks+1)); grep -qF "REALIZE $t supplied equations=std.tie.init_utf8." "$OUT/load.txt" || bad "std/tie/init_utf8.shard: $t is not realized by a body the library writes"
 done
 for t in byte_eq_of byte_ne_of byte_bne_eq beqIf_eq eqIf_eq icb_eq pfb_eq pfb_done pfb_oneMore pfb_twoMore pfb_threeMore pfb_invalid \
          byteSize_eq nand_l nand_r asm3_eq ver3_eq ver4_eq fb_match_invalid fb_match_done fb_match_oneMore fb_match_twoMore \
@@ -129,48 +129,52 @@ for t in byte_eq_of byte_ne_of byte_bne_eq beqIf_eq eqIf_eq icb_eq pfb_eq pfb_do
          'ByteArray.utf8DecodeChar?.realize_1' ByteArray.validateUTF8At.realize_1 ByteArray.validateUTF8.go.realize_1 \
          'String.fromUTF8?.realize_1' 'ByteArray.utf8Decode?.go.realize_1' String.Internal.toArray.realize_1 \
          String.toList.realize_1 String.length.realize_1; do
-  checks=$((checks+1)); held "std.tie.utf8.$t" || bad "std/tie/utf8.shard: $t not accepted under Lean's axioms alone"
+  checks=$((checks+1)); held "std.tie.init_utf8.$t" || bad "std/tie/init_utf8.shard: $t not accepted under Lean's axioms alone"
 done
-for t in Text.validGo Text.decodeGo; do
-  checks=$((checks+1)); grep -q "^DISCHARGE std.tie.utf8.$t.dec_1 proved" "$OUT/load.txt" || bad "std/tie/utf8.shard: the descent of $t is not proved"
+for t in Tie.validGo Tie.decodeGo; do
+  checks=$((checks+1)); grep -q "^DISCHARGE std.tie.init_utf8.$t.dec_1 proved" "$OUT/load.txt" || bad "std/tie/init_utf8.shard: the descent of $t is not proved"
 done
-# std/text: the library's own text, a module behind a view. The type its implementation's
-# structure; each function of the view a definition of the implementation; each requirement
+# std/string: the library's own text, a module behind a view. The type its implementation's
+# structure; each function of the view — of a text and of a character — a definition of the
+# implementation; each requirement
 # proved, and the two descents; no proof of the implementation on an axiom but Lean's; and the
 # example's theorems, proven from the view's requirements, linked on no parameter
-checks=$((checks+1)); grep -qxF "DISCHARGE std.text.Text type" "$OUT/load.txt" || bad "std/text: the view's type is not the implementation's"
+checks=$((checks+1)); grep -qxF "DISCHARGE std.string.String type" "$OUT/load.txt" || bad "std/string: the view's type is not the implementation's"
 for t in fromUTF8 toUTF8 'fromUTF8?' append utf8ByteSize beq decEq ofNat ofInt startsWith endsWith 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn; do
-  checks=$((checks+1)); grep -qxF "DISCHARGE std.text.Text.$t defined" "$OUT/load.txt" || bad "std/text: Text.$t is not a definition of the implementation"
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.string.String.$t defined" "$OUT/load.txt" || bad "std/string: String.$t is not a definition of the implementation"
 done
-for t in utf8_ok_sound utf8_append utf8_ok_complete utf8_two_range utf8_three_range utf8_four_range utf8_ascii_sound Text.toUTF8_fromUTF8 Text.valid Text.ext 'Text.fromUTF8?_some' 'Text.fromUTF8?_isSome' Text.toUTF8_append Text.utf8ByteSize_is Text.eq_of_beq Text.beq_self Text.toUTF8_ofNat Text.toUTF8_ofInt Text.startsWith_is Text.endsWith_is 'Text.take?_is' 'Text.drop?_is' 'Text.dropPrefix?_is' 'Text.dropSuffix?_is' digits_go.dec_1 Text.splitOn.dec_1; do
-  checks=$((checks+1)); grep -qxF "DISCHARGE std.text.$t proved" "$OUT/load.txt" || bad "std/text: $t is not proved"
+for t in 'ofNat?' decEq isWhitespace isUpper isLower isAlpha isDigit isAlphanum; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.string.Char.$t defined" "$OUT/load.txt" || bad "std/string: Char.$t is not a definition of the implementation"
 done
-checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt")" = 43 ] || bad "std/text: $(grep -c '^DISCHARGE std\.text\.' "$OUT/load.txt") discharges, not the 43 held by name here: a parameter of the view is not held"
-other=$(grep '^IMPL ACCEPT std\.text\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
-checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.text\.' "$OUT/load.txt")" -ge 100 ] || bad "std/text: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
+for t in utf8_ok_sound utf8_append utf8_ok_complete utf8_two_range utf8_three_range utf8_four_range utf8_ascii_sound String.toUTF8_fromUTF8 String.valid String.ext 'String.fromUTF8?_some' 'String.fromUTF8?_isSome' String.toUTF8_append String.utf8ByteSize_is String.eq_of_beq String.beq_self String.toUTF8_ofNat String.toUTF8_ofInt String.startsWith_is String.endsWith_is 'String.take?_is' 'String.drop?_is' 'String.dropPrefix?_is' 'String.dropSuffix?_is' digits_go.dec_1 String.splitOn.dec_1 Char.ok_sound Char.ok_complete Char.ext 'Char.ofNat?_some' 'Char.ofNat?_isSome' Char.isWhitespace_is Char.isUpper_is Char.isLower_is Char.isAlpha_is Char.isDigit_is Char.isAlphanum_is; do
+  checks=$((checks+1)); grep -qxF "DISCHARGE std.string.$t proved" "$OUT/load.txt" || bad "std/string: $t is not proved"
+done
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt")" = 62 ] || bad "std/string: $(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt") discharges, not the 62 held by name here: a parameter of the view is not held"
+other=$(grep '^IMPL ACCEPT std\.string\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
+checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.string\.' "$OUT/load.txt")" -ge 100 ] || bad "std/string: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
 for t in hello_bytes number_size read_back equal_self; do
-  checks=$((checks+1)); grep -qE "^LINK examples\.text\.module_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the text module's example: $t is not linked on no parameter"
+  checks=$((checks+1)); grep -qE "^LINK examples\.string\.module_main\.$t axioms=[^ ]* params=$" "$OUT/load.txt" || bad "the text module's example: $t is not linked on no parameter"
 done
 left=$(grep '^LINK ' "$OUT/load.txt" | grep -vc ' params=$')
 checks=$((checks+1)); [ "$left" = 0 ] && grep -q '^LINK ' "$OUT/load.txt" || bad "the link leaves a parameter under $left declarations, or linked nothing"
-# std/tie/text.shard: the module is Lean's text. Lean's validator of a byte array is the
+# std/tie/string.shard: the module is Lean's text. Lean's validator of a byte array is the
 # module's decision of its bytes, so the module's definition of UTF-8 is Lean's; a list the
 # definition holds goes to a byte array and back; the two types are each the other's; and each
 # function is Lean's under them — every one linked on no parameter of the view, on no axiom
 # but Lean's
-for t in validateUTF8_eq_utf8_ok utf8_iff_isValidUTF8 toNats_ofNats_of_utf8 isValidUTF8_ofNats utf8_iff_isValidUTF8_ofNats Text.toUTF8_ofString Text.toByteArray_toString Text.toString_fromUTF8 Text.ofString_toString Text.toString_ofString Text.toString_inj Text.utf8ByteSize_toString Text.toString_append Text.beq_iff_toString_eq 'Text.map_toString_fromUTF8?' Text.toString_ofNat Text.toString_ofInt; do
-  checks=$((checks+1)); linked "std.tie.text.$t" || bad "std/tie/text.shard: $t is not linked on no parameter under Lean's axioms alone"
+for t in validateUTF8_eq_utf8_ok utf8_iff_isValidUTF8 toNats_ofNats_of_utf8 isValidUTF8_ofNats utf8_iff_isValidUTF8_ofNats String.toUTF8_ofInit String.toByteArray_toInit String.toInit_fromUTF8 String.ofInit_toInit String.toInit_ofInit String.toInit_inj String.utf8ByteSize_toInit String.toInit_append String.beq_iff_toInit_eq 'String.map_toInit_fromUTF8?' String.toInit_ofNat String.toInit_ofInt; do
+  checks=$((checks+1)); linked "std.tie.string.$t" || bad "std/tie/string.shard: $t is not linked on no parameter under Lean's axioms alone"
 done
 # and the way back from a byte array, which rests on no parameter and so has no line of the link
-checks=$((checks+1)); held std.tie.text.ofNats_toNats || bad "std/tie/text.shard: ofNats_toNats not accepted under Lean's axioms alone"
+checks=$((checks+1)); held std.tie.string.ofNats_toNats || bad "std/tie/string.shard: ofNats_toNats not accepted under Lean's axioms alone"
 # the module's own files cite nothing of Lean's text (docs/LAW.md §6, 61): its directory loaded
 # alone, and no constant of Init its sources name — the rows the loader prints of them — is of
 # Lean's text, bytes, words or characters
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --facts "$OUT/text.facts" v3/std/text > "$OUT/alone.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --facts "$OUT/text.facts" v3/std/string > "$OUT/alone.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 2 .* refused 0  pending 0 .* errors 0$" "$OUT/alone.txt" && [ "$(grep -c . "$OUT/text.facts" 2>/dev/null)" -ge 100 ] || { bad "the text module's directory did not load alone (exit $rc), or the rows of what it cites of Init are not there"; grep '^LOAD:' "$OUT/alone.txt"; }
 lean=$(grep -E 'String|Array|UInt8|UInt16|UInt32|UInt64|Char|BitVec' "$OUT/text.facts" 2>/dev/null | head -3 | paste -sd' ')
 checks=$((checks+1)); [ -z "$lean" ] || bad "the text module's own files cite Lean's text: $lean"
-# and run (v3/examples/text):
+# and run (v3/examples/string):
 # the library's own text: a text of bytes written out and of the last scalar value's; bytes
 # that are none — a byte that goes on with none before it, a character written too long, a
 # surrogate, one cut short, a value past the last, a byte that begins nothing —; a number's
@@ -178,24 +182,24 @@ checks=$((checks+1)); [ -z "$lean" ] || bad "the text module's own files cite Le
 # text with a character of two bytes cut inside it, at a boundary and past its end; a split at
 # a separator of one byte, of two bytes, at an empty one and of an empty text
 printf 'h\xc3\xa9llo\n\xf4\x8f\xbf\xbf\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nnot a text\nn = 1234567, bytes 7\nn = -42, bytes 3\n0\nsame\ndiffer\nequal\nunequal\nyes no\nno yes\nno no\nyes no\nyes yes\n[name] -\n- [a]\n-\n[h\xc3\xa9]\n[llo]\n-\nkernel|k|tc\n|a||b|\na||b|c\nabc\n\n' > "$OUT/module.want"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.module_main.main "$MOD" > "$OUT/module.got" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.module_main.main "$MOD" > "$OUT/module.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/module.want" "$OUT/module.got" || { bad "the text module's example does not write what it should (exit $rc)"; head -8 "$OUT/module.got" | cut -c1-200; }
 # a string literal is the library's text (docs/LAW.md §6, 61): a plain file that imports no
 # text module is given its view, and so is an implementation behind a view that names no
 # text; what the two prove of a literal is linked on no parameter; and the example writes
 # what it should
-LIT=v3/examples/text/literal_main.shard
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$LIT" v3/examples/text/banner v3/std/text > "$OUT/literal.txt" 2>&1; rc=$?
+LIT=v3/examples/string/literal_main.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$LIT" v3/examples/string/banner v3/std/string > "$OUT/literal.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "^LOAD: modules 6 .* refused 0  pending 0 .* errors 0$" "$OUT/literal.txt" || { bad "the literal example does not load clean (exit $rc)"; grep -m3 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|PENDING|IMPL-ERROR|IMPL REFUSE) ' "$OUT/literal.txt" | cut -c1-300; }
-checks=$((checks+1)); grep -qE '^ACCEPT examples\.text\.literal_main\.greet .* params=std\.text\.Text,std\.text\.Text\.append,std\.text\.Text\.fromUTF8,std\.text\.utf8_ascii_sound$' "$OUT/literal.txt" || bad "the literal example: a literal is not the text module's function from bytes with the evidence of its decision"
-checks=$((checks+1)); grep -qE '^ACCEPT examples\.text\.literal_main\.kind .*std\.text\.utf8_ok_sound' "$OUT/literal.txt" || bad "the literal example: a literal with a character of two bytes does not rest on the decision of well-formed UTF-8"
+checks=$((checks+1)); grep -qE '^ACCEPT examples\.string\.literal_main\.greet .* params=std\.string\.String,std\.string\.String\.append,std\.string\.String\.fromUTF8,std\.string\.utf8_ascii_sound$' "$OUT/literal.txt" || bad "the literal example: a literal is not the text module's function from bytes with the evidence of its decision"
+checks=$((checks+1)); grep -qE '^ACCEPT examples\.string\.literal_main\.kind .*std\.string\.utf8_ok_sound' "$OUT/literal.txt" || bad "the literal example: a literal with a character of two bytes does not rest on the decision of well-formed UTF-8"
 for t in hi_bytes accent_size greet kind main; do
-  checks=$((checks+1)); grep -qE "^LINK examples\.text\.literal_main\.$t axioms=[^ ]* params=$" "$OUT/literal.txt" || bad "the literal example: $t is not linked on no parameter"
+  checks=$((checks+1)); grep -qE "^LINK examples\.string\.literal_main\.$t axioms=[^ ]* params=$" "$OUT/literal.txt" || bad "the literal example: $t is not linked on no parameter"
 done
-checks=$((checks+1)); grep -qxF "DISCHARGE examples.text.banner.banner_size_is proved" "$OUT/literal.txt" || bad "the literal example: the module beside it does not prove what its literal measures"
+checks=$((checks+1)); grep -qxF "DISCHARGE examples.string.banner.banner_size_is proved" "$OUT/literal.txt" || bad "the literal example: the module beside it does not prove what its literal measures"
 checks=$((checks+1)); [ "$(grep '^LINK ' "$OUT/literal.txt" | grep -vc ' params=$')" = 0 ] || bad "the literal example: a declaration is linked on a parameter still"
 printf 'hello, world!\nplain\naccented\nempty\n8\n' > "$OUT/literal.want"
-"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.text.literal_main.main "$LIT" > "$OUT/literal.got" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.literal_main.main "$LIT" > "$OUT/literal.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/literal.want" "$OUT/literal.got" || { bad "the literal example does not write what it should (exit $rc)"; head -6 "$OUT/literal.got" | cut -c1-200; }
 # the library's root (`--std-root`): a root that holds no `std` reads the library there — the
 # plain files its program imports and the text module it is given for a literal —, under the
@@ -203,16 +207,16 @@ checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/literal.want" "$OUT/literal.
 # checked and linked; and without the option, or with one that names a directory holding no
 # library, the load names the file it did not find, where it looked for it
 FAR=v3/pins/readings/far_text
-"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root v3 --link $FAR/main.shard v3/std/text > "$OUT/far.txt" 2>&1; rc=$?
+"$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root v3 --link $FAR/main.shard v3/std/string > "$OUT/far.txt" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && grep -q "refused 0  pending 0 .* errors 0$" "$OUT/far.txt" || { bad "a root that holds no library does not load clean under the library's root (exit $rc)"; grep -m3 -E '^(REFUSE|ERROR|READ-ERROR|LOAD-ERROR|PENDING|IMPL-ERROR|IMPL REFUSE) ' "$OUT/far.txt" | cut -c1-300; }
-checks=$((checks+1)); grep -q '^MODULE std\.text file=std/text/mod\.req\.shard ' "$OUT/far.txt" && grep -q '^MODULE std\.bytes file=std/bytes\.shard ' "$OUT/far.txt" || bad "under the library's root a library module does not bear the name and the path every load gives it"
+checks=$((checks+1)); grep -q '^MODULE std\.string file=std/string/mod\.req\.shard ' "$OUT/far.txt" && grep -q '^MODULE std\.bytes file=std/bytes\.shard ' "$OUT/far.txt" || bad "under the library's root a library module does not bear the name and the path every load gives it"
 for t in greet afar_size main; do
   checks=$((checks+1)); grep -qE "^LINK main\.$t axioms=[^ ]* params=$" "$OUT/far.txt" || bad "under the library's root $t is not linked on no parameter"
 done
 "$EVAL" direct v3/tools/load.shard --root $FAR $INIT $FAR/main.shard > "$OUT/far_none.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" != 0 ] && grep -qxF "LOAD-ERROR std/text missing_interface: no mod.req.shard (nor mod.req/mod.req.shard) in $FAR/std/text" "$OUT/far_none.txt" || { bad "without the library's root a root that holds no library is not refused for the file it lacks, under the root (exit $rc)"; grep -m3 -E '^(LOAD-ERROR|READ-ERROR) ' "$OUT/far_none.txt" | cut -c1-200; }
+checks=$((checks+1)); [ "$rc" != 0 ] && grep -qxF "LOAD-ERROR std/string missing_interface: no mod.req.shard (nor mod.req/mod.req.shard) in $FAR/std/string" "$OUT/far_none.txt" || { bad "without the library's root a root that holds no library is not refused for the file it lacks, under the root (exit $rc)"; grep -m3 -E '^(LOAD-ERROR|READ-ERROR) ' "$OUT/far_none.txt" | cut -c1-200; }
 "$EVAL" direct v3/tools/load.shard --root $FAR $INIT --std-root v3/pins $FAR/main.shard > "$OUT/far_wrong.txt" 2>&1; rc=$?
-checks=$((checks+1)); [ "$rc" != 0 ] && grep -qxF "LOAD-ERROR std/text missing_interface: no mod.req.shard (nor mod.req/mod.req.shard) in v3/pins/std/text" "$OUT/far_wrong.txt" || { bad "a library's root that holds no library is not refused for the file it lacks, under that root (exit $rc)"; grep -m3 -E '^(LOAD-ERROR|READ-ERROR) ' "$OUT/far_wrong.txt" | cut -c1-200; }
+checks=$((checks+1)); [ "$rc" != 0 ] && grep -qxF "LOAD-ERROR std/string missing_interface: no mod.req.shard (nor mod.req/mod.req.shard) in v3/pins/std/string" "$OUT/far_wrong.txt" || { bad "a library's root that holds no library is not refused for the file it lacks, under that root (exit $rc)"; grep -m3 -E '^(LOAD-ERROR|READ-ERROR) ' "$OUT/far_wrong.txt" | cut -c1-200; }
 # a library's root that names no directory under the working directory — an absolute path,
 # one that climbs above it, an empty one — is refused before any file is read; and so is a
 # flag that takes a value and is given none

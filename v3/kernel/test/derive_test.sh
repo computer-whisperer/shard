@@ -27,9 +27,10 @@ out=$(load v3/std/derive.shard)
 want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 28  errors 0'
 checks=$((checks+1))
 n=$(echo "$out" | grep '^DERIVE ' | grep -vc ' cap=idx ')   # a constructor index is its own record
-[ "$n" -eq 14 ] || { echo "derive_test: the library registers $n procedures, not 14"; fail=$((fail+1)); }
+[ "$n" -eq 15 ] || { echo "derive_test: the library registers $n procedures, not 15"; fail=$((fail+1)); }
 want library "$out" 'DERIVE std.derive.List_UInt8.decEq type=(List UInt8) cap=eq policy=structural fields=std.derive.Byte.decEq'
-want library "$out" 'DERIVE std.text.Text.decEq type=std.text.Text cap=eq policy=by fields='
+want library "$out" 'DERIVE std.string.String.decEq type=std.string.String cap=eq policy=by fields='
+want library "$out" 'DERIVE std.string.Char.decEq type=std.string.Char cap=eq policy=by fields='
 want library "$out" 'DISCHARGE std.derive.Nat.renderOnto.dec_1 proved'
 
 got=$(mktemp); exp=$(mktemp); trap 'rm -f "$got" "$exp"' EXIT
@@ -52,7 +53,7 @@ if [ "$rc" -ne 0 ] || ! cmp -s "$got" "$exp"; then
 fi
 out=$(load v3/examples/derive/derive_main.shard)
 want example "$out" 'refused 0  pending 0  realized 2 '
-want example "$out" 'DERIVE examples.derive.derive_main.Hand.decEq type=examples.derive.derive_main.Hand cap=eq policy=structural fields=std.text.Text.decEq,examples.derive.derive_main.List_Card.decEq,examples.derive.derive_main.Option_Card.decEq,instDecidableEqBool,Int.decEq'
+want example "$out" 'DERIVE examples.derive.derive_main.Hand.decEq type=examples.derive.derive_main.Hand cap=eq policy=structural fields=std.string.String.decEq,examples.derive.derive_main.List_Card.decEq,examples.derive.derive_main.Option_Card.decEq,instDecidableEqBool,Int.decEq'
 want example "$out" 'ACCEPT examples.derive.derive_main.sorted '
 want example "$out" 'ACCEPT examples.derive.derive_main.truth_is '
 

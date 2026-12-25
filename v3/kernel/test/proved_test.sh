@@ -28,7 +28,7 @@
 #   no record is written of a file that sees a view, nor of a file inside a sealed directory;
 #   the link of a load that took a theorem by a record is refused (`link_proved`) and makes no
 #     LINK record, where the same load without the flag links;
-#   a library file with files under it (v3/std/tie/string.shard: std/list.shard and
+#   a library file with files under it (v3/std/tie/init_string.shard: std/list.shard and
 #     std/bytes.shard) loads by its records to the records of the load that checked every
 #     proof;
 #   a file that holds a string literal, which is the library's text (`texts`, the fixture's
@@ -142,11 +142,11 @@ check "the load took nothing by a record before that link: $(files_line "$out")"
 
 # ---- a library file by its records --------------------------------------------------------------
 KS=$T/ks; mkdir "$KS"
-whole=$(load --root v3 $INIT --proved "$KS" v3/std/tie/string.shard); rw=$?
-by=$(load --root v3 $INIT --proved "$KS" v3/std/tie/string.shard); rb=$?
-check "v3/std/tie/string.shard: the load that records exits $rw, the load by records $rb" [ "$rw" = 0 -a "$rb" = 0 ]
-check "v3/std/tie/string.shard: the load by records does not take theorems of three files: $(files_line "$by")" grep -qx "FILES: [1-9][0-9]* theorems of 3 files by statement, their proofs checked when the files' records were written" <<< "$(files_line "$by")"
-check "v3/std/tie/string.shard: the two loads' records differ: $(diff <(records "$by") <(records "$whole") | head -3 | cut -c1-200)" same "$(records "$by")" "$(records "$whole")"
+whole=$(load --root v3 $INIT --proved "$KS" v3/std/tie/init_string.shard); rw=$?
+by=$(load --root v3 $INIT --proved "$KS" v3/std/tie/init_string.shard); rb=$?
+check "v3/std/tie/init_string.shard: the load that records exits $rw, the load by records $rb" [ "$rw" = 0 -a "$rb" = 0 ]
+check "v3/std/tie/init_string.shard: the load by records does not take theorems of three files: $(files_line "$by")" grep -qx "FILES: [1-9][0-9]* theorems of 3 files by statement, their proofs checked when the files' records were written" <<< "$(files_line "$by")"
+check "v3/std/tie/init_string.shard: the two loads' records differ: $(diff <(records "$by") <(records "$whole") | head -3 | cut -c1-200)" same "$(records "$by")" "$(records "$whole")"
 
 # ---- a file that holds a string literal, the library's text -------------------------------------
 KT=$T/kt; mkdir "$KT"

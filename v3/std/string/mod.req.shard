@@ -1,0 +1,262 @@
+;;; v3/std/string/mod.req.shard — the library's text and its character: the view of the
+;;; module `std.string` (docs/LAW.md §6, 61, 64 and 66). `String` is a type of the library's
+;;; own and opaque here: bytes
+;;; held to be well-formed UTF-8, the evidence inside the module. A consumer makes one by
+;;; handing `String.fromUTF8` the bytes with the evidence — of bytes written out K has it by
+;;; evaluating the decision below, `(utf8_ok_sound BYTES (Eq.refl Bool.true))` — or by
+;;; `String.fromUTF8?`, which decides where the program runs; and it knows a text by its bytes,
+;;; `String.toUTF8`, and by the requirements stated of them. Each function is a signature, and
+;;; what it answers is a requirement over the definitions this file states in full; a proof
+;;; cites those, and no step reaches the implementation (rule 18).
+;;;
+;;; WHAT WELL-FORMED UTF-8 IS is the library's own definition, `Utf8`: the table of
+;;; well-formed byte sequences of The Unicode Standard (§3.9, table 3-7) as rules, a rule for
+;;; each length of a character. `utf8_ok` is a decision for it, a byte a step: `utf8_ok_sound`
+;;; says that its yes is the definition's, and `utf8_ok_complete` that it says yes on every
+;;; list the definition holds. A byte is a `Nat`; the rules bound every byte of a text.
+;;;
+;;; A number's digits are Lean's `Nat.toDigitsCore` at base ten, each digit its byte (Lean 4,
+;;; src/Init/Data/Repr.lean, Apache 2.0), and an integer's Lean's `Int.repr`. A text is cut
+;;; where the piece is a text: `String.take?` and `String.drop?` answer the piece decided, and
+;;; nothing past the end or inside a character. `=` at two texts is this view's to state: it
+;;; registers its decision, `String.decEq`, as any module does for a type it keeps opaque.
+;;;
+;;; A CHARACTER, `Char`, is stated in full (the last section): a Unicode scalar value with the
+;;; evidence that it is one, a decision for that, and the functions on it as signatures.
+;;;
+;;; That the definition is Lean's `ByteArray.IsValidUTF8`, this `String` Lean's `String` and
+;;; each function but the cuts Lean's is a file's apart, v3/std/tie/string.shard, which nothing
+;;; a program is made of imports. Not stated here (docs/OPEN.md §3): what `String.splitOn`
+;;; answers.
+(use Init And Bool Decidable Int List Nat Option Or)
+(use Init.List cons nil)
+(use Init.Bool true false)
+(use Init.Option none some)
+
+;; ---- well-formed UTF-8 ---------------------------------------------------------------------------
+;; the tests of a character's bytes: one byte; a byte that goes on a character; the first of
+;; two; the first two of three; the first two of four
+(def utf8_one ((a Nat)) Bool (Nat.ble a 127))
+(def utf8_cont ((b Nat)) Bool (Bool.and (Nat.ble 128 b) (Nat.ble b 191)))
+(def utf8_two ((a Nat)) Bool (Bool.and (Nat.ble 194 a) (Nat.ble a 223)))
+(def utf8_three ((a Nat) (b Nat)) Bool
+  (Bool.or (Bool.and (Nat.beq a 224) (Bool.and (Nat.ble 160 b) (Nat.ble b 191)))
+    (Bool.or (Bool.and (Bool.and (Nat.ble 225 a) (Nat.ble a 236)) (utf8_cont b))
+      (Bool.or (Bool.and (Nat.beq a 237) (Bool.and (Nat.ble 128 b) (Nat.ble b 159)))
+        (Bool.and (Bool.and (Nat.ble 238 a) (Nat.ble a 239)) (utf8_cont b))))))
+(def utf8_four ((a Nat) (b Nat)) Bool
+  (Bool.or (Bool.and (Nat.beq a 240) (Bool.and (Nat.ble 144 b) (Nat.ble b 191)))
+    (Bool.or (Bool.and (Bool.and (Nat.ble 241 a) (Nat.ble a 243)) (utf8_cont b))
+      (Bool.and (Nat.beq a 244) (Bool.and (Nat.ble 128 b) (Nat.ble b 143))))))
+;; the definition: no byte, or a character of one to four bytes before bytes that are
+(inductive Utf8 () (-> (List Nat) Prop)
+  (nil (Utf8 nil))
+  (one (forall ((a Nat) (r (List Nat))) (-> (= (utf8_one a) true) (Utf8 r) (Utf8 (cons a r)))))
+  (two
+    (forall ((a Nat) (b Nat) (r (List Nat)))
+      (-> (= (utf8_two a) true) (= (utf8_cont b) true) (Utf8 r) (Utf8 (cons a (cons b r))))))
+  (three
+    (forall ((a Nat) (b Nat) (c Nat) (r (List Nat)))
+      (-> (= (utf8_three a b) true) (= (utf8_cont c) true) (Utf8 r)
+        (Utf8 (cons a (cons b (cons c r)))))))
+  (four
+    (forall ((a Nat) (b Nat) (c Nat) (d Nat) (r (List Nat)))
+      (-> (= (utf8_four a b) true) (= (utf8_cont c) true) (= (utf8_cont d) true) (Utf8 r)
+        (Utf8 (cons a (cons b (cons c (cons d r)))))))))
+
+;; ---- its decision ---------------------------------------------------------------------------------
+;; a character's first byte against the bytes after it: of two bytes, of three, of four
+(def utf8_lead2 ((a Nat) (r (List Nat))) Bool
+  (match r
+    (nil false)
+    ((cons b _) (Bool.and (utf8_two a) (utf8_cont b)))))
+(def utf8_lead3 ((a Nat) (r (List Nat))) Bool
+  (match r
+    ((cons b (cons c _)) (Bool.and (utf8_three a b) (utf8_cont c)))
+    (_ false)))
+(def utf8_lead4 ((a Nat) (r (List Nat))) Bool
+  (match r
+    ((cons b (cons c (cons d _))) (Bool.and (utf8_four a b) (Bool.and (utf8_cont c) (utf8_cont d))))
+    (_ false)))
+;; a byte a step: where a character's bytes were tested at its first, the `skip` after it are
+;; passed
+(def utf8_go ((skip Nat) (bs (List Nat))) Bool
+  (measure (struct bs))
+  (match bs
+    (nil (Nat.beq skip 0))
+    ((cons a r)
+     (if (Nat.beq skip 0)
+       (if (utf8_one a) (utf8_go 0 r)
+       (if (utf8_lead2 a r) (utf8_go 1 r)
+       (if (utf8_lead3 a r) (utf8_go 2 r)
+       (if (utf8_lead4 a r) (utf8_go 3 r)
+       false))))
+       (utf8_go (- skip 1) r)))))
+(def utf8_ok ((bs (List Nat))) Bool (utf8_go 0 bs))
+(requirement utf8_ok_sound ((bs (List Nat)) (h (= (utf8_ok bs) true))) (Utf8 bs))
+(requirement utf8_append ((xs (List Nat)) (ys (List Nat)) (hx (Utf8 xs)) (hy (Utf8 ys)))
+  (Utf8 (List.append xs ys)))
+(requirement utf8_ok_complete ((bs (List Nat)) (h (Utf8 bs))) (= (utf8_ok bs) true))
+;; where a character's first byte lies, by the test it passes, and that the byte after it goes
+;; on a character
+(requirement utf8_two_range ((a Nat) (h (= (utf8_two a) true))) (And (<= 194 a) (<= a 223)))
+(requirement utf8_three_range ((a Nat) (b Nat) (h (= (utf8_three a b) true)))
+  (And (<= 224 a) (And (<= a 239) (= (utf8_cont b) true))))
+(requirement utf8_four_range ((a Nat) (b Nat) (h (= (utf8_four a b) true)))
+  (And (<= 240 a) (And (<= a 244) (= (utf8_cont b) true))))
+;; a second decision, for bytes that are each one character: every byte below 128. K runs it
+;; a byte a step with nothing kept, where `utf8_ok` passes a count along; it is what the
+;; evidence of a string literal of such bytes rests on
+(def utf8_ascii ((bs (List Nat))) Bool
+  (@List.rec Nat (fun ((_ (List Nat))) Bool) true
+    (fun ((a Nat) (r (List Nat)) (ih Bool)) (Bool.and (Nat.ble a 127) ih))
+    bs))
+(requirement utf8_ascii_sound ((bs (List Nat)) (h (= (utf8_ascii bs) true))) (Utf8 bs))
+
+;; ---- a text and its bytes -------------------------------------------------------------------------
+(sig type String)
+(sig fn String.fromUTF8 ((bs (List Nat)) (h (Utf8 bs))) String)
+(sig fn String.toUTF8 ((s String)) (List Nat))
+(requirement String.toUTF8_fromUTF8 ((bs (List Nat)) (h (Utf8 bs)))
+  (= (String.toUTF8 (String.fromUTF8 bs h)) bs))
+(requirement String.valid ((s String)) (Utf8 (String.toUTF8 s)))
+(requirement String.ext ((s String) (t String) (h (= (String.toUTF8 s) (String.toUTF8 t)))) (= s t))
+;; a text of bytes decided where the program runs: one exactly where the decision says yes
+(sig fn String.fromUTF8? ((bs (List Nat))) (Option String))
+(requirement String.fromUTF8?_some
+  ((bs (List Nat)) (s String) (h (= (String.fromUTF8? bs) (some s))))
+  (= (String.toUTF8 s) bs))
+(requirement String.fromUTF8?_isSome ((bs (List Nat)))
+  (= (Option.isSome (String.fromUTF8? bs)) (utf8_ok bs)))
+
+;; ---- joined, measured, compared -------------------------------------------------------------------
+(sig fn String.append ((s String) (t String)) String)
+(requirement String.toUTF8_append ((s String) (t String))
+  (= (String.toUTF8 (String.append s t)) (List.append (String.toUTF8 s) (String.toUTF8 t))))
+(sig fn String.utf8ByteSize ((s String)) Nat)
+(requirement String.utf8ByteSize_is ((s String))
+  (= (String.utf8ByteSize s) (List.length (String.toUTF8 s))))
+(sig fn String.beq ((s String) (t String)) Bool)
+(requirement String.eq_of_beq ((s String) (t String) (h (= (String.beq s t) true))) (= s t))
+(requirement String.beq_self ((s String)) (= (String.beq s s) true))
+;; the decision of two texts' equality, registered: what `(if (= s t) …)` at two texts calls,
+;; in every file that sees this view
+(sig fn String.decEq ((s String) (t String)) (Decidable (= s t)))
+(derive String (eq by String.decEq))
+
+;; ---- a number as text -----------------------------------------------------------------------------
+;; the decimal digits of a number, the last first onto `ds`: Lean's Nat.toDigitsCore at base
+;; ten, a digit its byte; `fuel` bounds the digits, and a number has no more than itself and one
+(def String.toDigitsCore ((fuel Nat) (n Nat) (ds (List Nat))) (List Nat)
+  (measure (struct fuel))
+  (match fuel
+    (Nat.zero ds)
+    ((Nat.succ f)
+     (if (= (Nat.div n 10) 0) (cons (+ 48 (Nat.mod n 10)) ds)
+     (String.toDigitsCore f (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds))))))
+(def String.natDigits ((n Nat)) (List Nat) (String.toDigitsCore (+ n 1) n nil))
+;; an integer's: a `-` before the digits of what is below zero
+(def String.intDigits ((i Int)) (List Nat)
+  (if (< i 0) (cons 45 (String.natDigits (Int.natAbs i))) (String.natDigits (Int.natAbs i))))
+(sig fn String.ofNat ((n Nat)) String)
+(requirement String.toUTF8_ofNat ((n Nat))
+  (= (String.toUTF8 (String.ofNat n)) (String.natDigits n)))
+(sig fn String.ofInt ((i Int)) String)
+(requirement String.toUTF8_ofInt ((i Int))
+  (= (String.toUTF8 (String.ofInt i)) (String.intDigits i)))
+
+;; ---- a text cut -----------------------------------------------------------------------------------
+;; whether the bytes `p` begin the bytes `b`
+(def String.isPrefixOf ((p (List Nat)) (b (List Nat))) Bool
+  (measure (struct p))
+  (match p
+    (nil true)
+    ((cons x t)
+     (match b
+       (nil false)
+       ((cons y u) (if (Nat.beq x y) (String.isPrefixOf t u) false))))))
+(sig fn String.startsWith ((s String) (p String)) Bool)
+(requirement String.startsWith_is ((s String) (p String))
+  (= (String.startsWith s p) (String.isPrefixOf (String.toUTF8 p) (String.toUTF8 s))))
+(sig fn String.endsWith ((s String) (p String)) Bool)
+(requirement String.endsWith_is ((s String) (p String))
+  (= (String.endsWith s p)
+    (String.isPrefixOf (String.toUTF8 p)
+      (List.drop (- (List.length (String.toUTF8 s)) (List.length (String.toUTF8 p)))
+        (String.toUTF8 s)))))
+;; the text before a byte offset, and the text from it on: the piece where it is a text,
+;; nothing where the offset is past the end or inside a character
+(sig fn String.take? ((s String) (i Nat)) (Option String))
+(requirement String.take?_is ((s String) (i Nat))
+  (= (String.take? s i)
+    (if (<= i (List.length (String.toUTF8 s))) (String.fromUTF8? (List.take i (String.toUTF8 s)))
+    none)))
+(sig fn String.drop? ((s String) (i Nat)) (Option String))
+(requirement String.drop?_is ((s String) (i Nat))
+  (= (String.drop? s i)
+    (if (<= i (List.length (String.toUTF8 s))) (String.fromUTF8? (List.drop i (String.toUTF8 s)))
+    none)))
+;; a text without the text it begins with, or ends with; nothing where it does not
+(sig fn String.dropPrefix? ((s String) (p String)) (Option String))
+(requirement String.dropPrefix?_is ((s String) (p String))
+  (= (String.dropPrefix? s p)
+    (if (String.startsWith s p) (String.drop? s (List.length (String.toUTF8 p))) none)))
+(sig fn String.dropSuffix? ((s String) (p String)) (Option String))
+(requirement String.dropSuffix?_is ((s String) (p String))
+  (= (String.dropSuffix? s p)
+    (if (String.endsWith s p)
+      (String.take? s (- (List.length (String.toUTF8 s)) (List.length (String.toUTF8 p))))
+      none)))
+;; the pieces of a text between the places its separator stands, first to last; the text alone
+;; where the separator is empty or stands nowhere
+(sig fn String.splitOn ((s String) (sep String)) (List String))
+
+;; ---- a character ----------------------------------------------------------------------------------
+;; A character is a Unicode scalar value — a code point that is no surrogate (The Unicode
+;; Standard, D76) — and its type is stated in full: the number, and the evidence that it is
+;; one. The test is Lean's `Nat.isValidChar` (Lean 4, src/Init/Prelude.lean, Apache 2.0).
+;; `Char.ok` decides it, soundly and completely. `(char "x")` is
+;; `(Char.mk N (Char.ok_sound N (Eq.refl Bool.true)))`, N the scalar value of the one
+;; character written: K has the evidence by evaluating the decision. A character's number is
+;; `(Char.val c)`, and two characters of one number are one
+(def Char.isScalar ((n Nat)) Prop (Or (< n 55296) (And (< 57343 n) (< n 1114112))))
+(structure Char () (val Nat) (valid (Char.isScalar val)))
+(def Char.ok ((n Nat)) Bool
+  (Bool.or (Nat.ble n 55295) (Bool.and (Nat.ble 57344 n) (Nat.ble n 1114111))))
+(requirement Char.ok_sound ((n Nat) (h (= (Char.ok n) true))) (Char.isScalar n))
+(requirement Char.ok_complete ((n Nat) (h (Char.isScalar n))) (= (Char.ok n) true))
+(requirement Char.ext ((a Char) (b Char) (h (= (Char.val a) (Char.val b)))) (= a b))
+;; a number's character, decided where the program runs: one exactly where the number is a
+;; scalar value
+(sig fn Char.ofNat? ((n Nat)) (Option Char))
+(requirement Char.ofNat?_some ((n Nat) (c Char) (h (= (Char.ofNat? n) (some c))))
+  (= (Char.val c) n))
+(requirement Char.ofNat?_isSome ((n Nat)) (= (Option.isSome (Char.ofNat? n)) (Char.ok n)))
+;; the decision of two characters' equality, registered: what `(if (= c d) …)` at two
+;; characters calls
+(sig fn Char.decEq ((a Char) (b Char)) (Decidable (= a b)))
+(derive Char (eq by Char.decEq))
+;; the classes of the ASCII range, Lean's tests of these names (Lean 4,
+;; src/Init/Data/Char/Basic.lean, Apache 2.0): a space, a tab, a carriage return or a line
+;; feed; A to Z; a to z; a letter; 0 to 9; a letter or a digit
+(sig fn Char.isWhitespace ((c Char)) Bool)
+(requirement Char.isWhitespace_is ((c Char))
+  (= (Char.isWhitespace c)
+    (Bool.or (Nat.beq (Char.val c) 32)
+      (Bool.or (Nat.beq (Char.val c) 9)
+        (Bool.or (Nat.beq (Char.val c) 13) (Nat.beq (Char.val c) 10))))))
+(sig fn Char.isUpper ((c Char)) Bool)
+(requirement Char.isUpper_is ((c Char))
+  (= (Char.isUpper c) (Bool.and (Nat.ble 65 (Char.val c)) (Nat.ble (Char.val c) 90))))
+(sig fn Char.isLower ((c Char)) Bool)
+(requirement Char.isLower_is ((c Char))
+  (= (Char.isLower c) (Bool.and (Nat.ble 97 (Char.val c)) (Nat.ble (Char.val c) 122))))
+(sig fn Char.isAlpha ((c Char)) Bool)
+(requirement Char.isAlpha_is ((c Char))
+  (= (Char.isAlpha c) (Bool.or (Char.isUpper c) (Char.isLower c))))
+(sig fn Char.isDigit ((c Char)) Bool)
+(requirement Char.isDigit_is ((c Char))
+  (= (Char.isDigit c) (Bool.and (Nat.ble 48 (Char.val c)) (Nat.ble (Char.val c) 57))))
+(sig fn Char.isAlphanum ((c Char)) Bool)
+(requirement Char.isAlphanum_is ((c Char))
+  (= (Char.isAlphanum c) (Bool.or (Char.isAlpha c) (Char.isDigit c))))

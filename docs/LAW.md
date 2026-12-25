@@ -133,19 +133,19 @@ The detail, file by file, is in `KERNEL.md`.
 - K (`v3/kernel/k/`, about 5,800 lines, the data types it is written over, and the programs
   of the library's functions it calls: `v3/std/list.shard` — `List.append`, `List.reverse`,
   `List.length`, `List.take`, `List.drop`, `List.get?Internal`, and `List.map` at two
-  accessors —, and for a name's text, which is the library's own (`v3/std/text`), that
+  accessors —, and for a name's text, which is the library's own (`v3/std/string`), that
   module's programs: a text made of the bytes a literal writes and a text's bytes read, its
   decision of well-formed UTF-8 where a name of the export is read, joining and a number's
   digits for the names K composes itself, and its comparison where two names are compared.
   That these are Lean's `String.fromUTF8?`, `String.append`, `Nat.repr`, `Int.repr` and
-  equality is proven in `v3/std/tie/text.shard`, which no program reads and CI checks; K's
+  equality is proven in `v3/std/tie/string.shard`, which no program reads and CI checks; K's
   run rests on the programs, not on that proof: rulings 43 and 61). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
 - The engine that runs K: the Rust bootstrap (about 6,900 lines and the Rust compiler; 5,300
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
-  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 67 lines, printed by
+  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 68 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
   compared with the bootstrap, not proven equal to it.
@@ -1485,7 +1485,7 @@ admitted that the logic does not derive.
     serves, with attribution, the library's own where it does not —, and Lean's Init is to
     be a reference that the library is proven against and that a consumer of distributed
     assets need not load; a text is cut by functions of the library's own
-    (`v3/std/text`), which sets aside the first choice of ruling 43's last passage,
+    (`v3/std/string`), which sets aside the first choice of ruling 43's last passage,
     and the trial is not in the tree; and the measurement is released. Not ruled, the
     agent's and said to the owner in that exchange: that what Lean's kernel rules name —
     the types of number and text literals, the constants K computes on, quotients, the
@@ -1625,14 +1625,14 @@ admitted that the logic does not derive.
     checker itself —, the owner, who had said the notion is a text that holds its validity as
     an invariant, a byte array carrying an assertion the checker vets: "On validity, agreed
     with the first wording." (An assent to a stated lean: a checkpoint.) Built of it: the
-    text core, as the library's first module (`v3/std/text`; ruling 64) — the definition of
+    text core, as the library's first module (`v3/std/string`; ruling 64) — the definition of
     well-formed UTF-8, a decision for it proven sound and complete, the opaque type and its
     functions, the cuts among them, on bytes that are `Nat`s. The agent's, reported with it:
     that a byte is a `Nat`; the functions' names; that a cut is the piece decided again; and
     what the view's requirements state (`DECISIONS.md`, Files, modules and views). And the
-    file that ties it to Lean's (`v3/std/tie/text.shard`): Lean's validator of a byte array
+    file that ties it to Lean's (`v3/std/tie/string.shard`): Lean's validator of a byte array
     is the module's decision of its bytes, so the definition is Lean's
-    `ByteArray.IsValidUTF8`; a text is a `String` and back; and each function but the cuts,
+    `ByteArray.IsValidUTF8`; a text is Lean's `String` and back; and each function but the cuts,
     which are the library's own (ruling 58), is Lean's. CI checks it with the library's
     files, and a test holds the module's own files to citing nothing of Lean's text. The
     agent's, reported with it as six choices: that the tie is a plain file and a consumer
@@ -1650,11 +1650,11 @@ admitted that the logic does not derive.
     form written out by hand costs five million, a quarter more) —, the lean; or a total
     function of the bytes with no evidence, a binary's literal then resting on each
     reader's own validator. (2) How a file reaches the module: a file that holds a literal
-    is given the module's view on demand, found at `std/text` under the load's root, as the
+    is given the module's view on demand, found at `std/string` under the load's root, as the
     base is given for a bit operator, the lean; or an import line in each of 212 files.
     (3) Whether `(= s t)` at two texts stays: yes, the row by name that the three readers
     of programs hold moved from Lean's `String.decEq` to the module's decision, the lean;
-    or `Text.beq` written out. (4) §4's sentence on K: "…and for a name's text, which is
+    or the module's `beq` written out. (4) §4's sentence on K: "…and for a name's text, which is
     the library's own (`v3/std/text`), that module's programs: its decision of well-formed
     UTF-8 where a name of the export is read, joining and a number's digits for the names K
     composes itself, and its comparison where two names are compared. That these are Lean's
@@ -1881,7 +1881,7 @@ admitted that the logic does not derive.
     lets a structure take a `sig type`'s place (`LANGUAGE.md`, "Views"; `DECISIONS.md`,
     Files, modules and views). Open, each with who needs it in `OPEN.md` §1: a view's
     function with a type parameter, and a function that takes a function, neither of which
-    stands behind a view today. Built of it: the library's text (`v3/std/text`; ruling 61).
+    stands behind a view today. Built of it: the library's text (`v3/std/string`; ruling 61).
     The other files are plain files still.
 
 65. *A proof is searched for by the engine running a checker written in shard; the judge held

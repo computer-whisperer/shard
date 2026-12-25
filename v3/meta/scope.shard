@@ -25,7 +25,7 @@
 (use kernel.expr.Expr)
 (use kernel.name.Name)
 (use ast.sexpr.SExpr)
-(use std.text)
+(use std.string)
 
 ;; the scope the loader builds (loader.shard): the module's own path
 ;; (Anon for a scratch file: declared names stay bare), the opened prefixes in
@@ -255,7 +255,7 @@
 ;; among its modules: there `"…"` is the library's text. Where a reading does not see it — the
 ;; text module's own files, which are never given it — a literal is refused (`no_text`). No
 ;; file can bear the name: the module `shard` is the system's own
-(fn text_marker () Name (n2 (sym "shard") (sym "text")))
+(fn text_marker () Name (n2 (sym "shard") (sym "string")))
 (fn sc_text ((sc Scope)) Bool
   (match (sc_vis sc)
     ((VisAll _) false)
@@ -342,13 +342,29 @@
         (_ (list (keyed_under m (sc_module_hash sc) n cs))))
       (append (prefixed (sc_opened sc) n cs)
         (append (init_cited n) (bare_cited sc n (key_under (hash_name Anon) cs)))))))
+;; THE CANDIDATES UNDER WHICH A CITATION CAN REACH A DECLARATION OF LEAN'S LIBRARY: the
+;; file's own module (a module named as a namespace of Lean's), each opened prefix — an open
+;; of `Init` among them, under which the name is itself —, and the name in full under
+;; `Init.`. Not the name as written, which is a full identity of the load's own
+;; (bare_cited): the library's `String.append`, cited under its module's open, asks nothing
+;; of Lean's library though Lean declares a function of that spelling. What a file's
+;; demand of the export goes by (loader.shard init_demand)
+(fn lean_candidates ((sc Scope) (n Name)) (List Name)
+  (let ((m (sc_module sc)) (cs (comp_hashes n nil)))
+    (keyed_names
+      (append
+        (match m
+          (Anon nil)
+          (_ (list (keyed_under m (sc_module_hash sc) n cs))))
+        (append (prefixed (sc_opened sc) n cs) (init_cited n))))))
 ;; the citation as it is written: a FULL IDENTITY of the load's own. NOT a name of Lean's
 ;; library: such a name is cited in full, under `Init.` (init_cited) — which every file may
 ;; write, the library being no file and needing no import —, or through an open of `Init`,
 ;; `(use Init)` or `(use Init Nat List)`: the prefix `Anon` among the opened (prefixed).
 ;; Nothing is opened that no line opens. What tells a declaration imported from Init is the
-;; load's table of them (VisOnly's last field); a name the load has not fetched yet stays a
-;; candidate, answers nothing, and is refused once it is fetched
+;; load's table of them (VisOnly's last field); a name the load does not hold stays a
+;; candidate and answers nothing — where a reading is refused for it, the loader asks the
+;; export for the word (loader.shard settle_missed), and read again it is refused as Lean's
 (fn bare_cited ((sc Scope) (n Name) (key Int)) (List (Prod Name Int))
   ;; and no second time where an open of `Init` has given it already: a file's candidates
   ;; are counted where its policy is keyed (loader.shard req_ctx)
@@ -416,12 +432,12 @@
   (match (renamed_prim s)
     ((some _) true)
     (none false)))
-(fn renamed_msg ((old Symbol) (new Symbol)) Text
-  (Text.append (sym_str old)
-    (Text.append " is spelled " (Text.append (sym_str new) ": write that instead"))))
+(fn renamed_msg ((old Symbol) (new Symbol)) String
+  (String.append (sym_str old)
+    (String.append " is spelled " (String.append (sym_str new) ": write that instead"))))
 ;; what the refusal of a lambda that is a program's function and states no result says, on
 ;; every route (elab.shard elab_binding, classify.shard read_elam)
-(fn lambda_result_msg () Text
+(fn lambda_result_msg () String
   "a lambda passed as a function states its result type, as a fn does: (fun ((x TYPE)…) RESULT E)")
 (fn init_prefixed ((n Name)) Bool
   (match (first_component n)
@@ -482,7 +498,7 @@
           (resolve_go c n r found))))))))
 ;; what a refusal of the citation n says besides, where n names a declaration of Lean's
 ;; library that no line of the file opens: the two ways to write it
-(fn lean_unopened ((c Cx) (n Name)) Text (lean_hint (cx_scope c) n))
+(fn lean_unopened ((c Cx) (n Name)) String (lean_hint (cx_scope c) n))
 ;; a name of more than one component: no variable of a pattern is spelled so
 (fn name_dotted ((n Name)) Bool
   (match n
@@ -494,24 +510,24 @@
 ;; pattern's variable is one word, so such a name was meant as a constructor — and where it
 ;; is one of Lean's library that no line opens, it had been read as a variable that matches
 ;; anything
-(fn pattern_dotted ((sc Scope) (n Name)) Text
-  (Text.append (sym_str (name_sym n))
-    (Text.append " is no constructor in scope, and a pattern's variable is one word"
+(fn pattern_dotted ((sc Scope) (n Name)) String
+  (String.append (sym_str (name_sym n))
+    (String.append " is no constructor in scope, and a pattern's variable is one word"
       (lean_hint sc n))))
 ;; and of a dotted name that IS a constructor, with fields, written with none
-(fn pattern_fields ((n Name)) Text
-  (Text.append (sym_str (name_sym n))
-    (Text.append " is a constructor with fields: its pattern is written ("
-      (Text.append (sym_str (name_sym n)) " PATTERN…), and a pattern's variable is one word"))))
+(fn pattern_fields ((n Name)) String
+  (String.append (sym_str (name_sym n))
+    (String.append " is a constructor with fields: its pattern is written ("
+      (String.append (sym_str (name_sym n)) " PATTERN…), and a pattern's variable is one word"))))
 ;; a name of Lean's library the load holds that the file, as it writes it, has not open
 (fn lean_unreached ((sc Scope) (n Name)) Bool
   (bool_and (lean_named sc n) (bool_not (bool_or (init_prefixed n) (lean_open sc n)))))
-(fn lean_hint ((sc Scope) (n Name)) Text
+(fn lean_hint ((sc Scope) (n Name)) String
   (if (lean_unreached sc n)
-    (Text.append ": a name of Lean's library, which no line of this file opens — write Init."
-      (Text.append (sym_str (name_sym n))
-        (Text.append ", or open it: (use Init "
-          (Text.append
+    (String.append ": a name of Lean's library, which no line of this file opens — write Init."
+      (String.append (sym_str (name_sym n))
+        (String.append ", or open it: (use Init "
+          (String.append
             (match (first_component n)
               ((some s) (sym_str s))
               (none ""))
@@ -604,7 +620,7 @@
     (_ none)))
 
 ;; (type (NAME T…) …) / (type NAME …): the qualified name and its parameters
-(fn type_head ((sc Scope) (s SExpr)) (Prod (Option (Prod Name (List Name))) Text)
+(fn type_head ((sc Scope) (s SExpr)) (Prod (Option (Prod Name (List Name))) String)
   (match s
     ((SSym x)
      (match (name_of_sym x)

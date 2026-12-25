@@ -46,19 +46,19 @@ where the literal stands:
 
 | Where | What the literal is | Refused when |
 |---|---|---|
-| a term or a function body: `(fn g () std.text.Text "abc")` (`v3/pins/loader/ev_string/main.shard`) | a value of the library's text, `std.text.Text` ("A string literal is the library's text") | the bytes are not valid UTF-8 (`bad_string`) |
+| a term or a function body: `(fn g () std.string.String "abc")` (`v3/pins/loader/ev_string/main.shard`) | a value of the library's text, `std.string.String` ("A string literal is the library's text") | the bytes are not valid UTF-8 (`bad_string`) |
 | `(import "…")` | a path (see "Files, modules and names") | |
 
 **Characters.** There is no character literal. A byte is written as its number — the reader's own
-source tests `(= c 40)` for `(` — and text is the library's `Text` or a list of bytes.
+source tests `(= c 40)` for `(` — and text is the library's `String` or a list of bytes.
 
 **Symbols.** There is no quote form and no built-in type of symbols. The toolchain's `Symbol` is
 an ordinary type, a text (`v3/kernel/sym.shard`): `(sym "x")` is the symbol of a
 literal, `sym_str` a symbol's text, `sym_eq` compares two, `chars_of_sym` gives a symbol's bytes, `sym_append` is two
 joined and `sym_nat` a number's digits — ordinary functions over
-`(type Symbol (MkSym Text))`, the text the library's (`v3/std/text`). A symbol of bytes that
+`(type Symbol (MkSym String))`, the text the library's (`v3/std/string`). A symbol of bytes that
 come from outside — a source file's, the export's — is made by `sym_of_chars?`, the text
-module's decision of well-formed UTF-8 (`Text.fromUTF8?`), which answers none where they are
+module's decision of well-formed UTF-8 (`String.fromUTF8?`), which answers none where they are
 none: the reader refuses such a symbol
 (`bad_symbol`). `sym_of_chars` (`v3/ast/sexpr.shard`) makes one of bytes the toolchain's own
 printers built, where nothing can refuse: the text they spell, or, were they no UTF-8, a
@@ -154,8 +154,8 @@ DIR2`; the view's `session_std_root`; the Rust reader has the same option): ever
 load that begins `std/` is then read under DIR2 and not under the root, the library's own
 imports among them. Nothing else changes: a file writes the path from its own root
 (`(import "std/bytes.shard")` in a file at the root), the modules are `std.bytes` and
-`std.text` as in every load, and a record names a file by that path. On a command line a file
-of the library may be named by the path it has on the host (`v3/std/text`) as well as from
+`std.string` as in every load, and a record names a file by that path. On a command line a file
+of the library may be named by the path it has on the host (`v3/std/string`) as well as from
 the root, the root tried first. DIR2 is a directory under the working directory, spelled
 from it as the root is, and each reader compares a path by its parts from there — a leading
 `./` and a `..` that leads back are no difference —: an empty DIR2, an absolute one, or one
@@ -188,10 +188,17 @@ cites none. An item of a line that nothing needs is reported, `UNUSED M use=Init
 (`proof_start`, `META.md` §4): it opens of Lean's library what its caller names, and what
 is written from one that opens none reads in any file. Nothing is loaded
 wholesale: before a file's
-first declaration the loader collects the names its forms and its stored proofs mention, adds a
-fixed set of names the toolchain itself builds on (the elaborator's, the proof steps', the
-arithmetic's, the definer's), and has the checker admit those the export declares and what they
-depend on.
+first declaration the loader collects the names its forms and its stored proofs mention, takes
+each as the names of Lean's library it can be there — under a prefix the file opens, an open
+of `Init` among them, or written in full under `Init.` —, adds a fixed set of names the
+toolchain itself builds on (the elaborator's, the proof steps', the arithmetic's, the
+definer's), and has the checker admit those the export declares and what they depend on. A
+name that only SPELLS a declaration of Lean's library, in a file no line of which opens it,
+fetches nothing: the library's `String.append`, cited under `(use std.string)`, brings no
+`String.append` of Lean's into the load. The loader notes the spelling all the same, so
+that such a name cited bare is refused as Lean's with what to write, whatever else the load
+holds (`parity_test.sh` holds the toolchain's sources to it: the table of what they cite of
+Lean's library names nothing of Lean's text).
 
 *Init's proofs.* Where the replay's record stands beside the export — `init.ndjson.replayed`,
 written by `v3/t0_full.sh` when K had accepted every declaration of that export — a load does
@@ -233,21 +240,21 @@ is the one artifact: a record holds no copy of it and no term, and a load withou
 checks every proof, as it always did.
 
 **What is recorded.** At the end of a file's module, where the load read it whole and K
-accepted a theorem of it, the load writes `DIR/MODULE.checked` (`std.string.checked`). It is
+accepted a theorem of it, the load writes `DIR/MODULE.checked` (`std.tie.init_string.checked`). It is
 lines:
 
 ```
 shard-proved 1
-module std.string
+module std.tie.init_string
 export 57977 347714179
 budget 1024
-file 17337 794f1008…eb40a100 std/string.shard
-absent std/string.auto.shard
+file 17337 794f1008…eb40a100 std/tie/init_string.shard
+absent std/tie/init_string.auto.shard
 file 15860 f7db8036…fb3a251f std/list.shard
 absent std/list.auto.shard
 …
-thm 1325087316164336863 3 1325087316164336863.1424402665265387736.2003175403636282166.58324888111 std.string.toDigitsCore_all
-uses std.string.Text.digitsCore std.string.Text.digitsCore.eq_1
+thm 1325087316164336863 3 1325087316164336863.1424402665265387736.2003175403636282166.58324888111 std.tie.init_string.toDigitsCore_all
+uses std.tie.init_string.Tie.digitsCore std.tie.init_string.Tie.digitsCore.eq_1
 …
 end 36
 ```
@@ -548,15 +555,15 @@ file; two things about how they are written set them apart.
   structural clause or none and are programs (`group_measure`). A size is the one derivation a
   build reads: its functions are definitions with no program, the loader makes them under
   `--unchecked` too, and the Rust reader passes the form over.
-- **Text there is a list of bytes, `(List Int)`, and a literal is the library's `Text`.** A
+- **Text there is a list of bytes, `(List Int)`, and a literal is the library's `String`.** A
   literal used as bytes is converted: `(utf8 "…")` (`kernel/util.shard`); without the
   conversion a function the checker reads is refused `type_mismatch: expected (List Int),
-  found std.text.Text`. The sources convert every such literal, also in a function that is a
+  found std.string.String`. The sources convert every such literal, also in a function that is a
   program only, where nothing checks the types and the literal would run as it stands. A
-  symbol is `(sym "…")` (`kernel/sym.shard`), which holds its text as a `Text`, and the
-  printers that build a text join `Text`s (`Text.append`, `Text.ofNat`, `Text.ofInt`). A
+  symbol is `(sym "…")` (`kernel/sym.shard`), which holds its text as a `String`, and the
+  printers that build a text join `String`s (`String.append`, `String.ofNat`, `String.ofInt`). A
   proof that needs a literal's bytes cites `kernel.util.utf8_lit`, which is the view's
-  requirement `Text.toUTF8_fromUTF8` under `utf8`: no step computes through the module
+  requirement `String.toUTF8_fromUTF8` under `utf8`: no step computes through the module
   (`kernel/json.shard`).
 - **A value the position gives no type to states it.** A `match`, a list literal, a
   comparison meant as a `Bool` or a negative numeral bound by a `let` takes its type from the
@@ -1033,37 +1040,37 @@ else is `instance_needed`: write the application with `@` and the instance (pin 
 
 **Literals.** A numeral is a `Nat`. Where an `Int` is expected it is `Int.ofNat n`, a negative one
 `Int.negSucc`; a negative numeral anywhere else is `negative_numeral`. `"…"` is the library's
-text, `std.text.Text` (`LAW.md` §6, 61; "A string literal is the library's text", below); bytes
+text, `std.string.String` (`LAW.md` §6, 61; "A string literal is the library's text", below); bytes
 that are not UTF-8 are `bad_string`. `(list a b …)` builds the list of its expected type and needs
 one (`unsolved_implicit` otherwise); it is the language's own form, and its cells are named by
 identity: Lean's `List` wherever the file's scope has no `List` of its own, with no line to
 open it (`init_list_form`).
 **A string literal is the library's text.** A text is a type of the library's own
-(`v3/std/text`, a module behind a view), and `"…"` is that type in every file, in the three
+(`v3/std/string`, a module behind a view), and `"…"` is that type in every file, in the three
 readings of programs and in the Rust reader. A file whose declarations hold a string
-literal — a theorem's among them — is read as if it began with an import of `std/text` under
+literal — a theorem's among them — is read as if it began with an import of `std/string` under
 the load's root (or the library's: `import`, "The library's root"), in an implementation
 behind a view as in a plain file; a path in an `import` is no literal, and the text module's
 own files are never asked. Lean's `String` is no type of a literal: a file that wants one
 builds it of Lean's own functions, as the files that tie the library to Lean do
 (`v3/std/tie/`). `"abc"` is
-`(std.text.Text.fromUTF8 BYTES EVIDENCE)`: the bytes written, a `(List Nat)`, and the evidence
+`(std.string.String.fromUTF8 BYTES EVIDENCE)`: the bytes written, a `(List Nat)`, and the evidence
 that they are well-formed UTF-8, which K has by evaluating a decision the view states on them
 — `utf8_ascii` where every byte is below 128, `utf8_ok` otherwise —, so a record of what
-holds a literal names `std.text.Text`, `std.text.Text.fromUTF8` and `std.text.utf8_ascii_sound`
+holds a literal names `std.string.String`, `std.string.String.fromUTF8` and `std.string.utf8_ascii_sound`
 (or `utf8_ok_sound`) under `params=` until the load links the module's directory. Its program
 is that function's call at the bytes, the same in the three readings; a binary computes it
 once in a run, the evaluators at each evaluation. THE PROGRAM RUNS AS ANY VIEW'S DOES: the
 view is given, and the module's implementation is linked by reach where a program that makes
 a text leaves the load ("Linked by reach") — `load --run M.main FILE`, with `--std-root v3`
 for a root that holds no library; a build; `prove`, where a tactic library holds a literal.
-No command names `v3/std/text`.
+No command names `v3/std/string`.
 A literal of 8,188 bytes or more has no checked reading (K's depth; `OPEN.md` §1). `(if (= s "abc") …)` at two texts is the
 decision the view registers ("What a view holds"), and a proof about a literal cites the
-view's requirements, `(rw Text.toUTF8_fromUTF8)`; `reduce` and `rfl` do not compute a
+view's requirements, `(rw String.toUTF8_fromUTF8)`; `reduce` and `rfl` do not compute a
 literal's bytes, which stand behind the view (`LAW.md` §6, 64). A file that NAMES the type
-writes `(use std.text)` or the full name: the import is given, no name is opened. Example
-and what holds it: `v3/examples/text/literal_main.shard` with `v3/examples/text/banner`, `std_test.sh`
+writes `(use std.string)` or the full name: the import is given, no name is opened. Example
+and what holds it: `v3/examples/string/literal_main.shard` with `v3/examples/string/banner`, `std_test.sh`
 and `plain_test.sh`. A module a program makes in memory is given the view the same way,
 with the first forms added that hold a literal; and a program that holds a reading — a
 module it makes, a file it opens, the check of a directory — is not asked for the text
@@ -1133,7 +1140,7 @@ name ending in `!` (`List.get!`) is `inhabited_default`.
 
 **`if`.** `(if C T F)` takes three kinds of condition: a `Bool`, read as `C = true`; a proposition
 whose decision the elaborator knows — `<` and `<=` at `Nat` and `Int`, `=` at `Nat`, `Int`, `Bool`,
-and `=` at a type with exactly one visible derived equality (`(derive T eq)`) — at two texts the decision the text module's view registers (`Text.decEq`; pin `if_string_eq`), with no row for it by name; a value of an
+and `=` at a type with exactly one visible derived equality (`(derive T eq)`) — at two texts the decision the text module's view registers (`String.decEq`; pin `if_string_eq`), with no row for it by name; a value of an
 inductive type with exactly two constructors, the second taking the then-branch (`Yes` of
 `(type Dec (No) (Yes))`, `some`, `cons`), under the evaluator and in a native binary alike.
 Otherwise: `no_decision` (write `(@ite C DEC T F)`, or derive equality), `ambiguous_decision`,
@@ -1616,7 +1623,7 @@ types and type arguments; proofs — any term whose type is a proposition, a bin
 `let` that binds one; universe levels. Kept: constructors and calls at their runtime arguments.
 Rewritten: a generated matcher becomes a `match` on its rows; `ite` and `dite` become `if` on the
 decision; a case analysis of a two-constructor type that ignores the fields becomes `if`; an
-operator becomes its primitive; a string literal is the call of the text module's function at its bytes (`Text.fromUTF8`); Init's `absurd` becomes
+operator becomes its primitive; a string literal is the call of the text module's function at its bytes (`String.fromUTF8`); Init's `absurd` becomes
 *absurd*. Some Init structures are represented by their one runtime field and have no cell of
 their own: `Fin`, `Subtype`, `BitVec`, `UInt8`, `UInt32`, `Char`, `Array`, `ByteArray`, `String`.
 
@@ -1636,7 +1643,7 @@ may cite one freely:
 a measure is never run. A function body that calls one in a runtime position cannot be erased:
 `no_realization: NAME: no realization attached — realize it first, or import the file that does`. The body is then read
 as a program, where the constant has no program either, and the record states the one refusal.
-`v3/std/list.shard` realizes the list functions: import it. Lean's text functions are realized by the two files beside the tie of the library's text to Lean's (`v3/std/tie/string.shard`, those that build a text; `v3/std/tie/utf8.shard`, those that decode one), which no program of the tree imports: a program's text is the library's (`v3/std/text`), and Init's functions that cut a text (`String.startsWith`, `drop`, `split`) are realized nowhere — the module has its own (`Text.startsWith`, `Text.drop?`, `Text.splitOn`). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
+`v3/std/list.shard` realizes the list functions: import it. Lean's text functions are realized by the two files beside the tie of the library's text to Lean's (`v3/std/tie/init_string.shard`, those that build a text; `v3/std/tie/init_utf8.shard`, those that decode one), which no program of the tree imports: a program's text is the library's (`v3/std/string`), and Init's functions that cut a text (`Init.String.startsWith`, `drop`, `split`) are realized nowhere — the module has its own (`String.startsWith`, `String.drop?`, `String.splitOn`). `Classical.choice`, `Acc.rec` and the `Quot` primitives in a runtime
 position are `noncomputable`; a recursor, `T.brecOn` or `T.below` of an inductive type, or
 `WellFounded.fix`, written in a body is `recursion_structure` — the generated constants, never a
 function that only bears such a name (pin `fn_named_below`); a type or a proof in a runtime

@@ -5,7 +5,7 @@
 ;;; else those types, Init's bytes and the library's text need is here: `Bool`'s ordering and
 ;;; rendering (derived), `UInt8` and `ByteArray`'s procedures — hand-written over their one
 ;;; runtime field, registered with `(CAPABILITY by NAME)` —, the ordering and the rendering
-;;; of a text (its equality is its module's own, std/text), and the renderers of `Nat` and
+;;; of a text (its equality is its module's own, std/string), and the renderers of `Nat` and
 ;;; `Int`. A file that renders imports this one: the generated `T.render` writes its bytes with
 ;;; `Bytes.ofNats`.
 ;;;
@@ -14,10 +14,10 @@
 ;;; escapes. The orderings here are the structural policy's at these types: numbers by `<`,
 ;;; bytes and texts byte by byte, a prefix first — on valid UTF-8 the order of code points.
 (import "bytes.shard")
-(import "text")
+(import "string")
 (use Init BitVec Bool ByteArray Decidable Int List Nat Not Ordering PProd UInt8 congrArg dite)
 (use std.bytes)
-(use std.text)
+(use std.string)
 
 ;; ---- Bool ------------------------------------------------------------------------------------
 (derive Bool (ord structural) render)
@@ -69,9 +69,9 @@
 (derive ByteArray (eq by Bytes.decEq) (ord by Bytes.compare))
 
 ;; ---- a text: its bytes' ------------------------------------------------------------------------
-;; A text is the library's (std/text). Its equality is the module's own, registered in its
-;; view (`Text.decEq`); here are its ordering and its rendering, over its bytes as numbers
-(fn Text.compareBytes ((a (List Nat)) (b (List Nat))) Ordering
+;; A text is the library's (std/string). Its equality is the module's own, registered in its
+;; view (`String.decEq`); here are its ordering and its rendering, over its bytes as numbers
+(fn String.compareBytes ((a (List Nat)) (b (List Nat))) Ordering
   (measure (struct a))
   (match a
     (List.nil
@@ -83,22 +83,23 @@
        (List.nil Ordering.gt)
        ((List.cons y u)
         (if (< x y) Ordering.lt
-        (if (= x y) (Text.compareBytes t u)
+        (if (= x y) (String.compareBytes t u)
         Ordering.gt)))))))
-(fn Text.compare ((a Text) (b Text)) Ordering (Text.compareBytes (Text.toUTF8 a) (Text.toUTF8 b)))
+(fn String.compare ((a String) (b String)) Ordering
+  (String.compareBytes (String.toUTF8 a) (String.toUTF8 b)))
 ;; quoted, with the reader's escapes for the quote, the backslash, newline, tab and return
-(fn Text.escOnto ((c Nat) (rest (List Nat))) (List Nat)
+(fn String.escOnto ((c Nat) (rest (List Nat))) (List Nat)
   (if (= c 34) (List.cons 92 (List.cons 34 rest))
   (if (= c 92) (List.cons 92 (List.cons 92 rest))
   (if (= c 10) (List.cons 92 (List.cons 110 rest))
   (if (= c 9) (List.cons 92 (List.cons 116 rest))
   (if (= c 13) (List.cons 92 (List.cons 114 rest))
   (List.cons c rest)))))))
-(fn Text.quoteOnto ((bs (List Nat)) (rest (List Nat))) (List Nat)
+(fn String.quoteOnto ((bs (List Nat)) (rest (List Nat))) (List Nat)
   (measure (struct bs))
   (match bs
     (List.nil (List.cons 34 rest))
-    ((List.cons b t) (Text.escOnto b (Text.quoteOnto t rest)))))
-(fn Text.renderOnto ((s Text) (rest (List Nat))) (List Nat)
-  (List.cons 34 (Text.quoteOnto (Text.toUTF8 s) rest)))
-(derive Text (ord by Text.compare) (render by Text.renderOnto))
+    ((List.cons b t) (String.escOnto b (String.quoteOnto t rest)))))
+(fn String.renderOnto ((s String) (rest (List Nat))) (List Nat)
+  (List.cons 34 (String.quoteOnto (String.toUTF8 s) rest)))
+(derive String (ord by String.compare) (render by String.renderOnto))

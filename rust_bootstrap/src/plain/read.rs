@@ -714,7 +714,7 @@ fn read_et(cx: &Cx, r: &Rd, s: &Value) -> R<Tm> {
         if cx.sc.sees(super::TEXT_MARKER) {
             return text_literal(cx, bs.as_bytes());
         }
-        return unread("no_text", "a string literal is the library's text (std/text), and this reading was not given the text module");
+        return unread("no_text", "a string literal is the library's text (std/string), and this reading was not given the text module");
     }
     if let Some(x) = s.as_symbol() {
         return read_esym(cx, r, x);
@@ -755,7 +755,7 @@ fn read_all(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Vec<Tm>> {
 }
 
 /// A string literal as the library's text (classify.shard read_etext): the call of
-/// `std.text.Text.fromUTF8` at the bytes written, Init's List cells of numbers. The
+/// `std.string.String.fromUTF8` at the bytes written, Init's List cells of numbers. The
 /// evidence the function takes in the logic is no part of a program.
 ///
 /// Both are taken BY IDENTITY, as the elaborator's term has them (elab.shard elab_text): the
@@ -771,12 +771,12 @@ fn text_literal(cx: &Cx, bs: &[u8]) -> R<Tm> {
     for b in bs.iter().rev() {
         acc = Tm::Ctor(cs.clone(), vec![Tm::Lit(Lit::Nat(crate::ast::IntLit::from(*b))), acc]);
     }
-    let id = "std.text.Text.fromUTF8";
+    let id = "std.string.String.fromUTF8";
     match cx.t.einfo(id) {
         // the function's written binders are the bytes and their evidence; a call's runtime
         // argument is the bytes alone
         Some(EInfo::Fn(2)) | Some(EInfo::Sig(2)) => Ok(Tm::Call(id.to_string(), vec![acc])),
-        _ => unread("no_text", "a string literal is the library's text, and std.text.Text.fromUTF8 is not in sight"),
+        _ => unread("no_text", "a string literal is the library's text, and std.string.String.fromUTF8 is not in sight"),
     }
 }
 

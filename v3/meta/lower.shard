@@ -71,14 +71,14 @@
 (use ast.prog.EType)
 (use ast.prog.Prim)
 (use ast.prog.Prog)
-(use std.text)
+(use std.string)
 
 ;; ---- the wire roles: 0 none; 1 true, 2 false, 3 nil, 4 cons, 5 none, 6 some, 7 pair, 8 the World
 (fn lw_role ((n Name)) Int
   (match n
     ((Str _ s) (if (= (sym_str s) "World") 8 (lw_role_init (sym_str (name_sym n)))))
     (_ 0)))
-(fn lw_role_init ((s Text)) Int
+(fn lw_role_init ((s String)) Int
   (if (bool_or (if (= s "Bool.true") true false) (if (= s "Decidable.isTrue") true false)) 1
   (if (bool_or (if (= s "Bool.false") true false) (if (= s "Decidable.isFalse") true false)) 2
   (if (= s "List.nil") 3
@@ -130,11 +130,11 @@
     ((cons v r) (cons (LwVar v) (lw_vars r)))))
 
 ;; ---- pass A: indices to numbers; env is innermost first, k the next unused number ----------
-(type LwR (LwOk LwE Int) (LwErr Text))
-(type LwRs (LwsOk (List LwE) Int) (LwsErr Text))
-(type LwPR (LwPOk LwP (List Int) Int) (LwPErr Text))  ; the pattern, its variables in binding order
-(type LwPRs (LwPsOk (List LwP) (List Int) Int) (LwPsErr Text))
-(type LwAR (LwAOk (List LwArm) Int) (LwAErr Text))
+(type LwR (LwOk LwE Int) (LwErr String))
+(type LwRs (LwsOk (List LwE) Int) (LwsErr String))
+(type LwPR (LwPOk LwP (List Int) Int) (LwPErr String))  ; the pattern, its variables in binding order
+(type LwPRs (LwPsOk (List LwP) (List Int) Int) (LwPsErr String))
+(type LwAR (LwAOk (List LwArm) Int) (LwAErr String))
 
 (fn lw_named ((t ETerm) (env (List Int)) (k Int)) LwR
   (measure (ETerm.size t))
@@ -269,7 +269,8 @@
   (match (prim_find p)
     (none
       (LwErr
-        (Text.append "the primitive " (Text.append (sym_str (name_sym p)) " is not in the table"))))
+        (String.append "the primitive "
+          (String.append (sym_str (name_sym p)) " is not in the table"))))
     ((some (Prim code _))
      (if (bool_or (< code 18) (lw_prim_kept code)) (LwOk (LwPrim p rs) k)
      (if (lw_prim_expr code)
@@ -278,11 +279,11 @@
           (LwOk (LwLet k a (LwLet (+ k 1) b (lw_row code (LwVar k) (LwVar (+ k 1))))) (+ k 2)))
          (_
            (LwErr
-             (Text.append "the primitive "
-               (Text.append (sym_str (name_sym p)) " is not applied to two operands")))))
+             (String.append "the primitive "
+               (String.append (sym_str (name_sym p)) " is not applied to two operands")))))
        (LwErr
-         (Text.append "the primitive "
-           (Text.append (sym_str (name_sym p))
+         (String.append "the primitive "
+           (String.append (sym_str (name_sym p))
              " has no operation in a native binary (those that have one: the eighteen bare-named primitives; Nat.sub div mod land lor xor shiftLeft shiftRight beq ble; Int.tdiv tmod ediv emod)"))))))))
 ;; both operands bound once, then Init's result where the runtime's operation differs
 (fn lw_row ((code Int) (a LwE) (b LwE)) LwE
@@ -782,10 +783,10 @@
           ((Prod.mk rs k2) (Prod.mk (cons (LwLifted jn params rb) (append ls1 rs)) k2))))))))
 
 ;; ---- pass ANF: every operand an atom --------------------------------------------------------
-(type LwN (LwNOk (List (Prod Int LwE)) LwE Int) (LwNErr Text))  ; the bindings, the atom
-(type LwNs (LwNsOk (List (Prod Int LwE)) (List LwE) Int) (LwNsErr Text))
-(type LwT (LwTOk LwE Int) (LwTErr Text))
-(type LwTa (LwTaOk (List LwArm) Int) (LwTaErr Text))
+(type LwN (LwNOk (List (Prod Int LwE)) LwE Int) (LwNErr String))  ; the bindings, the atom
+(type LwNs (LwNsOk (List (Prod Int LwE)) (List LwE) Int) (LwNsErr String))
+(type LwT (LwTOk LwE Int) (LwTErr String))
+(type LwTa (LwTaOk (List LwArm) Int) (LwTaErr String))
 
 ;; to an atom, the bindings it needs outward
 (fn lw_anf_name ((e LwE) (k Int)) LwN
@@ -1021,7 +1022,7 @@
   (measure (Int.natAbs n))
   (if (< n 1) nil (cons (- n 1) (lw_params (- n 1)))))
 (fulfills lw_params.dec_1 (by (intro n h) (apply natAbs_pred (arith))))
-(type LwF (LwFOk (List EDecl)) (LwFErr Text))
+(type LwF (LwFOk (List EDecl)) (LwFErr String))
 (fn lw_fn ((n Name) (nt Nat) (ps (List EType)) (rt EType) (rec ERec) (body ETerm)) LwF
   (let ((np (List.length ps)))
     (match (lw_named body (lw_params np) np)
@@ -1056,12 +1057,12 @@
   (by (intro p jn params body rest h rb k1 h1) (rw h) (rw List.length_cons) (arith)))
 
 ;; ---- a program -----------------------------------------------------------------------------
-(type LwRes (LwProg Prog) (LwRefused (List Text)))
+(type LwRes (LwProg Prog) (LwRefused (List String)))
 (fn lw_prog ((p Prog)) LwRes
   (match p
     ((Prog ds) (lw_decls ds nil nil))))
 ;; acc and errs newest first
-(fn lw_decls ((ds (List EDecl)) (acc (List EDecl)) (errs (List Text))) LwRes
+(fn lw_decls ((ds (List EDecl)) (acc (List EDecl)) (errs (List String))) LwRes
   (measure (struct ds))
   (match ds
     (nil
@@ -1074,19 +1075,20 @@
         (match (lw_fn n nt ps rt rec body)
           ((LwFOk fs) (lw_decls r (rev_onto fs acc) errs))
           ((LwFErr m)
-           (lw_decls r acc (cons (Text.append m (Text.append " in " (sym_str (name_sym n)))) errs)))))
+           (lw_decls r acc
+             (cons (String.append m (String.append " in " (sym_str (name_sym n)))) errs)))))
        ((ESig n _ _ _)
         (lw_decls r acc
           (cons
-            (Text.append "unlinked sig fn "
-              (Text.append (sym_str (name_sym n))
+            (String.append "unlinked sig fn "
+              (String.append (sym_str (name_sym n))
                 ": no implementation stands under the view's signature (link the program by reach, or give the directory as a root)"))
             errs)))
        ((ESigType n _)
         (lw_decls r acc
           (cons
-            (Text.append "unlinked sig type "
-              (Text.append (sym_str (name_sym n))
+            (String.append "unlinked sig type "
+              (String.append (sym_str (name_sym n))
                 ": no implementation stands under the view's signature (link the program by reach, or give the directory as a root)"))
             errs)))
        (_ (lw_decls r (cons d acc) errs))))))

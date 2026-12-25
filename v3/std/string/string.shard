@@ -1,5 +1,5 @@
-;;; v3/std/text/text.shard — the implementation of the library's text, behind the view beside
-;;; it, in the view's order. `Text` is a structure: the bytes, and the proof that they are
+;;; v3/std/string/string.shard — the implementation of the library's text, behind the view beside
+;;; it, in the view's order. `String` is a structure: the bytes, and the proof that they are
 ;;; `Utf8`, which a program does not hold. Each definition the view states in full gets its
 ;;; program here, a `realize` by the definition's own body — the digits' by a function that
 ;;; counts its fuel down by a test, held equal to the definition. Each function makes a text
@@ -8,13 +8,14 @@
 ;;; sound; valid bytes joined are valid, by the definition's recursor — `cases` and
 ;;; `induction` do not take a predicate with an index —; the decision is complete, a first
 ;;; byte passing one of its tests alone; where a first byte lies by the test it passes, and
-;;; that the byte after it goes on a character; a number's digits are valid; and a cut past
-;;; the start leaves less, by which the split ends.
+;;; that the byte after it goes on a character; a number's digits are valid; a cut past
+;;; the start leaves less, by which the split ends; and of a character, that its decision's
+;;; yes is the definition's and back, and that two characters of one number are one.
 ;;; The lists' programs are std/list.shard's.
 
 (import "../list.shard")
-(use Init And Bool Decidable Eq Int List Nat Not Option absurd dif_neg dif_pos eq_false_of_ne_true
-  if_neg if_pos instDecidableEqBool)
+(use Init And Bool Decidable Eq Int List Nat Not Option Or absurd dif_neg dif_pos
+  eq_false_of_ne_true if_neg if_pos instDecidableEqBool)
 (use Init.List cons nil)
 (use Init.Bool true false)
 (use Init.Option none some)
@@ -562,60 +563,60 @@
            (Utf8.one a r (and_l (Nat.ble a 127) (utf8_ascii r) h2)
              (ih (and_r (Nat.ble a 127) (utf8_ascii r) h2)))))))))
 (fulfills utf8_ascii_sound (exact (ascii_sound bs h)))
-(structure Text () (bytes (List Nat)) (ok (Utf8 bytes)))
-(fn Text.fromUTF8 ((bs (List Nat)) (h (Utf8 bs))) Text (Text.mk bs h))
-(fn Text.toUTF8 ((s Text)) (List Nat) (Text.bytes s))
-(fulfills Text.toUTF8_fromUTF8 (by rfl))
-(fulfills Text.valid (exact (Text.ok s)))
-(fulfills Text.ext
+(structure String () (bytes (List Nat)) (ok (Utf8 bytes)))
+(fn String.fromUTF8 ((bs (List Nat)) (h (Utf8 bs))) String (String.mk bs h))
+(fn String.toUTF8 ((s String)) (List Nat) (String.bytes s))
+(fulfills String.toUTF8_fromUTF8 (by rfl))
+(fulfills String.valid (exact (String.ok s)))
+(fulfills String.ext
   (by
     (cases s
       ((mk (b1 h1)
          (cases t
            ((mk (b2 h2)
-              (have key (forall ((hx (Utf8 b2))) (= (Text.mk b1 h1) (Text.mk b2 hx)))
+              (have key (forall ((hx (Utf8 b2))) (= (String.mk b1 h1) (String.mk b2 hx)))
                 (exact
                   (@Eq.ndrec (List Nat) b1
                     (fun ((x (List Nat)))
-                      (forall ((hx (Utf8 x))) (= (Text.mk b1 h1) (Text.mk x hx))))
-                    (fun ((hx (Utf8 b1))) (Eq.refl (Text.mk b1 h1)))
+                      (forall ((hx (Utf8 x))) (= (String.mk b1 h1) (String.mk x hx))))
+                    (fun ((hx (Utf8 b1))) (Eq.refl (String.mk b1 h1)))
                     b2
                     h)))
               (exact (key h2))))))))))
-(fn Text.fromUTF8? ((bs (List Nat))) (Option Text)
-  (dif h (= (utf8_ok bs) true) (some (Text.mk bs (utf8_go_sound bs 0 h))) none))
-(fulfills Text.fromUTF8?_some
+(fn String.fromUTF8? ((bs (List Nat))) (Option String)
+  (dif h (= (utf8_ok bs) true) (some (String.mk bs (utf8_go_sound bs 0 h))) none))
+(fulfills String.fromUTF8?_some
   (by
     (cases (instDecidableEqBool (utf8_ok bs) true)
       ((isTrue (hb)
-         (have e2 (= (some (Text.mk bs (utf8_go_sound bs 0 hb))) (some s))
+         (have e2 (= (some (String.mk bs (utf8_go_sound bs 0 hb))) (some s))
            (rw (<- h))
-           (unfold Text.fromUTF8?)
+           (unfold String.fromUTF8?)
            (rw (dif_pos hb))
            rfl)
          (rw (<- (Option.some.inj e2)))
          rfl)
        (isFalse (hb)
-         (have e2 (= (@none Text) (some s))
+         (have e2 (= (@none String) (some s))
            (rw (<- h))
-           (unfold Text.fromUTF8?)
+           (unfold String.fromUTF8?)
            (rw (dif_neg hb))
            rfl)
          (exact (absurd (Eq.symm e2) (Option.some_ne_none s))))))))
-(fulfills Text.fromUTF8?_isSome
+(fulfills String.fromUTF8?_isSome
   (by
     (cases (instDecidableEqBool (utf8_ok bs) true)
-      ((isTrue (hb) (unfold Text.fromUTF8?) (rw (dif_pos hb)) (exact (Eq.symm hb)))
-       (isFalse (hb) (unfold Text.fromUTF8?) (rw (dif_neg hb))
+      ((isTrue (hb) (unfold String.fromUTF8?) (rw (dif_pos hb)) (exact (Eq.symm hb)))
+       (isFalse (hb) (unfold String.fromUTF8?) (rw (dif_neg hb))
          (exact (Eq.symm (eq_false_of_ne_true hb))))))))
 
 ;; ---- joined, measured, compared -------------------------------------------------------------------
-(fn Text.append ((s Text) (t Text)) Text
-  (Text.mk (List.append (Text.bytes s) (Text.bytes t))
-    (utf8_append (Text.bytes s) (Text.bytes t) (Text.ok s) (Text.ok t))))
-(fulfills Text.toUTF8_append (by rfl))
-(fn Text.utf8ByteSize ((s Text)) Nat (List.length (Text.bytes s)))
-(fulfills Text.utf8ByteSize_is (by rfl))
+(fn String.append ((s String) (t String)) String
+  (String.mk (List.append (String.bytes s) (String.bytes t))
+    (utf8_append (String.bytes s) (String.bytes t) (String.ok s) (String.ok t))))
+(fulfills String.toUTF8_append (by rfl))
+(fn String.utf8ByteSize ((s String)) Nat (List.length (String.bytes s)))
+(fulfills String.utf8ByteSize_is (by rfl))
 ;; two lists of bytes compared, a byte at a time
 (fn nats_eq ((xs (List Nat)) (ys (List Nat))) Bool
   (measure (struct xs))
@@ -646,17 +647,19 @@
     (induction xs
       ((nil () rfl)
        (cons (x t ih) (rw (nats_eq.eq_4 x t x t)) (rw (Nat.beq_refl x)) (reduce) (exact ih))))))
-(fn Text.beq ((s Text) (t Text)) Bool (nats_eq (Text.bytes s) (Text.bytes t)))
-(fulfills Text.eq_of_beq (exact (Text.ext s t (nats_eq_true (Text.bytes s) (Text.bytes t) h))))
-(fulfills Text.beq_self (exact (nats_eq_self (Text.bytes s))))
+(fn String.beq ((s String) (t String)) Bool (nats_eq (String.bytes s) (String.bytes t)))
+(fulfills String.eq_of_beq
+  (exact (String.ext s t (nats_eq_true (String.bytes s) (String.bytes t) h))))
+(fulfills String.beq_self (exact (nats_eq_self (String.bytes s))))
 ;; the decision: the comparison of the two texts' bytes, with what each answer proves. The
 ;; view registers it; inside this file `=` at two texts is this function below here
-(theorem text_ne ((s Text) (t Text) (h (Not (= (nats_eq (Text.bytes s) (Text.bytes t)) true))))
+(theorem text_ne
+  ((s String) (t String) (h (Not (= (nats_eq (String.bytes s) (String.bytes t)) true))))
   (Not (= s t))
-  (by (intro e) (apply h ((rw e) (exact (nats_eq_self (Text.bytes t)))))))
-(fn Text.decEq ((s Text) (t Text)) (Decidable (= s t))
-  (dif h (nats_eq (Text.bytes s) (Text.bytes t))
-    (Decidable.isTrue (Text.ext s t (nats_eq_true (Text.bytes s) (Text.bytes t) h)))
+  (by (intro e) (apply h ((rw e) (exact (nats_eq_self (String.bytes t)))))))
+(fn String.decEq ((s String) (t String)) (Decidable (= s t))
+  (dif h (nats_eq (String.bytes s) (String.bytes t))
+    (Decidable.isTrue (String.ext s t (nats_eq_true (String.bytes s) (String.bytes t) h)))
     (Decidable.isFalse (text_ne s t h))))
 
 ;; ---- a number as text -----------------------------------------------------------------------------
@@ -669,7 +672,7 @@
 (fulfills digits_go.dec_1
   (by (intro p h h2) (arith (Nat.sub_lt (Nat.pos_of_ne_zero h) Nat.zero_lt_one))))
 (theorem digits_go_all ((fuel Nat))
-  (forall ((n Nat) (ds (List Nat))) (= (Text.toDigitsCore fuel n ds) (digits_go fuel n ds)))
+  (forall ((n Nat) (ds (List Nat))) (= (String.toDigitsCore fuel n ds) (digits_go fuel n ds)))
   (by
     (induction fuel
       ((zero () (intro n ds) (rw digits_go.eq_1) rfl)
@@ -677,117 +680,221 @@
          (show
            (=
              (if (= (Nat.div n 10) 0) (cons (+ 48 (Nat.mod n 10)) ds)
-             (Text.toDigitsCore m (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))
+             (String.toDigitsCore m (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))
              (if (= (Nat.div n 10) 0) (cons (+ 48 (Nat.mod n 10)) ds)
              (digits_go m (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))))
          (rw (ih (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))
          rfl)))))
 (theorem digits_go_eq ((fuel Nat) (n Nat) (ds (List Nat)))
-  (= (Text.toDigitsCore fuel n ds) (digits_go fuel n ds))
+  (= (String.toDigitsCore fuel n ds) (digits_go fuel n ds))
   (exact (digits_go_all fuel n ds)))
-(realize Text.toDigitsCore ((fuel Nat) (n Nat) (ds (List Nat))) (List Nat)
+(realize String.toDigitsCore ((fuel Nat) (n Nat) (ds (List Nat))) (List Nat)
   (digits_go fuel n ds)
   (equations digits_go_eq))
-(realize Text.natDigits ((n Nat)) (List Nat) (Text.toDigitsCore (+ n 1) n nil))
-(realize Text.intDigits ((i Int)) (List Nat)
-  (if (< i 0) (cons 45 (Text.natDigits (Int.natAbs i))) (Text.natDigits (Int.natAbs i))))
+(realize String.natDigits ((n Nat)) (List Nat) (String.toDigitsCore (+ n 1) n nil))
+(realize String.intDigits ((i Int)) (List Nat)
+  (if (< i 0) (cons 45 (String.natDigits (Int.natAbs i))) (String.natDigits (Int.natAbs i))))
 (theorem digit_one ((n Nat)) (= (utf8_one (+ 48 (Nat.mod n 10))) true)
   (by
     (have hm (< (Nat.mod n 10) 10) (exact (Nat.mod_lt n (Nat.zero_lt_succ 9))))
     (apply Nat.ble_eq_true_of_le ((arith hm)))))
 (theorem digits_core_valid ((fuel Nat))
-  (forall ((n Nat) (ds (List Nat))) (-> (Utf8 ds) (Utf8 (Text.toDigitsCore fuel n ds))))
+  (forall ((n Nat) (ds (List Nat))) (-> (Utf8 ds) (Utf8 (String.toDigitsCore fuel n ds))))
   (by
     (induction fuel
       ((zero () (intro n ds h) (exact h))
-       (succ (f ih) (intro n ds h) (rw (Text.toDigitsCore.eq_2 n ds f))
+       (succ (f ih) (intro n ds h) (rw (String.toDigitsCore.eq_2 n ds f))
          (cases (Nat.decEq (Nat.div n 10) 0)
            ((isTrue (e) (rw (if_pos e)) (exact (Utf8.one (+ 48 (Nat.mod n 10)) ds (digit_one n) h)))
             (isFalse (ne) (rw (if_neg ne))
               (exact
                 (ih (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)
                   (Utf8.one (+ 48 (Nat.mod n 10)) ds (digit_one n) h)))))))))))
-(theorem nat_digits_valid ((n Nat)) (Utf8 (Text.natDigits n))
+(theorem nat_digits_valid ((n Nat)) (Utf8 (String.natDigits n))
   (exact (digits_core_valid (+ n 1) n nil Utf8.nil)))
-(theorem int_digits_valid ((i Int)) (Utf8 (Text.intDigits i))
+(theorem int_digits_valid ((i Int)) (Utf8 (String.intDigits i))
   (by
-    (unfold Text.intDigits)
+    (unfold String.intDigits)
     (cases (Int.decLt i 0)
       ((isTrue (h) (rw (if_pos h))
          (exact
-           (Utf8.one 45 (Text.natDigits (Int.natAbs i)) (Eq.refl true)
+           (Utf8.one 45 (String.natDigits (Int.natAbs i)) (Eq.refl true)
              (nat_digits_valid (Int.natAbs i)))))
        (isFalse (h) (rw (if_neg h)) (exact (nat_digits_valid (Int.natAbs i))))))))
-(fn Text.ofNat ((n Nat)) Text (Text.mk (Text.natDigits n) (nat_digits_valid n)))
-(fulfills Text.toUTF8_ofNat (by rfl))
-(fn Text.ofInt ((i Int)) Text (Text.mk (Text.intDigits i) (int_digits_valid i)))
-(fulfills Text.toUTF8_ofInt (by rfl))
+(fn String.ofNat ((n Nat)) String (String.mk (String.natDigits n) (nat_digits_valid n)))
+(fulfills String.toUTF8_ofNat (by rfl))
+(fn String.ofInt ((i Int)) String (String.mk (String.intDigits i) (int_digits_valid i)))
+(fulfills String.toUTF8_ofInt (by rfl))
 
 ;; ---- a text cut -----------------------------------------------------------------------------------
-(realize Text.isPrefixOf ((p (List Nat)) (b (List Nat))) Bool
+(realize String.isPrefixOf ((p (List Nat)) (b (List Nat))) Bool
   (measure (struct p))
   (match p
     (nil true)
     ((cons x t)
      (match b
        (nil false)
-       ((cons y u) (if (Nat.beq x y) (Text.isPrefixOf t u) false))))))
-(fn Text.startsWith ((s Text) (p Text)) Bool (Text.isPrefixOf (Text.bytes p) (Text.bytes s)))
-(fulfills Text.startsWith_is (by rfl))
-(fn Text.endsWith ((s Text) (p Text)) Bool
-  (Text.isPrefixOf (Text.bytes p)
-    (List.drop (- (List.length (Text.bytes s)) (List.length (Text.bytes p))) (Text.bytes s))))
-(fulfills Text.endsWith_is (by rfl))
-(fn Text.take? ((s Text) (i Nat)) (Option Text)
-  (if (<= i (List.length (Text.bytes s))) (Text.fromUTF8? (List.take i (Text.bytes s))) none))
-(fulfills Text.take?_is (by rfl))
-(fn Text.drop? ((s Text) (i Nat)) (Option Text)
-  (if (<= i (List.length (Text.bytes s))) (Text.fromUTF8? (List.drop i (Text.bytes s))) none))
-(fulfills Text.drop?_is (by rfl))
-(fn Text.dropPrefix? ((s Text) (p Text)) (Option Text)
-  (if (Text.startsWith s p) (Text.drop? s (List.length (Text.bytes p))) none))
-(fulfills Text.dropPrefix?_is (by rfl))
-(fn Text.dropSuffix? ((s Text) (p Text)) (Option Text)
-  (if (Text.endsWith s p)
-    (Text.take? s (- (List.length (Text.bytes s)) (List.length (Text.bytes p))))
+       ((cons y u) (if (Nat.beq x y) (String.isPrefixOf t u) false))))))
+(fn String.startsWith ((s String) (p String)) Bool
+  (String.isPrefixOf (String.bytes p) (String.bytes s)))
+(fulfills String.startsWith_is (by rfl))
+(fn String.endsWith ((s String) (p String)) Bool
+  (String.isPrefixOf (String.bytes p)
+    (List.drop (- (List.length (String.bytes s)) (List.length (String.bytes p))) (String.bytes s))))
+(fulfills String.endsWith_is (by rfl))
+(fn String.take? ((s String) (i Nat)) (Option String)
+  (if (<= i (List.length (String.bytes s))) (String.fromUTF8? (List.take i (String.bytes s))) none))
+(fulfills String.take?_is (by rfl))
+(fn String.drop? ((s String) (i Nat)) (Option String)
+  (if (<= i (List.length (String.bytes s))) (String.fromUTF8? (List.drop i (String.bytes s))) none))
+(fulfills String.drop?_is (by rfl))
+(fn String.dropPrefix? ((s String) (p String)) (Option String)
+  (if (String.startsWith s p) (String.drop? s (List.length (String.bytes p))) none))
+(fulfills String.dropPrefix?_is (by rfl))
+(fn String.dropSuffix? ((s String) (p String)) (Option String)
+  (if (String.endsWith s p)
+    (String.take? s (- (List.length (String.bytes s)) (List.length (String.bytes p))))
     none))
-(fulfills Text.dropSuffix?_is (by rfl))
+(fulfills String.dropSuffix?_is (by rfl))
 ;; what a cut from a place past the start leaves is shorter
-(theorem drop?_lt ((s Text) (n Nat) (r Text) (e (= (Text.drop? s n) (some r))) (hn (< 0 n)))
-  (< (List.length (Text.bytes r)) (List.length (Text.bytes s)))
+(theorem drop?_lt ((s String) (n Nat) (r String) (e (= (String.drop? s n) (some r))) (hn (< 0 n)))
+  (< (List.length (String.bytes r)) (List.length (String.bytes s)))
   (by
-    (cases (Nat.decLe n (List.length (Text.bytes s)))
+    (cases (Nat.decLe n (List.length (String.bytes s)))
       ((isTrue (le)
-         (have e2 (= (Text.fromUTF8? (List.drop n (Text.bytes s))) (some r))
+         (have e2 (= (String.fromUTF8? (List.drop n (String.bytes s))) (some r))
            (rw (<- e))
-           (unfold Text.drop?)
+           (unfold String.drop?)
            (rw (if_pos le))
            rfl)
-         (have e3 (= (Text.bytes r) (List.drop n (Text.bytes s)))
-           (exact (Text.fromUTF8?_some (List.drop n (Text.bytes s)) r e2)))
+         (have e3 (= (String.bytes r) (List.drop n (String.bytes s)))
+           (exact (String.fromUTF8?_some (List.drop n (String.bytes s)) r e2)))
          (rw e3)
-         (rw (@List.length_drop Nat n (Text.bytes s)))
+         (rw (@List.length_drop Nat n (String.bytes s)))
          (exact (Nat.sub_lt (Nat.lt_of_lt_of_le hn le) hn)))
        (isFalse (nle)
-         (have e2 (= (@none Text) (some r)) (rw (<- e)) (unfold Text.drop?) (rw (if_neg nle)) rfl)
+         (have e2 (= (@none String) (some r))
+           (rw (<- e))
+           (unfold String.drop?)
+           (rw (if_neg nle))
+           rfl)
          (exact (absurd (Eq.symm e2) (Option.some_ne_none r))))))))
 ;; the offset of the first place from `i` on where the bytes `p` stand, `b` the bytes from `i`
 (fn find_go ((p (List Nat)) (b (List Nat)) (i Nat)) (Option Nat)
   (measure (struct b))
   (match b
     (nil none)
-    ((cons x t) (if (Text.isPrefixOf p b) (some i) (find_go p t (+ i 1))))))
-(fn Text.splitOn ((s Text) (sep Text)) (List Text)
-  (measure (List.length (Text.bytes s)))
-  (if (= (List.length (Text.bytes sep)) 0) (cons s nil)
-  (match (find_go (Text.bytes sep) (Text.bytes s) 0)
+    ((cons x t) (if (String.isPrefixOf p b) (some i) (find_go p t (+ i 1))))))
+(fn String.splitOn ((s String) (sep String)) (List String)
+  (measure (List.length (String.bytes s)))
+  (if (= (List.length (String.bytes sep)) 0) (cons s nil)
+  (match (find_go (String.bytes sep) (String.bytes s) 0)
     (none (cons s nil))
     ((some i)
-     (match (Text.take? s i)
+     (match (String.take? s i)
        (none (cons s nil))
        ((some a)
-        (match (Text.drop? s (+ i (List.length (Text.bytes sep))))
+        (match (String.drop? s (+ i (List.length (String.bytes sep))))
           (none (cons s nil))
-          ((some r) (cons a (Text.splitOn r sep))))))))))
-(fulfills Text.splitOn.dec_1
+          ((some r) (cons a (String.splitOn r sep))))))))))
+(fulfills String.splitOn.dec_1
   (by (intro p h1 i h2 a h3 r h4) (apply drop?_lt ((exact h4)) ((arith (Nat.pos_of_ne_zero h1))))))
+
+;; ---- a character ----------------------------------------------------------------------------------
+(realize Char.ok ((n Nat)) Bool
+  (Bool.or (Nat.ble n 55295) (Bool.and (Nat.ble 57344 n) (Nat.ble n 1114111))))
+;; the decision's yes is the definition's, a test at a time
+(theorem ok_scalar ((n Nat)) (-> (= (Char.ok n) true) (Char.isScalar n))
+  (by
+    (unfold Char.ok)
+    (unfold Char.isScalar)
+    (cases (Nat.ble n 55295) e1
+      ((true () (intro h) (have a (<= n 55295) (exact (Nat.le_of_ble_eq_true e1)))
+         (have a2 (< n 55296) (arith))
+         (exact (Or.inl a2)))
+       (false ()
+         (cases (Nat.ble 57344 n) e2
+           ((true ()
+              (cases (Nat.ble n 1114111) e3
+                ((true () (intro h) (have b (<= 57344 n) (exact (Nat.le_of_ble_eq_true e2)))
+                   (have c (<= n 1114111) (exact (Nat.le_of_ble_eq_true e3)))
+                   (have b2 (< 57343 n) (arith))
+                   (have c2 (< n 1114112) (arith))
+                   (exact (Or.inr (And.intro b2 c2))))
+                 (false () (intro h) (exact (Bool.noConfusion h))))))
+            (false () (intro h) (exact (Bool.noConfusion h))))))))))
+(fulfills Char.ok_sound (exact (ok_scalar n h)))
+;; and it says yes of every scalar value
+(theorem scalar_ok ((n Nat)) (-> (Char.isScalar n) (= (Char.ok n) true))
+  (by
+    (unfold Char.isScalar)
+    (unfold Char.ok)
+    (intro h)
+    (cases h
+      ((inl (h1) (have a (<= n 55295) (arith)) (rw (Nat.ble_eq_true_of_le a)) rfl)
+       (inr (h2)
+         (cases h2
+           ((intro (hb hc) (have b (<= 57344 n) (arith)) (have c (<= n 1114111) (arith))
+              (rw (Nat.ble_eq_true_of_le b))
+              (rw (Nat.ble_eq_true_of_le c))
+              (cases (Nat.ble n 55295) ((true () rfl) (false () rfl)))))))))))
+(fulfills Char.ok_complete (exact (scalar_ok n h)))
+(theorem char_ext ((a Char) (b Char) (h (= (Char.val a) (Char.val b)))) (= a b)
+  (by
+    (cases a
+      ((mk (v1 h1)
+         (cases b
+           ((mk (v2 h2)
+              (have key (forall ((hx (Char.isScalar v2))) (= (Char.mk v1 h1) (Char.mk v2 hx)))
+                (exact
+                  (@Eq.ndrec Nat v1
+                    (fun ((x Nat))
+                      (forall ((hx (Char.isScalar x))) (= (Char.mk v1 h1) (Char.mk x hx))))
+                    (fun ((hx (Char.isScalar v1))) (Eq.refl (Char.mk v1 h1)))
+                    v2
+                    h)))
+              (exact (key h2))))))))))
+(fulfills Char.ext (exact (char_ext a b h)))
+(fn Char.ofNat? ((n Nat)) (Option Char)
+  (dif h (= (Char.ok n) true) (some (Char.mk n (ok_scalar n h))) none))
+(fulfills Char.ofNat?_some
+  (by
+    (cases (instDecidableEqBool (Char.ok n) true)
+      ((isTrue (hb)
+         (have e2 (= (some (Char.mk n (ok_scalar n hb))) (some c))
+           (rw (<- h))
+           (unfold Char.ofNat?)
+           (rw (dif_pos hb))
+           rfl)
+         (rw (<- (Option.some.inj e2)))
+         rfl)
+       (isFalse (hb)
+         (have e2 (= (@none Char) (some c)) (rw (<- h)) (unfold Char.ofNat?) (rw (dif_neg hb)) rfl)
+         (exact (absurd (Eq.symm e2) (Option.some_ne_none c))))))))
+(fulfills Char.ofNat?_isSome
+  (by
+    (cases (instDecidableEqBool (Char.ok n) true)
+      ((isTrue (hb) (unfold Char.ofNat?) (rw (dif_pos hb)) (exact (Eq.symm hb)))
+       (isFalse (hb) (unfold Char.ofNat?) (rw (dif_neg hb))
+         (exact (Eq.symm (eq_false_of_ne_true hb))))))))
+;; the decision: the two numbers compared, with what each answer proves. The view registers
+;; it; inside this file `=` at two characters is this function below here
+(theorem char_ne ((a Char) (b Char) (h (Not (= (Char.val a) (Char.val b))))) (Not (= a b))
+  (by (intro e) (apply h ((rw e) rfl))))
+(fn Char.decEq ((a Char) (b Char)) (Decidable (= a b))
+  (dif h (= (Char.val a) (Char.val b)) (Decidable.isTrue (char_ext a b h))
+    (Decidable.isFalse (char_ne a b h))))
+(fn Char.isWhitespace ((c Char)) Bool
+  (Bool.or (Nat.beq (Char.val c) 32)
+    (Bool.or (Nat.beq (Char.val c) 9) (Bool.or (Nat.beq (Char.val c) 13) (Nat.beq (Char.val c) 10)))))
+(fulfills Char.isWhitespace_is (by rfl))
+(fn Char.isUpper ((c Char)) Bool (Bool.and (Nat.ble 65 (Char.val c)) (Nat.ble (Char.val c) 90)))
+(fulfills Char.isUpper_is (by rfl))
+(fn Char.isLower ((c Char)) Bool (Bool.and (Nat.ble 97 (Char.val c)) (Nat.ble (Char.val c) 122)))
+(fulfills Char.isLower_is (by rfl))
+(fn Char.isAlpha ((c Char)) Bool (Bool.or (Char.isUpper c) (Char.isLower c)))
+(fulfills Char.isAlpha_is (by rfl))
+(fn Char.isDigit ((c Char)) Bool (Bool.and (Nat.ble 48 (Char.val c)) (Nat.ble (Char.val c) 57)))
+(fulfills Char.isDigit_is (by rfl))
+(fn Char.isAlphanum ((c Char)) Bool (Bool.or (Char.isAlpha c) (Char.isDigit c)))
+(fulfills Char.isAlphanum_is (by rfl))
