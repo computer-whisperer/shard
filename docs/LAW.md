@@ -1978,12 +1978,18 @@ admitted that the logic does not derive.
     and is gone —; and the line itself in every source of the tree, exact, written by a
     script and held by the loader's records of every file before and after, and from now on
     by its report of an item nothing needs.
-    THE AGENT'S DEPARTURE, said to the owner with the build and answered by no word yet:
-    there is NO IMPORT LINE for Lean's library. The owner's words name "import and use
-    lines", and the agent had said it would spell the import `(import Init)`; built, the
-    library is visible from every file and `(import Init)` is refused — it is no file, the
-    language's own forms are defined on it, and source a tool writes must be able to name
-    it in a file that opens nothing. A file writes one line, the `use`. Not built:
+    THE AGENT'S DEPARTURE, said to the owner with the build: there is NO IMPORT LINE for
+    Lean's library. The owner's words name "import and use lines", and the agent had said
+    it would spell the import `(import Init)`; built, the library is visible from every
+    file and `(import Init)` is refused — it is no file, the language's own forms are
+    defined on it, and source a tool writes must be able to name it in a file that opens
+    nothing. A file writes one line, the `use`. Put to the owner with a second question —
+    `(use Nat)`, with no `Init.` before it, opens Lean's namespace `Nat` exactly as
+    `(use Init.Nat)` does, a Lean name having no prefix in K: leave it, or refuse it and
+    require the `Init.` spelling, the agent's lean —: "We can skip the (import Init), and
+    (use Nat) is fine for now." (The first an assent to what was built; the second against
+    the agent's lean, and "for now" is the owner's: checkpoints, each cheap to reopen.)
+    Not built:
     `String`, `Char`, the literal form, the functions, the tie. Not ruled, the agent's and to be reported:
     that the text module's directory becomes `std/string` and holds both types; what the
     functions are beyond the set put. The agent's, reported with the lines: a claim's

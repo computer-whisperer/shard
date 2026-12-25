@@ -127,7 +127,11 @@ entries are explained under "Measured" at the end.
     import, which was built first and taken back: `(= a b)` then failed in a file that
     opened `Nat` alone, and a derived function could cite nothing in a file with no line.
     A departure from the owner's words ("import and use lines") and from the agent's own
-    ("`(import Init)`, a bare word"), said to the owner and not yet answered.
+    ("`(import Init)`, a bare word"), said to the owner, who let it stand: "We can skip
+    the (import Init)".
+  - `(use Nat)` OPENS LEAN'S NAMESPACE AS `(use Init.Nat)` DOES, a Lean name having no
+    prefix in K; not refused in favour of the `Init.` spelling alone, the agent's lean —
+    the owner: "(use Nat) is fine for now."
   - The rule stands in ONE place a reading, and the mode nowhere: the candidates of a
     citation (`scope_keyed`) hold the name as written only where it is no declaration
     imported from Init; the program table's flat mirror (`etable.shard`
