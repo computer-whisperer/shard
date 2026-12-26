@@ -101,17 +101,17 @@ and strings are lists.
 
 **Two kinds of source.** The toolchain's own files (under `v3/kernel/`, `v3/ast/` and `v3/meta/`)
 are ordinary files on
-Init's types, and the checker reads them: of the 10,495 functions the loader's binary is made of
+Init's types, and the checker reads them: of the 10,511 functions the loader's binary is made of
 — its command, K, everything behind the toolchain's view, the search's library with it, and
 the library's text module —,
-10,377 are definitions in the logic — 4,792 of them the rows of one generated table, 5,585
+10,393 are definitions in the logic — 4,792 of them the rows of one generated table, 5,601
 written, all of K's among them —, and the other 118
 are type-checked and run as programs, all of the search's library and five calls of the
 view over it — the four that start a search and go on with one, and the one that gives a
 function's value over what it reaches —: six
 functions call themselves with no measure, 32 call each other with none, and the rest call
-those. What is proven about a toolchain function is that its recursion ends, for 824 of
-them (2,070 proofs
+those. What is proven about a toolchain function is that its recursion ends, for 825 of
+them (2,071 proofs
 beside them, over the facts of `kernel/descent.shard`, a term's derived size and a list's length), and of the JSON parser that a parsed value leaves less input than it was given and that its answer does not turn on the fuel it is defined by (`kernel/json.shard`); nothing else is stated. One check loads the
 toolchain's sources this way and checks those proofs (`toolchain_check.sh`); a build and every
 test read them as programs alone and pass the proofs over. The files elsewhere carry the theorems. This split is the largest irregularity in the

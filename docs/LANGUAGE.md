@@ -422,8 +422,8 @@ file; two things about how they are written set them apart.
 
 - **All but 118 of their functions are definitions.** The checker reads every one: of the
   loader's closure — its command, K, the directory behind the view and the library's text
-  module —, 10,495
-  functions — 4,792 of them the rows of a generated table —, it holds 10,377 as definitions. The
+  module —, 10,511
+  functions — 4,792 of them the rows of a generated table —, it holds 10,393 as definitions. The
   other 118, the search's library and five calls of the view over it, are programs with the
   reason: a function that calls
   itself with no measure (`realize_recursion`: six), a member of a group whose functions call
