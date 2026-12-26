@@ -18,8 +18,8 @@ comparison is the proposition `(<= a b)`; `/` and `%` at `Int` are the Euclidean
 |---|---|---|---|
 | `list.shard` | `std.list` | programs for Init's list functions, their equations, list lemmas, a sorted list | `std_test.sh`, `template_test.sh` |
 | `bytes.shard` | `std.bytes` | bytes and byte arrays | `define_test.sh` |
-| `string/` | `std.string` | a MODULE behind a view (`string/mod.req.shard`, `string/string.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, compared, a number's digits, the cuts | `std_test.sh`, `plain_test.sh` |
-| `tie/string.shard` | `std.tie.string` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, each function but the cuts is Lean's. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
+| `string/` | `std.string` | a MODULE behind a view (`string/mod.req.shard`, `string/string.shard`): the library's own text — what well-formed UTF-8 is, a decision for it, an opaque type whose values hold the evidence, and its functions: from bytes, joined, a list joined, compared and ordered, a number's digits written and read back, the cuts, a text found and replaced; a character stated in full, and a text as its characters | `std_test.sh`, `plain_test.sh` |
+| `tie/string.shard` | `std.tie.string` | the text module tied to Lean's: its definition of UTF-8 is Lean's `ByteArray.IsValidUTF8`, the library's `String` is Lean's `String` and back, and the functions that are Lean's by name and meaning are proven so — not the cuts, the digits read, the order. Proofs alone; a consumer of the module, imported by nothing | `std_test.sh` |
 | `tie/init_string.shard` | `std.tie.init_string` | programs for LEAN's text functions that build — a text of two, of characters, of a number; the equality of two texts —, and for the operations of a byte, a 32-bit word and an array they are written with; their equations. The tie's proofs stand on them; no program imports the file | `std_test.sh` |
 | `tie/char.shard` | `std.tie.char` | the library's character tied to Lean's: its definition of a scalar value is Lean's `Nat.isValidChar`, a `Char` is Lean's `Char` and back, the classes and a character's bytes are Lean's, and so are a text's characters — `String.ofList`, `String.toList`, `singleton`, `push`, `front?`. Proofs alone, on the text's tie; imported by nothing | `std_test.sh` |
 | `tie/init_utf8.shard` | `std.tie.init_utf8` | programs for LEAN's text functions that decode — a text from bytes, a text's characters, its length —, their equations; the tie's too | `std_test.sh` |
@@ -207,6 +207,9 @@ and the `Char` they declare are the library's.
 | `utf8_lead2`, `utf8_lead3`, `utf8_lead4`, `utf8_go`, `utf8_ok` | a decision for it, a byte a step |
 | `String.toDigitsCore`, `String.natDigits`, `String.intDigits` | a number's decimal digits as bytes: Lean's `Nat.toDigitsCore` at base ten, and `Int.repr`'s sign |
 | `String.isPrefixOf` | whether one list of bytes begins another |
+| `String.isInfixOf` | whether one list of bytes stands somewhere in another |
+| `String.compareBytes` | the order of two lists of bytes: byte by byte, a prefix first |
+| `String.digitsVal`, `String.natOfDigits`, `String.intOfDigits` | the number a list of digit bytes spells, nothing where a byte is no digit or there is none; an integer's, a `-` first for one below zero |
 
 A byte is a `Nat`; the rules bound every byte of a text.
 
@@ -220,14 +223,20 @@ take one apart.
 | `String.toUTF8` | `((s String)) (List Nat)` | `String.valid`: they are `Utf8`; `String.ext`: two texts of the same bytes are one |
 | `String.fromUTF8?` | `((bs (List Nat))) (Option String)` | `String.fromUTF8?_some`: a text it answers has the bytes `bs`; `String.fromUTF8?_isSome`: it answers one exactly where `utf8_ok` says yes |
 | `String.append` | `((s String) (t String)) String` | `String.toUTF8_append` |
+| `String.join` | `((ss (List String))) String` | `String.join_nil`, `String.join_cons`: no texts are the empty text; a text and more are the text and then the rest joined |
+| `String.intercalate` | `((sep String) (ss (List String))) String` | `String.intercalate_nil`, `String.intercalate_one`, `String.intercalate_cons`: none the empty text, one itself, a text and more the text, the separator and the rest |
 | `String.utf8ByteSize` | `((s String)) Nat` | `String.utf8ByteSize_is`: the length of its bytes |
 | `String.beq` | `((s String) (t String)) Bool` | `String.eq_of_beq`, `String.beq_self` |
 | `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | none: a decision carries its proof. The view REGISTERS it, `(derive String (eq by String.decEq))`, so `(if (= s t) …)` at two texts is its call in every file that sees the view |
+| `String.compare` | `((s String) (t String)) Ordering` | `String.compare_is`: `String.compareBytes` of the two texts' bytes. The view REGISTERS it, `(derive String (ord by String.compare))`: the derived ordering of a type that holds a text calls it, and a sort matches on what it answers |
 | `String.ofNat`, `String.ofInt` | `((n Nat)) String`, `((i Int)) String` | `String.toUTF8_ofNat`, `String.toUTF8_ofInt`: the digits the definitions give |
+| `String.toNat?`, `String.toInt?` | `((s String)) (Option Nat)`, `((s String)) (Option Int)` | `String.toNat?_is`, `String.toInt?_is`: `String.natOfDigits`, `String.intOfDigits` of the bytes — a digit or more, a `-` first for an integer, and nothing else; `String.toNat?_ofNat`, `String.toInt?_ofInt`: what `String.ofNat` and `String.ofInt` write is read back |
 | `String.startsWith`, `String.endsWith` | `((s String) (p String)) Bool` | `String.startsWith_is`, `String.endsWith_is`: `String.isPrefixOf` of the bytes |
+| `String.contains` | `((s String) (sub String)) Bool` | `String.contains_is`: `String.isInfixOf` of the bytes; every text holds the empty one |
 | `String.take?`, `String.drop?` | `((s String) (i Nat)) (Option String)` | `String.take?_is`, `String.drop?_is`: within the bytes' length, `String.fromUTF8?` of the bytes before `i`, of those from it on; else nothing |
 | `String.dropPrefix?`, `String.dropSuffix?` | `((s String) (p String)) (Option String)` | `String.dropPrefix?_is`, `String.dropSuffix?_is`: the cut where the test holds |
-| `String.splitOn` | `((s String) (sep String)) (List String)` | none yet |
+| `String.splitOn` | `((s String) (sep String)) (List String)` | `String.intercalate_splitOn`: its pieces with the separator between each two are the text. Where it cuts is not stated |
+| `String.replace` | `((s String) (old String) (new String)) String` | `String.replace_is`: `new` between the pieces `String.splitOn` cuts at `old` |
 
 And of the definition: `utf8_ok_sound` — where the decision says yes the bytes are `Utf8`, so
 `(utf8_ok_sound BYTES (Eq.refl Bool.true))` is the evidence of bytes written out, K evaluating
@@ -271,6 +280,7 @@ characters, one after the other.
 | `String.singleton` | `((c Char)) String` | `String.singleton_is`: the text of the list of that one character |
 | `String.push` | `((s String) (c Char)) String` | `String.push_is`: `s` with the character's text after it |
 | `String.front?` | `((s String)) (Option Char)` | `String.front?_is`: the first of its characters, `List.head?` of them |
+| `String.replicate` | `((n Nat) (c Char)) String` | `String.replicate_is`: the text of `(List.replicate n c)`. The library's own: Lean's text has no function of this name (its `String.pushn` puts a character after a text a number of times) |
 
 Inside, `String.toList` is a decoder a byte a step (`chars_go`: the bytes of the character
 still to come, and the number its bytes so far have given), each number made a character
@@ -284,7 +294,13 @@ own body; the digits' definition matches on its fuel, which a program cannot, so
 is `digits_go`, held equal to it. A text is made by the structure's constructor with the proof
 in place. A cut is the piece decided again (`String.fromUTF8?`); `String.splitOn` goes on with the
 text after a separator and is a function by a measure, the count of the text's bytes, its
-descent `drop?_lt`. The lists' programs are `list.shard`'s.
+descent `drop?_lt`. That its pieces put back are the text goes by induction on that count
+(`split_law`): each of its fallbacks answers the text alone, and where the search answers a
+place, the bytes before it, the separator's and the bytes after are the text's. A number
+written is read back by three facts of the digits — onto a list they are the digits and then
+the list, bytes after digits are read on from the digits' number, a digit's byte adds its
+digit — and induction on the fuel. `String.replicate` is a loop that counts down, held to be
+Lean's `List.replicate`. The lists' programs are `list.shard`'s.
 
 **A string literal is this type**, in every file, and the toolchain's sources stand on it:
 K's names (`v3/kernel/sym.shard`), every printer's text, the facilities' messages. A file
@@ -295,8 +311,8 @@ directory named: the loader links the module's implementation by reach, as every
 `list.shard` holds no string literal and must hold none: the module's implementation imports
 it, and a file that holds a literal is given the module — the two would import each other.
 
-**Not here** (`docs/OPEN.md` §3): what `String.splitOn` answers, as a requirement; a join of
-a list of texts; a command's arguments as texts and the reading of digits.
+**Not here** (`docs/OPEN.md` §3): where `String.splitOn` cuts, as a requirement — that its
+pieces put back are the text fixes no cut —; a command's arguments as texts.
 
 What it costs to check: the module's own proofs, three tenths of a load of its example; nothing of
 Init's UTF-8 theory, which the files above name (`docs/DECISIONS.md`, Files, modules and views).
@@ -319,14 +335,19 @@ are taken for one another by `Bytes.toNats` and `Bytes.ofNats`.
 | `String.toInit_fromUTF8` | `String.fromUTF8` of bytes with their evidence is Lean's `Init.String.fromUTF8` of the byte array with its own |
 | `String.toByteArray_toInit`, `String.toUTF8_ofInit` | `String.toUTF8`: a text's bytes are its Lean `String`'s, and a Lean `String`'s its text's |
 | `String.toInit_append` | `String.append` is `Init.String.append` |
+| `String.toInit_join`, `String.toInit_intercalate` | `String.join` is `Init.String.join` and `String.intercalate` is `Init.String.intercalate`, each of the list of Lean's texts |
 | `String.utf8ByteSize_toInit` | `String.utf8ByteSize` is `Init.String.utf8ByteSize` |
 | `String.beq_iff_toInit_eq` | `String.beq` says yes exactly where the two Lean `String`s are one |
 | `String.map_toInit_fromUTF8?` | `String.fromUTF8?` of a byte array's numbers is `Init.String.fromUTF8?` of the array |
 | `String.toInit_ofNat`, `String.toInit_ofInt` | `String.ofNat` is `Init.Nat.repr` and `String.ofInt` is `Init.Int.repr` |
 
-The seven cuts have no row (`String.startsWith`, `endsWith`, `take?`, `drop?`, `dropPrefix?`,
-`dropSuffix?`, `splitOn`): a text is cut by functions of the library's own, where Lean's of
-those names go by positions, slices and patterns (ruling 58). `String.map_toInit_fromUTF8?`
+The nine cuts have no row (`String.startsWith`, `endsWith`, `contains`, `take?`, `drop?`,
+`dropPrefix?`, `dropSuffix?`, `splitOn`, `replace`): a text is cut by functions of the
+library's own, where Lean's of those names go by positions, slices and patterns (ruling 58).
+Nor have the digits read (`String.toNat?`, `String.toInt?`), which take less than Lean's — no
+`_` between digits (ruling 43) —, the order (`String.compare`: that bytes compared are
+characters' numbers compared is unproven, nobody needing it), and `String.replicate`, of
+which Lean's text has no function. `String.map_toInit_fromUTF8?`
 is stated of a byte array's numbers; of a list with a number that is no byte the view's
 `String.fromUTF8?_isSome` and `utf8_ok_sound` with the row above say it answers nothing.
 
@@ -371,11 +392,11 @@ A program derives equality, an ordering and a rendering for its own types with
 `Int` and `Bool` have built-in equality, `Nat` and `Int` a built-in ordering. This file registers
 the rest: `Bool`'s ordering and rendering; `UInt8` and `ByteArray`'s equality, ordering
 and rendering (`Byte.decEq`, `Byte.compare`, `Bytes.decEq`, `Bytes.compare`, …); the
-library's text's ordering and rendering (`String.compare`, `String.renderOnto`), its equality
-being the one its own view registers; the renderers `Nat.renderOnto` and `Int.renderOnto`. A file that renders imports
+library's text's rendering (`String.renderOnto`), its equality and its ordering being those
+its own view registers; the renderers `Nat.renderOnto` and `Int.renderOnto`. A file that renders imports
 this one. A rendering is the value as source would write it, built onto a rest
 (`T.renderOnto x rest`): a number in decimal, a text quoted with the reader's escapes. Numbers order
-by `<`; bytes and texts byte by byte, a prefix first.
+by `<`; bytes byte by byte, a prefix first, as a text's own ordering does.
 
 ## `fresh.shard`
 

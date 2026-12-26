@@ -28,10 +28,11 @@
 ;;; `String.toList` are each the other's inverse.
 ;;;
 ;;; That the definition is Lean's `ByteArray.IsValidUTF8`, this `String` Lean's `String` and
-;;; each function but the cuts Lean's is a file's apart, v3/std/tie/string.shard, which nothing
-;;; a program is made of imports. Not stated here (docs/OPEN.md §3): what `String.splitOn`
-;;; answers.
-(use Init And Bool Decidable Int List Nat Option Or)
+;;; which of the functions are Lean's is a file's apart, v3/std/tie/string.shard, which nothing
+;;; a program is made of imports. Of `String.splitOn` this view states that its pieces, the
+;;; separator between each two, are the text; that it cuts at every place the separator
+;;; stands is not stated here (docs/OPEN.md §3).
+(use Init And Bool Decidable Int List Nat Option Or Ordering)
 (use Init.List cons nil)
 (use Init.Bool true false)
 (use Init.Option none some)
@@ -136,6 +137,22 @@
 (sig fn String.append ((s String) (t String)) String)
 (requirement String.toUTF8_append ((s String) (t String))
   (= (String.toUTF8 (String.append s t)) (List.append (String.toUTF8 s) (String.toUTF8 t))))
+;; a list of texts as one: each after the one before it; and with a separator between each
+;; two. The requirements are the equations of Lean's `String.join` and `String.intercalate`
+;; (Lean 4, src/Init/Data/String/Basic.lean, Apache 2.0); the text of no bytes is
+;; `(String.fromUTF8 nil Utf8.nil)`, which the literal `""` is
+(sig fn String.join ((ss (List String))) String)
+(requirement String.join_nil () (= (String.join nil) (String.fromUTF8 nil Utf8.nil)))
+(requirement String.join_cons ((s String) (r (List String)))
+  (= (String.join (cons s r)) (String.append s (String.join r))))
+(sig fn String.intercalate ((sep String) (ss (List String))) String)
+(requirement String.intercalate_nil ((sep String))
+  (= (String.intercalate sep nil) (String.fromUTF8 nil Utf8.nil)))
+(requirement String.intercalate_one ((sep String) (s String))
+  (= (String.intercalate sep (cons s nil)) s))
+(requirement String.intercalate_cons ((sep String) (s String) (t String) (r (List String)))
+  (= (String.intercalate sep (cons s (cons t r)))
+    (String.append s (String.append sep (String.intercalate sep (cons t r))))))
 (sig fn String.utf8ByteSize ((s String)) Nat)
 (requirement String.utf8ByteSize_is ((s String))
   (= (String.utf8ByteSize s) (List.length (String.toUTF8 s))))
@@ -146,6 +163,27 @@
 ;; in every file that sees this view
 (sig fn String.decEq ((s String) (t String)) (Decidable (= s t)))
 (derive String (eq by String.decEq))
+;; the order of two texts: byte by byte, a prefix first — on well-formed UTF-8 the order of
+;; their characters' numbers. It is registered as the type's ordering, which the derived
+;; ordering of a type that holds a text calls
+(def String.compareBytes ((a (List Nat)) (b (List Nat))) Ordering
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil Ordering.eq)
+        ((cons _ _) Ordering.lt)))
+    ((cons x t)
+     (match b
+       (nil Ordering.gt)
+       ((cons y u)
+        (if (< x y) Ordering.lt
+        (if (= x y) (String.compareBytes t u)
+        Ordering.gt)))))))
+(sig fn String.compare ((s String) (t String)) Ordering)
+(requirement String.compare_is ((s String) (t String))
+  (= (String.compare s t) (String.compareBytes (String.toUTF8 s) (String.toUTF8 t))))
+(derive String (ord by String.compare))
 
 ;; ---- a number as text -----------------------------------------------------------------------------
 ;; the decimal digits of a number, the last first onto `ds`: Lean's Nat.toDigitsCore at base
@@ -167,6 +205,41 @@
 (sig fn String.ofInt ((i Int)) String)
 (requirement String.toUTF8_ofInt ((i Int))
   (= (String.toUTF8 (String.ofInt i)) (String.intDigits i)))
+;; a number read: the number a text's decimal digits spell, and nothing where the text is
+;; empty or holds a byte that is no digit — no sign, no space, and no `_` between digits,
+;; which Lean's `String.toNat?` takes. `acc` is the number of the digits before `bs`. What
+;; `String.ofNat` writes is read back
+(def String.digitsVal ((acc Nat) (bs (List Nat))) (Option Nat)
+  (measure (struct bs))
+  (match bs
+    (nil (some acc))
+    ((cons b r)
+     (if (Bool.and (Nat.ble 48 b) (Nat.ble b 57)) (String.digitsVal (+ (* 10 acc) (- b 48)) r) none))))
+(def String.natOfDigits ((bs (List Nat))) (Option Nat)
+  (match bs
+    (nil none)
+    ((cons b r) (String.digitsVal 0 (cons b r)))))
+(sig fn String.toNat? ((s String)) (Option Nat))
+(requirement String.toNat?_is ((s String))
+  (= (String.toNat? s) (String.natOfDigits (String.toUTF8 s))))
+(requirement String.toNat?_ofNat ((n Nat)) (= (String.toNat? (String.ofNat n)) (some n)))
+;; an integer read: the digits, or a `-` and the digits of what is then below zero or zero;
+;; what `String.ofInt` writes is read back
+(def String.intOfDigits ((bs (List Nat))) (Option Int)
+  (match bs
+    (nil none)
+    ((cons b r)
+     (if (Nat.beq b 45)
+       (match (String.natOfDigits r)
+         (none none)
+         ((some v) (some (- 0 (Int.ofNat v)))))
+       (match (String.natOfDigits (cons b r))
+         (none none)
+         ((some v) (some (Int.ofNat v))))))))
+(sig fn String.toInt? ((s String)) (Option Int))
+(requirement String.toInt?_is ((s String))
+  (= (String.toInt? s) (String.intOfDigits (String.toUTF8 s))))
+(requirement String.toInt?_ofInt ((i Int)) (= (String.toInt? (String.ofInt i)) (some i)))
 
 ;; ---- a text cut -----------------------------------------------------------------------------------
 ;; whether the bytes `p` begin the bytes `b`
@@ -187,6 +260,16 @@
     (String.isPrefixOf (String.toUTF8 p)
       (List.drop (- (List.length (String.toUTF8 s)) (List.length (String.toUTF8 p)))
         (String.toUTF8 s)))))
+;; whether the bytes `p` stand somewhere in the bytes `b`; a text holds another where its
+;; bytes do, and every text holds the empty one
+(def String.isInfixOf ((p (List Nat)) (b (List Nat))) Bool
+  (measure (struct b))
+  (match b
+    (nil (String.isPrefixOf p nil))
+    ((cons x t) (if (String.isPrefixOf p (cons x t)) true (String.isInfixOf p t)))))
+(sig fn String.contains ((s String) (sub String)) Bool)
+(requirement String.contains_is ((s String) (sub String))
+  (= (String.contains s sub) (String.isInfixOf (String.toUTF8 sub) (String.toUTF8 s))))
 ;; the text before a byte offset, and the text from it on: the piece where it is a text,
 ;; nothing where the offset is past the end or inside a character
 (sig fn String.take? ((s String) (i Nat)) (Option String))
@@ -211,8 +294,16 @@
       (String.take? s (- (List.length (String.toUTF8 s)) (List.length (String.toUTF8 p))))
       none)))
 ;; the pieces of a text between the places its separator stands, first to last; the text alone
-;; where the separator is empty or stands nowhere
+;; where the separator is empty or stands nowhere. The pieces with the separator between each
+;; two are the text
 (sig fn String.splitOn ((s String) (sep String)) (List String))
+(requirement String.intercalate_splitOn ((s String) (sep String))
+  (= (String.intercalate sep (String.splitOn s sep)) s))
+;; a text with `new` at each place `String.splitOn` cuts it at `old`; the text itself where
+;; `old` is empty or stands nowhere
+(sig fn String.replace ((s String) (old String) (new String)) String)
+(requirement String.replace_is ((s String) (old String) (new String))
+  (= (String.replace s old new) (String.intercalate new (String.splitOn s old))))
 
 ;; ---- a character ----------------------------------------------------------------------------------
 ;; A character is a Unicode scalar value — a code point that is no surrogate (The Unicode
@@ -298,3 +389,9 @@
   (= (String.push s c) (String.append s (String.singleton c))))
 (sig fn String.front? ((s String)) (Option Char))
 (requirement String.front?_is ((s String)) (= (String.front? s) (List.head? (String.toList s))))
+;; a character a number of times: the text of Lean's `List.replicate` of it. Lean's own text
+;; has no function of this name; it puts a character after a text a number of times,
+;; `String.pushn`
+(sig fn String.replicate ((n Nat) (c Char)) String)
+(requirement String.replicate_is ((n Nat) (c Char))
+  (= (String.replicate n c) (String.ofList (List.replicate n c))))

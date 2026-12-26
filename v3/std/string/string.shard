@@ -8,9 +8,14 @@
 ;;; sound; valid bytes joined are valid, by the definition's recursor — `cases` and
 ;;; `induction` do not take a predicate with an index —; the decision is complete, a first
 ;;; byte passing one of its tests alone; where a first byte lies by the test it passes, and
-;;; that the byte after it goes on a character; a number's digits are valid; a cut past
-;;; the start leaves less, by which the split ends; of a character, that its decision's
-;;; yes is the definition's and back, and that two characters of one number are one; and of a
+;;; that the byte after it goes on a character; a number's digits are valid, and read they
+;;; are the number — the digits onto a list are the digits and then the list, and bytes after
+;;; digits are read on from the digits' number —, an integer's by the sign its first byte
+;;; is; a cut past the start leaves less, by which the split ends, and the pieces of a split
+;;; with the separator between each two are the text, by induction on that count: where the
+;;; search answers a place the separator's bytes begin the bytes from it; of a character,
+;;; that its decision's yes is the definition's and back, and that two characters of one
+;;; number are one; that a loop's list of one character is Lean's `List.replicate`; and of a
 ;;; text's characters, which a decoder reads off the bytes a byte a step: that a scalar
 ;;; value's bytes are a character's, by the number's range; that the decoder gives a number
 ;;; back from its bytes, so the characters back from theirs; and that the bytes of what it
@@ -18,7 +23,7 @@
 ;;; is `arith` over a quotient and a remainder. The lists' programs are std/list.shard's.
 
 (import "../list.shard")
-(use Init And Bool Decidable Eq False Int List Nat Not Option Or absurd dif_neg dif_pos
+(use Init And Bool Decidable Eq False Int List Nat Not Option Or Ordering absurd dif_neg dif_pos
   eq_false_of_ne_true if_neg if_pos instDecidableEqBool)
 (use Init.List cons nil)
 (use Init.Bool true false)
@@ -619,6 +624,26 @@
   (String.mk (List.append (String.bytes s) (String.bytes t))
     (utf8_append (String.bytes s) (String.bytes t) (String.ok s) (String.ok t))))
 (fulfills String.toUTF8_append (by rfl))
+;; a list of texts as one, and with a separator between each two; the text of no bytes where
+;; the list is empty
+(fn String.join ((ss (List String))) String
+  (measure (struct ss))
+  (match ss
+    (nil (String.mk nil Utf8.nil))
+    ((cons s r) (String.append s (String.join r)))))
+(fulfills String.join_nil (by rfl))
+(fulfills String.join_cons (by rfl))
+(fn String.intercalate ((sep String) (ss (List String))) String
+  (measure (struct ss))
+  (match ss
+    (nil (String.mk nil Utf8.nil))
+    ((cons s r)
+     (match r
+       (nil s)
+       ((cons _ _) (String.append s (String.append sep (String.intercalate sep r))))))))
+(fulfills String.intercalate_nil (by rfl))
+(fulfills String.intercalate_one (by rfl))
+(fulfills String.intercalate_cons (by rfl))
 (fn String.utf8ByteSize ((s String)) Nat (List.length (String.bytes s)))
 (fulfills String.utf8ByteSize_is (by rfl))
 ;; two lists of bytes compared, a byte at a time
@@ -665,6 +690,24 @@
   (dif h (nats_eq (String.bytes s) (String.bytes t))
     (Decidable.isTrue (String.ext s t (nats_eq_true (String.bytes s) (String.bytes t) h)))
     (Decidable.isFalse (text_ne s t h))))
+;; the order: the two texts' bytes compared, a prefix first
+(realize String.compareBytes ((a (List Nat)) (b (List Nat))) Ordering
+  (measure (struct a))
+  (match a
+    (nil
+      (match b
+        (nil Ordering.eq)
+        ((cons _ _) Ordering.lt)))
+    ((cons x t)
+     (match b
+       (nil Ordering.gt)
+       ((cons y u)
+        (if (< x y) Ordering.lt
+        (if (= x y) (String.compareBytes t u)
+        Ordering.gt)))))))
+(fn String.compare ((s String) (t String)) Ordering
+  (String.compareBytes (String.bytes s) (String.bytes t)))
+(fulfills String.compare_is (by rfl))
 
 ;; ---- a number as text -----------------------------------------------------------------------------
 ;; the digits' program counts its fuel down by a test, where the definition matches on it
@@ -729,6 +772,184 @@
 (fulfills String.toUTF8_ofNat (by rfl))
 (fn String.ofInt ((i Int)) String (String.mk (String.intDigits i) (int_digits_valid i)))
 (fulfills String.toUTF8_ofInt (by rfl))
+;; a number read: the definitions as programs, and the function over a text's bytes
+(realize String.digitsVal ((acc Nat) (bs (List Nat))) (Option Nat)
+  (measure (struct bs))
+  (match bs
+    (nil (some acc))
+    ((cons b r)
+     (if (Bool.and (Nat.ble 48 b) (Nat.ble b 57)) (String.digitsVal (+ (* 10 acc) (- b 48)) r) none))))
+(realize String.natOfDigits ((bs (List Nat))) (Option Nat)
+  (match bs
+    (nil none)
+    ((cons b r) (String.digitsVal 0 (cons b r)))))
+(fn String.toNat? ((s String)) (Option Nat) (String.natOfDigits (String.bytes s)))
+(fulfills String.toNat?_is (by rfl))
+;; the digits onto `ds` are the digits onto nothing, and then `ds`
+(theorem digits_onto ((fuel Nat))
+  (forall ((n Nat) (ds (List Nat)))
+    (= (String.toDigitsCore fuel n ds) (List.append (String.toDigitsCore fuel n nil) ds)))
+  (by
+    (induction fuel
+      ((zero () (intro n ds) rfl)
+       (succ (f ih) (intro n ds) (rw (String.toDigitsCore.eq_2 n ds f))
+         (rw (String.toDigitsCore.eq_2 n nil f))
+         (cases (Nat.decEq (Nat.div n 10) 0)
+           ((isTrue (e) (rw (if_pos e)) (rw (if_pos e)) rfl)
+            (isFalse (ne) (rw (if_neg ne)) (rw (if_neg ne))
+              (rw (ih (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) ds)))
+              (rw (ih (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) nil)))
+              (rw
+                (@List.append_assoc Nat (String.toDigitsCore f (Nat.div n 10) nil)
+                  (cons (+ 48 (Nat.mod n 10)) nil)
+                  ds))
+              rfl))))))))
+;; where digits read as a number, the bytes after them are read on from that number
+(theorem digits_val_append ((xs (List Nat)))
+  (forall ((acc Nat) (v Nat) (ys (List Nat)))
+    (-> (= (String.digitsVal acc xs) (some v))
+      (= (String.digitsVal acc (List.append xs ys)) (String.digitsVal v ys))))
+  (by
+    (induction xs
+      ((nil () (intro acc v ys h) (have h2 (= (some acc) (some v)) (exact h))
+         (rw (Option.some.inj h2))
+         rfl)
+       (cons (b r ih) (intro acc v ys)
+         (show
+           (-> (= (String.digitsVal acc (cons b r)) (some v))
+             (= (String.digitsVal acc (cons b (List.append r ys))) (String.digitsVal v ys))))
+         (rw (String.digitsVal.eq_2 acc b r))
+         (rw (String.digitsVal.eq_2 acc b (List.append r ys)))
+         (cases (Bool.and (Nat.ble 48 b) (Nat.ble b 57))
+           ((true () (reduce) (intro h) (exact (ih (+ (* 10 acc) (- b 48)) v ys h)))
+            (false () (reduce) (intro h) (exact (absurd (Eq.symm h) (Option.some_ne_none v)))))))))))
+;; a digit's byte, read after a number
+(theorem digit_val ((acc Nat) (n Nat))
+  (= (String.digitsVal acc (cons (+ 48 (Nat.mod n 10)) nil)) (some (+ (* 10 acc) (Nat.mod n 10))))
+  (by
+    (have hm (< (Nat.mod n 10) 10) (exact (Nat.mod_lt n (Nat.zero_lt_succ 9))))
+    (have t
+      (= (Bool.and (Nat.ble 48 (+ 48 (Nat.mod n 10))) (Nat.ble (+ 48 (Nat.mod n 10)) 57)) true)
+      (apply and_i ((apply Nat.ble_eq_true_of_le ((arith))))
+        ((apply Nat.ble_eq_true_of_le ((arith))))))
+    (have e (= (- (+ 48 (Nat.mod n 10)) 48) (Nat.mod n 10)) (arith))
+    (rw (String.digitsVal.eq_2 acc (+ 48 (Nat.mod n 10)) nil))
+    (rw t)
+    (rw e)
+    rfl))
+;; a number's digits spell the number, where the fuel is above it
+(theorem digits_val_core ((fuel Nat))
+  (forall ((n Nat))
+    (-> (< n fuel) (= (String.digitsVal 0 (String.toDigitsCore fuel n nil)) (some n))))
+  (by
+    (induction fuel
+      ((zero () (intro n h) (exact (absurd h (Nat.not_lt_zero n))))
+       (succ (f ih) (intro n h)
+         (have dm (= (+ (* 10 (Nat.div n 10)) (Nat.mod n 10)) n) (exact (Nat.div_add_mod n 10)))
+         (rw (String.toDigitsCore.eq_2 n nil f))
+         (cases (Nat.decEq (Nat.div n 10) 0)
+           ((isTrue (e) (rw (if_pos e)) (rw (digit_val 0 n))
+              (have k (= (+ (* 10 0) (Nat.mod n 10)) n) (arith))
+              (rw k)
+              rfl)
+            (isFalse (ne) (rw (if_neg ne))
+              (have lt (< (Nat.div n 10) f) (arith (Nat.pos_of_ne_zero ne)))
+              (rw (digits_onto f (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) nil)))
+              (rw
+                (digits_val_append (String.toDigitsCore f (Nat.div n 10) nil) 0 (Nat.div n 10)
+                  (cons (+ 48 (Nat.mod n 10)) nil)
+                  (ih (Nat.div n 10) lt)))
+              (rw (digit_val (Nat.div n 10) n))
+              (rw dm)
+              rfl))))))))
+;; bytes that end in one more are some, so their reading is the reading of digits from
+;; nothing; a number's digits are such bytes, or one digit
+(theorem nat_of_snoc ((ys (List Nat)) (d Nat))
+  (= (String.natOfDigits (List.append ys (cons d nil)))
+    (String.digitsVal 0 (List.append ys (cons d nil))))
+  (by (cases ys ((nil () rfl) (cons (y r) rfl)))))
+(theorem nat_of_core ((f Nat) (n Nat))
+  (= (String.natOfDigits (String.toDigitsCore (Nat.succ f) n nil))
+    (String.digitsVal 0 (String.toDigitsCore (Nat.succ f) n nil)))
+  (by
+    (rw (String.toDigitsCore.eq_2 n nil f))
+    (cases (Nat.decEq (Nat.div n 10) 0)
+      ((isTrue (e) (rw (if_pos e)) rfl)
+       (isFalse (ne) (rw (if_neg ne))
+         (rw (digits_onto f (Nat.div n 10) (cons (+ 48 (Nat.mod n 10)) nil)))
+         (exact (nat_of_snoc (String.toDigitsCore f (Nat.div n 10) nil) (+ 48 (Nat.mod n 10)))))))))
+;; what is written of a number is read back
+(theorem nat_round ((n Nat)) (= (String.natOfDigits (String.natDigits n)) (some n))
+  (by
+    (show (= (String.natOfDigits (String.toDigitsCore (Nat.succ n) n nil)) (some n)))
+    (rw (nat_of_core n n))
+    (exact (digits_val_core (Nat.succ n) n (Nat.lt_succ_self n)))))
+(fulfills String.toNat?_ofNat (exact (nat_round n)))
+;; an integer read
+(realize String.intOfDigits ((bs (List Nat))) (Option Int)
+  (match bs
+    (nil none)
+    ((cons b r)
+     (if (Nat.beq b 45)
+       (match (String.natOfDigits r)
+         (none none)
+         ((some v) (some (- 0 (Int.ofNat v)))))
+       (match (String.natOfDigits (cons b r))
+         (none none)
+         ((some v) (some (Int.ofNat v))))))))
+(fn String.toInt? ((s String)) (Option Int) (String.intOfDigits (String.bytes s)))
+(fulfills String.toInt?_is (by rfl))
+;; a byte from a digit's on is no `-`
+(theorem not_minus ((b Nat) (h (<= 48 b))) (= (Nat.beq b 45) false)
+  (by
+    (cases (Nat.beq b 45) e
+      ((false () rfl)
+       (true () (have e2 (= b 45) (exact (@Nat.eq_of_beq_eq_true b 45 e))) (have f False (arith))
+         (exact (False.elim f)))))))
+;; bytes that read as a number read as that integer: the first of them is a digit
+(theorem int_of_nat ((bs (List Nat)) (v Nat))
+  (-> (= (String.natOfDigits bs) (some v)) (= (String.intOfDigits bs) (some (Int.ofNat v))))
+  (by
+    (cases bs
+      ((nil () (intro h) (have h2 (= (@none Nat) (some v)) (exact h))
+         (exact (absurd (Eq.symm h2) (Option.some_ne_none v))))
+       (cons (b r) (intro h)
+         (cases (Bool.and (Nat.ble 48 b) (Nat.ble b 57)) e
+           ((true ()
+              (have lo (<= 48 b)
+                (exact (Nat.le_of_ble_eq_true (and_l (Nat.ble 48 b) (Nat.ble b 57) e))))
+              (rw (String.intOfDigits.realize_2 b r))
+              (rw (not_minus b lo))
+              (rw h)
+              rfl)
+            (false ()
+              (have h3 (= (@none Nat) (some v))
+                (rw (<- h))
+                (show (= none (String.digitsVal 0 (cons b r))))
+                (rw (String.digitsVal.eq_2 0 b r))
+                (rw e)
+                rfl)
+              (exact (absurd (Eq.symm h3) (Option.some_ne_none v)))))))))))
+;; what is written of an integer is read back: below zero a `-` and the digits of its
+;; absolute value, which the reading takes away from zero; else the digits alone
+(fulfills String.toInt?_ofInt
+  (by
+    (show (= (String.intOfDigits (String.intDigits i)) (some i)))
+    (unfold String.intDigits)
+    (cases (Int.decLt i 0)
+      ((isTrue (h) (rw (if_pos h))
+         (rw (String.intOfDigits.realize_2 45 (String.natDigits (Int.natAbs i))))
+         (rw (nat_round (Int.natAbs i)))
+         (have e (= (- 0 (Int.ofNat (Int.natAbs i))) i) (arith))
+         (show (= (some (- 0 (Int.ofNat (Int.natAbs i)))) (some i)))
+         (rw e)
+         rfl)
+       (isFalse (h) (rw (if_neg h))
+         (rw
+           (int_of_nat (String.natDigits (Int.natAbs i)) (Int.natAbs i) (nat_round (Int.natAbs i))))
+         (have e (= (Int.ofNat (Int.natAbs i)) i) (arith))
+         (rw e)
+         rfl)))))
 
 ;; ---- a text cut -----------------------------------------------------------------------------------
 (realize String.isPrefixOf ((p (List Nat)) (b (List Nat))) Bool
@@ -746,6 +967,15 @@
   (String.isPrefixOf (String.bytes p)
     (List.drop (- (List.length (String.bytes s)) (List.length (String.bytes p))) (String.bytes s))))
 (fulfills String.endsWith_is (by rfl))
+;; whether a text's bytes hold another's
+(realize String.isInfixOf ((p (List Nat)) (b (List Nat))) Bool
+  (measure (struct b))
+  (match b
+    (nil (String.isPrefixOf p nil))
+    ((cons x t) (if (String.isPrefixOf p (cons x t)) true (String.isInfixOf p t)))))
+(fn String.contains ((s String) (sub String)) Bool
+  (String.isInfixOf (String.bytes sub) (String.bytes s)))
+(fulfills String.contains_is (by rfl))
 (fn String.take? ((s String) (i Nat)) (Option String)
   (if (<= i (List.length (String.bytes s))) (String.fromUTF8? (List.take i (String.bytes s))) none))
 (fulfills String.take?_is (by rfl))
@@ -760,9 +990,28 @@
     (String.take? s (- (List.length (String.bytes s)) (List.length (String.bytes p))))
     none))
 (fulfills String.dropSuffix?_is (by rfl))
-;; what a cut from a place past the start leaves is shorter
-(theorem drop?_lt ((s String) (n Nat) (r String) (e (= (String.drop? s n) (some r))) (hn (< 0 n)))
-  (< (List.length (String.bytes r)) (List.length (String.bytes s)))
+;; the bytes of a piece cut from the start; and of one cut from a place on, which is no place
+;; past the end
+(theorem take?_bytes ((s String) (n Nat) (a String) (e (= (String.take? s n) (some a))))
+  (= (String.bytes a) (List.take n (String.bytes s)))
+  (by
+    (cases (Nat.decLe n (List.length (String.bytes s)))
+      ((isTrue (le)
+         (have e2 (= (String.fromUTF8? (List.take n (String.bytes s))) (some a))
+           (rw (<- e))
+           (unfold String.take?)
+           (rw (if_pos le))
+           rfl)
+         (exact (String.fromUTF8?_some (List.take n (String.bytes s)) a e2)))
+       (isFalse (nle)
+         (have e2 (= (@none String) (some a))
+           (rw (<- e))
+           (unfold String.take?)
+           (rw (if_neg nle))
+           rfl)
+         (exact (absurd (Eq.symm e2) (Option.some_ne_none a))))))))
+(theorem drop?_bytes ((s String) (n Nat) (r String) (e (= (String.drop? s n) (some r))))
+  (And (<= n (List.length (String.bytes s))) (= (String.bytes r) (List.drop n (String.bytes s))))
   (by
     (cases (Nat.decLe n (List.length (String.bytes s)))
       ((isTrue (le)
@@ -771,11 +1020,7 @@
            (unfold String.drop?)
            (rw (if_pos le))
            rfl)
-         (have e3 (= (String.bytes r) (List.drop n (String.bytes s)))
-           (exact (String.fromUTF8?_some (List.drop n (String.bytes s)) r e2)))
-         (rw e3)
-         (rw (@List.length_drop Nat n (String.bytes s)))
-         (exact (Nat.sub_lt (Nat.lt_of_lt_of_le hn le) hn)))
+         (exact (And.intro le (String.fromUTF8?_some (List.drop n (String.bytes s)) r e2))))
        (isFalse (nle)
          (have e2 (= (@none String) (some r))
            (rw (<- e))
@@ -783,6 +1028,13 @@
            (rw (if_neg nle))
            rfl)
          (exact (absurd (Eq.symm e2) (Option.some_ne_none r))))))))
+;; what a cut from a place past the start leaves is shorter
+(theorem drop?_lt ((s String) (n Nat) (r String) (e (= (String.drop? s n) (some r))) (hn (< 0 n)))
+  (< (List.length (String.bytes r)) (List.length (String.bytes s)))
+  (by
+    (cases (drop?_bytes s n r e)
+      ((intro (le e3) (rw e3) (rw (@List.length_drop Nat n (String.bytes s)))
+         (exact (Nat.sub_lt (Nat.lt_of_lt_of_le hn le) hn)))))))
 ;; the offset of the first place from `i` on where the bytes `p` stand, `b` the bytes from `i`
 (fn find_go ((p (List Nat)) (b (List Nat)) (i Nat)) (Option Nat)
   (measure (struct b))
@@ -803,6 +1055,116 @@
           ((some r) (cons a (String.splitOn r sep))))))))))
 (fulfills String.splitOn.dec_1
   (by (intro p h1 i h2 a h3 r h4) (apply drop?_lt ((exact h4)) ((arith (Nat.pos_of_ne_zero h1))))))
+;; where the search answers a place, the bytes sought begin the bytes from it
+(theorem find_go_at ((p (List Nat)) (b (List Nat)))
+  (forall ((i Nat) (j Nat))
+    (-> (= (find_go p b i) (some j))
+      (And (<= i j) (= (String.isPrefixOf p (List.drop (- j i) b)) true))))
+  (by
+    (induction b
+      ((nil () (intro i j h) (have h2 (= (@none Nat) (some j)) (exact h))
+         (exact (absurd (Eq.symm h2) (Option.some_ne_none j))))
+       (cons (x t ih) (intro i j) (rw (find_go.eq_2 p i x t))
+         (cases (String.isPrefixOf p (cons x t)) e
+           ((true () (reduce) (intro h) (have h2 (= (some i) (some j)) (exact h))
+              (rw (<- (Option.some.inj h2)))
+              (rw (Nat.sub_self i))
+              (exact (And.intro (Nat.le_refl i) e)))
+            (false () (reduce) (intro h)
+              (cases (ih (+ i 1) j h)
+                ((intro (le pre) (have le2 (<= i j) (arith))
+                   (have k (= (- j i) (Nat.succ (- j (+ i 1)))) (arith))
+                   (rw k)
+                   (exact (And.intro le2 pre)))))))))))))
+;; bytes that begin others are the first of them
+(theorem prefix_split ((p (List Nat)))
+  (forall ((b (List Nat)))
+    (-> (= (String.isPrefixOf p b) true) (= (List.append p (List.drop (List.length p) b)) b)))
+  (by
+    (induction p
+      ((nil () (intro b h) rfl)
+       (cons (x t ih) (intro b)
+         (cases b
+           ((nil () (intro h) (exact (Bool.noConfusion h)))
+            (cons (y u)
+              (show
+                (-> (= (if (Nat.beq x y) (String.isPrefixOf t u) false) true)
+                  (= (cons x (List.append t (List.drop (List.length t) u))) (cons y u))))
+              (cases (Nat.beq x y) e
+                ((true () (intro h) (have h2 (= (String.isPrefixOf t u) true) (exact h))
+                   (rw (@Nat.eq_of_beq_eq_true x y e))
+                   (rw (ih u h2))
+                   rfl)
+                 (false () (intro h) (have h2 (= false true) (exact h))
+                   (exact (Bool.noConfusion h2)))))))))))))
+;; a text before texts that are some is the text, the separator, and those with it between
+(theorem inter_cons ((sep String) (a String) (xs (List String)) (h (Not (= xs nil))))
+  (= (String.intercalate sep (cons a xs))
+    (String.append a (String.append sep (String.intercalate sep xs))))
+  (by (cases xs ((nil () (exact (absurd (Eq.refl (@nil String)) h))) (cons (t r) rfl)))))
+;; the text alone is one piece, and it is the text
+(theorem split_one ((sep String) (s String))
+  (And (Not (= (cons s nil) nil)) (= (String.intercalate sep (cons s nil)) s))
+  (exact (And.intro (@List.cons_ne_nil String s nil) (String.intercalate.eq_2 sep s))))
+;; the pieces of a split are some, and with the separator between each two they are the text:
+;; by the count of the text's bytes, which the split's own recursion goes by. Where the split
+;; cuts, the bytes before the place, the separator's and the bytes after it are the text's
+(theorem split_law ((sep String) (s String))
+  (And (Not (= (String.splitOn s sep) nil)) (= (String.intercalate sep (String.splitOn s sep)) s))
+  (by
+    (wf s (List.length (String.bytes s)) ih (rw (String.splitOn.eq_1 s sep))
+      (cases (Nat.decEq (List.length (String.bytes sep)) 0)
+        ((isTrue (h0) (rw (if_pos h0)) (exact (split_one sep s)))
+         (isFalse (h0) (rw (if_neg h0))
+           (cases (find_go (String.bytes sep) (String.bytes s) 0) hf
+             ((none () (reduce) (exact (split_one sep s)))
+              (some (i) (reduce)
+                (cases (String.take? s i) ht
+                  ((none () (reduce) (exact (split_one sep s)))
+                   (some (a) (reduce)
+                     (cases (String.drop? s (+ i (List.length (String.bytes sep)))) hd
+                       ((none () (reduce) (exact (split_one sep s)))
+                        (some (r) (reduce)
+                          (have lt (< (List.length (String.bytes r)) (List.length (String.bytes s)))
+                            (apply drop?_lt ((exact hd)) ((arith (Nat.pos_of_ne_zero h0)))))
+                          (cases (ih r lt)
+                            ((intro (ne eq)
+                               (apply And.intro
+                                 ((exact (@List.cons_ne_nil String a (String.splitOn r sep))))
+                                 ((rw (inter_cons sep a (String.splitOn r sep) ne))
+                                  (rw eq)
+                                  (apply String.ext
+                                    ((show
+                                       (=
+                                         (List.append (String.bytes a)
+                                           (List.append (String.bytes sep) (String.bytes r)))
+                                         (String.bytes s)))
+                                     (rw (take?_bytes s i a ht))
+                                     (rw
+                                       (And.right
+                                         (drop?_bytes s (+ i (List.length (String.bytes sep))) r hd)))
+                                     (have pre
+                                       (=
+                                         (String.isPrefixOf (String.bytes sep)
+                                           (List.drop i (String.bytes s)))
+                                         true)
+                                       (exact
+                                         (And.right
+                                           (find_go_at (String.bytes sep) (String.bytes s) 0 i hf))))
+                                     (rw
+                                       (<-
+                                         (@List.drop_drop Nat (List.length (String.bytes sep)) i
+                                           (String.bytes s))))
+                                     (rw
+                                       (prefix_split (String.bytes sep)
+                                         (List.drop i (String.bytes s))
+                                         pre))
+                                     (exact (@List.take_append_drop Nat i (String.bytes s)))))))))))))))))))))))))
+(fulfills String.intercalate_splitOn (exact (And.right (split_law sep s))))
+;; a text with `new` at each place the split cuts it at `old`
+(fn String.replace ((s String) (old String) (new String)) String
+  (String.intercalate new (String.splitOn s old)))
+(fulfills String.replace_is (by rfl))
 
 ;; ---- a character ----------------------------------------------------------------------------------
 (realize Char.ok ((n Nat)) Bool
@@ -1632,3 +1994,41 @@
     ((cons c _) (some c))))
 (fulfills String.front?_is
   (by (unfold String.front?) (cases (String.toList s) ((nil () rfl) (cons (c r) rfl)))))
+;; a character a number of times: a loop that counts down and puts the character before what
+;; it has made, which is Lean's list of that many
+(fn rep_go ((n Nat) (c Char) (acc (List Char))) (List Char)
+  (measure n)
+  (if (= n 0) acc (rep_go (- n 1) c (cons c acc))))
+(fulfills rep_go.dec_1 (by (intro p h) (arith (Nat.sub_lt (Nat.pos_of_ne_zero h) Nat.zero_lt_one))))
+;; a character after some of its own, before a list, may stand first of them
+(theorem rep_shift ((c Char) (m Nat))
+  (forall ((acc (List Char)))
+    (= (List.append (List.replicate m c) (cons c acc))
+      (cons c (List.append (List.replicate m c) acc))))
+  (by
+    (induction m
+      ((zero () (intro acc) rfl)
+       (succ (k ih) (intro acc)
+         (show
+           (= (cons c (List.append (List.replicate k c) (cons c acc)))
+             (cons c (cons c (List.append (List.replicate k c) acc)))))
+         (rw (ih acc))
+         rfl)))))
+;; so the loop answers that many of the character, and then what it began with
+(theorem rep_go_is ((c Char) (n Nat))
+  (forall ((acc (List Char))) (= (rep_go n c acc) (List.append (List.replicate n c) acc)))
+  (by
+    (induction n
+      ((zero () (intro acc) (rw rep_go.eq_1) rfl)
+       (succ (m ih) (intro acc) (rw rep_go.eq_1)
+         (show (= (rep_go m c (cons c acc)) (List.append (List.replicate (Nat.succ m) c) acc)))
+         (rw (ih (cons c acc)))
+         (rw (rep_shift c m acc))
+         rfl)))))
+(fn String.replicate ((n Nat) (c Char)) String (String.ofList (rep_go n c nil)))
+(fulfills String.replicate_is
+  (by
+    (show (= (String.ofList (rep_go n c nil)) (String.ofList (List.replicate n c))))
+    (rw (rep_go_is c n nil))
+    (rw (@List.append_nil Char (List.replicate n c)))
+    rfl))

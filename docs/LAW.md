@@ -145,7 +145,7 @@ The detail, file by file, is in `KERNEL.md`.
 - The engine that runs K: the Rust bootstrap (about 7,000 lines and the Rust compiler; 5,700
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
-  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 69 lines, printed by
+  facts about Init's constants it reads them by (`v3/kernel/init.facts`, 74 lines, printed by
   the loader from K and compared with K's by a test). When K runs
   as a native binary, also the unproven compiler, its runtime and the C compiler; the binaries are
   compared with the bootstrap, not proven equal to it.
@@ -1632,7 +1632,7 @@ admitted that the logic does not derive.
     what the view's requirements state (`DECISIONS.md`, Files, modules and views). And the
     file that ties it to Lean's (`v3/std/tie/string.shard`): Lean's validator of a byte array
     is the module's decision of its bytes, so the definition is Lean's
-    `ByteArray.IsValidUTF8`; a text is Lean's `String` and back; and each function but the cuts,
+    `ByteArray.IsValidUTF8`; a text is Lean's `String` and back; and each function the module then had but the cuts,
     which are the library's own (ruling 58), is Lean's. CI checks it with the library's
     files, and a test holds the module's own files to citing nothing of Lean's text. The
     agent's, reported with it as six choices: that the tie is a plain file and a consumer
@@ -2009,9 +2009,24 @@ admitted that the logic does not derive.
     `String.singleton`, `String.push` and `String.front?`. And the character is tied to
     Lean's in a file apart, as the owner said to attempt (`v3/std/tie/char.shard`): the
     definition of a scalar value is Lean's `Nat.isValidChar`, a `Char` is Lean's `Char`
-    and back, the classes, a character's bytes and a text's characters are Lean's. Not
-    built: the rest of the functions put — a join of a list of texts, digits read, an
-    order in the view, `contains`, `replace`, what `splitOn` answers.
+    and back, the classes, a character's bytes and a text's characters are Lean's. On the
+    report of that build the owner: "Good. Let's continue with the rest of the string
+    functions." (The release of what the set's outline had agreed; the statements are the
+    agent's.) BUILT OF IT: a list of texts as one, with a separator and with none
+    (`String.join`, `String.intercalate`), each proven Lean's of its name; a number and
+    an integer read from a text's digits — a digit or more and nothing else, where
+    Lean's reading takes `_` between digits (ruling 43) —, proven to read back what
+    `String.ofNat` and `String.ofInt` write (`String.toNat?`, `String.toInt?`); the order
+    of two texts in the view with its registration (`String.compare`, moved from
+    `v3/std/derive.shard`); `String.contains`; `String.replace`; and of `String.splitOn`,
+    that its pieces with the separator between each two are the text. The agent's,
+    reported and answered by no word: `String.replicate` is a CHARACTER a number of
+    times, where the set put to the owner had a text a number of times, and it is the
+    library's own function — Lean's text has none of that name, its own being
+    `String.pushn`; the agent had told the owner it was Lean's signature, corrected that,
+    and put the name to them —; there is no `Bool` test `String.lt`, the order being the
+    one function that answers an `Ordering`; and the law of `splitOn` as agreed does not
+    fix where it cuts, which no requirement states (`OPEN.md` §3).
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

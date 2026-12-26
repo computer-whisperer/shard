@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # v3/kernel/test/derive_test.sh — deriving under a declared policy, on real files:
-#   1. v3/std/derive.shard loads clean and registers the library's fourteen
-#      procedures — Bool's derived, UInt8's, ByteArray's and String's by hand,
-#      Nat's and Int's renderers;
+#   1. v3/std/derive.shard loads clean and registers the library's procedures —
+#      Bool's derived, UInt8's and ByteArray's by hand, a text's rendering (its
+#      equality and its ordering are its own view's, std/string), Nat's and Int's
+#      renderers;
 #   2. v3/examples/derive/derive_main.shard runs on the host and prints its
 #      values as source would write them: derived equality in an `if`, the
 #      derived ordering as a sort key, the renderings, and every row of
@@ -24,12 +25,13 @@ want() {   # NAME TEXT PATTERN
 }
 
 out=$(load v3/std/derive.shard)
-want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 29  errors 0'
+want library "$out" 'runnable 0  refused 0  pending 0  realized 2  defined 30  errors 0'
 checks=$((checks+1))
 n=$(echo "$out" | grep '^DERIVE ' | grep -vc ' cap=idx ')   # a constructor index is its own record
 [ "$n" -eq 15 ] || { echo "derive_test: the library registers $n procedures, not 15"; fail=$((fail+1)); }
 want library "$out" 'DERIVE std.derive.List_UInt8.decEq type=(List UInt8) cap=eq policy=structural fields=std.derive.Byte.decEq'
 want library "$out" 'DERIVE std.string.String.decEq type=std.string.String cap=eq policy=by fields='
+want library "$out" 'DERIVE std.string.String.compare type=std.string.String cap=ord policy=by fields='
 want library "$out" 'DERIVE std.string.Char.decEq type=std.string.Char cap=eq policy=by fields='
 want library "$out" 'DISCHARGE std.derive.Nat.renderOnto.dec_1 proved'
 

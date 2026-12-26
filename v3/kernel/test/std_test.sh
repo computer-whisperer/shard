@@ -138,19 +138,19 @@ done
 # std/string: the library's own text, a module behind a view. The type its implementation's
 # structure; each function of the view — of a text and of a character — a definition of the
 # implementation; each requirement
-# proved, and the two descents; no proof of the implementation on an axiom but Lean's; and the
+# proved, and the three descents; no proof of the implementation on an axiom but Lean's; and the
 # example's theorems, proven from the view's requirements, linked on no parameter
 checks=$((checks+1)); grep -qxF "DISCHARGE std.string.String type" "$OUT/load.txt" || bad "std/string: the view's type is not the implementation's"
-for t in fromUTF8 toUTF8 'fromUTF8?' append utf8ByteSize beq decEq ofNat ofInt startsWith endsWith 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn ofList toList singleton push 'front?'; do
+for t in fromUTF8 toUTF8 'fromUTF8?' append join intercalate utf8ByteSize beq decEq compare ofNat ofInt 'toNat?' 'toInt?' startsWith endsWith contains 'take?' 'drop?' 'dropPrefix?' 'dropSuffix?' splitOn replace ofList toList singleton push 'front?' replicate; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.string.String.$t defined" "$OUT/load.txt" || bad "std/string: String.$t is not a definition of the implementation"
 done
 for t in 'ofNat?' decEq isWhitespace isUpper isLower isAlpha isDigit isAlphanum; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.string.Char.$t defined" "$OUT/load.txt" || bad "std/string: Char.$t is not a definition of the implementation"
 done
-for t in utf8_ok_sound utf8_append utf8_ok_complete utf8_two_range utf8_three_range utf8_four_range utf8_ascii_sound String.toUTF8_fromUTF8 String.valid String.ext 'String.fromUTF8?_some' 'String.fromUTF8?_isSome' String.toUTF8_append String.utf8ByteSize_is String.eq_of_beq String.beq_self String.toUTF8_ofNat String.toUTF8_ofInt String.startsWith_is String.endsWith_is 'String.take?_is' 'String.drop?_is' 'String.dropPrefix?_is' 'String.dropSuffix?_is' digits_go.dec_1 String.splitOn.dec_1 Char.ok_sound Char.ok_complete Char.ext 'Char.ofNat?_some' 'Char.ofNat?_isSome' Char.isWhitespace_is Char.isUpper_is Char.isLower_is Char.isAlpha_is Char.isDigit_is Char.isAlphanum_is String.toUTF8_ofList String.ofList_toList String.toList_ofList String.singleton_is String.push_is 'String.front?_is'; do
+for t in utf8_ok_sound utf8_append utf8_ok_complete utf8_two_range utf8_three_range utf8_four_range utf8_ascii_sound String.toUTF8_fromUTF8 String.valid String.ext 'String.fromUTF8?_some' 'String.fromUTF8?_isSome' String.toUTF8_append String.join_nil String.join_cons String.intercalate_nil String.intercalate_one String.intercalate_cons String.utf8ByteSize_is String.eq_of_beq String.beq_self String.compare_is String.toUTF8_ofNat String.toUTF8_ofInt 'String.toNat?_is' 'String.toNat?_ofNat' 'String.toInt?_is' 'String.toInt?_ofInt' String.startsWith_is String.endsWith_is String.contains_is 'String.take?_is' 'String.drop?_is' 'String.dropPrefix?_is' 'String.dropSuffix?_is' digits_go.dec_1 String.splitOn.dec_1 String.intercalate_splitOn String.replace_is rep_go.dec_1 String.replicate_is Char.ok_sound Char.ok_complete Char.ext 'Char.ofNat?_some' 'Char.ofNat?_isSome' Char.isWhitespace_is Char.isUpper_is Char.isLower_is Char.isAlpha_is Char.isDigit_is Char.isAlphanum_is String.toUTF8_ofList String.ofList_toList String.toList_ofList String.singleton_is String.push_is 'String.front?_is'; do
   checks=$((checks+1)); grep -qxF "DISCHARGE std.string.$t proved" "$OUT/load.txt" || bad "std/string: $t is not proved"
 done
-checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt")" = 73 ] || bad "std/string: $(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt") discharges, not the 73 held by name here: a parameter of the view is not held"
+checks=$((checks+1)); [ "$(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt")" = 96 ] || bad "std/string: $(grep -c '^DISCHARGE std\.string\.' "$OUT/load.txt") discharges, not the 96 held by name here: a parameter of the view is not held"
 other=$(grep '^IMPL ACCEPT std\.string\.' "$OUT/load.txt" | sed -E 's/.* axioms=([^ ]*).*/\1/' | tr ',' '\n' | grep -v '^$' | grep -vx -e propext -e Quot.sound -e Classical.choice | sort -u | paste -sd' ')
 checks=$((checks+1)); [ -z "$other" ] && [ "$(grep -c '^IMPL ACCEPT std\.string\.' "$OUT/load.txt")" -ge 100 ] || bad "std/string: the implementation's proofs rest on more than Lean's axioms ($other), or its records are not there"
 for t in hello_bytes number_size read_back equal_self; do
@@ -163,7 +163,7 @@ checks=$((checks+1)); [ "$left" = 0 ] && grep -q '^LINK ' "$OUT/load.txt" || bad
 # definition holds goes to a byte array and back; the two types are each the other's; and each
 # function is Lean's under them — every one linked on no parameter of the view, on no axiom
 # but Lean's
-for t in validateUTF8_eq_utf8_ok utf8_iff_isValidUTF8 toNats_ofNats_of_utf8 isValidUTF8_ofNats utf8_iff_isValidUTF8_ofNats String.toUTF8_ofInit String.toByteArray_toInit String.toInit_fromUTF8 String.ofInit_toInit String.toInit_ofInit String.toInit_inj String.utf8ByteSize_toInit String.toInit_append String.beq_iff_toInit_eq 'String.map_toInit_fromUTF8?' String.toInit_ofNat String.toInit_ofInt; do
+for t in validateUTF8_eq_utf8_ok utf8_iff_isValidUTF8 toNats_ofNats_of_utf8 isValidUTF8_ofNats utf8_iff_isValidUTF8_ofNats String.toUTF8_ofInit String.toByteArray_toInit String.toInit_fromUTF8 String.ofInit_toInit String.toInit_ofInit String.toInit_inj String.utf8ByteSize_toInit String.toInit_append String.toInit_join String.toInit_intercalate String.beq_iff_toInit_eq 'String.map_toInit_fromUTF8?' String.toInit_ofNat String.toInit_ofInt; do
   checks=$((checks+1)); linked "std.tie.string.$t" || bad "std/tie/string.shard: $t is not linked on no parameter under Lean's axioms alone"
 done
 # and the way back from a byte array, which rests on no parameter and so has no line of the link
@@ -209,6 +209,20 @@ done
 printf '104 233 8364 128512\nsame\nsame\nnone none 1114111\nhi\nnone 233\nLWUD-W\nequal differ\n' > "$OUT/chars.want"
 "$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.chars_main.main "$CHARS" > "$OUT/chars.got" 2>&1; rc=$?
 checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/chars.want" "$OUT/chars.got" || { bad "the characters' example does not write what it should (exit $rc)"; head -8 "$OUT/chars.got" | cut -c1-200; }
+# the functions on a text: texts joined with and without a separator, a number and an integer
+# read and what is no number, the order, a text found, a text split and its pieces put back,
+# a separator replaced, a character a number of times. What the example proves of them — no
+# texts joined are the empty literal, a number written is read back — is linked on no
+# parameter
+FUNCS=v3/examples/string/funcs_main.shard
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --link "$FUNCS" v3/std/string > "$OUT/funcs.txt" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] || { bad "the functions' example does not load and link (exit $rc)"; grep -E 'REFUSE|ERROR|PENDING' "$OUT/funcs.txt" | head -4 | cut -c1-200; }
+for t in empty_join join_one read_back replace_split main; do
+  checks=$((checks+1)); grep -qE "^LINK examples\.string\.funcs_main\.$t axioms=[^ ]* params=$" "$OUT/funcs.txt" || bad "the functions' example: $t is not linked on no parameter"
+done
+printf 'a, b, c\nabc\n[]\n42 none none none\n-7 0 none none\n12345 -12345\nlt eq gt lt\nyes no yes\n3 a|b|c\nx-y-z same\nééé||\n' > "$OUT/funcs.want"
+"$EVAL" direct v3/tools/load.shard --root v3 $INIT --run examples.string.funcs_main.main "$FUNCS" > "$OUT/funcs.got" 2>&1; rc=$?
+checks=$((checks+1)); [ "$rc" = 0 ] && cmp -s "$OUT/funcs.want" "$OUT/funcs.got" || { bad "the functions' example does not write what it should (exit $rc)"; head -12 "$OUT/funcs.got" | cut -c1-200; }
 # a string literal is the library's text (docs/LAW.md §6, 61): a plain file that imports no
 # text module is given its view, and so is an implementation behind a view that names no
 # text; what the two prove of a literal is linked on no parameter; and the example writes

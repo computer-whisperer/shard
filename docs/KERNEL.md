@@ -606,7 +606,7 @@ of `T` is derivable in Lean 4's type theory from the axioms `A` (the parameters 
    evaluator runs them and supplies integer arithmetic and the host calls. What the reader reads
    is compared with the V3 loader's program on every toolchain root (`parity_test.sh`). It reads
    them by a table of facts about Init's constants kept in the tree (`v3/kernel/init.facts`,
-   69 lines: which arguments of `List.cons` or `Prod.mk` exist at run time, which types run
+   74 lines: which arguments of `List.cons` or `Prod.mk` exist at run time, which types run
    as their one field (`Fin`, `Subtype`), and the like; nothing of Lean's text, which no
    toolchain source names). The
    table is believed; the same test has the loader print it again from K. A `structure` of a

@@ -474,30 +474,38 @@ An offset counts BYTES.
 | `String.fromUTF8?` | `((bs (List Nat))) (Option String)` | the text of bytes decided where the program runs; `none` where they are no UTF-8 |
 | `String.toUTF8` | `((s String)) (List Nat)` | the text's bytes; `(Bytes.ofNats (String.toUTF8 s))` is what `write` takes |
 | `String.append` | `((s String) (t String)) String` | the two texts, one after the other |
+| `String.join`, `String.intercalate` | `((ss (List String))) String`, `((sep String) (ss (List String))) String` | a list of texts as one; and with `sep` between each two: `(String.intercalate ", " (list "a" "b"))` is `a, b` |
 | `String.utf8ByteSize` | `((s String)) Nat` | how many bytes |
 | `String.beq` | `((s String) (t String)) Bool` | whether two texts are one |
 | `String.decEq` | `((s String) (t String)) (Decidable (= s t))` | the decision of two texts' equality, which the view registers: `(if (= s t) X Y)` at two texts calls it; a proof takes it by cases, `(cases (String.decEq s t) ((isFalse (h) …) (isTrue (h) …)))` |
+| `String.compare` | `((s String) (t String)) Ordering` | the order of two texts, byte by byte, a prefix first: `(match (String.compare a b) (Ordering.lt …) (Ordering.eq …) (Ordering.gt …))`. The view registers it as the type's ordering, so `(derive T (ord structural))` of a type that holds a text goes through it |
 | `String.ofNat`, `String.ofInt` | `((n Nat)) String`, `((i Int)) String` | a number's decimal digits, a `-` before a negative one |
+| `String.toNat?`, `String.toInt?` | `((s String)) (Option Nat)`, `((s String)) (Option Int)` | the number a text's digits spell: a digit or more, for an integer a `-` first, and `none` for anything else — the empty text, a space, a `+`, `1_000` (which Lean's own `String.toNat?` takes). What `String.ofNat` and `String.ofInt` write is read back (`String.toNat?_ofNat`, `String.toInt?_ofInt`) |
 | `String.startsWith`, `String.endsWith` | `((s String) (p String)) Bool` | whether `s` begins, or ends, with `p` |
+| `String.contains` | `((s String) (sub String)) Bool` | whether `sub` stands somewhere in `s`; every text holds the empty one |
 | `String.dropPrefix?`, `String.dropSuffix?` | `((s String) (p String)) (Option String)` | `s` without the `p` it begins, or ends, with; `none` where it does not |
 | `String.take?`, `String.drop?` | `((s String) (i Nat)) (Option String)` | the text before byte `i`, the text from it on; `none` past the end or inside a character |
 | `String.splitOn` | `((s String) (sep String)) (List String)` | the pieces between the places `sep` stands, first to last; `s` alone where `sep` is empty or stands nowhere |
+| `String.replace` | `((s String) (old String) (new String)) String` | `s` with `new` at each place `String.splitOn` cuts it at `old`: `(String.replace "a.b" "." "_")` is `a_b` |
 | `Char`, `(char "x")` | a structure in full: `(val Nat) (valid (Char.isScalar val))` | a character: a Unicode scalar value. `(char "x")` writes one; `(Char.val c)` is its number; `(Char.mk N (Char.ok_sound N (Eq.refl Bool.true)))` is the character of a number written out |
 | `Char.ofNat?` | `((n Nat)) (Option Char)` | the character of a number decided where the program runs; `none` for a surrogate and past U+10FFFF |
 | `Char.isDigit`, `Char.isAlpha`, `Char.isUpper`, `Char.isLower`, `Char.isAlphanum`, `Char.isWhitespace` | `((c Char)) Bool` | the classes of the ASCII range, Lean's tests of those names; `(if (= c d) X Y)` at two characters calls `Char.decEq`, which the view registers |
 | `String.toList`, `String.ofList` | `((s String)) (List Char)`, `((cs (List Char))) String` | a text's characters, and the text of a list of them: each the other's inverse (`String.ofList_toList`, `String.toList_ofList`). A text is rewritten a character at a time by a recursion of your own over the list |
 | `String.singleton`, `String.push`, `String.front?` | `((c Char)) String`, `((s String) (c Char)) String`, `((s String)) (Option Char)` | one character as a text; a character put after a text; a text's first character, `none` of the empty one |
+| `String.replicate` | `((n Nat) (c Char)) String` | the character `n` times: `(String.replicate 4 (char " "))` is four spaces |
 
 A proof about a text cites the view's requirements, each by name with `exact` or `rw`; `unfold`
 and `reduce` do not step a function of the view (rule 18). What each function answers is one:
 `String.toUTF8_fromUTF8`, `String.toUTF8_append`, `String.utf8ByteSize_is`, `String.toUTF8_ofNat`,
-`String.startsWith_is`, `String.take?_is` and the like; `String.valid` gives the evidence back of any
+`String.startsWith_is`, `String.take?_is` and the like — a join by its equations, `String.join_cons` and `String.intercalate_cons`, a number read by `String.toNat?_is` over `String.natOfDigits` —; `String.valid` gives the evidence back of any
 text, `String.ext` makes two texts of the same bytes one, and `String.eq_of_beq` turns a test into
 an equation. The definitions they are stated over — `Utf8`, `utf8_ok`, `String.natDigits`,
 `String.isPrefixOf` — are the view's in full, and K computes them at closed arguments;
-`utf8_ok_complete` says the decision answers yes on every text's bytes. `String.splitOn` has
-no requirement yet. That this text is Lean's — the definition, the type, each function but
-the cuts — is proven in `v3/std/tie/string.shard`, which a program does not import; a proof
+`utf8_ok_complete` says the decision answers yes on every text's bytes. Of `String.splitOn` the view
+states that its pieces, the separator between each two, are the text
+(`String.intercalate_splitOn`); where it cuts it does not state. That this text is Lean's —
+the definition, the type, and the functions that are Lean's by name and meaning (not the
+cuts, the digits read, the order) — is proven in `v3/std/tie/string.shard`, which a program does not import; a proof
 that needs a text as Lean's `String` imports it and cites `String.toInit_append` and the like.
 
 Lean's own text functions — `Init.String.append`, `Init.Nat.repr`, `Init.String.fromUTF8?`,

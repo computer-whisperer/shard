@@ -1,0 +1,104 @@
+;;; v3/examples/string/funcs_main.shard — the library's text at work (v3/std/string): a list of
+;;; texts as one, with a separator between each two and with none; a number and an integer
+;;; read from a text's digits, `none` where the text is no number; the order of two texts; a
+;;; text found in another; a text split at a separator, its pieces put back, and a separator
+;;; replaced; and a character a number of times. It writes
+;;;
+;;;   a, b, c
+;;;   abc
+;;;   []
+;;;   42 none none none
+;;;   -7 0 none none
+;;;   12345 -12345
+;;;   lt eq gt lt
+;;;   yes no yes
+;;;   3 a|b|c
+;;;   x-y-z same
+;;;   ééé||
+;;;
+;;; The theorems are a consumer's, from the view's requirements alone: no texts joined are the
+;;; empty literal; one text joined is that text; a number written is read back; and a
+;;; separator replaced by itself leaves the text.
+(import "../../std/string")
+(import "../../std/bytes.shard")
+(import "../../std/host.shard")
+(use Init Bool Int List Nat Option Ordering)
+(use std.host)
+(use std.bytes)
+(use std.string)
+
+(theorem empty_join () (= (String.join List.nil) "") (by (rw (String.join_nil)) rfl))
+(theorem join_one ((a String)) (= (String.join (List.cons a List.nil)) a)
+  (by
+    (rw (String.join_cons a List.nil))
+    (rw (String.join_nil))
+    (apply String.ext
+      ((rw (String.toUTF8_append a (String.fromUTF8 List.nil Utf8.nil)))
+       (rw (String.toUTF8_fromUTF8 List.nil Utf8.nil))
+       (exact (@List.append_nil Nat (String.toUTF8 a)))))))
+(theorem read_back ((n Nat)) (= (String.toNat? (String.ofNat n)) (Option.some n))
+  (exact (String.toNat?_ofNat n)))
+(theorem replace_split ((s String) (old String)) (= (String.replace s old old) s)
+  (by (rw (String.replace_is s old old)) (exact (String.intercalate_splitOn s old))))
+(fn abc () (List String) (list "a" "b" "c"))
+(fn nat_shown ((o (Option Nat))) String
+  (match o
+    (Option.none "none")
+    ((Option.some n) (String.ofNat n))))
+(fn int_shown ((o (Option Int))) String
+  (match o
+    (Option.none "none")
+    ((Option.some i) (String.ofInt i))))
+(fn order ((o Ordering)) String
+  (match o
+    (Ordering.lt "lt")
+    (Ordering.eq "eq")
+    (Ordering.gt "gt")))
+(fn yn ((b Bool)) String (if b "yes" "no"))
+(fn count ((xs (List String))) Nat
+  (measure (struct xs))
+  (match xs
+    (List.nil 0)
+    ((List.cons _ r) (+ 1 (count r)))))
+(fn same ((a String) (b String)) String (if (= a b) "same" "differ"))
+(fn spaced ((xs (List String))) String (String.intercalate " " xs))
+;; the count of a text's pieces at a separator, and the pieces with a bar between
+(fn pieces ((s String) (sep String)) String
+  (spaced
+    (list (String.ofNat (count (String.splitOn s sep)))
+      (String.intercalate "|" (String.splitOn s sep)))))
+(fn out ((s String) (w World)) World (write_line (Bytes.ofNats (String.toUTF8 s)) w))
+(fn outs ((ls (List String)) (w World)) World
+  (measure (struct ls))
+  (match ls
+    (List.nil w)
+    ((List.cons l r) (outs r (out l w)))))
+(fn main ((w World)) World
+  (outs
+    (list (String.intercalate ", " (abc)) (String.join (abc))
+      (String.append "[" (String.append (String.intercalate ", " List.nil) "]"))
+      (spaced
+        (list (nat_shown (String.toNat? "42")) (nat_shown (String.toNat? ""))
+          (nat_shown (String.toNat? "4x"))
+          (nat_shown (String.toNat? "1_000"))))
+      (spaced
+        (list (int_shown (String.toInt? "-7")) (int_shown (String.toInt? "-0"))
+          (int_shown (String.toInt? "-"))
+          (int_shown (String.toInt? "+5"))))
+      (spaced
+        (list (nat_shown (String.toNat? (String.ofNat 12345)))
+          (int_shown (String.toInt? (String.ofInt -12345)))))
+      (spaced
+        (list (order (String.compare "abc" "abd")) (order (String.compare "abc" "abc"))
+          (order (String.compare "b" "abc"))
+          (order (String.compare "ab" "abc"))))
+      (spaced
+        (list (yn (String.contains "hello world" "o w")) (yn (String.contains "hello" "xyz"))
+          (yn (String.contains "hello" ""))))
+      (pieces "a, b, c" ", ")
+      (spaced
+        (list (String.replace "x.y.z" "." "-")
+          (same (String.intercalate "é" (String.splitOn "aébéc" "é")) "aébéc")))
+      (String.append (String.replicate 3 (char "é"))
+        (String.append "|" (String.append (String.replicate 0 (char "x")) "|"))))
+    w))

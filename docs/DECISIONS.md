@@ -509,9 +509,12 @@ entries are explained under "Measured" at the end.
     to it by a theorem.
   - A requirement states what a function answers as an equation over the view's
     definitions and its other functions (`String.take?_is`, `String.dropPrefix?_is`,
-    `String.toUTF8_ofNat`), so each function but one is determined by the view and a second
-    implementation is held to the same answers. `String.splitOn` has none: its natural
-    statement is unproven and nobody needs it. Not one-way facts alone (`fromUTF8?`
+    `String.toUTF8_ofNat`), so each function but two is determined by the view and a second
+    implementation is held to the same answers. Of `String.splitOn` the view states that
+    its pieces with the separator between each two are the text, which fixes no cut, and
+    `String.replace` is stated through it: that the cuts are at every place the separator
+    stands needs the proof that a separator's bytes stand only where a character begins,
+    and nobody needs it. Not one-way facts alone (`fromUTF8?`
     answering only valid bytes), which the function that answers nothing would meet.
   - The names: `String.fromUTF8`, `String.fromUTF8?`, `String.toUTF8`, `String.append`,
     `String.utf8ByteSize` are Lean's words under the library's prefix (rule 17);
@@ -2408,6 +2411,28 @@ entries are explained under "Measured" at the end.
   offset past the start leaves is shorter); not by a fuel, which is a body's own claim that
   it does not run out (`OPEN.md` §4). An empty separator splits nothing. A prefix is tested
   a byte at a time by the view's own definition (`String.isPrefixOf`).
+- THE REST OF THE TEXT'S FUNCTIONS (`LAW.md` §6, 66). `String.join` and `String.intercalate`
+  are stated by the EQUATIONS of Lean's functions at the level of texts (`String.join_cons`,
+  `String.intercalate_cons`), not by a definition over bytes: a consumer rewrites by them,
+  and the bytes follow by `String.toUTF8_append`; the empty text is written
+  `(String.fromUTF8 nil Utf8.nil)`, which a literal `""` is, its evidence another proof of
+  the same proposition. DIGITS ARE READ STRICTLY (`String.toNat?`, `String.toInt?`): a digit
+  or more, a `-` first for an integer, nothing else — not Lean's reading, which takes `_`
+  between digits (ruling 43) — under Lean's name, the idea being Lean's; each is proven to
+  read back what the library writes. THE ORDER IS ONE FUNCTION THAT ANSWERS AN `Ordering`,
+  `String.compare`, in the view with its registration, moved from `v3/std/derive.shard`:
+  no `Bool` test beside it — the language's `<` has no row for a registered type, and a
+  sort matches on the answer. `String.contains` is the bytes' test (`String.isInfixOf`).
+  `String.replace` is `new` between the pieces `String.splitOn` cuts, and so states no
+  more of where than `splitOn` does. `String.replicate` is a CHARACTER a number of times,
+  the text of Lean's `List.replicate`: Lean's own text has no function of that name
+  (`String.pushn s c n` is its), so the word is Lean's for lists and the function the
+  library's — not a text a number of times, which nothing asked for. Tied to Lean's: `join`
+  and `intercalate`. Not: the digits read (they differ by design), the order (unproven:
+  bytes compared are characters' numbers compared), `contains` and `replace` (cuts, ruling
+  58), `replicate`. The table of Init's facts the Rust reader goes by gains five rows for
+  what the view newly cites — `Ordering` and its three constructors, `List.replicate` —, 74
+  in all.
 - A load that reads programs alone takes a theorem of Init BY ITS STATEMENT: K is handed the
   axiom of the theorem's name and type, and what the proof alone rests on is not fetched
   (`initload.shard` `od_stated`, `loader.shard` `init_fetch`; `LAW.md` §6, 43: "Skip Lean's

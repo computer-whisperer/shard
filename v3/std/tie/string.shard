@@ -18,13 +18,17 @@
 ;;;                             goes to a byte array and back and that array is valid for Lean
 ;;;   String.toInit, String.ofInit   the two types, each the other's: `String.ofInit_toInit`,
 ;;;                             `String.toInit_ofInit`
-;;;   and each function but the cuts Lean's under them: `String.toInit_fromUTF8`
+;;;   and the functions that are Lean's, under them: `String.toInit_fromUTF8`
 ;;;   (`String.fromUTF8`), `String.toByteArray_toInit` and `String.toUTF8_ofInit` (a text's
 ;;;   bytes are its `String`'s), `String.map_toInit_fromUTF8?` (`String.fromUTF8?`),
-;;;   `String.toInit_append` (`String.append`), `String.utf8ByteSize_toInit`,
+;;;   `String.toInit_append` (`String.append`), `String.toInit_join` (`String.join`),
+;;;   `String.toInit_intercalate` (`String.intercalate`), `String.utf8ByteSize_toInit`,
 ;;;   `String.beq_iff_toInit_eq`, `String.toInit_ofNat` (`Nat.repr`), `String.toInit_ofInt`
-;;;   (`Int.repr`). The cuts are not tied: a text is cut by functions of the library's own,
-;;;   where Lean's of those names go by positions, slices and patterns (ruling 58).
+;;;   (`Int.repr`). Not tied: the cuts, `String.contains` and `String.replace` among them — a
+;;;   text is cut by functions of the library's own, where Lean's of those names go by
+;;;   positions, slices and patterns (ruling 58) —; the reading of digits, which takes less
+;;;   than Lean's `String.toNat?` (no `_` between digits; ruling 43); the order; and
+;;;   `String.replicate`, of which Lean's text has no function.
 ;;;
 ;;; How. Lean's validator goes by an index into the byte array, tests a first byte's bits,
 ;;; puts the bits of a character's bytes together as a 32-bit word and tests that value's
@@ -1651,3 +1655,68 @@
             (unfold String.intDigits)
             (rw (if_neg h))
             (exact (Eq.symm (natDigits_bytes (Int.natAbs i)))))))))))
+;; a list of texts as one. The text of no bytes is Lean's empty `String`, which its `join` and
+;; its `intercalate` answer of no text
+(theorem toInit_empty () (= (String.toInit (String.fromUTF8 nil Utf8.nil)) (Init.String.ofList nil))
+  (by
+    (apply
+      (Iff.mp
+        (@Init.String.toByteArray_inj (String.toInit (String.fromUTF8 nil Utf8.nil))
+          (Init.String.ofList nil)))
+      ((show
+         (= (Bytes.ofNats (String.toUTF8 (String.fromUTF8 nil Utf8.nil)))
+           (Init.String.toByteArray (Init.String.ofList nil))))
+       (rw (String.toUTF8_fromUTF8 nil Utf8.nil))
+       (rw Init.String.ofList_nil)
+       (rw Init.String.toByteArray_empty)
+       rfl))))
+(theorem String.toInit_join ((ss (List String)))
+  (= (String.toInit (String.join ss)) (Init.String.join (List.map String.toInit ss)))
+  (by
+    (induction ss
+      ((nil () (rw String.join_nil) (rw toInit_empty) (rw Init.String.ofList_nil)
+         (exact (Eq.symm Init.String.join_nil)))
+       (cons (s r ih) (rw (String.join_cons s r)) (rw (String.toInit_append s (String.join r)))
+         (rw ih)
+         (exact (Eq.symm (@Init.String.join_cons (String.toInit s) (List.map String.toInit r)))))))))
+;; and with a separator between each two: of a first text and those after it, by induction on
+;; those. Lean's equation joins the first text to the separator and then to the rest, the
+;; library's joins it to the separator and the rest: joining is associative
+(theorem toInit_intercalate_cons ((sep String) (r (List String)))
+  (forall ((s String))
+    (= (String.toInit (String.intercalate sep (cons s r)))
+      (Init.String.intercalate (String.toInit sep)
+        (cons (String.toInit s) (List.map String.toInit r)))))
+  (by
+    (induction r
+      ((nil () (intro s) (rw (String.intercalate_one sep s))
+         (exact (Eq.symm (@Init.String.intercalate_singleton (String.toInit sep) (String.toInit s)))))
+       (cons (t u ih) (intro s) (rw (String.intercalate_cons sep s t u))
+         (rw (String.toInit_append s (String.append sep (String.intercalate sep (cons t u)))))
+         (rw (String.toInit_append sep (String.intercalate sep (cons t u))))
+         (rw (ih t))
+         (show
+           (=
+             (Init.String.append (String.toInit s)
+               (Init.String.append (String.toInit sep)
+                 (Init.String.intercalate (String.toInit sep)
+                   (cons (String.toInit t) (List.map String.toInit u)))))
+             (Init.String.intercalate (String.toInit sep)
+               (cons (String.toInit s) (cons (String.toInit t) (List.map String.toInit u))))))
+         (rw
+           (@Init.String.intercalate_cons_cons (String.toInit sep) (String.toInit s)
+             (String.toInit t)
+             (List.map String.toInit u)))
+         (exact
+           (Eq.symm
+             (@Init.String.append_assoc (String.toInit s) (String.toInit sep)
+               (Init.String.intercalate (String.toInit sep)
+                 (cons (String.toInit t) (List.map String.toInit u)))))))))))
+(theorem String.toInit_intercalate ((sep String) (ss (List String)))
+  (= (String.toInit (String.intercalate sep ss))
+    (Init.String.intercalate (String.toInit sep) (List.map String.toInit ss)))
+  (by
+    (cases ss
+      ((nil () (rw (String.intercalate_nil sep)) (rw toInit_empty) (rw Init.String.ofList_nil)
+         (exact (Eq.symm (@Init.String.intercalate_nil (String.toInit sep)))))
+       (cons (s r) (exact (toInit_intercalate_cons sep r s)))))))
