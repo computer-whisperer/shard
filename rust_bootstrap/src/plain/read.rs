@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use lexpr::Value;
+use super::sexpr::Value;
 
 use super::facts::{Fact, Flag, Role};
 use super::settle::{self, c_type, held_at, pat_types, subst_ty};
@@ -248,25 +248,9 @@ pub fn bool_eq_cond(a: Tm, b: Tm) -> Tm {
 // Values of the source
 // -----------------------------------------------------------------------------
 
-fn int_of(v: &Value) -> R<Option<crate::ast::IntLit>> {
-    // a literal past the host parser's range (mod.rs prelex)
-    if head_sym(v) == Some("__big") {
-        let digits = as_list(v).and_then(|i| i.get(1).and_then(|d| d.as_str()));
-        return match digits.and_then(|d| d.parse::<crate::ast::IntLit>().ok()) {
-            Some(n) => Ok(Some(n)),
-            None => unread("bad_literal", format!("{v}")),
-        };
-    }
-    if let Some(n) = v.as_i64() {
-        return Ok(Some(n.into()));
-    }
-    if let Some(n) = v.as_u64() {
-        return Ok(Some(n.into()));
-    }
-    if v.is_number() {
-        return unread("bad_literal", format!("{v}: past the bootstrap parser's integer range"));
-    }
-    Ok(None)
+/// A numeral, of any size.
+fn int_of(v: &Value) -> Option<crate::ast::IntLit> {
+    v.as_num().cloned()
 }
 
 fn num_lit(k: crate::ast::IntLit) -> Lit {
@@ -275,7 +259,7 @@ fn num_lit(k: crate::ast::IntLit) -> Lit {
 }
 
 pub(super) fn list_of(v: &Value) -> Vec<&Value> {
-    if v.is_null() { Vec::new() } else { as_list(v).unwrap_or_default() }
+    as_list(v).unwrap_or_default()
 }
 
 pub(super) fn is_type_sym(v: &Value) -> bool {
@@ -302,22 +286,36 @@ fn prop_spelling(h: &str) -> bool {
 // The file's heads, before any body
 // -----------------------------------------------------------------------------
 
-/// `(type HEAD (C …)…)`: the type's written name and its constructors' names.
-pub fn type_head_ctors(f: &Value) -> Option<(String, Vec<String>)> {
-    let items = as_list(f)?;
-    let name = match items.get(1)? {
-        v if v.as_symbol().is_some() => v.as_symbol()?.to_string(),
-        v => head_sym(v)?.to_string(),
+/// `(type HEAD (C FIELD-TYPE…)…)` read as a head: the type's written name, its parameters
+/// and its constructors' names — HEAD `NAME` or `(NAME P…)`, each parameter a name, each
+/// constructor a list headed by its name —, or why the form has no reading (scope.shard
+/// type_head: `bad_name`; the loader's `bad_constructor`). A type with no reading is not
+/// registered and opens no constructor's name.
+pub fn type_head(f: &Value) -> R<(String, Vec<String>, Vec<String>)> {
+    let items = list_of(f);
+    let Some(n) = items.get(1).and_then(|h| h.as_symbol().or_else(|| head_sym(h))) else {
+        return unread("bad_name", "(type (NAME T…) …) or (type NAME …)");
     };
-    let ctors = items[2..].iter().filter_map(|c| head_sym(c)).map(|s| s.to_string()).collect();
-    Some((name, ctors))
+    let Some(ps) = type_params(items[1]) else {
+        return unread("bad_name", "type parameters are names");
+    };
+    let mut ctors = Vec::new();
+    for c in &items[2..] {
+        match head_sym(c) {
+            Some(cn) => ctors.push(cn.to_string()),
+            None => return unread("bad_constructor", "a constructor is (CTOR FIELD-TYPE…)"),
+        }
+    }
+    Ok((n.to_string(), ps, ctors))
 }
 
-fn type_params(head: &Value) -> Vec<String> {
+/// The parameters of a type's head, `NAME` or `(NAME P…)`: each a name, or the head is none
+/// (scope.shard type_head: `bad_name`, "type parameters are names").
+fn type_params(head: &Value) -> Option<Vec<String>> {
     if head.as_symbol().is_some() {
-        return Vec::new();
+        return Some(Vec::new());
     }
-    list_of(head)[1..].iter().filter_map(|p| p.as_symbol()).map(|s| s.to_string()).collect()
+    list_of(head).iter().skip(1).map(|p| p.as_symbol().map(|s| s.to_string())).collect()
 }
 
 /// the binders that are arguments: all but `(x Type)`
@@ -335,7 +333,15 @@ pub fn pre_register(t: &mut Tables, sc: &Scope, f: &Value) {
     let Some(h) = items.first().and_then(|h| h.as_symbol()) else { return };
     match h {
         "fn" | "extern" => {
-            let (Some(n), Some(bs)) = (items.get(1).and_then(|v| v.as_symbol()), items.get(2)) else { return };
+            let Some(n) = items.get(1).and_then(|v| v.as_symbol()) else {
+                // no name to say it under: said under the file's module — a form with no
+                // name at all is no such form, a name that is no plain symbol no name
+                let shown: String = f.to_string().chars().take(40).collect();
+                let u = if items.len() < 2 { Unread("bad_shape", shown) } else { Unread("bad_name", format!("a declared name is NAME: {shown}")) };
+                return t.unread.push((sc.tag.clone(), u));
+            };
+            // a form cut short is said where its signature is read
+            let Some(bs) = items.get(2) else { return };
             let bs = list_of(bs);
             let id = sc.qualify(n);
             let info = if h == "extern" {
@@ -359,17 +365,19 @@ pub fn pre_register(t: &mut Tables, sc: &Scope, f: &Value) {
             Some("type") => {
                 let Some(head) = items.get(2) else { return };
                 let Some(n) = head.as_symbol().or_else(|| head_sym(head)) else { return };
+                let Some(ps) = type_params(head) else { return };
                 let id = sc.qualify(n);
                 if t.einfo(&id).is_none() {
-                    t.register(&id, &sc.tag, EInfo::SigType(type_params(head).len()));
+                    t.register(&id, &sc.tag, EInfo::SigType(ps.len()));
                 }
             }
             _ => {}
         },
         "type" => {
-            let Some((n, ctors)) = type_head_ctors(f) else { return };
+            // a head with no reading registers nothing: `declare` says why
+            let Ok((n, ps, ctors)) = type_head(f) else { return };
             let id = sc.qualify(&n);
-            let nparams = type_params(items[1]).len();
+            let nparams = ps.len();
             let cids: Vec<Name> = ctors.iter().map(|c| append(&id, c)).collect();
             for (i, c) in items[2..].iter().enumerate() {
                 let nfields = list_of(c).len().saturating_sub(1);
@@ -398,7 +406,7 @@ pub fn declare(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
         return structure::declare(t, sc, &items);
     }
     if let Some(kind) = kind {
-        let Some(n) = items.get(1).and_then(|v| v.as_symbol().or_else(|| head_sym(v))) else { return };
+        let Some(n) = items.get(1).and_then(|v| super::declared_name(v)) else { return };
         // (def NAME BINDERS RET VALUE), (opaque NAME BINDERS RET), (axiom NAME TYPE),
         // (inductive NAME BINDERS TYPE CTOR…): the constant's type ends in Prop where its
         // written result does
@@ -413,20 +421,29 @@ pub fn declare(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
         return;
     }
     match h {
-        "type" => {
-            let Some((n, _)) = type_head_ctors(f) else { return };
-            let id = sc.qualify(&n);
-            match read_etype_decl(&Cx { t, sc }, &id, &items) {
-                Ok(d) => t.add_decl(d),
-                Err(u) => t.unread.push((id, u)),
+        "type" => match type_head(f) {
+            Ok((n, _, _)) => {
+                let id = sc.qualify(&n);
+                match read_etype_decl(&Cx { t, sc }, &id, &items) {
+                    Ok(d) => t.add_decl(d),
+                    Err(u) => t.unread.push((id, u)),
+                }
             }
-        }
+            // said under the type's name where the head gives one, else under the module
+            Err(u) => {
+                let n = items.get(1).and_then(|h| h.as_symbol().or_else(|| head_sym(h)));
+                t.unread.push((n.map_or_else(|| sc.tag.clone(), |n| sc.qualify(n)), u));
+            }
+        },
         "sig" if items.get(1).and_then(|v| v.as_symbol()) == Some("type") => {
             let Some(head) = items.get(2) else { return };
             let Some(n) = head.as_symbol().or_else(|| head_sym(head)) else { return };
             let id = sc.qualify(n);
+            let Some(ps) = type_params(head) else {
+                return t.unread.push((id, Unread("bad_name", "type parameters are names".into())));
+            };
             if t.find_decl(&id).is_none() {
-                t.add_decl(Decl::SigType { name: id, arity: type_params(head).len() });
+                t.add_decl(Decl::SigType { name: id, arity: ps.len() });
             }
         }
         _ => {}
@@ -435,7 +452,9 @@ pub fn declare(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
 
 /// (type HEAD (CTOR FIELD-TYPE…)…): the field types over the declared parameters.
 fn read_etype_decl(cx: &Cx, id: &str, items: &[&Value]) -> R<Decl> {
-    let params = type_params(items[1]);
+    let Some(params) = type_params(items[1]) else {
+        return unread("bad_name", "type parameters are names");
+    };
     let mut ctors = Vec::new();
     for c in &items[2..] {
         let c = list_of(c);
@@ -704,17 +723,20 @@ fn rd_type(cx: &Cx, r: &Rd, t: &Tm) -> Option<ETy> {
 }
 
 fn read_et(cx: &Cx, r: &Rd, s: &Value) -> R<Tm> {
-    if let Some(k) = int_of(s)? {
+    if let Some(k) = int_of(s) {
         return Ok(Tm::Lit(num_lit(k)));
     }
     // "…": the library's text — the call of the text module's function from bytes at the
     // bytes written, Init's List cells. A reading that was not given the text module (the
     // module's own files) has no literal
-    if let Some(bs) = s.as_str() {
+    if let Some(bs) = s.as_string() {
         if cx.sc.sees(super::TEXT_MARKER) {
-            return text_literal(cx, bs.as_bytes());
+            return text_literal(cx, bs);
         }
         return unread("no_text", "a string literal is the library's text (std/string), and this reading was not given its module");
+    }
+    if let Value::SymU(..) = s {
+        return unread("bad_universe_suffix", "an E term takes no universe arguments");
     }
     if let Some(x) = s.as_symbol() {
         return read_esym(cx, r, x);
@@ -757,13 +779,17 @@ fn read_all(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Vec<Tm>> {
 
 /// A string literal as the library's text (classify.shard read_etext): the call of
 /// `std.string.String.fromUTF8` at the bytes written, Init's List cells of numbers. The
-/// evidence the function takes in the logic is no part of a program.
+/// evidence the function takes in the logic is no part of a program; bytes that are no
+/// UTF-8 — no overlong form, no surrogate, nothing past U+10FFFF — are no text.
 ///
 /// Both are taken BY IDENTITY, as the elaborator's term has them (elab.shard elab_text): the
 /// text module's function and Init's `List`, whatever the file's scope makes of those
 /// spellings — a file's own type `List`, or its own function of the module's dotted name,
 /// changes nothing of what its literals are.
 fn text_literal(cx: &Cx, bs: &[u8]) -> R<Tm> {
+    if std::str::from_utf8(bs).is_err() {
+        return unread("bad_string", "a string literal's bytes are not UTF-8");
+    }
     let (nl, cs) = match cx.t.einfo("List") {
         Some(EInfo::Ind { ctors, .. }) if ctors.len() == 2 => (ctors[0].clone(), ctors[1].clone()),
         _ => return unread("no_list", "a string literal needs Init's List"),
@@ -794,10 +820,11 @@ fn char_literal(cx: &Cx, args: &[&Value]) -> R<Tm> {
     let [a] = args else {
         return unread("bad_char", "(char \"x\"): one string literal, of one character");
     };
-    let Some(s) = a.as_str() else {
+    let Some(s) = a.as_string() else {
         return unread("bad_char", "(char \"x\"): one string literal, of one character");
     };
-    let mut cs = s.chars();
+    // scope.shard char_scalar: the bytes UTF-8, and one character
+    let mut cs = std::str::from_utf8(s).unwrap_or("").chars();
     let (Some(c), None) = (cs.next(), cs.next()) else {
         return unread("bad_char", "(char \"x\"): one character between the quotes");
     };
@@ -1016,7 +1043,7 @@ fn read_elam(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
     let (bs, ret, body) = match args {
         [bs, ret, body] => (bs, ret, body),
         // the form a proof may write: a lambda that is a program's function states its result
-        [bs, _] if bs.as_symbol().is_none() && bs.as_str().is_none() => {
+        [bs, _] if bs.as_symbol().is_none() && bs.as_string().is_none() => {
             return unread(
                 "lambda_result",
                 "a lambda passed as a function states its result type, as a fn does: (fun ((x TYPE)…) RESULT E)",
@@ -1024,7 +1051,7 @@ fn read_elam(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
         }
         _ => return unread("bad_shape", "(fun ((x TYPE)…) RESULT E)"),
     };
-    if bs.as_symbol().is_some() || bs.as_str().is_some() {
+    if bs.as_symbol().is_some() || bs.as_string().is_some() {
         return unread("bad_shape", "(fun ((x TYPE)…) RESULT E)");
     }
     let bs = list_of(bs);
@@ -1240,10 +1267,10 @@ fn read_proj(cx: &Cx, r: &Rd, sn: &str, i: usize, x: &Value) -> R<Tm> {
 /// (proj S i E): field i of the structure S.
 fn read_eproj(cx: &Cx, r: &Rd, args: &[&Value]) -> R<Tm> {
     match args {
-        [s, i, x] if s.as_symbol().is_some() && i.as_u64().is_some() => {
+        [s, i, x] if s.as_symbol().is_some() && i.as_index().is_some() => {
             let sx = s.as_symbol().unwrap();
             match cx.t.k_resolve(cx.sc, sx, true) {
-                Res::Name(sn) => read_proj(cx, r, &sn, i.as_u64().unwrap() as usize, x),
+                Res::Name(sn) => read_proj(cx, r, &sn, i.as_index().unwrap(), x),
                 _ => unread("unknown_head", format!("{sx} is not a structure of K")),
             }
         }
@@ -1394,7 +1421,7 @@ fn stated_type(cx: &Cx, r: &Rd, ty: &Value) -> R<Option<ETy>> {
 }
 
 fn has_numeral_row(arms: &[&Value]) -> bool {
-    arms.iter().any(|a| list_of(a).first().is_some_and(|p| p.is_number() || head_sym(p) == Some("__big")))
+    arms.iter().any(|a| list_of(a).first().is_some_and(|p| p.as_num().is_some()))
 }
 
 /// (match E (PAT E)…): each arm's variables bound for its body, typed from
@@ -1453,7 +1480,7 @@ fn read_lit_rows(cx: &Cx, r: &Rd, x: &Tm, arms: &[&Value]) -> R<Tm> {
     };
     let a = list_of(arm);
     let [p, body] = a.as_slice() else { return unread("literal_rows", "a literal match's row is (PAT E)") };
-    if let Some(k) = int_of(p)? {
+    if let Some(k) = int_of(p) {
         let b = read_et(cx, r, body)?;
         let e = read_lit_rows(cx, r, x, rest)?;
         let test = Tm::Prim("=".into(), vec![x.clone(), Tm::Lit(num_lit(k))]);
@@ -1518,11 +1545,14 @@ fn pat_var(x: &str) -> R<PRes> {
 }
 
 fn read_epat(cx: &Cx, r: &Rd, st: &Option<ETy>, s: &Value) -> R<PRes> {
-    if let Some(k) = int_of(s)? {
+    if let Some(k) = int_of(s) {
         return Ok((Pat::Lit(num_lit(k)), vec![], vec![]));
     }
-    if s.as_str().is_some() {
+    if s.as_string().is_some() {
         return unread("pattern_literal", "a string is not a pattern");
+    }
+    if let Value::SymU(..) = s {
+        return unread("bad_universe_suffix", "a pattern takes no universe arguments");
     }
     if let Some(x) = s.as_symbol() {
         let cs = cx.t.e_ctors(cx.sc, x);
@@ -1721,7 +1751,13 @@ pub fn signature(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
     let Some(h) = items.first().and_then(|h| h.as_symbol()) else { return };
     match h {
         "fn" | "realize" => {
-            let Some((id, bs, ret, rest)) = fn_parts(t, sc, &items) else { return };
+            let Some((id, bs, ret, rest)) = fn_parts(t, sc, &items) else {
+                // a fn cut short — no binders, no result —, said under its name
+                if let Some(n) = items.get(1).and_then(|v| v.as_symbol()).filter(|_| h == "fn") {
+                    t.unread.push((sc.qualify(n), Unread("bad_shape", "(fn NAME ((x TYPE)…) RET (measure M)? BODY)".into())));
+                }
+                return;
+            };
             match t.einfo(&id) {
                 None => return,
                 // a form that writes a binder at a function type: a template, its signature
@@ -1768,8 +1804,11 @@ pub fn signature(t: &mut Tables, sc: &Rc<Scope>, f: &Value) {
             }
         }
         "extern" => {
-            let (Some(n), Some(bs), Some(ret)) = (items.get(1).and_then(|v| v.as_symbol()), items.get(2), items.get(3)) else { return };
+            let Some(n) = items.get(1).and_then(|v| v.as_symbol()) else { return };
             let id = sc.qualify(n);
+            let (Some(bs), Some(ret)) = (items.get(2), items.get(3)) else {
+                return t.unread.push((id, Unread("bad_shape", "(extern NAME ((x TYPE)…) RET)".into())));
+            };
             match read_sig(&Cx { t, sc }, &list_of(bs), ret) {
                 Ok(sig) => t.add_decl(Decl::Extern { name: id, ntp: sig.ntp, params: sig.types, ret: sig.ret }),
                 Err(u) => t.unread.push((id, u)),

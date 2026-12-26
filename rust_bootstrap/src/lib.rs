@@ -40,6 +40,12 @@ mod tests {
     /// A closure on disk under a scratch root of its own: its files (the last
     /// is the root file), the facts.
     fn closure(files: &[(&str, &str)], facts: &str) -> (std::path::PathBuf, plain::Loader) {
+        let (root, l) = try_closure(files, facts);
+        (root, l.expect("the closure loads"))
+    }
+
+    /// The same, for a closure that may be refused.
+    fn try_closure(files: &[(&str, &str)], facts: &str) -> (std::path::PathBuf, Result<plain::Loader, plain::LoadError>) {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static N: AtomicUsize = AtomicUsize::new(0);
         let root = std::env::temp_dir().join(format!("shard_boot_{}_{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
@@ -52,7 +58,7 @@ mod tests {
         let fp = root.join("facts");
         std::fs::write(&fp, facts).unwrap();
         let entry = root.join(files.last().unwrap().0);
-        let l = plain::load(&root, Some(&fp), None, &[entry]).expect("the closure loads");
+        let l = plain::load(&root, Some(&fp), None, &[entry]);
         (root, l)
     }
 
@@ -306,9 +312,8 @@ mod tests {
         assert_eq!(format!("{big:?}").contains("6338253001141147007483516026880"), true, "{big:?}");
     }
 
-    /// A source literal beyond the host parser's integer range is read
-    /// exactly, never as the lossy f64 lexpr falls back to (the V3 reader
-    /// builds integers by arithmetic and has no such ceiling).
+    /// A source literal of any size is read exactly (the V3 reader builds
+    /// integers by arithmetic and has no ceiling).
     #[test]
     fn oversized_literal_is_exact() {
         use std::str::FromStr;
@@ -1108,6 +1113,88 @@ type Coin 0 (Coin.H) (Coin.T)
         assert_eq!(of_pix, ["structure_field"], "{:?}", l.t.unread);
         assert_eq!(plain::out::dump(&l.t), "fn inc 0 (Int) Int (+ #0 1)\n");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A universe list, and a file that is not a list of forms. A declaration of the logic is
+    /// named with a universe list or without, and a program reads the name; a term, a
+    /// pattern, a function's name and a type's parameter take none, and each is said; a type
+    /// whose constructor is no list is said, and stops nothing. A top-level tree that is no
+    /// list headed by a word — a byte-order mark, a head that bears a universe list, an
+    /// empty list — and an import of more than its path refuse the closure.
+    #[test]
+    fn plain_reader_and_a_universe_list() {
+        let app = r#"
+(use Init Nat)
+(structure S.{u} () (a Nat))
+(def M.{u} () Type Nat)
+(fn get ((s S)) Nat (S.a s))
+(fn at ((n M)) Nat n)
+(fn term () Nat Nat.zero.{})
+(fn pat ((n Nat)) Nat (match n (x.{} 0)))
+(fn named.{u} () Nat 0)
+(type (T A.{0} B) (mk B))
+(type U ())
+(type V a)
+(type (W 5) (wmk Nat))
+(fn wmk.of ((n Nat)) Nat n)
+(fn opened () Nat (wmk.of 3))
+(def D.{u u} () Type Nat)
+(fn twice ((n D)) Nat n)
+(def (L x) () Type Nat)
+(fn listed ((n L)) Nat n)
+(fn short)
+(extern cut)
+"#;
+        let (root, l) = closure(&[("app.shard", app)], FACTS);
+        let mut said: Vec<(&str, &str)> = l.t.unread.iter().map(|(n, u)| (n.as_str(), u.0)).collect();
+        said.sort();
+        assert_eq!(
+            said,
+            [
+                ("app", "bad_name"),
+                ("app.T", "bad_name"),
+                ("app.U", "bad_constructor"),
+                ("app.V", "bad_constructor"),
+                ("app.W", "bad_name"),
+                ("app.cut", "bad_shape"),
+                ("app.listed", "unknown_type"),
+                ("app.pat", "bad_universe_suffix"),
+                ("app.short", "bad_shape"),
+                ("app.term", "bad_universe_suffix"),
+                ("app.twice", "unknown_type"),
+            ],
+            "{:?}",
+            l.t.unread
+        );
+        has_line(&l, "fn get 0 (S) Nat (match #0 ((S.mk _) #0))");
+        has_line(&l, "fn at 0 (Nat) Nat #0");
+        // a type with no reading opens no constructor's name: `wmk.of` is the function
+        has_line(&l, "fn opened 0 () Nat (wmk.of 3)");
+        let _ = std::fs::remove_dir_all(root);
+        // a structure named with a universe list implements no `sig type` of its view
+        let view = "(sig type S)\n(sig fn get ((s S)) Init.Nat)\n";
+        let imp = "(structure S.{u} () (a Init.Nat))\n(fn get ((s S)) Init.Nat (S.a s))\n";
+        let main = "(import \"lib\")\n(fn q ((s lib.S)) Init.Nat (lib.get s))\n";
+        let (root, l) = closure(&[("lib/mod.req.shard", view), ("lib/lib.shard", imp), ("main.shard", main)], FACTS);
+        assert!(plain::out::dump(&l.t).contains("sigtype S 0"), "{}", plain::out::dump(&l.t));
+        let _ = std::fs::remove_dir_all(root);
+        for (bad, why) in [
+            ("\u{feff}(fn q () Init.Nat 5)\n", "unknown_form"),
+            ("(use.{1} Init)\n(fn q () Init.Nat 5)\n", "unknown_form"),
+            ("()\n", "unknown_form"),
+            ("\"s\"\n", "unknown_form"),
+            ("(import \"lib.shard\" x)\n", "(import \"FILE\")"),
+            ("(import \"lib.shard\".{0})\n", "(import \"FILE\")"),
+            ("(record () (a Init.Nat))\n", "record"),
+            ("(fn q () Init.Nat 'x)\n", "read error no_quote: at byte 18"),
+        ] {
+            let (root, l) = try_closure(&[("lib.shard", "(fn one () Init.Nat 1)\n"), ("app.shard", bad)], FACTS);
+            match l {
+                Ok(_) => panic!("read: {bad}"),
+                Err(e) => assert!(e.0.contains(why), "{bad}: {}", e.0),
+            }
+            let _ = std::fs::remove_dir_all(root);
+        }
     }
 
     /// One (name, args) point through `eval::eval` against the native table:

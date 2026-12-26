@@ -27,7 +27,8 @@
 //! program left out.
 //!
 //!   mod.rs     the data, the tables, resolution, the closure's files
-//!   record.rs  the host parser's entry, records expanded
+//!   sexpr.rs   the source tree and its reader (sexpr.shard's twin)
+//!   record.rs  records expanded
 //!   structure.rs  a structure's constants and its reading as an E type
 //!   facts.rs   the table of Init's constants
 //!   read.rs    types, terms, patterns, declarations (classify.shard's read_*)
@@ -37,17 +38,17 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use lexpr::Value;
-
 pub mod facts;
 pub mod out;
 pub mod read;
 pub mod record;
 pub mod settle;
+pub mod sexpr;
 pub mod structure;
 pub mod take;
 
 use facts::{Fact, Flag, Role};
+use sexpr::Value;
 
 pub type Name = String;
 
@@ -208,6 +209,22 @@ fn sort_form(v: &Value) -> bool {
 /// Is the symbol a name: components between dots, none empty (scope.shard name_of_sym)?
 fn name_shaped(s: &str) -> bool {
     s.split('.').all(|c| !c.is_empty())
+}
+
+/// The name a declaration of the logic declares (reader.shard read_head): `NAME`, or
+/// `NAME.{u…}` — the universe parameters names (scope.shard univ_params), no one twice (K
+/// refuses the declaration: `duplicate_univ_param`). The universe parameters are the
+/// logic's; a program reads the name.
+pub fn declared_name(v: &Value) -> Option<&str> {
+    match v {
+        Value::Sym(s) => Some(s),
+        Value::SymU(s, ls) => {
+            let us: Option<Vec<&str>> = ls.iter().map(|l| l.as_symbol().filter(|u| name_shaped(u))).collect();
+            let us = us?;
+            (0..us.len()).all(|i| !us[..i].contains(&us[i])).then_some(s.as_str())
+        }
+        _ => None,
+    }
 }
 
 fn drop_init(n: &str) -> Name {
@@ -504,17 +521,14 @@ impl Tables {
     /// resolves to an inductive of Init that is an E type, or to a constructor of one,
     /// registers it (erase.shard es_scan_init). A string is the library's text, made of its
     /// bytes as Init's List cells: Init's `List` by its identity, whatever `List` names in
-    /// the file's scope (erase.shard scan_ind). An integer past the host parser's range is no
-    /// string, though it stands in the forms as `(__big "DIGITS")` (`prelex`): passed over.
+    /// the file's scope (erase.shard scan_ind). A name is scanned with a universe list on it
+    /// or without (erase.shard scan_sexpr).
     pub fn scan_init(&mut self, sc: &Scope, v: &Value) {
-        if v.as_str().is_some() {
+        if v.as_string().is_some() {
             // the view of Init's List, where the closure's facts hold one: registered once
             return self.register_init("List");
         }
-        if head_sym(v) == Some("__big") {
-            return;
-        }
-        if let Some(x) = v.as_symbol() {
+        if let Some(x) = v.as_name() {
             return self.scan_name(sc, strip_at(x));
         }
         if let Some(items) = as_list(v) {
@@ -804,16 +818,9 @@ pub struct Loader {
 /// (scope.shard text_marker): no file can bear it.
 pub const TEXT_MARKER: &str = "shard.string";
 
-/// Does a tree hold a string literal anywhere (sexpr.shard has_str)? An integer past the
-/// host parser's range stands in the forms as `(__big "DIGITS")` (`prelex`): no literal.
+/// Does a tree hold a string literal anywhere (sexpr.shard has_str)?
 fn has_str(v: &Value) -> bool {
-    if v.as_str().is_some() {
-        return true;
-    }
-    if head_sym(v) == Some("__big") {
-        return false;
-    }
-    as_list(v).is_some_and(|xs| xs.iter().any(|x| has_str(x)))
+    v.as_string().is_some() || as_list(v).is_some_and(|xs| xs.iter().any(|x| has_str(x)))
 }
 
 #[derive(Debug)]
@@ -918,135 +925,6 @@ fn norm_parts(parts: Vec<String>) -> Option<Vec<String>> {
         }
     }
     Some(out)
-}
-
-/// The source as the host parser takes it. Two spellings of the language are outside it: a
-/// universe suffix (`PProd.{1 1}` — the logic's; a program takes none) is dropped, and an
-/// integer literal past the parser's range is written `(__big "DIGITS")`, which `read::int_of`
-/// reads back as the integer. `__big` is so the reader's own word: a source that writes the
-/// symbol itself is refused (Err), where it would be read as that form — a list
-/// `(__big "42")` of the source as the integer 42. And a bracket outside a string or a
-/// comment is refused: to the language `[` and `]` are characters of a symbol, to the host
-/// parser they open and close a list, so that `[__big "42"]` would be that form again.
-fn prelex(src: &str) -> Result<String, String> {
-    let mut out = String::with_capacity(src.len());
-    let mut tok = String::new();
-    let mut own = false;
-    let mut bracket = false;
-    // a universe list on a name of a `use` line: the loader refuses the line (`bad_use`),
-    // and dropped here it would leave `(use Init.{1})` as `(use Init)`. `depth` is the
-    // nesting of lists, `head` whether the token read next is a top-level form's first,
-    // `in_use` whether that form is a `use`
-    let (mut depth, mut head, mut in_use, mut use_suffix) = (0usize, false, false, false);
-    // a symbol that is a dot or ends in one: the language's reader refuses it
-    // (`bad_universe_suffix`), and to the host parser a lone dot makes a pair whose tail it
-    // drops — `(use Init . Nat)` would be `(use Init)`
-    let mut dotted = false;
-    let mut stray_suffix = false;
-    let mut flush = |tok: &mut String, out: &mut String| {
-        let digits = tok.strip_prefix('-').unwrap_or(tok);
-        if digits.len() > 18 && digits.bytes().all(|b| b.is_ascii_digit()) {
-            out.push_str(&format!("(__big \"{tok}\")"));
-        } else {
-            own = own || tok == "__big";
-            bracket = bracket || tok.contains(['[', ']']);
-            out.push_str(tok);
-        }
-        tok.clear();
-    };
-    let mut cs = src.chars().peekable();
-    while let Some(c) = cs.next() {
-        match c {
-            '"' => {
-                if head && !tok.is_empty() {
-                    (in_use, head) = (tok == "use", false);
-                }
-                dotted = dotted || tok.ends_with('.');
-                flush(&mut tok, &mut out);
-                out.push(c);
-                while let Some(d) = cs.next() {
-                    out.push(d);
-                    if d == '\\' {
-                        if let Some(e) = cs.next() {
-                            out.push(e);
-                        }
-                    } else if d == '"' {
-                        break;
-                    }
-                }
-            }
-            ';' => {
-                if head && !tok.is_empty() {
-                    (in_use, head) = (tok == "use", false);
-                }
-                dotted = dotted || tok.ends_with('.');
-                flush(&mut tok, &mut out);
-                out.push(c);
-                for d in cs.by_ref() {
-                    out.push(d);
-                    if d == '\n' {
-                        break;
-                    }
-                }
-            }
-            '.' if cs.peek() == Some(&'{') => {
-                use_suffix = use_suffix || (depth >= 1 && (in_use || (head && tok == "use")));
-                for d in cs.by_ref() {
-                    if d == '}' {
-                        break;
-                    }
-                }
-                // a universe list follows a name and ends it: one that begins a symbol or
-                // stands inside one — `(us.{1}e Init)` — the language's reader refuses, and
-                // dropped here it would leave another word
-                let ends = matches!(cs.peek(), None | Some(' ' | '\t' | '\n' | '\r' | '(' | ')' | '"' | ';'));
-                stray_suffix = stray_suffix || tok.is_empty() || !ends;
-            }
-            '(' | ')' => {
-                if head && !tok.is_empty() {
-                    (in_use, head) = (tok == "use", false);
-                }
-                dotted = dotted || tok.ends_with('.');
-                flush(&mut tok, &mut out);
-                out.push(c);
-                if c == '(' {
-                    depth += 1;
-                    (head, in_use) = if depth == 1 { (true, false) } else { (false, in_use) };
-                } else {
-                    depth = depth.saturating_sub(1);
-                }
-            }
-            // the language's whitespace, and no other: a form feed or a no-break space is a
-            // character of a symbol to its reader (kernel/util.shard is_ws)
-            ' ' | '\t' | '\n' | '\r' => {
-                if head && !tok.is_empty() {
-                    (in_use, head) = (tok == "use", false);
-                }
-                dotted = dotted || tok.ends_with('.');
-                flush(&mut tok, &mut out);
-                out.push(c);
-            }
-            c => tok.push(c),
-        }
-    }
-    dotted = dotted || tok.ends_with('.');
-    flush(&mut tok, &mut out);
-    if dotted {
-        return Err("a symbol that ends in a dot: a dot stands between the components of a name, or before a universe list".into());
-    }
-    if stray_suffix {
-        return Err("a universe list follows a name and ends it: NAME.{LEVEL…}".into());
-    }
-    if use_suffix {
-        return Err("(use PREFIX NAME…): a universe list is no part of a use line".into());
-    }
-    if own {
-        return Err("the symbol `__big` is the reader's own (an integer past the host parser's range): a source does not write it".into());
-    }
-    if bracket {
-        return Err("a bracket outside a string or a comment: `[` and `]` are characters of a symbol to the language and a list's to this reader's parser, which does not read such a source".into());
-    }
-    Ok(out)
 }
 
 pub fn as_list(v: &Value) -> Option<Vec<&Value>> {
@@ -1171,12 +1049,13 @@ impl Loader {
         if self.path_of(&a).is_file() || self.path_of(&b).is_file() { dir.join(".") } else { mp.to_string() }
     }
 
-    /// A file's forms, its records expanded.
+    /// A file's forms, its records expanded. The file is its bytes: a byte that is no UTF-8
+    /// is refused where the language's reader refuses it — in a symbol — and nowhere else.
     fn read_forms(&self, rel: &[String]) -> Result<Vec<Value>, LoadError> {
         let path = self.path_of(rel);
-        let src = std::fs::read_to_string(&path).map_err(|e| LoadError(format!("reading {}: {}", path.display(), e)))?;
-        prelex(&src)
-            .and_then(|s| record::parse_all(&s))
+        let src = std::fs::read(&path).map_err(|e| LoadError(format!("reading {}: {}", path.display(), e)))?;
+        sexpr::read_all(&src)
+            .map_err(|e| e.to_string())
             .and_then(record::expand)
             .map_err(|e| LoadError(format!("{}: {}", path.display(), e)))
     }
@@ -1235,10 +1114,18 @@ impl Loader {
     fn load_forms(&mut self, rel: &[String], mut sc: Scope, forms: &[Value]) -> Result<Scope, LoadError> {
         use std::rc::Rc;
         let mp = sc.tag.clone();
-        // every `type` of the file opens its constructors for the whole file
+        // a top-level form is a list headed by a word (reader.shard, classify.shard:
+        // `unknown_form`): a stray atom — a byte-order mark, a word, a string —, an empty
+        // list, a head that is a list or bears a universe list refuse the file
+        if let Some(f) = forms.iter().find(|f| head_sym(f).is_none()) {
+            let shown: String = f.to_string().chars().take(40).collect();
+            return err(format!("{mp}: unknown_form: a top-level form is (KEYWORD …): {shown}"));
+        }
+        // every `type` of the file opens its constructors for the whole file — one that
+        // reads as a head: a type with no reading opens no name
         for f in forms {
             if head_sym(f) == Some("type") {
-                if let Some((n, ctors)) = read::type_head_ctors(f) {
+                if let Ok((n, _, ctors)) = read::type_head(f) {
                     sc.opened.push(Open::Some(sc.qualify(&n), ctors));
                 }
             }
@@ -1276,7 +1163,12 @@ impl Loader {
                     let items = as_list(f).unwrap_or_default();
                     if items.get(1).and_then(|v| v.as_symbol()) == Some("Init") {
                         return err(format!("{mp}: (import Init): Lean's library is no file and needs no import — cite a name of it in full, Init.NAME, or open the names the file cites: (use Init NAME…)"));
-                    } else if let Some(p) = items.get(1).and_then(|v| v.as_str()) {
+                    } else if let Some(p) = items.get(1).and_then(|v| v.as_string()).filter(|_| items.len() == 2) {
+                        // one item, the path (loader.shard: `bad_import`); a path is text:
+                        // bytes that are no UTF-8 name no file of a module
+                        let Ok(p) = std::str::from_utf8(p) else {
+                            return err(format!("{mp}: (import \"FILE\"): the path is no UTF-8"));
+                        };
                         let mut parts: Vec<String> = rel[..rel.len() - 1].to_vec();
                         parts.extend(split_path(p));
                         let parts = norm_parts(parts).ok_or_else(|| LoadError(format!("{mp}: import {p} climbs above the root")))?;
@@ -1338,6 +1230,8 @@ impl Loader {
         // that the types its fields are at are in the table
         for (s, f) in &scoped {
             if head_sym(f) == Some("structure") {
+                // by a plain symbol alone: one named with a universe list implements no
+                // `sig type` (loader.shard form_name: `impl_missing_type`)
                 if let Some(n) = read::list_of(f).get(1).and_then(|v| v.as_symbol()) {
                     let id = s.qualify(n);
                     structure::implement(&mut self.t, &id);
@@ -1379,39 +1273,4 @@ pub fn load(root: &Path, facts_file: Option<&Path>, std_root: Option<&Path>, fil
     }
     l.link_views()?;
     Ok(l)
-}
-
-#[cfg(test)]
-mod prelex_tests {
-    use super::prelex;
-
-    /// A `use` line takes no universe list, and no symbol is a dot or ends in one: the
-    /// loader refuses each (`bad_use`, `unknown_form`, `bad_universe_suffix`), and read by
-    /// the host parser each would be a shorter line that opens more.
-    #[test]
-    fn a_use_line_takes_no_universe_list_and_no_dot() {
-        for bad in [
-            "(use Init.{1})",
-            "(use;c\n Init.{1})",
-            "(use.{1} Init)",
-            "(us.{1}e Init)",
-            "(.{1}use Init Nat)",
-            "(use Init . Nat)",
-            "(use Init.)",
-            "(char \"x\" . \"y\")",
-            "(f Nat.{0}.succ)",
-        ] {
-            assert!(prelex(bad).is_err(), "{bad}");
-        }
-        for good in [
-            "(use Init Nat)",
-            "(use a.b c)",
-            "(f (PProd.{1 1} Nat Nat))",
-            "(f (PProd.{1 1}))",
-            "; a comment. \n(f \"a . b.\")",
-            "(fn q.\u{c}b () Nat 5)",
-        ] {
-            assert!(prelex(good).is_ok(), "{good}");
-        }
-    }
 }

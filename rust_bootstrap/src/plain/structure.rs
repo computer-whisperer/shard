@@ -28,7 +28,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use lexpr::Value;
+use super::sexpr::Value;
 
 use super::facts::{self, Fact, Flag, Proj, Role};
 use super::read::{self, Bd, Cx, Rd};
@@ -87,7 +87,7 @@ pub fn ends_in_prop(v: &Value) -> bool {
 /// structure, its constructor, a projection function per field — and its form, kept for the
 /// first program form that cites it.
 pub fn declare(t: &mut Tables, sc: &Rc<Scope>, items: &[&Value]) {
-    let Some(n) = items.get(1).and_then(|v| v.as_symbol()) else { return };
+    let Some(n) = items.get(1).and_then(|v| super::declared_name(v)) else { return };
     let id = sc.qualify(n);
     let binders: Vec<Value> = items.get(2).map(|b| read::list_of(b)).unwrap_or_default().into_iter().cloned().collect();
     let fields: Vec<Value> = items.iter().skip(3).map(|f| (*f).clone()).collect();

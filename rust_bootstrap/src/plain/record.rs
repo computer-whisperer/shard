@@ -1,6 +1,5 @@
-//! Records, and the host parser's entry (v3/meta/record.shard is the V3
-//! reader's twin; `v3/kernel/test/plain_test.sh` compares the two over a
-//! closure with records).
+//! Records (v3/meta/record.shard is the V3 reader's twin;
+//! `v3/kernel/test/plain_test.sh` compares the two over a closure with records).
 //!
 //! `(record NAME (ctor CTOR)? (FIELD TYPE)+)` — NAME may be `(NAME P…)` —
 //! expands before any form of its file is read into the positional type
@@ -17,8 +16,7 @@
 //! mentions an updated one is refused, and so is a structure with parameters,
 //! whose constructor takes them.
 
-use lexpr::Value;
-use lexpr::parse::Parser;
+use super::sexpr::Value;
 
 fn as_symbol(v: &Value) -> Result<&str, String> {
     v.as_symbol().ok_or_else(|| format!("bad shape: expected symbol, got {v}"))
@@ -64,9 +62,12 @@ fn parse_record(v: &Value) -> Result<RecDef, String> {
         (n.to_string(), Vec::new())
     } else {
         let hd = as_list(parts[1])?;
-        let n = as_symbol(hd[0])?.to_string();
+        let Some((n, rest)) = hd.split_first() else {
+            return Err(bad("(record NAME (ctor CTOR)? (FIELD TYPE)…) — NAME a symbol or (NAME P…)"));
+        };
+        let n = as_symbol(n)?.to_string();
         let mut ps = Vec::new();
-        for p in &hd[1..] {
+        for p in rest {
             ps.push(as_symbol(p)?.to_string());
         }
         (n, ps)
@@ -101,10 +102,11 @@ fn parse_record(v: &Value) -> Result<RecDef, String> {
     Ok(RecDef { name, params, ctor, fields, kind: RecKind::Record })
 }
 /// A structure of the file, for make and with: its constructor `NAME.mk`, its fields with
-/// their types as written. A shape this does not read is no entry of the table.
+/// their types as written — its name with a universe list on it or without
+/// (record.shard structure_name). A shape this does not read is no entry of the table.
 fn parse_structure(v: &Value) -> Option<RecDef> {
     let parts = as_list(v).ok()?;
-    let name = parts.get(1)?.as_symbol()?.to_string();
+    let name = parts.get(1)?.as_name()?.to_string();
     let bs = parts.get(2)?;
     let params = if bs.is_null() { false } else { bs.list_iter()?.next().is_some() };
     let mut fields: Vec<(String, Value)> = Vec::new();
@@ -125,9 +127,9 @@ fn parse_structure(v: &Value) -> Option<RecDef> {
     let ctor = format!("{name}.mk");
     Some(RecDef { name, params: Vec::new(), ctor, fields, kind: RecKind::Struct { params } })
 }
-/// Does the tree name the symbol?
+/// Does the tree name the symbol (sexpr.shard sexpr_mentions)?
 fn mentions(t: &Value, f: &str) -> bool {
-    match t.as_symbol() {
+    match t.as_name() {
         Some(x) => x == f,
         None => t.list_iter().is_some_and(|mut it| it.any(|x| mentions(x, f))),
     }
@@ -325,17 +327,4 @@ pub fn expand(values: Vec<Value>) -> Result<Vec<Value>, String> {
         }
     }
     Ok(out)
-}
-
-/// Every top-level form of a source text.
-pub fn parse_all(src: &str) -> Result<Vec<Value>, String> {
-    let mut parser = Parser::from_str(src);
-    let mut out = Vec::new();
-    loop {
-        match parser.next_value() {
-            Ok(Some(v)) => out.push(v),
-            Ok(None) => return Ok(out),
-            Err(e) => return Err(format!("parse error: {e}")),
-        }
-    }
 }

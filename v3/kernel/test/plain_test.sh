@@ -39,6 +39,11 @@
 #             — v3/pins/readings/char_lit.shard: a character literal, `(char "x")`, the
 #               constructor of the library's character at the one character's scalar
 #               value; read both ways too
+#             — v3/pins/readings/tokens.shard: the language's tokens where another reader
+#               of s-expressions would read something else — a string's escapes, in a
+#               character literal too, a byte from 128 up as written, and words with a
+#               bracket, a `#`, a leading `+`, a backquote, a bar or a comma; read both
+#               ways too
 #             — v3/pins/readings/structure.shard and v3/pins/loader/struct_proj: a
 #               `structure` in programs, which the reader reads off its form where the
 #               loader asks K — a type of a program on its first citation, its constructor
@@ -69,6 +74,12 @@
 #             their number is the one stated here — but for the lines of a function the two
 #             readings give differently, whose number is stated too
 #             — v3/pins/readings/main.shard, the two readings' fixture: three such lines
+#   refused   a file the language's reader refuses is refused by the Rust reader for the
+#             loader's reason at the loader's byte — a quote, a numeral that is not digits
+#             throughout, an escape the language has not, a lone dot, a stray brace, a string
+#             and a list that do not end, a symbol whose bytes are no UTF-8 —, and a string
+#             literal that is no UTF-8 is `bad_string` to both; a byte that is no UTF-8 in
+#             a COMMENT is read over by both
 #   run       calc's `main` run by the Rust evaluator directly on the closure it read prints
 #             what the loader's run of the same program prints, over the differential's inputs;
 #             and the structure pin's `main`, which prints a line a check
@@ -85,7 +96,9 @@ RUST=./rust_bootstrap/target/release/eval
 [ -x "$RUST" ] || { echo "plain_test: no Rust evaluator at $RUST (cargo build --release --manifest-path rust_bootstrap/Cargo.toml)"; exit 1; }
 read EXPORT INDEX < <(v3/kernel/test/init_index.sh) || { echo "plain_test: no Init index (v3/export.sh, kernel/test/init_index.sh)"; exit 1; }
 INIT="--init $EXPORT --init-index $INDEX"   # Init on demand from the pinned export and its index
-d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+d=$(mktemp -d)
+T=$(mktemp -d -p v3 plain_scratch_XXXXXX)   # the files the token cases write: a root the loader reads, under the tree
+trap 'rm -rf "$d" "$T"' EXIT
 failed=0; checks=0
 s=$(date +%s)
 
@@ -230,8 +243,8 @@ UNCHECKED=--unchecked complete v3 v3/pins/reach/clean.shard
 # leaves the two functions where one is — a numeral inside a constructor, read as a `Nat`
 # beside a `(Box Int)` — unread and said; every line it reads is the loader's
 partial 9 11 2 0 v3/pins/readings/box_eq v3/pins/readings/box_eq/main.shard v3/pins/readings/box_eq/lib
-# an integer past the host parser's range is no string literal: a file that holds one and no
-# string is not given the text module, by the reader as by the loader
+# an integer of twenty digits, read exactly by both, in a file that holds no string literal
+# and is not given the text module
 complete v3 v3/pins/readings/big_literal.shard
 UNCHECKED=--unchecked complete v3 v3/pins/readings/big_literal.shard
 # a literal is the text module's function at Init's List cells BY IDENTITY: a file with a type
@@ -240,21 +253,41 @@ UNCHECKED=--unchecked complete v3 v3/pins/readings/big_literal.shard
 # in the reader — the last two had resolved both spellings through the file's scope
 complete v3 v3/pins/readings/own_list_text.shard
 UNCHECKED=--unchecked complete v3 v3/pins/readings/own_list_text.shard
-# `__big` is the reader's own word — an integer past its parser's range stands in its forms as
-# `(__big "DIGITS")` —: a source that writes the symbol is read by the loader as any name and
-# REFUSED by the reader, which had read a list so headed as the integer in its quotes. And a
-# bracket outside a string or a comment is a character of a symbol to the language and a list's
-# to the reader's parser — `[__big "42"]` was that form again —: read by the loader, refused
-# by the reader
-refused_by_reader() {   # FILE MESSAGE
+# the language's tokens, read by the reader's own reader of source text (plain/sexpr.rs, the
+# twin of ast/sexpr.shard): a string's escapes, a byte from 128 up, and the words another
+# reader of s-expressions takes for a quote, a list, a number or a boolean
+complete v3 v3/pins/readings/tokens.shard
+UNCHECKED=--unchecked complete v3 v3/pins/readings/tokens.shard
+# what the language's reader refuses, the Rust reader refuses for the same reason at the same
+# byte (the loader's `READ-ERROR FILE REASON: at byte N`); and a literal whose bytes are no
+# UTF-8 is `bad_string` to both
+refused_alike() {   # ROOT FILE REASON
   checks=$((checks+1))
-  "$EVAL" direct v3/tools/load.shard --root v3 $INIT "$1" > "$d/L" 2>&1; lrc=$?
-  "$RUST" dump --root v3 --facts "$d/facts" "$1" > "$d/R" 2> "$d/E"; rc=$?
-  if [ "$lrc" = 0 ] && [ "$rc" = 2 ] && grep -q "$2" "$d/E"; then echo "plain_test: $1: read by the loader, refused by the reader"
-  else echo "plain_test: $1: the loader exits $lrc, the reader $rc"; head -2 "$d/E"; failed=$((failed+1)); fi
+  "$EVAL" direct v3/tools/load.shard --root "$1" $INIT "$2" > "$d/L" 2>&1; lrc=$?
+  "$RUST" dump --root "$1" --facts "$d/facts" "$2" > "$d/R" 2> "$d/E"; rc=$?
+  l=$(grep -m1 -o "$3: .*" "$d/L"); r=$(grep -m1 -o "$3: .*" "$d/E")
+  if [ "$lrc" != 0 ] && [ "$rc" != 0 ] && [ -n "$l" ] && [ "$l" = "$r" ]; then echo "plain_test: ${2#"$T"/}: refused by both, $l"
+  else echo "plain_test: $2: the loader exits $lrc ($l), the reader $rc ($r)"; head -2 "$d/E"; failed=$((failed+1)); fi
 }
-refused_by_reader v3/pins/readings/big_word.shard 'the symbol `__big` is the reader.s own'
-refused_by_reader v3/pins/readings/bracket_word.shard 'a bracket outside a string or a comment'
+refused_alike v3 v3/pins/loader/read_error/main.shard unterminated_list
+refused_alike v3 v3/pins/loader/str_bad_utf8/main.shard bad_string
+tok() {   # NAME REASON BYTES (printf's escapes): a file of those bytes, refused alike
+  printf "$3" > "$T/$1.shard"
+  refused_alike "$T" "$T/$1.shard" "$2"
+}
+tok quote no_quote "(fn f () Init.Nat 'x)\n"
+tok numeral bad_numeral '(fn f () Init.Nat 7x)\n'
+tok escape bad_escape '(fn f () Init.Nat (g "a\\q"))\n'
+tok hex bad_escape '(fn f () Init.Nat (g "\\x4"))\n'
+tok dot bad_universe_suffix '(fn f () Init.Nat (g . h))\n'
+tok brace stray_brace '(fn f () Init.Nat })\n'
+tok string unterminated_string '(fn f () Init.Nat "abc\n'
+tok symbol bad_symbol '(fn f\377 () Init.Nat 0)\n'
+# a byte that is no UTF-8 in a comment is no part of what is read
+printf '; \377\n(fn f () Init.Nat 5) ; \376\n' > "$T/comment.shard"
+checks=$((checks+1))
+if both "$T" "$T/comment.shard" && [ "$rc" = 0 ] && cmp -s "$d/L" "$d/R"; then echo "plain_test: comment.shard: a byte that is no UTF-8 in a comment, read over by both"
+else echo "plain_test: comment.shard: the two readings differ (the reader exits $rc)"; head -2 "$d/E"; failed=$((failed+1)); fi
 # the fixture's control `proof_captures` — a lambda whose proof names a local its program does
 # not — is three lines the two readings give differently (readings_test.sh (2); OPEN.md §1):
 # the loader's dump is the typed route's, the reader's the reading without elaboration

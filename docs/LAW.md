@@ -142,7 +142,7 @@ The detail, file by file, is in `KERNEL.md`.
   run rests on the programs, not on that proof: rulings 43 and 61). It is reviewed
   source, not proven. The evidence is the replay of all of `Init` against Lean's own verdicts and a
   battery of hostile declarations that must be refused.
-- The engine that runs K: the Rust bootstrap (about 7,000 lines and the Rust compiler; 5,700
+- The engine that runs K: the Rust bootstrap (about 7,700 lines and the Rust compiler; 6,000
   of them are the reader, which reads K's sources as it reads any program's — a function that
   takes a function among them, each instance read from the function's source), and the table of
   facts about Init's constants it reads them by (`v3/kernel/init.facts`, 74 lines, printed by
@@ -2024,9 +2024,19 @@ admitted that the logic does not derive.
     times, where the set put to the owner had a text a number of times, and it is the
     library's own function — Lean's text has none of that name, its own being
     `String.pushn`; the agent had told the owner it was Lean's signature, corrected that,
-    and put the name to them —; there is no `Bool` test `String.lt`, the order being the
-    one function that answers an `Ordering`; and the law of `splitOn` as agreed does not
-    fix where it cuts, which no requirement states (`OPEN.md` §3).
+    and put the name to them, to keep or to take Lean's `pushn` in its place or beside it
+    —; there is no `Bool` test `String.lt`, the order being the one function that answers
+    an `Ordering`; and the law of `splitOn` as agreed does not fix where it cuts, which
+    no requirement states (`OPEN.md` §3). The owner, of the name and of what comes next:
+    "Let's keep String.replicate, and continue with the Rust reader's string escapes
+    next". (The name stands; given without reasons: a checkpoint. The other two are
+    answered by no word.) OF THE RUST READER, which is trusted (§4): it had read a
+    string by the escapes of a parser it borrowed, a Scheme reader's, and not by the
+    language's. BUILT OF THE RELEASE, and wider than its words, the agent's and reported
+    so: the reader reads a file's bytes by a reader of its own, written to follow the
+    language's function for function (`rust_bootstrap/src/plain/sexpr.rs`), and the
+    borrowed parser is gone from what is believed (`DECISIONS.md`, Files, modules and
+    views, "THE RUST READER READS SOURCE TEXT BY A READER OF ITS OWN").
 
 The text of rules 25 and 26, written from rulings 12 and 13: "LAW 25 and 26 look good to ratify."
 

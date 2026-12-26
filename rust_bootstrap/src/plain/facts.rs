@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use lexpr::Value;
+use super::sexpr::Value;
 
 use super::{ETy, Name, as_list};
 
@@ -63,7 +63,7 @@ impl Fact {
 
 pub fn parse(src: &str) -> Result<HashMap<Name, Fact>, String> {
     let mut out = HashMap::new();
-    for v in super::record::parse_all(src).map_err(|e| format!("the facts: {e}"))? {
+    for v in super::sexpr::read_all(src.as_bytes()).map_err(|e| format!("the facts: {e}"))? {
         let (n, f) = fact(&v).ok_or_else(|| format!("the facts: not a fact: {v}"))?;
         out.insert(n, f);
     }
@@ -111,7 +111,7 @@ fn flags(v: &Value) -> Option<Option<Vec<Flag>>> {
         return Some(None);
     }
     let mut out = Vec::new();
-    for b in list_or_empty(v)? {
+    for b in as_list(v)? {
         let b = as_list(b)?;
         let explicit = match sym(b.first()?)? {
             "x" => true,
@@ -129,13 +129,8 @@ fn flags(v: &Value) -> Option<Option<Vec<Flag>>> {
     Some(Some(out))
 }
 
-/// `()` reads as the empty list (lexpr's Null) or as Nil.
-fn list_or_empty(v: &Value) -> Option<Vec<&Value>> {
-    if v.is_null() { Some(Vec::new()) } else { as_list(v) }
-}
-
 fn names(v: &Value) -> Option<Vec<Name>> {
-    list_or_empty(v)?.into_iter().map(|x| sym(x).map(|s| s.to_string())).collect()
+    as_list(v)?.into_iter().map(|x| sym(x).map(|s| s.to_string())).collect()
 }
 
 fn bools(v: &Value) -> Option<Option<Vec<bool>>> {
@@ -143,7 +138,7 @@ fn bools(v: &Value) -> Option<Option<Vec<bool>>> {
         return Some(None);
     }
     let mut out = Vec::new();
-    for b in list_or_empty(v)? {
+    for b in as_list(v)? {
         out.push(match sym(b)? {
             "t" => true,
             "f" => false,
@@ -165,7 +160,7 @@ fn view(v: &Value) -> Option<View> {
     if sym(items.first()?)? != "e" {
         return None;
     }
-    let np = items.get(1)?.as_u64()? as usize;
+    let np = items.get(1)?.as_index()?;
     let mut ctors = Vec::new();
     for c in &items[2..] {
         let c = as_list(c)?;
@@ -181,8 +176,8 @@ fn view(v: &Value) -> Option<View> {
 
 /// a type parameter by position (a numeral), NAME, or (NAME T…)
 fn ety(v: &Value) -> Option<ETy> {
-    if let Some(i) = v.as_u64() {
-        return Some(ETy::Var(i as usize));
+    if let Some(i) = v.as_index() {
+        return Some(ETy::Var(i));
     }
     if let Some(s) = sym(v) {
         return Some(ETy::Con(s.to_string(), Vec::new()));
@@ -203,7 +198,7 @@ fn proj(v: &Value) -> Option<Option<Proj>> {
     }
     let items = as_list(v)?;
     let structure = sym(items.first()?)?.to_string();
-    let index = items.get(1)?.as_u64()? as usize;
+    let index = items.get(1)?.as_index()?;
     let mut lams = Vec::new();
     for e in &items[2..] {
         lams.push(match sym(e)? {

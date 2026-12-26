@@ -204,17 +204,40 @@ entries are explained under "Measured" at the end.
     and taken back on a second probe: it made a view's type win silently over a
     definition that stands for a type, and over another type's constructor, and the
     readers part where three hits meet. Every other pair is decided as it was.
-  - THE RUST READER'S PRE-LEXING REFUSES WHAT WOULD SHORTEN A `use` LINE. Its host parser
-    drops a universe list and the tail of a dotted pair, so `(use Init.{1})`, `(use.{1}
-    Init)`, `(us.{1}e Init)` and `(use Init . Nat)` read as `(use Init)`, all of Lean's
-    library open, where the loader refuses each. The pre-lexing refuses a universe list
-    in a `use` form — the form's head settled at every delimiter, a comment's `;` among
-    them —, one that does not follow a name and end it, anywhere, and a symbol that is a
-    dot or ends in one, anywhere, as the language's reader does; and it ends a symbol at
-    the language's four whitespace characters and no other. An item of the line that is
-    no symbol, and a prefix that is no name, are refused where the line is read. Left,
-    and in `OPEN.md` §1: a universe list that ends a name of a program, still dropped;
-    an item the language reads as a symbol and the host parser as something else.
+  - THE RUST READER READS SOURCE TEXT BY A READER OF ITS OWN
+    (`rust_bootstrap/src/plain/sexpr.rs`), the twin of `ast/sexpr.shard` function for
+    function, over a file's bytes: the language's whitespace and delimiters, numerals of
+    any size, its string escapes, a universe list kept on its symbol, and its refusals
+    with the byte where reading stopped. Chosen because every difference between a
+    borrowed parser's dialect and the language's is a place where the trusted reader
+    reads another program than the loader does, and each had been found only by a probe:
+    a universe list and the tail of a dotted pair dropped, so that `(use Init.{1})` and
+    `(use Init . Nat)` opened all of Lean's library; `\x41;` one byte where the language
+    reads two, and `\u{…}` a parse error of the whole closure; a quote, `#t`, `+5`, a
+    bracket read as something other than a symbol; a byte from 128 up with no place in a
+    string; a file refused for a byte of a comment. A symbol with a universe list is no
+    plain symbol to the code that reads programs, which so has no reading of it, as the
+    loader has none (`classify.shard`: a program takes no universe arguments); an item
+    of a `use` line that is no symbol, and a prefix that is no name, are refused where the
+    line is read. Turned down: the host parser — the crate `lexpr`, a Scheme reader —
+    behind a pass over the text that rewrote and refused what that parser would misread:
+    built first, five refusals deep after three probes, with a word of the reader's own
+    (`__big`, an integer past the parser's range) that no source could then write, and no
+    place for a string that is no UTF-8. And the narrow mend, strings alone decoded
+    inside that pass and spelled again for the parser: a second such word, and every
+    other difference left. The owner's release named the string escapes (`LAW.md` §6,
+    66); that the whole parser went is the agent's, reported as wider than the words.
+    Not the shard text in one place, which changes no verdict: a `\u{…}` escape from
+    U+400000 up (`OPEN.md` §1). What two probes by agents that did not write it found
+    ABOVE the tokens, once a universe list was no longer dropped, and what was done: a
+    declaration of the logic is named `NAME` or `NAME.{u…}` as the logic's reader names
+    it (`read_head`), a structure so named implementing no `sig type` of its view, as
+    the loader's `form_name` has it; a term and a pattern say `bad_universe_suffix`; a
+    type's parameters are names and its constructors lists, or the type has no reading
+    and opens no name; an import is its path alone; a top-level tree that is no list
+    headed by a word refuses the closure; and two aborts on a malformed `type` and
+    `record` are refusals. Each makes the reader stricter where the loader refuses; what
+    the loader refuses and the reader still passes over is `OPEN.md` §1's.
   - A LINE NAMES WHAT ITS FILE CITES, AND NOTHING FOR THE PROOFS KEPT BESIDE IT. The
     conversion's first cut gave a claim's line the names its kept proofs cite as well: 428
     items in 39 files stood for stored text alone — an author's line serving a tool's
@@ -2427,7 +2450,8 @@ entries are explained under "Measured" at the end.
   more of where than `splitOn` does. `String.replicate` is a CHARACTER a number of times,
   the text of Lean's `List.replicate`: Lean's own text has no function of that name
   (`String.pushn s c n` is its), so the word is Lean's for lists and the function the
-  library's — not a text a number of times, which nothing asked for. Tied to Lean's: `join`
+  library's, the name kept by the owner where `pushn` was put beside it (`LAW.md` §6, 66)
+  — not a text a number of times, which nothing asked for. Tied to Lean's: `join`
   and `intercalate`. Not: the digits read (they differ by design), the order (unproven:
   bytes compared are characters' numbers compared), `contains` and `replace` (cuts, ruling
   58), `replicate`. The table of Init's facts the Rust reader goes by gains five rows for
